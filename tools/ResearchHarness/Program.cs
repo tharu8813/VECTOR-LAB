@@ -59,6 +59,7 @@ internal static class Program
         Check("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
         Check("refined-cabin-topology",RefinedCabinTopology);
         foreach(int side in new[]{0,-1,1})Check($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
+        Check("refined-roof-impact",RefinedRoofImpact);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -73,6 +74,93 @@ internal static class Program
     // Prescribed small elastic deformations, independent of impact,
     // contact order, damping and mounts. Compare panel internal energy
     // at identical physical displacement fields on both grid resolutions.
+    // Free vehicle plus a localized mobile striker. Compare open control,
+    // original roof resolution, and matched optimized refined roof.
+    private static void RefinedRoofImpact()
+    {
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-roof-impact.csv");
+        csv.WriteLine("mode,substeps,time_s,striker_momentum_y_ns,vehicle_momentum_y_ns,roof_center_gap_m,roof_dent_m,striker_hits,roof_internal_hits,broken_beams,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        foreach(int substeps in new[]{256,512})
+        {
+            var models=new[]{new RefinedFrontChassis(),new RefinedFrontChassis(refineCabinSkin:true)};
+            var solvers=new[]{models[1].CreateSolver(optimized:true,roofStriker:true,strikerContact:false),
+                models[0].CreateSolver(optimized:true,roofStriker:true),
+                models[1].CreateSolver(roofStriker:true),
+                models[1].CreateSolver(optimized:true,roofStriker:true)};
+            var modes=new[]{"open","3x3","5x5_reference","5x5_optimized"};
+            var initial=new double[4];var momentum0=new Vector3[4];
+            var peak=new double[4];var raw=new double[4];var dent=new double[4];var minGap=new double[]{1,1,1,1};
+            for(int k=0;k<4;k++)
+            {
+                var m=k==1?models[0]:models[1];var s=solvers[k];
+                int extra=k==0?0:k==1?8:32;
+                if(s.NodeCount!=m.NodeCount+1||s.FaceContactCount!=m.FaceCount+extra)
+                    throw new InvalidOperationException("Roof striker topology");
+                s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                initial[k]=s.AppliedImpulseWork;momentum0[k]=s.Momentum();
+            }
+            double diff=0;
+            for(int frame=0;frame<=30;frame++)
+            {
+                for(int k=0;k<4;k++)
+                {
+                    var m=k==1?models[0]:models[1];var s=solvers[k];
+                    int n=m.RefineCabinSkin?5:3;
+                    int Id(int x,int y)=>m.RefineCabinSkin?m.PanelNode(MultiPanelChassis.Panel.Roof,x,y):
+                        MultiPanelChassis.Start(MultiPanelChassis.Panel.Roof)+y*3+x;
+                    var center=s.Position(Id(n/2,n/2));
+                    Vector3 u=s.Position(Id(n-1,0))-s.Position(Id(0,0))+s.Position(Id(n-1,n-1))-s.Position(Id(0,n-1));
+                    Vector3 v=s.Position(Id(0,n-1))-s.Position(Id(0,0))+s.Position(Id(n-1,n-1))-s.Position(Id(n-1,0));
+                    Vector3 normal=Vector3.Cross(v,u).normalized;
+                    Vector3 rim=Vector3.zero;int count=0;long hits=0;
+                    for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+                    {
+                        int id=Id(x,y);hits+=s.NodeFaceImpulseCount(id);
+                        if(x==0||y==0||x==n-1||y==n-1){rim+=s.Position(id);count++;}
+                    }
+                    double d=Vector3.Dot(rim/count-center,normal);
+                    double gap=Vector3.Dot(center-s.Position(MultiPanelChassis.Donor(MultiPanelChassis.Panel.Roof,4)),normal);
+                    dent[k]=Math.Max(dent[k],d);minGap[k]=Math.Min(minGap[k],gap);
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak[k]=Math.Max(peak[k],Math.Abs(e)/initial[k]);raw[k]=Math.Max(raw[k],Math.Abs(r)/initial[k]);
+                    double error=(s.Momentum()-momentum0[k]).magnitude,penetration=s.MaximumContactPenetration();
+                    double strikerMomentum=s.Velocity(m.NodeCount).y*PanelCoupon.StrikerMass;
+                    int broken=0;for(int i=0;i<s.BeamCount;i++)if(s.IsBroken(i))broken++;
+                    if(double.IsNaN(e)||double.IsInfinity(e)||peak[k]>=.05||raw[k]>=.05||error>=1||penetration>=.002)
+                        throw new InvalidOperationException($"Roof impact numerical envelope {modes[k]}/{substeps}/{frame}");
+                    csv.WriteLine(FormattableString.Invariant($"{modes[k]},{substeps},{s.ElapsedTime:R},{strikerMomentum:R},{s.Momentum().y-strikerMomentum:R},{gap:R},{d:R},{s.NodeFaceImpulseCount(m.NodeCount)},{hits},{broken},{e/initial[k]:R},{r/initial[k]:R},{error:R},{penetration:R}"));
+                }
+                var a=solvers[2];var b=solvers[3];
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var v=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                        throw new InvalidOperationException("Refined roof state mismatch");
+                }
+                for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i)||a.Failure(i).EnergyLoss!=b.Failure(i).EnergyLoss)
+                    throw new InvalidOperationException("Refined roof fracture mismatch");
+                for(int i=0;i<a.FaceContactCount;i++)if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Refined roof attribution mismatch");
+                diff=Math.Max(diff,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+                if(diff>1e-6||Math.Abs(a.EnergyBalanceResidual()-b.EnergyBalanceResidual())>1e-6)
+                    throw new InvalidOperationException("Refined roof energy mismatch");
+                if(frame<30)foreach(var s in solvers)s.Step(1f/120,substeps,Vector3.zero);
+            }
+            for(int k=0;k<4;k++)
+            {
+                var m=k==1?models[0]:models[1];var s=solvers[k];
+                double transfer=-18-s.Velocity(m.NodeCount).y*PanelCoupon.StrikerMass;
+                long hits=s.NodeFaceImpulseCount(m.NodeCount);
+                if(k==0?(hits!=0||Math.Abs(transfer)>.001):(hits==0||Math.Abs(transfer)<=1||dent[k]<=.0001))
+                    throw new InvalidOperationException("Roof impact engagement");
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED ROOF | {modes[k]} {substeps} | transfer {Math.Abs(transfer):F4} Ns dent {dent[k]:F6} m gap {minGap[k]:F6} m hits {hits} | ledger {peak[k]:P3} raw {raw[k]:P3} diff {diff:R} J"));
+            }
+            if(solvers[2].DiscreteFaceGeometryQueries!=solvers[3].DiscreteFaceGeometryQueries+solvers[3].DiscreteFaceBoundsRejected||
+                solvers[3].FaceBoundsReuses==0)throw new InvalidOperationException("Refined roof workload closure");
+            csv.Flush();
+        }
+    }
+
     private static void RefinedCabinTopology()
     {
         var baseline=new RefinedFrontChassis();
