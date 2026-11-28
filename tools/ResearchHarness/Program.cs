@@ -44,8 +44,65 @@ internal static class Program
                 Check($"{mode}-{speed}mps-{substeps}",()=>Diagnostic(csv,mode,substeps,speed,speed==8?10:12));
         }
         Check("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
+        Check("integrated-workload-baseline",IntegratedWorkloadBaseline);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
+    }
+    // .NET shim baseline only. Wall-clock/allocation metrics are diagnostic;
+    // no machine-dependent performance threshold is enforced by CI.
+    private static void IntegratedWorkloadBaseline()
+    {
+        const int frames=36;
+        var model=new IntegratedPowertrainChassis();
+        using var csv=new StreamWriter("Logs/ResearchHarness/integrated-workload.csv");
+        {
+            csv.WriteLine("case,substeps,frames,nodes,beams,bends,crush,face_specs,face_groups,step_ms,ms_per_frame,simulated_seconds_per_wall_second,allocated_bytes,discrete_geometry_queries,frozen_potential_evaluations,face_impulses,peak_ledger_relative,peak_raw_relative,peak_momentum_error_ns");
+            foreach(string mode in new[]{"none","base","full"})
+            foreach(int substeps in new[]{128,256})
+            {
+                // Warm the exact same workload with a fresh solver, then
+                // measure a separate run. No CSV, construction or diagnostics
+                // inside the timed Step calls.
+                Measure(mode,substeps,false);
+                Measure(mode,substeps,true);
+            }
+        }
+        void Measure(string mode,int substeps,bool record)
+        {
+            var s=model.CreateSolver(frontalWall:true,skinContact:mode!="none",firewall:mode!="none",
+                engineHood:mode=="full",engineUnderbody:mode=="full",engineFascia:mode=="full");
+            int expected=mode=="none"?0:mode=="base"?268:428;
+            if(s.FaceContactCount!=expected)throw new InvalidOperationException("Workload topology mismatch");
+            for(int i=0;i<model.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(4*model.Node(i).Mass));
+            Vector3 p0=s.Momentum();double initial=s.AppliedImpulseWork;
+            long ticks=0,allocated=0;double peak=0,raw=0,momentum=0;
+            for(int frame=0;frame<frames;frame++)
+            {
+                long before=GC.GetAllocatedBytesForCurrentThread();
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                s.Step(1f/120,substeps,Vector3.zero);
+                ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
+                double e=s.EnergyBalanceResidual();
+                peak=Math.Max(peak,Math.Abs(e)/initial);
+                raw=Math.Max(raw,Math.Abs(e+s.ContactProjectionEnergy)/initial);
+                momentum=Math.Max(momentum,(s.Momentum()-p0-s.ExternalContactImpulse).magnitude);
+                if(s.MaximumContactPenetration()>=.002)throw new InvalidOperationException("Workload penetration envelope");
+            }
+            long expectedQueries=(long)expected*4*frames*substeps;
+            if(s.DiscreteFaceGeometryQueries!=expectedQueries||peak>=.05||raw>=.05||momentum>=3||s.ContactImpulseCount==0)
+                throw new InvalidOperationException($"Workload verification failed: queries {s.DiscreteFaceGeometryQueries}/{expectedQueries}, ledger {peak:P3}, raw {raw:P3}, momentum {momentum:R}");
+            double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            if(record)
+            {
+                csv.WriteLine(FormattableString.Invariant($"{mode},{substeps},{frames},{s.NodeCount},{s.BeamCount},{s.BendCount},{s.CrushCount},{s.FaceContactCount},{s.FacePatchCount},{ms:R},{ms/frames:R},{(frames/120.0)/(ms/1000):R},{allocated},{s.DiscreteFaceGeometryQueries},{s.FrozenPotentialEvaluations},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R}"));
+                csv.Flush();
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB WORKLOAD | {mode} {substeps} | step {ms:F2} ms frame {ms/frames:F3} ms | allocated {allocated} bytes | queries {s.DiscreteFaceGeometryQueries} potential {s.FrozenPotentialEvaluations} impulses {s.FaceContactImpulseCount} | ledger {peak:P3} raw {raw:P3}"));
+            }
+            s.Reset();
+            if(s.DiscreteFaceGeometryQueries!=0||s.FrozenPotentialEvaluations!=0)
+                throw new InvalidOperationException("Workload counters reset");
+        }
     }
     private static void Check(string name,Action action)
     {
