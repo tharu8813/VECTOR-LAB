@@ -58,7 +58,78 @@ namespace VectorLab
                 (patch.Momentum()-Vector3.back*(n.Mass*2)).magnitude<.01,"Firewall patch load transfer");
             Require(patch.MaximumContactPenetration()<1e-4&&Math.Abs(patch.EnergyBalanceResidual())<.1,"Firewall patch ledger");
             BoundsChecks();
+            LocalEnergyChecks();
             Debug.Log($"VECTOR LAB NODE FACE CONTACT PASS | mobile loss {free.FaceContactKineticLoss:F4} J | patch loss {patch.FaceContactKineticLoss:F4} J");
+        }
+        private static void LocalEnergyChecks()
+        {
+            // A sphere attached to a straight bend, moving-axis twist and
+            // crush link hits a fixed face. A separate moving elastic pair
+            // contributes energy outside the projection's incident union.
+            foreach(bool breakSpoke in new[]{false,true})
+            {
+                NodeBeamSolver Make(bool local)=>new NodeBeamSolver(new[]{
+                    new NodeBeamSolver.NodeSpec(new Vector3(0,0,.25f),2,false,.2f),
+                    new NodeBeamSolver.NodeSpec(new Vector3(0,0,1.25f),2,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(.5f,0,.25f),2,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(.5f,0,1.25f),2,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(-.5f,0,.25f),2,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(0,0,-.75f),2,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(-2,-2,0),3,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(2,-2,0),3,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(0,2,0),3,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(5,0,0),2),
+                    new NodeBeamSolver.NodeSpec(new Vector3(6,0,0),2)},
+                    new[]{
+                        new NodeBeamSolver.BeamSpec(0,1,100,0,.1f,.9f,0,0),
+                        new NodeBeamSolver.BeamSpec(0,2,100,0,.1f,.9f,0,0),
+                        new NodeBeamSolver.BeamSpec(1,3,100,0,.1f,.9f,0,0),
+                        new NodeBeamSolver.BeamSpec(0,4,100,0,.1f,.9f,0,0),
+                        new NodeBeamSolver.BeamSpec(9,10,100,0,.1f,.9f,0,0)},
+                    bendSpecs:new[]{new NodeBeamSolver.BendSpec(1,3,10)},
+                    compressionSpecs:new[]{new NodeBeamSolver.CrushSpec(0,5,200,5,20,.4f,100,.5f,100)},
+                    twistSpecs:new[]{new NodeBeamSolver.TwistSpec(0,1,2,10)},
+                    trackEnergy:true,surfaceContacts:new[]{new NodeFaceContact.Spec(0,6,7,8)},
+                    localFaceProjectionEnergy:local);
+                var a=Make(false);var b=Make(true);
+                foreach(var s in new[]{a,b})
+                {
+                    s.ApplyImpulse(0,new Vector3(0,1,-6));
+                    s.ApplyImpulse(10,Vector3.right*2);
+                }
+                double peakBend=0,peakTwist=0,peakCrush=0,peakDifference=0;
+                long beforeBreak=0;
+                for(int frame=0;frame<18;frame++)
+                {
+                    if(frame==6&&breakSpoke)
+                    {
+                        beforeBreak=b.LocalFacePotentialEvaluations;
+                        Require(beforeBreak>0,"Mixed projection before fracture");
+                        a.BreakBeam(1);b.BreakBeam(1);
+                        Require(!b.BendActive(0)&&!b.TwistActive(0),"Mixed fracture disables joints");
+                        a.ApplyImpulse(0,Vector3.back*2);b.ApplyImpulse(0,Vector3.back*2);
+                    }
+                    a.Step(Step,128,Vector3.zero);b.Step(Step,128,Vector3.zero);
+                    for(int i=0;i<a.NodeCount;i++)
+                        Require(Same(a.Position(i),b.Position(i))&&Same(a.Velocity(i),b.Velocity(i)),"Mixed local state equivalence");
+                    peakBend=Math.Max(peakBend,b.BendingEnergy());peakTwist=Math.Max(peakTwist,b.TwistEnergy());
+                    peakCrush=Math.Max(peakCrush,b.CrushCompression(0));
+                    peakDifference=Math.Max(peakDifference,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+                    Near(a.EnergyBalanceResidual(),b.EnergyBalanceResidual(),1e-8,"Mixed local ledger");
+                    Near(a.ContactProjectionEnergy,b.ContactProjectionEnergy,1e-8,"Mixed local projection");
+                    Require(a.FrozenPotentialEvaluations==b.FrozenPotentialEvaluations+b.LocalFacePotentialEvaluations,
+                        "Mixed evaluation accounting");
+                }
+                Require(peakBend>0&&peakTwist>0&&peakCrush>.01&&b.LocalFacePotentialEvaluations>beforeBreak&&
+                    b.FaceContactImpulseCount>0,"Mixed element engagement");
+                // Three axial links, one crush, one bend and one twist
+                // incident to sphere 0; the distant axial pair is excluded.
+                Require(b.LocalFacePotentialTerms==6*b.LocalFacePotentialEvaluations,"Mixed unique incident terms");
+                Require(a.FaceContactKineticLoss==b.FaceContactKineticLoss&&a.FractureEnergyLoss==b.FractureEnergyLoss,
+                    "Mixed contact/fracture ledger");
+                Debug.Log($"VECTOR LAB MIXED LOCAL ENERGY PASS | fracture {breakSpoke} evaluations {b.LocalFacePotentialEvaluations} terms {b.LocalFacePotentialTerms} max difference {peakDifference:R} J");
+                b.Reset();Require(b.LocalFacePotentialEvaluations==0&&b.LocalFacePotentialTerms==0&&b.BendActive(0)&&b.TwistActive(0),"Mixed local reset");
+            }
         }
         private static void BoundsChecks()
         {
