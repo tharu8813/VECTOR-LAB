@@ -53,6 +53,7 @@ internal static class Program
         Check("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
         Check("panel-density-scaling",PanelDensityScaling);
         Check("refined-front-topology",RefinedFrontTopology);
+        Check("refined-front-response",RefinedFrontResponse);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -61,6 +62,79 @@ internal static class Program
     // Density scaling of a synthetic deformable panel, not a full
     // refined vehicle or material-calibrated mesh. Local contact topology
     // deliberately stays bounded by the current 4096-spec research limit.
+    // Compare mesh resolutions as physical diagnostics, not exact equality.
+    // Identical original skeleton/powertrain IDs and obstacle clearance
+    // make the common response measurements meaningful.
+    private static void RefinedFrontResponse()
+    {
+        var coarse=new IntegratedPowertrainChassis();
+        var refined=new RefinedFrontChassis();
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-front-response.csv");
+        csv.WriteLine("mesh,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        foreach(float speed in new[]{3f,4f})
+        foreach(int substeps in new[]{256,512})
+        foreach(bool fine in new[]{false,true})
+        {
+            var s=fine?refined.CreateSolver(true,true):coarse.CreateSolver(frontalWall:true,
+                engineHood:true,engineUnderbody:true,engineFascia:true,rejectDiscreteFaceBounds:true,
+                localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,cacheFaceTravel:true,cacheFaceBounds:true);
+            NodeBeamSolver.NodeSpec Node(int i)=>fine?refined.Node(i):coarse.Node(i);
+            for(int i=0;i<s.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*Node(i).Mass));
+            Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
+            double peakLedger=0,peakRaw=0,peakCompression=0,minGap=coarseGap(),peakHood=0,peakFascia=0,first=-1;
+            double coarseGap()
+            {
+                Vector3 front=Vector3.zero,middle=Vector3.zero;
+                for(int j=0;j<4;j++){front+=s.Position(28+j)*.25f;middle+=s.Position(14+j)*.25f;}
+                Vector3 axis=(front-middle).normalized;float gap=float.PositiveInfinity;
+                for(int i=IntegratedPowertrainChassis.EngineStart;i<IntegratedPowertrainChassis.TransmissionStart;i++)
+                    gap=Mathf.Min(gap,Vector3.Dot(s.Position(i)-front,axis)-Node(i).Radius);
+                return gap;
+            }
+            double Relative(FrontPanelChassis.Panel panel)
+            {
+                int center=FrontPanelChassis.Start(panel)+4;
+                int[] anchors=panel==FrontPanelChassis.Panel.Hood?new[]{30,31,41,42}:new[]{39,40,41,42};
+                Vector3 rest=Vector3.zero,current=Vector3.zero;
+                foreach(int i in anchors){rest+=Node(i).Position*.25f;current+=s.Position(i)*.25f;}
+                Vector3 axis=FrontPanelChassis.Outward(panel);
+                return Vector3.Dot((s.Position(center)-current)-(Node(center).Position-rest),axis);
+            }
+            double MomentumZ(int start)
+            {
+                double sum=0;for(int i=start;i<start+8;i++)sum+=Node(i).Mass*s.Velocity(i).z;return sum;
+            }
+            for(int frame=0;frame<=36;frame++)
+            {
+                double e=s.EnergyBalanceResidual(),raw=e+s.ContactProjectionEnergy;
+                peakLedger=Math.Max(peakLedger,Math.Abs(e)/energy);peakRaw=Math.Max(peakRaw,Math.Abs(raw)/energy);
+                for(int i=0;i<s.CrushCount;i++)peakCompression=Math.Max(peakCompression,s.CrushCompression(i));
+                double gap=coarseGap(),hood=Relative(FrontPanelChassis.Panel.Hood),fascia=Relative(FrontPanelChassis.Panel.Bumper);
+                minGap=Math.Min(minGap,gap);peakHood=Math.Max(peakHood,Math.Abs(hood));peakFascia=Math.Max(peakFascia,Math.Abs(fascia));
+                if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
+                double impulse=0;int broken=0;
+                for(int i=0;i<s.FaceContactCount;i++)
+                {
+                    var f=s.FaceContactSpec(i);
+                    if(f.Node>=IntegratedPowertrainChassis.EngineStart&&f.Node<IntegratedPowertrainChassis.TransmissionStart&&f.Patch==3)
+                        impulse+=s.FaceImpulseMagnitude(i);
+                }
+                double fracture=0;
+                for(int i=0;i<s.BeamCount;i++){if(s.IsBroken(i))broken++;fracture+=s.Failure(i).EnergyLoss;}
+                double momentum=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
+                if(double.IsNaN(e)||double.IsInfinity(e)||momentum>=3||penetration>=.002||
+                    peakLedger>=.05||peakRaw>=.05||gap<-.02||Math.Abs(fracture-s.FractureEnergyLoss)>.05)
+                    throw new InvalidOperationException($"Refined response numerical envelope {fine}/{speed}/{substeps}/{frame}");
+                csv.WriteLine(FormattableString.Invariant($"{(fine?"5x5":"3x3")},{speed},{substeps},{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{peakCompression:R},{gap:R},{hood:R},{fascia:R},{MomentumZ(IntegratedPowertrainChassis.EngineStart):R},{MomentumZ(IntegratedPowertrainChassis.TransmissionStart):R},{-s.ExternalContactImpulse.z:R},{impulse:R},{broken},{fracture:R},{e/energy:R},{raw/energy:R},{momentum:R},{penetration:R}"));
+                if(frame<36)s.Step(1f/120,substeps,Vector3.zero);
+            }
+            if(first<0||Math.Abs(first-.15/speed)>1.0/120+.001||s.CrushAbsorbedWork()<=100||s.CrushAbsorbedWork()>=energy)
+                throw new InvalidOperationException("Refined response wall engagement");
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED RESPONSE | {(fine?"5x5":"3x3")} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
+            csv.Flush();
+        }
+    }
+
     private static void RefinedFrontTopology()
     {
         var coarse=new IntegratedPowertrainChassis();
