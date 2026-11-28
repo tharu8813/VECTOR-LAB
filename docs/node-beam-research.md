@@ -115,11 +115,17 @@ Both optional contact systems can now be enabled simultaneously. After all nodes
 
 Independent double-precision JavaScript reference: two 2 kg nodes of .2 m radius stacked vertically under 9.81 m/s² for 1 s, 120 Hz/8 substeps, inelastic contacts. Peak substep penetration for 2/4/16 sweeps approximately 4.731/.757/.000162 micrometers, residual upper-node downward speed .003406/.000681/.000000156 m/s; support impulse tends to 39.24 N*s. Very small double-precision residuals are not achievable guarantees in Unity float. Two nodes on a wall normal, front at .2 m and rear at .65 m, rear launched at -3 m/s: final external impulse 6 N*s, combined kinetic loss 9 J, both nodes stop in reference. Editor checks use float-appropriate tolerances and CSV traces, plus restitution suppression and reset. COMBINED CONTACT PASS required before NODE BEAM PASS; Unity compilation/execution pending.
 
+## S05c-3: spatial contact broadphase
+
+Default self-contact now rebuilds a uniform spatial hash each sweep, using largest sphere diameter as cell width and checking the same and 26 adjacent cells. Cell coordinates use floor (including negatives); sorted unique pair keys preserve deterministic lexicographic ordering. The grid and candidate storage are reused; link exclusions remain fracture-aware via sparse maps, and initial overlap and penetration diagnostics use fresh candidates. Optional useSpatialHash=false retains the all-pairs reference mode (512 node cap). Spatial mode accepts up to 8192 nodes with a 2 million candidate guard and bounded cell coordinates. LastSelfCandidateCount and TotalSelfCandidateChecks count raw broadphase pairs before topology filtering, not actual contacts or timings. Contacts induced by projection outside the initial candidate snapshot may be deferred to the next sweep. Dense buckets or very unequal radii can still approach quadratic work; no real-time performance guarantee or CCD.
+
+Independent JavaScript grid count reproduction (regular cubic lattice, radius .125 m, spacing .25 m): 512 nodes 5,068 candidates vs 130,816 all-pairs; 4096 nodes 46,620 vs 8,386,560; 8000 nodes 93,556 vs 31,996,000. Editor fixtures compare against brute force overlap sets on moving mixed-radius clouds, deterministic uniqueness, 3-node stack state/energy vs all-pairs reference, exact grid counts, and sparse 4096-node solver step. SPATIAL CONTACT PASS required before NODE BEAM PASS. Unity execution/performance measurements remain pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute combined contact fixtures; add spatial broadphase, finite obstacles, continuous collision and improved energy accounting.
+3. Execute spatial/combined contact fixtures; profile broadphase in Unity, add finite obstacles, continuous collision and improved energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 

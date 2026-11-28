@@ -8,12 +8,14 @@ namespace VectorLab.Research
         public float Restitution { get; }
         public float BounceThreshold { get; }
         public int Iterations { get; }
-        public SelfContactSettings(float restitution = 0f, float bounceThreshold = .2f, int iterations = 4)
+        public bool UseSpatialHash { get; }
+        public SelfContactSettings(float restitution = 0f, float bounceThreshold = .2f, int iterations = 4, bool useSpatialHash = true)
         {
             if (!Finite(restitution) || restitution < 0 || restitution > 1 ||
                 !Finite(bounceThreshold) || bounceThreshold < 0 || iterations < 1 || iterations > 16)
                 throw new ArgumentException("Invalid self-contact settings.");
             Restitution = restitution; BounceThreshold = bounceThreshold; Iterations = iterations;
+            UseSpatialHash = useSpatialHash;
         }
         private static bool Finite(float x) => !float.IsNaN(x) && !float.IsInfinity(x);
     }
