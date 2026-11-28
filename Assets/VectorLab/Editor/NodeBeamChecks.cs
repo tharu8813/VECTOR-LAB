@@ -67,6 +67,7 @@ namespace VectorLab
             CrushFrameChecks.Run();
             MovingAxisTwistChecks.Run();
             PlaneContactChecks.Run();
+            PlaneFrictionChecks.Run();
             Debug.Log($"VECTOR LAB NODE BEAM PASS | elastic peak relative energy error {peakError:P3} | damping, momentum, plasticity, fracture and reset");
         }
 

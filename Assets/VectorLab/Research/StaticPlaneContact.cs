@@ -5,23 +5,29 @@ namespace VectorLab.Research
 {
     // Immovable infinite half-space. Normal points into the permitted region.
     // Offset is signed distance from origin along the normalized normal, in m.
-    // Discrete post-step projection + normal impulse, no tangential friction.
+    // Discrete post-step projection + normal impulse and optional Coulomb friction.
     public sealed class StaticPlaneContact
     {
         public Vector3 Normal { get; }
         public float Offset { get; }
         public float Restitution { get; }
         public float BounceThreshold { get; }
+        public float StaticFriction { get; }
+        public float KineticFriction { get; }
 
-        public StaticPlaneContact(Vector3 normal, float offset, float restitution, float bounceThreshold = .2f)
+        public StaticPlaneContact(Vector3 normal, float offset, float restitution, float bounceThreshold = .2f,
+            float staticFriction = 0f, float kineticFriction = 0f)
         {
             float length = normal.magnitude;
             if (!Finite(length) || length < 1e-6f || !Finite(offset) ||
                 !Finite(restitution) || restitution < 0f || restitution > 1f ||
-                !Finite(bounceThreshold) || bounceThreshold < 0f)
+                !Finite(bounceThreshold) || bounceThreshold < 0f ||
+                !Finite(staticFriction) || !Finite(kineticFriction) || kineticFriction < 0f ||
+                staticFriction < kineticFriction)
                 throw new ArgumentException("Invalid static contact plane.");
             Normal = normal / length;
             Offset = offset; Restitution = restitution; BounceThreshold = bounceThreshold;
+            StaticFriction = staticFriction; KineticFriction = kineticFriction;
         }
 
         public float Clearance(Vector3 position, float radius) =>
@@ -32,8 +38,15 @@ namespace VectorLab.Research
             public readonly Vector3 Position, Velocity, Impulse;
             public readonly double KineticLoss;
             public readonly float Correction;
-            public Result(Vector3 position, Vector3 velocity, Vector3 impulse, double loss, float correction)
-            { Position = position; Velocity = velocity; Impulse = impulse; KineticLoss = loss; Correction = correction; }
+            public readonly Vector3 FrictionImpulse;
+            public readonly double FrictionKineticLoss;
+            public readonly bool Sticking;
+            public Result(Vector3 position, Vector3 velocity, Vector3 impulse, double loss, float correction,
+                Vector3 frictionImpulse = default, double frictionLoss = 0, bool sticking = false)
+            {
+                Position = position; Velocity = velocity; Impulse = impulse; KineticLoss = loss; Correction = correction;
+                FrictionImpulse = frictionImpulse; FrictionKineticLoss = frictionLoss; Sticking = sticking;
+            }
         }
 
         public Result Resolve(Vector3 position, Vector3 velocity, float mass, float radius)
@@ -49,9 +62,24 @@ namespace VectorLab.Research
             if (vn >= 0f) return new Result(position, velocity, Vector3.zero, 0, correction);
             float e = -vn >= BounceThreshold ? Restitution : 0f;
             Vector3 delta = -(1f + e) * vn * Normal;
-            // Kinetic loss from normal impulse only, not from position correction.
+            // Loss from impulses only, not from position correction.
             double loss = .5 * mass * vn * (double)vn * (1.0 - (double)e * e);
-            return new Result(position, velocity + delta, mass * delta, loss, correction);
+            Vector3 tangent = velocity - vn * Normal;
+            float speed = tangent.magnitude;
+            // Coulomb impulse cone: cancel slip if inside static limit;
+            // otherwise oppose slip by kinetic coefficient times normal impulse.
+            double normalDelta = -(1.0 + e) * vn;
+            double slipDelta = 0;
+            bool sticking = false;
+            if (speed > 0f && StaticFriction > 0f)
+            {
+                sticking = speed <= StaticFriction * normalDelta;
+                slipDelta = sticking ? speed : Math.Min(speed, KineticFriction * normalDelta);
+            }
+            Vector3 frictionDelta = slipDelta == 0 ? Vector3.zero : tangent * (float)(-slipDelta / speed);
+            double frictionLoss = .5 * mass * slipDelta * (2.0 * speed - slipDelta);
+            return new Result(position, velocity + delta + frictionDelta, mass * (delta + frictionDelta),
+                loss + frictionLoss, correction, mass * frictionDelta, frictionLoss, sticking);
         }
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
     }

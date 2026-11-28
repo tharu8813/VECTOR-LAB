@@ -95,12 +95,20 @@ Optional per-node radius and up to three mutually orthogonal infinite static pla
 
 Editor checks: oblique fast node wall hit (2 kg, vn=-100 m/s, tangent 3 m/s, e=.5, impulse 300 N*s, loss 7500 J), resting support under gravity with low-speed bounce suppression, two-plane corner, invalid initial overlap, reset, and two-node elastic beam striking wall. The latter uses 2 kg nodes, 1 m beam, 2000 N/m, 5 m/s, radius .1 m, e=0, 120 Hz, 8 vs 32 substeps, .5 s. Independent JavaScript double-precision reproduction: peak substep compression .158114/.158113 m; peak sampled relative energy residual 3.167%/.792%; accumulated position correction .01354/.003125 m; external impulse about 30 N*s, momentum balance to roundoff. The Unity fixture samples compression at outer steps and uses tolerances; results are not Unity execution evidence. PLANE PASS required before NODE BEAM PASS.
 
+## S05b: Coulomb plane friction
+
+StaticPlaneContact accepts optional static/kinetic coefficients (default zero, 0 <= kinetic <= static). For incoming normal contact, the normal impulse magnitude is Jn; the desired tangential stopping impulse is m*|vt|. If it lies within mu_s*Jn, cancel tangential velocity; otherwise apply kinetic impulse up to mu_k*Jn opposite slip, clamped against reversal. No friction without a compressive normal impulse. Total contact impulse and kinetic loss include friction, with separate tangential impulse and friction loss diagnostics. Friction loss is the exact translational kinetic change of the tangential impulse, not a full heat or external-work ledger.
+
+This is velocity-level stick/slip for point masses without spin; static contact does not constrain tangential position. Because drift is integrated before the contact impulse, static incline creep is nonzero and decreases with timestep. Multi-plane contacts are sequential and friction can depend on ordering; no coupled friction cone solve, rolling resistance or tire model.
+
+Editor checks: oblique static/kinetic impulses in 3D, Coulomb bound, energy loss, separating contact, invalid coefficient ordering, sliding distance at 8/32 substeps, momentum/energy ledger, reset, 20/40 degree inclines. Synthetic 2 kg node, initial horizontal speed 4 m/s, mu_s=.6, mu_k=.4, gravity 9.81 m/s²: ideal sliding stop distance 2.038736 m; 20 degree incline stays at zero tangential velocity and 40 degree incline reaches about 3.299788 m/s after 1 s in independent double-precision reproduction. Small positional creep on 20 degree incline is expected. FRICTION PASS required before NODE BEAM PASS; Unity execution pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute plane contact fixtures; add friction, finite obstacles, self-collision and improved contact energy accounting.
+3. Execute plane contact/friction fixtures; add self-collision, finite obstacles and improved contact energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
-Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general contact/friction, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
+Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

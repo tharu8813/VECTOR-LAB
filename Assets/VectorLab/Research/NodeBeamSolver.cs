@@ -81,6 +81,8 @@ namespace VectorLab.Research
         private readonly StaticPlaneContact[] planes;
         public Vector3 ContactImpulse { get; private set; }
         public double ContactKineticLoss { get; private set; }
+        public Vector3 ContactFrictionImpulse { get; private set; }
+        public double ContactFrictionLoss { get; private set; }
         public double ContactCorrectionDistance { get; private set; }
         public long ContactImpulseCount { get; private set; }
         private readonly TwistJoint[] twists;
@@ -281,6 +283,7 @@ namespace VectorLab.Research
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
             foreach (var element in crush) element.Reset();
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
+            ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0;
         }
 
@@ -387,6 +390,8 @@ namespace VectorLab.Research
                     velocities[i] = result.Velocity;
                     ContactImpulse += result.Impulse;
                     ContactKineticLoss += result.KineticLoss;
+                    ContactFrictionImpulse += result.FrictionImpulse;
+                    ContactFrictionLoss += result.FrictionKineticLoss;
                     ContactCorrectionDistance += result.Correction;
                     if (result.Impulse.sqrMagnitude > 0f) ContactImpulseCount++;
                 }
