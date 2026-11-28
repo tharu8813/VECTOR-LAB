@@ -143,6 +143,20 @@ namespace VectorLab.Research
                 trackEnergy:true,constrainRestingContact:underbodyObstacle,
                 surfaceContacts:firewall?FirewallContacts():null,continuousFaceContact:firewall&&continuous);
         }
+        // Separate longitudinal fixtures: full-width wall contacts the
+        // bumper first; narrow obstacle can directly contact the engine
+        // through the sparse front-ring opening. No physical bumper skin.
+        public NodeBeamSolver CreateLongitudinalImpactSolver(bool localizedEngineBlock=false,bool firewall=true)
+        {
+            var planes=localizedEngineBlock?null:new[]{new StaticPlaneContact(Vector3.back,-2.35f,0)};
+            var boxes=localizedEngineBlock?new[]{new StaticBoxContact(
+                new Vector3(-.33f,.4f,1.97f),new Vector3(.33f,.9f,2.07f))}:null;
+            return new NodeBeamSolver(nodes,beams,bendSpecs:bends,compressionSpecs:crush,
+                contactPlanes:planes,contactBoxes:boxes,selfContactSettings:new SelfContactSettings(iterations:4),
+                trackEnergy:true,constrainRestingContact:true,
+                surfaceContacts:firewall?FirewallContacts():null);
+        }
+
         // Two triangles on the deformable A-ring, tested only against engine
         // corner spheres. No additional mass, stiffness or shell material.
         public static NodeFaceContact.Spec[] FirewallContacts()
