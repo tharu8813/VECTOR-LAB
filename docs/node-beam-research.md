@@ -690,6 +690,10 @@ Add trailing axialGeometryWorkers (1–8, default 1) to NodeBeamSolver and refin
 
 Add parallel-axial.csv and six comparisons on 186-node full-contact frontal model: 3/6 m/s, 24 frames, 256 substeps, workers 1/2/4. Full warmup/reset; exact sampled position, velocity, beam rest length/broken flags, energy residual and projection; exact final fracture records, damping/plastic ledger, contact attribution and counts; batch closure and invalid argument checks. Record step-only time and caller-thread allocations (not total worker allocation). Existing full CI unchanged. Repaired workload CI #143/#144/#146 compiled and numerical checks running at authorship; no ablation timings yet. Parallel checks pending. Keep default 1 unless a measured benefit and broader validation justify promotion; Unity pending.
 
+## S06f-6b3 measured results
+
+CI #146 (46164866343, fd94a14) passed both jobs and all 12 workload configurations. Optimized 106/138/186-node Step-only ms/frame: 15.952/27.317/37.804 at 256 and 32.005/54.506/75.706 at 512. At 186/256: none 84.763, no bounds (including dependent cache) 70.997, no bounds cache 44.364, no travel cache 50.036, no local face 38.640, no local static 38.870, all 37.804. All timed caller allocations zero; exact sampled state, attribution and fracture, largest projection difference 2.502e-12 J. All optimization saves 55.4% relative to none; exact geometry queries 30965760 -> 30832 (99.90% rejected), bounds builds/reuses 2411960/28553800, travel checks 23224320 -> 8226816 and velocity evaluations 30965760 -> 1007616. Peak ledger/raw .032/.022% at 186/256. Same-run marginal ablations, not additive phase timings or Unity FPS. Full workload exceeds 8.333 ms target on CI host. Prioritize face candidate traversal/group-level rejection after parallel axial experiment is measured; do not assume worker scheduling helps.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
