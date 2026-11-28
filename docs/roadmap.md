@@ -86,6 +86,10 @@ After sufficient crush, a six-section compound collider replaces the original lo
 
 Window frames remain attached. Hinge motion, a deformable chassis solver and validation against real crash data remain separate milestones.
 
+### Node-beam research foundation
+
+An isolated axial node-beam solver and editor batch fixture are now staged. It models elastic/damped force, bounded plastic rest-length change and strain-based fracture. It is not connected to the existing sedan or PhysX collisions. Unity execution and numeric validation are pending; the existing impact regression remains the baseline. See [research notes](node-beam-research.md).
+
 ## Web prototype history
 
 ## P0 — Development foundation
