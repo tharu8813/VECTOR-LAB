@@ -339,6 +339,8 @@ Analytic sandwich .1 s with three 3 kg nodes each loaded -30 N, 128 substeps per
 
 The previous Node-only CI did not compile research C#. Add an isolated net8.0 console project under tools/ResearchHarness that directly compiles Assets/VectorLab/Research/*.cs and selected existing editor fixtures, using a minimal float Vector3/Mathf/Quaternion shim outside Assets. It is not Unity, PhysX, a Unity build or an exact implementation of Unity math. No third-party package dependency. The CI job compiles, independently runs focused face/resting fixtures, records longitudinal open/legacy/force/velocity at 128/256 substeps even if a prior fixture fails, then runs the existing strict 2% energy gate. Any exception returns nonzero; logs/CSVs uploaded even on failure. Diagnostics record signed stage residuals, raw and adjusted peak energy residuals and gap. No numerical result is claimed until the run completes; compilation/fixture failures are blockers, not silently ignored. The existing web CI remains unchanged. Local command from repository root: dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release. Actual pinned Unity verification still required; scripts/verify-unity.ps1 -StrictResearch explicitly includes the strict gate. Do not change physics or relax the gate merely to make this diagnostic green.
 
+First harness run (46149061204, commit 0296b98) exposed CS0136 in NodeBeamSolver constructor: the reference self-contact candidate list reused the outer `pairs` name. Renamed the inner list to `referenceCandidates` without changing behavior. Numerical tests were skipped on that failed compilation; rerun required.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.

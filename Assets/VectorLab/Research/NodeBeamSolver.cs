@@ -564,11 +564,11 @@ namespace VectorLab.Research
                 }
                 else
                 {
-                    var pairs = new System.Collections.Generic.List<long>();
+                    var referenceCandidates = new System.Collections.Generic.List<long>();
                     for (int i = 0; i < nodes.Length; i++)
                     for (int j = i + 1; j < nodes.Length; j++)
-                        if (nodes[i].Radius > 0 && nodes[j].Radius > 0) pairs.Add(PairKey(i, j));
-                    referencePairs = pairs.ToArray();
+                        if (nodes[i].Radius > 0 && nodes[j].Radius > 0) referenceCandidates.Add(PairKey(i, j));
+                    referencePairs = referenceCandidates.ToArray();
                 }
                 foreach (long key in SelfCandidates())
                 {
