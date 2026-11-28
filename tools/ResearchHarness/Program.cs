@@ -31,6 +31,7 @@ internal static class Program
         yield return ("refined-workload",RefinedWorkload);
         yield return ("refined-preset-contract",RefinedPresetContract);
         yield return ("refined-substep-envelope",RefinedSubstepEnvelope);
+        yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
@@ -578,6 +579,47 @@ internal static class Program
         }
         csv.Flush();
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP IMPULSE WINDOW | {scenario} node {node} frames {begin+1}-{end} | peak {peak:F6} m/s tick {peakTick} over limit {largeTicks}/{(end-begin)*ticksPerFrame} final {after:F6} m/s | exact replay"));
+    }
+
+    private static void RefinedMaterialGuard()
+    {
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-material-guard.csv");
+        csv.WriteLine("nodes,rate_hz,minimum_substeps,frequency_bound_per_s,damping_rate_per_s,stiffness_node,damping_node");
+        foreach(bool cabin in new[]{false,true})
+        {
+            var m=new RefinedFrontChassis(refineCabinSkin:cabin);
+            var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch);
+            if(s.StiffnessGuardNode<0||s.StiffnessGuardNode>=s.NodeCount||
+                s.DampingGuardNode<0||s.DampingGuardNode>=s.NodeCount||
+                s.GuardFrequencyBound<=0||s.GuardDampingRate<=0)
+                throw new InvalidOperationException("Material guard diagnostics invalid");
+            foreach(int hz in new[]{60,120,240})
+            {
+                float dt=1f/hz;
+                int minimum=s.MinimumMaterialSubsteps(dt);
+                if(minimum<2||minimum>1024)
+                    throw new InvalidOperationException("Unexpected material guard range");
+                double elapsed=s.ElapsedTime;
+                bool rejected=false;
+                try{s.Step(dt,minimum-1,Vector3.zero);}
+                catch(ArgumentException ex) when(ex.Message.Contains("Substep too large")){rejected=true;}
+                if(!rejected||s.ElapsedTime!=elapsed)
+                    throw new InvalidOperationException("Material guard lower boundary");
+                s.Step(dt,minimum,Vector3.zero);
+                if(s.ElapsedTime<=elapsed)throw new InvalidOperationException("Material guard accepted step");
+                s.Reset();
+                csv.WriteLine(FormattableString.Invariant($"{s.NodeCount},{hz},{minimum},{s.GuardFrequencyBound:R},{s.GuardDampingRate:R},{s.StiffnessGuardNode},{s.DampingGuardNode}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB MATERIAL GUARD | {s.NodeCount} nodes {hz} Hz | minimum {minimum} | frequency {s.GuardFrequencyBound:F3} node {s.StiffnessGuardNode} | damping {s.GuardDampingRate:F3} node {s.DampingGuardNode}"));
+            }
+            if(s.MinimumMaterialSubsteps(float.MaxValue)!=0)
+                throw new InvalidOperationException("Impossible material guard duration accepted");
+            foreach(float invalid in new[]{0f,-1f,float.NaN,float.PositiveInfinity})
+            {
+                bool rejected=false;
+                try{s.MinimumMaterialSubsteps(invalid);}catch(ArgumentException){rejected=true;}
+                if(!rejected)throw new InvalidOperationException("Invalid guard duration accepted");
+            }
+        }
     }
 
     private static void RefinedPresetContract()
