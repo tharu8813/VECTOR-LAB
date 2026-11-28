@@ -199,9 +199,10 @@ namespace VectorLab.Research
                 BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))
                 throw new InvalidOperationException("Unexpected refined front topology.");
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true)
         {
-            if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0))throw new ArgumentException("Choose one obstacle mode.");
+            if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
+                throw new ArgumentException("Choose one obstacle mode.");
             StaticPlaneContact[] planes=null;
             if(frontalWall)
             {
@@ -218,8 +219,30 @@ namespace VectorLab.Research
                 boxes=new[]{new StaticBoxContact(new Vector3(sideObstacle<0?-far:near,.2f,-.22f),
                     new Vector3(sideObstacle<0?-near:far,1.4f,.22f))};
             }
-            return new NodeBeamSolver(nodes,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:faces,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0,
+            var pose=nodes;
+            var contacts=faces;
+            if(roofStriker)
+            {
+                pose=new NodeBeamSolver.NodeSpec[NodeCount+1];Array.Copy(nodes,pose,NodeCount);
+                pose[NodeCount]=new NodeBeamSolver.NodeSpec(nodes[MultiPanelChassis.Start(MultiPanelChassis.Panel.Roof)+4].Position+
+                    new Vector3(.07f,.29f,.04f),PanelCoupon.StrikerMass,false,PanelCoupon.StrikerRadius);
+                if(strikerContact)
+                {
+                    int[] surface;
+                    if(RefineCabinSkin)surface=triangles[2];
+                    else
+                    {
+                        var cabin=new MultiPanelChassis();surface=new int[24];
+                        for(int i=0;i<24;i++)surface[i]=cabin.TriangleIndex(MultiPanelChassis.Panel.Roof,i);
+                    }
+                    contacts=new NodeFaceContact.Spec[faces.Length+surface.Length/3];
+                    Array.Copy(faces,contacts,faces.Length);
+                    for(int i=0;i<surface.Length;i+=3)
+                        contacts[faces.Length+i/3]=new NodeFaceContact.Spec(NodeCount,surface[i],surface[i+1],surface[i+2],patch:0);
+                }
+            }
+            return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0,
                 rejectDiscreteFaceBounds:optimized,localFaceProjectionEnergy:optimized,
                 localStaticSelfProjectionEnergy:optimized,cacheFaceTravel:optimized,cacheFaceBounds:optimized);
         }
