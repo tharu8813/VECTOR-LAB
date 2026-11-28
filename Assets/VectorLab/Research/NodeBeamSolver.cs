@@ -79,6 +79,11 @@ namespace VectorLab.Research
             { Spec = spec; A = a; B = b; C = c; D = d; MinimumLength = minimumLength; }
         }
 
+        private readonly bool constrainRestingContact;
+        private readonly Vector3[] constraintReactions;
+        public Vector3 StaticConstraintImpulse { get; private set; }
+        public long StaticConstraintCount { get; private set; }
+        public double StaticConstraintWork { get; private set; }
         private readonly bool trackEnergy;
         private readonly Vector3[] energyStartPositions,energyStartVelocities;
         private readonly bool[] energyContactSeen;
@@ -196,11 +201,13 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
             this.trackEnergy=trackEnergy;
+            this.constrainRestingContact=constrainRestingContact;
+            constraintReactions=constrainRestingContact&&trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartPositions=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartVelocities=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyContactSeen=trackEnergy?new bool[nodeSpecs.Length]:null;
@@ -241,6 +248,13 @@ namespace VectorLab.Research
                 foreach (var node in nodes)
                     if (box.Clearance(node.Position, node.Radius) < -1e-6f)
                         throw new ArgumentException("Initial node overlaps a contact box.");
+            }
+            if(constrainRestingContact)
+            {
+                if(planes.Length+boxes.Length!=1 ||
+                    (planes.Length==1 && planes[0].StaticFriction!=0) ||
+                    (boxes.Length==1 && boxes[0].StaticFriction!=0))
+                    throw new ArgumentException("Resting force constraint requires one frictionless static obstacle.");
             }
             for (int i = 0; i < beams.Length; i++)
             {
@@ -442,7 +456,7 @@ namespace VectorLab.Research
         }
 
         // Contact impulses are external only for planes or a fixed node.
-        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse;
+        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse;
         public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss;
 
         private void ResolveSelfContactSweep(bool allowRestitution)
@@ -481,6 +495,7 @@ namespace VectorLab.Research
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
             RestingConstraintNormalLoss=0;
+            StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
             if(trackEnergy) initialTrackedEnergy=MechanicalEnergy();
         }
 
@@ -596,6 +611,7 @@ namespace VectorLab.Research
                 forces[j.A] += result.ForceA; forces[j.B] += result.ForceB;
                 forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
             }
+            if(constrainRestingContact) ApplyRestingForceConstraints(h);
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -622,6 +638,7 @@ namespace VectorLab.Research
                     Vector3 displacement=positions[i]-energyStartPositions[i];
                     AppliedLoadWork+=DotDouble(appliedLoads[i],displacement);
                     GravityWork+=nodes[i].Mass*DotDouble(gravity,displacement);
+                    if(constrainRestingContact) StaticConstraintWork+=DotDouble(constraintReactions[i],displacement);
                 }
             }
             // Synchronize constitutive state with new positions before returning
@@ -631,6 +648,37 @@ namespace VectorLab.Research
                 var spec = crushSpecs[i];
                 double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
                 crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
+            }
+        }
+
+        // Unilateral normal reaction at a stationary, already touching node.
+        // No tangential force, no restitution, no position snapping. Curved
+        // box edges/corners and moving contacts retain the impulse solver.
+        private void ApplyRestingForceConstraints(float h)
+        {
+            if(trackEnergy) Array.Clear(constraintReactions,0,constraintReactions.Length);
+            const float contactTolerance=1e-6f, speedTolerance=1e-6f;
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(nodes[i].Fixed) continue;
+                Vector3 normal;
+                if(planes.Length==1)
+                {
+                    if(Mathf.Abs(planes[0].Clearance(positions[i],nodes[i].Radius))>contactTolerance) continue;
+                    normal=planes[0].Normal;
+                }
+                else if(!boxes[0].TryRestingFace(positions[i],nodes[i].Radius,contactTolerance,out normal)) continue;
+                if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance) continue;
+                float inward=Vector3.Dot(forces[i],normal);
+                if(inward>=0) continue;
+                Vector3 reaction=-inward*normal;
+                // Use the actual rounded force increment for the impulse ledger.
+                Vector3 previous=forces[i];
+                forces[i]+=reaction;
+                reaction=forces[i]-previous;
+                StaticConstraintImpulse+=reaction*h;
+                StaticConstraintCount++;
+                if(trackEnergy) constraintReactions[i]=reaction;
             }
         }
 

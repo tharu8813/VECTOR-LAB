@@ -113,13 +113,13 @@ namespace VectorLab.Research
 
         // Narrow rigid side obstacle initially addresses the B-ring only.
         // This is a sideways-moving free chassis, not a moving deformable sled test.
-        public NodeBeamSolver CreateSideImpactSolver(bool left,bool trackEnergy=false,bool continuous=false)
+        public NodeBeamSolver CreateSideImpactSolver(bool left,bool trackEnergy=false,bool continuous=false,bool constrainResting=false)
         {
             var barrier=new StaticBoxContact(
                 new Vector3(left?-1.47f:.97f,-1,-.35f),
                 new Vector3(left?-.97f:1.47f,2,.35f));
             return new NodeBeamSolver(nodes,beams,compressionSpecs:crush,
-                contactBoxes:new[]{barrier},selfContactSettings:new SelfContactSettings(iterations:4),continuousStaticContact:continuous,continuousSelfContact:continuous,trackEnergy:trackEnergy);
+                contactBoxes:new[]{barrier},selfContactSettings:new SelfContactSettings(iterations:4),continuousStaticContact:continuous,continuousSelfContact:continuous,trackEnergy:trackEnergy,constrainRestingContact:constrainResting);
         }
 
         public void LaunchSide(NodeBeamSolver solver,float speed,bool left)

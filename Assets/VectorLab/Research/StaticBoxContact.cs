@@ -57,6 +57,25 @@ namespace VectorLab.Research
             return (-distance-radius,normal);
         }
 
+        // Only flat face interiors: no support force on rounded edge/corner
+        // regions, and no artificial attachment to the edge of a finite face.
+        internal bool TryRestingFace(Vector3 p,float radius,float tolerance,out Vector3 normal)
+        {
+            normal=Vector3.zero;
+            if(Mathf.Abs(Clearance(p,radius))>tolerance) return false;
+            for(int axis=0;axis<3;axis++)
+            {
+                int j=(axis+1)%3,k=(axis+2)%3;
+                if(p[j]<=Min[j]+tolerance||p[j]>=Max[j]-tolerance||
+                    p[k]<=Min[k]+tolerance||p[k]>=Max[k]-tolerance) continue;
+                if(Mathf.Abs(p[axis]-(Min[axis]-radius))<=tolerance)
+                {normal[axis]=-1;return true;}
+                if(Mathf.Abs(p[axis]-(Max[axis]+radius))<=tolerance)
+                {normal[axis]=1;return true;}
+            }
+            return false;
+        }
+
         public StaticPlaneContact.Result Resolve(Vector3 position, Vector3 velocity,
             float mass, float radius, bool allowRestitution = true)
         {
