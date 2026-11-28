@@ -63,6 +63,7 @@ namespace VectorLab
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FractureEnergyLoss==0&&s.FaceContactImpulseCount==0,"Release reset");
             string dir="Logs/NodeBeamChecks";Directory.CreateDirectory(dir);
             CheckHood(m,dir);
+            CheckUnderbody(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -143,6 +144,47 @@ namespace VectorLab
             double transfer=p0.y-m.ComponentMomentum(s,true).y;
             Debug.Log($"VECTOR LAB ENGINE HOOD | enabled {enabled} {substeps} | hits {m.EngineFaceHits(s)} | transfer {transfer:F4} Ns | ledger {peak:P3} | raw {raw:P3}");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&m.EngineFaceHits(s)==0,"Hood reset");
+            return transfer;
+        }
+        private static void CheckUnderbody(IntegratedPowertrainChassis m,string dir)
+        {
+            var combined=m.CreateSolver(engineHood:true,engineUnderbody:true);
+            Require(combined.FaceContactCount==364&&combined.FacePatchCount==69,"Independent underbody patch groups");
+            var open=Underbody(m,false,128,Path.Combine(dir,"engine-underbody-open.csv"));
+            var guarded=Underbody(m,true,128,Path.Combine(dir,"engine-underbody-guarded.csv"));
+            var fine=Underbody(m,true,256,Path.Combine(dir,"engine-underbody-fine.csv"));
+            Require(Math.Abs(open)<.05&&guarded>1&&fine>1,"Underbody momentum transfer");
+            Near(guarded,fine,Math.Max(5,Math.Abs(guarded)*.1),"Underbody impulse refinement");
+            Debug.Log($"VECTOR LAB ENGINE UNDERBODY PASS | transfer {open:F4}/{guarded:F4}/{fine:F4} Ns");
+        }
+        private static double Underbody(IntegratedPowertrainChassis m,bool enabled,int substeps,string path)
+        {
+            var s=m.CreateSolver(skinContact:false,firewall:false,engineUnderbody:enabled);
+            Require(s.FaceContactCount==(enabled?32:0)&&s.FacePatchCount==(enabled?8:0),"Underbody-only topology");
+            Require(m.ReleaseEngine(s)==8,"Underbody fixture release");
+            for(int i=IntegratedPowertrainChassis.EngineStart;i<IntegratedPowertrainChassis.TransmissionStart;i++)
+                s.ApplyImpulse(i,Vector3.down*(2*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();
+            double energy=s.AppliedImpulseWork,peak=0,raw=0,subframeMotion=0;
+            using(var csv=new StreamWriter(path))
+            {
+                csv.WriteLine("time_s,engine_center_y_m,subframe_left_y_m,subframe_right_y_m,engine_momentum_y_ns,engine_face_hits,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                for(int frame=0;frame<=24;frame++)
+                {
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e)/energy);raw=Math.Max(raw,Math.Abs(r)/energy);
+                    double error=(s.Momentum()-p0).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<1&&penetration<.002,"Underbody momentum/contact");
+                    foreach(int i in new[]{IntegratedPowertrainChassis.LeftSubframe,IntegratedPowertrainChassis.RightSubframe})
+                        subframeMotion=Math.Max(subframeMotion,Math.Abs(s.Position(i).y-m.Node(i).Position.y));
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{m.ComponentCenter(s,true).y:R},{s.Position(IntegratedPowertrainChassis.LeftSubframe).y:R},{s.Position(IntegratedPowertrainChassis.RightSubframe).y:R},{m.ComponentMomentum(s,true).y:R},{m.EngineFaceHits(s)},{e:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<24)s.Step(Step,substeps,Vector3.zero);
+                }
+            }
+            Require((enabled?m.EngineFaceHits(s)>0&&subframeMotion>.0001:m.EngineFaceHits(s)==0&&subframeMotion<.00001)&&peak<.05&&raw<.05,"Underbody contact/energy envelope");
+            double transfer=m.ComponentMomentum(s,true).y-p0.y;
+            Debug.Log($"VECTOR LAB ENGINE UNDERBODY | enabled {enabled} {substeps} | hits {m.EngineFaceHits(s)} | transfer {transfer:F4} Ns | subframe {subframeMotion:F6} m | ledger {peak:P3} | raw {raw:P3}");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&m.EngineFaceHits(s)==0,"Underbody reset");
             return transfer;
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
