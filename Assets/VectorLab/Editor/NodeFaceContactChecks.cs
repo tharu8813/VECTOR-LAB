@@ -59,7 +59,46 @@ namespace VectorLab
             Require(patch.MaximumContactPenetration()<1e-4&&Math.Abs(patch.EnergyBalanceResidual())<.1,"Firewall patch ledger");
             BoundsChecks();
             LocalEnergyChecks();
+            TravelCacheChecks();
             Debug.Log($"VECTOR LAB NODE FACE CONTACT PASS | mobile loss {free.FaceContactKineticLoss:F4} J | patch loss {patch.FaceContactKineticLoss:F4} J");
+        }
+        private static void TravelCacheChecks()
+        {
+            NodeBeamSolver Make(bool cache)=>new NodeBeamSolver(new[]{
+                new NodeBeamSolver.NodeSpec(new Vector3(1,1,.25f),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,3,true),
+                new NodeBeamSolver.NodeSpec(Vector3.right*3,3,true),
+                new NodeBeamSolver.NodeSpec(Vector3.up*3,3,true),
+                new NodeBeamSolver.NodeSpec(new Vector3(3,3,0),3,true)},
+                Array.Empty<NodeBeamSolver.BeamSpec>(),trackEnergy:true,
+                surfaceContacts:new[]{new NodeFaceContact.Spec(0,1,2,3,patch:0),
+                    new NodeFaceContact.Spec(0,2,4,3,patch:0)},cacheFaceTravel:cache);
+            var a=Make(false);var b=Make(true);
+            a.ApplyImpulse(0,Vector3.back*6);b.ApplyImpulse(0,Vector3.back*6);
+            for(int i=0;i<12;i++)
+            {
+                a.Step(Step,32,Vector3.zero);b.Step(Step,32,Vector3.zero);
+                Require(Same(a.Position(0),b.Position(0))&&Same(a.Velocity(0),b.Velocity(0))&&
+                    a.FaceContactImpulseCount==b.FaceContactImpulseCount&&a.ContactProjectionEnergy==b.ContactProjectionEnergy,
+                    "Cached travel exact state");
+            }
+            Require(b.FaceContactImpulseCount>0&&b.UniqueFaceTravelPairs==4&&
+                a.FaceTravelPairChecks==12*32*6&&b.FaceTravelPairChecks==12*32*4&&
+                a.FaceTravelVelocityEvaluations==12*32*8&&b.FaceTravelVelocityEvaluations==12*32*5,
+                "Cached travel count closure");
+            foreach(bool cache in new[]{false,true})
+            {
+                // Acceleration, not only initial velocity, must reach the guard.
+                var s=Make(cache);
+                bool threw=false;
+                try{s.Step(Step,1,Vector3.back*1000);}
+                catch(InvalidOperationException ex){threw=ex.Message.Contains("Face contact relative travel");}
+                Require(threw,"Cached travel acceleration guard");
+                s.Reset();Require(s.FaceTravelPairChecks==0&&s.FaceTravelVelocityEvaluations==0,"Cached travel reset");
+                s.Step(Step,32,Vector3.zero);
+                Require(s.FaceTravelPairChecks>0,"Cached travel reset usability");
+            }
+            Debug.Log("VECTOR LAB FACE TRAVEL CACHE PASS | shared vertices, acceleration guard and reset");
         }
         private static void LocalEnergyChecks()
         {
