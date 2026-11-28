@@ -35,7 +35,9 @@ internal static class Program
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("refined-stage-profile",RefinedStageProfile);
         yield return ("static-box-bounds-guards",StaticBoxBoundsGuards);
-        yield return ("refined-static-box-workload",RefinedStaticBoxWorkload);
+        yield return ("refined-static-box-workload",()=>RefinedStaticBoxWorkload());
+        yield return ("static-plane-separated-guards",StaticPlaneSeparatedGuards);
+        yield return ("refined-static-plane-workload",()=>RefinedStaticBoxWorkload(true));
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
@@ -701,24 +703,63 @@ internal static class Program
         Console.WriteLine($"VECTOR LAB STATIC BOX BOUNDS PASS | {rejected}/8192 certified; exact fallback");
     }
 
-    private static void RefinedStaticBoxWorkload()
+    private static void StaticPlaneSeparatedGuards()
     {
-        using var csv=new StreamWriter("Logs/ResearchHarness/refined-static-box-workload.csv");
-        csv.WriteLine("side,substeps,reference_ms,optimized_ms,reference_static_ms,optimized_static_ms,reference_queries,optimized_queries,rejected,box_hits");
+        var plane=new StaticPlaneContact(Vector3.up,0,0);
+        var v=Vector3.down;
+        if(!plane.RejectSeparated(new Vector3(0,.251f,0),v,1,.25f)||
+            plane.RejectSeparated(new Vector3(0,.25f,0),v,1,.25f)||
+            plane.RejectSeparated(new Vector3(0,.249f,0),v,1,.25f)||
+            plane.RejectSeparated(new Vector3(0,float.NaN,0),v,1,.25f)||
+            plane.RejectSeparated(Vector3.up,new Vector3(float.PositiveInfinity,0,0),1,.25f)||
+            plane.RejectSeparated(Vector3.up,v,0,.25f)||
+            plane.RejectSeparated(Vector3.up,v,1,-1))
+            throw new InvalidOperationException("Plane separated predicate boundary");
+        var random=new Random(2273);int rejected=0;
+        foreach(var normal in new[]{Vector3.up,Vector3.back,new Vector3(1,2,3)})
+        {
+            var p=new StaticPlaneContact(normal,.1f,.4f,staticFriction:.5f,kineticFriction:.3f);
+            for(int i=0;i<2048;i++)
+            {
+                var x=new Vector3((float)(random.NextDouble()*4-2),(float)(random.NextDouble()*4-2),
+                    (float)(random.NextDouble()*4-2));
+                float radius=(float)random.NextDouble();
+                if(!p.RejectSeparated(x,v,1,radius))continue;
+                rejected++;
+                var q=p.Resolve(x,v,1,radius);
+                if(p.Clearance(x,radius)<=0||q.Position.x!=x.x||q.Position.y!=x.y||q.Position.z!=x.z||
+                    q.Velocity.x!=v.x||q.Velocity.y!=v.y||q.Velocity.z!=v.z||
+                    q.Impulse.sqrMagnitude!=0||q.FrictionImpulse.sqrMagnitude!=0||q.Correction!=0||q.KineticLoss!=0)
+                    throw new InvalidOperationException("False plane rejection");
+            }
+        }
+        if(rejected==0)throw new InvalidOperationException("No plane separation coverage");
+        Console.WriteLine($"VECTOR LAB STATIC PLANE GUARDS PASS | {rejected}/6144 certified");
+    }
+
+    private static void RefinedStaticBoxWorkload(bool plane=false)
+    {
+        using var csv=new StreamWriter(plane?"Logs/ResearchHarness/refined-static-plane-workload.csv":"Logs/ResearchHarness/refined-static-box-workload.csv");
+        csv.WriteLine("side,substeps,reference_ms,optimized_ms,reference_static_ms,optimized_static_ms,reference_queries,optimized_queries,rejected,contact_hits");
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
-        foreach(int side in new[]{-1,1})
+        foreach(int side in plane?new[]{0}:new[]{-1,1})
         foreach(int substeps in new[]{92,128})
         {
-            NodeBeamSolver Make()=>m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,sideObstacle:side);
+            NodeBeamSolver Make(RefinedFrontChassis.SolverPreset preset)=>m.CreateSolverForPreset(preset,frontalWall:plane,sideObstacle:side);
             void Launch(NodeBeamSolver s)
-            {for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.right*(side*3*m.Node(i).Mass));}
-            var a=Make();var b=Make();b.RejectSeparatedStaticBoxes=true;
+            {for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,(plane?Vector3.forward:Vector3.right*side)*(3*m.Node(i).Mass));}
+            var a=Make(RefinedFrontChassis.SolverPreset.FastResearch);
+            var b=Make(plane?RefinedFrontChassis.SolverPreset.FastResearch:RefinedFrontChassis.SolverPreset.FastResearchStaticBox);
+            b.RejectSeparatedStaticPlanes=plane;
+            long Queries(NodeBeamSolver s)=>plane?s.StaticPlaneExactQueries:s.StaticBoxExactQueries;
+            long Rejected(NodeBeamSolver s)=>plane?s.StaticPlaneSeparatedRejected:s.StaticBoxBoundsRejected;
+            long Hits(NodeBeamSolver s)=>plane?s.ContactImpulseCount:s.BoxContactImpulseCount;
             foreach(var s in new[]{a,b})
             {
                 s.StageProfilingEnabled=true;
                 Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
-                if(s.StaticBoxBoundsRejected!=0||s.StaticBoxExactQueries!=0)
+                if(Rejected(s)!=0||Queries(s)!=0)
                     throw new InvalidOperationException("Box query reset");
             }
             long ta=0,tb=0;const int frames=24;
@@ -749,15 +790,15 @@ internal static class Program
             for(int i=0;i<a.FaceContactCount;i++)
                 if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
                     throw new InvalidOperationException("Box rejection changed face attribution");
-            if(a.StaticBoxBoundsRejected!=0||b.StaticBoxBoundsRejected<=0||b.StaticBoxExactQueries<=0||
-                a.StaticBoxExactQueries!=b.StaticBoxExactQueries+b.StaticBoxBoundsRejected||b.BoxContactImpulseCount<=0)
+            if(Rejected(a)!=0||Rejected(b)<=0||Queries(b)<=0||
+                Queries(a)!=Queries(b)+Rejected(b)||Hits(b)<=0)
                 throw new InvalidOperationException("Box query accounting");
             double Ms(long t)=>t*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
             double sa=Ms(a.ProfileTicks(NodeBeamSolver.ProfileStage.StaticSweep)),
                 sb=Ms(b.ProfileTicks(NodeBeamSolver.ProfileStage.StaticSweep));
-            csv.WriteLine(FormattableString.Invariant($"{side},{substeps},{Ms(ta):R},{Ms(tb):R},{sa:R},{sb:R},{a.StaticBoxExactQueries},{b.StaticBoxExactQueries},{b.StaticBoxBoundsRejected},{b.BoxContactImpulseCount}"));
+            csv.WriteLine(FormattableString.Invariant($"{side},{substeps},{Ms(ta):R},{Ms(tb):R},{sa:R},{sb:R},{Queries(a)},{Queries(b)},{Rejected(b)},{Hits(b)}"));
             csv.Flush();
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STATIC BOX WORKLOAD | side {side} {substeps} | step {Ms(ta):F3}->{Ms(tb):F3} ms static {sa:F3}->{sb:F3} ms | exact {a.StaticBoxExactQueries}->{b.StaticBoxExactQueries} rejected {b.StaticBoxBoundsRejected} hits {b.BoxContactImpulseCount} | exact parity"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STATIC {(plane?"PLANE":"BOX")} WORKLOAD | side {side} {substeps} | step {Ms(ta):F3}->{Ms(tb):F3} ms static {sa:F3}->{sb:F3} ms | exact {Queries(a)}->{Queries(b)} rejected {Rejected(b)} hits {Hits(b)} | exact parity"));
         }
     }
 
@@ -874,12 +915,17 @@ internal static class Program
         {
             var m=new RefinedFrontChassis(refineCabinSkin:cabin);
             foreach(var preset in new[]{RefinedFrontChassis.SolverPreset.Reference,
-                RefinedFrontChassis.SolverPreset.OptimizedSerial,RefinedFrontChassis.SolverPreset.FastResearch})
+                RefinedFrontChassis.SolverPreset.OptimizedSerial,RefinedFrontChassis.SolverPreset.FastResearch,
+                RefinedFrontChassis.SolverPreset.FastResearchStaticBox})
             {
                 bool optimized=preset!=RefinedFrontChassis.SolverPreset.Reference;
-                bool fast=preset==RefinedFrontChassis.SolverPreset.FastResearch;
+                bool boxFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBox;
+                bool fast=preset==RefinedFrontChassis.SolverPreset.FastResearch||boxFast;
                 var a=m.CreateSolver(optimized:optimized,cachePatchBounds:fast,groupFaceTravel:fast);
+                a.RejectSeparatedStaticBoxes=boxFast;
                 var b=m.CreateSolverForPreset(preset);
+                if(b.RejectSeparatedStaticBoxes!=boxFast||b.RejectSeparatedStaticPlanes)
+                    throw new InvalidOperationException("Preset static rejection flags");
                 if(a.NodeCount!=b.NodeCount||a.BeamCount!=b.BeamCount||a.FaceContactCount!=b.FaceContactCount||
                     a.UniqueFaceBounds!=b.UniqueFaceBounds||a.UniqueFaceTravelPairs!=b.UniqueFaceTravelPairs||
                     a.UniquePatchBounds!=b.UniquePatchBounds||b.AxialGeometryWorkers!=1)
@@ -905,7 +951,7 @@ internal static class Program
             try{m.CreateSolverForPreset((RefinedFrontChassis.SolverPreset)99);}catch(ArgumentOutOfRangeException){rejected=true;}
             if(!rejected)throw new InvalidOperationException("Invalid preset accepted");
         }
-        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, both densities");
+        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, static box research, both densities");
     }
 
     private static void RefinedWorkload()
