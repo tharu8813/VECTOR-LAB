@@ -38,12 +38,20 @@ A two-bar shallow arch under a ramped vertical load exercises geometric snap-thr
 
 Independent JavaScript double-precision sanity check (not Unity/C# execution): loaded tip deflection 0.04069 m, after unloading 0.00317 m; twist +1.2415 / -1.2415 deg, residual magnitude 0.00792 deg; minimum arch height about +0.04124 / -0.12232 m (substep minima in reference calculation; C# records outer-step samples). The marker VECTOR LAB LOAD PASS is required before NODE BEAM PASS. Unity checks remain pending.
 
+## S04b-1: straight angular bending joints
+
+Optional BendSpec joins two initially straight axial beams sharing one node. The elastic potential is U = k(1 + dot(u,v)), where u and v point outward from the shared node. Near straight, this is approximately half k times squared angle deviation, so k is the small-angle rotational stiffness in N·m/rad². The analytic negative gradient applies balanced forces to all three nodes. The potential is rotation-invariant, with no acos singularity at the rest angle. It is a simplified straight-joint model: no angular damping, plastic hinge, independent twist, arbitrary rest angle, or full beam-section constitutive model. At a fully folded angle the restoring moment vanishes; this is not suitable for severe folds without further modeling.
+
+The solver includes bending potential in mechanical energy, exposes angular momentum, rejects duplicate/non-straight joints and deactivates a joint if either parent beam fractures. It adds a conservative initial stiffness estimate and rejects active joint lengths below half of original; neither is a nonlinear stability guarantee. Existing axial-only fixtures use no joints and are unchanged.
+
+Synthetic 3-node checks use two 1 m beams, 2 kg nodes, 2,000 N/m axial stiffness, 40 N·m/rad² optional bending stiffness, 120 Hz and 16 substeps. Compare pinned vs bending-enabled peak end deflection after a 2 N·s transverse impulse, free linear/angular momentum and energy, fracture deactivation and reset, invalid geometry. Independent JavaScript double-precision reproduction of the elastic cases: peak 0.84043 m without bending vs 0.22204 m with bending; free peak absolute relative energy error 0.0477%; free momentum (0,2,0) N·s and angular momentum z=2 kg·m²/s preserved to floating-point roundoff. This is not C# or Unity execution evidence. VECTOR LAB BEND PASS is required before NODE BEAM PASS.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
-2. Execute lattice and load fixtures; develop true angular/section-based bending and torsion, column buckling and strain-rate effects with independent reference benchmarks.
+2. Execute lattice and load fixtures; extend the straight angular joint to section-based bending and independent torsion, column buckling and strain-rate effects with independent reference benchmarks.
 3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
-Current limits: no bending/torsion constitutive law, calibrated column buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
+Current limits: no full section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

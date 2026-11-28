@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // Research only: SI units, axial springs, no vehicle/PhysX coupling.
+    // Research only: SI units, axial springs and optional straight bending joints, no vehicle/PhysX coupling.
     // The owner supplies a fixed step and explicitly selected substep count.
     public sealed class NodeBeamSolver
     {
@@ -28,6 +28,25 @@ namespace VectorLab.Research
             }
         }
 
+        // Straight rest joint linking two axial beams that share a middle node.
+        // Stiffness in N*m/rad^2 (small-angle tangent).
+        public readonly struct BendSpec
+        {
+            public readonly int LeftBeam, RightBeam;
+            public readonly float Stiffness;
+            public BendSpec(int leftBeam, int rightBeam, float stiffness)
+            { LeftBeam = leftBeam; RightBeam = rightBeam; Stiffness = stiffness; }
+        }
+
+        private readonly struct BendJoint
+        {
+            public readonly BendSpec Spec;
+            public readonly int A, B, C;
+            public BendJoint(BendSpec spec, int a, int b, int c)
+            { Spec = spec; A = a; B = b; C = c; }
+        }
+
+        private readonly BendJoint[] bends;
         private readonly NodeSpec[] nodes;
         private readonly BeamSpec[] beams;
         private readonly Vector3[] positions, velocities, forces, appliedLoads, initialDirections;
@@ -37,13 +56,15 @@ namespace VectorLab.Research
 
         public int NodeCount => nodes.Length;
         public int BeamCount => beams.Length;
+        public int BendCount => bends.Length;
+        public bool BendActive(int i) => !broken[bends[i].Spec.LeftBeam] && !broken[bends[i].Spec.RightBeam];
         public Vector3 Position(int i) => positions[i];
         public Vector3 Velocity(int i) => velocities[i];
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -75,6 +96,32 @@ namespace VectorLab.Research
                 initialDirections[i] = delta / originalLengths[i];
                 stiffnessSum[b.A] += b.Stiffness; stiffnessSum[b.B] += b.Stiffness;
                 dampingSum[b.A] += b.Damping; dampingSum[b.B] += b.Damping;
+            }
+            bends = new BendJoint[bendSpecs?.Length ?? 0];
+            var bendPairs = new System.Collections.Generic.HashSet<long>();
+            for (int i = 0; i < bends.Length; i++)
+            {
+                var spec = bendSpecs[i];
+                int l = spec.LeftBeam, r = spec.RightBeam;
+                if (l < 0 || l >= beams.Length || r < 0 || r >= beams.Length || l == r ||
+                    !Finite(spec.Stiffness) || spec.Stiffness <= 0f)
+                    throw new ArgumentException("Invalid bending joint.");
+                long key = ((long)Math.Min(l, r) << 32) | (uint)Math.Max(l, r);
+                if (!bendPairs.Add(key)) throw new ArgumentException("Duplicate bending joint.");
+                var left = beams[l]; var right = beams[r];
+                int b = left.A == right.A || left.A == right.B ? left.A : left.B;
+                if (b != right.A && b != right.B) throw new ArgumentException("Bending beams must share a node.");
+                int a = left.A == b ? left.B : left.A, c = right.A == b ? right.B : right.A;
+                Vector3 u = (nodes[a].Position - nodes[b].Position).normalized;
+                Vector3 v = (nodes[c].Position - nodes[b].Position).normalized;
+                if (a == c || (u + v).sqrMagnitude > 1e-8f)
+                    throw new ArgumentException("Only initially straight bending joints are supported.");
+                bends[i] = new BendJoint(spec, a, b, c);
+                // Conservative initial rate estimate; active joints also check
+                // current lengths before applying forces. Not a stability proof.
+                float minLength = Mathf.Min(originalLengths[l], originalLengths[r]);
+                float bound = 16f * spec.Stiffness / (minLength * minLength);
+                stiffnessSum[a] += bound; stiffnessSum[b] += bound; stiffnessSum[c] += bound;
             }
             for (int i = 0; i < nodes.Length; i++)
             {
@@ -152,6 +199,25 @@ namespace VectorLab.Research
                 Vector3 force = axis * (b.Stiffness * (length - restLengths[i]) + b.Damping * relativeSpeed);
                 forces[b.A] += force; forces[b.B] -= force;
             }
+            for (int i = 0; i < bends.Length; i++)
+            {
+                if (!BendActive(i)) continue;
+                var joint = bends[i];
+                Vector3 a = positions[joint.A] - positions[joint.B];
+                Vector3 c = positions[joint.C] - positions[joint.B];
+                float la = a.magnitude, lc = c.magnitude;
+                if (la < .5f * originalLengths[joint.Spec.LeftBeam] ||
+                    lc < .5f * originalLengths[joint.Spec.RightBeam])
+                    throw new InvalidOperationException("Active bending joint collapsed; reset required.");
+                Vector3 u = a / la, v = c / lc;
+                float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f);
+                // U = k(1 + u dot v); F = -gradient(U). No singular acos
+                // derivative at the straight rest configuration.
+                Vector3 fa = -joint.Spec.Stiffness / la * (v - cosine * u);
+                Vector3 fc = -joint.Spec.Stiffness / lc * (u - cosine * v);
+                forces[joint.A] += fa; forces[joint.C] += fc;
+                forces[joint.B] -= fa + fc;
+            }
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -169,7 +235,30 @@ namespace VectorLab.Research
             return sum;
         }
 
-        // Mechanical kinetic + elastic spring energy only; excludes gravity potential
+        public Vector3 AngularMomentum(Vector3 origin)
+        {
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < nodes.Length; i++)
+                sum += Vector3.Cross(positions[i] - origin, nodes[i].Mass * velocities[i]);
+            return sum;
+        }
+
+        public double BendingEnergy()
+        {
+            double sum = 0;
+            for (int i = 0; i < bends.Length; i++)
+            {
+                if (!BendActive(i)) continue;
+                var j = bends[i];
+                Vector3 u = (positions[j.A] - positions[j.B]).normalized;
+                Vector3 v = (positions[j.C] - positions[j.B]).normalized;
+                // Equivalent to k(1 + cos(theta)), more accurate near straight.
+                sum += .5 * j.Spec.Stiffness * (u + v).sqrMagnitude;
+            }
+            return sum;
+        }
+
+        // Mechanical kinetic + elastic spring and bending energy only; excludes gravity potential
         // and heat, plastic work and energy released at fracture.
         public double MechanicalEnergy()
         {
@@ -182,7 +271,7 @@ namespace VectorLab.Research
                 double extension = Vector3.Distance(positions[b.A], positions[b.B]) - restLengths[i];
                 sum += .5 * b.Stiffness * extension * extension;
             }
-            return sum;
+            return sum + BendingEnergy();
         }
 
         private static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
