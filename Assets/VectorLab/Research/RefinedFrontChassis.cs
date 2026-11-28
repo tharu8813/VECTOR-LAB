@@ -10,6 +10,13 @@ namespace VectorLab.Research
     public sealed class RefinedFrontChassis
     {
         public const int Grid=5;
+        [Flags]
+        public enum SolverOptimizations
+        {
+            None=0, Bounds=1, LocalFaceEnergy=2, LocalStaticSelfEnergy=4,
+            TravelCache=8, BoundsCache=16,
+            All=Bounds|LocalFaceEnergy|LocalStaticSelfEnergy|TravelCache|BoundsCache
+        }
         private readonly NodeBeamSolver.NodeSpec[] nodes;
         private readonly NodeBeamSolver.BeamSpec[] beams;
         private readonly NodeBeamSolver.BendSpec[] bends;
@@ -199,7 +206,7 @@ namespace VectorLab.Research
                 BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))
                 throw new InvalidOperationException("Unexpected refined front topology.");
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -219,6 +226,10 @@ namespace VectorLab.Research
                 boxes=new[]{new StaticBoxContact(new Vector3(sideObstacle<0?-far:near,.2f,-.22f),
                     new Vector3(sideObstacle<0?-near:far,1.4f,.22f))};
             }
+            var options=optimizationOverride??(optimized?SolverOptimizations.All:SolverOptimizations.None);
+            bool Has(SolverOptimizations flag)=>(options&flag)!=0;
+            if((options&~SolverOptimizations.All)!=0||(Has(SolverOptimizations.BoundsCache)&&!Has(SolverOptimizations.Bounds)))
+                throw new ArgumentException("Invalid solver optimization combination.");
             var pose=nodes;
             var contacts=faces;
             if(roofStriker)
@@ -243,8 +254,8 @@ namespace VectorLab.Research
             }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0,
-                rejectDiscreteFaceBounds:optimized,localFaceProjectionEnergy:optimized,
-                localStaticSelfProjectionEnergy:optimized,cacheFaceTravel:optimized,cacheFaceBounds:optimized);
+                rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
+                localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache));
         }
     }
 }
