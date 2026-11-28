@@ -94,6 +94,12 @@ namespace VectorLab.Research
         public long DiscreteFaceGeometryQueries { get; private set; }
         public long DiscreteFaceBoundsRejected { get; private set; }
         private readonly bool rejectDiscreteFaceBounds;
+        private readonly (int Node,int Vertex)[] faceTravelPairs;
+        private readonly int[] faceTravelNodes;
+        private readonly Vector3[] facePredictedVelocities;
+        public long FaceTravelPairChecks { get; private set; }
+        public long FaceTravelVelocityEvaluations { get; private set; }
+        public int UniqueFaceTravelPairs=>faceTravelPairs?.Length??0;
         public long FrozenPotentialEvaluations { get; private set; }
         public long LocalFacePotentialEvaluations { get; private set; }
         public long LocalFacePotentialTerms { get; private set; }
@@ -334,7 +340,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -417,6 +423,25 @@ namespace VectorLab.Research
                     throw new ArgumentException("Initial node overlaps triangle.");
             }
             faceGroups=groups.ConvertAll(group=>group.ToArray()).ToArray();
+            if(cacheFaceTravel&&!continuousFaceContact)
+            {
+                var pairs=new System.Collections.Generic.List<(int Node,int Vertex)>();
+                var seen=new System.Collections.Generic.HashSet<(int,int)>();
+                var used=new System.Collections.Generic.HashSet<int>();
+                foreach(var f in faceContacts)
+                {
+                    Add(f.Node,f.A);Add(f.Node,f.B);Add(f.Node,f.C);
+                }
+                faceTravelPairs=pairs.ToArray();
+                faceTravelNodes=new int[used.Count];used.CopyTo(faceTravelNodes);Array.Sort(faceTravelNodes);
+                facePredictedVelocities=new Vector3[nodes.Length];
+                void Add(int query,int vertex)
+                {
+                    // Ordered pair: each query sphere has its own radius.
+                    if(seen.Add((query,vertex)))pairs.Add((query,vertex));
+                    used.Add(query);used.Add(vertex);
+                }
+            }
             planes = contactPlanes == null ? Array.Empty<StaticPlaneContact>() :
                 (StaticPlaneContact[])contactPlanes.Clone();
             if (planes.Length > 3) throw new ArgumentException("At most three orthogonal planes supported.");
@@ -715,6 +740,7 @@ namespace VectorLab.Research
             SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
+            FaceTravelPairChecks=FaceTravelVelocityEvaluations=0;
             LocalFacePotentialEvaluations=0;LocalFacePotentialTerms=0;
             LocalStaticPotentialEvaluations=LocalSelfPotentialEvaluations=0;
             LocalStaticPotentialTerms=LocalSelfPotentialTerms=0;
@@ -1409,15 +1435,31 @@ namespace VectorLab.Research
 
         private void GuardFaceTravel(float h)
         {
+            if(faceTravelPairs!=null)
+            {
+                foreach(int i in faceTravelNodes)
+                {facePredictedVelocities[i]=PredictedVelocity(i,h);FaceTravelVelocityEvaluations++;}
+                foreach(var pair in faceTravelPairs)
+                {
+                    FaceTravelPairChecks++;
+                    if((facePredictedVelocities[pair.Node]-facePredictedVelocities[pair.Vertex]).magnitude*h>.25f*nodes[pair.Node].Radius)
+                        throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                }
+                return;
+            }
             foreach(var face in faceContacts)
             {
-                Vector3 v=PredictedVelocity(face.Node,h);
+                Vector3 v=PredictedVelocity(face.Node,h);FaceTravelVelocityEvaluations++;
                 float bound=.25f*nodes[face.Node].Radius;
-                if((v-PredictedVelocity(face.A,h)).magnitude*h>bound||
-                    (v-PredictedVelocity(face.B,h)).magnitude*h>bound||
-                    (v-PredictedVelocity(face.C,h)).magnitude*h>bound)
+                if(ExceedsFaceTravel(v,face.A,h,bound)||ExceedsFaceTravel(v,face.B,h,bound)||ExceedsFaceTravel(v,face.C,h,bound))
                     throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
             }
+        }
+
+        private bool ExceedsFaceTravel(Vector3 v,int vertex,float h,float bound)
+        {
+            FaceTravelPairChecks++;FaceTravelVelocityEvaluations++;
+            return (v-PredictedVelocity(vertex,h)).magnitude*h>bound;
         }
 
         private float InverseMass(int i)=>nodes[i].Fixed?0:1f/nodes[i].Mass;
