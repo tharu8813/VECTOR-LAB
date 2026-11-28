@@ -79,7 +79,7 @@ namespace VectorLab.Research
                 contactBoxes:boxes,selfContactSettings:new SelfContactSettings(iterations:4),
                 continuousStaticContact:continuous,continuousSelfContact:continuous,
                 trackEnergy:true,constrainRestingContact:underbodyObstacle,
-                surfaceContacts:firewall?FirewallContacts():null);
+                surfaceContacts:firewall?FirewallContacts():null,continuousFaceContact:firewall&&continuous);
         }
         // Two triangles on the deformable A-ring, tested only against engine
         // corner spheres. No additional mass, stiffness or shell material.

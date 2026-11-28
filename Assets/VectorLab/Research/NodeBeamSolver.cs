@@ -80,6 +80,11 @@ namespace VectorLab.Research
         }
 
         private readonly NodeFaceContact.Spec[] faceContacts;
+        private readonly bool continuousFaceContact;
+        public long SweptFaceContactCount { get; private set; }
+        public long SweptFaceQueryCount { get; private set; }
+        public long SweptFaceUncertainCount { get; private set; }
+        public double TruncatedFaceDriftTime { get; private set; }
         private readonly int[][] faceGroups;
         public int FacePatchCount=>faceGroups.Length;
         public int FaceContactCount=>faceContacts.Length;
@@ -209,7 +214,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -222,8 +227,10 @@ namespace VectorLab.Research
             nodes = (NodeSpec[])nodeSpecs.Clone();
             faceContacts=surfaceContacts==null?Array.Empty<NodeFaceContact.Spec>():
                 (NodeFaceContact.Spec[])surfaceContacts.Clone();
-            if(faceContacts.Length>4096 || (faceContacts.Length>0&&(continuousSelfContact||continuousStaticContact)))
-                throw new ArgumentException("Face contacts require discrete mode and at most 4096 explicit pairs.");
+            this.continuousFaceContact=continuousFaceContact;
+            if(faceContacts.Length>4096 || (faceContacts.Length>0&&!continuousFaceContact&&(continuousSelfContact||continuousStaticContact)) ||
+                (continuousFaceContact&&faceContacts.Length==0))
+                throw new ArgumentException("Invalid face contact/CCD configuration.");
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
             forces = new Vector3[nodes.Length]; appliedLoads = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
@@ -408,6 +415,10 @@ namespace VectorLab.Research
             }
             if (!Finite(maxFrequencySquared) || !Finite(maxDampingRate))
                 throw new ArgumentException("Material rates overflow.");
+            if(continuousFaceContact &&
+                ((planes.Length+boxes.Length>0&&!continuousStaticContact)||
+                 (selfContactSettings!=null&&!continuousSelfContact)))
+                throw new ArgumentException("Surface CCD requires CCD for every enabled contact family.");
             selfContact = selfContactSettings;
             this.continuousSelfContact = continuousSelfContact;
             if (continuousSelfContact)
@@ -543,6 +554,7 @@ namespace VectorLab.Research
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
+            SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             FaceContactSupportImpulse=Vector3.zero;FaceContactCorrectionDistance=0;
             RestingConstraintNormalLoss=0;
@@ -663,7 +675,7 @@ namespace VectorLab.Research
                 forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
             }
             if(constrainRestingContact) ApplyRestingForceConstraints(h);
-            GuardFaceTravel(h);
+            if(!continuousFaceContact) GuardFaceTravel(h);
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -671,7 +683,7 @@ namespace VectorLab.Research
                 if (!continuousSelfContact && selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
-                if (!continuousSelfContact)
+                if (!continuousSelfContact&&!continuousFaceContact)
                 {
                     if (continuousStaticContact) DriftWithStaticSweep(i, h);
                     else positions[i] += velocities[i] * h;
@@ -679,7 +691,7 @@ namespace VectorLab.Research
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
-            if (continuousSelfContact) DriftWithSweptSelf(h);
+            if (continuousSelfContact||continuousFaceContact) DriftWithSweptSelf(h);
             ResolveContacts();
             for(int i=0;i<nodes.Length;i++)
             {
@@ -818,7 +830,7 @@ namespace VectorLab.Research
             for(int eventIndex=0;eventIndex<32 && remaining>0;eventIndex++)
             {
                 double earliest=2;
-                int hitA=-1,hitB=-1,staticNode=-1;
+                int hitA=-1,hitB=-1,staticNode=-1,faceIndex=-1;
                 StaticHit staticHit=default;
                 Vector3 normal=Vector3.zero;
                 if(continuousStaticContact)
@@ -827,8 +839,8 @@ namespace VectorLab.Research
                         {
                             earliest=candidate.Time; staticNode=i; staticHit=candidate;
                         }
-                var candidates = sweptBroadphase != null ?
-                    sweptBroadphase.Build(positions,velocities,remaining) :
+                var candidates = !continuousSelfContact?Array.Empty<long>():
+                    sweptBroadphase != null ? sweptBroadphase.Build(positions,velocities,remaining) :
                     (System.Collections.Generic.IReadOnlyList<long>)sweptSelfPairs;
                 LastSweptCandidateCount = candidates.Count;
                 if (sweptBroadphase != null) SweptBoundsChecks += sweptBroadphase.AxisChecks;
@@ -844,9 +856,24 @@ namespace VectorLab.Research
                         earliest=hit.Time; hitA=a; hitB=b; normal=hit.Normal; staticNode=-1;
                     }
                 }
-                if(hitA<0 && staticNode<0) { AdvanceAll(remaining); return; }
+                if(continuousFaceContact)
+                {
+                    int candidateIndex=FindSweptFace(remaining,earliest,out double faceTime);
+                    if(candidateIndex>=0)
+                    {earliest=faceTime;faceIndex=candidateIndex;hitA=-1;staticNode=-1;}
+                }
+                if(hitA<0 && staticNode<0 && faceIndex<0) { AdvanceAll(remaining); return; }
                 AdvanceAll(remaining*(float)earliest);
                 if(staticNode>=0) ApplyStaticHit(staticNode,staticHit);
+                else if(faceIndex>=0)
+                {
+                    var f=faceContacts[faceIndex];
+                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
+                    if(g.Distance>nodes[f.Node].Radius+4e-6f||g.Distance<=1e-7f||
+                        !ApplyFaceResponse(f,g,Mathf.Max(0,nodes[f.Node].Radius-g.Distance),true))
+                        FailFaceDrift(remaining*(float)(1-earliest),"Candidate response ambiguous");
+                    SweptFaceContactCount++;
+                }
                 else
                 {
                     var result=SpherePairContact.ResolveKnownContact(positions[hitA],positions[hitB],
@@ -860,7 +887,70 @@ namespace VectorLab.Research
             }
             // One global interval, not one interval per node. Do not double count
             // it in the static-only per-node truncation diagnostic.
+            if(continuousFaceContact&&remaining>0)
+                FailFaceDrift(remaining,"Global event budget exhausted");
             TruncatedSelfDriftTime+=remaining;
+        }
+
+        private void FailFaceDrift(float remaining,string reason)
+        {
+            SweptFaceUncertainCount++;
+            TruncatedFaceDriftTime+=remaining;
+            throw new InvalidOperationException("Surface CCD: "+reason+"; reset required.");
+        }
+
+        // A fixed supporting plane at the candidate separates every vertex
+        // from the sphere for the rest of linear drift, within query tolerance.
+        // This permits stable/separating contacts without blindly ignoring a
+        // deforming or grazing triangle that might later approach.
+        private bool SafeFaceRemainder(NodeFaceContact.Spec f,SweptNodeFace.Result hit,float remaining)
+        {
+            float radius=nodes[f.Node].Radius;
+            double allowance=Math.Min(2e-6,radius*.02);
+            Vector3 n=hit.Normal;
+            foreach(int j in new[]{f.A,f.B,f.C})
+            {
+                Vector3 delta=positions[f.Node]-positions[j];
+                Vector3 drift=(velocities[f.Node]-velocities[j])*remaining;
+                if(DotDouble(delta,n)+DotDouble(drift,n)*hit.Time<radius-allowance ||
+                    DotDouble(delta,n)+DotDouble(drift,n)<radius-allowance) return false;
+            }
+            return true;
+        }
+
+        private int FindSweptFace(float remaining,double upper,out double time)
+        {
+            int selected=-1;time=upper;
+            double uncertainTime=double.PositiveInfinity;
+            foreach(var group in faceGroups)
+            foreach(int index in group)
+            {
+                var f=faceContacts[index];int i=f.Node;
+                float radius=nodes[i].Radius;
+                double tolerance=Math.Min(1e-6,radius*.01);
+                SweptFaceQueryCount++;
+                var hit=SweptNodeFace.Query(positions[i],positions[f.A],positions[f.B],positions[f.C],
+                    velocities[i]*remaining,velocities[f.A]*remaining,velocities[f.B]*remaining,
+                    velocities[f.C]*remaining,radius,tolerance);
+                if(hit.State==SweptNodeFace.Status.Miss)continue;
+                if(hit.State==SweptNodeFace.Status.Uncertain)
+                {uncertainTime=Math.Min(uncertainTime,hit.Time);continue;}
+                Vector3 w=hit.Weights;
+                float vn=Vector3.Dot(velocities[i]-(velocities[f.A]*w.x+velocities[f.B]*w.y+
+                    velocities[f.C]*w.z),hit.Normal);
+                if(vn>=-1e-6f)
+                {
+                    if(!SafeFaceRemainder(f,hit,remaining))uncertainTime=Math.Min(uncertainTime,hit.Time);
+                    continue;
+                }
+                // Static then sphere pair then stable face input order on ties.
+                if(hit.Time<time){time=hit.Time;selected=index;}
+            }
+            // Earlier events can change drift and invalidate later uncertainty.
+            // At or before the next event it cannot be ignored.
+            if(uncertainTime<=Math.Min(1,time))
+                FailFaceDrift(remaining,"Unresolved moving triangle query");
+            return selected;
         }
 
         private void DriftWithStaticSweep(int i,float h)
@@ -972,47 +1062,54 @@ namespace VectorLab.Research
                 if(depth<0)continue;
                 if(g.Distance<=1e-7f)
                     throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
-                Vector3 n=g.Normal;
-                Vector3 w=g.Weights;
-                float wi=InverseMass(i),wa=InverseMass(a),wb=InverseMass(b),wc=InverseMass(c);
-                double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;
-                if(depth>0)
-                {
-                    double before=trackEnergy?FrozenPotential():0;
-                    Vector3 correction=n*(float)(depth/effective);
-                    positions[i]+=correction*wi;
-                    positions[a]-=correction*(wa*w.x);
-                    positions[b]-=correction*(wb*w.y);
-                    positions[c]-=correction*(wc*w.z);
-                    if(trackEnergy) ContactProjectionEnergy+=FrozenPotential()-before;
-                    FaceContactCorrectionDistance+=depth;
-                }
-                float vn=Vector3.Dot(velocities[i]-(velocities[a]*w.x+velocities[b]*w.y+velocities[c]*w.z),n);
-                if(vn<0)
-                {
-                    float e=allowRestitution&&-vn>=f.BounceThreshold?f.Restitution:0;
-                    Vector3 impulse=n*(float)(-(1.0+e)*vn/effective);
-                    FaceVertexImpulse(i,impulse);
-                    FaceVertexImpulse(a,-w.x*impulse);
-                    FaceVertexImpulse(b,-w.y*impulse);
-                    FaceVertexImpulse(c,-w.z*impulse);
-                    FaceContactKineticLoss+=.5*vn*vn/effective*(1.0-e*e);
-                    FaceContactImpulseCount++;
-                }
-                if(trackEnergy&&(depth>0||vn<0))
-                {energyContactSeen[i]=true;energyContactSeen[a]=true;energyContactSeen[b]=true;energyContactSeen[c]=true;}
+                ApplyFaceResponse(f,g,depth,allowRestitution);
             }
+        }
+
+        private bool ApplyFaceResponse(NodeFaceContact.Spec f,NodeFaceContact.Closest g,float depth,bool allowRestitution)
+        {
+            int i=f.Node,a=f.A,b=f.B,c=f.C;
+            Vector3 n=g.Normal;
+            Vector3 w=g.Weights;
+            float wi=InverseMass(i),wa=InverseMass(a),wb=InverseMass(b),wc=InverseMass(c);
+            double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;
+            if(depth>0)
+            {
+                double before=trackEnergy?FrozenPotential():0;
+                Vector3 correction=n*(float)(depth/effective);
+                positions[i]+=correction*wi;
+                positions[a]-=correction*(wa*w.x);
+                positions[b]-=correction*(wb*w.y);
+                positions[c]-=correction*(wc*w.z);
+                if(trackEnergy) ContactProjectionEnergy+=FrozenPotential()-before;
+                FaceContactCorrectionDistance+=depth;
+            }
+            float vn=Vector3.Dot(velocities[i]-(velocities[a]*w.x+velocities[b]*w.y+velocities[c]*w.z),n);
+            if(vn<0)
+            {
+                float e=allowRestitution&&-vn>=f.BounceThreshold?f.Restitution:0;
+                Vector3 impulse=n*(float)(-(1.0+e)*vn/effective);
+                FaceVertexImpulse(i,impulse);
+                FaceVertexImpulse(a,-w.x*impulse);
+                FaceVertexImpulse(b,-w.y*impulse);
+                FaceVertexImpulse(c,-w.z*impulse);
+                FaceContactKineticLoss+=.5*vn*vn/effective*(1.0-e*e);
+                FaceContactImpulseCount++;
+            }
+            if(trackEnergy&&(depth>0||vn<0))
+            {energyContactSeen[i]=true;energyContactSeen[a]=true;energyContactSeen[b]=true;energyContactSeen[c]=true;}
+            return vn<0;
         }
 
         private void ResolveContacts()
         {
             if(faceContacts.Length>0)
             {
-                ResolveStaticSweep(true);
+                ResolveStaticSweep(!continuousFaceContact);
                 for(int i=0;i<Math.Max(4,selfContact==null?0:selfContact.Iterations);i++)
                 {
-                    if(selfContact!=null) ResolveSelfContactSweep(i==0);
-                    ResolveFaceSweep(i==0);
+                    if(selfContact!=null) ResolveSelfContactSweep(!continuousFaceContact&&i==0);
+                    ResolveFaceSweep(!continuousFaceContact&&i==0);
                     ResolveStaticSweep(false);
                 }
                 return;
