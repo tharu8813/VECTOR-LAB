@@ -34,6 +34,8 @@ internal static class Program
         yield return ("refined-independent-substep-envelope",()=>RefinedSubstepEnvelope(true));
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("refined-stage-profile",RefinedStageProfile);
+        yield return ("static-box-bounds-guards",StaticBoxBoundsGuards);
+        yield return ("refined-static-box-workload",RefinedStaticBoxWorkload);
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
@@ -656,6 +658,107 @@ internal static class Program
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ALL NODE WINDOW | {caseName} {substeps} | peak {allPeak:F6} m/s pos {allPosition:F6} m | ticks above limit {allLargeTicks}/{(end-begin)*ticksPerFrame} first {firstLarge} last {lastLarge} most nodes {mostNodes} | final {allAfter:F6} m/s"));
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP FULL REPLAY | {caseName} {substeps} | samples {frames*ticksPerFrame} above {fullAbove} longest {longest} outside {outside} | peak {fullPeak:F6} m/s pos {fullPosition:F6} m final {fullFinal:F6} m/s | exact replay"));
         return (fullAbove,longest,fullPosition,fullFinal);
+    }
+
+    private static void StaticBoxBoundsGuards()
+    {
+        var box=new StaticBoxContact(Vector3.zero,new Vector3(1,1,1));
+        const float radius=.25f;
+        Vector3 v=Vector3.right;
+        foreach(var p in new[]{new Vector3(-.251f,.5f,.5f),new Vector3(1.251f,.5f,.5f),
+            new Vector3(.5f,-.251f,.5f),new Vector3(.5f,1.251f,.5f),
+            new Vector3(.5f,.5f,-.251f),new Vector3(.5f,.5f,1.251f)})
+        {
+            if(!box.RejectSeparated(p,v,1,radius,true,p)||box.Clearance(p,radius)<=0)
+                throw new InvalidOperationException("Separated box not certified");
+        }
+        foreach(var p in new[]{new Vector3(-.25f,.5f,.5f),new Vector3(-.249f,.5f,.5f),
+            new Vector3(-.2f,-.2f,.5f),new Vector3(.5f,.5f,.5f),new Vector3(float.NaN,0,0),
+            new Vector3(float.MaxValue,0,0)})
+            if(box.RejectSeparated(p,v,1,radius,true,p))
+                throw new InvalidOperationException("Box fallback required");
+        var far=new Vector3(-2,.5f,.5f);
+        if(box.RejectSeparated(far,v,1,radius,true,new Vector3(float.MaxValue,0,0))||
+            box.RejectSeparated(far,new Vector3(float.NaN,0,0),1,radius,false,Vector3.zero)||
+            box.RejectSeparated(far,v,0,radius,false,Vector3.zero)||
+            box.RejectSeparated(far,v,1,-1,false,Vector3.zero))
+            throw new InvalidOperationException("Invalid box input must use exact path");
+        var random=new Random(1931);int rejected=0;
+        for(int i=0;i<8192;i++)
+        {
+            var p=new Vector3((float)(random.NextDouble()*4-1.5),(float)(random.NextDouble()*4-1.5),
+                (float)(random.NextDouble()*4-1.5));
+            float rad=(float)random.NextDouble();
+            if(!box.RejectSeparated(p,v,1,rad,true,p))continue;
+            rejected++;
+            var result=box.Resolve(p,v,1,rad);
+            if(box.Clearance(p,rad)<=0||result.Position.x!=p.x||result.Position.y!=p.y||result.Position.z!=p.z||
+                result.Velocity.x!=v.x||result.Velocity.y!=v.y||result.Velocity.z!=v.z||
+                result.Impulse.sqrMagnitude!=0||result.Correction!=0||result.KineticLoss!=0)
+                throw new InvalidOperationException("False static box rejection");
+        }
+        if(rejected==0)throw new InvalidOperationException("No static box rejection coverage");
+        Console.WriteLine($"VECTOR LAB STATIC BOX BOUNDS PASS | {rejected}/8192 certified; exact fallback");
+    }
+
+    private static void RefinedStaticBoxWorkload()
+    {
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-static-box-workload.csv");
+        csv.WriteLine("side,substeps,reference_ms,optimized_ms,reference_static_ms,optimized_static_ms,reference_queries,optimized_queries,rejected,box_hits");
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(int side in new[]{-1,1})
+        foreach(int substeps in new[]{92,128})
+        {
+            NodeBeamSolver Make()=>m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,sideObstacle:side);
+            void Launch(NodeBeamSolver s)
+            {for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.right*(side*3*m.Node(i).Mass));}
+            var a=Make();var b=Make();b.RejectSeparatedStaticBoxes=true;
+            foreach(var s in new[]{a,b})
+            {
+                s.StageProfilingEnabled=true;
+                Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
+                if(s.StaticBoxBoundsRejected!=0||s.StaticBoxExactQueries!=0)
+                    throw new InvalidOperationException("Box query reset");
+            }
+            long ta=0,tb=0;const int frames=24;
+            for(int frame=0;frame<frames;frame++)
+            {
+                long t=System.Diagnostics.Stopwatch.GetTimestamp();
+                a.Step(1f/120,substeps,Vector3.zero);
+                ta+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                t=System.Diagnostics.Stopwatch.GetTimestamp();
+                b.Step(1f/120,substeps,Vector3.zero);
+                tb+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                for(int i=0;i<a.NodeCount;i++)
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i))||
+                        !Same(a.NodeStaticImpulse(i),b.NodeStaticImpulse(i))||
+                        !Same(a.NodeConstraintImpulse(i),b.NodeConstraintImpulse(i)))
+                        throw new InvalidOperationException("Box rejection changed node state or impulse");
+                for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i))
+                    throw new InvalidOperationException("Box rejection changed fracture");
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||
+                    a.ContactProjectionEnergy!=b.ContactProjectionEnergy||
+                    a.ContactKineticLoss!=b.ContactKineticLoss||a.ContactFrictionLoss!=b.ContactFrictionLoss||
+                    a.RestingConstraintNormalLoss!=b.RestingConstraintNormalLoss||
+                    a.ContactCorrectionDistance!=b.ContactCorrectionDistance||
+                    !Same(a.ExternalContactImpulse,b.ExternalContactImpulse)||
+                    a.BoxContactImpulseCount!=b.BoxContactImpulseCount||a.ContactImpulseCount!=b.ContactImpulseCount)
+                    throw new InvalidOperationException("Box rejection changed energy/contact ledger");
+            }
+            for(int i=0;i<a.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Box rejection changed face attribution");
+            if(a.StaticBoxBoundsRejected!=0||b.StaticBoxBoundsRejected<=0||b.StaticBoxExactQueries<=0||
+                a.StaticBoxExactQueries!=b.StaticBoxExactQueries+b.StaticBoxBoundsRejected||b.BoxContactImpulseCount<=0)
+                throw new InvalidOperationException("Box query accounting");
+            double Ms(long t)=>t*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
+            double sa=Ms(a.ProfileTicks(NodeBeamSolver.ProfileStage.StaticSweep)),
+                sb=Ms(b.ProfileTicks(NodeBeamSolver.ProfileStage.StaticSweep));
+            csv.WriteLine(FormattableString.Invariant($"{side},{substeps},{Ms(ta):R},{Ms(tb):R},{sa:R},{sb:R},{a.StaticBoxExactQueries},{b.StaticBoxExactQueries},{b.StaticBoxBoundsRejected},{b.BoxContactImpulseCount}"));
+            csv.Flush();
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STATIC BOX WORKLOAD | side {side} {substeps} | step {Ms(ta):F3}->{Ms(tb):F3} ms static {sa:F3}->{sb:F3} ms | exact {a.StaticBoxExactQueries}->{b.StaticBoxExactQueries} rejected {b.StaticBoxBoundsRejected} hits {b.BoxContactImpulseCount} | exact parity"));
+        }
     }
 
     private static void RefinedStageProfile()
