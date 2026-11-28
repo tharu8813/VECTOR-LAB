@@ -149,11 +149,17 @@ Independent JavaScript 1D reference: two 2 kg spheres, radius .1 m, 120 Hz singl
 
 Limits: 512-node swept self mode and quadratic scans per event, sequential tie handling (not simultaneous constraint solve), no self-contact friction or swept beam/mesh contacts, numerical grazing and endpoint projection limitations. Static sweep geometry is unchanged. No real-time timing claims.
 
+## S05d-4: swept broadphase
+
+Default optimized self CCD uses swept sphere AABBs and sweep-and-prune, selecting the widest center-spread axis, rejecting separated intervals on all three axes, and sorting unique pair keys before exact TOI. Bounds cover full remaining drift and include a small float-rounding margin. Rebuild after every event; reusable entries, comparers and pair storage. Existing UseSpatialHash=false selects all-pairs reference for both discrete and swept contact (512 nodes); optimized mode now permits 8192 nodes, 2 million swept candidate budget. SweptBoundsChecks counts overlapping intervals on the chosen axis before other-axis rejection, LastSweptCandidateCount raw final candidates, SweptSelfCandidateChecks exact active-pair tests. These are distinct work measures, not wall-clock timings. Dense or long overlapping trajectories can still be quadratic; candidate overflow throws, requiring reset. No guarantee of real-time performance or arbitrary-scale floating-point robustness.
+
+Independent JavaScript regular grid reference: radius .1 m, spacing 1 m, common 1 m drift along X; 512 nodes 448 swept AABB candidates vs 130816 all-pairs; 4096 nodes 3840 vs 8386560; 8000 nodes 7600 vs 31996000. X-axis interval comparisons 44800/1505280/4636000 respectively (excluding terminating checks); candidates can be false positives because swept bounds ignore simultaneous time. Editor fixtures compare mixed-radius moving cloud TOI coverage against all-pairs, sorted uniqueness, crossing paths, unified wall/pair state and ledger vs all-pairs reference, exact grid counts and sparse 4096-node step. SWEPT BROADPHASE PASS required before NODE BEAM PASS. Unity execution and profiling pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD, optimize swept broadphase and improve energy accounting.
+3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 

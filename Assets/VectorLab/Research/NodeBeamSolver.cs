@@ -83,6 +83,9 @@ namespace VectorLab.Research
         private readonly bool continuousStaticContact;
         private readonly bool continuousSelfContact;
         private readonly long[] sweptSelfPairs;
+        private readonly SweptContactBroadphase sweptBroadphase;
+        public long SweptBoundsChecks { get; private set; }
+        public int LastSweptCandidateCount { get; private set; }
         public long SweptSelfContactCount { get; private set; }
         public long SweptSelfCandidateChecks { get; private set; }
         public double TruncatedSelfDriftTime { get; private set; }
@@ -313,15 +316,20 @@ namespace VectorLab.Research
             this.continuousSelfContact = continuousSelfContact;
             if (continuousSelfContact)
             {
-                if (selfContact == null || nodes.Length > 512 ||
+                if (selfContact == null || nodes.Length > (selfContact.UseSpatialHash ? 8192 : 512) ||
                     (!continuousStaticContact && planes.Length + boxes.Length > 0))
-                    throw new ArgumentException("Swept self-contact requires self settings, at most 512 nodes and static CCD when obstacles exist.");
-                var swept = new System.Collections.Generic.List<long>();
-                for (int a = 0; a < nodes.Length; a++)
-                for (int b = a + 1; b < nodes.Length; b++)
-                    if (nodes[a].Radius > 0 && nodes[b].Radius > 0 && !(nodes[a].Fixed && nodes[b].Fixed))
-                        swept.Add(PairKey(a,b));
-                sweptSelfPairs = swept.ToArray();
+                    throw new ArgumentException("Swept self-contact requires self settings, selected node budget and static CCD when obstacles exist.");
+                if (selfContact.UseSpatialHash)
+                    sweptBroadphase = new SweptContactBroadphase(Array.ConvertAll(nodes,n=>n.Radius));
+                else
+                {
+                    var swept = new System.Collections.Generic.List<long>();
+                    for (int a = 0; a < nodes.Length; a++)
+                    for (int b = a + 1; b < nodes.Length; b++)
+                        if (nodes[a].Radius > 0 && nodes[b].Radius > 0 && !(nodes[a].Fixed && nodes[b].Fixed))
+                            swept.Add(PairKey(a,b));
+                    sweptSelfPairs = swept.ToArray();
+                }
             }
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             if (selfContact != null)
@@ -429,6 +437,7 @@ namespace VectorLab.Research
             ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0;
             SweptContactCount = 0; TruncatedDriftTime = 0;
             SweptSelfContactCount = 0; SweptSelfCandidateChecks = 0; TruncatedSelfDriftTime = 0;
+            SweptBoundsChecks = 0; LastSweptCandidateCount = 0;
             LastSelfCandidateCount = 0; TotalSelfCandidateChecks = 0;
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
@@ -637,7 +646,12 @@ namespace VectorLab.Research
                         {
                             earliest=candidate.Time; staticNode=i; staticHit=candidate;
                         }
-                foreach(long key in sweptSelfPairs)
+                var candidates = sweptBroadphase != null ?
+                    sweptBroadphase.Build(positions,velocities,remaining) :
+                    (System.Collections.Generic.IReadOnlyList<long>)sweptSelfPairs;
+                LastSweptCandidateCount = candidates.Count;
+                if (sweptBroadphase != null) SweptBoundsChecks += sweptBroadphase.AxisChecks;
+                foreach(long key in candidates)
                 {
                     int a=(int)(key>>32),b=(int)key;
                     if(!SelfPairActive(key,a,b)) continue;
