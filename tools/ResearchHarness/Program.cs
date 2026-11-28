@@ -79,6 +79,7 @@ internal static class Program
         Check("refined-workload",RefinedWorkload);
         Check("parallel-axial-geometry",ParallelAxialGeometry);
         Check("shared-patch-guards",SharedPatchGuards);
+        Check("grouped-travel-guards",GroupedTravelGuards);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -98,6 +99,56 @@ internal static class Program
     // One-factor ablations against the full optimized 186-node model.
     // Compare only identical meshes and launches; timing across mesh
     // resolutions is diagnostic, not physical equivalence.
+    private static void GroupedTravelGuards()
+    {
+        // Two query radii share one moving triangle vertex set. Exercise
+        // certified, near-limit exact fallback, and rejected travel.
+        NodeBeamSolver Make(bool grouped)
+        {
+            var nodes=new[]{
+                new NodeBeamSolver.NodeSpec(new Vector3(.3f,.3f,2),1,false,.4f),
+                new NodeBeamSolver.NodeSpec(new Vector3(.3f,.3f,-2),1,false,.2f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,1),
+                new NodeBeamSolver.NodeSpec(Vector3.right,1),
+                new NodeBeamSolver.NodeSpec(Vector3.up,1,true)};
+            return new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),
+                surfaceContacts:new[]{new NodeFaceContact.Spec(0,2,3,4),new NodeFaceContact.Spec(1,2,3,4)},
+                cacheFaceTravel:true,groupFaceTravel:grouped);
+        }
+        foreach(float speed in new[]{0f,2f,4.9f,5.1f})
+        {
+            var a=Make(false);var b=Make(true);
+            bool Run(NodeBeamSolver s)
+            {
+                s.ApplyImpulse(2,Vector3.right*speed);
+                try{s.Step(.01f,1,Vector3.zero);return true;}
+                catch(InvalidOperationException e) when(e.Message.Contains("Face contact relative travel")){return false;}
+            }
+            bool passed=Run(a),groupPassed=Run(b);
+            if(passed!=groupPassed||passed!=(speed<=4.9f))
+                throw new InvalidOperationException("Grouped travel threshold mismatch");
+            if(passed)
+            {
+                if(b.TravelGroupBoundsBuilds!=1||b.TravelGroupChecks!=2||
+                    b.FaceTravelPairChecks+b.TravelGroupCertifiedPairs!=6||
+                    b.TravelGroupCertifiedPairs!=(speed==4.9f?3:6))
+                    throw new InvalidOperationException("Grouped travel certification or fallback coverage");
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var v=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                        throw new InvalidOperationException("Grouped travel state mismatch");
+                }
+            }
+            b.Reset();
+            if(b.TravelGroupChecks!=0||b.TravelGroupCertifiedPairs!=0||b.TravelGroupBoundsBuilds!=0)
+                throw new InvalidOperationException("Grouped travel reset");
+            b.Step(.01f,1,Vector3.zero);
+            if(b.TravelGroupCertifiedPairs!=6)throw new InvalidOperationException("Grouped travel reset reuse");
+        }
+        Console.WriteLine("VECTOR LAB GROUPED TRAVEL PASS | shared vertices, distinct radii, near-limit fallback, rejection, reset");
+    }
+
     private static void SharedPatchGuards()
     {
         // Two triangles shared by three query nodes: the first is far,
@@ -257,13 +308,13 @@ internal static class Program
         var cabin=new RefinedFrontChassis(refineCabinSkin:true);
         const RefinedFrontChassis.SolverOptimizations all=RefinedFrontChassis.SolverOptimizations.All;
         using var csv=new StreamWriter("Logs/ResearchHarness/refined-workload.csv");
-        csv.WriteLine("nodes,substeps,mode,frames,beams,bends,face_specs,step_ms,ms_per_frame,allocated_bytes,queries,rejected,bounds_builds,bounds_reuses,bounds_invalidations,travel_pairs,velocity_evals,frozen_potential,local_face_evals,local_face_terms,local_static_evals,local_static_terms,face_impulses,peak_ledger,peak_raw,peak_momentum,max_projection_difference_j,patch_builds,patch_reuses,patch_invalidations,patch_rejected_groups,patch_rejected_faces,patch_validation_faces");
+        csv.WriteLine("nodes,substeps,mode,frames,beams,bends,face_specs,step_ms,ms_per_frame,allocated_bytes,queries,rejected,bounds_builds,bounds_reuses,bounds_invalidations,travel_pairs,velocity_evals,frozen_potential,local_face_evals,local_face_terms,local_static_evals,local_static_terms,face_impulses,peak_ledger,peak_raw,peak_momentum,max_projection_difference_j,patch_builds,patch_reuses,patch_invalidations,patch_rejected_groups,patch_rejected_faces,patch_validation_faces,travel_group_checks,travel_certified_pairs,travel_group_builds");
         foreach(int substeps in new[]{256,512})
         foreach(int density in new[]{106,138,186})
         {
             var model=density==138?front:cabin;
             var options=new System.Collections.Generic.List<(string,RefinedFrontChassis.SolverOptimizations)>{("all",all)};
-            if(density!=106)options.Add(("patch",all));
+            if(density!=106){options.Add(("patch",all));options.Add(("group_travel",all));}
             if(density==186&&substeps==256)
             {
                 options.Add(("none",RefinedFrontChassis.SolverOptimizations.None));
@@ -273,11 +324,11 @@ internal static class Program
                 options.Add(("no_local_face",all&~RefinedFrontChassis.SolverOptimizations.LocalFaceEnergy));
                 options.Add(("no_local_static",all&~RefinedFrontChassis.SolverOptimizations.LocalStaticSelfEnergy));
             }
-            NodeBeamSolver Make(RefinedFrontChassis.SolverOptimizations flags,bool patch=false)=>density==106?
+            NodeBeamSolver Make(RefinedFrontChassis.SolverOptimizations flags,bool patch=false,bool groupTravel=false)=>density==106?
                 coarse.CreateSolver(frontalWall:true,engineHood:true,engineUnderbody:true,engineFascia:true,
                     rejectDiscreteFaceBounds:true,localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,
                     cacheFaceTravel:true,cacheFaceBounds:true):
-                model.CreateSolver(frontalWall:true,optimizationOverride:flags,cachePatchBounds:patch);
+                model.CreateSolver(frontalWall:true,optimizationOverride:flags,cachePatchBounds:patch,groupFaceTravel:groupTravel);
             void Launch(NodeBeamSolver s)
             {
                 for(int i=0;i<s.NodeCount;i++)
@@ -294,7 +345,7 @@ internal static class Program
             }
             foreach(var (mode,flags) in options)
             {
-                var s=Make(flags,mode=="patch");Launch(s);
+                var s=Make(flags,mode=="patch",mode=="group_travel");Launch(s);
                 for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
                 s.Reset();Launch(s);
                 var p0=s.Momentum();double initial=s.AppliedImpulseWork;
@@ -323,7 +374,7 @@ internal static class Program
                     throw new InvalidOperationException("Refined workload closure");
                 if((flags&RefinedFrontChassis.SolverOptimizations.BoundsCache)!=0&&s.FaceBoundsBuilds+s.FaceBoundsReuses+s.PatchBoundsRejectedFaces!=queries)
                     throw new InvalidOperationException("Refined bounds accounting");
-                if((flags&RefinedFrontChassis.SolverOptimizations.TravelCache)!=0&&s.FaceTravelPairChecks!=visits*s.UniqueFaceTravelPairs)
+                if((flags&RefinedFrontChassis.SolverOptimizations.TravelCache)!=0&&s.FaceTravelPairChecks+s.TravelGroupCertifiedPairs!=visits*s.UniqueFaceTravelPairs)
                     throw new InvalidOperationException("Refined travel accounting");
                 for(int i=0;i<s.BeamCount;i++)
                     if(s.IsBroken(i)!=reference.IsBroken(i)||s.Failure(i).EnergyLoss!=reference.Failure(i).EnergyLoss)
@@ -331,11 +382,13 @@ internal static class Program
                 for(int i=0;i<s.FaceContactCount;i++)
                     if(s.FaceImpulseCount(i)!=reference.FaceImpulseCount(i)||s.FaceImpulseMagnitude(i)!=reference.FaceImpulseMagnitude(i))
                         throw new InvalidOperationException("Refined workload attribution");
+                if(mode=="group_travel"&&(s.TravelGroupCertifiedPairs<=0||s.TravelGroupChecks<=0||s.TravelGroupBoundsBuilds<=0))
+                    throw new InvalidOperationException("Grouped travel workload coverage");
                 if(mode=="patch"&&(s.PatchBoundsRejectedFaces<=0||s.PatchBoundsReuses<=0||s.PatchBoundsValidationFaces>=s.PatchBoundsRejectedFaces))
                     throw new InvalidOperationException("Shared patch workload coverage");
                 double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
-                csv.WriteLine(FormattableString.Invariant($"{density},{substeps},{mode},{frames},{s.BeamCount},{s.BendCount},{s.FaceContactCount},{ms:R},{ms/frames:R},{allocated},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FrozenPotentialEvaluations},{s.LocalFacePotentialEvaluations},{s.LocalFacePotentialTerms},{s.LocalStaticPotentialEvaluations},{s.LocalStaticPotentialTerms},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{diff:R},{s.PatchBoundsBuilds},{s.PatchBoundsReuses},{s.PatchBoundsInvalidations},{s.PatchBoundsRejectedGroups},{s.PatchBoundsRejectedFaces},{s.PatchBoundsValidationFaces}"));
-                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED WORKLOAD | {density} nodes {substeps} {mode} | frame {ms/frames:F3} ms alloc {allocated} | exact {s.DiscreteFaceGeometryQueries} rejected {s.DiscreteFaceBoundsRejected} builds {s.FaceBoundsBuilds} reuse {s.FaceBoundsReuses} | patch groups/faces/validated {s.PatchBoundsRejectedGroups}/{s.PatchBoundsRejectedFaces}/{s.PatchBoundsValidationFaces} | travel {s.FaceTravelPairChecks}/{s.FaceTravelVelocityEvaluations} | potential {s.FrozenPotentialEvaluations} local {s.LocalFacePotentialTerms}/{s.LocalStaticPotentialTerms} | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+                csv.WriteLine(FormattableString.Invariant($"{density},{substeps},{mode},{frames},{s.BeamCount},{s.BendCount},{s.FaceContactCount},{ms:R},{ms/frames:R},{allocated},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FrozenPotentialEvaluations},{s.LocalFacePotentialEvaluations},{s.LocalFacePotentialTerms},{s.LocalStaticPotentialEvaluations},{s.LocalStaticPotentialTerms},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{diff:R},{s.PatchBoundsBuilds},{s.PatchBoundsReuses},{s.PatchBoundsInvalidations},{s.PatchBoundsRejectedGroups},{s.PatchBoundsRejectedFaces},{s.PatchBoundsValidationFaces},{s.TravelGroupChecks},{s.TravelGroupCertifiedPairs},{s.TravelGroupBoundsBuilds}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED WORKLOAD | {density} nodes {substeps} {mode} | frame {ms/frames:F3} ms alloc {allocated} | exact {s.DiscreteFaceGeometryQueries} rejected {s.DiscreteFaceBoundsRejected} builds {s.FaceBoundsBuilds} reuse {s.FaceBoundsReuses} | patch groups/faces/validated {s.PatchBoundsRejectedGroups}/{s.PatchBoundsRejectedFaces}/{s.PatchBoundsValidationFaces} | travel {s.FaceTravelPairChecks}/{s.FaceTravelVelocityEvaluations} certified {s.TravelGroupCertifiedPairs} | potential {s.FrozenPotentialEvaluations} local {s.LocalFacePotentialTerms}/{s.LocalStaticPotentialTerms} | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
                 csv.Flush();
             }
         }
