@@ -67,6 +67,7 @@ namespace VectorLab
             CheckNaturalImpact(m,dir);
             CheckCombinedImpact(m,dir);
             CheckDirectionalImpact(m,dir);
+            CheckLongitudinalContact(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -306,24 +307,24 @@ namespace VectorLab
         // distinguished by node range, not by patch ID alone.
         private static void WriteFaceFamilies(NodeBeamSolver s,StreamWriter csv)
         {
-            var hits=new long[4];var magnitude=new double[4];var loss=new double[4];
-            var impulse=new Vector3[4];var queryHits=new long[s.NodeCount];
+            var hits=new long[5];var magnitude=new double[5];var loss=new double[5];
+            var impulse=new Vector3[5];var queryHits=new long[s.NodeCount];
             for(int i=0;i<s.FaceContactCount;i++)
             {
                 var spec=s.FaceContactSpec(i);
                 int family=spec.Node>=IntegratedPowertrainChassis.EngineStart&&spec.Node<IntegratedPowertrainChassis.TransmissionStart?spec.Patch+1:0;
-                Require(family>=0&&family<4,"Known face family");
+                Require(family>=0&&family<5,"Known face family");
                 hits[family]+=s.FaceImpulseCount(i);queryHits[spec.Node]+=s.FaceImpulseCount(i);
                 magnitude[family]+=s.FaceImpulseMagnitude(i);loss[family]+=s.FaceKineticLoss(i);
                 impulse[family]+=s.FaceQueryImpulse(i);
                 Require(s.FaceImpulseMagnitude(i)>=0&&s.FaceKineticLoss(i)>=0,"Nonnegative face diagnostics");
             }
             long total=0;double totalLoss=0;
-            for(int i=0;i<4;i++)
+            for(int i=0;i<5;i++)
             {
                 total+=hits[i];totalLoss+=loss[i];
                 Require(impulse[i].magnitude<=magnitude[i]+.02,"Face impulse magnitude bound");
-                csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{new[]{"skin","firewall","hood","underbody"}[i]},{hits[i]},{magnitude[i]:R},{impulse[i].x:R},{impulse[i].y:R},{impulse[i].z:R},{loss[i]:R}"));
+                csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{new[]{"skin","firewall","hood","underbody","fascia"}[i]},{hits[i]},{magnitude[i]:R},{impulse[i].x:R},{impulse[i].y:R},{impulse[i].z:R},{loss[i]:R}"));
             }
             Require(total==s.FaceContactImpulseCount,"Per-face impulse count closure");
             Near(totalLoss,s.FaceContactKineticLoss,Math.Max(1e-6,totalLoss*1e-10),"Per-face kinetic loss closure");
@@ -395,6 +396,61 @@ namespace VectorLab
             Debug.Log($"VECTOR LAB INTEGRATED SIDE | side {side} combined {combined} {substeps} | inward {inward:F5} m width {width:F5} m engine offset {offset:F5} m | impulse {impulse:F2} Ns broken {broken} | ledger {peak:P3} raw {raw:P3}");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.ContactImpulseCount==0&&s.FaceContactImpulseCount==0,"Side reset");
             return new SideResult(inward,width,offset,impulse,peak,broken);
+        }
+        private static void CheckLongitudinalContact(IntegratedPowertrainChassis m,string dir)
+        {
+            var all=m.CreateSolver(engineHood:true,engineUnderbody:true,engineFascia:true);
+            Require(all.FaceContactCount==428&&all.FacePatchCount==77,"Fascia patch topology");
+            var open=LongitudinalContact(m,false,128,Path.Combine(dir,"integrated-engine-fascia-open.csv"));
+            var guarded=LongitudinalContact(m,true,128,Path.Combine(dir,"integrated-engine-fascia.csv"));
+            var fine=LongitudinalContact(m,true,256,Path.Combine(dir,"integrated-engine-fascia-fine.csv"));
+            Require(Math.Abs(open)<.05&&guarded>1&&fine>1,"Fascia load transfer");
+            Near(guarded,fine,Math.Max(5,Math.Abs(guarded)*.1),"Fascia impulse refinement");
+            Debug.Log($"VECTOR LAB INTEGRATED FASCIA PASS | transfer {open:F4}/{guarded:F4}/{fine:F4} Ns");
+        }
+        private static double LongitudinalContact(IntegratedPowertrainChassis m,bool enabled,int substeps,string path)
+        {
+            // Isolate the new forward contact path, rather than silently
+            // changing the previously verified combined configurations.
+            var s=m.CreateSolver(skinContact:false,firewall:false,engineFascia:enabled);
+            Require(s.FaceContactCount==(enabled?64:0)&&s.FacePatchCount==(enabled?8:0),"Fascia-only topology");
+            Require(m.ReleaseEngine(s)==8,"Fascia fixture release");
+            for(int i=IntegratedPowertrainChassis.EngineStart;i<IntegratedPowertrainChassis.TransmissionStart;i++)
+                s.ApplyImpulse(i,Vector3.forward*(3*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
+            double peak=0,raw=0,first=-1,fasciaMotion=0;
+            int center=FrontPanelChassis.Start(FrontPanelChassis.Panel.Bumper)+4;
+            using(var csv=new StreamWriter(path))
+            using(var faces=new StreamWriter(Path.ChangeExtension(path,"faces.csv")))
+            {
+                csv.WriteLine("time_s,engine_center_z_m,fascia_center_z_m,engine_momentum_z_ns,face_hits,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                faces.WriteLine("time_s,family,impulses,sum_normal_impulse_ns,query_impulse_x_ns,query_impulse_y_ns,query_impulse_z_ns,kinetic_loss_j");
+                for(int frame=0;frame<=30;frame++)
+                {
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e)/energy);raw=Math.Max(raw,Math.Abs(r)/energy);
+                    double error=(s.Momentum()-p0).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<1&&penetration<.002,"Fascia momentum/contact");
+                    fasciaMotion=Math.Max(fasciaMotion,Math.Abs(s.Position(center).z-m.Node(center).Position.z));
+                    if(first<0&&s.FaceContactImpulseCount>0)first=s.ElapsedTime;
+                    WriteFaceFamilies(s,faces);
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{m.ComponentCenter(s,true).z:R},{s.Position(center).z:R},{m.ComponentMomentum(s,true).z:R},{s.FaceContactImpulseCount},{e:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<30)s.Step(Step,substeps,Vector3.zero);
+                }
+            }
+            double transfer=p0.z-m.ComponentMomentum(s,true).z;
+            Require(peak<.05&&raw<.05,"Fascia energy envelope");
+            if(enabled)
+            {
+                Near(first,.37/3,Step+.001,"Fascia initial contact timing");
+                Require(s.FaceContactImpulseCount>0&&fasciaMotion>.0001,"Fascia engagement");
+                Vector3 query=Vector3.zero;for(int i=0;i<s.FaceContactCount;i++)query+=s.FaceQueryImpulse(i);
+                Near(query.z,-transfer,.1,"Fascia engine momentum attribution");
+            }
+            else Require(first<0&&s.FaceContactImpulseCount==0&&fasciaMotion<.00001,"Fascia open control");
+            Debug.Log($"VECTOR LAB INTEGRATED FASCIA | enabled {enabled} {substeps} | transfer {transfer:F4} Ns hits {s.FaceContactImpulseCount} | first {first:F6} s motion {fasciaMotion:F5} m | ledger {peak:P3} raw {raw:P3}");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FaceContactImpulseCount==0,"Fascia reset");
+            return transfer;
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
