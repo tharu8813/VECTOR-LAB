@@ -741,6 +741,10 @@ dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release -- 
 
 Next inspect exact repair and direct CI outcomes; if failure persists, use printed roof counters and focused regression to isolate it. Unity still pending.
 
+## S06f-6c8: restore CI workflow syntax
+
+No PR workflow runs appeared for ef928c5 or b8f9d4a. Inspection of the actual committed .github/workflows/ci.yml revealed duplicated full diagnostic/upload fragments injected into both grep regex lines, making the YAML malformed. Repair 456d40e replaces that corrupted region literally, restores both anchored CSV regexes, and retains exactly one full diagnostic step and one research artifact upload. Selector preflight and full numerical gate are still required; no skipped fixtures or physics changes. The prior #169 roof repair and #170 registry runs compiled and passed Node verification but numerical jobs remain in progress at authorship. Repaired workflow must be checked at its exact head before promoting any preset. #167 direct patch workloads and focused collapse fixture passed; 186-node 256/512 patch -> direct 36.294/71.812 -> 34.856/69.703 ms/frame, zero allocation and exact sampled results; overall #167 failed old roof closure. Keep direct option experimental. No preset or Unity promotion yet.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
