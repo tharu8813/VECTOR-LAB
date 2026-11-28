@@ -146,7 +146,7 @@ namespace VectorLab.Research
         // Separate longitudinal fixtures: full-width wall contacts the
         // bumper first; narrow obstacle can directly contact the engine
         // through the sparse front-ring opening. No physical bumper skin.
-        public NodeBeamSolver CreateLongitudinalImpactSolver(bool localizedEngineBlock=false,bool firewall=true,bool coupledResting=false)
+        public NodeBeamSolver CreateLongitudinalImpactSolver(bool localizedEngineBlock=false,bool firewall=true,bool coupledResting=false,bool velocityResting=false)
         {
             var planes=localizedEngineBlock?null:new[]{new StaticPlaneContact(Vector3.back,-2.35f,0)};
             var boxes=localizedEngineBlock?new[]{new StaticBoxContact(
@@ -154,7 +154,8 @@ namespace VectorLab.Research
             return new NodeBeamSolver(nodes,beams,bendSpecs:bends,compressionSpecs:crush,
                 contactPlanes:planes,contactBoxes:boxes,selfContactSettings:new SelfContactSettings(iterations:4),
                 trackEnergy:true,constrainRestingContact:true,
-                surfaceContacts:firewall?FirewallContacts():null,coupledRestingContact:coupledResting);
+                surfaceContacts:firewall?FirewallContacts():null,coupledRestingContact:coupledResting||velocityResting,
+                velocityRestingContact:velocityResting,auditDiscreteStages:true);
         }
 
         // Two triangles on the deformable A-ring, tested only against engine

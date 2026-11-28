@@ -94,6 +94,34 @@ namespace VectorLab.Research
         public double FaceContactCorrectionDistance { get; private set; }
         private readonly bool constrainRestingContact;
         private readonly bool coupledRestingContact;
+        private readonly bool velocityRestingContact,auditDiscreteStages;
+        public double VelocityConstraintKineticLoss { get; private set; }
+        public Vector3 VelocityConstraintSupportImpulse { get; private set; }
+        public long VelocityConstraintRows { get; private set; }
+        public double VelocityConstraintMaxResidual { get; private set; }
+        public double ConstitutiveStageResidual { get; private set; }
+        public double DriftStageResidual { get; private set; }
+        public double ContactStageResidual { get; private set; }
+        public double CrushStageResidual { get; private set; }
+        public double StageResidualSum=>ConstitutiveStageResidual+DriftStageResidual+ContactStageResidual+CrushStageResidual;
+        private double StageEnergy()=>FrozenPotential()+CrushAbsorbedWork()+TotalContactKineticLoss+
+            AxialDampingLoss+AxialPlasticLoss+FractureEnergyLoss-ContactProjectionEnergy+PreciseKineticEnergy();
+        private double PreciseKineticEnergy()
+        {
+            double total=0;
+            for(int i=0;i<nodes.Length;i++)total+=NodeKineticEnergy(i);
+            return total;
+        }
+        private double StageExternalWork(Vector3 gravity)
+        {
+            double total=0;
+            for(int i=0;i<nodes.Length;i++)if(!nodes[i].Fixed)
+            {
+                Vector3 dx=positions[i]-energyStartPositions[i];
+                total+=DotDouble(appliedLoads[i],dx)+nodes[i].Mass*DotDouble(gravity,dx);
+            }
+            return total;
+        }
         private readonly System.Collections.Generic.List<RestingRow> restingRows=new System.Collections.Generic.List<RestingRow>();
         private readonly Vector3[] faceReactions;
         public long CoupledRestingRowCount { get; private set; }
@@ -277,13 +305,19 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
             this.trackEnergy=trackEnergy;
             this.constrainRestingContact=constrainRestingContact;
             this.coupledRestingContact=coupledRestingContact;
+            this.velocityRestingContact=velocityRestingContact;
+            this.auditDiscreteStages=auditDiscreteStages;
+            if(velocityRestingContact&&(!coupledRestingContact||!trackEnergy))
+                throw new ArgumentException("Velocity resting mode requires coupled resting configuration and energy tracking.");
+            if(auditDiscreteStages&&(!trackEnergy||continuousStaticContact||continuousSelfContact||continuousFaceContact))
+                throw new ArgumentException("Stage audit requires discrete energy-tracked solver.");
             if(coupledRestingContact&&(!constrainRestingContact||continuousStaticContact||
                 continuousSelfContact||continuousFaceContact||surfaceContacts==null||surfaceContacts.Length==0))
                 throw new ArgumentException("Coupled resting constraints require discrete static and face contacts.");
@@ -588,8 +622,8 @@ namespace VectorLab.Research
         }
 
         // Contact impulses are external only for planes or a fixed node.
-        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse + FaceContactSupportImpulse + FaceConstraintSupportImpulse;
-        public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss + FaceContactKineticLoss;
+        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse + FaceContactSupportImpulse + FaceConstraintSupportImpulse + VelocityConstraintSupportImpulse;
+        public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss + FaceContactKineticLoss + VelocityConstraintKineticLoss;
 
         private void ResolveSelfContactSweep(bool allowRestitution)
         {
@@ -637,6 +671,9 @@ namespace VectorLab.Research
             StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
             FaceConstraintSupportImpulse=Vector3.zero;FaceConstraintWork=0;
             CoupledRestingRowCount=0;CoupledRestingMaxResidual=0;restingRows.Clear();
+            VelocityConstraintKineticLoss=0;VelocityConstraintSupportImpulse=Vector3.zero;
+            VelocityConstraintRows=0;VelocityConstraintMaxResidual=0;
+            ConstitutiveStageResidual=DriftStageResidual=ContactStageResidual=CrushStageResidual=0;
             if(trackEnergy) initialTrackedEnergy=MechanicalEnergy();
         }
 
@@ -679,6 +716,8 @@ namespace VectorLab.Research
                 Array.Copy(velocities,energyStartVelocities,velocities.Length);
                 Array.Clear(energyContactSeen,0,energyContactSeen.Length);
             }
+            double stageStart=auditDiscreteStages?StageEnergy():0;
+            double dampingStart=AxialDampingLoss;
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             for (int i = 0; i < beams.Length; i++)
             {
@@ -750,7 +789,17 @@ namespace VectorLab.Research
                 forces[j.A] += result.ForceA; forces[j.B] += result.ForceB;
                 forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
             }
-            if(coupledRestingContact) ApplyCoupledRestingConstraints(h);
+            // Damping is accumulated during force assembly but belongs to
+            // the subsequent kick/drift stage, not the material update.
+            double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss-dampingStart):0;
+            if(auditDiscreteStages)ConstitutiveStageResidual+=stageMaterial-stageStart;
+            if(velocityRestingContact)
+            {
+                BuildRestingRows(.02f);
+                Array.Clear(faceReactions,0,faceReactions.Length);
+                Array.Clear(constraintReactions,0,constraintReactions.Length);
+            }
+            else if(coupledRestingContact) ApplyCoupledRestingConstraints(h);
             else if(constrainRestingContact) ApplyRestingForceConstraints(h);
             if(!continuousFaceContact) GuardFaceTravel(h);
             for (int i = 0; i < nodes.Length; i++)
@@ -760,7 +809,7 @@ namespace VectorLab.Research
                 if (!continuousSelfContact && selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
-                if (!continuousSelfContact&&!continuousFaceContact)
+                if (!continuousSelfContact&&!continuousFaceContact&&!velocityRestingContact)
                 {
                     if (continuousStaticContact) DriftWithStaticSweep(i, h);
                     else positions[i] += velocities[i] * h;
@@ -768,8 +817,19 @@ namespace VectorLab.Research
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
+            if(velocityRestingContact)
+            {
+                ApplyRestingVelocityConstraints();
+                AdvanceAll(h);
+            }
             if (continuousSelfContact||continuousFaceContact) DriftWithSweptSelf(h);
+            double stageDrift=auditDiscreteStages?StageEnergy():0;
+            double driftWork=auditDiscreteStages?StageExternalWork(gravity):0;
+            if(auditDiscreteStages)DriftStageResidual+=stageDrift-stageMaterial-driftWork;
             ResolveContacts();
+            double stageContact=auditDiscreteStages?StageEnergy():0;
+            double totalWork=auditDiscreteStages?StageExternalWork(gravity):0;
+            if(auditDiscreteStages)ContactStageResidual+=stageContact-stageDrift-(totalWork-driftWork);
             for(int i=0;i<nodes.Length;i++)
             {
                 if(!Finite(positions[i])||!Finite(velocities[i]))
@@ -791,6 +851,7 @@ namespace VectorLab.Research
                 double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
                 crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
             }
+            if(auditDiscreteStages)CrushStageResidual+=StageEnergy()-stageContact;
         }
 
         // Unilateral normal reaction at a stationary, already touching node.
@@ -799,12 +860,10 @@ namespace VectorLab.Research
         // Experimental acceleration-level unilateral contact solve. Freeze
         // current normals/weights, solve nonnegative reaction forces jointly,
         // then drift. This is not a persistent manifold or curvature solver.
-        private void ApplyCoupledRestingConstraints(float h)
+        private void BuildRestingRows(float speedTolerance)
         {
-            const float gapTolerance=1e-5f,speedTolerance=.002f;
+            const float gapTolerance=1e-5f;
             restingRows.Clear();
-            Array.Clear(faceReactions,0,faceReactions.Length);
-            if(trackEnergy)Array.Clear(constraintReactions,0,constraintReactions.Length);
             for(int i=0;i<nodes.Length;i++)
             {
                 if(nodes[i].Fixed)continue;
@@ -839,6 +898,12 @@ namespace VectorLab.Research
                 restingRows.Add(new RestingRow{I=face.Node,A=face.A,B=face.B,C=face.C,
                     Normal=n,Weights=w,Effective=effective});
             }
+        }
+        private void ApplyCoupledRestingConstraints(float h)
+        {
+            BuildRestingRows(.002f);
+            Array.Clear(faceReactions,0,faceReactions.Length);
+            if(trackEnergy)Array.Clear(constraintReactions,0,constraintReactions.Length);
             // Projected Gauss-Seidel on reaction magnitude, not on velocity.
             // Negative updates release previously allocated normal force.
             for(int sweep=0;sweep<64;sweep++)
@@ -885,6 +950,64 @@ namespace VectorLab.Research
                 }
             }
         }
+        // Inelastic velocity projection on near-resting rows after the
+        // kick and before drift. Use net impulses for support bookkeeping;
+        // intermediate signed PGS updates are not independent collisions.
+        private void ApplyRestingVelocityConstraints()
+        {
+            if(restingRows.Count==0)return;
+            double before=PreciseKineticEnergy();
+            for(int sweep=0;sweep<64;sweep++)
+            {
+                double maxChange=0;
+                for(int i=0;i<restingRows.Count;i++)
+                {
+                    var row=restingRows[i];
+                    double next=Math.Max(0,row.Lambda-RowVelocity(row)/row.Effective);
+                    double change=next-row.Lambda;
+                    row.Lambda=next;restingRows[i]=row;
+                    Vector3 impulse=row.Normal*(float)change;
+                    AddMobileImpulse(row.I,impulse);
+                    if(row.A>=0)
+                    {
+                        AddMobileImpulse(row.A,-row.Weights.x*impulse);
+                        AddMobileImpulse(row.B,-row.Weights.y*impulse);
+                        AddMobileImpulse(row.C,-row.Weights.z*impulse);
+                    }
+                    maxChange=Math.Max(maxChange,Math.Abs(change));
+                }
+                if(maxChange<1e-8)break;
+            }
+            foreach(var row in restingRows)
+            {
+                double vn=RowVelocity(row);
+                VelocityConstraintMaxResidual=Math.Max(VelocityConstraintMaxResidual,
+                    row.Lambda>1e-8?Math.Abs(vn):Math.Max(0,-vn));
+                if(row.Lambda<=0)continue;
+                VelocityConstraintRows++;
+                Vector3 impulse=row.Normal*(float)row.Lambda;
+                if(row.A<0)VelocityConstraintSupportImpulse+=impulse;
+                else
+                {
+                    if(nodes[row.A].Fixed)VelocityConstraintSupportImpulse+=row.Weights.x*impulse;
+                    if(nodes[row.B].Fixed)VelocityConstraintSupportImpulse+=row.Weights.y*impulse;
+                    if(nodes[row.C].Fixed)VelocityConstraintSupportImpulse+=row.Weights.z*impulse;
+                }
+            }
+            // Record actual signed kinetic change. Positive is dissipated;
+            // a negative value exposes numerical injection instead of hiding it.
+            VelocityConstraintKineticLoss+=before-PreciseKineticEnergy();
+        }
+        private void AddMobileImpulse(int i,Vector3 impulse)
+        {if(!nodes[i].Fixed)velocities[i]+=impulse*InverseMass(i);}
+        private double RowVelocity(RestingRow row)
+        {
+            Vector3 v=velocities[row.I];
+            if(row.A>=0)v-=velocities[row.A]*row.Weights.x+velocities[row.B]*row.Weights.y+
+                velocities[row.C]*row.Weights.z;
+            return DotDouble(v,row.Normal);
+        }
+
         private void AddMobileForce(int i,Vector3 force)
         {if(!nodes[i].Fixed)forces[i]+=force;}
         private Vector3 Acceleration(int i)=>nodes[i].Fixed?Vector3.zero:forces[i]*InverseMass(i);
