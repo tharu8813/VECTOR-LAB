@@ -62,6 +62,7 @@ namespace VectorLab.Research
         public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
         public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
+        public NodeBeamSolver.BendSpec Bend(int i)=>bends[i];
         public NodeBeamSolver CreateRoofDrop(float rollDegrees,float clearance,bool continuous=false,bool ground=true)
         {
             if(float.IsNaN(rollDegrees)||float.IsInfinity(rollDegrees)||Mathf.Abs(rollDegrees)>180||

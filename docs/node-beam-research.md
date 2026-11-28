@@ -233,12 +233,20 @@ Independent double-precision JS reference, discrete plane and resting constraint
 
 Limits: no local rotational plastic hinge, no sheet collapse, no actual rollover initiation, wheels, friction or vehicle coupling. Next S06e: engine bay and underbody mass/support/impact structure, with calibrated geometry and Unity validation still open.
 
+## S06e-1: lumped powertrain and underbody support
+
+PowertrainChassis preserves the refined 29-node skeleton and redistributes 240 kg from its original lumped masses (scale .84), rather than adding mass twice. Four new free sphere nodes: 140 kg engine, 60 kg transmission, two 20 kg subframe nodes. Total 33 nodes, 127 axial beams, nine bend joints, eight existing crush links and 1500 kg. Eight elastic damped mount beams with strain fracture threshold .45, one engine/transmission coupling beam and nine subframe support/brace beams. No direct bumper-to-subframe structural bypass around the original crush links. Point-mass COM and axial inertia diagnostics, signed engine center approach along cabin axis, intact mount strain and broken mount count. Existing refined chassis unchanged. Frictionless frontal wall, self contact, resting support and energy ledger. Engine approach is relative center displacement, not firewall surface intrusion.
+
+Independent double precision JS reproduction, no self contacts (minimum sampled unlinked sphere clearance .163/.082 m), 120 Hz/128 substeps, .4 s at 3/4 m/s: peak engine approach .024816/.046940 m, peak intact mount strain .02552/.02844, total crush work 5242.44/9845.39 J, damping loss 189.12/268.49 J, axial plastic loss 1.64/6.49 J, wall loss 567/1008 J, peak ledger residual 2.96/4.12 J, no mount fracture. Free engine impulse 140 N*s yields damping loss 50.22 J and residual .084 J. Initial COM y .77912 m, z .224 m. Editor checks mass, inertia, topology, free mount response, wall impacts, momentum/energy, isolated mount fracture using original mount parameters, and reset; POWERTRAIN CHASSIS PASS required before NODE BEAM PASS. Unity compilation/execution pending.
+
+Limits: single mass point per major component, synthetic mass redistribution and mount parameters, no engine rotation/rigid casing or gearbox operation, no actual firewall collision surface, no complete mount-detachment scenario or ground strike. Next S06e-2: multi-node powertrain casing and explicit underbody/contact paths, evaluate local intrusion and mount failure before higher density mesh. 
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and validate side/cabin ledgers and resting-force constraint, validate free-body coarse/refined roof impact fixtures, develop engine bay and underbody, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and validate side/cabin ledgers and resting-force constraint, validate free-body coarse/refined roof impact fixtures, validate lumped powertrain, develop multi-node casing and underbody contact, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
