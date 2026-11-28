@@ -106,6 +106,7 @@ namespace VectorLab
             execute(nameof(CoupledRestingChecks),CoupledRestingChecks.Run);
             execute(nameof(RestingVelocityChecks),RestingVelocityChecks.Run);
             execute(nameof(PredictiveRestingChecks),PredictiveRestingChecks.Run);
+            execute(nameof(DenseCabinChassisChecks),DenseCabinChassisChecks.Run);
             execute(nameof(LongitudinalPowertrainChecks),LongitudinalPowertrainChecks.Run);
         }
 
