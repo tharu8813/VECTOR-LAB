@@ -24,3 +24,28 @@ jobs:
           name: vector-lab-dist
           path: dist/
           if-no-files-found: error
+  research-csharp:
+    name: Research C# diagnostic and strict energy gate (.NET 8, math shim)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile actual research sources
+        run: dotnet build tools/ResearchHarness/ResearchHarness.csproj -c Release
+      - name: Run numerical diagnostics and strict gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p Logs/ResearchHarness
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-lab-research-diagnostics
+          path: |
+            Logs/ResearchHarness/
+            Logs/NodeBeamChecks/
+          if-no-files-found: warn

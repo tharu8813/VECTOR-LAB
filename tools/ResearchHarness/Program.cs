@@ -1,0 +1,71 @@
+using System;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+using VectorLab;
+using VectorLab.Research;
+
+internal static class Program
+{
+    private static int failures;
+    private static int Main(string[] args)
+    {
+        CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+        Console.WriteLine("VECTOR LAB .NET RESEARCH HARNESS (math shim; NOT Unity validation)");
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        // Independent fixtures execute even if an earlier fixture fails.
+        Check("node-face",NodeFaceContactChecks.Run);
+        Check("swept-face",SweptNodeFaceChecks.Run);
+        Check("coupled-force",CoupledRestingChecks.Run);
+        Check("coupled-velocity",RestingVelocityChecks.Run);
+        // Diagnostic cases run before the assertion-driven suite so a
+        // regression cannot prevent collection of later solver comparisons.
+        using(var csv=new StreamWriter("Logs/ResearchHarness/longitudinal-summary.csv"))
+        {
+            csv.WriteLine("case,substeps,status,peak_ledger_relative,peak_raw_relative,min_gap_m,face_hits,face_loss_j,projection_j,material_j,drift_j,contact_j,crush_j,stage_sum_j,error");
+            foreach(string mode in new[]{"open","legacy","force","velocity"})
+            foreach(int substeps in new[]{128,256})
+                Check($"{mode}-{substeps}",()=>Diagnostic(csv,mode,substeps));
+        }
+        Check("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
+        Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
+        return failures==0?0:1;
+    }
+    private static void Check(string name,Action action)
+    {
+        try { action();Console.WriteLine($"PASS {name}"); }
+        catch(Exception ex){failures++;Console.Error.WriteLine($"FAIL {name}: {ex}");}
+    }
+    private static void Diagnostic(StreamWriter csv,string mode,int substeps)
+    {
+        var model=new CasedPowertrainChassis();
+        var s=model.CreateLongitudinalImpactSolver(true,mode!="open",mode=="force",mode=="velocity");
+        model.Launch(s,Vector3.forward*4);
+        double initial=s.AppliedImpulseWork,peak=0,raw=0,gap=model.EngineReferenceGap(s);
+        string name=$"{mode}-{substeps}";
+        try
+        {
+            using(var trace=new StreamWriter($"Logs/ResearchHarness/{name}.csv"))
+            {
+                trace.WriteLine("time_s,gap_m,energy_residual_j,raw_residual_j,projection_j,material_j,drift_j,contact_j,crush_j,face_hits,velocity_rows,force_rows,max_penetration_m");
+                for(int k=0;k<=12*substeps;k++)
+                {
+                    double e=s.EnergyBalanceResidual(),unadjusted=e+s.ContactProjectionEnergy;
+                    gap=Math.Min(gap,model.EngineReferenceGap(s));
+                    peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(unadjusted)/initial);
+                    if(k%substeps==0)
+                        trace.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{model.EngineReferenceGap(s):R},{e:R},{unadjusted:R},{s.ContactProjectionEnergy:R},{s.ConstitutiveStageResidual:R},{s.DriftStageResidual:R},{s.ContactStageResidual:R},{s.CrushStageResidual:R},{s.FaceContactImpulseCount},{s.VelocityConstraintRows},{s.CoupledRestingRowCount},{s.MaximumContactPenetration():R}"));
+                    if(k<12*substeps)s.Step(1f/120/substeps,1,Vector3.zero);
+                }
+            }
+            WriteRow("RECORDED","");
+            Console.WriteLine(FormattableString.Invariant($"DIAGNOSTIC {name} ledger={peak:P4} raw={raw:P4} gap={gap:F6} m stages={s.ConstitutiveStageResidual:F3}/{s.DriftStageResidual:F3}/{s.ContactStageResidual:F3}/{s.CrushStageResidual:F3} J"));
+        }
+        catch(Exception ex){WriteRow("ERROR",ex.Message);throw;}
+        void WriteRow(string status,string error)
+        {
+            csv.WriteLine(FormattableString.Invariant($"{mode},{substeps},{status},{peak:R},{raw:R},{gap:R},{s.FaceContactImpulseCount},{s.FaceContactKineticLoss:R},{s.ContactProjectionEnergy:R},{s.ConstitutiveStageResidual:R},{s.DriftStageResidual:R},{s.ContactStageResidual:R},{s.CrushStageResidual:R},{s.StageResidualSum:R},\"{error.Replace("\"","\"\"")}\""));
+            csv.Flush();
+        }
+    }
+}

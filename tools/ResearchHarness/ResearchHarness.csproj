@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="UnityMathShim.cs" />
+    <Compile Include="Program.cs" />
+    <Compile Include="../../Assets/VectorLab/Research/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Editor/CoupledRestingChecks.cs" />
+    <Compile Include="../../Assets/VectorLab/Editor/RestingVelocityChecks.cs" />
+    <Compile Include="../../Assets/VectorLab/Editor/LongitudinalPowertrainChecks.cs" />
+    <Compile Include="../../Assets/VectorLab/Editor/NodeFaceContactChecks.cs" />
+    <Compile Include="../../Assets/VectorLab/Editor/SweptNodeFaceChecks.cs" />
+  </ItemGroup>
+</Project>

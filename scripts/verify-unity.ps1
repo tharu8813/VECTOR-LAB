@@ -1,6 +1,7 @@
 param(
     [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
-    [switch]$BuildImpact
+    [switch]$BuildImpact,
+    [switch]$StrictResearch
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -15,6 +16,9 @@ function Invoke-EditorCheck([string]$Method, [string]$LogName, [string]$Marker) 
     if ($Marker -and -not (Select-String -LiteralPath $log -SimpleMatch $Marker -Quiet)) { throw "Missing pass marker in $log" }
 }
 Invoke-EditorCheck 'VectorLab.NodeBeamChecks.Run' 'node-beam.log' 'VECTOR LAB NODE BEAM PASS'
+if ($StrictResearch) {
+    Invoke-EditorCheck 'VectorLab.LongitudinalPowertrainChecks.RunStrict' 'longitudinal-strict.log' 'VECTOR LAB LONGITUDINAL ENERGY GATE PASS'
+}
 Invoke-EditorCheck 'VectorLab.DrivingChecks.Run' 'driving.log' 'VECTOR LAB PASS'
 if ($BuildImpact) {
     Invoke-EditorCheck 'VectorLab.CreateProvingGround.BuildImpactChecks' 'impact-build.log' ''
