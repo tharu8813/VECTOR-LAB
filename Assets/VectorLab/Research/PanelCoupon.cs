@@ -60,6 +60,26 @@ namespace VectorLab.Research
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
         public int TriangleIndex(int i)=>triangles[i];
         public NodeBeamSolver CreateSolver()=>new NodeBeamSolver(nodes,beams,bendSpecs:bends,trackEnergy:true);
+        // Additional mobile spherical striker, distinct from the original
+        // fixed-support pressure coupon. All skin triangles share one patch.
+        public const int StrikerIndex=17;
+        public const float StrikerMass=6f,StrikerRadius=.09f;
+        public NodeBeamSolver CreateImpactSolver(bool contact=true,bool mirror=false)
+        {
+            var impactNodes=new NodeBeamSolver.NodeSpec[NodeCount+1];
+            Array.Copy(nodes,impactNodes,NodeCount);
+            impactNodes[StrikerIndex]=new NodeBeamSolver.NodeSpec(
+                new Vector3(mirror?-.07f:.07f,.29f,.04f),StrikerMass,false,StrikerRadius);
+            NodeFaceContact.Spec[] faces=null;
+            if(contact)
+            {
+                faces=new NodeFaceContact.Spec[TriangleCount];
+                for(int i=0;i<faces.Length;i++)
+                    faces[i]=new NodeFaceContact.Spec(StrikerIndex,triangles[3*i],triangles[3*i+1],
+                        triangles[3*i+2],patch:0);
+            }
+            return new NodeBeamSolver(impactNodes,beams,bendSpecs:bends,trackEnergy:true,surfaceContacts:faces);
+        }
         public int IntactMounts(NodeBeamSolver s)
         {
             Check(s);int count=0;
@@ -93,7 +113,7 @@ namespace VectorLab.Research
         }
         private void Check(NodeBeamSolver s)
         {
-            if(s==null||s.NodeCount!=NodeCount||s.BeamCount!=BeamCount||s.BendCount!=BendCount)
+            if(s==null||(s.NodeCount!=NodeCount&&s.NodeCount!=NodeCount+1)||s.BeamCount!=BeamCount||s.BendCount!=BendCount)
                 throw new ArgumentException("Mismatched panel coupon topology.");
         }
     }
