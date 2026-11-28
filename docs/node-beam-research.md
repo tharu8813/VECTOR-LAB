@@ -684,6 +684,12 @@ dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release -- 
 ```
 Focused execution is labeled, returns failure status on failed checks, rejects unsupported arguments, and does not substitute for the no-argument full CI suite; CI workflow remains unchanged. New full CI pending. No performance results yet, no parallelization or optimization promotion until measured ablations are available. Unity pending.
 
+## S06f-6c1: experimental deterministic parallel axial geometry
+
+Add trailing axialGeometryWorkers (1–8, default 1) to NodeBeamSolver and refined chassis factory. For workers >1 and nonempty beam list, allocate lengths/axes and chunk delegate at construction; each substep uses synchronous Parallel.For over disjoint contiguous beam ranges to read positions and compute current lengths and axes for intact beams. No worker writes forces, positions, velocities, plastic state, fracture records, or energy totals. After the join, the original beam-order serial constitutive update, failure handling and force accumulation consume the geometry. Other stages (bending, crush, constraints, contacts, integration) unchanged. Solver remains single-owner, not safe for concurrent calls. Batch counter resets; invalid worker counts rejected. Parallel.For may allocate and scheduling/barrier overhead may exceed the saved computation, particularly at 714 beams and hundreds of substeps; this is an opt-in experiment, not a claimed speedup or Unity Jobs/Burst implementation.
+
+Add parallel-axial.csv and six comparisons on 186-node full-contact frontal model: 3/6 m/s, 24 frames, 256 substeps, workers 1/2/4. Full warmup/reset; exact sampled position, velocity, beam rest length/broken flags, energy residual and projection; exact final fracture records, damping/plastic ledger, contact attribution and counts; batch closure and invalid argument checks. Record step-only time and caller-thread allocations (not total worker allocation). Existing full CI unchanged. Repaired workload CI #143/#144/#146 compiled and numerical checks running at authorship; no ablation timings yet. Parallel checks pending. Keep default 1 unless a measured benefit and broader validation justify promotion; Unity pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
