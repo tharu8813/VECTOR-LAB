@@ -102,6 +102,17 @@ namespace VectorLab.Research
         public long FaceBoundsBuilds { get; private set; }
         public long FaceBoundsReuses { get; private set; }
         public long FaceBoundsInvalidations { get; private set; }
+        private readonly int[] patchBoundsIds;
+        private readonly int[][] patchBoundsVertices,vertexPatchBoundsIds;
+        private readonly Vector3[] patchMin,patchMax;
+        private readonly bool[] patchValid,patchValidated;
+        public int UniquePatchBounds=>patchValid?.Length??0;
+        public long PatchBoundsBuilds { get; private set; }
+        public long PatchBoundsReuses { get; private set; }
+        public long PatchBoundsInvalidations { get; private set; }
+        public long PatchBoundsRejectedGroups { get; private set; }
+        public long PatchBoundsRejectedFaces { get; private set; }
+        public long PatchBoundsValidationFaces { get; private set; }
         private readonly (int Node,int Vertex)[] faceTravelPairs;
         private readonly int[] faceTravelNodes;
         private readonly Vector3[] facePredictedVelocities;
@@ -356,7 +367,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -365,6 +376,7 @@ namespace VectorLab.Research
             this.trackEnergy=trackEnergy;
             this.rejectDiscreteFaceBounds=rejectDiscreteFaceBounds;
             if(cacheFaceBounds&&!rejectDiscreteFaceBounds)throw new ArgumentException("Bounds cache requires bounds rejection.");
+            if(cachePatchBounds&&(!cacheFaceBounds||continuousFaceContact))throw new ArgumentException("Patch bounds require discrete triangle bounds cache.");
             this.constrainRestingContact=constrainRestingContact;
             this.coupledRestingContact=coupledRestingContact;
             this.velocityRestingContact=velocityRestingContact;
@@ -468,6 +480,37 @@ namespace VectorLab.Research
                 faceBoundsCache=new NodeFaceContact.DiscreteBounds[ids.Count];
                 faceBoundsValid=new bool[ids.Count];
                 vertexBoundsIds=Array.ConvertAll(incident,list=>list.ToArray());
+            }
+            if(cachePatchBounds)
+            {
+                // Share only exactly ordered lists of ordered triangle IDs.
+                // Construction-time strings are not used during integration.
+                var ids=new System.Collections.Generic.Dictionary<string,int>();
+                var vertices=new System.Collections.Generic.List<int[]>();
+                var incident=new System.Collections.Generic.List<int>[nodes.Length];
+                for(int i=0;i<nodes.Length;i++)incident[i]=new System.Collections.Generic.List<int>();
+                patchBoundsIds=new int[faceGroups.Length];
+                for(int i=0;i<faceGroups.Length;i++)
+                {
+                    var group=faceGroups[i];
+                    if(group.Length<2){patchBoundsIds[i]=-1;continue;}
+                    string key=string.Join(",",Array.ConvertAll(group,index=>faceBoundsIds[index]));
+                    if(!ids.TryGetValue(key,out int id))
+                    {
+                        id=ids.Count;ids.Add(key,id);
+                        var used=new System.Collections.Generic.HashSet<int>();
+                        foreach(int index in group)
+                        {var f=faceContacts[index];used.Add(f.A);used.Add(f.B);used.Add(f.C);}
+                        var set=new int[used.Count];used.CopyTo(set);Array.Sort(set);
+                        vertices.Add(set);
+                        foreach(int v in set)incident[v].Add(id);
+                    }
+                    patchBoundsIds[i]=id;
+                }
+                patchBoundsVertices=vertices.ToArray();
+                vertexPatchBoundsIds=Array.ConvertAll(incident,list=>list.ToArray());
+                patchMin=new Vector3[ids.Count];patchMax=new Vector3[ids.Count];
+                patchValid=new bool[ids.Count];patchValidated=new bool[ids.Count];
             }
             if(cacheFaceTravel&&!continuousFaceContact)
             {
@@ -789,6 +832,8 @@ namespace VectorLab.Research
             FaceTravelPairChecks=FaceTravelVelocityEvaluations=0;
             AxialGeometryBatches=0;
             FaceBoundsBuilds=FaceBoundsReuses=FaceBoundsInvalidations=0;
+            PatchBoundsBuilds=PatchBoundsReuses=PatchBoundsInvalidations=PatchBoundsRejectedGroups=PatchBoundsRejectedFaces=PatchBoundsValidationFaces=0;
+            if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
             LocalFacePotentialEvaluations=0;LocalFacePotentialTerms=0;
             LocalStaticPotentialEvaluations=LocalSelfPotentialEvaluations=0;
@@ -1546,8 +1591,16 @@ namespace VectorLab.Research
         {
             // Static/self contact and drift can move vertices between sweeps.
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
-            foreach(var group in faceGroups)
+            if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);
+            for(int groupIndex=0;groupIndex<faceGroups.Length;groupIndex++)
             {
+                var group=faceGroups[groupIndex];
+                if(patchValid!=null&&RejectSharedPatch(groupIndex,group))
+                {
+                    PatchBoundsRejectedGroups++;PatchBoundsRejectedFaces+=group.Length;
+                    DiscreteFaceBoundsRejected+=group.Length;
+                    continue;
+                }
                 // One closest feature per sphere/explicit patch per sweep.
                 // Prevent a coplanar shared diagonal from acting as a ridge.
                 int selected=-1;
@@ -1578,6 +1631,42 @@ namespace VectorLab.Research
             }
         }
 
+        private bool RejectSharedPatch(int groupIndex,int[] group)
+        {
+            int id=patchBoundsIds[groupIndex];
+            if(id<0)return false;
+            if(!patchValid[id])
+            {
+                var vertices=patchBoundsVertices[id];
+                Vector3 lo=positions[vertices[0]],hi=lo;
+                foreach(int v in vertices)
+                {
+                    var p=positions[v];
+                    lo=new Vector3(Math.Min(lo.x,p.x),Math.Min(lo.y,p.y),Math.Min(lo.z,p.z));
+                    hi=new Vector3(Math.Max(hi.x,p.x),Math.Max(hi.y,p.y),Math.Max(hi.z,p.z));
+                }
+                patchMin[id]=lo;patchMax[id]=hi;patchValid[id]=true;patchValidated[id]=false;
+                PatchBoundsBuilds++;
+            }
+            else PatchBoundsReuses++;
+            int query=faceContacts[group[0]].Node;Vector3 point=positions[query];float radius=nodes[query].Radius;
+            if(!NodeFaceContact.RejectPatchBounds(point,patchMin[id],patchMax[id],radius))return false;
+            if(!patchValidated[id])
+            {
+                // A far degenerate triangle must still throw, in original
+                // member order. Once validated, geometry is unchanged until
+                // a vertex correction or the next sweep invalidates the union.
+                foreach(int index in group)
+                {
+                    var f=faceContacts[index];PatchBoundsValidationFaces++;
+                    if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius))
+                        return false;
+                }
+                patchValidated[id]=true;
+            }
+            return true;
+        }
+
         private bool RejectFaceBounds(int index,Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
         {
             if(faceBoundsCache==null)return NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius);
@@ -1592,6 +1681,8 @@ namespace VectorLab.Research
             if(nodes[node].Fixed)return;
             foreach(int id in vertexBoundsIds[node])if(faceBoundsValid[id])
             {faceBoundsValid[id]=false;FaceBoundsInvalidations++;}
+            if(patchValid!=null)foreach(int id in vertexPatchBoundsIds[node])if(patchValid[id])
+            {patchValid[id]=false;PatchBoundsInvalidations++;}
         }
 
         private bool ApplyFaceResponse(int faceIndex,NodeFaceContact.Closest g,float depth,bool allowRestitution)
