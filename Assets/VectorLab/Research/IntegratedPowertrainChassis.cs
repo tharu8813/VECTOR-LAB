@@ -58,10 +58,11 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0,bool engineFascia=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0,bool engineFascia=false,int obliqueWall=0,int offsetFront=0)
         {
-            if(sideObstacle< -1||sideObstacle>1||((frontalWall?1:0)+(localizedUnderbodyObstacle?1:0)+(sideObstacle!=0?1:0)>1))
-                throw new ArgumentException("Choose one obstacle mode; sideObstacle is -1 (left), 0 or 1 (right).");
+            if(sideObstacle< -1||sideObstacle>1||obliqueWall< -1||obliqueWall>1||offsetFront< -1||offsetFront>1||
+                ((frontalWall?1:0)+(localizedUnderbodyObstacle?1:0)+(sideObstacle!=0?1:0)+(obliqueWall!=0?1:0)+(offsetFront!=0?1:0)>1))
+                throw new ArgumentException("Choose one obstacle mode; signed modes are -1, 0 or 1.");
             var pose=(NodeBeamSolver.NodeSpec[])nodes.Clone();
             var faces=new List<NodeFaceContact.Spec>();
             if(skinContact)body.AppendInternalContacts(pose,faces);
@@ -94,7 +95,7 @@ namespace VectorLab.Research
                             body.TriangleIndex(FrontPanelChassis.Panel.Bumper,3*j+1),
                             body.TriangleIndex(FrontPanelChassis.Panel.Bumper,3*j+2),patch:3));
             // Keep the exterior contact radii identical in matched face-enabled/disabled runs.
-            if(sideObstacle!=0)
+            if(sideObstacle!=0||obliqueWall!=0||offsetFront!=0)
                 for(int i=43;i<88;i++)
                 {
                     var n=pose[i];pose[i]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass,false,FrontPanelChassis.ContactRadius);
@@ -110,6 +111,14 @@ namespace VectorLab.Research
                 foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
                 planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
             }
+            if(obliqueWall!=0)
+            {
+                // Mirror the outward approach direction by twenty degrees.
+                Vector3 approach=new Vector3(obliqueWall*.3420201433f,0,.9396926208f).normalized;
+                float leading=float.NegativeInfinity;
+                foreach(var n in pose)leading=Mathf.Max(leading,Vector3.Dot(n.Position,approach)+n.Radius);
+                planes=new[]{new StaticPlaneContact(-approach,-(leading+.15f),0)};
+            }
             // Match the earlier cased powertrain localized rigid obstacle.
             // Only the lower engine corners face it in the initial pose.
             var boxes=localizedUnderbodyObstacle?new[]{new StaticBoxContact(
@@ -123,12 +132,22 @@ namespace VectorLab.Research
                     new Vector3(sideObstacle<0?-far:near,.2f,-.22f),
                     new Vector3(sideObstacle<0?-near:far,1.4f,.22f))};
             }
+            if(offsetFront!=0)
+            {
+                float leading=float.NegativeInfinity;
+                foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
+                float near=leading+.15f;
+                // Narrow overlap block excludes the centreline in the rest pose.
+                boxes=new[]{new StaticBoxContact(
+                    new Vector3(offsetFront<0?-1.2f:.1f,.15f,near),
+                    new Vector3(offsetFront<0?-.1f:1.2f,1.6f,near+.5f))};
+            }
             // Explicit skin/skeleton and engine/firewall, hood, underbody and fascia patches.
             // Underbody is a synthetic open support surface, not a solid casing.
             // No general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,contactBoxes:boxes,
-                constrainRestingContact:frontalWall||localizedUnderbodyObstacle||sideObstacle!=0);
+                constrainRestingContact:frontalWall||localizedUnderbodyObstacle||sideObstacle!=0||obliqueWall!=0||offsetFront!=0);
         }
         public Vector3 ComponentCenter(NodeBeamSolver s,bool engine)
         {
