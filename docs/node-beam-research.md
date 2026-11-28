@@ -127,11 +127,19 @@ Optional StaticBoxContact supports up to 32 axis-aligned solid boxes. Sphere-to-
 
 Editor fixtures: 2 kg node at 4 m/s normal impact, restitution .5, expected rebound 2 m/s, impulse magnitude 12 N*s, loss 12 J; face/edge/corner contact, inside recovery, corner miss, friction (4 m/s tangent, -2 m/s normal, mu_k=.4, e=0 yields tangent 3.2 m/s and friction loss 5.76 J), finite bypass, combined box/self-contact wall fixture (6 N*s, 9 J), initial overlap rejection and reset. BOX CONTACT PASS required before NODE BEAM PASS. Unity compilation/execution pending.
 
+## S05d-2: optional continuous static contact
+
+continuousStaticContact enables earliest-hit linear drift against static planes and boxes. SweptBoxContact uses the radius-expanded slab only as a broadphase; squared Euclidean distance to the real box is convex along the segment. A 48-iteration derivative bisection locates its minimum, then a 48-iteration first-root bisection finds contact with the rounded box. Contact normal is the closest-point radial direction. Incoming contact receives the shared restitution/friction impulse and the remaining drift uses the new velocity. The earliest plane or box wins, with deterministic enumeration ties. Up to eight events per node/substep; remaining drift is truncated and recorded rather than tunneling through unchecked geometry. Existing discrete contact sweeps remain for overlap recovery. Positive moving-node radii required for swept boxes. Optional default false preserves historical fixtures.
+
+Independent JavaScript geometry reference: .05 m thick box, radius .1 m, segment x=-2 to +2 m, face TOI .46875 (x=-.125); edge offset .06 m TOI .47375; corner offsets .06/.06 m TOI .48052124; .08/.08 m corner bypass misses despite expanded slab overlap. For 2 kg node at 480 m/s, e=.5, one 120 Hz step: rebound -240 m/s, impulse -1440 N*s, loss 172800 J, final x=-1.1875 m by analytic remaining-time calculation. Editor fixtures exercise discrete tunneling, geometry, energy, multiple events, truncation and plane contact. SWEPT CONTACT PASS required before NODE BEAM PASS; Unity execution pending.
+
+Limits: static geometry only, constant drift velocity within a substep; no swept node-node or beam/triangle contacts, no exact simultaneous impact solve, no guarantee against numerical grazing misses or tunneling caused by subsequent positional corrections. Existing self-contact travel guard still applies. Event budget truncation intentionally sacrifices elapsed displacement, not time integration or kinetic energy. No measured real-time performance.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static boxes, add continuous collision and improved energy accounting.
+3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, add swept self-contact and improved energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 

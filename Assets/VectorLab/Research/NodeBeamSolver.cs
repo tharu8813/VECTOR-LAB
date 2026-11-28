@@ -80,6 +80,9 @@ namespace VectorLab.Research
 
         private readonly StaticPlaneContact[] planes;
         private readonly StaticBoxContact[] boxes;
+        private readonly bool continuousStaticContact;
+        public long SweptContactCount { get; private set; }
+        public double TruncatedDriftTime { get; private set; }
         public int BoxCount => boxes.Length;
         public long BoxContactImpulseCount { get; private set; }
         private readonly SelfContactSettings selfContact;
@@ -152,7 +155,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -181,6 +184,11 @@ namespace VectorLab.Research
                         throw new ArgumentException("Initial node overlaps a contact plane.");
             }
             boxes = contactBoxes == null ? Array.Empty<StaticBoxContact>() : (StaticBoxContact[])contactBoxes.Clone();
+            this.continuousStaticContact = continuousStaticContact;
+            if (continuousStaticContact && boxes.Length > 0)
+                foreach (var node in nodes)
+                    if (!node.Fixed && node.Radius <= 0)
+                        throw new ArgumentException("Swept box contact requires positive moving-node radii.");
             if (boxes.Length > 32) throw new ArgumentException("At most 32 research boxes supported.");
             foreach (var box in boxes)
             {
@@ -410,6 +418,7 @@ namespace VectorLab.Research
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0;
+            SweptContactCount = 0; TruncatedDriftTime = 0;
             LastSelfCandidateCount = 0; TotalSelfCandidateChecks = 0;
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
@@ -513,7 +522,8 @@ namespace VectorLab.Research
                 if (selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
-                positions[i] += velocities[i] * h;
+                if (continuousStaticContact) DriftWithStaticSweep(i, h);
+                else positions[i] += velocities[i] * h;
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
@@ -526,6 +536,49 @@ namespace VectorLab.Research
                 double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
                 crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
             }
+        }
+
+        private void DriftWithStaticSweep(int i, float h)
+        {
+            float remaining = h, radius = nodes[i].Radius;
+            for (int eventIndex = 0; eventIndex < 8 && remaining > 0; eventIndex++)
+            {
+                Vector3 start = positions[i], delta = velocities[i] * remaining;
+                double earliest = 2;
+                Vector3 normal = Vector3.zero;
+                StaticPlaneContact hitPlane = null;
+                StaticBoxContact hitBox = null;
+                foreach (var plane in planes)
+                {
+                    double vn = Vector3.Dot(delta, plane.Normal);
+                    if (vn >= 0) continue;
+                    double clearance = plane.Clearance(start, radius);
+                    double t = Math.Max(0, -clearance / vn);
+                    if (t <= 1 && t < earliest)
+                    { earliest = t; normal = plane.Normal; hitPlane = plane; hitBox = null; }
+                }
+                foreach (var box in boxes)
+                    if (SweptBoxContact.TryHit(box, start, delta, radius, out var hit) && hit.Time < earliest)
+                    { earliest = hit.Time; normal = hit.Normal; hitBox = box; hitPlane = null; }
+                if (earliest > 1)
+                {
+                    positions[i] = start + delta;
+                    return;
+                }
+                Vector3 position = start + delta * (float)earliest;
+                float clearanceAtHit = hitBox != null ? hitBox.Clearance(position,radius) : hitPlane.Clearance(position,radius);
+                var result = StaticPlaneContact.ResolveNormal(position, velocities[i], nodes[i].Mass,
+                    Mathf.Min(0, clearanceAtHit), normal,
+                    hitBox != null ? hitBox.Restitution : hitPlane.Restitution,
+                    hitBox != null ? hitBox.BounceThreshold : hitPlane.BounceThreshold,
+                    hitBox != null ? hitBox.StaticFriction : hitPlane.StaticFriction,
+                    hitBox != null ? hitBox.KineticFriction : hitPlane.KineticFriction, true);
+                RecordStaticContact(i,result,hitBox != null);
+                SweptContactCount++;
+                remaining *= (float)(1-earliest);
+            }
+            // Do not advance blindly past a bounded event budget.
+            TruncatedDriftTime += remaining;
         }
 
         private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box)
