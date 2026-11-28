@@ -58,10 +58,10 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0)
         {
-            if(frontalWall&&localizedUnderbodyObstacle)
-                throw new ArgumentException("Choose frontal wall or localized underbody obstacle, not both.");
+            if(sideObstacle< -1||sideObstacle>1||((frontalWall?1:0)+(localizedUnderbodyObstacle?1:0)+(sideObstacle!=0?1:0)>1))
+                throw new ArgumentException("Choose one obstacle mode; sideObstacle is -1 (left), 0 or 1 (right).");
             var pose=(NodeBeamSolver.NodeSpec[])nodes.Clone();
             var faces=new List<NodeFaceContact.Spec>();
             if(skinContact)body.AppendInternalContacts(pose,faces);
@@ -86,6 +86,12 @@ namespace VectorLab.Research
                     faces.Add(new NodeFaceContact.Spec(i,LeftSubframe,RightSubframe,40,patch:2));
                     faces.Add(new NodeFaceContact.Spec(i,LeftSubframe,40,39,patch:2));
                 }
+            // Keep the exterior contact radii identical in matched face-enabled/disabled runs.
+            if(sideObstacle!=0)
+                for(int i=43;i<88;i++)
+                {
+                    var n=pose[i];pose[i]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass,false,FrontPanelChassis.ContactRadius);
+                }
             StaticPlaneContact[] planes=null;
             if(frontalWall)
             {
@@ -101,12 +107,21 @@ namespace VectorLab.Research
             // Only the lower engine corners face it in the initial pose.
             var boxes=localizedUnderbodyObstacle?new[]{new StaticBoxContact(
                 new Vector3(-.33f,-.2f,1.39f),new Vector3(.33f,.35f,1.91f))}:null;
+            if(sideObstacle!=0)
+            {
+                float leading=float.NegativeInfinity;
+                foreach(var n in pose)leading=Mathf.Max(leading,sideObstacle*n.Position.x+n.Radius);
+                float near=leading+.15f,far=near+.5f;
+                boxes=new[]{new StaticBoxContact(
+                    new Vector3(sideObstacle<0?-far:near,.2f,-.22f),
+                    new Vector3(sideObstacle<0?-near:far,1.4f,.22f))};
+            }
             // Explicit skin/skeleton, engine/firewall, hood and underbody patches.
             // Underbody is a synthetic open support surface, not a solid casing.
             // No general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,contactBoxes:boxes,
-                constrainRestingContact:frontalWall||localizedUnderbodyObstacle);
+                constrainRestingContact:frontalWall||localizedUnderbodyObstacle||sideObstacle!=0);
         }
         public Vector3 ComponentCenter(NodeBeamSolver s,bool engine)
         {
