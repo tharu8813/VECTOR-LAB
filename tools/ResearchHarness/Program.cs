@@ -45,6 +45,7 @@ internal static class Program
         }
         Check("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         Check("integrated-workload-baseline",IntegratedWorkloadBaseline);
+        Check("integrated-bounds-equivalence",IntegratedBoundsEquivalence);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -56,7 +57,7 @@ internal static class Program
         var model=new IntegratedPowertrainChassis();
         using var csv=new StreamWriter("Logs/ResearchHarness/integrated-workload.csv");
         {
-            csv.WriteLine("case,substeps,frames,nodes,beams,bends,crush,face_specs,face_groups,step_ms,ms_per_frame,simulated_seconds_per_wall_second,allocated_bytes,discrete_geometry_queries,frozen_potential_evaluations,face_impulses,peak_ledger_relative,peak_raw_relative,peak_momentum_error_ns");
+            csv.WriteLine("case,substeps,frames,nodes,beams,bends,crush,face_specs,face_groups,step_ms,ms_per_frame,simulated_seconds_per_wall_second,allocated_bytes,discrete_geometry_queries,frozen_potential_evaluations,face_impulses,peak_ledger_relative,peak_raw_relative,peak_momentum_error_ns,bounds_rejection,bounds_rejected");
             foreach(string mode in new[]{"none","base","full"})
             foreach(int substeps in new[]{128,256})
             {
@@ -65,12 +66,13 @@ internal static class Program
                 // inside the timed Step calls.
                 Measure(mode,substeps,false);
                 Measure(mode,substeps,true);
+                if(mode!="none"){Measure(mode,substeps,false,true);Measure(mode,substeps,true,true);}
             }
         }
-        void Measure(string mode,int substeps,bool record)
+        void Measure(string mode,int substeps,bool record,bool reject=false)
         {
             var s=model.CreateSolver(frontalWall:true,skinContact:mode!="none",firewall:mode!="none",
-                engineHood:mode=="full",engineUnderbody:mode=="full",engineFascia:mode=="full");
+                engineHood:mode=="full",engineUnderbody:mode=="full",engineFascia:mode=="full",rejectDiscreteFaceBounds:reject);
             int expected=mode=="none"?0:mode=="base"?268:428;
             if(s.FaceContactCount!=expected)throw new InvalidOperationException("Workload topology mismatch");
             for(int i=0;i<model.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(4*model.Node(i).Mass));
@@ -90,19 +92,62 @@ internal static class Program
                 if(s.MaximumContactPenetration()>=.002)throw new InvalidOperationException("Workload penetration envelope");
             }
             long expectedQueries=(long)expected*4*frames*substeps;
-            if(s.DiscreteFaceGeometryQueries!=expectedQueries||peak>=.05||raw>=.05||momentum>=3||s.ContactImpulseCount==0)
+            if(s.DiscreteFaceGeometryQueries+s.DiscreteFaceBoundsRejected!=expectedQueries||(!reject&&s.DiscreteFaceBoundsRejected!=0)||(reject&&s.DiscreteFaceBoundsRejected<=expectedQueries/2)||peak>=.05||raw>=.05||momentum>=3||s.ContactImpulseCount==0)
                 throw new InvalidOperationException($"Workload verification failed: queries {s.DiscreteFaceGeometryQueries}/{expectedQueries}, ledger {peak:P3}, raw {raw:P3}, momentum {momentum:R}");
             double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
             if(record)
             {
-                csv.WriteLine(FormattableString.Invariant($"{mode},{substeps},{frames},{s.NodeCount},{s.BeamCount},{s.BendCount},{s.CrushCount},{s.FaceContactCount},{s.FacePatchCount},{ms:R},{ms/frames:R},{(frames/120.0)/(ms/1000):R},{allocated},{s.DiscreteFaceGeometryQueries},{s.FrozenPotentialEvaluations},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R}"));
+                csv.WriteLine(FormattableString.Invariant($"{mode},{substeps},{frames},{s.NodeCount},{s.BeamCount},{s.BendCount},{s.CrushCount},{s.FaceContactCount},{s.FacePatchCount},{ms:R},{ms/frames:R},{(frames/120.0)/(ms/1000):R},{allocated},{s.DiscreteFaceGeometryQueries},{s.FrozenPotentialEvaluations},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{reject},{s.DiscreteFaceBoundsRejected}"));
                 csv.Flush();
-                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB WORKLOAD | {mode} {substeps} | step {ms:F2} ms frame {ms/frames:F3} ms | allocated {allocated} bytes | queries {s.DiscreteFaceGeometryQueries} potential {s.FrozenPotentialEvaluations} impulses {s.FaceContactImpulseCount} | ledger {peak:P3} raw {raw:P3}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB WORKLOAD | {mode} {substeps} bounds {reject} | step {ms:F2} ms frame {ms/frames:F3} ms | allocated {allocated} bytes | queries {s.DiscreteFaceGeometryQueries} rejected {s.DiscreteFaceBoundsRejected} potential {s.FrozenPotentialEvaluations} impulses {s.FaceContactImpulseCount} | ledger {peak:P3} raw {raw:P3}"));
             }
             s.Reset();
-            if(s.DiscreteFaceGeometryQueries!=0||s.FrozenPotentialEvaluations!=0)
+            if(s.DiscreteFaceGeometryQueries!=0||s.DiscreteFaceBoundsRejected!=0||s.FrozenPotentialEvaluations!=0)
                 throw new InvalidOperationException("Workload counters reset");
         }
+    }
+    private static void IntegratedBoundsEquivalence()
+    {
+        var m=new IntegratedPowertrainChassis();
+        foreach(string mode in new[]{"wall","side","offset","oblique","underbody","fascia"})
+        foreach(int substeps in new[]{128,256})
+        {
+            NodeBeamSolver Make(bool reject)=>m.CreateSolver(frontalWall:mode=="wall",engineHood:true,
+                engineUnderbody:true,engineFascia:true,sideObstacle:mode=="side"?-1:0,
+                offsetFront:mode=="offset"?-1:0,obliqueWall:mode=="oblique"?-1:0,
+                localizedUnderbodyObstacle:mode=="underbody",rejectDiscreteFaceBounds:reject);
+            var a=Make(false);var b=Make(true);
+            Vector3 velocity=mode=="side"?Vector3.left*3:mode=="underbody"?Vector3.down*20:Vector3.forward*(mode=="wall"?6:3);
+            if(mode=="fascia"){m.ReleaseEngine(a);m.ReleaseEngine(b);}
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                if(mode=="fascia"&&(i<IntegratedPowertrainChassis.EngineStart||i>=IntegratedPowertrainChassis.TransmissionStart))continue;
+                a.ApplyImpulse(i,velocity*m.Node(i).Mass);b.ApplyImpulse(i,velocity*m.Node(i).Mass);
+            }
+            int frames=mode=="underbody"?8:36;
+            for(int frame=0;frame<frames;frame++)
+            {
+                a.Step(1f/120,substeps,Vector3.zero);b.Step(1f/120,substeps,Vector3.zero);
+                for(int i=0;i<a.NodeCount;i++)
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
+                        throw new InvalidOperationException($"Bounds state mismatch {mode}/{substeps} frame {frame} node {i}");
+                for(int i=0;i<a.BeamCount;i++)
+                    if(a.IsBroken(i)!=b.IsBroken(i)||a.Failure(i).EnergyLoss!=b.Failure(i).EnergyLoss)
+                        throw new InvalidOperationException("Bounds fracture mismatch");
+                for(int i=0;i<a.FaceContactCount;i++)
+                    if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i)||
+                        a.FaceKineticLoss(i)!=b.FaceKineticLoss(i)||!Same(a.FaceQueryImpulse(i),b.FaceQueryImpulse(i)))
+                        throw new InvalidOperationException("Bounds contact attribution mismatch");
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||a.ContactProjectionEnergy!=b.ContactProjectionEnergy||
+                    a.CrushAbsorbedWork()!=b.CrushAbsorbedWork()||!Same(a.ExternalContactImpulse,b.ExternalContactImpulse)||
+                    a.FrozenPotentialEvaluations!=b.FrozenPotentialEvaluations||
+                    a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected)
+                    throw new InvalidOperationException("Bounds ledger/workload mismatch");
+            }
+            if(b.DiscreteFaceBoundsRejected==0)throw new InvalidOperationException("Bounds rejection not exercised");
+            Console.WriteLine($"VECTOR LAB BOUNDS EQUIVALENCE PASS | {mode} {substeps} | exact {b.DiscreteFaceGeometryQueries}/{a.DiscreteFaceGeometryQueries} | rejected {b.DiscreteFaceBoundsRejected}");
+        }
+        static bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
     }
     private static void Check(string name,Action action)
     {
