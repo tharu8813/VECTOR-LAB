@@ -57,6 +57,8 @@ internal static class Program
         Check("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
         Check("front-panel-elastic-assay",FrontPanelElasticAssay);
         Check("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
+        Check("refined-cabin-topology",RefinedCabinTopology);
+        foreach(int side in new[]{0,-1,1})Check($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -71,6 +73,121 @@ internal static class Program
     // Prescribed small elastic deformations, independent of impact,
     // contact order, damping and mounts. Compare panel internal energy
     // at identical physical displacement fields on both grid resolutions.
+    private static void RefinedCabinTopology()
+    {
+        var baseline=new RefinedFrontChassis();
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        double mass=0;Vector3 center=Vector3.zero,oldCenter=Vector3.zero;
+        for(int i=0;i<m.NodeCount;i++)
+        {
+            var n=m.Node(i);mass+=n.Mass;center+=n.Position*n.Mass;
+            if(i<baseline.NodeCount)
+            {
+                var old=baseline.Node(i);oldCenter+=old.Position*old.Mass;
+                if(n.Position.x!=old.Position.x||n.Position.y!=old.Position.y||n.Position.z!=old.Position.z||
+                    ((i<43||i>=70)&&n.Mass!=old.Mass))
+                    throw new InvalidOperationException("Cabin refinement changed retained node");
+            }
+        }
+        if(m.NodeCount!=186||m.BeamCount!=714||m.BendCount!=165||m.CrushCount!=8||m.FaceCount!=1260||
+            Math.Abs(mass-1500)>.001||(center-oldCenter).magnitude/1500>1e-5)
+            throw new InvalidOperationException("Cabin refinement topology/mass");
+        foreach(var panel in new[]{MultiPanelChassis.Panel.Roof,MultiPanelChassis.Panel.Left,MultiPanelChassis.Panel.Right})
+        {
+            var ids=new System.Collections.Generic.HashSet<int>();double panelMass=0;
+            for(int y=0;y<5;y++)for(int x=0;x<5;x++)
+            {
+                int id=m.PanelNode(panel,x,y);
+                if(!ids.Add(id)||(x%2==0&&y%2==0&&id!=MultiPanelChassis.Start(panel)+(y/2)*3+x/2))
+                    throw new InvalidOperationException("Cabin panel mapping");
+                panelMass+=m.Node(id).Mass;
+            }
+            if(Math.Abs(panelMass-13.5)>1e-5)throw new InvalidOperationException("Cabin panel mass");
+            int internalLinks=0,mounts=0;
+            for(int i=0;i<m.BeamCount;i++)
+            {
+                var b=m.Beam(i);
+                if(ids.Contains(b.A)&&ids.Contains(b.B))internalLinks++;
+                if((ids.Contains(b.A)&&b.B<43)||(ids.Contains(b.B)&&b.A<43))mounts++;
+            }
+            if(internalLinks!=72||mounts!=24)throw new InvalidOperationException("Cabin panel links/mounts");
+            for(int i=0;i<96;i+=3)
+            {
+                int a=m.TriangleIndex(panel,i),b=m.TriangleIndex(panel,i+1),c=m.TriangleIndex(panel,i+2);
+                if(!ids.Contains(a)||!ids.Contains(b)||!ids.Contains(c)||
+                    Vector3.Dot(Vector3.Cross(m.Node(b).Position-m.Node(a).Position,m.Node(c).Position-m.Node(a).Position),
+                        MultiPanelChassis.Outward(panel))<=0)
+                    throw new InvalidOperationException("Cabin panel winding");
+            }
+        }
+        // Preserve every non-replaced beam, including the 104 skin mounts.
+        int index=0;
+        for(int i=0;i<baseline.BeamCount;i++)
+        {
+            var a=baseline.Beam(i);
+            if(a.A>=43&&a.A<70&&a.B>=43&&a.B<70&&(a.A-43)/9==(a.B-43)/9)continue;
+            // Refined front links appear after retained coarse links in both models.
+            var b=m.Beam(index++);
+            if(a.A!=b.A||a.B!=b.B||a.Stiffness!=b.Stiffness||a.Damping!=b.Damping||
+                a.YieldStrain!=b.YieldStrain||a.BreakStrain!=b.BreakStrain||a.PlasticRate!=b.PlasticRate||
+                a.MaxPlasticStrain!=b.MaxPlasticStrain||a.TensionOnly!=b.TensionOnly)
+                throw new InvalidOperationException("Cabin refinement changed retained link");
+        }
+        if(index!=498)throw new InvalidOperationException("Cabin retained beam count");
+        var s=m.CreateSolver(optimized:true);
+        if(s.FaceContactCount!=1260||s.FacePatchCount!=157)throw new InvalidOperationException("Cabin face group topology");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN TOPOLOGY PASS | nodes {m.NodeCount} beams {m.BeamCount} bends {m.BendCount} faces {m.FaceCount} mass {mass:F4} kg"));
+    }
+
+    private static void RefinedCabinImpact(int side)
+    {
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        var a=m.CreateSolver(frontalWall:side==0,sideObstacle:side);
+        var b=m.CreateSolver(frontalWall:side==0,optimized:true,sideObstacle:side);
+        Vector3 v=side==0?Vector3.forward*3:Vector3.right*(side*3);
+        foreach(var s in new[]{a,b})
+            for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,v*m.Node(i).Mass);
+        Vector3 p0=b.Momentum();double initial=b.AppliedImpulseWork;
+        double peak=0,raw=0,diff=0;
+        using var csv=new StreamWriter($"Logs/ResearchHarness/refined-cabin-impact-{side}.csv");
+        csv.WriteLine("time_s,wall_impulse_ns,crush_j,roof_hits,left_hits,right_hits,broken_beams,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        for(int frame=0;frame<24;frame++)
+        {
+            a.Step(1f/120,256,Vector3.zero);b.Step(1f/120,256,Vector3.zero);
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var w=b.Velocity(i);
+                if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=w.x||u.y!=w.y||u.z!=w.z)
+                    throw new InvalidOperationException("Refined cabin optimized state");
+            }
+            int broken=0;
+            for(int i=0;i<m.BeamCount;i++)
+            {
+                if(a.IsBroken(i)!=b.IsBroken(i))throw new InvalidOperationException("Refined cabin fracture equivalence");
+                if(b.IsBroken(i))broken++;
+            }
+            for(int i=0;i<b.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Refined cabin attribution");
+            diff=Math.Max(diff,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+            double e=b.EnergyBalanceResidual(),momentum=(b.Momentum()-p0-b.ExternalContactImpulse).magnitude,
+                penetration=b.MaximumContactPenetration();
+            peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(e+b.ContactProjectionEnergy)/initial);
+            if(diff>1e-6||Math.Abs(a.EnergyBalanceResidual()-e)>1e-6||peak>=.05||raw>=.05||momentum>=3||penetration>=.002)
+                throw new InvalidOperationException("Refined cabin numerical envelope");
+            long Hits(MultiPanelChassis.Panel p)
+            {
+                long n=0;for(int y=0;y<5;y++)for(int x=0;x<5;x++)n+=b.NodeFaceImpulseCount(m.PanelNode(p,x,y));
+                return n;
+            }
+            csv.WriteLine(FormattableString.Invariant($"{b.ElapsedTime:R},{b.ExternalContactImpulse.magnitude:R},{b.CrushAbsorbedWork():R},{Hits(MultiPanelChassis.Panel.Roof)},{Hits(MultiPanelChassis.Panel.Left)},{Hits(MultiPanelChassis.Panel.Right)},{broken},{e/initial:R},{(e+b.ContactProjectionEnergy)/initial:R},{momentum:R},{penetration:R}"));
+        }
+        if(b.ContactImpulseCount==0||b.ExternalContactImpulse.magnitude<=1||
+            a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected||b.FaceBoundsReuses==0)
+            throw new InvalidOperationException("Refined cabin impact coverage");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN IMPACT PASS | side {side} | impulse {b.ExternalContactImpulse.magnitude:F3} Ns | crush {b.CrushAbsorbedWork():F3} J | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+    }
+
     private static void FrontPanelElasticAssay()
     {
         var coarse=new FrontPanelChassis();
