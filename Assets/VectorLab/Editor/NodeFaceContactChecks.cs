@@ -98,7 +98,32 @@ namespace VectorLab
                 s.Step(Step,32,Vector3.zero);
                 Require(s.FaceTravelPairChecks>0,"Cached travel reset usability");
             }
-            Debug.Log("VECTOR LAB FACE TRAVEL CACHE PASS | shared vertices, acceleration guard and reset");
+            // Opposite directed pairs have different query radii. The first
+            // direction permits .04 m travel, the reverse must reject it.
+            foreach(bool cache in new[]{false,true})
+            {
+                var directed=new NodeBeamSolver(new[]{
+                    new NodeBeamSolver.NodeSpec(new Vector3(0,0,.3f),2,false,.2f),
+                    new NodeBeamSolver.NodeSpec(Vector3.zero,2,false,.1f),
+                    new NodeBeamSolver.NodeSpec(Vector3.right,3,true),
+                    new NodeBeamSolver.NodeSpec(Vector3.up,3,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(1,0,.3f),3,true),
+                    new NodeBeamSolver.NodeSpec(new Vector3(0,1,.3f),3,true)},
+                    Array.Empty<NodeBeamSolver.BeamSpec>(),surfaceContacts:new[]{
+                        new NodeFaceContact.Spec(0,1,2,3),
+                        new NodeFaceContact.Spec(1,0,4,5)},cacheFaceTravel:cache);
+                if(cache)Require(directed.UniqueFaceTravelPairs==6,"Opposite directed pairs must be distinct");
+                directed.ApplyImpulse(0,Vector3.forward*9.6f);
+                bool rejected=false;
+                try{directed.Step(Step,1,Vector3.zero);}
+                catch(InvalidOperationException ex){rejected=ex.Message.Contains("Face contact relative travel");}
+                Require(rejected&&directed.FaceTravelPairChecks==4,"Reverse smaller-radius travel guard");
+                directed.Reset();
+                directed.ApplyImpulse(0,Vector3.forward*4);
+                directed.Step(Step,1,Vector3.zero);
+                Require(directed.FaceTravelPairChecks==6,"Both directed pairs safe below limit");
+            }
+            Debug.Log("VECTOR LAB FACE TRAVEL CACHE PASS | shared vertices, acceleration, directed radii and reset");
         }
         private static void LocalEnergyChecks()
         {
