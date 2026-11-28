@@ -79,6 +79,27 @@ namespace VectorLab.Research
             { Spec = spec; A = a; B = b; C = c; D = d; MinimumLength = minimumLength; }
         }
 
+        private readonly bool trackEnergy;
+        private readonly Vector3[] energyStartPositions;
+        private double initialTrackedEnergy;
+        public bool EnergyTrackingEnabled => trackEnergy;
+        public double AppliedImpulseWork { get; private set; }
+        public double AppliedLoadWork { get; private set; }
+        public double GravityWork { get; private set; }
+        public double AxialDampingLoss { get; private set; }
+        public double AxialPlasticLoss { get; private set; }
+        public double FractureEnergyLoss { get; private set; }
+        // Signed change in frozen-state structural potential during contact projection.
+        public double ContactProjectionEnergy { get; private set; }
+        public double ContactNormalLoss => TotalContactKineticLoss-ContactFrictionLoss;
+        public double EnergyBalanceResidual()
+        {
+            if(!trackEnergy) throw new InvalidOperationException("Energy tracking is disabled.");
+            return MechanicalEnergy()+CrushAbsorbedWork()+TotalContactKineticLoss+
+                AxialDampingLoss+AxialPlasticLoss+FractureEnergyLoss-
+                AppliedImpulseWork-AppliedLoadWork-GravityWork-ContactProjectionEnergy-initialTrackedEnergy;
+        }
+
         private readonly StaticPlaneContact[] planes;
         private readonly StaticBoxContact[] boxes;
         private readonly bool continuousStaticContact;
@@ -171,10 +192,12 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
+            this.trackEnergy=trackEnergy;
+            energyStartPositions=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             nodes = (NodeSpec[])nodeSpecs.Clone();
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
@@ -450,13 +473,20 @@ namespace VectorLab.Research
             LastSelfCandidateCount = 0; TotalSelfCandidateChecks = 0;
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
+            AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
+            if(trackEnergy) initialTrackedEnergy=MechanicalEnergy();
         }
 
         // Instantaneous change of linear momentum, in N*s.
         public void ApplyImpulse(int i, Vector3 impulse)
         {
             if (!Finite(impulse)) throw new ArgumentException("Impulse must be finite.");
-            if (!nodes[i].Fixed) velocities[i] += impulse / nodes[i].Mass;
+            if (!nodes[i].Fixed)
+            {
+                double before=trackEnergy?NodeKineticEnergy(i):0;
+                velocities[i] += impulse / nodes[i].Mass;
+                if(trackEnergy) AppliedImpulseWork+=NodeKineticEnergy(i)-before;
+            }
         }
 
         // Persistent world-space force in newtons, held through every substep.
@@ -480,6 +510,7 @@ namespace VectorLab.Research
 
         private void Integrate(float h, Vector3 gravity)
         {
+            if(trackEnergy) Array.Copy(positions,energyStartPositions,positions.Length);
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             for (int i = 0; i < beams.Length; i++)
             {
@@ -490,7 +521,12 @@ namespace VectorLab.Research
                 Vector3 axis = length > 1e-7f ? delta / length : initialDirections[i];
                 float totalStrain = (length - originalLengths[i]) / originalLengths[i];
                 if ((b.TensionOnly ? totalStrain : Mathf.Abs(totalStrain)) >= b.BreakStrain)
-                { broken[i] = true; continue; }
+                {
+                    double before=trackEnergy?AxialEnergy(i,length)+BendingEnergy()+TwistEnergy():0;
+                    broken[i] = true;
+                    if(trackEnergy) FractureEnergyLoss+=Math.Max(0,before-BendingEnergy()-TwistEnergy());
+                    continue;
+                }
 
                 if (b.TensionOnly && length <= restLengths[i]) continue;
                 float elasticStrain = (length - restLengths[i]) / originalLengths[i];
@@ -501,10 +537,13 @@ namespace VectorLab.Research
                     float blend = 1f - Mathf.Exp(-b.PlasticRate * h);
                     float change = Mathf.Sign(elasticStrain) * excess * originalLengths[i] * blend;
                     float limit = b.MaxPlasticStrain * originalLengths[i];
+                    double before=trackEnergy?AxialEnergy(i,length):0;
                     restLengths[i] = Mathf.Clamp(restLengths[i] + change, originalLengths[i] - limit,
                         originalLengths[i] + limit);
+                    if(trackEnergy) AxialPlasticLoss+=Math.Max(0,before-AxialEnergy(i,length));
                 }
                 float relativeSpeed = Vector3.Dot(velocities[b.B] - velocities[b.A], axis);
+                if(trackEnergy) AxialDampingLoss+=(double)b.Damping*relativeSpeed*relativeSpeed*h;
                 Vector3 force = axis * (b.Stiffness * (length - restLengths[i]) + b.Damping * relativeSpeed);
                 forces[b.A] += force; forces[b.B] -= force;
             }
@@ -562,6 +601,17 @@ namespace VectorLab.Research
             }
             if (continuousSelfContact) DriftWithSweptSelf(h);
             ResolveContacts();
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(!Finite(positions[i])||!Finite(velocities[i]))
+                    throw new InvalidOperationException("Nonfinite post-contact state; reset required.");
+                if(trackEnergy&&!nodes[i].Fixed)
+                {
+                    Vector3 displacement=positions[i]-energyStartPositions[i];
+                    AppliedLoadWork+=DotDouble(appliedLoads[i],displacement);
+                    GravityWork+=nodes[i].Mass*DotDouble(gravity,displacement);
+                }
+            }
             // Synchronize constitutive state with new positions before returning
             // diagnostics or beginning the next explicit substep.
             for (int i = 0; i < crush.Length; i++)
@@ -574,7 +624,11 @@ namespace VectorLab.Research
 
         private void RecordSelfContact(int a,int b,SpherePairContact.Result result)
         {
+            bool projected=trackEnergy&&(positions[a].x!=result.PositionA.x||positions[a].y!=result.PositionA.y||positions[a].z!=result.PositionA.z||
+                positions[b].x!=result.PositionB.x||positions[b].y!=result.PositionB.y||positions[b].z!=result.PositionB.z);
+            double before=projected?FrozenPotential():0;
             positions[a] = result.PositionA; positions[b] = result.PositionB;
+            if(projected) ContactProjectionEnergy+=FrozenPotential()-before;
             velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
             SelfContactKineticLoss += result.KineticLoss;
             SelfContactCorrectionDistance += result.Correction;
@@ -712,7 +766,10 @@ namespace VectorLab.Research
 
         private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box)
         {
+            bool projected=trackEnergy&&(positions[i].x!=result.Position.x||positions[i].y!=result.Position.y||positions[i].z!=result.Position.z);
+            double before=projected?FrozenPotential():0;
             positions[i] = result.Position;
+            if(projected) ContactProjectionEnergy+=FrozenPotential()-before;
             velocities[i] = result.Velocity;
             ContactImpulse += result.Impulse;
             ContactKineticLoss += result.KineticLoss;
@@ -794,6 +851,35 @@ namespace VectorLab.Research
 
         // Mechanical kinetic + elastic spring and bending energy only; excludes gravity potential
         // and heat, plastic work and energy released at fracture.
+        private static double DotDouble(Vector3 a,Vector3 b)=>(double)a.x*b.x+(double)a.y*b.y+(double)a.z*b.z;
+        private double NodeKineticEnergy(int i)=>.5*nodes[i].Mass*DotDouble(velocities[i],velocities[i]);
+        private double AxialEnergy(int i,double length)
+        {
+            if(broken[i]) return 0;
+            var b=beams[i];
+            double extension=length-restLengths[i];
+            if(b.TensionOnly) extension=Math.Max(0,extension);
+            return .5*b.Stiffness*extension*extension;
+        }
+
+        // Evaluate the geometry with internal plastic state held fixed. Crush
+        // Force/ElasticEnergy are cached until the end of the substep, so
+        // using MechanicalEnergy here would miss projection work on crush links.
+        private double FrozenPotential()
+        {
+            double sum=0;
+            for(int i=0;i<beams.Length;i++)
+                if(!broken[i]) sum+=AxialEnergy(i,Vector3.Distance(positions[beams[i].A],positions[beams[i].B]));
+            for(int i=0;i<crush.Length;i++)
+            {
+                var spec=crushSpecs[i];
+                double e=Vector3.Distance(positions[spec.A],positions[spec.B])-
+                    (crushLengths[i]-crush[i].PermanentCompression);
+                sum+=.5*(e<0?spec.Elastic:spec.TensionStiffness)*e*e;
+            }
+            return sum+BendingEnergy()+TwistEnergy();
+        }
+
         public double MechanicalEnergy()
         {
             double sum = 0;
