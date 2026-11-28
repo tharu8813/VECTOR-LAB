@@ -250,7 +250,9 @@ namespace VectorLab
             var seen=new bool[s.BeamCount];
             using(var csv=new StreamWriter(path))
             using(var events=new StreamWriter(Path.ChangeExtension(path,"events.csv")))
+            using(var faces=new StreamWriter(Path.ChangeExtension(path,"faces.csv")))
             {
+                faces.WriteLine("time_s,family,impulses,sum_normal_impulse_ns,query_impulse_x_ns,query_impulse_y_ns,query_impulse_z_ns,kinetic_loss_j");
                 csv.WriteLine("time_s,broken_engine_mounts,engine_attachments,other_broken,engine_y_m,engine_p_y_ns,obstacle_impulse_y_ns,fracture_j,contact_loss_j,ledger_j,raw_j,momentum_error_ns,penetration_m,engine_face_hits,all_face_hits,face_loss_j");
                 events.WriteLine("time_s,beam,a,b,is_engine_mount,cause,strain,force_n,energy_j");
                 for(int frame=0;frame<=8;frame++)
@@ -266,6 +268,7 @@ namespace VectorLab
                         if(mount){mounts++;failure=failure<0?e.Time:Math.Min(failure,e.Time);}else other++;
                         events.WriteLine(FormattableString.Invariant($"{e.Time:R},{i},{b.A},{b.B},{mount},{e.Cause},{e.Strain:R},{e.AxialForce:R},{e.EnergyLoss:R}"));
                     }
+                    WriteFaceFamilies(s,faces);
                     Vector3 impact=Vector3.zero,support=Vector3.zero;long hits=0;
                     for(int i=0;i<s.NodeCount;i++)
                     {impact+=s.NodeStaticImpulse(i);support+=s.NodeConstraintImpulse(i);hits+=s.NodeStaticHitCount(i);}
@@ -291,7 +294,35 @@ namespace VectorLab
             Debug.Log($"VECTOR LAB INTEGRATED NATURAL IMPACT | {speed:F0} m/s obstacle {obstacle} combined {combined} {substeps} | mounts {mounts} attachments {result.Attachments} other {other} | hit {hit:F6} failure {failure:F6} | fracture {result.Fracture:F2} J impulse {result.Impulse:F2} Ns | engine hits {result.EngineHits} face hits {result.FaceHits} | ledger {peak:P3} raw {raw:P3}");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FractureEnergyLoss==0&&s.ContactImpulseCount==0&&s.FaceContactImpulseCount==0&&m.EngineFaceHits(s)==0&&
                 Math.Abs(s.EnergyBalanceResidual())<1e-6,"Natural impact reset");
+            for(int i=0;i<s.FaceContactCount;i++)Require(s.FaceImpulseCount(i)==0&&s.FaceImpulseMagnitude(i)==0&&s.FaceKineticLoss(i)==0&&s.FaceQueryImpulse(i)==Vector3.zero,"Per-face reset");
             return result;
+        }
+        // Patch IDs are local to each query node. Skin queries are
+        // distinguished by node range, not by patch ID alone.
+        private static void WriteFaceFamilies(NodeBeamSolver s,StreamWriter csv)
+        {
+            var hits=new long[4];var magnitude=new double[4];var loss=new double[4];
+            var impulse=new Vector3[4];var queryHits=new long[s.NodeCount];
+            for(int i=0;i<s.FaceContactCount;i++)
+            {
+                var spec=s.FaceContactSpec(i);
+                int family=spec.Node>=IntegratedPowertrainChassis.EngineStart&&spec.Node<IntegratedPowertrainChassis.TransmissionStart?spec.Patch+1:0;
+                Require(family>=0&&family<4,"Known face family");
+                hits[family]+=s.FaceImpulseCount(i);queryHits[spec.Node]+=s.FaceImpulseCount(i);
+                magnitude[family]+=s.FaceImpulseMagnitude(i);loss[family]+=s.FaceKineticLoss(i);
+                impulse[family]+=s.FaceQueryImpulse(i);
+                Require(s.FaceImpulseMagnitude(i)>=0&&s.FaceKineticLoss(i)>=0,"Nonnegative face diagnostics");
+            }
+            long total=0;double totalLoss=0;
+            for(int i=0;i<4;i++)
+            {
+                total+=hits[i];totalLoss+=loss[i];
+                Require(impulse[i].magnitude<=magnitude[i]+.02,"Face impulse magnitude bound");
+                csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{new[]{"skin","firewall","hood","underbody"}[i]},{hits[i]},{magnitude[i]:R},{impulse[i].x:R},{impulse[i].y:R},{impulse[i].z:R},{loss[i]:R}"));
+            }
+            Require(total==s.FaceContactImpulseCount,"Per-face impulse count closure");
+            Near(totalLoss,s.FaceContactKineticLoss,Math.Max(1e-6,totalLoss*1e-10),"Per-face kinetic loss closure");
+            for(int i=0;i<s.NodeCount;i++)Require(queryHits[i]==s.NodeFaceImpulseCount(i),"Per-node face count closure");
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
