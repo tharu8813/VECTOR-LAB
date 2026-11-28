@@ -8,6 +8,43 @@ using VectorLab.Research;
 internal static class Program
 {
     private static int failures;
+    // One ordered registry for both full CI and explicitly focused runs.
+    private static System.Collections.Generic.IEnumerable<(string Name,Action Run)> ResearchChecks()
+    {
+        yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
+        yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
+        yield return ("bounds-predicate",BoundsPredicateChecks);
+        yield return ("integrated-bounds-equivalence",()=>IntegratedBoundsEquivalence(false));
+        yield return ("integrated-local-energy-equivalence",()=>IntegratedBoundsEquivalence(true));
+        yield return ("integrated-local-all-energy-equivalence",()=>IntegratedBoundsEquivalence(true,true));
+        yield return ("integrated-travel-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true));
+        yield return ("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
+        yield return ("panel-density-scaling",PanelDensityScaling);
+        yield return ("refined-front-topology",RefinedFrontTopology);
+        yield return ("refined-front-response",()=>RefinedFrontResponse());
+        yield return ("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
+        yield return ("front-panel-elastic-assay",FrontPanelElasticAssay);
+        yield return ("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
+        yield return ("refined-cabin-topology",RefinedCabinTopology);
+        foreach(int side in new[]{0,-1,1})yield return ($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
+        yield return ("refined-roof-impact",()=>RefinedRoofImpact());
+        yield return ("refined-workload",RefinedWorkload);
+        yield return ("parallel-axial-geometry",ParallelAxialGeometry);
+        yield return ("shared-patch-guards",()=>SharedPatchGuards());
+        yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
+        yield return ("grouped-travel-guards",GroupedTravelGuards);
+        foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
+        yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
+    }
+    private static void RecordCheck(StreamWriter results,string name,Action action)
+    {
+        int before=failures;
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        Check(name,action);
+        watch.Stop();
+        results.WriteLine($"{name},{(failures==before?"PASS":"FAIL")},{watch.ElapsedMilliseconds}");
+        results.Flush();
+    }
     private static int Main(string[] args)
     {
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
@@ -16,15 +53,37 @@ internal static class Program
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
         {
-            if(args.Length!=1||(args[0]!="--refined-workload-only"&&args[0]!="--refined-roof-only"&&args[0]!="--refined-combined-roof-only"))
+            var checks=new System.Collections.Generic.Dictionary<string,Action>(StringComparer.Ordinal);
+            foreach(var (name,run) in ResearchChecks())checks.Add(name,run);
+            if(args.Length==1&&args[0]=="--list-checks")
             {
-                Console.Error.WriteLine("Usage: ResearchHarness [--refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");
-                return 2;
+                foreach(var name in checks.Keys)Console.WriteLine(name);
+                return 0;
             }
+            var selected=new System.Collections.Generic.List<string>();
+            if(args.Length==1)
+            {
+                switch(args[0])
+                {
+                    case "--refined-workload-only": selected.Add("refined-workload");break;
+                    case "--refined-roof-only": selected.Add("refined-roof-impact");break;
+                    case "--refined-combined-roof-only": selected.Add("refined-combined-roof");break;
+                }
+            }
+            else if(args[0]=="--check")
+                for(int i=1;i<args.Length;i++)selected.Add(args[i]);
+            var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            foreach(string name in selected)
+                if(!checks.ContainsKey(name)||!unique.Add(name))
+                {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
             Directory.CreateDirectory("Logs/ResearchHarness");
             Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
-            if(args[0]=="--refined-workload-only")Check("refined-workload",RefinedWorkload);
-            else Check("refined-roof-impact",()=>RefinedRoofImpact(args[0]=="--refined-combined-roof-only"));
+            using(var results=new StreamWriter("Logs/ResearchHarness/focused-fixture-results.csv"))
+            {
+                results.WriteLine("fixture,status,duration_ms");
+                foreach(string name in selected)RecordCheck(results,name,checks[name]);
+            }
             Console.WriteLine($"VECTOR LAB FOCUSED DIAGNOSTIC | failures={failures}");
             return failures==0?0:1;
         }
@@ -38,12 +97,7 @@ internal static class Program
             NodeBeamChecks.RunEach((name,check)=>
             {
                 if(name==nameof(LongitudinalPowertrainChecks))return;
-                int before=failures;
-                var watch=System.Diagnostics.Stopwatch.StartNew();
-                Check(name,check);
-                watch.Stop();
-                results.WriteLine($"{name},{(failures==before?"PASS":"FAIL")},{watch.ElapsedMilliseconds}");
-                results.Flush();
+                RecordCheck(results,name,check);
             });
         }
         // Diagnostic cases run before the assertion-driven suite so a
@@ -59,30 +113,12 @@ internal static class Program
             foreach(int substeps in new[]{128,256})
                 Check($"{mode}-{speed}mps-{substeps}",()=>Diagnostic(csv,mode,substeps,speed,speed==8?10:12));
         }
-        Check("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
-        Check("integrated-workload-baseline",IntegratedWorkloadBaseline);
-        Check("bounds-predicate",BoundsPredicateChecks);
-        Check("integrated-bounds-equivalence",()=>IntegratedBoundsEquivalence(false));
-        Check("integrated-local-energy-equivalence",()=>IntegratedBoundsEquivalence(true));
-        Check("integrated-local-all-energy-equivalence",()=>IntegratedBoundsEquivalence(true,true));
-        Check("integrated-travel-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true));
-        Check("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
-        Check("panel-density-scaling",PanelDensityScaling);
-        Check("refined-front-topology",RefinedFrontTopology);
-        Check("refined-front-response",()=>RefinedFrontResponse());
-        Check("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
-        Check("front-panel-elastic-assay",FrontPanelElasticAssay);
-        Check("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
-        Check("refined-cabin-topology",RefinedCabinTopology);
-        foreach(int side in new[]{0,-1,1})Check($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
-        Check("refined-roof-impact",()=>RefinedRoofImpact());
-        Check("refined-workload",RefinedWorkload);
-        Check("parallel-axial-geometry",ParallelAxialGeometry);
-        Check("shared-patch-guards",()=>SharedPatchGuards());
-        Check("direct-patch-guards",()=>SharedPatchGuards(true));
-        Check("grouped-travel-guards",GroupedTravelGuards);
-        foreach(int side in new[]{0,-1,1})Check($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
-        Check("refined-combined-roof",()=>RefinedRoofImpact(true));
+        using(var results=new StreamWriter("Logs/ResearchHarness/research-fixture-results.csv"))
+        {
+            results.WriteLine("fixture,status,duration_ms");
+            foreach(var (name,action) in ResearchChecks())
+                RecordCheck(results,name,action);
+        }
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
