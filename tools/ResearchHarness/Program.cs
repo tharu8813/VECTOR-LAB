@@ -56,6 +56,7 @@ internal static class Program
         Check("refined-front-response",()=>RefinedFrontResponse());
         Check("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
         Check("front-panel-elastic-assay",FrontPanelElasticAssay);
+        Check("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -74,6 +75,7 @@ internal static class Program
     {
         var coarse=new FrontPanelChassis();
         var refined=new RefinedFrontChassis();
+        var matched=new RefinedFrontChassis(matchPanelElasticEnergy:true);
         using var csv=new StreamWriter("Logs/ResearchHarness/front-panel-elastic-assay.csv");
         csv.WriteLine("panel,field,mesh,axial_j,bending_j,total_j,axial_ratio_to_coarse,bending_ratio_to_coarse");
         foreach(var panel in new[]{FrontPanelChassis.Panel.Hood,FrontPanelChassis.Panel.Bumper})
@@ -90,13 +92,16 @@ internal static class Program
             foreach(string field in new[]{"extension_u","extension_v","shear","bend_u","bend_v"})
             {
                 double baseAxial=0,baseBend=0;
-                foreach(bool fine in new[]{false,true})
+                foreach(int mode in new[]{0,1,2})
                 {
+                    bool fine=mode>0;
+                    var model=mode==2?matched:refined;
+                    string mesh=mode==2?"5x5_matched":fine?"5x5":"3x3";
                     int n=fine?5:3;
                     var ids=new System.Collections.Generic.HashSet<int>();
                     for(int y=0;y<n;y++)for(int x=0;x<n;x++)
-                        ids.Add(fine?refined.PanelNode(panel,x,y):start+y*3+x);
-                    Vector3 Rest(int i)=>fine?refined.Node(i).Position:coarse.Node(i).Position;
+                        ids.Add(fine?model.PanelNode(panel,x,y):start+y*3+x);
+                    Vector3 Rest(int i)=>fine?model.Node(i).Position:coarse.Node(i).Position;
                     Vector3 Deformed(int i)
                     {
                         var p=Rest(i);float x=Vector3.Dot(p-origin,u),y=Vector3.Dot(p-origin,v);
@@ -111,10 +116,10 @@ internal static class Program
                             default:return p+normal*(.008f*(y/length)*(1-y/length));
                         }
                     }
-                    NodeBeamSolver.BeamSpec Beam(int i)=>fine?refined.Beam(i):coarse.Beam(i);
+                    NodeBeamSolver.BeamSpec Beam(int i)=>fine?model.Beam(i):coarse.Beam(i);
                     double axial=0,bend=0;
                     int links=0,joints=0;
-                    for(int i=0;i<(fine?refined.BeamCount:coarse.BeamCount);i++)
+                    for(int i=0;i<(fine?model.BeamCount:coarse.BeamCount);i++)
                     {
                         var b=Beam(i);if(!ids.Contains(b.A)||!ids.Contains(b.B))continue;
                         double rest=Vector3.Distance(Rest(b.A),Rest(b.B)),extension=Vector3.Distance(Deformed(b.A),Deformed(b.B))-rest;
@@ -122,9 +127,9 @@ internal static class Program
                             throw new InvalidOperationException("Elastic assay exceeded yield");
                         axial+=.5*b.Stiffness*extension*extension;links++;
                     }
-                    for(int i=0;i<(fine?refined.BendCount:coarse.BendCount);i++)
+                    for(int i=0;i<(fine?model.BendCount:coarse.BendCount);i++)
                     {
-                        var j=fine?refined.Bend(i):coarse.Bend(i);
+                        var j=fine?model.Bend(i):coarse.Bend(i);
                         var a=Beam(j.LeftBeam);var b=Beam(j.RightBeam);
                         if(!ids.Contains(a.A)||!ids.Contains(a.B)||!ids.Contains(b.A)||!ids.Contains(b.B))continue;
                         int shared=a.A==b.A||a.A==b.B?a.A:a.B;
@@ -140,24 +145,26 @@ internal static class Program
                     if(field.StartsWith("bend")&&bend<=0)throw new InvalidOperationException("Elastic assay bending engagement");
                     if(!fine){baseAxial=axial;baseBend=bend;}
                     double axialRatio=axial/baseAxial,bendRatio=baseBend>1e-12?bend/baseBend:0;
-                    csv.WriteLine(FormattableString.Invariant($"{panel},{field},{(fine?"5x5":"3x3")},{axial:R},{bend:R},{axial+bend:R},{axialRatio:R},{bendRatio:R}"));
-                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PANEL ELASTIC | {panel} {field} {(fine?"5x5":"3x3")} | axial {axial:R} J bend {bend:R} J | ratios {axialRatio:F4}/{bendRatio:F4}"));
+                    if(mode==2&&(field.StartsWith("bend")?Math.Abs(bendRatio-1)>.005:Math.Abs(axialRatio-1)>.005))
+                        throw new InvalidOperationException("Matched elastic coefficient envelope");
+                    csv.WriteLine(FormattableString.Invariant($"{panel},{field},{mesh},{axial:R},{bend:R},{axial+bend:R},{axialRatio:R},{bendRatio:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PANEL ELASTIC | {panel} {field} {mesh} | axial {axial:R} J bend {bend:R} J | ratios {axialRatio:F4}/{bendRatio:F4}"));
                 }
             }
         }
     }
 
-    private static void RefinedFrontResponse(bool sweep=false)
+    private static void RefinedFrontResponse(bool sweep=false,bool matched=false)
     {
         var coarse=new IntegratedPowertrainChassis();
-        using var csv=new StreamWriter(sweep?"Logs/ResearchHarness/refined-front-bend-sensitivity.csv":"Logs/ResearchHarness/refined-front-response.csv");
+        using var csv=new StreamWriter(matched?"Logs/ResearchHarness/refined-front-elastic-matched-response.csv":sweep?"Logs/ResearchHarness/refined-front-bend-sensitivity.csv":"Logs/ResearchHarness/refined-front-response.csv");
         csv.WriteLine("mesh,front_bend_scale,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,max_front_mount_strain,intact_front_mounts,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
         foreach(float speed in new[]{3f,4f})
         foreach(int substeps in new[]{256,512})
-        foreach(float scale in sweep?(substeps==256?new[]{0f,1f,2f,4f}:new[]{2f,4f}):new[]{0f,1f})
+        foreach(float scale in matched?new[]{1f}:sweep?(substeps==256?new[]{0f,1f,2f,4f}:new[]{2f,4f}):new[]{0f,1f})
         {
             bool fine=scale>0;
-            var refined=fine?new RefinedFrontChassis(scale):null;
+            var refined=fine?new RefinedFrontChassis(scale,matched):null;
             var s=fine?refined.CreateSolver(true,true):coarse.CreateSolver(frontalWall:true,
                 engineHood:true,engineUnderbody:true,engineFascia:true,rejectDiscreteFaceBounds:true,
                 localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,cacheFaceTravel:true,cacheFaceBounds:true);
@@ -223,7 +230,7 @@ internal static class Program
             }
             if(first<0||Math.Abs(first-.15/speed)>1.0/120+.001||s.CrushAbsorbedWork()<=100||s.CrushAbsorbedWork()>=energy)
                 throw new InvalidOperationException("Refined response wall engagement");
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB {(sweep?"REFINED BEND SWEEP":"REFINED RESPONSE")} | {(fine?"5x5":"3x3")} scale {scale} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | mounts {intactMounts}/32 peak {peakMount:P3} | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB {(matched?"REFINED ELASTIC MATCHED":sweep?"REFINED BEND SWEEP":"REFINED RESPONSE")} | {(fine?"5x5":"3x3")} scale {scale} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | mounts {intactMounts}/32 peak {peakMount:P3} | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
             csv.Flush();
         }
     }
