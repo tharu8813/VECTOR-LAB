@@ -60,18 +60,33 @@ namespace UnityEngine
         public static float Clamp(float x,float lo,float hi)=>x<lo?lo:x>hi?hi:x;
         public static float Clamp01(float x)=>Clamp(x,0,1);
         public static float Atan2(float y,float x)=>MathF.Atan2(y,x);
+        public static float Sin(float x)=>MathF.Sin(x);
+        public static float Cos(float x)=>MathF.Cos(x);
     }
     public readonly struct Quaternion
     {
-        private readonly Vector3 axis;
-        private readonly float angle;
-        private Quaternion(float angle,Vector3 axis){this.angle=angle;this.axis=axis;}
-        public static Quaternion AngleAxis(float degrees,Vector3 axis)=>new Quaternion(degrees*Mathf.Deg2Rad,axis.normalized);
+        private readonly float x,y,z,w;
+        private Quaternion(float x,float y,float z,float w){this.x=x;this.y=y;this.z=z;this.w=w;}
+        public static Quaternion AngleAxis(float degrees,Vector3 axis)
+        {
+            axis=axis.normalized;
+            if(axis.sqrMagnitude==0)return new Quaternion(0,0,0,1);
+            float h=degrees*Mathf.Deg2Rad*.5f,s=MathF.Sin(h);
+            return new Quaternion(axis.x*s,axis.y*s,axis.z*s,MathF.Cos(h));
+        }
+        // Unity Euler convention applies Z, then X, then Y rotations.
+        public static Quaternion Euler(float x,float y,float z)=>
+            AngleAxis(y,Vector3.up)*AngleAxis(x,Vector3.right)*AngleAxis(z,Vector3.forward);
+        public static Quaternion operator *(Quaternion a,Quaternion b)=>new Quaternion(
+            a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,
+            a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x,
+            a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w,
+            a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z);
         public static Vector3 operator *(Quaternion q,Vector3 v)
         {
-            if(q.axis.sqrMagnitude==0)return v;
-            float c=MathF.Cos(q.angle),s=MathF.Sin(q.angle);
-            return v*c+Vector3.Cross(q.axis,v)*s+q.axis*(Vector3.Dot(q.axis,v)*(1-c));
+            Vector3 u=new Vector3(q.x,q.y,q.z);
+            Vector3 t=2*Vector3.Cross(u,v);
+            return v+q.w*t+Vector3.Cross(u,t);
         }
     }
     public static class Debug

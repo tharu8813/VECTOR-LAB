@@ -9,7 +9,7 @@ namespace VectorLab
         private const float Step = 1f / 120f;
         private const int Substeps = 8;
 
-        public static void Run()
+        private static void RunCore()
         {
             var free = Pair(0f);
             free.ApplyImpulse(1, Vector3.right * 5f);
@@ -58,48 +58,61 @@ namespace VectorLab
             bool rejected = false;
             try { fracture.Step(1f, 1, Vector3.zero); } catch (ArgumentException) { rejected = true; }
             Require(rejected, "Unstable timestep was not rejected.");
-            NodeBeamLatticeChecks.Run();
-            NodeBeamLoadChecks.Run();
-            NodeBeamBendChecks.Run();
-            TorsionSectionChecks.Run();
-            ColumnBucklingChecks.Run();
-            PlasticCrushChecks.Run();
-            CrushFrameChecks.Run();
-            MovingAxisTwistChecks.Run();
-            PlaneContactChecks.Run();
-            PlaneFrictionChecks.Run();
-            SelfContactChecks.Run();
-            CombinedContactChecks.Run();
-            SpatialContactChecks.Run();
-            StaticBoxChecks.Run();
-            SweptContactChecks.Run();
-            SweptSelfContactChecks.Run();
-            UnifiedSweptContactChecks.Run();
-            SweptBroadphaseChecks.Run();
-            ResearchChassisChecks.Run();
-            ChassisRetentionChecks.Run();
-            OffsetChassisChecks.Run();
-            SideChassisChecks.Run();
-            RefinedCabinChecks.Run();
-            EnergyLedgerChecks.Run();
-            RestingConstraintChecks.Run();
-            RoofDropChecks.Run();
-            RefinedRoofDropChecks.Run();
-            PowertrainChassisChecks.Run();
-            CasedPowertrainChecks.Run();
-            NodeFaceContactChecks.Run();
-            NodeFaceBoundaryChecks.Run();
-            SweptNodeFaceChecks.Run();
-            UnifiedFaceCcdChecks.Run();
-            EngineReleaseChecks.Run();
-            NaturalMountFailureChecks.Run();
-            FreeEngineFailureChecks.Run();
-            UnderbodyFailureChecks.Run();
-            CoupledRestingChecks.Run();
-            RestingVelocityChecks.Run();
-            PredictiveRestingChecks.Run();
-            LongitudinalPowertrainChecks.Run();
-            Debug.Log($"VECTOR LAB NODE BEAM PASS | elastic peak relative energy error {peakError:P3} | damping, momentum, plasticity, fracture and reset");
+            Debug.Log($"VECTOR LAB NODE BEAM CORE PASS | elastic peak relative energy error {peakError:P3}");
+        }
+
+        // One registry for Unity and the standalone C# harness. Unity
+        // remains fail-fast; the harness can collect individual failures.
+        internal static void RunEach(Action<string,Action> execute)
+        {
+            execute("NodeBeamCore",RunCore);
+            execute(nameof(NodeBeamLatticeChecks),NodeBeamLatticeChecks.Run);
+            execute(nameof(NodeBeamLoadChecks),NodeBeamLoadChecks.Run);
+            execute(nameof(NodeBeamBendChecks),NodeBeamBendChecks.Run);
+            execute(nameof(TorsionSectionChecks),TorsionSectionChecks.Run);
+            execute(nameof(ColumnBucklingChecks),ColumnBucklingChecks.Run);
+            execute(nameof(PlasticCrushChecks),PlasticCrushChecks.Run);
+            execute(nameof(CrushFrameChecks),CrushFrameChecks.Run);
+            execute(nameof(MovingAxisTwistChecks),MovingAxisTwistChecks.Run);
+            execute(nameof(PlaneContactChecks),PlaneContactChecks.Run);
+            execute(nameof(PlaneFrictionChecks),PlaneFrictionChecks.Run);
+            execute(nameof(SelfContactChecks),SelfContactChecks.Run);
+            execute(nameof(CombinedContactChecks),CombinedContactChecks.Run);
+            execute(nameof(SpatialContactChecks),SpatialContactChecks.Run);
+            execute(nameof(StaticBoxChecks),StaticBoxChecks.Run);
+            execute(nameof(SweptContactChecks),SweptContactChecks.Run);
+            execute(nameof(SweptSelfContactChecks),SweptSelfContactChecks.Run);
+            execute(nameof(UnifiedSweptContactChecks),UnifiedSweptContactChecks.Run);
+            execute(nameof(SweptBroadphaseChecks),SweptBroadphaseChecks.Run);
+            execute(nameof(ResearchChassisChecks),ResearchChassisChecks.Run);
+            execute(nameof(ChassisRetentionChecks),ChassisRetentionChecks.Run);
+            execute(nameof(OffsetChassisChecks),OffsetChassisChecks.Run);
+            execute(nameof(SideChassisChecks),SideChassisChecks.Run);
+            execute(nameof(RefinedCabinChecks),RefinedCabinChecks.Run);
+            execute(nameof(EnergyLedgerChecks),EnergyLedgerChecks.Run);
+            execute(nameof(RestingConstraintChecks),RestingConstraintChecks.Run);
+            execute(nameof(RoofDropChecks),RoofDropChecks.Run);
+            execute(nameof(RefinedRoofDropChecks),RefinedRoofDropChecks.Run);
+            execute(nameof(PowertrainChassisChecks),PowertrainChassisChecks.Run);
+            execute(nameof(CasedPowertrainChecks),CasedPowertrainChecks.Run);
+            execute(nameof(NodeFaceContactChecks),NodeFaceContactChecks.Run);
+            execute(nameof(NodeFaceBoundaryChecks),NodeFaceBoundaryChecks.Run);
+            execute(nameof(SweptNodeFaceChecks),SweptNodeFaceChecks.Run);
+            execute(nameof(UnifiedFaceCcdChecks),UnifiedFaceCcdChecks.Run);
+            execute(nameof(EngineReleaseChecks),EngineReleaseChecks.Run);
+            execute(nameof(NaturalMountFailureChecks),NaturalMountFailureChecks.Run);
+            execute(nameof(FreeEngineFailureChecks),FreeEngineFailureChecks.Run);
+            execute(nameof(UnderbodyFailureChecks),UnderbodyFailureChecks.Run);
+            execute(nameof(CoupledRestingChecks),CoupledRestingChecks.Run);
+            execute(nameof(RestingVelocityChecks),RestingVelocityChecks.Run);
+            execute(nameof(PredictiveRestingChecks),PredictiveRestingChecks.Run);
+            execute(nameof(LongitudinalPowertrainChecks),LongitudinalPowertrainChecks.Run);
+        }
+
+        public static void Run()
+        {
+            RunEach((name,check)=>check());
+            Debug.Log("VECTOR LAB NODE BEAM PASS | core and registered research fixtures");
         }
 
         private static NodeBeamSolver Pair(float damping, float yield = .3f, float fracture = .9f,

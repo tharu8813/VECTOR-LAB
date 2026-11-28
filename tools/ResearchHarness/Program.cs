@@ -14,11 +14,22 @@ internal static class Program
         Console.WriteLine("VECTOR LAB .NET RESEARCH HARNESS (math shim; NOT Unity validation)");
         Directory.CreateDirectory("Logs/ResearchHarness");
         // Independent fixtures execute even if an earlier fixture fails.
-        Check("node-face",NodeFaceContactChecks.Run);
-        Check("swept-face",SweptNodeFaceChecks.Run);
-        Check("coupled-force",CoupledRestingChecks.Run);
-        Check("coupled-velocity",RestingVelocityChecks.Run);
-        Check("predictive-force",PredictiveRestingChecks.Run);
+        // Run all Unity research fixtures separately, even on failure.
+        // Longitudinal is run once in strict mode below after diagnostics.
+        using(var results=new StreamWriter("Logs/ResearchHarness/fixture-results.csv"))
+        {
+            results.WriteLine("fixture,status,duration_ms");
+            NodeBeamChecks.RunEach((name,check)=>
+            {
+                if(name==nameof(LongitudinalPowertrainChecks))return;
+                int before=failures;
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                Check(name,check);
+                watch.Stop();
+                results.WriteLine($"{name},{(failures==before?"PASS":"FAIL")},{watch.ElapsedMilliseconds}");
+                results.Flush();
+            });
+        }
         // Diagnostic cases run before the assertion-driven suite so a
         // regression cannot prevent collection of later solver comparisons.
         using(var csv=new StreamWriter("Logs/ResearchHarness/longitudinal-summary.csv"))

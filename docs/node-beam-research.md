@@ -359,6 +359,12 @@ Run 46149594421 at 3ff0600 compiled successfully. C# 6 m/s (0.1 s) predictive 12
 
 Harness now enforces at each predictive 4/6/8 m/s 128/256 case: adjusted AND raw peak residual <2%, reference gap above -.012/-.018/-.025 m respectively (fixture-specific synthetic limits), positive face impact count, peak momentum error <1 N*s, geometric penetration <.001 m, zero broken beams and stage ledger reconstruction within 2 J. Any failure remains red; 512/1024 are diagnostics only. Latest run pending. These fixtures do not establish material calibration, actual vehicle collision safety or Unity verification. Next: inspect new strict envelope, expand actual C# checks to other existing research subsystems before high-density expansion.
 
+## S06e-3c4b1: full research regression harness
+
+Run 46149783634 at 8b4012c passed web and C# jobs, positive-gap predictive regression, all six strict predictive 4/6/8 m/s x 128/256 envelope cases, and longitudinal strict gate with zero failures. Unity remains unexecuted.
+
+NodeBeamChecks now owns one ordered fixture registry (core plus 41 existing fixture methods). Unity Run preserves fail-fast behavior and master marker; standalone .NET harness runs core and all registered non-longitudinal fixtures individually, collecting failures and durations in fixture-results.csv, then retains the longitudinal diagnostic matrix and strict gate. The project compiles Editor/*Checks.cs except DrivingChecks.cs (Unity-dependent). Math shim adds sin/cos and Z-X-Y Euler quaternion composition for rotated research fixtures; still an approximate shim, not Unity. No physics or acceptance thresholds changed. New run pending; existing unexecuted fixtures may expose genuine failures or shim differences. Do not treat the full research suite as passing until exact-head logs confirm it. Next: fix compile/regression failures, retain strict gates, execute actual Unity when available.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
