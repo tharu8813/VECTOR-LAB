@@ -33,6 +33,7 @@ internal static class Program
         yield return ("refined-substep-envelope",()=>RefinedSubstepEnvelope());
         yield return ("refined-independent-substep-envelope",()=>RefinedSubstepEnvelope(true));
         yield return ("refined-material-guard",RefinedMaterialGuard);
+        yield return ("refined-stage-profile",RefinedStageProfile);
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
@@ -655,6 +656,72 @@ internal static class Program
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ALL NODE WINDOW | {caseName} {substeps} | peak {allPeak:F6} m/s pos {allPosition:F6} m | ticks above limit {allLargeTicks}/{(end-begin)*ticksPerFrame} first {firstLarge} last {lastLarge} most nodes {mostNodes} | final {allAfter:F6} m/s"));
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP FULL REPLAY | {caseName} {substeps} | samples {frames*ticksPerFrame} above {fullAbove} longest {longest} outside {outside} | peak {fullPeak:F6} m/s pos {fullPosition:F6} m final {fullFinal:F6} m/s | exact replay"));
         return (fullAbove,longest,fullPosition,fullFinal);
+    }
+
+    private static void RefinedStageProfile()
+    {
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-stage-profile.csv");
+        csv.WriteLine("scenario,substeps,plain_ms_per_frame,profiled_ms_per_frame,material_ms,resting_ms,travel_ms,drift_ms,contact_ms,ledger_ms,static_sweep_ms,face_sweep_ms,self_sweep_ms,face_queries,patch_rejected_faces,box_hits,static_constraint_count,self_candidates,face_impulses");
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(string scenario in new[]{"front","left","right","roof"})
+        foreach(int substeps in new[]{92,128})
+        {
+            bool roof=scenario=="roof";int frames=roof?30:24;
+            NodeBeamSolver Make()=>m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
+                frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
+            void Launch(NodeBeamSolver s)
+            {
+                if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                else for(int i=0;i<m.NodeCount;i++)
+                    s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="left"?Vector3.left:Vector3.right)*(3*m.Node(i).Mass));
+            }
+            var a=Make();var b=Make();b.StageProfilingEnabled=true;
+            foreach(var s in new[]{a,b})
+            {
+                Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
+                for(int i=0;i<9;i++)if(s.ProfileTicks((NodeBeamSolver.ProfileStage)i)!=0)
+                    throw new InvalidOperationException("Profile reset");
+            }
+            long ta=0,tb=0;
+            for(int frame=0;frame<frames;frame++)
+            {
+                long t=System.Diagnostics.Stopwatch.GetTimestamp();
+                a.Step(1f/120,substeps,Vector3.zero);
+                ta+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                t=System.Diagnostics.Stopwatch.GetTimestamp();
+                b.Step(1f/120,substeps,Vector3.zero);
+                tb+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                for(int i=0;i<a.NodeCount;i++)
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
+                        throw new InvalidOperationException("Profiling changed state");
+                for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i))
+                    throw new InvalidOperationException("Profiling changed fracture");
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||
+                    a.ContactProjectionEnergy!=b.ContactProjectionEnergy||
+                    !Same(a.ExternalContactImpulse,b.ExternalContactImpulse))
+                    throw new InvalidOperationException("Profiling changed ledger");
+            }
+            for(int i=0;i<a.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Profiling changed contact attribution");
+            var values=new double[9];long total=0,nested=0;
+            double Ms(long ticks)=>ticks*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
+            for(int i=0;i<9;i++)
+            {
+                var stage=(NodeBeamSolver.ProfileStage)i;
+                long ticks=b.ProfileTicks(stage);
+                if(a.ProfileTicks(stage)!=0||ticks<0)throw new InvalidOperationException("Invalid profile ticks");
+                if(i<6)total+=ticks;else nested+=ticks;
+                values[i]=Ms(ticks);
+            }
+            if(total<=0||total>tb||nested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Contact))
+                throw new InvalidOperationException("Profile stage accounting");
+            string stageCsv=string.Join(",",Array.ConvertAll(values,v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
+            csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{Ms(ta):R},{Ms(tb):R},{stageCsv},{b.DiscreteFaceGeometryQueries},{b.PatchBoundsRejectedFaces},{b.BoxContactImpulseCount},{b.StaticConstraintCount},{b.TotalSelfCandidateChecks},{b.FaceContactImpulseCount}"));
+            csv.Flush();
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | exact parity"));
+        }
     }
 
     private static void RefinedMaterialGuard()
