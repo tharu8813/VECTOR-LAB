@@ -33,6 +33,15 @@ namespace VectorLab.Research
         public float Clearance(Vector3 position, float radius) =>
             Vector3.Dot(Normal, position) - Offset - radius;
 
+        // Same clearance and input predicate as Resolve; separated
+        // contacts return the identity result without touching the ledger.
+        internal bool RejectSeparated(Vector3 position,Vector3 velocity,float mass,float radius)
+        {
+            float clearance=Clearance(position,radius);
+            return clearance>0f&&Finite(clearance)&&Finite(velocity.x)&&Finite(velocity.y)&&Finite(velocity.z)&&
+                Finite(mass)&&mass>0f&&Finite(radius)&&radius>=0f;
+        }
+
         public readonly struct Result
         {
             public readonly Vector3 Position, Velocity, Impulse;
