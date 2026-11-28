@@ -30,6 +30,7 @@ internal static class Program
         yield return ("refined-roof-impact",()=>RefinedRoofImpact());
         yield return ("refined-workload",RefinedWorkload);
         yield return ("refined-preset-contract",RefinedPresetContract);
+        yield return ("refined-substep-envelope",RefinedSubstepEnvelope);
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
@@ -337,6 +338,114 @@ internal static class Program
             bool rejected=false;
             try{model.CreateSolver(axialGeometryWorkers:invalid);}catch(ArgumentOutOfRangeException){rejected=true;}
             if(!rejected)throw new InvalidOperationException("Axial worker validation");
+        }
+    }
+
+    // Different substep counts intentionally have different trajectories.
+    // Candidate thresholds are research screening criteria, not calibration.
+    private static void RefinedSubstepEnvelope()
+    {
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-substep-envelope.csv");
+        csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,error");
+        foreach(string scenario in new[]{"front","left","roof"})
+        {
+            bool roof=scenario=="roof";
+            int frames=roof?30:24;
+            int count=m.NodeCount+(roof?1:0);
+            var referencePos=new Vector3[frames,count];var referenceVel=new Vector3[frames,count];
+            var referenceBroken=new bool[m.BeamCount];
+            double refWork=0,refCompression=0,refImpulse=0,refDent=0;
+            foreach(int substeps in new[]{512,256,128,64,32})
+            {
+                var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
+                    frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:0,roofStriker:roof);
+                void Launch()
+                {
+                    if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                    else for(int i=0;i<m.NodeCount;i++)
+                        s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:Vector3.left)*(3*m.Node(i).Mass));
+                }
+                double Dent()
+                {
+                    int Id(int x,int y)=>m.PanelNode(MultiPanelChassis.Panel.Roof,x,y);
+                    var center=s.Position(Id(2,2));
+                    Vector3 u=s.Position(Id(4,0))-s.Position(Id(0,0))+s.Position(Id(4,4))-s.Position(Id(0,4));
+                    Vector3 v=s.Position(Id(0,4))-s.Position(Id(0,0))+s.Position(Id(4,4))-s.Position(Id(4,0));
+                    Vector3 rim=Vector3.zero;int n=0;
+                    for(int y=0;y<5;y++)for(int x=0;x<5;x++)
+                        if(x==0||y==0||x==4||y==4){rim+=s.Position(Id(x,y));n++;}
+                    return Vector3.Dot(rim/n-center,Vector3.Cross(v,u).normalized);
+                }
+                double ledger=0,raw=0,momentum=0,penetration=0,position=0,velocity=0,compression=0,dent=0;
+                double work=0,impulse=0,mean=0,p95=0;int broken=0,mismatches=0,completed=0;
+                var times=new double[frames];string status="PASS",error="";
+                try
+                {
+                    Launch();s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch();
+                    double initial=s.AppliedImpulseWork;Vector3 p0=s.Momentum();
+                    for(int frame=0;frame<frames;frame++)
+                    {
+                        long t=System.Diagnostics.Stopwatch.GetTimestamp();
+                        s.Step(1f/120,substeps,Vector3.zero);
+                        times[frame]=(System.Diagnostics.Stopwatch.GetTimestamp()-t)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                        completed++;
+                        double e=s.EnergyBalanceResidual();
+                        ledger=Math.Max(ledger,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(e+s.ContactProjectionEnergy)/initial);
+                        momentum=Math.Max(momentum,(s.Momentum()-p0-s.ExternalContactImpulse).magnitude);
+                        penetration=Math.Max(penetration,s.MaximumContactPenetration());
+                        for(int i=0;i<s.CrushCount;i++)compression=Math.Max(compression,s.CrushCompression(i));
+                        if(roof)dent=Math.Max(dent,Dent());
+                        for(int i=0;i<count;i++)
+                        {
+                            if(substeps==512){referencePos[frame,i]=s.Position(i);referenceVel[frame,i]=s.Velocity(i);}
+                            else
+                            {
+                                position=Math.Max(position,(s.Position(i)-referencePos[frame,i]).magnitude);
+                                velocity=Math.Max(velocity,(s.Velocity(i)-referenceVel[frame,i]).magnitude);
+                            }
+                        }
+                    }
+                    work=s.CrushAbsorbedWork();
+                    impulse=roof?Math.Abs((s.Velocity(m.NodeCount).y+3)*PanelCoupon.StrikerMass):s.ExternalContactImpulse.magnitude;
+                    for(int i=0;i<s.BeamCount;i++)
+                    {
+                        bool failed=s.IsBroken(i);if(failed)broken++;
+                        if(substeps==512)referenceBroken[i]=failed;
+                        else if(failed!=referenceBroken[i])mismatches++;
+                    }
+                    if(substeps==512){refWork=work;refCompression=compression;refImpulse=impulse;refDent=dent;}
+                    bool Near(double x,double y,double floor)=>Math.Abs(x-y)<=Math.Max(floor,.05*Math.Abs(y));
+                    bool finite=double.IsFinite(ledger)&&double.IsFinite(raw)&&double.IsFinite(momentum)&&double.IsFinite(penetration)&&
+                        double.IsFinite(position)&&double.IsFinite(velocity)&&double.IsFinite(work)&&double.IsFinite(impulse)&&
+                        double.IsFinite(compression)&&double.IsFinite(dent);
+                    if(!finite||ledger>=.05||raw>=.05||momentum>=(roof?1:3)||penetration>=.002||impulse<=1||
+                        (roof?dent<=.0001:work<=100))
+                        status="NUMERICAL_LIMIT";
+                    else if(substeps!=512&&(position>.01||velocity>.25||mismatches!=0||
+                        !Near(work,refWork,1)||!Near(compression,refCompression,.002)||
+                        !Near(impulse,refImpulse,1)||!Near(dent,refDent,.002)))
+                        status="RESPONSE_LIMIT";
+                }
+                catch(ArgumentException ex) when(ex.Message.Contains("Substep too large"))
+                {status="STIFFNESS_GUARD";error=ex.Message;}
+                catch(InvalidOperationException ex) when(ex.Message.Contains("relative travel exceeds")||
+                    ex.Message.Contains("travel exceeds")||ex.Message.Contains("collapsed")||ex.Message.Contains("Non-finite")||
+                    ex.Message.Contains("Nonfinite")||ex.Message.Contains("Degenerate triangle")||ex.Message.Contains("Ambiguous closest"))
+                {status="SOLVER_GUARD";error=ex.Message;}
+                if(completed>0)
+                {
+                    double sum=0;for(int i=0;i<completed;i++)sum+=times[i];mean=sum/completed;
+                    Array.Sort(times,0,completed);p95=times[(int)Math.Ceiling(.95*completed)-1];
+                }
+                csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},\"{error.Replace("\"","\"\")}\""));
+                csv.Flush();
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {scenario} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
+                // The high-resolution control must remain valid. Lower
+                // resolutions are classified, not promoted or silently clamped.
+                if(substeps==512&&status!="PASS")
+                    throw new InvalidOperationException($"Substep envelope control failed: {scenario} {status} {error}");
+            }
         }
     }
 
