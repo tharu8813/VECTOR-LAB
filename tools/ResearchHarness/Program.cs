@@ -55,6 +55,7 @@ internal static class Program
         Check("refined-front-topology",RefinedFrontTopology);
         Check("refined-front-response",()=>RefinedFrontResponse());
         Check("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
+        Check("front-panel-elastic-assay",FrontPanelElasticAssay);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -66,14 +67,94 @@ internal static class Program
     // Compare mesh resolutions as physical diagnostics, not exact equality.
     // Identical original skeleton/powertrain IDs and obstacle clearance
     // make the common response measurements meaningful.
+    // Prescribed small elastic deformations, independent of impact,
+    // contact order, damping and mounts. Compare panel internal energy
+    // at identical physical displacement fields on both grid resolutions.
+    private static void FrontPanelElasticAssay()
+    {
+        var coarse=new FrontPanelChassis();
+        var refined=new RefinedFrontChassis();
+        using var csv=new StreamWriter("Logs/ResearchHarness/front-panel-elastic-assay.csv");
+        csv.WriteLine("panel,field,mesh,axial_j,bending_j,total_j,axial_ratio_to_coarse,bending_ratio_to_coarse");
+        foreach(var panel in new[]{FrontPanelChassis.Panel.Hood,FrontPanelChassis.Panel.Bumper})
+        {
+            int start=FrontPanelChassis.Start(panel);
+            Vector3 origin=coarse.Node(start).Position;
+            Vector3 u=(coarse.Node(start+2).Position-origin).normalized;
+            Vector3 v=(coarse.Node(start+6).Position-origin).normalized;
+            Vector3 normal=Vector3.Cross(u,v).normalized;
+            float width=Vector3.Distance(origin,coarse.Node(start+2).Position);
+            float length=Vector3.Distance(origin,coarse.Node(start+6).Position);
+            if(width<=0||length<=0||Math.Abs(Vector3.Dot(u,v))>1e-5)
+                throw new InvalidOperationException("Elastic assay requires rectangular front panel");
+            foreach(string field in new[]{"extension_u","extension_v","shear","bend_u","bend_v"})
+            {
+                double baseAxial=0,baseBend=0;
+                foreach(bool fine in new[]{false,true})
+                {
+                    int n=fine?5:3;
+                    var ids=new System.Collections.Generic.HashSet<int>();
+                    for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+                        ids.Add(fine?refined.PanelNode(panel,x,y):start+y*3+x);
+                    Vector3 Rest(int i)=>fine?refined.Node(i).Position:coarse.Node(i).Position;
+                    Vector3 Deformed(int i)
+                    {
+                        var p=Rest(i);float x=Vector3.Dot(p-origin,u),y=Vector3.Dot(p-origin,v);
+                        // 0.1% extension/shear; parabolic 2 mm centre deflection
+                        // relative to the edge chord for pure bending probes.
+                        switch(field)
+                        {
+                            case "extension_u":return p+u*(.001f*x);
+                            case "extension_v":return p+v*(.001f*y);
+                            case "shear":return p+u*(.001f*y);
+                            case "bend_u":return p+normal*(.008f*(x/width)*(1-x/width));
+                            default:return p+normal*(.008f*(y/length)*(1-y/length));
+                        }
+                    }
+                    NodeBeamSolver.BeamSpec Beam(int i)=>fine?refined.Beam(i):coarse.Beam(i);
+                    double axial=0,bend=0;
+                    int links=0,joints=0;
+                    for(int i=0;i<(fine?refined.BeamCount:coarse.BeamCount);i++)
+                    {
+                        var b=Beam(i);if(!ids.Contains(b.A)||!ids.Contains(b.B))continue;
+                        double rest=Vector3.Distance(Rest(b.A),Rest(b.B)),extension=Vector3.Distance(Deformed(b.A),Deformed(b.B))-rest;
+                        if(Math.Abs(extension/rest)>=b.YieldStrain)
+                            throw new InvalidOperationException("Elastic assay exceeded yield");
+                        axial+=.5*b.Stiffness*extension*extension;links++;
+                    }
+                    for(int i=0;i<(fine?refined.BendCount:coarse.BendCount);i++)
+                    {
+                        var j=fine?refined.Bend(i):coarse.Bend(i);
+                        var a=Beam(j.LeftBeam);var b=Beam(j.RightBeam);
+                        if(!ids.Contains(a.A)||!ids.Contains(a.B)||!ids.Contains(b.A)||!ids.Contains(b.B))continue;
+                        int shared=a.A==b.A||a.A==b.B?a.A:a.B;
+                        if(shared!=b.A&&shared!=b.B)throw new InvalidOperationException("Elastic assay joint");
+                        int left=a.A==shared?a.B:a.A,right=b.A==shared?b.B:b.A;
+                        var x=(Deformed(left)-Deformed(shared)).normalized;
+                        var y=(Deformed(right)-Deformed(shared)).normalized;
+                        bend+=.5*j.Stiffness*(x+y).sqrMagnitude;joints++;
+                    }
+                    if(links!=(fine?72:20)||joints!=(fine?30:6)||axial<=0||
+                        double.IsNaN(axial+bend)||double.IsInfinity(axial+bend))
+                        throw new InvalidOperationException("Elastic assay topology or energy");
+                    if(field.StartsWith("bend")&&bend<=0)throw new InvalidOperationException("Elastic assay bending engagement");
+                    if(!fine){baseAxial=axial;baseBend=bend;}
+                    double axialRatio=axial/baseAxial,bendRatio=baseBend>1e-12?bend/baseBend:0;
+                    csv.WriteLine(FormattableString.Invariant($"{panel},{field},{(fine?"5x5":"3x3")},{axial:R},{bend:R},{axial+bend:R},{axialRatio:R},{bendRatio:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PANEL ELASTIC | {panel} {field} {(fine?"5x5":"3x3")} | axial {axial:R} J bend {bend:R} J | ratios {axialRatio:F4}/{bendRatio:F4}"));
+                }
+            }
+        }
+    }
+
     private static void RefinedFrontResponse(bool sweep=false)
     {
         var coarse=new IntegratedPowertrainChassis();
         using var csv=new StreamWriter(sweep?"Logs/ResearchHarness/refined-front-bend-sensitivity.csv":"Logs/ResearchHarness/refined-front-response.csv");
         csv.WriteLine("mesh,front_bend_scale,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,max_front_mount_strain,intact_front_mounts,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
         foreach(float speed in new[]{3f,4f})
-        foreach(int substeps in sweep?new[]{256}:new[]{256,512})
-        foreach(float scale in sweep?new[]{0f,1f,2f,4f}:new[]{0f,1f})
+        foreach(int substeps in new[]{256,512})
+        foreach(float scale in sweep?(substeps==256?new[]{0f,1f,2f,4f}:new[]{2f,4f}):new[]{0f,1f})
         {
             bool fine=scale>0;
             var refined=fine?new RefinedFrontChassis(scale):null;
