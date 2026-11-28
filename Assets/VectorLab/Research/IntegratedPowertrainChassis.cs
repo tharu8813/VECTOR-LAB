@@ -58,7 +58,7 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false)
         {
             var pose=(NodeBeamSolver.NodeSpec[])nodes.Clone();
             var faces=new List<NodeFaceContact.Spec>();
@@ -74,6 +74,16 @@ namespace VectorLab.Research
                             body.TriangleIndex(FrontPanelChassis.Panel.Hood,3*j),
                             body.TriangleIndex(FrontPanelChassis.Panel.Hood,3*j+1),
                             body.TriangleIndex(FrontPanelChassis.Panel.Hood,3*j+2),patch:1));
+            if(engineUnderbody)
+                for(int i=EngineStart;i<TransmissionStart;i++)
+                {
+                    // Two deformable strips share the real subframe nodes.
+                    // Rear A-ring floor -> subframe -> front-ring floor.
+                    faces.Add(new NodeFaceContact.Spec(i,28,29,RightSubframe,patch:2));
+                    faces.Add(new NodeFaceContact.Spec(i,28,RightSubframe,LeftSubframe,patch:2));
+                    faces.Add(new NodeFaceContact.Spec(i,LeftSubframe,RightSubframe,40,patch:2));
+                    faces.Add(new NodeFaceContact.Spec(i,LeftSubframe,40,39,patch:2));
+                }
             StaticPlaneContact[] planes=null;
             if(frontalWall)
             {
@@ -85,8 +95,9 @@ namespace VectorLab.Research
                 foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
                 planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
             }
-            // Explicit skin/skeleton, engine/firewall and optional engine/hood patches.
-            // No engine/subframe or general self collision.
+            // Explicit skin/skeleton, engine/firewall, hood and underbody patches.
+            // Underbody is a synthetic open support surface, not a solid casing.
+            // No general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,constrainRestingContact:frontalWall);
         }
@@ -123,7 +134,7 @@ namespace VectorLab.Research
             }
             return maximum;
         }
-        // Aggregate over engine query nodes; hood-only and firewall-only fixtures
+        // Aggregate over engine query nodes; single-surface fixtures
         // isolate the individual surface. Combined mode is not per-patch telemetry.
         public long EngineFaceHits(NodeBeamSolver s)
         {Check(s);long count=0;for(int i=EngineStart;i<TransmissionStart;i++)count+=s.NodeFaceImpulseCount(i);return count;}
