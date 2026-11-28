@@ -77,6 +77,7 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})Check($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
         Check("refined-roof-impact",RefinedRoofImpact);
         Check("refined-workload",RefinedWorkload);
+        Check("parallel-axial-geometry",ParallelAxialGeometry);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -96,6 +97,85 @@ internal static class Program
     // One-factor ablations against the full optimized 186-node model.
     // Compare only identical meshes and launches; timing across mesh
     // resolutions is diagnostic, not physical equivalence.
+    private static void ParallelAxialGeometry()
+    {
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        var model=new RefinedFrontChassis(refineCabinSkin:true);
+        using var csv=new StreamWriter("Logs/ResearchHarness/parallel-axial.csv");
+        csv.WriteLine("workers,speed_m_s,frames,substeps,ms_per_frame,caller_allocated_bytes,batches,fractures,ledger_relative,max_projection_difference_j");
+        foreach(float speed in new[]{3f,6f})
+        {
+            const int frames=24,substeps=256;
+            var reference=model.CreateSolver(frontalWall:true,optimized:true);
+            void Launch(NodeBeamSolver s)
+            {
+                for(int i=0;i<model.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*model.Node(i).Mass));
+            }
+            Launch(reference);
+            var pos=new Vector3[frames,model.NodeCount];var vel=new Vector3[frames,model.NodeCount];
+            var rest=new float[frames,model.BeamCount];var broken=new bool[frames,model.BeamCount];
+            var energy=new double[frames];var projection=new double[frames];
+            for(int frame=0;frame<frames;frame++)
+            {
+                reference.Step(1f/120,substeps,Vector3.zero);
+                for(int i=0;i<model.NodeCount;i++){pos[frame,i]=reference.Position(i);vel[frame,i]=reference.Velocity(i);}
+                for(int i=0;i<model.BeamCount;i++){rest[frame,i]=reference.RestLength(i);broken[frame,i]=reference.IsBroken(i);}
+                energy[frame]=reference.EnergyBalanceResidual();projection[frame]=reference.ContactProjectionEnergy;
+            }
+            foreach(int workers in new[]{1,2,4})
+            {
+                var s=model.CreateSolver(frontalWall:true,optimized:true,axialGeometryWorkers:workers);
+                Launch(s);
+                for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
+                s.Reset();
+                if(s.AxialGeometryBatches!=0)throw new InvalidOperationException("Axial batch reset");
+                Launch(s);
+                long ticks=0,allocated=0;double peak=0,diff=0;
+                for(int frame=0;frame<frames;frame++)
+                {
+                    long before=GC.GetAllocatedBytesForCurrentThread(),start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    s.Step(1f/120,substeps,Vector3.zero);
+                    ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
+                    for(int i=0;i<model.NodeCount;i++)
+                        if(!Same(s.Position(i),pos[frame,i])||!Same(s.Velocity(i),vel[frame,i]))
+                            throw new InvalidOperationException("Parallel axial state mismatch");
+                    for(int i=0;i<model.BeamCount;i++)
+                        if(s.RestLength(i)!=rest[frame,i]||s.IsBroken(i)!=broken[frame,i])
+                            throw new InvalidOperationException("Parallel axial material state mismatch");
+                    double e=s.EnergyBalanceResidual();
+                    peak=Math.Max(peak,Math.Abs(e)/s.AppliedImpulseWork);
+                    diff=Math.Max(diff,Math.Abs(s.ContactProjectionEnergy-projection[frame]));
+                    if(e!=energy[frame]||diff!=0)throw new InvalidOperationException("Parallel axial energy mismatch");
+                }
+                int fractures=0;
+                for(int i=0;i<model.BeamCount;i++)
+                {
+                    var a=reference.Failure(i);var b=s.Failure(i);
+                    if(a.Cause!=b.Cause||a.Time!=b.Time||a.Strain!=b.Strain||a.AxialForce!=b.AxialForce||a.EnergyLoss!=b.EnergyLoss)
+                        throw new InvalidOperationException("Parallel axial fracture ledger mismatch");
+                    if(s.IsBroken(i))fractures++;
+                }
+                if(s.AxialGeometryBatches!=(workers==1?0:frames*substeps)||s.AxialDampingLoss!=reference.AxialDampingLoss||
+                    s.AxialPlasticLoss!=reference.AxialPlasticLoss||s.ContactImpulseCount!=reference.ContactImpulseCount||
+                    s.FaceContactImpulseCount!=reference.FaceContactImpulseCount)
+                    throw new InvalidOperationException("Parallel axial accounting");
+                for(int i=0;i<s.FaceContactCount;i++)
+                    if(s.FaceImpulseCount(i)!=reference.FaceImpulseCount(i)||s.FaceImpulseMagnitude(i)!=reference.FaceImpulseMagnitude(i))
+                        throw new InvalidOperationException("Parallel axial face attribution");
+                double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
+                csv.WriteLine(FormattableString.Invariant($"{workers},{speed},{frames},{substeps},{ms:R},{allocated},{s.AxialGeometryBatches},{fractures},{peak:R},{diff:R}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PARALLEL AXIAL | workers {workers} speed {speed} | frame {ms:F3} ms caller alloc {allocated} batches {s.AxialGeometryBatches} fractures {fractures} ledger {peak:P3} diff {diff:R} J"));
+                csv.Flush();
+            }
+        }
+        foreach(int invalid in new[]{0,9})
+        {
+            bool rejected=false;
+            try{model.CreateSolver(axialGeometryWorkers:invalid);}catch(ArgumentOutOfRangeException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Axial worker validation");
+        }
+    }
+
     private static void RefinedWorkload()
     {
         const int frames=24;
