@@ -49,7 +49,7 @@ namespace VectorLab.Research
             }
         }
 
-        public Result Resolve(Vector3 position, Vector3 velocity, float mass, float radius)
+        public Result Resolve(Vector3 position, Vector3 velocity, float mass, float radius, bool allowRestitution = true)
         {
             float clearance = Clearance(position, radius);
             if (!Finite(clearance) || !Finite(velocity.x) || !Finite(velocity.y) || !Finite(velocity.z) ||
@@ -60,7 +60,7 @@ namespace VectorLab.Research
             position += Normal * correction;
             float vn = Vector3.Dot(velocity, Normal);
             if (vn >= 0f) return new Result(position, velocity, Vector3.zero, 0, correction);
-            float e = -vn >= BounceThreshold ? Restitution : 0f;
+            float e = allowRestitution && -vn >= BounceThreshold ? Restitution : 0f;
             Vector3 delta = -(1f + e) * vn * Normal;
             // Loss from impulses only, not from position correction.
             double loss = .5 * mass * vn * (double)vn * (1.0 - (double)e * e);

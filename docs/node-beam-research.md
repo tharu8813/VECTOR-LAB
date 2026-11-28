@@ -109,11 +109,17 @@ Optional SelfContactSettings enables frictionless node-node contact for positive
 
 Independent JavaScript double-precision two-node reproduction (2/3 kg, radii .2 m, incoming +3/-1 m/s, e=.5): outgoing -.6/+1.4 m/s, momentum 3 N*s, kinetic energy 10.5 -> 3.3 J, loss 7.2 J. Correction distance 4.167 mm at 8 substeps and 1.042 mm at 32 substeps (120 Hz). Unity fixtures cover pair conservation, fixed support reaction, intact-neighbor exclusion, fracture reactivation, separating overlap, reset, invalid initial overlap and excessive travel. SELF CONTACT PASS required before NODE BEAM PASS; no compiled Unity results yet.
 
+## S05c-2: shared plane and self-contact sweeps
+
+Both optional contact systems can now be enabled simultaneously. After all nodes drift, apply an initial plane sweep, then alternate one sphere-pair sweep with a plane recheck for the configured self-contact iteration count. Combined mode allows restitution on the initial plane and first pair sweep only; later sweeps are inelastic stabilization, including newly induced contacts. Plane-only and pair-only modes retain their previous impulse behavior. The final plane recheck prioritizes the hard external boundary; residual pair overlap can remain. MaximumContactPenetration measures current geometric residual; ExternalContactImpulse combines plane impulse and fixed-node self-contact reaction, and TotalContactKineticLoss combines impulse losses without counting internal pair impulse as external. These diagnostics exclude spring/gravity energy changes from projection. Sequential order, restitution approximation, static creep, self-contact friction absence and lack of continuous collision detection remain.
+
+Independent double-precision JavaScript reference: two 2 kg nodes of .2 m radius stacked vertically under 9.81 m/s² for 1 s, 120 Hz/8 substeps, inelastic contacts. Peak substep penetration for 2/4/16 sweeps approximately 4.731/.757/.000162 micrometers, residual upper-node downward speed .003406/.000681/.000000156 m/s; support impulse tends to 39.24 N*s. Very small double-precision residuals are not achievable guarantees in Unity float. Two nodes on a wall normal, front at .2 m and rear at .65 m, rear launched at -3 m/s: final external impulse 6 N*s, combined kinetic loss 9 J, both nodes stop in reference. Editor checks use float-appropriate tolerances and CSV traces, plus restitution suppression and reset. COMBINED CONTACT PASS required before NODE BEAM PASS; Unity compilation/execution pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute plane/self-contact fixtures; add shared contact iterations, spatial broadphase, finite obstacles, continuous collision and improved energy accounting.
+3. Execute combined contact fixtures; add spatial broadphase, finite obstacles, continuous collision and improved energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 

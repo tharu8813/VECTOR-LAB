@@ -285,8 +285,6 @@ namespace VectorLab.Research
             if (!Finite(maxFrequencySquared) || !Finite(maxDampingRate))
                 throw new ArgumentException("Material rates overflow.");
             selfContact = selfContactSettings;
-            if (selfContact != null && planes.Length != 0)
-                throw new ArgumentException("Combined plane/self contact is not supported by this prototype.");
             selfPairs = BuildSelfPairs();
             Reset();
         }
@@ -321,20 +319,40 @@ namespace VectorLab.Research
             return result.ToArray();
         }
 
-        private void ResolveSelfContacts()
+        private bool SelfPairActive(SelfPair pair)
         {
-            if (selfContact == null) return;
-            for (int iteration = 0; iteration < selfContact.Iterations; iteration++)
+            foreach (int beam in pair.AxialLinks)
+                if (!broken[beam]) return false;
+            return true;
+        }
+
+        // Current maximum geometric penetration, not a cumulative statistic.
+        public float MaximumContactPenetration()
+        {
+            float maximum = 0;
+            for (int i = 0; i < nodes.Length; i++)
+                foreach (var plane in planes)
+                    maximum = Mathf.Max(maximum, -plane.Clearance(positions[i], nodes[i].Radius));
+            foreach (var pair in selfPairs)
+                if (SelfPairActive(pair))
+                    maximum = Mathf.Max(maximum, nodes[pair.A].Radius + nodes[pair.B].Radius -
+                        Vector3.Distance(positions[pair.A], positions[pair.B]));
+            return maximum;
+        }
+
+        // Contact impulses are external only for planes or a fixed node.
+        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse;
+        public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss;
+
+        private void ResolveSelfContactSweep(bool allowRestitution)
+        {
             foreach (var pair in selfPairs)
             {
-                bool linked = false;
-                foreach (int beam in pair.AxialLinks)
-                    if (!broken[beam]) { linked = true; break; }
-                if (linked) continue;
+                if (!SelfPairActive(pair)) continue;
                 int a = pair.A, b = pair.B;
                 var result = SpherePairContact.Resolve(positions[a], positions[b], velocities[a], velocities[b],
                     nodes[a].Radius, nodes[b].Radius, nodes[a].Mass, nodes[b].Mass,
-                    nodes[a].Fixed, nodes[b].Fixed, selfContact);
+                    nodes[a].Fixed, nodes[b].Fixed, selfContact, allowRestitution);
                 positions[a] = result.PositionA; positions[b] = result.PositionB;
                 velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
                 SelfContactKineticLoss += result.KineticLoss;
@@ -463,9 +481,29 @@ namespace VectorLab.Research
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
                 positions[i] += velocities[i] * h;
+                if (!Finite(positions[i]) || !Finite(velocities[i]))
+                    throw new InvalidOperationException("Non-finite integration state; reset required.");
+            }
+            ResolveContacts();
+            // Synchronize constitutive state with new positions before returning
+            // diagnostics or beginning the next explicit substep.
+            for (int i = 0; i < crush.Length; i++)
+            {
+                var spec = crushSpecs[i];
+                double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
+                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
+            }
+        }
+
+        private void ResolvePlaneSweep(bool allowRestitution)
+        {
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (nodes[i].Fixed) continue;
                 foreach (var plane in planes)
                 {
-                    var result = plane.Resolve(positions[i], velocities[i], nodes[i].Mass, nodes[i].Radius);
+                    var result = plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
+                        nodes[i].Radius, allowRestitution);
                     positions[i] = result.Position;
                     velocities[i] = result.Velocity;
                     ContactImpulse += result.Impulse;
@@ -475,18 +513,24 @@ namespace VectorLab.Research
                     ContactCorrectionDistance += result.Correction;
                     if (result.Impulse.sqrMagnitude > 0f) ContactImpulseCount++;
                 }
-                if (!Finite(positions[i]) || !Finite(velocities[i]))
-                    throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
-            ResolveSelfContacts();
-            // Synchronize constitutive state with new positions before returning
-            // diagnostics or beginning the next explicit substep.
-            for (int i = 0; i < crush.Length; i++)
+        }
+
+        private void ResolveContacts()
+        {
+            // Preserve the single plane pass when self-contact is disabled.
+            ResolvePlaneSweep(true);
+            if (selfContact == null) return;
+            bool combined = planes.Length > 0;
+            for (int i = 0; i < selfContact.Iterations; i++)
             {
-                var spec = crushSpecs[i];
-                double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
-                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
+                // In combined mode the first pair sweep may bounce; subsequent
+                // sweeps and plane rechecks are inelastic stabilization passes.
+                ResolveSelfContactSweep(!combined || i == 0);
+                if (combined) ResolvePlaneSweep(false);
             }
+            // A final plane sweep keeps the hard boundary authoritative.
+            // Residual pair overlap is measurable and may remain.
         }
 
         private MovingAxisTwist.Result EvaluateTwist(TwistJoint j) =>

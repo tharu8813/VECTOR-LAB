@@ -34,7 +34,7 @@ namespace VectorLab.Research
         }
 
         public static Result Resolve(Vector3 a, Vector3 b, Vector3 va, Vector3 vb,
-            float ra, float rb, float ma, float mb, bool fixedA, bool fixedB, SelfContactSettings settings)
+            float ra, float rb, float ma, float mb, bool fixedA, bool fixedB, SelfContactSettings settings, bool allowRestitution = true)
         {
             if (settings == null || !Finite(a) || !Finite(b) || !Finite(va) || !Finite(vb) ||
                 !Positive(ra) || !Positive(rb) || !Positive(ma) || !Positive(mb) ||
@@ -55,7 +55,7 @@ namespace VectorLab.Research
             float vn = Vector3.Dot(vb - va, normal);
             if (vn >= 0)
                 return new Result(a, b, va, vb, Vector3.zero, 0, penetration);
-            double e = -vn >= settings.BounceThreshold ? settings.Restitution : 0;
+            double e = allowRestitution && -vn >= settings.BounceThreshold ? settings.Restitution : 0;
             double j = -(1 + e) * vn / w;
             Vector3 impulse = normal * (float)j;
             va -= normal * (float)(j * wa);
