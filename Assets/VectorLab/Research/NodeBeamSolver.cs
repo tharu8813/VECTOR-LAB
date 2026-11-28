@@ -95,6 +95,13 @@ namespace VectorLab.Research
         private readonly bool constrainRestingContact;
         private readonly Vector3[] constraintReactions;
         public Vector3 StaticConstraintImpulse { get; private set; }
+        private readonly Vector3[] nodeStaticImpulses,nodeConstraintImpulses;
+        private readonly long[] nodeStaticHits;
+        // Cumulative per-node static impulses, excluding internal self/face
+        // contacts. Reaction impulses are separate from impact impulses.
+        public Vector3 NodeStaticImpulse(int i)=>nodeStaticImpulses[i];
+        public Vector3 NodeConstraintImpulse(int i)=>nodeConstraintImpulses[i];
+        public long NodeStaticHitCount(int i)=>nodeStaticHits[i];
         public long StaticConstraintCount { get; private set; }
         public double StaticConstraintWork { get; private set; }
         private readonly bool trackEnergy;
@@ -276,6 +283,9 @@ namespace VectorLab.Research
                 throw new ArgumentException("Invalid face contact/CCD configuration.");
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
+            nodeStaticImpulses=new Vector3[nodes.Length];
+            nodeConstraintImpulses=new Vector3[nodes.Length];
+            nodeStaticHits=new long[nodes.Length];
             forces = new Vector3[nodes.Length]; appliedLoads = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
             originalLengths = new float[beams.Length]; restLengths = new float[beams.Length];
             broken = new bool[beams.Length];
@@ -589,6 +599,9 @@ namespace VectorLab.Research
             Array.Clear(failures,0,failures.Length);ElapsedTime=0;
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
             foreach (var element in crush) element.Reset();
+            Array.Clear(nodeStaticImpulses,0,nodeStaticImpulses.Length);
+            Array.Clear(nodeConstraintImpulses,0,nodeConstraintImpulses.Length);
+            Array.Clear(nodeStaticHits,0,nodeStaticHits.Length);
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0;
@@ -784,6 +797,7 @@ namespace VectorLab.Research
                 forces[i]+=reaction;
                 reaction=forces[i]-previous;
                 StaticConstraintImpulse+=reaction*h;
+                nodeConstraintImpulses[i]+=reaction*h;
                 StaticConstraintCount++;
                 if(trackEnergy) constraintReactions[i]=reaction;
             }
@@ -1036,6 +1050,7 @@ namespace VectorLab.Research
                 if(projected||result.Impulse.sqrMagnitude>0) energyContactSeen[i]=true;
             }
             ContactImpulse += result.Impulse;
+            nodeStaticImpulses[i]+=result.Impulse;
             ContactKineticLoss += result.KineticLoss;
             ContactFrictionImpulse += result.FrictionImpulse;
             ContactFrictionLoss += result.FrictionKineticLoss;
@@ -1043,6 +1058,7 @@ namespace VectorLab.Research
             if (result.Impulse.sqrMagnitude > 0f)
             {
                 ContactImpulseCount++;
+                nodeStaticHits[i]++;
                 if (box) BoxContactImpulseCount++;
             }
         }
