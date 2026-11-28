@@ -20,8 +20,13 @@ namespace VectorLab.Research
         public int MountStart { get; }
         public int TriangleCount=>triangles.Length/3;
         public float PanelMass=>13.5f;
-        public PanelCoupon(bool plastic=true)
+        public float MountBreakStrain { get; }
+        public PanelCoupon(bool plastic=true,float mountBreakStrain=.6f)
         {
+            if(float.IsNaN(mountBreakStrain)||float.IsInfinity(mountBreakStrain)||
+                mountBreakStrain<=0||mountBreakStrain>1)
+                throw new ArgumentException("Invalid synthetic mount failure strain.");
+            MountBreakStrain=mountBreakStrain;
             var links=new List<NodeBeamSolver.BeamSpec>();
             var joints=new List<NodeBeamSolver.BendSpec>();
             var indices=new Dictionary<int,int>();
@@ -53,7 +58,7 @@ namespace VectorLab.Research
             MountStart=links.Count;
             for(int i=0;i<Rim.Length;i++)for(int offset=-1;offset<=1;offset++)
                 links.Add(new NodeBeamSolver.BeamSpec(Rim[i],AnchorStart+(i+offset+8)%8,
-                    120000,100,.1f,.6f,0,0));
+                    120000,100,Mathf.Min(.1f,mountBreakStrain*.5f),mountBreakStrain,0,0));
             beams=links.ToArray();bends=joints.ToArray();triangles=surface.ToArray();
         }
         public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
