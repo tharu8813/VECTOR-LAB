@@ -79,6 +79,9 @@ namespace VectorLab.Research
         }
 
         private readonly StaticPlaneContact[] planes;
+        private readonly StaticBoxContact[] boxes;
+        public int BoxCount => boxes.Length;
+        public long BoxContactImpulseCount { get; private set; }
         private readonly SelfContactSettings selfContact;
         private readonly SpatialContactHash contactHash;
         private readonly long[] referencePairs;
@@ -149,7 +152,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -176,6 +179,15 @@ namespace VectorLab.Research
                 foreach (var node in nodes)
                     if (planes[i].Clearance(node.Position, node.Radius) < -1e-6f)
                         throw new ArgumentException("Initial node overlaps a contact plane.");
+            }
+            boxes = contactBoxes == null ? Array.Empty<StaticBoxContact>() : (StaticBoxContact[])contactBoxes.Clone();
+            if (boxes.Length > 32) throw new ArgumentException("At most 32 research boxes supported.");
+            foreach (var box in boxes)
+            {
+                if (box == null) throw new ArgumentException("Null contact box.");
+                foreach (var node in nodes)
+                    if (box.Clearance(node.Position, node.Radius) < -1e-6f)
+                        throw new ArgumentException("Initial node overlaps a contact box.");
             }
             for (int i = 0; i < beams.Length; i++)
             {
@@ -344,6 +356,9 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
                 foreach (var plane in planes)
                     maximum = Mathf.Max(maximum, -plane.Clearance(positions[i], nodes[i].Radius));
+            for (int i = 0; i < nodes.Length; i++)
+                foreach (var box in boxes)
+                    maximum = Mathf.Max(maximum, -box.Clearance(positions[i], nodes[i].Radius));
             foreach (long key in SelfCandidates())
             {
                 int a = (int)(key >> 32), b = (int)key;
@@ -394,7 +409,7 @@ namespace VectorLab.Research
             foreach (var element in crush) element.Reset();
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
-            ContactCorrectionDistance = 0; ContactImpulseCount = 0;
+            ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0;
             LastSelfCandidateCount = 0; TotalSelfCandidateChecks = 0;
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
@@ -513,42 +528,52 @@ namespace VectorLab.Research
             }
         }
 
-        private void ResolvePlaneSweep(bool allowRestitution)
+        private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box)
+        {
+            positions[i] = result.Position;
+            velocities[i] = result.Velocity;
+            ContactImpulse += result.Impulse;
+            ContactKineticLoss += result.KineticLoss;
+            ContactFrictionImpulse += result.FrictionImpulse;
+            ContactFrictionLoss += result.FrictionKineticLoss;
+            ContactCorrectionDistance += result.Correction;
+            if (result.Impulse.sqrMagnitude > 0f)
+            {
+                ContactImpulseCount++;
+                if (box) BoxContactImpulseCount++;
+            }
+        }
+
+        private void ResolveStaticSweep(bool allowRestitution)
         {
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
                 foreach (var plane in planes)
-                {
-                    var result = plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
-                        nodes[i].Radius, allowRestitution);
-                    positions[i] = result.Position;
-                    velocities[i] = result.Velocity;
-                    ContactImpulse += result.Impulse;
-                    ContactKineticLoss += result.KineticLoss;
-                    ContactFrictionImpulse += result.FrictionImpulse;
-                    ContactFrictionLoss += result.FrictionKineticLoss;
-                    ContactCorrectionDistance += result.Correction;
-                    if (result.Impulse.sqrMagnitude > 0f) ContactImpulseCount++;
-                }
+                    RecordStaticContact(i, plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
+                        nodes[i].Radius, allowRestitution), false);
+                foreach (var box in boxes)
+                    RecordStaticContact(i, box.Resolve(positions[i], velocities[i], nodes[i].Mass,
+                        nodes[i].Radius, allowRestitution), true);
             }
         }
 
         private void ResolveContacts()
         {
-            // Preserve the single plane pass when self-contact is disabled.
-            ResolvePlaneSweep(true);
-            if (selfContact == null) return;
-            bool combined = planes.Length > 0;
+            ResolveStaticSweep(true);
+            bool combined = planes.Length + boxes.Length > 0;
+            if (selfContact == null)
+            {
+                // Recheck multiple static obstacles after their mutual corrections.
+                if (boxes.Length > 0 && planes.Length + boxes.Length > 1)
+                    for (int i = 0; i < 3; i++) ResolveStaticSweep(false);
+                return;
+            }
             for (int i = 0; i < selfContact.Iterations; i++)
             {
-                // In combined mode the first pair sweep may bounce; subsequent
-                // sweeps and plane rechecks are inelastic stabilization passes.
                 ResolveSelfContactSweep(!combined || i == 0);
-                if (combined) ResolvePlaneSweep(false);
+                if (combined) ResolveStaticSweep(false);
             }
-            // A final plane sweep keeps the hard boundary authoritative.
-            // Residual pair overlap is measurable and may remain.
         }
 
         private MovingAxisTwist.Result EvaluateTwist(TwistJoint j) =>

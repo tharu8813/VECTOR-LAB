@@ -55,26 +55,35 @@ namespace VectorLab.Research
             if (!Finite(clearance) || !Finite(velocity.x) || !Finite(velocity.y) || !Finite(velocity.z) ||
                 !Finite(mass) || mass <= 0f || !Finite(radius) || radius < 0f)
                 throw new ArgumentException("Invalid node contact state.");
+            return ResolveNormal(position, velocity, mass, clearance, Normal, Restitution,
+                BounceThreshold, StaticFriction, KineticFriction, allowRestitution);
+        }
+
+        // Shared response for static obstacle contacts, using a unit outward normal.
+        internal static Result ResolveNormal(Vector3 position, Vector3 velocity, float mass,
+            float clearance, Vector3 normal, float restitution, float bounceThreshold,
+            float staticFriction, float kineticFriction, bool allowRestitution)
+        {
             if (clearance > 0f) return new Result(position, velocity, Vector3.zero, 0, 0);
             float correction = -clearance;
-            position += Normal * correction;
-            float vn = Vector3.Dot(velocity, Normal);
+            position += normal * correction;
+            float vn = Vector3.Dot(velocity, normal);
             if (vn >= 0f) return new Result(position, velocity, Vector3.zero, 0, correction);
-            float e = allowRestitution && -vn >= BounceThreshold ? Restitution : 0f;
-            Vector3 delta = -(1f + e) * vn * Normal;
+            float e = allowRestitution && -vn >= bounceThreshold ? restitution : 0f;
+            Vector3 delta = -(1f + e) * vn * normal;
             // Loss from impulses only, not from position correction.
             double loss = .5 * mass * vn * (double)vn * (1.0 - (double)e * e);
-            Vector3 tangent = velocity - vn * Normal;
+            Vector3 tangent = velocity - vn * normal;
             float speed = tangent.magnitude;
             // Coulomb impulse cone: cancel slip if inside static limit;
             // otherwise oppose slip by kinetic coefficient times normal impulse.
             double normalDelta = -(1.0 + e) * vn;
             double slipDelta = 0;
             bool sticking = false;
-            if (speed > 0f && StaticFriction > 0f)
+            if (speed > 0f && staticFriction > 0f)
             {
-                sticking = speed <= StaticFriction * normalDelta;
-                slipDelta = sticking ? speed : Math.Min(speed, KineticFriction * normalDelta);
+                sticking = speed <= staticFriction * normalDelta;
+                slipDelta = sticking ? speed : Math.Min(speed, kineticFriction * normalDelta);
             }
             Vector3 frictionDelta = slipDelta == 0 ? Vector3.zero : tangent * (float)(-slipDelta / speed);
             double frictionLoss = .5 * mass * slipDelta * (2.0 * speed - slipDelta);

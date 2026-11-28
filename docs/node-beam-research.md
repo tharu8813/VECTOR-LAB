@@ -121,11 +121,17 @@ Default self-contact now rebuilds a uniform spatial hash each sweep, using large
 
 Independent JavaScript grid count reproduction (regular cubic lattice, radius .125 m, spacing .25 m): 512 nodes 5,068 candidates vs 130,816 all-pairs; 4096 nodes 46,620 vs 8,386,560; 8000 nodes 93,556 vs 31,996,000. Editor fixtures compare against brute force overlap sets on moving mixed-radius clouds, deterministic uniqueness, 3-node stack state/energy vs all-pairs reference, exact grid counts, and sparse 4096-node solver step. SPATIAL CONTACT PASS required before NODE BEAM PASS. Unity execution/performance measurements remain pending.
 
+## S05d-1: finite static box obstacles
+
+Optional StaticBoxContact supports up to 32 axis-aligned solid boxes. Sphere-to-box clearance uses the nearest point outside and the nearest face inside (deterministic tie order). Edge and corner normals follow the radial separation, not an inflated AABB approximation. The plane normal impulse and Coulomb friction response is shared without allocation. Box contact contributes to existing external impulse, kinetic loss and penetration diagnostics, plus a separate box impulse count. Static boxes participate in repeated self-contact sweeps; multiple static surfaces without self-contact receive three inelastic rechecks after the first pass. Initial node overlap is rejected. Sequential projection can leave residual overlap and change structural energy. Discrete endpoint contact only: fast nodes may cross thin boxes or emerge on the wrong side. No rotated/moving boxes, arbitrary meshes, CCD or PhysX coupling.
+
+Editor fixtures: 2 kg node at 4 m/s normal impact, restitution .5, expected rebound 2 m/s, impulse magnitude 12 N*s, loss 12 J; face/edge/corner contact, inside recovery, corner miss, friction (4 m/s tangent, -2 m/s normal, mu_k=.4, e=0 yields tangent 3.2 m/s and friction loss 5.76 J), finite bypass, combined box/self-contact wall fixture (6 N*s, 9 J), initial overlap rejection and reset. BOX CONTACT PASS required before NODE BEAM PASS. Unity compilation/execution pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute spatial/combined contact fixtures; profile broadphase in Unity, add finite obstacles, continuous collision and improved energy accounting.
+3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static boxes, add continuous collision and improved energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
