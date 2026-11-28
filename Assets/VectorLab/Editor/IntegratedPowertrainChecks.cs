@@ -64,6 +64,7 @@ namespace VectorLab
             string dir="Logs/NodeBeamChecks";Directory.CreateDirectory(dir);
             CheckHood(m,dir);
             CheckUnderbody(m,dir);
+            CheckNaturalImpact(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -186,6 +187,86 @@ namespace VectorLab
             Debug.Log($"VECTOR LAB ENGINE UNDERBODY | enabled {enabled} {substeps} | hits {m.EngineFaceHits(s)} | transfer {transfer:F4} Ns | subframe {subframeMotion:F6} m | ledger {peak:P3} | raw {raw:P3}");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&m.EngineFaceHits(s)==0,"Underbody reset");
             return transfer;
+        }
+        private readonly struct ImpactResult
+        {
+            public readonly int Mounts,Attachments,OtherBroken;
+            public readonly double Hit,Failure,Fracture,Impulse,PeakResidual;
+            public ImpactResult(int mounts,int attachments,int other,double hit,double failure,double fracture,double impulse,double residual)
+            {Mounts=mounts;Attachments=attachments;OtherBroken=other;Hit=hit;Failure=failure;Fracture=fracture;Impulse=impulse;PeakResidual=residual;}
+        }
+        private static void CheckNaturalImpact(IntegratedPowertrainChassis m,string dir)
+        {
+            var control=NaturalImpact(m,20,false,128,Path.Combine(dir,"integrated-underbody-free.csv"));
+            var low=NaturalImpact(m,10,true,128,Path.Combine(dir,"integrated-underbody-strike-10.csv"));
+            var high=NaturalImpact(m,20,true,128,Path.Combine(dir,"integrated-underbody-strike-20.csv"));
+            var fine=NaturalImpact(m,20,true,256,Path.Combine(dir,"integrated-underbody-strike-20-fine.csv"));
+            Require(control.Mounts==0&&control.Attachments==8&&control.OtherBroken==0&&control.Hit<0&&control.Fracture==0,"Free translation control");
+            Require(low.Hit>0&&high.Hit>0&&fine.Hit>0,"Obstacle engagement");
+            Near(low.Hit,.006,Step+.001,"10 m/s initial clearance");
+            Near(high.Hit,.003,Step+.001,"20 m/s initial clearance");
+            Require(high.Mounts>0&&high.Mounts>low.Mounts&&high.Attachments<8&&high.Failure>=high.Hit,"Natural impact mount failure");
+            Require(fine.Mounts==high.Mounts&&fine.Attachments==high.Attachments,"Natural failure topology refinement");
+            Near(high.Failure,fine.Failure,.005,"First mount failure refinement");
+            Near(high.Impulse,fine.Impulse,Math.Max(200,Math.Abs(high.Impulse)*.1),"Obstacle impulse refinement");
+            Require(high.Fracture>low.Fracture&&high.Impulse>low.Impulse,"Impact severity");
+            Debug.Log($"VECTOR LAB INTEGRATED NATURAL IMPACT PASS | mount failures {low.Mounts}/{high.Mounts}/{fine.Mounts} | first {high.Failure:F6}/{fine.Failure:F6} s");
+        }
+        private static ImpactResult NaturalImpact(IntegratedPowertrainChassis m,float speed,bool obstacle,int substeps,string path)
+        {
+            // Isolate obstacle-driven mount strain first; internal face
+            // contacts deliberately disabled in all matched cases.
+            var s=m.CreateSolver(skinContact:false,firewall:false,localizedUnderbodyObstacle:obstacle);
+            Require(m.EngineAttachmentCount(s)==8,"Initially mounted engine");
+            for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.down*(speed*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();
+            double energy=s.AppliedImpulseWork,peak=0,raw=0,hit=-1,failure=-1;
+            int mounts=0,other=0;
+            var seen=new bool[s.BeamCount];
+            using(var csv=new StreamWriter(path))
+            using(var events=new StreamWriter(Path.ChangeExtension(path,"events.csv")))
+            {
+                csv.WriteLine("time_s,broken_engine_mounts,engine_attachments,other_broken,engine_y_m,engine_p_y_ns,obstacle_impulse_y_ns,fracture_j,contact_loss_j,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                events.WriteLine("time_s,beam,a,b,is_engine_mount,cause,strain,force_n,energy_j");
+                for(int frame=0;frame<=8;frame++)
+                {
+                    for(int i=0;i<s.BeamCount;i++)
+                    {
+                        if(!s.IsBroken(i)||seen[i])continue;
+                        seen[i]=true;
+                        var b=m.Beam(i);var e=s.Failure(i);
+                        bool mount=m.IsMount(i)&&m.IsEngineAttachment(i);
+                        Require(obstacle&&e.Cause==NodeBeamSolver.FailureCause.StrainLimit&&
+                            Math.Abs(e.Strain)>=b.BreakStrain-1e-6,"Natural strain-driven fracture only");
+                        if(mount){mounts++;failure=failure<0?e.Time:Math.Min(failure,e.Time);}else other++;
+                        events.WriteLine(FormattableString.Invariant($"{e.Time:R},{i},{b.A},{b.B},{mount},{e.Cause},{e.Strain:R},{e.AxialForce:R},{e.EnergyLoss:R}"));
+                    }
+                    Vector3 impact=Vector3.zero,support=Vector3.zero;long hits=0;
+                    for(int i=0;i<s.NodeCount;i++)
+                    {impact+=s.NodeStaticImpulse(i);support+=s.NodeConstraintImpulse(i);hits+=s.NodeStaticHitCount(i);}
+                    Require(hits==s.ContactImpulseCount&&(impact-s.ContactImpulse).magnitude<3&&
+                        (support-s.StaticConstraintImpulse).magnitude<3,"Static impulse accounting");
+                    double e0=s.EnergyBalanceResidual(),r=e0+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e0)/energy);raw=Math.Max(raw,Math.Abs(r)/energy);
+                    double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<20&&penetration<.003,"Natural impact momentum/contact");
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{mounts},{m.EngineAttachmentCount(s)},{other},{m.ComponentCenter(s,true).y:R},{m.ComponentMomentum(s,true).y:R},{s.ExternalContactImpulse.y:R},{s.FractureEnergyLoss:R},{s.TotalContactKineticLoss:R},{e0:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<8)
+                        for(int sub=0;sub<substeps;sub++)
+                        {
+                            s.Step(Step/substeps,1,Vector3.zero);
+                            if(hit<0&&s.BoxContactImpulseCount>0)hit=s.ElapsedTime;
+                        }
+                }
+            }
+            Require(peak<.02&&raw<.02&&s.AppliedLoadWork==0&&s.GravityWork==0,"Natural impact energy envelope");
+            double sum=0;for(int i=0;i<s.BeamCount;i++)sum+=s.Failure(i).EnergyLoss;
+            Near(sum,s.FractureEnergyLoss,.05,"Natural fracture energy ledger");
+            var result=new ImpactResult(mounts,m.EngineAttachmentCount(s),other,hit,failure,s.FractureEnergyLoss,s.ExternalContactImpulse.y,peak);
+            Debug.Log($"VECTOR LAB INTEGRATED NATURAL IMPACT | {speed:F0} m/s obstacle {obstacle} {substeps} | mounts {mounts} attachments {result.Attachments} other {other} | hit {hit:F6} failure {failure:F6} | fracture {result.Fracture:F2} J impulse {result.Impulse:F2} Ns | ledger {peak:P3} raw {raw:P3}");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FractureEnergyLoss==0&&s.ContactImpulseCount==0&&
+                Math.Abs(s.EnergyBalanceResidual())<1e-6,"Natural impact reset");
+            return result;
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
