@@ -706,6 +706,14 @@ Add independent groupFaceTravel=false, requiring cached discrete travel pairs. G
 
 Extend 138/186 node workload at 256/512 with four independent grouped-travel configurations; exact state/fracture/attribution and energy gates unchanged. Focused shared vertex set with different query radii tests safe certificate, near-threshold fallback, rejected travel and reset. Both patch bounds and grouped travel remain off by default. Prior parallel and patch CI had compiled but numerical diagnostics were still running at authorship; no measured benefit or promotion yet. New CI and Unity pending. Next inspect exact CI logs, fix any failures, compare independent gains and only then measure combined options.
 
+## S06f-6c1 measured results and disposition
+
+CI #151 (46165346697, 3ad8d9d) passed both jobs and six axial geometry worker configurations with exact sampled state, rest lengths, fracture records and energy/attribution. At 3 m/s, 1/2/4 workers took 60.576/66.081/66.451 ms/frame; at 6 m/s 62.099/67.898/67.736. Caller allocations over 24 frames: zero for serial, ~10.57/11.26 MB for 2/4 workers, not counting other worker allocations. No fractures occurred in these specific fixtures (do not infer actual fracture coverage). Same-run comparison shows scheduling overhead outweighs axial geometry savings at this topology. Retain experimental option disabled by default; no promotion. Cross-run absolute timing varies by host.
+
+## S06f-6c4: combined optimization interaction checks
+
+Add combined patch bounds + grouped travel mode to the four existing 138/186-node 256/512 workloads (24 total timed configurations, including prior ablations). Both optional switches remain false by default. Compare combined mode against the existing optimized serial reference, with unchanged exact sampled state, fracture/attribution and numerical gates, and separate candidate/guard accounting. Add combined-mode 186-node wall and mirrored side impacts and localized roof striker comparison at 256/512, using the same original fixtures and separate CSV outputs. Require both optimizations to engage and logical candidate and directed-pair closure. Previous individual patch/grouped travel numeric runs #156/#160 still running at authorship; the combined experiment is queued as validation only, not a claim that individual checks have passed. If either fails, fix independently before considering promotion. No solver default changes. Unity remains unvalidated. Next compare same-run independent and combined timings, inspect numerical results, and decide whether to retain the experimental options.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
