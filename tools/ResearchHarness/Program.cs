@@ -24,7 +24,7 @@ internal static class Program
             Directory.CreateDirectory("Logs/ResearchHarness");
             Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
             if(args[0]=="--refined-workload-only")Check("refined-workload",RefinedWorkload);
-            else Check("refined-roof-impact",RefinedRoofImpact);
+            else Check("refined-roof-impact",()=>RefinedRoofImpact());
             Console.WriteLine($"VECTOR LAB FOCUSED DIAGNOSTIC | failures={failures}");
             return failures==0?0:1;
         }
@@ -75,11 +75,13 @@ internal static class Program
         Check("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
         Check("refined-cabin-topology",RefinedCabinTopology);
         foreach(int side in new[]{0,-1,1})Check($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
-        Check("refined-roof-impact",RefinedRoofImpact);
+        Check("refined-roof-impact",()=>RefinedRoofImpact());
         Check("refined-workload",RefinedWorkload);
         Check("parallel-axial-geometry",ParallelAxialGeometry);
         Check("shared-patch-guards",SharedPatchGuards);
         Check("grouped-travel-guards",GroupedTravelGuards);
+        foreach(int side in new[]{0,-1,1})Check($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
+        Check("refined-combined-roof",()=>RefinedRoofImpact(true));
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -314,7 +316,7 @@ internal static class Program
         {
             var model=density==138?front:cabin;
             var options=new System.Collections.Generic.List<(string,RefinedFrontChassis.SolverOptimizations)>{("all",all)};
-            if(density!=106){options.Add(("patch",all));options.Add(("group_travel",all));}
+            if(density!=106){options.Add(("patch",all));options.Add(("group_travel",all));options.Add(("combined",all));}
             if(density==186&&substeps==256)
             {
                 options.Add(("none",RefinedFrontChassis.SolverOptimizations.None));
@@ -345,7 +347,7 @@ internal static class Program
             }
             foreach(var (mode,flags) in options)
             {
-                var s=Make(flags,mode=="patch",mode=="group_travel");Launch(s);
+                var s=Make(flags,mode=="patch"||mode=="combined",mode=="group_travel"||mode=="combined");Launch(s);
                 for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
                 s.Reset();Launch(s);
                 var p0=s.Momentum();double initial=s.AppliedImpulseWork;
@@ -382,9 +384,9 @@ internal static class Program
                 for(int i=0;i<s.FaceContactCount;i++)
                     if(s.FaceImpulseCount(i)!=reference.FaceImpulseCount(i)||s.FaceImpulseMagnitude(i)!=reference.FaceImpulseMagnitude(i))
                         throw new InvalidOperationException("Refined workload attribution");
-                if(mode=="group_travel"&&(s.TravelGroupCertifiedPairs<=0||s.TravelGroupChecks<=0||s.TravelGroupBoundsBuilds<=0))
+                if((mode=="group_travel"||mode=="combined")&&(s.TravelGroupCertifiedPairs<=0||s.TravelGroupChecks<=0||s.TravelGroupBoundsBuilds<=0))
                     throw new InvalidOperationException("Grouped travel workload coverage");
-                if(mode=="patch"&&(s.PatchBoundsRejectedFaces<=0||s.PatchBoundsReuses<=0||s.PatchBoundsValidationFaces>=s.PatchBoundsRejectedFaces))
+                if((mode=="patch"||mode=="combined")&&(s.PatchBoundsRejectedFaces<=0||s.PatchBoundsReuses<=0||s.PatchBoundsValidationFaces>=s.PatchBoundsRejectedFaces))
                     throw new InvalidOperationException("Shared patch workload coverage");
                 double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
                 csv.WriteLine(FormattableString.Invariant($"{density},{substeps},{mode},{frames},{s.BeamCount},{s.BendCount},{s.FaceContactCount},{ms:R},{ms/frames:R},{allocated},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FrozenPotentialEvaluations},{s.LocalFacePotentialEvaluations},{s.LocalFacePotentialTerms},{s.LocalStaticPotentialEvaluations},{s.LocalStaticPotentialTerms},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{diff:R},{s.PatchBoundsBuilds},{s.PatchBoundsReuses},{s.PatchBoundsInvalidations},{s.PatchBoundsRejectedGroups},{s.PatchBoundsRejectedFaces},{s.PatchBoundsValidationFaces},{s.TravelGroupChecks},{s.TravelGroupCertifiedPairs},{s.TravelGroupBoundsBuilds}"));
@@ -394,9 +396,9 @@ internal static class Program
         }
     }
 
-    private static void RefinedRoofImpact()
+    private static void RefinedRoofImpact(bool combined=false)
     {
-        using var csv=new StreamWriter("Logs/ResearchHarness/refined-roof-impact.csv");
+        using var csv=new StreamWriter(combined?"Logs/ResearchHarness/refined-roof-impact-combined.csv":"Logs/ResearchHarness/refined-roof-impact.csv");
         csv.WriteLine("mode,substeps,time_s,striker_momentum_y_ns,vehicle_momentum_y_ns,roof_center_gap_m,roof_dent_m,striker_hits,roof_internal_hits,broken_beams,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
         foreach(int substeps in new[]{256,512})
         {
@@ -404,7 +406,7 @@ internal static class Program
             var solvers=new[]{models[1].CreateSolver(optimized:true,roofStriker:true,strikerContact:false),
                 models[0].CreateSolver(optimized:true,roofStriker:true),
                 models[1].CreateSolver(roofStriker:true),
-                models[1].CreateSolver(optimized:true,roofStriker:true)};
+                models[1].CreateSolver(optimized:true,roofStriker:true,cachePatchBounds:combined,groupFaceTravel:combined)};
             var modes=new[]{"open","3x3","5x5_reference","5x5_optimized"};
             var initial=new double[4];var momentum0=new Vector3[4];
             var peak=new double[4];var raw=new double[4];var dent=new double[4];var minGap=new double[]{1,1,1,1};
@@ -475,6 +477,10 @@ internal static class Program
             }
             if(solvers[2].DiscreteFaceGeometryQueries!=solvers[3].DiscreteFaceGeometryQueries+solvers[3].DiscreteFaceBoundsRejected||
                 solvers[3].FaceBoundsReuses==0)throw new InvalidOperationException("Refined roof workload closure");
+            if(combined&&(solvers[3].PatchBoundsRejectedFaces<=0||solvers[3].TravelGroupCertifiedPairs<=0||
+                solvers[3].FaceTravelPairChecks+solvers[3].TravelGroupCertifiedPairs!=30L*substeps*solvers[3].UniqueFaceTravelPairs||
+                solvers[3].FaceBoundsBuilds+solvers[3].FaceBoundsReuses+solvers[3].PatchBoundsRejectedFaces!=30L*substeps*4*solvers[3].FaceContactCount))
+                throw new InvalidOperationException("Combined roof workload closure");
             csv.Flush();
         }
     }
@@ -545,17 +551,18 @@ internal static class Program
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN TOPOLOGY PASS | nodes {m.NodeCount} beams {m.BeamCount} bends {m.BendCount} faces {m.FaceCount} mass {mass:F4} kg"));
     }
 
-    private static void RefinedCabinImpact(int side)
+    private static void RefinedCabinImpact(int side,bool combined=false)
     {
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         var a=m.CreateSolver(frontalWall:side==0,sideObstacle:side);
-        var b=m.CreateSolver(frontalWall:side==0,optimized:true,sideObstacle:side);
+        var b=m.CreateSolver(frontalWall:side==0,optimized:true,sideObstacle:side,
+            cachePatchBounds:combined,groupFaceTravel:combined);
         Vector3 v=side==0?Vector3.forward*3:Vector3.right*(side*3);
         foreach(var s in new[]{a,b})
             for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,v*m.Node(i).Mass);
         Vector3 p0=b.Momentum();double initial=b.AppliedImpulseWork;
         double peak=0,raw=0,diff=0;
-        using var csv=new StreamWriter($"Logs/ResearchHarness/refined-cabin-impact-{side}.csv");
+        using var csv=new StreamWriter($"Logs/ResearchHarness/refined-cabin-impact-{side}{(combined?"-combined":"")}.csv");
         csv.WriteLine("time_s,wall_impulse_ns,crush_j,roof_hits,left_hits,right_hits,broken_beams,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
         for(int frame=0;frame<24;frame++)
         {
@@ -591,7 +598,11 @@ internal static class Program
         if(b.ContactImpulseCount==0||b.ExternalContactImpulse.magnitude<=1||
             a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected||b.FaceBoundsReuses==0)
             throw new InvalidOperationException("Refined cabin impact coverage");
-        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN IMPACT PASS | side {side} | impulse {b.ExternalContactImpulse.magnitude:F3} Ns | crush {b.CrushAbsorbedWork():F3} J | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+        if(combined&&(b.PatchBoundsRejectedFaces<=0||b.TravelGroupCertifiedPairs<=0||
+            b.FaceTravelPairChecks+b.TravelGroupCertifiedPairs!=24L*256*b.UniqueFaceTravelPairs||
+            b.FaceBoundsBuilds+b.FaceBoundsReuses+b.PatchBoundsRejectedFaces!=24L*256*4*b.FaceContactCount))
+            throw new InvalidOperationException("Combined cabin workload closure");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN IMPACT PASS | combined {combined} side {side} | impulse {b.ExternalContactImpulse.magnitude:F3} Ns | crush {b.CrushAbsorbedWork():F3} J | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
     }
 
     private static void FrontPanelElasticAssay()
