@@ -59,6 +59,25 @@ namespace VectorLab.Research
             }
         }
 
+        // Spine A-B, marker spokes A-C and B-D. All three must be axial beams.
+        public readonly struct TwistSpec
+        {
+            public readonly int Spine, LeftSpoke, RightSpoke;
+            public readonly float Stiffness;
+            public TwistSpec(int spine, int leftSpoke, int rightSpoke, float stiffness)
+            { Spine = spine; LeftSpoke = leftSpoke; RightSpoke = rightSpoke; Stiffness = stiffness; }
+        }
+
+        private readonly struct TwistJoint
+        {
+            public readonly TwistSpec Spec;
+            public readonly int A, B, C, D;
+            public readonly float MinimumLength;
+            public TwistJoint(TwistSpec spec, int a, int b, int c, int d, float minimumLength)
+            { Spec = spec; A = a; B = b; C = c; D = d; MinimumLength = minimumLength; }
+        }
+
+        private readonly TwistJoint[] twists;
         private readonly CrushSpec[] crushSpecs;
         private readonly PlasticCrushElement[] crush;
         private readonly double[] crushLengths;
@@ -74,6 +93,24 @@ namespace VectorLab.Research
         public int BeamCount => beams.Length;
         public int BendCount => bends.Length;
         public int CrushCount => crush.Length;
+        public int TwistCount => twists.Length;
+        public bool TwistActive(int i)
+        {
+            var s = twists[i].Spec;
+            return !broken[s.Spine] && !broken[s.LeftSpoke] && !broken[s.RightSpoke];
+        }
+        public float TwistAngle(int i)
+        {
+            if (!TwistActive(i)) throw new InvalidOperationException("Inactive twist joint.");
+            return EvaluateTwist(twists[i]).Angle;
+        }
+        public double TwistEnergy()
+        {
+            double sum = 0;
+            for (int i = 0; i < twists.Length; i++)
+                if (TwistActive(i)) sum += EvaluateTwist(twists[i]).Energy;
+            return sum;
+        }
         public double CrushCompression(int i) => crush[i].Compression;
         public double CrushPermanentCompression(int i) => crush[i].PermanentCompression;
         public double CrushForce(int i) => crush[i].Force;
@@ -90,7 +127,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -168,6 +205,41 @@ namespace VectorLab.Research
                 float minLength = Mathf.Min(originalLengths[l], originalLengths[r]);
                 float bound = 16f * spec.Stiffness / (minLength * minLength);
                 stiffnessSum[a] += bound; stiffnessSum[b] += bound; stiffnessSum[c] += bound;
+            }
+            twists = new TwistJoint[twistSpecs?.Length ?? 0];
+            var seenTwists = new System.Collections.Generic.HashSet<(int, int, int)>();
+            for (int i = 0; i < twists.Length; i++)
+            {
+                var spec = twistSpecs[i];
+                if (spec.Spine < 0 || spec.Spine >= beams.Length ||
+                    spec.LeftSpoke < 0 || spec.LeftSpoke >= beams.Length ||
+                    spec.RightSpoke < 0 || spec.RightSpoke >= beams.Length ||
+                    spec.Spine == spec.LeftSpoke || spec.Spine == spec.RightSpoke ||
+                    spec.LeftSpoke == spec.RightSpoke || !Finite(spec.Stiffness) || spec.Stiffness <= 0f)
+                    throw new ArgumentException("Invalid twist joint.");
+                if (!seenTwists.Add((spec.Spine, Math.Min(spec.LeftSpoke, spec.RightSpoke),
+                    Math.Max(spec.LeftSpoke, spec.RightSpoke))))
+                    throw new ArgumentException("Duplicate twist joint.");
+                var spine = beams[spec.Spine];
+                int a = spine.A, b = spine.B;
+                var left = beams[spec.LeftSpoke]; var right = beams[spec.RightSpoke];
+                if (left.A != a && left.B != a) { int swap = a; a = b; b = swap; }
+                if ((left.A != a && left.B != a) || (right.A != b && right.B != b))
+                    throw new ArgumentException("Twist spokes must attach to opposite spine ends.");
+                int c = left.A == a ? left.B : left.A, d = right.A == b ? right.B : right.A;
+                if (c == b || d == a || c == d) throw new ArgumentException("Twist needs four distinct nodes.");
+                Vector3 axis = (nodes[b].Position - nodes[a].Position).normalized;
+                Vector3 u = (nodes[c].Position - nodes[a].Position).normalized;
+                Vector3 v = (nodes[d].Position - nodes[b].Position).normalized;
+                if (Mathf.Abs(Vector3.Dot(axis, u)) > 1e-4f ||
+                    Mathf.Abs(Vector3.Dot(axis, v)) > 1e-4f || (u - v).sqrMagnitude > 1e-8f)
+                    throw new ArgumentException("Initial twist spokes must be perpendicular and parallel.");
+                float minimum = Mathf.Min(originalLengths[spec.Spine],
+                    Mathf.Min(originalLengths[spec.LeftSpoke], originalLengths[spec.RightSpoke]));
+                twists[i] = new TwistJoint(spec, a, b, c, d, minimum * .5f);
+                float bound = 64f * spec.Stiffness / (minimum * minimum);
+                stiffnessSum[a] += bound; stiffnessSum[b] += bound;
+                stiffnessSum[c] += bound; stiffnessSum[d] += bound;
             }
             for (int i = 0; i < nodes.Length; i++)
             {
@@ -274,6 +346,14 @@ namespace VectorLab.Research
                 forces[joint.A] += fa; forces[joint.C] += fc;
                 forces[joint.B] -= fa + fc;
             }
+            for (int i = 0; i < twists.Length; i++)
+            {
+                if (!TwistActive(i)) continue;
+                var j = twists[i];
+                var result = EvaluateTwist(j);
+                forces[j.A] += result.ForceA; forces[j.B] += result.ForceB;
+                forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
+            }
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -291,6 +371,10 @@ namespace VectorLab.Research
                 crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
             }
         }
+
+        private MovingAxisTwist.Result EvaluateTwist(TwistJoint j) =>
+            MovingAxisTwist.Evaluate(positions[j.A], positions[j.B], positions[j.C], positions[j.D],
+                j.Spec.Stiffness, j.MinimumLength);
 
         public Vector3 Momentum()
         {
@@ -336,7 +420,7 @@ namespace VectorLab.Research
                 sum += .5 * b.Stiffness * extension * extension;
             }
             foreach (var element in crush) sum += element.ElasticEnergy;
-            return sum + BendingEnergy();
+            return sum + BendingEnergy() + TwistEnergy();
         }
 
         private static long PairKey(int a, int b) => ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);

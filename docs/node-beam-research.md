@@ -81,10 +81,18 @@ Synthetic fixture: two braced square faces, 8 nodes of 25 kg, 12 axial braces an
 
 This is partial integration: axial, optional bending and crush links can share a nodal solver, but the fixed-axis torsion and pinned-column modal benchmarks remain standalone. Compression-only rails can separate or extend without tension; they do not model welds, folded sheet geometry, contact or a complete vehicle structure.
 
+## S04d-2: moving-axis geometric twist
+
+Optional TwistSpec references three axial beams forming a four-node spine and two perpendicular, initially parallel marker spokes. Project both spokes normal to the current spine; normalize to u,v. Potential U=k(1-u dot v) has small-angle tangent k, and signed angle uses atan2(e dot (u cross v), u dot v). Analytic negative gradient includes the moving-axis derivative and acts on all four nodes. Rigid translation and rotation do not create twist. A broken parent beam disables the joint; reset restores it. A conservative initial stiffness contribution and projection envelope reject near-degenerate geometry. This is a periodic elastic geometric potential, not unwrapped Cosserat rod spin: zero restoring torque at 180 degrees, no independent rotational inertia, angular damping, torsional plasticity, or arbitrary initial twist. Marker masses provide the rotational inertia; they can be configured only as ordinary nodes.
+
+Independent double-precision JavaScript reproduction: skewed four-point force vs centered finite-difference energy gradient maximum discrepancy 1.2e-8 N; resultant force and torque near roundoff. Synthetic anchored chain (1 m spine, .5 m spokes, 2 kg nodes, axial 2000 N/m, 1 N*s tip impulse, 120 Hz / 32 substeps) peak angle 0.998026 rad without twist vs 0.111758 rad with 40 N*m/rad²; free four-node peak energy error 0.0592%, linear and angular momentum conserved to roundoff. Unity editor checks also cover rigid transform invariance/covariance, fracture deactivation and reset. MOVING TWIST PASS required before NODE BEAM PASS; Unity execution pending.
+
+The nodal solver now supports axial, bending, compression and geometric twist elements together, but the modal column benchmark and fixed-axis torsional benchmark remain separate. No combined material-calibrated chassis fixture or contact model yet.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
-2. Execute lattice and load fixtures; integrate circular section properties with bending joints, moving-axis 3D torsion, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
+2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
