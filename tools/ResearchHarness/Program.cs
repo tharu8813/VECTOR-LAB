@@ -51,11 +51,122 @@ internal static class Program
         Check("integrated-local-all-energy-equivalence",()=>IntegratedBoundsEquivalence(true,true));
         Check("integrated-travel-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true));
         Check("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
+        Check("panel-density-scaling",PanelDensityScaling);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
     // .NET shim baseline only. Wall-clock/allocation metrics are diagnostic;
     // no machine-dependent performance threshold is enforced by CI.
+    // Density scaling of a synthetic deformable panel, not a full
+    // refined vehicle or material-calibrated mesh. Local contact topology
+    // deliberately stays bounded by the current 4096-spec research limit.
+    private static void PanelDensityScaling()
+    {
+        const int frames=12,substeps=64;
+        using var csv=new StreamWriter("Logs/ResearchHarness/panel-density.csv");
+        csv.WriteLine("grid,mode,nodes,beams,triangles,face_specs,substeps,frames,step_ms,ms_per_frame,allocated_bytes,geometry_queries,rejected,bounds_builds,bounds_reuses,bounds_invalidations,travel_pairs,velocity_evals,face_impulses,peak_ledger_relative,peak_raw_relative,max_projection_difference_j");
+        foreach(int n in new[]{3,5,9,13})
+        {
+            int cells=n-1,panelNodes=n*n,spheres=cells*cells;
+            float spacing=2f/cells,radius=.15f*spacing;
+            var nodes=new System.Collections.Generic.List<NodeBeamSolver.NodeSpec>();
+            var beams=new System.Collections.Generic.List<NodeBeamSolver.BeamSpec>();
+            var faces=new System.Collections.Generic.List<NodeFaceContact.Spec>();
+            int Id(int x,int y)=>y*n+x;
+            for(int y=0;y<n;y++)
+            for(int x=0;x<n;x++)
+                nodes.Add(new NodeBeamSolver.NodeSpec(new Vector3(x*spacing,y*spacing,0),80f/panelNodes,
+                    x==0||y==0||x==n-1||y==n-1));
+            void Link(int a,int b)=>beams.Add(new NodeBeamSolver.BeamSpec(a,b,100,0,.15f,.9f,0,0));
+            for(int y=0;y<n;y++)
+            for(int x=0;x<n;x++)
+            {
+                if(x<cells)Link(Id(x,y),Id(x+1,y));
+                if(y<cells)Link(Id(x,y),Id(x,y+1));
+                if(x<cells&&y<cells)
+                {Link(Id(x,y),Id(x+1,y+1));Link(Id(x+1,y),Id(x,y+1));}
+            }
+            for(int y=0;y<cells;y++)
+            for(int x=0;x<cells;x++)
+            {
+                int query=nodes.Count;
+                nodes.Add(new NodeBeamSolver.NodeSpec(new Vector3((x+.5f)*spacing,(y+.5f)*spacing,radius+.06f),
+                    20f/spheres,false,radius));
+                for(int yy=Math.Max(0,y-1);yy<=Math.Min(cells-1,y+1);yy++)
+                for(int xx=Math.Max(0,x-1);xx<=Math.Min(cells-1,x+1);xx++)
+                {
+                    faces.Add(new NodeFaceContact.Spec(query,Id(xx,yy),Id(xx+1,yy),Id(xx+1,yy+1),patch:0));
+                    faces.Add(new NodeFaceContact.Spec(query,Id(xx,yy),Id(xx+1,yy+1),Id(xx,yy+1),patch:0));
+                }
+            }
+            if(faces.Count!=2*(3*cells-2)*(3*cells-2)||faces.Count>4096)
+                throw new InvalidOperationException("Panel density topology");
+            NodeBeamSolver Make(bool optimized)=>new NodeBeamSolver(nodes.ToArray(),beams.ToArray(),
+                trackEnergy:true,surfaceContacts:faces.ToArray(),rejectDiscreteFaceBounds:optimized,
+                localFaceProjectionEnergy:optimized,cacheFaceTravel:optimized,cacheFaceBounds:optimized);
+            void Launch(NodeBeamSolver s)
+            {
+                for(int i=panelNodes;i<nodes.Count;i++)s.ApplyImpulse(i,Vector3.back*(2*nodes[i].Mass));
+            }
+            var a=Make(false);var b=Make(true);
+            foreach(var solver in new[]{a,b})
+            {
+                Launch(solver);for(int frame=0;frame<4;frame++)solver.Step(1f/120,substeps,Vector3.zero);
+                solver.Reset();Launch(solver);
+            }
+            long[] ticks=new long[2],allocated=new long[2];
+            double[] peak=new double[2],raw=new double[2];
+            double maxDifference=0;
+            var variants=new[]{a,b};
+            for(int frame=0;frame<frames;frame++)
+            {
+                for(int k=0;k<2;k++)
+                {
+                    var s=variants[k];long mem=GC.GetAllocatedBytesForCurrentThread();
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    s.Step(1f/120,substeps,Vector3.zero);
+                    ticks[k]+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                    allocated[k]+=GC.GetAllocatedBytesForCurrentThread()-mem;
+                    double e=s.EnergyBalanceResidual();
+                    peak[k]=Math.Max(peak[k],Math.Abs(e)/s.AppliedImpulseWork);
+                    raw[k]=Math.Max(raw[k],Math.Abs(e+s.ContactProjectionEnergy)/s.AppliedImpulseWork);
+                    if(s.MaximumContactPenetration()>=.002||peak[k]>=.05||raw[k]>=.05)
+                        throw new InvalidOperationException($"Panel density numerical envelope {n}/{k}");
+                }
+                for(int i=0;i<nodes.Count;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var v=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                        throw new InvalidOperationException($"Panel density state mismatch {n}/{frame}/{i}");
+                    // Short fixture only: keep lateral motion small relative
+                    // to the explicit one-ring candidate neighborhood.
+                    var d=x-nodes[i].Position;
+                    if(Math.Abs(d.x)>.25f*spacing||Math.Abs(d.y)>.25f*spacing)
+                        throw new InvalidOperationException("Panel density neighborhood envelope");
+                }
+                maxDifference=Math.Max(maxDifference,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+                if(maxDifference>1e-6||Math.Abs(a.EnergyBalanceResidual()-b.EnergyBalanceResidual())>1e-6||
+                    a.FaceContactImpulseCount!=b.FaceContactImpulseCount||a.FaceContactKineticLoss!=b.FaceContactKineticLoss)
+                    throw new InvalidOperationException("Panel density ledger mismatch");
+                for(int i=0;i<beams.Count;i++)if(a.IsBroken(i)||b.IsBroken(i))
+                    throw new InvalidOperationException("Panel density unexpected fracture");
+            }
+            long expected=(long)faces.Count*4*frames*substeps;
+            if(a.FaceContactImpulseCount==0||a.DiscreteFaceGeometryQueries!=expected||
+                b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected!=expected||
+                b.FaceBoundsBuilds+b.FaceBoundsReuses!=expected||b.FaceBoundsReuses==0||
+                b.FaceTravelPairChecks>=a.FaceTravelPairChecks||b.FaceTravelVelocityEvaluations>=a.FaceTravelVelocityEvaluations)
+                throw new InvalidOperationException("Panel density contact/workload closure");
+            for(int k=0;k<2;k++)
+            {
+                var s=variants[k];double ms=ticks[k]*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                csv.WriteLine(FormattableString.Invariant($"{n},{(k==0?"reference":"optimized")},{s.NodeCount},{s.BeamCount},{2*spheres},{s.FaceContactCount},{substeps},{frames},{ms:R},{ms/frames:R},{allocated[k]},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FaceContactImpulseCount},{peak[k]:R},{raw[k]:R},{maxDifference:R}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PANEL DENSITY | {n}x{n} {(k==0?"reference":"optimized")} nodes {s.NodeCount} beams {s.BeamCount} faces {s.FaceContactCount} | frame {ms/frames:F3} ms | allocated {allocated[k]} | queries {s.DiscreteFaceGeometryQueries} reused {s.FaceBoundsReuses} | ledger {peak[k]:P3} raw {raw[k]:P3} diff {maxDifference:R} J"));
+            }
+            csv.Flush();
+        }
+    }
+
     private static void IntegratedWorkloadBaseline()
     {
         const int frames=36;
