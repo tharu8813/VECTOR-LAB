@@ -45,6 +45,7 @@ internal static class Program
         }
         Check("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         Check("integrated-workload-baseline",IntegratedWorkloadBaseline);
+        Check("bounds-predicate",BoundsPredicateChecks);
         Check("integrated-bounds-equivalence",IntegratedBoundsEquivalence);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
@@ -148,6 +149,45 @@ internal static class Program
             Console.WriteLine($"VECTOR LAB BOUNDS EQUIVALENCE PASS | {mode} {substeps} | exact {b.DiscreteFaceGeometryQueries}/{a.DiscreteFaceGeometryQueries} | rejected {b.DiscreteFaceBoundsRejected}");
         }
         static bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+    }
+    private static void BoundsPredicateChecks()
+    {
+        // Direct predicate checks are in this harness because the helper is
+        // internal to the research assembly. Seeded inputs are reproducible.
+        var rng=new Random(51023);
+        int rejected=0,retained=0;
+        for(int i=0;i<4096;i++)
+        {
+            var origin=new Vector3((float)(rng.NextDouble()*1990-995),
+                (float)(rng.NextDouble()*1990-995),(float)(rng.NextDouble()*1990-995));
+            var a=origin;
+            var b=origin+new Vector3(1.2f,.2f,.1f);
+            var c=origin+new Vector3(.1f,1.1f,.3f);
+            var p=origin+new Vector3((float)(rng.NextDouble()*4-2),
+                (float)(rng.NextDouble()*4-2),(float)(rng.NextDouble()*4-2));
+            float radius=(float)(.02+rng.NextDouble()*.5);
+            bool skip=NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius);
+            var exact=NodeFaceContact.ClosestGeometry(p,a,b,c);
+            if(skip)
+            {
+                rejected++;
+                if(exact.Distance<=radius)
+                    throw new InvalidOperationException("Bounds false rejection");
+            }
+            else retained++;
+        }
+        if(rejected==0||retained==0)throw new InvalidOperationException("Bounds predicate coverage");
+        bool failed=false;
+        try
+        {
+            NodeFaceContact.RejectDiscreteBounds(Vector3.up*5,Vector3.zero,Vector3.right,Vector3.right*2,.2f);
+        }
+        catch(InvalidOperationException){failed=true;}
+        if(!failed)throw new InvalidOperationException("Bounds must not hide degenerate far triangle");
+        if(NodeFaceContact.RejectDiscreteBounds(new Vector3(float.NaN,0,0),Vector3.zero,
+            Vector3.right,Vector3.up,.2f))
+            throw new InvalidOperationException("Nonfinite input must fall back to exact geometry");
+        Console.WriteLine($"VECTOR LAB BOUNDS PREDICATE PASS | rejected {rejected} retained {retained} | degeneracy and nonfinite fallback");
     }
     private static void Check(string name,Action action)
     {
