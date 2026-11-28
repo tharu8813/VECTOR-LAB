@@ -46,6 +46,22 @@ namespace VectorLab.Research
             { Spec = spec; A = a; B = b; C = c; }
         }
 
+        // Independent compression-only link; never place an axial beam on the same pair.
+        public readonly struct CrushSpec
+        {
+            public readonly int A, B;
+            public readonly float Elastic, Yield, Hardening, DenseStart, DenseHardening, Stroke;
+            public CrushSpec(int a, int b, float elastic, float yield, float hardening,
+                float denseStart, float denseHardening, float stroke)
+            {
+                A = a; B = b; Elastic = elastic; Yield = yield; Hardening = hardening;
+                DenseStart = denseStart; DenseHardening = denseHardening; Stroke = stroke;
+            }
+        }
+
+        private readonly CrushSpec[] crushSpecs;
+        private readonly PlasticCrushElement[] crush;
+        private readonly double[] crushLengths;
         private readonly BendJoint[] bends;
         private readonly NodeSpec[] nodes;
         private readonly BeamSpec[] beams;
@@ -57,6 +73,16 @@ namespace VectorLab.Research
         public int NodeCount => nodes.Length;
         public int BeamCount => beams.Length;
         public int BendCount => bends.Length;
+        public int CrushCount => crush.Length;
+        public double CrushCompression(int i) => crush[i].Compression;
+        public double CrushPermanentCompression(int i) => crush[i].PermanentCompression;
+        public double CrushForce(int i) => crush[i].Force;
+        public double CrushAbsorbedWork()
+        {
+            double sum = 0;
+            foreach (var element in crush) sum += element.AbsorbedWork;
+            return sum;
+        }
         public bool BendActive(int i) => !broken[bends[i].Spec.LeftBeam] && !broken[bends[i].Spec.RightBeam];
         public Vector3 Position(int i) => positions[i];
         public Vector3 Velocity(int i) => velocities[i];
@@ -64,7 +90,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -96,6 +122,26 @@ namespace VectorLab.Research
                 initialDirections[i] = delta / originalLengths[i];
                 stiffnessSum[b.A] += b.Stiffness; stiffnessSum[b.B] += b.Stiffness;
                 dampingSum[b.A] += b.Damping; dampingSum[b.B] += b.Damping;
+            }
+            crushSpecs = compressionSpecs == null ? Array.Empty<CrushSpec>() : (CrushSpec[])compressionSpecs.Clone();
+            crush = new PlasticCrushElement[crushSpecs.Length];
+            crushLengths = new double[crushSpecs.Length];
+            var pairs = new System.Collections.Generic.HashSet<long>();
+            foreach (var beam in beams) pairs.Add(PairKey(beam.A, beam.B));
+            for (int i = 0; i < crush.Length; i++)
+            {
+                var spec = crushSpecs[i];
+                if (spec.A < 0 || spec.A >= nodes.Length || spec.B < 0 || spec.B >= nodes.Length ||
+                    spec.A == spec.B || !pairs.Add(PairKey(spec.A, spec.B)))
+                    throw new ArgumentException("Invalid or overlapping crush link.");
+                double length = Vector3.Distance(nodes[spec.A].Position, nodes[spec.B].Position);
+                if (double.IsNaN(length) || double.IsInfinity(length) || length < 1e-5 ||
+                    spec.Stroke >= length - 1e-5)
+                    throw new ArgumentException("Crush stroke must leave a nonzero separation.");
+                crushLengths[i] = length;
+                crush[i] = new PlasticCrushElement(spec.Elastic, spec.Yield, spec.Hardening,
+                    spec.DenseStart, spec.DenseHardening, spec.Stroke);
+                stiffnessSum[spec.A] += spec.Elastic; stiffnessSum[spec.B] += spec.Elastic;
             }
             bends = new BendJoint[bendSpecs?.Length ?? 0];
             var bendPairs = new System.Collections.Generic.HashSet<long>();
@@ -142,6 +188,7 @@ namespace VectorLab.Research
             Array.Clear(appliedLoads, 0, appliedLoads.Length);
             Array.Clear(broken, 0, broken.Length);
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
+            foreach (var element in crush) element.Reset();
         }
 
         // Instantaneous change of linear momentum, in N*s.
@@ -199,6 +246,15 @@ namespace VectorLab.Research
                 Vector3 force = axis * (b.Stiffness * (length - restLengths[i]) + b.Damping * relativeSpeed);
                 forces[b.A] += force; forces[b.B] -= force;
             }
+            for (int i = 0; i < crush.Length; i++)
+            {
+                var spec = crushSpecs[i];
+                if (crush[i].Force == 0) continue;
+                Vector3 axis = (positions[spec.B] - positions[spec.A]).normalized;
+                Vector3 force = axis * (float)crush[i].Force;
+                forces[spec.A] -= force;
+                forces[spec.B] += force;
+            }
             for (int i = 0; i < bends.Length; i++)
             {
                 if (!BendActive(i)) continue;
@@ -225,6 +281,14 @@ namespace VectorLab.Research
                 positions[i] += velocities[i] * h;
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
+            }
+            // Synchronize constitutive state with new positions before returning
+            // diagnostics or beginning the next explicit substep.
+            for (int i = 0; i < crush.Length; i++)
+            {
+                var spec = crushSpecs[i];
+                double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
+                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
             }
         }
 
@@ -271,8 +335,11 @@ namespace VectorLab.Research
                 double extension = Vector3.Distance(positions[b.A], positions[b.B]) - restLengths[i];
                 sum += .5 * b.Stiffness * extension * extension;
             }
+            foreach (var element in crush) sum += element.ElasticEnergy;
             return sum + BendingEnergy();
         }
+
+        private static long PairKey(int a, int b) => ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);
 
         private static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
         private static bool Finite(Vector3 v) => Finite(v.x) && Finite(v.y) && Finite(v.z);

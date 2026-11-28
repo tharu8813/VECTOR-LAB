@@ -73,6 +73,14 @@ Fixture (synthetic): k=1 MN/m, Y0=10 kN, H=20 kN/m, densification begins at p=.1
 
 Independent JavaScript double-precision reproduction (not Unity execution): 5 m/s initial 1250 J, permanent shortening .106343 m, absorbed 1176.522 J, rebound speed 1.213 m/s, maximum absolute balance error 3.241 J; 8 m/s initial 3200 J, permanent shortening .200121 m, absorbed 2778.506 J, rebound speed 2.904 m/s, max error 5.714 J. CRUSH PASS is now required before NODE BEAM PASS. Unity compilation and execution remain pending. These values are synthetic, not measured crush characteristics of a vehicle.
 
+## S04d-1: compression elements in a 3D nodal frame
+
+Optional CrushSpec connects two 3D nodes with an independent PlasticCrushElement. Compression is the positive reduction of current endpoint separation from its initial value. Forces are equal/opposite along the current link axis; the element cannot pull. Each link owns its plastic state and is updated after the position integration, so energy and force diagnostics refer to the current geometry. MechanicalEnergy includes recoverable crush energy; CrushAbsorbedWork separately exposes irreversible work. Axial/crush overlap and duplicate crush pairs are rejected, maximum stroke must leave nonzero separation, and the elastic stiffness contributes to the timestep guard. Exceeding the stroke aborts the step and requires reset; no automatic bottom-out or fracture. Existing callers have no crush links by default.
+
+Synthetic fixture: two braced square faces, 8 nodes of 25 kg, 12 axial braces and 4 compression-only rails, one meter apart. Each rail has one quarter of the 1D fixture force parameters; there is no angular joint or section spin in this fixture. At 120 Hz / 64 substeps, 0.2 s window, independent JavaScript double-precision reproduction (not Unity results): symmetric anchored impact at 5 m/s yields 0.106343 m permanent shortening per rail and 1176.522 J absorbed (matches 1D); asymmetric anchored 6/4 m/s gives 0.149085/0.068855 m by side and 1224.533 J absorbed; free moving frame with asymmetric 6/4 m/s front and 2 m/s rear opposite motion gives 0.133975/0.077367 m and 1176.385 J absorbed. Peak outer-step relative energy balance errors 0.2382/0.2288/0.2607%. Free linear momentum preserved in reference reproduction. Editor checks also require free angular momentum, reset, no duplicate axial paths, elastic braces, monotonic work, CSV output and fixed anchors. FRAME PASS required before NODE BEAM PASS. Unity execution pending.
+
+This is partial integration: axial, optional bending and crush links can share a nodal solver, but the fixed-axis torsion and pinned-column modal benchmarks remain standalone. Compression-only rails can separate or extend without tension; they do not model welds, folded sheet geometry, contact or a complete vehicle structure.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
