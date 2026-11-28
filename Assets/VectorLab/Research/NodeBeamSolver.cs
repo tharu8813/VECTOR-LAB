@@ -286,6 +286,10 @@ namespace VectorLab.Research
         public long AxialGeometryBatches { get; private set; }
         private readonly bool[] broken;
         private readonly float maxFrequencySquared, maxDampingRate;
+        public int StiffnessGuardNode { get; } = -1;
+        public int DampingGuardNode { get; } = -1;
+        public float GuardFrequencyBound => Mathf.Sqrt(maxFrequencySquared);
+        public float GuardDampingRate => maxDampingRate;
 
         public int NodeCount => nodes.Length;
         public int BeamCount => beams.Length;
@@ -703,8 +707,12 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
-                maxFrequencySquared = Mathf.Max(maxFrequencySquared, 2f * stiffnessSum[i] / nodes[i].Mass);
-                maxDampingRate = Mathf.Max(maxDampingRate, 2f * dampingSum[i] / nodes[i].Mass);
+                float frequency=2f * stiffnessSum[i] / nodes[i].Mass;
+                float damping=2f * dampingSum[i] / nodes[i].Mass;
+                if(frequency>maxFrequencySquared)StiffnessGuardNode=i;
+                if(damping>maxDampingRate)DampingGuardNode=i;
+                maxFrequencySquared = Mathf.Max(maxFrequencySquared, frequency);
+                maxDampingRate = Mathf.Max(maxDampingRate, damping);
             }
             if(trackEnergy&&(localFaceProjectionEnergy||localStaticSelfProjectionEnergy))
             {
@@ -911,13 +919,34 @@ namespace VectorLab.Research
             appliedLoads[i] = load;
         }
 
+        // A topology-based preflight only: passing this bound does not
+        // guarantee nonlinear contact stability or response accuracy.
+        private bool PassesMaterialStepGuard(float h) =>
+            !(h * Mathf.Sqrt(maxFrequencySquared) > .25f || h * maxDampingRate > .25f);
+
+        // Returns 0 when no allowed resolution (1..1024) passes.
+        // Use exactly the same float division and predicate as Step.
+        public int MinimumMaterialSubsteps(float seconds)
+        {
+            if(!Finite(seconds)||seconds<=0f)throw new ArgumentException("Invalid step duration.");
+            if(!PassesMaterialStepGuard(seconds/1024))return 0;
+            int lo=1,hi=1024;
+            while(lo<hi)
+            {
+                int mid=lo+(hi-lo)/2;
+                if(PassesMaterialStepGuard(seconds/mid))hi=mid;
+                else lo=mid+1;
+            }
+            return lo;
+        }
+
         public void Step(float seconds, int substeps, Vector3 gravity)
         {
             if (!Finite(seconds) || seconds <= 0f || substeps < 1 || substeps > 1024 || !Finite(gravity))
                 throw new ArgumentException("Invalid step.");
             float h = seconds / substeps;
             // Conservative explicit-integration guard, not a proof of nonlinear stability.
-            if (h * Mathf.Sqrt(maxFrequencySquared) > .25f || h * maxDampingRate > .25f)
+            if (!PassesMaterialStepGuard(h))
                 throw new ArgumentException("Substep too large for configured stiffness/damping.");
             for (int s = 0; s < substeps; s++) { Integrate(h, gravity); ElapsedTime+=h; }
         }
