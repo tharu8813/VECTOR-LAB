@@ -49,24 +49,26 @@ namespace VectorLab
 
         private static Result Load(RefinedCabin model,bool roof,bool left,float force,string path)
         {
-            var s=model.CreateSolver();
+            var s=model.CreateSolver(trackEnergy:true);
             int target=roof?RefinedCabin.RoofMiddle(1):RefinedCabin.PillarMiddle(1,left);
             Vector3 direction=roof?Vector3.down:left?Vector3.right:Vector3.left;
-            double peak=0,residual=0;
+            double peak=0,residual=0,peakLedger=0,peakWork=0;
             // 0-.25 s ramp, .25-.5 hold, .5-.75 unload, then settle to 2 s.
             using(var csv=new StreamWriter(path))
             {
-                csv.WriteLine("time_s,applied_force_n,target_deflection_m,pillar_rest_change_m,roof_rest_change_m,kinetic_j,mechanical_j");
+                csv.WriteLine("time_s,applied_force_n,target_deflection_m,pillar_rest_change_m,roof_rest_change_m,kinetic_j,mechanical_j,load_work_j,damping_loss_j,plastic_loss_j,fracture_loss_j,ledger_residual_j");
                 for(int frame=0;frame<=240;frame++)
                 {
                     float t=frame*Step;
                     float scale=t<.25f?t/.25f:t<.5f?1:t<.75f?(.75f-t)/.25f:0;
                     residual=roof?model.RoofDrop(s,1):model.InwardDisplacement(s,1,left);
                     peak=Math.Max(peak,residual);
+                    peakLedger=Math.Max(peakLedger,Math.Abs(s.EnergyBalanceResidual()));
+                    peakWork=Math.Max(peakWork,Math.Abs(s.AppliedLoadWork));
                     for(int i=0;i<model.NodeCount;i++)
                         if(model.Node(i).Fixed) Require(s.Position(i)==model.Node(i).Position,"Floor support moved");
                     for(int i=0;i<model.BeamCount;i++) Require(!s.IsBroken(i),"Unexpected cabin fracture");
-                    csv.WriteLine(FormattableString.Invariant($"{t:R},{force*scale:R},{residual:R},{model.MaxPermanentLengthChange(s,RefinedCabin.Region.Pillar):R},{model.MaxPermanentLengthChange(s,RefinedCabin.Region.Roof):R},{model.KineticEnergy(s):R},{s.MechanicalEnergy():R}"));
+                    csv.WriteLine(FormattableString.Invariant($"{t:R},{force*scale:R},{residual:R},{model.MaxPermanentLengthChange(s,RefinedCabin.Region.Pillar):R},{model.MaxPermanentLengthChange(s,RefinedCabin.Region.Roof):R},{model.KineticEnergy(s):R},{s.MechanicalEnergy():R},{s.AppliedLoadWork:R},{s.AxialDampingLoss:R},{s.AxialPlasticLoss:R},{s.FractureEnergyLoss:R},{s.EnergyBalanceResidual():R}"));
                     if(frame<240)
                     {
                         // Vary load inside the frame, matching the reference ramp.
@@ -84,6 +86,8 @@ namespace VectorLab
             double roofPlastic=model.MaxPermanentLengthChange(s,RefinedCabin.Region.Roof);
             double kinetic=model.KineticEnergy(s);
             Require(kinetic<10&&residual>0&&peak>residual,"Unloaded deformation/settling envelope");
+            Require(s.AppliedLoadWork>0&&s.AxialDampingLoss>0&&s.AxialPlasticLoss>0&&s.FractureEnergyLoss==0&&
+                peakLedger<Math.Max(2,peakWork*.02),"Cabin energy ledger envelope");
             s.Reset();
             Require(model.MaxPermanentLengthChange(s,RefinedCabin.Region.Pillar)==0&&
                 model.MaxPermanentLengthChange(s,RefinedCabin.Region.Roof)==0&&s.MechanicalEnergy()<1e-6,"Cabin reset");

@@ -46,11 +46,12 @@ namespace VectorLab
                 Math.Abs(wall.AppliedLoadWork)<.01,"Wall projection ledger");
             // This is a nonphysical repeated discrete contact kick loss; the
             // residual must expose it, not be silently forced to zero.
+            Require(wall.RestingConstraintNormalLoss>2&&wall.UnclassifiedContactNormalLoss<.02,"Resting kick partition");
             Require(wall.EnergyBalanceResidual()>0,"Contact integration error hidden");
             wall.Reset();
             Require(wall.AppliedImpulseWork==0&&wall.AppliedLoadWork==0&&wall.GravityWork==0&&
                 wall.AxialPlasticLoss==0&&wall.AxialDampingLoss==0&&wall.FractureEnergyLoss==0&&
-                wall.ContactProjectionEnergy==0&&Math.Abs(wall.EnergyBalanceResidual())<1e-8,"Ledger reset");
+                wall.ContactProjectionEnergy==0&&wall.RestingConstraintNormalLoss==0&&Math.Abs(wall.EnergyBalanceResidual())<1e-8,"Ledger reset");
             var disabled=new NodeBeamSolver(new[]{new NodeBeamSolver.NodeSpec(Vector3.zero,1)},Array.Empty<NodeBeamSolver.BeamSpec>());
             bool rejected=false;
             try {disabled.EnergyBalanceResidual();}catch(InvalidOperationException){rejected=true;}

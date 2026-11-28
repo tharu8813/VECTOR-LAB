@@ -82,7 +82,7 @@ namespace VectorLab.Research
         public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
         public Region BeamRegion(int i)=>regions[i];
-        public NodeBeamSolver CreateSolver()=>new NodeBeamSolver(nodes,beams,bendSpecs:bends);
+        public NodeBeamSolver CreateSolver(bool trackEnergy=false)=>new NodeBeamSolver(nodes,beams,bendSpecs:bends,trackEnergy:trackEnergy);
 
         public float InwardDisplacement(NodeBeamSolver solver,int ring,bool left)
         {

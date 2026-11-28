@@ -80,7 +80,11 @@ namespace VectorLab.Research
         }
 
         private readonly bool trackEnergy;
-        private readonly Vector3[] energyStartPositions;
+        private readonly Vector3[] energyStartPositions,energyStartVelocities;
+        private readonly bool[] energyContactSeen;
+        // Subset of normal loss, classified heuristically, never added twice.
+        public double RestingConstraintNormalLoss { get; private set; }
+        public double UnclassifiedContactNormalLoss => ContactNormalLoss-RestingConstraintNormalLoss;
         private double initialTrackedEnergy;
         public bool EnergyTrackingEnabled => trackEnergy;
         public double AppliedImpulseWork { get; private set; }
@@ -198,6 +202,8 @@ namespace VectorLab.Research
                 throw new ArgumentException("Nodes and beam list are required.");
             this.trackEnergy=trackEnergy;
             energyStartPositions=trackEnergy?new Vector3[nodeSpecs.Length]:null;
+            energyStartVelocities=trackEnergy?new Vector3[nodeSpecs.Length]:null;
+            energyContactSeen=trackEnergy?new bool[nodeSpecs.Length]:null;
             nodes = (NodeSpec[])nodeSpecs.Clone();
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
@@ -474,6 +480,7 @@ namespace VectorLab.Research
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
+            RestingConstraintNormalLoss=0;
             if(trackEnergy) initialTrackedEnergy=MechanicalEnergy();
         }
 
@@ -510,7 +517,12 @@ namespace VectorLab.Research
 
         private void Integrate(float h, Vector3 gravity)
         {
-            if(trackEnergy) Array.Copy(positions,energyStartPositions,positions.Length);
+            if(trackEnergy)
+            {
+                Array.Copy(positions,energyStartPositions,positions.Length);
+                Array.Copy(velocities,energyStartVelocities,velocities.Length);
+                Array.Clear(energyContactSeen,0,energyContactSeen.Length);
+            }
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             for (int i = 0; i < beams.Length; i++)
             {
@@ -630,6 +642,8 @@ namespace VectorLab.Research
             positions[a] = result.PositionA; positions[b] = result.PositionB;
             if(projected) ContactProjectionEnergy+=FrozenPotential()-before;
             velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
+            if(trackEnergy&&(projected||result.ImpulseOnB.sqrMagnitude>0))
+            {energyContactSeen[a]=true;energyContactSeen[b]=true;}
             SelfContactKineticLoss += result.KineticLoss;
             SelfContactCorrectionDistance += result.Correction;
             if (result.ImpulseOnB.sqrMagnitude > 0f)
@@ -690,7 +704,9 @@ namespace VectorLab.Research
                 box!=null?box.BounceThreshold:plane.BounceThreshold,
                 box!=null?box.StaticFriction:plane.StaticFriction,
                 box!=null?box.KineticFriction:plane.KineticFriction,true);
-            RecordStaticContact(i,result,box!=null);
+            RecordStaticContact(i,result,box!=null,trackEnergy?
+                (box!=null?box.Clearance(energyStartPositions[i],radius):plane.Clearance(energyStartPositions[i],radius)):
+                float.PositiveInfinity);
             SweptContactCount++;
         }
 
@@ -764,13 +780,28 @@ namespace VectorLab.Research
             TruncatedDriftTime+=remaining;
         }
 
-        private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box)
+        private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box,float startClearance)
         {
             bool projected=trackEnergy&&(positions[i].x!=result.Position.x||positions[i].y!=result.Position.y||positions[i].z!=result.Position.z);
             double before=projected?FrozenPotential():0;
             positions[i] = result.Position;
             if(projected) ContactProjectionEnergy+=FrozenPotential()-before;
             velocities[i] = result.Velocity;
+            if(trackEnergy)
+            {
+                Vector3 normalImpulse=result.Impulse-result.FrictionImpulse;
+                if(!energyContactSeen[i] && Math.Abs(startClearance)<=1e-5f && normalImpulse.sqrMagnitude>0)
+                {
+                    Vector3 normal=normalImpulse.normalized;
+                    // Already touching and nearly stationary in normal direction,
+                    // then stopped again by this contact. This is a diagnostic
+                    // classification, not a physical restitution/constraint solve.
+                    if(Math.Abs(DotDouble(energyStartVelocities[i],normal))<=.001 &&
+                        Math.Abs(DotDouble(result.Velocity,normal))<=.001)
+                        RestingConstraintNormalLoss+=Math.Max(0,result.KineticLoss-result.FrictionKineticLoss);
+                }
+                if(projected||result.Impulse.sqrMagnitude>0) energyContactSeen[i]=true;
+            }
             ContactImpulse += result.Impulse;
             ContactKineticLoss += result.KineticLoss;
             ContactFrictionImpulse += result.FrictionImpulse;
@@ -790,10 +821,10 @@ namespace VectorLab.Research
                 if (nodes[i].Fixed) continue;
                 foreach (var plane in planes)
                     RecordStaticContact(i, plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
-                        nodes[i].Radius, allowRestitution), false);
+                        nodes[i].Radius, allowRestitution), false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
                 foreach (var box in boxes)
                     RecordStaticContact(i, box.Resolve(positions[i], velocities[i], nodes[i].Mass,
-                        nodes[i].Radius, allowRestitution), true);
+                        nodes[i].Radius, allowRestitution), true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
             }
         }
 
