@@ -785,6 +785,12 @@ The existing material guard rejects 32/64 substeps at 120 Hz in the measured 186
 
 Add refined-material-guard fixture covering 138/186 nodes at 60/120/240 Hz: check the immediately lower resolution rejects without advancing time; minimum passes one unloaded step; reset; log exact boundary and controlling node to refined-material-guard.csv. Reject invalid and impossible durations. New CI pending. Original numerical acceptance thresholds and defaults unchanged. Next inspect #186/#188 impulse data and new guard-boundary results before changing physics or integrating a runtime setting. Unity remains unvalidated.
 
+## S06f-6d7: verified short-duration velocity discrepancy and all-node replay
+
+CI #186 (46169503628, 730cc73) and #188 (46169910676, 4694c17) both passed both jobs, failures=0. At both 256 and 128, exactly one outer frame exceeded .25 m/s in each scenario. At 128, front/left/roof peak 3.002605/3.000179/3.178081 m/s, second-largest frame .223220/.091816/.030409, final frame .011719/.031001/.024273, maximum interval-average velocity delta .041317/.070628/.024834 m/s. #188 exact-boundary common-time replay of 128 vs 512 shows the selected peak node exceeded .25 m/s at only 1/384 ticks in each three-frame window, with last selected-node delta .001848/.000270/.007581 m/s. Peaks occur at common ticks 768/768/1024. Evidence strongly supports a short-lived discrepancy consistent with impulse phase, but does not alone establish the cause or bound the duration of other nodes' errors. Strict response criterion remains unchanged.
+
+Extend exact replay to both 256 and 128 candidates, preserve their original h (2 or 1 substeps per common tick, reference 4), add substeps to CSV and log, measure maximum velocity and position error across all nodes per common tick, count nodes above .25 m/s, count affected ticks and first/last affected index, maximum simultaneous affected nodes and final all-node error. Require finite samples and identical original frame boundaries. No acceptance criteria, solver settings or automatic configuration changes. #191 material guard boundary results pending at authorship; new replay CI pending. Next use all-node timing evidence, guard limits and accuracy metrics to decide whether a separately justified phase-aware research criterion is appropriate. Unity unvalidated.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
