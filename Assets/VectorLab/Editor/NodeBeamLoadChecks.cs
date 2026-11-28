@@ -8,7 +8,9 @@ namespace VectorLab
     internal static class NodeBeamLoadChecks
     {
         private const float Step = 1f / 120f;
-        private const int Substeps = 16;
+        // Degree 17, damping 35 Ns/m, mass 2 kg: bound 595/s.
+        // 16 substeps exceeds the solver's .25 damping limit.
+        private const int Substeps = 32;
 
         internal static void Run()
         {

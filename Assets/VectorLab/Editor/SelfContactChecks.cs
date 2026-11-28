@@ -13,7 +13,13 @@ namespace VectorLab
         {
             var coarse = PairRun(8);
             var fine = PairRun(32);
-            Require(fine < coarse && fine < .002, "Pair correction did not converge.");
+            // Collision at .15035 s deliberately falls between both grids.
+            // At an exact grid-aligned collision, correction is roundoff
+            // dominated and a strict monotonic comparison is meaningless.
+            Require(coarse>0&&fine<coarse&&fine<.002,
+                $"Pair correction did not converge: coarse={coarse:R}, fine={fine:R}");
+            Near(coarse,4*(145*(double)Step/8-.15035),.00005,"Coarse overshoot");
+            Near(fine,4*(578*(double)Step/32-.15035),.00005,"Fine overshoot");
             var fixedPair = Pair(true);
             fixedPair.ApplyImpulse(1, Vector3.left * 9);
             for (int i = 0; i < 120; i++) fixedPair.Step(Step, 8, Vector3.zero);
@@ -60,12 +66,12 @@ namespace VectorLab
             try { var fast = Pair(false); fast.ApplyImpulse(0, Vector3.right*1000); fast.Step(Step,1,Vector3.zero); }
             catch (InvalidOperationException) { rejected = true; }
             Require(rejected, "Excessive self-contact travel accepted.");
-            Debug.Log($"VECTOR LAB SELF CONTACT PASS | fine correction {fine:F6} m | pair momentum and energy balance");
+            Debug.Log($"VECTOR LAB SELF CONTACT PASS | coarse/fine correction {coarse:F6}/{fine:F6} m | pair momentum and energy balance");
         }
 
         private static double PairRun(int substeps)
         {
-            var solver = Pair(false);
+            var solver = Pair(false,.0014f);
             solver.ApplyImpulse(0, Vector3.right*6);
             solver.ApplyImpulse(1, Vector3.left*3);
             for (int i = 0; i < 120; i++)
@@ -83,9 +89,9 @@ namespace VectorLab
             return solver.SelfContactCorrectionDistance;
         }
 
-        private static NodeBeamSolver Pair(bool anchor) => new NodeBeamSolver(new[] {
+        private static NodeBeamSolver Pair(bool anchor,float offset=0) => new NodeBeamSolver(new[] {
             new NodeBeamSolver.NodeSpec(Vector3.left*.5f,2,anchor,.2f),
-            new NodeBeamSolver.NodeSpec(Vector3.right*.5f,3,false,.2f)
+            new NodeBeamSolver.NodeSpec(Vector3.right*(.5f+offset),3,false,.2f)
         }, Array.Empty<NodeBeamSolver.BeamSpec>(), selfContactSettings: Settings);
 
         private static void Near(double a, double b, double tolerance, string message)

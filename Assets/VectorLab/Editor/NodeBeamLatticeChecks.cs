@@ -33,9 +33,15 @@ namespace VectorLab
 
             string directory = "Logs/NodeBeamChecks";
             Directory.CreateDirectory(directory);
-            var coarse = Anchored(8, Path.Combine(directory, "lattice-8.csv"));
-            var medium = Anchored(16, Path.Combine(directory, "lattice-16.csv"));
-            var fine = Anchored(32, Path.Combine(directory, "lattice-32.csv"));
+            // Maximum degree is 17, so the damping bound is 306/s.
+            // 8 substeps violates h*rate <= .25; retain the guard.
+            bool rejected=false;
+            try { Fixture(true,18f).Step(Step,8,Vector3.zero); }
+            catch(ArgumentException) { rejected=true; }
+            Require(rejected,"Unsafe lattice damping timestep accepted.");
+            var coarse = Anchored(16, Path.Combine(directory, "lattice-16.csv"));
+            var medium = Anchored(32, Path.Combine(directory, "lattice-32.csv"));
+            var fine = Anchored(64, Path.Combine(directory, "lattice-64.csv"));
             float coarseError = RmsDistance(coarse, medium);
             float fineError = RmsDistance(medium, fine);
             Require(coarseError < .002f && fineError <= coarseError * 1.1f + .00001f,
@@ -49,7 +55,7 @@ namespace VectorLab
                     fine.Velocity(i) == Vector3.zero, "Lattice reset failed.");
             }
             Debug.Log($"VECTOR LAB LATTICE PASS | 24 nodes / 128 beams | free energy error {peakError:P3} | " +
-                $"RMS 8/16 {coarseError:E3} m | 16/32 {fineError:E3} m");
+                $"RMS 16/32 {coarseError:E3} m | 32/64 {fineError:E3} m");
         }
 
         private static NodeBeamSolver Anchored(int substeps, string path)
