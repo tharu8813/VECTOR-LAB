@@ -106,6 +106,8 @@ namespace VectorLab.Research
         private readonly int[][] patchBoundsVertices,vertexPatchBoundsIds;
         private readonly Vector3[] patchMin,patchMax;
         private readonly bool[] patchValid,patchValidated;
+        private readonly bool directPatchValidation;
+        public long PatchDirectValidationFaces { get; private set; }
         public int UniquePatchBounds=>patchValid?.Length??0;
         public long PatchBoundsBuilds { get; private set; }
         public long PatchBoundsReuses { get; private set; }
@@ -373,7 +375,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false, bool directPatchValidation = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -382,6 +384,8 @@ namespace VectorLab.Research
             this.trackEnergy=trackEnergy;
             this.rejectDiscreteFaceBounds=rejectDiscreteFaceBounds;
             if(cacheFaceBounds&&!rejectDiscreteFaceBounds)throw new ArgumentException("Bounds cache requires bounds rejection.");
+            if(directPatchValidation&&!cachePatchBounds)throw new ArgumentException("Direct patch validation requires patch bounds.");
+            this.directPatchValidation=directPatchValidation;
             if(cachePatchBounds&&(!cacheFaceBounds||continuousFaceContact))throw new ArgumentException("Patch bounds require discrete triangle bounds cache.");
             if(groupFaceTravel&&(!cacheFaceTravel||continuousFaceContact))throw new ArgumentException("Grouped travel requires discrete travel cache.");
             this.constrainRestingContact=constrainRestingContact;
@@ -865,6 +869,7 @@ namespace VectorLab.Research
             AxialGeometryBatches=0;
             FaceBoundsBuilds=FaceBoundsReuses=FaceBoundsInvalidations=0;
             PatchBoundsBuilds=PatchBoundsReuses=PatchBoundsInvalidations=PatchBoundsRejectedGroups=PatchBoundsRejectedFaces=PatchBoundsValidationFaces=0;
+            PatchDirectValidationFaces=0;
             if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
             LocalFacePotentialEvaluations=0;LocalFacePotentialTerms=0;
@@ -1731,7 +1736,15 @@ namespace VectorLab.Research
                 foreach(int index in group)
                 {
                     var f=faceContacts[index];PatchBoundsValidationFaces++;
-                    if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius))
+                    if(directPatchValidation)
+                    {
+                        // The bounded finite union contains every vertex.
+                        // Union separation already implies member separation;
+                        // do not repeat the member AABB calculation.
+                        NodeFaceContact.ValidateSeparatedTriangle(positions[f.A],positions[f.B],positions[f.C]);
+                        PatchDirectValidationFaces++;
+                    }
+                    else if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius))
                         return false;
                 }
                 patchValidated[id]=true;
