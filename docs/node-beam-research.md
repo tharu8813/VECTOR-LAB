@@ -730,6 +730,17 @@ CI #162 (46166285130, 5eb6958) compiled and Node verification passed, but overal
 
 Old roof workload assertion conflates logical candidate count and nonzero per-triangle cache reuse. The latter is not a necessary property with whole-patch rejection. Repair c27181f splits and strengthens checks: both reference and optimized logical candidate counts must equal 30*substeps*4*face specs; triangle builds+reuses+patch-rejected faces must close the same count. Combined requires positive patch rejection, patch reuse and grouped travel certification with exact directed-pair closure, not nonzero triangle reuse. Noncombined retains positive triangle reuse and zero patch/certified counts. Print all counters before assertions to identify any remaining discrepancy. This is a suspected coverage-assumption failure, not yet confirmed by repaired CI; physical state/energy/fracture/attribution/penetration gates are unchanged. Add focused local --refined-combined-roof-only switch; full CI unchanged. Direct validation CI #167 compiled and numerics pending at authorship. New repair CI pending; no further solver changes or default promotion until both gates pass. Unity still unvalidated.
 
+## S06f-6c7: focused fixture selection and timing visibility
+
+CI #167 (3136607) and #169 (25c382d) both compiled successfully, Node verification passed, numerical jobs still running at authorship; in-progress job logs unavailable. Do not mark combined roof or direct validation passed. Avoid another solver change before resolving those gates. Refactor the existing ordered custom fixture calls into one registry used by full and focused modes, preserving all full-suite fixtures and order. Add --list-checks and --check NAME [NAME ...], retain the three legacy focused switches, reject unknown/duplicate selections before execution with exit 2. Full custom results now recorded to research-fixture-results.csv, alongside existing fixture-results.csv and longitudinal-summary.csv; focused results in focused-fixture-results.csv. Each row records actual status and wall-clock duration, flushed immediately. New CI preflight checks selector listing, unknown and duplicate exit codes, direct patch and grouped travel focused tests and their CSV status. The no-argument full numerical suite remains required; no solver defaults or accuracy thresholds changed. Use locally:
+
+```sh
+dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release -- --list-checks
+dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release -- --check direct-patch-guards grouped-travel-guards refined-combined-roof
+```
+
+Next inspect exact repair and direct CI outcomes; if failure persists, use printed roof counters and focused regression to isolate it. Unity still pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
