@@ -88,6 +88,26 @@ namespace VectorLab.Research
             return new Closest(point,distance>1e-7?separation/(float)distance:Vector3.zero,
                 weights,(float)distance,kind);
         }
+        // A closed triangle is contained by its vertex AABB. Reject only
+        // when separated on one axis by more than radius + roundoff margin.
+        // Unusually large/nonfinite coordinates fall back to exact geometry.
+        // Preserve the original degenerate-face rejection even for far faces.
+        internal static bool RejectDiscreteBounds(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+        {
+            if(!Bounded(p)||!Bounded(a)||!Bounded(b)||!Bounded(c)||!Finite(radius)||radius>1000)return false;
+            double pad=(double)radius+.002;
+            if(!Separated(p.x,a.x,b.x,c.x,pad)&&!Separated(p.y,a.y,b.y,c.y,pad)&&!Separated(p.z,a.z,b.z,c.z,pad))return false;
+            Vector3 ab=b-a,ac=c-a,cross=Vector3.Cross(ab,ac);
+            double aa=Dot(ab,ab),bb=Dot(ac,ac),determinant=Dot(cross,cross);
+            if(double.IsNaN(determinant)||double.IsInfinity(determinant)||
+                determinant<1e-16||determinant<1e-10*aa*bb)
+                throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
+            return true;
+        }
+        private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=1000&&Math.Abs(v.y)<=1000&&Math.Abs(v.z)<=1000;
+        private static bool Separated(float p,float a,float b,float c,double pad)=>
+            (double)p-Math.Max(a,Math.Max(b,c))>pad||Math.Min(a,Math.Min(b,c))-(double)p>pad;
+
         private static void Segment(Vector3 p,Vector3 a,Vector3 b,Vector3 wa,Vector3 wb,
             ref double best,ref Vector3 point,ref Vector3 weights)
         {
