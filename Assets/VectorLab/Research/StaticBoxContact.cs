@@ -29,6 +29,25 @@ namespace VectorLab.Research
             StaticFriction = staticFriction; KineticFriction = kineticFriction;
         }
 
+        // Restrict the shortcut to ordinary bounded coordinates. Extreme
+        // or invalid inputs must follow Geometry's original validation path.
+        private static bool Bounded(Vector3 p) =>
+            Math.Abs(p.x)<=1000000f&&Math.Abs(p.y)<=1000000f&&Math.Abs(p.z)<=1000000f;
+
+        internal bool RejectSeparated(Vector3 p,Vector3 v,float mass,float radius,
+            bool trackStart,Vector3 start)
+        {
+            if(!Bounded(p)||!Bounded(Min)||!Bounded(Max)||
+                !Finite(v)||!Finite(mass)||mass<=0||!Finite(radius)||radius<0||
+                (trackStart&&!Bounded(start)))return false;
+            // Use the same rounded component subtraction as Geometry.
+            // One axis strictly outside the radius certifies positive
+            // clearance. Equality (including touching) takes exact path.
+            return Min.x-p.x>radius||p.x-Max.x>radius||
+                Min.y-p.y>radius||p.y-Max.y>radius||
+                Min.z-p.z>radius||p.z-Max.z>radius;
+        }
+
         public float Clearance(Vector3 position, float radius) => Geometry(position, radius).Clearance;
 
         private (float Clearance, Vector3 Normal) Geometry(Vector3 p, float radius)
