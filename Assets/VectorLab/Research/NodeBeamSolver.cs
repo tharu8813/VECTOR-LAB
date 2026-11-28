@@ -425,20 +425,20 @@ namespace VectorLab.Research
             faceGroups=groups.ConvertAll(group=>group.ToArray()).ToArray();
             if(cacheFaceTravel&&!continuousFaceContact)
             {
-                var pairs=new System.Collections.Generic.List<(int Node,int Vertex)>();
+                var travelPairs=new System.Collections.Generic.List<(int Node,int Vertex)>();
                 var seen=new System.Collections.Generic.HashSet<(int,int)>();
                 var used=new System.Collections.Generic.HashSet<int>();
                 foreach(var f in faceContacts)
                 {
                     Add(f.Node,f.A);Add(f.Node,f.B);Add(f.Node,f.C);
                 }
-                faceTravelPairs=pairs.ToArray();
+                faceTravelPairs=travelPairs.ToArray();
                 faceTravelNodes=new int[used.Count];used.CopyTo(faceTravelNodes);Array.Sort(faceTravelNodes);
                 facePredictedVelocities=new Vector3[nodes.Length];
                 void Add(int query,int vertex)
                 {
                     // Ordered pair: each query sphere has its own radius.
-                    if(seen.Add((query,vertex)))pairs.Add((query,vertex));
+                    if(seen.Add((query,vertex)))travelPairs.Add((query,vertex));
                     used.Add(query);used.Add(vertex);
                 }
             }
