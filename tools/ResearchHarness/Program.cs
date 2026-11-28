@@ -350,7 +350,7 @@ internal static class Program
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         string prefix=independent?"Logs/ResearchHarness/refined-independent-substep-":"Logs/ResearchHarness/refined-substep-";
         using var csv=new StreamWriter(prefix+"envelope.csv");
-        csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,error");
+        csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,box_hits,opposing_side_impulse_ns,coverage_pass,error");
         using var trace=new StreamWriter(prefix+"response-trace.csv");
         trace.WriteLine("scenario,substeps,frame,nominal_time_s,peak_node,peak_node_mass_kg,max_position_delta_m,max_velocity_delta_m_s,rms_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,reference_peak_node_vx,reference_peak_node_vy,reference_peak_node_vz,candidate_peak_node_vx,candidate_peak_node_vy,candidate_peak_node_vz,reference_contact_impulses,candidate_contact_impulses,reference_face_impulses,candidate_face_impulses,reference_external_impulse_ns,candidate_external_impulse_ns");
         using var phase=new StreamWriter(prefix+"impulse-window.csv");
@@ -359,6 +359,7 @@ internal static class Program
         transient.WriteLine("scenario,substeps,strict_status,non_velocity_response_pass,full_run_samples,above_limit_samples,longest_above_limit_run,peak_position_delta_m,final_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,exploratory_transient_eligible");
         int[] resolutions=independent?new[]{512,128,96,92}:new[]{512,256,128,112,96,92,64,32};
         int totalCases=independent?6:3;
+        var invalidControls=new System.Collections.Generic.List<string>();
         var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
         foreach(int n in resolutions)candidates.Add(n,(0,0,0,0));
         foreach(float speed in independent?new[]{2.5f,3.5f}:new[]{3f})
@@ -366,6 +367,8 @@ internal static class Program
         {
             string caseName=independent?FormattableString.Invariant($"{scenario}-{speed:R}mps"):scenario;
             bool roof=scenario=="roof";
+            bool side=scenario=="left"||scenario=="right";
+            float sideSign=scenario=="right"?1f:-1f;
             int frames=roof?30:24;
             int count=m.NodeCount+(roof?1:0);
             var referencePos=new Vector3[frames,count];var referenceVel=new Vector3[frames,count];
@@ -399,7 +402,8 @@ internal static class Program
                 double ledger=0,raw=0,momentum=0,penetration=0,position=0,velocity=0,compression=0,dent=0;
                 double work=0,impulse=0,mean=0,p95=0;int broken=0,mismatches=0,completed=0;
                 var times=new double[frames];string status="PASS",error="";
-                bool nonVelocityResponsePass=false;
+                bool nonVelocityResponsePass=false,coverage=false;
+                long boxHits=0;double opposingSideImpulse=0;
                 int peakFrame=0,peakNode=-1,overLimitFrames=0;
                 double maxAverageVelocity=0,finalVelocity=0,secondFrameVelocity=0;
                 var previous=new Vector3[count];
@@ -471,9 +475,17 @@ internal static class Program
                     bool finite=double.IsFinite(ledger)&&double.IsFinite(raw)&&double.IsFinite(momentum)&&double.IsFinite(penetration)&&
                         double.IsFinite(position)&&double.IsFinite(velocity)&&double.IsFinite(work)&&double.IsFinite(impulse)&&
                         double.IsFinite(compression)&&double.IsFinite(dent);
-                    if(!finite||ledger>=.05||raw>=.05||momentum>=(roof?1:3)||penetration>=.002||impulse<=1||
-                        (roof?dent<=.0001:work<=100))
+                    boxHits=s.BoxContactImpulseCount;
+                    opposingSideImpulse=side?-sideSign*s.ExternalContactImpulse.x:0;
+                    // Front crush work is a longitudinal engagement proxy,
+                    // not a necessary consequence of a low-speed side impact.
+                    // For new independent side cases require actual box hits
+                    // and opposing lateral impulse instead. Preserve baseline.
+                    coverage=impulse>1&&(roof?dent>.0001:
+                        independent&&side?boxHits>0&&opposingSideImpulse>1:work>100);
+                    if(!finite||ledger>=.05||raw>=.05||momentum>=(roof?1:3)||penetration>=.002)
                         status="NUMERICAL_LIMIT";
+                    else if(!coverage)status="COVERAGE_LIMIT";
                     else
                     {
                         nonVelocityResponsePass=position<=.01&&mismatches==0&&
@@ -497,9 +509,9 @@ internal static class Program
                 // Escape CSV fields independently of numeric formatting.
                 string quote=((char)34).ToString();
                 string escapedError=quote+error.Replace(quote,quote+quote)+quote;
-                csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{escapedError}"));
+                csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{boxHits},{opposingSideImpulse:R},{coverage},{escapedError}"));
                 csv.Flush();
-                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {caseName} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {caseName} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m | momentum {momentum:F6} Ns pen {penetration:F6} m box hits {boxHits} opposing {opposingSideImpulse:F3} Ns coverage {coverage}"));
                 trace.Flush();
                 if(substeps!=512&&completed>0)
                     Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {caseName} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
@@ -527,7 +539,13 @@ internal static class Program
                 // The high-resolution control must remain valid. Lower
                 // resolutions are classified, not promoted or silently clamped.
                 if(substeps==512&&status!="PASS")
-                    throw new InvalidOperationException($"Substep envelope control failed: {caseName} {status} {error}");
+                {
+                    // Fail closed for this scenario; do not compare to an
+                    // invalid reference, but retain independent case evidence.
+                    invalidControls.Add($"{caseName} {status} {error}");
+                    Console.WriteLine($"VECTOR LAB SUBSTEP INVALID CONTROL | {caseName} {status} | remaining resolutions not evaluated");
+                    break;
+                }
             }
         }
         // Only candidates that pass every scenario can be recommended.
@@ -546,6 +564,7 @@ internal static class Program
             Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {(independent?"independent":"baseline")} {n} | passed {result.Passed}/{totalCases} complete {result.Completed}/{totalCases} | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
         }
         Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | {(independent?"independent":"baseline")} lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
+        if(invalidControls.Count>0)throw new InvalidOperationException("Substep envelope controls failed: "+string.Join("; ",invalidControls));
     }
 
     // Splitting a Step into power-of-two groups preserves the actual h.
