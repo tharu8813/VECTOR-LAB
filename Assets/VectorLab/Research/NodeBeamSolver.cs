@@ -90,6 +90,17 @@ namespace VectorLab.Research
         public int FaceContactCount=>faceContacts.Length;
         public long FaceContactImpulseCount { get; private set; }
         private readonly long[] nodeFaceImpulseCounts;
+        private readonly long[] faceImpulseCounts;
+        private readonly double[] faceImpulseMagnitudes,faceKineticLosses;
+        private readonly Vector3[] faceQueryImpulses;
+        // Indexed by the original surface contact specification, not the
+        // nearest-feature group. Records discrete/CCD normal response only;
+        // resting force/velocity constraints and positional projection are separate.
+        public NodeFaceContact.Spec FaceContactSpec(int index)=>faceContacts[index];
+        public long FaceImpulseCount(int index)=>faceImpulseCounts[index];
+        public double FaceImpulseMagnitude(int index)=>faceImpulseMagnitudes[index];
+        public Vector3 FaceQueryImpulse(int index)=>faceQueryImpulses[index];
+        public double FaceKineticLoss(int index)=>faceKineticLosses[index];
         // Counts impulses on the query sphere only, not triangle vertices.
         public long NodeFaceImpulseCount(int i)=>nodeFaceImpulseCounts[i];
         public double FaceContactKineticLoss { get; private set; }
@@ -343,6 +354,10 @@ namespace VectorLab.Research
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
             nodeFaceImpulseCounts=new long[nodes.Length];
+            faceImpulseCounts=new long[faceContacts.Length];
+            faceImpulseMagnitudes=new double[faceContacts.Length];
+            faceKineticLosses=new double[faceContacts.Length];
+            faceQueryImpulses=new Vector3[faceContacts.Length];
             nodeStaticImpulses=new Vector3[nodes.Length];
             nodeConstraintImpulses=new Vector3[nodes.Length];
             nodeStaticHits=new long[nodes.Length];
@@ -675,6 +690,10 @@ namespace VectorLab.Research
             SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             Array.Clear(nodeFaceImpulseCounts,0,nodeFaceImpulseCounts.Length);
+            Array.Clear(faceImpulseCounts,0,faceImpulseCounts.Length);
+            Array.Clear(faceImpulseMagnitudes,0,faceImpulseMagnitudes.Length);
+            Array.Clear(faceKineticLosses,0,faceKineticLosses.Length);
+            Array.Clear(faceQueryImpulses,0,faceQueryImpulses.Length);
             FaceContactSupportImpulse=Vector3.zero;FaceContactCorrectionDistance=0;
             RestingConstraintNormalLoss=0;
             StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
@@ -1205,7 +1224,7 @@ namespace VectorLab.Research
                     var f=faceContacts[faceIndex];
                     var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
                     if(g.Distance>nodes[f.Node].Radius+4e-6f||g.Distance<=1e-7f||
-                        !ApplyFaceResponse(f,g,Mathf.Max(0,nodes[f.Node].Radius-g.Distance),true))
+                        !ApplyFaceResponse(faceIndex,g,Mathf.Max(0,nodes[f.Node].Radius-g.Distance),true))
                         FailFaceDrift(remaining*(float)(1-earliest),"Candidate response ambiguous");
                     SweptFaceContactCount++;
                 }
@@ -1399,12 +1418,13 @@ namespace VectorLab.Research
                 if(depth<0)continue;
                 if(g.Distance<=1e-7f)
                     throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
-                ApplyFaceResponse(f,g,depth,allowRestitution);
+                ApplyFaceResponse(selected,g,depth,allowRestitution);
             }
         }
 
-        private bool ApplyFaceResponse(NodeFaceContact.Spec f,NodeFaceContact.Closest g,float depth,bool allowRestitution)
+        private bool ApplyFaceResponse(int faceIndex,NodeFaceContact.Closest g,float depth,bool allowRestitution)
         {
+            var f=faceContacts[faceIndex];
             int i=f.Node,a=f.A,b=f.B,c=f.C;
             Vector3 n=g.Normal;
             Vector3 w=g.Weights;
@@ -1430,9 +1450,14 @@ namespace VectorLab.Research
                 FaceVertexImpulse(a,-w.x*impulse);
                 FaceVertexImpulse(b,-w.y*impulse);
                 FaceVertexImpulse(c,-w.z*impulse);
-                FaceContactKineticLoss+=.5*vn*vn/effective*(1.0-e*e);
+                double loss=.5*vn*vn/effective*(1.0-e*e);
+                FaceContactKineticLoss+=loss;
                 FaceContactImpulseCount++;
                 nodeFaceImpulseCounts[i]++;
+                faceImpulseCounts[faceIndex]++;
+                faceImpulseMagnitudes[faceIndex]+=impulse.magnitude;
+                faceQueryImpulses[faceIndex]+=impulse;
+                faceKineticLosses[faceIndex]+=loss;
             }
             if(trackEnergy&&(depth>0||vn<0))
             {energyContactSeen[i]=true;energyContactSeen[a]=true;energyContactSeen[b]=true;energyContactSeen[c]=true;}
