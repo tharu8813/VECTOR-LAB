@@ -92,6 +92,8 @@ namespace VectorLab.Research
         // Workload diagnostics, not wall-clock timers. Count only executed
         // discrete closest-feature queries and full frozen-potential evaluations.
         public long DiscreteFaceGeometryQueries { get; private set; }
+        public long DiscreteFaceBoundsRejected { get; private set; }
+        private readonly bool rejectDiscreteFaceBounds;
         public long FrozenPotentialEvaluations { get; private set; }
         private readonly long[] nodeFaceImpulseCounts;
         private readonly long[] faceImpulseCounts;
@@ -324,11 +326,12 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
             this.trackEnergy=trackEnergy;
+            this.rejectDiscreteFaceBounds=rejectDiscreteFaceBounds;
             this.constrainRestingContact=constrainRestingContact;
             this.coupledRestingContact=coupledRestingContact;
             this.velocityRestingContact=velocityRestingContact;
@@ -693,7 +696,7 @@ namespace VectorLab.Research
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
             SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
-            DiscreteFaceGeometryQueries=0;FrozenPotentialEvaluations=0;
+            DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
             Array.Clear(nodeFaceImpulseCounts,0,nodeFaceImpulseCounts.Length);
             Array.Clear(faceImpulseCounts,0,faceImpulseCounts.Length);
             Array.Clear(faceImpulseMagnitudes,0,faceImpulseMagnitudes.Length);
@@ -1412,12 +1415,15 @@ namespace VectorLab.Research
                 foreach(int index in group)
                 {
                     var candidate=faceContacts[index];
+                    Vector3 p=positions[candidate.Node],a0=positions[candidate.A],b0=positions[candidate.B],c0=positions[candidate.C];
+                    if(rejectDiscreteFaceBounds&&NodeFaceContact.RejectDiscreteBounds(p,a0,b0,c0,nodes[candidate.Node].Radius))
+                    {DiscreteFaceBoundsRejected++;continue;}
                     DiscreteFaceGeometryQueries++;
-                    var q=NodeFaceContact.ClosestGeometry(positions[candidate.Node],positions[candidate.A],
-                        positions[candidate.B],positions[candidate.C]);
+                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0);
                     if(selected<0||q.Distance<g.Distance)
                     {selected=index;g=q;}
                 }
+                if(selected<0)continue;
                 var f=faceContacts[selected];
                 int i=f.Node,a=f.A,b=f.B,c=f.C;
                 float depth=nodes[i].Radius-g.Distance;
