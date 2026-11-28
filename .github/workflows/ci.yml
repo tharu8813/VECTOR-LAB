@@ -53,34 +53,8 @@ jobs:
           test "$unknown_status" -eq 2
           test "$duplicate_status" -eq 2
           "${harness[@]}" --check direct-patch-guards grouped-travel-guards
-          grep -E '^direct-patch-guards,PASS,[0-9]+        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p Logs/ResearchHarness
-          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: vector-lab-research-diagnostics
-          path: |
-            Logs/ResearchHarness/
-            Logs/NodeBeamChecks/
-          if-no-files-found: warn
- Logs/ResearchHarness/focused-fixture-results.csv
-          grep -E '^grouped-travel-guards,PASS,[0-9]+        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p Logs/ResearchHarness
-          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: vector-lab-research-diagnostics
-          path: |
-            Logs/ResearchHarness/
-            Logs/NodeBeamChecks/
-          if-no-files-found: warn
- Logs/ResearchHarness/focused-fixture-results.csv
+          grep -E '^direct-patch-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
+          grep -E '^grouped-travel-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
       - name: Run numerical diagnostics and strict gate
         shell: bash
         run: |
