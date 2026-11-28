@@ -1,8 +1,51 @@
 # VECTOR LAB
 
-웹 기반 자동차 물리 연구 및 주행 테스트 프로젝트. 현재 v0.2 프로토타입을 개발 기반으로 이전하는 단계이며 실차 검증 또는 연체 물리 구현 완료를 뜻하지 않는다.
+Unity 기반 자동차 주행 시뮬레이션 프로젝트. 후륜구동 세단으로 자유 주행, 제동, 슬라럼, 정면 및 오프셋 충돌을 시험할 수 있다.
 
-## 개발 환경
+## Unity에서 실행
+
+Unity Hub에서 이 저장소 루트를 추가하고 Unity **6000.3.24f1**로 연다. `Assets/VectorLab/ProvingGround.unity` 씬을 열고 Play를 누른다. Windows 플레이어는 Unity의 Windows 빌드 프로필 또는 아래 배치 진입점으로 만들 수 있다.
+
+| 조작 | 키 |
+| --- | --- |
+| 가속, 제동, 조향 | W/S/A/D 또는 방향키 |
+| 후진 | 정차 후 S를 다시 누르기. 제동 시험에서는 S가 제동 전용 |
+| 핸드브레이크 | Space |
+| 자유 주행, 제동, 슬라럼, 정면 충돌, 오프셋 충돌, 좌우 그립 차이 제동, 측면 충돌, 후면 충돌 | 1–8 |
+| 초기화, 80 km/h 시작 | R, L |
+| 노면, ABS, 카메라 변경 | T, B, C |
+| 카메라 회전·높이, 줌, 초기 시점 | 마우스 왼쪽 또는 오른쪽 버튼을 누른 채 드래그, 휠, V |
+| 주행 데이터 CSV 기록 시작·종료 | F8 |
+
+제동 시험은 **2 → L → S 유지**로 재현한다. 브레이크를 놓거나 시험 중 노면 또는 ABS를 바꾸면 측정이 취소된다. 결과는 속도가 0.35 m/s 미만이 된 시점까지의 수평 이동 거리다.
+
+좌우 그립 차이 시험은 **6 → L → S 유지**로 시작한다. 차선 중앙을 기준으로 왼쪽은 젖은 노면, 오른쪽은 건조 노면이다. `B`는 ABS, `Y`는 제동 방향 보조를 전환한다. 보조 기능은 ABS를 켠 상태에서 직진 제동할 때 작동한다. 시험 중 설정을 바꾸면 측정이 취소된다. CSV에 바퀴별 그립, 차량 위치, 진행 방향, 요 각속도, 토크 보정량이 기록된다.
+
+CSV는 `%USERPROFILE%\AppData\LocalLow\Vector Lab\Vector Lab\Telemetry`에 저장된다. 캡처가 켜진 동안 120Hz로 속도, 페달 입력, 제동 거리, 바퀴별 접촉력·슬립·회전수·토크를 기록한다. 초기화하거나 시험을 바꾸면 CSV의 `run` 번호가 바뀐다.
+
+충돌 시험은 **4, 5, 7, 8 중 하나 → L**로 시작한다. 큰 충돌은 차체와 접촉점 가까이 있는 바퀴를 손상시킨다. 화면의 `FL SUSP`는 왼쪽 앞 서스펜션 손상, `FL 36%`는 정상 대비 공기압이다. `ENG`는 정상 대비 엔진 토크, `DRIVE`는 구동계의 토크 전달 비율이다. 후면 충돌로 구동계가 손상되면 변속 시간도 길어진다. CSV에는 이 수치와 바퀴별 손상·공기압·그립·유효 반경·스프링 강성이 기록된다. `R`로 차량을 복구한다.
+
+강한 정면·오프셋·후면 충돌에서는 해당 범퍼가 떨어져 노면과 충돌한다. HUD에는 `F-BUMPER OFF` 또는 `R-BUMPER OFF`가 표시되며, CSV에도 이탈 상태가 남는다. `R`을 누르면 떨어진 부품이 사라지고 차체가 복구된다.
+
+휠 이탈은 **7 → L**로 재현할 수 있다. 강한 측면 충돌 후 `FL OFF`와 `RL OFF`가 표시되면 해당 휠은 차량을 지지하거나 제동·구동 토크를 전달하지 않는다. 떨어진 휠은 별도로 굴러간다. `R`로 휠과 서스펜션을 복구한다.
+
+측면 충돌이 도어 위치에 충분한 충격을 주면 해당 도어 외판도 떨어진다. `FL DOOR OFF`와 `RL DOOR OFF` 같은 표시는 범퍼·휠 이탈과 별도로 기록된다. 창과 차체 프레임은 유지되며, `R`을 누르면 외판이 복구된다.
+
+큰 변형이 생긴 뒤에는 차체 하부 충돌 판정도 줄어든 외곽에 맞춰 달라진다. `F8`로 기록하면 가장 많이 밀린 판정면의 거리가 `max_hull_retreat_m`에 남는다. `R`을 누르면 초기 충돌 판정으로 돌아간다.
+
+### 배치 검증 및 빌드
+
+```powershell
+$editor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe'
+& $editor -batchmode -nographics -quit -projectPath "$PWD" -executeMethod VectorLab.DrivingChecks.Run -logFile unity-driving.log
+& $editor -batchmode -nographics -quit -projectPath "$PWD" -executeMethod VectorLab.CreateProvingGround.BuildWindows -logFile unity-build.log
+```
+
+검증 성공 시 로그에 `VECTOR LAB PASS`가 출력된다. 배치 주행 CSV는 `Logs/DrivingChecks`, Windows 빌드는 `Builds/Windows/VectorLab.exe`에 생성된다.
+
+속도별 충돌 검사는 같은 배치 빌드 명령의 실행 메서드를 `VectorLab.CreateProvingGround.BuildImpactChecks`로 바꾼 뒤, 생성된 `Builds/ImpactChecks/VectorLab.exe`를 `-batchmode -nographics -vector-impact-checks -logFile unity-impact-player.log` 인수로 실행한다. 정면·오프셋·측면·후면 각 3건이 통과하면 `VECTOR LAB IMPACT PASS`가 출력된다.
+
+## 웹 비교용 프로토타입
 
 Node.js 24 LTS와 npm, 최신 Chromium 계열 브라우저를 사용한다. 현재 외부 npm 의존성은 없다.
 
@@ -20,7 +63,7 @@ npm run preview
 
 verify는 구문 검사, 단위 테스트, 정적 빌드를 수행한다. 배포 파일은 dist/이며 preview는 4173 포트를 사용한다. PORT 환경 변수로 변경 가능하다. 정적 호스팅에 배포할 수 있지만 자동 공개 배포는 설정하지 않았다.
 
-## 구조
+### 웹 구조
 
 - src/main.js: 기존 시뮬레이션과 Canvas 렌더링/UI 연결부 (이전 단계)
 - src/core/math.js: 벡터/쿼터니언
@@ -31,6 +74,6 @@ verify는 구문 검사, 단위 테스트, 정적 빌드를 수행한다. 배포
 - legacy/v0.2/index.html: 변경 없는 원본
 - docs/: 아키텍처, 개발 로드맵, 에셋 정책
 
-기능을 새로 구현하기보다 구조 및 재현 가능한 개발 환경을 우선한다. 기존 프로토타입은 legacy에서 독립 실행할 수 있다.
+기존 프로토타입은 legacy에서 독립 실행할 수 있다.
 
-[개발 구조](docs/architecture.md) · [로드맵](docs/roadmap.md) · [에셋 정책](docs/assets.md)
+[Unity 기준값과 로드맵](docs/roadmap.md) · [웹 개발 구조](docs/architecture.md) · [에셋 정책](docs/assets.md)

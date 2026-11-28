@@ -1,5 +1,93 @@
 # Development roadmap
 
+## Unity PC simulation
+
+Unity 6000.3.24f1, Built-in Render Pipeline and PhysX WheelCollider. The first scene uses a 1,500 kg RWD sedan, automatic shifts, and a 120 Hz physics step. The scene generator consumes `Assets/VectorLab/Sedan.json`, a copy of the procedural sedan geometry in `src/assets/sedan.js` with material groups and outward-facing winding.
+
+### Baseline measurements
+
+| Scenario | Web v0.2 | Initial Unity | Current Unity |
+| --- | ---: | ---: | ---: |
+| 5 s of full throttle from rest | 41.4 km/h | 42.7 km/h | 42.7 km/h |
+| 80 km/h, dry, ABS enabled | 38.79 m | 41.69 m | 23.77 m |
+| 80 km/h, wet, ABS enabled | 55.59 m | 72.74 m | 46.86 m |
+| 80 km/h, wet, ABS disabled | — | 72.74 m | 72.74 m |
+| Speed after 5 s without input from 80 km/h, dry | — | — | 72.54 km/h |
+| Mean radius at 36 km/h target, dry, steering input 0.35 right | — | — | 16.82 m |
+
+Tests use simulation steps and a level surface, with full brake applied at launch for braking measurements. Brake distance ends below 0.35 m/s. Unity settles the suspension before applying launch velocity, and the web prototype applies its smoothed brake input. The original Unity trace showed zero wheel RPM through most of the braking event even with ABS enabled. The revised controller releases service brake torque above peak slip and ramps it back in after the wheel recovers. The wet regression requires ABS-on distance below 85% of ABS-off distance for this straight-line test.
+
+Player and batch CSVs record the chassis and tire state from the previous physics solve and the newly commanded wheel torques in each row. A zero `grounded` flag leaves force and slip blank. Reset settling steps are excluded from recordings, and `time_s` counts recorded steps.
+
+### Split-grip braking
+
+The fixed boundary runs through the braking lane. The left tires start on wet (0.58) and the right tires on dry (1.02). Each run starts at 80 km/h with zero steering input. Distance is the traveled path to the 0.35 m/s cutoff.
+
+| Driver aid | Distance | Peak heading change | Peak lateral displacement |
+| --- | ---: | ---: | ---: |
+| ABS off | 46.11 m | 14.97° | 6.04 m |
+| ABS only | 30.50 m | 23.53° | 4.27 m |
+| ABS with yaw assist | 33.07 m | 13.12° | 3.15 m |
+
+The assist records heading at brake application. Heading error and yaw rate determine which side's service brake torque to reduce after ABS modulation. It is enabled by default in the split-grip scenario and disengages during intentional steering, handbrake use or low-speed braking. This is a simulation controller for straight-line braking, and the test does not establish lane containment or validate production stability control.
+
+### Reference vehicle
+
+The 2019 BMW 330i RWD is a comparison vehicle in the same sedan class. BMW lists 1,625 kg curb weight, a 2.85 m wheelbase, approximately 50:50 weight distribution, and an eight-speed automatic. The instrumented Car and Driver example weighed 1,670 kg and used Michelin Pilot Sport 4S tires (225/40R19 front and 255/35R19 rear). It reached 60 mph in 5.4 s and stopped from 70 mph in 45.72 m. [BMW specifications](https://www.press.bmwgroup.com/usa/article/detail/T0285572EN_US/the-all-new-2019-bmw-3-series) · [Car and Driver instrumented test](https://www.caranddriver.com/reviews/a28858952/2019-bmw-330i-by-the-numbers/)
+
+The fictional Unity sedan stopped from 70 mph in 46.17 m after the ABS fix. It uses different mass, tires, gearing, and brake application, so the proximity of these results is a point comparison. Matched tire and surface data are needed before fitting the dry or wet friction curves.
+
+### Next development
+
+1. Collect matched tire and surface measurements, including wet braking and coast-down traces. Use them to fit the grip curves and road-load terms.
+2. Add slalom timing and repeat split-grip yaw checks at other speeds and surface combinations. The existing steady-turn run measures mean radius from the last three seconds of a six-second run.
+3. Add wheel/pedal input, force feedback, manual transmission and vehicle audio. Validate collision forces before prototyping a deformable chassis solver.
+
+### Collision damage prototype
+
+Body deformation uses the collision contact footprint and impulse. For a frontal hit against a box collider, the footprint also checks which parts of the bumper are close to the barrier. The bumper and adjoining fenders crush along that span and the hood rises behind it. Large front-corner hits add a bounded steering offset.
+
+The reference video distinguishes visual deformation, mechanical damage and node-based soft bodies in its description and chapters. [Vehicle damage video](https://www.youtube.com/watch?v=6qnQvPNGEcM)
+
+Windows development-player checks use actual wall collisions at three launch speeds. Deformation is measured on the first qualifying impact, with front intrusion split by left, center and right. Positive hood lift is also checked. Offset tests strike the left front.
+
+| Launch speed | Frontal intrusion L / C / R | Frontal hood lift | Offset intrusion L / C / R | Offset steering bias |
+| --- | ---: | ---: | ---: | ---: |
+| 40 km/h | 14.99 / 15.78 / 14.99 cm | 5.36 cm | 14.88 / 15.36 / 0.01 cm | −2.19° |
+| 60 km/h | 29.91 / 31.49 / 29.91 cm | 10.69 cm | 31.06 / 32.06 / 0.02 cm | −4.58° |
+| 80 km/h | 39.81 / 41.90 / 39.81 cm | 14.20 cm | 39.89 / 41.18 / 0.03 cm | −5.00° |
+
+The current model caps total vertex displacement at 42 cm. Frontal tests retained zero steering bias, and the 80 km/h offset test reached the existing steering bias limit.
+
+Wheel damage accumulates as a function of impact intensity and contact proximity to each suspension mount. It reduces spring rate and damping. A puncture gradually reduces pressure, grip and effective tire radius, and the rendered tire follows the smaller radius. In the 80 km/h offset regression, after two seconds the front-left tire was at 36% pressure and 25.18 kN/m spring rate. The front-right remained at 100% and 33.00 kN/m. Rear wheels stayed undamaged. In the full frontal regression, both front tires reached 36%. The 40 km/h fixture produced suspension damage without puncturing the front tires. Reset restores pressure, radius, grip, spring and damping. These thresholds are simulation settings.
+
+Side and rear impacts use a contact footprint along the body surface. In all six side and rear test runs, the far body zone had zero measured deformation. The front engine bay and the rear drivetrain are separate damage zones. Engine damage scales engine torque. Rear drivetrain damage scales torque transfer and lengthens the automatic shift torque cut.
+
+| Launch speed | Side intrusion | Rear intrusion | Rear torque transfer | Rear shift duration |
+| --- | ---: | ---: | ---: | ---: |
+| 40 km/h | 15.84 cm | 15.51 cm | 88% | 0.33 s |
+| 60 km/h | 32.95 cm | 31.52 cm | 67% | 0.52 s |
+| 80 km/h | 42.00 cm | 41.89 cm | 54% | 0.65 s |
+
+The road tests cover full-width and offset front, left-side and rear wall impacts. A qualifying end impact at or above 26 kN·s detaches the corresponding lower bumper panel from the damaged body mesh. The detached mesh has its own rigidbody and collides with the environment. It ignores the vehicle that shed it. In the current fixture both bumpers stayed attached at 40 and 60 km/h launch speeds. At 80 km/h the corresponding front or rear bumper detached and moved independently. The side wall test detached neither bumper. Reset restores the removed triangles and clears detached parts.
+
+When accumulated damage at a wheel reaches 0.72, its WheelCollider is disabled and a separate rolling wheel rigidbody is spawned. The damaged car loses support, grip and braking on that corner, and detached rear wheels no longer contribute to engine RPM coupling. In the 80 km/h side fixture, only the struck front-left and rear-left wheels detached and both displaced more than 2.5 m in the first 0.5 s. The 40 and 60 km/h side fixtures retained their wheels. Tire debris uses a spherical collision approximation. Reset restores the attached visuals, wheel colliders and suspension, and removes the debris.
+
+Each door has a separately detachable outer panel. A lateral impact at or above 30 kN·s can detach the panels whose spans are supported by the contact footprint. The panel retains its deformed shape and gets an independent rigidbody. In the 80 km/h side fixture both left door skins detached and both right doors remained attached. The 40 and 60 km/h fixtures kept all four. Local test impacts removed individual skins, repeated hits generated no duplicate, and reset restored body triangles and cleared the debris.
+
+After sufficient crush, a six-section compound collider replaces the original lower hull box. Each section follows the retreat of the corresponding outer mesh surface. The original roof collider is kept, and openings from detached door skins are represented by the section envelope. Reset restores the original lower box.
+
+| 80 km/h launch damage | Verification result |
+| --- | --- |
+| Frontal | Both front faces retreated 34.9 cm. A controlled subsequent wall pass traveled 34.7 cm farther before contact. |
+| Front-left offset | Left/right faces retreated 27.4/0.3 cm. Aligned wall recontact occurred 27.4 cm later. |
+| Side | The struck center side face retreated 32.4 cm. |
+| Rear | The rear face retreated 34.9 cm. |
+
+Window frames remain attached. Hinge motion, a deformable chassis solver and validation against real crash data remain separate milestones.
+
+## Web prototype history
+
 ## P0 — Development foundation
 - [x] Archive original HTML
 - [x] Split HTML, CSS, JS and pure math/model modules
