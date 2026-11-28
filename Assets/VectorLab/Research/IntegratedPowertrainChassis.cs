@@ -65,7 +65,8 @@ namespace VectorLab.Research
             if(skinContact)body.AppendInternalContacts(pose,faces);
             if(firewall)
                 foreach(var f in CasedPowertrainChassis.FirewallContacts())
-                    faces.Add(new NodeFaceContact.Spec(Map(f.Node),Map(f.A),Map(f.B),f.Restitution,f.BounceThreshold,f.Patch));
+                    faces.Add(new NodeFaceContact.Spec(Map(f.Node),Map(f.A),Map(f.B),Map(f.C),
+                        restitution:f.Restitution,bounceThreshold:f.BounceThreshold,patch:f.Patch));
             StaticPlaneContact[] planes=null;
             if(frontalWall)
             {
