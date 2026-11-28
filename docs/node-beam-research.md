@@ -761,6 +761,10 @@ Add named refined-substep-envelope fixture, FastResearch preset, 186-node vehicl
 
 CI #175 (46167702350, 37bd43e) and #178 (46168072106, 8abd412) passed both jobs, failures=0. #178 confirms the named preset contract for both densities and the full combined workload/impact/roof suite through the new API. CI #180 (46168436697, 090cf72) failed during C# compilation at Program.cs line 441 (CS1003/CS1073 and cascading syntax errors): malformed nested CSV string escaping in the newly added envelope fixture. No envelope cases executed. Repair cdaf609 splits CSV error-field escaping from numeric interpolation, doubles embedded quote characters, retains quoted fields, and leaves all 15 scenarios, screening criteria and solver settings unchanged. Do not select an operating point without results. New CI pending; Unity remains unvalidated. Next inspect exact repair head compile/numerical outcome and all 15 classified cases, then select only a measured candidate or investigate rejected modes.
 
+## S06f-6d3: cross-scenario operating point selection
+
+CI #181 and #182 compiled and passed selector/Node verification; full numerical logs were still unavailable when starting this change. Add aggregate refined-substep-selection.csv and console selection lines: for each resolution, record scenario pass/completion counts and worst scenario mean/p95 Step-only time. A candidate must complete and pass all three scenario accuracy gates; additionally report whether worst p95 is <=1000/120 ms. Report lowest passing substep count and lowest eligible count meeting that diagnostic budget, 0 if none. No timing-dependent CI pass/fail, no automatic runtime selection, no changes to screening limits or physics. These are single-host Step-only measurements, not Unity FPS or a guarantee of sustained real-time operation. Inspect measured results before choosing defaults; if no candidate qualifies, profile or extend the resolution sweep rather than weakening accuracy criteria.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
