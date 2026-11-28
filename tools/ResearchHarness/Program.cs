@@ -348,6 +348,8 @@ internal static class Program
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         using var csv=new StreamWriter("Logs/ResearchHarness/refined-substep-envelope.csv");
         csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,error");
+        using var trace=new StreamWriter("Logs/ResearchHarness/refined-substep-response-trace.csv");
+        trace.WriteLine("scenario,substeps,frame,nominal_time_s,peak_node,peak_node_mass_kg,max_position_delta_m,max_velocity_delta_m_s,rms_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,reference_peak_node_vx,reference_peak_node_vy,reference_peak_node_vz,candidate_peak_node_vx,candidate_peak_node_vy,candidate_peak_node_vz,reference_contact_impulses,candidate_contact_impulses,reference_face_impulses,candidate_face_impulses,reference_external_impulse_ns,candidate_external_impulse_ns");
         int[] resolutions={512,256,128,64,32};
         var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
         foreach(int n in resolutions)candidates.Add(n,(0,0,0,0));
@@ -358,6 +360,9 @@ internal static class Program
             int count=m.NodeCount+(roof?1:0);
             var referencePos=new Vector3[frames,count];var referenceVel=new Vector3[frames,count];
             var referenceBroken=new bool[m.BeamCount];
+            var referenceContact=new long[frames];var referenceFace=new long[frames];
+            var referenceImpulse=new Vector3[frames];
+            var referenceStart=new Vector3[count];
             double refWork=0,refCompression=0,refImpulse=0,refDent=0;
             foreach(int substeps in resolutions)
             {
@@ -383,10 +388,16 @@ internal static class Program
                 double ledger=0,raw=0,momentum=0,penetration=0,position=0,velocity=0,compression=0,dent=0;
                 double work=0,impulse=0,mean=0,p95=0;int broken=0,mismatches=0,completed=0;
                 var times=new double[frames];string status="PASS",error="";
+                int peakFrame=0,peakNode=-1,overLimitFrames=0;
+                double maxAverageVelocity=0,finalVelocity=0,secondFrameVelocity=0;
+                var previous=new Vector3[count];
+                long lastContact=0,lastFace=0;Vector3 lastImpulse=Vector3.zero;
                 try
                 {
                     Launch();s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch();
                     double initial=s.AppliedImpulseWork;Vector3 p0=s.Momentum();
+                    for(int i=0;i<count;i++)
+                    {previous[i]=s.Position(i);if(substeps==512)referenceStart[i]=previous[i];}
                     for(int frame=0;frame<frames;frame++)
                     {
                         long t=System.Diagnostics.Stopwatch.GetTimestamp();
@@ -399,14 +410,39 @@ internal static class Program
                         penetration=Math.Max(penetration,s.MaximumContactPenetration());
                         for(int i=0;i<s.CrushCount;i++)compression=Math.Max(compression,s.CrushCompression(i));
                         if(roof)dent=Math.Max(dent,Dent());
+                        double framePosition=0,frameVelocity=0,frameAverage=0,velocitySq=0;
+                        int frameNode=0;
                         for(int i=0;i<count;i++)
                         {
-                            if(substeps==512){referencePos[frame,i]=s.Position(i);referenceVel[frame,i]=s.Velocity(i);}
+                            var x=s.Position(i);var v=s.Velocity(i);
+                            if(substeps==512){referencePos[frame,i]=x;referenceVel[frame,i]=v;}
                             else
                             {
-                                position=Math.Max(position,(s.Position(i)-referencePos[frame,i]).magnitude);
-                                velocity=Math.Max(velocity,(s.Velocity(i)-referenceVel[frame,i]).magnitude);
+                                framePosition=Math.Max(framePosition,(x-referencePos[frame,i]).magnitude);
+                                double dv=(v-referenceVel[frame,i]).magnitude;
+                                velocitySq+=dv*dv;
+                                if(dv>frameVelocity){frameVelocity=dv;frameNode=i;}
+                                var refPrev=frame==0?referenceStart[i]:referencePos[frame-1,i];
+                                frameAverage=Math.Max(frameAverage,((x-previous[i])-(referencePos[frame,i]-refPrev)).magnitude*120);
                             }
+                            previous[i]=x;
+                        }
+                        long contact=s.ContactImpulseCount-lastContact,face=s.FaceContactImpulseCount-lastFace;
+                        Vector3 intervalImpulse=s.ExternalContactImpulse-lastImpulse;
+                        lastContact=s.ContactImpulseCount;lastFace=s.FaceContactImpulseCount;lastImpulse=s.ExternalContactImpulse;
+                        if(substeps==512)
+                        {referenceContact[frame]=contact;referenceFace[frame]=face;referenceImpulse[frame]=intervalImpulse;}
+                        else
+                        {
+                            position=Math.Max(position,framePosition);
+                            if(frameVelocity>velocity)
+                            {secondFrameVelocity=velocity;velocity=frameVelocity;peakFrame=frame+1;peakNode=frameNode;}
+                            else secondFrameVelocity=Math.Max(secondFrameVelocity,frameVelocity);
+                            if(frameVelocity>.25)overLimitFrames++;
+                            maxAverageVelocity=Math.Max(maxAverageVelocity,frameAverage);finalVelocity=frameVelocity;
+                            var rv=referenceVel[frame,frameNode];var cv=s.Velocity(frameNode);
+                            float mass=frameNode==m.NodeCount?PanelCoupon.StrikerMass:m.Node(frameNode).Mass;
+                            trace.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{frame+1},{(frame+1)/120.0:R},{frameNode},{mass:R},{framePosition:R},{frameVelocity:R},{Math.Sqrt(velocitySq/count):R},{frameAverage:R},{rv.x:R},{rv.y:R},{rv.z:R},{cv.x:R},{cv.y:R},{cv.z:R},{referenceContact[frame]},{contact},{referenceFace[frame]},{face},{referenceImpulse[frame].magnitude:R},{intervalImpulse.magnitude:R}"));
                         }
                     }
                     work=s.CrushAbsorbedWork();
@@ -447,6 +483,9 @@ internal static class Program
                 csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{escapedError}"));
                 csv.Flush();
                 Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {scenario} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
+                trace.Flush();
+                if(substeps!=512&&completed>0)
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {scenario} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
                 var tally=candidates[substeps];
                 if(status=="PASS")tally.Passed++;
                 if(completed==frames)tally.Completed++;
