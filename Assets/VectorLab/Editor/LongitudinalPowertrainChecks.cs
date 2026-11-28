@@ -45,11 +45,15 @@ namespace VectorLab
             Require(guarded.FaceHits>0&&guarded.FaceLoss>0&&guarded.FirstFace>guarded.FirstHit&&
                 guarded.Gap>open.Gap+.04,"Firewall contact comparison");
             Require(refined.FaceHits>0&&refined.Gap>open.Gap+.04,"Refined contact comparison");
-            bool energyPass=guarded.RelativeResidual<EnergyGate&&refined.RelativeResidual<EnergyGate;
+            var coupled=Impact(model,4,true,true,12,128,Path.Combine(dir,"longitudinal-block-coupled-4.csv"),true);
+            var coupledFine=Impact(model,4,true,true,12,256,Path.Combine(dir,"longitudinal-block-coupled-4-fine.csv"),true);
+            Require(coupled.FaceHits>0&&coupledFine.FaceHits>0&&coupled.Gap>open.Gap+.04&&
+                coupledFine.Gap>open.Gap+.04,"Coupled contact comparison");
+            bool energyPass=coupled.RelativeResidual<EnergyGate&&coupledFine.RelativeResidual<EnergyGate;
             string report=FormattableString.Invariant(
-                $"coarse_relative_residual={guarded.RelativeResidual:R}\nfine_relative_residual={refined.RelativeResidual:R}\nlimit={EnergyGate:R}\nenergy_gate={(energyPass?"PASS":"FAIL")}\n");
+                $"legacy_coarse_relative_residual={guarded.RelativeResidual:R}\nlegacy_fine_relative_residual={refined.RelativeResidual:R}\ncoarse_relative_residual={coupled.RelativeResidual:R}\nfine_relative_residual={coupledFine.RelativeResidual:R}\ncoarse_raw_relative_residual={coupled.RawResidual/coupled.Initial:R}\nfine_raw_relative_residual={coupledFine.RawResidual/coupledFine.Initial:R}\nlimit={EnergyGate:R}\nenergy_gate={(energyPass?"PASS":"FAIL")}\n");
             File.WriteAllText(Path.Combine(dir,"longitudinal-energy-gate.txt"),report);
-            Debug.Log($"VECTOR LAB LONGITUDINAL FIXTURES RECORDED | gap {open.Gap:F4} -> {guarded.Gap:F4} m | energy residual {guarded.RelativeResidual:P3}/{refined.RelativeResidual:P3}");
+            Debug.Log($"VECTOR LAB LONGITUDINAL FIXTURES RECORDED | gap {open.Gap:F4} -> {guarded.Gap:F4} m | legacy residual {guarded.RelativeResidual:P3}/{refined.RelativeResidual:P3} | coupled residual {coupled.RelativeResidual:P3}/{coupledFine.RelativeResidual:P3}");
             if(!energyPass)
             {
                 Debug.LogWarning("VECTOR LAB LONGITUDINAL ENERGY GATE FAIL: persistent face contact; do not claim validation.");
@@ -59,16 +63,16 @@ namespace VectorLab
         }
 
         private static Result Impact(CasedPowertrainChassis model,float speed,bool block,bool firewall,
-            int frames,int substeps,string path)
+            int frames,int substeps,string path,bool coupledResting=false)
         {
-            var s=model.CreateLongitudinalImpactSolver(block,firewall);
+            var s=model.CreateLongitudinalImpactSolver(block,firewall,coupledResting);
             model.Launch(s,Vector3.forward*speed);
             Vector3 initialMomentum=s.Momentum();
             double initial=s.AppliedImpulseWork,peak=0,rawPeak=0,first=-1,firstFace=-1;
             double minGap=model.EngineReferenceGap(s),maxGap=minGap;
             using(var csv=new StreamWriter(path))
             {
-                csv.WriteLine("time_s,engine_gap_m,engine_pz_ns,broken_mounts,attachments,face_impulses,face_loss_j,static_loss_j,self_loss_j,projection_j,crush_j,damping_j,plastic_j,fracture_j,mechanical_j,ledger_residual_j,raw_residual_j,external_impulse_z_ns,max_penetration_m");
+                csv.WriteLine("time_s,engine_gap_m,engine_pz_ns,broken_mounts,attachments,face_impulses,face_loss_j,static_loss_j,self_loss_j,projection_j,crush_j,damping_j,plastic_j,fracture_j,mechanical_j,ledger_residual_j,raw_residual_j,external_impulse_z_ns,max_penetration_m,coupled_rows,coupled_acceleration_residual_m_s2,face_constraint_work_j,static_constraint_work_j");
                 for(int frame=0;frame<=frames;frame++)
                 {
                     double gap=model.EngineReferenceGap(s),residual=s.EnergyBalanceResidual();
@@ -78,7 +82,7 @@ namespace VectorLab
                     Require((s.Momentum()-initialMomentum-s.ExternalContactImpulse).magnitude<30,"Longitudinal momentum ledger");
                     Require(s.MaximumContactPenetration()<.01f&&s.SelfContactKineticLoss<.1,"Longitudinal contact envelope");
                     for(int i=0;i<s.BeamCount;i++)Require(!s.IsBroken(i),"Unexpected low-speed fracture");
-                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{gap:R},{model.ComponentMomentum(s,true).z:R},{model.BrokenMounts(s)},{model.EngineAttachmentCount(s)},{s.FaceContactImpulseCount},{s.FaceContactKineticLoss:R},{s.ContactKineticLoss:R},{s.SelfContactKineticLoss:R},{s.ContactProjectionEnergy:R},{s.CrushAbsorbedWork():R},{s.AxialDampingLoss:R},{s.AxialPlasticLoss:R},{s.FractureEnergyLoss:R},{s.MechanicalEnergy():R},{residual:R},{raw:R},{s.ExternalContactImpulse.z:R},{s.MaximumContactPenetration():R}"));
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{gap:R},{model.ComponentMomentum(s,true).z:R},{model.BrokenMounts(s)},{model.EngineAttachmentCount(s)},{s.FaceContactImpulseCount},{s.FaceContactKineticLoss:R},{s.ContactKineticLoss:R},{s.SelfContactKineticLoss:R},{s.ContactProjectionEnergy:R},{s.CrushAbsorbedWork():R},{s.AxialDampingLoss:R},{s.AxialPlasticLoss:R},{s.FractureEnergyLoss:R},{s.MechanicalEnergy():R},{residual:R},{raw:R},{s.ExternalContactImpulse.z:R},{s.MaximumContactPenetration():R},{s.CoupledRestingRowCount},{s.CoupledRestingMaxResidual:R},{s.FaceConstraintWork:R},{s.StaticConstraintWork:R}"));
                     if(frame==frames)break;
                     for(int sub=0;sub<substeps;sub++)
                     {

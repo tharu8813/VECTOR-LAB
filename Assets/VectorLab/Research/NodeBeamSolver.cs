@@ -93,6 +93,19 @@ namespace VectorLab.Research
         public Vector3 FaceContactSupportImpulse { get; private set; }
         public double FaceContactCorrectionDistance { get; private set; }
         private readonly bool constrainRestingContact;
+        private readonly bool coupledRestingContact;
+        private readonly System.Collections.Generic.List<RestingRow> restingRows=new System.Collections.Generic.List<RestingRow>();
+        private readonly Vector3[] faceReactions;
+        public long CoupledRestingRowCount { get; private set; }
+        public double CoupledRestingMaxResidual { get; private set; }
+        public double FaceConstraintWork { get; private set; }
+        public Vector3 FaceConstraintSupportImpulse { get; private set; }
+        private struct RestingRow
+        {
+            public int I,A,B,C;
+            public Vector3 Normal,Weights;
+            public double Effective,Lambda;
+        }
         private readonly Vector3[] constraintReactions;
         public Vector3 StaticConstraintImpulse { get; private set; }
         private readonly Vector3[] nodeStaticImpulses,nodeConstraintImpulses;
@@ -264,12 +277,17 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
             this.trackEnergy=trackEnergy;
             this.constrainRestingContact=constrainRestingContact;
+            this.coupledRestingContact=coupledRestingContact;
+            if(coupledRestingContact&&(!constrainRestingContact||continuousStaticContact||
+                continuousSelfContact||continuousFaceContact||surfaceContacts==null||surfaceContacts.Length==0))
+                throw new ArgumentException("Coupled resting constraints require discrete static and face contacts.");
+            faceReactions=coupledRestingContact?new Vector3[nodeSpecs.Length]:null;
             constraintReactions=constrainRestingContact&&trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartPositions=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartVelocities=trackEnergy?new Vector3[nodeSpecs.Length]:null;
@@ -570,7 +588,7 @@ namespace VectorLab.Research
         }
 
         // Contact impulses are external only for planes or a fixed node.
-        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse + FaceContactSupportImpulse;
+        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse + FaceContactSupportImpulse + FaceConstraintSupportImpulse;
         public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss + FaceContactKineticLoss;
 
         private void ResolveSelfContactSweep(bool allowRestitution)
@@ -617,6 +635,8 @@ namespace VectorLab.Research
             FaceContactSupportImpulse=Vector3.zero;FaceContactCorrectionDistance=0;
             RestingConstraintNormalLoss=0;
             StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
+            FaceConstraintSupportImpulse=Vector3.zero;FaceConstraintWork=0;
+            CoupledRestingRowCount=0;CoupledRestingMaxResidual=0;restingRows.Clear();
             if(trackEnergy) initialTrackedEnergy=MechanicalEnergy();
         }
 
@@ -730,7 +750,8 @@ namespace VectorLab.Research
                 forces[j.A] += result.ForceA; forces[j.B] += result.ForceB;
                 forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
             }
-            if(constrainRestingContact) ApplyRestingForceConstraints(h);
+            if(coupledRestingContact) ApplyCoupledRestingConstraints(h);
+            else if(constrainRestingContact) ApplyRestingForceConstraints(h);
             if(!continuousFaceContact) GuardFaceTravel(h);
             for (int i = 0; i < nodes.Length; i++)
             {
@@ -759,6 +780,7 @@ namespace VectorLab.Research
                     AppliedLoadWork+=DotDouble(appliedLoads[i],displacement);
                     GravityWork+=nodes[i].Mass*DotDouble(gravity,displacement);
                     if(constrainRestingContact) StaticConstraintWork+=DotDouble(constraintReactions[i],displacement);
+                    if(coupledRestingContact) FaceConstraintWork+=DotDouble(faceReactions[i],displacement);
                 }
             }
             // Synchronize constitutive state with new positions before returning
@@ -774,6 +796,111 @@ namespace VectorLab.Research
         // Unilateral normal reaction at a stationary, already touching node.
         // No tangential force, no restitution, no position snapping. Curved
         // box edges/corners and moving contacts retain the impulse solver.
+        // Experimental acceleration-level unilateral contact solve. Freeze
+        // current normals/weights, solve nonnegative reaction forces jointly,
+        // then drift. This is not a persistent manifold or curvature solver.
+        private void ApplyCoupledRestingConstraints(float h)
+        {
+            const float gapTolerance=1e-5f,speedTolerance=.002f;
+            restingRows.Clear();
+            Array.Clear(faceReactions,0,faceReactions.Length);
+            if(trackEnergy)Array.Clear(constraintReactions,0,constraintReactions.Length);
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(nodes[i].Fixed)continue;
+                Vector3 normal;
+                if(planes.Length==1)
+                {
+                    if(Mathf.Abs(planes[0].Clearance(positions[i],nodes[i].Radius))>gapTolerance)continue;
+                    normal=planes[0].Normal;
+                }
+                else if(!boxes[0].TryRestingFace(positions[i],nodes[i].Radius,gapTolerance,out normal))continue;
+                if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance)continue;
+                restingRows.Add(new RestingRow{I=i,A=-1,B=-1,C=-1,Normal=normal,Effective=InverseMass(i)});
+            }
+            foreach(var group in faceGroups)
+            {
+                int selected=-1;
+                NodeFaceContact.Closest closest=default;
+                foreach(int index in group)
+                {
+                    var f=faceContacts[index];
+                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
+                    if(selected<0||g.Distance<closest.Distance){selected=index;closest=g;}
+                }
+                var face=faceContacts[selected];
+                if(Mathf.Abs(closest.Distance-nodes[face.Node].Radius)>gapTolerance||closest.Distance<=1e-7f)continue;
+                Vector3 w=closest.Weights,n=closest.Normal;
+                float vn=Vector3.Dot(velocities[face.Node]-velocities[face.A]*w.x-
+                    velocities[face.B]*w.y-velocities[face.C]*w.z,n);
+                if(Mathf.Abs(vn)>speedTolerance)continue;
+                double effective=InverseMass(face.Node)+InverseMass(face.A)*(double)w.x*w.x+
+                    InverseMass(face.B)*(double)w.y*w.y+InverseMass(face.C)*(double)w.z*w.z;
+                restingRows.Add(new RestingRow{I=face.Node,A=face.A,B=face.B,C=face.C,
+                    Normal=n,Weights=w,Effective=effective});
+            }
+            // Projected Gauss-Seidel on reaction magnitude, not on velocity.
+            // Negative updates release previously allocated normal force.
+            for(int sweep=0;sweep<64;sweep++)
+            {
+                double maxChange=0;
+                for(int i=0;i<restingRows.Count;i++)
+                {
+                    var row=restingRows[i];
+                    double next=Math.Max(0,row.Lambda-RowAcceleration(row)/row.Effective);
+                    double change=next-row.Lambda;
+                    row.Lambda=next;restingRows[i]=row;
+                    Vector3 reaction=row.Normal*(float)change;
+                    forces[row.I]+=reaction;
+                    if(row.A>=0)
+                    {
+                        AddMobileForce(row.A,-row.Weights.x*reaction);
+                        AddMobileForce(row.B,-row.Weights.y*reaction);
+                        AddMobileForce(row.C,-row.Weights.z*reaction);
+                    }
+                    maxChange=Math.Max(maxChange,Math.Abs(change));
+                }
+                if(maxChange<1e-4)break;
+            }
+            foreach(var row in restingRows)
+            {
+                double acceleration=RowAcceleration(row);
+                double residual=row.Lambda>1e-4?Math.Abs(acceleration):Math.Max(0,-acceleration);
+                CoupledRestingMaxResidual=Math.Max(CoupledRestingMaxResidual,residual);
+                if(row.Lambda<=0)continue;
+                CoupledRestingRowCount++;
+                Vector3 reaction=row.Normal*(float)row.Lambda;
+                if(row.A<0)
+                {
+                    StaticConstraintImpulse+=reaction*h;nodeConstraintImpulses[row.I]+=reaction*h;
+                    StaticConstraintCount++;
+                    if(trackEnergy)constraintReactions[row.I]+=reaction;
+                }
+                else
+                {
+                    faceReactions[row.I]+=reaction;
+                    RecordFaceReaction(row.A,-row.Weights.x*reaction,h);
+                    RecordFaceReaction(row.B,-row.Weights.y*reaction,h);
+                    RecordFaceReaction(row.C,-row.Weights.z*reaction,h);
+                }
+            }
+        }
+        private void AddMobileForce(int i,Vector3 force)
+        {if(!nodes[i].Fixed)forces[i]+=force;}
+        private Vector3 Acceleration(int i)=>nodes[i].Fixed?Vector3.zero:forces[i]*InverseMass(i);
+        private double RowAcceleration(RestingRow row)
+        {
+            Vector3 a=Acceleration(row.I);
+            if(row.A>=0)a-=Acceleration(row.A)*row.Weights.x+Acceleration(row.B)*row.Weights.y+
+                Acceleration(row.C)*row.Weights.z;
+            return DotDouble(a,row.Normal);
+        }
+        private void RecordFaceReaction(int i,Vector3 reaction,float h)
+        {
+            if(nodes[i].Fixed)FaceConstraintSupportImpulse-=reaction*h;
+            else faceReactions[i]+=reaction;
+        }
+
         private void ApplyRestingForceConstraints(float h)
         {
             if(trackEnergy) Array.Clear(constraintReactions,0,constraintReactions.Length);
