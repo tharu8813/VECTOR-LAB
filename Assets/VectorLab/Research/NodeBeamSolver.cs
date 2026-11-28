@@ -119,6 +119,12 @@ namespace VectorLab.Research
         public long FaceTravelPairChecks { get; private set; }
         public long FaceTravelVelocityEvaluations { get; private set; }
         public int UniqueFaceTravelPairs=>faceTravelPairs?.Length??0;
+        private readonly (int Query,int Set)[] travelGroups;
+        private readonly int[][] travelVertexSets;
+        private readonly Vector3[] travelMin,travelMax;
+        public long TravelGroupChecks { get; private set; }
+        public long TravelGroupCertifiedPairs { get; private set; }
+        public long TravelGroupBoundsBuilds { get; private set; }
         public long FrozenPotentialEvaluations { get; private set; }
         public long LocalFacePotentialEvaluations { get; private set; }
         public long LocalFacePotentialTerms { get; private set; }
@@ -367,7 +373,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -377,6 +383,7 @@ namespace VectorLab.Research
             this.rejectDiscreteFaceBounds=rejectDiscreteFaceBounds;
             if(cacheFaceBounds&&!rejectDiscreteFaceBounds)throw new ArgumentException("Bounds cache requires bounds rejection.");
             if(cachePatchBounds&&(!cacheFaceBounds||continuousFaceContact))throw new ArgumentException("Patch bounds require discrete triangle bounds cache.");
+            if(groupFaceTravel&&(!cacheFaceTravel||continuousFaceContact))throw new ArgumentException("Grouped travel requires discrete travel cache.");
             this.constrainRestingContact=constrainRestingContact;
             this.coupledRestingContact=coupledRestingContact;
             this.velocityRestingContact=velocityRestingContact;
@@ -524,6 +531,30 @@ namespace VectorLab.Research
                 faceTravelPairs=travelPairs.ToArray();
                 faceTravelNodes=new int[used.Count];used.CopyTo(faceTravelNodes);Array.Sort(faceTravelNodes);
                 facePredictedVelocities=new Vector3[nodes.Length];
+                if(groupFaceTravel)
+                {
+                    var byQuery=new System.Collections.Generic.Dictionary<int,System.Collections.Generic.List<int>>();
+                    var order=new System.Collections.Generic.List<int>();
+                    foreach(var pair in faceTravelPairs)
+                    {
+                        if(!byQuery.TryGetValue(pair.Node,out var list))
+                        {list=new System.Collections.Generic.List<int>();byQuery.Add(pair.Node,list);order.Add(pair.Node);}
+                        list.Add(pair.Vertex);
+                    }
+                    var sets=new System.Collections.Generic.List<int[]>();
+                    var setIds=new System.Collections.Generic.Dictionary<string,int>();
+                    travelGroups=new (int Query,int Set)[order.Count];
+                    for(int j=0;j<order.Count;j++)
+                    {
+                        int query=order[j];var vertices=byQuery[query].ToArray();Array.Sort(vertices);
+                        string key=string.Join(",",vertices);
+                        if(!setIds.TryGetValue(key,out int id))
+                        {id=sets.Count;setIds.Add(key,id);sets.Add(vertices);}
+                        travelGroups[j]=(query,id);
+                    }
+                    travelVertexSets=sets.ToArray();
+                    travelMin=new Vector3[sets.Count];travelMax=new Vector3[sets.Count];
+                }
                 void Add(int query,int vertex)
                 {
                     // Ordered pair: each query sphere has its own radius.
@@ -830,6 +861,7 @@ namespace VectorLab.Research
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
             FaceTravelPairChecks=FaceTravelVelocityEvaluations=0;
+            TravelGroupChecks=TravelGroupCertifiedPairs=TravelGroupBoundsBuilds=0;
             AxialGeometryBatches=0;
             FaceBoundsBuilds=FaceBoundsReuses=FaceBoundsInvalidations=0;
             PatchBoundsBuilds=PatchBoundsReuses=PatchBoundsInvalidations=PatchBoundsRejectedGroups=PatchBoundsRejectedFaces=PatchBoundsValidationFaces=0;
@@ -1558,6 +1590,7 @@ namespace VectorLab.Research
             {
                 foreach(int i in faceTravelNodes)
                 {facePredictedVelocities[i]=PredictedVelocity(i,h);FaceTravelVelocityEvaluations++;}
+                if(travelGroups!=null){GuardGroupedTravel(h);return;}
                 foreach(var pair in faceTravelPairs)
                 {
                     FaceTravelPairChecks++;
@@ -1572,6 +1605,45 @@ namespace VectorLab.Research
                 float bound=.25f*nodes[face.Node].Radius;
                 if(ExceedsFaceTravel(v,face.A,h,bound)||ExceedsFaceTravel(v,face.B,h,bound)||ExceedsFaceTravel(v,face.C,h,bound))
                     throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+            }
+        }
+
+        private void GuardGroupedTravel(float h)
+        {
+            for(int id=0;id<travelVertexSets.Length;id++)
+            {
+                var vertices=travelVertexSets[id];
+                Vector3 lo=facePredictedVelocities[vertices[0]],hi=lo;
+                foreach(int vertex in vertices)
+                {
+                    var v=facePredictedVelocities[vertex];
+                    lo=new Vector3(Math.Min(lo.x,v.x),Math.Min(lo.y,v.y),Math.Min(lo.z,v.z));
+                    hi=new Vector3(Math.Max(hi.x,v.x),Math.Max(hi.y,v.y),Math.Max(hi.z,v.z));
+                }
+                travelMin[id]=lo;travelMax[id]=hi;TravelGroupBoundsBuilds++;
+            }
+            foreach(var group in travelGroups)
+            {
+                TravelGroupChecks++;
+                Vector3 v=facePredictedVelocities[group.Query];
+                float radius=nodes[group.Query].Radius;
+                var lo=travelMin[group.Set];var hi=travelMax[group.Set];
+                // L1 upper bound on every Euclidean relative speed. Use
+                // double subtraction and a deliberate 4% safety margin;
+                // extreme/near-boundary inputs take the original float path.
+                double x=Math.Max(Math.Abs((double)v.x-lo.x),Math.Abs((double)v.x-hi.x));
+                double y=Math.Max(Math.Abs((double)v.y-lo.y),Math.Abs((double)v.y-hi.y));
+                double z=Math.Max(Math.Abs((double)v.z-lo.z),Math.Abs((double)v.z-hi.z));
+                double upper=x+y+z;
+                var vertices=travelVertexSets[group.Set];
+                if(radius>=1e-20f&&h>=1e-20f&&upper<=1e15&&upper*h<=.24*(double)radius)
+                {TravelGroupCertifiedPairs+=vertices.Length;continue;}
+                foreach(int vertex in vertices)
+                {
+                    FaceTravelPairChecks++;
+                    if((v-facePredictedVelocities[vertex]).magnitude*h>.25f*radius)
+                        throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                }
             }
         }
 
