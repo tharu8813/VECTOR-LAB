@@ -89,12 +89,18 @@ Independent double-precision JavaScript reproduction: skewed four-point force vs
 
 The nodal solver now supports axial, bending, compression and geometric twist elements together, but the modal column benchmark and fixed-axis torsional benchmark remain separate. No combined material-calibrated chassis fixture or contact model yet.
 
+## S05a: static plane node contact
+
+Optional per-node radius and up to three mutually orthogonal infinite static planes (normal points inward, offset in m along normalized normal). After each explicit substep, project penetrated node centers to radius clearance; incoming normal velocity becomes -e*vn, with e=0 below the bounce speed threshold. Tangential velocity is unchanged. Contact runs before crush-state synchronization. Fixed nodes are not integrated and initial penetration is rejected. Contact diagnostics accumulate external linear impulse, normal kinetic loss, correction distance and impulse count; projection can change spring/gravity energy, so kinetic loss is not a complete energy ledger. This is discrete half-space contact, not CCD for finite geometry or a coupled contact constraint solver. No friction, moving bodies, node-node, beam/surface contact, arbitrary nonorthogonal corners or PhysX integration.
+
+Editor checks: oblique fast node wall hit (2 kg, vn=-100 m/s, tangent 3 m/s, e=.5, impulse 300 N*s, loss 7500 J), resting support under gravity with low-speed bounce suppression, two-plane corner, invalid initial overlap, reset, and two-node elastic beam striking wall. The latter uses 2 kg nodes, 1 m beam, 2000 N/m, 5 m/s, radius .1 m, e=0, 120 Hz, 8 vs 32 substeps, .5 s. Independent JavaScript double-precision reproduction: peak substep compression .158114/.158113 m; peak sampled relative energy residual 3.167%/.792%; accumulated position correction .01354/.003125 m; external impulse about 30 N*s, momentum balance to roundoff. The Unity fixture samples compression at outer steps and uses tolerances; results are not Unity execution evidence. PLANE PASS required before NODE BEAM PASS.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
+3. Execute plane contact fixtures; add friction, finite obstacles, self-collision and improved contact energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
-Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
+Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general contact/friction, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

@@ -12,8 +12,9 @@ namespace VectorLab.Research
             public readonly Vector3 Position;
             public readonly float Mass;
             public readonly bool Fixed;
-            public NodeSpec(Vector3 position, float mass, bool fixedNode = false)
-            { Position = position; Mass = mass; Fixed = fixedNode; }
+            public readonly float Radius;
+            public NodeSpec(Vector3 position, float mass, bool fixedNode = false, float radius = 0f)
+            { Position = position; Mass = mass; Fixed = fixedNode; Radius = radius; }
         }
 
         public readonly struct BeamSpec
@@ -77,6 +78,11 @@ namespace VectorLab.Research
             { Spec = spec; A = a; B = b; C = c; D = d; MinimumLength = minimumLength; }
         }
 
+        private readonly StaticPlaneContact[] planes;
+        public Vector3 ContactImpulse { get; private set; }
+        public double ContactKineticLoss { get; private set; }
+        public double ContactCorrectionDistance { get; private set; }
+        public long ContactImpulseCount { get; private set; }
         private readonly TwistJoint[] twists;
         private readonly CrushSpec[] crushSpecs;
         private readonly PlasticCrushElement[] crush;
@@ -127,7 +133,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -140,8 +146,21 @@ namespace VectorLab.Research
             var stiffnessSum = new float[nodes.Length];
             var dampingSum = new float[nodes.Length];
             for (int i = 0; i < nodes.Length; i++)
-                if (!Finite(nodes[i].Position) || !Finite(nodes[i].Mass) || nodes[i].Mass <= 0f)
-                    throw new ArgumentException("Node position and positive mass must be finite.");
+                if (!Finite(nodes[i].Position) || !Finite(nodes[i].Mass) || nodes[i].Mass <= 0f || !Finite(nodes[i].Radius) || nodes[i].Radius < 0f)
+                    throw new ArgumentException("Node position, positive mass and nonnegative radius must be finite.");
+            planes = contactPlanes == null ? Array.Empty<StaticPlaneContact>() :
+                (StaticPlaneContact[])contactPlanes.Clone();
+            if (planes.Length > 3) throw new ArgumentException("At most three orthogonal planes supported.");
+            for (int i = 0; i < planes.Length; i++)
+            {
+                if (planes[i] == null) throw new ArgumentException("Null contact plane.");
+                for (int j = 0; j < i; j++)
+                    if (Mathf.Abs(Vector3.Dot(planes[i].Normal, planes[j].Normal)) > 1e-6f)
+                        throw new ArgumentException("Only mutually orthogonal contact planes supported.");
+                foreach (var node in nodes)
+                    if (planes[i].Clearance(node.Position, node.Radius) < -1e-6f)
+                        throw new ArgumentException("Initial node overlaps a contact plane.");
+            }
             for (int i = 0; i < beams.Length; i++)
             {
                 var b = beams[i];
@@ -261,6 +280,8 @@ namespace VectorLab.Research
             Array.Clear(broken, 0, broken.Length);
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
             foreach (var element in crush) element.Reset();
+            ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
+            ContactCorrectionDistance = 0; ContactImpulseCount = 0;
         }
 
         // Instantaneous change of linear momentum, in N*s.
@@ -359,6 +380,16 @@ namespace VectorLab.Research
                 if (nodes[i].Fixed) continue;
                 velocities[i] += forces[i] * (h / nodes[i].Mass);
                 positions[i] += velocities[i] * h;
+                foreach (var plane in planes)
+                {
+                    var result = plane.Resolve(positions[i], velocities[i], nodes[i].Mass, nodes[i].Radius);
+                    positions[i] = result.Position;
+                    velocities[i] = result.Velocity;
+                    ContactImpulse += result.Impulse;
+                    ContactKineticLoss += result.KineticLoss;
+                    ContactCorrectionDistance += result.Correction;
+                    if (result.Impulse.sqrMagnitude > 0f) ContactImpulseCount++;
+                }
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
