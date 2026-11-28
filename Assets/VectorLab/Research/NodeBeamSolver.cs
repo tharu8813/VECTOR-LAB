@@ -257,6 +257,14 @@ namespace VectorLab.Research
         private readonly BeamSpec[] beams;
         private readonly Vector3[] positions, velocities, forces, appliedLoads, initialDirections;
         private readonly float[] originalLengths, restLengths;
+        // Experimental read-only axial geometry stage. Worker results are
+        // indexed by beam; all mutation and reductions stay on caller thread.
+        private readonly float[] axialGeometryLengths;
+        private readonly Vector3[] axialGeometryAxes;
+        private readonly System.Threading.Tasks.ParallelOptions axialParallelOptions;
+        private readonly Action<int> axialGeometryChunk;
+        public int AxialGeometryWorkers { get; }
+        public long AxialGeometryBatches { get; private set; }
         private readonly bool[] broken;
         private readonly float maxFrequencySquared, maxDampingRate;
 
@@ -348,10 +356,12 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
+            if(axialGeometryWorkers<1||axialGeometryWorkers>8)throw new ArgumentOutOfRangeException(nameof(axialGeometryWorkers));
+            AxialGeometryWorkers=axialGeometryWorkers;
             this.trackEnergy=trackEnergy;
             this.rejectDiscreteFaceBounds=rejectDiscreteFaceBounds;
             if(cacheFaceBounds&&!rejectDiscreteFaceBounds)throw new ArgumentException("Bounds cache requires bounds rejection.");
@@ -394,6 +404,13 @@ namespace VectorLab.Research
             forces = new Vector3[nodes.Length]; appliedLoads = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
             originalLengths = new float[beams.Length]; restLengths = new float[beams.Length];
             broken = new bool[beams.Length];
+            if(AxialGeometryWorkers>1&&beams.Length>0)
+            {
+                axialGeometryLengths=new float[beams.Length];
+                axialGeometryAxes=new Vector3[beams.Length];
+                axialParallelOptions=new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=AxialGeometryWorkers};
+                axialGeometryChunk=PrepareAxialGeometryChunk;
+            }
             failures=new BeamFailure[beams.Length];
             var stiffnessSum = new float[nodes.Length];
             var dampingSum = new float[nodes.Length];
@@ -770,6 +787,7 @@ namespace VectorLab.Research
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
             FaceTravelPairChecks=FaceTravelVelocityEvaluations=0;
+            AxialGeometryBatches=0;
             FaceBoundsBuilds=FaceBoundsReuses=FaceBoundsInvalidations=0;
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
             LocalFacePotentialEvaluations=0;LocalFacePotentialTerms=0;
@@ -822,6 +840,21 @@ namespace VectorLab.Research
             for (int s = 0; s < substeps; s++) { Integrate(h, gravity); ElapsedTime+=h; }
         }
 
+        private void PrepareAxialGeometryChunk(int chunk)
+        {
+            int start=(int)((long)beams.Length*chunk/AxialGeometryWorkers);
+            int end=(int)((long)beams.Length*(chunk+1)/AxialGeometryWorkers);
+            for(int i=start;i<end;i++)
+            {
+                if(broken[i])continue;
+                var b=beams[i];
+                Vector3 delta=positions[b.B]-positions[b.A];
+                float length=delta.magnitude;
+                axialGeometryLengths[i]=length;
+                axialGeometryAxes[i]=length>1e-7f?delta/length:initialDirections[i];
+            }
+        }
+
         private void Integrate(float h, Vector3 gravity)
         {
             if(trackEnergy)
@@ -833,13 +866,23 @@ namespace VectorLab.Research
             double stageStart=auditDiscreteStages?StageEnergy():0;
             double dampingStart=AxialDampingLoss;
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
+            if(axialGeometryChunk!=null)
+            {
+                System.Threading.Tasks.Parallel.For(0,AxialGeometryWorkers,axialParallelOptions,axialGeometryChunk);
+                AxialGeometryBatches++;
+            }
             for (int i = 0; i < beams.Length; i++)
             {
                 if (broken[i]) continue;
                 var b = beams[i];
-                Vector3 delta = positions[b.B] - positions[b.A];
-                float length = delta.magnitude;
-                Vector3 axis = length > 1e-7f ? delta / length : initialDirections[i];
+                float length;Vector3 axis;
+                if(axialGeometryChunk!=null){length=axialGeometryLengths[i];axis=axialGeometryAxes[i];}
+                else
+                {
+                    Vector3 delta = positions[b.B] - positions[b.A];
+                    length = delta.magnitude;
+                    axis = length > 1e-7f ? delta / length : initialDirections[i];
+                }
                 float totalStrain = (length - originalLengths[i]) / originalLengths[i];
                 if ((b.TensionOnly ? totalStrain : Mathf.Abs(totalStrain)) >= b.BreakStrain)
                 {
