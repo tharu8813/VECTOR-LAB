@@ -97,12 +97,19 @@ namespace VectorLab.Research
             if(!Bounded(p)||!Bounded(a)||!Bounded(b)||!Bounded(c)||!Finite(radius)||radius>1000)return false;
             double pad=(double)radius+.002;
             if(!Separated(p.x,a.x,b.x,c.x,pad)&&!Separated(p.y,a.y,b.y,c.y,pad)&&!Separated(p.z,a.z,b.z,c.z,pad))return false;
+            ValidateSeparatedTriangle(a,b,c);
+            return true;
+        }
+
+        // Call only after finite bounded geometry and separation have
+        // been established by a conservative triangle/union bound.
+        internal static void ValidateSeparatedTriangle(Vector3 a,Vector3 b,Vector3 c)
+        {
             Vector3 ab=b-a,ac=c-a,cross=Vector3.Cross(ab,ac);
             double aa=Dot(ab,ab),bb=Dot(ac,ac),determinant=Dot(cross,cross);
             if(double.IsNaN(determinant)||double.IsInfinity(determinant)||
                 determinant<1e-16||determinant<1e-10*aa*bb)
                 throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
-            return true;
         }
         // Cache only query-independent data. Keep ordered vertices so
         // the determinant uses the same floating-point operation order.
@@ -123,11 +130,7 @@ namespace VectorLab.Research
                 if(!Outside(p.x,min.x,max.x,pad)&&!Outside(p.y,min.y,max.y,pad)&&!Outside(p.z,min.z,max.z,pad))return false;
                 if(!validated)
                 {
-                    Vector3 ab=b-a,ac=c-a,cross=Vector3.Cross(ab,ac);
-                    double aa=Dot(ab,ab),bb=Dot(ac,ac),determinant=Dot(cross,cross);
-                    if(double.IsNaN(determinant)||double.IsInfinity(determinant)||
-                        determinant<1e-16||determinant<1e-10*aa*bb)
-                        throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
+                    ValidateSeparatedTriangle(a,b,c);
                     validated=true;
                 }
                 return true;
