@@ -54,10 +54,21 @@ FixedAxisTorsion is a separate scalar rotational chain with unwrapped angular co
 
 Fixture: illustrative E=210 GPa, nu=.30, rho=7850 kg/m³, outer radius .02 m, inner .018 m, two .5 m sections. Independent JavaScript double-precision sanity check: A=2.3876104e-4 m², I=4.32157485e-8 m⁴, J=8.64314971e-8 m⁴, EA/L=1.00279638e8 N/m, EI/L=18150.6144 N*m/rad, GJ/L=13962.0111 N*m/rad. Under ±20 N*m the analytic series shaft twist is ±0.0028649168 rad (±0.16415 deg), matched by the separate numeric reproduction after 4 s. At 120 Hz / 64 substeps free peak sampled energy error was 2.77%, angular momentum .1 kg*m²/s conserved to roundoff; damped free energy converged to 0.0333333 J. These are not Unity/C# execution results or actual material calibration. TORSION PASS is required before NODE BEAM PASS.
 
+## S04c-1: displacement-controlled pinned column
+
+PinnedColumnBuckling is an isolated planar first-sine-mode model, not a general deformable column mesh. With N intervals, h=L/N and lambda=4 sin²(pi/(2N)), the transverse shape is q sin(pi*i/N); its discrete slope factor g=lambda*N/(2h), bending stiffness b=EI*lambda²*N/(2h³), axial stiffness K=EA/L and modal mass rho*A*L/2. Prescribed shortening d produces compressive reaction P=K(d-g*q²/2). Elastic potential is b*q²/2+K(d-g*q²/2)²/2; the modal force is (P*g-b)*q minus viscous damping. The discrete critical reaction is b/g, converging toward the pinned-pinned Euler load pi² EI/L². An exactly straight initial mode stays straight even above critical load, so the fixture supplies a small signed perturbation. The model is limited to 0–1% prescribed shortening and conservative transverse slope <=0.1, with an explicit tangent stiffness guard. Energy comparisons are at fixed shortening only (external work during loading not tracked).
+
+Illustrative circular tube (E=210 GPa, density 7850 kg/m³, radius 20/18 mm, L=3 m). Independent JavaScript double-precision reproduction, not compiled C# or Unity execution:
+- Euler 9952.188 N; N=8/16/32/64 discrete loads 9824.948/9920.255/9944.197/9950.190 N.
+- At 0.8 times critical shortening, a 1 mm seed decays. At 1.5 times, settled amplitude +/-0.0190263 m; at twice, +0.0269072 m. Reaction approaches the discrete critical load.
+- Model uses 120 Hz / 64 substeps, 15 N*s/m modal damping. Added editor checks cover refinement, postbuckling branch, sign symmetry, elastic unloading, reset, timestep rejection, fixed endpoints, energy envelope and CSV traces. COLUMN PASS is required before NODE BEAM PASS. Unity execution is pending.
+
+This is global elastic Euler buckling and reduced-order postbuckling, not local thin-wall folding, material yielding, fracture, or vehicle crash calibration. Real crumple zones require section geometry, material curves, contact and more deformation modes.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
-2. Execute lattice and load fixtures; integrate circular section properties with bending joints, moving-axis 3D torsion, column buckling and strain-rate effects with independent reference benchmarks.
+2. Execute lattice and load fixtures; integrate circular section properties with bending joints, moving-axis 3D torsion, multi-mode and local buckling, plastic collapse and strain-rate effects with independent reference benchmarks.
 3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
