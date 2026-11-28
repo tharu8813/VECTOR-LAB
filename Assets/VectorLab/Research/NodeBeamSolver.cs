@@ -95,6 +95,9 @@ namespace VectorLab.Research
         public long DiscreteFaceBoundsRejected { get; private set; }
         private readonly bool rejectDiscreteFaceBounds;
         public long FrozenPotentialEvaluations { get; private set; }
+        public long LocalFacePotentialEvaluations { get; private set; }
+        public long LocalFacePotentialTerms { get; private set; }
+        private readonly int[][] facePotentialTerms;
         private readonly long[] nodeFaceImpulseCounts;
         private readonly long[] faceImpulseCounts;
         private readonly double[] faceImpulseMagnitudes,faceKineticLosses;
@@ -326,7 +329,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -549,6 +552,7 @@ namespace VectorLab.Research
                 maxFrequencySquared = Mathf.Max(maxFrequencySquared, 2f * stiffnessSum[i] / nodes[i].Mass);
                 maxDampingRate = Mathf.Max(maxDampingRate, 2f * dampingSum[i] / nodes[i].Mass);
             }
+            if(localFaceProjectionEnergy&&trackEnergy)facePotentialTerms=BuildFacePotentialTerms();
             if (!Finite(maxFrequencySquared) || !Finite(maxDampingRate))
                 throw new ArgumentException("Material rates overflow.");
             if(continuousFaceContact &&
@@ -697,6 +701,7 @@ namespace VectorLab.Research
             SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
+            LocalFacePotentialEvaluations=0;LocalFacePotentialTerms=0;
             Array.Clear(nodeFaceImpulseCounts,0,nodeFaceImpulseCounts.Length);
             Array.Clear(faceImpulseCounts,0,faceImpulseCounts.Length);
             Array.Clear(faceImpulseMagnitudes,0,faceImpulseMagnitudes.Length);
@@ -1444,13 +1449,13 @@ namespace VectorLab.Research
             double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;
             if(depth>0)
             {
-                double before=trackEnergy?FrozenPotential():0;
+                double before=trackEnergy?FaceProjectionPotential(faceIndex):0;
                 Vector3 correction=n*(float)(depth/effective);
                 positions[i]+=correction*wi;
                 positions[a]-=correction*(wa*w.x);
                 positions[b]-=correction*(wb*w.y);
                 positions[c]-=correction*(wc*w.z);
-                if(trackEnergy) ContactProjectionEnergy+=FrozenPotential()-before;
+                if(trackEnergy) ContactProjectionEnergy+=FaceProjectionPotential(faceIndex)-before;
                 FaceContactCorrectionDistance+=depth;
             }
             float vn=Vector3.Dot(velocities[i]-(velocities[a]*w.x+velocities[b]*w.y+velocities[c]*w.z),n);
@@ -1555,6 +1560,66 @@ namespace VectorLab.Research
         // Evaluate the geometry with internal plastic state held fixed. Crush
         // Force/ElasticEnergy are cached until the end of the substep, so
         // using MechanicalEnergy here would miss projection work on crush links.
+        // Fixed topology: union all elements incident on the four nodes of
+        // each face response, including elements that may later break.
+        // Sorted unique IDs, allocated at construction, no hot-path allocation.
+        private int[][] BuildFacePotentialTerms()
+        {
+            var incident=new System.Collections.Generic.List<int>[nodes.Length];
+            for(int i=0;i<nodes.Length;i++)incident[i]=new System.Collections.Generic.List<int>();
+            for(int i=0;i<beams.Length;i++){incident[beams[i].A].Add(i);incident[beams[i].B].Add(i);}
+            int crushStart=beams.Length,bendStart=crushStart+crush.Length,twistStart=bendStart+bends.Length;
+            for(int i=0;i<crush.Length;i++)
+            {incident[crushSpecs[i].A].Add(crushStart+i);incident[crushSpecs[i].B].Add(crushStart+i);}
+            for(int i=0;i<bends.Length;i++)
+            {var j=bends[i];incident[j.A].Add(bendStart+i);incident[j.B].Add(bendStart+i);incident[j.C].Add(bendStart+i);}
+            for(int i=0;i<twists.Length;i++)
+            {var j=twists[i];incident[j.A].Add(twistStart+i);incident[j.B].Add(twistStart+i);incident[j.C].Add(twistStart+i);incident[j.D].Add(twistStart+i);}
+            var result=new int[faceContacts.Length][];
+            var unique=new System.Collections.Generic.HashSet<int>();
+            for(int i=0;i<result.Length;i++)
+            {
+                var f=faceContacts[i];unique.Clear();
+                unique.UnionWith(incident[f.Node]);unique.UnionWith(incident[f.A]);
+                unique.UnionWith(incident[f.B]);unique.UnionWith(incident[f.C]);
+                var terms=new int[unique.Count];unique.CopyTo(terms);Array.Sort(terms);result[i]=terms;
+            }
+            return result;
+        }
+        private double FaceProjectionPotential(int faceIndex)
+        {
+            if(facePotentialTerms==null)return FrozenPotential();
+            LocalFacePotentialEvaluations++;
+            var terms=facePotentialTerms[faceIndex];LocalFacePotentialTerms+=terms.Length;
+            int crushStart=beams.Length,bendStart=crushStart+crush.Length,twistStart=bendStart+bends.Length;
+            double sum=0,bend=0,twist=0;
+            foreach(int id in terms)
+            {
+                if(id<crushStart)
+                {
+                    if(!broken[id])sum+=AxialEnergy(id,Vector3.Distance(positions[beams[id].A],positions[beams[id].B]));
+                }
+                else if(id<bendStart)
+                {
+                    int i=id-crushStart;var spec=crushSpecs[i];
+                    double e=Vector3.Distance(positions[spec.A],positions[spec.B])-
+                        (crushLengths[i]-crush[i].PermanentCompression);
+                    sum+=.5*(e<0?spec.Elastic:spec.TensionStiffness)*e*e;
+                }
+                else if(id<twistStart)
+                {
+                    int i=id-bendStart;if(!BendActive(i))continue;var j=bends[i];
+                    Vector3 u=(positions[j.A]-positions[j.B]).normalized,v=(positions[j.C]-positions[j.B]).normalized;
+                    bend+=.5*j.Spec.Stiffness*(u+v).sqrMagnitude;
+                }
+                else
+                {
+                    int i=id-twistStart;if(TwistActive(i))twist+=EvaluateTwist(twists[i]).Energy;
+                }
+            }
+            return sum+bend+twist;
+        }
+
         private double FrozenPotential()
         {
             FrozenPotentialEvaluations++;
