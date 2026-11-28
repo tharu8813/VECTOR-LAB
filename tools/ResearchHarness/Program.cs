@@ -29,6 +29,7 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
         yield return ("refined-roof-impact",()=>RefinedRoofImpact());
         yield return ("refined-workload",RefinedWorkload);
+        yield return ("refined-preset-contract",RefinedPresetContract);
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
@@ -339,6 +340,46 @@ internal static class Program
         }
     }
 
+    private static void RefinedPresetContract()
+    {
+        foreach(bool cabin in new[]{false,true})
+        {
+            var m=new RefinedFrontChassis(refineCabinSkin:cabin);
+            foreach(var preset in new[]{RefinedFrontChassis.SolverPreset.Reference,
+                RefinedFrontChassis.SolverPreset.OptimizedSerial,RefinedFrontChassis.SolverPreset.FastResearch})
+            {
+                bool optimized=preset!=RefinedFrontChassis.SolverPreset.Reference;
+                bool fast=preset==RefinedFrontChassis.SolverPreset.FastResearch;
+                var a=m.CreateSolver(optimized:optimized,cachePatchBounds:fast,groupFaceTravel:fast);
+                var b=m.CreateSolverForPreset(preset);
+                if(a.NodeCount!=b.NodeCount||a.BeamCount!=b.BeamCount||a.FaceContactCount!=b.FaceContactCount||
+                    a.UniqueFaceBounds!=b.UniqueFaceBounds||a.UniqueFaceTravelPairs!=b.UniqueFaceTravelPairs||
+                    a.UniquePatchBounds!=b.UniquePatchBounds||b.AxialGeometryWorkers!=1)
+                    throw new InvalidOperationException("Preset topology or settings mismatch");
+                foreach(var s in new[]{a,b})
+                {
+                    s.Step(1f/120,128,Vector3.zero);
+                    if((s.DiscreteFaceBoundsRejected>0)!=optimized||
+                        (s.PatchBoundsRejectedFaces>0)!=fast||(s.TravelGroupCertifiedPairs>0)!=fast||
+                        s.PatchDirectValidationFaces!=0||s.AxialGeometryBatches!=0)
+                        throw new InvalidOperationException("Preset algorithm engagement");
+                }
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var v=a.Velocity(i);var w=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||v.x!=w.x||v.y!=w.y||v.z!=w.z)
+                        throw new InvalidOperationException("Preset factory state mismatch");
+                }
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries)
+                    throw new InvalidOperationException("Preset diagnostic mismatch");
+            }
+            bool rejected=false;
+            try{m.CreateSolverForPreset((RefinedFrontChassis.SolverPreset)99);}catch(ArgumentOutOfRangeException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Invalid preset accepted");
+        }
+        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, both densities");
+    }
+
     private static void RefinedWorkload()
     {
         const int frames=24;
@@ -386,7 +427,8 @@ internal static class Program
             }
             foreach(var (mode,flags) in options)
             {
-                var s=Make(flags,mode=="patch"||mode=="combined"||mode=="patch_direct",mode=="group_travel"||mode=="combined",mode=="patch_direct");Launch(s);
+                var s=mode=="combined"?model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,frontalWall:true):
+                    Make(flags,mode=="patch"||mode=="patch_direct",mode=="group_travel",mode=="patch_direct");Launch(s);
                 for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
                 s.Reset();Launch(s);
                 var p0=s.Momentum();double initial=s.AppliedImpulseWork;
@@ -447,7 +489,7 @@ internal static class Program
             var solvers=new[]{models[1].CreateSolver(optimized:true,roofStriker:true,strikerContact:false),
                 models[0].CreateSolver(optimized:true,roofStriker:true),
                 models[1].CreateSolver(roofStriker:true),
-                models[1].CreateSolver(optimized:true,roofStriker:true,cachePatchBounds:combined,groupFaceTravel:combined)};
+                models[1].CreateSolverForPreset(combined?RefinedFrontChassis.SolverPreset.FastResearch:RefinedFrontChassis.SolverPreset.OptimizedSerial,roofStriker:true)};
             var modes=new[]{"open","3x3","5x5_reference","5x5_optimized"};
             var initial=new double[4];var momentum0=new Vector3[4];
             var peak=new double[4];var raw=new double[4];var dent=new double[4];var minGap=new double[]{1,1,1,1};
@@ -610,8 +652,8 @@ internal static class Program
     {
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         var a=m.CreateSolver(frontalWall:side==0,sideObstacle:side);
-        var b=m.CreateSolver(frontalWall:side==0,optimized:true,sideObstacle:side,
-            cachePatchBounds:combined,groupFaceTravel:combined);
+        var b=m.CreateSolverForPreset(combined?RefinedFrontChassis.SolverPreset.FastResearch:RefinedFrontChassis.SolverPreset.OptimizedSerial,
+            frontalWall:side==0,sideObstacle:side);
         Vector3 v=side==0?Vector3.forward*3:Vector3.right*(side*3);
         foreach(var s in new[]{a,b})
             for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,v*m.Node(i).Mass);
