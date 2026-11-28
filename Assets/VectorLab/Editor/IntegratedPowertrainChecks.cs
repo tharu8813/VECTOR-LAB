@@ -62,6 +62,7 @@ namespace VectorLab
                 m.ComponentMomentum(s,false).magnitude<.01&&Math.Abs(s.EnergyBalanceResidual())<.1,"Released engine momentum");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FractureEnergyLoss==0&&s.FaceContactImpulseCount==0,"Release reset");
             string dir="Logs/NodeBeamChecks";Directory.CreateDirectory(dir);
+            CheckHood(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -91,17 +92,58 @@ namespace VectorLab
                     double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
                     Require(error<3&&penetration<.002,"Integrated wall momentum/contact");
                     if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
-                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{compression:R},{m.EngineReferenceGap(s):R},{m.MaxMountStrain(s):R},{m.ComponentMomentum(s,true).z:R},{m.ComponentMomentum(s,false).z:R},{m.FirewallHits(s)},{s.FaceContactImpulseCount},{s.ExternalContactImpulse.z:R},{e:R},{r:R},{error:R},{penetration:R}"));
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{compression:R},{m.EngineReferenceGap(s):R},{m.MaxMountStrain(s):R},{m.ComponentMomentum(s,true).z:R},{m.ComponentMomentum(s,false).z:R},{m.EngineFaceHits(s)},{s.FaceContactImpulseCount},{s.ExternalContactImpulse.z:R},{e:R},{r:R},{error:R},{penetration:R}"));
                     if(frame<36)s.Step(Step,substeps,Vector3.zero);
                 }
             }
             double work=s.CrushAbsorbedWork();
-            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | firewall hits {m.FirewallHits(s)} | ledger {peak:P3} | raw {raw:P3}");
+            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | firewall hits {m.EngineFaceHits(s)} | ledger {peak:P3} | raw {raw:P3}");
             Near(first,.15/speed,Step+.001,"First wall contact");
             Require(work>100&&work<energy&&mount>.0001&&minGap>-.02&&peak<.05&&raw<.05,"Integrated wall envelope");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FaceContactImpulseCount==0&&
                 Math.Abs(s.EnergyBalanceResidual())<1e-6,"Integrated reset");
             return new Result(work,compression,minGap,mount,peak);
+        }
+        // Released engine moving upward against the actual deformable hood.
+        // Keep other face pairs disabled in the matched open/guarded cases.
+        private static void CheckHood(IntegratedPowertrainChassis m,string dir)
+        {
+            var both=m.CreateSolver(engineHood:true);
+            Require(both.FaceContactCount==332&&both.FacePatchCount==61,"Independent firewall/hood patch groups");
+            var open=Hood(m,false,128,Path.Combine(dir,"engine-hood-open.csv"));
+            var guarded=Hood(m,true,128,Path.Combine(dir,"engine-hood-guarded.csv"));
+            var fine=Hood(m,true,256,Path.Combine(dir,"engine-hood-fine.csv"));
+            Require(Math.Abs(open)<.05&&guarded>1&&fine>1,"Hood momentum transfer");
+            Near(guarded,fine,Math.Max(5,Math.Abs(guarded)*.1),"Hood impulse refinement");
+            Debug.Log($"VECTOR LAB ENGINE HOOD PASS | transfer {open:F4}/{guarded:F4}/{fine:F4} Ns");
+        }
+        private static double Hood(IntegratedPowertrainChassis m,bool enabled,int substeps,string path)
+        {
+            var s=m.CreateSolver(skinContact:false,firewall:false,engineHood:enabled);
+            Require(s.FaceContactCount==(enabled?64:0)&&s.FacePatchCount==(enabled?8:0),"Hood-only topology");
+            Require(m.ReleaseEngine(s)==8,"Hood fixture release");
+            for(int i=IntegratedPowertrainChassis.EngineStart;i<IntegratedPowertrainChassis.TransmissionStart;i++)
+                s.ApplyImpulse(i,Vector3.up*(3*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();
+            double energy=s.AppliedImpulseWork,peak=0,raw=0;
+            using(var csv=new StreamWriter(path))
+            {
+                csv.WriteLine("time_s,engine_center_y_m,hood_center_y_m,engine_momentum_y_ns,engine_face_hits,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                for(int frame=0;frame<=30;frame++)
+                {
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e)/energy);raw=Math.Max(raw,Math.Abs(r)/energy);
+                    double error=(s.Momentum()-p0).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<1&&penetration<.002,"Hood momentum/contact");
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{m.ComponentCenter(s,true).y:R},{s.Position(FrontPanelChassis.Start(FrontPanelChassis.Panel.Hood)+4).y:R},{m.ComponentMomentum(s,true).y:R},{m.EngineFaceHits(s)},{e:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<30)s.Step(Step,substeps,Vector3.zero);
+                }
+            }
+            Require((enabled?m.EngineFaceHits(s)>0:m.EngineFaceHits(s)==0)&&peak<.05&&raw<.05,"Hood contact/energy envelope");
+            double transfer=p0.y-m.ComponentMomentum(s,true).y;
+            Debug.Log($"VECTOR LAB ENGINE HOOD | enabled {enabled} {substeps} | hits {m.EngineFaceHits(s)} | transfer {transfer:F4} Ns | ledger {peak:P3} | raw {raw:P3}");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&m.EngineFaceHits(s)==0,"Hood reset");
+            return transfer;
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
