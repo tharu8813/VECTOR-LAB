@@ -79,6 +79,20 @@ namespace VectorLab.Research
         }
 
         private readonly StaticPlaneContact[] planes;
+        private readonly SelfContactSettings selfContact;
+        private readonly SelfPair[] selfPairs;
+        public double SelfContactKineticLoss { get; private set; }
+        public double SelfContactCorrectionDistance { get; private set; }
+        public Vector3 SelfContactSupportImpulse { get; private set; }
+        public long SelfContactImpulseCount { get; private set; }
+
+        private readonly struct SelfPair
+        {
+            public readonly int A, B;
+            public readonly int[] AxialLinks;
+            public SelfPair(int a, int b, int[] links)
+            { A = a; B = b; AxialLinks = links; }
+        }
         public Vector3 ContactImpulse { get; private set; }
         public double ContactKineticLoss { get; private set; }
         public Vector3 ContactFrictionImpulse { get; private set; }
@@ -135,7 +149,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -270,7 +284,68 @@ namespace VectorLab.Research
             }
             if (!Finite(maxFrequencySquared) || !Finite(maxDampingRate))
                 throw new ArgumentException("Material rates overflow.");
+            selfContact = selfContactSettings;
+            if (selfContact != null && planes.Length != 0)
+                throw new ArgumentException("Combined plane/self contact is not supported by this prototype.");
+            selfPairs = BuildSelfPairs();
             Reset();
+        }
+
+        private SelfPair[] BuildSelfPairs()
+        {
+            if (selfContact == null) return Array.Empty<SelfPair>();
+            if (nodes.Length > 512) throw new ArgumentException("Self-contact prototype supports at most 512 nodes.");
+            var axial = new System.Collections.Generic.Dictionary<long, System.Collections.Generic.List<int>>();
+            for (int i = 0; i < beams.Length; i++)
+            {
+                long key = PairKey(beams[i].A, beams[i].B);
+                if (!axial.TryGetValue(key, out var list))
+                    axial[key] = list = new System.Collections.Generic.List<int>();
+                list.Add(i);
+            }
+            var compression = new System.Collections.Generic.HashSet<long>();
+            foreach (var spec in crushSpecs) compression.Add(PairKey(spec.A, spec.B));
+            var result = new System.Collections.Generic.List<SelfPair>();
+            for (int a = 0; a < nodes.Length; a++)
+            for (int b = a + 1; b < nodes.Length; b++)
+            {
+                if (nodes[a].Radius <= 0 || nodes[b].Radius <= 0 || (nodes[a].Fixed && nodes[b].Fixed)) continue;
+                long key = PairKey(a, b);
+                if (compression.Contains(key)) continue;
+                axial.TryGetValue(key, out var links);
+                if (links == null && Vector3.Distance(nodes[a].Position, nodes[b].Position) <
+                    nodes[a].Radius + nodes[b].Radius - 1e-6f)
+                    throw new ArgumentException("Initially overlapping unconnected self-contact nodes.");
+                result.Add(new SelfPair(a, b, links == null ? Array.Empty<int>() : links.ToArray()));
+            }
+            return result.ToArray();
+        }
+
+        private void ResolveSelfContacts()
+        {
+            if (selfContact == null) return;
+            for (int iteration = 0; iteration < selfContact.Iterations; iteration++)
+            foreach (var pair in selfPairs)
+            {
+                bool linked = false;
+                foreach (int beam in pair.AxialLinks)
+                    if (!broken[beam]) { linked = true; break; }
+                if (linked) continue;
+                int a = pair.A, b = pair.B;
+                var result = SpherePairContact.Resolve(positions[a], positions[b], velocities[a], velocities[b],
+                    nodes[a].Radius, nodes[b].Radius, nodes[a].Mass, nodes[b].Mass,
+                    nodes[a].Fixed, nodes[b].Fixed, selfContact);
+                positions[a] = result.PositionA; positions[b] = result.PositionB;
+                velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
+                SelfContactKineticLoss += result.KineticLoss;
+                SelfContactCorrectionDistance += result.Correction;
+                if (result.ImpulseOnB.sqrMagnitude > 0f)
+                {
+                    SelfContactImpulseCount++;
+                    if (nodes[a].Fixed) SelfContactSupportImpulse += result.ImpulseOnB;
+                    if (nodes[b].Fixed) SelfContactSupportImpulse -= result.ImpulseOnB;
+                }
+            }
         }
 
         public void Reset()
@@ -285,6 +360,8 @@ namespace VectorLab.Research
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0;
+            SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
+            SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
         }
 
         // Instantaneous change of linear momentum, in N*s.
@@ -382,6 +459,9 @@ namespace VectorLab.Research
             {
                 if (nodes[i].Fixed) continue;
                 velocities[i] += forces[i] * (h / nodes[i].Mass);
+                if (selfContact != null && nodes[i].Radius > 0 &&
+                    velocities[i].magnitude * h > .5f * nodes[i].Radius)
+                    throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
                 positions[i] += velocities[i] * h;
                 foreach (var plane in planes)
                 {
@@ -398,6 +478,7 @@ namespace VectorLab.Research
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
+            ResolveSelfContacts();
             // Synchronize constitutive state with new positions before returning
             // diagnostics or beginning the next explicit substep.
             for (int i = 0; i < crush.Length; i++)

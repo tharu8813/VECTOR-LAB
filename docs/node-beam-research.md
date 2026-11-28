@@ -103,12 +103,18 @@ This is velocity-level stick/slip for point masses without spin; static contact 
 
 Editor checks: oblique static/kinetic impulses in 3D, Coulomb bound, energy loss, separating contact, invalid coefficient ordering, sliding distance at 8/32 substeps, momentum/energy ledger, reset, 20/40 degree inclines. Synthetic 2 kg node, initial horizontal speed 4 m/s, mu_s=.6, mu_k=.4, gravity 9.81 m/s²: ideal sliding stop distance 2.038736 m; 20 degree incline stays at zero tangential velocity and 40 degree incline reaches about 3.299788 m/s after 1 s in independent double-precision reproduction. Small positional creep on 20 degree incline is expected. FRICTION PASS required before NODE BEAM PASS; Unity execution pending.
 
+## S05c-1: discrete sphere self-contact
+
+Optional SelfContactSettings enables frictionless node-node contact for positive-radius nodes. Candidate pairs are precomputed (quadratic, at most 512 nodes); fixed-fixed pairs and permanent crush-link pairs are excluded, and axial neighbors are excluded while any connecting beam is intact. Broken beams allow contact again. Inverse-mass-weighted penetration correction and equal/opposite normal impulses use the current center direction; restitution is suppressed below the bounce threshold. Fixed supports receive the opposite reaction, with net support impulse reported separately. Kinetic loss, correction distance, impulse count and reset are tracked separately from plane diagnostics. Four sequential sweeps by default, configurable 1–16. Reject initially overlapping unconnected nodes and coincident centers; reject per-substep drift beyond half a participating node's radius. This is not continuous collision detection and can still miss grazing events or leave residual overlap in dense networks. Positional correction may change elastic energy and angular momentum; only central impulses conserve pair angular momentum at fixed positions. Combined self/plane contact is explicitly rejected until a shared contact iteration exists. No friction, beam/triangle contacts or spatial broadphase yet.
+
+Independent JavaScript double-precision two-node reproduction (2/3 kg, radii .2 m, incoming +3/-1 m/s, e=.5): outgoing -.6/+1.4 m/s, momentum 3 N*s, kinetic energy 10.5 -> 3.3 J, loss 7.2 J. Correction distance 4.167 mm at 8 substeps and 1.042 mm at 32 substeps (120 Hz). Unity fixtures cover pair conservation, fixed support reaction, intact-neighbor exclusion, fracture reactivation, separating overlap, reset, invalid initial overlap and excessive travel. SELF CONTACT PASS required before NODE BEAM PASS; no compiled Unity results yet.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute plane contact/friction fixtures; add self-collision, finite obstacles and improved contact energy accounting.
+3. Execute plane/self-contact fixtures; add shared contact iterations, spatial broadphase, finite obstacles, continuous collision and improved energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
-Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
+Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
