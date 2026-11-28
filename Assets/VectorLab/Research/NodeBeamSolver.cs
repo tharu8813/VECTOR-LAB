@@ -97,7 +97,12 @@ namespace VectorLab.Research
         public long FrozenPotentialEvaluations { get; private set; }
         public long LocalFacePotentialEvaluations { get; private set; }
         public long LocalFacePotentialTerms { get; private set; }
-        private readonly int[][] facePotentialTerms;
+        private readonly int[][] facePotentialTerms,nodePotentialTerms;
+        private readonly int[] pairPotentialScratch;
+        public long LocalStaticPotentialEvaluations { get; private set; }
+        public long LocalSelfPotentialEvaluations { get; private set; }
+        public long LocalStaticPotentialTerms { get; private set; }
+        public long LocalSelfPotentialTerms { get; private set; }
         private readonly long[] nodeFaceImpulseCounts;
         private readonly long[] faceImpulseCounts;
         private readonly double[] faceImpulseMagnitudes,faceKineticLosses;
@@ -329,7 +334,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -552,7 +557,16 @@ namespace VectorLab.Research
                 maxFrequencySquared = Mathf.Max(maxFrequencySquared, 2f * stiffnessSum[i] / nodes[i].Mass);
                 maxDampingRate = Mathf.Max(maxDampingRate, 2f * dampingSum[i] / nodes[i].Mass);
             }
-            if(localFaceProjectionEnergy&&trackEnergy)facePotentialTerms=BuildFacePotentialTerms();
+            if(trackEnergy&&(localFaceProjectionEnergy||localStaticSelfProjectionEnergy))
+            {
+                var incident=BuildNodePotentialTerms();
+                if(localFaceProjectionEnergy)facePotentialTerms=BuildFacePotentialTerms(incident);
+                if(localStaticSelfProjectionEnergy)
+                {
+                    nodePotentialTerms=incident;
+                    pairPotentialScratch=new int[beams.Length+crush.Length+bends.Length+twists.Length];
+                }
+            }
             if (!Finite(maxFrequencySquared) || !Finite(maxDampingRate))
                 throw new ArgumentException("Material rates overflow.");
             if(continuousFaceContact &&
@@ -702,6 +716,8 @@ namespace VectorLab.Research
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
             DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
             LocalFacePotentialEvaluations=0;LocalFacePotentialTerms=0;
+            LocalStaticPotentialEvaluations=LocalSelfPotentialEvaluations=0;
+            LocalStaticPotentialTerms=LocalSelfPotentialTerms=0;
             Array.Clear(nodeFaceImpulseCounts,0,nodeFaceImpulseCounts.Length);
             Array.Clear(faceImpulseCounts,0,faceImpulseCounts.Length);
             Array.Clear(faceImpulseMagnitudes,0,faceImpulseMagnitudes.Length);
@@ -1117,9 +1133,10 @@ namespace VectorLab.Research
         {
             bool projected=trackEnergy&&(positions[a].x!=result.PositionA.x||positions[a].y!=result.PositionA.y||positions[a].z!=result.PositionA.z||
                 positions[b].x!=result.PositionB.x||positions[b].y!=result.PositionB.y||positions[b].z!=result.PositionB.z);
-            double before=projected?FrozenPotential():0;
+            int count=projected&&nodePotentialTerms!=null?MergePairPotentialTerms(a,b):0;
+            double before=projected?SelfProjectionPotential(count):0;
             positions[a] = result.PositionA; positions[b] = result.PositionB;
-            if(projected) ContactProjectionEnergy+=FrozenPotential()-before;
+            if(projected) ContactProjectionEnergy+=SelfProjectionPotential(count)-before;
             velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
             if(trackEnergy&&(projected||result.ImpulseOnB.sqrMagnitude>0))
             {energyContactSeen[a]=true;energyContactSeen[b]=true;}
@@ -1340,9 +1357,9 @@ namespace VectorLab.Research
         private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box,float startClearance)
         {
             bool projected=trackEnergy&&(positions[i].x!=result.Position.x||positions[i].y!=result.Position.y||positions[i].z!=result.Position.z);
-            double before=projected?FrozenPotential():0;
+            double before=projected?StaticProjectionPotential(i):0;
             positions[i] = result.Position;
-            if(projected) ContactProjectionEnergy+=FrozenPotential()-before;
+            if(projected) ContactProjectionEnergy+=StaticProjectionPotential(i)-before;
             velocities[i] = result.Velocity;
             if(trackEnergy)
             {
@@ -1563,7 +1580,7 @@ namespace VectorLab.Research
         // Fixed topology: union all elements incident on the four nodes of
         // each face response, including elements that may later break.
         // Sorted unique IDs, allocated at construction, no hot-path allocation.
-        private int[][] BuildFacePotentialTerms()
+        private int[][] BuildNodePotentialTerms()
         {
             var incident=new System.Collections.Generic.List<int>[nodes.Length];
             for(int i=0;i<nodes.Length;i++)incident[i]=new System.Collections.Generic.List<int>();
@@ -1575,6 +1592,12 @@ namespace VectorLab.Research
             {var j=bends[i];incident[j.A].Add(bendStart+i);incident[j.B].Add(bendStart+i);incident[j.C].Add(bendStart+i);}
             for(int i=0;i<twists.Length;i++)
             {var j=twists[i];incident[j.A].Add(twistStart+i);incident[j.B].Add(twistStart+i);incident[j.C].Add(twistStart+i);incident[j.D].Add(twistStart+i);}
+            var result=new int[nodes.Length][];
+            for(int i=0;i<result.Length;i++)result[i]=incident[i].ToArray();
+            return result;
+        }
+        private int[][] BuildFacePotentialTerms(int[][] incident)
+        {
             var result=new int[faceContacts.Length][];
             var unique=new System.Collections.Generic.HashSet<int>();
             for(int i=0;i<result.Length;i++)
@@ -1591,10 +1614,43 @@ namespace VectorLab.Research
             if(facePotentialTerms==null)return FrozenPotential();
             LocalFacePotentialEvaluations++;
             var terms=facePotentialTerms[faceIndex];LocalFacePotentialTerms+=terms.Length;
+            return LocalPotential(terms,terms.Length);
+        }
+        private double StaticProjectionPotential(int node)
+        {
+            if(nodePotentialTerms==null)return FrozenPotential();
+            var terms=nodePotentialTerms[node];LocalStaticPotentialEvaluations++;LocalStaticPotentialTerms+=terms.Length;
+            return LocalPotential(terms,terms.Length);
+        }
+        // Sorted union into a reusable buffer: no quadratic pair cache,
+        // shared beam/joint terms appear once even if both nodes move.
+        private int MergePairPotentialTerms(int a,int b)
+        {
+            var x=nodePotentialTerms[a];var y=nodePotentialTerms[b];
+            int i=0,j=0,count=0;
+            while(i<x.Length||j<y.Length)
+            {
+                int id;
+                if(j==y.Length||(i<x.Length&&x[i]<y[j]))id=x[i++];
+                else if(i==x.Length||y[j]<x[i])id=y[j++];
+                else{id=x[i++];j++;}
+                pairPotentialScratch[count++]=id;
+            }
+            return count;
+        }
+        private double SelfProjectionPotential(int count)
+        {
+            if(nodePotentialTerms==null)return FrozenPotential();
+            LocalSelfPotentialEvaluations++;LocalSelfPotentialTerms+=count;
+            return LocalPotential(pairPotentialScratch,count);
+        }
+        private double LocalPotential(int[] terms,int count)
+        {
             int crushStart=beams.Length,bendStart=crushStart+crush.Length,twistStart=bendStart+bends.Length;
             double sum=0,bend=0,twist=0;
-            foreach(int id in terms)
+            for(int k=0;k<count;k++)
             {
+                int id=terms[k];
                 if(id<crushStart)
                 {
                     if(!broken[id])sum+=AxialEnergy(id,Vector3.Distance(positions[beams[id].A],positions[beams[id].B]));
