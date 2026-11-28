@@ -65,10 +65,18 @@ Illustrative circular tube (E=210 GPa, density 7850 kg/m³, radius 20/18 mm, L=3
 
 This is global elastic Euler buckling and reduced-order postbuckling, not local thin-wall folding, material yielding, fracture, or vehicle crash calibration. Real crumple zones require section geometry, material curves, contact and more deformation modes.
 
+## S04c-2: irreversible compression and energy absorption
+
+PlasticCrushElement is a standalone 1D compression-only phenomenological element, not a shell or the pinned column. Prescribed compression x gives force max(0,k(x-p)), with irreversible shortening p. The yield envelope is Y(p)=Y0+H*p+Hd*max(0,p-pd). A closed-form return to the piecewise-linear envelope prevents further yield overrun. On unloading p stays constant and the element cannot pull the impactor. Work classified as absorbed is the integral of the envelope from zero to p: Y0*p+H*p²/2+Hd*max(0,p-pd)²/2. Recoverable elastic energy is F²/(2k). This convention counts hardening work as irreversible and does not separate heat or stored microstructural energy. Out-of-range stroke is rejected rather than silently clamped. No fracture, strain-rate dependence, lateral geometry or coupling to the car.
+
+Fixture (synthetic): k=1 MN/m, Y0=10 kN, H=20 kN/m, densification begins at p=.15 m with extra 300 kN/m, stroke .35 m. At x=.112 m, p=.1 m, F=12 kN, absorbed 1100 J and elastic 72 J. At x=.229 m, p=.2 m, F=29 kN, absorbed 2775 J and elastic 420.5 J. Trapezoidal force/displacement integration independently checks loading and unloading work. One-dimensional 100 kg impactor at 5 and 8 m/s is stepped at 120 Hz / 64 substeps until separation, with energy balance checked and CSV output.
+
+Independent JavaScript double-precision reproduction (not Unity execution): 5 m/s initial 1250 J, permanent shortening .106343 m, absorbed 1176.522 J, rebound speed 1.213 m/s, maximum absolute balance error 3.241 J; 8 m/s initial 3200 J, permanent shortening .200121 m, absorbed 2778.506 J, rebound speed 2.904 m/s, max error 5.714 J. CRUSH PASS is now required before NODE BEAM PASS. Unity compilation and execution remain pending. These values are synthetic, not measured crush characteristics of a vehicle.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
-2. Execute lattice and load fixtures; integrate circular section properties with bending joints, moving-axis 3D torsion, multi-mode and local buckling, plastic collapse and strain-rate effects with independent reference benchmarks.
+2. Execute lattice and load fixtures; integrate circular section properties with bending joints, moving-axis 3D torsion, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
