@@ -31,11 +31,13 @@ namespace VectorLab.Research
 
         // Research parameter only: the validated baseline remains 1.
         public float FrontBendScale { get; }
-        public RefinedFrontChassis(float frontBendScale=1f)
+        public bool MatchPanelElasticEnergy { get; }
+        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false)
         {
             if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
                 throw new ArgumentOutOfRangeException(nameof(frontBendScale));
             FrontBendScale=frontBendScale;
+            MatchPanelElasticEnergy=matchPanelElasticEnergy;
             var original=new IntegratedPowertrainChassis();
             var body=new FrontPanelChassis();
             var ns=new List<NodeBeamSolver.NodeSpec>();
@@ -90,6 +92,8 @@ namespace VectorLab.Research
                     grid[k,y*Grid+x]=id;
                 }
                 int Id(int x,int y)=>grid[k,y*Grid+x];
+                var panelIds=new int[Grid*Grid];
+                for(int i=0;i<panelIds.Length;i++)panelIds[i]=grid[k,i];
                 var links=new Dictionary<(int,int),int>();
                 int Link(int a,int b)
                 {
@@ -98,7 +102,15 @@ namespace VectorLab.Research
                     index=bs.Count;links.Add(key,index);
                     // In-plane 2D spring stiffness unchanged at half spacing;
                     // damping scaled with spacing. Not a convergence proof.
-                    bs.Add(new NodeBeamSolver.BeamSpec(a,b,80000,30,.012f,.4f,15,.18f));
+                    // 3x3 -> 5x5: axis link sum(length^2) is 5/6 of
+                    // coarse, diagonal sum is unchanged. Only correct axis links.
+                    bool axial=false;
+                    if(MatchPanelElasticEnergy)
+                    {
+                        int ia=Array.IndexOf(panelIds,a),ib=Array.IndexOf(panelIds,b);
+                        axial=ia%Grid==ib%Grid||ia/Grid==ib/Grid;
+                    }
+                    bs.Add(new NodeBeamSolver.BeamSpec(a,b,MatchPanelElasticEnergy&&axial?96000:80000,30,.012f,.4f,15,.18f));
                     return index;
                 }
                 var ts=new List<int>();
@@ -115,8 +127,8 @@ namespace VectorLab.Research
                         if(p==FrontPanelChassis.Panel.Hood){ts.Add(a);ts.Add(c);ts.Add(d);ts.Add(a);ts.Add(d);ts.Add(b);}
                         else{ts.Add(a);ts.Add(d);ts.Add(c);ts.Add(a);ts.Add(b);ts.Add(d);}
                     }
-                    if(x>0&&x<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x-1,y),a),Link(a,Id(x+1,y)),40*FrontBendScale));
-                    if(y>0&&y<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x,y-1),a),Link(a,Id(x,y+1)),40*FrontBendScale));
+                    if(x>0&&x<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x-1,y),a),Link(a,Id(x+1,y)),40*FrontBendScale*(MatchPanelElasticEnergy?.8f:1f)));
+                    if(y>0&&y<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x,y-1),a),Link(a,Id(x,y+1)),40*FrontBendScale*(MatchPanelElasticEnergy?.8f:1f)));
                 }
                 triangles[k]=ts.ToArray();
             }
