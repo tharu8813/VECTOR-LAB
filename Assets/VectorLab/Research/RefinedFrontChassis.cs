@@ -29,8 +29,13 @@ namespace VectorLab.Research
         public int PanelNode(FrontPanelChassis.Panel p,int x,int y)=>grid[(int)p,y*Grid+x];
         public int TriangleIndex(FrontPanelChassis.Panel p,int i)=>triangles[(int)p][i];
 
-        public RefinedFrontChassis()
+        // Research parameter only: the validated baseline remains 1.
+        public float FrontBendScale { get; }
+        public RefinedFrontChassis(float frontBendScale=1f)
         {
+            if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
+                throw new ArgumentOutOfRangeException(nameof(frontBendScale));
+            FrontBendScale=frontBendScale;
             var original=new IntegratedPowertrainChassis();
             var body=new FrontPanelChassis();
             var ns=new List<NodeBeamSolver.NodeSpec>();
@@ -110,8 +115,8 @@ namespace VectorLab.Research
                         if(p==FrontPanelChassis.Panel.Hood){ts.Add(a);ts.Add(c);ts.Add(d);ts.Add(a);ts.Add(d);ts.Add(b);}
                         else{ts.Add(a);ts.Add(d);ts.Add(c);ts.Add(a);ts.Add(b);ts.Add(d);}
                     }
-                    if(x>0&&x<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x-1,y),a),Link(a,Id(x+1,y)),40));
-                    if(y>0&&y<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x,y-1),a),Link(a,Id(x,y+1)),40));
+                    if(x>0&&x<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x-1,y),a),Link(a,Id(x+1,y)),40*FrontBendScale));
+                    if(y>0&&y<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x,y-1),a),Link(a,Id(x,y+1)),40*FrontBendScale));
                 }
                 triangles[k]=ts.ToArray();
             }
