@@ -58,7 +58,7 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false)
         {
             var pose=(NodeBeamSolver.NodeSpec[])nodes.Clone();
             var faces=new List<NodeFaceContact.Spec>();
@@ -67,6 +67,13 @@ namespace VectorLab.Research
                 foreach(var f in CasedPowertrainChassis.FirewallContacts())
                     faces.Add(new NodeFaceContact.Spec(Map(f.Node),Map(f.A),Map(f.B),Map(f.C),
                         restitution:f.Restitution,bounceThreshold:f.BounceThreshold,patch:f.Patch));
+            if(engineHood)
+                for(int i=EngineStart;i<TransmissionStart;i++)
+                    for(int j=0;j<8;j++)
+                        faces.Add(new NodeFaceContact.Spec(i,
+                            body.TriangleIndex(FrontPanelChassis.Panel.Hood,3*j),
+                            body.TriangleIndex(FrontPanelChassis.Panel.Hood,3*j+1),
+                            body.TriangleIndex(FrontPanelChassis.Panel.Hood,3*j+2),patch:1));
             StaticPlaneContact[] planes=null;
             if(frontalWall)
             {
@@ -78,8 +85,8 @@ namespace VectorLab.Research
                 foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
                 planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
             }
-            // Explicit skin/skeleton and engine/firewall patches only.
-            // No engine/hood, engine/subframe or general self collision.
+            // Explicit skin/skeleton, engine/firewall and optional engine/hood patches.
+            // No engine/subframe or general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,constrainRestingContact:frontalWall);
         }
@@ -116,7 +123,9 @@ namespace VectorLab.Research
             }
             return maximum;
         }
-        public long FirewallHits(NodeBeamSolver s)
+        // Aggregate over engine query nodes; hood-only and firewall-only fixtures
+        // isolate the individual surface. Combined mode is not per-patch telemetry.
+        public long EngineFaceHits(NodeBeamSolver s)
         {Check(s);long count=0;for(int i=EngineStart;i<TransmissionStart;i++)count+=s.NodeFaceImpulseCount(i);return count;}
         private void Check(NodeBeamSolver s)
         {if(s==null||s.NodeCount!=NodeCount||s.BeamCount!=BeamCount||s.BendCount!=BendCount||
