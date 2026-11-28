@@ -21,7 +21,12 @@ namespace VectorLab
                     for(int i=1;i<4;i++)Near(s.Velocity(i).z,-10.909091,.005,"Moving vertex response");
                 Require((s.Momentum()-Vector3.back*80-s.ExternalContactImpulse).magnitude<.02&&
                     Math.Abs(s.EnergyBalanceResidual())<.2&&s.MaximumContactPenetration()<1e-5,"Swept face ledger");
-                s.Reset();Require(s.SweptFaceContactCount==0&&s.SweptFaceQueryCount==0&&s.TruncatedFaceDriftTime==0,"CCD reset");
+                Require(s.FaceImpulseCount(0)==1&&s.FaceImpulseCount(0)==s.FaceContactImpulseCount,"Swept face attribution");
+                Near(s.FaceQueryImpulse(0).z,fixedFace?120:98.181818,.02,"Swept query impulse");
+                Near(s.FaceImpulseMagnitude(0),fixedFace?120:98.181818,.02,"Swept scalar impulse");
+                Near(s.FaceKineticLoss(0),s.FaceContactKineticLoss,.001,"Swept loss attribution");
+                s.Reset();Require(s.FaceImpulseCount(0)==0&&s.FaceImpulseMagnitude(0)==0&&s.FaceKineticLoss(0)==0&&s.FaceQueryImpulse(0)==Vector3.zero,"Swept diagnostics reset");
+                Require(s.SweptFaceContactCount==0&&s.SweptFaceQueryCount==0&&s.TruncatedFaceDriftTime==0,"CCD reset");
             }
 
             // Independent pair event at .4 of step, face at .45, upper plane
