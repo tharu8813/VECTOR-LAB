@@ -214,6 +214,20 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
+        // Explicit externally commanded failure, e.g. a controlled release
+        // fixture. Same energy accounting as constitutive strain fracture.
+        // Does not impart an impulse or prescribe component motion.
+        public bool BreakBeam(int i)
+        {
+            if(broken[i]) return false;
+            var b=beams[i];
+            double before=trackEnergy?AxialEnergy(i,Vector3.Distance(positions[b.A],positions[b.B]))+
+                BendingEnergy()+TwistEnergy():0;
+            broken[i]=true;
+            if(trackEnergy) FractureEnergyLoss+=Math.Max(0,before-BendingEnergy()-TwistEnergy());
+            return true;
+        }
+
         public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
@@ -612,9 +626,7 @@ namespace VectorLab.Research
                 float totalStrain = (length - originalLengths[i]) / originalLengths[i];
                 if ((b.TensionOnly ? totalStrain : Mathf.Abs(totalStrain)) >= b.BreakStrain)
                 {
-                    double before=trackEnergy?AxialEnergy(i,length)+BendingEnergy()+TwistEnergy():0;
-                    broken[i] = true;
-                    if(trackEnergy) FractureEnergyLoss+=Math.Max(0,before-BendingEnergy()-TwistEnergy());
+                    BreakBeam(i);
                     continue;
                 }
 

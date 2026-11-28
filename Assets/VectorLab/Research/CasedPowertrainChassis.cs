@@ -69,6 +69,48 @@ namespace VectorLab.Research
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
         public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
         public bool IsMount(int i)=>i>=firstMount&&i<lastMount;
+        private static bool EngineNode(int i)=>i>=EngineStart&&i<TransmissionStart;
+
+        // Structural connectivity, not contact: an isolated engine may
+        // still touch other parts. Count all surviving outgoing paths,
+        // including engine/transmission links and any future crush links.
+        public int EngineAttachmentCount(NodeBeamSolver s)
+        {
+            Check(s);int count=0;
+            for(int i=0;i<beams.Length;i++)
+                if(!s.IsBroken(i)&&EngineNode(beams[i].A)!=EngineNode(beams[i].B))count++;
+            foreach(var q in crush)if(EngineNode(q.A)!=EngineNode(q.B))count++;
+            return count;
+        }
+        // Controlled fixture, not a material failure prediction. Sever only
+        // links crossing the engine boundary; preserve internal casing and
+        // transmission mounts. Contact definitions stay active.
+        public int ReleaseEngine(NodeBeamSolver s)
+        {
+            Check(s);
+            foreach(var q in crush)
+                if(EngineNode(q.A)!=EngineNode(q.B))
+                    throw new InvalidOperationException("Cannot release an engine with an outgoing crush link.");
+            int released=0;
+            for(int i=0;i<beams.Length;i++)
+                if(EngineNode(beams[i].A)!=EngineNode(beams[i].B)&&s.BreakBeam(i))released++;
+            return released;
+        }
+        public Vector3 ComponentMomentum(NodeBeamSolver s,bool engine)
+        {
+            Check(s);int start=engine?EngineStart:TransmissionStart;
+            Vector3 result=Vector3.zero;
+            for(int i=0;i<8;i++)result+=s.Velocity(start+i)*nodes[start+i].Mass;
+            return result;
+        }
+        public void ImpulseEngine(NodeBeamSolver s,Vector3 velocityChange)
+        {
+            Check(s);
+            if(float.IsNaN(velocityChange.sqrMagnitude)||float.IsInfinity(velocityChange.sqrMagnitude))
+                throw new ArgumentException("Invalid engine velocity change.");
+            for(int i=EngineStart;i<TransmissionStart;i++)
+                s.ApplyImpulse(i,velocityChange*nodes[i].Mass);
+        }
         public NodeBeamSolver CreateSolver(bool underbodyObstacle=false,bool continuous=false,bool firewall=false)
         {
             // Localized block beneath engine only, not a road plane. At rest
