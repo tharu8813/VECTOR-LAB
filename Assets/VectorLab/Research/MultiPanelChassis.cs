@@ -75,6 +75,7 @@ namespace VectorLab.Research
         private static int Map(Panel p,int i)=>i<9?Start(p)+i:Donor(p,Rim[i-9]);
         public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
+        public NodeBeamSolver.BendSpec Bend(int i)=>bends[i];
         public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
         public int TriangleIndex(Panel p,int index)
         {
