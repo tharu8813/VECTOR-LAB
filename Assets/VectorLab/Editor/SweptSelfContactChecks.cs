@@ -63,7 +63,7 @@ namespace VectorLab
                 Array.Empty<NodeBeamSolver.BeamSpec>(),contactPlanes:new[]{new StaticPlaneContact(Vector3.up,0,0)},
                 selfContactSettings:new SelfContactSettings(),continuousSelfContact:true); }
             catch(ArgumentException) { rejected=true; }
-            Require(rejected,"Mixed CCD mode not rejected");
+            Require(rejected,"Static obstacles without static CCD not rejected");
             Debug.Log("VECTOR LAB SWEPT SELF CONTACT PASS | TOI, high-speed momentum, energy, chain and fixed support");
         }
         private static NodeBeamSolver Create(NodeBeamSolver.NodeSpec[] nodes,float e)=>

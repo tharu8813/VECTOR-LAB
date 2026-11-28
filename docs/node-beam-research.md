@@ -141,11 +141,19 @@ Optional continuousSelfContact uses relative linear drift and the stable smaller
 
 Independent analytical/JavaScript reference: 2/3 kg nodes starting at -1/+1 m, radii .1 m, velocities +240/-120 m/s, e=.5, 120 Hz single substep. TOI 5 ms, outgoing -84/+96 m/s, final positions -.08/.72 m, total momentum 120 N*s, initial energy 79200 J, loss 58320 J, final energy 20880 J. Oblique normalized TOI .6133333 for 2 m horizontal separation, .12 m offset and 3 m relative drift; .21 m offset misses. Editor fixtures also include elastic three-node event chain, fixed support, intact-link exclusion, reset and incompatible-mode rejection. SWEPT SELF CONTACT PASS required before NODE BEAM PASS; Unity compilation/execution pending.
 
+## S05d-3b: unified static/pair continuous contact
+
+Enable continuousStaticContact and continuousSelfContact together to use a common event clock for moving nodes, fixed planes and static boxes. Each event search compares all static hits and active swept sphere pairs, advances all movable nodes to the earliest TOI, applies the appropriate impulse, then searches again with updated velocities. Static hits win exact ties; stable node/obstacle/pair enumeration breaks other ties. The shared 32-event limit truncates global drift, recorded once in TruncatedSelfDriftTime; static-only per-node eight-event limit remains unchanged. SweptContactCount and SweptSelfContactCount distinguish event families; external impulse and total kinetic loss retain the existing ledger. Discrete cleanup still follows drift. Static obstacles without static CCD remain rejected in swept-self mode. This supersedes the S05d-3a mixed-mode restriction.
+
+Independent JavaScript 1D reference: two 2 kg spheres, radius .1 m, 120 Hz single step, front .6 m from wall, incoming -240 m/s. Elastic wall then pair: event times 2.0833 and 7.5 ms, final positions 1.4/1.8 m, velocities 0/240 m/s, wall impulse 960 N*s, no loss. Wall restitution .5 with rear initially 1 m: events 2.0833/7.9167 ms, final positions .8/1.05 m, velocities 0/120 m/s, external impulse 720 N*s, loss 43200 J. Rear approaching stationary front (rear 1.6 m), elastic pair then inelastic wall: events 3.3333/5.4167 ms, both stop, external impulse 480 N*s, loss 57600 J. Editor fixtures exercise plane and finite box variants, reset and global event budget. UNIFIED SWEPT CONTACT PASS required before NODE BEAM PASS; Unity compilation/execution pending.
+
+Limits: 512-node swept self mode and quadratic scans per event, sequential tie handling (not simultaneous constraint solve), no self-contact friction or swept beam/mesh contacts, numerical grazing and endpoint projection limitations. Static sweep geometry is unchanged. No real-time timing claims.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, unify static and self CCD event scheduling, optimize swept broadphase and improve energy accounting.
+3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD, optimize swept broadphase and improve energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 

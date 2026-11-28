@@ -313,8 +313,9 @@ namespace VectorLab.Research
             this.continuousSelfContact = continuousSelfContact;
             if (continuousSelfContact)
             {
-                if (selfContact == null || nodes.Length > 512 || planes.Length != 0 || boxes.Length != 0)
-                    throw new ArgumentException("Swept self-contact requires self settings, at most 512 nodes and no static obstacles.");
+                if (selfContact == null || nodes.Length > 512 ||
+                    (!continuousStaticContact && planes.Length + boxes.Length > 0))
+                    throw new ArgumentException("Swept self-contact requires self settings, at most 512 nodes and static CCD when obstacles exist.");
                 var swept = new System.Collections.Generic.List<long>();
                 for (int a = 0; a < nodes.Length; a++)
                 for (int b = a + 1; b < nodes.Length; b++)
@@ -575,82 +576,113 @@ namespace VectorLab.Research
                 }
         }
 
-        // All nodes share one event clock; re-search after every velocity change.
-        private void DriftWithSweptSelf(float h)
+        private readonly struct StaticHit
         {
-            float remaining = h;
-            for (int eventIndex = 0; eventIndex < 32 && remaining > 0; eventIndex++)
-            {
-                double earliest = 2;
-                int hitA = -1, hitB = -1;
-                Vector3 normal = Vector3.zero;
-                foreach (long key in sweptSelfPairs)
-                {
-                    int a = (int)(key >> 32), b = (int)key;
-                    if (!SelfPairActive(key,a,b)) continue;
-                    SweptSelfCandidateChecks++;
-                    if (SweptSpherePair.TryHit(positions[a],positions[b],
-                        (velocities[b]-velocities[a])*remaining,nodes[a].Radius,nodes[b].Radius,out var hit)
-                        && hit.Time < earliest)
-                    {
-                        earliest = hit.Time; hitA = a; hitB = b; normal = hit.Normal;
-                    }
-                }
-                if (hitA < 0) { AdvanceAll(remaining); return; }
-                AdvanceAll(remaining*(float)earliest);
-                var result = SpherePairContact.ResolveKnownContact(positions[hitA],positions[hitB],
-                    velocities[hitA],velocities[hitB],nodes[hitA].Radius,nodes[hitB].Radius,
-                    nodes[hitA].Mass,nodes[hitB].Mass,nodes[hitA].Fixed,nodes[hitB].Fixed,
-                    selfContact,normal,true);
-                RecordSelfContact(hitA,hitB,result);
-                SweptSelfContactCount++;
-                remaining *= (float)(1-earliest);
-            }
-            // Freeze global drift at the last resolved event if the budget is exhausted.
-            TruncatedSelfDriftTime += remaining;
+            public readonly double Time;
+            public readonly Vector3 Normal;
+            public readonly StaticPlaneContact Plane;
+            public readonly StaticBoxContact Box;
+            public StaticHit(double time,Vector3 normal,StaticPlaneContact plane,StaticBoxContact box)
+            { Time=time; Normal=normal; Plane=plane; Box=box; }
         }
 
-        private void DriftWithStaticSweep(int i, float h)
+        private bool FindStaticHit(int i,float remaining,out StaticHit hit)
         {
-            float remaining = h, radius = nodes[i].Radius;
-            for (int eventIndex = 0; eventIndex < 8 && remaining > 0; eventIndex++)
+            hit=new StaticHit(2,Vector3.zero,null,null);
+            if(nodes[i].Fixed) return false;
+            Vector3 start=positions[i], delta=velocities[i]*remaining;
+            float radius=nodes[i].Radius;
+            foreach(var plane in planes)
             {
-                Vector3 start = positions[i], delta = velocities[i] * remaining;
-                double earliest = 2;
-                Vector3 normal = Vector3.zero;
-                StaticPlaneContact hitPlane = null;
-                StaticBoxContact hitBox = null;
-                foreach (var plane in planes)
+                double vn=Vector3.Dot(delta,plane.Normal);
+                if(vn>=0) continue;
+                double t=Math.Max(0,-plane.Clearance(start,radius)/vn);
+                if(t<=1 && t<hit.Time) hit=new StaticHit(t,plane.Normal,plane,null);
+            }
+            foreach(var box in boxes)
+                if(SweptBoxContact.TryHit(box,start,delta,radius,out var candidate) && candidate.Time<hit.Time)
+                    hit=new StaticHit(candidate.Time,candidate.Normal,null,box);
+            return hit.Time<=1;
+        }
+
+        private void ApplyStaticHit(int i,StaticHit hit)
+        {
+            var box=hit.Box; var plane=hit.Plane;
+            float radius=nodes[i].Radius;
+            float clearance=box!=null?box.Clearance(positions[i],radius):plane.Clearance(positions[i],radius);
+            var result=StaticPlaneContact.ResolveNormal(positions[i],velocities[i],nodes[i].Mass,
+                Mathf.Min(0,clearance),hit.Normal,
+                box!=null?box.Restitution:plane.Restitution,
+                box!=null?box.BounceThreshold:plane.BounceThreshold,
+                box!=null?box.StaticFriction:plane.StaticFriction,
+                box!=null?box.KineticFriction:plane.KineticFriction,true);
+            RecordStaticContact(i,result,box!=null);
+            SweptContactCount++;
+        }
+
+        // All moving nodes and both contact families share one event clock.
+        // Static hits win exact time ties; node and obstacle ordering is stable.
+        private void DriftWithSweptSelf(float h)
+        {
+            float remaining=h;
+            for(int eventIndex=0;eventIndex<32 && remaining>0;eventIndex++)
+            {
+                double earliest=2;
+                int hitA=-1,hitB=-1,staticNode=-1;
+                StaticHit staticHit=default;
+                Vector3 normal=Vector3.zero;
+                if(continuousStaticContact)
+                    for(int i=0;i<nodes.Length;i++)
+                        if(FindStaticHit(i,remaining,out var candidate) && candidate.Time<earliest)
+                        {
+                            earliest=candidate.Time; staticNode=i; staticHit=candidate;
+                        }
+                foreach(long key in sweptSelfPairs)
                 {
-                    double vn = Vector3.Dot(delta, plane.Normal);
-                    if (vn >= 0) continue;
-                    double clearance = plane.Clearance(start, radius);
-                    double t = Math.Max(0, -clearance / vn);
-                    if (t <= 1 && t < earliest)
-                    { earliest = t; normal = plane.Normal; hitPlane = plane; hitBox = null; }
+                    int a=(int)(key>>32),b=(int)key;
+                    if(!SelfPairActive(key,a,b)) continue;
+                    SweptSelfCandidateChecks++;
+                    if(SweptSpherePair.TryHit(positions[a],positions[b],
+                        (velocities[b]-velocities[a])*remaining,nodes[a].Radius,nodes[b].Radius,out var hit)
+                        && hit.Time<earliest)
+                    {
+                        earliest=hit.Time; hitA=a; hitB=b; normal=hit.Normal; staticNode=-1;
+                    }
                 }
-                foreach (var box in boxes)
-                    if (SweptBoxContact.TryHit(box, start, delta, radius, out var hit) && hit.Time < earliest)
-                    { earliest = hit.Time; normal = hit.Normal; hitBox = box; hitPlane = null; }
-                if (earliest > 1)
+                if(hitA<0 && staticNode<0) { AdvanceAll(remaining); return; }
+                AdvanceAll(remaining*(float)earliest);
+                if(staticNode>=0) ApplyStaticHit(staticNode,staticHit);
+                else
                 {
-                    positions[i] = start + delta;
+                    var result=SpherePairContact.ResolveKnownContact(positions[hitA],positions[hitB],
+                        velocities[hitA],velocities[hitB],nodes[hitA].Radius,nodes[hitB].Radius,
+                        nodes[hitA].Mass,nodes[hitB].Mass,nodes[hitA].Fixed,nodes[hitB].Fixed,
+                        selfContact,normal,true);
+                    RecordSelfContact(hitA,hitB,result);
+                    SweptSelfContactCount++;
+                }
+                remaining*=(float)(1-earliest);
+            }
+            // One global interval, not one interval per node. Do not double count
+            // it in the static-only per-node truncation diagnostic.
+            TruncatedSelfDriftTime+=remaining;
+        }
+
+        private void DriftWithStaticSweep(int i,float h)
+        {
+            float remaining=h;
+            for(int eventIndex=0;eventIndex<8 && remaining>0;eventIndex++)
+            {
+                if(!FindStaticHit(i,remaining,out var hit))
+                {
+                    positions[i]+=velocities[i]*remaining;
                     return;
                 }
-                Vector3 position = start + delta * (float)earliest;
-                float clearanceAtHit = hitBox != null ? hitBox.Clearance(position,radius) : hitPlane.Clearance(position,radius);
-                var result = StaticPlaneContact.ResolveNormal(position, velocities[i], nodes[i].Mass,
-                    Mathf.Min(0, clearanceAtHit), normal,
-                    hitBox != null ? hitBox.Restitution : hitPlane.Restitution,
-                    hitBox != null ? hitBox.BounceThreshold : hitPlane.BounceThreshold,
-                    hitBox != null ? hitBox.StaticFriction : hitPlane.StaticFriction,
-                    hitBox != null ? hitBox.KineticFriction : hitPlane.KineticFriction, true);
-                RecordStaticContact(i,result,hitBox != null);
-                SweptContactCount++;
-                remaining *= (float)(1-earliest);
+                positions[i]+=velocities[i]*(remaining*(float)hit.Time);
+                ApplyStaticHit(i,hit);
+                remaining*=(float)(1-hit.Time);
             }
-            // Do not advance blindly past a bounded event budget.
-            TruncatedDriftTime += remaining;
+            TruncatedDriftTime+=remaining;
         }
 
         private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box)
