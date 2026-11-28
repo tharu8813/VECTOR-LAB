@@ -3,19 +3,19 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // Explicit two-sided sphere/triangle interior contacts only.
-    // Edges, vertices, face crossing and continuous collision are not covered.
+    // Explicit two-sided discrete sphere/triangle contacts, including edges and vertices.
+    // Continuous crossing detection is not covered.
     public static class NodeFaceContact
     {
         public readonly struct Spec
         {
-            public readonly int Node,A,B,C;
+            public readonly int Node,A,B,C,Patch;
             public readonly float Restitution,BounceThreshold;
-            public Spec(int node,int a,int b,int c,float restitution=0,float bounceThreshold=.2f)
-            {Node=node;A=a;B=b;C=c;Restitution=restitution;BounceThreshold=bounceThreshold;}
+            public Spec(int node,int a,int b,int c,float restitution=0,float bounceThreshold=.2f,int patch=-1)
+            {Node=node;A=a;B=b;C=c;Restitution=restitution;BounceThreshold=bounceThreshold;Patch=patch;}
             internal void Validate(int count)
             {
-                if(Node<0||Node>=count||A<0||A>=count||B<0||B>=count||C<0||C>=count||
+                if(Patch< -1||Node<0||Node>=count||A<0||A>=count||B<0||B>=count||C<0||C>=count||
                     Node==A||Node==B||Node==C||A==B||B==C||C==A||
                     !Finite(Restitution)||Restitution<0||Restitution>1||!Finite(BounceThreshold)||BounceThreshold<0)
                     throw new ArgumentException("Invalid explicit face contact.");
@@ -52,6 +52,53 @@ namespace VectorLab.Research
             geometry=new Geometry(normal,new Vector3((float)w,(float)u,(float)v),distance);
             return true;
         }
+        public enum Feature { Interior, Edge, Vertex }
+        public readonly struct Closest
+        {
+            public readonly Vector3 Point,Normal,Weights;
+            public readonly float Distance;
+            public readonly Feature Kind;
+            public Closest(Vector3 point,Vector3 normal,Vector3 weights,float distance,Feature kind)
+            {Point=point;Normal=normal;Weights=weights;Distance=distance;Kind=kind;}
+        }
+        // Keep TryGeometry as an interior projection query. For actual
+        // contact, use the closest point over the entire closed triangle.
+        public static Closest ClosestGeometry(Vector3 p,Vector3 a,Vector3 b,Vector3 c)
+        {
+            Vector3 weights,point;
+            if(TryGeometry(p,a,b,c,out var g))
+            {
+                weights=g.Weights;
+                point=a*weights.x+b*weights.y+c*weights.z;
+            }
+            else
+            {
+                double best=double.PositiveInfinity;
+                weights=Vector3.zero;point=Vector3.zero;
+                Segment(p,a,b,Vector3.right,Vector3.up,ref best,ref point,ref weights);
+                Segment(p,b,c,Vector3.up,Vector3.forward,ref best,ref point,ref weights);
+                Segment(p,c,a,Vector3.forward,Vector3.right,ref best,ref point,ref weights);
+            }
+            Vector3 separation=p-point;
+            double distance=Math.Sqrt(Dot(separation,separation));
+            if(double.IsNaN(distance)||double.IsInfinity(distance)||distance>float.MaxValue)
+                throw new InvalidOperationException("Nonfinite closest triangle distance.");
+            int zeros=(weights.x==0?1:0)+(weights.y==0?1:0)+(weights.z==0?1:0);
+            var kind=zeros>=2?Feature.Vertex:zeros==1?Feature.Edge:Feature.Interior;
+            return new Closest(point,distance>1e-7?separation/(float)distance:Vector3.zero,
+                weights,(float)distance,kind);
+        }
+        private static void Segment(Vector3 p,Vector3 a,Vector3 b,Vector3 wa,Vector3 wb,
+            ref double best,ref Vector3 point,ref Vector3 weights)
+        {
+            Vector3 ab=b-a;
+            double t=Math.Max(0,Math.Min(1,Dot(p-a,ab)/Dot(ab,ab)));
+            Vector3 q=a+ab*(float)t;
+            double distance=Dot(p-q,p-q);
+            if(distance>=best)return;
+            best=distance;point=q;weights=wa*(float)(1-t)+wb*(float)t;
+        }
+
         private static double Dot(Vector3 a,Vector3 b)=>(double)a.x*b.x+(double)a.y*b.y+(double)a.z*b.z;
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
     }

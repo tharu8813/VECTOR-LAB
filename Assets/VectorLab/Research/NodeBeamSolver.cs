@@ -80,6 +80,8 @@ namespace VectorLab.Research
         }
 
         private readonly NodeFaceContact.Spec[] faceContacts;
+        private readonly int[][] faceGroups;
+        public int FacePatchCount=>faceGroups.Length;
         public int FaceContactCount=>faceContacts.Length;
         public long FaceContactImpulseCount { get; private set; }
         public double FaceContactKineticLoss { get; private set; }
@@ -232,16 +234,38 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
                 if (!Finite(nodes[i].Position) || !Finite(nodes[i].Mass) || nodes[i].Mass <= 0f || !Finite(nodes[i].Radius) || nodes[i].Radius < 0f)
                     throw new ArgumentException("Node position, positive mass and nonnegative radius must be finite.");
-            foreach(var face in faceContacts)
+            var groups=new System.Collections.Generic.List<System.Collections.Generic.List<int>>();
+            var patchIndices=new System.Collections.Generic.Dictionary<(int,int),int>();
+            var uniqueFaces=new System.Collections.Generic.HashSet<(int,int,int,int)>();
+            for(int faceIndex=0;faceIndex<faceContacts.Length;faceIndex++)
             {
+                var face=faceContacts[faceIndex];
                 face.Validate(nodes.Length);
+                int[] ids={face.A,face.B,face.C};Array.Sort(ids);
+                if(!uniqueFaces.Add((face.Node,ids[0],ids[1],ids[2])))
+                    throw new ArgumentException("Duplicate node/triangle contact.");
+                int group;
+                if(face.Patch<0||!patchIndices.TryGetValue((face.Node,face.Patch),out group))
+                {
+                    group=groups.Count;
+                    groups.Add(new System.Collections.Generic.List<int>());
+                    if(face.Patch>=0)patchIndices.Add((face.Node,face.Patch),group);
+                }
+                else
+                {
+                    var first=faceContacts[groups[group][0]];
+                    if(first.Restitution!=face.Restitution||first.BounceThreshold!=face.BounceThreshold)
+                        throw new ArgumentException("Contact patch coefficients must agree.");
+                }
+                groups[group].Add(faceIndex);
                 if(nodes[face.Node].Fixed||nodes[face.Node].Radius<=0)
                     throw new ArgumentException("Face contact sphere must be mobile with positive radius.");
-                if(NodeFaceContact.TryGeometry(nodes[face.Node].Position,nodes[face.A].Position,
-                    nodes[face.B].Position,nodes[face.C].Position,out var g) &&
-                    Math.Abs(g.Distance)<nodes[face.Node].Radius-1e-6f)
-                    throw new ArgumentException("Initial node overlaps triangle face.");
+                var g=NodeFaceContact.ClosestGeometry(nodes[face.Node].Position,nodes[face.A].Position,
+                    nodes[face.B].Position,nodes[face.C].Position);
+                if(g.Distance<nodes[face.Node].Radius-1e-6f)
+                    throw new ArgumentException("Initial node overlaps triangle.");
             }
+            faceGroups=groups.ConvertAll(group=>group.ToArray()).ToArray();
             planes = contactPlanes == null ? Array.Empty<StaticPlaneContact>() :
                 (StaticPlaneContact[])contactPlanes.Clone();
             if (planes.Length > 3) throw new ArgumentException("At most three orthogonal planes supported.");
@@ -473,9 +497,10 @@ namespace VectorLab.Research
                         Vector3.Distance(positions[a], positions[b]));
             }
             foreach(var face in faceContacts)
-                if(NodeFaceContact.TryGeometry(positions[face.Node],positions[face.A],positions[face.B],
-                    positions[face.C],out var g))
-                    maximum=Mathf.Max(maximum,nodes[face.Node].Radius-Mathf.Abs(g.Distance));
+            {
+                var g=NodeFaceContact.ClosestGeometry(positions[face.Node],positions[face.A],positions[face.B],positions[face.C]);
+                maximum=Mathf.Max(maximum,nodes[face.Node].Radius-g.Distance);
+            }
             return maximum;
         }
 
@@ -927,15 +952,27 @@ namespace VectorLab.Research
         }
         private void ResolveFaceSweep(bool allowRestitution)
         {
-            foreach(var f in faceContacts)
+            foreach(var group in faceGroups)
             {
+                // One closest feature per sphere/explicit patch per sweep.
+                // Prevent a coplanar shared diagonal from acting as a ridge.
+                int selected=-1;
+                NodeFaceContact.Closest g=default;
+                foreach(int index in group)
+                {
+                    var candidate=faceContacts[index];
+                    var q=NodeFaceContact.ClosestGeometry(positions[candidate.Node],positions[candidate.A],
+                        positions[candidate.B],positions[candidate.C]);
+                    if(selected<0||q.Distance<g.Distance)
+                    {selected=index;g=q;}
+                }
+                var f=faceContacts[selected];
                 int i=f.Node,a=f.A,b=f.B,c=f.C;
-                if(!NodeFaceContact.TryGeometry(positions[i],positions[a],positions[b],positions[c],out var g))continue;
-                float depth=nodes[i].Radius-Mathf.Abs(g.Distance);
+                float depth=nodes[i].Radius-g.Distance;
                 if(depth<0)continue;
-                if(Mathf.Abs(g.Distance)<1e-7f)
-                    throw new InvalidOperationException("Ambiguous face contact side; reset required.");
-                Vector3 n=g.Distance>0?g.Normal:-g.Normal;
+                if(g.Distance<=1e-7f)
+                    throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
+                Vector3 n=g.Normal;
                 Vector3 w=g.Weights;
                 float wi=InverseMass(i),wa=InverseMass(a),wb=InverseMass(b),wc=InverseMass(c);
                 double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;

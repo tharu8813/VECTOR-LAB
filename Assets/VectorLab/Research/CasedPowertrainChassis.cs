@@ -88,8 +88,8 @@ namespace VectorLab.Research
             var result=new NodeFaceContact.Spec[16];
             for(int i=0;i<8;i++)
             {
-                result[2*i]=new NodeFaceContact.Spec(EngineStart+i,14,15,17);
-                result[2*i+1]=new NodeFaceContact.Spec(EngineStart+i,14,17,16);
+                result[2*i]=new NodeFaceContact.Spec(EngineStart+i,14,15,17,patch:0);
+                result[2*i+1]=new NodeFaceContact.Spec(EngineStart+i,14,17,16,patch:0);
             }
             return result;
         }

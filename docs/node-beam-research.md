@@ -257,12 +257,20 @@ CasedPowertrainChassis.CreateSolver(firewall:true) opts into 16 pairs (eight eng
 
 Next: robust closest-point edge/vertex contact and continuous surface detection, then integrated firewall and underbody response; do not treat this proxy as a real collision surface yet.
 
+## S06e-2b2: closest triangle boundary and explicit contact patches
+
+ClosestGeometry retains the legacy interior projection query and extends it with nearest segment/vertex selection. Nonnegative distance and outward radial normal use the actual closest point; barycentric weights identify interior, edge and vertex and distribute impulse. Initial overlap and penetration diagnostics now include edges/vertices. Optional Spec.Patch groups triangles for the same sphere, with one nearest feature per group per sweep and stable input-order tie break. Default -1 remains independent; explicitly grouped triangles must share restitution/bounce threshold, duplicates rejected regardless of winding. The firewall uses eight groups of two triangles to avoid treating its shared diagonal as an independent ridge. This is an explicit local patch policy, not a general collision manifold; do not group separate or sharply folded surfaces that require simultaneous constraints. Existing self-contact can still overlap surface constraints; projection and finite precision may change geometry. Relative-travel guard and discrete-only restriction remain.
+
+Analytical fixture: 2 kg sphere approaching at 2 m/s along the edge radial normal (0,-.6,.8), restitution .5. At equal edge weights, fixed support rebound 1 m/s, impulse 6 N*s, loss 3 J; mobile edge vertices of 3 kg each yield effective inverse mass 2/3, impulse 4.5 N*s, sphere .25 m/s, two vertices -.75 m/s, loss 2.25 J, unused vertex stationary. Fixed vertex gives same fixed-support scalar result. Editor tests also check rigid transform, winding reversal, initial overlap rejection and coplanar diagonal seam (on and off seam, one impulse, no lateral impulse). NODE FACE BOUNDARY PASS required before NODE BEAM PASS. These are analytical targets; Unity compile/run pending.
+
+Next S06e-2b3: continuous moving sphere/triangle detection including feature transitions and bounded TOI, then integrated component impact. No general surface-surface collisions, material calibration or guaranteed nonpenetration yet.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and validate side/cabin ledgers and resting-force constraint, validate free-body coarse/refined roof impact fixtures, validate lumped/cased powertrain and validate discrete face contact and develop edge/vertex/continuous surface collision, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and validate side/cabin ledgers and resting-force constraint, validate free-body coarse/refined roof impact fixtures, validate lumped/cased powertrain and validate discrete interior/boundary contacts and develop continuous surface collision, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
