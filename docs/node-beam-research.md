@@ -135,11 +135,17 @@ Independent JavaScript geometry reference: .05 m thick box, radius .1 m, segment
 
 Limits: static geometry only, constant drift velocity within a substep; no swept node-node or beam/triangle contacts, no exact simultaneous impact solve, no guarantee against numerical grazing misses or tunneling caused by subsequent positional corrections. Existing self-contact travel guard still applies. Event budget truncation intentionally sacrifices elapsed displacement, not time integration or kinetic energy. No measured real-time performance.
 
+## S05d-3a: continuous moving sphere pairs
+
+Optional continuousSelfContact uses relative linear drift and the stable smaller quadratic root for sphere/sphere TOI, with incoming normal tests and exact tangent ignored. After the common force kick, all nodes advance on one global event clock to the earliest active pair, apply the known-normal impulse (without a second overlap gate), and search again. Topology exclusion and fixed supports are retained. Pair keys are lexicographically ordered. At most 32 global events per substep; unprocessed drift is truncated and recorded. Existing discrete pair sweeps run afterwards for residual overlap. The half-radius travel guard is bypassed only in this mode. Requires self-contact settings, at most 512 nodes, and no static planes/boxes until a unified global event scheduler is implemented. Uses all-pairs scans for swept candidates even if endpoint hash is enabled; no real-time performance claim. No continuous beam/surface contact, exact simultaneous impacts, friction or guarantee against grazing precision errors.
+
+Independent analytical/JavaScript reference: 2/3 kg nodes starting at -1/+1 m, radii .1 m, velocities +240/-120 m/s, e=.5, 120 Hz single substep. TOI 5 ms, outgoing -84/+96 m/s, final positions -.08/.72 m, total momentum 120 N*s, initial energy 79200 J, loss 58320 J, final energy 20880 J. Oblique normalized TOI .6133333 for 2 m horizontal separation, .12 m offset and 3 m relative drift; .21 m offset misses. Editor fixtures also include elastic three-node event chain, fixed support, intact-link exclusion, reset and incompatible-mode rejection. SWEPT SELF CONTACT PASS required before NODE BEAM PASS; Unity compilation/execution pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
-3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, add swept self-contact and improved energy accounting.
+3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, unify static and self CCD event scheduling, optimize swept broadphase and improve energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 

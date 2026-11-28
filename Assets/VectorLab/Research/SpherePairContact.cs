@@ -49,9 +49,17 @@ namespace VectorLab.Research
                 return new Result(a, b, va, vb, Vector3.zero, 0, 0);
             if (distance < 1e-7f)
                 throw new InvalidOperationException("Coincident contact nodes; reset required.");
-            Vector3 normal = difference / distance;
+            return ResolveKnownContact(a,b,va,vb,ra,rb,ma,mb,fixedA,fixedB,settings,difference/distance,allowRestitution);
+        }
+
+        // Called at the known swept time of impact, avoiding an endpoint
+        // overlap test that could miss contact due to float rounding.
+        internal static Result ResolveKnownContact(Vector3 a, Vector3 b, Vector3 va, Vector3 vb,
+            float ra, float rb, float ma, float mb, bool fixedA, bool fixedB,
+            SelfContactSettings settings, Vector3 normal, bool allowRestitution)
+        {
             double wa = fixedA ? 0 : 1.0 / ma, wb = fixedB ? 0 : 1.0 / mb, w = wa + wb;
-            float penetration = Mathf.Max(0, radius - distance);
+            float penetration = Mathf.Max(0, ra + rb - Vector3.Dot(b-a,normal));
             a -= normal * (float)(penetration * wa / w);
             b += normal * (float)(penetration * wb / w);
             float vn = Vector3.Dot(vb - va, normal);

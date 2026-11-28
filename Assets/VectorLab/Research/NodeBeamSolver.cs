@@ -81,6 +81,11 @@ namespace VectorLab.Research
         private readonly StaticPlaneContact[] planes;
         private readonly StaticBoxContact[] boxes;
         private readonly bool continuousStaticContact;
+        private readonly bool continuousSelfContact;
+        private readonly long[] sweptSelfPairs;
+        public long SweptSelfContactCount { get; private set; }
+        public long SweptSelfCandidateChecks { get; private set; }
+        public double TruncatedSelfDriftTime { get; private set; }
         public long SweptContactCount { get; private set; }
         public double TruncatedDriftTime { get; private set; }
         public int BoxCount => boxes.Length;
@@ -155,7 +160,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -305,6 +310,18 @@ namespace VectorLab.Research
             if (!Finite(maxFrequencySquared) || !Finite(maxDampingRate))
                 throw new ArgumentException("Material rates overflow.");
             selfContact = selfContactSettings;
+            this.continuousSelfContact = continuousSelfContact;
+            if (continuousSelfContact)
+            {
+                if (selfContact == null || nodes.Length > 512 || planes.Length != 0 || boxes.Length != 0)
+                    throw new ArgumentException("Swept self-contact requires self settings, at most 512 nodes and no static obstacles.");
+                var swept = new System.Collections.Generic.List<long>();
+                for (int a = 0; a < nodes.Length; a++)
+                for (int b = a + 1; b < nodes.Length; b++)
+                    if (nodes[a].Radius > 0 && nodes[b].Radius > 0 && !(nodes[a].Fixed && nodes[b].Fixed))
+                        swept.Add(PairKey(a,b));
+                sweptSelfPairs = swept.ToArray();
+            }
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             if (selfContact != null)
             {
@@ -393,16 +410,7 @@ namespace VectorLab.Research
                 var result = SpherePairContact.Resolve(positions[a], positions[b], velocities[a], velocities[b],
                     nodes[a].Radius, nodes[b].Radius, nodes[a].Mass, nodes[b].Mass,
                     nodes[a].Fixed, nodes[b].Fixed, selfContact, allowRestitution);
-                positions[a] = result.PositionA; positions[b] = result.PositionB;
-                velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
-                SelfContactKineticLoss += result.KineticLoss;
-                SelfContactCorrectionDistance += result.Correction;
-                if (result.ImpulseOnB.sqrMagnitude > 0f)
-                {
-                    SelfContactImpulseCount++;
-                    if (nodes[a].Fixed) SelfContactSupportImpulse += result.ImpulseOnB;
-                    if (nodes[b].Fixed) SelfContactSupportImpulse -= result.ImpulseOnB;
-                }
+                RecordSelfContact(a,b,result);
             }
         }
 
@@ -419,6 +427,7 @@ namespace VectorLab.Research
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0;
             SweptContactCount = 0; TruncatedDriftTime = 0;
+            SweptSelfContactCount = 0; SweptSelfCandidateChecks = 0; TruncatedSelfDriftTime = 0;
             LastSelfCandidateCount = 0; TotalSelfCandidateChecks = 0;
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
@@ -519,14 +528,18 @@ namespace VectorLab.Research
             {
                 if (nodes[i].Fixed) continue;
                 velocities[i] += forces[i] * (h / nodes[i].Mass);
-                if (selfContact != null && nodes[i].Radius > 0 &&
+                if (!continuousSelfContact && selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
-                if (continuousStaticContact) DriftWithStaticSweep(i, h);
-                else positions[i] += velocities[i] * h;
+                if (!continuousSelfContact)
+                {
+                    if (continuousStaticContact) DriftWithStaticSweep(i, h);
+                    else positions[i] += velocities[i] * h;
+                }
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
             }
+            if (continuousSelfContact) DriftWithSweptSelf(h);
             ResolveContacts();
             // Synchronize constitutive state with new positions before returning
             // diagnostics or beginning the next explicit substep.
@@ -536,6 +549,65 @@ namespace VectorLab.Research
                 double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
                 crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
             }
+        }
+
+        private void RecordSelfContact(int a,int b,SpherePairContact.Result result)
+        {
+            positions[a] = result.PositionA; positions[b] = result.PositionB;
+            velocities[a] = result.VelocityA; velocities[b] = result.VelocityB;
+            SelfContactKineticLoss += result.KineticLoss;
+            SelfContactCorrectionDistance += result.Correction;
+            if (result.ImpulseOnB.sqrMagnitude > 0f)
+            {
+                SelfContactImpulseCount++;
+                if (nodes[a].Fixed) SelfContactSupportImpulse += result.ImpulseOnB;
+                if (nodes[b].Fixed) SelfContactSupportImpulse -= result.ImpulseOnB;
+            }
+        }
+
+        private void AdvanceAll(float seconds)
+        {
+            for (int i = 0; i < nodes.Length; i++)
+                if (!nodes[i].Fixed)
+                {
+                    positions[i] += velocities[i] * seconds;
+                    if (!Finite(positions[i])) throw new InvalidOperationException("Nonfinite swept drift; reset required.");
+                }
+        }
+
+        // All nodes share one event clock; re-search after every velocity change.
+        private void DriftWithSweptSelf(float h)
+        {
+            float remaining = h;
+            for (int eventIndex = 0; eventIndex < 32 && remaining > 0; eventIndex++)
+            {
+                double earliest = 2;
+                int hitA = -1, hitB = -1;
+                Vector3 normal = Vector3.zero;
+                foreach (long key in sweptSelfPairs)
+                {
+                    int a = (int)(key >> 32), b = (int)key;
+                    if (!SelfPairActive(key,a,b)) continue;
+                    SweptSelfCandidateChecks++;
+                    if (SweptSpherePair.TryHit(positions[a],positions[b],
+                        (velocities[b]-velocities[a])*remaining,nodes[a].Radius,nodes[b].Radius,out var hit)
+                        && hit.Time < earliest)
+                    {
+                        earliest = hit.Time; hitA = a; hitB = b; normal = hit.Normal;
+                    }
+                }
+                if (hitA < 0) { AdvanceAll(remaining); return; }
+                AdvanceAll(remaining*(float)earliest);
+                var result = SpherePairContact.ResolveKnownContact(positions[hitA],positions[hitB],
+                    velocities[hitA],velocities[hitB],nodes[hitA].Radius,nodes[hitB].Radius,
+                    nodes[hitA].Mass,nodes[hitB].Mass,nodes[hitA].Fixed,nodes[hitB].Fixed,
+                    selfContact,normal,true);
+                RecordSelfContact(hitA,hitB,result);
+                SweptSelfContactCount++;
+                remaining *= (float)(1-earliest);
+            }
+            // Freeze global drift at the last resolved event if the budget is exhausted.
+            TruncatedSelfDriftTime += remaining;
         }
 
         private void DriftWithStaticSweep(int i, float h)
