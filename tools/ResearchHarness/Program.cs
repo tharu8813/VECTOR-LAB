@@ -70,7 +70,7 @@ internal static class Program
         var coarse=new IntegratedPowertrainChassis();
         var refined=new RefinedFrontChassis();
         using var csv=new StreamWriter("Logs/ResearchHarness/refined-front-response.csv");
-        csv.WriteLine("mesh,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        csv.WriteLine("mesh,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,max_front_mount_strain,intact_front_mounts,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
         foreach(float speed in new[]{3f,4f})
         foreach(int substeps in new[]{256,512})
         foreach(bool fine in new[]{false,true})
@@ -81,7 +81,8 @@ internal static class Program
             NodeBeamSolver.NodeSpec Node(int i)=>fine?refined.Node(i):coarse.Node(i);
             for(int i=0;i<s.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*Node(i).Mass));
             Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
-            double peakLedger=0,peakRaw=0,peakCompression=0,minGap=coarseGap(),peakHood=0,peakFascia=0,first=-1;
+            double peakLedger=0,peakRaw=0,peakCompression=0,minGap=coarseGap(),peakHood=0,peakFascia=0,peakMount=0,first=-1;
+            int intactMounts=32;
             double coarseGap()
             {
                 Vector3 front=Vector3.zero,middle=Vector3.zero;
@@ -119,18 +120,27 @@ internal static class Program
                     if(f.Node>=IntegratedPowertrainChassis.EngineStart&&f.Node<IntegratedPowertrainChassis.TransmissionStart&&f.Patch==3)
                         impulse+=s.FaceImpulseMagnitude(i);
                 }
-                double fracture=0;
-                for(int i=0;i<s.BeamCount;i++){if(s.IsBroken(i))broken++;fracture+=s.Failure(i).EnergyLoss;}
+                double fracture=0;intactMounts=0;
+                for(int i=0;i<s.BeamCount;i++)
+                {
+                    if(s.IsBroken(i))broken++;
+                    fracture+=s.Failure(i).EnergyLoss;
+                    var link=fine?refined.Beam(i):coarse.Beam(i);
+                    bool mount=(link.A>=70&&link.A<88&&link.B<43)||(link.B>=70&&link.B<88&&link.A<43);
+                    if(mount&&!s.IsBroken(i))
+                    {intactMounts++;peakMount=Math.Max(peakMount,Math.Abs(Vector3.Distance(s.Position(link.A),s.Position(link.B))/s.OriginalLength(i)-1));}
+                }
+                if(frame==0&&intactMounts!=32)throw new InvalidOperationException("Front mount topology");
                 double momentum=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
                 if(double.IsNaN(e)||double.IsInfinity(e)||momentum>=3||penetration>=.002||
                     peakLedger>=.05||peakRaw>=.05||gap<-.02||Math.Abs(fracture-s.FractureEnergyLoss)>.05)
                     throw new InvalidOperationException($"Refined response numerical envelope {fine}/{speed}/{substeps}/{frame}");
-                csv.WriteLine(FormattableString.Invariant($"{(fine?"5x5":"3x3")},{speed},{substeps},{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{peakCompression:R},{gap:R},{hood:R},{fascia:R},{MomentumZ(IntegratedPowertrainChassis.EngineStart):R},{MomentumZ(IntegratedPowertrainChassis.TransmissionStart):R},{-s.ExternalContactImpulse.z:R},{impulse:R},{broken},{fracture:R},{e/energy:R},{raw/energy:R},{momentum:R},{penetration:R}"));
+                csv.WriteLine(FormattableString.Invariant($"{(fine?"5x5":"3x3")},{speed},{substeps},{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{peakCompression:R},{gap:R},{hood:R},{fascia:R},{MomentumZ(IntegratedPowertrainChassis.EngineStart):R},{MomentumZ(IntegratedPowertrainChassis.TransmissionStart):R},{-s.ExternalContactImpulse.z:R},{impulse:R},{peakMount:R},{intactMounts},{broken},{fracture:R},{e/energy:R},{raw/energy:R},{momentum:R},{penetration:R}"));
                 if(frame<36)s.Step(1f/120,substeps,Vector3.zero);
             }
             if(first<0||Math.Abs(first-.15/speed)>1.0/120+.001||s.CrushAbsorbedWork()<=100||s.CrushAbsorbedWork()>=energy)
                 throw new InvalidOperationException("Refined response wall engagement");
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED RESPONSE | {(fine?"5x5":"3x3")} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED RESPONSE | {(fine?"5x5":"3x3")} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | mounts {intactMounts}/32 peak {peakMount:P3} | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
             csv.Flush();
         }
     }
@@ -172,6 +182,18 @@ internal static class Program
                     throw new InvalidOperationException("Refined triangle winding");
             }
         }
+        // The unchanged beams must retain all endpoints and material data.
+        int index=0;
+        for(int i=0;i<coarse.BeamCount;i++)
+        {
+            if((i>=305&&i<325)||(i>=341&&i<361))continue;
+            var x=coarse.Beam(i);var y=m.Beam(index++);
+            if(x.A!=y.A||x.B!=y.B||x.Stiffness!=y.Stiffness||x.Damping!=y.Damping||
+                x.YieldStrain!=y.YieldStrain||x.BreakStrain!=y.BreakStrain||x.PlasticRate!=y.PlasticRate||
+                x.MaxPlasticStrain!=y.MaxPlasticStrain||x.TensionOnly!=y.TensionOnly)
+                throw new InvalidOperationException("Refined front retained beam mismatch");
+        }
+        if(index!=414)throw new InvalidOperationException("Refined front retained beam count");
         // Compare the two implementations of the refined topology, NOT
         // numerical equivalence of different mesh resolutions.
         var a0=m.CreateSolver(true,false);var b0=m.CreateSolver(true,true);
