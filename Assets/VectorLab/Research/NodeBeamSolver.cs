@@ -291,6 +291,9 @@ namespace VectorLab.Research
         public enum ProfileStage { Material,Resting,Travel,Drift,Contact,Ledger,StaticSweep,FaceSweep,SelfSweep }
         private readonly long[] profileTicks=new long[9];
         public bool StageProfilingEnabled { get; set; }
+        public bool RejectSeparatedStaticBoxes { get; set; }
+        public long StaticBoxBoundsRejected { get; private set; }
+        public long StaticBoxExactQueries { get; private set; }
         public long ProfileTicks(ProfileStage stage)=>profileTicks[(int)stage];
         private long ProfileStart()=>StageProfilingEnabled?System.Diagnostics.Stopwatch.GetTimestamp():0;
         private void ProfileMark(ref long start,ProfileStage stage)
@@ -859,12 +862,13 @@ namespace VectorLab.Research
                     nodes[a].Fixed, nodes[b].Fixed, selfContact, allowRestitution);
                 RecordSelfContact(a,b,result);
             }
-    ProfileMark(ref profile,ProfileStage.SelfSweep);
+            ProfileMark(ref profile,ProfileStage.SelfSweep);
         }
 
         public void Reset()
         {
             Array.Clear(profileTicks,0,profileTicks.Length);
+            StaticBoxBoundsRejected=StaticBoxExactQueries=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
@@ -1635,10 +1639,16 @@ namespace VectorLab.Research
                     RecordStaticContact(i, plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
                         nodes[i].Radius, allowRestitution), false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
                 foreach (var box in boxes)
+                {
+                    if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
+                        nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
+                    {StaticBoxBoundsRejected++;continue;}
+                    StaticBoxExactQueries++;
                     RecordStaticContact(i, box.Resolve(positions[i], velocities[i], nodes[i].Mass,
                         nodes[i].Radius, allowRestitution), true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
+                }
             }
-    ProfileMark(ref profile,ProfileStage.StaticSweep);
+            ProfileMark(ref profile,ProfileStage.StaticSweep);
         }
 
         private Vector3 PredictedVelocity(int i,float h)=>nodes[i].Fixed?Vector3.zero:
@@ -1762,7 +1772,7 @@ namespace VectorLab.Research
                     InvalidateFaceBounds(i);InvalidateFaceBounds(a);InvalidateFaceBounds(b);InvalidateFaceBounds(c);
                 }
             }
-    ProfileMark(ref profile,ProfileStage.FaceSweep);
+            ProfileMark(ref profile,ProfileStage.FaceSweep);
         }
 
         private bool RejectSharedPatch(int groupIndex,int[] group)
