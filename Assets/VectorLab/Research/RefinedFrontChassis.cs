@@ -206,7 +206,7 @@ namespace VectorLab.Research
                 BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))
                 throw new InvalidOperationException("Unexpected refined front topology.");
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -255,7 +255,8 @@ namespace VectorLab.Research
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0,
                 rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
-                localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache));
+                localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
+                axialGeometryWorkers:axialGeometryWorkers);
         }
     }
 }
