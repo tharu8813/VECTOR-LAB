@@ -89,6 +89,10 @@ namespace VectorLab.Research
         public int FacePatchCount=>faceGroups.Length;
         public int FaceContactCount=>faceContacts.Length;
         public long FaceContactImpulseCount { get; private set; }
+        // Workload diagnostics, not wall-clock timers. Count only executed
+        // discrete closest-feature queries and full frozen-potential evaluations.
+        public long DiscreteFaceGeometryQueries { get; private set; }
+        public long FrozenPotentialEvaluations { get; private set; }
         private readonly long[] nodeFaceImpulseCounts;
         private readonly long[] faceImpulseCounts;
         private readonly double[] faceImpulseMagnitudes,faceKineticLosses;
@@ -689,6 +693,7 @@ namespace VectorLab.Research
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
             SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
+            DiscreteFaceGeometryQueries=0;FrozenPotentialEvaluations=0;
             Array.Clear(nodeFaceImpulseCounts,0,nodeFaceImpulseCounts.Length);
             Array.Clear(faceImpulseCounts,0,faceImpulseCounts.Length);
             Array.Clear(faceImpulseMagnitudes,0,faceImpulseMagnitudes.Length);
@@ -1407,6 +1412,7 @@ namespace VectorLab.Research
                 foreach(int index in group)
                 {
                     var candidate=faceContacts[index];
+                    DiscreteFaceGeometryQueries++;
                     var q=NodeFaceContact.ClosestGeometry(positions[candidate.Node],positions[candidate.A],
                         positions[candidate.B],positions[candidate.C]);
                     if(selected<0||q.Distance<g.Distance)
@@ -1545,6 +1551,7 @@ namespace VectorLab.Research
         // using MechanicalEnergy here would miss projection work on crush links.
         private double FrozenPotential()
         {
+            FrozenPotentialEvaluations++;
             double sum=0;
             for(int i=0;i<beams.Length;i++)
                 if(!broken[i]) sum+=AxialEnergy(i,Vector3.Distance(positions[beams[i].A],positions[beams[i].B]));
