@@ -60,6 +60,7 @@ internal static class Program
         Check("refined-cabin-topology",RefinedCabinTopology);
         foreach(int side in new[]{0,-1,1})Check($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
         Check("refined-roof-impact",RefinedRoofImpact);
+        Check("refined-workload",RefinedWorkload);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -76,6 +77,98 @@ internal static class Program
     // at identical physical displacement fields on both grid resolutions.
     // Free vehicle plus a localized mobile striker. Compare open control,
     // original roof resolution, and matched optimized refined roof.
+    // One-factor ablations against the full optimized 186-node model.
+    // Compare only identical meshes and launches; timing across mesh
+    // resolutions is diagnostic, not physical equivalence.
+    private static void RefinedWorkload()
+    {
+        const int frames=24;
+        var coarse=new IntegratedPowertrainChassis();
+        var front=new RefinedFrontChassis();
+        var cabin=new RefinedFrontChassis(refineCabinSkin:true);
+        const RefinedFrontChassis.SolverOptimizations all=RefinedFrontChassis.SolverOptimizations.All;
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-workload.csv");
+        csv.WriteLine("nodes,substeps,mode,frames,beams,bends,face_specs,step_ms,ms_per_frame,allocated_bytes,queries,rejected,bounds_builds,bounds_reuses,bounds_invalidations,travel_pairs,velocity_evals,frozen_potential,local_face_evals,local_face_terms,local_static_evals,local_static_terms,face_impulses,peak_ledger,peak_raw,peak_momentum,max_projection_difference_j");
+        foreach(int substeps in new[]{256,512})
+        foreach(int density in new[]{106,138,186})
+        {
+            var model=density==138?front:cabin;
+            var options=new System.Collections.Generic.List<(string,RefinedFrontChassis.SolverOptimizations)>{("all",all)};
+            if(density==186&&substeps==256)
+            {
+                options.Add(("none",RefinedFrontChassis.SolverOptimizations.None));
+                options.Add(("no_bounds",all&~(RefinedFrontChassis.SolverOptimizations.Bounds|RefinedFrontChassis.SolverOptimizations.BoundsCache)));
+                options.Add(("no_bounds_cache",all&~RefinedFrontChassis.SolverOptimizations.BoundsCache));
+                options.Add(("no_travel_cache",all&~RefinedFrontChassis.SolverOptimizations.TravelCache));
+                options.Add(("no_local_face",all&~RefinedFrontChassis.SolverOptimizations.LocalFaceEnergy));
+                options.Add(("no_local_static",all&~RefinedFrontChassis.SolverOptimizations.LocalStaticSelfEnergy));
+            }
+            NodeBeamSolver Make(RefinedFrontChassis.SolverOptimizations flags)=>density==106?
+                coarse.CreateSolver(frontalWall:true,engineHood:true,engineUnderbody:true,engineFascia:true,
+                    rejectDiscreteFaceBounds:true,localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,
+                    cacheFaceTravel:true,cacheFaceBounds:true):
+                model.CreateSolver(frontalWall:true,optimizationOverride:flags);
+            void Launch(NodeBeamSolver s)
+            {
+                for(int i=0;i<s.NodeCount;i++)
+                    s.ApplyImpulse(i,Vector3.forward*(3*(density==106?coarse.Node(i).Mass:model.Node(i).Mass)));
+            }
+            var reference=Make(all);Launch(reference);
+            var positions=new Vector3[frames,density];var velocities=new Vector3[frames,density];
+            var projection=new double[frames];var residual=new double[frames];
+            for(int frame=0;frame<frames;frame++)
+            {
+                reference.Step(1f/120,substeps,Vector3.zero);
+                for(int i=0;i<density;i++){positions[frame,i]=reference.Position(i);velocities[frame,i]=reference.Velocity(i);}
+                projection[frame]=reference.ContactProjectionEnergy;residual[frame]=reference.EnergyBalanceResidual();
+            }
+            foreach(var (mode,flags) in options)
+            {
+                var s=Make(flags);Launch(s);
+                for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
+                s.Reset();Launch(s);
+                var p0=s.Momentum();double initial=s.AppliedImpulseWork;
+                long ticks=0,allocated=0;double peak=0,raw=0,momentum=0,diff=0;
+                for(int frame=0;frame<frames;frame++)
+                {
+                    long before=GC.GetAllocatedBytesForCurrentThread();
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    s.Step(1f/120,substeps,Vector3.zero);
+                    ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                    allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
+                    for(int i=0;i<density;i++)
+                        if(!Same(s.Position(i),positions[frame,i])||!Same(s.Velocity(i),velocities[frame,i]))
+                            throw new InvalidOperationException($"Refined workload state mismatch {density}/{mode}/{frame}");
+                    double e=s.EnergyBalanceResidual();
+                    diff=Math.Max(diff,Math.Abs(s.ContactProjectionEnergy-projection[frame]));
+                    peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(e+s.ContactProjectionEnergy)/initial);
+                    momentum=Math.Max(momentum,(s.Momentum()-p0-s.ExternalContactImpulse).magnitude);
+                    if(diff>1e-6||Math.Abs(e-residual[frame])>1e-6||peak>=.05||raw>=.05||momentum>=3||s.MaximumContactPenetration()>=.002)
+                        throw new InvalidOperationException($"Refined workload numerical envelope {density}/{mode}");
+                }
+                long visits=(long)frames*substeps,queries=visits*4*s.FaceContactCount;
+                if(s.DiscreteFaceGeometryQueries+s.DiscreteFaceBoundsRejected!=queries||
+                    s.FaceContactImpulseCount!=reference.FaceContactImpulseCount||s.ContactImpulseCount!=reference.ContactImpulseCount||
+                    s.CrushAbsorbedWork()!=reference.CrushAbsorbedWork()||s.ContactImpulseCount==0)
+                    throw new InvalidOperationException("Refined workload closure");
+                if((flags&RefinedFrontChassis.SolverOptimizations.BoundsCache)!=0&&s.FaceBoundsBuilds+s.FaceBoundsReuses!=queries)
+                    throw new InvalidOperationException("Refined bounds accounting");
+                if((flags&RefinedFrontChassis.SolverOptimizations.TravelCache)!=0&&s.FaceTravelPairChecks!=visits*s.UniqueFaceTravelPairs)
+                    throw new InvalidOperationException("Refined travel accounting");
+                for(int i=0;i<s.BeamCount;i++)
+                    if(s.IsBroken(i)!=reference.IsBroken(i)||s.Failure(i).EnergyLoss!=reference.Failure(i).EnergyLoss)
+                        throw new InvalidOperationException("Refined workload fracture");
+                for(int i=0;i<s.FaceContactCount;i++)
+                    if(s.FaceImpulseCount(i)!=reference.FaceImpulseCount(i)||s.FaceImpulseMagnitude(i)!=reference.FaceImpulseMagnitude(i))
+                        throw new InvalidOperationException("Refined workload attribution");
+                double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                csv.WriteLine(FormattableString.Invariant($"{density},{substeps},{mode},{frames},{s.BeamCount},{s.BendCount},{s.FaceContactCount},{ms:R},{ms/frames:R},{allocated},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FrozenPotentialEvaluations},{s.LocalFacePotentialEvaluations},{s.LocalFacePotentialTerms},{s.LocalStaticPotentialEvaluations},{s.LocalStaticPotentialTerms},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{diff:R}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED WORKLOAD | {density} nodes {substeps} {mode} | frame {ms/frames:F3} ms alloc {allocated} | exact {s.DiscreteFaceGeometryQueries} rejected {s.DiscreteFaceBoundsRejected} builds {s.FaceBoundsBuilds} reuse {s.FaceBoundsReuses} | travel {s.FaceTravelPairChecks}/{s.FaceTravelVelocityEvaluations} | potential {s.FrozenPotentialEvaluations} local {s.LocalFacePotentialTerms}/{s.LocalStaticPotentialTerms} | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+                csv.Flush();
+            }
+        }
+    }
+
     private static void RefinedRoofImpact()
     {
         using var csv=new StreamWriter("Logs/ResearchHarness/refined-roof-impact.csv");
