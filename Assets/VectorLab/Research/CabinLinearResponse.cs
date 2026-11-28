@@ -16,9 +16,10 @@ namespace VectorLab.Research
         }
         private readonly double[,] matrix,factor;
         private readonly int size,rings;
-        public CabinLinearResponse(bool dense)
+        public CabinLinearResponse(bool dense,bool referenceMatched=false)
         {
-            var coarse=new RefinedChassis();var fine=new DenseCabinChassis();
+            if(referenceMatched&&!dense)throw new ArgumentException("Reference matching applies only to dense cabin.");
+            var coarse=new RefinedChassis();var fine=new DenseCabinChassis(referenceMatched);
             rings=dense?5:3;int count=rings*7;size=(count-7)*3;
             matrix=new double[size,size];factor=new double[size,size];
             NodeBeamSolver.NodeSpec Node(int i)=>dense?fine.Node(i):coarse.Node(i);

@@ -20,8 +20,11 @@ namespace VectorLab.Research
         public int CrushCount=>crush.Length;
         public float TotalMass=>1500f;
 
-        public DenseCabinChassis()
+        // Optional reference-matched tangent calibration, not measured material.
+        public bool ReferenceMatched { get; }
+        public DenseCabinChassis(bool referenceMatched=false)
         {
+            ReferenceMatched=referenceMatched;
             var source=new RefinedChassis();
             var cabin=new RefinedCabin();
             var links=new List<NodeBeamSolver.BeamSpec>();
@@ -42,13 +45,13 @@ namespace VectorLab.Research
                     var b=cabin.Beam(i);
                     if(b.A>=7||b.B>=7)continue;
                     map.Add(i,links.Count);
-                    links.Add(Remap(b,o+b.A,o+b.B,RingWeights[ring]));
+                    links.Add(Remap(b,o+b.A,o+b.B,RingWeights[ring],referenceMatched?.9038082f:1f));
                 }
                 for(int i=0;i<cabin.BendCount;i++)
                 {
                     var j=cabin.Bend(i);
                     if(map.TryGetValue(j.LeftBeam,out int left)&&map.TryGetValue(j.RightBeam,out int right))
-                        joints.Add(new NodeBeamSolver.BendSpec(left,right,j.Stiffness*RingWeights[ring]));
+                        joints.Add(new NodeBeamSolver.BendSpec(left,right,j.Stiffness*RingWeights[ring]*(referenceMatched?1.6746849f:1f)));
                 }
             }
             // Shorter longitudinal members preserve nominal EA and
@@ -62,7 +65,11 @@ namespace VectorLab.Research
                 int a=ring*7+b.A,other=ring*7+b.B;
                 float scale=Vector3.Distance(cabin.Node(b.A).Position,cabin.Node(b.B).Position)/
                     Vector3.Distance(nodes[a].Position,nodes[other].Position);
-                links.Add(Remap(b,a,other,scale));
+                float calibration=1;
+                if(referenceMatched)
+                    calibration=b.A==b.B-7?1.1243302f:
+                        Mathf.Abs(nodes[a].Position.y-nodes[other].Position.y)>1e-5f?.8225776f:.9357506f;
+                links.Add(Remap(b,a,other,scale,calibration));
             }
             for(int i=0;i<8;i++)nodes[RearStart+i]=source.Node(21+i);
             for(int i=cabin.BeamCount;i<source.BeamCount;i++)
@@ -80,8 +87,8 @@ namespace VectorLab.Research
             beams=links.ToArray();bends=joints.ToArray();
         }
         private static int Map(int i)=>i>=21?RearStart+i-21:(i/7)*14+i%7;
-        private static NodeBeamSolver.BeamSpec Remap(NodeBeamSolver.BeamSpec b,int a,int c,float scale)=>
-            new NodeBeamSolver.BeamSpec(a,c,b.Stiffness*scale,b.Damping*scale,b.YieldStrain,
+        private static NodeBeamSolver.BeamSpec Remap(NodeBeamSolver.BeamSpec b,int a,int c,float scale,float calibration=1)=>
+            new NodeBeamSolver.BeamSpec(a,c,b.Stiffness*scale*calibration,b.Damping*scale,b.YieldStrain,
                 b.BreakStrain,b.PlasticRate,b.MaxPlasticStrain,b.TensionOnly);
         public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
