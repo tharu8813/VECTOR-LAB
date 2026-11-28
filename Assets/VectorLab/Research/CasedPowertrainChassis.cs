@@ -74,6 +74,26 @@ namespace VectorLab.Research
         // Structural connectivity, not contact: an isolated engine may
         // still touch other parts. Count all surviving outgoing paths,
         // including engine/transmission links and any future crush links.
+        public bool IsEngineAttachment(int i)=>EngineNode(beams[i].A)!=EngineNode(beams[i].B);
+
+        // Synthetic internal-separation loading: forward force on engine,
+        // opposite force distributed by mass on every remaining node.
+        // Zero net applied force (up to float rounding); not a crash pulse.
+        public void SetBalancedEnginePull(NodeBeamSolver s,float newtons)
+        {
+            Check(s);
+            if(float.IsNaN(newtons)||float.IsInfinity(newtons)||newtons<0)
+                throw new ArgumentException("Invalid balanced pull.");
+            double engineMass=0,restMass=0;
+            for(int i=0;i<nodes.Length;i++)
+                if(EngineNode(i))engineMass+=nodes[i].Mass;else restMass+=nodes[i].Mass;
+            for(int i=0;i<nodes.Length;i++)
+            {
+                double fraction=EngineNode(i)?nodes[i].Mass/engineMass:-nodes[i].Mass/restMass;
+                s.SetLoad(i,Vector3.forward*(float)(newtons*fraction));
+            }
+        }
+
         public int EngineAttachmentCount(NodeBeamSolver s)
         {
             Check(s);int count=0;
