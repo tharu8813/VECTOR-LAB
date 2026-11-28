@@ -177,12 +177,20 @@ Independent double-precision JavaScript reproduction (without self contact; mini
 
 Limits: synthetic low-speed rigid barrier, coarse node geometry, no sheet deformation or engine intrusion, no calibrated failure, no occupant metrics. Next: side impact and intrusion diagnostics with the same research skeleton, then improve geometry and local material response.
 
+## S06c-1: side impact and local B-ring intrusion
+
+CreateSideImpactSolver(left) places a rigid finite box x=-1.47..-.97 m or .97..1.47 m, y=-1..2, z=-.35...35 m, initially .15 m from the B-ring sphere surface. LaunchSide gives the whole chassis a transverse velocity; this is not a moving deformable barrier or a regulatory crash test. MeasureSideGeometry measures lower/upper B-ring inward displacement relative to corresponding A/C-ring midpoints, projected on the mean A/C lateral axis. Width loss separately measures opposing B-node center distances. Rigid translation and rotation cancel; deformation of A/C reference nodes and local shear affect the result. CenterOfMass separates gross movement. Signed displacement can recover; these are peak elastic geometry proxies, not permanent intrusion or injury measures.
+
+Independent double-precision JS reference (no self contacts), 0.4 s at 120 Hz: 3 m/s left, 32 substeps, peak intrusion .031828 m, width loss .017527 m. 4 m/s left/right, 32 substeps, peak intrusion .041161 m, opposite intrusion .009733 m, width loss .024871 m, gross COM travel .210522 m, peak cabin strain .03495. Impact initially and throughout the reference contacts the two impacted B-ring nodes. At 4 m/s, increasing 32/64/128 substeps reduces peak sampled energy residual 9.933/4.961/2.479%, with peak intrusion .041161/.041157/.041157 m. Positive residual is a known timestep-dependent contact/integration energy-accounting error; 32-substep side impacts are not accepted as accurate. Use 128 substeps for side validation, requiring <4% residual and refinement against coarse fixture. Editor checks include rigid transform invariance, prescribed .1 m deformation, speed trend, mirror, momentum, penetration, reset and CSV traces. SIDE CHASSIS PASS required before NODE BEAM PASS. Unity compilation/execution and exact error-source isolation remain pending.
+
+Limits: only 20 coarse mass nodes, no separate door skins/side beams, no plastic B-pillar law, no real vehicle data. Next S06d: refine local pillar/roof geometry and constitutive behavior, isolate contact projection energy and validate load paths before vehicle integration.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Validate S06 offset fixtures, develop side-impact/intrusion fixtures and validate retention/lateral load paths, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Validate S06 offset/side fixtures, refine pillar/roof deformation and isolate contact energy residual, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

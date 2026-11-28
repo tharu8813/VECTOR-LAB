@@ -111,6 +111,71 @@ namespace VectorLab.Research
                 contactBoxes:new[]{barrier},selfContactSettings:new SelfContactSettings(iterations:4));
         }
 
+        // Narrow rigid side obstacle initially addresses the B-ring only.
+        // This is a sideways-moving free chassis, not a moving deformable sled test.
+        public NodeBeamSolver CreateSideImpactSolver(bool left)
+        {
+            var barrier=new StaticBoxContact(
+                new Vector3(left?-1.47f:.97f,-1,-.35f),
+                new Vector3(left?-.97f:1.47f,2,.35f));
+            return new NodeBeamSolver(nodes,beams,compressionSpecs:crush,
+                contactBoxes:new[]{barrier},selfContactSettings:new SelfContactSettings(iterations:4));
+        }
+
+        public void LaunchSide(NodeBeamSolver solver,float speed,bool left)
+        {
+            CheckSolver(solver);
+            if(float.IsNaN(speed)||float.IsInfinity(speed)||speed<0)
+                throw new ArgumentException("Invalid side launch speed.");
+            for(int i=0;i<nodes.Length;i++)
+                solver.ApplyImpulse(i,Vector3.right*(left?-1:1)*nodes[i].Mass*speed);
+        }
+
+        public Vector3 CenterOfMass(NodeBeamSolver solver)
+        {
+            CheckSolver(solver);
+            Vector3 sum=Vector3.zero;
+            for(int i=0;i<nodes.Length;i++) sum+=solver.Position(i)*nodes[i].Mass;
+            return sum/TotalMass;
+        }
+
+        public readonly struct SideDeformation
+        {
+            // Signed inward displacement of B-ring nodes relative to the
+            // matching A/C midpoint, and signed transverse width loss.
+            public readonly float LowerIntrusion,UpperIntrusion,LowerWidthLoss,UpperWidthLoss;
+            public SideDeformation(float lower,float upper,float lowerWidth,float upperWidth)
+            {LowerIntrusion=lower;UpperIntrusion=upper;LowerWidthLoss=lowerWidth;UpperWidthLoss=upperWidth;}
+            public float PeakInward => Mathf.Max(0,Mathf.Max(LowerIntrusion,UpperIntrusion));
+            public float PeakWidthLoss => Mathf.Max(0,Mathf.Max(LowerWidthLoss,UpperWidthLoss));
+        }
+
+        public SideDeformation MeasureSideDeformation(NodeBeamSolver solver,bool left)
+        {
+            CheckSolver(solver);
+            return MeasureSideGeometry(solver.Position,left,Width);
+        }
+
+        // Index contract: five rings of four nodes, same layout as ResearchChassis.
+        // Rigid translation/rotation cancels; A/C deformation is not removed.
+        public static SideDeformation MeasureSideGeometry(Func<int,Vector3> position,bool left,float restWidth)
+        {
+            if(position==null||float.IsNaN(restWidth)||float.IsInfinity(restWidth)||restWidth<=0)
+                throw new ArgumentException("Invalid cabin reference geometry.");
+            Vector3 lateral=Vector3.zero;
+            foreach(int ring in new[]{4,12})
+                lateral+=position(ring+1)-position(ring)+position(ring+3)-position(ring+2);
+            if(float.IsNaN(lateral.sqrMagnitude)||float.IsInfinity(lateral.sqrMagnitude)||lateral.sqrMagnitude<1e-10f)
+                throw new InvalidOperationException("Undefined lateral cabin reference.");
+            lateral=lateral.normalized;
+            int side=left?0:1;
+            float sign=left?1:-1;
+            float lower=sign*Vector3.Dot(position(8+side)-(position(4+side)+position(12+side))*.5f,lateral);
+            float upper=sign*Vector3.Dot(position(10+side)-(position(6+side)+position(14+side))*.5f,lateral);
+            return new SideDeformation(lower,upper,restWidth-Vector3.Distance(position(8),position(9)),
+                restWidth-Vector3.Distance(position(10),position(11)));
+        }
+
         public double SideCrushWork(NodeBeamSolver solver,Zone zone,bool left)
         {
             CheckSolver(solver);
