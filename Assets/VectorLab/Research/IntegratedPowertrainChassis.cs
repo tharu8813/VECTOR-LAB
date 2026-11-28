@@ -58,7 +58,7 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0,bool engineFascia=false)
         {
             if(sideObstacle< -1||sideObstacle>1||((frontalWall?1:0)+(localizedUnderbodyObstacle?1:0)+(sideObstacle!=0?1:0)>1))
                 throw new ArgumentException("Choose one obstacle mode; sideObstacle is -1 (left), 0 or 1 (right).");
@@ -86,6 +86,13 @@ namespace VectorLab.Research
                     faces.Add(new NodeFaceContact.Spec(i,LeftSubframe,RightSubframe,40,patch:2));
                     faces.Add(new NodeFaceContact.Spec(i,LeftSubframe,40,39,patch:2));
                 }
+            if(engineFascia)
+                for(int i=EngineStart;i<TransmissionStart;i++)
+                    for(int j=0;j<8;j++)
+                        faces.Add(new NodeFaceContact.Spec(i,
+                            body.TriangleIndex(FrontPanelChassis.Panel.Bumper,3*j),
+                            body.TriangleIndex(FrontPanelChassis.Panel.Bumper,3*j+1),
+                            body.TriangleIndex(FrontPanelChassis.Panel.Bumper,3*j+2),patch:3));
             // Keep the exterior contact radii identical in matched face-enabled/disabled runs.
             if(sideObstacle!=0)
                 for(int i=43;i<88;i++)
@@ -116,7 +123,7 @@ namespace VectorLab.Research
                     new Vector3(sideObstacle<0?-far:near,.2f,-.22f),
                     new Vector3(sideObstacle<0?-near:far,1.4f,.22f))};
             }
-            // Explicit skin/skeleton, engine/firewall, hood and underbody patches.
+            // Explicit skin/skeleton and engine/firewall, hood, underbody and fascia patches.
             // Underbody is a synthetic open support surface, not a solid casing.
             // No general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
