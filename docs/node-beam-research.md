@@ -671,6 +671,19 @@ CI #136 (46163830298, 693fc11) passed both jobs and all numerical checks. Five-p
 
 Add research-only SolverOptimizations flags and optional override to RefinedFrontChassis.CreateSolver; existing optimized boolean behavior and default settings unchanged. Reject unsupported flags and bounds-cache without bounds rejection. Compare 106/138/186 node models with all existing optimizations at 256/512 substeps, 24 frames at 120 Hz, matched mounted 3 m/s frontal launch. At 186 nodes/256, additionally measure none, no bounds (also disables dependent bounds cache), no bounds cache, no travel cache, no local face energy, no local static/self energy. Total 12 timed configurations. Separate fully optimized reference trajectory per topology/time resolution, full warm-up run then reset and launch before each measurement. Require exact sampled position/velocity, matched final fracture and contact attribution, crush work, residual/projection tolerance 1e-6 J, 5% energy gates, 3 Ns momentum, 2 mm penetration and candidate/cache/guard workload closure. Measure Step-only time and current-thread managed allocations, with diagnostics outside timed region; record CSV refined-workload.csv, no timing-based CI gate. Ablations measure marginal effect in a particular configuration, not additive speedups or exact profiler phase timings. Roof CI #139 compiled and running numerical checks at authorship. New workload CI pending, Unity pending. Next inspect roof results and workload ablations before choosing optimization or parallelization work.
 
+## S06f-6b2 measured results
+
+CI #139 (46164173425, 0c963cc) passed both jobs and all roof cases. Open control zero impulse transfer and dent. At 256/512 substeps, coarse roof transfer 30.2927/30.2948 Ns, dent .112234/.112270 m, min gap .066005/.065948 m; refined transfer 30.6975/30.6960 Ns, dent .106750/.106743 m, min gap .055478/.055465 m. Refined peak ledger .543/.168%, raw .699/.664%; optimized/reference exact sampled state, fracture and attribution, projection differences 5.33e-15/0 J. This is a localized impact, not a rollover or measured material validation.
+
+## S06f-6b3a: workload compile repair and focused diagnostics
+
+CI #141 (46164489559, 3719c1b) and #142 (46164514384, d4b4f32) failed C# compilation at Program.cs:140, CS0103: Same not in scope. The equality helper was local to a different fixture. Repair 4d41808 adds exact component equality inside RefinedWorkload, without changing solver physics or tolerance. Add explicit local diagnostic switches:
+```sh
+dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release -- --refined-workload-only
+dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release -- --refined-roof-only
+```
+Focused execution is labeled, returns failure status on failed checks, rejects unsupported arguments, and does not substitute for the no-argument full CI suite; CI workflow remains unchanged. New full CI pending. No performance results yet, no parallelization or optimization promotion until measured ablations are available. Unity pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
