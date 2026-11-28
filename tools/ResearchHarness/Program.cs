@@ -438,7 +438,10 @@ internal static class Program
                     double sum=0;for(int i=0;i<completed;i++)sum+=times[i];mean=sum/completed;
                     Array.Sort(times,0,completed);p95=times[(int)Math.Ceiling(.95*completed)-1];
                 }
-                csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},\"{error.Replace("\"","\"\")}\""));
+                // Escape CSV fields independently of numeric formatting.
+                string quote=((char)34).ToString();
+                string escapedError=quote+error.Replace(quote,quote+quote)+quote;
+                csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{escapedError}"));
                 csv.Flush();
                 Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {scenario} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
                 // The high-resolution control must remain valid. Lower
