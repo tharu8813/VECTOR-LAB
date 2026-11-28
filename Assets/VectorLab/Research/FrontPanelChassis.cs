@@ -89,8 +89,9 @@ namespace VectorLab.Research
             if(p==Panel.Bumper&&index%3!=0)index=index%3==1?index+1:index-1;
             return Start(p)+coupon.TriangleIndex(index);
         }
-        public NodeBeamSolver CreateSolver(Panel? target=null,bool exterior=true,bool internalContact=true)
+        public NodeBeamSolver CreateSolver(Panel? target=null,bool exterior=true,bool internalContact=true,bool frontalWall=false)
         {
+            if(frontalWall&&target.HasValue)throw new ArgumentException("Choose wall or striker, not both.");
             var pose=new NodeBeamSolver.NodeSpec[NodeCount+(target.HasValue?1:0)];
             Array.Copy(nodes,pose,NodeCount);
             var faces=new List<NodeFaceContact.Spec>();
@@ -127,8 +128,19 @@ namespace VectorLab.Research
                     }
                 }
             }
+            StaticPlaneContact[] planes=null;
+            if(frontalWall)
+            {
+                // Same exterior collision radii whether internal contact
+                // is enabled or disabled. Equal initial leading clearance.
+                for(int i=43;i<NodeCount;i++)EnableRadius(pose,i);
+                float leading=float.NegativeInfinity;
+                foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
+                planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
+            }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:faces.ToArray());
+                trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,
+                constrainRestingContact:frontalWall);
         }
         private static void EnableRadius(NodeBeamSolver.NodeSpec[] pose,int id)
         {var n=pose[id];pose[id]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass,false,ContactRadius);}
