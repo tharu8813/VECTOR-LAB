@@ -13,6 +13,7 @@
     <Compile Include="../../Assets/VectorLab/Research/*.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/CoupledRestingChecks.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/RestingVelocityChecks.cs" />
+    <Compile Include="../../Assets/VectorLab/Editor/PredictiveRestingChecks.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/LongitudinalPowertrainChecks.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/NodeFaceContactChecks.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/SweptNodeFaceChecks.cs" />
