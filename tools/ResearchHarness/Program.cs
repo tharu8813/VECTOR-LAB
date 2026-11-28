@@ -52,6 +52,7 @@ internal static class Program
         Check("integrated-travel-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true));
         Check("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
         Check("panel-density-scaling",PanelDensityScaling);
+        Check("refined-front-topology",RefinedFrontTopology);
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -60,6 +61,74 @@ internal static class Program
     // Density scaling of a synthetic deformable panel, not a full
     // refined vehicle or material-calibrated mesh. Local contact topology
     // deliberately stays bounded by the current 4096-spec research limit.
+    private static void RefinedFrontTopology()
+    {
+        var coarse=new IntegratedPowertrainChassis();
+        var m=new RefinedFrontChassis();
+        double mass=0;Vector3 cm=Vector3.zero,oldCm=Vector3.zero;
+        for(int i=0;i<m.NodeCount;i++)
+        {
+            var n=m.Node(i);mass+=n.Mass;cm+=n.Position*n.Mass;
+            if(i<coarse.NodeCount)
+            {
+                var old=coarse.Node(i);oldCm+=old.Position*old.Mass;
+                if(n.Position.x!=old.Position.x||n.Position.y!=old.Position.y||n.Position.z!=old.Position.z||
+                    ((i<70||i>=88)&&n.Mass!=old.Mass))
+                    throw new InvalidOperationException("Original chassis node changed");
+            }
+        }
+        if(Math.Abs(mass-1500)>.001||(cm-oldCm).magnitude/1500>1e-5)
+            throw new InvalidOperationException("Refined front mass or centre of mass");
+        foreach(var p in new[]{FrontPanelChassis.Panel.Hood,FrontPanelChassis.Panel.Bumper})
+        {
+            double panelMass=0;var ids=new System.Collections.Generic.HashSet<int>();
+            for(int y=0;y<5;y++)for(int x=0;x<5;x++)
+            {
+                int i=m.PanelNode(p,x,y);panelMass+=m.Node(i).Mass;
+                if(!ids.Add(i)||(x%2==0&&y%2==0&&i!=FrontPanelChassis.Start(p)+(y/2)*3+x/2))
+                    throw new InvalidOperationException("Refined panel node map");
+            }
+            if(Math.Abs(panelMass-13.5)>1e-5)throw new InvalidOperationException("Refined panel mass");
+            for(int j=0;j<96;j+=3)
+            {
+                int a=m.TriangleIndex(p,j),b=m.TriangleIndex(p,j+1),c=m.TriangleIndex(p,j+2);
+                if(!ids.Contains(a)||!ids.Contains(b)||!ids.Contains(c)||
+                    Vector3.Dot(Vector3.Cross(m.Node(b).Position-m.Node(a).Position,m.Node(c).Position-m.Node(a).Position),
+                        FrontPanelChassis.Outward(p))<=0)
+                    throw new InvalidOperationException("Refined triangle winding");
+            }
+        }
+        // Compare the two implementations of the refined topology, NOT
+        // numerical equivalence of different mesh resolutions.
+        var a0=m.CreateSolver(true,false);var b0=m.CreateSolver(true,true);
+        foreach(var solver in new[]{a0,b0})
+            for(int i=0;i<m.NodeCount;i++)solver.ApplyImpulse(i,Vector3.forward*(3*m.Node(i).Mass));
+        double peak=0,raw=0,diff=0;
+        for(int frame=0;frame<24;frame++)
+        {
+            a0.Step(1f/120,256,Vector3.zero);b0.Step(1f/120,256,Vector3.zero);
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                var x=a0.Position(i);var y=b0.Position(i);var u=a0.Velocity(i);var v=b0.Velocity(i);
+                if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                    throw new InvalidOperationException("Refined front state equivalence");
+            }
+            for(int i=0;i<m.BeamCount;i++)if(a0.IsBroken(i)!=b0.IsBroken(i))
+                throw new InvalidOperationException("Refined front fracture equivalence");
+            diff=Math.Max(diff,Math.Abs(a0.ContactProjectionEnergy-b0.ContactProjectionEnergy));
+            double e=b0.EnergyBalanceResidual();
+            peak=Math.Max(peak,Math.Abs(e)/b0.AppliedImpulseWork);
+            raw=Math.Max(raw,Math.Abs(e+b0.ContactProjectionEnergy)/b0.AppliedImpulseWork);
+            if(diff>1e-6||Math.Abs(a0.EnergyBalanceResidual()-e)>1e-6||peak>=.05||raw>=.05||
+                b0.MaximumContactPenetration()>=.002||a0.FaceContactImpulseCount!=b0.FaceContactImpulseCount)
+                throw new InvalidOperationException("Refined front numerical envelope");
+        }
+        if(b0.ContactImpulseCount==0||b0.FaceBoundsReuses==0||
+            a0.DiscreteFaceGeometryQueries!=b0.DiscreteFaceGeometryQueries+b0.DiscreteFaceBoundsRejected)
+            throw new InvalidOperationException("Refined front workload coverage");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED FRONT PASS | nodes {m.NodeCount} beams {m.BeamCount} bends {m.BendCount} faces {m.FaceCount} mass {mass:F4} kg | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+    }
+
     private static void PanelDensityScaling()
     {
         const int frames=12,substeps=64;
