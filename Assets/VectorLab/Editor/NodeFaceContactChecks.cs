@@ -57,8 +57,63 @@ namespace VectorLab
             Require(patch.Velocity(1).z<-.01&&patch.Velocity(0).z>-2&&
                 (patch.Momentum()-Vector3.back*(n.Mass*2)).magnitude<.01,"Firewall patch load transfer");
             Require(patch.MaximumContactPenetration()<1e-4&&Math.Abs(patch.EnergyBalanceResidual())<.1,"Firewall patch ledger");
+            BoundsChecks();
             Debug.Log($"VECTOR LAB NODE FACE CONTACT PASS | mobile loss {free.FaceContactKineticLoss:F4} J | patch loss {patch.FaceContactKineticLoss:F4} J");
         }
+        private static void BoundsChecks()
+        {
+            // Fixed triangle, plus a far triangle in the same patch first.
+            // Test interior, edge, vertex, both face sides, and large-world
+            // fallback. The old path remains the numerical oracle.
+            foreach(Vector3 origin in new[]{Vector3.zero,new Vector3(1001,0,0)})
+            foreach(Vector3 start in new[]{new Vector3(1,1,.25f),new Vector3(-.12f,1,.25f),
+                new Vector3(-.12f,-.12f,.25f),new Vector3(1,1,-.25f)})
+            {
+                NodeBeamSolver Make(bool reject)=>new NodeBeamSolver(new[]{
+                    new NodeBeamSolver.NodeSpec(origin+start,2,false,.2f),
+                    new NodeBeamSolver.NodeSpec(origin+Vector3.right*8,3,true),
+                    new NodeBeamSolver.NodeSpec(origin+Vector3.right*11,3,true),
+                    new NodeBeamSolver.NodeSpec(origin+new Vector3(8,3,0),3,true),
+                    new NodeBeamSolver.NodeSpec(origin,3,true),
+                    new NodeBeamSolver.NodeSpec(origin+Vector3.right*3,3,true),
+                    new NodeBeamSolver.NodeSpec(origin+Vector3.up*3,3,true)},
+                    Array.Empty<NodeBeamSolver.BeamSpec>(),trackEnergy:true,surfaceContacts:new[]{
+                        new NodeFaceContact.Spec(0,1,2,3,.5f,patch:0),
+                        new NodeFaceContact.Spec(0,4,5,6,.5f,patch:0)},rejectDiscreteFaceBounds:reject);
+                var a=Make(false);var b=Make(true);
+                Vector3 impulse=(start.z>0?Vector3.back:Vector3.forward)*6;
+                a.ApplyImpulse(0,impulse);b.ApplyImpulse(0,impulse);
+                for(int i=0;i<12;i++)
+                {
+                    a.Step(Step,32,Vector3.zero);b.Step(Step,32,Vector3.zero);
+                    Require(Same(a.Position(0),b.Position(0))&&Same(a.Velocity(0),b.Velocity(0))&&
+                        a.FaceContactKineticLoss==b.FaceContactKineticLoss&&
+                        a.FaceImpulseCount(1)==b.FaceImpulseCount(1),"Bounds feature equivalence");
+                }
+                Require(b.FaceImpulseCount(0)==0&&b.FaceImpulseCount(1)>0,"Bounds feature engagement");
+                Require(a.DiscreteFaceGeometryQueries==b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected,
+                    "Bounds candidate accounting");
+                if(origin.x==0)Require(b.DiscreteFaceBoundsRejected>0,"Far triangle rejection");
+                else Require(b.DiscreteFaceBoundsRejected==0,"Large-coordinate fallback");
+                b.Reset();Require(b.DiscreteFaceBoundsRejected==0&&b.DiscreteFaceGeometryQueries==0,"Bounds reset");
+            }
+            foreach(float z in new[]{.201f,.203f})
+            {
+                var s=new NodeBeamSolver(new[]{
+                    new NodeBeamSolver.NodeSpec(new Vector3(1,1,z),2,false,.2f),
+                    new NodeBeamSolver.NodeSpec(Vector3.zero,3,true),
+                    new NodeBeamSolver.NodeSpec(Vector3.right*3,3,true),
+                    new NodeBeamSolver.NodeSpec(Vector3.up*3,3,true)},
+                    Array.Empty<NodeBeamSolver.BeamSpec>(),surfaceContacts:new[]{new NodeFaceContact.Spec(0,1,2,3)},
+                    rejectDiscreteFaceBounds:true);
+                s.Step(Step,1,Vector3.zero);
+                Require(s.FaceContactImpulseCount==0&&s.DiscreteFaceGeometryQueries+s.DiscreteFaceBoundsRejected==4,
+                    "Bounds margin accounting");
+                Require(z<.202f?s.DiscreteFaceBoundsRejected==0:s.DiscreteFaceBoundsRejected==4,"Bounds margin classification");
+            }
+            Debug.Log("VECTOR LAB BOUNDS FEATURES PASS | interior, edge, vertex, both sides, margin, large coordinates");
+        }
+        private static bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
         private static NodeBeamSolver Pair(bool fixedFace)
         {
             return new NodeBeamSolver(new[]{
