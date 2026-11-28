@@ -29,7 +29,12 @@ namespace VectorLab
             Near(fixedFace.Velocity(0).z,1.5,.002,"Fixed face rebound");
             Near(fixedFace.ExternalContactImpulse.z,9,.002,"Fixed face support impulse");
             Near(fixedFace.FaceContactKineticLoss,6.75,.01,"Fixed face energy");
+            Require(fixedFace.FaceContactSpec(0).Node==0&&fixedFace.FaceImpulseCount(0)==fixedFace.FaceContactImpulseCount,"Discrete face attribution");
+            Near(fixedFace.FaceImpulseMagnitude(0),9,.002,"Discrete scalar impulse");
+            Near(fixedFace.FaceQueryImpulse(0).z,9,.002,"Discrete vector impulse");
+            Near(fixedFace.FaceKineticLoss(0),6.75,.01,"Discrete attributed loss");
             fixedFace.Reset();
+            Require(fixedFace.FaceImpulseCount(0)==0&&fixedFace.FaceImpulseMagnitude(0)==0&&fixedFace.FaceKineticLoss(0)==0&&fixedFace.FaceQueryImpulse(0)==Vector3.zero,"Discrete face diagnostics reset");
             Require(fixedFace.FaceContactImpulseCount==0&&fixedFace.FaceContactKineticLoss==0&&
                 fixedFace.ExternalContactImpulse==Vector3.zero,"Face reset");
             bool rejected=false;
