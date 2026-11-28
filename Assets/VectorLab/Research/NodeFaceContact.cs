@@ -136,6 +136,17 @@ namespace VectorLab.Research
                 (double)p-hi>pad||lo-(double)p>pad;
         }
 
+        // Same conservative separation predicate for a union of triangles.
+        // Caller must validate every member triangle before skipping the patch.
+        internal static bool RejectPatchBounds(Vector3 p,Vector3 min,Vector3 max,float radius)
+        {
+            if(!Bounded(p)||!Bounded(min)||!Bounded(max)||!Finite(radius)||radius>1000)return false;
+            double pad=(double)radius+.002;
+            return (double)p.x-max.x>pad||min.x-(double)p.x>pad||
+                (double)p.y-max.y>pad||min.y-(double)p.y>pad||
+                (double)p.z-max.z>pad||min.z-(double)p.z>pad;
+        }
+
         private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=1000&&Math.Abs(v.y)<=1000&&Math.Abs(v.z)<=1000;
         private static bool Separated(float p,float a,float b,float c,double pad)=>
             (double)p-Math.Max(a,Math.Max(b,c))>pad||Math.Min(a,Math.Min(b,c))-(double)p>pad;
