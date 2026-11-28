@@ -67,6 +67,19 @@ internal static class Program
                     if(k<frames*substeps)s.Step(1f/120/substeps,1,Vector3.zero);
                 }
             }
+            // The acceptance envelope is limited to these prescribed
+            // localized fixtures, not arbitrary crash configurations.
+            if(mode=="predictive"&&(substeps==128||substeps==256))
+            {
+                int broken=0;for(int i=0;i<s.BeamCount;i++)if(s.IsBroken(i))broken++;
+                double gapLimit=speed==4?-.012:speed==6?-.018:-.025;
+                if(!(peak<.02&&raw<.02&&gap>gapLimit&&s.FaceContactImpulseCount>0&&
+                    peakMomentumError<1&&peakPenetration<.001&&broken==0&&
+                    Math.Abs(s.StageResidualSum-s.EnergyBalanceResidual())<2))
+                    throw new InvalidOperationException(FormattableString.Invariant(
+                        $"Predictive envelope failed: ledger={peak:P4}, raw={raw:P4}, gap={gap:R}, momentum={peakMomentumError:R}, penetration={peakPenetration:R}, broken={broken}"));
+                Console.WriteLine($"VECTOR LAB PREDICTIVE ENVELOPE PASS | {speed} m/s | {substeps} substeps");
+            }
             WriteRow("RECORDED","");
             Console.WriteLine(FormattableString.Invariant($"DIAGNOSTIC {name} ledger={peak:P4} raw={raw:P4} gap={gap:F6} m stages={s.ConstitutiveStageResidual:F3}/{s.DriftStageResidual:F3}/{s.ContactStageResidual:F3}/{s.CrushStageResidual:F3} J | momentum={peakMomentumError:F3} Ns penetration={peakPenetration:F6} m"));
         }
