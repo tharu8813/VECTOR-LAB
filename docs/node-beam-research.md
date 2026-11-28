@@ -46,12 +46,20 @@ The solver includes bending potential in mechanical energy, exposes angular mome
 
 Synthetic 3-node checks use two 1 m beams, 2 kg nodes, 2,000 N/m axial stiffness, 40 N·m/rad² optional bending stiffness, 120 Hz and 16 substeps. Compare pinned vs bending-enabled peak end deflection after a 2 N·s transverse impulse, free linear/angular momentum and energy, fracture deactivation and reset, invalid geometry. Independent JavaScript double-precision reproduction of the elastic cases: peak 0.84043 m without bending vs 0.22204 m with bending; free peak absolute relative energy error 0.0477%; free momentum (0,2,0) N·s and angular momentum z=2 kg·m²/s preserved to floating-point roundoff. This is not C# or Unity execution evidence. VECTOR LAB BEND PASS is required before NODE BEAM PASS.
 
+## S04b-2: circular section properties and fixed-axis torsion
+
+CircularSection calculates A, I, J=2I, G=E/[2(1+nu)], axial EA/L, rotational bending EI/L, torsional GJ/L, mass rho*A*L and polar mass inertia rho*J*L for solid or concentric hollow circular sections. EI/L is a rotational stiffness scale, not a general beam-element stiffness matrix. Circular J is not applicable to arbitrary rectangular/open sections. All units are SI. The material is linear elastic, homogeneous and isotropic.
+
+FixedAxisTorsion is a separate scalar rotational chain with unwrapped angular coordinates, station inertias, fixed supports, equal/opposite segment torques, optional angular damping, persistent torque/impulse inputs, energy and angular momentum diagnostics, reset and conservative substep guard. It is not coupled to moving 3D nodes, bending, mesh, contact, torsional yield or fracture. Station inertia in the test is deliberately synthetic (.05 kg*m² per station), not calculated from tube mass.
+
+Fixture: illustrative E=210 GPa, nu=.30, rho=7850 kg/m³, outer radius .02 m, inner .018 m, two .5 m sections. Independent JavaScript double-precision sanity check: A=2.3876104e-4 m², I=4.32157485e-8 m⁴, J=8.64314971e-8 m⁴, EA/L=1.00279638e8 N/m, EI/L=18150.6144 N*m/rad, GJ/L=13962.0111 N*m/rad. Under ±20 N*m the analytic series shaft twist is ±0.0028649168 rad (±0.16415 deg), matched by the separate numeric reproduction after 4 s. At 120 Hz / 64 substeps free peak sampled energy error was 2.77%, angular momentum .1 kg*m²/s conserved to roundoff; damped free energy converged to 0.0333333 J. These are not Unity/C# execution results or actual material calibration. TORSION PASS is required before NODE BEAM PASS.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
-2. Execute lattice and load fixtures; extend the straight angular joint to section-based bending and independent torsion, column buckling and strain-rate effects with independent reference benchmarks.
+2. Execute lattice and load fixtures; integrate circular section properties with bending joints, moving-axis 3D torsion, column buckling and strain-rate effects with independent reference benchmarks.
 3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
-Current limits: no full section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
+Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
