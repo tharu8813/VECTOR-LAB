@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {V,add,sub,dot,cross,len,norm,qaxis,rot,invrot,clamp} from '../src/core/math.js';
+import {dt,ratios,idleRPM,redline} from '../src/vehicle/config.js';
+import {decodeModel} from '../src/assets/kenney.js';
+import {buildSedan} from '../src/assets/sedan.js';
+import {glbMesh} from '../src/assets/glb.js';
+test('vector operations',()=>{assert.deepEqual(add(V(1,2,3),V(3,2,1)),[4,4,4]);assert.deepEqual(sub([4,4,4],[3,2,1]),[1,2,3]);assert.equal(dot([1,0,0],[0,1,0]),0);assert.deepEqual(cross([1,0,0],[0,1,0]),[0,0,1]);assert.equal(len(norm([3,4,0])),1);assert.equal(clamp(3,0,2),2);});
+test('rotation and inverse',()=>{const q=qaxis([0,1,0],Math.PI/2),v=[0,0,1],r=rot(v,q);assert.ok(Math.abs(r[0]-1)<1e-12);assert.ok(len(sub(invrot(r,q),v))<1e-12);});
+test('preserved vehicle parameters',()=>{assert.equal(dt,1/120);assert.equal(ratios.length,6);assert.ok(redline>idleRPM);});
+test('both bundled meshes contain valid triangles',()=>{for(const m of [decodeModel(),buildSedan()]){assert.ok(m.vs.length>0&&m.fs.length>0);for(const v of m.vs)assert.ok(v.length===3&&v.every(Number.isFinite));for(const f of m.fs)assert.ok(f.slice(0,3).every(i=>Number.isInteger(i)&&i>=0&&i<m.vs.length));}});
+test('GLB rejects invalid magic',()=>assert.throws(()=>glbMesh(new ArrayBuffer(12))));
