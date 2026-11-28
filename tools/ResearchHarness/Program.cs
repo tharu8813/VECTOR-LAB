@@ -16,15 +16,15 @@ internal static class Program
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
         {
-            if(args.Length!=1||(args[0]!="--refined-workload-only"&&args[0]!="--refined-roof-only"))
+            if(args.Length!=1||(args[0]!="--refined-workload-only"&&args[0]!="--refined-roof-only"&&args[0]!="--refined-combined-roof-only"))
             {
-                Console.Error.WriteLine("Usage: ResearchHarness [--refined-workload-only | --refined-roof-only]");
+                Console.Error.WriteLine("Usage: ResearchHarness [--refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");
                 return 2;
             }
             Directory.CreateDirectory("Logs/ResearchHarness");
             Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
             if(args[0]=="--refined-workload-only")Check("refined-workload",RefinedWorkload);
-            else Check("refined-roof-impact",()=>RefinedRoofImpact());
+            else Check("refined-roof-impact",()=>RefinedRoofImpact(args[0]=="--refined-combined-roof-only"));
             Console.WriteLine($"VECTOR LAB FOCUSED DIAGNOSTIC | failures={failures}");
             return failures==0?0:1;
         }
@@ -480,12 +480,26 @@ internal static class Program
                     throw new InvalidOperationException("Roof impact engagement");
                 Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED ROOF | {modes[k]} {substeps} | transfer {Math.Abs(transfer):F4} Ns dent {dent[k]:F6} m gap {minGap[k]:F6} m hits {hits} | ledger {peak[k]:P3} raw {raw[k]:P3} diff {diff:R} J"));
             }
-            if(solvers[2].DiscreteFaceGeometryQueries!=solvers[3].DiscreteFaceGeometryQueries+solvers[3].DiscreteFaceBoundsRejected||
-                solvers[3].FaceBoundsReuses==0)throw new InvalidOperationException("Refined roof workload closure");
-            if(combined&&(solvers[3].PatchBoundsRejectedFaces<=0||solvers[3].TravelGroupCertifiedPairs<=0||
-                solvers[3].FaceTravelPairChecks+solvers[3].TravelGroupCertifiedPairs!=30L*substeps*solvers[3].UniqueFaceTravelPairs||
-                solvers[3].FaceBoundsBuilds+solvers[3].FaceBoundsReuses+solvers[3].PatchBoundsRejectedFaces!=30L*substeps*4*solvers[3].FaceContactCount))
-                throw new InvalidOperationException("Combined roof workload closure");
+            var reference=solvers[2];var optimized=solvers[3];
+            long expected=30L*substeps*4*optimized.FaceContactCount;
+            long exact=optimized.DiscreteFaceGeometryQueries,rejected=optimized.DiscreteFaceBoundsRejected;
+            long builds=optimized.FaceBoundsBuilds,reuses=optimized.FaceBoundsReuses,patch=optimized.PatchBoundsRejectedFaces;
+            long pairs=optimized.FaceTravelPairChecks,certified=optimized.TravelGroupCertifiedPairs;
+            Console.WriteLine($"VECTOR LAB ROOF WORKLOAD | combined {combined} {substeps} | expected {expected} reference {reference.DiscreteFaceGeometryQueries} exact {exact} rejected {rejected} builds {builds} reuse {reuses} patch {patch} patch reuse {optimized.PatchBoundsReuses} travel {pairs}/{certified}");
+            if(reference.DiscreteFaceGeometryQueries!=expected||exact+rejected!=expected)
+                throw new InvalidOperationException("Refined roof logical candidate closure");
+            if(builds+reuses+patch!=expected)
+                throw new InvalidOperationException("Refined roof cache accounting closure");
+            if(combined)
+            {
+                // Whole-patch rejection can legitimately eliminate all
+                // repeated triangle-bound lookups in localized roof impacts.
+                if(patch<=0||optimized.PatchBoundsReuses<=0||certified<=0||
+                    pairs+certified!=30L*substeps*optimized.UniqueFaceTravelPairs)
+                    throw new InvalidOperationException("Combined roof optimization coverage");
+            }
+            else if(reuses<=0||patch!=0||certified!=0)
+                throw new InvalidOperationException("Refined roof triangle cache coverage");
             csv.Flush();
         }
     }
