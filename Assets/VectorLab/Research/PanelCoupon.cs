@@ -63,6 +63,7 @@ namespace VectorLab.Research
         }
         public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
+        public NodeBeamSolver.BendSpec Bend(int i)=>bends[i];
         public int TriangleIndex(int i)=>triangles[i];
         public NodeBeamSolver CreateSolver()=>new NodeBeamSolver(nodes,beams,bendSpecs:bends,trackEnergy:true);
         // Additional mobile spherical striker, distinct from the original
