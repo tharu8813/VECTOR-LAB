@@ -11,9 +11,12 @@ namespace VectorLab
         private const float Step=1f/120;
         private readonly struct Result
         {
-            public readonly double Work,Compression,Gap,Mount,Residual;
-            public Result(double work,double compression,double gap,double mount,double residual)
-            {Work=work;Compression=compression;Gap=gap;Mount=mount;Residual=residual;}
+            public readonly double Work,Compression,Gap,Mount,Residual,FasciaImpulse,FasciaLoss,WallImpulse;
+            public readonly long FasciaHits;
+            public readonly int Broken;
+            public Result(double work,double compression,double gap,double mount,double residual,
+                double fasciaImpulse,double fasciaLoss,double wallImpulse,long fasciaHits,int broken)
+            {Work=work;Compression=compression;Gap=gap;Mount=mount;Residual=residual;FasciaImpulse=fasciaImpulse;FasciaLoss=fasciaLoss;WallImpulse=wallImpulse;FasciaHits=fasciaHits;Broken=broken;}
         }
         internal static void Run()
         {
@@ -68,6 +71,7 @@ namespace VectorLab
             CheckCombinedImpact(m,dir);
             CheckDirectionalImpact(m,dir);
             CheckLongitudinalContact(m,dir);
+            CheckMountedFascia(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -78,40 +82,60 @@ namespace VectorLab
             Near(high.Mount,fine.Mount,.015,"Mount strain refinement");
             Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN PASS | 106 nodes / 454 beams | work {low.Work:F2}/{high.Work:F2} J | gap {low.Gap:F5}/{high.Gap:F5} m | ledger {high.Residual:P3}/{fine.Residual:P3}");
         }
-        private static Result Wall(IntegratedPowertrainChassis m,float speed,int substeps,string path,bool combined=false)
+        private static Result Wall(IntegratedPowertrainChassis m,float speed,int substeps,string path,bool combined=false,bool fascia=false,bool allowNaturalFracture=false)
         {
-            var s=m.CreateSolver(frontalWall:true,engineHood:combined,engineUnderbody:combined);
-            Require(s.FaceContactCount==(combined?364:268),"Wall face topology");
+            Require(!fascia||combined,"Fascia mounted fixture requires other internal contacts");
+            var s=m.CreateSolver(frontalWall:true,engineHood:combined,engineUnderbody:combined,engineFascia:fascia);
+            Require(s.FaceContactCount==(combined?364:268)+(fascia?64:0),"Wall face topology");
+            Require(m.EngineAttachmentCount(s)==8,"Initially mounted frontal powertrain");
             for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*m.Node(i).Mass));
             Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
             double peak=0,raw=0,compression=0,minGap=m.EngineReferenceGap(s),mount=0,first=-1;
+            int broken=0;var seen=new bool[s.BeamCount];
             using(var csv=new StreamWriter(path))
             using(var faces=new StreamWriter(Path.ChangeExtension(path,"faces.csv")))
             {
                 faces.WriteLine("time_s,family,impulses,sum_normal_impulse_ns,query_impulse_x_ns,query_impulse_y_ns,query_impulse_z_ns,kinetic_loss_j");
-                csv.WriteLine("time_s,crush_j,compression_m,engine_gap_m,mount_strain,engine_momentum_z_ns,transmission_momentum_z_ns,engine_face_hits,face_hits,wall_impulse_z_ns,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                csv.WriteLine("time_s,crush_j,compression_m,engine_gap_m,mount_strain,engine_momentum_z_ns,transmission_momentum_z_ns,engine_face_hits,face_hits,wall_impulse_z_ns,ledger_j,raw_j,momentum_error_ns,penetration_m,broken_beams,engine_attachments,fracture_j");
                 for(int frame=0;frame<=36;frame++)
                 {
                     double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
                     peak=Math.Max(peak,Math.Abs(e)/energy);raw=Math.Max(raw,Math.Abs(r)/energy);
                     minGap=Math.Min(minGap,m.EngineReferenceGap(s));mount=Math.Max(mount,m.MaxMountStrain(s));
                     for(int i=0;i<s.CrushCount;i++)compression=Math.Max(compression,s.CrushCompression(i));
-                    for(int i=0;i<s.BeamCount;i++)Require(!s.IsBroken(i),"Unexpected mild frontal fracture");
+                    for(int i=0;i<s.BeamCount;i++)
+                    {
+                        if(!s.IsBroken(i)||seen[i])continue;
+                        seen[i]=true;broken++;
+                        var failure=s.Failure(i);
+                        Require(allowNaturalFracture&&first>=0&&failure.Cause==NodeBeamSolver.FailureCause.StrainLimit&&
+                            Math.Abs(failure.Strain)>=m.Beam(i).BreakStrain-1e-6,"Unexpected frontal fracture");
+                    }
                     double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
                     Require(error<3&&penetration<.002,"Integrated wall momentum/contact");
                     if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
                     WriteFaceFamilies(s,faces);
-                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{compression:R},{m.EngineReferenceGap(s):R},{m.MaxMountStrain(s):R},{m.ComponentMomentum(s,true).z:R},{m.ComponentMomentum(s,false).z:R},{m.EngineFaceHits(s)},{s.FaceContactImpulseCount},{s.ExternalContactImpulse.z:R},{e:R},{r:R},{error:R},{penetration:R}"));
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{compression:R},{m.EngineReferenceGap(s):R},{m.MaxMountStrain(s):R},{m.ComponentMomentum(s,true).z:R},{m.ComponentMomentum(s,false).z:R},{m.EngineFaceHits(s)},{s.FaceContactImpulseCount},{s.ExternalContactImpulse.z:R},{e:R},{r:R},{error:R},{penetration:R},{broken},{m.EngineAttachmentCount(s)},{s.FractureEnergyLoss:R}"));
                     if(frame<36)s.Step(Step,substeps,Vector3.zero);
                 }
             }
-            double work=s.CrushAbsorbedWork();
-            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} combined {combined} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | engine face hits {m.EngineFaceHits(s)} | ledger {peak:P3} | raw {raw:P3}");
+            double work=s.CrushAbsorbedWork(),fasciaImpulse=0,fasciaLoss=0,wallImpulse=-s.ExternalContactImpulse.z;
+            long fasciaHits=0;
+            for(int i=0;i<s.FaceContactCount;i++)
+            {
+                var spec=s.FaceContactSpec(i);
+                if(spec.Node<IntegratedPowertrainChassis.EngineStart||spec.Node>=IntegratedPowertrainChassis.TransmissionStart||spec.Patch!=3)continue;
+                fasciaHits+=s.FaceImpulseCount(i);fasciaImpulse+=s.FaceImpulseMagnitude(i);fasciaLoss+=s.FaceKineticLoss(i);
+            }
+            Require(fascia||(fasciaHits==0&&fasciaImpulse==0&&fasciaLoss==0),"Disabled fascia attribution");
+            double fracture=0;for(int i=0;i<s.BeamCount;i++)fracture+=s.Failure(i).EnergyLoss;
+            Near(fracture,s.FractureEnergyLoss,.05,"Frontal fracture energy closure");
+            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} combined {combined} fascia {fascia} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | engine face hits {m.EngineFaceHits(s)} fascia hits {fasciaHits} impulse {fasciaImpulse:F4} Ns loss {fasciaLoss:F4} J wall impulse {wallImpulse:F2} Ns broken {broken} | ledger {peak:P3} | raw {raw:P3}");
             Near(first,.15/speed,Step+.001,"First wall contact");
             Require(work>100&&work<energy&&mount>.0001&&minGap>-.02&&peak<.05&&raw<.05,"Integrated wall envelope");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FaceContactImpulseCount==0&&
                 Math.Abs(s.EnergyBalanceResidual())<1e-6,"Integrated reset");
-            return new Result(work,compression,minGap,mount,peak);
+            return new Result(work,compression,minGap,mount,peak,fasciaImpulse,fasciaLoss,wallImpulse,fasciaHits,broken);
         }
         // Released engine moving upward against the actual deformable hood.
         // Keep other face pairs disabled in the matched open/guarded cases.
@@ -451,6 +475,28 @@ namespace VectorLab
             Debug.Log($"VECTOR LAB INTEGRATED FASCIA | enabled {enabled} {substeps} | transfer {transfer:F4} Ns hits {s.FaceContactImpulseCount} | first {first:F6} s motion {fasciaMotion:F5} m | ledger {peak:P3} raw {raw:P3}");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FaceContactImpulseCount==0,"Fascia reset");
             return transfer;
+        }
+        private static void CheckMountedFascia(IntegratedPowertrainChassis m,string dir)
+        {
+            // Matched front impacts: new contact is the only configuration
+            // difference. Do not infer engagement from topology alone.
+            foreach(float speed in new[]{4f,6f})
+            {
+                bool severe=speed>4;
+                string stem=Path.Combine(dir,$"integrated-mounted-fascia-{speed:F0}");
+                var open=Wall(m,speed,128,stem+"-open.csv",true,false,severe);
+                var guarded=Wall(m,speed,128,stem+"-guarded.csv",true,true,severe);
+                var fine=Wall(m,speed,256,stem+"-fine.csv",true,true,severe);
+                Require(guarded.Broken==fine.Broken,"Mounted fascia fracture count refinement");
+                Near(guarded.Work,fine.Work,Math.Max(150,guarded.Work*.05),"Mounted fascia crush refinement");
+                Near(guarded.Compression,fine.Compression,.02,"Mounted fascia compression refinement");
+                Near(guarded.Gap,fine.Gap,.015,"Mounted fascia gap refinement");
+                Near(guarded.WallImpulse,fine.WallImpulse,Math.Max(100,guarded.WallImpulse*.05),"Mounted fascia wall impulse refinement");
+                Require((guarded.FasciaHits>0)==(fine.FasciaHits>0),"Mounted fascia engagement consistency");
+                Near(guarded.FasciaImpulse,fine.FasciaImpulse,Math.Max(5,guarded.FasciaImpulse*.1),"Mounted fascia normal impulse refinement");
+                Debug.Log($"VECTOR LAB MOUNTED FASCIA | {speed:F0} m/s | open/guarded work {open.Work:F2}/{guarded.Work:F2} J | hits {guarded.FasciaHits}/{fine.FasciaHits} | impulse {guarded.FasciaImpulse:F4}/{fine.FasciaImpulse:F4} Ns | loss {guarded.FasciaLoss:F4}/{fine.FasciaLoss:F4} J");
+            }
+            Debug.Log("VECTOR LAB MOUNTED FASCIA PASS | matched frontal configurations and refinement");
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
