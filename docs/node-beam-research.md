@@ -185,12 +185,20 @@ Independent double-precision JS reference (no self contacts), 0.4 s at 120 Hz: 3
 
 Limits: only 20 coarse mass nodes, no separate door skins/side beams, no plastic B-pillar law, no real vehicle data. Next S06d: refine local pillar/roof geometry and constitutive behavior, isolate contact projection energy and validate load paths before vehicle integration.
 
+## S06d-1: refined floor-supported cabin coupon
+
+RefinedCabin is a separate 1200 kg cabin substructure matching the coarse cabin dimensions, not a replacement for the 1500 kg full chassis. Three A/B/C rings of seven nodes (21 total): floor/roof corners, left/right mid-pillar nodes and roof center. Six floor nodes are fixed (450 kg of lumped mass), remaining 15 move. 73 axial beams and nine initially straight elastic bend joints. Each pillar has two 1.2 MN/m local segments, each roof cross member two .8 MN/m segments. Local segments use the existing axial plastic rest-length law (yield strain .008, relaxation rate 12/s, max plastic strain .15, fracture strain .3), and elastic bend stiffness 1200/1600 N*m/rad^2 respectively. Additional longitudinal/diagonal roof and side links transfer loads. All coefficients are invented research settings. No plastic rotational hinge; permanent geometric curvature results indirectly from changed axial rest lengths and may relax further. Optional plastic=false retains elastic comparison mode. No contact or gravity in this supported load fixture.
+
+Independent double-precision JS reference: 0-.25 s linear ramp, .25-.5 hold, .5-.75 unload, settle to 2 s; 120 Hz, 64 substeps. Left B-pillar mid-node lateral load 5 kN: peak deflection .114211 m, residual at 2 s .041402 m, maximum local beam rest-length change .004962 m, kinetic energy 1.618 J. 10 kN: .177833/.116211 m, maximum rest change .020012 m, kinetic .011 J. Central B-roof downward 10 kN: .222304/.062491 m, maximum rest change .010091 m, kinetic .187 J. Peak absolute strain for these 10 kN cases .07233/.04613, below fracture threshold. Editor checks topology, load trend, mirrored pillars, roof plasticity, fixed supports, reset and CSV traces. REFINED CABIN PASS required before NODE BEAM PASS. CSV samples every frame (peaks may differ slightly from substep maxima). Damping/plastic work is not separately accumulated, so no energy-closure claim. Unity execution pending.
+
+Limits: floor-supported coupon with coarse axial plasticity and elastic bend joints; not a whole-vehicle rollover, no realistic sheet-metal buckling or calibrated roof strength. Next S06d-2: energy accounting and/or improved load-path/rollover fixture before full vehicle integration.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Validate S06 offset/side fixtures, refine pillar/roof deformation and isolate contact energy residual, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and isolate contact energy residual, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
