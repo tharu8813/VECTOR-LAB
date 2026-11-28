@@ -58,7 +58,7 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0,bool engineFascia=false,int obliqueWall=0,int offsetFront=0)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false,int sideObstacle=0,bool engineFascia=false,int obliqueWall=0,int offsetFront=0,bool rejectDiscreteFaceBounds=false)
         {
             if(sideObstacle< -1||sideObstacle>1||obliqueWall< -1||obliqueWall>1||offsetFront< -1||offsetFront>1||
                 ((frontalWall?1:0)+(localizedUnderbodyObstacle?1:0)+(sideObstacle!=0?1:0)+(obliqueWall!=0?1:0)+(offsetFront!=0?1:0)>1))
@@ -147,7 +147,8 @@ namespace VectorLab.Research
             // No general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
                 trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,contactBoxes:boxes,
-                constrainRestingContact:frontalWall||localizedUnderbodyObstacle||sideObstacle!=0||obliqueWall!=0||offsetFront!=0);
+                constrainRestingContact:frontalWall||localizedUnderbodyObstacle||sideObstacle!=0||obliqueWall!=0||offsetFront!=0,
+                rejectDiscreteFaceBounds:rejectDiscreteFaceBounds);
         }
         public Vector3 ComponentCenter(NodeBeamSolver s,bool engine)
         {
