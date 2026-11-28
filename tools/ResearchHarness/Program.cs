@@ -53,7 +53,8 @@ internal static class Program
         Check("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
         Check("panel-density-scaling",PanelDensityScaling);
         Check("refined-front-topology",RefinedFrontTopology);
-        Check("refined-front-response",RefinedFrontResponse);
+        Check("refined-front-response",()=>RefinedFrontResponse());
+        Check("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
         Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
         return failures==0?0:1;
     }
@@ -65,16 +66,17 @@ internal static class Program
     // Compare mesh resolutions as physical diagnostics, not exact equality.
     // Identical original skeleton/powertrain IDs and obstacle clearance
     // make the common response measurements meaningful.
-    private static void RefinedFrontResponse()
+    private static void RefinedFrontResponse(bool sweep=false)
     {
         var coarse=new IntegratedPowertrainChassis();
-        var refined=new RefinedFrontChassis();
-        using var csv=new StreamWriter("Logs/ResearchHarness/refined-front-response.csv");
-        csv.WriteLine("mesh,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,max_front_mount_strain,intact_front_mounts,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        using var csv=new StreamWriter(sweep?"Logs/ResearchHarness/refined-front-bend-sensitivity.csv":"Logs/ResearchHarness/refined-front-response.csv");
+        csv.WriteLine("mesh,front_bend_scale,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,max_front_mount_strain,intact_front_mounts,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
         foreach(float speed in new[]{3f,4f})
-        foreach(int substeps in new[]{256,512})
-        foreach(bool fine in new[]{false,true})
+        foreach(int substeps in sweep?new[]{256}:new[]{256,512})
+        foreach(float scale in sweep?new[]{0f,1f,2f,4f}:new[]{0f,1f})
         {
+            bool fine=scale>0;
+            var refined=fine?new RefinedFrontChassis(scale):null;
             var s=fine?refined.CreateSolver(true,true):coarse.CreateSolver(frontalWall:true,
                 engineHood:true,engineUnderbody:true,engineFascia:true,rejectDiscreteFaceBounds:true,
                 localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,cacheFaceTravel:true,cacheFaceBounds:true);
@@ -135,12 +137,12 @@ internal static class Program
                 if(double.IsNaN(e)||double.IsInfinity(e)||momentum>=3||penetration>=.002||
                     peakLedger>=.05||peakRaw>=.05||gap<-.02||Math.Abs(fracture-s.FractureEnergyLoss)>.05)
                     throw new InvalidOperationException($"Refined response numerical envelope {fine}/{speed}/{substeps}/{frame}");
-                csv.WriteLine(FormattableString.Invariant($"{(fine?"5x5":"3x3")},{speed},{substeps},{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{peakCompression:R},{gap:R},{hood:R},{fascia:R},{MomentumZ(IntegratedPowertrainChassis.EngineStart):R},{MomentumZ(IntegratedPowertrainChassis.TransmissionStart):R},{-s.ExternalContactImpulse.z:R},{impulse:R},{peakMount:R},{intactMounts},{broken},{fracture:R},{e/energy:R},{raw/energy:R},{momentum:R},{penetration:R}"));
+                csv.WriteLine(FormattableString.Invariant($"{(fine?"5x5":"3x3")},{scale},{speed},{substeps},{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{peakCompression:R},{gap:R},{hood:R},{fascia:R},{MomentumZ(IntegratedPowertrainChassis.EngineStart):R},{MomentumZ(IntegratedPowertrainChassis.TransmissionStart):R},{-s.ExternalContactImpulse.z:R},{impulse:R},{peakMount:R},{intactMounts},{broken},{fracture:R},{e/energy:R},{raw/energy:R},{momentum:R},{penetration:R}"));
                 if(frame<36)s.Step(1f/120,substeps,Vector3.zero);
             }
             if(first<0||Math.Abs(first-.15/speed)>1.0/120+.001||s.CrushAbsorbedWork()<=100||s.CrushAbsorbedWork()>=energy)
                 throw new InvalidOperationException("Refined response wall engagement");
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED RESPONSE | {(fine?"5x5":"3x3")} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | mounts {intactMounts}/32 peak {peakMount:P3} | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB {(sweep?"REFINED BEND SWEEP":"REFINED RESPONSE")} | {(fine?"5x5":"3x3")} scale {scale} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | mounts {intactMounts}/32 peak {peakMount:P3} | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
             csv.Flush();
         }
     }
@@ -181,6 +183,30 @@ internal static class Program
                         FrontPanelChassis.Outward(p))<=0)
                     throw new InvalidOperationException("Refined triangle winding");
             }
+        }
+        // A bend-only parameter must not modify the retained skeleton or any axial link.
+        var stiff=new RefinedFrontChassis(2);
+        if(stiff.FrontBendScale!=2||stiff.NodeCount!=m.NodeCount||stiff.BeamCount!=m.BeamCount||
+            stiff.BendCount!=m.BendCount||stiff.FaceCount!=m.FaceCount)throw new InvalidOperationException("Bend sensitivity topology");
+        for(int i=0;i<m.BendCount;i++)
+        {
+            var x=m.Bend(i);var y=stiff.Bend(i);
+            if(x.LeftBeam!=y.LeftBeam||x.RightBeam!=y.RightBeam||y.Stiffness!=x.Stiffness*(i<33?1:2))
+                throw new InvalidOperationException("Bend sensitivity isolation");
+        }
+        for(int i=0;i<m.BeamCount;i++)
+        {
+            var x=m.Beam(i);var y=stiff.Beam(i);
+            if(x.A!=y.A||x.B!=y.B||x.Stiffness!=y.Stiffness||x.Damping!=y.Damping||
+                x.YieldStrain!=y.YieldStrain||x.BreakStrain!=y.BreakStrain||x.PlasticRate!=y.PlasticRate||
+                x.MaxPlasticStrain!=y.MaxPlasticStrain||x.TensionOnly!=y.TensionOnly)
+                throw new InvalidOperationException("Bend sensitivity modified axial link");
+        }
+        foreach(float invalid in new[]{0f,5f,float.NaN,float.PositiveInfinity})
+        {
+            bool rejected=false;
+            try{new RefinedFrontChassis(invalid);}catch(ArgumentOutOfRangeException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Bend scale validation");
         }
         // The unchanged beams must retain all endpoints and material data.
         int index=0;
