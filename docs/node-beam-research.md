@@ -163,12 +163,18 @@ Independent double-precision JavaScript reproduction of symmetric axial impact (
 
 Critical limits: compression-only links exert no tension; bumper rings can separate/rebound away from the cabin, so this is not a mechanically retained body yet. No front/rear shear/torsion load paths, no offset/side impact calibration, no shaped body panels, wheels, occupant model, material-derived properties or live vehicle coupling. Do not treat low cabin strain as occupant safety. Next S06a-2 should introduce tension retention and lateral load transfer without bypassing axial crush, then offset/side impact benchmarks.
 
+## S06a-2: retained crush links and tension-only diagonal ties
+
+Optional CrushSpec.TensionStiffness adds elastic attraction only when link length exceeds the permanently shortened stress-free length L0-p. Compression plastic law remains unchanged; tension energy is included in MechanicalEnergy and the stiffness guard uses the larger tangent. CrushRetentionExtension and CrushTensionForce expose diagnostics. Optional BeamSpec.TensionOnly skips compressive force/energy/fracture and allows only elastic undamped ties; tensile fracture remains available. Existing specs default to previous behavior. ResearchChassis now defaults to retained=true: eight crush links with 300 kN/m tensile stiffness, 24 diagonal elastic tension-only ties (100 kN/m, tensile break strain .8), 86 beams total. Diagonal ties slacken under symmetric axial crush, but can engage under lateral displacement or rebound. Retained=false preserves S06a-1 fixtures. Cabin strain excludes end ties. This is a phenomenological retention model, not shell mechanics; diagonals may stay slack after heavy crush and cannot guarantee shear rigidity, and crush-link tensile failure is not implemented.
+
+Independent double-precision JavaScript reproduction, 0.8 s at 120 Hz/32 substeps, 4 m/s front impact: maximum length beyond L0-p across all crush links .49859 m legacy vs .009482 m retained; front absorbed work 10280.84 vs 10278.72 J, permanent shortening .234993 vs .234954 m, sampled energy residual peak 2.26 vs 2.29%. Lateral impulse of 300 N*s distributed across front ring in free space: legacy front/cabin-front ring mean X displacement 1.600/0 m, retained .4972/.3421 m at .8 s, sampled energy residual .469%. Reference ignores self contacts; Unity checks retain them and use tolerances. Fixtures test slack and tensile response, topology, energy/momentum, reset, impact and lateral transmission; CHASSIS RETENTION PASS required before NODE BEAM PASS. Unity execution pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Develop S06 chassis retention, lateral load paths, offset/side impact fixtures, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Develop S06 offset/side impact fixtures and validate retention/lateral load paths, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

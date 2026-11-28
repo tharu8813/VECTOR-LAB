@@ -15,7 +15,7 @@ namespace VectorLab
 
         internal static void Run()
         {
-            var model=new ResearchChassis();
+            var model=new ResearchChassis(retained:false);
             Require(model.NodeCount==20&&model.BeamCount==62&&model.CrushCount==8&&model.TotalMass==1500,
                 "Chassis topology or mass mismatch.");
             var pairs=new HashSet<long>();

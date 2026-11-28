@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // X lateral, Y up, Z longitudinal (front positive).
     public sealed class ResearchChassis
     {
-        public enum Zone { RearBumper, RearCrush, CabinFloor, CabinRoof, CabinPillars, CabinSide, CabinBraces, FrontCrush, FrontBumper }
+        public enum Zone { RearBumper, RearCrush, CabinFloor, CabinRoof, CabinPillars, CabinSide, CabinBraces, FrontCrush, FrontBumper, RearRetention, FrontRetention }
         private readonly NodeBeamSolver.NodeSpec[] nodes;
         private readonly NodeBeamSolver.BeamSpec[] beams;
         private readonly NodeBeamSolver.CrushSpec[] crush;
@@ -21,8 +21,10 @@ namespace VectorLab.Research
         public float Width => 1.44f;
         public float NodeRadius => .1f;
 
-        public ResearchChassis()
+        public bool Retained { get; }
+        public ResearchChassis(bool retained = true)
         {
+            Retained=retained;
             nodes=new NodeBeamSolver.NodeSpec[20];
             var structural=new List<NodeBeamSolver.BeamSpec>();
             var tags=new List<Zone>();
@@ -58,13 +60,20 @@ namespace VectorLab.Research
                 AddBeam(structural,tags,ring*4+a,(ring+1)*4+b,2000000,zone);
             }
             // Deliberately no axial parallel links across crush spans.
-            // Four identical compression-only elements at each end.
+            // Four identical crush links at each end, with optional elastic tension on unload.
             foreach(int ring in new[]{0,3})
             for(int i=0;i<4;i++)
             {
                 rails.Add(new NodeBeamSolver.CrushSpec(ring*4+i,(ring+1)*4+i,
-                    1000000,8000,25000,.35f,200000,.75f));
+                    1000000,8000,25000,.35f,200000,.75f,retained?300000:0));
                 railTags.Add(ring==0?Zone.RearCrush:Zone.FrontCrush);
+                if(retained)
+                    for(int j=0;j<4;j++) if(i!=j)
+                    {
+                        structural.Add(new NodeBeamSolver.BeamSpec(ring*4+i,(ring+1)*4+j,
+                            100000,0,.04f,.8f,0,0,tensionOnly:true));
+                        tags.Add(ring==0?Zone.RearRetention:Zone.FrontRetention);
+                    }
             }
             beams=structural.ToArray();beamZones=tags.ToArray();
             crush=rails.ToArray();crushZones=railTags.ToArray();TotalMass=mass;
@@ -122,7 +131,8 @@ namespace VectorLab.Research
             float maximum=0;
             for(int i=0;i<beams.Length;i++)
             {
-                if(beamZones[i]==Zone.FrontBumper||beamZones[i]==Zone.RearBumper) continue;
+                if(beamZones[i]==Zone.FrontBumper||beamZones[i]==Zone.RearBumper||
+                    beamZones[i]==Zone.FrontRetention||beamZones[i]==Zone.RearRetention) continue;
                 var b=beams[i];
                 maximum=Mathf.Max(maximum,Mathf.Abs(Vector3.Distance(solver.Position(b.A),solver.Position(b.B))/
                     solver.OriginalLength(i)-1));
