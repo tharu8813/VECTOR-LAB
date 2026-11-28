@@ -213,18 +213,47 @@ namespace VectorLab.Research
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
+        public enum FailureCause { None, Commanded, StrainLimit }
+        public readonly struct BeamFailure
+        {
+            public readonly FailureCause Cause;
+            public readonly double Time;
+            public readonly float Strain, AxialForce;
+            public readonly double EnergyLoss;
+            internal BeamFailure(FailureCause cause,double time,float strain,float force,double energy)
+            {Cause=cause;Time=time;Strain=strain;AxialForce=force;EnergyLoss=energy;}
+        }
+        private readonly BeamFailure[] failures;
+        public double ElapsedTime { get; private set; }
+        public BeamFailure Failure(int i)=>failures[i];
+        // Instantaneous constitutive estimate at the current state, not an
+        // integrated load cell or the last applied force. Positive=tension.
+        public float BeamAxialForce(int i)
+        {
+            if(broken[i])return 0;
+            var b=beams[i];Vector3 delta=positions[b.B]-positions[b.A];
+            float length=delta.magnitude;
+            if(b.TensionOnly&&length<=restLengths[i])return 0;
+            Vector3 axis=length>1e-7f?delta/length:initialDirections[i];
+            return b.Stiffness*(length-restLengths[i])+b.Damping*Vector3.Dot(velocities[b.B]-velocities[b.A],axis);
+        }
 
         // Explicit externally commanded failure, e.g. a controlled release
         // fixture. Same energy accounting as constitutive strain fracture.
         // Does not impart an impulse or prescribe component motion.
-        public bool BreakBeam(int i)
+        public bool BreakBeam(int i)=>FailBeam(i,FailureCause.Commanded);
+        private bool FailBeam(int i,FailureCause cause)
         {
             if(broken[i]) return false;
             var b=beams[i];
-            double before=trackEnergy?AxialEnergy(i,Vector3.Distance(positions[b.A],positions[b.B]))+
-                BendingEnergy()+TwistEnergy():0;
+            float length=Vector3.Distance(positions[b.A],positions[b.B]);
+            float strain=(length-originalLengths[i])/originalLengths[i];
+            float force=BeamAxialForce(i);
+            double before=trackEnergy?AxialEnergy(i,length)+BendingEnergy()+TwistEnergy():0;
             broken[i]=true;
-            if(trackEnergy) FractureEnergyLoss+=Math.Max(0,before-BendingEnergy()-TwistEnergy());
+            double loss=trackEnergy?Math.Max(0,before-BendingEnergy()-TwistEnergy()):0;
+            if(trackEnergy) FractureEnergyLoss+=loss;
+            failures[i]=new BeamFailure(cause,ElapsedTime,strain,force,loss);
             return true;
         }
 
@@ -250,6 +279,7 @@ namespace VectorLab.Research
             forces = new Vector3[nodes.Length]; appliedLoads = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
             originalLengths = new float[beams.Length]; restLengths = new float[beams.Length];
             broken = new bool[beams.Length];
+            failures=new BeamFailure[beams.Length];
             var stiffnessSum = new float[nodes.Length];
             var dampingSum = new float[nodes.Length];
             for (int i = 0; i < nodes.Length; i++)
@@ -556,6 +586,7 @@ namespace VectorLab.Research
             Array.Clear(forces, 0, forces.Length);
             Array.Clear(appliedLoads, 0, appliedLoads.Length);
             Array.Clear(broken, 0, broken.Length);
+            Array.Clear(failures,0,failures.Length);ElapsedTime=0;
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
             foreach (var element in crush) element.Reset();
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
@@ -604,7 +635,7 @@ namespace VectorLab.Research
             // Conservative explicit-integration guard, not a proof of nonlinear stability.
             if (h * Mathf.Sqrt(maxFrequencySquared) > .25f || h * maxDampingRate > .25f)
                 throw new ArgumentException("Substep too large for configured stiffness/damping.");
-            for (int s = 0; s < substeps; s++) Integrate(h, gravity);
+            for (int s = 0; s < substeps; s++) { Integrate(h, gravity); ElapsedTime+=h; }
         }
 
         private void Integrate(float h, Vector3 gravity)
@@ -626,7 +657,7 @@ namespace VectorLab.Research
                 float totalStrain = (length - originalLengths[i]) / originalLengths[i];
                 if ((b.TensionOnly ? totalStrain : Mathf.Abs(totalStrain)) >= b.BreakStrain)
                 {
-                    BreakBeam(i);
+                    FailBeam(i,FailureCause.StrainLimit);
                     continue;
                 }
 
