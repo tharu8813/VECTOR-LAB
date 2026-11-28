@@ -66,6 +66,7 @@ namespace VectorLab
             CheckUnderbody(m,dir);
             CheckNaturalImpact(m,dir);
             CheckCombinedImpact(m,dir);
+            CheckDirectionalImpact(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -76,15 +77,18 @@ namespace VectorLab
             Near(high.Mount,fine.Mount,.015,"Mount strain refinement");
             Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN PASS | 106 nodes / 454 beams | work {low.Work:F2}/{high.Work:F2} J | gap {low.Gap:F5}/{high.Gap:F5} m | ledger {high.Residual:P3}/{fine.Residual:P3}");
         }
-        private static Result Wall(IntegratedPowertrainChassis m,float speed,int substeps,string path)
+        private static Result Wall(IntegratedPowertrainChassis m,float speed,int substeps,string path,bool combined=false)
         {
-            var s=m.CreateSolver(frontalWall:true);
+            var s=m.CreateSolver(frontalWall:true,engineHood:combined,engineUnderbody:combined);
+            Require(s.FaceContactCount==(combined?364:268),"Wall face topology");
             for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*m.Node(i).Mass));
             Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
             double peak=0,raw=0,compression=0,minGap=m.EngineReferenceGap(s),mount=0,first=-1;
             using(var csv=new StreamWriter(path))
+            using(var faces=new StreamWriter(Path.ChangeExtension(path,"faces.csv")))
             {
-                csv.WriteLine("time_s,crush_j,compression_m,engine_gap_m,mount_strain,engine_momentum_z_ns,transmission_momentum_z_ns,firewall_hits,face_hits,wall_impulse_z_ns,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                faces.WriteLine("time_s,family,impulses,sum_normal_impulse_ns,query_impulse_x_ns,query_impulse_y_ns,query_impulse_z_ns,kinetic_loss_j");
+                csv.WriteLine("time_s,crush_j,compression_m,engine_gap_m,mount_strain,engine_momentum_z_ns,transmission_momentum_z_ns,engine_face_hits,face_hits,wall_impulse_z_ns,ledger_j,raw_j,momentum_error_ns,penetration_m");
                 for(int frame=0;frame<=36;frame++)
                 {
                     double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
@@ -95,12 +99,13 @@ namespace VectorLab
                     double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
                     Require(error<3&&penetration<.002,"Integrated wall momentum/contact");
                     if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
+                    WriteFaceFamilies(s,faces);
                     csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{compression:R},{m.EngineReferenceGap(s):R},{m.MaxMountStrain(s):R},{m.ComponentMomentum(s,true).z:R},{m.ComponentMomentum(s,false).z:R},{m.EngineFaceHits(s)},{s.FaceContactImpulseCount},{s.ExternalContactImpulse.z:R},{e:R},{r:R},{error:R},{penetration:R}"));
                     if(frame<36)s.Step(Step,substeps,Vector3.zero);
                 }
             }
             double work=s.CrushAbsorbedWork();
-            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | firewall hits {m.EngineFaceHits(s)} | ledger {peak:P3} | raw {raw:P3}");
+            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} combined {combined} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | engine face hits {m.EngineFaceHits(s)} | ledger {peak:P3} | raw {raw:P3}");
             Near(first,.15/speed,Step+.001,"First wall contact");
             Require(work>100&&work<energy&&mount>.0001&&minGap>-.02&&peak<.05&&raw<.05,"Integrated wall envelope");
             s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FaceContactImpulseCount==0&&
@@ -323,6 +328,73 @@ namespace VectorLab
             Require(total==s.FaceContactImpulseCount,"Per-face impulse count closure");
             Near(totalLoss,s.FaceContactKineticLoss,Math.Max(1e-6,totalLoss*1e-10),"Per-face kinetic loss closure");
             for(int i=0;i<s.NodeCount;i++)Require(queryHits[i]==s.NodeFaceImpulseCount(i),"Per-node face count closure");
+        }
+        private readonly struct SideResult
+        {
+            public readonly double Inward,Width,EngineOffset,Impulse,Residual;
+            public readonly int Broken;
+            public SideResult(double inward,double width,double offset,double impulse,double residual,int broken)
+            {Inward=inward;Width=width;EngineOffset=offset;Impulse=impulse;Residual=residual;Broken=broken;}
+        }
+        private static void CheckDirectionalImpact(IntegratedPowertrainChassis m,string dir)
+        {
+            var front=Wall(m,4,128,Path.Combine(dir,"integrated-combined-wall-4.csv"),true);
+            var frontFine=Wall(m,4,256,Path.Combine(dir,"integrated-combined-wall-4-fine.csv"),true);
+            Near(front.Work,frontFine.Work,Math.Max(150,front.Work*.05),"Combined front work refinement");
+            Near(front.Gap,frontFine.Gap,.015,"Combined front gap refinement");
+            var open=SideImpact(m,-1,3,128,false,Path.Combine(dir,"integrated-side-left-open.csv"));
+            var left=SideImpact(m,-1,3,128,true,Path.Combine(dir,"integrated-side-left.csv"));
+            var right=SideImpact(m,1,3,128,true,Path.Combine(dir,"integrated-side-right.csv"));
+            var fine=SideImpact(m,-1,3,256,true,Path.Combine(dir,"integrated-side-left-fine.csv"));
+            Require(left.Inward>0&&right.Inward>0&&left.Width>0&&left.EngineOffset>.0001,"Side deformation and engine motion");
+            Near(left.Inward,right.Inward,.01,"Mirrored side intrusion");
+            Near(left.Width,right.Width,.01,"Mirrored width loss");
+            Near(left.EngineOffset,right.EngineOffset,.01,"Mirrored engine offset");
+            Near(left.Impulse,right.Impulse,Math.Max(100,left.Impulse*.05),"Mirrored obstacle impulse");
+            Near(left.Inward,fine.Inward,.01,"Side intrusion refinement");
+            Near(left.EngineOffset,fine.EngineOffset,.01,"Side engine offset refinement");
+            Near(left.Impulse,fine.Impulse,Math.Max(100,left.Impulse*.05),"Side impulse refinement");
+            Require(left.Broken==right.Broken&&left.Broken==fine.Broken,"Side fracture count consistency");
+            Debug.Log($"VECTOR LAB INTEGRATED DIRECTIONAL IMPACT PASS | side intrusion open/guarded {open.Inward:F5}/{left.Inward:F5} m | engine offset {left.EngineOffset:F5} m");
+        }
+        private static SideResult SideImpact(IntegratedPowertrainChassis m,int side,float speed,int substeps,bool combined,string path)
+        {
+            var s=m.CreateSolver(skinContact:combined,firewall:combined,engineHood:combined,engineUnderbody:combined,sideObstacle:side);
+            Require(s.FaceContactCount==(combined?364:0),"Side contact topology");
+            for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.right*(side*speed*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();double initial=s.AppliedImpulseWork;
+            double inward=0,width=0,offset=0,peak=0,raw=0,first=-1;
+            // Relative to the midpoint of the two mobile subframe nodes.
+            Vector3 initialOffset=m.ComponentCenter(s,true)-(s.Position(88)+s.Position(89))*.5f;
+            int broken=0;
+            using(var csv=new StreamWriter(path))
+            using(var faces=new StreamWriter(Path.ChangeExtension(path,"faces.csv")))
+            {
+                csv.WriteLine("time_s,intrusion_m,width_loss_m,engine_relative_lateral_m,wall_impulse_ns,mount_strain,broken_beams,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                faces.WriteLine("time_s,family,impulses,sum_normal_impulse_ns,query_impulse_x_ns,query_impulse_y_ns,query_impulse_z_ns,kinetic_loss_j");
+                for(int frame=0;frame<=36;frame++)
+                {
+                    var shape=CabinDeformationMetrics.MeasureSide(s.Position,5,side<0);
+                    Vector3 relative=m.ComponentCenter(s,true)-(s.Position(88)+s.Position(89))*.5f;
+                    double lateral=Math.Abs(relative.x-initialOffset.x);
+                    inward=Math.Max(inward,shape.Inward);width=Math.Max(width,shape.WidthLoss);offset=Math.Max(offset,lateral);
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(r)/initial);
+                    double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<3&&penetration<.002,"Integrated side momentum/contact");
+                    broken=0;for(int i=0;i<s.BeamCount;i++)if(s.IsBroken(i))broken++;
+                    if(first<0&&s.BoxContactImpulseCount>0)first=s.ElapsedTime;
+                    WriteFaceFamilies(s,faces);
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{shape.Inward:R},{shape.WidthLoss:R},{lateral:R},{-side*s.ExternalContactImpulse.x:R},{m.MaxMountStrain(s):R},{broken},{e:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<36)s.Step(Step,substeps,Vector3.zero);
+                }
+            }
+            Near(first,.15/speed,Step+.001,"Side first contact");
+            double impulse=-side*s.ExternalContactImpulse.x;
+            Require(impulse>0&&peak<.05&&raw<.05,"Integrated side energy/contact envelope");
+            Debug.Log($"VECTOR LAB INTEGRATED SIDE | side {side} combined {combined} {substeps} | inward {inward:F5} m width {width:F5} m engine offset {offset:F5} m | impulse {impulse:F2} Ns broken {broken} | ledger {peak:P3} raw {raw:P3}");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.ContactImpulseCount==0&&s.FaceContactImpulseCount==0,"Side reset");
+            return new SideResult(inward,width,offset,impulse,peak,broken);
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
