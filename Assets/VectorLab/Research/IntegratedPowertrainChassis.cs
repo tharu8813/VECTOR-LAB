@@ -58,8 +58,10 @@ namespace VectorLab.Research
             for(int i=0;i<BeamCount;i++)if(IsEngineAttachment(i)&&s.BreakBeam(i))count++;
             return count;
         }
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool skinContact=true,bool firewall=true,bool engineHood=false,bool engineUnderbody=false,bool localizedUnderbodyObstacle=false)
         {
+            if(frontalWall&&localizedUnderbodyObstacle)
+                throw new ArgumentException("Choose frontal wall or localized underbody obstacle, not both.");
             var pose=(NodeBeamSolver.NodeSpec[])nodes.Clone();
             var faces=new List<NodeFaceContact.Spec>();
             if(skinContact)body.AppendInternalContacts(pose,faces);
@@ -95,11 +97,16 @@ namespace VectorLab.Research
                 foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
                 planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
             }
+            // Match the earlier cased powertrain localized rigid obstacle.
+            // Only the lower engine corners face it in the initial pose.
+            var boxes=localizedUnderbodyObstacle?new[]{new StaticBoxContact(
+                new Vector3(-.33f,-.2f,1.39f),new Vector3(.33f,.35f,1.91f))}:null;
             // Explicit skin/skeleton, engine/firewall, hood and underbody patches.
             // Underbody is a synthetic open support surface, not a solid casing.
             // No general self collision.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,constrainRestingContact:frontalWall);
+                trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,contactBoxes:boxes,
+                constrainRestingContact:frontalWall||localizedUnderbodyObstacle);
         }
         public Vector3 ComponentCenter(NodeBeamSolver s,bool engine)
         {
