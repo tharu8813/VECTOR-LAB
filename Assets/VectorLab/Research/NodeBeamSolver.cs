@@ -292,6 +292,9 @@ namespace VectorLab.Research
         private readonly long[] profileTicks=new long[9];
         public bool StageProfilingEnabled { get; set; }
         public bool RejectSeparatedStaticBoxes { get; set; }
+        public bool RejectSeparatedStaticPlanes { get; set; }
+        public long StaticPlaneSeparatedRejected { get; private set; }
+        public long StaticPlaneExactQueries { get; private set; }
         public long StaticBoxBoundsRejected { get; private set; }
         public long StaticBoxExactQueries { get; private set; }
         public long ProfileTicks(ProfileStage stage)=>profileTicks[(int)stage];
@@ -869,6 +872,7 @@ namespace VectorLab.Research
         {
             Array.Clear(profileTicks,0,profileTicks.Length);
             StaticBoxBoundsRejected=StaticBoxExactQueries=0;
+            StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
@@ -1636,8 +1640,13 @@ namespace VectorLab.Research
             {
                 if (nodes[i].Fixed) continue;
                 foreach (var plane in planes)
+                {
+                    if(RejectSeparatedStaticPlanes&&plane.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,nodes[i].Radius))
+                    {StaticPlaneSeparatedRejected++;continue;}
+                    StaticPlaneExactQueries++;
                     RecordStaticContact(i, plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
                         nodes[i].Radius, allowRestitution), false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
+                }
                 foreach (var box in boxes)
                 {
                     if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
