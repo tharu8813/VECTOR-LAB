@@ -352,7 +352,7 @@ internal static class Program
         using var trace=new StreamWriter("Logs/ResearchHarness/refined-substep-response-trace.csv");
         trace.WriteLine("scenario,substeps,frame,nominal_time_s,peak_node,peak_node_mass_kg,max_position_delta_m,max_velocity_delta_m_s,rms_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,reference_peak_node_vx,reference_peak_node_vy,reference_peak_node_vz,candidate_peak_node_vx,candidate_peak_node_vy,candidate_peak_node_vz,reference_contact_impulses,candidate_contact_impulses,reference_face_impulses,candidate_face_impulses,reference_external_impulse_ns,candidate_external_impulse_ns");
         using var phase=new StreamWriter("Logs/ResearchHarness/refined-substep-impulse-window.csv");
-        phase.WriteLine("scenario,node,tick,nominal_time_s,reference_vx,reference_vy,reference_vz,candidate_vx,candidate_vy,candidate_vz,position_delta_m,velocity_delta_m_s,reference_velocity_jump_m_s,candidate_velocity_jump_m_s,reference_node_static_impulse_ns,candidate_node_static_impulse_ns,reference_node_constraint_impulse_ns,candidate_node_constraint_impulse_ns,reference_node_face_hits,candidate_node_face_hits,reference_external_impulse_ns,candidate_external_impulse_ns,reference_face_hits,candidate_face_hits");
+        phase.WriteLine("scenario,substeps,node,tick,nominal_time_s,reference_vx,reference_vy,reference_vz,candidate_vx,candidate_vy,candidate_vz,position_delta_m,velocity_delta_m_s,reference_velocity_jump_m_s,candidate_velocity_jump_m_s,reference_node_static_impulse_ns,candidate_node_static_impulse_ns,reference_node_constraint_impulse_ns,candidate_node_constraint_impulse_ns,reference_node_face_hits,candidate_node_face_hits,reference_external_impulse_ns,candidate_external_impulse_ns,reference_face_hits,candidate_face_hits,max_all_node_velocity_delta_m_s,max_all_node_position_delta_m,all_nodes_above_velocity_limit");
         int[] resolutions={512,256,128,64,32};
         var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
         foreach(int n in resolutions)candidates.Add(n,(0,0,0,0));
@@ -419,7 +419,7 @@ internal static class Program
                         for(int i=0;i<count;i++)
                         {
                             var x=s.Position(i);var v=s.Velocity(i);
-                            if(substeps==128){candidatePos[frame,i]=x;candidateVel[frame,i]=v;}
+                            if(substeps==128||substeps==256){candidatePos[frame,i]=x;candidateVel[frame,i]=v;}
                             if(substeps==512){referencePos[frame,i]=x;referenceVel[frame,i]=v;}
                             else
                             {
@@ -491,8 +491,8 @@ internal static class Program
                 trace.Flush();
                 if(substeps!=512&&completed>0)
                     Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {scenario} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
-                if(substeps==128&&completed==frames&&peakNode>=0&&velocity>.25)
-                    ReplaySubstepImpulseWindow(phase,m,scenario,peakFrame,peakNode,frames,
+                if((substeps==128||substeps==256)&&completed==frames&&peakNode>=0&&velocity>.25)
+                    ReplaySubstepImpulseWindow(phase,m,scenario,substeps,peakFrame,peakNode,frames,
                         referencePos,referenceVel,candidatePos,candidateVel);
                 var tally=candidates[substeps];
                 if(status=="PASS")tally.Passed++;
@@ -528,7 +528,7 @@ internal static class Program
     // Assert exact replay at every original frame boundary; do not retime
     // or interpolate the actual solver state to explain a velocity spike.
     private static void ReplaySubstepImpulseWindow(StreamWriter csv,RefinedFrontChassis m,string scenario,
-        int peakFrame,int node,int frames,Vector3[,] referencePos,Vector3[,] referenceVel,
+        int substeps,int peakFrame,int node,int frames,Vector3[,] referencePos,Vector3[,] referenceVel,
         Vector3[,] candidatePos,Vector3[,] candidateVel)
     {
         const int ticksPerFrame=128;
@@ -554,8 +554,9 @@ internal static class Program
         }
         int begin=Math.Max(0,peakFrame-2),end=Math.Min(frames,peakFrame+1);
         for(int frame=0;frame<begin;frame++)
-        {a.Step(dt,512,Vector3.zero);b.Step(dt,128,Vector3.zero);CheckBoundary(frame);}
-        double peak=0,after=0;int peakTick=0,largeTicks=0;
+        {a.Step(dt,512,Vector3.zero);b.Step(dt,substeps,Vector3.zero);CheckBoundary(frame);}
+        double peak=0,after=0,allPeak=0,allPosition=0,allAfter=0;
+        int peakTick=0,largeTicks=0,allLargeTicks=0,mostNodes=0,firstLarge=0,lastLarge=0;
         for(int frame=begin;frame<end;frame++)
         {
             for(int tick=1;tick<=ticksPerFrame;tick++)
@@ -566,19 +567,33 @@ internal static class Program
                 var ae=a.ExternalContactImpulse;var be=b.ExternalContactImpulse;
                 long an=a.NodeFaceImpulseCount(node),bn=b.NodeFaceImpulseCount(node);
                 long af=a.FaceContactImpulseCount,bf=b.FaceContactImpulseCount;
-                a.Step(dt/ticksPerFrame,4,Vector3.zero);b.Step(dt/ticksPerFrame,1,Vector3.zero);
+                a.Step(dt/ticksPerFrame,4,Vector3.zero);b.Step(dt/ticksPerFrame,substeps/ticksPerFrame,Vector3.zero);
                 var va=a.Velocity(node);var vb=b.Velocity(node);
                 double dv=(va-vb).magnitude;
                 int index=frame*ticksPerFrame+tick;
                 if(dv>peak){peak=dv;peakTick=index;}
                 if(dv>.25)largeTicks++;
                 after=dv;
-                csv.WriteLine(FormattableString.Invariant($"{scenario},{node},{index},{index/(120.0*ticksPerFrame):R},{va.x:R},{va.y:R},{va.z:R},{vb.x:R},{vb.y:R},{vb.z:R},{(a.Position(node)-b.Position(node)).magnitude:R},{dv:R},{(va-av).magnitude:R},{(vb-bv).magnitude:R},{(a.NodeStaticImpulse(node)-ast).magnitude:R},{(b.NodeStaticImpulse(node)-bst).magnitude:R},{(a.NodeConstraintImpulse(node)-ac).magnitude:R},{(b.NodeConstraintImpulse(node)-bc).magnitude:R},{a.NodeFaceImpulseCount(node)-an},{b.NodeFaceImpulseCount(node)-bn},{(a.ExternalContactImpulse-ae).magnitude:R},{(b.ExternalContactImpulse-be).magnitude:R},{a.FaceContactImpulseCount-af},{b.FaceContactImpulseCount-bf}"));
+                double tickVelocity=0,tickPosition=0;int affected=0;
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    double v=(a.Velocity(i)-b.Velocity(i)).magnitude;
+                    double x=(a.Position(i)-b.Position(i)).magnitude;
+                    if(!double.IsFinite(v)||!double.IsFinite(x))
+                        throw new InvalidOperationException("Nonfinite impulse replay sample");
+                    tickVelocity=Math.Max(tickVelocity,v);tickPosition=Math.Max(tickPosition,x);
+                    if(v>.25)affected++;
+                }
+                allPeak=Math.Max(allPeak,tickVelocity);allPosition=Math.Max(allPosition,tickPosition);
+                mostNodes=Math.Max(mostNodes,affected);allAfter=tickVelocity;
+                if(affected>0){allLargeTicks++;if(firstLarge==0)firstLarge=index;lastLarge=index;}
+                csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{node},{index},{index/(120.0*ticksPerFrame):R},{va.x:R},{va.y:R},{va.z:R},{vb.x:R},{vb.y:R},{vb.z:R},{(a.Position(node)-b.Position(node)).magnitude:R},{dv:R},{(va-av).magnitude:R},{(vb-bv).magnitude:R},{(a.NodeStaticImpulse(node)-ast).magnitude:R},{(b.NodeStaticImpulse(node)-bst).magnitude:R},{(a.NodeConstraintImpulse(node)-ac).magnitude:R},{(b.NodeConstraintImpulse(node)-bc).magnitude:R},{a.NodeFaceImpulseCount(node)-an},{b.NodeFaceImpulseCount(node)-bn},{(a.ExternalContactImpulse-ae).magnitude:R},{(b.ExternalContactImpulse-be).magnitude:R},{a.FaceContactImpulseCount-af},{b.FaceContactImpulseCount-bf},{tickVelocity:R},{tickPosition:R},{affected}"));
             }
             CheckBoundary(frame);
         }
         csv.Flush();
-        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP IMPULSE WINDOW | {scenario} node {node} frames {begin+1}-{end} | peak {peak:F6} m/s tick {peakTick} over limit {largeTicks}/{(end-begin)*ticksPerFrame} final {after:F6} m/s | exact replay"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP IMPULSE WINDOW | {scenario} {substeps} node {node} frames {begin+1}-{end} | peak {peak:F6} m/s tick {peakTick} over limit {largeTicks}/{(end-begin)*ticksPerFrame} final {after:F6} m/s | exact replay"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ALL NODE WINDOW | {scenario} {substeps} | peak {allPeak:F6} m/s pos {allPosition:F6} m | ticks above limit {allLargeTicks}/{(end-begin)*ticksPerFrame} first {firstLarge} last {lastLarge} most nodes {mostNodes} | final {allAfter:F6} m/s"));
     }
 
     private static void RefinedMaterialGuard()
