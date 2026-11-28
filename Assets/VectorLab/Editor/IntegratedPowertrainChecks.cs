@@ -72,6 +72,7 @@ namespace VectorLab
             CheckDirectionalImpact(m,dir);
             CheckLongitudinalContact(m,dir);
             CheckMountedFascia(m,dir);
+            CheckAsymmetricImpact(m,dir);
             var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
             var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
             var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
@@ -497,6 +498,84 @@ namespace VectorLab
                 Debug.Log($"VECTOR LAB MOUNTED FASCIA | {speed:F0} m/s | open/guarded work {open.Work:F2}/{guarded.Work:F2} J | hits {guarded.FasciaHits}/{fine.FasciaHits} | impulse {guarded.FasciaImpulse:F4}/{fine.FasciaImpulse:F4} Ns | loss {guarded.FasciaLoss:F4}/{fine.FasciaLoss:F4} J");
             }
             Debug.Log("VECTOR LAB MOUNTED FASCIA PASS | matched frontal configurations and refinement");
+        }
+        private readonly struct AsymmetricResult
+        {
+            public readonly double Yaw,Work,Impulse,Gap;
+            public readonly int Broken;
+            public AsymmetricResult(double yaw,double work,double impulse,double gap,int broken)
+            {Yaw=yaw;Work=work;Impulse=impulse;Gap=gap;Broken=broken;}
+        }
+        private static void CheckAsymmetricImpact(IntegratedPowertrainChassis m,string dir)
+        {
+            foreach(bool oblique in new[]{true,false})
+            {
+                string stem=Path.Combine(dir,oblique?"integrated-oblique":"integrated-offset");
+                var left=AsymmetricImpact(m,oblique,-1,128,stem+"-left.csv");
+                var right=AsymmetricImpact(m,oblique,1,128,stem+"-right.csv");
+                var fine=AsymmetricImpact(m,oblique,-1,256,stem+"-left-fine.csv");
+                Require(Math.Abs(left.Yaw)>.001&&left.Yaw*right.Yaw<0,"Asymmetric yaw response");
+                Near(left.Yaw,-right.Yaw,.02,"Mirrored yaw");
+                Near(left.Yaw,fine.Yaw,.02,"Yaw refinement");
+                Near(left.Work,right.Work,Math.Max(150,left.Work*.05),"Mirrored crush work");
+                Near(left.Work,fine.Work,Math.Max(150,left.Work*.05),"Asymmetric work refinement");
+                Near(left.Impulse,right.Impulse,Math.Max(100,left.Impulse*.05),"Mirrored obstacle impulse");
+                Near(left.Impulse,fine.Impulse,Math.Max(100,left.Impulse*.05),"Asymmetric impulse refinement");
+                Near(left.Gap,right.Gap,.015,"Mirrored engine gap");
+                Near(left.Gap,fine.Gap,.015,"Asymmetric gap refinement");
+                Require(left.Broken==right.Broken&&left.Broken==fine.Broken,"Asymmetric fracture count consistency");
+            }
+            Debug.Log("VECTOR LAB INTEGRATED ASYMMETRIC PASS | mirrored oblique and partial overlap");
+        }
+        private static AsymmetricResult AsymmetricImpact(IntegratedPowertrainChassis m,bool oblique,int side,int substeps,string path)
+        {
+            const float speed=3;
+            var s=m.CreateSolver(engineHood:true,engineUnderbody:true,engineFascia:true,
+                obliqueWall:oblique?side:0,offsetFront:oblique?0:side);
+            Require(s.FaceContactCount==428&&s.FacePatchCount==77&&m.EngineAttachmentCount(s)==8,"Asymmetric topology");
+            for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();double initial=s.AppliedImpulseWork;
+            double yaw=0,first=-1,peak=0,raw=0,gap=m.EngineReferenceGap(s);
+            int broken=0;var seen=new bool[s.BeamCount];
+            using(var csv=new StreamWriter(path))
+            using(var faces=new StreamWriter(Path.ChangeExtension(path,"faces.csv")))
+            {
+                csv.WriteLine("time_s,cabin_axis_yaw_rad,engine_gap_m,crush_work_j,impulse_x_ns,impulse_z_ns,broken_beams,engine_attachments,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                faces.WriteLine("time_s,family,impulses,sum_normal_impulse_ns,query_impulse_x_ns,query_impulse_y_ns,query_impulse_z_ns,kinetic_loss_j");
+                for(int frame=0;frame<=36;frame++)
+                {
+                    Vector3 a=Vector3.zero,b=Vector3.zero;
+                    for(int i=0;i<4;i++){a+=s.Position(28+i)*.25f;b+=s.Position(14+i)*.25f;}
+                    Vector3 axis=a-b;
+                    double angle=Math.Atan2(axis.x,axis.z);
+                    if(Math.Abs(angle)>Math.Abs(yaw))yaw=angle;
+                    gap=Math.Min(gap,m.EngineReferenceGap(s));
+                    if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
+                    for(int i=0;i<s.BeamCount;i++)
+                    {
+                        if(!s.IsBroken(i)||seen[i])continue;
+                        seen[i]=true;broken++;
+                        var failure=s.Failure(i);
+                        Require(first>=0&&failure.Cause==NodeBeamSolver.FailureCause.StrainLimit&&
+                            Math.Abs(failure.Strain)>=m.Beam(i).BreakStrain-1e-6,"Asymmetric natural fracture");
+                    }
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(r)/initial);
+                    double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<3&&penetration<.002,"Asymmetric momentum/contact envelope");
+                    WriteFaceFamilies(s,faces);
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{angle:R},{m.EngineReferenceGap(s):R},{s.CrushAbsorbedWork():R},{s.ExternalContactImpulse.x:R},{s.ExternalContactImpulse.z:R},{broken},{m.EngineAttachmentCount(s)},{e:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<36)s.Step(Step,substeps,Vector3.zero);
+                }
+            }
+            Near(first,.15/(speed*(oblique?.9396926208:1)),Step+.001,"Asymmetric first contact");
+            double work=s.CrushAbsorbedWork(),impulse=s.ExternalContactImpulse.magnitude;
+            Require(work>0&&impulse>0&&peak<.05&&raw<.05&&gap>-.02,"Asymmetric energy/geometry envelope");
+            double fracture=0;for(int i=0;i<s.BeamCount;i++)fracture+=s.Failure(i).EnergyLoss;
+            Near(fracture,s.FractureEnergyLoss,.05,"Asymmetric fracture energy closure");
+            Debug.Log($"VECTOR LAB INTEGRATED ASYMMETRIC | oblique {oblique} side {side} {substeps} | yaw {yaw:F6} rad work {work:F2} J gap {gap:F5} m impulse {impulse:F2} Ns broken {broken} | ledger {peak:P3} raw {raw:P3}");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.ContactImpulseCount==0&&s.FaceContactImpulseCount==0&&s.FractureEnergyLoss==0,"Asymmetric reset");
+            return new AsymmetricResult(yaw,work,impulse,gap,broken);
         }
         private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         private static void Near(double a,double b,double tol,string message)
