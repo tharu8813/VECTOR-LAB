@@ -60,7 +60,49 @@ namespace VectorLab
             BoundsChecks();
             LocalEnergyChecks();
             TravelCacheChecks();
+            SharedBoundsCacheChecks();
             Debug.Log($"VECTOR LAB NODE FACE CONTACT PASS | mobile loss {free.FaceContactKineticLoss:F4} J | patch loss {patch.FaceContactKineticLoss:F4} J");
+        }
+        private static void SharedBoundsCacheChecks()
+        {
+            // One far query and two opposing mobile queries share an
+            // ordered triangle. Earlier contact can move its vertices
+            // before a later query in the same sweep.
+            NodeBeamSolver Make(bool cache)=>new NodeBeamSolver(new[]{
+                new NodeBeamSolver.NodeSpec(new Vector3(1,1,2),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(new Vector3(1,1,.25f),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(new Vector3(1,1,-.25f),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,3),
+                new NodeBeamSolver.NodeSpec(Vector3.right*3,3),
+                new NodeBeamSolver.NodeSpec(Vector3.up*3,3)},
+                Array.Empty<NodeBeamSolver.BeamSpec>(),trackEnergy:true,
+                surfaceContacts:new[]{new NodeFaceContact.Spec(0,3,4,5),
+                    new NodeFaceContact.Spec(1,3,4,5),new NodeFaceContact.Spec(2,3,4,5)},
+                rejectDiscreteFaceBounds:true,cacheFaceBounds:cache);
+            var a=Make(false);var b=Make(true);
+            foreach(var s in new[]{a,b})
+            {s.ApplyImpulse(1,Vector3.back*6);s.ApplyImpulse(2,Vector3.forward*5);}
+            for(int frame=0;frame<12;frame++)
+            {
+                a.Step(Step,32,Vector3.zero);b.Step(Step,32,Vector3.zero);
+                for(int i=0;i<a.NodeCount;i++)
+                    Require(Same(a.Position(i),b.Position(i))&&Same(a.Velocity(i),b.Velocity(i)),"Shared bounds exact state");
+                Require(a.DiscreteFaceGeometryQueries==b.DiscreteFaceGeometryQueries&&
+                    a.DiscreteFaceBoundsRejected==b.DiscreteFaceBoundsRejected&&
+                    a.ContactProjectionEnergy==b.ContactProjectionEnergy&&a.FaceContactKineticLoss==b.FaceContactKineticLoss,
+                    "Shared bounds exact contact ledger");
+                for(int i=0;i<a.FaceContactCount;i++)
+                    Require(a.FaceImpulseCount(i)==b.FaceImpulseCount(i)&&Same(a.FaceQueryImpulse(i),b.FaceQueryImpulse(i)),
+                        "Shared bounds face attribution");
+            }
+            Require(b.UniqueFaceBounds==1&&b.FaceBoundsReuses>0&&b.FaceBoundsInvalidations>0&&
+                b.FaceImpulseCount(0)==0&&b.FaceImpulseCount(1)>0&&b.FaceImpulseCount(2)>0&&
+                b.FaceBoundsBuilds+b.FaceBoundsReuses==12*32*4*3,"Shared bounds rebuild and reuse coverage");
+            Debug.Log($"VECTOR LAB SHARED BOUNDS CACHE PASS | builds {b.FaceBoundsBuilds} reuses {b.FaceBoundsReuses} invalidations {b.FaceBoundsInvalidations}");
+            b.Reset();
+            Require(b.FaceBoundsBuilds==0&&b.FaceBoundsReuses==0&&b.FaceBoundsInvalidations==0,"Shared bounds reset");
+            b.Step(Step,1,Vector3.zero);
+            Require(b.FaceBoundsBuilds==4&&b.FaceBoundsReuses==8,"Shared bounds reset usability");
         }
         private static void TravelCacheChecks()
         {
