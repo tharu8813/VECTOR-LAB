@@ -30,7 +30,8 @@ internal static class Program
         yield return ("refined-roof-impact",()=>RefinedRoofImpact());
         yield return ("refined-workload",RefinedWorkload);
         yield return ("refined-preset-contract",RefinedPresetContract);
-        yield return ("refined-substep-envelope",RefinedSubstepEnvelope);
+        yield return ("refined-substep-envelope",()=>RefinedSubstepEnvelope());
+        yield return ("refined-independent-substep-envelope",()=>RefinedSubstepEnvelope(true));
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
@@ -344,22 +345,26 @@ internal static class Program
 
     // Different substep counts intentionally have different trajectories.
     // Candidate thresholds are research screening criteria, not calibration.
-    private static void RefinedSubstepEnvelope()
+    private static void RefinedSubstepEnvelope(bool independent=false)
     {
         var m=new RefinedFrontChassis(refineCabinSkin:true);
-        using var csv=new StreamWriter("Logs/ResearchHarness/refined-substep-envelope.csv");
+        string prefix=independent?"Logs/ResearchHarness/refined-independent-substep-":"Logs/ResearchHarness/refined-substep-";
+        using var csv=new StreamWriter(prefix+"envelope.csv");
         csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,error");
-        using var trace=new StreamWriter("Logs/ResearchHarness/refined-substep-response-trace.csv");
+        using var trace=new StreamWriter(prefix+"response-trace.csv");
         trace.WriteLine("scenario,substeps,frame,nominal_time_s,peak_node,peak_node_mass_kg,max_position_delta_m,max_velocity_delta_m_s,rms_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,reference_peak_node_vx,reference_peak_node_vy,reference_peak_node_vz,candidate_peak_node_vx,candidate_peak_node_vy,candidate_peak_node_vz,reference_contact_impulses,candidate_contact_impulses,reference_face_impulses,candidate_face_impulses,reference_external_impulse_ns,candidate_external_impulse_ns");
-        using var phase=new StreamWriter("Logs/ResearchHarness/refined-substep-impulse-window.csv");
+        using var phase=new StreamWriter(prefix+"impulse-window.csv");
         phase.WriteLine("scenario,substeps,node,tick,nominal_time_s,reference_vx,reference_vy,reference_vz,candidate_vx,candidate_vy,candidate_vz,position_delta_m,velocity_delta_m_s,reference_velocity_jump_m_s,candidate_velocity_jump_m_s,reference_node_static_impulse_ns,candidate_node_static_impulse_ns,reference_node_constraint_impulse_ns,candidate_node_constraint_impulse_ns,reference_node_face_hits,candidate_node_face_hits,reference_external_impulse_ns,candidate_external_impulse_ns,reference_face_hits,candidate_face_hits,max_all_node_velocity_delta_m_s,max_all_node_position_delta_m,all_nodes_above_velocity_limit");
-        using var transient=new StreamWriter("Logs/ResearchHarness/refined-substep-transient-screen.csv");
+        using var transient=new StreamWriter(prefix+"transient-screen.csv");
         transient.WriteLine("scenario,substeps,strict_status,non_velocity_response_pass,full_run_samples,above_limit_samples,longest_above_limit_run,peak_position_delta_m,final_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,exploratory_transient_eligible");
-        int[] resolutions={512,256,128,112,96,92,64,32};
+        int[] resolutions=independent?new[]{512,128,96,92}:new[]{512,256,128,112,96,92,64,32};
+        int totalCases=independent?6:3;
         var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
         foreach(int n in resolutions)candidates.Add(n,(0,0,0,0));
-        foreach(string scenario in new[]{"front","left","roof"})
+        foreach(float speed in independent?new[]{2.5f,3.5f}:new[]{3f})
+        foreach(string scenario in independent?new[]{"front","right","roof"}:new[]{"front","left","roof"})
         {
+            string caseName=independent?FormattableString.Invariant($"{scenario}-{speed:R}mps"):scenario;
             bool roof=scenario=="roof";
             int frames=roof?30:24;
             int count=m.NodeCount+(roof?1:0);
@@ -373,12 +378,12 @@ internal static class Program
             foreach(int substeps in resolutions)
             {
                 var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
-                    frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:0,roofStriker:roof);
+                    frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
                 void Launch()
                 {
-                    if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                    if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
                     else for(int i=0;i<m.NodeCount;i++)
-                        s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:Vector3.left)*(3*m.Node(i).Mass));
+                        s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="right"?Vector3.right:Vector3.left)*(speed*m.Node(i).Mass));
                 }
                 double Dent()
                 {
@@ -450,11 +455,11 @@ internal static class Program
                             maxAverageVelocity=Math.Max(maxAverageVelocity,frameAverage);finalVelocity=frameVelocity;
                             var rv=referenceVel[frame,frameNode];var cv=s.Velocity(frameNode);
                             float mass=frameNode==m.NodeCount?PanelCoupon.StrikerMass:m.Node(frameNode).Mass;
-                            trace.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{frame+1},{(frame+1)/120.0:R},{frameNode},{mass:R},{framePosition:R},{frameVelocity:R},{Math.Sqrt(velocitySq/count):R},{frameAverage:R},{rv.x:R},{rv.y:R},{rv.z:R},{cv.x:R},{cv.y:R},{cv.z:R},{referenceContact[frame]},{contact},{referenceFace[frame]},{face},{referenceImpulse[frame].magnitude:R},{intervalImpulse.magnitude:R}"));
+                            trace.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{frame+1},{(frame+1)/120.0:R},{frameNode},{mass:R},{framePosition:R},{frameVelocity:R},{Math.Sqrt(velocitySq/count):R},{frameAverage:R},{rv.x:R},{rv.y:R},{rv.z:R},{cv.x:R},{cv.y:R},{cv.z:R},{referenceContact[frame]},{contact},{referenceFace[frame]},{face},{referenceImpulse[frame].magnitude:R},{intervalImpulse.magnitude:R}"));
                         }
                     }
                     work=s.CrushAbsorbedWork();
-                    impulse=roof?Math.Abs((s.Velocity(m.NodeCount).y+3)*PanelCoupon.StrikerMass):s.ExternalContactImpulse.magnitude;
+                    impulse=roof?Math.Abs((s.Velocity(m.NodeCount).y+speed)*PanelCoupon.StrikerMass):s.ExternalContactImpulse.magnitude;
                     for(int i=0;i<s.BeamCount;i++)
                     {
                         bool failed=s.IsBroken(i);if(failed)broken++;
@@ -492,15 +497,15 @@ internal static class Program
                 // Escape CSV fields independently of numeric formatting.
                 string quote=((char)34).ToString();
                 string escapedError=quote+error.Replace(quote,quote+quote)+quote;
-                csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{escapedError}"));
+                csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{escapedError}"));
                 csv.Flush();
-                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {scenario} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {caseName} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
                 trace.Flush();
                 if(substeps!=512&&completed>0)
-                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {scenario} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {caseName} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
                 if((substeps==128||substeps==256)&&completed==frames&&peakNode>=0&&velocity>.25)
                 {
-                    var replay=ReplaySubstepImpulseWindow(phase,m,scenario,substeps,peakFrame,peakNode,frames,
+                    var replay=ReplaySubstepImpulseWindow(phase,m,scenario,caseName,speed,substeps,peakFrame,peakNode,frames,
                         referencePos,referenceVel,candidatePos,candidateVel);
                     // Separate exploratory screen, NOT a replacement for the
                     // strict maximum-velocity requirement or runtime selection.
@@ -509,9 +514,9 @@ internal static class Program
                     bool eligible=nonVelocityResponsePass&&status=="RESPONSE_LIMIT"&&
                         replay.Above<=2&&replay.Longest<=1&&replay.Position<=.01&&
                         replay.Final<=.25&&maxAverageVelocity<=.25;
-                    transient.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{status},{nonVelocityResponsePass},{frames*128},{replay.Above},{replay.Longest},{replay.Position:R},{replay.Final:R},{maxAverageVelocity:R},{eligible}"));
+                    transient.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{status},{nonVelocityResponsePass},{frames*128},{replay.Above},{replay.Longest},{replay.Position:R},{replay.Final:R},{maxAverageVelocity:R},{eligible}"));
                     transient.Flush();
-                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP TRANSIENT SCREEN | {scenario} {substeps} | nonvelocity {nonVelocityResponsePass} | full samples {frames*128} above {replay.Above} longest {replay.Longest} | eligible {eligible} | exploratory only"));
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP TRANSIENT SCREEN | {caseName} {substeps} | nonvelocity {nonVelocityResponsePass} | full samples {frames*128} above {replay.Above} longest {replay.Longest} | eligible {eligible} | exploratory only"));
                 }
                 var tally=candidates[substeps];
                 if(status=="PASS")tally.Passed++;
@@ -522,31 +527,31 @@ internal static class Program
                 // The high-resolution control must remain valid. Lower
                 // resolutions are classified, not promoted or silently clamped.
                 if(substeps==512&&status!="PASS")
-                    throw new InvalidOperationException($"Substep envelope control failed: {scenario} {status} {error}");
+                    throw new InvalidOperationException($"Substep envelope control failed: {caseName} {status} {error}");
             }
         }
         // Only candidates that pass every scenario can be recommended.
         // Timings are diagnostic, never a machine-dependent CI gate.
-        using var summary=new StreamWriter("Logs/ResearchHarness/refined-substep-selection.csv");
+        using var summary=new StreamWriter(prefix+"selection.csv");
         summary.WriteLine("substeps,scenarios_passed,scenarios_completed,worst_mean_ms,worst_p95_ms,accuracy_eligible,within_120hz_step_budget");
         int lowestPassing=0,budgetCandidate=0;
         foreach(int n in resolutions)
         {
             var result=candidates[n];
-            bool eligible=result.Passed==3&&result.Completed==3;
+            bool eligible=result.Passed==totalCases&&result.Completed==totalCases;
             bool budget=eligible&&result.WorstP95<=1000.0/120;
             if(eligible)lowestPassing=n;
             if(budget)budgetCandidate=n;
             summary.WriteLine(FormattableString.Invariant($"{n},{result.Passed},{result.Completed},{result.WorstMean:R},{result.WorstP95:R},{eligible},{budget}"));
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {n} | passed {result.Passed}/3 complete {result.Completed}/3 | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {(independent?"independent":"baseline")} {n} | passed {result.Passed}/{totalCases} complete {result.Completed}/{totalCases} | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
         }
-        Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
+        Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | {(independent?"independent":"baseline")} lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
     }
 
     // Splitting a Step into power-of-two groups preserves the actual h.
     // Assert exact replay at every original frame boundary; do not retime
     // or interpolate the actual solver state to explain a velocity spike.
-    private static (int Above,int Longest,double Position,double Final) ReplaySubstepImpulseWindow(StreamWriter csv,RefinedFrontChassis m,string scenario,
+    private static (int Above,int Longest,double Position,double Final) ReplaySubstepImpulseWindow(StreamWriter csv,RefinedFrontChassis m,string scenario,string caseName,float speed,
         int substeps,int peakFrame,int node,int frames,Vector3[,] referencePos,Vector3[,] referenceVel,
         Vector3[,] candidatePos,Vector3[,] candidateVel)
     {
@@ -556,10 +561,10 @@ internal static class Program
         NodeBeamSolver Make()
         {
             var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
-                frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:0,roofStriker:roof);
-            if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
+            if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
             else for(int i=0;i<m.NodeCount;i++)
-                s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:Vector3.left)*(3*m.Node(i).Mass));
+                s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="right"?Vector3.right:Vector3.left)*(speed*m.Node(i).Mass));
             return s;
         }
         var a=Make();var b=Make();
@@ -622,14 +627,14 @@ internal static class Program
                 }
                 // Preserve detailed window data and expose any unexpected
                 // out-of-window excursion, without bloating the CSV.
-                if(inWindow||affected>0)csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{node},{index},{index/(120.0*ticksPerFrame):R},{va.x:R},{va.y:R},{va.z:R},{vb.x:R},{vb.y:R},{vb.z:R},{(a.Position(node)-b.Position(node)).magnitude:R},{dv:R},{(va-av).magnitude:R},{(vb-bv).magnitude:R},{(a.NodeStaticImpulse(node)-ast).magnitude:R},{(b.NodeStaticImpulse(node)-bst).magnitude:R},{(a.NodeConstraintImpulse(node)-ac).magnitude:R},{(b.NodeConstraintImpulse(node)-bc).magnitude:R},{a.NodeFaceImpulseCount(node)-an},{b.NodeFaceImpulseCount(node)-bn},{(a.ExternalContactImpulse-ae).magnitude:R},{(b.ExternalContactImpulse-be).magnitude:R},{a.FaceContactImpulseCount-af},{b.FaceContactImpulseCount-bf},{tickVelocity:R},{tickPosition:R},{affected}"));
+                if(inWindow||affected>0)csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{node},{index},{index/(120.0*ticksPerFrame):R},{va.x:R},{va.y:R},{va.z:R},{vb.x:R},{vb.y:R},{vb.z:R},{(a.Position(node)-b.Position(node)).magnitude:R},{dv:R},{(va-av).magnitude:R},{(vb-bv).magnitude:R},{(a.NodeStaticImpulse(node)-ast).magnitude:R},{(b.NodeStaticImpulse(node)-bst).magnitude:R},{(a.NodeConstraintImpulse(node)-ac).magnitude:R},{(b.NodeConstraintImpulse(node)-bc).magnitude:R},{a.NodeFaceImpulseCount(node)-an},{b.NodeFaceImpulseCount(node)-bn},{(a.ExternalContactImpulse-ae).magnitude:R},{(b.ExternalContactImpulse-be).magnitude:R},{a.FaceContactImpulseCount-af},{b.FaceContactImpulseCount-bf},{tickVelocity:R},{tickPosition:R},{affected}"));
             }
             CheckBoundary(frame);
         }
         csv.Flush();
-        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP IMPULSE WINDOW | {scenario} {substeps} node {node} frames {begin+1}-{end} | peak {peak:F6} m/s tick {peakTick} over limit {largeTicks}/{(end-begin)*ticksPerFrame} final {after:F6} m/s | exact replay"));
-        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ALL NODE WINDOW | {scenario} {substeps} | peak {allPeak:F6} m/s pos {allPosition:F6} m | ticks above limit {allLargeTicks}/{(end-begin)*ticksPerFrame} first {firstLarge} last {lastLarge} most nodes {mostNodes} | final {allAfter:F6} m/s"));
-        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP FULL REPLAY | {scenario} {substeps} | samples {frames*ticksPerFrame} above {fullAbove} longest {longest} outside {outside} | peak {fullPeak:F6} m/s pos {fullPosition:F6} m final {fullFinal:F6} m/s | exact replay"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP IMPULSE WINDOW | {caseName} {substeps} node {node} frames {begin+1}-{end} | peak {peak:F6} m/s tick {peakTick} over limit {largeTicks}/{(end-begin)*ticksPerFrame} final {after:F6} m/s | exact replay"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ALL NODE WINDOW | {caseName} {substeps} | peak {allPeak:F6} m/s pos {allPosition:F6} m | ticks above limit {allLargeTicks}/{(end-begin)*ticksPerFrame} first {firstLarge} last {lastLarge} most nodes {mostNodes} | final {allAfter:F6} m/s"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP FULL REPLAY | {caseName} {substeps} | samples {frames*ticksPerFrame} above {fullAbove} longest {longest} outside {outside} | peak {fullPeak:F6} m/s pos {fullPosition:F6} m final {fullFinal:F6} m/s | exact replay"));
         return (fullAbove,longest,fullPosition,fullFinal);
     }
 
