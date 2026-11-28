@@ -348,6 +348,9 @@ internal static class Program
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         using var csv=new StreamWriter("Logs/ResearchHarness/refined-substep-envelope.csv");
         csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,error");
+        int[] resolutions={512,256,128,64,32};
+        var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
+        foreach(int n in resolutions)candidates.Add(n,(0,0,0,0));
         foreach(string scenario in new[]{"front","left","roof"})
         {
             bool roof=scenario=="roof";
@@ -356,7 +359,7 @@ internal static class Program
             var referencePos=new Vector3[frames,count];var referenceVel=new Vector3[frames,count];
             var referenceBroken=new bool[m.BeamCount];
             double refWork=0,refCompression=0,refImpulse=0,refDent=0;
-            foreach(int substeps in new[]{512,256,128,64,32})
+            foreach(int substeps in resolutions)
             {
                 var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
                     frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:0,roofStriker:roof);
@@ -444,12 +447,34 @@ internal static class Program
                 csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{escapedError}"));
                 csv.Flush();
                 Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {scenario} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m"));
+                var tally=candidates[substeps];
+                if(status=="PASS")tally.Passed++;
+                if(completed==frames)tally.Completed++;
+                tally.WorstMean=Math.Max(tally.WorstMean,mean);
+                tally.WorstP95=Math.Max(tally.WorstP95,p95);
+                candidates[substeps]=tally;
                 // The high-resolution control must remain valid. Lower
                 // resolutions are classified, not promoted or silently clamped.
                 if(substeps==512&&status!="PASS")
                     throw new InvalidOperationException($"Substep envelope control failed: {scenario} {status} {error}");
             }
         }
+        // Only candidates that pass every scenario can be recommended.
+        // Timings are diagnostic, never a machine-dependent CI gate.
+        using var summary=new StreamWriter("Logs/ResearchHarness/refined-substep-selection.csv");
+        summary.WriteLine("substeps,scenarios_passed,scenarios_completed,worst_mean_ms,worst_p95_ms,accuracy_eligible,within_120hz_step_budget");
+        int lowestPassing=0,budgetCandidate=0;
+        foreach(int n in resolutions)
+        {
+            var result=candidates[n];
+            bool eligible=result.Passed==3&&result.Completed==3;
+            bool budget=eligible&&result.WorstP95<=1000.0/120;
+            if(eligible)lowestPassing=n;
+            if(budget)budgetCandidate=n;
+            summary.WriteLine(FormattableString.Invariant($"{n},{result.Passed},{result.Completed},{result.WorstMean:R},{result.WorstP95:R},{eligible},{budget}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {n} | passed {result.Passed}/3 complete {result.Completed}/3 | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
+        }
+        Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
     }
 
     private static void RefinedPresetContract()
