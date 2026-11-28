@@ -9,7 +9,7 @@ namespace VectorLab.Research
     public sealed class PanelledDenseChassis
     {
         public const int SkinStart=43,SkinCount=9,StrikerIndex=52;
-        public const float SkinMass=13.5f,RoofOffset=.18f;
+        public const float SkinMass=13.5f,RoofOffset=.18f,SkinContactRadius=.04f;
         private static readonly int[] Rim={0,1,2,5,8,7,6,3};
         private readonly NodeBeamSolver.NodeSpec[] nodes=new NodeBeamSolver.NodeSpec[52];
         private readonly NodeBeamSolver.BeamSpec[] beams;
@@ -78,11 +78,11 @@ namespace VectorLab.Research
         public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
         public int TriangleIndex(int i)=>triangles[i];
 
-        public NodeBeamSolver CreateSolver(bool striker=false,bool contact=true)
+        public NodeBeamSolver CreateSolver(bool striker=false,bool contact=true,bool internalRoofContact=false)
         {
             var pose=new NodeBeamSolver.NodeSpec[NodeCount+(striker?1:0)];
             Array.Copy(nodes,pose,NodeCount);
-            NodeFaceContact.Spec[] faces=null;
+            var faces=new System.Collections.Generic.List<NodeFaceContact.Spec>();
             if(striker)
             {
                 pose[StrikerIndex]=new NodeBeamSolver.NodeSpec(
@@ -90,17 +90,49 @@ namespace VectorLab.Research
                     PanelCoupon.StrikerMass,false,PanelCoupon.StrikerRadius);
                 if(contact)
                 {
-                    faces=new NodeFaceContact.Spec[TriangleCount];
-                    for(int i=0;i<faces.Length;i++)
-                        faces[i]=new NodeFaceContact.Spec(StrikerIndex,triangles[3*i],triangles[3*i+1],
-                            triangles[3*i+2],patch:0);
+                    for(int i=0;i<TriangleCount;i++)
+                        faces.Add(new NodeFaceContact.Spec(StrikerIndex,triangles[3*i],triangles[3*i+1],
+                            triangles[3*i+2],patch:0));
                 }
             }
-            // Only the striker/skin surface participates in this fixture.
-            // Skin/skeleton, striker/skeleton and environmental contact
-            // are deliberately not modeled; do not use for road driving.
+            if(internalRoofContact)
+            {
+                // One patch per skin node, eight triangles of mobile roof
+                // skeleton. Contacts remain active even after mount failure.
+                for(int i=0;i<SkinCount;i++)
+                {
+                    int id=SkinStart+i;var n=pose[id];
+                    pose[id]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass,false,SkinContactRadius);
+                    for(int j=0;j<TriangleCount;j++)
+                        faces.Add(new NodeFaceContact.Spec(id,RoofTriangleIndex(j*3),
+                            RoofTriangleIndex(j*3+1),RoofTriangleIndex(j*3+2),patch:0));
+                }
+            }
+            // Discrete, two-sided node/triangle approximation, not a solid
+            // roof or general skin/skin contact. Striker/skeleton and
+            // environmental collision are still outside this fixture.
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:faces);
+                trackEnergy:true,surfaceContacts:faces.ToArray());
+        }
+        public int RoofTriangleIndex(int i)=>RoofNode(triangles[i]-SkinStart);
+        // Signed gap at the central station along the local roof normal.
+        // A diagnostic for crossing, not a complete collision predicate.
+        public float CenterRoofGap(NodeBeamSolver s)
+        {
+            Check(s);
+            Vector3 x=s.Position(RoofNode(2))-s.Position(RoofNode(0))+
+                s.Position(RoofNode(8))-s.Position(RoofNode(6));
+            Vector3 z=s.Position(RoofNode(6))-s.Position(RoofNode(0))+
+                s.Position(RoofNode(8))-s.Position(RoofNode(2));
+            Vector3 normal=Vector3.Cross(z,x);
+            if(normal.sqrMagnitude<1e-10f)throw new InvalidOperationException("Undefined roof normal.");
+            return Vector3.Dot(s.Position(SkinStart+4)-s.Position(RoofNode(4)),normal.normalized);
+        }
+        public long InternalRoofImpulseCount(NodeBeamSolver s)
+        {
+            Check(s);long count=0;
+            for(int i=SkinStart;i<NodeCount;i++)count+=s.NodeFaceImpulseCount(i);
+            return count;
         }
         public int IntactMounts(NodeBeamSolver s)
         {

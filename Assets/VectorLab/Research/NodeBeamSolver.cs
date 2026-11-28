@@ -89,6 +89,9 @@ namespace VectorLab.Research
         public int FacePatchCount=>faceGroups.Length;
         public int FaceContactCount=>faceContacts.Length;
         public long FaceContactImpulseCount { get; private set; }
+        private readonly long[] nodeFaceImpulseCounts;
+        // Counts impulses on the query sphere only, not triangle vertices.
+        public long NodeFaceImpulseCount(int i)=>nodeFaceImpulseCounts[i];
         public double FaceContactKineticLoss { get; private set; }
         public Vector3 FaceContactSupportImpulse { get; private set; }
         public double FaceContactCorrectionDistance { get; private set; }
@@ -339,6 +342,7 @@ namespace VectorLab.Research
                 throw new ArgumentException("Invalid face contact/CCD configuration.");
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
+            nodeFaceImpulseCounts=new long[nodes.Length];
             nodeStaticImpulses=new Vector3[nodes.Length];
             nodeConstraintImpulses=new Vector3[nodes.Length];
             nodeStaticHits=new long[nodes.Length];
@@ -670,6 +674,7 @@ namespace VectorLab.Research
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
             SweptFaceContactCount=0;SweptFaceQueryCount=0;SweptFaceUncertainCount=0;TruncatedFaceDriftTime=0;
             FaceContactImpulseCount=0;FaceContactKineticLoss=0;
+            Array.Clear(nodeFaceImpulseCounts,0,nodeFaceImpulseCounts.Length);
             FaceContactSupportImpulse=Vector3.zero;FaceContactCorrectionDistance=0;
             RestingConstraintNormalLoss=0;
             StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
@@ -1427,6 +1432,7 @@ namespace VectorLab.Research
                 FaceVertexImpulse(c,-w.z*impulse);
                 FaceContactKineticLoss+=.5*vn*vn/effective*(1.0-e*e);
                 FaceContactImpulseCount++;
+                nodeFaceImpulseCounts[i]++;
             }
             if(trackEnergy&&(depth>0||vn<0))
             {energyContactSeen[i]=true;energyContactSeen[a]=true;energyContactSeen[b]=true;energyContactSeen[c]=true;}

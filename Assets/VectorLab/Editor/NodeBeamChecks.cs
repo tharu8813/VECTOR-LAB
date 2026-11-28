@@ -113,6 +113,7 @@ namespace VectorLab
             execute(nameof(PanelImpactChecks),PanelImpactChecks.Run);
             execute(nameof(PanelMountFailureChecks),PanelMountFailureChecks.Run);
             execute(nameof(PanelledDenseChassisChecks),PanelledDenseChassisChecks.Run);
+            execute(nameof(RoofSkinContactChecks),RoofSkinContactChecks.Run);
             execute(nameof(LongitudinalPowertrainChecks),LongitudinalPowertrainChecks.Run);
         }
 
