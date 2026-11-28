@@ -169,12 +169,20 @@ Optional CrushSpec.TensionStiffness adds elastic attraction only when link lengt
 
 Independent double-precision JavaScript reproduction, 0.8 s at 120 Hz/32 substeps, 4 m/s front impact: maximum length beyond L0-p across all crush links .49859 m legacy vs .009482 m retained; front absorbed work 10280.84 vs 10278.72 J, permanent shortening .234993 vs .234954 m, sampled energy residual peak 2.26 vs 2.29%. Lateral impulse of 300 N*s distributed across front ring in free space: legacy front/cabin-front ring mean X displacement 1.600/0 m, retained .4972/.3421 m at .8 s, sampled energy residual .469%. Reference ignores self contacts; Unity checks retain them and use tolerances. Fixtures test slack and tensile response, topology, energy/momentum, reset, impact and lateral transmission; CHASSIS RETENTION PASS required before NODE BEAM PASS. Unity execution pending.
 
+## S06b-1: mirrored offset frontal impact fixtures
+
+ResearchChassis.CreateOffsetImpactSolver(left) places an immovable finite box spanning either x=-2..0 or 0..2 m, y=-1..2 m, z=2.35..2.85 m. Two of four front sphere centers initially face the barrier; this is a synthetic half-width analogue, not IIHS 25/40 percent overlap geometry or a deformable barrier. As the chassis rotates, additional nodes can strike the box edge or face. The retained 1500 kg skeleton and existing discrete box/self contacts are reused. SideCrushWork and MeanSidePermanentCrush classify links by original lateral side; CabinYawDegrees measures projected front-to-rear cabin centerline yaw. Editor fixtures exercise 3 and 4 m/s left and 4 m/s right for .4 s, 120 Hz/32 substeps; CSV traces include vector impulse, angular momentum (diagnostic, no external angular ledger), yaw, zone work, penetration and energy balance. OFFSET CHASSIS PASS required before NODE BEAM PASS.
+
+Independent double-precision JavaScript reproduction (without self contact; minimum sampled nonlinked center distance >1.73 m, radius .1 m): at 3 m/s left impact, permanent front left/right shortening .221786/0 m, work 4778.30/0 J, yaw -14.134 deg, contact loss 493.83 J, peak sampled energy residual 2.32%. At 4 m/s left impact, shortening .344738/.012937 m, work 8486.90/211.18 J, yaw -17.701 deg, contact loss 1384.77 J, residual 2.28%, peak cabin absolute beam strain .333%. Right impact mirrors the left. Later 4 m/s impacts also reach the opposite side as the body rotates. These values are reference targets, not Unity or vehicle crash measurements. Unity checks use tolerances and require no fracture, localized work, mirrored yaw, vector momentum and energy envelope, penetration and reset.
+
+Limits: synthetic low-speed rigid barrier, coarse node geometry, no sheet deformation or engine intrusion, no calibrated failure, no occupant metrics. Next: side impact and intrusion diagnostics with the same research skeleton, then improve geometry and local material response.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Develop S06 offset/side impact fixtures and validate retention/lateral load paths, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Validate S06 offset fixtures, develop side-impact/intrusion fixtures and validate retention/lateral load paths, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

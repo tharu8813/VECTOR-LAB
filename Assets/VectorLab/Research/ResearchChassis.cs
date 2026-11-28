@@ -101,6 +101,48 @@ namespace VectorLab.Research
                 contactPlanes:planes,selfContactSettings:new SelfContactSettings(iterations:4));
         }
 
+        // Half-width rigid barrier analogue, not a standardized crash test.
+        // Front node centers on only one side initially face the finite box.
+        public NodeBeamSolver CreateOffsetImpactSolver(bool left)
+        {
+            var barrier=new StaticBoxContact(
+                new Vector3(left?-2:0,-1,2.35f),new Vector3(left?0:2,2,2.85f));
+            return new NodeBeamSolver(nodes,beams,compressionSpecs:crush,
+                contactBoxes:new[]{barrier},selfContactSettings:new SelfContactSettings(iterations:4));
+        }
+
+        public double SideCrushWork(NodeBeamSolver solver,Zone zone,bool left)
+        {
+            CheckSolver(solver);
+            double work=0;
+            for(int i=0;i<crush.Length;i++)
+                if(crushZones[i]==zone && (nodes[crush[i].A].Position.x<0)==left)
+                    work+=solver.CrushAbsorbedWork(i);
+            return work;
+        }
+
+        public double MeanSidePermanentCrush(NodeBeamSolver solver,Zone zone,bool left)
+        {
+            CheckSolver(solver);
+            double sum=0;int count=0;
+            for(int i=0;i<crush.Length;i++)
+                if(crushZones[i]==zone && (nodes[crush[i].A].Position.x<0)==left)
+                {sum+=solver.CrushPermanentCompression(i);count++;}
+            return count>0?sum/count:0;
+        }
+
+        // Signed yaw of the longitudinal cabin centerline projected onto XZ.
+        // Not a rigid-body orientation or an occupant injury metric.
+        public float CabinYawDegrees(NodeBeamSolver solver)
+        {
+            CheckSolver(solver);
+            Vector3 direction=Vector3.zero;
+            for(int i=0;i<4;i++) direction+=solver.Position(12+i)-solver.Position(4+i);
+            if(direction.x*direction.x+direction.z*direction.z<1e-10f)
+                throw new InvalidOperationException("Undefined projected cabin heading.");
+            return Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg;
+        }
+
         public void Launch(NodeBeamSolver solver,float speed,bool rear=false)
         {
             CheckSolver(solver);
