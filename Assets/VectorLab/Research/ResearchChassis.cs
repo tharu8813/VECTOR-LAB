@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // Synthetic five-ring sedan skeleton. SI units, not a calibrated body-in-white.
+    // X lateral, Y up, Z longitudinal (front positive).
+    public sealed class ResearchChassis
+    {
+        public enum Zone { RearBumper, RearCrush, CabinFloor, CabinRoof, CabinPillars, CabinSide, CabinBraces, FrontCrush, FrontBumper }
+        private readonly NodeBeamSolver.NodeSpec[] nodes;
+        private readonly NodeBeamSolver.BeamSpec[] beams;
+        private readonly NodeBeamSolver.CrushSpec[] crush;
+        private readonly Zone[] beamZones, crushZones;
+        public int NodeCount => nodes.Length;
+        public int BeamCount => beams.Length;
+        public int CrushCount => crush.Length;
+        public float TotalMass { get; }
+        public float Length => 4.2f;
+        public float Width => 1.44f;
+        public float NodeRadius => .1f;
+
+        public ResearchChassis()
+        {
+            nodes=new NodeBeamSolver.NodeSpec[20];
+            var structural=new List<NodeBeamSolver.BeamSpec>();
+            var tags=new List<Zone>();
+            var rails=new List<NodeBeamSolver.CrushSpec>();
+            var railTags=new List<Zone>();
+            float[] longitudinal={-2.1f,-1.2f,0,1.2f,2.1f};
+            float mass=0;
+            for(int ring=0;ring<5;ring++)
+            {
+                bool end=ring==0||ring==4;
+                for(int i=0;i<4;i++)
+                {
+                    float m=end?37.5f:100;
+                    nodes[ring*4+i]=new NodeBeamSolver.NodeSpec(
+                        new Vector3(i%2==0?-.72f:.72f,i<2?.35f:1.25f,longitudinal[ring]),m,false,NodeRadius);
+                    mass+=m;
+                }
+                for(int a=0;a<4;a++)
+                for(int b=a+1;b<4;b++)
+                {
+                    Zone zone=end?(ring==0?Zone.RearBumper:Zone.FrontBumper):
+                        a<2&&b<2?Zone.CabinFloor:a>=2&&b>=2?Zone.CabinRoof:
+                        a%2==b%2?Zone.CabinPillars:Zone.CabinBraces;
+                    AddBeam(structural,tags,ring*4+a,ring*4+b,end?500000:2000000,zone);
+                }
+            }
+            for(int ring=1;ring<3;ring++)
+            for(int a=0;a<4;a++)
+            for(int b=0;b<4;b++)
+            {
+                Zone zone=a<2&&b<2?Zone.CabinFloor:a>=2&&b>=2?Zone.CabinRoof:
+                    a%2==b%2?Zone.CabinSide:Zone.CabinBraces;
+                AddBeam(structural,tags,ring*4+a,(ring+1)*4+b,2000000,zone);
+            }
+            // Deliberately no axial parallel links across crush spans.
+            // Four identical compression-only elements at each end.
+            foreach(int ring in new[]{0,3})
+            for(int i=0;i<4;i++)
+            {
+                rails.Add(new NodeBeamSolver.CrushSpec(ring*4+i,(ring+1)*4+i,
+                    1000000,8000,25000,.35f,200000,.75f));
+                railTags.Add(ring==0?Zone.RearCrush:Zone.FrontCrush);
+            }
+            beams=structural.ToArray();beamZones=tags.ToArray();
+            crush=rails.ToArray();crushZones=railTags.ToArray();TotalMass=mass;
+        }
+
+        private static void AddBeam(List<NodeBeamSolver.BeamSpec> beams,List<Zone> tags,
+            int a,int b,float stiffness,Zone zone)
+        {
+            beams.Add(new NodeBeamSolver.BeamSpec(a,b,stiffness,0,.04f,.3f,0,0));
+            tags.Add(zone);
+        }
+        public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
+        public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
+        public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
+        public Zone BeamZone(int i)=>beamZones[i];
+        public Zone CrushZone(int i)=>crushZones[i];
+
+        // Optional full-width wall .25 m beyond the front or rear node centers.
+        // With .1 m radii the initial clearance is .15 m.
+        public NodeBeamSolver CreateSolver(bool wall=false,bool rearImpact=false)
+        {
+            float sign=rearImpact?-1:1;
+            var planes=wall?new[]{new StaticPlaneContact(Vector3.back*sign,-2.35f,0)}:null;
+            return new NodeBeamSolver(nodes,beams,compressionSpecs:crush,
+                contactPlanes:planes,selfContactSettings:new SelfContactSettings(iterations:4));
+        }
+
+        public void Launch(NodeBeamSolver solver,float speed,bool rear=false)
+        {
+            CheckSolver(solver);
+            if(float.IsNaN(speed)||float.IsInfinity(speed)||speed<0)
+                throw new ArgumentException("Invalid chassis launch speed.");
+            for(int i=0;i<nodes.Length;i++)
+                solver.ApplyImpulse(i,Vector3.forward*(rear?-1:1)*nodes[i].Mass*speed);
+        }
+
+        public double ZoneCrushWork(NodeBeamSolver solver,Zone zone)
+        {
+            CheckSolver(solver);
+            double result=0;
+            for(int i=0;i<crush.Length;i++) if(crushZones[i]==zone) result+=solver.CrushAbsorbedWork(i);
+            return result;
+        }
+        public double MeanPermanentCrush(NodeBeamSolver solver,Zone zone)
+        {
+            CheckSolver(solver);
+            double sum=0;int n=0;
+            for(int i=0;i<crush.Length;i++) if(crushZones[i]==zone)
+            { sum+=solver.CrushPermanentCompression(i);n++; }
+            return n>0?sum/n:0;
+        }
+        public float CabinMaxAbsStrain(NodeBeamSolver solver)
+        {
+            CheckSolver(solver);
+            float maximum=0;
+            for(int i=0;i<beams.Length;i++)
+            {
+                if(beamZones[i]==Zone.FrontBumper||beamZones[i]==Zone.RearBumper) continue;
+                var b=beams[i];
+                maximum=Mathf.Max(maximum,Mathf.Abs(Vector3.Distance(solver.Position(b.A),solver.Position(b.B))/
+                    solver.OriginalLength(i)-1));
+            }
+            return maximum;
+        }
+        private void CheckSolver(NodeBeamSolver solver)
+        {
+            if(solver==null||solver.NodeCount!=nodes.Length||solver.BeamCount!=beams.Length||solver.CrushCount!=crush.Length)
+                throw new ArgumentException("Solver does not match chassis topology counts.");
+        }
+    }
+}

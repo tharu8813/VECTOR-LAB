@@ -155,12 +155,20 @@ Default optimized self CCD uses swept sphere AABBs and sweep-and-prune, selectin
 
 Independent JavaScript regular grid reference: radius .1 m, spacing 1 m, common 1 m drift along X; 512 nodes 448 swept AABB candidates vs 130816 all-pairs; 4096 nodes 3840 vs 8386560; 8000 nodes 7600 vs 31996000. X-axis interval comparisons 44800/1505280/4636000 respectively (excluding terminating checks); candidates can be false positives because swept bounds ignore simultaneous time. Editor fixtures compare mixed-radius moving cloud TOI coverage against all-pairs, sorted uniqueness, crossing paths, unified wall/pair state and ledger vs all-pairs reference, exact grid counts and sparse 4096-node step. SWEPT BROADPHASE PASS required before NODE BEAM PASS. Unity execution and profiling pending.
 
+## S06a-1: synthetic sedan skeleton
+
+ResearchChassis creates a symmetric five-ring, 20-node skeleton (4.2 m center span, 1.44 m width, 1500 kg lumped mass: 1200 kg cabin, 150 kg each end). 62 axial beams define bumper rings, floor, roof, pillar, side and diagonal bracing groups. A/B/C pillar analogues are vertical links in the three cabin rings. Eight independent compression-only links join end rings to cabin, four per end, with 1 MN/m elastic stiffness, 8 kN yield, 25 kN/m hardening, 200 kN/m extra densification after .35 m, .75 m maximum stroke. No axial parallel path. These invented parameters and mass distribution are synthetic, not a measured sedan. Zone-specific irreversible work and mean permanent shortening, maximum current cabin beam strain, node/beam topology access and uniform launch are available. Optional inelastic full-width wall is at z=+/-2.35 m; .1 m node radii put the contact center limit at +/-2.25 m. Initial gap .15 m from center contact limit (wall to center .25 m). Discrete plane/self contact, 120 Hz/32 substeps.
+
+Independent double-precision JavaScript reproduction of symmetric axial impact (0.8 s, 4 m/s): front mean permanent crush .234993 m, front work 10280.84 J, rear work 0, wall loss 1470.08 J, peak cabin absolute strain .3212%, sampled energy residual peak 2.26% of initial 12000 J. Rear mirrored. At 6 m/s: .403808 m, 22233.06 J, peak cabin strain .5640%, sampled energy residual 2.72% of initial 27000 J. Editor fixtures check topology, free translation, symmetric front/rear wall impact, speed sensitivity, no axial fracture, momentum ledger, sampled energy envelope <4%, and reset; CSV traces. RESEARCH CHASSIS PASS required before NODE BEAM PASS. Unity compilation/execution pending.
+
+Critical limits: compression-only links exert no tension; bumper rings can separate/rebound away from the cabin, so this is not a mechanically retained body yet. No front/rear shear/torsion load paths, no offset/side impact calibration, no shaped body panels, wheels, occupant model, material-derived properties or live vehicle coupling. Do not treat low cabin strain as occupant safety. Next S06a-2 should introduce tension retention and lateral load transfer without bypassing axial crush, then offset/side impact benchmarks.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
+4. Develop S06 chassis retention, lateral load paths, offset/side impact fixtures, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

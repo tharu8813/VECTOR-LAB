@@ -150,6 +150,7 @@ namespace VectorLab.Research
         public double CrushCompression(int i) => crush[i].Compression;
         public double CrushPermanentCompression(int i) => crush[i].PermanentCompression;
         public double CrushForce(int i) => crush[i].Force;
+        public double CrushAbsorbedWork(int i) => crush[i].AbsorbedWork;
         public double CrushAbsorbedWork()
         {
             double sum = 0;
