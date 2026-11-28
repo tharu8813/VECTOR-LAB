@@ -118,6 +118,7 @@ namespace VectorLab
             execute(nameof(MultiPanelChassisChecks),MultiPanelChassisChecks.Run);
             execute(nameof(FrontPanelChassisChecks),FrontPanelChassisChecks.Run);
             execute(nameof(FrontPanelWallChecks),FrontPanelWallChecks.Run);
+            execute(nameof(IntegratedPowertrainChecks),IntegratedPowertrainChecks.Run);
             execute(nameof(LongitudinalPowertrainChecks),LongitudinalPowertrainChecks.Run);
         }
 

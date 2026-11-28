@@ -105,8 +105,23 @@ namespace VectorLab.Research
                     faces.Add(new NodeFaceContact.Spec(StrikerIndex,TriangleIndex(p,j*3),
                         TriangleIndex(p,j*3+1),TriangleIndex(p,j*3+2),patch:0));
             }
-            if(internalContact)
+            if(internalContact)AppendInternalContacts(pose,faces);
+            StaticPlaneContact[] planes=null;
+            if(frontalWall)
             {
+                // Same exterior collision radii whether internal contact
+                // is enabled or disabled. Equal initial leading clearance.
+                for(int i=43;i<NodeCount;i++)EnableRadius(pose,i);
+                float leading=float.NegativeInfinity;
+                foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
+                planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
+            }
+            return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
+                trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,
+                constrainRestingContact:frontalWall);
+        }
+        internal void AppendInternalContacts(NodeBeamSolver.NodeSpec[] pose,List<NodeFaceContact.Spec> faces)
+        {
                 foreach(MultiPanelChassis.Panel p in new[]{MultiPanelChassis.Panel.Roof,MultiPanelChassis.Panel.Left,MultiPanelChassis.Panel.Right})
                     for(int i=0;i<9;i++)
                     {
@@ -127,20 +142,7 @@ namespace VectorLab.Research
                         faces.Add(new NodeFaceContact.Spec(id,c[0],c[3],c[1],patch:0));
                     }
                 }
-            }
-            StaticPlaneContact[] planes=null;
-            if(frontalWall)
-            {
-                // Same exterior collision radii whether internal contact
-                // is enabled or disabled. Equal initial leading clearance.
-                for(int i=43;i<NodeCount;i++)EnableRadius(pose,i);
-                float leading=float.NegativeInfinity;
-                foreach(var n in pose)leading=Mathf.Max(leading,n.Position.z+n.Radius);
-                planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
-            }
-            return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:faces.ToArray(),contactPlanes:planes,
-                constrainRestingContact:frontalWall);
+            
         }
         private static void EnableRadius(NodeBeamSolver.NodeSpec[] pose,int id)
         {var n=pose[id];pose[id]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass,false,ContactRadius);}

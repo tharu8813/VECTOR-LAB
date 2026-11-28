@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using VectorLab.Research;
+
+namespace VectorLab
+{
+    internal static class IntegratedPowertrainChecks
+    {
+        private const float Step=1f/120;
+        private readonly struct Result
+        {
+            public readonly double Work,Compression,Gap,Mount,Residual;
+            public Result(double work,double compression,double gap,double mount,double residual)
+            {Work=work;Compression=compression;Gap=gap;Mount=mount;Residual=residual;}
+        }
+        internal static void Run()
+        {
+            var m=new IntegratedPowertrainChassis();var body=new FrontPanelChassis();
+            Require(m.NodeCount==106&&m.BeamCount==454&&m.BendCount==45&&m.CrushCount==8,"Integrated topology");
+            double[] mass=new double[5];int mounts=0,attachments=0;var pairs=new HashSet<long>();
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                var n=m.Node(i);Require(!n.Fixed&&n.Mass>0,"Mobile mass");
+                mass[i<43?0:i<88?1:i<90?2:i<98?3:4]+=n.Mass;
+                if(i<88)Near(n.Mass,body.Node(i).Mass*(i<43?IntegratedPowertrainChassis.SkeletonScale:1),.00001,"Mass redistribution");
+            }
+            Near(mass[0],1192.5,.002,"Skeleton mass");Near(mass[1],67.5,.001,"Skin mass");
+            Near(mass[2],40,.001,"Subframe mass");Near(mass[3],140,.001,"Engine mass");Near(mass[4],60,.001,"Transmission mass");
+            Near(mass[0]+mass[1]+mass[2]+mass[3]+mass[4],1500,.002,"Vehicle mass");
+            for(int i=0;i<m.BeamCount;i++)
+            {
+                var b=m.Beam(i);Require(pairs.Add(Key(b.A,b.B)),"Duplicate beam");
+                if(i<body.BeamCount)
+                {
+                    var q=body.Beam(i);
+                    Require(b.A==q.A&&b.B==q.B&&b.Stiffness==q.Stiffness&&b.Damping==q.Damping&&
+                        b.BreakStrain==q.BreakStrain&&b.YieldStrain==q.YieldStrain&&
+                        b.PlasticRate==q.PlasticRate&&b.MaxPlasticStrain==q.MaxPlasticStrain&&b.TensionOnly==q.TensionOnly,"Body beams changed");
+                }
+                if(m.IsMount(i))mounts++;if(m.IsEngineAttachment(i))attachments++;
+            }
+            for(int i=0;i<m.CrushCount;i++)
+            {
+                var b=m.Crush(i);var q=body.Crush(i);
+                Require(pairs.Add(Key(b.A,b.B))&&b.A==q.A&&b.B==q.B&&b.Elastic==q.Elastic&&b.Yield==q.Yield&&
+                    b.Hardening==q.Hardening&&b.Stroke==q.Stroke&&b.DenseStart==q.DenseStart&&
+                    b.DenseHardening==q.DenseHardening&&b.TensionStiffness==q.TensionStiffness,"Crush retained");
+            }
+            Require(mounts==8&&attachments==8,"Powertrain attachment counts");
+            var s=m.CreateSolver();
+            Require(s.FaceContactCount==268&&s.FacePatchCount==53,"Internal skin/firewall topology");
+            Near(m.EngineReferenceGap(s),.19,.00001,"Initial firewall gap");
+            Near(m.ComponentCenter(s,true).z,1.65,.00001,"Engine center");
+            Near(m.ComponentCenter(s,false).z,.65,.00001,"Transmission center");
+            Require(m.ReleaseEngine(s)==8&&m.ReleaseEngine(s)==0&&m.EngineAttachmentCount(s)==0,"Engine release");
+            for(int i=0;i<m.BeamCount;i++)Require(s.IsBroken(i)==m.IsEngineAttachment(i),"Engine isolation");
+            for(int i=90;i<98;i++)s.ApplyImpulse(i,Vector3.forward*m.Node(i).Mass);
+            for(int i=0;i<12;i++)s.Step(Step,128,Vector3.zero);
+            Require((m.ComponentMomentum(s,true)-Vector3.forward*140).magnitude<.05&&
+                m.ComponentMomentum(s,false).magnitude<.01&&Math.Abs(s.EnergyBalanceResidual())<.1,"Released engine momentum");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FractureEnergyLoss==0&&s.FaceContactImpulseCount==0,"Release reset");
+            string dir="Logs/NodeBeamChecks";Directory.CreateDirectory(dir);
+            var low=Wall(m,3,128,Path.Combine(dir,"integrated-powertrain-wall-3.csv"));
+            var high=Wall(m,4,128,Path.Combine(dir,"integrated-powertrain-wall-4.csv"));
+            var fine=Wall(m,4,256,Path.Combine(dir,"integrated-powertrain-wall-4-fine.csv"));
+            Require(high.Work>low.Work&&high.Compression>low.Compression,"Impact severity");
+            Near(high.Work,fine.Work,Math.Max(150,high.Work*.05),"Crush refinement");
+            Near(high.Compression,fine.Compression,.02,"Compression refinement");
+            Near(high.Gap,fine.Gap,.015,"Engine gap refinement");
+            Near(high.Mount,fine.Mount,.015,"Mount strain refinement");
+            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN PASS | 106 nodes / 454 beams | work {low.Work:F2}/{high.Work:F2} J | gap {low.Gap:F5}/{high.Gap:F5} m | ledger {high.Residual:P3}/{fine.Residual:P3}");
+        }
+        private static Result Wall(IntegratedPowertrainChassis m,float speed,int substeps,string path)
+        {
+            var s=m.CreateSolver(frontalWall:true);
+            for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*m.Node(i).Mass));
+            Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
+            double peak=0,raw=0,compression=0,minGap=m.EngineReferenceGap(s),mount=0,first=-1;
+            using(var csv=new StreamWriter(path))
+            {
+                csv.WriteLine("time_s,crush_j,compression_m,engine_gap_m,mount_strain,engine_momentum_z_ns,transmission_momentum_z_ns,firewall_hits,face_hits,wall_impulse_z_ns,ledger_j,raw_j,momentum_error_ns,penetration_m");
+                for(int frame=0;frame<=36;frame++)
+                {
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak=Math.Max(peak,Math.Abs(e)/energy);raw=Math.Max(raw,Math.Abs(r)/energy);
+                    minGap=Math.Min(minGap,m.EngineReferenceGap(s));mount=Math.Max(mount,m.MaxMountStrain(s));
+                    for(int i=0;i<s.CrushCount;i++)compression=Math.Max(compression,s.CrushCompression(i));
+                    for(int i=0;i<s.BeamCount;i++)Require(!s.IsBroken(i),"Unexpected mild frontal fracture");
+                    double error=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
+                    Require(error<3&&penetration<.002,"Integrated wall momentum/contact");
+                    if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
+                    csv.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{compression:R},{m.EngineReferenceGap(s):R},{m.MaxMountStrain(s):R},{m.ComponentMomentum(s,true).z:R},{m.ComponentMomentum(s,false).z:R},{m.FirewallHits(s)},{s.FaceContactImpulseCount},{s.ExternalContactImpulse.z:R},{e:R},{r:R},{error:R},{penetration:R}"));
+                    if(frame<36)s.Step(Step,substeps,Vector3.zero);
+                }
+            }
+            double work=s.CrushAbsorbedWork();
+            Debug.Log($"VECTOR LAB INTEGRATED POWERTRAIN WALL | {speed:F0} m/s {substeps} | work {work:F2} J | compression {compression:F5} m | gap {minGap:F5} m | mount {mount:P3} | firewall hits {m.FirewallHits(s)} | ledger {peak:P3} | raw {raw:P3}");
+            Near(first,.15/speed,Step+.001,"First wall contact");
+            Require(work>100&&work<energy&&mount>.0001&&minGap>-.02&&peak<.05&&raw<.05,"Integrated wall envelope");
+            s.Reset();Require(m.EngineAttachmentCount(s)==8&&s.FaceContactImpulseCount==0&&
+                Math.Abs(s.EnergyBalanceResidual())<1e-6,"Integrated reset");
+            return new Result(work,compression,minGap,mount,peak);
+        }
+        private static long Key(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
+        private static void Near(double a,double b,double tol,string message)
+        {Require(Math.Abs(a-b)<=tol,$"{message}: {a:R} vs {b:R}");}
+        private static void Require(bool ok,string message)
+        {if(!ok)throw new InvalidOperationException(message);}
+    }
+}
