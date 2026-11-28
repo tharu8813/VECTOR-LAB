@@ -88,7 +88,7 @@ Window frames remain attached. Hinge motion, a deformable chassis solver and val
 
 ### Node-beam research foundation
 
-An isolated axial node-beam solver and editor batch fixture are now staged. It models elastic/damped force, bounded plastic rest-length change and strain-based fracture. It is not connected to the existing sedan or PhysX collisions. Unity execution and numeric validation are pending; the existing impact regression remains the baseline. S03 adds a synthetic 24-node / 128-beam braced 3D lattice, corner impulse, momentum and substep convergence tests plus CSV output. Unity execution remains pending; no real chassis or mesh binding is implemented. See [research notes](node-beam-research.md).
+An isolated axial node-beam solver and editor batch fixture are now staged. It models elastic/damped force, bounded plastic rest-length change and strain-based fracture. It is not connected to the existing sedan or PhysX collisions. Unity execution and numeric validation are pending; the existing impact regression remains the baseline. S03 adds a synthetic 24-node / 128-beam braced 3D lattice, corner impulse, momentum and substep convergence tests plus CSV output. Unity execution remains pending; no real chassis or mesh binding is implemented. S04a adds controlled nodal load/unload, geometric bending/torsion and shallow-arch snap-through fixtures. These are axial-network responses; independent angular/section stiffness and calibrated column buckling are still pending. See [research notes](node-beam-research.md).
 
 ## Web prototype history
 

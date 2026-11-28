@@ -59,6 +59,7 @@ namespace VectorLab
             try { fracture.Step(1f, 1, Vector3.zero); } catch (ArgumentException) { rejected = true; }
             Require(rejected, "Unstable timestep was not rejected.");
             NodeBeamLatticeChecks.Run();
+            NodeBeamLoadChecks.Run();
             Debug.Log($"VECTOR LAB NODE BEAM PASS | elastic peak relative energy error {peakError:P3} | damping, momentum, plasticity, fracture and reset");
         }
 

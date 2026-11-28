@@ -30,12 +30,20 @@ The editor check now includes a free elastic lattice, a damped anchored corner i
 
 Independent JavaScript double-precision reproduction of the same elastic fixture (not compiled C# or Unity evidence): 24 nodes, 128 beams; free peak energy error 0.884%; final damped energy about 8.04% of initial; peak corner displacement 0.04763–0.04795 m; RMS difference 8/16 about 6.27e-6 m, 16/32 about 3.11e-6 m. These values are sanity checks, not reference material data. Unity checks remain pending.
 
+## S04a: controlled load/unload and geometric instability
+
+Persistent nodal forces are now explicitly specified in world-space newtons and held over every substep until replaced or reset. The load tests use the existing axial spring network, not an added bending/torsion beam constitutive law. At 120 Hz with 16 substeps, a 20 N distributed tip load bends an anchored lattice; a balanced ±10 N side pair generates a nominal 10 N·m torque with zero net force, and the reversed couple checks symmetry. The load ramps over 2 s, holds 2 s, unloads over 2 s, and recovers for 2 s. Tip twist uses the projected front cross-section edge angle. CSV traces record loads, deflection, angle and mechanical energy (external work is not included).
+
+A two-bar shallow arch under a ramped vertical load exercises geometric snap-through: 0.2 N should remain on the original side; 3 N should invert without fracture. This is not a calibrated Euler-buckling column or a crash rail.
+
+Independent JavaScript double-precision sanity check (not Unity/C# execution): loaded tip deflection 0.04069 m, after unloading 0.00317 m; twist +1.2415 / -1.2415 deg, residual magnitude 0.00792 deg; minimum arch height about +0.04124 / -0.12232 m (substep minima in reference calculation; C# records outer-step samples). The marker VECTOR LAB LOAD PASS is required before NODE BEAM PASS. Unity checks remain pending.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
-2. Execute the lattice fixtures; add controlled load/unload curves, shear/bending response and strain-rate effects.
+2. Execute lattice and load fixtures; develop true angular/section-based bending and torsion, column buckling and strain-rate effects with independent reference benchmarks.
 3. Add node contact, friction and self-collision, with measured impulse/energy accounting.
 4. Bind visual mesh to nodes and validate frame/crumple-zone geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
-Current limits: no bending/torsion constitutive law, buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
+Current limits: no bending/torsion constitutive law, calibrated column buckling, volumetric elements, node contacts, self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.

@@ -30,7 +30,7 @@ namespace VectorLab.Research
 
         private readonly NodeSpec[] nodes;
         private readonly BeamSpec[] beams;
-        private readonly Vector3[] positions, velocities, forces, initialDirections;
+        private readonly Vector3[] positions, velocities, forces, appliedLoads, initialDirections;
         private readonly float[] originalLengths, restLengths;
         private readonly bool[] broken;
         private readonly float maxFrequencySquared, maxDampingRate;
@@ -50,7 +50,7 @@ namespace VectorLab.Research
             nodes = (NodeSpec[])nodeSpecs.Clone();
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
-            forces = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
+            forces = new Vector3[nodes.Length]; appliedLoads = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
             originalLengths = new float[beams.Length]; restLengths = new float[beams.Length];
             broken = new bool[beams.Length];
             var stiffnessSum = new float[nodes.Length];
@@ -92,6 +92,7 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
+            Array.Clear(appliedLoads, 0, appliedLoads.Length);
             Array.Clear(broken, 0, broken.Length);
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
         }
@@ -101,6 +102,14 @@ namespace VectorLab.Research
         {
             if (!Finite(impulse)) throw new ArgumentException("Impulse must be finite.");
             if (!nodes[i].Fixed) velocities[i] += impulse / nodes[i].Mass;
+        }
+
+        // Persistent world-space force in newtons, held through every substep.
+        // Set to zero to unload; fixed supports do not move.
+        public void SetLoad(int i, Vector3 load)
+        {
+            if (!Finite(load)) throw new ArgumentException("Load must be finite.");
+            appliedLoads[i] = load;
         }
 
         public void Step(float seconds, int substeps, Vector3 gravity)
@@ -116,7 +125,7 @@ namespace VectorLab.Research
 
         private void Integrate(float h, Vector3 gravity)
         {
-            for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity;
+            for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             for (int i = 0; i < beams.Length; i++)
             {
                 if (broken[i]) continue;
