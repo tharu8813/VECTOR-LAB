@@ -104,6 +104,38 @@ namespace VectorLab.Research
                 throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
             return true;
         }
+        // Cache only query-independent data. Keep ordered vertices so
+        // the determinant uses the same floating-point operation order.
+        internal struct DiscreteBounds
+        {
+            private Vector3 min,max;
+            private bool bounded,validated;
+            internal DiscreteBounds(Vector3 a,Vector3 b,Vector3 c)
+            {
+                bounded=Bounded(a)&&Bounded(b)&&Bounded(c);validated=false;
+                min=new Vector3(Math.Min(a.x,Math.Min(b.x,c.x)),Math.Min(a.y,Math.Min(b.y,c.y)),Math.Min(a.z,Math.Min(b.z,c.z)));
+                max=new Vector3(Math.Max(a.x,Math.Max(b.x,c.x)),Math.Max(a.y,Math.Max(b.y,c.y)),Math.Max(a.z,Math.Max(b.z,c.z)));
+            }
+            internal bool Reject(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+            {
+                if(!bounded||!Bounded(p)||!Finite(radius)||radius>1000)return false;
+                double pad=(double)radius+.002;
+                if(!Outside(p.x,min.x,max.x,pad)&&!Outside(p.y,min.y,max.y,pad)&&!Outside(p.z,min.z,max.z,pad))return false;
+                if(!validated)
+                {
+                    Vector3 ab=b-a,ac=c-a,cross=Vector3.Cross(ab,ac);
+                    double aa=Dot(ab,ab),bb=Dot(ac,ac),determinant=Dot(cross,cross);
+                    if(double.IsNaN(determinant)||double.IsInfinity(determinant)||
+                        determinant<1e-16||determinant<1e-10*aa*bb)
+                        throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
+                    validated=true;
+                }
+                return true;
+            }
+            private static bool Outside(float p,float lo,float hi,double pad)=>
+                (double)p-hi>pad||lo-(double)p>pad;
+        }
+
         private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=1000&&Math.Abs(v.y)<=1000&&Math.Abs(v.z)<=1000;
         private static bool Separated(float p,float a,float b,float c,double pad)=>
             (double)p-Math.Max(a,Math.Max(b,c))>pad||Math.Min(a,Math.Min(b,c))-(double)p>pad;
