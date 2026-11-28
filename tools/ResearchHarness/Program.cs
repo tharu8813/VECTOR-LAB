@@ -23,8 +23,8 @@ internal static class Program
         using(var csv=new StreamWriter("Logs/ResearchHarness/longitudinal-summary.csv"))
         {
             csv.WriteLine("case,substeps,status,peak_ledger_relative,peak_raw_relative,min_gap_m,face_hits,face_loss_j,projection_j,material_j,drift_j,contact_j,crush_j,stage_sum_j,error");
-            foreach(string mode in new[]{"open","legacy","force","velocity"})
-            foreach(int substeps in new[]{128,256})
+            foreach(string mode in new[]{"open","legacy","force","velocity","predictive"})
+            foreach(int substeps in mode=="force"||mode=="predictive"?new[]{128,256,512,1024}:new[]{128,256})
                 Check($"{mode}-{substeps}",()=>Diagnostic(csv,mode,substeps));
         }
         Check("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
@@ -39,7 +39,7 @@ internal static class Program
     private static void Diagnostic(StreamWriter csv,string mode,int substeps)
     {
         var model=new CasedPowertrainChassis();
-        var s=model.CreateLongitudinalImpactSolver(true,mode!="open",mode=="force",mode=="velocity");
+        var s=model.CreateLongitudinalImpactSolver(true,mode!="open",mode=="force",mode=="velocity",mode=="predictive");
         model.Launch(s,Vector3.forward*4);
         double initial=s.AppliedImpulseWork,peak=0,raw=0,gap=model.EngineReferenceGap(s);
         string name=$"{mode}-{substeps}";

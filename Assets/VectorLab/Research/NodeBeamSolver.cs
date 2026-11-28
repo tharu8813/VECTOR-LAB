@@ -94,7 +94,7 @@ namespace VectorLab.Research
         public double FaceContactCorrectionDistance { get; private set; }
         private readonly bool constrainRestingContact;
         private readonly bool coupledRestingContact;
-        private readonly bool velocityRestingContact,auditDiscreteStages;
+        private readonly bool velocityRestingContact,auditDiscreteStages,predictiveRestingContact;
         public double VelocityConstraintKineticLoss { get; private set; }
         public Vector3 VelocityConstraintSupportImpulse { get; private set; }
         public long VelocityConstraintRows { get; private set; }
@@ -126,13 +126,14 @@ namespace VectorLab.Research
         private readonly Vector3[] faceReactions;
         public long CoupledRestingRowCount { get; private set; }
         public double CoupledRestingMaxResidual { get; private set; }
+        public double PredictiveConstraintMaxTarget { get; private set; }
         public double FaceConstraintWork { get; private set; }
         public Vector3 FaceConstraintSupportImpulse { get; private set; }
         private struct RestingRow
         {
             public int I,A,B,C;
             public Vector3 Normal,Weights;
-            public double Effective,Lambda;
+            public double Effective,Lambda,Gap,Target;
         }
         private readonly Vector3[] constraintReactions;
         public Vector3 StaticConstraintImpulse { get; private set; }
@@ -305,7 +306,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -314,6 +315,9 @@ namespace VectorLab.Research
             this.coupledRestingContact=coupledRestingContact;
             this.velocityRestingContact=velocityRestingContact;
             this.auditDiscreteStages=auditDiscreteStages;
+            this.predictiveRestingContact=predictiveRestingContact;
+            if(predictiveRestingContact&&(!coupledRestingContact||velocityRestingContact))
+                throw new ArgumentException("Predictive force mode requires coupled force constraints.");
             if(velocityRestingContact&&(!coupledRestingContact||!trackEnergy))
                 throw new ArgumentException("Velocity resting mode requires coupled resting configuration and energy tracking.");
             if(auditDiscreteStages&&(!trackEnergy||continuousStaticContact||continuousSelfContact||continuousFaceContact))
@@ -670,7 +674,7 @@ namespace VectorLab.Research
             RestingConstraintNormalLoss=0;
             StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
             FaceConstraintSupportImpulse=Vector3.zero;FaceConstraintWork=0;
-            CoupledRestingRowCount=0;CoupledRestingMaxResidual=0;restingRows.Clear();
+            CoupledRestingRowCount=0;CoupledRestingMaxResidual=0;PredictiveConstraintMaxTarget=0;restingRows.Clear();
             VelocityConstraintKineticLoss=0;VelocityConstraintSupportImpulse=Vector3.zero;
             VelocityConstraintRows=0;VelocityConstraintMaxResidual=0;
             ConstitutiveStageResidual=DriftStageResidual=ContactStageResidual=CrushStageResidual=0;
@@ -860,22 +864,27 @@ namespace VectorLab.Research
         // Experimental acceleration-level unilateral contact solve. Freeze
         // current normals/weights, solve nonnegative reaction forces jointly,
         // then drift. This is not a persistent manifold or curvature solver.
-        private void BuildRestingRows(float speedTolerance)
+        private void BuildRestingRows(float speedTolerance,float gapTolerance=1e-5f)
         {
-            const float gapTolerance=1e-5f;
             restingRows.Clear();
             for(int i=0;i<nodes.Length;i++)
             {
                 if(nodes[i].Fixed)continue;
                 Vector3 normal;
+                float gap;
                 if(planes.Length==1)
                 {
-                    if(Mathf.Abs(planes[0].Clearance(positions[i],nodes[i].Radius))>gapTolerance)continue;
+                    gap=planes[0].Clearance(positions[i],nodes[i].Radius);
+                    if(Mathf.Abs(gap)>gapTolerance)continue;
                     normal=planes[0].Normal;
                 }
-                else if(!boxes[0].TryRestingFace(positions[i],nodes[i].Radius,gapTolerance,out normal))continue;
+                else
+                {
+                    if(!boxes[0].TryRestingFace(positions[i],nodes[i].Radius,gapTolerance,out normal))continue;
+                    gap=boxes[0].Clearance(positions[i],nodes[i].Radius);
+                }
                 if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance)continue;
-                restingRows.Add(new RestingRow{I=i,A=-1,B=-1,C=-1,Normal=normal,Effective=InverseMass(i)});
+                restingRows.Add(new RestingRow{I=i,A=-1,B=-1,C=-1,Normal=normal,Effective=InverseMass(i),Gap=gap});
             }
             foreach(var group in faceGroups)
             {
@@ -896,12 +905,26 @@ namespace VectorLab.Research
                 double effective=InverseMass(face.Node)+InverseMass(face.A)*(double)w.x*w.x+
                     InverseMass(face.B)*(double)w.y*w.y+InverseMass(face.C)*(double)w.z*w.z;
                 restingRows.Add(new RestingRow{I=face.Node,A=face.A,B=face.B,C=face.C,
-                    Normal=n,Weights=w,Effective=effective});
+                    Normal=n,Weights=w,Effective=effective,Gap=closest.Distance-nodes[face.Node].Radius});
             }
         }
         private void ApplyCoupledRestingConstraints(float h)
         {
-            BuildRestingRows(.002f);
+            if(predictiveRestingContact)
+            {
+                // Broader near-resting envelope; no bias from existing
+                // overlap. Solve predicted end-of-drift gap >= 0 for
+                // frozen geometry with semi-implicit Euler.
+                BuildRestingRows(.05f,5e-5f);
+                for(int i=0;i<restingRows.Count;i++)
+                {
+                    var row=restingRows[i];
+                    row.Target=(-Math.Max(0,row.Gap)/h-RowVelocity(row))/h;
+                    restingRows[i]=row;
+                    PredictiveConstraintMaxTarget=Math.Max(PredictiveConstraintMaxTarget,Math.Abs(row.Target));
+                }
+            }
+            else BuildRestingRows(.002f);
             Array.Clear(faceReactions,0,faceReactions.Length);
             if(trackEnergy)Array.Clear(constraintReactions,0,constraintReactions.Length);
             // Projected Gauss-Seidel on reaction magnitude, not on velocity.
@@ -912,7 +935,7 @@ namespace VectorLab.Research
                 for(int i=0;i<restingRows.Count;i++)
                 {
                     var row=restingRows[i];
-                    double next=Math.Max(0,row.Lambda-RowAcceleration(row)/row.Effective);
+                    double next=Math.Max(0,row.Lambda-(RowAcceleration(row)-row.Target)/row.Effective);
                     double change=next-row.Lambda;
                     row.Lambda=next;restingRows[i]=row;
                     Vector3 reaction=row.Normal*(float)change;
@@ -929,7 +952,7 @@ namespace VectorLab.Research
             }
             foreach(var row in restingRows)
             {
-                double acceleration=RowAcceleration(row);
+                double acceleration=RowAcceleration(row)-row.Target;
                 double residual=row.Lambda>1e-4?Math.Abs(acceleration):Math.Max(0,-acceleration);
                 CoupledRestingMaxResidual=Math.Max(CoupledRestingMaxResidual,residual);
                 if(row.Lambda<=0)continue;

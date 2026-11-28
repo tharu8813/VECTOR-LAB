@@ -341,6 +341,12 @@ The previous Node-only CI did not compile research C#. Add an isolated net8.0 co
 
 First harness run (46149061204, commit 0296b98) exposed CS0136 in NodeBeamSolver constructor: the reference self-contact candidate list reused the outer `pairs` name. Renamed the inner list to `referenceCandidates` without changing behavior. Numerical tests were skipped on that failed compilation; rerun required.
 
+## S06e-3c3c2: measured C# baseline and predictive near-resting force candidate
+
+Run 46149163070 at 29e6f61 compiled all research C# with .NET 8 shim and passed face, swept-face, coupled-force and coupled-velocity focused checks. Actual longitudinal peak relative ledger residual at 128/256 substeps: open .0819/.0430%, legacy 7.9163/3.9694%, force 5.5642/2.7696%, velocity 8.7949/4.4144%. Strict 2% gate failed. End-stage residuals for force-128: material ~0 J, drift -662.421 J, contact +.001 J, crush -5.284 J; velocity-128 drift +1060.673 J. The dominant remaining error is integration under sustained contact rather than the algebraic contact ledger. Force mode is the best measured protected baseline, not accepted at either resolution.
+
+Experimental predictiveRestingContact option uses a wider near-resting envelope (50 micrometers, .05 m/s), frozen closest geometry, and target relative acceleration (-max(0,gap)/h-vn)/h. Nonnegative PGS reaction constrains predicted semi-implicit drift gap. No positive penetration correction bias or attraction; existing cleanup retained. This is a speculative discrete local approximation, can dissipate or inject energy through reaction work and is not certified continuous or curved contact. Existing modes unchanged; no ledger residual subtraction. Test at 128/256 using unchanged 2% strict gate, report prior force/velocity gates, additionally diagnose force/predictive convergence at 512/1024 in standalone harness. Higher resolution alone cannot bypass the 128/256 gate. Results pending; do not claim stability or Unity validation.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
