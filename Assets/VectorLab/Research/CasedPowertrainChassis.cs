@@ -69,7 +69,7 @@ namespace VectorLab.Research
         public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
         public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
         public bool IsMount(int i)=>i>=firstMount&&i<lastMount;
-        public NodeBeamSolver CreateSolver(bool underbodyObstacle=false,bool continuous=false)
+        public NodeBeamSolver CreateSolver(bool underbodyObstacle=false,bool continuous=false,bool firewall=false)
         {
             // Localized block beneath engine only, not a road plane. At rest
             // the lowest engine spheres are .06 m above the obstacle.
@@ -78,7 +78,20 @@ namespace VectorLab.Research
             return new NodeBeamSolver(nodes,beams,bendSpecs:bends,compressionSpecs:crush,
                 contactBoxes:boxes,selfContactSettings:new SelfContactSettings(iterations:4),
                 continuousStaticContact:continuous,continuousSelfContact:continuous,
-                trackEnergy:true,constrainRestingContact:underbodyObstacle);
+                trackEnergy:true,constrainRestingContact:underbodyObstacle,
+                surfaceContacts:firewall?FirewallContacts():null);
+        }
+        // Two triangles on the deformable A-ring, tested only against engine
+        // corner spheres. No additional mass, stiffness or shell material.
+        public static NodeFaceContact.Spec[] FirewallContacts()
+        {
+            var result=new NodeFaceContact.Spec[16];
+            for(int i=0;i<8;i++)
+            {
+                result[2*i]=new NodeFaceContact.Spec(EngineStart+i,14,15,17);
+                result[2*i+1]=new NodeFaceContact.Spec(EngineStart+i,14,17,16);
+            }
+            return result;
         }
         public static NodeBeamSolver CreateIsolatedEngine()
         {

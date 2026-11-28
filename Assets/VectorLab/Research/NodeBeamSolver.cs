@@ -79,6 +79,12 @@ namespace VectorLab.Research
             { Spec = spec; A = a; B = b; C = c; D = d; MinimumLength = minimumLength; }
         }
 
+        private readonly NodeFaceContact.Spec[] faceContacts;
+        public int FaceContactCount=>faceContacts.Length;
+        public long FaceContactImpulseCount { get; private set; }
+        public double FaceContactKineticLoss { get; private set; }
+        public Vector3 FaceContactSupportImpulse { get; private set; }
+        public double FaceContactCorrectionDistance { get; private set; }
         private readonly bool constrainRestingContact;
         private readonly Vector3[] constraintReactions;
         public Vector3 StaticConstraintImpulse { get; private set; }
@@ -201,7 +207,7 @@ namespace VectorLab.Research
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -212,6 +218,10 @@ namespace VectorLab.Research
             energyStartVelocities=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyContactSeen=trackEnergy?new bool[nodeSpecs.Length]:null;
             nodes = (NodeSpec[])nodeSpecs.Clone();
+            faceContacts=surfaceContacts==null?Array.Empty<NodeFaceContact.Spec>():
+                (NodeFaceContact.Spec[])surfaceContacts.Clone();
+            if(faceContacts.Length>4096 || (faceContacts.Length>0&&(continuousSelfContact||continuousStaticContact)))
+                throw new ArgumentException("Face contacts require discrete mode and at most 4096 explicit pairs.");
             beams = (BeamSpec[])beamSpecs.Clone();
             positions = new Vector3[nodes.Length]; velocities = new Vector3[nodes.Length];
             forces = new Vector3[nodes.Length]; appliedLoads = new Vector3[nodes.Length]; initialDirections = new Vector3[beams.Length];
@@ -222,6 +232,16 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
                 if (!Finite(nodes[i].Position) || !Finite(nodes[i].Mass) || nodes[i].Mass <= 0f || !Finite(nodes[i].Radius) || nodes[i].Radius < 0f)
                     throw new ArgumentException("Node position, positive mass and nonnegative radius must be finite.");
+            foreach(var face in faceContacts)
+            {
+                face.Validate(nodes.Length);
+                if(nodes[face.Node].Fixed||nodes[face.Node].Radius<=0)
+                    throw new ArgumentException("Face contact sphere must be mobile with positive radius.");
+                if(NodeFaceContact.TryGeometry(nodes[face.Node].Position,nodes[face.A].Position,
+                    nodes[face.B].Position,nodes[face.C].Position,out var g) &&
+                    Math.Abs(g.Distance)<nodes[face.Node].Radius-1e-6f)
+                    throw new ArgumentException("Initial node overlaps triangle face.");
+            }
             planes = contactPlanes == null ? Array.Empty<StaticPlaneContact>() :
                 (StaticPlaneContact[])contactPlanes.Clone();
             if (planes.Length > 3) throw new ArgumentException("At most three orthogonal planes supported.");
@@ -452,12 +472,16 @@ namespace VectorLab.Research
                     maximum = Mathf.Max(maximum, nodes[a].Radius + nodes[b].Radius -
                         Vector3.Distance(positions[a], positions[b]));
             }
+            foreach(var face in faceContacts)
+                if(NodeFaceContact.TryGeometry(positions[face.Node],positions[face.A],positions[face.B],
+                    positions[face.C],out var g))
+                    maximum=Mathf.Max(maximum,nodes[face.Node].Radius-Mathf.Abs(g.Distance));
             return maximum;
         }
 
         // Contact impulses are external only for planes or a fixed node.
-        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse;
-        public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss;
+        public Vector3 ExternalContactImpulse => ContactImpulse + SelfContactSupportImpulse + StaticConstraintImpulse + FaceContactSupportImpulse;
+        public double TotalContactKineticLoss => ContactKineticLoss + SelfContactKineticLoss + FaceContactKineticLoss;
 
         private void ResolveSelfContactSweep(bool allowRestitution)
         {
@@ -494,6 +518,8 @@ namespace VectorLab.Research
             SelfContactKineticLoss = 0; SelfContactCorrectionDistance = 0;
             SelfContactSupportImpulse = Vector3.zero; SelfContactImpulseCount = 0;
             AppliedImpulseWork=AppliedLoadWork=GravityWork=AxialDampingLoss=AxialPlasticLoss=FractureEnergyLoss=ContactProjectionEnergy=0;
+            FaceContactImpulseCount=0;FaceContactKineticLoss=0;
+            FaceContactSupportImpulse=Vector3.zero;FaceContactCorrectionDistance=0;
             RestingConstraintNormalLoss=0;
             StaticConstraintImpulse=Vector3.zero; StaticConstraintCount=0; StaticConstraintWork=0;
             if(trackEnergy) initialTrackedEnergy=MechanicalEnergy();
@@ -612,6 +638,7 @@ namespace VectorLab.Research
                 forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
             }
             if(constrainRestingContact) ApplyRestingForceConstraints(h);
+            GuardFaceTravel(h);
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -876,8 +903,83 @@ namespace VectorLab.Research
             }
         }
 
+        private Vector3 PredictedVelocity(int i,float h)=>nodes[i].Fixed?Vector3.zero:
+            velocities[i]+forces[i]*(h/nodes[i].Mass);
+
+        private void GuardFaceTravel(float h)
+        {
+            foreach(var face in faceContacts)
+            {
+                Vector3 v=PredictedVelocity(face.Node,h);
+                float bound=.25f*nodes[face.Node].Radius;
+                if((v-PredictedVelocity(face.A,h)).magnitude*h>bound||
+                    (v-PredictedVelocity(face.B,h)).magnitude*h>bound||
+                    (v-PredictedVelocity(face.C,h)).magnitude*h>bound)
+                    throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+            }
+        }
+
+        private float InverseMass(int i)=>nodes[i].Fixed?0:1f/nodes[i].Mass;
+        private void FaceVertexImpulse(int i,Vector3 impulse)
+        {
+            if(nodes[i].Fixed) FaceContactSupportImpulse-=impulse;
+            else velocities[i]+=impulse*InverseMass(i);
+        }
+        private void ResolveFaceSweep(bool allowRestitution)
+        {
+            foreach(var f in faceContacts)
+            {
+                int i=f.Node,a=f.A,b=f.B,c=f.C;
+                if(!NodeFaceContact.TryGeometry(positions[i],positions[a],positions[b],positions[c],out var g))continue;
+                float depth=nodes[i].Radius-Mathf.Abs(g.Distance);
+                if(depth<0)continue;
+                if(Mathf.Abs(g.Distance)<1e-7f)
+                    throw new InvalidOperationException("Ambiguous face contact side; reset required.");
+                Vector3 n=g.Distance>0?g.Normal:-g.Normal;
+                Vector3 w=g.Weights;
+                float wi=InverseMass(i),wa=InverseMass(a),wb=InverseMass(b),wc=InverseMass(c);
+                double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;
+                if(depth>0)
+                {
+                    double before=trackEnergy?FrozenPotential():0;
+                    Vector3 correction=n*(float)(depth/effective);
+                    positions[i]+=correction*wi;
+                    positions[a]-=correction*(wa*w.x);
+                    positions[b]-=correction*(wb*w.y);
+                    positions[c]-=correction*(wc*w.z);
+                    if(trackEnergy) ContactProjectionEnergy+=FrozenPotential()-before;
+                    FaceContactCorrectionDistance+=depth;
+                }
+                float vn=Vector3.Dot(velocities[i]-(velocities[a]*w.x+velocities[b]*w.y+velocities[c]*w.z),n);
+                if(vn<0)
+                {
+                    float e=allowRestitution&&-vn>=f.BounceThreshold?f.Restitution:0;
+                    Vector3 impulse=n*(float)(-(1.0+e)*vn/effective);
+                    FaceVertexImpulse(i,impulse);
+                    FaceVertexImpulse(a,-w.x*impulse);
+                    FaceVertexImpulse(b,-w.y*impulse);
+                    FaceVertexImpulse(c,-w.z*impulse);
+                    FaceContactKineticLoss+=.5*vn*vn/effective*(1.0-e*e);
+                    FaceContactImpulseCount++;
+                }
+                if(trackEnergy&&(depth>0||vn<0))
+                {energyContactSeen[i]=true;energyContactSeen[a]=true;energyContactSeen[b]=true;energyContactSeen[c]=true;}
+            }
+        }
+
         private void ResolveContacts()
         {
+            if(faceContacts.Length>0)
+            {
+                ResolveStaticSweep(true);
+                for(int i=0;i<Math.Max(4,selfContact==null?0:selfContact.Iterations);i++)
+                {
+                    if(selfContact!=null) ResolveSelfContactSweep(i==0);
+                    ResolveFaceSweep(i==0);
+                    ResolveStaticSweep(false);
+                }
+                return;
+            }
             ResolveStaticSweep(true);
             bool combined = planes.Length + boxes.Length > 0;
             if (selfContact == null)
