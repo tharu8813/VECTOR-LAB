@@ -286,6 +286,20 @@ namespace VectorLab.Research
         public long AxialGeometryBatches { get; private set; }
         private readonly bool[] broken;
         private readonly float maxFrequencySquared, maxDampingRate;
+        // Optional diagnostic wall-clock timers. Contact sub-stages are
+        // nested within Contact; all other main stages are disjoint.
+        public enum ProfileStage { Material,Resting,Travel,Drift,Contact,Ledger,StaticSweep,FaceSweep,SelfSweep }
+        private readonly long[] profileTicks=new long[9];
+        public bool StageProfilingEnabled { get; set; }
+        public long ProfileTicks(ProfileStage stage)=>profileTicks[(int)stage];
+        private long ProfileStart()=>StageProfilingEnabled?System.Diagnostics.Stopwatch.GetTimestamp():0;
+        private void ProfileMark(ref long start,ProfileStage stage)
+        {
+            if(!StageProfilingEnabled)return;
+            long now=System.Diagnostics.Stopwatch.GetTimestamp();
+            profileTicks[(int)stage]+=now-start;start=now;
+        }
+
         public int StiffnessGuardNode { get; } = -1;
         public int DampingGuardNode { get; } = -1;
         public float GuardFrequencyBound => Mathf.Sqrt(maxFrequencySquared);
@@ -832,6 +846,7 @@ namespace VectorLab.Research
 
         private void ResolveSelfContactSweep(bool allowRestitution)
         {
+            long profile=ProfileStart();
             var candidates = SelfCandidates();
             LastSelfCandidateCount = candidates.Count;
             TotalSelfCandidateChecks += candidates.Count;
@@ -844,10 +859,12 @@ namespace VectorLab.Research
                     nodes[a].Fixed, nodes[b].Fixed, selfContact, allowRestitution);
                 RecordSelfContact(a,b,result);
             }
+    ProfileMark(ref profile,ProfileStage.SelfSweep);
         }
 
         public void Reset()
         {
+            Array.Clear(profileTicks,0,profileTicks.Length);
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
@@ -968,6 +985,7 @@ namespace VectorLab.Research
 
         private void Integrate(float h, Vector3 gravity)
         {
+            long profile=ProfileStart();
             if(trackEnergy)
             {
                 Array.Copy(positions,energyStartPositions,positions.Length);
@@ -1061,6 +1079,7 @@ namespace VectorLab.Research
             // the subsequent kick/drift stage, not the material update.
             double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss-dampingStart):0;
             if(auditDiscreteStages)ConstitutiveStageResidual+=stageMaterial-stageStart;
+            ProfileMark(ref profile,ProfileStage.Material);
             if(velocityRestingContact)
             {
                 BuildRestingRows(.02f);
@@ -1069,7 +1088,9 @@ namespace VectorLab.Research
             }
             else if(coupledRestingContact) ApplyCoupledRestingConstraints(h);
             else if(constrainRestingContact) ApplyRestingForceConstraints(h);
+            ProfileMark(ref profile,ProfileStage.Resting);
             if(!continuousFaceContact) GuardFaceTravel(h);
+            ProfileMark(ref profile,ProfileStage.Travel);
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -1094,7 +1115,9 @@ namespace VectorLab.Research
             double stageDrift=auditDiscreteStages?StageEnergy():0;
             double driftWork=auditDiscreteStages?StageExternalWork(gravity):0;
             if(auditDiscreteStages)DriftStageResidual+=stageDrift-stageMaterial-driftWork;
+            ProfileMark(ref profile,ProfileStage.Drift);
             ResolveContacts();
+            ProfileMark(ref profile,ProfileStage.Contact);
             double stageContact=auditDiscreteStages?StageEnergy():0;
             double totalWork=auditDiscreteStages?StageExternalWork(gravity):0;
             if(auditDiscreteStages)ContactStageResidual+=stageContact-stageDrift-(totalWork-driftWork);
@@ -1120,6 +1143,7 @@ namespace VectorLab.Research
                 crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
             }
             if(auditDiscreteStages)CrushStageResidual+=StageEnergy()-stageContact;
+            ProfileMark(ref profile,ProfileStage.Ledger);
         }
 
         // Unilateral normal reaction at a stationary, already touching node.
@@ -1603,6 +1627,7 @@ namespace VectorLab.Research
 
         private void ResolveStaticSweep(bool allowRestitution)
         {
+            long profile=ProfileStart();
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -1613,6 +1638,7 @@ namespace VectorLab.Research
                     RecordStaticContact(i, box.Resolve(positions[i], velocities[i], nodes[i].Mass,
                         nodes[i].Radius, allowRestitution), true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
             }
+    ProfileMark(ref profile,ProfileStage.StaticSweep);
         }
 
         private Vector3 PredictedVelocity(int i,float h)=>nodes[i].Fixed?Vector3.zero:
@@ -1695,6 +1721,7 @@ namespace VectorLab.Research
         }
         private void ResolveFaceSweep(bool allowRestitution)
         {
+            long profile=ProfileStart();
             // Static/self contact and drift can move vertices between sweeps.
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
             if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);
@@ -1735,6 +1762,7 @@ namespace VectorLab.Research
                     InvalidateFaceBounds(i);InvalidateFaceBounds(a);InvalidateFaceBounds(b);InvalidateFaceBounds(c);
                 }
             }
+    ProfileMark(ref profile,ProfileStage.FaceSweep);
         }
 
         private bool RejectSharedPatch(int groupIndex,int[] group)
