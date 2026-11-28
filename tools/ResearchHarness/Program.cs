@@ -12,6 +12,22 @@ internal static class Program
     {
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
         Console.WriteLine("VECTOR LAB .NET RESEARCH HARNESS (math shim; NOT Unity validation)");
+        // Local focused diagnostics are explicit and never replace the
+        // no-argument full CI gate. Invalid invocations fail closed.
+        if(args.Length>0)
+        {
+            if(args.Length!=1||(args[0]!="--refined-workload-only"&&args[0]!="--refined-roof-only"))
+            {
+                Console.Error.WriteLine("Usage: ResearchHarness [--refined-workload-only | --refined-roof-only]");
+                return 2;
+            }
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
+            if(args[0]=="--refined-workload-only")Check("refined-workload",RefinedWorkload);
+            else Check("refined-roof-impact",RefinedRoofImpact);
+            Console.WriteLine($"VECTOR LAB FOCUSED DIAGNOSTIC | failures={failures}");
+            return failures==0?0:1;
+        }
         Directory.CreateDirectory("Logs/ResearchHarness");
         // Independent fixtures execute even if an earlier fixture fails.
         // Run all Unity research fixtures separately, even on failure.
