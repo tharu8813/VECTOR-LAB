@@ -225,12 +225,20 @@ Independent double-precision JS reproduction, discrete plane and resting support
 
 Limits: coarse elastic cabin spans, synthetic mass/stiffness, frictionless ground, no wheel/suspension contact, no plastic roof collapse or full rollover initiation. Next S06d-3b: integrate refined movable cabin topology and roof-local plasticity into free-body fixture while retaining old benchmarks; then engine bay and underbody.
 
+## S06d-3b: free refined chassis roof impact
+
+RefinedChassis replaces the coarse 12-node cabin with the 21-node RefinedCabin (all supports released, radius .1 m), retaining original end rings, crush links and diagonal retention ties via explicit index remap. Total 29 nodes, 109 axial beams, nine elastic bend joints, eight crush elements, 1500 kg. Cabin mass remains 1200 kg, front/rear 150 kg each. Existing coarse and supported-cabin benchmarks remain unchanged. Free roof drop copies/rotates pose about COM and sets sphere clearance, uses frictionless ground, resting support, optional CCD, energy ledger. Local roof sag uses each roof center relative to the roof corner midpoint and mean pillar axis; height loss measures the lower-to-upper pillar span. Both remove rigid-body motion but depend on deformable reference nodes. No shell or occupant model.
+
+Independent double-precision JS reference, discrete plane and resting constraint, no self contact, 120 Hz/128 substeps, 1 s: inverted .2/.5 m drops peak sag .026273/.046245 m, max pillar span loss .014956/.023760 m, axial plastic loss 95.93/336.12 J, max rest-length change .001342/.002240 m, peak ledger residual 6.21/15.24 J. At 1 s inverted .5 m remaining pillar loss .001615 m, roof sag approximately zero; plastic=false comparison peak sag .048274 m, no axial plastic loss or rest-length change, remaining pillar loss zero. Tilted +/-150 degree .2 m drops peak sag .063718 m, pillar loss .030345 m, axial plastic loss 379.86 J, peak ledger residual 9.38 J. The roof sag mostly recovers; this is not permanent roof panel collapse. At .5 m plastic case damping 2259.91 J, contact loss 4579.14 J, crush work 119.09 J. Reference uses same synthetic properties, not actual material data. Editor tests cover topology, mass, unanchored state, rigid geometry invariance, known sag, mirror, height sensitivity, elastic comparison, momentum/energy, reset and CSV traces. REFINED ROOF DROP PASS required before NODE BEAM PASS. Unity compilation/execution pending.
+
+Limits: no local rotational plastic hinge, no sheet collapse, no actual rollover initiation, wheels, friction or vehicle coupling. Next S06e: engine bay and underbody mass/support/impact structure, with calibrated geometry and Unity validation still open.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
 2. Execute lattice and load fixtures; integrate circular section properties with bending joints, material-calibrated torsion and bending, multi-mode/local buckling, geometric plastic collapse, material calibration and strain-rate effects with independent reference benchmarks.
 3. Execute spatial/combined contact fixtures; profile broadphase in Unity, validate static CCD, validate unified CCD and swept broadphase, improve energy accounting.
-4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and validate side/cabin ledgers and resting-force constraint, validate free-body roof impact fixtures and integrate refined movable cabin, then bind visual mesh and validate geometry against measured material and crash-test data.
+4. Validate S06 offset/side fixtures, validate refined cabin coupon, improve local constitutive behavior and validate side/cabin ledgers and resting-force constraint, validate free-body coarse/refined roof impact fixtures, develop engine bay and underbody, then bind visual mesh and validate geometry against measured material and crash-test data.
 5. Only then evaluate coupling to the existing vehicle rigidbody or replacing its chassis simulation. Avoid double-counting collision forces.
 
 Current limits: no coupled 3D section-based bending/torsion constitutive law, calibrated column buckling, volumetric elements, general coupled contact/friction, beam/surface self-collision, material calibration, mesh skinning or vehicle integration. Do not use this prototype for safety engineering.
