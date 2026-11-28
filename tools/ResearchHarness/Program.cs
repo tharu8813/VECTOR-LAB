@@ -83,6 +83,7 @@ internal static class Program
     private static void RefinedWorkload()
     {
         const int frames=24;
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
         var coarse=new IntegratedPowertrainChassis();
         var front=new RefinedFrontChassis();
         var cabin=new RefinedFrontChassis(refineCabinSkin:true);
