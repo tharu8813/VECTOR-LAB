@@ -529,6 +529,14 @@ Run 46157113105 at fdda478 passed all 55 registered C# checks and both CI jobs. 
 
 Add opt-in engineFascia (default false): eight engine corner spheres each query eight existing deformable bumper/fascia triangles, patch ID 3, 64 specs/eight groups, 428 specs/77 groups with all optional surfaces. Preserve existing topology, material parameters and regression configurations. Add fifth family to diagnostics. Released-engine forward 3 m/s fixture, no gravity, 30 frames at 120 Hz, compare open and guarded 128/256; initial front sphere clearance .37 m, expected first contact .37/3 s. Check positive load transfer and fascia motion, zero open contact, query impulse closure against engine momentum change, refinement within 10% or 5 N*s, raw/adjusted energy <5%, momentum error <1 N*s, penetration <2 mm, reset. Synthetic fascia, not radiator or solid engine bay; no mounted front impact using this new surface yet. C# and Unity pending. Next inspect results before enabling fascia in combined mounted frontal loading.
 
+## S06f-4c2 measured results
+
+Run 46157401465 at 1678558 passed all 55 registered C# checks and both CI jobs. Released forward engine 3 m/s open/guarded/fine momentum transfer 0/677.6846/677.7349 N*s. Guarded 128/256 first sampled contact .125 s both, fascia center world-space displacement .23941/.23940 m, adjusted residual 4.805/2.408%, raw 4.213/2.138%; impulses 6119/11692. Near the preliminary 5% energy gate at 128; retain and monitor without relaxation. Unity pending.
+
+## S06f-4c3: mounted frontal fascia comparison
+
+Retain all previous wall fixtures and enable the additional engine-to-fascia contact only for matched cases (364 versus 428 face specs). Whole vehicle frontal wall at 4 and 6 m/s, open 128 and guarded 128/256 substeps for 36 frames at 120 Hz; all eight engine attachments initially intact. Keep mild 4 m/s no-fracture requirement; at 6 m/s allow only strain-limit fracture following external contact and verify fracture energy closure. Existing wall envelope remains unchanged (raw and adjusted energy <5%, momentum error <3 N*s, penetration <2 mm, gap >-.02 m); compare crush work, compression, gap, wall impulse, fracture counts, fascia engagement and cumulative normal impulse across resolutions. Record fascia-specific impulse count, normal impulse magnitude sum and kinetic loss in CI output, and fractures/attachments/energy in CSV. An enabled contact family need not engage in a given impact; report zero if no response rather than asserting engagement. No new calibration or solver changes. Results and Unity execution pending. Next inspect matched cases, diagnose numerical issues if any, then extend the longitudinal/oblique load paths as supported by evidence.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
