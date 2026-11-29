@@ -63,11 +63,47 @@ namespace VectorLab
             if(preview==null||camera==null)throw new InvalidOperationException("Missing driving scene components");
             preview.name="Softbody driving alpha";
             preview.ConfigureDriving(camera);
+            var surface=Shader.Find("Standard");var line=Shader.Find("Unlit/Color");
+            if(surface==null||line==null)throw new InvalidOperationException("Missing built-in driving shader");
+            preview.ConfigureDrivingShaders(surface,line);
             camera.transform.position=new Vector3(0,4,-7);
             camera.transform.LookAt(new Vector3(0,.8f,1.5f));
             camera.farClipPlane=250;
             EditorUtility.SetDirty(preview);
             return preview;
+        }
+
+        [MenuItem("Vector Lab/Build Windows Driving Alpha")]
+        public static void BuildDrivingWindows()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Build requires edit mode");
+            // Always use a fresh output directory, so stale executables cannot pass packaging.
+            string folder=Environment.GetEnvironmentVariable("VECTOR_LAB_DRIVING_BUILD_DIR");
+            if(string.IsNullOrEmpty(folder))folder=Path.Combine("Builds","SoftbodyDriving",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8));
+            folder=Path.GetFullPath(folder);
+            if(Directory.Exists(folder)&&Directory.GetFileSystemEntries(folder).Length!=0)
+                throw new InvalidOperationException("Driving build output must be empty: "+folder);
+            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/VectorLab/DrivingReleaseTemp.unity");
+            var original=SceneManager.GetActiveScene();
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            try
+            {
+                PopulateDriving(scene);
+                if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary release scene");
+                Directory.CreateDirectory(folder);
+                var exe=Path.Combine(folder,"VectorLab.exe");
+                var report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,BuildOptions.StrictMode);
+                if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded||!File.Exists(exe))
+                    throw new InvalidOperationException("Driving release build failed: "+report.summary.totalErrors);
+                Debug.Log("VECTOR LAB DRIVING RELEASE BUILD PASS | "+exe);
+            }
+            finally
+            {
+                if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
+                if(scene.IsValid()&&scene.isLoaded)EditorSceneManager.CloseScene(scene,true);
+                if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
+                    throw new InvalidOperationException("Could not remove temporary release scene "+path);
+            }
         }
 
         public static void BuildDrivingPlayerSmoke()
