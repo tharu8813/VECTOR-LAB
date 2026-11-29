@@ -913,6 +913,14 @@ RefinedComponentGraph builds deterministic connected components from intact axia
 
 Preview displays component count, detached nodes, five panel attachment counts and powertrain status; paused-only commanded release and reset are available. The cosmetic sedan automatically yields to the research patches when any structural node is detached, avoiding a cosmetic mesh bridging separated components. Commands are labelled as commanded cuts rather than natural impact failures. The standalone regression covers all five full releases and partial fractures, intact separated panel triangles, no unrelated beam cuts, repeated release, observational refresh, reset, and engine boundary isolation. New CI pending. Actual Unity visual separation, natural detachment rates, contact topology following fracture and high-detail separated sedan parts are still open; no driving integration or default solver change.
 
+## S06f-7g: component-aware high-detail cosmetic skin
+
+CI #269 (46228793400, 0d38c64) passed both jobs, failures=0, including all five commanded panel release/partial fracture cases, eight engine boundary cuts and reset. Operating point 27/27 candidates, worst p95 10.554 ms, Step-only 120 Hz budget false.
+
+Extend RefinedSedanBinding with optional refreshed structural component snapshot. Each vertex belongs to the component of its nearest rest anchor; when split, discard weights from other components, renormalize retained weights and recompute its rest offset. Coincident vertices retain deterministic ownership. Main-body global rotation correction is allowed only if all cabin nodes remain attached; detached components use displacement-only mapping. The unsplit path retains existing behavior. CopyTriangles preserves original winding/material group order and removes only triangles with mixed component ownership. No added surfaces, physical fracture/contact changes, or accurate CAD part boundaries; detached fragments may rotate imperfectly, and holes are possible. This is cosmetic filtering, not a watertight tearing algorithm.
+
+Preview keeps the existing sedan visible when separation occurs, refreshes each material's reusable index buffer and reports retained triangle count. Research patches remain independently selectable. Extend real-asset checks to all five commanded release cases with prescribed relative displacement, checking no cross-component weight leakage, coincident seams, retained index ordering, actual detached geometry in at least one case, read-only state and full reset. The measured per-panel coverage is pending CI; no guarantee every panel has a visible high-detail fragment. Actual Unity compilation/rendering, natural detachment, local rotation and sustained 120 Hz remain unverified. No driving or default solver changes.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
