@@ -4,7 +4,7 @@ using UnityEngine;
 namespace VectorLab.Research
 {
     // Experimental 3D hub masses, central struts and opt-in compliant guide links.
-    // No rigid control-arm joints, tire traction, wheel spin or live driving integration yet.
+    // Opt-in flat-ground tire traction and scalar axle spin; no rigid joints or live driving integration.
     public sealed class RefinedSpatialSuspension
     {
         public const float WheelMass=RefinedUnsprungSuspension.WheelMass;
@@ -15,6 +15,8 @@ namespace VectorLab.Research
         private readonly Vector3[] restHub=new Vector3[4],hub=new Vector3[4],velocity=new Vector3[4];
         private readonly float[] freeLength=new float[4];
         private readonly Sample[] samples=new Sample[4];
+        private readonly double[] spin=new double[4];
+        private const double WheelInertia=RefinedWheelRotation.DefaultInertia,Radius=RefinedUnsprungSuspension.Radius;
         public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
         private const float InboardWeight=.25f;
         private readonly float[,] guideRestLength=new float[4,2];
@@ -42,9 +44,11 @@ namespace VectorLab.Research
         }
         public readonly struct Tick
         {
-            public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody;
-            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default)
-            {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;}
+            public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody,TireImpulse;
+            public readonly double DriveWork,TireLoss,BrakeLoss,MaxAngularResidual;
+            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0)
+            {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;TireImpulse=tire;
+                DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
@@ -80,10 +84,14 @@ namespace VectorLab.Research
         public void Reset()
         {
             Solver.Reset();graph.Refresh();
-            Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);
+            Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);
         }
         public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)];
         public Vector3 HubVelocity(RefinedSuspensionSupport.Corner c)=>velocity[Index(c)];
+        public double AngularSpeed(RefinedSuspensionSupport.Corner c)=>spin[Index(c)];
+        public double Rpm(RefinedSuspensionSupport.Corner c)=>AngularSpeed(c)*60/(2*Math.PI);
+        // Effective rolling contact arm, not a mesh collision or independent camber state.
+        public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]-Vector3.up*(float)Radius;
         public Vector3 Momentum()
         {
             var p=Solver.Momentum();
@@ -142,7 +150,54 @@ namespace VectorLab.Research
             if(!Finite(force)||!Finite(ground))throw new InvalidOperationException("Invalid spatial force");
             return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached);
         }
-        public Tick Step(float dt,int substeps,float[] groundHeights)
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h)
+        {
+            var c=(RefinedSuspensionSupport.Corner)i;
+            int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
+            var forward=Solver.Position(i<2?b:a)-Solver.Position(i<2?a:b);
+            forward.y=0;
+            bool valid=forward.sqrMagnitude>1e-6f;
+            forward=valid?forward.normalized:Vector3.forward;
+            double angle=command.SteerDegrees*Math.PI/180;
+            if(command.SteerDegrees!=0)
+                forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(Vector3.up,forward)*(float)Math.Sin(angle)).normalized;
+            var right=Vector3.Cross(Vector3.up,forward);
+            double u=Vector3.Dot(velocity[i],forward),v=Vector3.Dot(velocity[i],right);
+            double w0=spin[i];
+            // A detached hub is not powered by the chassis, but a free wheel can
+            // still roll against the road. With no valid rail frame use no traction.
+            double drive=support.Attached?command.DriveTorque*h:0;
+            double w=w0+drive/WheelInertia;
+            double driveWork=.5*WheelInertia*(w*w-w0*w0);
+            var tire=RefinedTireFriction.Evaluate(u,v,w,valid?support.GroundForce:0,Radius,command.Surface);
+            double inverse=1.0/WheelMass,slip=Radius*w-u,rollingInverse=inverse+Radius*Radius/WheelInertia;
+            double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
+            jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/rollingInverse);
+            jy=Math.Sign(jy)*Math.Min(Math.Abs(jy),Math.Abs(v)/inverse);
+            var impulse=forward*(float)jx+right*(float)jy;
+            // Longitudinal force at the effective bottom contact arm produces
+            // axle torque -R*jx. Lateral overturning moment is not modeled yet.
+            double contactLoss=jx*slip-jy*v-.5*(rollingInverse*jx*jx+inverse*jy*jy);
+            w-=Radius*jx/WheelInertia;
+            double contacted=w;
+            double brake=support.Attached?-Math.Sign(w)*Math.Min(command.BrakeTorque*h,Math.Abs(w)*WheelInertia):0;
+            w+=brake/WheelInertia;if(Math.Abs(w)<1e-12)w=0;
+            double brakeLoss=.5*WheelInertia*(contacted*contacted-w*w);
+            double residual=WheelInertia*(w-w0)-drive-brake+Radius*jx;
+            if(!Finite(w)||Math.Abs(w)>2000||!Finite(contactLoss)||contactLoss< -1e-7||
+                !Finite(brakeLoss)||brakeLoss< -1e-7||!Finite(residual))throw new InvalidOperationException("Spatial tire audit failed");
+            velocity[i]+=impulse/WheelMass;spin[i]=w;
+            return new RefinedTireDrive.Result(impulse,driveWork,contactLoss,brakeLoss,residual);
+        }
+        public Tick Step(float dt,int substeps,float[] groundHeights)=>Advance(dt,substeps,groundHeights,null);
+        public Tick StepDriven(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands)
+        {
+            if(!Guided||commands==null||commands.Length!=4)throw new ArgumentException("Spatial drive requires guided hubs and four commands");
+            for(int i=0;i<4;i++)commands[i].Validate();
+            return Advance(dt,substeps,groundHeights,commands);
+        }
+        private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands)
         {
             if(!Finite(dt)||dt<=0||dt>1f/120||substeps<4||substeps>1024||substeps%Slices!=0||
                 groundHeights==null||groundHeights.Length!=4)throw new ArgumentException("Invalid spatial tick");
@@ -150,7 +205,8 @@ namespace VectorLab.Research
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=Solver.MinimumMaterialSubsteps(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
-            Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero;
+            Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
+            double driveWork=0,tireLoss=0,brakeLoss=0,angular=0;
             for(int slice=0;slice<Slices;slice++)
             {
                 graph.Refresh();
@@ -179,6 +235,13 @@ namespace VectorLab.Research
                         guideHub+=impulse;guide-=impulse;
                     }
                     velocity[i]+=(road-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
+                    if(commands!=null)
+                    {
+                        var result=ApplyTire(i,samples[i],commands[i],h);
+                        tireImpulse+=result.Impulse;driveWork+=result.DriveWork;
+                        tireLoss+=result.ContactLoss;brakeLoss+=result.BrakeLoss;
+                        angular=Math.Max(angular,Math.Abs(result.AngularResidual));
+                    }
                     hub[i]+=velocity[i]*h;
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=road;
@@ -187,7 +250,7 @@ namespace VectorLab.Research
                 gravity+=Vector3.down*(TotalMass*G*h);
             }
             graph.Refresh();
-            return new Tick(spring,ground,gravity,guide);
+            return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular);
         }
     }
 }
