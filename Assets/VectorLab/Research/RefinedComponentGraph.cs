@@ -13,6 +13,8 @@ namespace VectorLab.Research
         private readonly int[] parent,sizes,cabinCounts;
         private readonly bool[] cutMask;
         private readonly int[,] panelNodes=new int[5,25];
+        private long cachedRevision=-1;
+        public long RebuildCount { get; private set; }
         public int MainComponent { get; private set; }
         public int ComponentCount { get; private set; }
         public int DetachedNodeCount { get; private set; }
@@ -43,6 +45,8 @@ namespace VectorLab.Research
         }
         public void Refresh()
         {
+            long revision=solver.TopologyRevision;
+            if(cachedRevision==revision)return;
             for(int i=0;i<parent.Length;i++){parent[i]=i;sizes[i]=0;cabinCounts[i]=0;}
             for(int i=0;i<model.BeamCount;i++)
                 if(!solver.IsBroken(i)){var b=model.Beam(i);Join(b.A,b.B);}
@@ -62,6 +66,7 @@ namespace VectorLab.Research
                     (cabinCounts[i]==cabinCounts[MainComponent]&&sizes[i]>sizes[MainComponent]))MainComponent=i;
             }
             DetachedNodeCount=parent.Length-sizes[MainComponent];
+            cachedRevision=revision;RebuildCount++;
         }
         public int ComponentOf(int node)
         {
