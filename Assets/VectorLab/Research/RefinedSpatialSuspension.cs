@@ -16,6 +16,15 @@ namespace VectorLab.Research
         private readonly float[] freeLength=new float[4];
         private readonly Sample[] samples=new Sample[4];
         private readonly double[] spin=new double[4];
+        private float guardDuration=-1;
+        private int guardMinimum;
+        public long MaterialGuardEvaluations { get; private set; }
+        private int CachedMaterialMinimum(float h)
+        {
+            // Solver material bounds are immutable for this chassis instance.
+            if(h!=guardDuration){guardMinimum=Solver.MinimumMaterialSubsteps(h);guardDuration=h;MaterialGuardEvaluations++;}
+            return guardMinimum;
+        }
         private const double WheelInertia=RefinedWheelRotation.DefaultInertia,Radius=RefinedUnsprungSuspension.Radius;
         public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
         private const float InboardWeight=.25f;
@@ -429,7 +438,7 @@ namespace VectorLab.Research
                 (road==null&&(groundHeights==null||groundHeights.Length!=4)))throw new ArgumentException("Invalid spatial tick");
             if(road==null)for(int i=0;i<4;i++)if(!Finite(groundHeights[i]))throw new ArgumentException("Invalid ground height");
             float h=dt/Slices;int inner=substeps/Slices;
-            int minimum=Solver.MinimumMaterialSubsteps(h);
+            int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
