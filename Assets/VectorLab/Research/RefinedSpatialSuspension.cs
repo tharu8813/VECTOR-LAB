@@ -405,6 +405,15 @@ namespace VectorLab.Research
             if(commands[0].DriveTorque!=0||commands[1].DriveTorque!=0)throw new ArgumentException("Rear axle cannot power front wheels");
             return Advance(dt,substeps,groundHeights,commands,null,differential);
         }
+        public Tick StepRearAxleOnRoad(float dt,int substeps,RefinedSpatialRoad road,RefinedTireDrive.Command[] commands,RefinedAxleDifferential differential)
+        {
+            if(road==null||GroundContact||!Guided||differential==null||commands==null||commands.Length!=4)
+                throw new ArgumentException("Terrain rear axle requires guided hubs, wheel-only ground and four commands");
+            for(int i=0;i<4;i++)commands[i].Validate();
+            if(commands[0].DriveTorque!=0||commands[1].DriveTorque!=0)throw new ArgumentException("Rear axle cannot power front wheels");
+            return Advance(dt,substeps,null,commands,road,differential);
+        }
+        public float SprungMass=>layout.TotalMass;
         private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands,RefinedSpatialRoad road=null,RefinedAxleDifferential differential=null)
         {
             if(!Finite(dt)||dt<=0||dt>1f/120||substeps<4||substeps>1024||substeps%Slices!=0||
