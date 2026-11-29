@@ -118,7 +118,7 @@ namespace VectorLab.Research
                     if(i%12==11)yield return null;
                 }
                 float yawProjection=Vector3.Dot(preview.DrivingHeading,initialRight);
-                Require(preview.DrivingSteering*direction>20&&yawProjection*direction>.005f,
+                Require(preview.DrivingSteering*direction>=RefinedDrivingHandling.SteeringLimit(preview.DrivingForwardSpeed)-1f&&yawProjection*direction>.005f,
                     "Vehicle did not steer in commanded direction: "+yawProjection);
                 Debug.Log($"VECTOR LAB DRIVING PLAYER STEERING | direction {direction} | heading projection {yawProjection:F4}");
             }
