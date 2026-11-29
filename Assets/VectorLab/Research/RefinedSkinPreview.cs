@@ -43,7 +43,8 @@ namespace VectorLab.Research
         private Vector3[] sedanVertices;
         private RefinedSedanAsset sedanAsset;
         private int[][] sedanIndexBuffers;
-        private int visibleSedanTriangles;
+        private int visibleSedanTriangles,visibleFallbackTriangles;
+        private RefinedFragmentCoverage fragmentCoverage;
         private Vector3[] beamVertices;
         private int[] beamIndices;
         private int visibleTriangles,brokenBeams;
@@ -156,7 +157,7 @@ namespace VectorLab.Research
         private void Refresh()
         {
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
-            visibleTriangles=0;
+            visibleTriangles=0;visibleFallbackTriangles=0;
             components.Refresh();
             // Cosmetic skin uses component-aware weights and removes triangles
             // spanning separated structures. Research patches remain selectable.
@@ -174,14 +175,22 @@ namespace VectorLab.Research
                         sedanMesh.SetTriangles(sedanIndexBuffers[p],0,count,p,false);visibleSedanTriangles+=count/3;
                     }
                     sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
+                    fragmentCoverage.Refresh(sedanAsset,sedanBinding);
                 }
             }
             for(int p=0;p<5;p++)
             {
-                panels[p].SetActive(!sedanVisible);
                 var panel=(RefinedSkinBinding.Panel)p;
                 binding.CopyVertices(panel,vertices);
-                int count=binding.CopyTriangles(panel,indices,hideBrokenEdges);visibleTriangles+=count/3;
+                int count;
+                if(sedanVisible)
+                {
+                    visibleTriangles+=binding.CopyTriangles(panel,indices,hideBrokenEdges)/3;
+                    count=fragmentCoverage.CopyFallbackTriangles(binding,components,panel,indices);
+                    visibleFallbackTriangles+=count/3;
+                }
+                else{count=binding.CopyTriangles(panel,indices,hideBrokenEdges);visibleTriangles+=count/3;}
+                panels[p].SetActive(!sedanVisible||count>0);
                 var mesh=meshes[p];mesh.vertices=vertices;
                 mesh.SetTriangles(indices,0,count,0,false);
                 mesh.RecalculateNormals();mesh.RecalculateBounds();
@@ -203,6 +212,7 @@ namespace VectorLab.Research
         {
             var asset=RefinedSedanAsset.Parse(sedanSource.text);sedanAsset=asset;
             sedanIndexBuffers=new int[asset.panels.Length][];
+            fragmentCoverage=new RefinedFragmentCoverage(model);
             sedanBinding=new RefinedSedanBinding(model,asset.vertices,rotationAware:true);
             sedanVertices=new Vector3[sedanBinding.VertexCount];
             sedanBinding.CopyVertices(solver,sedanVertices);
@@ -286,7 +296,7 @@ namespace VectorLab.Research
             GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
             if(showSedan&&sedanBinding!=null)
             {
-                GUILayout.Label($"Sedan triangles {visibleSedanTriangles}/1010");
+                GUILayout.Label($"Sedan triangles {visibleSedanTriangles}/1010 | fallback {visibleFallbackTriangles}");
                 GUILayout.Label(sedanBinding.RotationFrameValid?"Main body rotation correction active":"Body frame unavailable: displacement fallback");
                 GUILayout.Label($"Detached rotation frames: {sedanBinding.DetachedRotationFrames}");
             }
@@ -356,7 +366,7 @@ namespace VectorLab.Research
             if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
             if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
             if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);
-            sedanMaterials=null;sedanBinding=null;sedanVertices=null;sedanAsset=null;sedanIndexBuffers=null;visibleSedanTriangles=0;
+            sedanMaterials=null;sedanBinding=null;sedanVertices=null;sedanAsset=null;sedanIndexBuffers=null;fragmentCoverage=null;visibleSedanTriangles=visibleFallbackTriangles=0;
         }
     }
 }
