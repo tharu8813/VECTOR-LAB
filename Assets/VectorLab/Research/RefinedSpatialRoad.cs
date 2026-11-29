@@ -8,12 +8,13 @@ namespace VectorLab.Research
     // Not a triangle mesh, global closest-point search or body collision.
     public sealed class RefinedSpatialRoad
     {
-        public enum Profile { Flat, Grade, Bank, Ripple }
+        public enum Profile { Flat, Grade, Bank, Ripple, Curb }
         public Profile Shape { get; }
         public float Amplitude { get; }
         public float Wavelength { get; }
         public float Grip { get; }
         public bool UseClosestPointContact { get; }
+        public float CurbStart { get; }
         public readonly struct Sample
         {
             public readonly Vector3 Point,Normal;
@@ -22,16 +23,23 @@ namespace VectorLab.Research
             {Point=point;Normal=normal;Grip=grip;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
-        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false)
+        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false,float curbStart=3)
         {
-            if((int)shape<0||(int)shape>3||!Finite(amplitude)||Math.Abs(amplitude)>.5f||
+            if((int)shape<0||(int)shape>4||!Finite(amplitude)||Math.Abs(amplitude)>.5f||
+                !Finite(curbStart)||Math.Abs(curbStart)>1000||
+                (shape==Profile.Curb&&(amplitude<.02f||amplitude>.3f))||
                 !Finite(wavelength)||wavelength<4||wavelength>100||!Finite(grip)||grip<0||grip>2)
                 throw new ArgumentException("Invalid spatial road");
             Shape=shape;Amplitude=amplitude;Wavelength=wavelength;Grip=grip;
-            UseClosestPointContact=useClosestPointContact;
+            UseClosestPointContact=useClosestPointContact;CurbStart=curbStart;
         }
         public Sample ContactAt(Vector3 position)
         {
+            if(Shape==Profile.Curb)
+            {
+                var floor=At(position);
+                return position.z<CurbStart?floor:CurbBoundary(position);
+            }
             if(!UseClosestPointContact)return At(position);
             TryClosestPoint(position,out var sample);
             return sample;
@@ -43,6 +51,7 @@ namespace VectorLab.Research
         public bool TryClosestPoint(Vector3 position,out Sample sample)
         {
             sample=At(position);
+            if(Shape==Profile.Curb){sample=ContactAt(position);return false;}
             if(Shape==Profile.Flat||Amplitude==0)return true;
             if(Shape==Profile.Grade||Shape==Profile.Bank)
             {
@@ -106,6 +115,34 @@ namespace VectorLab.Research
             return false;
         }
 
+        // Infinite straight step across X, raised solid at z >= CurbStart.
+        // Primary support is the lower floor on approach; the extra contact
+        // represents the raised solid's side or convex upper edge.
+        public bool TryAdditionalCurbContact(Vector3 position,out Sample sample)
+        {
+            sample=default;
+            if(Shape!=Profile.Curb)return false;
+            At(position); // validate finite input even when outside the step
+            if(position.z>=CurbStart)return false;
+            sample=CurbBoundary(position);
+            return true;
+        }
+        private Sample CurbBoundary(Vector3 position)
+        {
+            float z=position.z-CurbStart,y=position.y-Amplitude;
+            if(z<0&&y>0)
+            {
+                var edge=new Vector3(position.x,Amplitude,CurbStart);
+                var delta=position-edge;
+                return new Sample(edge,delta.normalized,0);
+            }
+            // In the solid choose the nearest exit face. Below the upper
+            // edge on approach use the vertical face, not an infinite top.
+            if(z<0||(y<0&&z < -y))
+                return new Sample(new Vector3(position.x,position.y,CurbStart),Vector3.back,0);
+            return new Sample(new Vector3(position.x,Amplitude,position.z),Vector3.up,Grip);
+        }
+
         public Sample At(Vector3 position)
         {
             if(!Finite(position.x)||!Finite(position.y)||!Finite(position.z))throw new ArgumentException("Invalid road query");
@@ -114,6 +151,7 @@ namespace VectorLab.Research
             {
                 case Profile.Grade:height=Amplitude*position.z;dz=Amplitude;break;
                 case Profile.Bank:height=Amplitude*position.x;dx=Amplitude;break;
+                case Profile.Curb:height=position.z>=CurbStart?Amplitude:0;break;
                 case Profile.Ripple:
                     float k=2*Mathf.PI/Wavelength;
                     height=Amplitude*Mathf.Sin(k*position.z)*Mathf.Cos(k*position.x);
