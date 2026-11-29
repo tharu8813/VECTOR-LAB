@@ -114,8 +114,37 @@ namespace VectorLab
             }
             Debug.Log($"VECTOR LAB DRIVE VISUAL GEOMETRY PASS | {wheel.Vertices.Length} wheel vertices | {triangles} triangles | aligned axle openings");
         }
+        private static void CheckDrivingTracks()
+        {
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+            for(int i=0;i<5;i++)
+            {
+                var track=new RefinedDrivingTrack((RefinedDrivingTrack.Mode)i);
+                Require(track.Markings.Length>=5&&track.Contains(Vector3.zero)&&
+                    !track.Contains(new Vector3(41,0,0))&&!track.Contains(new Vector3(0,0,126)),"Track bounds");
+                foreach(var mark in track.Markings)
+                    Require(mark.Size.x>0&&mark.Size.z>0&&track.Contains(mark.Center)&&
+                        Math.Abs(mark.Center.x)+mark.Size.x*.5f<=RefinedDrivingTrack.HalfWidth+.001f&&
+                        mark.Center.z-mark.Size.z*.5f>=RefinedDrivingTrack.MinZ-.001f&&
+                        mark.Center.z+mark.Size.z*.5f<=RefinedDrivingTrack.MaxZ+.001f,"Paint within pad");
+                var rig=new RefinedUnsprungSuspension(model,track.Obstacles);
+                Require(rig.Solver.BoxCount==(i>=3?1:0),"Only crash scenarios have solid obstacles");
+                if(i>=3)
+                {
+                    var box=rig.Solver.BoxGeometry(0);
+                    Require(box.Min.Equals(track.Obstacles[0].Min)&&box.Max.Equals(track.Obstacles[0].Max)&&
+                        box.Min.z==38&&box.Min.x==(i==3?-5:0),"Exact crash wall geometry");
+                }
+                var c=new RefinedTireDrive.Command[4];
+                int steps=Math.Max(112,rig.MinimumSubsteps(Dt));
+                var tick=rig.StepDriven(Dt,steps,new float[4],c);
+                Require(Finite(tick.GroundImpulse)&&rig.Solver.ElapsedTime>0,"Track solver integration tick");
+            }
+            Debug.Log("VECTOR LAB DRIVING TRACK PASS | five scenario layouts | bounds | exact obstacles | solver integration");
+        }
         public static void Run()
         {
+            CheckDrivingTracks();
             CheckDrivingVisualGeometry();
             CheckPowertrain();
             var rig=RefinedUnsprungSuspension.CreateMassNeutral();
