@@ -60,11 +60,12 @@ namespace VectorLab.Research
         public int NodeId(Panel panel,int vertex)=>nodes[Index(panel),vertex];
         public int TriangleIndex(Panel panel,int index)=>indices[Index(panel),index];
         public int EdgeBeam(Panel panel,int index)=>edges[Index(panel),index];
-        public void CopyVertices(Panel panel,Vector3[] destination)
+        public void CopyVertices(Panel panel,Vector3[] destination)=>CopyVertices(panel,destination,solver.Position);
+        public void CopyVertices(Panel panel,Vector3[] destination,Func<int,Vector3> position)
         {
-            if(destination==null||destination.Length!=VerticesPerPanel)throw new ArgumentException("Vertex buffer size");
+            if(destination==null||destination.Length!=VerticesPerPanel||position==null)throw new ArgumentException("Vertex buffer or pose");
             int p=Index(panel);
-            for(int i=0;i<VerticesPerPanel;i++)destination[i]=solver.Position(nodes[p,i]);
+            for(int i=0;i<VerticesPerPanel;i++)destination[i]=position(nodes[p,i]);
         }
         // Caller owns reusable storage. Return the active index count;
         // entries beyond count are not valid and must never be rendered.

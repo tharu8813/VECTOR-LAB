@@ -13,6 +13,7 @@ internal static class Program
     {
         yield return ("spatial-benchmark-plan",SpatialBenchmarkPlanChecks);
         yield return ("fixed-tick-clock",FixedTickClockChecks);
+        yield return ("spatial-render-snapshots",SpatialRenderSnapshotChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -58,6 +59,46 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialRenderSnapshotChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        var a=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+        var b=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+        var solver=a.Rig.Solver;
+        var snap=new SpatialRenderSnapshots(solver.NodeCount);
+        var spins=new float[4];
+        snap.Capture(a,spins);
+        Require(snap.HasCurrent&&!snap.HasPair&&Same(snap.Node(14,0),solver.Position(14)),"Initial snap");
+        for(int t=0;t<24;t++)
+        {
+            var old=solver.Position(14);var center=a.Center;
+            var oldHub=a.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft);
+            float oldSpin=spins[0];
+            var input=new RefinedSpatialDrivingSession.Input(gas:true,steer:t>=12?.3f:0);
+            a.Step(input);b.Step(input);
+            for(int i=0;i<4;i++)spins[i]=(spins[i]+(float)(a.Rig.AngularSpeed((RefinedSuspensionSupport.Corner)i)*RefinedSpatialDrivingSession.Dt*Mathf.Rad2Deg))%360f;
+            snap.Capture(a,spins);
+            Require(snap.HasPair,"Continuous snapshot pair");
+            Require(Same(snap.Node(14,0),old)&&Same(snap.Node(14,1),solver.Position(14))&&
+                Same(snap.Node(14,.5f),old+(solver.Position(14)-old)*.5f),"Body interpolation");
+            Require(Same(snap.Center(0),center)&&Same(snap.Center(1),a.Center)&&
+                Same(snap.Hub(0,0),oldHub)&&Same(snap.Hub(0,1),a.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft)),"Camera and hub endpoints");
+            Require(snap.WheelSpin(0,0)==oldSpin&&snap.WheelSpin(0,1)==spins[0],"Spin endpoints");
+            Require(Same(snap.Node(14,-1),old)&&Same(snap.Node(14,2),solver.Position(14)),"Alpha clamped");
+            SpatialBenchmarkPlan.RequireAxialParity(a,b);
+        }
+        a.Step(default);solver.BreakBeam(0);snap.Capture(a,spins);
+        Require(!snap.HasPair&&Same(snap.Node(14,0),solver.Position(14)),"Fracture snap");
+        a.Reset();Array.Clear(spins,0,4);snap.Capture(a,spins);
+        Require(!snap.HasPair&&Same(snap.Center(0),a.Center),"Reset snap");
+        snap.Invalidate();
+        bool rejected=false;try{snap.Node(0,.5f);}catch(InvalidOperationException){rejected=true;}
+        Require(rejected&&!snap.HasCurrent&&!snap.HasPair,"Invalidated snapshot");
+        snap.Capture(a,spins);Require(!snap.HasPair,"Resume without old history");
+        Console.WriteLine("VECTOR LAB SPATIAL RENDER SNAPSHOTS PASS | endpoints, midpoint, clamp, fracture, reset, physics parity");
+    }
+
     private static void FixedTickClockChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

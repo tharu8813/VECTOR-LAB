@@ -152,7 +152,10 @@ namespace VectorLab.Research
         private bool running,failed;
         private int completed,limit;
         private readonly FixedTickClock tickClock=new FixedTickClock(120);
-        private bool spatialRenderDirty;
+        private bool spatialRenderDirty,spatialPoseInterpolated;
+        private SpatialRenderSnapshots spatialSnapshots;
+        private float spatialRenderAlpha;
+        private Vector3 RenderNode(int i)=>spatialPoseInterpolated?spatialSnapshots.Node(i,spatialRenderAlpha):solver.Position(i);
         public int CompletedTicks=>completed;
         public bool Running=>running;
         public bool Failed=>failed;
@@ -333,6 +336,7 @@ namespace VectorLab.Research
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,breakable:spatialBreakable);
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
+                    spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
                 }
                 else
@@ -405,7 +409,12 @@ namespace VectorLab.Research
         [ContextMenu("Research/Run")]
         public void RunPreview(){if(solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
         [ContextMenu("Research/Pause")]
-        public void PausePreview(){running=false;tickClock.Reset();drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;}
+        public void PausePreview()
+        {
+            running=false;tickClock.Reset();spatialSnapshots?.Invalidate();
+            spatialRenderDirty=spatialSession!=null&&!failed;spatialPoseInterpolated=false;
+            drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;
+        }
         [ContextMenu("Research/Step One Tick")]
         public void StepPreview()
         {
@@ -485,6 +494,7 @@ namespace VectorLab.Research
                 double tireLoss;
                 if(spatialSession!=null)
                 {
+                    if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired));
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                 }
@@ -513,6 +523,7 @@ namespace VectorLab.Research
                     double angular=spatialSession!=null?spatialSession.Rig.AngularSpeed(c):drivingRig.Drive.AngularSpeed(c);
                     wheelAngles[i]=(wheelAngles[i]+(float)(angular*Dt*Mathf.Rad2Deg))%360f;
                 }
+                if(spatialSession!=null)spatialSnapshots.Capture(spatialSession,wheelAngles);
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
             completed++;
@@ -552,9 +563,12 @@ namespace VectorLab.Research
             }
             catch(Exception e){Debug.LogWarning("Could not save driving diagnostic: "+e.Message,this);}
         }
-        private void Refresh()
+        private void Refresh(bool interpolate=false)
         {
             spatialRenderDirty=false;
+            spatialPoseInterpolated=interpolate&&running&&spatialSnapshots!=null&&spatialSnapshots.HasPair;
+            spatialRenderAlpha=spatialPoseInterpolated?(float)tickClock.Alpha:1;
+            Func<int,Vector3> pose=RenderNode;
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             components.Refresh();
             // Cosmetic skin uses component-aware weights and removes triangles
@@ -569,7 +583,7 @@ namespace VectorLab.Research
                 if(sedanVisible)
                 {
                     sedanBinding.LocalRotationAware=localSkinRotation;
-                    sedanBinding.CopyVertices(solver,sedanVertices,components);
+                    sedanBinding.CopyVertices(pose,sedanVertices,components);
                     sedanMesh.vertices=sedanVertices;
                     if(topologyChanged)
                     {
@@ -612,11 +626,11 @@ namespace VectorLab.Research
                     cachedPanelCounts[p]=count;
                     panels[p].SetActive(!sedanVisible||count>0);
                     // Assign vertices before the first index upload.
-                    binding.CopyVertices(panel,vertices);mesh.vertices=vertices;
+                    binding.CopyVertices(panel,vertices,pose);mesh.vertices=vertices;
                     mesh.SetTriangles(indices,0,count,0,false);
                 }
                 else if(!sedanVisible||cachedPanelCounts[p]>0)
-                {binding.CopyVertices(panel,vertices);mesh.vertices=vertices;}
+                {binding.CopyVertices(panel,vertices,pose);mesh.vertices=vertices;}
                 if(!sedanVisible||cachedPanelCounts[p]>0){mesh.RecalculateNormals();mesh.RecalculateBounds();}
             }
             if(topologyChanged)
@@ -627,7 +641,7 @@ namespace VectorLab.Research
             }
             if(!drivingMode||showBeams)
             {
-                for(int i=0;i<model.NodeCount;i++)beamVertices[i]=solver.Position(i);
+                for(int i=0;i<model.NodeCount;i++)beamVertices[i]=pose(i);
                 beamMesh.vertices=beamVertices;
                 if(beamGeometryDirty)
                 {
@@ -795,9 +809,11 @@ namespace VectorLab.Research
                 {
                     var rig=spatialSession.Rig;
                     wheels[i].SetActive(true);
-                    wheels[i].transform.localPosition=rig.HubPosition(corner);
-                    float steer=i<2&&!rig.IsWheelDetached(corner)?steering:0;
-                    wheels[i].transform.localRotation=Quaternion.LookRotation(rig.WheelHeading(corner))*Quaternion.Euler(0,steer,0)*Quaternion.Euler(wheelAngles[i],0,0);
+                    wheels[i].transform.localPosition=spatialPoseInterpolated?spatialSnapshots.Hub(i,spatialRenderAlpha):rig.HubPosition(corner);
+                    float steer=i<2&&!rig.IsWheelDetached(corner)?(spatialPoseInterpolated?spatialSnapshots.Steering(spatialRenderAlpha):steering):0;
+                    var heading=spatialPoseInterpolated?spatialSnapshots.WheelHeading(i,spatialRenderAlpha):rig.WheelHeading(corner);
+                    float spin=spatialPoseInterpolated?spatialSnapshots.WheelSpin(i,spatialRenderAlpha):wheelAngles[i];
+                    wheels[i].transform.localRotation=Quaternion.LookRotation(heading)*Quaternion.Euler(0,steer,0)*Quaternion.Euler(spin,0,0);
                     continue;
                 }
                 var sample=drivingRig.Evaluate(corner,0);
@@ -842,16 +858,20 @@ namespace VectorLab.Research
         private void LateUpdate()
         {
             if(!drivingMode)return;
-            // Only the final state of a multi-tick frame is uploaded. Pausing
-            // on a boundary still presents the last completed physical state.
-            if(spatialRenderDirty&&solver!=null&&!failed)
+            // Fractional alpha can change even on a frame with zero ticks.
+            // Only one interpolated mesh upload per normal spatial frame.
+            bool blend=running&&spatialSnapshots!=null&&spatialSnapshots.HasPair;
+            if((spatialRenderDirty||blend)&&solver!=null&&!failed)
             {
-                try{Refresh();}
+                try{Refresh(blend);}
                 catch(Exception e){StopOnError(e);return;}
             }
             UpdateDrivingAudio();
             if(solver==null||drivingCamera==null)return;
-            var pose=RefinedDrivingHandling.CameraTarget(DrivingCenter,DriveForward(),DrivingForwardSpeed,cameraMode);
+            var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
+            var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
+            float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
+            var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             var target=transform.TransformPoint(pose.Position);
             var look=transform.TransformPoint(pose.Look);
             float dt=Time.unscaledDeltaTime;
@@ -1117,7 +1137,7 @@ namespace VectorLab.Research
         {
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
-            tickClock.Reset();spatialRenderDirty=false;
+            tickClock.Reset();spatialRenderDirty=false;spatialPoseInterpolated=false;spatialSnapshots=null;
             renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);
             if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
             if(trackVisualRoot!=null){trackVisualRoot.SetActive(false);Destroy(trackVisualRoot);}trackVisualRoot=null;
