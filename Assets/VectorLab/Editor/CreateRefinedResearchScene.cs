@@ -22,7 +22,9 @@ namespace VectorLab
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             if(File.Exists(ScenePath))
             {
-                EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+                var existing=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+                foreach(var root in existing.GetRootGameObjects())foreach(var preview in root.GetComponentsInChildren<RefinedSkinPreview>(true))
+                    if(!preview.HasSedanSource){AssignSedan(preview);EditorSceneManager.MarkSceneDirty(existing);}
                 return;
             }
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -41,7 +43,7 @@ namespace VectorLab
             RenderSettings.ambientLight=new Color(.50f,.55f,.62f);
             RenderSettings.fog=false;
             var root=new GameObject("Refined Softbody Collision Lab");
-            root.AddComponent<RefinedSkinPreview>();
+            AssignSedan(root.AddComponent<RefinedSkinPreview>());
             var model=new RefinedFrontChassis(refineCabinSkin:true);
             Vector3 min=model.Node(0).Position,max=min;
             for(int i=1;i<model.NodeCount;i++)
@@ -63,6 +65,13 @@ namespace VectorLab
             light.transform.rotation=Quaternion.Euler(45,-35,0);
         }
 
+        private static void AssignSedan(RefinedSkinPreview preview)
+        {
+            var asset=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/VectorLab/Sedan.json");
+            if(asset==null)throw new InvalidOperationException("Missing Sedan.json");
+            preview.SetSedanSource(asset);EditorUtility.SetDirty(preview);
+        }
+
         // Edit-mode construction smoke, not a play-mode or graphics test.
         // An unsaved additive scene keeps tracked assets untouched.
         public static void RunSceneSmoke()
@@ -77,7 +86,8 @@ namespace VectorLab
                 int previews=0,cameras=0,lights=0;
                 foreach(var root in scene.GetRootGameObjects())
                 {
-                    previews+=root.GetComponentsInChildren<RefinedSkinPreview>(true).Length;
+                    foreach(var preview in root.GetComponentsInChildren<RefinedSkinPreview>(true))
+                    {previews++;if(!preview.HasSedanSource)throw new InvalidOperationException("Missing sedan source");}
                     cameras+=root.GetComponentsInChildren<Camera>(true).Length;
                     lights+=root.GetComponentsInChildren<Light>(true).Length;
                     if(root.GetComponentsInChildren<Collider>(true).Length!=0||
