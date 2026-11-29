@@ -29,6 +29,13 @@ if ($ProfileResearch) {
     $rows = @(Import-Csv -LiteralPath $profileCsv)
     if ($rows.Count -ne 36 -or @($rows | Where-Object { $_.environment -notlike 'UnityEditor-*' }).Count -ne 0) { throw "Invalid operating point CSV: $profileCsv" }
     Write-Host "Research profile: $profileCsv (timing budget is diagnostic)"
+    $skinCsv = Join-Path $root 'Logs\ResearchHarness\refined-skin-workload.csv'
+    Remove-Item -LiteralPath $skinCsv -ErrorAction SilentlyContinue
+    Invoke-EditorCheck 'VectorLab.RefinedSkinWorkloadChecks.Run' 'refined-skin-workload.log' 'VECTOR LAB SKIN WORKLOAD PASS | UnityEditor-'
+    if (-not (Test-Path -LiteralPath $skinCsv -PathType Leaf)) { throw "Missing skin workload CSV: $skinCsv" }
+    $skinRows = @(Import-Csv -LiteralPath $skinCsv)
+    if ($skinRows.Count -ne 14 -or @($skinRows | Where-Object { $_.environment -notlike 'UnityEditor-*' }).Count -ne 0) { throw "Invalid skin workload CSV: $skinCsv" }
+    Write-Host "Skin profile: $skinCsv (CPU geometry only)"
 }
 if ($ResearchScene) {
     Invoke-EditorCheck 'VectorLab.CreateRefinedResearchScene.RunSceneSmoke' 'research-scene.log' 'VECTOR LAB RESEARCH SCENE SMOKE PASS'
