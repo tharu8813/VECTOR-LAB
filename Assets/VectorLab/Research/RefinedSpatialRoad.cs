@@ -4,7 +4,8 @@ using UnityEngine;
 namespace VectorLab.Research
 {
     // Smooth analytic height field. Local tangent-plane approximation for a
-    // spherical tire, not a triangle mesh or exact closest-point query.
+    // spherical tire, with an optional bounded local surface projection.
+    // Not a triangle mesh, global closest-point search or body collision.
     public sealed class RefinedSpatialRoad
     {
         public enum Profile { Flat, Grade, Bank, Ripple }
@@ -12,6 +13,7 @@ namespace VectorLab.Research
         public float Amplitude { get; }
         public float Wavelength { get; }
         public float Grip { get; }
+        public bool UseClosestPointContact { get; }
         public readonly struct Sample
         {
             public readonly Vector3 Point,Normal;
@@ -20,13 +22,90 @@ namespace VectorLab.Research
             {Point=point;Normal=normal;Grip=grip;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
-        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1)
+        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false)
         {
             if((int)shape<0||(int)shape>3||!Finite(amplitude)||Math.Abs(amplitude)>.5f||
                 !Finite(wavelength)||wavelength<4||wavelength>100||!Finite(grip)||grip<0||grip>2)
                 throw new ArgumentException("Invalid spatial road");
             Shape=shape;Amplitude=amplitude;Wavelength=wavelength;Grip=grip;
+            UseClosestPointContact=useClosestPointContact;
         }
+        public Sample ContactAt(Vector3 position)
+        {
+            if(!UseClosestPointContact)return At(position);
+            TryClosestPoint(position,out var sample);
+            return sample;
+        }
+
+        // Exact projection for planes. For a ripple, solve the stationary
+        // squared-distance equation near the vertical sample with safeguarded
+        // Newton steps. Return false with the legacy sample on failure.
+        public bool TryClosestPoint(Vector3 position,out Sample sample)
+        {
+            sample=At(position);
+            if(Shape==Profile.Flat||Amplitude==0)return true;
+            if(Shape==Profile.Grade||Shape==Profile.Bank)
+            {
+                float distance=Vector3.Dot(position-sample.Point,sample.Normal);
+                var projected=position-sample.Normal*distance;
+                sample=At(projected);
+                return true;
+            }
+            // This is a near-tire local query. Far below/above the surface
+            // and very large coordinates intentionally retain legacy behavior.
+            if(Math.Abs(position.y-sample.Point.y)>1f||
+                Math.Abs(position.x)>1000||Math.Abs(position.z)>1000)return false;
+            double px=position.x,py=position.y,pz=position.z,x=px,z=pz;
+            double k=(double)(2*Mathf.PI/Wavelength);
+            void Derivatives(double u,double v,out double y,out double dx,out double dz,
+                out double dxx,out double dxz,out double dzz)
+            {
+                double sx=Math.Sin(k*u),cx=Math.Cos(k*u),sz=Math.Sin(k*v),cz=Math.Cos(k*v);
+                y=Amplitude*sz*cx;
+                dx=-Amplitude*k*sz*sx;dz=Amplitude*k*cz*cx;
+                dxx=dzz=-k*k*y;dxz=-Amplitude*k*k*cz*sx;
+            }
+            double Cost(double u,double v)
+            {
+                Derivatives(u,v,out double y,out _,out _,out _,out _,out _);
+                return (u-px)*(u-px)+(v-pz)*(v-pz)+(y-py)*(y-py);
+            }
+            for(int iteration=0;iteration<20;iteration++)
+            {
+                Derivatives(x,z,out double height,out double dx,out double dz,
+                    out double dxx,out double dxz,out double dzz);
+                double dy=height-py,gx=x-px+dy*dx,gz=z-pz+dy*dz;
+                double a=1+dx*dx+dy*dxx,b=dx*dz+dy*dxz,c=1+dz*dz+dy*dzz;
+                double det=a*c-b*b;
+                if(gx*gx+gz*gz<=1e-12)
+                {
+                    // Reject stationary saddle/maxima and float conversion
+                    // errors. The output remains a point on the actual field.
+                    if(a<=0||det<=0)return false;
+                    var candidate=At(new Vector3((float)x,0,(float)z));
+                    var delta=position-candidate.Point;
+                    if(Vector3.Cross(delta,candidate.Normal).sqrMagnitude>1e-8f||
+                        delta.sqrMagnitude>(position-sample.Point).sqrMagnitude+1e-7f)return false;
+                    sample=candidate;return true;
+                }
+                double stepX=gx,stepZ=gz;
+                if(a>0&&det>1e-10)
+                {stepX=(c*gx-b*gz)/det;stepZ=(a*gz-b*gx)/det;}
+                double old=Cost(x,z),scale=1;
+                bool accepted=false;
+                for(int line=0;line<12;line++,scale*=.5)
+                {
+                    double nx=x-scale*stepX,nz=z-scale*stepZ;
+                    // A near-field point cannot be closer if its horizontal
+                    // displacement exceeds the original vertical distance.
+                    if((nx-px)*(nx-px)+(nz-pz)*(nz-pz)<=old&&Cost(nx,nz)<old)
+                    {x=nx;z=nz;accepted=true;break;}
+                }
+                if(!accepted)return false;
+            }
+            return false;
+        }
+
         public Sample At(Vector3 position)
         {
             if(!Finite(position.x)||!Finite(position.y)||!Finite(position.z))throw new ArgumentException("Invalid road query");

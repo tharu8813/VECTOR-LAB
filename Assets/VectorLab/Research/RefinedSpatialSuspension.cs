@@ -381,7 +381,7 @@ namespace VectorLab.Research
         public Sample EvaluateRoad(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad road)
         {
             if(road==null)throw new ArgumentNullException(nameof(road));
-            return EvaluateSurface(c,road.At(hub[Index(c)]));
+            return EvaluateSurface(c,road.ContactAt(hub[Index(c)]));
         }
         private Sample EvaluateSurface(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad.Sample surface)
         {
