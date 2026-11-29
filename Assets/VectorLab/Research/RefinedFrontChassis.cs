@@ -54,8 +54,25 @@ namespace VectorLab.Research
             if((int)p<0||(int)p>2)throw new ArgumentOutOfRangeException(nameof(p));
             return triangles[2+(int)p][i];
         }
-        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f)
+        // Opt-in driving supports. Under 1 g the original crash model (always
+        // run without gravity) has two soft spots:
+        // - front subframe nodes 88/89 are linked only by beams in the rail
+        //   plane (y=0.35), so they have no first-order vertical stiffness and
+        //   sag ~12 cm, oscillating, with the engine mounted on them;
+        // - the four engine mounts are nearly horizontal, so the engine sags
+        //   ~5 cm onto the underbody panel and rests on it.
+        // Driving adds two diagonal braces per subframe node to the pillar nodes
+        // above the front rail (subframe beam material) and four upper engine
+        // mounts from the engine's top corners to the pillar nodes at y=1.25,
+        // front and rear symmetric (engine mount material). Appended after all
+        // existing beams; crash research models keep the original topology.
+        public bool DrivingSupports { get; }
+        public const int DrivingSupportCount=8;
+        private static readonly int[,] drivingSupportBeams=
+            {{88,32},{88,41},{89,33},{89,42},{92,30},{93,31},{96,41},{97,42}};
+        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false)
         {
+            DrivingSupports=drivingSupports;
             if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
                 throw new ArgumentOutOfRangeException(nameof(frontBendScale));
             if(float.IsNaN(bodyMassScale)||float.IsInfinity(bodyMassScale)||bodyMassScale<.8f||bodyMassScale>1f)
@@ -214,8 +231,30 @@ namespace VectorLab.Research
                     var n=ns[i];
                     ns[i]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass*BodyMassScale,n.Fixed,n.Radius);
                 }
+            int baseBeams=RefineCabinSkin?714:558;
+            if(DrivingSupports)
+            {
+                if(bs.Count!=baseBeams)throw new InvalidOperationException("Unexpected refined front topology.");
+                int Find(int a,int b)
+                {
+                    int index=bs.FindIndex(x=>(x.A==a&&x.B==b)||(x.A==b&&x.B==a));
+                    if(index<0)throw new InvalidOperationException("Missing driving support template beam");
+                    return index;
+                }
+                var subframe=bs[Find(88,28)];var mount=bs[Find(90,28)];
+                for(int i=0;i<DrivingSupportCount;i++)
+                {
+                    int lower=drivingSupportBeams[i,0],upper=drivingSupportBeams[i,1];
+                    var lp=ns[lower].Position;var up=ns[upper].Position;
+                    if(ns[lower].Fixed||ns[upper].Fixed||up.y<lp.y+.4f||Math.Abs(up.x)<Math.Abs(lp.x)||Math.Sign(up.x)!=Math.Sign(lp.x))
+                        throw new InvalidOperationException("Unexpected driving support geometry");
+                    var t=i<4?subframe:mount;
+                    bs.Add(new NodeBeamSolver.BeamSpec(lower,upper,t.Stiffness,t.Damping,t.YieldStrain,t.BreakStrain,
+                        t.PlasticRate,t.MaxPlasticStrain,t.TensionOnly));
+                }
+            }
             nodes=ns.ToArray();beams=bs.ToArray();bends=js.ToArray();faces=fs.ToArray();
-            if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=(RefineCabinSkin?714:558)||
+            if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=baseBeams+(DrivingSupports?DrivingSupportCount:0)||
                 BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))
                 throw new InvalidOperationException("Unexpected refined front topology.");
         }

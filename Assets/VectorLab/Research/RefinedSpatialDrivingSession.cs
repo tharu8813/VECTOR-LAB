@@ -30,12 +30,13 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true)
         {
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
             // Curved wheel terrain is deliberately separate from the flat body plane.
-            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable);
+            // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
+            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
             int minimum=Rig.Solver.MinimumMaterialSubsteps(Dt/RefinedUnsprungSuspension.CouplingSlices);

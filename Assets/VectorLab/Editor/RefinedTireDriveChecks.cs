@@ -864,6 +864,15 @@ namespace VectorLab
             float weight=rig.TotalMass*9.81f,idleLoad=session.LastTick.MeanLoads.Total;
             Require(idleBodyContact==0&&Math.Abs(idleLoad-weight)<.05f*weight&&Math.Abs(session.ForwardSpeed)<.05f,
                 "Sustained idle wheel support without body ground contact");
+            // Driving supports: the front subframe and engine carry 1 g without
+            // sagging onto the underbody (previously ~12 cm sag and constant contact).
+            var solver=rig.Solver;
+            float subframeSag=0;
+            foreach(int node in new[]{88,89})subframeSag=Math.Max(subframeSag,rig.Model.Node(node).Position.y-solver.Position(node).y);
+            long idleFaceImpulses=0;
+            for(int i=0;i<solver.FaceContactCount;i++)idleFaceImpulses+=solver.FaceImpulseCount(i);
+            Require(rig.Model.DrivingSupports&&subframeSag<.02f&&idleFaceImpulses==0,
+                "Driving supports hold subframe and engine without internal contact at idle");
             session.Reset();
             double cruiseBodyContact=0;
             for(int i=0;i<360;i++)cruiseBodyContact+=Advance(session,gas,"cruise").BodyContactImpulse.magnitude;
@@ -886,7 +895,7 @@ namespace VectorLab
             Require(damage.Rig.DetachedWheelCount==0&&damage.Ticks==0&&damage.Powertrain.WheelTorque==0,"Integrated damage reset");
             timings.Sort();
             double p95=timings[Math.Max(0,(int)Math.Ceiling(timings.Count*.95)-1)];
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | 3 s cruise {cruiseSpeed:F3} m/s | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | 3 s cruise {cruiseSpeed:F3} m/s | idle subframe sag {subframeSag*1000:F1} mm | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
         }
         private static void CheckSpatialContactOptimization()
         {

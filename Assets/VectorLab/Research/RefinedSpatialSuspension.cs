@@ -155,14 +155,14 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false)
         {
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             Breakable=breakable;
             if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
             Guided=guided;GroundContact=groundContact;
-            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale,drivingSupports:drivingSupports);
             Model=model;
             layout=new RefinedSuspensionSupport(model);
             for(int i=0;i<4;i++)
