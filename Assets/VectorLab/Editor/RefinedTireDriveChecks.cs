@@ -244,8 +244,41 @@ namespace VectorLab
             Require(rejected&&rig.Solver.ElapsedTime==0,"Cached guard must still reject unsafe resolution");
             Debug.Log("VECTOR LAB COUPLED GUARD CACHE PASS | exact duration | invalid resolution rejected");
         }
+        private static void CheckChassisGroundContact()
+        {
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+            var rig=new RefinedUnsprungSuspension(model,Array.Empty<StaticBoxContact>(),drivingGround:true);
+            var solver=rig.Solver;
+            Require(solver.PlaneCount==1&&solver.BoxCount==0&&solver.PlaneGeometry(0).Normal.Equals(Vector3.up)&&
+                solver.PlaneGeometry(0).Offset==0&&solver.PlaneGeometry(0).KineticFriction>0,"Driving ground configuration");
+            // A detached body is not necessary to test first contact: drop
+            // the real deformable chassis with the wheel support absent.
+            for(int i=0;i<model.NodeCount;i++)
+                solver.ApplyImpulse(i,new Vector3(1,-1,0)*model.Node(i).Mass);
+            int steps=Math.Max(112,rig.MinimumSubsteps(Dt));
+            for(int tick=0;tick<60&&solver.PlaneContactImpulseCount==0;tick++)
+                solver.Step(Dt,steps,Vector3.down*9.81f);
+            Require(solver.PlaneContactImpulseCount>0&&solver.BoxContactImpulseCount==0&&
+                solver.PlaneContactImpulse.y>0&&solver.PlaneContactImpulse.x<0&&solver.ContactFrictionLoss>0,
+                "Real chassis ground impact and friction");
+            for(int i=0;i<model.NodeCount;i++)
+                Require(solver.PlaneGeometry(0).Clearance(solver.Position(i),model.Node(i).Radius)>=-.0001f,
+                    "Ground projection prevents node penetration");
+            Require(Finite(solver.EnergyBalanceResidual())&&
+                (solver.ContactImpulse-solver.PlaneContactImpulse).sqrMagnitude<1e-8f,"Ground ledger separation");
+            rig.Reset();
+            Require(solver.PlaneContactImpulseCount==0&&solver.BoxContactImpulseCount==0&&solver.PlaneContactImpulse.sqrMagnitude==0&&
+                solver.BoxContactImpulse.sqrMagnitude==0&&solver.ElapsedTime==0,"Ground reset");
+            var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Frontal);
+            var mixed=new RefinedUnsprungSuspension(model,track.Obstacles,drivingGround:true);
+            Require(mixed.Solver.PlaneCount==1&&mixed.Solver.BoxCount==1,"Ground and wall coexist");
+            mixed.StepDriven(Dt,Math.Max(112,mixed.MinimumSubsteps(Dt)),new float[4],new RefinedTireDrive.Command[4]);
+            Require(mixed.Solver.ElapsedTime>0&&mixed.Solver.BoxContactImpulseCount==0,"Mixed contact initialization");
+            Debug.Log("VECTOR LAB CHASSIS GROUND PASS | actual chassis drop | friction | clearance | separate ledger | reset | wall coexistence");
+        }
         public static void Run()
         {
+            CheckChassisGroundContact();
             CheckCoupledGuardCache();
             CheckDrivingSound();
             CheckDrivingHandling();
