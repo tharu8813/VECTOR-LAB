@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force -Path $logs | Out-Null
 function Invoke-EditorCheck([string]$Method, [string]$LogName, [string]$Marker) {
     $log = Join-Path $logs $LogName
     Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
-    & $UnityEditor -batchmode -nographics -quit -projectPath $root -executeMethod $Method -logFile $log
+    & $UnityEditor -batchmode -nographics -quit -projectPath $root -executeMethod $Method -logFile $log | Out-Null  # GUI-subsystem exe: pipe so PowerShell waits and sets $LASTEXITCODE
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $log)) { throw "$Method failed; see $log" }
     if ($Marker -and -not (Select-String -LiteralPath $log -SimpleMatch $Marker -Quiet)) { throw "Missing pass marker in $log" }
 }

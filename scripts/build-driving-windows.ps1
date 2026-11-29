@@ -15,7 +15,7 @@ $exe = Join-Path $output 'VectorLab.exe'
 $prior = $env:VECTOR_LAB_DRIVING_BUILD_DIR
 try {
     $env:VECTOR_LAB_DRIVING_BUILD_DIR = $output
-    & $UnityEditor -batchmode -nographics -quit -buildTarget Win64 -projectPath $root -executeMethod VectorLab.CreateRefinedResearchScene.BuildDrivingWindows -logFile $log
+    & $UnityEditor -batchmode -nographics -quit -buildTarget Win64 -projectPath $root -executeMethod VectorLab.CreateRefinedResearchScene.BuildDrivingWindows -logFile $log | Out-Null  # GUI-subsystem exe: pipe so PowerShell waits and sets $LASTEXITCODE
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $log) -or
         -not (Select-String -LiteralPath $log -SimpleMatch 'VECTOR LAB DRIVING RELEASE BUILD PASS' -Quiet)) {
         throw "Driving release build failed; see $log"

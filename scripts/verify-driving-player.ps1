@@ -11,7 +11,7 @@ $buildLog = Join-Path $logs 'driving-player-build.log'
 $log = Join-Path $logs 'driving-player.log'
 $exe = Join-Path $root 'Builds\DrivingSmoke\VectorLab.exe'
 Remove-Item -LiteralPath $buildLog,$log -ErrorAction SilentlyContinue
-& $UnityEditor -batchmode -nographics -quit -projectPath $root -executeMethod VectorLab.CreateRefinedResearchScene.BuildDrivingPlayerSmoke -logFile $buildLog
+& $UnityEditor -batchmode -nographics -quit -projectPath $root -executeMethod VectorLab.CreateRefinedResearchScene.BuildDrivingPlayerSmoke -logFile $buildLog | Out-Null  # GUI-subsystem exe: pipe so PowerShell waits and sets $LASTEXITCODE
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $buildLog) -or -not (Select-String -LiteralPath $buildLog -SimpleMatch 'VECTOR LAB DRIVING PLAYER BUILD PASS' -Quiet) -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Driving player build failed; see $buildLog" }
 $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList ('-batchmode -nographics -vector-driving-smoke -logFile "' + $log + '"') -PassThru
 if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {

@@ -87,6 +87,18 @@ namespace VectorLab
             EditorUtility.SetDirty(preview);
             return preview;
         }
+        // Batch mode starts with an untitled scene, and Unity refuses to add a
+        // scene next to it. Replace it there; keep the user's scenes otherwise.
+        private static Scene NewTemporaryScene()
+        {
+            var active=SceneManager.GetActiveScene();
+            bool untitled=SceneManager.sceneCount==1&&string.IsNullOrEmpty(active.path)&&!active.isDirty;
+            return EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,untitled?NewSceneMode.Single:NewSceneMode.Additive);
+        }
+        private static void CloseTemporaryScene(Scene scene)
+        {
+            if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1)EditorSceneManager.CloseScene(scene,true);
+        }
 
         [MenuItem("Vector Lab/Build Windows Driving Alpha")]
         public static void BuildDrivingWindows()=>BuildDrivingWindows(false);
@@ -103,7 +115,7 @@ namespace VectorLab
                 throw new InvalidOperationException("Driving build output must be empty: "+folder);
             string path=AssetDatabase.GenerateUniqueAssetPath(spatial?"Assets/VectorLab/SpatialReleaseTemp.unity":"Assets/VectorLab/DrivingReleaseTemp.unity");
             var original=SceneManager.GetActiveScene();
-            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            var scene=NewTemporaryScene();
             try
             {
                 PopulateDriving(scene,spatial);
@@ -118,7 +130,7 @@ namespace VectorLab
             finally
             {
                 if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
-                if(scene.IsValid()&&scene.isLoaded)EditorSceneManager.CloseScene(scene,true);
+                CloseTemporaryScene(scene);
                 if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
                     throw new InvalidOperationException("Could not remove temporary release scene "+path);
             }
@@ -129,7 +141,7 @@ namespace VectorLab
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Build requires edit mode");
             string path=AssetDatabase.GenerateUniqueAssetPath("Assets/VectorLab/DrivingSmokeTemp.unity");
             var original=SceneManager.GetActiveScene();
-            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            var scene=NewTemporaryScene();
             try
             {
                 var preview=PopulateDriving(scene);
@@ -146,7 +158,7 @@ namespace VectorLab
             finally
             {
                 if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
-                if(scene.IsValid()&&scene.isLoaded)EditorSceneManager.CloseScene(scene,true);
+                CloseTemporaryScene(scene);
                 if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
                     throw new InvalidOperationException("Could not remove temporary driving scene "+path);
             }
@@ -196,7 +208,7 @@ namespace VectorLab
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Build requires edit mode");
             string path=AssetDatabase.GenerateUniqueAssetPath("Assets/VectorLab/RefinedResearchSmokeTemp.unity");
             var original=SceneManager.GetActiveScene();
-            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            var scene=NewTemporaryScene();
             try
             {
                 Populate(scene);
@@ -220,7 +232,7 @@ namespace VectorLab
             finally
             {
                 if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
-                if(scene.IsValid()&&scene.isLoaded)EditorSceneManager.CloseScene(scene,true);
+                CloseTemporaryScene(scene);
                 if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
                     throw new InvalidOperationException("Could not remove temporary smoke scene "+path);
             }
@@ -233,7 +245,7 @@ namespace VectorLab
             if(EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Scene smoke requires edit mode");
             var original=SceneManager.GetActiveScene();
-            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            var scene=NewTemporaryScene();
             try
             {
                 Populate(scene);
@@ -254,7 +266,7 @@ namespace VectorLab
             finally
             {
                 if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
-                EditorSceneManager.CloseScene(scene,true);
+                CloseTemporaryScene(scene);
             }
             Debug.Log("VECTOR LAB RESEARCH SCENE SMOKE PASS | edit-mode hierarchy only");
         }
