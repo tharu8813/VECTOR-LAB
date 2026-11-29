@@ -96,7 +96,12 @@ namespace VectorLab
             var skin=new RefinedSkinBinding(m,s);
             var coverage=new RefinedFragmentCoverage(m);
             var fallbackIndices=new int[96];
-            int hybridCases=0,fallbackCases=0;
+            int hybridCases=0,fallbackCases=0,totalCutEdges=0;
+            var sourceGroups=new int[asset.panels.Length][];
+            var activeGroups=new int[asset.panels.Length][];
+            var activeCounts=new int[asset.panels.Length];
+            for(int i=0;i<sourceGroups.Length;i++){sourceGroups[i]=asset.panels[i].indices;activeGroups[i]=new int[sourceGroups[i].Length];}
+            var cutSurface=new RefinedCutSurface(asset.vertices,sourceGroups);
             int splitCases=0,totalRemoved=0,totalDetachedTriangles=0,rotatedVertices=0;
             float worstDetachedError=0;
             foreach(var panel in new[]{RefinedSkinBinding.Panel.Hood,RefinedSkinBinding.Panel.Bumper,
@@ -134,6 +139,11 @@ namespace VectorLab
                 Require(s.ElapsedTime==splitElapsed&&s.EnergyBalanceResidual()==splitEnergy,"Component skin modified physics");
                 if(detachedVertices>0&&removed>0&&detachedTriangles>0)splitCases++;
                 totalRemoved+=removed;totalDetachedTriangles+=detachedTriangles;
+                for(int i=0;i<sourceGroups.Length;i++)activeCounts[i]=corrected.CopyTriangles(sourceGroups[i],activeGroups[i]);
+                cutSurface.Refresh(vertices,activeGroups,activeCounts);
+                Require(cutSurface.Vertices.Count==cutSurface.CutEdges*8&&cutSurface.Indices.Count==cutSurface.CutEdges*12,"Cut buffer accounting");
+                totalCutEdges+=cutSurface.CutEdges;
+                Debug.Log($"VECTOR LAB SEDAN CUT | {panel} | new edges {cutSurface.CutEdges}");
                 coverage.Refresh(asset,corrected);
                 int ownerId=graph.ComponentOf(skin.NodeId(panel,0));
                 Require(coverage.DetailedTriangles(ownerId)==detachedTriangles,"Detailed component coverage");
@@ -186,6 +196,9 @@ namespace VectorLab
                 Require(corrected.DetachedRotationFrames==1,"Detached frame recovery");
                 s.Reset();graph.Refresh();corrected.CopyVertices(s,vertices,graph);
                 Require(!corrected.ComponentFilteringActive&&corrected.DetachedRotationFrames==0,"Reset filtering and frames");
+                for(int i=0;i<sourceGroups.Length;i++)activeCounts[i]=corrected.CopyTriangles(sourceGroups[i],activeGroups[i]);
+                cutSurface.Refresh(vertices,activeGroups,activeCounts);
+                Require(cutSurface.CutEdges==0,"Restored sedan cut surface");
                 coverage.Refresh(asset,corrected);
                 for(int p=0;p<5;p++)Require(coverage.CopyFallbackTriangles(skin,graph,(RefinedSkinBinding.Panel)p,fallbackIndices)==0,"Reset fallback");
                 for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Separated mesh reset");
@@ -194,6 +207,8 @@ namespace VectorLab
             }
             Require(splitCases>0&&totalRemoved>0&&totalDetachedTriangles>0&&rotatedVertices>0,"Expected visible separated geometry");
             Require(hybridCases==5,"Hybrid panel coverage");
+            Require(totalCutEdges>0,"No actual sedan cut edges");
+            Debug.Log($"VECTOR LAB SEDAN CUT PASS | {totalCutEdges} edges across five panel releases | reset");
             Debug.Log($"VECTOR LAB HYBRID SKIN PASS | {hybridCases}/5 panel releases | fallback used in {fallbackCases} cases");
             // A single isolated exterior node cannot define an orientation.
             int isolated=m.PanelNode(FrontPanelChassis.Panel.Hood,0,0);
