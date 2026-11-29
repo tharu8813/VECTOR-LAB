@@ -354,6 +354,9 @@ namespace VectorLab.Research
         private readonly Action<int> axialGeometryChunk;
         public int AxialGeometryWorkers { get; }
         public long AxialGeometryBatches { get; private set; }
+        // Opt-in: pristine beams have identical total and elastic strain.
+        // Never approximate a division or reuse strain after plastic deformation.
+        public bool ReusePristineAxialStrain { get; set; }
         // Optional per-substep geometry reuse; positions are unchanged during
         // axial/crush/bend force assembly. Never used by energy or contact queries.
         private float[] bendCachedLengths;
@@ -1127,7 +1130,8 @@ namespace VectorLab.Research
                 }
 
                 if (b.TensionOnly && length <= restLengths[i]) continue;
-                float elasticStrain = (length - restLengths[i]) / originalLengths[i];
+                float elasticStrain = ReusePristineAxialStrain && restLengths[i] == originalLengths[i]
+                    ? totalStrain : (length - restLengths[i]) / originalLengths[i];
                 float excess = Mathf.Abs(elasticStrain) - b.YieldStrain;
                 if (excess > 0f && b.PlasticRate > 0f)
                 {

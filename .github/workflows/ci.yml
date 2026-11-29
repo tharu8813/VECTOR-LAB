@@ -52,9 +52,10 @@ jobs:
           set -e
           test "$unknown_status" -eq 2
           test "$duplicate_status" -eq 2
-          "${harness[@]}" --check direct-patch-guards grouped-travel-guards
+          "${harness[@]}" --check direct-patch-guards grouped-travel-guards pristine-axial-strain-parity
           grep -E '^direct-patch-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
           grep -E '^grouped-travel-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
+          grep -E '^pristine-axial-strain-parity,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
       - name: Early combined preset profiling (diagnostic only)
         continue-on-error: true
         shell: bash
