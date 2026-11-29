@@ -93,6 +93,10 @@ namespace VectorLab
             // Use actual panel release state with a prescribed separation
             // displacement to isolate render ownership from collision timing.
             var graph=new RefinedComponentGraph(m,s);
+            var skin=new RefinedSkinBinding(m,s);
+            var coverage=new RefinedFragmentCoverage(m);
+            var fallbackIndices=new int[96];
+            int hybridCases=0,fallbackCases=0;
             int splitCases=0,totalRemoved=0,totalDetachedTriangles=0,rotatedVertices=0;
             float worstDetachedError=0;
             foreach(var panel in new[]{RefinedSkinBinding.Panel.Hood,RefinedSkinBinding.Panel.Bumper,
@@ -130,6 +134,30 @@ namespace VectorLab
                 Require(s.ElapsedTime==splitElapsed&&s.EnergyBalanceResidual()==splitEnergy,"Component skin modified physics");
                 if(detachedVertices>0&&removed>0&&detachedTriangles>0)splitCases++;
                 totalRemoved+=removed;totalDetachedTriangles+=detachedTriangles;
+                coverage.Refresh(asset,corrected);
+                int ownerId=graph.ComponentOf(skin.NodeId(panel,0));
+                Require(coverage.DetailedTriangles(ownerId)==detachedTriangles,"Detailed component coverage");
+                int fallback=0;
+                for(int p=0;p<5;p++)
+                {
+                    var patch=(RefinedSkinBinding.Panel)p;
+                    int count=coverage.CopyFallbackTriangles(skin,graph,patch,fallbackIndices);
+                    Require(count==(patch==panel&&detachedTriangles==0?96:0),"Unexpected fallback coverage");
+                    for(int k=0;k<count;k++)Require(graph.ComponentOf(skin.NodeId(patch,fallbackIndices[k]))==ownerId,"Fallback bridges components");
+                    fallback+=count/3;
+                }
+                Require(detachedTriangles+fallback>0,"Invisible detached panel");
+                hybridCases++;if(fallback>0)fallbackCases++;
+                Debug.Log($"VECTOR LAB HYBRID PANEL | {panel} | detailed {detachedTriangles} | fallback {fallback} | removed {removed}");
+                // An internal edge break must remove its fallback triangles.
+                if(fallback>0)
+                {
+                    int edge=skin.EdgeBeam(panel,0);
+                    Require(s.BreakBeam(edge),"Fallback fracture setup");
+                    graph.Refresh();corrected.CopyVertices(s,vertices,graph);coverage.Refresh(asset,corrected);
+                    Require(coverage.CopyFallbackTriangles(skin,graph,panel,fallbackIndices)<96,"Broken fallback triangle retained");
+                    s.Reset();graph.Refresh();Require(graph.ReleasePanel(panel)>0,"Restore independent rotation fixture");
+                }
                 // Different rigid motion for the main body and the detached
                 // panel, including a large roll and an oblique rotation.
                 var mainRotation=Quaternion.AngleAxis(37,new Vector3(1,2,3));
@@ -158,11 +186,15 @@ namespace VectorLab
                 Require(corrected.DetachedRotationFrames==1,"Detached frame recovery");
                 s.Reset();graph.Refresh();corrected.CopyVertices(s,vertices,graph);
                 Require(!corrected.ComponentFilteringActive&&corrected.DetachedRotationFrames==0,"Reset filtering and frames");
+                coverage.Refresh(asset,corrected);
+                for(int p=0;p<5;p++)Require(coverage.CopyFallbackTriangles(skin,graph,(RefinedSkinBinding.Panel)p,fallbackIndices)==0,"Reset fallback");
                 for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Separated mesh reset");
                 foreach(var group in asset.panels)
                     Require(corrected.CopyTriangles(group.indices,new int[group.indices.Length])==group.indices.Length,"Reset triangle topology");
             }
             Require(splitCases>0&&totalRemoved>0&&totalDetachedTriangles>0&&rotatedVertices>0,"Expected visible separated geometry");
+            Require(hybridCases==5,"Hybrid panel coverage");
+            Debug.Log($"VECTOR LAB HYBRID SKIN PASS | {hybridCases}/5 panel releases | fallback used in {fallbackCases} cases");
             // A single isolated exterior node cannot define an orientation.
             int isolated=m.PanelNode(FrontPanelChassis.Panel.Hood,0,0);
             for(int i=0;i<m.BeamCount;i++){var edge=m.Beam(i);if(edge.A==isolated||edge.B==isolated)s.BreakBeam(i);}
