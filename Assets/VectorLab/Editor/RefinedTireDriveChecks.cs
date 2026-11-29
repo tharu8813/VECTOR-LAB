@@ -836,8 +836,157 @@ namespace VectorLab
             double p95=timings[Math.Max(0,(int)Math.Ceiling(timings.Count*.95)-1)];
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | 3 s cruise {cruiseSpeed:F3} m/s | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
         }
+        private static void CheckSpatialContactOptimization()
+        {
+            // Same process, same inputs, same solver configuration except the
+            // contact shortcut. Timing is diagnostic, never a flaky CI threshold.
+            var baseline=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,optimizeContacts:false);
+            var optimized=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var a=baseline.Rig.Solver;var b=optimized.Rig.Solver;
+            Require(baseline.Substeps==optimized.Substeps&&b.SkipUnchangedContactSweeps&&!a.SkipUnchangedContactSweeps,
+                "Identical spatial resolution");
+            double referenceMs=0,optimizedMs=0;
+            void EqualState(RefinedSpatialSuspension left,RefinedSpatialSuspension right)
+            {
+                var x=left.Solver;var y=right.Solver;
+                for(int i=0;i<x.NodeCount;i++)
+                    Require(x.Position(i).Equals(y.Position(i))&&x.Velocity(i).Equals(y.Velocity(i)),"Exact contact shortcut node state");
+                for(int i=0;i<x.BeamCount;i++)
+                    Require(x.IsBroken(i)==y.IsBroken(i)&&x.RestLength(i)==y.RestLength(i),"Exact contact shortcut material state");
+                for(int i=0;i<4;i++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)i;
+                    Require(left.HubPosition(c).Equals(right.HubPosition(c))&&left.HubVelocity(c).Equals(right.HubVelocity(c))&&
+                        left.AngularSpeed(c)==right.AngularSpeed(c),"Exact contact shortcut hub state");
+                }
+                Require(x.ContactImpulse.Equals(y.ContactImpulse)&&x.ContactImpulseCount==y.ContactImpulseCount&&
+                    x.FaceContactImpulseCount==y.FaceContactImpulseCount&&x.ContactCorrectionDistance==y.ContactCorrectionDistance&&
+                    x.FaceContactCorrectionDistance==y.FaceContactCorrectionDistance&&x.TotalContactKineticLoss==y.TotalContactKineticLoss&&
+                    x.ContactProjectionEnergy==y.ContactProjectionEnergy&&x.AxialDampingLoss==y.AxialDampingLoss&&
+                    x.FractureEnergyLoss==y.FractureEnergyLoss,"Exact contact shortcut energy and impulse ledger");
+            }
+            for(int i=0;i<96;i++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:i<72,brake:i>=72,steer:i>=36&&i<72?.5f:0);
+                // Alternate ordering to reduce systematic timing bias.
+                for(int j=0;j<2;j++)
+                {
+                    bool fast=(i+j)%2==1;
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    (fast?optimized:baseline).Step(input);
+                    double ms=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                    if(fast)optimizedMs+=ms;else referenceMs+=ms;
+                }
+                EqualState(baseline.Rig,optimized.Rig);
+            }
+            // A separate profiled replay keeps Stopwatch instrumentation out of
+            // the unprofiled timing comparison above. Check exact final parity
+            // against both original trajectories and per-tick parity between modes.
+            var profiledReference=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,optimizeContacts:false);
+            var profiledOptimized=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var sessions=new[]{profiledReference,profiledOptimized};
+            var stageNames=Enum.GetValues(typeof(NodeBeamSolver.ProfileStage));
+            Require(stageNames.Length==15,"Spatial profile stage contract");
+            var cumulative=new long[2,stageNames.Length];
+            var totals=new long[2,stageNames.Length];
+            var elapsed=new long[2];
+            var samples=new double[2,96];
+            double ToMs(long ticks)=>ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            using(var profileCsv=new StreamWriter("Logs/ResearchHarness/refined-spatial-contact-stage-profile.csv"))
+            {
+                profileCsv.Write("mode,scenario,tick,session_ms,unattributed_ms");
+                foreach(NodeBeamSolver.ProfileStage stage in stageNames)profileCsv.Write(","+stage+"_ms");
+                profileCsv.WriteLine();
+                for(int mode=0;mode<2;mode++)sessions[mode].Rig.Solver.StageProfilingEnabled=true;
+                for(int i=0;i<96;i++)
+                {
+                    var input=new RefinedSpatialDrivingSession.Input(gas:i<72,brake:i>=72,steer:i>=36&&i<72?.5f:0);
+                    string scenario=i<36?"launch":i<72?"steer":"brake";
+                    for(int j=0;j<2;j++)
+                    {
+                        int mode=(i+j)%2;
+                        var s=sessions[mode];var solver=s.Rig.Solver;
+                        long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                        s.Step(input);
+                        long duration=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                        samples[mode,i]=ToMs(duration);elapsed[mode]+=duration;
+                        var delta=new long[stageNames.Length];
+                        for(int k=0;k<delta.Length;k++)
+                        {
+                            long current=solver.ProfileTicks((NodeBeamSolver.ProfileStage)k);
+                            delta[k]=current-cumulative[mode,k];
+                            Require(delta[k]>=0,"Monotonic spatial stage timer");
+                            cumulative[mode,k]=current;totals[mode,k]+=delta[k];
+                        }
+                        long top=0,contact=0,material=0;
+                        for(int k=0;k<6;k++)top+=delta[k];
+                        for(int k=6;k<9;k++)contact+=delta[k];
+                        for(int k=9;k<delta.Length;k++)material+=delta[k];
+                        Require(top<=duration&&contact<=delta[(int)NodeBeamSolver.ProfileStage.Contact]&&
+                            material<=delta[(int)NodeBeamSolver.ProfileStage.Material],"Spatial profile nested timing accounting");
+                        profileCsv.Write(FormattableString.Invariant($"{(mode==0?"reference":"optimized")},{scenario},{i+1},{ToMs(duration):F6},{ToMs(duration-top):F6}"));
+                        foreach(long ticks in delta)profileCsv.Write(FormattableString.Invariant($",{ToMs(ticks):F6}"));
+                        profileCsv.WriteLine();
+                    }
+                    EqualState(profiledReference.Rig,profiledOptimized.Rig);
+                }
+            }
+            EqualState(baseline.Rig,profiledReference.Rig);
+            EqualState(optimized.Rig,profiledOptimized.Rig);
+            for(int mode=0;mode<2;mode++)
+            {
+                var solver=sessions[mode].Rig.Solver;
+                Require(totals[mode,(int)NodeBeamSolver.ProfileStage.Material]>0&&
+                    totals[mode,(int)NodeBeamSolver.ProfileStage.Contact]>0,"Spatial stage timers exercised");
+                var sorted=new double[96];
+                for(int i=0;i<96;i++)sorted[i]=samples[mode,i];
+                Array.Sort(sorted);
+                double p95=sorted[(int)Math.Ceiling(sorted.Length*.95)-1];
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL STAGE PROFILE | {(mode==0?"reference":"optimized")} | profiled mean {ToMs(elapsed[mode])/96:F3} ms | p95 {p95:F3} ms | material {ToMs(totals[mode,0])/96:F3} | resting {ToMs(totals[mode,1])/96:F3} | travel {ToMs(totals[mode,2])/96:F3} | drift {ToMs(totals[mode,3])/96:F3} | contact {ToMs(totals[mode,4])/96:F3} | ledger {ToMs(totals[mode,5])/96:F3} ms | diagnostic only"));
+                sessions[mode].Reset();
+                foreach(NodeBeamSolver.ProfileStage stage in stageNames)
+                    Require(solver.ProfileTicks(stage)==0,"Spatial stage timers reset");
+            }
+            Require(optimized.Rig.MaterialGuardEvaluations==1&&baseline.Rig.MaterialGuardEvaluations==1,"Fixed-duration material guard cached");
+            Require(b.DiscreteFaceGeometryQueries<=a.DiscreteFaceGeometryQueries&&b.PatchBoundsValidationFaces<=a.PatchBoundsValidationFaces,
+                "No extra contact geometry queries");
+            long skipped=b.UnchangedContactSweepsSkipped;
+            long originalQueries=a.DiscreteFaceGeometryQueries,fastQueries=b.DiscreteFaceGeometryQueries;
+            // Separate inverted drop with real active chassis-plane contact.
+            var dropA=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:180,initialClearance:.025f);
+            var dropB=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:180,initialClearance:.025f);
+            dropB.Solver.SkipUnchangedContactSweeps=true;
+            var road=new float[4];
+            for(int i=0;i<36&&dropA.Solver.PlaneContactImpulseCount==0;i++)
+            {
+                dropA.Step(Dt,baseline.Substeps,road);dropB.Step(Dt,baseline.Substeps,road);
+                EqualState(dropA,dropB);
+            }
+            Require(dropB.Solver.PlaneContactImpulseCount>0,"Optimization retains actual inverted ground contact");
+            // Verify a genuinely separated configuration exercises the shortcut.
+            var clear=new RefinedSpatialSuspension(guided:true,groundContact:true,initialClearance:1);
+            clear.Solver.SkipUnchangedContactSweeps=true;
+            clear.Step(Dt,baseline.Substeps,road);
+            var nodes=new[]{new NodeBeamSolver.NodeSpec(new Vector3(.2f,1,.2f),1,radius:.1f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,1,true),new NodeBeamSolver.NodeSpec(Vector3.right,1,true),
+                new NodeBeamSolver.NodeSpec(Vector3.forward,1,true)};
+            var faces=new[]{new NodeFaceContact.Spec(0,1,2,3)};
+            var isolated=new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),surfaceContacts:faces);
+            isolated.SkipUnchangedContactSweeps=true;
+            isolated.Step(Dt,1,Vector3.zero);
+            Require(isolated.UnchangedContactSweepsSkipped==2&&isolated.DiscreteFaceGeometryQueries==2,
+                "Separated face skips exactly two redundant passes");
+            bool rejected=false;
+            try{clear.Step(Dt*.5f,4,road);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&clear.MaterialGuardEvaluations==2,"Changed duration rechecks material guard");
+            optimized.Reset();
+            Require(b.UnchangedContactSweepsSkipped==0,"Sweep diagnostic reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL OPTIMIZATION PASS | exact state and ledgers | skipped {skipped} sweeps | face queries {originalQueries} -> {fastQueries} | mean {referenceMs/96:F3} -> {optimizedMs/96:F3} ms | diagnostic"));
+        }
         public static void Run()
         {
+            CheckSpatialContactOptimization();
             CheckSpatialDrivingSession();
             CheckSpatialDifferential();
             CheckSpatialWheelFailure();

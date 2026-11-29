@@ -316,6 +316,10 @@ namespace VectorLab.Research
             MaterialSetup,AxialForces,CrushForces,BendForces,TwistForces,MaterialAudit }
         private readonly long[] profileTicks=new long[15];
         public bool StageProfilingEnabled { get; set; }
+        // Only skip discrete face/static sweeps after an unchanged complete
+        // non-restitution pass. Never shorten active contact or self sweeps.
+        public bool SkipUnchangedContactSweeps { get; set; }
+        public long UnchangedContactSweepsSkipped { get; private set; }
         public bool RejectSeparatedStaticBoxes { get; set; }
         public bool RejectSeparatedStaticPlanes { get; set; }
         public long StaticPlaneSeparatedRejected { get; private set; }
@@ -898,6 +902,7 @@ namespace VectorLab.Research
         public void Reset()
         {
             Array.Clear(profileTicks,0,profileTicks.Length);
+            UnchangedContactSweepsSkipped=0;
             StaticBoxBoundsRejected=StaticBoxExactQueries=0;
             StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
@@ -1690,9 +1695,10 @@ namespace VectorLab.Research
             }
         }
 
-        private void ResolveStaticSweep(bool allowRestitution)
+        private bool ResolveStaticSweep(bool allowRestitution)
         {
-            long profile=ProfileStart();
+            long profile=ProfileStart();bool changed=false;
+            if(SkipUnchangedContactSweeps&&planes.Length==0&&boxes.Length==0)return false;
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -1701,8 +1707,11 @@ namespace VectorLab.Research
                     if(RejectSeparatedStaticPlanes&&plane.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,nodes[i].Radius))
                     {StaticPlaneSeparatedRejected++;continue;}
                     StaticPlaneExactQueries++;
-                    RecordStaticContact(i, plane.Resolve(positions[i], velocities[i], nodes[i].Mass,
-                        nodes[i].Radius, allowRestitution), false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
+                    var result=plane.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
+                    if(SkipUnchangedContactSweeps)
+                        changed|=result.Correction!=0||result.Impulse.sqrMagnitude!=0||
+                            result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z;
+                    RecordStaticContact(i,result,false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
                 }
                 foreach (var box in boxes)
                 {
@@ -1710,11 +1719,15 @@ namespace VectorLab.Research
                         nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
                     {StaticBoxBoundsRejected++;continue;}
                     StaticBoxExactQueries++;
-                    RecordStaticContact(i, box.Resolve(positions[i], velocities[i], nodes[i].Mass,
-                        nodes[i].Radius, allowRestitution), true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
+                    var result=box.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
+                    if(SkipUnchangedContactSweeps)
+                        changed|=result.Correction!=0||result.Impulse.sqrMagnitude!=0||
+                            result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z;
+                    RecordStaticContact(i,result,true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
                 }
             }
             ProfileMark(ref profile,ProfileStage.StaticSweep);
+            return changed;
         }
 
         private Vector3 PredictedVelocity(int i,float h)=>nodes[i].Fixed?Vector3.zero:
@@ -1795,9 +1808,9 @@ namespace VectorLab.Research
             if(nodes[i].Fixed) FaceContactSupportImpulse-=impulse;
             else velocities[i]+=impulse*InverseMass(i);
         }
-        private void ResolveFaceSweep(bool allowRestitution)
+        private bool ResolveFaceSweep(bool allowRestitution)
         {
-            long profile=ProfileStart();
+            long profile=ProfileStart();bool changed=false;
             // Static/self contact and drift can move vertices between sweeps.
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
             if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);
@@ -1832,13 +1845,15 @@ namespace VectorLab.Research
                 if(depth<0)continue;
                 if(g.Distance<=1e-7f)
                     throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
-                ApplyFaceResponse(selected,g,depth,allowRestitution);
+                bool impulse=ApplyFaceResponse(selected,g,depth,allowRestitution);
+                changed|=depth>0||impulse;
                 if(depth>0&&faceBoundsValid!=null)
                 {
                     InvalidateFaceBounds(i);InvalidateFaceBounds(a);InvalidateFaceBounds(b);InvalidateFaceBounds(c);
                 }
             }
             ProfileMark(ref profile,ProfileStage.FaceSweep);
+            return changed;
         }
 
         private bool RejectSharedPatch(int groupIndex,int[] group)
@@ -1950,11 +1965,21 @@ namespace VectorLab.Research
             if(faceContacts.Length>0)
             {
                 ResolveStaticSweep(!continuousFaceContact);
-                for(int i=0;i<Math.Max(4,selfContact==null?0:selfContact.Iterations);i++)
+                int iterations=Math.Max(4,selfContact==null?0:selfContact.Iterations);
+                for(int i=0;i<iterations;i++)
                 {
                     if(selfContact!=null) ResolveSelfContactSweep(!continuousFaceContact&&i==0);
-                    ResolveFaceSweep(!continuousFaceContact&&i==0);
-                    ResolveStaticSweep(false);
+                    bool faceChanged=ResolveFaceSweep(!continuousFaceContact&&i==0);
+                    bool staticChanged=ResolveStaticSweep(false);
+                    // After a complete non-restitution pass with no projection
+                    // or impulse, further identical passes see identical state.
+                    // Keep the original iteration budget whenever contact is active.
+                    if(SkipUnchangedContactSweeps&&!continuousFaceContact&&!continuousSelfContact&&selfContact==null&&
+                        i>=1&&!faceChanged&&!staticChanged)
+                    {
+                        UnchangedContactSweepsSkipped+=iterations-i-1;
+                        break;
+                    }
                 }
                 return;
             }

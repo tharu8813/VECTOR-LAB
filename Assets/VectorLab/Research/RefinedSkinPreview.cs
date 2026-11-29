@@ -195,8 +195,9 @@ namespace VectorLab.Research
                 yield break;
             }
             // Exercise the actual packaged release executable, not the development smoke scene.
+            bool fullSpatial=spatialDrivingMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-spatial-full-check")>=0;
             if(!drivingMode||!Application.isBatchMode||
-                Array.IndexOf(Environment.GetCommandLineArgs(),spatialDrivingMode?"-vector-spatial-startup-check":"-vector-driving-startup-check")<0)yield break;
+                (!fullSpatial&&Array.IndexOf(Environment.GetCommandLineArgs(),spatialDrivingMode?"-vector-spatial-startup-check":"-vector-driving-startup-check")<0))yield break;
             PausePreview();
             yield return null; // allow deferred collider destruction
             try
@@ -224,14 +225,98 @@ namespace VectorLab.Research
                             throw new InvalidOperationException("Spatial hub presentation mismatch");
                 }
                 if(!(DrivingForwardSpeed>0))throw new InvalidOperationException("Release vehicle did not move forward");
+                if(fullSpatial)RunFullSpatialPlayerCheck();
                 Debug.Log(spatialDrivingMode?"VECTOR LAB SPATIAL STARTUP PASS | 72 driven ticks, exact hub positions":"VECTOR LAB DRIVING RELEASE STARTUP PASS | 12 driven ticks, serialized scene, mesh hierarchy");
                 Application.Quit(0);
             }
             catch(Exception e)
             {
-                Debug.LogError((spatialDrivingMode?"VECTOR LAB SPATIAL STARTUP FAIL | ":"VECTOR LAB DRIVING RELEASE STARTUP FAIL | ")+e);
+                Debug.LogError((fullSpatial?"VECTOR LAB SPATIAL FULL FAIL | ":spatialDrivingMode?"VECTOR LAB SPATIAL STARTUP FAIL | ":"VECTOR LAB DRIVING RELEASE STARTUP FAIL | ")+e);
                 Application.Quit(1);
             }
+        }
+        // Invoked only by the explicitly requested headless release check.
+        // Use the same preview input/refresh path as the normal game.
+        private void RunFullSpatialPlayerCheck()
+        {
+            void Require(bool ok,string message)
+            {if(!ok)throw new InvalidOperationException(message);}
+            void CheckVisuals()
+            {
+                int wheelCount=0,bodyCount=0;
+                Mesh shared=null;
+                foreach(var filter in GetComponentsInChildren<MeshFilter>(false))
+                {
+                    Require(filter.sharedMesh!=null,"Missing active spatial mesh");
+                    if(filter.name.StartsWith("Wheel ",StringComparison.Ordinal))
+                    {
+                        wheelCount++;
+                        Require(filter.sharedMesh.vertexCount==1040&&filter.sharedMesh.subMeshCount==3,"Spatial wheel mesh dimensions");
+                        if(shared==null)shared=filter.sharedMesh;else Require(shared==filter.sharedMesh,"Spatial wheel mesh not shared");
+                    }
+                    if(filter.name=="Sedan cosmetic body")
+                    {bodyCount++;Require(filter.sharedMesh.vertexCount==2008&&filter.sharedMesh.subMeshCount==8,"Spatial sedan mesh dimensions");}
+                }
+                Require(wheelCount==4&&bodyCount==1&&GetComponentsInChildren<Rigidbody>(false).Length==0,"Spatial visual hierarchy");
+                // Unity destroys primitive colliders at end of frame; they must
+                // be disabled immediately even during same-frame reset checks.
+                foreach(var collider in GetComponentsInChildren<Collider>(false))
+                    Require(!collider.enabled,"Unexpected enabled spatial collider");
+                for(int i=0;i<4;i++)
+                    Require((DrivingWheelPosition(i)-SpatialHubPosition(i)).sqrMagnitude<1e-10f,"Spatial hub visual mismatch "+i);
+            }
+            void ResetFor(RefinedAxleDifferential.Mode mode,bool breakable=false)
+            {
+                spatialDifferential=mode;spatialBreakable=breakable;ResetPreview();PausePreview();
+                Require(Initialized&&CompletedTicks==0&&spatialSession!=null&&spatialSession.Ticks==0&&
+                    spatialSession.Differential.Kind==mode&&spatialSession.Rig.Breakable==breakable&&
+                    SpatialBrokenGuides==0&&SpatialDetachedWheels==0&&Math.Abs(DrivingForwardSpeed)<.001f,"Spatial scene reset");
+                CheckVisuals();
+            }
+            double maxResidual=0;
+            void Step(bool gas=false,bool reverse=false,bool brake=false,float steer=0)
+            {
+                int expected=CompletedTicks+1;
+                var before=spatialSession.Rig.Momentum();
+                StepDrivingForSmoke(gas,reverse,brake,steer);
+                Require(Initialized&&!Running&&!DrivingOutsideTrack&&CompletedTicks==expected&&spatialSession.Ticks==expected,"Spatial runtime tick "+expected);
+                var t=spatialSession.LastTick;
+                double residual=(spatialSession.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                Require(!double.IsNaN(residual)&&!double.IsInfinity(residual)&&residual<2,"Spatial runtime momentum balance");
+                maxResidual=Math.Max(maxResidual,residual);
+                for(int i=0;i<4;i++)
+                    Require((DrivingWheelPosition(i)-SpatialHubPosition(i)).sqrMagnitude<1e-10f,"Spatial moving hub mismatch "+i);
+            }
+            ResetFor(RefinedAxleDifferential.Mode.LimitedSlip);
+            for(int i=0;i<72;i++)Step(gas:true);
+            float launch=DrivingForwardSpeed;
+            Require(launch>.15f&&DrivingGear>=1,"Spatial launch");
+            for(int i=0;i<120;i++)Step(brake:true);
+            float stopped=DrivingForwardSpeed;
+            Require(Math.Abs(stopped)<launch,"Spatial brake");
+            ResetFor(RefinedAxleDifferential.Mode.LimitedSlip);
+            for(int i=0;i<84;i++)Step(reverse:true);
+            Require(DrivingGear==-1&&DrivingForwardSpeed<-.1f,"Spatial reverse");
+            ResetFor(RefinedAxleDifferential.Mode.LimitedSlip);
+            var initialHeading=DrivingHeading;
+            for(int i=0;i<48;i++)Step(gas:true,steer:1);
+            Require(DrivingSteering>20&&Math.Abs(Vector3.Cross(initialHeading,DrivingHeading).y)>.0001f,"Spatial steering");
+            ResetFor(RefinedAxleDifferential.Mode.Locked);
+            for(int i=0;i<12;i++)Step(gas:true);
+            Require(Math.Abs(spatialSession.Rig.AngularSpeed(RefinedSuspensionSupport.Corner.RearLeft)-
+                spatialSession.Rig.AngularSpeed(RefinedSuspensionSupport.Corner.RearRight))<1e-8,"Spatial locked axle");
+            ResetFor(RefinedAxleDifferential.Mode.Open,true);
+            var rear=RefinedSuspensionSupport.Corner.RearLeft;
+            // Commanded release is not a collision; verify the presentation
+            // and blocked torque independently of natural fracture thresholds.
+            spatialSession.Rig.BreakGuide(rear,0);spatialSession.Rig.BreakGuide(rear,1);
+            Step(gas:true);
+            Require(SpatialBrokenGuides==2&&SpatialDetachedWheels==1&&
+                spatialSession.LastTick.RearInputAngularImpulse==0&&spatialSession.LastTick.RejectedAxleAngularImpulse>0,
+                "Spatial released hub and rejected axle drive");
+            CheckVisuals();
+            ResetFor(RefinedAxleDifferential.Mode.Open);
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
         }
         private void Initialize()
         {
