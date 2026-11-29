@@ -192,8 +192,39 @@ namespace VectorLab
             Require(Math.Abs(whole-(1-(1-half)*(1-half)))<1e-6f,"Frame-rate-independent smoothing");
             Debug.Log("VECTOR LAB DRIVING HANDLING PASS | symmetric steering | camera profiles | smoothing");
         }
+        private static void CheckDrivingSound()
+        {
+            Require(Math.Abs(RefinedDrivingSound.EnginePitch(2400)-1)<1e-6&&
+                RefinedDrivingSound.EnginePitch(850)<1&&RefinedDrivingSound.EnginePitch(6500)>2&&
+                RefinedDrivingSound.EnginePitch(1e9)==3,"RPM pitch mapping");
+            Require(RefinedDrivingSound.EngineGain(750,false)>RefinedDrivingSound.EngineGain(0,false)&&
+                RefinedDrivingSound.EngineGain(750,true)<RefinedDrivingSound.EngineGain(750,false),"Load and shift gain");
+            Require(RefinedDrivingSound.TireGain(0,Dt,8)==0&&RefinedDrivingSound.TireGain(100,Dt,0)==0&&
+                RefinedDrivingSound.TireGain(100,Dt,8)>RefinedDrivingSound.TireGain(10,Dt,8),"Tire dissipation gain");
+            Require(RefinedDrivingSound.ImpactGain(20)==0&&RefinedDrivingSound.ImpactGain(200)>0&&
+                RefinedDrivingSound.ImpactGain(2400)>RefinedDrivingSound.ImpactGain(200),"Impulse gain");
+            Require(RefinedDrivingSound.TireGain(double.NaN,Dt,5)==0&&RefinedDrivingSound.ImpactGain(double.NaN)==0,"Invalid gain input");
+            foreach(RefinedDrivingSound.Kind kind in Enum.GetValues(typeof(RefinedDrivingSound.Kind)))
+            {
+                var pcm=RefinedDrivingSound.Generate(kind);
+                var repeat=RefinedDrivingSound.Generate(kind);
+                int expected=kind==RefinedDrivingSound.Kind.Engine||kind==RefinedDrivingSound.Kind.Tire?24000:
+                    kind==RefinedDrivingSound.Kind.Impact?14400:4800;
+                Require(pcm.Length==expected&&repeat.Length==expected,"PCM duration");
+                double energy=0;
+                for(int i=0;i<pcm.Length;i++)
+                {
+                    Require(Finite(pcm[i])&&Math.Abs(pcm[i])<=1&&pcm[i]==repeat[i],"PCM bounds and determinism");
+                    energy+=pcm[i]*pcm[i];
+                }
+                Require(energy>1,"Audible PCM");
+                Require(Math.Abs(pcm[0]-pcm[pcm.Length-1])<.1f,"PCM seam");
+            }
+            Debug.Log("VECTOR LAB DRIVING SOUND PASS | four deterministic PCM clips | bounded pitch and gain");
+        }
         public static void Run()
         {
+            CheckDrivingSound();
             CheckDrivingHandling();
             CheckDrivingHud();
             CheckDrivingTracks();
