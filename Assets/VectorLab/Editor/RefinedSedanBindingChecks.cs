@@ -90,6 +90,53 @@ namespace VectorLab
             for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Corrected reset");
             binding.CopyVertices(s,vertices);
             for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Reset restores sedan mesh");
+            // Use actual panel release state with a prescribed separation
+            // displacement to isolate render ownership from collision timing.
+            var graph=new RefinedComponentGraph(m,s);
+            int splitCases=0,totalRemoved=0,totalDetachedTriangles=0;
+            foreach(var panel in new[]{RefinedSkinBinding.Panel.Hood,RefinedSkinBinding.Panel.Bumper,
+                RefinedSkinBinding.Panel.Roof,RefinedSkinBinding.Panel.Left,RefinedSkinBinding.Panel.Right})
+            {
+                Require(graph.ReleasePanel(panel)>0,"Panel release setup");
+                Vector3 separation=new Vector3(.4f,.7f,-.3f);
+                double splitEnergy=s.EnergyBalanceResidual(),splitElapsed=s.ElapsedTime;
+                corrected.CopyVertices(i=>m.Node(i).Position+(graph.IsAttached(i)?Vector3.zero:separation),vertices,graph);
+                Require(corrected.ComponentFilteringActive,"Component filtering not active");
+                int detachedVertices=0,removed=0,detachedTriangles=0;
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    int owner=graph.ComponentOf(corrected.AnchorId(i,0));
+                    bool attached=owner==graph.MainComponent;
+                    if(!attached)detachedVertices++;
+                    Require(corrected.VertexComponent(i)==owner,"Vertex component ownership");
+                    Require(Vector3.Distance(vertices[i],rest[i]+(attached?Vector3.zero:separation))<.00002f,"Cross-component weight leakage");
+                    Require(Same(vertices[i],vertices[coincident[asset.vertices[i]]]),"Separated vertex seam");
+                }
+                foreach(var group in asset.panels)
+                {
+                    var output=new int[group.indices.Length];
+                    int count=corrected.CopyTriangles(group.indices,output),cursor=0;
+                    for(int i=0;i<group.indices.Length;i+=3)
+                    {
+                        int a=group.indices[i],b=group.indices[i+1],c=group.indices[i+2];
+                        int owner=corrected.VertexComponent(a);
+                        if(owner!=corrected.VertexComponent(b)||owner!=corrected.VertexComponent(c)){removed++;continue;}
+                        Require(cursor+2<count&&output[cursor++]==a&&output[cursor++]==b&&output[cursor++]==c,"Retained material triangle order");
+                        if(owner!=graph.MainComponent)detachedTriangles++;
+                    }
+                    Require(cursor==count,"Triangle count mismatch");
+                }
+                Require(s.ElapsedTime==splitElapsed&&s.EnergyBalanceResidual()==splitEnergy,"Component skin modified physics");
+                if(detachedVertices>0&&removed>0&&detachedTriangles>0)splitCases++;
+                totalRemoved+=removed;totalDetachedTriangles+=detachedTriangles;
+                s.Reset();graph.Refresh();corrected.CopyVertices(s,vertices,graph);
+                Require(!corrected.ComponentFilteringActive,"Reset filtering");
+                for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Separated mesh reset");
+                foreach(var group in asset.panels)
+                    Require(corrected.CopyTriangles(group.indices,new int[group.indices.Length])==group.indices.Length,"Reset triangle topology");
+            }
+            Require(splitCases>0&&totalRemoved>0&&totalDetachedTriangles>0,"Expected visible separated geometry");
+            Debug.Log($"VECTOR LAB SEDAN COMPONENT SKIN PASS | {splitCases}/5 cases with retained detached triangles and cuts | removed {totalRemoved} | detached triangles {totalDetachedTriangles}");
             bool rejected=false;
             try{binding.CopyVertices(s,new Vector3[1]);}catch(ArgumentException){rejected=true;}
             Require(rejected,"Invalid output buffer accepted");
