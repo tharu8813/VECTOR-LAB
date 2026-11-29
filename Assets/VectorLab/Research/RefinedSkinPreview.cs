@@ -41,6 +41,9 @@ namespace VectorLab.Research
         private Material[] sedanMaterials;
         private RefinedSedanBinding sedanBinding;
         private Vector3[] sedanVertices;
+        private RefinedSedanAsset sedanAsset;
+        private int[][] sedanIndexBuffers;
+        private int visibleSedanTriangles;
         private Vector3[] beamVertices;
         private int[] beamIndices;
         private int visibleTriangles,brokenBeams;
@@ -155,16 +158,22 @@ namespace VectorLab.Research
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             visibleTriangles=0;
             components.Refresh();
-            // Cosmetic sedan spans component boundaries; show actual research
-            // patches instead whenever structural separation has occurred.
-            bool sedanVisible=showSedan&&sedanObject!=null&&components.DetachedNodeCount==0;
+            // Cosmetic skin uses component-aware weights and removes triangles
+            // spanning separated structures. Research patches remain selectable.
+            bool sedanVisible=showSedan&&sedanObject!=null;
             if(sedanObject!=null)
             {
                 sedanObject.SetActive(sedanVisible);
                 if(sedanVisible)
                 {
-                    sedanBinding.CopyVertices(solver,sedanVertices);
-                    sedanMesh.vertices=sedanVertices;sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
+                    sedanBinding.CopyVertices(solver,sedanVertices,components);
+                    sedanMesh.vertices=sedanVertices;visibleSedanTriangles=0;
+                    for(int p=0;p<sedanAsset.panels.Length;p++)
+                    {
+                        int count=sedanBinding.CopyTriangles(sedanAsset.panels[p].indices,sedanIndexBuffers[p]);
+                        sedanMesh.SetTriangles(sedanIndexBuffers[p],0,count,p,false);visibleSedanTriangles+=count/3;
+                    }
+                    sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
                 }
             }
             for(int p=0;p<5;p++)
@@ -192,7 +201,8 @@ namespace VectorLab.Research
         }
         private void CreateSedan()
         {
-            var asset=RefinedSedanAsset.Parse(sedanSource.text);
+            var asset=RefinedSedanAsset.Parse(sedanSource.text);sedanAsset=asset;
+            sedanIndexBuffers=new int[asset.panels.Length][];
             sedanBinding=new RefinedSedanBinding(model,asset.vertices,rotationAware:true);
             sedanVertices=new Vector3[sedanBinding.VertexCount];
             sedanBinding.CopyVertices(solver,sedanVertices);
@@ -202,7 +212,7 @@ namespace VectorLab.Research
             sedanMaterials=new Material[asset.panels.Length];
             for(int i=0;i<asset.panels.Length;i++)
             {
-                var p=asset.panels[i];sedanMesh.SetTriangles(p.indices,i,false);
+                var p=asset.panels[i];sedanIndexBuffers[i]=new int[p.indices.Length];sedanMesh.SetTriangles(p.indices,i,false);
                 sedanMaterials[i]=MakeMaterial("Sedan research paint "+i,new Color(p.color.r,p.color.g,p.color.b,p.color.a));
             }
             sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
@@ -251,7 +261,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,365,565),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,365,590),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -266,7 +276,7 @@ namespace VectorLab.Research
             if(GUILayout.Button(running?"Pause":"Run")){if(running)PausePreview();else RunPreview();}
             if(GUILayout.Button("Step"))StepPreview();if(GUILayout.Button("Reset"))ResetPreview();
             GUILayout.EndHorizontal();
-            bool sedan=sedanObject!=null&&GUILayout.Toggle(showSedan,"Sedan cosmetic body (no tearing)");
+            bool sedan=sedanObject!=null&&GUILayout.Toggle(showSedan,"Sedan cosmetic body (component cuts)");
             bool beams=GUILayout.Toggle(showBeams,"Structural beams");
             bool tears=GUILayout.Toggle(hideBrokenEdges,"Hide broken-edge triangles");
             if(beams!=showBeams||tears!=hideBrokenEdges||(sedanObject!=null&&sedan!=showSedan))
@@ -274,7 +284,11 @@ namespace VectorLab.Research
             GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
             GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
-            if(showSedan&&sedanBinding!=null&&components!=null&&components.DetachedNodeCount==0)GUILayout.Label(sedanBinding.RotationFrameValid?"Body rotation correction active":"Body frame unavailable: displacement fallback");
+            if(showSedan&&sedanBinding!=null)
+            {
+                GUILayout.Label($"Sedan triangles {visibleSedanTriangles}/1010");
+                GUILayout.Label(sedanBinding.RotationFrameValid?"Main body rotation correction active":"Body frame unavailable: displacement fallback");
+            }
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
             if(components!=null)
@@ -286,7 +300,7 @@ namespace VectorLab.Research
                     GUILayout.Label($"{panel}: {components.PanelAttachment(panel)} ({components.PanelAttachedNodes(panel)}/25)");
                 }
                 GUILayout.Label($"Engine {components.EngineAttachment} | transmission {components.TransmissionAttachment}");
-                if(components.DetachedNodeCount>0&&showSedan)GUILayout.Label("Separated structure: showing research patches");
+                if(components.DetachedNodeCount>0&&showSedan)GUILayout.Label("Component cuts: cosmetic open surfaces");
                 GUILayout.BeginHorizontal();
                 if(GUILayout.Button("<"))releaseTarget=(RefinedSkinBinding.Panel)(((int)releaseTarget+4)%5);
                 GUILayout.Label(releaseTarget.ToString());
@@ -341,7 +355,7 @@ namespace VectorLab.Research
             if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
             if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
             if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);
-            sedanMaterials=null;sedanBinding=null;sedanVertices=null;
+            sedanMaterials=null;sedanBinding=null;sedanVertices=null;sedanAsset=null;sedanIndexBuffers=null;visibleSedanTriangles=0;
         }
     }
 }
