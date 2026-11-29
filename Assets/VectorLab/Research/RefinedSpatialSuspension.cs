@@ -76,11 +76,11 @@ namespace VectorLab.Research
         public float TotalMass=>layout.TotalMass+4*WheelMass;
         public readonly struct Sample
         {
-            public readonly Vector3 Mount,Hub,Axis,ForceOnBody,GroundNormal;
+            public readonly Vector3 Mount,Hub,Axis,ForceOnBody,GroundNormal,ExtraGroundForce;
             public readonly float Compression,GroundForce,SurfaceGrip;
             public readonly bool Attached;
-            public Sample(Vector3 mount,Vector3 hub,Vector3 axis,Vector3 force,float compression,float ground,bool attached,Vector3 normal,float grip)
-            {Mount=mount;Hub=hub;Axis=axis;ForceOnBody=force;Compression=compression;GroundForce=ground;Attached=attached;GroundNormal=normal;SurfaceGrip=grip;}
+            public Sample(Vector3 mount,Vector3 hub,Vector3 axis,Vector3 force,float compression,float ground,bool attached,Vector3 normal,float grip,Vector3 extraGroundForce=default)
+            {Mount=mount;Hub=hub;Axis=axis;ForceOnBody=force;Compression=compression;GroundForce=ground;Attached=attached;GroundNormal=normal;SurfaceGrip=grip;ExtraGroundForce=extraGroundForce;}
         }
         // A compliant axial link between the hub and a weighted point on
         // two real chassis nodes. The same weights distribute its reaction.
@@ -381,9 +381,22 @@ namespace VectorLab.Research
         public Sample EvaluateRoad(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad road)
         {
             if(road==null)throw new ArgumentNullException(nameof(road));
-            return EvaluateSurface(c,road.ContactAt(hub[Index(c)]));
+            int i=Index(c);
+            var surface=road.ContactAt(hub[i]);
+            var extra=Vector3.zero;
+            if(road.TryAdditionalCurbContact(hub[i],out var curb))
+            {
+                float penetration=RefinedUnsprungSuspension.Radius-Vector3.Dot(hub[i]-curb.Point,curb.Normal);
+                if(penetration>0)
+                {
+                    float force=Mathf.Clamp(RefinedUnsprungSuspension.TireRate*penetration-
+                        RefinedUnsprungSuspension.TireDamping*Vector3.Dot(velocity[i],curb.Normal),0,RefinedUnsprungSuspension.MaxTireForce);
+                    extra=curb.Normal*force;
+                }
+            }
+            return EvaluateSurface(c,surface,extra);
         }
-        private Sample EvaluateSurface(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad.Sample surface)
+        private Sample EvaluateSurface(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad.Sample surface,Vector3 extraGroundForce=default)
         {
             int i=Index(c);
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
@@ -402,8 +415,8 @@ namespace VectorLab.Research
             float penetration=RefinedUnsprungSuspension.Radius-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
             float ground=penetration>0?Mathf.Clamp(RefinedUnsprungSuspension.TireRate*penetration-
                 RefinedUnsprungSuspension.TireDamping*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
-            if(!Finite(force)||!Finite(ground))throw new InvalidOperationException("Invalid spatial force");
-            return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip);
+            if(!Finite(force)||!Finite(ground)||!Finite(extraGroundForce))throw new InvalidOperationException("Invalid spatial force");
+            return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip,extraGroundForce);
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h)
@@ -525,6 +538,10 @@ namespace VectorLab.Research
                     var c=(RefinedSuspensionSupport.Corner)i;
                     var j=samples[i].ForceOnBody*h;
                     var roadImpulse=samples[i].GroundNormal*(samples[i].GroundForce*h);
+                    // The secondary curb impulse is an external reaction,
+                    // not additional tire grip. Include it in momentum audit.
+                    if(samples[i].ExtraGroundForce.sqrMagnitude>0)
+                        roadImpulse+=samples[i].ExtraGroundForce*h;
                     var lowerShare=j*(.5f*(1-StrutUpperWeight));var upperShare=j*(.5f*StrutUpperWeight);
                     Solver.ApplyImpulse(layout.MountNode(c,0),lowerShare);
                     Solver.ApplyImpulse(layout.MountNode(c,1),lowerShare);

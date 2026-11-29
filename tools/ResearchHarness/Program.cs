@@ -17,6 +17,7 @@ internal static class Program
         yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
+        yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -62,6 +63,54 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialCurbContactChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Near(Vector3 a,Vector3 b)=>(a-b).sqrMagnitude<1e-8f;
+        var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:0);
+        var side=new Vector3(2,.1f,-.2f);
+        Require(Near(road.ContactAt(side).Normal,Vector3.up)&&road.ContactAt(side).Point.y==0,"Approach floor");
+        Require(road.TryAdditionalCurbContact(side,out var wall)&&Near(wall.Normal,Vector3.back)&&wall.Point.z==0&&wall.Grip==0,"Vertical face");
+        var edge=new Vector3(2,.30f,-.20f);
+        Require(road.TryAdditionalCurbContact(edge,out var corner)&&Near(corner.Point,new Vector3(2,.15f,0))&&
+            Near(corner.Normal,(edge-corner.Point).normalized)&&corner.Normal.y>0&&corner.Normal.z<0,"Convex edge normal");
+        var top=new Vector3(2,.4f,.1f);
+        Require(Near(road.ContactAt(top).Normal,Vector3.up)&&road.ContactAt(top).Point.y==.15f&&
+            !road.TryAdditionalCurbContact(top,out _),"Raised top without duplicate");
+        Require(Near(road.ContactAt(new Vector3(2,.05f,.01f)).Normal,Vector3.back),"Embedded nearest side exit");
+        Require(Near(road.ContactAt(new Vector3(2,.14f,.2f)).Normal,Vector3.up),"Embedded nearest top exit");
+        Require(!new RefinedSpatialRoad().TryAdditionalCurbContact(side,out _),"Legacy no secondary");
+        bool rejected=false;
+        try{new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,0);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Reject zero curb");
+
+        var flat=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        var distant=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:100));
+        for(int i=0;i<24;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            flat.Step(input);distant.Step(input);SpatialBenchmarkPlan.RequireAxialParity(flat,distant);
+        }
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        var front=RefinedSuspensionSupport.Corner.FrontLeft;
+        float start=probe.Rig.HubPosition(front).z+.24f;
+        var testRoad=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.12f,curbStart:start);
+        var session=new RefinedSpatialDrivingSession(road:testRoad);
+        var support=session.Rig.EvaluateRoad(front,testRoad);
+        Require(support.GroundForce>0&&support.ExtraGroundForce.z<0&&support.ExtraGroundForce.y>0,"Simultaneous floor and curb reactions");
+        bool hit=false;
+        for(int i=0;i<32;i++)
+        {
+            var before=session.Rig.Momentum();
+            var t=session.Step(new RefinedSpatialDrivingSession.Input(gas:i<24,brake:i>=24));
+            var residual=session.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            hit|=t.GroundImpulse.z<-.001f;
+            Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6,"Curb driving momentum and tire audit");
+        }
+        Require(hit,"Curb reaction reached driving ledger");
+        Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
     private static void SpatialRoadProjectionChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
