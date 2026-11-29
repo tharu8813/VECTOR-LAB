@@ -80,6 +80,9 @@ namespace VectorLab.Research
         private float steering;
         private readonly float[] wheelAngles=new float[4];
         private Vector3 driveHeading=Vector3.forward;
+        private RefinedDrivingHandling.CameraMode cameraMode;
+        private Vector3 cameraLook;
+        private bool cameraSnap=true;
         public void ConfigureDriving(Camera camera)
         {drivingMode=true;drivingCamera=camera;showBeams=false;autoRun=true;}
         private RefinedFrontChassis model;
@@ -167,7 +170,7 @@ namespace VectorLab.Research
                 solver=drivingRig.Solver;
                 drivingSubsteps=Math.Max(112,drivingRig.MinimumSubsteps(Dt));
                 if(drivingRig.MinimumSubsteps(Dt)==0)throw new InvalidOperationException("Driving material step guard");
-                powertrain.Reset();steering=0;driveHeading=Vector3.forward;Array.Clear(wheelAngles,0,4);
+                powertrain.Reset();steering=0;driveHeading=Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
             }
             else
             {
@@ -242,6 +245,7 @@ namespace VectorLab.Research
                 }
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
+                if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
                 if(Input.GetKeyDown(KeyCode.P))ToggleDrivingPause();
             }
@@ -284,8 +288,8 @@ namespace VectorLab.Research
                 bool reverse=scriptedDrive?scriptedReverse:Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
                 float desired=scriptedDrive?scriptedSteer:(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-
                     (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
-                steering=Mathf.MoveTowards(steering,desired*26f,100f*Dt);
                 float signed=Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
+                steering=RefinedDrivingHandling.SteeringStep(steering,desired,signed,Dt);
                 powertrain.Step(Dt,signed,
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
@@ -551,14 +555,32 @@ namespace VectorLab.Research
                 wheels[i].transform.localRotation=Quaternion.LookRotation(rail)*Quaternion.Euler(0,i<2?steering:0,0)*Quaternion.Euler(wheelAngles[i],0,0);
             }
         }
+        private void CycleDrivingCamera()
+        {
+            cameraMode=(RefinedDrivingHandling.CameraMode)(((int)cameraMode+1)%3);
+        }
         private void LateUpdate()
         {
             if(!drivingMode||solver==null||drivingCamera==null)return;
-            var center=(solver.Position(14)+solver.Position(15))*.5f+Vector3.up*.6f;
-            Vector3 forward=DriveForward();
-            var target=transform.TransformPoint(center-forward*7+Vector3.up*3.4f);
-            drivingCamera.transform.position=Vector3.Lerp(drivingCamera.transform.position,target,1-Mathf.Exp(-8*Time.unscaledDeltaTime));
-            drivingCamera.transform.LookAt(transform.TransformPoint(center+forward*1.5f));
+            var pose=RefinedDrivingHandling.CameraTarget(DrivingCenter,DriveForward(),DrivingForwardSpeed,cameraMode);
+            var target=transform.TransformPoint(pose.Position);
+            var look=transform.TransformPoint(pose.Look);
+            float dt=Time.unscaledDeltaTime;
+            if(cameraSnap)
+            {
+                drivingCamera.transform.position=target;
+                cameraLook=look;
+                drivingCamera.fieldOfView=pose.Fov;
+                cameraSnap=false;
+            }
+            else
+            {
+                drivingCamera.transform.position=Vector3.Lerp(drivingCamera.transform.position,target,RefinedDrivingHandling.Blend(6,dt));
+                cameraLook=Vector3.Lerp(cameraLook,look,RefinedDrivingHandling.Blend(9,dt));
+                drivingCamera.fieldOfView=Mathf.Lerp(drivingCamera.fieldOfView,pose.Fov,RefinedDrivingHandling.Blend(4,dt));
+            }
+            if((cameraLook-drivingCamera.transform.position).sqrMagnitude>1e-6f)
+                drivingCamera.transform.LookAt(cameraLook);
         }
         private void SelectTrack(RefinedDrivingTrack.Mode mode)
         {
@@ -617,7 +639,7 @@ namespace VectorLab.Research
                 var muted=new Color(.67f,.75f,.81f);
                 HudFill(new Rect(16,16,390,142),HudPanel);
                 HudLabel(new Rect(30,25,350,24),"VECTOR LAB   /   DRIVING ALPHA",hudTitle,HudAccent);
-                HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name,hudTitle,Color.white);
+                HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode,hudTitle,Color.white);
                 HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
                 HudFill(new Rect(top,16,338,126),HudPanel);
@@ -659,7 +681,7 @@ namespace VectorLab.Research
                 HudFill(new Rect(168,dy+123,2,15),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+121,6,19),HudAccent);
                 HudFill(new Rect(16,h-32,w-32,24),HudPanel);
-                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   B BEAMS   F3 DATA   H HUD",hudSmall,muted);
+                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   B BEAMS   F3 DATA   H HUD",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
                 if(showDrivingDiagnostics)
