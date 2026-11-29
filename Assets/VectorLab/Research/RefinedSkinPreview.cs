@@ -118,9 +118,10 @@ namespace VectorLab.Research
             if(!running||solver==null||failed)return;
             try
             {
-                accumulator+=Time.unscaledDeltaTime*Mathf.Clamp(playbackRate,.1f,1f);
+                float rate=Mathf.Clamp(playbackRate,.1f,1f);
+                accumulator+=Time.unscaledDeltaTime*rate;
                 float cap=Dt*MaxTicksPerUpdate;
-                if(accumulator>cap){DroppedWallSeconds+=accumulator-cap;accumulator=cap;}
+                if(accumulator>cap){DroppedWallSeconds+=(accumulator-cap)/rate;accumulator=cap;}
                 int ticks=0;
                 while(accumulator>=Dt&&ticks<MaxTicksPerUpdate&&completed<limit)
                 {Tick();accumulator-=Dt;ticks++;}
@@ -204,7 +205,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,340,300),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,340,325),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -227,6 +228,7 @@ namespace VectorLab.Research
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
             GUILayout.Label($"Triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
+            GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
             GUILayout.Label("Synthetic model / no PhysX coupling");
             GUILayout.EndArea();
         }
