@@ -35,7 +35,8 @@ internal static class Program
         yield return ("refined-static-bounds-envelope",()=>RefinedSubstepEnvelope(false,true));
         yield return ("refined-independent-static-bounds-envelope",()=>RefinedSubstepEnvelope(true,true));
         yield return ("refined-material-guard",RefinedMaterialGuard);
-        yield return ("refined-stage-profile",RefinedStageProfile);
+        yield return ("refined-stage-profile",()=>RefinedStageProfile());
+        yield return ("refined-static-bounds-stage-profile",()=>RefinedStageProfile(true));
         yield return ("static-box-bounds-guards",StaticBoxBoundsGuards);
         yield return ("refined-static-box-workload",()=>RefinedStaticBoxWorkload());
         yield return ("static-plane-separated-guards",StaticPlaneSeparatedGuards);
@@ -809,17 +810,18 @@ internal static class Program
         }
     }
 
-    private static void RefinedStageProfile()
+    private static void RefinedStageProfile(bool staticBounds=false)
     {
-        using var csv=new StreamWriter("Logs/ResearchHarness/refined-stage-profile.csv");
-        csv.WriteLine("scenario,substeps,plain_ms_per_frame,profiled_ms_per_frame,material_ms,resting_ms,travel_ms,drift_ms,contact_ms,ledger_ms,static_sweep_ms,face_sweep_ms,self_sweep_ms,face_queries,patch_rejected_faces,box_hits,static_constraint_count,self_candidates,face_impulses");
+        string label=staticBounds?"static-bounds":"baseline";
+        using var csv=new StreamWriter(staticBounds?"Logs/ResearchHarness/refined-static-bounds-stage-profile.csv":"Logs/ResearchHarness/refined-stage-profile.csv");
+        csv.WriteLine("scenario,substeps,plain_ms_per_frame,profiled_ms_per_frame,material_ms,resting_ms,travel_ms,drift_ms,contact_ms,ledger_ms,static_sweep_ms,face_sweep_ms,self_sweep_ms,material_setup_ms,axial_forces_ms,crush_forces_ms,bend_forces_ms,twist_forces_ms,material_audit_ms,face_queries,patch_rejected_faces,box_hits,static_constraint_count,self_candidates,face_impulses");
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
         foreach(string scenario in new[]{"front","left","right","roof"})
         foreach(int substeps in new[]{92,128})
         {
             bool roof=scenario=="roof";int frames=roof?30:24;
-            NodeBeamSolver Make()=>m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
+            NodeBeamSolver Make()=>m.CreateSolverForPreset(staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch,
                 frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
             void Launch(NodeBeamSolver s)
             {
@@ -831,7 +833,7 @@ internal static class Program
             foreach(var s in new[]{a,b})
             {
                 Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
-                for(int i=0;i<9;i++)if(s.ProfileTicks((NodeBeamSolver.ProfileStage)i)!=0)
+                for(int i=0;i<15;i++)if(s.ProfileTicks((NodeBeamSolver.ProfileStage)i)!=0)
                     throw new InvalidOperationException("Profile reset");
             }
             long ta=0,tb=0;
@@ -856,22 +858,23 @@ internal static class Program
             for(int i=0;i<a.FaceContactCount;i++)
                 if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
                     throw new InvalidOperationException("Profiling changed contact attribution");
-            var values=new double[9];long total=0,nested=0;
+            var values=new double[15];long total=0,nested=0,materialNested=0;
             double Ms(long ticks)=>ticks*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
-            for(int i=0;i<9;i++)
+            for(int i=0;i<values.Length;i++)
             {
                 var stage=(NodeBeamSolver.ProfileStage)i;
                 long ticks=b.ProfileTicks(stage);
                 if(a.ProfileTicks(stage)!=0||ticks<0)throw new InvalidOperationException("Invalid profile ticks");
-                if(i<6)total+=ticks;else nested+=ticks;
+                if(i<6)total+=ticks;else if(i<9)nested+=ticks;else materialNested+=ticks;
                 values[i]=Ms(ticks);
             }
-            if(total<=0||total>tb||nested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Contact))
+            if(total<=0||total>tb||nested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Contact)||
+                materialNested<=0||materialNested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Material))
                 throw new InvalidOperationException("Profile stage accounting");
             string stageCsv=string.Join(",",Array.ConvertAll(values,v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
             csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{Ms(ta):R},{Ms(tb):R},{stageCsv},{b.DiscreteFaceGeometryQueries},{b.PatchBoundsRejectedFaces},{b.BoxContactImpulseCount},{b.StaticConstraintCount},{b.TotalSelfCandidateChecks},{b.FaceContactImpulseCount}"));
             csv.Flush();
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | exact parity"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {label} {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | material setup {values[9]:F3} axial {values[10]:F3} crush {values[11]:F3} bend {values[12]:F3} twist {values[13]:F3} audit {values[14]:F3} | exact parity"));
         }
     }
 
