@@ -24,6 +24,21 @@ namespace VectorLab.Research
         [SerializeField,Range(.1f,1f)] private float playbackRate=.25f;
         private const float Dt=1f/120;
         private const int Substeps=92, MaxTicksPerUpdate=2;
+        [SerializeField] private bool drivingMode;
+        [SerializeField] private Camera drivingCamera;
+        private RefinedUnsprungSuspension drivingRig;
+        private readonly float[] drivingRoad=new float[4];
+        private readonly RefinedTireDrive.Command[] drivingCommands=new RefinedTireDrive.Command[4];
+        private readonly GameObject[] wheels=new GameObject[4];
+        private RefinedSuspensionSupport drivingLayout;
+        private GameObject roadObject;
+        private Material roadMaterial,wheelMaterial;
+        private int drivingSubsteps;
+        private float steering;
+        private readonly float[] wheelAngles=new float[4];
+        private Vector3 driveHeading=Vector3.forward;
+        public void ConfigureDriving(Camera camera)
+        {drivingMode=true;drivingCamera=camera;showBeams=false;autoRun=true;}
         private RefinedFrontChassis model;
         private NodeBeamSolver solver;
         private RefinedSkinBinding binding;
@@ -98,12 +113,26 @@ namespace VectorLab.Research
             if(float.IsNaN(speed)||float.IsInfinity(speed)||speed<2.5f||speed>3.5f)
                 throw new InvalidOperationException("Preview speed outside research range");
             if((int)impact<0||(int)impact>3)throw new InvalidOperationException("Unknown impact");
-            model=new RefinedFrontChassis(refineCabinSkin:true);
-            bool roof=impact==Impact.Roof;
-            solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse,
-                frontalWall:impact==Impact.Front,sideObstacle:impact==Impact.Left?-1:impact==Impact.Right?1:0,roofStriker:roof);
-            if(solver.MinimumMaterialSubsteps(Dt)>Substeps||solver.MinimumMaterialSubsteps(Dt)==0)
-                throw new InvalidOperationException("Preview material step guard");
+            bool roof=!drivingMode&&impact==Impact.Roof;
+            if(drivingMode)
+            {
+                model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+                drivingLayout=new RefinedSuspensionSupport(model);
+                drivingRig=new RefinedUnsprungSuspension(model,new[]{
+                    new StaticBoxContact(new Vector3(-5,0,20),new Vector3(5,2,21))});
+                solver=drivingRig.Solver;
+                drivingSubsteps=Math.Max(112,drivingRig.MinimumSubsteps(Dt));
+                if(drivingRig.MinimumSubsteps(Dt)==0)throw new InvalidOperationException("Driving material step guard");
+                steering=0;driveHeading=Vector3.forward;Array.Clear(wheelAngles,0,4);
+            }
+            else
+            {
+                model=new RefinedFrontChassis(refineCabinSkin:true);
+                solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse,
+                    frontalWall:impact==Impact.Front,sideObstacle:impact==Impact.Left?-1:impact==Impact.Right?1:0,roofStriker:roof);
+                if(solver.MinimumMaterialSubsteps(Dt)>Substeps||solver.MinimumMaterialSubsteps(Dt)==0)
+                    throw new InvalidOperationException("Preview material step guard");
+            }
             binding=new RefinedSkinBinding(model,solver);
             components=new RefinedComponentGraph(model,solver);commandedCuts=0;
             Material material=skinMaterial;
@@ -127,8 +156,10 @@ namespace VectorLab.Research
             }
             CreateResearchVisuals();
             if(sedanSource!=null)CreateSedan();
-            limit=roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
-            if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
+            if(drivingMode)CreateDrivingVisuals();
+            limit=drivingMode?int.MaxValue:roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
+            if(drivingMode)running=true;
+            else if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
             else
             {
                 var direction=impact==Impact.Left?Vector3.left:impact==Impact.Right?Vector3.right:Vector3.forward;
@@ -158,10 +189,12 @@ namespace VectorLab.Research
         }
         private void Update()
         {
+            if(drivingMode&&Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
+            if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null)beamObject.SetActive(showBeams);}
             if(!running||solver==null||failed)return;
             try
             {
-                float rate=Mathf.Clamp(playbackRate,.1f,1f);
+                float rate=drivingMode?1f:Mathf.Clamp(playbackRate,.1f,1f);
                 accumulator+=Time.unscaledDeltaTime*rate;
                 float cap=Dt*MaxTicksPerUpdate;
                 if(accumulator>cap){DroppedWallSeconds+=(accumulator-cap)/rate;accumulator=cap;}
@@ -176,7 +209,22 @@ namespace VectorLab.Research
         private void Tick()
         {
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
-            solver.Step(Dt,Substeps,Vector3.zero);completed++;
+            if(drivingMode)
+            {
+                bool gas=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow);
+                bool reverse=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
+                float desired=(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-
+                    (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
+                steering=Mathf.MoveTowards(steering,desired*26f,100f*Dt);
+                float signed=Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
+                bool braking=Input.GetKey(KeyCode.Space)||(reverse&&signed>.4f)||(gas&&signed<-.4f);
+                double torque=braking?0:gas&&signed<8?480:reverse&&!gas&&signed>-3?-220:0;
+                for(int i=0;i<4;i++)drivingCommands[i]=new RefinedTireDrive.Command(i>=2?torque:0,braking?900:0,1,i<2?steering:0);
+                drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands);
+                for(int i=0;i<4;i++)wheelAngles[i]=(wheelAngles[i]+(float)(drivingRig.Drive.AngularSpeed((RefinedSuspensionSupport.Corner)i)*Dt*Mathf.Rad2Deg))%360f;
+            }
+            else solver.Step(Dt,Substeps,Vector3.zero);
+            completed++;
             lastStepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
         }
         private void StopOnError(Exception e){failed=true;PausePreview();Debug.LogException(e,this);}
@@ -238,6 +286,7 @@ namespace VectorLab.Research
             beamMesh.SetIndices(beamIndices,0,indexCount,MeshTopology.Lines,0,false);
             beamMesh.RecalculateBounds();beamObject.SetActive(showBeams);
             if(striker!=null)striker.transform.localPosition=solver.Position(model.NodeCount);
+            if(drivingMode)RefreshDrivingVisuals();
             lastRefreshMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
         }
         private void CreateSedan()
@@ -311,8 +360,68 @@ namespace VectorLab.Research
             beamObject.AddComponent<MeshRenderer>().sharedMaterial=beamMaterial;
             beamVertices=new Vector3[model.NodeCount];beamIndices=new int[model.BeamCount*2];
         }
+        private Vector3 DriveForward()
+        {
+            Vector3 heading=(solver.Position(28)+solver.Position(29)-solver.Position(0)-solver.Position(1))*.5f;
+            heading.y=0;
+            if(heading.sqrMagnitude>.0001f)driveHeading=heading.normalized;
+            return driveHeading;
+        }
+        private void CreateDrivingVisuals()
+        {
+            roadMaterial=MakeMaterial("Driving asphalt",new Color(.19f,.21f,.23f));
+            wheelMaterial=MakeMaterial("Driving tires",new Color(.04f,.04f,.045f));
+            roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,new Vector3(0,-.08f,0),new Vector3(180,.16f,180));
+            roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            for(int i=0;i<4;i++)
+            {
+                wheels[i]=Primitive("Wheel "+i,PrimitiveType.Cylinder,Vector3.zero,new Vector3(.66f,.12f,.66f));
+                wheels[i].GetComponent<Renderer>().sharedMaterial=wheelMaterial;
+            }
+        }
+        private void RefreshDrivingVisuals()
+        {
+            Vector3 forward=DriveForward();
+            for(int i=0;i<4;i++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)i;
+                var sample=drivingRig.Evaluate(corner,0);
+                var p=(solver.Position(drivingLayout.MountNode(corner,0))+solver.Position(drivingLayout.MountNode(corner,1)))*.5f;
+                p.y=sample.Height;
+                wheels[i].SetActive(sample.Attached);
+                wheels[i].transform.localPosition=p;
+                wheels[i].transform.localRotation=Quaternion.LookRotation(forward)*Quaternion.Euler(0,i<2?steering:0,0)*Quaternion.Euler(wheelAngles[i],0,0)*Quaternion.Euler(0,0,90);
+            }
+        }
+        private void LateUpdate()
+        {
+            if(!drivingMode||solver==null||drivingCamera==null)return;
+            var center=(solver.Position(14)+solver.Position(15))*.5f+Vector3.up*.6f;
+            Vector3 forward=DriveForward();
+            var target=transform.TransformPoint(center-forward*7+Vector3.up*3.4f);
+            drivingCamera.transform.position=Vector3.Lerp(drivingCamera.transform.position,target,1-Mathf.Exp(-8*Time.unscaledDeltaTime));
+            drivingCamera.transform.LookAt(transform.TransformPoint(center+forward*1.5f));
+        }
+        private void DrivingGui()
+        {
+            GUILayout.BeginArea(new Rect(12,12,380,250),GUI.skin.box);
+            GUILayout.Label("VECTOR LAB / SOFTBODY DRIVE ALPHA");
+            if(drivingRig!=null&&solver!=null)
+            {
+                var v=solver.Momentum()/drivingRig.SprungMass;
+                GUILayout.Label($"{new Vector3(v.x,0,v.z).magnitude*3.6f:F1} km/h | wheel {Math.Abs(drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft)):F0} RPM");
+                GUILayout.Label($"Steering {steering:F0} deg | broken beams {brokenBeams} | detached {DetachedNodes}");
+                GUILayout.Label($"Simulation {lastStepMs:F1} ms | dropped wall time {DroppedWallSeconds:F1} s");
+            }
+            GUILayout.Label("WASD / arrows drive | Space brake | R reset | B beams");
+            GUILayout.Label("Drive into the orange wall ahead to test damage.");
+            if(failed)GUILayout.Label("FAILED - check Console");
+            if(GUILayout.Button("Reset vehicle"))ResetPreview();
+            GUILayout.EndArea();
+        }
         private void OnGUI()
         {
+            if(drivingMode&&Application.isPlaying){DrivingGui();return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
@@ -394,7 +503,11 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;Release();}
         private void Release()
         {
-            binding=null;components=null;solver=null;model=null;
+            binding=null;components=null;solver=null;model=null;drivingRig=null;drivingLayout=null;
+            if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
+            for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
+            if(roadMaterial!=null)Destroy(roadMaterial);roadMaterial=null;
+            if(wheelMaterial!=null)Destroy(wheelMaterial);wheelMaterial=null;
             for(int p=0;p<5;p++)
             {
                 if(panels[p]!=null){panels[p].SetActive(false);Destroy(panels[p]);}
