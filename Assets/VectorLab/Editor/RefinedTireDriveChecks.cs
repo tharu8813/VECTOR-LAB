@@ -823,8 +823,81 @@ namespace VectorLab
             double p95=timings[Math.Max(0,(int)Math.Ceiling(timings.Count*.95)-1)];
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
         }
+        private static void CheckSpatialContactOptimization()
+        {
+            // Same process, same inputs, same solver configuration except the
+            // contact shortcut. Timing is diagnostic, never a flaky CI threshold.
+            var baseline=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,optimizeContacts:false);
+            var optimized=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var a=baseline.Rig.Solver;var b=optimized.Rig.Solver;
+            Require(baseline.Substeps==optimized.Substeps&&b.SkipUnchangedContactSweeps&&!a.SkipUnchangedContactSweeps,
+                "Identical spatial resolution");
+            double referenceMs=0,optimizedMs=0;
+            void EqualState(RefinedSpatialSuspension left,RefinedSpatialSuspension right)
+            {
+                var x=left.Solver;var y=right.Solver;
+                for(int i=0;i<x.NodeCount;i++)
+                    Require(x.Position(i).Equals(y.Position(i))&&x.Velocity(i).Equals(y.Velocity(i)),"Exact contact shortcut node state");
+                for(int i=0;i<x.BeamCount;i++)
+                    Require(x.IsBroken(i)==y.IsBroken(i)&&x.RestLength(i)==y.RestLength(i),"Exact contact shortcut material state");
+                for(int i=0;i<4;i++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)i;
+                    Require(left.HubPosition(c).Equals(right.HubPosition(c))&&left.HubVelocity(c).Equals(right.HubVelocity(c))&&
+                        left.AngularSpeed(c)==right.AngularSpeed(c),"Exact contact shortcut hub state");
+                }
+                Require(x.ContactImpulse.Equals(y.ContactImpulse)&&x.ContactImpulseCount==y.ContactImpulseCount&&
+                    x.FaceContactImpulseCount==y.FaceContactImpulseCount&&x.ContactCorrectionDistance==y.ContactCorrectionDistance&&
+                    x.FaceContactCorrectionDistance==y.FaceContactCorrectionDistance&&x.TotalContactKineticLoss==y.TotalContactKineticLoss&&
+                    x.ContactProjectionEnergy==y.ContactProjectionEnergy&&x.AxialDampingLoss==y.AxialDampingLoss&&
+                    x.FractureEnergyLoss==y.FractureEnergyLoss,"Exact contact shortcut energy and impulse ledger");
+            }
+            for(int i=0;i<96;i++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:i<72,brake:i>=72,steer:i>=36&&i<72?.5f:0);
+                // Alternate ordering to reduce systematic timing bias.
+                for(int j=0;j<2;j++)
+                {
+                    bool fast=(i+j)%2==1;
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    (fast?optimized:baseline).Step(input);
+                    double ms=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                    if(fast)optimizedMs+=ms;else referenceMs+=ms;
+                }
+                EqualState(baseline.Rig,optimized.Rig);
+            }
+            Require(optimized.Rig.MaterialGuardEvaluations==1&&baseline.Rig.MaterialGuardEvaluations==1,"Fixed-duration material guard cached");
+            Require(b.DiscreteFaceGeometryQueries<=a.DiscreteFaceGeometryQueries&&b.PatchBoundsValidationFaces<=a.PatchBoundsValidationFaces,
+                "No extra contact geometry queries");
+            long skipped=b.UnchangedContactSweepsSkipped;
+            long originalQueries=a.DiscreteFaceGeometryQueries,fastQueries=b.DiscreteFaceGeometryQueries;
+            // Separate inverted drop with real active chassis-plane contact.
+            var dropA=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:180,initialClearance:.025f);
+            var dropB=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:180,initialClearance:.025f);
+            dropB.Solver.SkipUnchangedContactSweeps=true;
+            var road=new float[4];
+            for(int i=0;i<12;i++)
+            {
+                dropA.Step(Dt,baseline.Substeps,road);dropB.Step(Dt,baseline.Substeps,road);
+                EqualState(dropA,dropB);
+            }
+            Require(dropB.Solver.PlaneContactImpulseCount>0,"Optimization retains actual inverted ground contact");
+            // Verify a genuinely separated configuration exercises the shortcut.
+            var clear=new RefinedSpatialSuspension(guided:true,groundContact:true,initialClearance:1);
+            clear.Solver.SkipUnchangedContactSweeps=true;
+            clear.Step(Dt,baseline.Substeps,road);
+            Require(clear.Solver.UnchangedContactSweepsSkipped>0||skipped>0||dropB.Solver.UnchangedContactSweepsSkipped>0,
+                "At least one unchanged contact pass skipped");
+            bool rejected=false;
+            try{clear.Step(Dt*.5f,4,road);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&clear.MaterialGuardEvaluations==2,"Changed duration rechecks material guard");
+            optimized.Reset();
+            Require(b.UnchangedContactSweepsSkipped==0,"Sweep diagnostic reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL OPTIMIZATION PASS | exact state and ledgers | skipped {skipped} sweeps | face queries {originalQueries} -> {fastQueries} | mean {referenceMs/96:F3} -> {optimizedMs/96:F3} ms | diagnostic"));
+        }
         public static void Run()
         {
+            CheckSpatialContactOptimization();
             CheckSpatialDrivingSession();
             CheckSpatialDifferential();
             CheckSpatialWheelFailure();
