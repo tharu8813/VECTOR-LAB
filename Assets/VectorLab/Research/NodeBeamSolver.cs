@@ -284,6 +284,22 @@ namespace VectorLab.Research
         private readonly Action<int> axialGeometryChunk;
         public int AxialGeometryWorkers { get; }
         public long AxialGeometryBatches { get; private set; }
+        // Optional per-substep geometry reuse; positions are unchanged during
+        // axial/crush/bend force assembly. Never used by energy or contact queries.
+        private float[] bendCachedLengths;
+        private Vector3[] bendCachedAxes;
+        private bool reuseBendGeometry;
+        public bool ReuseBendGeometry
+        {
+            get=>reuseBendGeometry;
+            set
+            {
+                if(value&&bendCachedLengths==null)
+                {bendCachedLengths=new float[beams.Length];bendCachedAxes=new Vector3[beams.Length];}
+                reuseBendGeometry=value;
+            }
+        }
+        public long BendGeometryReuses { get; private set; }
         private readonly bool[] broken;
         private readonly float maxFrequencySquared, maxDampingRate;
         // Optional diagnostic wall-clock timers. Contact sub-stages are
@@ -901,7 +917,7 @@ namespace VectorLab.Research
             DiscreteFaceGeometryQueries=0;DiscreteFaceBoundsRejected=0;FrozenPotentialEvaluations=0;
             FaceTravelPairChecks=FaceTravelVelocityEvaluations=0;
             TravelGroupChecks=TravelGroupCertifiedPairs=TravelGroupBoundsBuilds=0;
-            AxialGeometryBatches=0;
+            AxialGeometryBatches=0;BendGeometryReuses=0;
             FaceBoundsBuilds=FaceBoundsReuses=FaceBoundsInvalidations=0;
             PatchBoundsBuilds=PatchBoundsReuses=PatchBoundsInvalidations=PatchBoundsRejectedGroups=PatchBoundsRejectedFaces=PatchBoundsValidationFaces=0;
             PatchDirectValidationFaces=0;
@@ -1024,6 +1040,7 @@ namespace VectorLab.Research
                     length = delta.magnitude;
                     axis = length > 1e-7f ? delta / length : initialDirections[i];
                 }
+                if(reuseBendGeometry){bendCachedLengths[i]=length;bendCachedAxes[i]=axis;}
                 float totalStrain = (length - originalLengths[i]) / originalLengths[i];
                 if ((b.TensionOnly ? totalStrain : Mathf.Abs(totalStrain)) >= b.BreakStrain)
                 {
@@ -1066,13 +1083,33 @@ namespace VectorLab.Research
             {
                 if (!BendActive(i)) continue;
                 var joint = bends[i];
-                Vector3 a = positions[joint.A] - positions[joint.B];
-                Vector3 c = positions[joint.C] - positions[joint.B];
-                float la = a.magnitude, lc = c.magnitude;
+                int left=joint.Spec.LeftBeam,right=joint.Spec.RightBeam;
+                Vector3 a=Vector3.zero,c=Vector3.zero;
+                float la,lc;
+                if(reuseBendGeometry)
+                {la=bendCachedLengths[left];lc=bendCachedLengths[right];}
+                else
+                {
+                    a=positions[joint.A]-positions[joint.B];c=positions[joint.C]-positions[joint.B];
+                    la=a.magnitude;lc=c.magnitude;
+                }
                 if (la < .5f * originalLengths[joint.Spec.LeftBeam] ||
                     lc < .5f * originalLengths[joint.Spec.RightBeam])
                     throw new InvalidOperationException("Active bending joint collapsed; reset required.");
-                Vector3 u = a / la, v = c / lc;
+                Vector3 u,v;
+                // The collapse guard above is unchanged. For tiny lengths
+                // the axial fallback direction is not equivalent; use original math.
+                if(reuseBendGeometry&&la>1e-7f&&lc>1e-7f)
+                {
+                    u=beams[left].A==joint.B?bendCachedAxes[left]:-bendCachedAxes[left];
+                    v=beams[right].A==joint.B?bendCachedAxes[right]:-bendCachedAxes[right];
+                    BendGeometryReuses++;
+                }
+                else
+                {
+                    if(reuseBendGeometry){a=positions[joint.A]-positions[joint.B];c=positions[joint.C]-positions[joint.B];}
+                    u=a/la;v=c/lc;
+                }
                 float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f);
                 // U = k(1 + u dot v); F = -gradient(U). No singular acos
                 // derivative at the straight rest configuration.
