@@ -98,7 +98,7 @@ namespace VectorLab
             var tire=wheel.Groups[0];int n=RefinedDrivingVisualGeometry.Segments;
             Vector3 Normal(int offset)
             {
-                var a=wheel.Vertices[tire[offset]],b=wheel.Vertices[tire[offset+1]],c=wheel.Vertices[tire[offset+2]];
+                Vector3 a=wheel.Vertices[tire[offset]],b=wheel.Vertices[tire[offset+1]],c=wheel.Vertices[tire[offset+2]];
                 return Vector3.Cross(b-a,c-a);
             }
             Require(Normal(0).x<0&&Normal(3*n*6).y>0&&Normal(6*n*6).x>0,"Tire outward winding");
