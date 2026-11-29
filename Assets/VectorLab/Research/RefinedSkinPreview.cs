@@ -159,7 +159,44 @@ namespace VectorLab.Research
         {
             if(!Application.isPlaying)return;
             try{Initialize();running=autoRun;}
-            catch(Exception e){failed=true;running=false;Debug.LogException(e,this);Release();}
+            catch(Exception e){failed=true;running=false;Debug.LogException(e,this);if(drivingMode)SaveDrivingDiagnostic("initialization-failure",e);Release();}
+        }
+        private System.Collections.IEnumerator Start()
+        {
+            // Exercise the actual packaged release executable, not the development smoke scene.
+            if(!drivingMode||!Application.isBatchMode||
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-driving-startup-check")<0)yield break;
+            PausePreview();
+            yield return null; // allow deferred collider destruction
+            try
+            {
+                if(!Initialized||!HasSedanSource||!HasDrivingCamera||!IsDrivingMode||
+                    drivingSurfaceShader==null||drivingLineShader==null||CompletedTicks!=0)
+                    throw new InvalidOperationException("Release scene initialization incomplete");
+                int wheelCount=0,bodyCount=0;
+                foreach(var filter in GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if(!filter.gameObject.activeInHierarchy)continue;
+                    if(filter.sharedMesh==null)throw new InvalidOperationException("Missing active mesh");
+                    if(filter.name.StartsWith("Wheel ",StringComparison.Ordinal))wheelCount++;
+                    if(filter.name=="Sedan cosmetic body")bodyCount++;
+                }
+                if(wheelCount!=4||bodyCount!=1||GetComponentsInChildren<Collider>(true).Length!=0)
+                    throw new InvalidOperationException("Release mesh hierarchy invalid");
+                for(int i=0;i<12;i++)
+                {
+                    StepDrivingForSmoke(true,false,false,0);
+                    if(!Initialized||CompletedTicks!=i+1)throw new InvalidOperationException("Release motion tick "+i);
+                }
+                if(!(DrivingForwardSpeed>0))throw new InvalidOperationException("Release vehicle did not move forward");
+                Debug.Log("VECTOR LAB DRIVING RELEASE STARTUP PASS | 12 driven ticks, serialized scene, mesh hierarchy");
+                Application.Quit(0);
+            }
+            catch(Exception e)
+            {
+                Debug.LogError("VECTOR LAB DRIVING RELEASE STARTUP FAIL | "+e);
+                Application.Quit(1);
+            }
         }
         private void Initialize()
         {
@@ -232,7 +269,7 @@ namespace VectorLab.Research
             if(!Application.isPlaying||!isActiveAndEnabled)return;
             running=false;
             try{Initialize();}
-            catch(Exception e){failed=true;Debug.LogException(e,this);Release();}
+            catch(Exception e){failed=true;Debug.LogException(e,this);if(drivingMode)SaveDrivingDiagnostic("reset-failure",e);Release();}
         }
         [ContextMenu("Research/Run")]
         public void RunPreview(){if(solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
@@ -261,6 +298,7 @@ namespace VectorLab.Research
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){Application.Quit();return;}
                 if(Input.GetKeyDown(KeyCode.M)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
                 if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
+                if(Input.GetKeyDown(KeyCode.F9))SaveDrivingDiagnostic("manual",null);
                 if(Input.GetKeyDown(KeyCode.P))ToggleDrivingPause();
             }
             if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}if(!running&&solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
@@ -325,7 +363,39 @@ namespace VectorLab.Research
             completed++;
             lastStepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
         }
-        private void StopOnError(Exception e){failed=true;PausePreview();Debug.LogException(e,this);}
+        private void StopOnError(Exception e)
+        {
+            failed=true;PausePreview();Debug.LogException(e,this);
+            if(drivingMode&&!Application.isBatchMode)SaveDrivingDiagnostic("runtime-failure",e);
+        }
+        private void SaveDrivingDiagnostic(string reason,Exception error)
+        {
+            if(!drivingMode||Application.isBatchMode)return;
+            try
+            {
+                var lines=new System.Collections.Generic.List<string>();
+                lines.Add("VECTOR LAB / DRIVING ALPHA DIAGNOSTIC");
+                lines.Add("utc="+DateTime.UtcNow.ToString("O"));
+                lines.Add("reason="+reason);
+                lines.Add("version="+Application.version+" | unity="+Application.unityVersion);
+                lines.Add("scenario="+drivingScenario+" | camera="+cameraMode);
+                lines.Add("initialized="+Initialized+" | running="+running+" | failed="+failed+" | outside="+outsideTrack);
+                lines.Add("ticks="+completed+" | substeps="+drivingSubsteps);
+                lines.Add("broken_beams="+brokenBeams+" | detached_nodes="+DetachedNodes+" | box_hits="+DrivingBoxHits);
+                lines.Add(FormattableString.Invariant($"speed_mps={DrivingForwardSpeed:R} | gear={powertrain.Gear} | rpm={powertrain.EngineRpm:R} | steer={steering:R}"));
+                lines.Add(FormattableString.Invariant($"physics_ms={framePhysicsMs:F3} | last_step_ms={lastStepMs:F3} | mesh_ms={lastRefreshMs:F3} | realtime={simulationRate:F4} | dropped_seconds={DroppedWallSeconds:F4}"));
+                var center=DrivingCenter;
+                lines.Add(FormattableString.Invariant($"center_m={center.x:R},{center.y:R},{center.z:R}"));
+                lines.Add("resolution="+Screen.width+"x"+Screen.height+" | sound_muted="+soundMuted);
+                if(error!=null)lines.Add("exception="+error);
+                string folder=System.IO.Path.Combine(Application.persistentDataPath,"DrivingDiagnostics");
+                System.IO.Directory.CreateDirectory(folder);
+                string path=System.IO.Path.Combine(folder,DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,8)+".txt");
+                System.IO.File.WriteAllLines(path,lines);
+                Debug.Log("VECTOR LAB DRIVING DIAGNOSTIC SAVED | "+path,this);
+            }
+            catch(Exception e){Debug.LogWarning("Could not save driving diagnostic: "+e.Message,this);}
+        }
         private void Refresh()
         {
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
@@ -727,7 +797,7 @@ namespace VectorLab.Research
                 HudFill(new Rect(168,dy+123,2,15),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+121,6,19),HudAccent);
                 HudFill(new Rect(16,h-32,w-32,24),HudPanel);
-                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   H HUD",hudSmall,muted);
+                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
                 if(showDrivingDiagnostics)
