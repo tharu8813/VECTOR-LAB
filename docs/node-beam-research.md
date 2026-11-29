@@ -877,6 +877,18 @@ RefinedSkinPreview is a separate Unity-only MonoBehaviour, not installed in the 
 
 Manual Unity smoke: open a new test scene, create an empty GameObject at origin with unit scale, add Vector Lab > Research > Refined Skin Preview, add a camera/light or inspect Scene view, enter Play Mode. Default paused; component context menu Research/Step One Tick, Research/Run, Research/Pause, Research/Reset (Play Mode). Use the supported scenario/speed settings (3 m/s baseline; 2.5/3.5 m/s independent), reset after changing them. Compare roof dent and beam gizmos, toggle broken-edge filtering before reset, verify cleanup when disabled. This preview is synthetic and rendering is not benchmarked. New CI pending; the standalone harness does not compile the Unity-only component. Actual Unity compile/play-mode validation remains required.
 
+## S06f-7c: standalone interactive collision lab
+
+CI #242 (46224377691, c63c8e9) passed both jobs, failures=0, including RefinedSkinBindingChecks and all 27 operating-point candidates. Worst p95 10.439 ms, Step-only 120 Hz budget false; this host-dependent result does not invalidate numerical accuracy but confirms the runtime performance gate remains open.
+
+Expose read-only immutable static plane/box geometry from the solver (b37c3c9), with exact front/left/right/roof geometry checks (28c12be). Preview now draws a finite wall slab aligned with the infinite front contact plane, exact finite side obstacle bounds, roof striker, and a single dynamic line mesh for intact beams. All primitive colliders are disabled and removed; no PhysX interaction. Game view controls allow scenario/speed selection (changing either resets), run/pause/manual tick/reset, beam display, visual triangle filtering and playback rate from 10% to 100% (default 25%). The tick size, substeps and solver settings are unchanged; dropped wall time and last Step/mesh refresh times are separate diagnostics, not a performance gate. Unscreened scenario/speed combinations are exploratory. Generated resources are released on disable/reset.
+
+Unity menu Vector Lab > Research > Open Softbody Collision Lab creates or opens Assets/VectorLab/RefinedResearch.unity with a camera, light and preview. Existing scenes are not overwritten; the save prompt protects unsaved changes and the normal build scene list and project settings are untouched. Enter Play Mode to use the controls in Game view. RunSceneSmoke uses a temporary additive empty scene and checks hierarchy and absence of PhysX components; it does not enter Play Mode or render. Optional Windows verification:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify-unity.ps1 -StrictResearch -ProfileResearch -ResearchScene
+```
+Scene smoke log: Logs/Verification/research-scene.log. The .NET harness checks solver geometry only, not Unity-only UI/mesh/scene APIs. Actual pinned-editor compilation, scene creation, play-mode controls, rendering and cleanup still require a Unity installation. No change to driving integration, no default preset promotion, no claim of a calibrated vehicle or sustained 120 Hz.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
