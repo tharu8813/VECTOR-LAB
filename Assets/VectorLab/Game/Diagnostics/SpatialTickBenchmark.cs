@@ -36,11 +36,21 @@ namespace VectorLab.Game.Diagnostics
             string path=index+1<args.Length&&!args[index+1].StartsWith("-",StringComparison.Ordinal)?args[index+1]:"spatial-tick-benchmark.csv";
             try
             {
+                Debug.Log("VECTOR LAB SPATIAL BENCHMARK PARITY | "+Parity());
+                // Baseline without the face-sweep prefilter, then the runtime default.
+                var prefilter=RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter;
+                RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter=null;
+                var baseline=Run(Path.ChangeExtension(path,null)+"-no-prefilter.csv");
+                RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter=prefilter;
+                Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                    "VECTOR LAB SPATIAL BENCHMARK BASELINE | {0} no prefilter | mean {1:F3} p50 {2:F3} p95 {3:F3} max {4:F3} ms",
+                    Backend,baseline.MeanMs,baseline.P50Ms,baseline.P95Ms,baseline.MaxMs));
                 var summary=Run(path);
                 Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                    "VECTOR LAB SPATIAL BENCHMARK | {0} | {1} ticks | mean {2:F3} p50 {3:F3} p95 {4:F3} max {5:F3} ms | budget {6} ms {7} | {8}",
+                    "VECTOR LAB SPATIAL BENCHMARK | {0} prefilter "+(RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter?.GetType().Name??"none")+" | {1} ticks | mean {2:F3} p50 {3:F3} p95 {4:F3} max {5:F3} ms | budget {6} ms {7} | {8}",
                     Backend,summary.Ticks,summary.MeanMs,summary.P50Ms,summary.P95Ms,summary.MaxMs,BudgetMs,
                     summary.WithinBudget?"MET":"MISSED",path));
+                Debug.Log("VECTOR LAB SPATIAL BENCHMARK STAGES | "+Backend+" | "+ProfileStages(240));
                 Application.Quit(0);
             }
             catch(Exception e)
@@ -60,6 +70,59 @@ namespace VectorLab.Game.Diagnostics
                 return "Mono";
 #endif
             }
+        }
+
+        // The runtime prefilter must not change a bit: compare a session using it
+        // against the managed reference, state by state, and its flags directly.
+        public static string Parity()
+        {
+            var prefilter=RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter;
+            if(prefilter==null)return "no runtime prefilter installed";
+            var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var reference=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,optimizeContacts:true);
+            reference.Rig.Solver.FaceSweepPrefilter=ManagedFaceSweepPrefilter.Instance;
+            int flagMismatches=0;
+            for(int t=0;t<180;t++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:t<120,brake:t>=120,steer:t>=60&&t<120?.8f:0);
+                fast.Step(input);reference.Step(input);
+                var a=fast.Rig.Solver;var b=reference.Rig.Solver;
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    Vector3 x=a.Position(i),y=b.Position(i),u=a.Velocity(i),w=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=w.x||u.y!=w.y||u.z!=w.z)
+                        throw new InvalidOperationException($"Runtime prefilter changed node {i} at tick {t}");
+                }
+                flagMismatches+=a.CompareFaceSweepPrefilters(prefilter,ManagedFaceSweepPrefilter.Instance);
+            }
+            if(flagMismatches!=0)throw new InvalidOperationException($"Runtime prefilter flags differ in {flagMismatches} groups");
+            return $"{prefilter.GetType().Name} bit-identical to managed reference over 180 ticks, flags identical, skipped groups {fast.Rig.Solver.FaceSweepPrefilterSkippedGroups}";
+        }
+
+        // Separate run with the solver's stage timers on (they add overhead, so
+        // the budget figure above comes from the untimed run). Mean ms per tick.
+        public static string ProfileStages(int ticks)
+        {
+            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var gas=new RefinedSpatialDrivingSession.Input(gas:true);
+            for(int i=0;i<120;i++)session.Step(gas);
+            session.Reset();
+            var solver=session.Rig.Solver;
+            solver.StageProfilingEnabled=true;
+            long start=Stopwatch.GetTimestamp();
+            for(int i=0;i<ticks;i++)session.Step(i<ticks/2?gas:new RefinedSpatialDrivingSession.Input(gas:true,steer:.6f));
+            double total=(Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency/ticks;
+            var text=new System.Text.StringBuilder();
+            text.Append(string.Format(CultureInfo.InvariantCulture,"total {0:F3}",total));
+            double solverSum=0;
+            foreach(NodeBeamSolver.ProfileStage stage in Enum.GetValues(typeof(NodeBeamSolver.ProfileStage)))
+            {
+                double ms=solver.ProfileTicks(stage)*1000.0/Stopwatch.Frequency/ticks;
+                if(stage<=NodeBeamSolver.ProfileStage.Ledger)solverSum+=ms;
+                text.Append(string.Format(CultureInfo.InvariantCulture," | {0} {1:F3}",stage,ms));
+            }
+            text.Append(string.Format(CultureInfo.InvariantCulture," | outside solver {0:F3} ms",total-solverSum));
+            return text.ToString();
         }
 
         // Same inputs every run: 1 s warm-up (JIT, caches), then launch,

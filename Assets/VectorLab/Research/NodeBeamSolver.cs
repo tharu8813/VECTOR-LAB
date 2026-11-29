@@ -108,6 +108,69 @@ namespace VectorLab.Research
         private readonly bool[] patchValid,patchValidated;
         private readonly bool directPatchValidation;
         public long PatchDirectValidationFaces { get; private set; }
+        // Optional batch prefilter for discrete face sweeps (see FaceSweepPrefilter).
+        // Only used with discrete triangle bounds rejection and patch bounds;
+        // groups it marks separated are skipped exactly as the per-group path would.
+        private IFaceSweepPrefilter faceSweepPrefilter;
+        private FaceSweepLayout faceSweepLayout;
+        private byte[] faceSweepSeparated;
+        public IFaceSweepPrefilter FaceSweepPrefilter
+        {
+            get=>faceSweepPrefilter;
+            set
+            {
+                if(value!=null&&(patchValid==null||!rejectDiscreteFaceBounds||continuousFaceContact))
+                    throw new InvalidOperationException("Face sweep prefilter requires discrete bounds rejection and patch bounds.");
+                if(value!=null&&faceSweepLayout==null){faceSweepLayout=BuildFaceSweepLayout();faceSweepSeparated=new byte[faceGroups.Length];}
+                faceSweepPrefilter=value;
+            }
+        }
+        public FaceSweepLayout FaceSweepLayoutForTests=>faceSweepLayout??BuildFaceSweepLayout();
+        // Diagnostic: evaluate two prefilters at the current positions and
+        // count groups where their flags differ (must be zero).
+        public int CompareFaceSweepPrefilters(IFaceSweepPrefilter first,IFaceSweepPrefilter second)
+        {
+            var layout=FaceSweepLayoutForTests;
+            var a=new byte[layout.GroupCount];var b=new byte[layout.GroupCount];
+            first.Evaluate(layout,positions,a);second.Evaluate(layout,positions,b);
+            int mismatches=0;
+            for(int g=0;g<a.Length;g++)if(a[g]!=b[g])mismatches++;
+            return mismatches;
+        }
+        public long FaceSweepPrefilterSkippedGroups { get; private set; }
+        public long FaceSweepPrefilterEvaluations { get; private set; }
+        private FaceSweepLayout BuildFaceSweepLayout()
+        {
+            if(patchBoundsIds==null)throw new InvalidOperationException("Face sweep layout requires patch bounds.");
+            int groups=faceGroups.Length,faces=0;
+            foreach(var group in faceGroups)faces+=group.Length;
+            var query=new int[groups];var radius=new float[groups];var patch=new int[groups];
+            var start=new int[groups];var count=new int[groups];
+            var fa=new int[faces];var fb=new int[faces];var fc=new int[faces];
+            int cursor=0;
+            for(int g=0;g<groups;g++)
+            {
+                var group=faceGroups[g];
+                query[g]=faceContacts[group[0]].Node;radius[g]=nodes[query[g]].Radius;
+                patch[g]=patchBoundsIds[g];start[g]=cursor;count[g]=group.Length;
+                foreach(int index in group)
+                {
+                    var f=faceContacts[index];
+                    if(f.Node!=query[g])throw new InvalidOperationException("Face group mixes query nodes.");
+                    fa[cursor]=f.A;fb[cursor]=f.B;fc[cursor]=f.C;cursor++;
+                }
+            }
+            int patches=patchBoundsVertices.Length,vertices=0;
+            foreach(var list in patchBoundsVertices)vertices+=list.Length;
+            var vStart=new int[patches];var vCount=new int[patches];var flat=new int[vertices];
+            cursor=0;
+            for(int id=0;id<patches;id++)
+            {
+                vStart[id]=cursor;vCount[id]=patchBoundsVertices[id].Length;
+                foreach(int v in patchBoundsVertices[id])flat[cursor++]=v;
+            }
+            return new FaceSweepLayout(query,radius,patch,start,count,fa,fb,fc,vStart,vCount,flat,nodes.Length);
+        }
         public int UniquePatchBounds=>patchValid?.Length??0;
         public long PatchBoundsBuilds { get; private set; }
         public long PatchBoundsReuses { get; private set; }
@@ -1814,9 +1877,19 @@ namespace VectorLab.Research
             // Static/self contact and drift can move vertices between sweeps.
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
             if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);
+            // Flags hold for the positions at sweep start; a face response
+            // clears the flags that depend on the four nodes it moves.
+            bool prefiltered=faceSweepPrefilter!=null;
+            if(prefiltered){faceSweepPrefilter.Evaluate(faceSweepLayout,positions,faceSweepSeparated);FaceSweepPrefilterEvaluations++;}
             for(int groupIndex=0;groupIndex<faceGroups.Length;groupIndex++)
             {
                 var group=faceGroups[groupIndex];
+                if(prefiltered&&faceSweepSeparated[groupIndex]!=0)
+                {
+                    FaceSweepPrefilterSkippedGroups++;DiscreteFaceBoundsRejected+=group.Length;
+                    if(patchBoundsIds[groupIndex]>=0){PatchBoundsRejectedGroups++;PatchBoundsRejectedFaces+=group.Length;}
+                    continue;
+                }
                 if(patchValid!=null&&RejectSharedPatch(groupIndex,group))
                 {
                     PatchBoundsRejectedGroups++;PatchBoundsRejectedFaces+=group.Length;
@@ -1845,6 +1918,12 @@ namespace VectorLab.Research
                 if(depth<0)continue;
                 if(g.Distance<=1e-7f)
                     throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
+                if(prefiltered)
+                {
+                    // The response moves only these four nodes.
+                    faceSweepLayout.Invalidate(i,faceSweepSeparated);faceSweepLayout.Invalidate(a,faceSweepSeparated);
+                    faceSweepLayout.Invalidate(b,faceSweepSeparated);faceSweepLayout.Invalidate(c,faceSweepSeparated);
+                }
                 bool impulse=ApplyFaceResponse(selected,g,depth,allowRestitution);
                 changed|=depth>0||impulse;
                 if(depth>0&&faceBoundsValid!=null)

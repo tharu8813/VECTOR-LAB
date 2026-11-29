@@ -747,6 +747,58 @@ namespace VectorLab
             Require(rig.RearCarrierRpm==0&&rig.DetachedWheelCount==0,"Differential reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL DIFFERENTIAL PASS | open gap {openGap:F4} | LSD gap {limitedGap:F4} | locked gap {lockedGap:F4} rad/s | max momentum residual {maxError:F6} Ns"));
         }
+        // The batch face-sweep prefilter must not change a single bit of state:
+        // same positions, velocities, fractures and face impulse records.
+        internal static void RequireSameSolverState(NodeBeamSolver a,NodeBeamSolver b,string label)
+        {
+            for(int i=0;i<a.NodeCount;i++)
+            {
+                Vector3 x=a.Position(i),y=b.Position(i),u=a.Velocity(i),w=b.Velocity(i);
+                Require(x.x==y.x&&x.y==y.y&&x.z==y.z&&u.x==w.x&&u.y==w.y&&u.z==w.z,label+" node state");
+            }
+            for(int i=0;i<a.BeamCount;i++)Require(a.IsBroken(i)==b.IsBroken(i),label+" fracture");
+            for(int i=0;i<a.FaceContactCount;i++)
+                Require(a.FaceImpulseCount(i)==b.FaceImpulseCount(i)&&a.FaceImpulseMagnitude(i)==b.FaceImpulseMagnitude(i),label+" face impulses");
+        }
+        public static void CheckFaceSweepPrefilter(IFaceSweepPrefilter prefilter,string name)
+        {
+            // 1. Integrated driving: launch, steering and braking.
+            var plain=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            fast.Rig.Solver.FaceSweepPrefilter=prefilter;
+            for(int t=0;t<180;t++)
+            {
+                var input=t<90?new RefinedSpatialDrivingSession.Input(gas:true):
+                    t<140?new RefinedSpatialDrivingSession.Input(gas:true,steer:.7f):new RefinedSpatialDrivingSession.Input(brake:true);
+                plain.Step(input);fast.Step(input);
+                RequireSameSolverState(plain.Rig.Solver,fast.Rig.Solver,name+" driving");
+                for(int c=0;c<4;c++)
+                {
+                    var corner=(RefinedSuspensionSupport.Corner)c;
+                    Require(plain.Rig.HubPosition(corner).Equals(fast.Rig.HubPosition(corner))&&
+                        plain.Rig.AngularSpeed(corner)==fast.Rig.AngularSpeed(corner),name+" driving hubs");
+                }
+            }
+            long drivingSkips=fast.Rig.Solver.FaceSweepPrefilterSkippedGroups;
+            Require(drivingSkips>0&&fast.Rig.Solver.FaceSweepPrefilterEvaluations>0,name+" driving prefilter active");
+            // 2. Frontal wall crash at 6 m/s: many face responses invalidate the
+            // flags mid-sweep and the per-group path must take over.
+            var model=new RefinedFrontChassis(refineCabinSkin:true);
+            var reference=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,frontalWall:true);
+            var crash=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,frontalWall:true);
+            crash.FaceSweepPrefilter=prefilter;
+            foreach(var solver in new[]{reference,crash})
+                for(int i=0;i<model.NodeCount;i++)solver.ApplyImpulse(i,Vector3.forward*6*model.Node(i).Mass);
+            long responses=0;
+            for(int frame=0;frame<20;frame++)
+            {
+                reference.Step(1f/120,256,Vector3.zero);crash.Step(1f/120,256,Vector3.zero);
+                RequireSameSolverState(reference,crash,name+" crash");
+            }
+            for(int i=0;i<crash.FaceContactCount;i++)responses+=crash.FaceImpulseCount(i);
+            Require(responses>0&&crash.FaceSweepPrefilterSkippedGroups>0,name+" crash exercised face responses and prefilter");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FACE SWEEP PREFILTER PASS | {name} | bit-identical driving 180 ticks and 6 m/s wall crash | skipped groups {drivingSkips}/{crash.FaceSweepPrefilterSkippedGroups} | crash face impulses {responses}"));
+        }
         private static void CheckSpatialDrivingSession()
         {
             var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
@@ -986,6 +1038,7 @@ namespace VectorLab
         }
         public static void Run()
         {
+            CheckFaceSweepPrefilter(ManagedFaceSweepPrefilter.Instance,"managed");
             CheckSpatialContactOptimization();
             CheckSpatialDrivingSession();
             CheckSpatialDifferential();

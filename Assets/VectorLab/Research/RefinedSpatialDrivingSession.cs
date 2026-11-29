@@ -13,6 +13,9 @@ namespace VectorLab.Research
         public RefinedAxleDifferential Differential { get; }
         public RefinedSpatialRoad Road { get; }
         public int Substeps { get; }
+        // Set by the Unity runtime to the Burst face-sweep prefilter. Results
+        // are bit-identical with or without it; null keeps the managed path.
+        public static IFaceSweepPrefilter DefaultFaceSweepPrefilter { get; set; }
         public int Ticks { get; private set; }
         public float Steering { get; private set; }
         public RefinedSpatialSuspension.Tick LastTick { get; private set; }
@@ -34,6 +37,7 @@ namespace VectorLab.Research
             // Curved wheel terrain is deliberately separate from the flat body plane.
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
+            if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
             int minimum=Rig.Solver.MinimumMaterialSubsteps(Dt/RefinedUnsprungSuspension.CouplingSlices);
             if(minimum<=0||minimum>1024/RefinedUnsprungSuspension.CouplingSlices)
                 throw new InvalidOperationException("Spatial session material guard");

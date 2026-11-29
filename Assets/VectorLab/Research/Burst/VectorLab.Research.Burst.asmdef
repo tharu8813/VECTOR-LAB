@@ -1,0 +1,17 @@
+{
+    "name": "VectorLab.Research.Burst",
+    "rootNamespace": "VectorLab.Research.Burst",
+    "references": [
+        "VectorLab.Research",
+        "Unity.Burst"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
