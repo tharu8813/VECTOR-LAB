@@ -1,5 +1,6 @@
 param(
-    [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe'
+    [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
+    [ValidateRange(30,600)][int]$StartupTimeoutSeconds = 90
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -44,6 +45,7 @@ C: camera
 M: sound
 B: beams
 F3: diagnostics
+F9: save local diagnostic report
 H: HUD
 Esc: quit
 Experimental low-speed softbody simulation. Actual play quality and stability need verification.
@@ -61,6 +63,29 @@ try {
 } finally {
     $archive.Dispose()
 }
+# Launch the extracted release, never the development smoke player or source output.
+$probe = Join-Path $root "Builds\SoftbodyDriving\_verify-$stamp"
+$startupLog = Join-Path $logs "driving-release-startup-$stamp.log"
+try {
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip,$probe)
+    $probeExe = Join-Path $probe 'VectorLab.exe'
+    $process = Start-Process -FilePath $probeExe -WorkingDirectory $probe -ArgumentList ('-batchmode -nographics -vector-driving-startup-check -logFile "' + $startupLog + '"') -PassThru
+    if (-not $process.WaitForExit($StartupTimeoutSeconds * 1000)) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        throw "Packaged driving startup timed out; see $startupLog"
+    }
+    if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $startupLog -PathType Leaf) -or
+        -not (Select-String -LiteralPath $startupLog -SimpleMatch 'VECTOR LAB DRIVING RELEASE STARTUP PASS' -Quiet) -or
+        (Select-String -LiteralPath $startupLog -SimpleMatch 'VECTOR LAB DRIVING RELEASE STARTUP FAIL' -Quiet)) {
+        throw "Packaged driving startup failed; see $startupLog"
+    }
+} catch {
+    # Do not leave a failed ZIP looking like a verified distributable.
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    throw
+} finally {
+    if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force }
+}
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $(Split-Path -Leaf $zip)" | Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII
 Write-Host "VECTOR LAB DRIVING RELEASE PACKAGE PASS"
@@ -68,3 +93,4 @@ Write-Host "Executable: $exe"
 Write-Host "Archive: $zip"
 Write-Host "SHA256: $hash"
 Write-Host "Build log: $log"
+Write-Host "Startup log: $startupLog"
