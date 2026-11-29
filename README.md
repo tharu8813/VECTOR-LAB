@@ -43,6 +43,8 @@ Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하
 
 주행 HUD는 화면 크기에 맞춰 스케일링되는 속도계(km/h), 엔진 RPM 막대, 기어 및 변속 표시, 파손 빔 개수/전체 빔 개수, 분리 노드 수, 조향각, 시험 모드 선택 버튼으로 구성된다. 빔 파손 비율은 실제 구조 통계이며 차량 체력 점수가 아니다. P는 일시정지/재개(실패 또는 영역 이탈 시 R 필요), F3은 물리 진단 패널 표시 전환, H는 HUD 표시 전환이다. 기존 연구용 UI와 씬은 유지한다. HUD 값은 자동 검증 대상이지만 실제 Unity 화면 배치와 상호작용은 플레이 테스트가 필요하다.
 
+조향은 4 m/s 이하에서 최대 26도, 18 m/s 이상에서 최대 11도로 부드럽게 제한되며 키를 놓으면 빠르게 중앙으로 복귀한다. C 키로 Chase(기본 추적), Near(근접 추적), Overhead(상단 추적)를 순환한다. 기본 추적은 속도에 따라 거리 7–9m, FOV 48–58도, 전방 주시점을 조절한다. 카메라 위치와 주시점은 별도로 시간 기반 보간하며 차량 초기화 시 즉시 재배치한다. 카메라와 벽의 가림/관통 방지, 실제 조작감 및 렌더링은 아직 검증하지 않았다.
+
 ### 실제 소프트바디 주행 플레이어 검증 (Windows)
 
 Unity를 종료한 뒤 프로젝트 루트에서 `powershell -ExecutionPolicy Bypass -File .\scripts\verify-driving-player.ps1` 을 실행한다. 필요한 경우 `-UnityEditor` 로 설치 경로, `-TimeoutSeconds 600` 으로 실행 제한을 지정할 수 있다. 임시 씬으로 Windows 플레이어를 빌드하여 5개 트랙 초기화, 메시 공유/정리, 가속·제동·후진, 좌우 실제 차체 방향 변화, 정상 출발 위치에서 정면/오프셋 벽 접촉, 접촉 후 복구를 검사한다. 벽 접촉은 실제 솔버 충격량 횟수로 판단하며 파손 개수는 진단 정보다. 결과는 `Logs/Verification/driving-player-build.log` 및 `driving-player.log` 에 남는다. 성공 마커는 `VECTOR LAB DRIVING PLAYER PASS` 이다. 이 검사는 입력 주입 방식의 무그래픽 실행이며 실제 키보드, 카메라 렌더링, UI 배치, FPS 검증을 대신하지 않는다. GitHub의 기존 .NET shim CI는 이 Unity 전용 검사를 실행하지 않는다.
