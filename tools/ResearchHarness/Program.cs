@@ -21,6 +21,7 @@ internal static class Program
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
         yield return ("spatial-body-terrain",SpatialBodyTerrainChecks);
         yield return ("spatial-body-terrain-friction",SpatialBodyTerrainFrictionChecks);
+        yield return ("spatial-body-terrain-energy",SpatialBodyTerrainEnergyChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -66,6 +67,73 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialBodyTerrainEnergyChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const float mass=10,radius=.04f;
+        double k=(double)SpatialBodyTerrainContact.Frequency*SpatialBodyTerrainContact.Frequency;
+        double threshold=SpatialBodyTerrainContact.MaxAcceleration/k;
+        Require(SpatialBodyTerrainContact.ElasticEnergy(mass,-.1f)==0&&
+            SpatialBodyTerrainContact.ElasticEnergy(mass,0)==0,"Separated energy");
+        Require(Math.Abs(SpatialBodyTerrainContact.ElasticEnergy(mass,.01f)-.5*mass*k*.01*.01)<1e-5,"Linear spring integral");
+        double expected=mass*(.5*k*threshold*threshold+SpatialBodyTerrainContact.MaxAcceleration*(.1-threshold));
+        Require(Math.Abs(SpatialBodyTerrainContact.ElasticEnergy(mass,.1f)-expected)<1e-4,"Capped spring integral");
+        // At exactly zero penetration the discrete contact applies no
+        // impulse. The first drift creates depth = |v|*dt and thus the
+        // analytically predictable O(dt^2) elastic-energy defect.
+        // Audit that defect separately rather than require an impossible
+        // fixed 0.01 J envelope for both resolutions.
+        double Drop(float dt,out double maxIncrease)
+        {
+            var surface=new RefinedSpatialRoad.Sample(Vector3.zero,Vector3.up,1);
+            var p=new Vector3(0,radius,0);var velocity=Vector3.down;
+            double initial=.5*mass,peak=initial,positive=0,first=0,afterFirst=0,final=initial;
+            for(int i=0;i<(int)Math.Round(.1/dt);i++)
+            {
+                double before=.5*mass*velocity.sqrMagnitude+SpatialBodyTerrainContact.ElasticEnergy(mass,radius-p.y);
+                var result=SpatialBodyTerrainContact.Evaluate(p,velocity,mass,radius,surface,dt);
+                if(i==0)Require(result.Hits==0&&result.Impulse.sqrMagnitude==0,"Zero-depth drift contract");
+                velocity+=result.Impulse/mass;p+=velocity*dt;
+                double after=.5*mass*velocity.sqrMagnitude+SpatialBodyTerrainContact.ElasticEnergy(mass,radius-p.y);
+                Require(!double.IsNaN(after)&&!double.IsInfinity(after),"Finite isolated drop energy");
+                double gain=Math.Max(0,after-before);
+                if(i==0)first=after-before;else afterFirst+=gain;
+                positive+=gain;peak=Math.Max(peak,after);final=after;
+            }
+            double expectedFirst=.5*mass*k*(double)dt*dt;
+            maxIncrease=peak-initial;
+            Require(Math.Abs(first-expectedFirst)<1e-5,"Analytic first drift energy");
+            Require(afterFirst<1e-4&&maxIncrease<=expectedFirst+1e-4,"No further isolated energy gain");
+            Require(final<initial*.1,"Damped drop removes energy");
+            Console.WriteLine("VECTOR LAB TERRAIN DROP | dt="+dt+" first="+first+" expected="+expectedFirst+
+                " additional="+afterFirst+" peak="+maxIncrease+" final="+final);
+            return positive;
+        }
+        double coarse=Drop(1f/480,out double peakCoarse),fine=Drop(1f/1920,out double peakFine);
+        Require(Math.Abs(peakCoarse-16*peakFine)<.002&&fine<coarse/15,"Quadratic first-drift convergence");
+        bool rejected=false;try{new RefinedSpatialRoad(auditBodyTerrainEnergy:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Audit requires terrain contact");
+        RefinedSpatialDrivingSession Create(bool audit)=>new RefinedSpatialDrivingSession(road:
+            new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.3f,curbStart:-100,useBodyTerrainContact:true,bodyTerrainFriction:.4f,auditBodyTerrainEnergy:audit));
+        var a=Create(false);var b=Create(true);
+        double cumulative=0;int hits=0;
+        for(int i=0;i<24;i++)
+        {
+            double start=SpatialBodyTerrainContact.StoredEnergy(b.Rig.Model,b.Rig.Solver,b.Road);
+            a.Step(default);var t=b.Step(default);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            double end=SpatialBodyTerrainContact.StoredEnergy(b.Rig.Model,b.Rig.Solver,b.Road);
+            Require(t.BodyTerrainEnergyAudited&&!a.LastTick.BodyTerrainEnergyAudited&&
+                start==t.BodyTerrainElasticStart&&end==t.BodyTerrainElasticEnd,"Energy snapshots and disabled parity");
+            Require(Math.Abs(t.BodyTerrainNormalResidual-(end-start+t.BodyTerrainNormalWork))<1e-7&&
+                t.BodyTerrainMaxPositiveSliceResidual>=0&&!double.IsNaN(t.BodyTerrainNormalResidual)&&
+                !double.IsInfinity(t.BodyTerrainNormalResidual),"Signed energy residual");
+            cumulative+=t.BodyTerrainNormalResidual;hits+=t.BodyTerrainHits;
+        }
+        Require(hits>0,"Terrain audit exercised");
+        b.Reset();Require(!b.LastTick.BodyTerrainEnergyAudited&&b.LastTick.BodyTerrainElasticEnd==0,"Audit reset");
+        Console.WriteLine("VECTOR LAB SPATIAL BODY TERRAIN ENERGY PASS | isolated drop coarse="+coarse+" fine="+fine+" integrated residual="+cumulative);
+    }
+
     private static void SpatialBodyTerrainFrictionChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

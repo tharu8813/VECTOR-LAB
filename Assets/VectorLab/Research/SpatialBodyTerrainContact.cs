@@ -62,6 +62,36 @@ namespace VectorLab.Research
             loss=Math.Max(0,loss);
             return new Result(impulse+tangentImpulse,1,work-loss,depth,tangentImpulse,loss);
         }
+        // Integral of the capped elastic force only, in joules.
+        // This is a diagnostic potential for the discrete normal model;
+        // the combined spring/damper clamp is not a conservative force.
+        public static double ElasticEnergy(float mass,float penetration)
+        {
+            if(!Finite(mass)||mass<=0||!Finite(penetration))
+                throw new ArgumentException("Invalid terrain elastic energy");
+            double x=Math.Max(0,penetration),k=(double)Frequency*Frequency;
+            double capDepth=MaxAcceleration/k;
+            return mass*(x<=capDepth?.5*k*x*x:
+                .5*k*capDepth*capDepth+MaxAcceleration*(x-capDepth));
+        }
+        public static double StoredEnergy(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road)
+        {
+            if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
+                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0||solver.BoxCount!=0)
+                throw new ArgumentException("Body terrain requires a matching road-only solver");
+            double total=0;
+            for(int i=0;i<model.NodeCount;i++)
+            {
+                var node=model.Node(i);if(node.Fixed)continue;
+                var p=solver.Position(i);var primary=road.ContactAt(p);
+                total+=ElasticEnergy(node.Mass,node.Radius-Vector3.Dot(p-primary.Point,primary.Normal));
+                if(road.TryAdditionalCurbContact(p,out var extra))
+                    total+=ElasticEnergy(node.Mass,node.Radius-Vector3.Dot(p-extra.Point,extra.Normal));
+            }
+            if(double.IsNaN(total)||double.IsInfinity(total))
+                throw new InvalidOperationException("Nonfinite terrain elastic energy");
+            return total;
+        }
         public static Result Apply(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road,float dt)
         {
             if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
