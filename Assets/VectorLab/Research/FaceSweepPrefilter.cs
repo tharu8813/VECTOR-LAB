@@ -74,6 +74,11 @@ namespace VectorLab.Research
         // (1e-16 absolute, 1e-10 relative) so float rounding differences in
         // another compiler cannot turn a degenerate face into a skipped one.
         public const double DegenerateAbsolute=4e-16,DegenerateRelative=4e-10;
+        // A node farther than radius + this margin from every member's plane is
+        // farther still from the triangles, so the per-group path would find
+        // no contact (distance to a plane is a lower bound on distance to a
+        // triangle in it). The margin dwarfs float rounding in either kernel.
+        public const double PlaneMargin=1e-4;
         // Per-patch scratch, rebuilt lazily in each evaluation: 0 unknown,
         // 1 box built, 2 box built and every member triangle certainly valid,
         // 3 box built but a member is unbounded or possibly degenerate.
@@ -127,7 +132,8 @@ namespace VectorLab.Research
             double pad=(double)radius+.002;
             if(!((double)p.x-hi.x>pad||lo.x-(double)p.x>pad||
                 (double)p.y-hi.y>pad||lo.y-(double)p.y>pad||
-                (double)p.z-hi.z>pad||lo.z-(double)p.z>pad))return false;
+                (double)p.z-hi.z>pad||lo.z-(double)p.z>pad))
+                return PlanesSeparated(layout,positions,g,p,radius);
             // Groups sharing a patch have the same ordered member triangles,
             // so their validity is computed once per evaluation.
             if(patch>=0)
@@ -136,6 +142,25 @@ namespace VectorLab.Research
                 return patchState[patch]==2;
             }
             return MembersValid(layout,positions,g);
+        }
+        // Inside the bounds: skip only if every member triangle is certainly
+        // valid and the node is beyond radius + margin from each member's plane.
+        private static bool PlanesSeparated(FaceSweepLayout layout,Vector3[] positions,int g,Vector3 p,float radius)
+        {
+            if(!MembersValid(layout,positions,g))return false;
+            double limit=radius+PlaneMargin;
+            int first=layout.GroupFaceStart[g],last=first+layout.GroupFaceCount[g];
+            for(int f=first;f<last;f++)
+            {
+                Vector3 a=positions[layout.FaceA[f]],b=positions[layout.FaceB[f]],c=positions[layout.FaceC[f]];
+                double abx=(double)b.x-a.x,aby=(double)b.y-a.y,abz=(double)b.z-a.z;
+                double acx=(double)c.x-a.x,acy=(double)c.y-a.y,acz=(double)c.z-a.z;
+                double nx=aby*acz-abz*acy,ny=abz*acx-abx*acz,nz=abx*acy-aby*acx;
+                double length=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+                double distance=Math.Abs(nx*((double)p.x-a.x)+ny*((double)p.y-a.y)+nz*((double)p.z-a.z))/length;
+                if(!(distance>limit))return false;
+            }
+            return true;
         }
         private static bool MembersValid(FaceSweepLayout layout,Vector3[] positions,int g)
         {

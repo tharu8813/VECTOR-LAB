@@ -878,6 +878,23 @@ namespace VectorLab
             for(int i=0;i<360;i++)cruiseBodyContact+=Advance(session,gas,"cruise").BodyContactImpulse.magnitude;
             Require(cruiseBodyContact==0&&session.ForwardSpeed>5&&session.Center.z>10,"Sustained spatial acceleration");
             float cruiseSpeed=session.ForwardSpeed;
+            // Cornering from cruise: stiff driving guide links keep the outer hubs
+            // under the body (at research stiffness they tucked ~0.77 m inward
+            // and the car fell onto its side).
+            float turnLateral=0,turnRoll=0;double turnBodyContact=0;
+            for(int i=0;i<240;i++)
+            {
+                var tick=Advance(session,new RefinedSpatialDrivingSession.Input(gas:true,steer:.6f),"turn");
+                turnBodyContact+=tick.BodyContactImpulse.magnitude;
+                var attitude=rig.Attitude();turnRoll=Math.Max(turnRoll,Math.Abs(attitude.RollDegrees));
+                for(int c=0;c<4;c++)
+                {
+                    var strut=rig.Evaluate((RefinedSuspensionSupport.Corner)c,0);
+                    turnLateral=Math.Max(turnLateral,Math.Abs(Vector3.Dot(strut.Hub-strut.Mount,attitude.Right)));
+                }
+            }
+            Require(rig.GuideStiffnessScale==RefinedSpatialDrivingSession.DrivingGuideStiffnessScale&&
+                turnLateral<.03f&&turnBodyContact==0&&turnRoll>1&&turnRoll<8,"Cornering keeps hubs under the body");
             var terrain=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
                 new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.01f));
             Require(!terrain.Rig.GroundContact,"Terrain excludes unrelated flat body plane");
@@ -895,7 +912,7 @@ namespace VectorLab
             Require(damage.Rig.DetachedWheelCount==0&&damage.Ticks==0&&damage.Powertrain.WheelTorque==0,"Integrated damage reset");
             timings.Sort();
             double p95=timings[Math.Max(0,(int)Math.Ceiling(timings.Count*.95)-1)];
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | 3 s cruise {cruiseSpeed:F3} m/s | idle subframe sag {subframeSag*1000:F1} mm | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | 3 s cruise {cruiseSpeed:F3} m/s | idle subframe sag {subframeSag*1000:F1} mm | turn hub lateral {turnLateral*1000:F1} mm roll {turnRoll:F2} deg | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
         }
         private static void CheckSpatialContactOptimization()
         {

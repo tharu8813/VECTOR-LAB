@@ -56,6 +56,7 @@ namespace VectorLab.Research.Burst
             }
             private const float Limit=ManagedFaceSweepPrefilter.CoordinateLimit;
             private const double DegenerateAbsolute=ManagedFaceSweepPrefilter.DegenerateAbsolute,DegenerateRelative=ManagedFaceSweepPrefilter.DegenerateRelative;
+            private const double PlaneMargin=ManagedFaceSweepPrefilter.PlaneMargin;
 
             [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.Standard)]
             public static void Evaluate(ref Data d)
@@ -108,7 +109,8 @@ namespace VectorLab.Research.Burst
                 double pad=(double)r+.002;
                 if(!((double)p[0]-hx>pad||lx-(double)p[0]>pad||
                     (double)p[1]-hy>pad||ly-(double)p[1]>pad||
-                    (double)p[2]-hz>pad||lz-(double)p[2]>pad))return false;
+                    (double)p[2]-hz>pad||lz-(double)p[2]>pad))
+                    return PlanesSeparated(ref d,g,p,r);
                 if(patch>=0)
                 {
                     if(d.PatchState[patch]==1)d.PatchState[patch]=MembersValid(ref d,g)?(byte)2:(byte)3;
@@ -117,6 +119,23 @@ namespace VectorLab.Research.Burst
                 return MembersValid(ref d,g);
             }
 
+            private static bool PlanesSeparated(ref Data d,int g,float* p,float r)
+            {
+                if(!MembersValid(ref d,g))return false;
+                double limit=r+PlaneMargin;
+                int first=d.GroupFaceStart[g],last=first+d.GroupFaceCount[g];
+                for(int f=first;f<last;f++)
+                {
+                    float* a=d.Positions+3*d.FaceA[f];float* b=d.Positions+3*d.FaceB[f];float* c=d.Positions+3*d.FaceC[f];
+                    double abx=(double)b[0]-a[0],aby=(double)b[1]-a[1],abz=(double)b[2]-a[2];
+                    double acx=(double)c[0]-a[0],acy=(double)c[1]-a[1],acz=(double)c[2]-a[2];
+                    double nx=aby*acz-abz*acy,ny=abz*acx-abx*acz,nz=abx*acy-aby*acx;
+                    double length=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+                    double distance=Math.Abs(nx*((double)p[0]-a[0])+ny*((double)p[1]-a[1])+nz*((double)p[2]-a[2]))/length;
+                    if(!(distance>limit))return false;
+                }
+                return true;
+            }
             private static bool MembersValid(ref Data d,int g)
             {
                 int first=d.GroupFaceStart[g],last=first+d.GroupFaceCount[g];

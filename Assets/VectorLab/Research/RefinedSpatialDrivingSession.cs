@@ -16,6 +16,10 @@ namespace VectorLab.Research
         // Set by the Unity runtime to the Burst face-sweep prefilter. Results
         // are bit-identical with or without it; null keeps the managed path.
         public static IFaceSweepPrefilter DefaultFaceSweepPrefilter { get; set; }
+        // Guide links at 10x the research stiffness (1.2 MN/m, about a real
+        // control arm with bushings). At 1x the outer hubs tucked ~0.77 m under
+        // the body in a 0.6 steer turn at 9 m/s and the car fell on its side.
+        public const float DrivingGuideStiffnessScale=10f;
         public int Ticks { get; private set; }
         public float Steering { get; private set; }
         public RefinedSpatialSuspension.Tick LastTick { get; private set; }
@@ -30,13 +34,13 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale)
         {
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
             // Curved wheel terrain is deliberately separate from the flat body plane.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
-            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports);
+            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
             int minimum=Rig.Solver.MinimumMaterialSubsteps(Dt/RefinedUnsprungSuspension.CouplingSlices);

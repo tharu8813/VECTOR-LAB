@@ -27,6 +27,8 @@ namespace VectorLab.Research
         }
         private const double WheelInertia=RefinedWheelRotation.DefaultInertia,Radius=RefinedUnsprungSuspension.Radius;
         public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
+        public float GuideStiffnessScale { get; }
+        private readonly float guideStiffness,guideDamping;
         private const float InboardWeight=.25f;
         // Strut top: a weighted point between the lower rail mount pair and the
         // real pillar nodes directly above it (1.25 m). The rail pair alone is
@@ -155,9 +157,16 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1)
         {
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
+            // Stiffer guides for the driving vehicle. Damping scales with the
+            // square root so the link damping ratio is unchanged. Explicit
+            // stability at the 2.08 ms coupling slice: omega*h ~ 0.5 at 10x.
+            if(float.IsNaN(guideStiffnessScale)||guideStiffnessScale<1||guideStiffnessScale>20)
+                throw new ArgumentOutOfRangeException(nameof(guideStiffnessScale));
+            GuideStiffnessScale=guideStiffnessScale;
+            guideStiffness=GuideStiffness*guideStiffnessScale;guideDamping=GuideDamping*(float)Math.Sqrt(guideStiffnessScale);
             Breakable=breakable;
             if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
@@ -342,7 +351,7 @@ namespace VectorLab.Research
             {
                 var axis=delta/length;
                 float rate=Vector3.Dot(anchorVelocity-velocity[i],axis);
-                float tension=Mathf.Clamp(GuideStiffness*(length-rest)+GuideDamping*rate,-GuideMaxForce,GuideMaxForce);
+                float tension=Mathf.Clamp(guideStiffness*(length-rest)+guideDamping*rate,-GuideMaxForce,GuideMaxForce);
                 force=axis*tension;
                 if(!Finite(force))throw new InvalidOperationException("Invalid guide force");
             }
