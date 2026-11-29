@@ -1,7 +1,8 @@
 param(
     [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
     [ValidateRange(60,3600)][int]$BuildTimeoutSeconds = 1200,
-    [ValidateRange(60,1800)][int]$PlayerTimeoutSeconds = 300
+    [ValidateRange(60,1800)][int]$PlayerTimeoutSeconds = 300,
+    [switch]$AxialBenchmarks
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -29,13 +30,31 @@ function Invoke-CheckedProcess([string]$File, [string]$Arguments, [string]$Worki
     }
 }
 
+if ($AxialBenchmarks) {
+    $node = (Get-Command node -CommandType Application -ErrorAction Stop).Source
+    $editorLog = Join-Path $logs "spatial-burst-editor-$stamp.log"
+    $editorArgs = '-batchmode -nographics -quit -projectPath "' + $root + '" -executeMethod VectorLab.BurstAxialGeometryVerification.Run -logFile "' + $editorLog + '"'
+    Invoke-CheckedProcess $UnityEditor $editorArgs $root $BuildTimeoutSeconds $editorLog
+    if (-not (Test-Path -LiteralPath $editorLog -PathType Leaf) -or
+        -not (Select-String -LiteralPath $editorLog -SimpleMatch 'VECTOR LAB BURST AXIAL GEOMETRY PARITY PASS' -Quiet)) {
+        throw "Burst editor verification failed; see $editorLog"
+    }
+}
 $prior = [Environment]::GetEnvironmentVariable('VECTOR_LAB_SPATIAL_BUILD_DIR','Process')
+$priorBackend = [Environment]::GetEnvironmentVariable('VECTOR_LAB_SCRIPTING_BACKEND','Process')
+$priorConfig = [Environment]::GetEnvironmentVariable('VECTOR_LAB_IL2CPP_CONFIG','Process')
 try {
+    if ($AxialBenchmarks) {
+        $env:VECTOR_LAB_SCRIPTING_BACKEND = 'IL2CPP'
+        $env:VECTOR_LAB_IL2CPP_CONFIG = 'Release'
+    }
     $env:VECTOR_LAB_SPATIAL_BUILD_DIR = $output
     $argsText = '-batchmode -nographics -quit -buildTarget Win64 -projectPath "' + $root + '" -executeMethod VectorLab.CreateRefinedResearchScene.BuildSpatialDrivingWindows -logFile "' + $buildLog + '"'
     Invoke-CheckedProcess $UnityEditor $argsText $root $BuildTimeoutSeconds $buildLog
 } finally {
     [Environment]::SetEnvironmentVariable('VECTOR_LAB_SPATIAL_BUILD_DIR',$prior,'Process')
+    [Environment]::SetEnvironmentVariable('VECTOR_LAB_SCRIPTING_BACKEND',$priorBackend,'Process')
+    [Environment]::SetEnvironmentVariable('VECTOR_LAB_IL2CPP_CONFIG',$priorConfig,'Process')
 }
 if (-not (Test-Path -LiteralPath $buildLog -PathType Leaf) -or
     -not (Select-String -LiteralPath $buildLog -SimpleMatch 'VECTOR LAB SPATIAL BUILD PASS' -Quiet)) {
@@ -56,6 +75,26 @@ if (-not (Test-Path -LiteralPath $playerLog -PathType Leaf) -or
     throw "Spatial player verification failed; see $playerLog"
 }
 Select-String -LiteralPath $playerLog -SimpleMatch 'VECTOR LAB SPATIAL FULL PASS' | ForEach-Object { Write-Host $_.Line }
+if ($AxialBenchmarks) {
+    $benchmarkDir = Join-Path $logs "spatial-axial-$stamp"
+    New-Item -ItemType Directory -Path $benchmarkDir | Out-Null
+    foreach ($experiment in @('axial','burst-axial')) {
+        $prefix = Join-Path $benchmarkDir $experiment
+        $benchmarkLog = "$prefix.log"
+        $flag = if ($experiment -eq 'axial') { '-vector-spatial-axial-ab' } else { '-vector-spatial-burst-axial-ab' }
+        $benchmarkArgs = '-batchmode -nographics -vector-spatial-benchmark "' + $prefix + '.csv" ' + $flag + ' -logFile "' + $benchmarkLog + '"'
+        Invoke-CheckedProcess $exe $benchmarkArgs $output $PlayerTimeoutSeconds $benchmarkLog
+        if (-not (Test-Path -LiteralPath $benchmarkLog -PathType Leaf) -or
+            -not (Select-String -LiteralPath $benchmarkLog -SimpleMatch 'VECTOR LAB SPATIAL AXIAL PARITY PASS | 960 ticks' -Quiet) -or
+            -not (Select-String -LiteralPath $benchmarkLog -SimpleMatch 'VECTOR LAB SPATIAL AXIAL AB COMPLETE' -Quiet) -or
+            (Select-String -LiteralPath $benchmarkLog -SimpleMatch 'VECTOR LAB SPATIAL BENCHMARK FAIL' -Quiet)) {
+            throw "Axial benchmark verification failed; see $benchmarkLog"
+        }
+        & $node (Join-Path $root 'scripts/validate-axial-benchmark.mjs') $prefix $experiment
+        if ($LASTEXITCODE -ne 0) { throw "Invalid axial benchmark data: $prefix" }
+    }
+    Write-Host "Axial benchmark reports: $benchmarkDir (budget is diagnostic, not a pass gate)"
+}
 Write-Host 'VECTOR LAB SPATIAL PLAYER VERIFICATION PASS'
 Write-Host "Executable: $exe"
 Write-Host "Build log: $buildLog"

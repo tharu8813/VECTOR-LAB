@@ -29,3 +29,11 @@ Phase 1 성능 실험. 기존 실제 IL2CPP 플레이어 계측에서 축 방향
 ## Burst 축 방향 기하학 실험
 
 별도 opt-in 배치 커널로 위치 차이, 길이, 방향 벡터 계산만 이식한다. 파손, 소성, 감쇠, 힘 누적은 기존 코드에 남긴다. 기본 비활성화, 병렬 managed worker와 동시 사용 금지, solver별 버퍼 재사용. Unity Editor 메뉴 Verify Burst Axial Geometry 또는 -executeMethod VectorLab.BurstAxialGeometryVerification.Run으로 확인한다. 플레이어는 기존 -vector-spatial-benchmark 경로에 -vector-spatial-burst-axial-ab를 추가하면 기존 pristine 실험과 별개로 OFF/ON/ON/OFF 960틱 비교를 수행한다. 두 옵션을 동시에 지정하면 오류. .NET CI는 managed 대체 커널만 검증하며 Burst 컴파일 및 실제 Unity 플레이어 측정은 별도 필요하다. Strict 부동소수점 모드만으로 동등성을 보장하지 않는다.
+
+## Windows 검증 자동화
+
+```powershell
+.\\scripts\\verify-spatial-player.ps1 -AxialBenchmarks
+```
+
+Node.js 및 Unity Windows IL2CPP 빌드 도구가 설치된 환경에서 실행한다. 에디터 Burst 검사, IL2CPP Release 빌드, 기존 플레이어 전체 검사, 두 개의 ABBA 실험을 순서대로 수행한다. BurstDiscard 기반 실행 증명으로 managed fallback을 거부한다. CSV 검증은 4개 실행, 각 960틱, 단계 순서, IL2CPP, 주행 속도/기어 일치, 요약 통계 및 예산 표시를 검증한다. 3 ms 미달은 진단 결과로 남기며 물리 불일치/파일 누락은 오류로 종료한다. 보고서는 Logs/Verification의 고유 디렉터리에 보존한다. 실제 Unity 실행은 별도로 필요하다.
