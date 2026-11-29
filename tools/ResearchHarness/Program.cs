@@ -50,6 +50,7 @@ internal static class Program
         yield return ("refined-static-plane-workload",()=>RefinedStaticBoxWorkload(true));
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
         yield return ("pristine-axial-strain-parity",PristineAxialStrainParity);
+        yield return ("axial-geometry-kernel",()=>AxialGeometryChecks.Run(ManagedAxialGeometryKernel.Instance));
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
         yield return ("grouped-travel-guards",GroupedTravelGuards);

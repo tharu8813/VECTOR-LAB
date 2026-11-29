@@ -18,6 +18,7 @@ namespace VectorLab.Game.Diagnostics
         public const double BudgetMs=3.0;
         private const string Flag="-vector-spatial-benchmark";
         private const string AxialAbFlag="-vector-spatial-axial-ab";
+        private const string BurstAxialAbFlag="-vector-spatial-burst-axial-ab";
 
         public readonly struct Summary
         {
@@ -38,9 +39,14 @@ namespace VectorLab.Game.Diagnostics
             try
             {
                 Debug.Log("VECTOR LAB SPATIAL BENCHMARK PARITY | "+Parity());
-                if(Array.IndexOf(args,AxialAbFlag)>=0)
+                bool burstAxial=Array.IndexOf(args,BurstAxialAbFlag)>=0;
+                bool pristineAxial=Array.IndexOf(args,AxialAbFlag)>=0;
+                if(burstAxial&&pristineAxial)throw new ArgumentException("Choose one axial comparison mode");
+                if(burstAxial||pristineAxial)
                 {
-                    RunAxialComparison(path);
+                    var kernel=burstAxial?RefinedSpatialDrivingSession.ExperimentalAxialGeometryKernel:null;
+                    if(burstAxial&&kernel==null)throw new InvalidOperationException("Burst axial geometry kernel not installed");
+                    RunAxialComparison(path,kernel);
                     Application.Quit(0);
                     return;
                 }
@@ -151,10 +157,11 @@ namespace VectorLab.Game.Diagnostics
                 throw new InvalidOperationException("Instrumented benchmark tick count mismatch");
         }
 
-        private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false)
+        private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false,IAxialGeometryKernel kernel=null)
         {
             var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
                 reusePristineAxialStrain:reusePristineAxialStrain);
+            session.Rig.Solver.AxialGeometryKernel=kernel;
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);
             for(int i=0;i<SpatialBenchmarkPlan.WarmupTicks;i++)session.Step(gas);
             session.Reset();
@@ -163,10 +170,11 @@ namespace VectorLab.Game.Diagnostics
 
         // ABBA order balances first/last run effects, without claiming that
         // four samples eliminate machine load or thermal variation.
-        private static void RunAxialComparison(string path)
+        private static void RunAxialComparison(string path,IAxialGeometryKernel kernel)
         {
             var reference=CreateWarmedSession(false);
-            var candidate=CreateWarmedSession(true);
+            var candidate=CreateWarmedSession(kernel==null,kernel);
+            string experiment=kernel==null?"axial":"burst-axial";
             SpatialBenchmarkPlan.RequireAxialParity(reference,candidate);
             foreach(var phase in SpatialBenchmarkPlan.CreatePhases())
                 for(int i=0;i<phase.Ticks;i++)
@@ -177,18 +185,21 @@ namespace VectorLab.Game.Diagnostics
             if(reference.Ticks!=SpatialBenchmarkPlan.TotalTicks)
                 throw new InvalidOperationException("Axial parity tick count mismatch");
             Debug.Log("VECTOR LAB SPATIAL AXIAL PARITY PASS | "+reference.Ticks+" ticks");
+            if(kernel!=null&&(candidate.Rig.Solver.AxialGeometryBatches<=0||
+                reference.Rig.Solver.AxialGeometryBatches!=0))
+                throw new InvalidOperationException("Axial kernel was not exercised exclusively");
             string prefix=Path.ChangeExtension(path,null);
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             var order=SpatialBenchmarkPlan.AxialComparisonOrder();
             // The parity replay and timing runs are separate. Never time comparisons.
-            using(var csv=new StreamWriter(prefix+"-axial-summary.csv"))
+            using(var csv=new StreamWriter(prefix+"-"+experiment+"-summary.csv"))
             {
                 csv.WriteLine("backend,run,mode,ticks,mean_ms,p50_ms,p95_ms,max_ms,p95_budget_met");
                 for(int i=0;i<order.Length;i++)
                 {
                     bool enabled=order[i];
                     string mode=enabled?"on":"off";
-                    var summary=Run(prefix+"-axial-"+(i+1)+"-"+mode+".csv",enabled);
+                    var summary=Run(prefix+"-"+experiment+"-"+(i+1)+"-"+mode+".csv",enabled&&kernel==null,enabled?kernel:null);
                     string line=string.Format(CultureInfo.InvariantCulture,
                         "{0},{1},{2},{3},{4:F6},{5:F6},{6:F6},{7:F6},{8}",
                         Backend,i+1,mode,summary.Ticks,summary.MeanMs,summary.P50Ms,summary.P95Ms,
@@ -198,14 +209,14 @@ namespace VectorLab.Game.Diagnostics
                     Debug.Log("VECTOR LAB SPATIAL AXIAL AB | "+line);
                 }
             }
-            Debug.Log("VECTOR LAB SPATIAL AXIAL AB COMPLETE | "+prefix+"-axial-summary.csv");
+            Debug.Log("VECTOR LAB SPATIAL AXIAL AB COMPLETE | "+prefix+"-"+experiment+"-summary.csv");
         }
 
         // Same inputs every run: 1 s warm-up (JIT, caches), then launch,
         // steering, braking and reverse, each from the driving session's own state.
-        public static Summary Run(string csvPath,bool reusePristineAxialStrain=false)
+        public static Summary Run(string csvPath,bool reusePristineAxialStrain=false,IAxialGeometryKernel kernel=null)
         {
-            var session=CreateWarmedSession(reusePristineAxialStrain);
+            var session=CreateWarmedSession(reusePristineAxialStrain,kernel);
             var phases=SpatialBenchmarkPlan.CreatePhases();
             var times=new List<double>();
             var directory=Path.GetDirectoryName(Path.GetFullPath(csvPath));
