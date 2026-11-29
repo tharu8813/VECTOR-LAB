@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
-using System.Diagnostics;
+using Stopwatch=System.Diagnostics.Stopwatch;
 using UnityEngine;
 using VectorLab.Research;
 
@@ -78,8 +78,8 @@ namespace VectorLab
                         {
                             float length=Vector3.Distance(rest[x],rest[y]);
                             if(length<1e-5f)return;
-                            double ratio=Vector3.Distance(Vertices[x],Vertices[y])/length;
-                            Require(Finite(ratio),"Nonfinite edge ratio");EdgeRatio=Math.Max(EdgeRatio,ratio);
+                            double stretch=Vector3.Distance(Vertices[x],Vertices[y])/length;
+                            Require(Finite(stretch),"Nonfinite edge ratio");EdgeRatio=Math.Max(EdgeRatio,stretch);
                         }
                         Edge(a,b);Edge(b,c);Edge(c,a);
                         float area=Vector3.Cross(rest[b]-rest[a],rest[c]-rest[a]).magnitude;
@@ -130,6 +130,7 @@ namespace VectorLab
                 int sign=scenario=="left"?-1:1,frames=smooth||release?12:roof?30:24;
                 var solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse,
                     frontalWall:scenario=="front",sideObstacle:side?sign:0,roofStriker:roof);
+                Require(solver.MinimumMaterialSubsteps(Dt)>0&&solver.MinimumMaterialSubsteps(Dt)<=Substeps,"Material step guard");
                 var graph=new RefinedComponentGraph(model,solver);var skin=new RefinedSkinBinding(model,solver);
                 var global=new Mode(model,asset,source,false);var local=new Mode(model,asset,source,true);
                 if(release)Require(graph.ReleasePanel(scenario=="released-hood"?RefinedSkinBinding.Panel.Hood:RefinedSkinBinding.Panel.Roof)>0,"Release fixture");
