@@ -11,8 +11,66 @@ namespace VectorLab
         private static void Require(bool ok,string message)
         {if(!ok)throw new InvalidOperationException(message);}
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static void CheckPowertrain()
+        {
+            var p=new RefinedDrivingPowertrain();
+            var c=new RefinedTireDrive.Command[4];
+            void Step(double speed,double rpm,bool gas=true,bool reverse=false,bool brake=false)
+            {
+                p.Step(Dt,speed,rpm,rpm,gas,reverse,brake,20,c);
+                for(int i=0;i<4;i++)c[i].Validate();
+                Require(p.EngineRpm>=RefinedDrivingPowertrain.IdleRpm-1e-8&&
+                    p.EngineRpm<=RefinedDrivingPowertrain.RedlineRpm+1e-8,"Engine RPM bounds");
+                Require(c[0].DriveTorque==0&&c[1].DriveTorque==0&&c[0].SteerDegrees==20&&
+                    c[1].SteerDegrees==20&&c[2].SteerDegrees==0&&c[3].SteerDegrees==0&&
+                    c[2].DriveTorque==c[3].DriveTorque,"Rear drive/front steering contract");
+                Require(Math.Abs(c[2].DriveTorque)<=RefinedDrivingPowertrain.MaxWheelTorque&&
+                    (!p.Shifting||c[2].DriveTorque==0),"Shift torque interruption");
+            }
+            Step(0,0);Require(p.Gear==1&&p.WheelTorque>0&&p.EngineRpm>RefinedDrivingPowertrain.IdleRpm,"Launch");
+            Step(13,400);Require(p.Gear==2&&p.Shifting&&p.WheelTorque==0,"Automatic upshift");
+            for(int i=0;i<30;i++)Step(13,400);
+            Require(p.Gear==2&&!p.Shifting&&p.WheelTorque>0,"Shift recovery");
+            Step(2,40,false);Require(p.Gear==1&&p.Shifting,"Automatic downshift");
+            p.Reset();Step(5,200,false,true);
+            Require(p.Gear==1&&p.BrakeTorque>0&&p.WheelTorque==0,"Reverse request while moving");
+            Step(0,0,false,true);Require(p.Gear==-1&&p.Shifting,"Reverse selection");
+            for(int i=0;i<30;i++)Step(0,0,false,true);
+            Require(p.WheelTorque<0&&!p.Shifting,"Reverse drive");
+            Step(-2,-60,true);Require(p.BrakeTorque>0&&p.WheelTorque==0&&p.Gear==-1,"Forward request while reversing");
+            Step(0,0,true,true);Require(p.BrakeTorque>0&&p.WheelTorque==0,"Conflicting pedals");
+            Step(0,0,false,true,true);Require(p.BrakeTorque>0&&p.WheelTorque==0,"Service brake override");
+            p.Reset();Step(18,400);Require(p.WheelTorque==0,"Forward speed torque fade");
+            p.Reset();
+            // Real rear-drive commands go through the same rig as the Unity
+            // preview, not the effective-mass wheel coupon.
+            var rig=RefinedUnsprungSuspension.CreateMassNeutral();
+            int substeps=Math.Max(112,rig.MinimumSubsteps(Dt));
+            var road=new float[4];
+            double speed=0;
+            for(int i=0;i<120;i++)
+            {
+                p.Step(Dt,speed,rig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
+                    rig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),true,false,false,0,c);
+                rig.StepDriven(Dt,substeps,road,c);
+                speed=rig.Solver.Momentum().z/rig.SprungMass;
+            }
+            Require(speed>.5&&p.EngineRpm>RefinedDrivingPowertrain.IdleRpm,"Integrated rear drive launch");
+            double launched=speed;
+            for(int i=0;i<120;i++)
+            {
+                p.Step(Dt,speed,rig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
+                    rig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),false,false,true,0,c);
+                rig.StepDriven(Dt,substeps,road,c);
+                speed=rig.Solver.Momentum().z/rig.SprungMass;
+            }
+            Require(Math.Abs(speed)<launched*.4,"Integrated service brake");
+            p.Reset();Require(p.Gear==1&&p.EngineRpm==RefinedDrivingPowertrain.IdleRpm&&p.WheelTorque==0,"Powertrain reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB DRIVING POWERTRAIN PASS | automatic shift/reverse/brake | rear drive launch {launched:F4} m/s | after brake {speed:F4} m/s"));
+        }
         public static void Run()
         {
+            CheckPowertrain();
             var rig=RefinedUnsprungSuspension.CreateMassNeutral();
             var solver=rig.Solver;
             int substeps=Math.Max(112,rig.MinimumSubsteps(Dt));
