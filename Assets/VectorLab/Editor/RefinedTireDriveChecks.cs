@@ -68,8 +68,55 @@ namespace VectorLab
             p.Reset();Require(p.Gear==1&&p.EngineRpm==RefinedDrivingPowertrain.IdleRpm&&p.WheelTorque==0,"Powertrain reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB DRIVING POWERTRAIN PASS | automatic shift/reverse/brake | rear drive launch {launched:F4} m/s | after brake {speed:F4} m/s"));
         }
+        private static void CheckDrivingVisualGeometry()
+        {
+            var wheel=RefinedDrivingVisualGeometry.CreateWheel();
+            Require(wheel.Groups.Length==3&&wheel.Vertices.Length>400,"Wheel material groups");
+            float radius=0,width=0;
+            foreach(var v in wheel.Vertices)
+            {
+                Require(Finite(v.x)&&Finite(v.y)&&Finite(v.z),"Finite wheel vertex");
+                radius=Math.Max(radius,(float)Math.Sqrt(v.y*v.y+v.z*v.z));
+                width=Math.Max(width,Math.Abs(v.x));
+            }
+            Require(Math.Abs(radius-RefinedUnsprungSuspension.Radius)<1e-6f&&
+                Math.Abs(width-RefinedDrivingVisualGeometry.TireHalfWidth)<1e-6f,"Wheel physical radius and cosmetic width");
+            int triangles=0;
+            foreach(var group in wheel.Groups)
+            {
+                Require(group.Length>0&&group.Length%3==0,"Wheel triangle group");
+                for(int i=0;i<group.Length;i+=3)
+                {
+                    int a=group[i],b=group[i+1],c=group[i+2];
+                    Require(a>=0&&b>=0&&c>=0&&a<wheel.Vertices.Length&&b<wheel.Vertices.Length&&c<wheel.Vertices.Length,"Wheel index range");
+                    var normal=Vector3.Cross(wheel.Vertices[b]-wheel.Vertices[a],wheel.Vertices[c]-wheel.Vertices[a]);
+                    Require(normal.sqrMagnitude>1e-12f,"Degenerate wheel triangle");
+                    triangles++;
+                }
+            }
+            // Check outward winding on the tread and both sidewalls.
+            var tire=wheel.Groups[0];int n=RefinedDrivingVisualGeometry.Segments;
+            Vector3 Normal(int offset)
+            {
+                var a=wheel.Vertices[tire[offset]],b=wheel.Vertices[tire[offset+1]],c=wheel.Vertices[tire[offset+2]];
+                return Vector3.Cross(b-a,c-a);
+            }
+            Require(Normal(0).x<0&&Normal(3*n*6).y>0&&Normal(6*n*6).x>0,"Tire outward winding");
+            float Map(float z)=>RefinedDrivingVisualGeometry.AlignBodyVertex(new Vector3(0,0,z)).z;
+            Require(Math.Abs(Map(1.24f)-1.65f)<1e-6f&&Math.Abs(Map(-1.24f)+1.65f)<1e-6f&&
+                Math.Abs(Map(2.266f)-2.266f)<1e-6f,"Wheel arch and body length alignment");
+            float previous=Map(-2.3f);
+            for(int i=1;i<=460;i++)
+            {
+                float z=-2.3f+i*.01f,next=Map(z);
+                Require(next>previous&&Math.Abs(next+Map(-z))<1e-6f,"Continuous symmetric body mapping");
+                previous=next;
+            }
+            Debug.Log($"VECTOR LAB DRIVE VISUAL GEOMETRY PASS | {wheel.Vertices.Length} wheel vertices | {triangles} triangles | aligned axle openings");
+        }
         public static void Run()
         {
+            CheckDrivingVisualGeometry();
             CheckPowertrain();
             var rig=RefinedUnsprungSuspension.CreateMassNeutral();
             var solver=rig.Solver;
