@@ -929,6 +929,14 @@ RefinedSedanBinding now selects a deterministic rest triangle for each detached 
 
 Regression checks all five commanded releases with simultaneous prescribed 37-degree main-body and 137-degree detached-component rotations and different translations, target vertex error < .02 mm, coincident seams, collapsed detached frame equivalence to legacy, recovery, singleton fallback and reset. Prior material topology checks retained. New CI pending, numerical target not yet measured. Next identify the uncovered panel and improve cosmetic coverage with explicit panel association or fallback patch rendering; actual Unity compile/play-mode verification and stable 120 Hz remain open. No driving or solver changes.
 
+## S06f-7i: hybrid coverage for unrepresented detached skin
+
+CI #277 (46230852706, a6fa88b) passed both jobs, failures=0. Independent detached rotation check passed 510 vertex samples, max error .00000085 m, including collapse and singleton fallback. Detailed cosmetic separation remains 4/5 cases with both retained detached triangles and cuts. Operating point 27/27 candidates, worst p95 8.533 ms, Step-only budget false.
+
+RefinedFragmentCoverage counts retained detailed triangles per structural component after sedan pose ownership update. A detached component with zero detailed triangles can display original intact research skin triangles belonging solely to that component. Never add fallback to the main component or to components already represented by detailed triangles; always filter broken skin edges in hybrid mode. No artificial faces, new collision surfaces, or guaranteed coverage for singleton/line fragments without a surviving triangle. This is a low-detail fallback, not a high-detail remapping or watertight fracture model.
+
+Preview displays fallback patches alongside the sedan only when needed and reports fallback triangle count; full research-only mode remains selectable. Actual-asset regression now requires visible retained detailed or fallback geometry for all five commanded full panel releases, exact 32-triangle fallback when detailed count is zero, no duplicate component surfaces, correct ownership, broken-edge removal and no fallback after reset. Per-panel logs identify coverage and cuts rather than assuming which case lacked detail. New CI pending. Actual Unity rendering, natural separation, cut-surface creation and sustained 120 Hz remain open. No solver or driving behavior changes.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
