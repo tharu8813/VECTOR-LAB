@@ -40,6 +40,8 @@ namespace VectorLab.Research
         public float FrontBendScale { get; }
         public bool MatchPanelElasticEnergy { get; }
         public bool RefineCabinSkin { get; }
+        // Opt-in uniform redistribution for coupled wheel experiments.
+        public float BodyMassScale { get; }
         public int PanelNode(MultiPanelChassis.Panel p,int x,int y)
         {
             if(!RefineCabinSkin)throw new InvalidOperationException("Cabin skin refinement is disabled.");
@@ -52,10 +54,13 @@ namespace VectorLab.Research
             if((int)p<0||(int)p>2)throw new ArgumentOutOfRangeException(nameof(p));
             return triangles[2+(int)p][i];
         }
-        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false)
+        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f)
         {
             if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
                 throw new ArgumentOutOfRangeException(nameof(frontBendScale));
+            if(float.IsNaN(bodyMassScale)||float.IsInfinity(bodyMassScale)||bodyMassScale<.8f||bodyMassScale>1f)
+                throw new ArgumentOutOfRangeException(nameof(bodyMassScale));
+            BodyMassScale=bodyMassScale;
             FrontBendScale=frontBendScale;
             MatchPanelElasticEnergy=matchPanelElasticEnergy;
             RefineCabinSkin=refineCabinSkin;
@@ -200,6 +205,14 @@ namespace VectorLab.Research
                                 f.Restitution,f.BounceThreshold,f.Patch));
                         }
                     }
+                }
+            // Apply only after all skin donor transfers. Preserve geometry,
+            // mass fractions and COM, and keep the default crash model exact.
+            if(BodyMassScale!=1f)
+                for(int i=0;i<ns.Count;i++)
+                {
+                    var n=ns[i];
+                    ns[i]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass*BodyMassScale,n.Fixed,n.Radius);
                 }
             nodes=ns.ToArray();beams=bs.ToArray();bends=js.ToArray();faces=fs.ToArray();
             if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=(RefineCabinSkin?714:558)||
