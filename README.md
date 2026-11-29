@@ -47,6 +47,8 @@ Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하
 
 주행 사운드는 외부 녹음 없이 24kHz 모노 PCM으로 생성된다. 4기통 4행정 기반 엔진음은 RPM으로 피치, 후륜 토크 및 변속 상태로 볼륨을 조절한다. 타이어 마찰음은 타이어 접촉 에너지 손실과 주행 속도에, 충돌음은 실제 고정 상자 충돌 충격량 변화에 연동된다. 기어 변경 시 짧은 변속음을 재생한다. M 키로 음소거하며 일시정지/초기화 시 재생을 정리한다. 배치 모드에서는 오디오 장치를 사용하지 않으며 오디오 재생 초기화 실패는 주행을 중단하지 않는다. 실제 청감, 믹싱 및 Unity 오디오 장치 재생 검증은 미완료다.
 
+추가 물리 최적화는 고정된 바퀴 마운트 인덱스/역질량, 반복 조향각의 삼각함수, 동일한 물리 틱 길이의 재료 안전 하한 계산을 재사용한다. 변형된 마운트 위치·속도와 타이어 접촉은 매 결합 슬라이스에서 다시 계산하며 120Hz, 4개 결합 슬라이스, 최소 112 서브스텝 및 에너지 추적을 유지한다. 연구 하네스의 `Logs/ResearchHarness/refined-tire-drive-timing.csv`에는 전진/제동/후진/무마찰/공중/횡미끄럼별 실제 결합 틱 평균, p95, 최대 시간과 120Hz(8.333ms) 예산 충족 여부를 기록한다. 시간은 진단 지표이며 CI 합격 조건을 완화하거나 실제 Unity FPS를 보장하지 않는다.
+
 ### 실제 소프트바디 주행 플레이어 검증 (Windows)
 
 Unity를 종료한 뒤 프로젝트 루트에서 `powershell -ExecutionPolicy Bypass -File .\scripts\verify-driving-player.ps1` 을 실행한다. 필요한 경우 `-UnityEditor` 로 설치 경로, `-TimeoutSeconds 600` 으로 실행 제한을 지정할 수 있다. 임시 씬으로 Windows 플레이어를 빌드하여 5개 트랙 초기화, 메시 공유/정리, 가속·제동·후진, 좌우 실제 차체 방향 변화, 정상 출발 위치에서 정면/오프셋 벽 접촉, 접촉 후 복구를 검사한다. 벽 접촉은 실제 솔버 충격량 횟수로 판단하며 파손 개수는 진단 정보다. 결과는 `Logs/Verification/driving-player-build.log` 및 `driving-player.log` 에 남는다. 성공 마커는 `VECTOR LAB DRIVING PLAYER PASS` 이다. 이 검사는 입력 주입 방식의 무그래픽 실행이며 실제 키보드, 카메라 렌더링, UI 배치, FPS 검증을 대신하지 않는다. GitHub의 기존 .NET shim CI는 이 Unity 전용 검사를 실행하지 않는다.
