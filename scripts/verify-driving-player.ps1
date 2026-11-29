@@ -1,5 +1,6 @@
 param(
-    [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe'
+    [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
+    [ValidateRange(60,1800)][int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -13,7 +14,7 @@ Remove-Item -LiteralPath $buildLog,$log -ErrorAction SilentlyContinue
 & $UnityEditor -batchmode -nographics -quit -projectPath $root -executeMethod VectorLab.CreateRefinedResearchScene.BuildDrivingPlayerSmoke -logFile $buildLog
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $buildLog) -or -not (Select-String -LiteralPath $buildLog -SimpleMatch 'VECTOR LAB DRIVING PLAYER BUILD PASS' -Quiet) -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Driving player build failed; see $buildLog" }
 $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList ('-batchmode -nographics -vector-driving-smoke -logFile "' + $log + '"') -PassThru
-if (-not $p.WaitForExit(180000)) {
+if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
     throw "Driving player timed out; see $log"
 }
