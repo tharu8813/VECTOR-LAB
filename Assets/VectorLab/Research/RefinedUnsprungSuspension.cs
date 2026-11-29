@@ -15,6 +15,7 @@ namespace VectorLab.Research
         private readonly RefinedSuspensionSupport layout;
         private readonly NodeBeamSolver solver;
         private readonly RefinedComponentGraph graph;
+        public RefinedTireDrive Drive { get; }
         private readonly float[] restHub=new float[4],freeLength=new float[4],height=new float[4],velocity=new float[4];
         private readonly Sample[] samples=new Sample[4];
         private readonly float[] nextHeight=new float[4],nextVelocity=new float[4];
@@ -35,8 +36,10 @@ namespace VectorLab.Research
         public readonly struct Tick
         {
             public readonly double GroundImpulse,SpringImpulse,GravityImpulse;
-            public Tick(double ground,double spring,double gravity)
-            {GroundImpulse=ground;SpringImpulse=spring;GravityImpulse=gravity;}
+            public readonly Vector3 HorizontalImpulse;
+            public readonly double DriveWork,TireLoss,BrakeLoss,MaxAngularResidual;
+            public Tick(double ground,double spring,double gravity,Vector3 horizontal=default,double drive=0,double tire=0,double brake=0,double angular=0)
+            {GroundImpulse=ground;SpringImpulse=spring;GravityImpulse=gravity;HorizontalImpulse=horizontal;DriveWork=drive;TireLoss=tire;BrakeLoss=brake;MaxAngularResidual=angular;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static int Index(RefinedSuspensionSupport.Corner c){int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
@@ -45,6 +48,7 @@ namespace VectorLab.Research
             layout=new RefinedSuspensionSupport(model);
             solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
             graph=new RefinedComponentGraph(model,solver);
+            Drive=new RefinedTireDrive(model,layout,solver);
             for(int i=0;i<4;i++)
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
@@ -63,7 +67,7 @@ namespace VectorLab.Research
         }
         public void Reset()
         {
-            solver.Reset();graph.Refresh();
+            solver.Reset();graph.Refresh();Drive.Reset();
             for(int i=0;i<4;i++){height[i]=restHub[i];velocity[i]=0;}
         }
         public float HubHeight(RefinedSuspensionSupport.Corner c)=>height[Index(c)];
@@ -94,7 +98,16 @@ namespace VectorLab.Research
         // Four fixed coupling slices per outer tick. Spring impulses are
         // internal to chassis+wheels, equal and opposite; tire and gravity
         // are external. No horizontal wheel state or rolling contact.
-        public Tick Step(float dt,int substeps,float[] groundHeights)
+        public Tick Step(float dt,int substeps,float[] groundHeights)=>Advance(dt,substeps,groundHeights,null);
+        // Explicit opt-in. The old vertical-only Step neither applies
+        // horizontal forces nor advances wheel spin.
+        public Tick StepDriven(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands)
+        {
+            if(commands==null||commands.Length!=4)throw new ArgumentException("Expected four tire commands");
+            for(int i=0;i<4;i++)commands[i].Validate();
+            return Advance(dt,substeps,groundHeights,commands);
+        }
+        private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands)
         {
             if(!Finite(dt)||dt<=0||dt>1f/120||substeps<4||substeps>1024||substeps%CouplingSlices!=0||
                 groundHeights==null||groundHeights.Length!=4)throw new ArgumentException("Invalid coupled suspension tick");
@@ -102,7 +115,8 @@ namespace VectorLab.Research
             float h=dt/CouplingSlices;int inner=substeps/CouplingSlices;
             int minimum=solver.MinimumMaterialSubsteps(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Coupled material step guard");
-            double ground=0,spring=0,gravity=0;
+            double ground=0,spring=0,gravity=0,drive=0,tire=0,brake=0,angular=0;
+            Vector3 horizontal=Vector3.zero;
             for(int slice=0;slice<CouplingSlices;slice++)
             {
                 graph.Refresh();
@@ -122,11 +136,18 @@ namespace VectorLab.Research
                     height[i]=nextHeight[i];velocity[i]=nextVelocity[i];
                     ground+=samples[i].TireForce*(double)h;spring+=samples[i].SpringForce*(double)h;
                 }
+                if(commands!=null)
+                    for(int i=0;i<4;i++)
+                    {
+                        var result=Drive.Apply((RefinedSuspensionSupport.Corner)i,samples[i],commands[i],h);
+                        horizontal+=result.Impulse;drive+=result.DriveWork;tire+=result.ContactLoss;
+                        brake+=result.BrakeLoss;angular=Math.Max(angular,Math.Abs(result.AngularResidual));
+                    }
                 solver.Step(h,inner,Vector3.down*G);
                 gravity-=TotalMass*(double)G*h;
             }
             graph.Refresh();
-            return new Tick(ground,spring,gravity);
+            return new Tick(ground,spring,gravity,horizontal,drive,tire,brake,angular);
         }
     }
 }
