@@ -68,6 +68,22 @@ namespace VectorLab
             for(int i=0;i<model.NodeCount;i++)solver.ApplyImpulse(i,Vector3.right*(model.Node(i).Mass*2));
             Set(0);Advance("lateral-slip",120);
             Require(Math.Abs(Velocity().x)<1,"Lateral slip dissipation");
+            rig.Reset();
+            // Steering sign from mirrored front-wheel drive impulses, with
+            // actual deformable mount velocities and no fabricated yaw torque.
+            double Turn(double angle)
+            {
+                rig.Reset();
+                for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(i<2?200:0,0,1,i<2?angle:0);
+                double side=0;
+                for(int i=0;i<12;i++)side+=rig.StepDriven(Dt,substeps,road,commands).HorizontalImpulse.x;
+                return side;
+            }
+            double right=Turn(25),left=Turn(-25);
+            Require(right>0&&left<0,"Steering impulse direction");
+            var arena=new RefinedUnsprungSuspension(model,new[]{
+                new StaticBoxContact(new Vector3(-5,0,20),new Vector3(5,2,21))});
+            Require(arena.Solver.BoxCount==1&&arena.Solver.BoxGeometry(0).Min.z==20,"Driving obstacle geometry");
             rig.Reset();Require(solver.ElapsedTime==0&&solver.Momentum().sqrMagnitude==0&&rig.Drive.AngularSpeed(front)==0,"Driven reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB TIRE DRIVE PASS | {ticks} ticks | forward {forward:F6} m/s | max momentum error {maxMomentum:F6} Ns | angular residual {maxAngular:E3} Nms"));
         }
