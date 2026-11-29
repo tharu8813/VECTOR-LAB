@@ -27,6 +27,7 @@ namespace VectorLab.Research
         [SerializeField] private bool drivingMode;
         [SerializeField] private Camera drivingCamera;
         private RefinedUnsprungSuspension drivingRig;
+        private readonly RefinedDrivingPowertrain powertrain=new RefinedDrivingPowertrain();
         private readonly float[] drivingRoad=new float[4];
         private readonly RefinedTireDrive.Command[] drivingCommands=new RefinedTireDrive.Command[4];
         private readonly GameObject[] wheels=new GameObject[4];
@@ -123,7 +124,7 @@ namespace VectorLab.Research
                 solver=drivingRig.Solver;
                 drivingSubsteps=Math.Max(112,drivingRig.MinimumSubsteps(Dt));
                 if(drivingRig.MinimumSubsteps(Dt)==0)throw new InvalidOperationException("Driving material step guard");
-                steering=0;driveHeading=Vector3.forward;Array.Clear(wheelAngles,0,4);
+                powertrain.Reset();steering=0;driveHeading=Vector3.forward;Array.Clear(wheelAngles,0,4);
             }
             else
             {
@@ -217,9 +218,10 @@ namespace VectorLab.Research
                     (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
                 steering=Mathf.MoveTowards(steering,desired*26f,100f*Dt);
                 float signed=Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
-                bool braking=Input.GetKey(KeyCode.Space)||(reverse&&signed>.4f)||(gas&&signed<-.4f);
-                double torque=braking?0:gas&&signed<8?480:reverse&&!gas&&signed>-3?-220:0;
-                for(int i=0;i<4;i++)drivingCommands[i]=new RefinedTireDrive.Command(i>=2?torque:0,braking?900:0,1,i<2?steering:0);
+                powertrain.Step(Dt,signed,
+                    drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
+                    drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
+                    gas,reverse,Input.GetKey(KeyCode.Space),steering,drivingCommands);
                 drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands);
                 for(int i=0;i<4;i++)wheelAngles[i]=(wheelAngles[i]+(float)(drivingRig.Drive.AngularSpeed((RefinedSuspensionSupport.Corner)i)*Dt*Mathf.Rad2Deg))%360f;
             }
@@ -409,7 +411,9 @@ namespace VectorLab.Research
             if(drivingRig!=null&&solver!=null)
             {
                 var v=solver.Momentum()/drivingRig.SprungMass;
-                GUILayout.Label($"{new Vector3(v.x,0,v.z).magnitude*3.6f:F1} km/h | wheel {Math.Abs(drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft)):F0} RPM");
+                string gear=powertrain.Gear<0?"R":powertrain.Gear.ToString();
+                GUILayout.Label($"{new Vector3(v.x,0,v.z).magnitude*3.6f:F1} km/h | gear {gear} | engine {powertrain.EngineRpm:F0} RPM");
+                GUILayout.Label($"Wheel {Math.Abs(drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft)):F0} RPM | torque {powertrain.WheelTorque:F0} Nm{(powertrain.Shifting?" | SHIFT":"")}");
                 GUILayout.Label($"Steering {steering:F0} deg | broken beams {brokenBeams} | detached {DetachedNodes}");
                 GUILayout.Label($"Simulation {lastStepMs:F1} ms | dropped wall time {DroppedWallSeconds:F1} s");
             }
