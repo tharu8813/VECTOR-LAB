@@ -31,7 +31,16 @@ namespace VectorLab.Research
         [SerializeField] private bool drivingMode;
         [SerializeField] private Camera drivingCamera;
         private RefinedUnsprungSuspension drivingRig;
-        private readonly RefinedDrivingPowertrain powertrain=new RefinedDrivingPowertrain();
+        private readonly RefinedDrivingPowertrain legacyPowertrain=new RefinedDrivingPowertrain();
+        [SerializeField] private bool spatialDrivingMode;
+        [SerializeField] private RefinedAxleDifferential.Mode spatialDifferential=RefinedAxleDifferential.Mode.Open;
+        [SerializeField] private bool spatialBreakable;
+        private RefinedSpatialDrivingSession spatialSession;
+        private RefinedDrivingPowertrain powertrain=>spatialSession==null?legacyPowertrain:spatialSession.Powertrain;
+        private float SprungMass=>spatialSession!=null?spatialSession.Rig.SprungMass:drivingRig!=null?drivingRig.SprungMass:1;
+        public bool IsSpatialDrivingMode=>drivingMode&&spatialDrivingMode;
+        public int SpatialDetachedWheels=>spatialSession==null?0:spatialSession.Rig.DetachedWheelCount;
+        public int SpatialBrokenGuides=>spatialSession==null?0:spatialSession.Rig.BrokenGuideCount;
         private readonly float[] drivingRoad=new float[4];
         private readonly RefinedTireDrive.Command[] drivingCommands=new RefinedTireDrive.Command[4];
         private readonly GameObject[] wheels=new GameObject[4];
@@ -48,12 +57,12 @@ namespace VectorLab.Research
         public bool IsDrivingMode=>drivingMode;
         public bool HasDrivingCamera=>drivingCamera!=null;
         public RefinedDrivingTrack.Mode DrivingScenario=>drivingScenario;
-        public float DrivingForwardSpeed=>drivingRig==null?0:Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
-        public int DrivingObstacleCount=>drivingRig==null?0:solver.BoxCount;
-        public long DrivingBoxHits=>drivingRig==null?0:solver.BoxContactImpulseCount;
-        public long DrivingGroundHits=>drivingRig==null?0:solver.PlaneContactImpulseCount;
-        public Vector3 DrivingCenter=>drivingRig==null?Vector3.zero:(solver.Position(14)+solver.Position(15))*.5f;
-        public Vector3 DrivingHeading=>drivingRig==null?Vector3.forward:DriveForward();
+        public float DrivingForwardSpeed=>!drivingMode||solver==null?0:spatialSession!=null?spatialSession.ForwardSpeed:Vector3.Dot(solver.Momentum()/SprungMass,DriveForward());
+        public int DrivingObstacleCount=>!drivingMode||solver==null?0:solver.BoxCount;
+        public long DrivingBoxHits=>!drivingMode||solver==null?0:solver.BoxContactImpulseCount;
+        public long DrivingGroundHits=>!drivingMode||solver==null?0:solver.PlaneContactImpulseCount;
+        public Vector3 DrivingCenter=>!drivingMode||solver==null?Vector3.zero:(solver.Position(14)+solver.Position(15))*.5f;
+        public Vector3 DrivingHeading=>!drivingMode||solver==null?Vector3.forward:DriveForward();
         public float DrivingSteering=>steering;
         public int DrivingGear=>powertrain.Gear;
         public bool DrivingOutsideTrack=>outsideTrack;
@@ -93,7 +102,21 @@ namespace VectorLab.Research
         private float pendingImpact,tireSoundGain;
         private bool pendingShift;
         public void ConfigureDriving(Camera camera)
-        {drivingMode=true;drivingCamera=camera;showBeams=false;autoRun=true;}
+        {drivingMode=true;spatialDrivingMode=false;drivingCamera=camera;showBeams=false;autoRun=true;}
+        public void ConfigureSpatialDriving(Camera camera)
+        {
+            ConfigureDriving(camera);spatialDrivingMode=true;drivingScenario=RefinedDrivingTrack.Mode.Free;
+        }
+        public Vector3 DrivingWheelPosition(int i)
+        {
+            if(i<0||i>=4||wheels[i]==null)throw new ArgumentException("Missing driving wheel");
+            return wheels[i].transform.localPosition;
+        }
+        public Vector3 SpatialHubPosition(int i)
+        {
+            if(spatialSession==null||i<0||i>=4)throw new ArgumentException("Missing spatial hub");
+            return spatialSession.Rig.HubPosition((RefinedSuspensionSupport.Corner)i);
+        }
         private RefinedFrontChassis model;
         private NodeBeamSolver solver;
         private RefinedSkinBinding binding;
@@ -208,14 +231,25 @@ namespace VectorLab.Research
             bool roof=!drivingMode&&impact==Impact.Roof;
             if(drivingMode)
             {
-                model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+                if(spatialDrivingMode)
+                {
+                    drivingScenario=RefinedDrivingTrack.Mode.Free;
+                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,breakable:spatialBreakable);
+                    model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
+                    drivingSubsteps=spatialSession.Substeps;
+                }
+                else
+                {
+                    model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+                    drivingRig=new RefinedUnsprungSuspension(model,new RefinedDrivingTrack(drivingScenario).Obstacles,drivingGround:true);
+                    solver=drivingRig.Solver;
+                    int minimum=drivingRig.MinimumSubsteps(Dt);
+                    if(minimum==0)throw new InvalidOperationException("Driving material step guard");
+                    drivingSubsteps=Math.Max(112,minimum);
+                }
                 drivingLayout=new RefinedSuspensionSupport(model);
                 track=new RefinedDrivingTrack(drivingScenario);
-                drivingRig=new RefinedUnsprungSuspension(model,track.Obstacles,drivingGround:true);
                 outsideTrack=false;
-                solver=drivingRig.Solver;
-                drivingSubsteps=Math.Max(112,drivingRig.MinimumSubsteps(Dt));
-                if(drivingRig.MinimumSubsteps(Dt)==0)throw new InvalidOperationException("Driving material step guard");
                 powertrain.Reset();steering=0;driveHeading=Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
             }
             else
@@ -288,12 +322,14 @@ namespace VectorLab.Research
         {
             if(drivingMode)
             {
-                for(int i=0;i<5;i++)
+                for(int i=0;!spatialDrivingMode&&i<5;i++)
                 {
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1+i)))
                     {SelectTrack((RefinedDrivingTrack.Mode)i);return;}
                 }
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){Application.Quit();return;}
@@ -341,18 +377,28 @@ namespace VectorLab.Research
                 bool reverse=scriptedDrive?scriptedReverse:Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
                 float desired=scriptedDrive?scriptedSteer:(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-
                     (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
-                float signed=Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
-                steering=RefinedDrivingHandling.SteeringStep(steering,desired,signed,Dt);
+                float signed=DrivingForwardSpeed;
+                bool brake=scriptedDrive?scriptedBrake:Input.GetKey(KeyCode.Space);
                 int previousGear=powertrain.Gear;
                 long previousHits=solver.BoxContactImpulseCount;
                 Vector3 previousImpulse=solver.BoxContactImpulse;
                 Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
-                powertrain.Step(Dt,signed,
-                    drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
-                    drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
-                    gas,reverse,scriptedDrive?scriptedBrake:Input.GetKey(KeyCode.Space),steering,drivingCommands);
-                var driveTick=drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands);
-                tireSoundGain=RefinedDrivingSound.TireGain(driveTick.TireLoss,Dt,signed);
+                double tireLoss;
+                if(spatialSession!=null)
+                {
+                    var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired));
+                    steering=spatialSession.Steering;tireLoss=tick.TireLoss;
+                }
+                else
+                {
+                    steering=RefinedDrivingHandling.SteeringStep(steering,desired,signed,Dt);
+                    powertrain.Step(Dt,signed,
+                        drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
+                        drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
+                        gas,reverse,brake,steering,drivingCommands);
+                    tireLoss=drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands).TireLoss;
+                }
+                tireSoundGain=RefinedDrivingSound.TireGain(tireLoss,Dt,signed);
                 if(drivingAudio!=null&&!soundMuted&&!scriptedDrive)
                 {
                     pendingShift|=previousGear!=powertrain.Gear;
@@ -362,7 +408,12 @@ namespace VectorLab.Research
                     // Ignore ordinary small resting support impulses.
                     if(groundDelta.magnitude>180f)pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(groundDelta.magnitude)*.6f);
                 }
-                for(int i=0;i<4;i++)wheelAngles[i]=(wheelAngles[i]+(float)(drivingRig.Drive.AngularSpeed((RefinedSuspensionSupport.Corner)i)*Dt*Mathf.Rad2Deg))%360f;
+                for(int i=0;i<4;i++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)i;
+                    double angular=spatialSession!=null?spatialSession.Rig.AngularSpeed(c):drivingRig.Drive.AngularSpeed(c);
+                    wheelAngles[i]=(wheelAngles[i]+(float)(angular*Dt*Mathf.Rad2Deg))%360f;
+                }
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
             completed++;
@@ -581,6 +632,7 @@ namespace VectorLab.Research
         }
         private Vector3 DriveForward()
         {
+            if(spatialSession!=null)return spatialSession.Heading;
             Vector3 heading=(solver.Position(28)+solver.Position(29)-solver.Position(0)-solver.Position(1))*.5f;
             heading.y=0;
             if(heading.sqrMagnitude>.0001f)driveHeading=heading.normalized;
@@ -639,6 +691,15 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)
             {
                 var corner=(RefinedSuspensionSupport.Corner)i;
+                if(spatialSession!=null)
+                {
+                    var rig=spatialSession.Rig;
+                    wheels[i].SetActive(true);
+                    wheels[i].transform.localPosition=rig.HubPosition(corner);
+                    float steer=i<2&&!rig.IsWheelDetached(corner)?steering:0;
+                    wheels[i].transform.localRotation=Quaternion.LookRotation(rig.WheelHeading(corner))*Quaternion.Euler(0,steer,0)*Quaternion.Euler(wheelAngles[i],0,0);
+                    continue;
+                }
                 var sample=drivingRig.Evaluate(corner,0);
                 var a=solver.Position(drivingLayout.MountNode(corner,0));
                 var b=solver.Position(drivingLayout.MountNode(corner,1));
@@ -705,6 +766,7 @@ namespace VectorLab.Research
         }
         private void SelectTrack(RefinedDrivingTrack.Mode mode)
         {
+            if(spatialDrivingMode&&mode!=RefinedDrivingTrack.Mode.Free)return;
             drivingScenario=mode;ResetPreview();
         }
         private void ToggleDrivingPause()
@@ -759,13 +821,18 @@ namespace VectorLab.Research
                 }
                 var muted=new Color(.67f,.75f,.81f);
                 HudFill(new Rect(16,16,390,142),HudPanel);
-                HudLabel(new Rect(30,25,350,24),"VECTOR LAB   /   DRIVING ALPHA",hudTitle,HudAccent);
+                HudLabel(new Rect(30,25,350,24),spatialDrivingMode?"VECTOR LAB   /   SPATIAL EXPERIMENT":"VECTOR LAB   /   DRIVING ALPHA",hudTitle,HudAccent);
                 HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode+(soundMuted?"  /  MUTED":""),hudTitle,Color.white);
                 HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
                 HudFill(new Rect(top,16,338,126),HudPanel);
-                HudLabel(new Rect(top+12,23,310,22),"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
-                for(int i=0;i<5;i++)
+                HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?"SPATIAL PHYSICS   /   FLAT ONLY":"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
+                if(spatialDrivingMode)
+                {
+                    if(GUI.Button(new Rect(top+12,50,310,29),"F5  Differential: "+spatialDifferential,hudButton)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();}
+                    if(GUI.Button(new Rect(top+12,84,310,29),"F6  Guide failure: "+(spatialBreakable?"ON":"OFF"),hudButton)){spatialBreakable=!spatialBreakable;ResetPreview();}
+                }
+                for(int i=0;!spatialDrivingMode&&i<5;i++)
                 {
                     int column=i%3,row=i/3;
                     Rect button=new Rect(top+12+column*105,50+row*34,101,29);
@@ -775,7 +842,7 @@ namespace VectorLab.Research
                     GUI.backgroundColor=old;
                     if(click&&!selected)SelectTrack((RefinedDrivingTrack.Mode)i);
                 }
-                var v=solver==null||drivingRig==null?Vector3.zero:solver.Momentum()/drivingRig.SprungMass;
+                var v=solver==null?Vector3.zero:solver.Momentum()/SprungMass;
                 var data=new RefinedDrivingHudData(new Vector3(v.x,0,v.z).magnitude,
                     powertrain.EngineRpm,powertrain.Gear,solver==null?0:brokenBeams,model==null?0:model.BeamCount,
                     DetachedNodes,steering,simulationRate);
@@ -796,7 +863,7 @@ namespace VectorLab.Research
                 HudLabel(new Rect(30,dy+36,272,24),$"Broken beams  {data.Broken} / {data.TotalBeams}",hudText,data.Broken>0?HudWarning:Color.white);
                 HudFill(new Rect(30,dy+63,278,7),HudTrack);
                 HudFill(new Rect(30,dy+63,278*(float)data.BrokenFraction,7),HudDanger);
-                HudLabel(new Rect(30,dy+76,270,20),$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
+                HudLabel(new Rect(30,dy+76,270,20),spatialDrivingMode?$"Guides {SpatialBrokenGuides}/8  |  Wheels {SpatialDetachedWheels}/4":$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
                 HudLabel(new Rect(30,dy+105,270,18),$"STEERING   {steering:+0;-0;0} deg",hudSmall,muted);
                 HudFill(new Rect(30,dy+128,278,5),HudTrack);
                 HudFill(new Rect(168,dy+123,2,15),muted);
@@ -912,7 +979,7 @@ namespace VectorLab.Research
         private void Release()
         {
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
-            binding=null;components=null;solver=null;model=null;drivingRig=null;drivingLayout=null;
+            binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
             renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);
             if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
             if(trackVisualRoot!=null){trackVisualRoot.SetActive(false);Destroy(trackVisualRoot);}trackVisualRoot=null;
