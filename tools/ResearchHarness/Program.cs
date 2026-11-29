@@ -24,6 +24,7 @@ internal static class Program
         yield return ("spatial-body-terrain-energy",SpatialBodyTerrainEnergyChecks);
         yield return ("spatial-abs",SpatialAbsChecks);
         yield return ("spatial-tcs",SpatialTcsChecks);
+        yield return ("spatial-assist-comparison",()=>SpatialAssistComparison(false));
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -69,6 +70,140 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    // Independent launch and brake trials. This is a numerical research
+    // benchmark, not a calibrated tire test or a Unity frame-time benchmark.
+    private static void SpatialAssistComparison(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int launchLimit=extended?360:24,brakeLimit=extended?600:24,settle=24;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-assist-"+(extended?"extended":"ci");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var samples=new StreamWriter(prefix+"-ticks.csv");
+        summary.WriteLine("grip,phase,abs,tcs,initial_forward_m_s,initial_horizontal_m_s,ticks,seconds,path_m,final_forward_m_s,final_horizontal_m_s,stop_confirmed,peak_slip,mean_slip,slip_samples,locked_wheel_samples,peak_abs_roll_deg,peak_abs_pitch_deg,peak_lateral_m,abs_interventions,tcs_interventions,drive_work_j,brake_loss_j,tire_loss_j,peak_momentum_residual_ns");
+        samples.WriteLine("grip,phase,abs,tcs,tick,seconds,forward_m_s,horizontal_m_s,path_m,lateral_m,roll_deg,pitch_deg,peak_slip,slip_sum,slip_samples,locked_wheels,abs_interventions,tcs_interventions,drive_work_j,brake_loss_j,tire_loss_j,momentum_residual_ns");
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double a?a.ToString("R",CultureInfo.InvariantCulture):
+            x is float b?b.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        double HorizontalSpeed(RefinedSpatialDrivingSession s)
+        {
+            var v=s.Rig.Solver.Momentum()/s.Rig.SprungMass;
+            return Math.Sqrt((double)v.x*v.x+(double)v.z*v.z);
+        }
+        int rows=0,absTotal=0,tcsTotal=0;
+        foreach(float grip in new[]{1f,.15f})
+        foreach(bool braking in new[]{false,true})
+        {
+            RefinedSpatialDrivingSession reference=null;
+            foreach(int mode in new[]{0,1,2,3})
+            {
+                bool abs=(mode&1)!=0,tcs=(mode&2)!=0;
+                // Flat, wheel-only analytic surface; avoid mixing the
+                // independent experimental body terrain response into results.
+                var road=new RefinedSpatialRoad(grip:grip);
+                var session=new RefinedSpatialDrivingSession(road:road,experimentalAbs:abs,experimentalTcs:tcs);
+                if(braking)
+                {
+                    // Same 8 m/s translational seed with initially zero spin,
+                    // then identical unpowered coast to let tire spin build.
+                    for(int i=0;i<session.Rig.Model.NodeCount;i++)
+                    {
+                        var n=session.Rig.Model.Node(i);
+                        if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,Vector3.forward*(n.Mass*8));
+                    }
+                    for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                        Vector3.forward*(RefinedSpatialSuspension.WheelMass*8));
+                    for(int i=0;i<settle;i++)session.Step(default);
+                }
+                // Reference is never advanced, to compare the complete
+                // starting state across all four modes.
+                if(reference==null)
+                {
+                    reference=new RefinedSpatialDrivingSession(road:road);
+                    if(braking)
+                    {
+                        for(int i=0;i<reference.Rig.Model.NodeCount;i++)
+                        {
+                            var n=reference.Rig.Model.Node(i);
+                            if(!n.Fixed)reference.Rig.Solver.ApplyImpulse(i,Vector3.forward*(n.Mass*8));
+                        }
+                        for(int i=0;i<4;i++)reference.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                            Vector3.forward*(RefinedSpatialSuspension.WheelMass*8));
+                        for(int i=0;i<settle;i++)reference.Step(default);
+                    }
+                }
+                SpatialBenchmarkPlan.RequireAxialParity(reference,session);
+                double startForward=session.ForwardSpeed,startHorizontal=HorizontalSpeed(session);
+                Require(!braking||startForward>2,"Matched moving brake seed");
+                var initial=session.Center;var previous=initial;
+                string phase=braking?"brake":"launch";
+                int count=0,slow=0,slipSamples=0,locked=0,absCount=0,tcsCount=0;
+                double path=0,peakSlip=0,slipSum=0,peakRoll=0,peakPitch=0,peakLateral=0,drive=0,brake=0,tire=0,peakResidual=0;
+                bool stopped=false;
+                int horizon=braking?brakeLimit:launchLimit;
+                for(int k=0;k<horizon;k++)
+                {
+                    var before=session.Rig.Momentum();
+                    var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:!braking,brake:braking));
+                    var residual=session.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+                    double error=residual.magnitude;
+                    Require(Finite(error)&&error<.2&&tick.TireLoss>=-1e-7&&tick.BrakeLoss>=-1e-7&&
+                        tick.MaxAngularResidual<1e-6&&tick.DifferentialLoss>=-1e-7&&tick.MaxDifferentialResidual<1e-6,"Assist benchmark physics audit");
+                    Require((abs&&braking||tick.AbsInterventions==0)&&(tcs&&!braking||tick.TcsInterventions==0),"Assist phase/option isolation");
+                    var center=session.Center;var travel=center-previous;previous=center;
+                    path+=Math.Sqrt((double)travel.x*travel.x+(double)travel.z*travel.z);
+                    double lateral=center.x-initial.x,horizontal=HorizontalSpeed(session),forward=session.ForwardSpeed;
+                    var attitude=session.Rig.Attitude();
+                    Require(Finite(path)&&Finite(horizontal)&&Finite(forward)&&Finite(lateral)&&
+                        Finite(attitude.RollDegrees)&&Finite(attitude.PitchDegrees),"Finite assist motion");
+                    double tickPeak=0,tickSum=0;int tickSamples=0,tickLocked=0;
+                    for(int i=braking?0:2;i<4;i++)
+                    {
+                        var corner=(RefinedSuspensionSupport.Corner)i;
+                        var contact=session.Rig.EvaluateRoad(corner,road);
+                        if(!contact.Attached||contact.GroundForce<=0)continue;
+                        // Flat road, zero steer: WheelHeading matches the
+                        // horizontal tire rail direction. End-of-tick samples,
+                        // not maxima of the internal 480 Hz coupling slices.
+                        double u=Vector3.Dot(session.Rig.HubVelocity(corner),session.Rig.WheelHeading(corner));
+                        double rim=RefinedUnsprungSuspension.Radius*session.Rig.AngularSpeed(corner);
+                        double scale=Math.Max(RefinedTireFriction.SpeedFloor,Math.Max(Math.Abs(u),Math.Abs(rim)));
+                        if(Math.Max(Math.Abs(u),Math.Abs(rim))<RefinedTireFriction.SpeedFloor)continue;
+                        double slip=Math.Abs(rim-u)/scale;
+                        Require(Finite(slip)&&slip<=2+1e-9,"Finite normalized slip");
+                        tickPeak=Math.Max(tickPeak,slip);tickSum+=slip;tickSamples++;
+                        if(braking&&Math.Abs(u)>=2&&Math.Abs(rim)<=.1*Math.Abs(u))tickLocked++;
+                    }
+                    count++;peakSlip=Math.Max(peakSlip,tickPeak);slipSum+=tickSum;slipSamples+=tickSamples;locked+=tickLocked;
+                    peakRoll=Math.Max(peakRoll,Math.Abs(attitude.RollDegrees));peakPitch=Math.Max(peakPitch,Math.Abs(attitude.PitchDegrees));
+                    peakLateral=Math.Max(peakLateral,Math.Abs(lateral));peakResidual=Math.Max(peakResidual,error);
+                    absCount+=tick.AbsInterventions;tcsCount+=tick.TcsInterventions;
+                    drive+=tick.DriveWork;brake+=tick.BrakeLoss;tire+=tick.TireLoss;
+                    samples.WriteLine(Csv(grip,phase,abs?1:0,tcs?1:0,count,count*(double)dt,forward,horizontal,path,lateral,
+                        attitude.RollDegrees,attitude.PitchDegrees,tickPeak,tickSum,tickSamples,tickLocked,tick.AbsInterventions,tick.TcsInterventions,
+                        tick.DriveWork,tick.BrakeLoss,tick.TireLoss,error));
+                    // Count a stop only after 12 consecutive ticks below
+                    // 0.5 m/s horizontal sprung-body speed, not a sign flip.
+                    if(braking)
+                    {
+                        slow=horizontal<=.5?slow+1:0;
+                        if(slow>=12){stopped=true;break;}
+                    }
+                }
+                Require(count>0&&count<=horizon&&(!stopped||braking)&&Finite(drive)&&Finite(brake)&&Finite(tire),"Assist trial completeness");
+                summary.WriteLine(Csv(grip,phase,abs?1:0,tcs?1:0,startForward,startHorizontal,count,count*(double)dt,path,
+                    session.ForwardSpeed,HorizontalSpeed(session),stopped?1:0,peakSlip,slipSamples==0?0:slipSum/slipSamples,
+                    slipSamples,locked,peakRoll,peakPitch,peakLateral,absCount,tcsCount,drive,brake,tire,peakResidual));
+                summary.Flush();samples.Flush();rows++;absTotal+=absCount;tcsTotal+=tcsCount;
+                Console.WriteLine(Csv("VECTOR LAB ASSIST TRIAL",grip,phase,abs?1:0,tcs?1:0,count,path,session.ForwardSpeed,stopped?1:0,absCount,tcsCount));
+            }
+        }
+        Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
     private static void SpatialTcsChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -731,6 +866,11 @@ internal static class Program
     {
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
         Console.WriteLine("VECTOR LAB .NET RESEARCH HARNESS (math shim; NOT Unity validation)");
+        if(args.Length==1&&args[0]=="--spatial-assist-benchmark")
+        {
+            try{SpatialAssistComparison(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST BENCHMARK FAIL | "+e);return 1;}
+        }
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -755,7 +895,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
