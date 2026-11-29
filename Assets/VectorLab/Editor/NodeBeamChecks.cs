@@ -98,6 +98,7 @@ namespace VectorLab
             execute(nameof(RefinedCutSurfaceChecks),RefinedCutSurfaceChecks.Run);
             execute(nameof(RefinedComponentGraphChecks),RefinedComponentGraphChecks.Run);
             execute(nameof(RefinedSuspensionSupportChecks),RefinedSuspensionSupportChecks.Run);
+            execute(nameof(RefinedUnsprungSuspensionChecks),RefinedUnsprungSuspensionChecks.Run);
             execute(nameof(PowertrainChassisChecks),PowertrainChassisChecks.Run);
             execute(nameof(CasedPowertrainChecks),CasedPowertrainChecks.Run);
             execute(nameof(NodeFaceContactChecks),NodeFaceContactChecks.Run);
