@@ -855,6 +855,18 @@ CI #225 (46221522156, 2187c0d) passed both jobs and full numerical diagnostics, 
 
 Expose explicit FastResearchBendReuse preset (1bcb38f), combining prior static bounds flags and verified bend reuse without modifying other preset mappings or defaults. Extend both-density factory contract and route matched bend workload through new preset. Add separate full/focused strict envelope fixtures (c540a1c), baseline 3 m/s front/left/roof plus independent 2.5/3.5 m/s front/right/roof, 512 controls and 92 candidates (18 executions); original accuracy/coverage criteria, previous envelopes and exact comparison workloads remain. Separate CSV prefix and diagnostic p95 selection, no timing-dependent CI failure. New CI pending. Next confirm new preset envelope and compare timings across hosts; assess actual pinned Unity editor profiling and visual/runtime integration gates rather than pursuing unmeasured micro-optimizations indefinitely. No default promotion, no claim of continuous-time accuracy or actual vehicle integration.
 
+## S06f-7a: verified combined bend preset and actual Unity operating-point entry point
+
+CI #228 (46222277198, 50a2776) passed both jobs and all 18 bend preset envelope runs, failures=0. At 92 substeps the baseline front/left/roof p95 is 5.293/6.270/5.479 ms; independent 2.5 m/s front/right/roof 5.101/5.937/4.446, 3.5 m/s 5.356/6.619/5.217 ms. All nine frame-sampled accuracy screens and this host's Step-only 120 Hz budget pass. Not a Unity FPS guarantee.
+
+Add shared RefinedOperatingPointChecks (d51842c): same nine synthetic scenario-speed combinations, 512-substep reference and three independently initialized 92-substep repetitions per scenario; full scenario warmup/reset, unchanged numerical and response limits, exact repeated sampled position/velocity and ledger checks, CSV per run, worst p95 budget diagnostic only. Total 36 measured runs (9 reference + 27 candidate). Compiled and executed by the existing standalone harness via refined-operating-point, but explicitly labeled DotNetMathShim-NOT-Unity; actual Unity editor output uses UnityEditor-version. Windows verify-unity.ps1 now accepts -ProfileResearch to invoke the same check, reject a missing/stale or incomplete CSV, and retain logs; the existing checks remain. CI retains the CSV. New CI pending, actual pinned Unity 6000.3.24f1 execution unavailable in this development session. No default promotion, no gameplay or mesh integration yet.
+
+Run on a Windows machine with the pinned editor installed:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify-unity.ps1 -StrictResearch -ProfileResearch
+```
+Review Logs/Verification/refined-operating-point.log and Logs/RefinedOperatingPoint/operating-point.csv. Timing failures are reported rather than silently adjusting substeps or relaxing thresholds. Next establish the actual Unity evidence and a separate experimental visualization path without replacing the current sedan/PhysX crash pipeline.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
