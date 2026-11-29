@@ -46,6 +46,13 @@ namespace VectorLab
                 return;
             }
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            PopulateDriving(scene);
+            if(!EditorSceneManager.SaveScene(scene,DrivingScenePath))throw new InvalidOperationException("Could not save driving scene");
+            Debug.Log("VECTOR LAB SOFTBODY DRIVING ALPHA CREATED | "+DrivingScenePath);
+        }
+
+        private static RefinedSkinPreview PopulateDriving(Scene scene)
+        {
             Populate(scene);
             RefinedSkinPreview preview=null;Camera camera=null;
             foreach(var root in scene.GetRootGameObjects())
@@ -60,8 +67,35 @@ namespace VectorLab
             camera.transform.LookAt(new Vector3(0,.8f,1.5f));
             camera.farClipPlane=250;
             EditorUtility.SetDirty(preview);
-            if(!EditorSceneManager.SaveScene(scene,DrivingScenePath))throw new InvalidOperationException("Could not save driving scene");
-            Debug.Log("VECTOR LAB SOFTBODY DRIVING ALPHA CREATED | "+DrivingScenePath);
+            return preview;
+        }
+
+        public static void BuildDrivingPlayerSmoke()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Build requires edit mode");
+            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/VectorLab/DrivingSmokeTemp.unity");
+            var original=SceneManager.GetActiveScene();
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            try
+            {
+                var preview=PopulateDriving(scene);
+                var runner=new GameObject("Driving player smoke").AddComponent<RefinedDrivingPlayerSmoke>();
+                runner.Assign(preview);
+                if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary driving scene");
+                Directory.CreateDirectory("Builds/DrivingSmoke");
+                var report=BuildPipeline.BuildPlayer(new[]{path},"Builds/DrivingSmoke/VectorLab.exe",
+                    BuildTarget.StandaloneWindows64,BuildOptions.StrictMode|BuildOptions.Development);
+                if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                    throw new InvalidOperationException("Driving player build failed: "+report.summary.totalErrors);
+                Debug.Log("VECTOR LAB DRIVING PLAYER BUILD PASS");
+            }
+            finally
+            {
+                if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
+                if(scene.IsValid()&&scene.isLoaded)EditorSceneManager.CloseScene(scene,true);
+                if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
+                    throw new InvalidOperationException("Could not remove temporary driving scene "+path);
+            }
         }
 
         private static void Populate(Scene scene)
