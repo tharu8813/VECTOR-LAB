@@ -48,6 +48,7 @@ internal static class Program
         yield return ("static-plane-separated-guards",StaticPlaneSeparatedGuards);
         yield return ("refined-static-plane-workload",()=>RefinedStaticBoxWorkload(true));
         yield return ("parallel-axial-geometry",ParallelAxialGeometry);
+        yield return ("pristine-axial-strain-parity",PristineAxialStrainParity);
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
         yield return ("grouped-travel-guards",GroupedTravelGuards);
@@ -897,6 +898,81 @@ internal static class Program
             csv.Flush();
             Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {label} {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | material setup {values[9]:F3} axial {values[10]:F3} crush {values[11]:F3} bend {values[12]:F3} twist {values[13]:F3} audit {values[14]:F3} | reference bend {referenceBend:F3} reuses {b.BendGeometryReuses} | exact parity"));
         }
+    }
+
+    // Compare the optional fast path against the original division on every
+    // step, including plastic relaxation, fracture, a slack cable and reset.
+    private static void PristineAxialStrainParity()
+    {
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        NodeBeamSolver Make(bool fast,bool cable)
+        {
+            var nodes=new[]{new NodeBeamSolver.NodeSpec(Vector3.zero,2,true),
+                new NodeBeamSolver.NodeSpec(Vector3.right,2)};
+            var beams=new[]{new NodeBeamSolver.BeamSpec(0,1,2000,10,.01f,.25f,40,.15f,cable)};
+            return new NodeBeamSolver(nodes,beams,trackEnergy:true){ReusePristineAxialStrain=fast};
+        }
+        foreach(bool cable in new[]{false,true})
+        {
+            var a=Make(false,cable);var b=Make(true,cable);
+            void Compare()
+            {
+                if(!Same(a.Position(1),b.Position(1))||!Same(a.Velocity(1),b.Velocity(1))||
+                    a.RestLength(0)!=b.RestLength(0)||a.IsBroken(0)!=b.IsBroken(0)||
+                    a.AxialPlasticLoss!=b.AxialPlasticLoss||a.AxialDampingLoss!=b.AxialDampingLoss||
+                    a.FractureEnergyLoss!=b.FractureEnergyLoss||a.EnergyBalanceResidual()!=b.EnergyBalanceResidual())
+                    throw new InvalidOperationException("Pristine strain state or energy mismatch");
+                var x=a.Failure(0);var y=b.Failure(0);
+                if(x.Cause!=y.Cause||x.Time!=y.Time||x.Strain!=y.Strain||x.AxialForce!=y.AxialForce||x.EnergyLoss!=y.EnergyLoss)
+                    throw new InvalidOperationException("Pristine strain fracture mismatch");
+            }
+            void Step(int ticks)
+            {
+                for(int i=0;i<ticks;i++){a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();}
+            }
+            if(cable)
+            {
+                a.ApplyImpulse(1,Vector3.left);b.ApplyImpulse(1,Vector3.left);
+                Step(2);
+                if(a.Position(1).x>=1||a.RestLength(0)!=1||a.IsBroken(0))
+                    throw new InvalidOperationException("Slack cable not exercised");
+                a.Reset();b.Reset();Compare();
+            }
+            a.ApplyImpulse(1,Vector3.right*4);b.ApplyImpulse(1,Vector3.right*4);
+            Step(12);
+            if(a.RestLength(0)==a.OriginalLength(0)||a.IsBroken(0)||a.AxialPlasticLoss<=0)
+                throw new InvalidOperationException("Plastic relaxation not exercised");
+            a.ApplyImpulse(1,Vector3.right*100);b.ApplyImpulse(1,Vector3.right*100);
+            Step(12);
+            if(!a.IsBroken(0)||a.Failure(0).Cause!=NodeBeamSolver.FailureCause.StrainLimit)
+                throw new InvalidOperationException("Strain fracture not exercised");
+            a.Reset();b.Reset();Compare();Step(2);
+        }
+        var reference=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+        var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,reusePristineAxialStrain:true);
+        var sa=reference.Rig.Solver;var sb=fast.Rig.Solver;
+        for(int t=0;t<96;t++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:t<72,brake:t>=72,steer:t>=36&&t<72?.6f:0);
+            reference.Step(input);fast.Step(input);
+            for(int i=0;i<sa.NodeCount;i++)
+                if(!Same(sa.Position(i),sb.Position(i))||!Same(sa.Velocity(i),sb.Velocity(i)))
+                    throw new InvalidOperationException("Driving strain parity at tick "+t);
+            for(int i=0;i<sa.BeamCount;i++)
+                if(sa.RestLength(i)!=sb.RestLength(i)||sa.IsBroken(i)!=sb.IsBroken(i))
+                    throw new InvalidOperationException("Driving beam parity at tick "+t);
+            if(sa.EnergyBalanceResidual()!=sb.EnergyBalanceResidual()||sa.AxialPlasticLoss!=sb.AxialPlasticLoss||
+                sa.AxialDampingLoss!=sb.AxialDampingLoss||!Same(sa.ContactImpulse,sb.ContactImpulse))
+                throw new InvalidOperationException("Driving strain ledger parity");
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                if(!Same(reference.Rig.HubPosition(c),fast.Rig.HubPosition(c))||
+                    !Same(reference.Rig.HubVelocity(c),fast.Rig.HubVelocity(c))||reference.Rig.Rpm(c)!=fast.Rig.Rpm(c))
+                    throw new InvalidOperationException("Driving strain hub parity");
+            }
+        }
+        Console.WriteLine("VECTOR LAB PRISTINE AXIAL STRAIN PARITY PASS | elastic, plastic, fracture, cable, reset, driving");
     }
 
     private static void BendGeometryReuseGuards()
