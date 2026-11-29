@@ -22,6 +22,7 @@ namespace VectorLab.Research
         private readonly float[,] guideRestLength=new float[4,2];
         private readonly GuideSample[,] guides=new GuideSample[4,2];
         public bool Guided { get; }
+        public bool GroundContact { get; }
         public NodeBeamSolver Solver { get; }
         public float TotalMass=>layout.TotalMass+4*WheelMass;
         public readonly struct Sample
@@ -97,24 +98,24 @@ namespace VectorLab.Research
         }
         public readonly struct Tick
         {
-            public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody,TireImpulse;
+            public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody,TireImpulse,BodyContactImpulse;
             public readonly double DriveWork,TireLoss,BrakeLoss,MaxAngularResidual;
             public readonly WheelLoads MeanLoads;
-            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default)
+            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default)
             {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;TireImpulse=tire;
-                DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;MeanLoads=meanLoads;}
+                DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;MeanLoads=meanLoads;BodyContactImpulse=bodyContact;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0)
         {
-            Guided=guided;
+            if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
+                (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
+            Guided=guided;GroundContact=groundContact;
             var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
             layout=new RefinedSuspensionSupport(model);
-            Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
-            graph=new RefinedComponentGraph(model,Solver);
             for(int i=0;i<4;i++)
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
@@ -133,6 +134,29 @@ namespace VectorLab.Research
                     if(guideRestLength[i,slot]<.1f)throw new InvalidOperationException("Invalid guide rest geometry");
                 }
             }
+            if(groundContact)
+            {
+                // Transform chassis and hubs together. Keep original spring/link
+                // lengths and masses; only initial pose and ground clearance change.
+                var rotation=Quaternion.AngleAxis(initialRollDegrees,Vector3.forward);
+                float lift=0;
+                if(initialRollDegrees!=0||initialClearance>0)
+                {
+                    float low=float.PositiveInfinity;
+                    for(int i=0;i<model.NodeCount;i++)
+                    {
+                        var n=model.Node(i);low=Mathf.Min(low,(rotation*n.Position).y-n.Radius);
+                    }
+                    for(int i=0;i<4;i++)low=Mathf.Min(low,(rotation*restHub[i]).y-(float)Radius);
+                    lift=Mathf.Max(0,initialClearance-low);
+                    for(int i=0;i<4;i++)restHub[i]=rotation*restHub[i]+Vector3.up*lift;
+                }
+                Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
+                    drivingGround:true,drivingRollDegrees:initialRollDegrees,drivingLift:lift);
+                Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
+            }
+            else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
+            graph=new RefinedComponentGraph(model,Solver);
             Reset();
         }
         public void Reset()
@@ -151,6 +175,34 @@ namespace VectorLab.Research
             var p=Solver.Momentum();
             for(int i=0;i<4;i++)p+=velocity[i]*WheelMass;
             return p;
+        }
+        // Apply an external pure angular impulse to the body using three
+        // force couples on real mobile cabin nodes. No pose teleport or net push.
+        public void ApplyBodyAngularImpulse(Vector3 angularImpulse)
+        {
+            if(!Finite(angularImpulse)||angularImpulse.magnitude>10000)throw new ArgumentException("Invalid body angular impulse");
+            int[] a={14,7,14},b={15,21,16};
+            var lever=new Vector3[3];
+            Vector3 x=Vector3.zero,y=Vector3.zero,z=Vector3.zero;
+            graph.Refresh();
+            for(int i=0;i<3;i++)
+            {
+                if(!graph.IsAttached(a[i])||!graph.IsAttached(b[i]))throw new InvalidOperationException("Detached body torque reference");
+                var r=Solver.Position(b[i])-Solver.Position(a[i]);lever[i]=r;
+                x+=Vector3.right*r.sqrMagnitude-r*r.x;
+                y+=Vector3.up*r.sqrMagnitude-r*r.y;
+                z+=Vector3.forward*r.sqrMagnitude-r*r.z;
+            }
+            float det=Vector3.Dot(x,Vector3.Cross(y,z));
+            if(!Finite(det)||Math.Abs(det)<1e-6f)throw new InvalidOperationException("Degenerate body torque references");
+            var lambda=new Vector3(Vector3.Dot(angularImpulse,Vector3.Cross(y,z)),
+                Vector3.Dot(x,Vector3.Cross(angularImpulse,z)),Vector3.Dot(x,Vector3.Cross(y,angularImpulse)))/det;
+            if(!Finite(lambda))throw new InvalidOperationException("Invalid body torque solution");
+            for(int i=0;i<3;i++)
+            {
+                var j=Vector3.Cross(lambda,lever[i]);
+                Solver.ApplyImpulse(a[i],-j);Solver.ApplyImpulse(b[i],j);
+            }
         }
         public void ApplyHubImpulse(RefinedSuspensionSupport.Corner c,Vector3 impulse)
         {
@@ -262,6 +314,7 @@ namespace VectorLab.Research
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0;
             float fl=0,fr=0,rl=0,rr=0;
+            var contactBefore=Solver.ContactImpulse;
             for(int slice=0;slice<Slices;slice++)
             {
                 graph.Refresh();
@@ -308,7 +361,7 @@ namespace VectorLab.Research
             }
             graph.Refresh();
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
-                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices));
+                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore);
         }
     }
 }
