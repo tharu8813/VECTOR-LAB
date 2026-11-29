@@ -43,6 +43,12 @@ namespace VectorLab.Research
         private Vector3[] sedanVertices;
         private RefinedSedanAsset sedanAsset;
         private int[][] sedanIndexBuffers;
+        private int[] sedanIndexCounts;
+        private RefinedCutSurface cutSurface;
+        private GameObject cutObject;
+        private Mesh cutMesh;
+        private Material cutMaterial;
+        [SerializeField] private bool showCutEdges=true;
         private int visibleSedanTriangles,visibleFallbackTriangles;
         private RefinedFragmentCoverage fragmentCoverage;
         private Vector3[] beamVertices;
@@ -165,6 +171,7 @@ namespace VectorLab.Research
             if(sedanObject!=null)
             {
                 sedanObject.SetActive(sedanVisible);
+                cutObject.SetActive(sedanVisible&&showCutEdges);
                 if(sedanVisible)
                 {
                     sedanBinding.CopyVertices(solver,sedanVertices,components);
@@ -172,10 +179,14 @@ namespace VectorLab.Research
                     for(int p=0;p<sedanAsset.panels.Length;p++)
                     {
                         int count=sedanBinding.CopyTriangles(sedanAsset.panels[p].indices,sedanIndexBuffers[p]);
+                        sedanIndexCounts[p]=count;
                         sedanMesh.SetTriangles(sedanIndexBuffers[p],0,count,p,false);visibleSedanTriangles+=count/3;
                     }
                     sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
                     fragmentCoverage.Refresh(sedanAsset,sedanBinding);
+                    cutSurface.Refresh(sedanVertices,sedanIndexBuffers,sedanIndexCounts);
+                    cutMesh.Clear();cutMesh.SetVertices(cutSurface.Vertices);cutMesh.SetTriangles(cutSurface.Indices,0);
+                    cutMesh.RecalculateNormals();cutMesh.RecalculateBounds();
                 }
             }
             for(int p=0;p<5;p++)
@@ -212,6 +223,10 @@ namespace VectorLab.Research
         {
             var asset=RefinedSedanAsset.Parse(sedanSource.text);sedanAsset=asset;
             sedanIndexBuffers=new int[asset.panels.Length][];
+            sedanIndexCounts=new int[asset.panels.Length];
+            var sourceGroups=new int[asset.panels.Length][];
+            for(int p=0;p<sourceGroups.Length;p++)sourceGroups[p]=asset.panels[p].indices;
+            cutSurface=new RefinedCutSurface(asset.vertices,sourceGroups);
             fragmentCoverage=new RefinedFragmentCoverage(model);
             sedanBinding=new RefinedSedanBinding(model,asset.vertices,rotationAware:true);
             sedanVertices=new Vector3[sedanBinding.VertexCount];
@@ -228,6 +243,12 @@ namespace VectorLab.Research
             sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
             sedanObject.AddComponent<MeshFilter>().sharedMesh=sedanMesh;
             sedanObject.AddComponent<MeshRenderer>().sharedMaterials=sedanMaterials;
+            cutObject=new GameObject("Cosmetic cut sheet edges");cutObject.transform.SetParent(transform,false);
+            cutMesh=new Mesh{name="Research cut sheet edges"};cutMesh.MarkDynamic();
+            cutMesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+            cutMaterial=MakeMaterial("Exposed sheet edge",new Color(.55f,.57f,.60f));
+            cutObject.AddComponent<MeshFilter>().sharedMesh=cutMesh;
+            cutObject.AddComponent<MeshRenderer>().sharedMaterial=cutMaterial;
         }
         private Material MakeMaterial(string name,Color color,bool lines=false)
         {
@@ -271,7 +292,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,365,615),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,365,655),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -289,8 +310,9 @@ namespace VectorLab.Research
             bool sedan=sedanObject!=null&&GUILayout.Toggle(showSedan,"Sedan cosmetic body (component cuts)");
             bool beams=GUILayout.Toggle(showBeams,"Structural beams");
             bool tears=GUILayout.Toggle(hideBrokenEdges,"Hide broken-edge triangles");
-            if(beams!=showBeams||tears!=hideBrokenEdges||(sedanObject!=null&&sedan!=showSedan))
-            {showBeams=beams;hideBrokenEdges=tears;if(sedanObject!=null)showSedan=sedan;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
+            bool cuts=GUILayout.Toggle(showCutEdges,"Cosmetic sheet cut edges");
+            if(beams!=showBeams||tears!=hideBrokenEdges||cuts!=showCutEdges||(sedanObject!=null&&sedan!=showSedan))
+            {showBeams=beams;hideBrokenEdges=tears;showCutEdges=cuts;if(sedanObject!=null)showSedan=sedan;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
             GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
             GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
@@ -299,6 +321,7 @@ namespace VectorLab.Research
                 GUILayout.Label($"Sedan triangles {visibleSedanTriangles}/1010 | fallback {visibleFallbackTriangles}");
                 GUILayout.Label(sedanBinding.RotationFrameValid?"Main body rotation correction active":"Body frame unavailable: displacement fallback");
                 GUILayout.Label($"Detached rotation frames: {sedanBinding.DetachedRotationFrames}");
+                GUILayout.Label($"New sheet cut edges: {cutSurface.CutEdges}");
             }
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
@@ -366,7 +389,10 @@ namespace VectorLab.Research
             if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
             if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
             if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);
-            sedanMaterials=null;sedanBinding=null;sedanVertices=null;sedanAsset=null;sedanIndexBuffers=null;fragmentCoverage=null;visibleSedanTriangles=visibleFallbackTriangles=0;
+            sedanMaterials=null;sedanBinding=null;sedanVertices=null;sedanAsset=null;sedanIndexBuffers=null;sedanIndexCounts=null;fragmentCoverage=null;
+            if(cutObject!=null){cutObject.SetActive(false);Destroy(cutObject);}cutObject=null;
+            if(cutMesh!=null)Destroy(cutMesh);cutMesh=null;
+            if(cutMaterial!=null)Destroy(cutMaterial);cutMaterial=null;cutSurface=null;visibleSedanTriangles=visibleFallbackTriangles=0;
         }
     }
 }
