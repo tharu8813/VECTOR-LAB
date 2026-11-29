@@ -27,12 +27,13 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true)
         {
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
             // Curved wheel terrain is deliberately separate from the flat body plane.
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable);
+            Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             int minimum=Rig.Solver.MinimumMaterialSubsteps(Dt/RefinedUnsprungSuspension.CouplingSlices);
             if(minimum<=0||minimum>1024/RefinedUnsprungSuspension.CouplingSlices)
                 throw new InvalidOperationException("Spatial session material guard");
