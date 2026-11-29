@@ -40,6 +40,7 @@ namespace VectorLab.Research
         public bool Guided { get; }
         public bool GroundContact { get; }
         public NodeBeamSolver Solver { get; }
+        public RefinedFrontChassis Model { get; }
         public float TotalMass=>layout.TotalMass+4*WheelMass;
         public readonly struct Sample
         {
@@ -134,6 +135,7 @@ namespace VectorLab.Research
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
             Guided=guided;GroundContact=groundContact;
             var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+            Model=model;
             layout=new RefinedSuspensionSupport(model);
             for(int i=0;i<4;i++)
             {
@@ -189,6 +191,13 @@ namespace VectorLab.Research
         public Vector3 HubVelocity(RefinedSuspensionSupport.Corner c)=>velocity[Index(c)];
         public double AngularSpeed(RefinedSuspensionSupport.Corner c)=>spin[Index(c)];
         public double Rpm(RefinedSuspensionSupport.Corner c)=>AngularSpeed(c)*60/(2*Math.PI);
+        public Vector3 WheelHeading(RefinedSuspensionSupport.Corner c)
+        {
+            int i=Index(c);
+            var heading=detached[i]?detachedForward[i]:RailForward(i);
+            heading.y=0;
+            return heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
+        }
         // Effective rolling contact arm, not a mesh collision or independent camber state.
         public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]-Vector3.up*(float)Radius;
         public Vector3 Momentum()
