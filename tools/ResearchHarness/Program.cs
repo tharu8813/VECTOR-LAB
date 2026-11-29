@@ -909,7 +909,10 @@ internal static class Program
         {
             var nodes=new[]{new NodeBeamSolver.NodeSpec(Vector3.zero,2,true),
                 new NodeBeamSolver.NodeSpec(Vector3.right,2)};
-            var beams=new[]{new NodeBeamSolver.BeamSpec(0,1,2000,10,.01f,.25f,40,.15f,cable)};
+            // Tension-only links cannot have damping or plasticity (solver contract).
+            var beams=new[]{cable
+                ?new NodeBeamSolver.BeamSpec(0,1,2000,0,.01f,.25f,0,0,true)
+                :new NodeBeamSolver.BeamSpec(0,1,2000,10,.01f,.25f,40,.15f)};
             return new NodeBeamSolver(nodes,beams,trackEnergy:true){ReusePristineAxialStrain=fast};
         }
         foreach(bool cable in new[]{false,true})
@@ -939,8 +942,17 @@ internal static class Program
                 a.Reset();b.Reset();Compare();
             }
             a.ApplyImpulse(1,Vector3.right*4);b.ApplyImpulse(1,Vector3.right*4);
-            Step(12);
-            if(a.RestLength(0)==a.OriginalLength(0)||a.IsBroken(0)||a.AxialPlasticLoss<=0)
+            Step(2);
+            if(a.Position(1).x<=1||a.BeamAxialForce(0)<=0||a.IsBroken(0))
+                throw new InvalidOperationException("Tensile elastic response not exercised");
+            Step(10);
+            if(cable)
+            {
+                if(a.RestLength(0)!=a.OriginalLength(0)||a.IsBroken(0)||
+                    a.AxialPlasticLoss!=0||a.AxialDampingLoss!=0)
+                    throw new InvalidOperationException("Elastic cable material contract");
+            }
+            else if(a.RestLength(0)==a.OriginalLength(0)||a.IsBroken(0)||a.AxialPlasticLoss<=0)
                 throw new InvalidOperationException("Plastic relaxation not exercised");
             a.ApplyImpulse(1,Vector3.right*100);b.ApplyImpulse(1,Vector3.right*100);
             Step(12);

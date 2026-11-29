@@ -52,9 +52,106 @@ jobs:
           set -e
           test "$unknown_status" -eq 2
           test "$duplicate_status" -eq 2
-          "${harness[@]}" --check direct-patch-guards grouped-travel-guards
-          grep -E '^direct-patch-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
-          grep -E '^grouped-travel-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
+          "${harness[@]}" --check direct-patch-guards grouped-travel-guards pristine-axial-strain-parity
+          grep -E '^direct-patch-guards,PASS,[0-9]+
+      - name: Early combined preset profiling (diagnostic only)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Logs/ResearchHarness/early-profile
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build -- --check refined-static-bounds-stage-profile 2>&1 | tee Logs/ResearchHarness/early-profile/run.log
+          cp Logs/ResearchHarness/focused-fixture-results.csv Logs/ResearchHarness/early-profile/
+          cp Logs/ResearchHarness/refined-static-bounds-stage-profile.csv Logs/ResearchHarness/early-profile/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: vector-lab-research-early-profile
+          path: Logs/ResearchHarness/early-profile/
+          if-no-files-found: warn
+      - name: Run numerical diagnostics and strict gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p Logs/ResearchHarness
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-lab-research-diagnostics
+          path: |
+            Logs/ResearchHarness/
+            Logs/NodeBeamChecks/
+            Logs/RefinedOperatingPoint/
+          if-no-files-found: warn
+ Logs/ResearchHarness/focused-fixture-results.csv
+          grep -E '^grouped-travel-guards,PASS,[0-9]+
+      - name: Early combined preset profiling (diagnostic only)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Logs/ResearchHarness/early-profile
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build -- --check refined-static-bounds-stage-profile 2>&1 | tee Logs/ResearchHarness/early-profile/run.log
+          cp Logs/ResearchHarness/focused-fixture-results.csv Logs/ResearchHarness/early-profile/
+          cp Logs/ResearchHarness/refined-static-bounds-stage-profile.csv Logs/ResearchHarness/early-profile/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: vector-lab-research-early-profile
+          path: Logs/ResearchHarness/early-profile/
+          if-no-files-found: warn
+      - name: Run numerical diagnostics and strict gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p Logs/ResearchHarness
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-lab-research-diagnostics
+          path: |
+            Logs/ResearchHarness/
+            Logs/NodeBeamChecks/
+            Logs/RefinedOperatingPoint/
+          if-no-files-found: warn
+ Logs/ResearchHarness/focused-fixture-results.csv
+          grep -E '^pristine-axial-strain-parity,PASS,[0-9]+
+      - name: Early combined preset profiling (diagnostic only)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Logs/ResearchHarness/early-profile
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build -- --check refined-static-bounds-stage-profile 2>&1 | tee Logs/ResearchHarness/early-profile/run.log
+          cp Logs/ResearchHarness/focused-fixture-results.csv Logs/ResearchHarness/early-profile/
+          cp Logs/ResearchHarness/refined-static-bounds-stage-profile.csv Logs/ResearchHarness/early-profile/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: vector-lab-research-early-profile
+          path: Logs/ResearchHarness/early-profile/
+          if-no-files-found: warn
+      - name: Run numerical diagnostics and strict gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p Logs/ResearchHarness
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-lab-research-diagnostics
+          path: |
+            Logs/ResearchHarness/
+            Logs/NodeBeamChecks/
+            Logs/RefinedOperatingPoint/
+          if-no-files-found: warn
+ Logs/ResearchHarness/focused-fixture-results.csv
       - name: Early combined preset profiling (diagnostic only)
         continue-on-error: true
         shell: bash
