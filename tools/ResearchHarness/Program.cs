@@ -32,6 +32,8 @@ internal static class Program
         yield return ("refined-preset-contract",RefinedPresetContract);
         yield return ("refined-substep-envelope",()=>RefinedSubstepEnvelope());
         yield return ("refined-independent-substep-envelope",()=>RefinedSubstepEnvelope(true));
+        yield return ("refined-static-bounds-envelope",()=>RefinedSubstepEnvelope(false,true));
+        yield return ("refined-independent-static-bounds-envelope",()=>RefinedSubstepEnvelope(true,true));
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("refined-stage-profile",RefinedStageProfile);
         yield return ("static-box-bounds-guards",StaticBoxBoundsGuards);
@@ -350,10 +352,12 @@ internal static class Program
 
     // Different substep counts intentionally have different trajectories.
     // Candidate thresholds are research screening criteria, not calibration.
-    private static void RefinedSubstepEnvelope(bool independent=false)
+    private static void RefinedSubstepEnvelope(bool independent=false,bool staticBounds=false)
     {
         var m=new RefinedFrontChassis(refineCabinSkin:true);
-        string prefix=independent?"Logs/ResearchHarness/refined-independent-substep-":"Logs/ResearchHarness/refined-substep-";
+        string prefix="Logs/ResearchHarness/refined-"+(independent?"independent-":"")+(staticBounds?"static-bounds-":"")+"substep-";
+        string label=(independent?"independent":"baseline")+(staticBounds?"-static-bounds":"");
+        var preset=staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch;
         using var csv=new StreamWriter(prefix+"envelope.csv");
         csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,box_hits,opposing_side_impulse_ns,coverage_pass,error");
         using var trace=new StreamWriter(prefix+"response-trace.csv");
@@ -362,7 +366,8 @@ internal static class Program
         phase.WriteLine("scenario,substeps,node,tick,nominal_time_s,reference_vx,reference_vy,reference_vz,candidate_vx,candidate_vy,candidate_vz,position_delta_m,velocity_delta_m_s,reference_velocity_jump_m_s,candidate_velocity_jump_m_s,reference_node_static_impulse_ns,candidate_node_static_impulse_ns,reference_node_constraint_impulse_ns,candidate_node_constraint_impulse_ns,reference_node_face_hits,candidate_node_face_hits,reference_external_impulse_ns,candidate_external_impulse_ns,reference_face_hits,candidate_face_hits,max_all_node_velocity_delta_m_s,max_all_node_position_delta_m,all_nodes_above_velocity_limit");
         using var transient=new StreamWriter(prefix+"transient-screen.csv");
         transient.WriteLine("scenario,substeps,strict_status,non_velocity_response_pass,full_run_samples,above_limit_samples,longest_above_limit_run,peak_position_delta_m,final_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,exploratory_transient_eligible");
-        int[] resolutions=independent?new[]{512,128,96,92}:new[]{512,256,128,112,96,92,64,32};
+        // New preset repeats the reference and the previously eligible minimum; old sweeps remain unchanged.
+        int[] resolutions=staticBounds?new[]{512,92}:independent?new[]{512,128,96,92}:new[]{512,256,128,112,96,92,64,32};
         int totalCases=independent?6:3;
         var invalidControls=new System.Collections.Generic.List<string>();
         var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
@@ -385,7 +390,7 @@ internal static class Program
             double refWork=0,refCompression=0,refImpulse=0,refDent=0;
             foreach(int substeps in resolutions)
             {
-                var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
+                var s=m.CreateSolverForPreset(preset,
                     frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
                 void Launch()
                 {
@@ -516,7 +521,7 @@ internal static class Program
                 string escapedError=quote+error.Replace(quote,quote+quote)+quote;
                 csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{boxHits},{opposingSideImpulse:R},{coverage},{escapedError}"));
                 csv.Flush();
-                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {caseName} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m | momentum {momentum:F6} Ns pen {penetration:F6} m box hits {boxHits} opposing {opposingSideImpulse:F3} Ns coverage {coverage}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {label} {caseName} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m | momentum {momentum:F6} Ns pen {penetration:F6} m box hits {boxHits} opposing {opposingSideImpulse:F3} Ns coverage {coverage}"));
                 trace.Flush();
                 if(substeps!=512&&completed>0)
                     Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {caseName} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
@@ -566,10 +571,12 @@ internal static class Program
             if(eligible)lowestPassing=n;
             if(budget)budgetCandidate=n;
             summary.WriteLine(FormattableString.Invariant($"{n},{result.Passed},{result.Completed},{result.WorstMean:R},{result.WorstP95:R},{eligible},{budget}"));
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {(independent?"independent":"baseline")} {n} | passed {result.Passed}/{totalCases} complete {result.Completed}/{totalCases} | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {label} {n} | passed {result.Passed}/{totalCases} complete {result.Completed}/{totalCases} | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
         }
-        Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | {(independent?"independent":"baseline")} lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
+        Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | {label} lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
         if(invalidControls.Count>0)throw new InvalidOperationException("Substep envelope controls failed: "+string.Join("; ",invalidControls));
+        if(staticBounds&&(candidates[92].Passed!=totalCases||candidates[92].Completed!=totalCases))
+            throw new InvalidOperationException("Previously eligible 92-substep response regressed with static bounds preset.");
     }
 
     // Splitting a Step into power-of-two groups preserves the actual h.
@@ -916,15 +923,17 @@ internal static class Program
             var m=new RefinedFrontChassis(refineCabinSkin:cabin);
             foreach(var preset in new[]{RefinedFrontChassis.SolverPreset.Reference,
                 RefinedFrontChassis.SolverPreset.OptimizedSerial,RefinedFrontChassis.SolverPreset.FastResearch,
-                RefinedFrontChassis.SolverPreset.FastResearchStaticBox})
+                RefinedFrontChassis.SolverPreset.FastResearchStaticBox,RefinedFrontChassis.SolverPreset.FastResearchStaticBounds})
             {
                 bool optimized=preset!=RefinedFrontChassis.SolverPreset.Reference;
-                bool boxFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBox;
+                bool planeFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBounds;
+                bool boxFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBox||planeFast;
                 bool fast=preset==RefinedFrontChassis.SolverPreset.FastResearch||boxFast;
                 var a=m.CreateSolver(optimized:optimized,cachePatchBounds:fast,groupFaceTravel:fast);
                 a.RejectSeparatedStaticBoxes=boxFast;
+                a.RejectSeparatedStaticPlanes=planeFast;
                 var b=m.CreateSolverForPreset(preset);
-                if(b.RejectSeparatedStaticBoxes!=boxFast||b.RejectSeparatedStaticPlanes)
+                if(b.RejectSeparatedStaticBoxes!=boxFast||b.RejectSeparatedStaticPlanes!=planeFast)
                     throw new InvalidOperationException("Preset static rejection flags");
                 if(a.NodeCount!=b.NodeCount||a.BeamCount!=b.BeamCount||a.FaceContactCount!=b.FaceContactCount||
                     a.UniqueFaceBounds!=b.UniqueFaceBounds||a.UniqueFaceTravelPairs!=b.UniqueFaceTravelPairs||
@@ -951,7 +960,7 @@ internal static class Program
             try{m.CreateSolverForPreset((RefinedFrontChassis.SolverPreset)99);}catch(ArgumentOutOfRangeException){rejected=true;}
             if(!rejected)throw new InvalidOperationException("Invalid preset accepted");
         }
-        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, static box research, both densities");
+        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, static box and combined static bounds research, both densities");
     }
 
     private static void RefinedWorkload()
