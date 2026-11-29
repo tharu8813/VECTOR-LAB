@@ -261,7 +261,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,365,590),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,365,615),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -288,6 +288,7 @@ namespace VectorLab.Research
             {
                 GUILayout.Label($"Sedan triangles {visibleSedanTriangles}/1010");
                 GUILayout.Label(sedanBinding.RotationFrameValid?"Main body rotation correction active":"Body frame unavailable: displacement fallback");
+                GUILayout.Label($"Detached rotation frames: {sedanBinding.DetachedRotationFrames}");
             }
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
