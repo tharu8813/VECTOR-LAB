@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // Experimental free 3D hub masses and central spring/damper struts.
-    // No guide links, tire traction, wheel spin or live driving integration yet.
+    // Experimental 3D hub masses, central struts and opt-in compliant guide links.
+    // No rigid control-arm joints, tire traction, wheel spin or live driving integration yet.
     public sealed class RefinedSpatialSuspension
     {
         public const float WheelMass=RefinedUnsprungSuspension.WheelMass;
@@ -15,6 +15,11 @@ namespace VectorLab.Research
         private readonly Vector3[] restHub=new Vector3[4],hub=new Vector3[4],velocity=new Vector3[4];
         private readonly float[] freeLength=new float[4];
         private readonly Sample[] samples=new Sample[4];
+        public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
+        private const float InboardWeight=.25f;
+        private readonly float[,] guideRestLength=new float[4,2];
+        private readonly GuideSample[,] guides=new GuideSample[4,2];
+        public bool Guided { get; }
         public NodeBeamSolver Solver { get; }
         public float TotalMass=>layout.TotalMass+4*WheelMass;
         public readonly struct Sample
@@ -25,18 +30,29 @@ namespace VectorLab.Research
             public Sample(Vector3 mount,Vector3 hub,Vector3 axis,Vector3 force,float compression,float ground,bool attached)
             {Mount=mount;Hub=hub;Axis=axis;ForceOnBody=force;Compression=compression;GroundForce=ground;Attached=attached;}
         }
+        // A compliant axial link between the hub and a weighted point on
+        // two real chassis nodes. The same weights distribute its reaction.
+        public readonly struct GuideSample
+        {
+            public readonly Vector3 Anchor,Hub,ForceOnHub;
+            public readonly float Extension,Length,RestLength;
+            public readonly bool Attached;
+            public GuideSample(Vector3 anchor,Vector3 hub,Vector3 force,float length,float rest,bool attached)
+            {Anchor=anchor;Hub=hub;ForceOnHub=force;Length=length;RestLength=rest;Extension=length-rest;Attached=attached;}
+        }
         public readonly struct Tick
         {
-            public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse;
-            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity)
-            {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;}
+            public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody;
+            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default)
+            {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension()
+        public RefinedSpatialSuspension(bool guided=false)
         {
+            Guided=guided;
             var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
             layout=new RefinedSuspensionSupport(model);
             Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
@@ -51,6 +67,13 @@ namespace VectorLab.Research
                 float length=mount.y-restHub[i].y;
                 if(length<=.001f)throw new InvalidOperationException("Invalid spatial strut rest geometry");
                 freeLength[i]=length+preload;
+                for(int slot=0;slot<2;slot++)
+                {
+                    int a=layout.MountNode(c,slot),b=layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot);
+                    var anchor=model.Node(a).Position*(1-InboardWeight)+model.Node(b).Position*InboardWeight;
+                    guideRestLength[i,slot]=(anchor-restHub[i]).magnitude;
+                    if(guideRestLength[i,slot]<.1f)throw new InvalidOperationException("Invalid guide rest geometry");
+                }
             }
             Reset();
         }
@@ -72,6 +95,30 @@ namespace VectorLab.Research
             int i=Index(c);
             if(!Finite(impulse))throw new ArgumentException("Invalid hub impulse");
             velocity[i]+=impulse/WheelMass;
+        }
+        public GuideSample EvaluateGuide(RefinedSuspensionSupport.Corner c,int slot)
+        {
+            int i=Index(c);
+            if(slot<0||slot>1)throw new ArgumentOutOfRangeException(nameof(slot));
+            int a=layout.MountNode(c,slot),b=layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot);
+            var anchor=Solver.Position(a)*(1-InboardWeight)+Solver.Position(b)*InboardWeight;
+            var anchorVelocity=Solver.Velocity(a)*(1-InboardWeight)+Solver.Velocity(b)*InboardWeight;
+            var delta=anchor-hub[i];float length=delta.magnitude,rest=guideRestLength[i,slot];
+            if(!Finite(length)||!Finite(anchorVelocity)||!Finite(velocity[i]))throw new InvalidOperationException("Invalid guide state");
+            bool attached=Guided&&graph.IsAttached(a)&&graph.IsAttached(b)&&
+                graph.IsAttached(layout.MountNode(c,0))&&graph.IsAttached(layout.MountNode(c,1));
+            // A collapsed link has no defined axis; fail rather than invent a direction.
+            if(attached&&length<1e-5f)throw new InvalidOperationException("Collapsed guide link");
+            Vector3 force=Vector3.zero;
+            if(attached)
+            {
+                var axis=delta/length;
+                float rate=Vector3.Dot(anchorVelocity-velocity[i],axis);
+                float tension=Mathf.Clamp(GuideStiffness*(length-rest)+GuideDamping*rate,-GuideMaxForce,GuideMaxForce);
+                force=axis*tension;
+                if(!Finite(force))throw new InvalidOperationException("Invalid guide force");
+            }
+            return new GuideSample(anchor,hub[i],force,length,rest,attached);
         }
         public Sample Evaluate(RefinedSuspensionSupport.Corner c,float groundHeight)
         {
@@ -103,11 +150,16 @@ namespace VectorLab.Research
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=Solver.MinimumMaterialSubsteps(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
-            Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero;
+            Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero;
             for(int slice=0;slice<Slices;slice++)
             {
                 graph.Refresh();
-                for(int i=0;i<4;i++)samples[i]=Evaluate((RefinedSuspensionSupport.Corner)i,groundHeights[i]);
+                for(int i=0;i<4;i++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)i;
+                    samples[i]=Evaluate(c,groundHeights[i]);
+                    if(Guided)for(int slot=0;slot<2;slot++)guides[i,slot]=EvaluateGuide(c,slot);
+                }
                 for(int i=0;i<4;i++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
@@ -116,7 +168,17 @@ namespace VectorLab.Research
                     Solver.ApplyImpulse(layout.MountNode(c,0),j*.5f);
                     Solver.ApplyImpulse(layout.MountNode(c,1),j*.5f);
                     // Equal and opposite central strut impulses, plus external gravity and normal support.
-                    velocity[i]+=(road-j+Vector3.down*(WheelMass*G*h))/WheelMass;
+                    var guideHub=Vector3.zero;
+                    if(Guided)for(int slot=0;slot<2;slot++)
+                    {
+                        var g=guides[i,slot];
+                        if(!g.Attached)continue;
+                        var impulse=g.ForceOnHub*h;
+                        Solver.ApplyImpulse(layout.MountNode(c,slot),-impulse*(1-InboardWeight));
+                        Solver.ApplyImpulse(layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot),-impulse*InboardWeight);
+                        guideHub+=impulse;guide-=impulse;
+                    }
+                    velocity[i]+=(road-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
                     hub[i]+=velocity[i]*h;
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=road;
@@ -125,7 +187,7 @@ namespace VectorLab.Research
                 gravity+=Vector3.down*(TotalMass*G*h);
             }
             graph.Refresh();
-            return new Tick(spring,ground,gravity);
+            return new Tick(spring,ground,gravity,guide);
         }
     }
 }
