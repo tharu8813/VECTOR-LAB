@@ -65,6 +65,23 @@ namespace VectorLab.Research
         public int TickLimit=>limit;
         public int VisibleTriangles=>visibleTriangles;
         public int BrokenBeams=>brokenBeams;
+        public int VisibleSedanTriangles=>visibleSedanTriangles;
+        public int VisibleFallbackTriangles=>visibleFallbackTriangles;
+        public int CutEdges=>cutSurface==null?0:cutSurface.CutEdges;
+        public int DetachedNodes=>components==null?0:components.DetachedNodeCount;
+        public bool Initialized=>solver!=null&&!failed;
+        public void ConfigureImpact(Impact choice,float launchSpeed)
+        {
+            if((int)choice<0||(int)choice>3||float.IsNaN(launchSpeed)||float.IsInfinity(launchSpeed)||launchSpeed<2.5f||launchSpeed>3.5f)
+                throw new ArgumentException("Invalid research impact");
+            impact=choice;speed=launchSpeed;ResetPreview();
+        }
+        public int ReleasePanelPreview(RefinedSkinBinding.Panel panel)
+        {
+            if(!Initialized||running||!isActiveAndEnabled)return 0;
+            try{int count=components.ReleasePanel(panel);commandedCuts+=count;Refresh();return count;}
+            catch(Exception e){StopOnError(e);return 0;}
+        }
         public double LastStepMs=>lastStepMs;
         public double LastRefreshMs=>lastRefreshMs;
         public double DroppedWallSeconds { get; private set; }
@@ -92,7 +109,9 @@ namespace VectorLab.Research
             Material material=skinMaterial;
             if(material==null)
             {
-                var shader=Shader.Find("Universal Render Pipeline/Lit")??Shader.Find("Standard")??Shader.Find("Unlit/Color");
+                var shader=Shader.Find("Universal Render Pipeline/Lit");
+                if(shader==null)shader=Shader.Find("Standard");
+                if(shader==null)shader=Shader.Find("Unlit/Color");
                 if(shader==null)throw new InvalidOperationException("Assign a preview material");
                 ownedMaterial=new Material(shader){name="Research skin (runtime)"};
                 material=ownedMaterial;
@@ -235,6 +254,7 @@ namespace VectorLab.Research
             sedanBinding.CopyVertices(solver,sedanVertices);
             sedanObject=new GameObject("Sedan cosmetic body");sedanObject.transform.SetParent(transform,false);
             sedanMesh=new Mesh{name="Research sedan body"};sedanMesh.MarkDynamic();
+            if(sedanVertices.Length>65535)sedanMesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             sedanMesh.vertices=sedanVertices;sedanMesh.subMeshCount=asset.panels.Length;
             sedanMaterials=new Material[asset.panels.Length];
             for(int i=0;i<asset.panels.Length;i++)
@@ -347,8 +367,7 @@ namespace VectorLab.Research
                 bool enabled=GUI.enabled;GUI.enabled=enabled&&!running&&!failed;
                 if(GUILayout.Button("Commanded release (research only)"))
                 {
-                    try{commandedCuts+=components.ReleasePanel(releaseTarget);Refresh();}
-                    catch(Exception e){StopOnError(e);}
+                    ReleasePanelPreview(releaseTarget);
                 }
                 GUI.enabled=enabled;
                 GUILayout.Label($"Commanded boundary cuts: {commandedCuts}");
