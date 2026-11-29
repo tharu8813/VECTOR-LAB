@@ -37,6 +37,7 @@ internal static class Program
         yield return ("refined-bend-reuse-envelope",()=>RefinedSubstepEnvelope(false,true,true));
         yield return ("refined-independent-bend-reuse-envelope",()=>RefinedSubstepEnvelope(true,true,true));
         yield return ("refined-operating-point",RefinedOperatingPointChecks.Run);
+        yield return ("refined-skin-workload",RefinedSkinWorkloadChecks.Run);
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("refined-stage-profile",()=>RefinedStageProfile());
         yield return ("refined-static-bounds-stage-profile",()=>RefinedStageProfile(true));
