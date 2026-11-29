@@ -5,7 +5,8 @@ namespace VectorLab.Research
 {
     // Opt-in vertical quarter-car coupling of four scalar unsprung masses
     // to the actual deformable chassis. The existing 1500 kg chassis is
-    // treated as sprung mass; wheels add 160 kg in this experiment.
+    // treated as sprung mass by default; the mass-neutral factory redistributes
+    // 160 kg to the wheels without changing the default crash model.
     public sealed class RefinedUnsprungSuspension
     {
         public const float WheelMass=40f,Radius=.33f,TireRate=200000f,TireDamping=1200f,MaxTireForce=20000f;
@@ -17,7 +18,12 @@ namespace VectorLab.Research
         private readonly float[] restHub=new float[4],freeLength=new float[4],height=new float[4],velocity=new float[4];
         private readonly Sample[] samples=new Sample[4];
         private readonly float[] nextHeight=new float[4],nextVelocity=new float[4];
-        public float TotalMass=>layout.TotalMass+4*WheelMass;
+        public const float ReferenceVehicleMass=1500f;
+        public const float MassNeutralBodyScale=(ReferenceVehicleMass-4*WheelMass)/ReferenceVehicleMass;
+        public float SprungMass=>layout.TotalMass;
+        public float TotalMass=>SprungMass+4*WheelMass;
+        public static RefinedUnsprungSuspension CreateMassNeutral()=>new RefinedUnsprungSuspension(
+            new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:MassNeutralBodyScale));
         public NodeBeamSolver Solver=>solver;
         public readonly struct Sample
         {
@@ -47,6 +53,13 @@ namespace VectorLab.Research
                 freeLength[i]=layout.RestMount(c).y-restHub[i]+layout.RestCompression(c);
             }
             Reset();
+        }
+        // Round the material guard up to a complete set of coupling slices.
+        public int MinimumSubsteps(float dt)
+        {
+            if(!Finite(dt)||dt<=0||dt>1f/120)throw new ArgumentException("Invalid coupled duration");
+            int minimum=solver.MinimumMaterialSubsteps(dt/CouplingSlices);
+            return minimum==0||minimum>1024/CouplingSlices?0:minimum*CouplingSlices;
         }
         public void Reset()
         {
