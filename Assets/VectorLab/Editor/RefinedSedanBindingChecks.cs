@@ -71,6 +71,50 @@ namespace VectorLab
             corrected.CopyVertices(s,vertices);
             Require(corrected.RotationFrameValid,"Frame did not recover");
             for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Corrected rest pose");
+            // Rotate only the eight anchors of one exterior vertex, leaving
+            // the cabin and all other nodes at rest. Select a non-cabin
+            // neighborhood with a meaningful offset from its weighted center.
+            int localVertex=-1;float bestOffset=0;Vector3 localOffset=Vector3.zero;
+            for(int i=0;i<vertices.Length;i++)
+            {
+                bool exteriorOnly=true;Vector3 center=Vector3.zero;
+                for(int k=0;k<RefinedSedanBinding.Influences;k++)
+                {
+                    int id=corrected.AnchorId(i,k);float w=corrected.Weight(i,k);
+                    if(id<35&&w>0)exteriorOnly=false;
+                    center+=m.Node(id).Position*w;
+                }
+                var offset=rest[i]-center;
+                if(exteriorOnly&&offset.sqrMagnitude>bestOffset){bestOffset=offset.sqrMagnitude;localVertex=i;localOffset=offset;}
+            }
+            Require(localVertex>=0&&bestOffset>.0001f,"Local exterior fixture");
+            var localMask=new bool[m.NodeCount];
+            for(int k=0;k<RefinedSedanBinding.Influences;k++)if(corrected.Weight(localVertex,k)>0)localMask[corrected.AnchorId(localVertex,k)]=true;
+            var localAxis=Mathf.Abs(Vector3.Dot(localOffset.normalized,Vector3.up))<.8f?Vector3.up:Vector3.right;
+            var localRotation=Quaternion.AngleAxis(65,localAxis);
+            var pivot=m.Node(corrected.AnchorId(localVertex,0)).Position;
+            Vector3 LocalPose(int n)=>localMask[n]?pivot+localRotation*(m.Node(n).Position-pivot):m.Node(n).Position;
+            var localExpected=pivot+localRotation*(rest[localVertex]-pivot);
+            corrected.CopyVertices(LocalPose,legacyVertices);
+            float globalError=Vector3.Distance(legacyVertices[localVertex],localExpected);
+            corrected.LocalRotationAware=true;
+            corrected.CopyVertices(LocalPose,vertices);
+            float localError=Vector3.Distance(vertices[localVertex],localExpected);
+            Require(corrected.LocalRotationVertices>0&&localError<.00002f&&globalError>.001f,"Local rotation improvement");
+            for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],vertices[coincident[asset.vertices[i]]]),"Local rotation seam");
+            foreach(var rotation in new[]{Quaternion.AngleAxis(37,new Vector3(1,2,3)),Quaternion.AngleAxis(180,Vector3.forward)})
+            {
+                corrected.CopyVertices(i=>rotation*m.Node(i).Position+shift,vertices);
+                for(int i=0;i<vertices.Length;i++)Require(Vector3.Distance(vertices[i],rotation*rest[i]+shift)<.00002f,"Local rigid transform");
+            }
+            corrected.CopyVertices(i=>shift,vertices);binding.CopyVertices(i=>shift,legacyVertices);
+            Require(corrected.LocalRotationVertices==0,"Collapsed local frames accepted");
+            for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],legacyVertices[i]),"Collapsed local fallback");
+            corrected.CopyVertices(s,vertices);
+            Require(corrected.LocalRotationVertices>0,"Local frame recovery");
+            for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Local rest pose");
+            corrected.LocalRotationAware=false;
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB LOCAL SKIN PASS | vertex {localVertex} | local rigid neighborhood error {globalError:F8}->{localError:F8} m"));
             double initial=s.ElapsedTime;
             s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
             for(int i=0;i<30;i++)s.Step(1f/120,92,Vector3.zero);
@@ -185,6 +229,17 @@ namespace VectorLab
                     if(!attached){rotatedVertices++;worstDetachedError=Math.Max(worstDetachedError,error);}
                     Require(Same(vertices[i],vertices[coincident[asset.vertices[i]]]),"Independent rotation seam");
                 }
+                corrected.LocalRotationAware=true;
+                corrected.CopyVertices(SplitPose,vertices,graph);
+                Require(corrected.LocalRotationVertices>0,"Split local frames");
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    bool attached=corrected.VertexComponent(i)==graph.MainComponent;
+                    var expected=attached?mainRotation*rest[i]+shift:detachedRotation*rest[i]+separation;
+                    Require(Vector3.Distance(vertices[i],expected)<.00002f,"Component-local rotation accuracy");
+                    Require(Same(vertices[i],vertices[coincident[asset.vertices[i]]]),"Component-local seam");
+                }
+                corrected.LocalRotationAware=false;
                 // Degenerate detached pose must not reuse an earlier frame.
                 Vector3 CollapsedPose(int i)=>graph.IsAttached(i)?m.Node(i).Position:separation;
                 corrected.CopyVertices(CollapsedPose,vertices,graph);
