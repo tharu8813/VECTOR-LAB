@@ -28,19 +28,30 @@ namespace VectorLab.Research
             {Impulse=impulse;DriveWork=drive;ContactLoss=contact;BrakeLoss=brake;AngularResidual=angular;}
         }
         private const double I=RefinedWheelRotation.DefaultInertia,R=RefinedUnsprungSuspension.Radius;
-        private readonly RefinedFrontChassis model;
-        private readonly RefinedSuspensionSupport layout;
+        private readonly int[] mountA=new int[4],mountB=new int[4];
+        private readonly double[] inverseMass=new double[4];
+        private readonly double[] previousSteering=new double[4];
+        private readonly float[] steerCos=new float[4],steerSin=new float[4];
         private readonly NodeBeamSolver solver;
         private readonly double[] spin=new double[4];
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         internal RefinedTireDrive(RefinedFrontChassis model,RefinedSuspensionSupport layout,NodeBeamSolver solver)
-        {this.model=model;this.layout=layout;this.solver=solver;}
+        {
+            this.solver=solver;
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                mountA[i]=layout.MountNode(c,0);mountB[i]=layout.MountNode(c,1);
+                inverseMass[i]=.25*(1.0/model.Node(mountA[i]).Mass+1.0/model.Node(mountB[i]).Mass);
+                previousSteering[i]=double.NaN;
+            }
+        }
         internal void Reset(){Array.Clear(spin,0,spin.Length);}
         public double AngularSpeed(RefinedSuspensionSupport.Corner c)=>spin[(int)c];
         public double Rpm(RefinedSuspensionSupport.Corner c)=>AngularSpeed(c)*60/(2*Math.PI);
         internal Result Apply(RefinedSuspensionSupport.Corner c,RefinedUnsprungSuspension.Sample support,Command command,float h)
         {
-            int i=(int)c,a=layout.MountNode(c,0),b=layout.MountNode(c,1);
+            int i=(int)c,a=mountA[i],b=mountB[i];
             // Longitudinal direction follows the local lower structural rail.
             var forward=solver.Position(i<2?b:a)-solver.Position(i<2?a:b);
             forward.y=0;
@@ -48,8 +59,15 @@ namespace VectorLab.Research
             forward=valid?forward.normalized:Vector3.forward;
             if(command.SteerDegrees!=0)
             {
-                double angle=command.SteerDegrees*Math.PI/180;
-                forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(Vector3.up,forward)*(float)Math.Sin(angle)).normalized;
+                // The command angle stays constant across all coupling slices,
+                // but the deforming rail and contact velocity remain live.
+                if(previousSteering[i]!=command.SteerDegrees)
+                {
+                    double angle=command.SteerDegrees*Math.PI/180;
+                    steerCos[i]=(float)Math.Cos(angle);steerSin[i]=(float)Math.Sin(angle);
+                    previousSteering[i]=command.SteerDegrees;
+                }
+                forward=(forward*steerCos[i]+Vector3.Cross(Vector3.up,forward)*steerSin[i]).normalized;
             }
             var right=Vector3.Cross(Vector3.up,forward);
             var velocity=(solver.Velocity(a)+solver.Velocity(b))*.5f;
@@ -60,7 +78,7 @@ namespace VectorLab.Research
             var tire=RefinedTireFriction.Evaluate(u,v,w,load,R,command.Surface);
             // Equal half impulses at both nodes: centroid inverse mass
             // equals one quarter of their individual inverse mass sum.
-            double inverse=.25*(1.0/model.Node(a).Mass+1.0/model.Node(b).Mass);
+            double inverse=inverseMass[i];
             double slip=R*w-u;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
             jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/(inverse+R*R/I));
