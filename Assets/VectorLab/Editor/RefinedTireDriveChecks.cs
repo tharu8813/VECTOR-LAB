@@ -876,7 +876,7 @@ namespace VectorLab
             var dropB=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:180,initialClearance:.025f);
             dropB.Solver.SkipUnchangedContactSweeps=true;
             var road=new float[4];
-            for(int i=0;i<12;i++)
+            for(int i=0;i<36&&dropA.Solver.PlaneContactImpulseCount==0;i++)
             {
                 dropA.Step(Dt,baseline.Substeps,road);dropB.Step(Dt,baseline.Substeps,road);
                 EqualState(dropA,dropB);
@@ -886,8 +886,15 @@ namespace VectorLab
             var clear=new RefinedSpatialSuspension(guided:true,groundContact:true,initialClearance:1);
             clear.Solver.SkipUnchangedContactSweeps=true;
             clear.Step(Dt,baseline.Substeps,road);
-            Require(clear.Solver.UnchangedContactSweepsSkipped>0||skipped>0||dropB.Solver.UnchangedContactSweepsSkipped>0,
-                "At least one unchanged contact pass skipped");
+            var nodes=new[]{new NodeBeamSolver.NodeSpec(new Vector3(.2f,1,.2f),1,radius:.1f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,1,true),new NodeBeamSolver.NodeSpec(Vector3.right,1,true),
+                new NodeBeamSolver.NodeSpec(Vector3.forward,1,true)};
+            var faces=new[]{new NodeFaceContact.Spec(0,1,2,3)};
+            var isolated=new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),surfaceContacts:faces);
+            isolated.SkipUnchangedContactSweeps=true;
+            isolated.Step(Dt,1,Vector3.zero);
+            Require(isolated.UnchangedContactSweepsSkipped==2&&isolated.DiscreteFaceGeometryQueries==2,
+                "Separated face skips exactly two redundant passes");
             bool rejected=false;
             try{clear.Step(Dt*.5f,4,road);}catch(ArgumentException){rejected=true;}
             Require(rejected&&clear.MaterialGuardEvaluations==2,"Changed duration rechecks material guard");
