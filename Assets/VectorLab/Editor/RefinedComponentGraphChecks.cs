@@ -17,6 +17,9 @@ namespace VectorLab
             var indices=new int[96];
             Require(g.ComponentCount==1&&g.DetachedNodeCount==0&&g.EngineAttachment==RefinedComponentGraph.Attachment.Attached&&
                 g.TransmissionAttachment==RefinedComponentGraph.Attachment.Attached,"Rest connectivity");
+            long initial=g.RebuildCount;
+            for(int i=0;i<20;i++)g.Refresh();
+            Require(g.RebuildCount==initial,"Unchanged connectivity must not rebuild");
             for(int p=0;p<5;p++)
             {
                 var panel=(RefinedSkinBinding.Panel)p;
@@ -26,7 +29,9 @@ namespace VectorLab
                 for(int i=0;i<25;i++)members[skin.NodeId(panel,i)]=true;
                 int expected=0;
                 for(int i=0;i<m.BeamCount;i++){var b=m.Beam(i);if(members[b.A]!=members[b.B])expected++;}
+                long revision=s.TopologyRevision,rebuilds=g.RebuildCount;
                 Require(expected>0&&g.ReleasePanel(panel)==expected,"Release boundary count");
+                Require(s.TopologyRevision==revision+expected&&g.RebuildCount==rebuilds+1,"Fracture revision and one rebuild");
                 Require(g.PanelAttachment(panel)==RefinedComponentGraph.Attachment.Detached&&g.PanelAttachedNodes(panel)==0&&
                     g.ComponentSize(node)==25&&g.ComponentCount==2&&g.DetachedNodeCount==25,"Detached panel connectivity");
                 for(int i=0;i<m.BeamCount;i++)
@@ -35,11 +40,14 @@ namespace VectorLab
                     Require(s.IsBroken(i)==(members[b.A]!=members[b.B]),"Unexpected beam fracture");
                 }
                 Require(skin.CopyTriangles(panel,indices)==96,"Intact separated panel geometry");
+                revision=s.TopologyRevision;rebuilds=g.RebuildCount;
                 Require(g.ReleasePanel(panel)==0,"Repeated release");
+                Require(s.TopologyRevision==revision&&g.RebuildCount==rebuilds,"No-op cut invalidated cache");
                 double elapsed=s.ElapsedTime,energy=s.EnergyBalanceResidual();
                 g.Refresh();
                 Require(s.ElapsedTime==elapsed&&s.EnergyBalanceResidual()==energy,"Graph modified solver");
                 s.Reset();g.Refresh();
+                Require(s.TopologyRevision==revision+1&&g.RebuildCount==rebuilds+1,"Reset invalidation");
                 Require(g.ComponentCount==1&&g.DetachedNodeCount==0&&g.PanelAttachedNodes(panel)==25,"Reset connectivity");
                 // Isolate one panel node; remaining skin stays attached.
                 for(int i=0;i<m.BeamCount;i++){var b=m.Beam(i);if(b.A==node||b.B==node)s.BreakBeam(i);}
