@@ -22,6 +22,7 @@ internal static class Program
         yield return ("spatial-body-terrain",SpatialBodyTerrainChecks);
         yield return ("spatial-body-terrain-friction",SpatialBodyTerrainFrictionChecks);
         yield return ("spatial-body-terrain-energy",SpatialBodyTerrainEnergyChecks);
+        yield return ("spatial-abs",SpatialAbsChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -67,6 +68,74 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialAbsChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double radius=.33,inertia=1.2;
+        double Limit(double u,double w,double requested,double surface=1)=>
+            SpatialAbsController.Limit(u,w,radius,inertia,requested,surface);
+        double rolling=8/radius;
+        Require(Limit(8,rolling,100)<100&&Limit(8,rolling,100)>0,"Rolling brake limit");
+        Require(Limit(8,rolling,100)==Limit(-8,-rolling,100),"Reverse symmetry");
+        Require(Limit(8,rolling*.5,2)==0&&Limit(8,-rolling,2)==0,"Release already locked or counterrotating");
+        Require(Limit(1,1/radius,1)==1&&Limit(8,rolling,1,0)==1,"Low speed and zero grip bypass");
+        Require(Limit(8,rolling,0)==0,"No invented brake");
+        Require(Limit(8,rolling,100,.2)<Limit(8,rolling,100,1),"Low-grip target");
+        foreach(double u in new[]{-20d,-3,-2.5,-1,0,1,2.5,3,20})
+        foreach(double ratio in new[]{-1d,0,.5,.9,1,1.2})
+        foreach(double grip in new[]{0d,.2,1,2})
+        foreach(double request in new[]{0d,.5,2,50})
+        {
+            double w=u/radius*ratio,actual=Limit(u,w,request,grip);
+            double next=w-Math.Sign(w)*actual/inertia;
+            Require(actual>=0&&actual<=request+1e-10&&Math.Abs(next)<=Math.Abs(w)+1e-10&&next*w>=-1e-10,"Passive brake bound");
+            if(Math.Abs(u)>=SpatialAbsController.FullControlSpeed&&grip>0)
+            {
+                double floor=(1-SpatialAbsController.TargetSlip(grip))*Math.Abs(u)/radius;
+                if(Math.Sign(u)*w>=floor)Require(Math.Sign(u)*next>=floor-1e-9,"Predicted slip cap");
+            }
+        }
+        var a=new RefinedSpatialDrivingSession();
+        var b=new RefinedSpatialDrivingSession(experimentalAbs:false);
+        var c=new RefinedSpatialDrivingSession(experimentalAbs:true);
+        for(int i=0;i<12;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);c.Step(input);
+            SpatialBenchmarkPlan.RequireAxialParity(a,b);SpatialBenchmarkPlan.RequireAxialParity(a,c);
+        }
+        foreach(var session in new[]{a,b,c})
+        {
+            session.Reset();
+            // Locked-wheel initial condition: matched body/hub translational
+            // speed, initially zero spin. No hidden change to wheel inertia.
+            for(int i=0;i<session.Rig.Model.NodeCount;i++)
+            {
+                var n=session.Rig.Model.Node(i);
+                if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,Vector3.forward*(n.Mass*8));
+            }
+            for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                Vector3.forward*(RefinedSpatialSuspension.WheelMass*8));
+        }
+        int interventions=0,mask=0;double released=0,brakeA=0,brakeC=0;
+        for(int i=0;i<24;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(brake:true,steer:.15f);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.BrakeLoss>=-1e-7&&t.MaxAngularResidual<1e-6,"ABS physics ledger");
+            Require(t.AbsInterventions>=0&&t.AbsInterventions<=16&&t.AbsWheelMask>=0&&t.AbsWheelMask<=15&&
+                t.AbsReleasedAngularImpulse>=0,"ABS telemetry");
+            interventions+=t.AbsInterventions;mask|=t.AbsWheelMask;released+=t.AbsReleasedAngularImpulse;
+            brakeA+=a.LastTick.BrakeLoss;brakeC+=t.BrakeLoss;
+        }
+        Require(interventions>0&&mask!=0&&released>0&&a.LastTick.AbsInterventions==0,"Integrated ABS exercised");
+        Console.WriteLine("VECTOR LAB SPATIAL ABS PASS | interventions="+interventions+" mask="+mask+" released="+released+
+            " brake work off/on="+brakeA+"/"+brakeC);
+        c.Reset();Require(c.LastTick.AbsInterventions==0&&c.LastTick.AbsWheelMask==0&&c.LastTick.AbsReleasedAngularImpulse==0,"ABS reset");
+    }
+
     private static void SpatialBodyTerrainEnergyChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

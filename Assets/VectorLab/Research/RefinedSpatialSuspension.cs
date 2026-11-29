@@ -67,6 +67,7 @@ namespace VectorLab.Research
         private readonly SpatialWheelPose[] detachedVisualPose=new SpatialWheelPose[4];
         public bool Breakable { get; }
         public bool ExperimentalCamberTraction { get; }
+        public bool ExperimentalAbs { get; }
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
         public bool Guided { get; }
@@ -160,9 +161,13 @@ namespace VectorLab.Research
             public readonly double BodyTerrainNormalWork,BodyTerrainFrictionLoss;
             public readonly bool BodyTerrainEnergyAudited;
             public readonly double BodyTerrainElasticStart,BodyTerrainElasticEnd,BodyTerrainNormalResidual,BodyTerrainMaxPositiveSliceResidual;
+            public readonly int AbsWheelMask,AbsInterventions;
+            public readonly double AbsReleasedAngularImpulse;
             public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0,Vector3 bodyTerrainFrictionImpulse=default,double bodyTerrainFrictionLoss=0,
-                bool bodyTerrainEnergyAudited=false,double bodyTerrainElasticStart=0,double bodyTerrainElasticEnd=0,double bodyTerrainMaxPositiveSliceResidual=0)
-            {BodyTerrainEnergyAudited=bodyTerrainEnergyAudited;BodyTerrainElasticStart=bodyTerrainElasticStart;
+                bool bodyTerrainEnergyAudited=false,double bodyTerrainElasticStart=0,double bodyTerrainElasticEnd=0,double bodyTerrainMaxPositiveSliceResidual=0,
+                int absWheelMask=0,int absInterventions=0,double absReleasedAngularImpulse=0)
+            {AbsWheelMask=absWheelMask;AbsInterventions=absInterventions;AbsReleasedAngularImpulse=absReleasedAngularImpulse;
+                BodyTerrainEnergyAudited=bodyTerrainEnergyAudited;BodyTerrainElasticStart=bodyTerrainElasticStart;
                 BodyTerrainElasticEnd=bodyTerrainElasticEnd;BodyTerrainMaxPositiveSliceResidual=bodyTerrainMaxPositiveSliceResidual;
                 BodyTerrainNormalResidual=bodyTerrainEnergyAudited?bodyTerrainElasticEnd-bodyTerrainElasticStart+bodyTerrainWork+bodyTerrainFrictionLoss:0;
                 BodyTerrainFrictionImpulse=bodyTerrainFrictionImpulse;BodyTerrainFrictionLoss=bodyTerrainFrictionLoss;
@@ -175,9 +180,9 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false)
         {
-            ExperimentalCamberTraction=experimentalCamberTraction;
+            ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
             // square root so the link damping ratio is unchanged. Explicit
@@ -435,8 +440,9 @@ namespace VectorLab.Research
             return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip,extraGroundForce);
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
-        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h)
+        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased)
         {
+            absReleased=0;
             var forward=detached[i]?detachedForward[i]:RailForward(i);
             var normal=support.GroundNormal;
             forward-=normal*Vector3.Dot(forward,normal);
@@ -476,6 +482,13 @@ namespace VectorLab.Research
             w-=Radius*jx/WheelInertia;
             double contacted=w;
             double brake=support.Attached?-Math.Sign(w)*Math.Min(command.BrakeTorque*h,Math.Abs(w)*WheelInertia):0;
+            if(ExperimentalAbs&&support.Attached&&!detached[i]&&load>0&&surface>0&&brake!=0)
+            {
+                // Use the post-contact velocity and spin, before the brake.
+                double limited=SpatialAbsController.Limit(u+jx*inverse,w,Radius,WheelInertia,Math.Abs(brake),surface);
+                absReleased=Math.Max(0,Math.Abs(brake)-limited);
+                brake=-Math.Sign(w)*limited;
+            }
             w+=brake/WheelInertia;if(Math.Abs(w)<1e-12)w=0;
             double brakeLoss=.5*WheelInertia*(contacted*contacted-w*w);
             double residual=WheelInertia*(w-w0)-drive-brake+Radius*jx;
@@ -534,6 +547,7 @@ namespace VectorLab.Research
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
             int ccdHits=0;double ccdLoss=0;
+            int absMask=0,absInterventions=0;double absReleased=0;
             Vector3 bodyTerrain=Vector3.zero;int bodyTerrainHits=0;double bodyTerrainWork=0;
             float bodyTerrainDepth=0;
             Vector3 bodyTerrainFriction=Vector3.zero;double bodyTerrainFrictionLoss=0;
@@ -586,7 +600,8 @@ namespace VectorLab.Research
                     {
                         var command=commands[i];
                         if(differential!=null&&i>=2)command=new RefinedTireDrive.Command(i==2?split.Left:split.Right,command.BrakeTorque,command.Surface,command.SteerDegrees);
-                        var result=ApplyTire(i,samples[i],command,h);
+                        var result=ApplyTire(i,samples[i],command,h,out double released);
+                        if(released>0){absMask|=1<<i;absInterventions++;absReleased+=released;}
                         tireImpulse+=result.Impulse;driveWork+=result.DriveWork;
                         tireLoss+=result.ContactLoss;brakeLoss+=result.BrakeLoss;
                         angular=Math.Max(angular,Math.Abs(result.AngularResidual));
@@ -632,7 +647,7 @@ namespace VectorLab.Research
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
-                audit,elasticStart,elasticPrevious,maxPositiveSliceResidual);
+                audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased);
         }
     }
 }
