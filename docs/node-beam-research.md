@@ -937,6 +937,14 @@ RefinedFragmentCoverage counts retained detailed triangles per structural compon
 
 Preview displays fallback patches alongside the sedan only when needed and reports fallback triangle count; full research-only mode remains selectable. Actual-asset regression now requires visible retained detailed or fallback geometry for all five commanded full panel releases, exact 32-triangle fallback when detailed count is zero, no duplicate component surfaces, correct ownership, broken-edge removal and no fallback after reset. Per-panel logs identify coverage and cuts rather than assuming which case lacked detail. New CI pending. Actual Unity rendering, natural separation, cut-surface creation and sustained 120 Hz remain open. No solver or driving behavior changes.
 
+## S06f-7j: cosmetic exposed sheet edges
+
+CI #282 (46231870814, 6d9b8e5) passed both jobs, failures=0. Hybrid coverage 5/5: hood 0 detailed / 32 fallback triangles, bumper 42 / 0, roof 2 / 0, left and right 61 / 0 each. Detached rotation max error .00000085 m. Operating point 27/27, worst p95 6.358 ms; Step-only budget true on this run, not a sustained Unity performance guarantee.
+
+RefinedCutSurface welds exactly coincident rest vertices across material groups for edge identification. Only original two-incidence, oppositely oriented edges with exactly one retained triangle qualify. Preexisting open edges, nonmanifold and collapsed edges are excluded. Generate double-sided 2 mm inward cosmetic strips using the surviving triangle's live normal, separate front/back vertices and reusable lists. Source mesh and physical topology unchanged; thickness is a chosen visual parameter, not measured sheet-metal data. This does not cap entire holes or create physical contact surfaces. Coincident but distinct original sheets may be ambiguous; no epsilon welding. Current feature covers detailed sedan cuts only, not research fallback patch edges.
+
+Preview adds separate cut mesh/material, toggle and live edge count; reset/disable releases resources. Synthetic regression checks seam welding, two-sided strip geometry, thickness, rigid transform, both sides removed, collapse, nonmanifold and reset. Actual sedan regression logs per-panel cut counts and requires nonzero aggregate and complete reset. New CI pending. Actual Unity rendering and frame budget still unverified. Next address local cosmetic deformation or improve explicit panel mapping; do not equate cosmetic strips with validated fracture physics.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
