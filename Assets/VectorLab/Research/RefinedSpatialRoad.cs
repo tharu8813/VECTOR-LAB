@@ -17,6 +17,7 @@ namespace VectorLab.Research
         public float CurbStart { get; }
         public bool UseCurbCcd { get; }
         public bool UseBodyTerrainContact { get; }
+        public float BodyTerrainFriction { get; }
         public readonly struct Sample
         {
             public readonly Vector3 Point,Normal;
@@ -25,16 +26,18 @@ namespace VectorLab.Research
             {Point=point;Normal=normal;Grip=grip;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
-        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false,float curbStart=3,bool useCurbCcd=false,bool useBodyTerrainContact=false)
+        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false,float curbStart=3,bool useCurbCcd=false,bool useBodyTerrainContact=false,float bodyTerrainFriction=0)
         {
             if((int)shape<0||(int)shape>4||!Finite(amplitude)||Math.Abs(amplitude)>.5f||
                 !Finite(curbStart)||Math.Abs(curbStart)>1000||
                 (shape==Profile.Curb&&(amplitude<.02f||amplitude>.3f))||
                 (useCurbCcd&&shape!=Profile.Curb)||
+                !Finite(bodyTerrainFriction)||bodyTerrainFriction<0||bodyTerrainFriction>1||
+                (!useBodyTerrainContact&&bodyTerrainFriction!=0)||
                 !Finite(wavelength)||wavelength<4||wavelength>100||!Finite(grip)||grip<0||grip>2)
                 throw new ArgumentException("Invalid spatial road");
             Shape=shape;Amplitude=amplitude;Wavelength=wavelength;Grip=grip;
-            UseClosestPointContact=useClosestPointContact;CurbStart=curbStart;UseCurbCcd=useCurbCcd;UseBodyTerrainContact=useBodyTerrainContact;
+            UseClosestPointContact=useClosestPointContact;CurbStart=curbStart;UseCurbCcd=useCurbCcd;UseBodyTerrainContact=useBodyTerrainContact;BodyTerrainFriction=bodyTerrainFriction;
         }
         public Sample ContactAt(Vector3 position)
         {

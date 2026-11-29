@@ -20,6 +20,7 @@ internal static class Program
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
         yield return ("spatial-body-terrain",SpatialBodyTerrainChecks);
+        yield return ("spatial-body-terrain-friction",SpatialBodyTerrainFrictionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -65,6 +66,65 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialBodyTerrainFrictionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const float dt=1f/480,mass=10,radius=.04f,mu=.4f;
+        var p=new Vector3(0,.03f,0);
+        foreach(float grip in new[]{0f,.2f,1f,2f})
+        foreach(float speed in new[]{-20f,-.02f,0,.02f,20})
+        foreach(float normalSpeed in new[]{-2f,0,2f})
+        foreach(float coefficient in new[]{0f,mu,1f})
+        {
+            var surface=new RefinedSpatialRoad.Sample(Vector3.zero,Vector3.up,grip);
+            var velocity=new Vector3(speed,normalSpeed,0);
+            var normal=SpatialBodyTerrainContact.Evaluate(p,velocity,mass,radius,surface,dt);
+            var result=SpatialBodyTerrainContact.Evaluate(p,velocity,mass,radius,surface,dt,coefficient);
+            var after=velocity+result.Impulse/mass;
+            Require(result.FrictionLoss>=0&&result.FrictionImpulse.y==0&&
+                result.FrictionImpulse.magnitude<=coefficient*grip*normal.Impulse.magnitude+1e-5f,"Coulomb bound");
+            Require(Math.Abs(after.x)<=Math.Abs(speed)+1e-6f&&after.x*speed>=-1e-6f,"No slip reversal");
+            Require(Math.Abs(result.NormalWork-normal.Work)<1e-8,"Normal work unchanged");
+            double measured=.5*mass*((double)after.sqrMagnitude-velocity.sqrMagnitude);
+            Require(Math.Abs(measured-result.Work)<.003,"Combined impulse kinetic work");
+            if(coefficient==0||grip==0||normal.Hits==0)
+                Require(result.FrictionLoss==0&&result.FrictionImpulse.sqrMagnitude==0&&result.Work==normal.Work,"Frictionless parity");
+        }
+        var flat=new RefinedSpatialRoad.Sample(Vector3.zero,Vector3.up,1);
+        var stop=SpatialBodyTerrainContact.Evaluate(p,new Vector3(.01f,-1,0),mass,radius,flat,dt,mu);
+        Require(Math.Abs(.01f+stop.Impulse.x/mass)<1e-6f&&stop.FrictionLoss>0,"Stop without reverse");
+        var normalBank=new Vector3(-.3f,1,0).normalized;
+        var bank=new RefinedSpatialRoad.Sample(Vector3.zero,normalBank,1);
+        var bankResult=SpatialBodyTerrainContact.Evaluate(normalBank*.03f,Vector3.forward*5-normalBank,mass,radius,bank,dt,mu);
+        Require(bankResult.FrictionImpulse.z<0&&Math.Abs(Vector3.Dot(bankResult.FrictionImpulse,normalBank))<1e-5f,"Bank tangent");
+        bool rejected=false;try{new RefinedSpatialRoad(bodyTerrainFriction:mu);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Friction requires body terrain");
+        RefinedSpatialDrivingSession Create(float friction)=>new RefinedSpatialDrivingSession(road:
+            new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.3f,curbStart:-100,useBodyTerrainContact:true,bodyTerrainFriction:friction));
+        var a=Create(0);var b=Create(0);var c=Create(mu);
+        // Give the same forward velocity to the entire sprung body. The
+        // elevated road guarantees contact with the low chassis nodes.
+        foreach(var session in new[]{a,b,c})
+        for(int i=0;i<session.Rig.Model.NodeCount;i++)
+        {
+            var node=session.Rig.Model.Node(i);
+            if(!node.Fixed)session.Rig.Solver.ApplyImpulse(i,Vector3.forward*(node.Mass*2));
+        }
+        double loss=0;int hits=0;
+        for(int i=0;i<16;i++)
+        {
+            a.Step(default);b.Step(default);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(default);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&t.BodyTerrainFrictionLoss>=0&&
+                Math.Abs(t.BodyTerrainWork-(t.BodyTerrainNormalWork-t.BodyTerrainFrictionLoss))<1e-7,"Terrain friction ledger");
+            loss+=t.BodyTerrainFrictionLoss;hits+=t.BodyTerrainHits;
+        }
+        Require(loss>0&&hits>0&&a.LastTick.BodyTerrainFrictionLoss==0,"Integrated sliding exercised");
+        c.Reset();Require(c.LastTick.BodyTerrainFrictionLoss==0&&c.LastTick.BodyTerrainFrictionImpulse.sqrMagnitude==0,"Reset friction ledger");
+        Console.WriteLine("VECTOR LAB SPATIAL BODY TERRAIN FRICTION PASS | Coulomb, stop, bank, energy, momentum, reset");
+    }
+
     private static void SpatialBodyTerrainChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
