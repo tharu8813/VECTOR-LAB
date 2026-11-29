@@ -12,7 +12,25 @@ namespace VectorLab
         public static void Run()
         {
             var m=new RefinedFrontChassis(refineCabinSkin:true);
+            var front=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse,frontalWall:true);
+            float leading=float.NegativeInfinity;
+            for(int i=0;i<m.NodeCount;i++)leading=Mathf.Max(leading,m.Node(i).Position.z+m.Node(i).Radius);
+            Require(front.PlaneCount==1&&front.BoxCount==0,"Front obstacle count");
+            var plane=front.PlaneGeometry(0);
+            Require(Same(plane.Normal,Vector3.back)&&plane.Offset==-(leading+.15f),"Front obstacle geometry");
+            foreach(int sign in new[]{-1,1})
+            {
+                var side=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse,sideObstacle:sign);
+                leading=float.NegativeInfinity;
+                for(int i=0;i<m.NodeCount;i++)leading=Mathf.Max(leading,sign*m.Node(i).Position.x+m.Node(i).Radius);
+                float near=leading+.15f,far=near+.5f;
+                Require(side.PlaneCount==0&&side.BoxCount==1,"Side obstacle count");
+                var box=side.BoxGeometry(0);
+                Require(Same(box.Min,new Vector3(sign<0?-far:near,.2f,-.22f))&&
+                    Same(box.Max,new Vector3(sign<0?-near:far,1.4f,.22f)),"Side obstacle geometry");
+            }
             var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse,roofStriker:true);
+            Require(s.PlaneCount==0&&s.BoxCount==0&&s.NodeCount==m.NodeCount+1,"Roof obstacle geometry");
             var b=new RefinedSkinBinding(m,s);
             var v=new Vector3[RefinedSkinBinding.VerticesPerPanel];
             var t=new int[RefinedSkinBinding.IndicesPerPanel];
