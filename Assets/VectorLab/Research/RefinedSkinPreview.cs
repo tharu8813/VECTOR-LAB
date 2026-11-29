@@ -13,6 +13,10 @@ namespace VectorLab.Research
         [SerializeField] private Impact impact=Impact.Front;
         [SerializeField,Range(2.5f,3.5f)] private float speed=3f;
         [SerializeField] private Material skinMaterial;
+        // Serialized references keep runtime-created materials available in a player build.
+        [SerializeField] private Shader drivingSurfaceShader,drivingLineShader;
+        public void ConfigureDrivingShaders(Shader surface,Shader line)
+        {drivingSurfaceShader=surface;drivingLineShader=line;}
         [SerializeField] private TextAsset sedanSource;
         [SerializeField] private bool showSedan=true;
         public void SetSedanSource(TextAsset source){sedanSource=source;}
@@ -189,7 +193,7 @@ namespace VectorLab.Research
             Material material=skinMaterial;
             if(material==null)
             {
-                var shader=Shader.Find("Universal Render Pipeline/Lit");
+                var shader=drivingMode&&drivingSurfaceShader!=null?drivingSurfaceShader:Shader.Find("Universal Render Pipeline/Lit");
                 if(shader==null)shader=Shader.Find("Standard");
                 if(shader==null)shader=Shader.Find("Unlit/Color");
                 if(shader==null)throw new InvalidOperationException("Assign a preview material");
@@ -254,6 +258,7 @@ namespace VectorLab.Research
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
+                if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){Application.Quit();return;}
                 if(Input.GetKeyDown(KeyCode.M)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
                 if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
                 if(Input.GetKeyDown(KeyCode.P))ToggleDrivingPause();
@@ -461,7 +466,8 @@ namespace VectorLab.Research
         }
         private Material MakeMaterial(string name,Color color,bool lines=false)
         {
-            var shader=lines?Shader.Find("Unlit/Color"):Shader.Find("Universal Render Pipeline/Lit");
+            var shader=drivingMode?(lines?drivingLineShader:drivingSurfaceShader):null;
+            if(shader==null)shader=lines?Shader.Find("Unlit/Color"):Shader.Find("Universal Render Pipeline/Lit");
             if(shader==null)shader=Shader.Find("Standard");
             if(shader==null)throw new InvalidOperationException("Research visualization shader unavailable");
             return new Material(shader){name=name,color=color};
@@ -822,6 +828,10 @@ namespace VectorLab.Research
                 Gizmos.color=Color.yellow;
                 Gizmos.DrawWireSphere(transform.TransformPoint(solver.Position(model.NodeCount)),PanelCoupon.StrikerRadius);
             }
+        }
+        private void OnApplicationFocus(bool focused)
+        {
+            if(!focused&&drivingMode&&Application.isPlaying&&!Application.isBatchMode&&Initialized)PausePreview();
         }
         private void OnDisable(){running=false;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
