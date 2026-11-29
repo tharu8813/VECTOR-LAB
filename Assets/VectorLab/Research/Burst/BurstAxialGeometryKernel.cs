@@ -25,6 +25,8 @@ namespace VectorLab.Research.Burst
             {
                 var data=new Kernel.Data{Beams=b,Positions=p,Broken=dead,Initial=initial,Lengths=len,Axes=axis,Count=beams.Length};
                 Kernel.Evaluate(ref data);
+                if(data.NativeCompiled!=1)
+                    throw new InvalidOperationException("Burst axial kernel executed managed fallback; native compilation required");
             }
         }
 
@@ -37,12 +39,19 @@ namespace VectorLab.Research.Burst
                 public Vector3* Positions,Initial,Axes;
                 public bool* Broken;
                 public float* Lengths;
-                public int Count;
+                public int Count,NativeCompiled;
             }
 
-            [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.Standard)]
+            // This call is removed only by Burst. Managed fallback must fail
+            // the experiment rather than being reported as native timing.
+            [BurstDiscard]
+            private static void MarkManaged(ref int nativeCompiled)=>nativeCompiled=0;
+
+            [BurstCompile(CompileSynchronously=true,FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.Standard)]
             public static void Evaluate(ref Data d)
             {
+                d.NativeCompiled=1;
+                MarkManaged(ref d.NativeCompiled);
                 for(int i=0;i<d.Count;i++)
                 {
                     if(d.Broken[i])continue;
