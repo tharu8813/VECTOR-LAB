@@ -95,6 +95,17 @@ namespace VectorLab
             bool untitled=SceneManager.sceneCount==1&&string.IsNullOrEmpty(active.path)&&!active.isDirty;
             return EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,untitled?NewSceneMode.Single:NewSceneMode.Additive);
         }
+        // Fixed-path generated players are replaced on every build. IL2CPP refuses
+        // to build over a folder that holds a Mono build (and vice versa).
+        internal static void ResetBuildFolder(string folder)
+        {
+            var full=Path.GetFullPath(folder);
+            var builds=Path.GetFullPath("Builds")+Path.DirectorySeparatorChar;
+            if(!full.StartsWith(builds,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Refusing to clear a folder outside Builds: "+full);
+            if(Directory.Exists(full))Directory.Delete(full,true);
+            Directory.CreateDirectory(full);
+        }
         private static void CloseTemporaryScene(Scene scene)
         {
             if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1)EditorSceneManager.CloseScene(scene,true);
@@ -122,7 +133,34 @@ namespace VectorLab
                 if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary release scene");
                 Directory.CreateDirectory(folder);
                 var exe=Path.Combine(folder,"VectorLab.exe");
-                var report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,BuildOptions.StrictMode);
+                // The project default is IL2CPP (6.4x faster physics ticks than Mono in
+                // the player). VECTOR_LAB_SCRIPTING_BACKEND=Mono|IL2CPP and
+                // VECTOR_LAB_IL2CPP_CONFIG=Debug|Release|Master override one build;
+                // project settings are restored afterwards.
+                var target=UnityEditor.Build.NamedBuildTarget.Standalone;
+                var previousBackend=PlayerSettings.GetScriptingBackend(target);
+                var previousConfig=PlayerSettings.GetIl2CppCompilerConfiguration(target);
+                string requested=Environment.GetEnvironmentVariable("VECTOR_LAB_SCRIPTING_BACKEND");
+                if(string.Equals(requested,"IL2CPP",StringComparison.OrdinalIgnoreCase))
+                    PlayerSettings.SetScriptingBackend(target,ScriptingImplementation.IL2CPP);
+                else if(string.Equals(requested,"Mono",StringComparison.OrdinalIgnoreCase))
+                    PlayerSettings.SetScriptingBackend(target,ScriptingImplementation.Mono2x);
+                else if(!string.IsNullOrEmpty(requested))
+                    throw new InvalidOperationException("Unknown VECTOR_LAB_SCRIPTING_BACKEND "+requested);
+                string config=Environment.GetEnvironmentVariable("VECTOR_LAB_IL2CPP_CONFIG");
+                if(!string.IsNullOrEmpty(config))
+                {
+                    if(!Enum.TryParse<Il2CppCompilerConfiguration>(config,true,out var parsed))
+                        throw new InvalidOperationException("Unknown VECTOR_LAB_IL2CPP_CONFIG "+config);
+                    PlayerSettings.SetIl2CppCompilerConfiguration(target,parsed);
+                }
+                UnityEditor.Build.Reporting.BuildReport report;
+                try{report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,BuildOptions.StrictMode);}
+                finally
+                {
+                    PlayerSettings.SetScriptingBackend(target,previousBackend);
+                    PlayerSettings.SetIl2CppCompilerConfiguration(target,previousConfig);
+                }
                 if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded||!File.Exists(exe))
                     throw new InvalidOperationException("Driving release build failed: "+report.summary.totalErrors);
                 Debug.Log((spatial?"VECTOR LAB SPATIAL BUILD PASS | ":"VECTOR LAB DRIVING RELEASE BUILD PASS | ")+exe);
@@ -148,7 +186,7 @@ namespace VectorLab
                 var runner=new GameObject("Driving player smoke").AddComponent<RefinedDrivingPlayerSmoke>();
                 runner.Assign(preview);
                 if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary driving scene");
-                Directory.CreateDirectory("Builds/DrivingSmoke");
+                ResetBuildFolder("Builds/DrivingSmoke");
                 var report=BuildPipeline.BuildPlayer(new[]{path},"Builds/DrivingSmoke/VectorLab.exe",
                     BuildTarget.StandaloneWindows64,BuildOptions.StrictMode|BuildOptions.Development);
                 if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
@@ -223,7 +261,7 @@ namespace VectorLab
                 var runner=new GameObject("Research player smoke").AddComponent<RefinedResearchPlayerSmoke>();
                 runner.Assign(preview);
                 if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary smoke scene");
-                Directory.CreateDirectory("Builds/ResearchSmoke");
+                ResetBuildFolder("Builds/ResearchSmoke");
                 var report=BuildPipeline.BuildPlayer(new[]{path},"Builds/ResearchSmoke/VectorLab.exe",
                     BuildTarget.StandaloneWindows64,BuildOptions.StrictMode|BuildOptions.Development);
                 if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)

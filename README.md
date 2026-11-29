@@ -115,6 +115,18 @@ CI #468의 통합 세션 p95는 11.194ms였다. `SkipUnchangedContactSweeps`는 
 기존 비계측 96틱 성능 비교와 별도로 동일 입력을 두 모드에서 다시 실행한다. `refined-spatial-contact-stage-profile.csv`에 가속 36틱, 조향 36틱, 제동 24틱의 전체 세션 시간, 6개 상위 물리 단계 및 9개 하위 단계와 미분류 시간을 틱별로 기록한다. 하위 단계는 상위 단계에 포함되므로 중복 합산하지 않는다. 계측 모드 간 매 틱 및 비계측 모드와 최종 물리 상태/에너지 기록 일치, 타이머 포함 관계 및 초기화를 검사한다. `VECTOR LAB SPATIAL STAGE PROFILE` 로그에 모드별 평균/p95 및 상위 단계 평균을 출력한다. 계측 오버헤드가 포함되므로 비계측 지연 목표(120Hz, 8.333ms)나 Unity FPS를 이 값으로 판정하지 않는다. 이 단계는 진단 전용이며 물리 설정은 변경하지 않는다. CI 결과 확인 후 실제 병목을 선정한다.
 
 
+### 실제 Unity 플레이어의 틱 시간 (스크립팅 백엔드)
+
+.NET 하네스 시간은 Unity 플레이어 시간을 대신하지 못한다. 패키징된 실험 플레이어를 `-batchmode -nographics -vector-spatial-benchmark <csv>`로 실행하면 `VectorLab.Game` 어셈블리의 `SpatialTickBenchmark`가 같은 입력(1초 예열 후 가속 360, 조향 240, 제동 240, 후진 120틱)으로 통합 주행 틱을 재고, 틱별 CSV와 `VECTOR LAB SPATIAL BENCHMARK` 요약을 남긴다. 기준은 1단계 목표인 p95 3 ms다.
+
+| 백엔드 (같은 PC, 2회 측정) | 평균 | p95 | 빌드 시간 |
+| --- | ---: | ---: | ---: |
+| Mono | 42.7 ms | 62.1–62.4 ms | 약 30초 |
+| IL2CPP Release (기본값) | 6.5–7.1 ms | 10.5–11.9 ms | 약 3분 (캐시 후 13초) |
+| IL2CPP Master | 6.1–6.2 ms | 9.9–10.0 ms | 약 6분 |
+
+Windows Standalone 기본 백엔드는 IL2CPP Release다. 빌드 하나만 바꾸려면 `VECTOR_LAB_SCRIPTING_BACKEND=Mono|IL2CPP`와 `VECTOR_LAB_IL2CPP_CONFIG=Debug|Release|Master` 환경 변수를 쓴다. 빌드 후 프로젝트 설정은 원래대로 돌아간다. IL2CPP에서도 실험 플레이어의 시작 검사와 HDRP 렌더 검사를 통과했다. p95가 아직 120 Hz 한 틱 예산(8.33 ms)을 넘으므로, 다음 작업은 솔버의 Burst 이식이다. 에디터 Play 모드는 Mono로 돌기 때문에 실제 플레이어보다 훨씬 느리다.
+
 ### 소프트바디 주행 알파 독립 실행형 Windows 배포
 
 Unity 6000.3.24f1 및 Windows Standalone 빌드 모듈이 설치된 개발 PC에서 Unity를 종료하고 다음 명령을 실행한다.

@@ -255,6 +255,7 @@ namespace VectorLab
 
         private static void BuildPlayer(string directory, BuildOptions options)
         {
+            CreateRefinedResearchScene.ResetBuildFolder(directory);
             Directory.CreateDirectory(directory);
             var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, directory + "/VectorLab.exe",
                 BuildTarget.StandaloneWindows64, options);

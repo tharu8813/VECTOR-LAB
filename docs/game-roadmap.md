@@ -75,7 +75,8 @@
 
 가장 큰 위험인 성능을 먼저 해결한다.
 
-- 노드-빔 솔버를 Unity Burst와 Job System으로 옮긴다. 지금은 단일 스레드 .NET 코드이며 한 틱에 4~6 ms가 든다.
+- 노드-빔 솔버를 Unity Burst와 Job System으로 옮긴다. .NET 하네스에서는 한 틱 p95가 약 3.3 ms지만, 실제 Unity 플레이어에서는 훨씬 느리다(아래 측정).
+- **측정 (2026-11-30, 같은 PC, `-vector-spatial-benchmark`, 960틱):** Unity Mono 플레이어 평균 42.7 ms / p95 62 ms, IL2CPP Release 평균 6.5 ms / p95 10.5 ms, IL2CPP Master 평균 6.2 ms / p95 9.9 ms. Mono는 .NET보다 13배 느리다. Windows 빌드 기본값을 IL2CPP Release로 바꿨다(Master는 빌드 6분에 5% 개선이라 쓰지 않는다). IL2CPP도 p95가 120 Hz 한 틱 예산(8.33 ms)을 넘으므로 Burst 이식이 여전히 1단계의 첫 작업이다. 에디터 Play 모드는 항상 Mono라서, Burst 전까지는 에디터 주행이 실제보다 훨씬 느리다.
 - 소프트바디 업데이트를 고정 틱으로 렌더링과 분리하고, 화면은 보간해서 그린다.
 - 바퀴의 3차원 자세(캠버, 조향), 노면 접촉의 경사·연석 처리, 차체-지형 충돌을 완성한다.
 - 조작감을 조정한다. 조향 반응, 타이어 슬립 곡선, ABS·TCS, 변속 시점, 카메라.
