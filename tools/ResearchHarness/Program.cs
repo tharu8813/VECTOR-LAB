@@ -74,6 +74,12 @@ internal static class Program
         }
         if(total!=960||total!=SpatialBenchmarkPlan.TotalTicks)
             throw new InvalidOperationException("Benchmark total ticks");
+        var order=SpatialBenchmarkPlan.AxialComparisonOrder();
+        if(order.Length!=4||order[0]||!order[1]||!order[2]||order[3])
+            throw new InvalidOperationException("Axial A/B order");
+        order[0]=true;
+        if(SpatialBenchmarkPlan.AxialComparisonOrder()[0])
+            throw new InvalidOperationException("Axial A/B order leaked mutable state");
         var samples=new[]{9.0,1.0,4.0,2.0};
         if(SpatialBenchmarkPlan.Percentile(samples,.5)!=2||
             SpatialBenchmarkPlan.Percentile(samples,.95)!=9||samples[0]!=9||samples[1]!=1)
@@ -990,28 +996,19 @@ internal static class Program
         }
         var reference=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
         var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,reusePristineAxialStrain:true);
-        var sa=reference.Rig.Solver;var sb=fast.Rig.Solver;
+        SpatialBenchmarkPlan.RequireAxialParity(reference,fast);
         for(int t=0;t<96;t++)
         {
             var input=new RefinedSpatialDrivingSession.Input(gas:t<72,brake:t>=72,steer:t>=36&&t<72?.6f:0);
             reference.Step(input);fast.Step(input);
-            for(int i=0;i<sa.NodeCount;i++)
-                if(!Same(sa.Position(i),sb.Position(i))||!Same(sa.Velocity(i),sb.Velocity(i)))
-                    throw new InvalidOperationException("Driving strain parity at tick "+t);
-            for(int i=0;i<sa.BeamCount;i++)
-                if(sa.RestLength(i)!=sb.RestLength(i)||sa.IsBroken(i)!=sb.IsBroken(i))
-                    throw new InvalidOperationException("Driving beam parity at tick "+t);
-            if(sa.EnergyBalanceResidual()!=sb.EnergyBalanceResidual()||sa.AxialPlasticLoss!=sb.AxialPlasticLoss||
-                sa.AxialDampingLoss!=sb.AxialDampingLoss||!Same(sa.ContactImpulse,sb.ContactImpulse))
-                throw new InvalidOperationException("Driving strain ledger parity");
-            for(int i=0;i<4;i++)
-            {
-                var c=(RefinedSuspensionSupport.Corner)i;
-                if(!Same(reference.Rig.HubPosition(c),fast.Rig.HubPosition(c))||
-                    !Same(reference.Rig.HubVelocity(c),fast.Rig.HubVelocity(c))||reference.Rig.Rpm(c)!=fast.Rig.Rpm(c))
-                    throw new InvalidOperationException("Driving strain hub parity");
-            }
+            SpatialBenchmarkPlan.RequireAxialParity(reference,fast);
         }
+        // Negative control: verify a real state mismatch is rejected.
+        fast.Rig.Solver.ApplyImpulse(15,Vector3.right*10);
+        bool rejected=false;
+        try{SpatialBenchmarkPlan.RequireAxialParity(reference,fast);}
+        catch(InvalidOperationException){rejected=true;}
+        if(!rejected)throw new InvalidOperationException("Axial parity missed deliberate state mismatch");
         Console.WriteLine("VECTOR LAB PRISTINE AXIAL STRAIN PARITY PASS | elastic, plastic, fracture, cable, reset, driving");
     }
 

@@ -22,6 +22,43 @@ namespace VectorLab.Research
             new Phase("reverse",120,new RefinedSpatialDrivingSession.Input(reverse:true))
         };
 
+        // Fresh array for each run; do not let the caller mutate global order.
+        public static bool[] AxialComparisonOrder()=>new[]{false,true,true,false};
+
+        // Exact state comparison outside the timed loop, shared by runtime and
+        // .NET checks. This is a parity check, not a vehicle calibration.
+        public static void RequireAxialParity(RefinedSpatialDrivingSession a,RefinedSpatialDrivingSession b)
+        {
+            var sa=a.Rig.Solver;var sb=b.Rig.Solver;
+            bool Same(UnityEngine.Vector3 x,UnityEngine.Vector3 y)=>x.x==y.x&&x.y==y.y&&x.z==y.z;
+            void Fail(string part)=>throw new InvalidOperationException("Axial parity mismatch: "+part+" at tick "+a.Ticks);
+            if(a.Ticks!=b.Ticks||a.Substeps!=b.Substeps||a.Steering!=b.Steering||
+                a.ForwardSpeed!=b.ForwardSpeed||a.Powertrain.Gear!=b.Powertrain.Gear||
+                sa.NodeCount!=sb.NodeCount||sa.BeamCount!=sb.BeamCount)Fail("session");
+            for(int i=0;i<sa.NodeCount;i++)
+                if(!Same(sa.Position(i),sb.Position(i))||!Same(sa.Velocity(i),sb.Velocity(i)))Fail("node "+i);
+            for(int i=0;i<sa.BeamCount;i++)
+            {
+                if(sa.RestLength(i)!=sb.RestLength(i)||sa.IsBroken(i)!=sb.IsBroken(i))Fail("beam "+i);
+                var x=sa.Failure(i);var y=sb.Failure(i);
+                if(x.Cause!=y.Cause||x.Time!=y.Time||x.Strain!=y.Strain||
+                    x.AxialForce!=y.AxialForce||x.EnergyLoss!=y.EnergyLoss)Fail("fracture "+i);
+            }
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                if(!Same(a.Rig.HubPosition(c),b.Rig.HubPosition(c))||
+                    !Same(a.Rig.HubVelocity(c),b.Rig.HubVelocity(c))||
+                    a.Rig.Rpm(c)!=b.Rig.Rpm(c)||a.Rig.IsWheelDetached(c)!=b.Rig.IsWheelDetached(c))
+                    Fail("hub "+i);
+            }
+            if(sa.EnergyBalanceResidual()!=sb.EnergyBalanceResidual()||
+                sa.AxialPlasticLoss!=sb.AxialPlasticLoss||sa.AxialDampingLoss!=sb.AxialDampingLoss||
+                sa.FractureEnergyLoss!=sb.FractureEnergyLoss||
+                !Same(sa.ContactImpulse,sb.ContactImpulse)||sa.FaceContactImpulseCount!=sb.FaceContactImpulseCount)
+                Fail("ledger");
+        }
+
         // Nearest-rank percentile. Clone so that the original tick order survives.
         public static double Percentile(double[] samples,double p)
         {
