@@ -56,13 +56,13 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static int Index(RefinedSuspensionSupport.Corner c){int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedUnsprungSuspension(RefinedFrontChassis model,StaticBoxContact[] drivingBoxes=null)
+        public RefinedUnsprungSuspension(RefinedFrontChassis model,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false)
         {
             layout=new RefinedSuspensionSupport(model);
-            if(drivingBoxes==null)solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
+            if(drivingBoxes==null&&!drivingGround)solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
             else
             {
-                solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,drivingBoxes:drivingBoxes);
+                solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,drivingBoxes:drivingBoxes,drivingGround:drivingGround);
                 solver.RejectSeparatedStaticBoxes=true;solver.RejectSeparatedStaticPlanes=true;solver.ReuseBendGeometry=true;
             }
             graph=new RefinedComponentGraph(model,solver);
