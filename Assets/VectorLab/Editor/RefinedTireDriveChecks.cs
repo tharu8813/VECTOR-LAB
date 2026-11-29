@@ -804,6 +804,19 @@ namespace VectorLab
             session.Reset();
             for(int i=0;i<48;i++)Advance(session,new RefinedSpatialDrivingSession.Input(gas:true,steer:1),"steer");
             Require(session.Steering>20&&Math.Abs(session.Heading.x)>.0001f,"Input steering through actual chassis");
+            // Long-horizon support: the strut top must stay above the hub so the
+            // body neither falls through the wheels at idle nor stalls under throttle.
+            session.Reset();
+            double idleBodyContact=0;
+            for(int i=0;i<240;i++)idleBodyContact+=Advance(session,new RefinedSpatialDrivingSession.Input(),"idle").BodyContactImpulse.magnitude;
+            float weight=rig.TotalMass*9.81f,idleLoad=session.LastTick.MeanLoads.Total;
+            Require(idleBodyContact==0&&Math.Abs(idleLoad-weight)<.05f*weight&&Math.Abs(session.ForwardSpeed)<.05f,
+                "Sustained idle wheel support without body ground contact");
+            session.Reset();
+            double cruiseBodyContact=0;
+            for(int i=0;i<360;i++)cruiseBodyContact+=Advance(session,gas,"cruise").BodyContactImpulse.magnitude;
+            Require(cruiseBodyContact==0&&session.ForwardSpeed>5&&session.Center.z>10,"Sustained spatial acceleration");
+            float cruiseSpeed=session.ForwardSpeed;
             var terrain=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
                 new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.01f));
             Require(!terrain.Rig.GroundContact,"Terrain excludes unrelated flat body plane");
@@ -821,7 +834,7 @@ namespace VectorLab
             Require(damage.Rig.DetachedWheelCount==0&&damage.Ticks==0&&damage.Powertrain.WheelTorque==0,"Integrated damage reset");
             timings.Sort();
             double p95=timings[Math.Max(0,(int)Math.Ceiling(timings.Count*.95)-1)];
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | 3 s cruise {cruiseSpeed:F3} m/s | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
         }
         public static void Run()
         {

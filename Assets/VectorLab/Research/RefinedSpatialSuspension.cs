@@ -19,6 +19,25 @@ namespace VectorLab.Research
         private const double WheelInertia=RefinedWheelRotation.DefaultInertia,Radius=RefinedUnsprungSuspension.Radius;
         public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
         private const float InboardWeight=.25f;
+        // Strut top: a weighted point between the lower rail mount pair and the
+        // real pillar nodes directly above it (1.25 m). The rail pair alone is
+        // only 0.04 m above the hub centre, so a small dip flipped the strut
+        // axis and the body fell through the wheels. Splitting the impulse with
+        // the same weights keeps the resultant force and moment exact.
+        public const float StrutUpperWeight=1f/3;
+        private static readonly int[,] upperMounts={{30,41},{31,42},{2,37},{3,38}};
+        public int UpperMountNode(RefinedSuspensionSupport.Corner c,int slot)
+        {
+            if(slot<0||slot>1)throw new ArgumentOutOfRangeException(nameof(slot));
+            return upperMounts[Index(c),slot];
+        }
+        private Vector3 StrutTop(int i,Func<int,Vector3> state)
+        {
+            var c=(RefinedSuspensionSupport.Corner)i;
+            var lower=(state(layout.MountNode(c,0))+state(layout.MountNode(c,1)))*.5f;
+            var upper=(state(upperMounts[i,0])+state(upperMounts[i,1]))*.5f;
+            return lower*(1-StrutUpperWeight)+upper*StrutUpperWeight;
+        }
         private readonly float[,] guideRestLength=new float[4,2];
         private readonly GuideSample[,] guides=new GuideSample[4,2];
         // Optional synthetic failure threshold, not calibrated component strength.
@@ -140,7 +159,14 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
-                var mount=layout.RestMount(c);
+                for(int slot=0;slot<2;slot++)
+                {
+                    var lower=model.Node(layout.MountNode(c,slot));var upper=model.Node(upperMounts[i,slot]);
+                    if(upper.Fixed||Mathf.Abs(upper.Position.x-lower.Position.x)>1e-4f||
+                        Mathf.Abs(upper.Position.z-lower.Position.z)>1e-4f||upper.Position.y<lower.Position.y+.5f)
+                        throw new InvalidOperationException("Unsupported upper strut mount layout");
+                }
+                var mount=StrutTop(i,n=>model.Node(n).Position);
                 float preload=layout.RestCompression(c);
                 float load=preload*RefinedSuspensionSupport.SpringRate;
                 restHub[i]=new Vector3(mount.x,RefinedUnsprungSuspension.Radius-(load+WheelMass*G)/RefinedUnsprungSuspension.TireRate,mount.z);
@@ -328,10 +354,11 @@ namespace VectorLab.Research
         {
             int i=Index(c);
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
-            var mount=(Solver.Position(a)+Solver.Position(b))*.5f;
-            var mountVelocity=(Solver.Velocity(a)+Solver.Velocity(b))*.5f;
+            var mount=StrutTop(i,Solver.Position);
+            var mountVelocity=StrutTop(i,Solver.Velocity);
             var delta=mount-hub[i];float length=delta.magnitude;
-            bool attached=!detached[i]&&graph.IsAttached(a)&&graph.IsAttached(b);
+            bool attached=!detached[i]&&graph.IsAttached(a)&&graph.IsAttached(b)&&
+                graph.IsAttached(upperMounts[i,0])&&graph.IsAttached(upperMounts[i,1]);
             if(!Finite(length)||!Finite(mountVelocity)||!Finite(velocity[i])||(attached&&length<1e-5f))
                 throw new InvalidOperationException("Invalid spatial strut geometry");
             var axis=length>=1e-5f?delta/length:Vector3.zero;
@@ -454,8 +481,11 @@ namespace VectorLab.Research
                     var c=(RefinedSuspensionSupport.Corner)i;
                     var j=samples[i].ForceOnBody*h;
                     var roadImpulse=samples[i].GroundNormal*(samples[i].GroundForce*h);
-                    Solver.ApplyImpulse(layout.MountNode(c,0),j*.5f);
-                    Solver.ApplyImpulse(layout.MountNode(c,1),j*.5f);
+                    var lowerShare=j*(.5f*(1-StrutUpperWeight));var upperShare=j*(.5f*StrutUpperWeight);
+                    Solver.ApplyImpulse(layout.MountNode(c,0),lowerShare);
+                    Solver.ApplyImpulse(layout.MountNode(c,1),lowerShare);
+                    Solver.ApplyImpulse(upperMounts[i,0],upperShare);
+                    Solver.ApplyImpulse(upperMounts[i,1],upperShare);
                     // Equal and opposite central strut impulses, plus external gravity and normal support.
                     var guideHub=Vector3.zero;
                     if(Guided)for(int slot=0;slot<2;slot++)
