@@ -222,8 +222,31 @@ namespace VectorLab
             }
             Debug.Log("VECTOR LAB DRIVING SOUND PASS | four deterministic PCM clips | bounded pitch and gain");
         }
+        private static void CheckCoupledGuardCache()
+        {
+            var rig=RefinedUnsprungSuspension.CreateMassNeutral();
+            int expected=rig.Solver.MinimumMaterialSubsteps(Dt/4)*4;
+            int minimum=rig.MinimumSubsteps(Dt);
+            long count=rig.MaterialGuardEvaluations;
+            Require(minimum==expected&&count==1,"Cached material guard initial value");
+            for(int i=0;i<10;i++)Require(rig.MinimumSubsteps(Dt)==minimum,"Repeat material guard");
+            var road=new float[4];var commands=new RefinedTireDrive.Command[4];
+            int substeps=Math.Max(112,minimum);
+            rig.StepDriven(Dt,substeps,road,commands);
+            Require(rig.MaterialGuardEvaluations==count,"Coupled tick reused guard");
+            float half=Dt*.5f;
+            Require(rig.MinimumSubsteps(half)==rig.Solver.MinimumMaterialSubsteps(half/4)*4&&
+                rig.MaterialGuardEvaluations==count+1,"Different duration refreshes guard");
+            rig.Reset();
+            Require(rig.MinimumSubsteps(Dt)==minimum&&rig.MaterialGuardEvaluations==count+2,"Duration restored after reset");
+            bool rejected=false;
+            try{rig.StepDriven(Dt,4,road,commands);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&rig.Solver.ElapsedTime==0,"Cached guard must still reject unsafe resolution");
+            Debug.Log("VECTOR LAB COUPLED GUARD CACHE PASS | exact duration | invalid resolution rejected");
+        }
         public static void Run()
         {
+            CheckCoupledGuardCache();
             CheckDrivingSound();
             CheckDrivingHandling();
             CheckDrivingHud();
@@ -240,15 +263,23 @@ namespace VectorLab
             Directory.CreateDirectory("Logs/ResearchHarness");
             using var csv=new StreamWriter("Logs/ResearchHarness/refined-tire-drive.csv");
             csv.WriteLine("scenario,tick,forward_m_s,lateral_m_s,front_left_rpm,ground_impulse_x_ns,ground_impulse_z_ns,drive_work_j,tire_loss_j,brake_loss_j,momentum_error_ns");
+            using var timing=new StreamWriter("Logs/ResearchHarness/refined-tire-drive-timing.csv");
+            timing.WriteLine("scenario,ticks,substeps,mean_ms,p95_ms,max_ms,within_120hz_budget");
+            double frequency=System.Diagnostics.Stopwatch.Frequency;
             Vector3 Velocity()=>solver.Momentum()/rig.SprungMass;
             void Set(double torque,double brake=0,double grip=1)
             {for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(torque,brake,grip);}
             void Advance(string scenario,int frames)
             {
+                var durations=new double[frames];
+                double total=0;
                 for(int f=0;f<frames;f++)
                 {
                     var before=solver.Momentum();double wheelBefore=rig.WheelMomentum();
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
                     var tick=rig.StepDriven(Dt,substeps,road,commands);
+                    durations[f]=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/frequency;
+                    total+=durations[f];
                     var delta=solver.Momentum()-before;
                     double ey=delta.y+rig.WheelMomentum()-wheelBefore-tick.GroundImpulse-tick.GravityImpulse;
                     double ex=delta.x-tick.HorizontalImpulse.x,ez=delta.z-tick.HorizontalImpulse.z;
@@ -262,6 +293,11 @@ namespace VectorLab
                     ticks++;
                     if(scenario=="frictionless"||scenario=="airborne")Require(tick.HorizontalImpulse.sqrMagnitude==0,"Unexpected no-grip impulse");
                 }
+                Array.Sort(durations);
+                double p95=durations[Math.Max(0,(int)Math.Ceiling(frames*.95)-1)],max=durations[frames-1];
+                bool budget=p95<=1000.0/120;
+                timing.WriteLine(FormattableString.Invariant($"{scenario},{frames},{substeps},{total/frames:F6},{p95:F6},{max:F6},{budget}"));
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB COUPLED TIMING | {scenario} | {frames} ticks | {substeps} substeps | p95 {p95:F3} ms | budget {budget}"));
             }
             Set(200);commands[3]=new RefinedTireDrive.Command(0,-1);
             bool rejected=false;
