@@ -377,6 +377,8 @@ namespace VectorLab.Research
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
         public bool IsBroken(int i) => broken[i];
+        // Monotonic invalidation token, including reset even at equal broken counts.
+        public long TopologyRevision { get; private set; }
         public enum FailureCause { None, Commanded, StrainLimit }
         public readonly struct BeamFailure
         {
@@ -414,7 +416,7 @@ namespace VectorLab.Research
             float strain=(length-originalLengths[i])/originalLengths[i];
             float force=BeamAxialForce(i);
             double before=trackEnergy?AxialEnergy(i,length)+BendingEnergy()+TwistEnergy():0;
-            broken[i]=true;
+            broken[i]=true;TopologyRevision++;
             double loss=trackEnergy?Math.Max(0,before-BendingEnergy()-TwistEnergy()):0;
             if(trackEnergy) FractureEnergyLoss+=loss;
             failures[i]=new BeamFailure(cause,ElapsedTime,strain,force,loss);
@@ -899,7 +901,7 @@ namespace VectorLab.Research
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
             Array.Clear(appliedLoads, 0, appliedLoads.Length);
-            Array.Clear(broken, 0, broken.Length);
+            Array.Clear(broken, 0, broken.Length);TopologyRevision++;
             Array.Clear(failures,0,failures.Length);ElapsedTime=0;
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
             foreach (var element in crush) element.Reset();
