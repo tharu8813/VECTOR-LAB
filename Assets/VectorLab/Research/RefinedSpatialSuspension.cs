@@ -66,6 +66,7 @@ namespace VectorLab.Research
         private readonly Vector3[] detachedForward=new Vector3[4];
         private readonly SpatialWheelPose[] detachedVisualPose=new SpatialWheelPose[4];
         public bool Breakable { get; }
+        public bool ExperimentalCamberTraction { get; }
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
         public bool Guided { get; }
@@ -158,8 +159,9 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false)
         {
+            ExperimentalCamberTraction=experimentalCamberTraction;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
             // square root so the link damping ratio is unchanged. Explicit
@@ -422,11 +424,22 @@ namespace VectorLab.Research
             double drive=support.Attached?command.DriveTorque*h:0;
             double w=w0+drive/WheelInertia;
             double driveWork=.5*WheelInertia*(w*w-w0*w0);
-            var tire=RefinedTireFriction.Evaluate(u,v,w,valid?support.GroundForce:0,Radius,Math.Min(2,command.Surface*support.SurfaceGrip));
+            double load=valid?support.GroundForce:0,surface=Math.Min(2,command.Surface*support.SurfaceGrip);
+            var tire=RefinedTireFriction.Evaluate(u,v,w,load,Radius,surface);
             double inverse=1.0/WheelMass,slip=Radius*w-u,rollingInverse=inverse+Radius*Radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
             jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/rollingInverse);
             jy=Math.Sign(jy)*Math.Min(Math.Abs(jy),Math.Abs(v)/inverse);
+            if(ExperimentalCamberTraction&&support.Attached&&!detached[i]&&load>0&&surface>0)
+            {
+                // Signed top lean relative to the road, not world vertical.
+                // Rotate the axle about the estimated upright as in presentation.
+                var pose=AttachedWheelPose(i);
+                var axle=pose.Right*(float)Math.Cos(angle)-pose.Forward*(float)Math.Sin(angle);
+                double lean=-Vector3.Dot(axle,normal);
+                var experimental=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,h,inverse,rollingInverse);
+                jx=experimental.Longitudinal;jy=experimental.Lateral;
+            }
             var impulse=forward*(float)jx+right*(float)jy;
             // Longitudinal force at the effective bottom contact arm produces
             // axle torque -R*jx. Lateral overturning moment is not modeled yet.

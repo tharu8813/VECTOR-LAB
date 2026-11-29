@@ -15,6 +15,7 @@ internal static class Program
         yield return ("fixed-tick-clock",FixedTickClockChecks);
         yield return ("spatial-render-snapshots",SpatialRenderSnapshotChecks);
         yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
+        yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -60,6 +61,56 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialCamberTractionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double load=3000,dt=1.0/480,inv=1.0/40,rollingInv=.1;
+        double radius=RefinedUnsprungSuspension.Radius;
+        SpatialCamberTraction.Impulses Calc(double u,double v,double slip,double lean,double surface=1)
+        {
+            var tire=RefinedTireFriction.Evaluate(u,v,(u+slip)/radius,load,radius,surface);
+            var j=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,dt,inv,rollingInv);
+            double loss=j.Longitudinal*slip-j.Lateral*v-.5*(rollingInv*j.Longitudinal*j.Longitudinal+inv*j.Lateral*j.Lateral);
+            Require(loss>=-1e-9,"Camber energy gain");
+            if(surface>0)
+            {
+                double x=j.Longitudinal/(load*RefinedTireFriction.LongitudinalMu*surface*dt);
+                double y=j.Lateral/(load*RefinedTireFriction.LateralMu*surface*dt);
+                Require(x*x+y*y<=1+1e-10,"Camber friction ellipse");
+            }
+            return j;
+        }
+        var left=Calc(10,0,1,-.2);var right=Calc(10,0,1,.2);
+        Require(left.Lateral<0&&right.Lateral>0&&left.Lateral==-right.Lateral&&left.Longitudinal==right.Longitudinal,"Signed camber thrust");
+        Require(Calc(-10,0,-1,.2).Lateral>0,"Reverse camber direction");
+        Require(Calc(10,0,0,.2).Lateral==0,"No free energy at pure rolling");
+        Require(Calc(0,0,1,.2).Lateral==0,"No stationary camber");
+        Require(Calc(10,0,1,.2,0).Lateral==0,"No friction on zero grip");
+        foreach(double u in new[]{-20d,-1,0,1,20})
+        foreach(double v in new[]{-5d,-.01,0,.01,5})
+        foreach(double slip in new[]{-5d,-.01,0,.01,5})
+        foreach(double lean in new[]{-.5,0,.5})
+        foreach(double surface in new[]{0d,.01,1,2})
+            Calc(u,v,slip,lean,surface);
+        var a=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+        var b=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalCamberTraction:false);
+        var c=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalCamberTraction:true);
+        Require(!a.Rig.ExperimentalCamberTraction&&c.Rig.ExperimentalCamberTraction,"Opt-in contract");
+        double change=0;
+        for(int i=0;i<96;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<72,brake:i>=72,steer:i>=36&&i<72?.6f:0);
+            a.Step(input);b.Step(input);
+            SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Camber driving audit");
+            change+=Math.Abs(c.LastTick.TireImpulse.x-a.LastTick.TireImpulse.x);
+        }
+        Require(change>1e-6,"Camber path not exercised");
+        Console.WriteLine("VECTOR LAB SPATIAL CAMBER TRACTION PASS | signed lean, reverse, ellipse, energy, opt-in driving audit");
+    }
+
     private static void SpatialWheelPoseChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
