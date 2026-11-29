@@ -276,8 +276,58 @@ namespace VectorLab
             Require(mixed.Solver.ElapsedTime>0&&mixed.Solver.BoxContactImpulseCount==0,"Mixed contact initialization");
             Debug.Log("VECTOR LAB CHASSIS GROUND PASS | actual chassis drop | friction | clearance | separate ledger | reset | wall coexistence");
         }
+        private static void CheckSpatialSuspension()
+        {
+            var spatial=new RefinedSpatialSuspension();
+            var solver=spatial.Solver;
+            var road=new float[4];
+            int substeps=Math.Max(112,solver.MinimumMaterialSubsteps(Dt/4)*4);
+            Require(Math.Abs(spatial.TotalMass-1500)<.02f,"Spatial mass neutral");
+            var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+            var rest=spatial.HubPosition(corner);
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                var sample=spatial.Evaluate(c,0);
+                Require(sample.Attached&&sample.Axis.y>.9999f&&sample.Compression>0&&
+                    Math.Abs(sample.GroundForce-sample.ForceOnBody.y-RefinedSpatialSuspension.WheelMass*9.81f)<.5f,
+                    "Spatial rest preload");
+            }
+            double maxError=0;
+            void Advance()
+            {
+                var before=spatial.Momentum();
+                var tick=spatial.Step(Dt,substeps,road);
+                var error=(spatial.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse).magnitude;
+                Require(Finite(error)&&error<2,"Spatial coupled linear momentum");
+                maxError=Math.Max(maxError,error);
+            }
+            for(int i=0;i<12;i++)Advance();
+            Require(Math.Abs(spatial.HubPosition(corner).y-rest.y)<.04f,"Spatial rest support");
+            spatial.Reset();
+            spatial.ApplyHubImpulse(corner,new Vector3(4,0,3));
+            Require((spatial.Momentum()-new Vector3(4,0,3)).sqrMagnitude<1e-6f,"Independent XYZ hub mass");
+            for(int i=0;i<6;i++)Advance();
+            var displaced=spatial.HubPosition(corner);
+            var strut=spatial.Evaluate(corner,0);
+            Require(displaced.x>rest.x&&displaced.z>rest.z,"Independent horizontal hub travel");
+            Require(Math.Abs(strut.Axis.x)>.001f&&Math.Abs(strut.Axis.z)>.001f&&
+                Math.Abs(strut.ForceOnBody.x)>.01f&&Math.Abs(strut.ForceOnBody.z)>.01f,"Three-dimensional strut force");
+            Require(Vector3.Cross(strut.Mount-strut.Hub,strut.ForceOnBody).magnitude<.01f,
+                "Central strut force has no artificial couple");
+            var raised=spatial.Evaluate(corner,.03f);
+            Require(raised.GroundForce>strut.GroundForce,"Raised road normal support");
+            spatial.Reset();
+            Require(spatial.HubPosition(corner).Equals(rest)&&spatial.HubVelocity(corner).sqrMagnitude==0&&
+                spatial.Momentum().sqrMagnitude==0&&solver.ElapsedTime==0,"Spatial reset");
+            bool rejected=false;
+            try{spatial.Step(Dt,4,road);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&solver.ElapsedTime==0,"Spatial guard");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SUSPENSION PASS | independent XYZ hubs | central force | max momentum residual {maxError:F6} Ns"));
+        }
         public static void Run()
         {
+            CheckSpatialSuspension();
             CheckChassisGroundContact();
             CheckCoupledGuardCache();
             CheckDrivingSound();
