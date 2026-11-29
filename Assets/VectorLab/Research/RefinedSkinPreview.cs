@@ -33,7 +33,8 @@ namespace VectorLab.Research
         private readonly GameObject[] wheels=new GameObject[4];
         private RefinedSuspensionSupport drivingLayout;
         private GameObject roadObject;
-        private Material roadMaterial,wheelMaterial;
+        private Material roadMaterial,wheelMaterial,rimMaterial,rotorMaterial;
+        private Mesh drivingWheelMesh;
         private int drivingSubsteps;
         private const int MaxDrivingTicksPerUpdate=4;
         private const double DrivingPhysicsBudgetMs=12;
@@ -343,6 +344,7 @@ namespace VectorLab.Research
         private void CreateSedan()
         {
             var asset=RefinedSedanAsset.Parse(sedanSource.text);sedanAsset=asset;
+            if(drivingMode)for(int i=0;i<asset.vertices.Length;i++)asset.vertices[i]=RefinedDrivingVisualGeometry.AlignBodyVertex(asset.vertices[i]);
             sedanIndexBuffers=new int[asset.panels.Length][];
             sedanIndexCounts=new int[asset.panels.Length];
             var sourceGroups=new int[asset.panels.Length][];
@@ -361,6 +363,16 @@ namespace VectorLab.Research
             {
                 var p=asset.panels[i];sedanIndexBuffers[i]=new int[p.indices.Length];sedanMesh.SetTriangles(p.indices,i,false);
                 sedanMaterials[i]=MakeMaterial("Sedan research paint "+i,new Color(p.color.r,p.color.g,p.color.b,p.color.a));
+                if(drivingMode)
+                {
+                    // The eight source material groups are retained, including lamps.
+                    var paint=sedanMaterials[i];
+                    float metallic=i==0?.55f:i==4||i==7?.7f:0;
+                    float gloss=i==0?.72f:i==3?.92f:i==5||i==6?.85f:.4f;
+                    if(paint.HasProperty("_Metallic"))paint.SetFloat("_Metallic",metallic);
+                    if(paint.HasProperty("_Glossiness"))paint.SetFloat("_Glossiness",gloss);
+                    if(paint.HasProperty("_Smoothness"))paint.SetFloat("_Smoothness",gloss);
+                }
             }
             sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
             sedanObject.AddComponent<MeshFilter>().sharedMesh=sedanMesh;
@@ -421,13 +433,27 @@ namespace VectorLab.Research
         private void CreateDrivingVisuals()
         {
             roadMaterial=MakeMaterial("Driving asphalt",new Color(.19f,.21f,.23f));
-            wheelMaterial=MakeMaterial("Driving tires",new Color(.04f,.04f,.045f));
+            wheelMaterial=MakeMaterial("Driving tires",new Color(.055f,.055f,.06f));
+            rimMaterial=MakeMaterial("Driving alloy rims",new Color(.62f,.66f,.70f));
+            rotorMaterial=MakeMaterial("Driving brake rotors",new Color(.22f,.23f,.25f));
+            if(rimMaterial.HasProperty("_Metallic"))rimMaterial.SetFloat("_Metallic",.8f);
+            if(rimMaterial.HasProperty("_Glossiness"))rimMaterial.SetFloat("_Glossiness",.66f);
+            if(rimMaterial.HasProperty("_Smoothness"))rimMaterial.SetFloat("_Smoothness",.66f);
             roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,new Vector3(0,-.08f,0),new Vector3(180,.16f,180));
             roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            var geometry=RefinedDrivingVisualGeometry.CreateWheel();
+            drivingWheelMesh=new Mesh{name="Driving shared tire and alloy wheel"};
+            drivingWheelMesh.vertices=geometry.Vertices;
+            drivingWheelMesh.subMeshCount=geometry.Groups.Length;
+            for(int i=0;i<geometry.Groups.Length;i++)drivingWheelMesh.SetTriangles(geometry.Groups[i],i,false);
+            drivingWheelMesh.RecalculateNormals();drivingWheelMesh.RecalculateBounds();
+            var materials=new[]{wheelMaterial,rimMaterial,rotorMaterial};
             for(int i=0;i<4;i++)
             {
-                wheels[i]=Primitive("Wheel "+i,PrimitiveType.Cylinder,Vector3.zero,new Vector3(.66f,.12f,.66f));
-                wheels[i].GetComponent<Renderer>().sharedMaterial=wheelMaterial;
+                wheels[i]=new GameObject("Wheel "+((RefinedSuspensionSupport.Corner)i));
+                wheels[i].transform.SetParent(transform,false);
+                wheels[i].AddComponent<MeshFilter>().sharedMesh=drivingWheelMesh;
+                wheels[i].AddComponent<MeshRenderer>().sharedMaterials=materials;
             }
         }
         private void RefreshDrivingVisuals()
@@ -437,11 +463,19 @@ namespace VectorLab.Research
             {
                 var corner=(RefinedSuspensionSupport.Corner)i;
                 var sample=drivingRig.Evaluate(corner,0);
-                var p=(solver.Position(drivingLayout.MountNode(corner,0))+solver.Position(drivingLayout.MountNode(corner,1)))*.5f;
+                var a=solver.Position(drivingLayout.MountNode(corner,0));
+                var b=solver.Position(drivingLayout.MountNode(corner,1));
+                var p=(a+b)*.5f;
+                // Same local rail convention as RefinedTireDrive.
+                var rail=i<2?b-a:a-b;rail.y=0;
+                rail=rail.sqrMagnitude>1e-6f?rail.normalized:forward;
+                var right=Vector3.Cross(Vector3.up,rail);
+                p+=right*((i%2==0?-1:1)*RefinedDrivingVisualGeometry.VisualTrackOffset);
                 p.y=sample.Height;
                 wheels[i].SetActive(sample.Attached);
                 wheels[i].transform.localPosition=p;
-                wheels[i].transform.localRotation=Quaternion.LookRotation(forward)*Quaternion.Euler(0,i<2?steering:0,0)*Quaternion.Euler(wheelAngles[i],0,0)*Quaternion.Euler(0,0,90);
+                // Geometry is already aligned to the X axle, so only steer and spin.
+                wheels[i].transform.localRotation=Quaternion.LookRotation(rail)*Quaternion.Euler(0,i<2?steering:0,0)*Quaternion.Euler(wheelAngles[i],0,0);
             }
         }
         private void LateUpdate()
@@ -563,6 +597,9 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
             if(roadMaterial!=null)Destroy(roadMaterial);roadMaterial=null;
             if(wheelMaterial!=null)Destroy(wheelMaterial);wheelMaterial=null;
+            if(rimMaterial!=null)Destroy(rimMaterial);rimMaterial=null;
+            if(rotorMaterial!=null)Destroy(rotorMaterial);rotorMaterial=null;
+            if(drivingWheelMesh!=null)Destroy(drivingWheelMesh);drivingWheelMesh=null;
             for(int p=0;p<5;p++)
             {
                 if(panels[p]!=null){panels[p].SetActive(false);Destroy(panels[p]);}
