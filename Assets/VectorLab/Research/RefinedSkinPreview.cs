@@ -189,7 +189,7 @@ namespace VectorLab.Research
         {
             // Exercise the actual packaged release executable, not the development smoke scene.
             if(!drivingMode||!Application.isBatchMode||
-                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-driving-startup-check")<0)yield break;
+                Array.IndexOf(Environment.GetCommandLineArgs(),spatialDrivingMode?"-vector-spatial-startup-check":"-vector-driving-startup-check")<0)yield break;
             PausePreview();
             yield return null; // allow deferred collider destruction
             try
@@ -207,18 +207,22 @@ namespace VectorLab.Research
                 }
                 if(wheelCount!=4||bodyCount!=1||GetComponentsInChildren<Collider>(true).Length!=0)
                     throw new InvalidOperationException("Release mesh hierarchy invalid");
-                for(int i=0;i<12;i++)
+                int ticks=spatialDrivingMode?72:12;
+                for(int i=0;i<ticks;i++)
                 {
                     StepDrivingForSmoke(true,false,false,0);
                     if(!Initialized||CompletedTicks!=i+1)throw new InvalidOperationException("Release motion tick "+i);
+                    if(spatialDrivingMode)for(int w=0;w<4;w++)
+                        if((DrivingWheelPosition(w)-SpatialHubPosition(w)).sqrMagnitude>1e-10f)
+                            throw new InvalidOperationException("Spatial hub presentation mismatch");
                 }
                 if(!(DrivingForwardSpeed>0))throw new InvalidOperationException("Release vehicle did not move forward");
-                Debug.Log("VECTOR LAB DRIVING RELEASE STARTUP PASS | 12 driven ticks, serialized scene, mesh hierarchy");
+                Debug.Log(spatialDrivingMode?"VECTOR LAB SPATIAL STARTUP PASS | 72 driven ticks, exact hub positions":"VECTOR LAB DRIVING RELEASE STARTUP PASS | 12 driven ticks, serialized scene, mesh hierarchy");
                 Application.Quit(0);
             }
             catch(Exception e)
             {
-                Debug.LogError("VECTOR LAB DRIVING RELEASE STARTUP FAIL | "+e);
+                Debug.LogError((spatialDrivingMode?"VECTOR LAB SPATIAL STARTUP FAIL | ":"VECTOR LAB DRIVING RELEASE STARTUP FAIL | ")+e);
                 Application.Quit(1);
             }
         }
@@ -437,6 +441,7 @@ namespace VectorLab.Research
                 lines.Add("scenario="+drivingScenario+" | camera="+cameraMode);
                 lines.Add("initialized="+Initialized+" | running="+running+" | failed="+failed+" | outside="+outsideTrack);
                 lines.Add("ticks="+completed+" | substeps="+drivingSubsteps);
+                lines.Add("spatial="+spatialDrivingMode+" | differential="+spatialDifferential+" | breakable="+spatialBreakable+" | broken_guides="+SpatialBrokenGuides+" | detached_wheels="+SpatialDetachedWheels);
                 lines.Add("broken_beams="+brokenBeams+" | detached_nodes="+DetachedNodes+" | box_hits="+DrivingBoxHits+" | chassis_ground_hits="+DrivingGroundHits);
                 lines.Add(FormattableString.Invariant($"speed_mps={DrivingForwardSpeed:R} | gear={powertrain.Gear} | rpm={powertrain.EngineRpm:R} | steer={steering:R}"));
                 lines.Add(FormattableString.Invariant($"physics_ms={framePhysicsMs:F3} | last_step_ms={lastStepMs:F3} | mesh_ms={lastRefreshMs:F3} | realtime={simulationRate:F4} | dropped_seconds={DroppedWallSeconds:F4}"));
