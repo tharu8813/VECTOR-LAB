@@ -78,8 +78,8 @@ namespace VectorLab
             if(preview==null||camera==null)throw new InvalidOperationException("Missing driving scene components");
             preview.name=spatial?"Spatial driving experiment":"Softbody driving alpha";
             if(spatial)preview.ConfigureSpatialDriving(camera);else preview.ConfigureDriving(camera);
-            var surface=Shader.Find("Standard");var line=Shader.Find("Unlit/Color");
-            if(surface==null||line==null)throw new InvalidOperationException("Missing built-in driving shader");
+            var surface=RenderMaterials.Surface();var line=RenderMaterials.Unlit();
+            if(surface==null||line==null)throw new InvalidOperationException("Missing driving shader for the active render pipeline");
             preview.ConfigureDrivingShaders(surface,line);
             camera.transform.position=new Vector3(0,4,-7);
             camera.transform.LookAt(new Vector3(0,.8f,1.5f));
@@ -193,6 +193,7 @@ namespace VectorLab
             var light=new GameObject("Research Key Light").AddComponent<Light>();
             light.type=LightType.Directional;light.intensity=1.3f;
             light.transform.rotation=Quaternion.Euler(45,-35,0);
+            RenderPipelineSetup.ApplySceneLighting(scene,light,camera);
         }
 
         private static void AssignSedan(RefinedSkinPreview preview)

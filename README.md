@@ -8,6 +8,24 @@ Unity 기반 자동차 주행 시뮬레이션 프로젝트. 후륜구동 세단�
 
 Unity Hub에서 이 저장소 루트를 추가하고 Unity **6000.3.24f1**로 연다. `Assets/VectorLab/ProvingGround.unity` 씬을 열고 Play를 누른다. Windows 플레이어는 Unity의 Windows 빌드 프로필 또는 아래 배치 진입점으로 만들 수 있다.
 
+### 렌더 파이프라인 (HDRP)
+
+프로젝트는 HDRP 17.3.0(에디터 내장 패키지)과 Linear 색 공간을 사용한다. **Vector Lab > Render > Configure HDRP** 또는 배치 메서드 `VectorLab.RenderPipelineSetup.ConfigureHdrp`가 다음을 수행하며, 다시 실행해도 같은 결과가 나온다.
+
+- `Assets/VectorLab/Rendering/VectorLabHDRP.asset`을 기본 렌더 파이프라인으로 지정하고 색 공간을 Linear로 바꾼다. Gamma 색 공간에서는 화면이 거의 검게 나왔다.
+- `Assets/VectorLab` 아래의 Standard/Unlit 머티리얼을 HDRP Lit/Unlit으로 변환한다.
+- 저장된 씬에 실제 태양(100,000 lux), 고정 노출(EV100 14.5), 물리 기반 하늘을 가진 `DaylightVolume`을 추가한다.
+
+실행 중 만드는 머티리얼은 `RenderMaterials`가 현재 파이프라인에 맞는 셰이더와 색상 속성을 고른다. 렌더링 확인은 패키징된 실험 플레이어를 창 모드로 실행해 실제 표시 프레임을 저장하는 방식이다.
+
+```powershell
+.\Builds\SpatialDriving\<빌드 ID>\VectorLab.exe -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -vector-render-png "$PWD\Logs\Verification\spatial-hdrp.png" -logFile "$PWD\Logs\Verification\spatial-hdrp-render.log"
+```
+
+약 3초 뒤 프레임을 저장하고 종료한다. HUD에 가려지지 않는 화면 중앙의 평균 밝기(0–255)가 25–240이고 마젠타 오류 셰이더 픽셀이 0.5% 이하이면 `VECTOR LAB RENDER CAPTURE PASS`를 남긴다. 배치 모드의 `Camera.Render()`는 HDRP의 일반 프레임 루프를 거치지 않아 이 검사에 쓰지 않는다. 연구 코드는 별도 어셈블리(`VectorLab.Research`)로 분리했다. 게임 코드용 `VectorLab.Game` 어셈블리는 1단계에서 첫 게임 코드와 함께 만든다.
+
+### ProvingGround 조작
+
 | 조작 | 키 |
 | --- | --- |
 | 가속, 제동, 조향 | W/S/A/D 또는 방향키 |

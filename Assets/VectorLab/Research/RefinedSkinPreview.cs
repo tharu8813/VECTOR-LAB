@@ -187,6 +187,13 @@ namespace VectorLab.Research
         }
         private System.Collections.IEnumerator Start()
         {
+            // Windowed render check through the normal player loop (needs a real
+            // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
+            if(drivingMode&&!Application.isBatchMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0)
+            {
+                yield return RenderCheck();
+                yield break;
+            }
             // Exercise the actual packaged release executable, not the development smoke scene.
             if(!drivingMode||!Application.isBatchMode||
                 Array.IndexOf(Environment.GetCommandLineArgs(),spatialDrivingMode?"-vector-spatial-startup-check":"-vector-driving-startup-check")<0)yield break;
@@ -269,9 +276,8 @@ namespace VectorLab.Research
             Material material=skinMaterial;
             if(material==null)
             {
-                var shader=drivingMode&&drivingSurfaceShader!=null?drivingSurfaceShader:Shader.Find("Universal Render Pipeline/Lit");
-                if(shader==null)shader=Shader.Find("Standard");
-                if(shader==null)shader=Shader.Find("Unlit/Color");
+                var shader=drivingMode&&drivingSurfaceShader!=null?drivingSurfaceShader:RenderMaterials.Surface();
+                if(shader==null)shader=RenderMaterials.Unlit();
                 if(shader==null)throw new InvalidOperationException("Assign a preview material");
                 ownedMaterial=new Material(shader){name="Research skin (runtime)"};
                 material=ownedMaterial;
@@ -598,10 +604,9 @@ namespace VectorLab.Research
         private Material MakeMaterial(string name,Color color,bool lines=false)
         {
             var shader=drivingMode?(lines?drivingLineShader:drivingSurfaceShader):null;
-            if(shader==null)shader=lines?Shader.Find("Unlit/Color"):Shader.Find("Universal Render Pipeline/Lit");
-            if(shader==null)shader=Shader.Find("Standard");
+            if(shader==null)shader=lines?RenderMaterials.Unlit():RenderMaterials.Surface();
             if(shader==null)throw new InvalidOperationException("Research visualization shader unavailable");
-            return new Material(shader){name=name,color=color};
+            return RenderMaterials.Create(shader,name,color);
         }
         private GameObject Primitive(string name,PrimitiveType type,Vector3 center,Vector3 size)
         {
@@ -768,6 +773,36 @@ namespace VectorLab.Research
             }
             if((cameraLook-drivingCamera.transform.position).sqrMagnitude>1e-6f)
                 drivingCamera.transform.LookAt(cameraLook);
+        }
+        private System.Collections.IEnumerator RenderCheck()
+        {
+            var args=Environment.GetCommandLineArgs();
+            int index=Array.IndexOf(args,"-vector-render-png");
+            string path=index+1<args.Length?args[index+1]:null;
+            // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
+            for(int i=0;i<180;i++)yield return null;
+            yield return new WaitForEndOfFrame();
+            Texture2D frame=null;
+            try
+            {
+                if(string.IsNullOrEmpty(path))throw new InvalidOperationException("Missing -vector-render-png path");
+                if(!Initialized)throw new InvalidOperationException("Driving scene did not initialize");
+                // Back buffer read at end of frame: what the player actually displayed.
+                frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
+                var result=RenderCapture.Save(frame,path);
+                string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
+                string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline}");
+                if(!result.Plausible)throw new InvalidOperationException("Rendered frame implausible: "+summary);
+                Debug.Log("VECTOR LAB RENDER CAPTURE PASS | "+summary);
+                Application.Quit(0);
+            }
+            catch(Exception e)
+            {
+                Debug.LogError("VECTOR LAB RENDER CAPTURE FAIL | "+e);
+                Application.Quit(1);
+            }
+            finally{if(frame!=null)Destroy(frame);}
         }
         private void SelectTrack(RefinedDrivingTrack.Mode mode)
         {

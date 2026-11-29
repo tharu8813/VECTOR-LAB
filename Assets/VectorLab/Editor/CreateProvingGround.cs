@@ -60,6 +60,7 @@ namespace VectorLab
             var session = new GameObject("Test Session").AddComponent<ProvingGround>();
             session.Car = car;
             session.ChaseCamera = camera;
+            RenderPipelineSetup.ApplySceneLighting(scene, sun, camera);
             CreateHud(session);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -214,8 +215,10 @@ namespace VectorLab
 
         private static Material Material(string name, Color color, float smoothness = .08f)
         {
-            var material = new Material(Shader.Find("Standard")) { color = color };
-            material.SetFloat("_Glossiness", smoothness);
+            var material = VectorLab.Research.RenderMaterials.Create(VectorLab.Research.RenderMaterials.Surface(), name, color);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+            RenderPipelineSetup.ResetKeywords(material);
             AssetDatabase.CreateAsset(material, $"{Generated}/{name}.mat");
             return material;
         }
