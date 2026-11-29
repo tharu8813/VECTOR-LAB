@@ -846,17 +846,26 @@ internal static class Program
                 b.Step(1f/120,substeps,Vector3.zero);
                 tb+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
                 for(int i=0;i<a.NodeCount;i++)
-                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
-                        throw new InvalidOperationException("Profiling changed state");
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i))||
+                        !Same(a.NodeStaticImpulse(i),b.NodeStaticImpulse(i))||!Same(a.NodeConstraintImpulse(i),b.NodeConstraintImpulse(i))||
+                        a.NodeFaceImpulseCount(i)!=b.NodeFaceImpulseCount(i))
+                        throw new InvalidOperationException("Profiling changed node state or impulse");
                 for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i))
                     throw new InvalidOperationException("Profiling changed fracture");
                 if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||
                     a.ContactProjectionEnergy!=b.ContactProjectionEnergy||
+                    a.AxialDampingLoss!=b.AxialDampingLoss||a.AxialPlasticLoss!=b.AxialPlasticLoss||
+                    a.FractureEnergyLoss!=b.FractureEnergyLoss||a.CrushAbsorbedWork()!=b.CrushAbsorbedWork()||
+                    a.ContactKineticLoss!=b.ContactKineticLoss||a.ContactFrictionLoss!=b.ContactFrictionLoss||
+                    a.RestingConstraintNormalLoss!=b.RestingConstraintNormalLoss||a.StaticConstraintWork!=b.StaticConstraintWork||
+                    a.FaceContactKineticLoss!=b.FaceContactKineticLoss||a.ContactImpulseCount!=b.ContactImpulseCount||
+                    a.BoxContactImpulseCount!=b.BoxContactImpulseCount||a.StaticConstraintCount!=b.StaticConstraintCount||
                     !Same(a.ExternalContactImpulse,b.ExternalContactImpulse))
                     throw new InvalidOperationException("Profiling changed ledger");
             }
             for(int i=0;i<a.FaceContactCount;i++)
-                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i)||
+                    !Same(a.FaceQueryImpulse(i),b.FaceQueryImpulse(i))||a.FaceKineticLoss(i)!=b.FaceKineticLoss(i))
                     throw new InvalidOperationException("Profiling changed contact attribution");
             var values=new double[15];long total=0,nested=0,materialNested=0;
             double Ms(long ticks)=>ticks*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
