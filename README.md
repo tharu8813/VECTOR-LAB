@@ -2,6 +2,8 @@
 
 Unity 기반 자동차 주행 시뮬레이션 프로젝트. 후륜구동 세단으로 자유 주행, 제동, 슬라럼, 정면 및 오프셋 충돌을 시험할 수 있다.
 
+게임 개발 목표와 단계별 계획은 [게임 로드맵](docs/game-roadmap.md)을 따른다.
+
 ## Unity에서 실행
 
 Unity Hub에서 이 저장소 루트를 추가하고 Unity **6000.3.24f1**로 연다. `Assets/VectorLab/ProvingGround.unity` 씬을 열고 Play를 누른다. Windows 플레이어는 Unity의 Windows 빌드 프로필 또는 아래 배치 진입점으로 만들 수 있다.
