@@ -4,7 +4,7 @@ using UnityEngine;
 namespace VectorLab.Research
 {
     // Experimental 3D hub masses, central struts and opt-in compliant guide links.
-    // Opt-in flat-ground tire traction and scalar axle spin; no rigid joints or live driving integration.
+    // Opt-in local tangent-plane tire traction and scalar axle spin; no rigid joints or live driving integration.
     public sealed class RefinedSpatialSuspension
     {
         public const float WheelMass=RefinedUnsprungSuspension.WheelMass;
@@ -27,11 +27,11 @@ namespace VectorLab.Research
         public float TotalMass=>layout.TotalMass+4*WheelMass;
         public readonly struct Sample
         {
-            public readonly Vector3 Mount,Hub,Axis,ForceOnBody;
-            public readonly float Compression,GroundForce;
+            public readonly Vector3 Mount,Hub,Axis,ForceOnBody,GroundNormal;
+            public readonly float Compression,GroundForce,SurfaceGrip;
             public readonly bool Attached;
-            public Sample(Vector3 mount,Vector3 hub,Vector3 axis,Vector3 force,float compression,float ground,bool attached)
-            {Mount=mount;Hub=hub;Axis=axis;ForceOnBody=force;Compression=compression;GroundForce=ground;Attached=attached;}
+            public Sample(Vector3 mount,Vector3 hub,Vector3 axis,Vector3 force,float compression,float ground,bool attached,Vector3 normal,float grip)
+            {Mount=mount;Hub=hub;Axis=axis;ForceOnBody=force;Compression=compression;GroundForce=ground;Attached=attached;GroundNormal=normal;SurfaceGrip=grip;}
         }
         // A compliant axial link between the hub and a weighted point on
         // two real chassis nodes. The same weights distribute its reaction.
@@ -238,6 +238,16 @@ namespace VectorLab.Research
         {
             int i=Index(c);
             if(!Finite(groundHeight))throw new ArgumentException("Invalid ground height");
+            return EvaluateSurface(c,new RefinedSpatialRoad.Sample(new Vector3(hub[i].x,groundHeight,hub[i].z),Vector3.up,1));
+        }
+        public Sample EvaluateRoad(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad road)
+        {
+            if(road==null)throw new ArgumentNullException(nameof(road));
+            return EvaluateSurface(c,road.At(hub[Index(c)]));
+        }
+        private Sample EvaluateSurface(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad.Sample surface)
+        {
+            int i=Index(c);
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
             var mount=(Solver.Position(a)+Solver.Position(b))*.5f;
             var mountVelocity=(Solver.Velocity(a)+Solver.Velocity(b))*.5f;
@@ -250,11 +260,11 @@ namespace VectorLab.Research
             float compressionRate=Vector3.Dot(velocity[i]-mountVelocity,axis);
             float force=attached&&raw>0?Mathf.Clamp(RefinedSuspensionSupport.SpringRate*compression+
                 RefinedSuspensionSupport.Damping*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
-            float penetration=RefinedUnsprungSuspension.Radius+groundHeight-hub[i].y;
+            float penetration=RefinedUnsprungSuspension.Radius-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
             float ground=penetration>0?Mathf.Clamp(RefinedUnsprungSuspension.TireRate*penetration-
-                RefinedUnsprungSuspension.TireDamping*velocity[i].y,0,RefinedUnsprungSuspension.MaxTireForce):0;
+                RefinedUnsprungSuspension.TireDamping*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
             if(!Finite(force)||!Finite(ground))throw new InvalidOperationException("Invalid spatial force");
-            return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached);
+            return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip);
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h)
@@ -262,13 +272,14 @@ namespace VectorLab.Research
             var c=(RefinedSuspensionSupport.Corner)i;
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
             var forward=Solver.Position(i<2?b:a)-Solver.Position(i<2?a:b);
-            forward.y=0;
+            var normal=support.GroundNormal;
+            forward-=normal*Vector3.Dot(forward,normal);
             bool valid=forward.sqrMagnitude>1e-6f;
-            forward=valid?forward.normalized:Vector3.forward;
+            forward=valid?forward.normalized:Vector3.zero;
             double angle=command.SteerDegrees*Math.PI/180;
             if(command.SteerDegrees!=0)
-                forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(Vector3.up,forward)*(float)Math.Sin(angle)).normalized;
-            var right=Vector3.Cross(Vector3.up,forward);
+                forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
+            var right=Vector3.Cross(normal,forward);
             double u=Vector3.Dot(velocity[i],forward),v=Vector3.Dot(velocity[i],right);
             double w0=spin[i];
             // A detached hub is not powered by the chassis, but a free wheel can
@@ -276,7 +287,7 @@ namespace VectorLab.Research
             double drive=support.Attached?command.DriveTorque*h:0;
             double w=w0+drive/WheelInertia;
             double driveWork=.5*WheelInertia*(w*w-w0*w0);
-            var tire=RefinedTireFriction.Evaluate(u,v,w,valid?support.GroundForce:0,Radius,command.Surface);
+            var tire=RefinedTireFriction.Evaluate(u,v,w,valid?support.GroundForce:0,Radius,Math.Min(2,command.Surface*support.SurfaceGrip));
             double inverse=1.0/WheelMass,slip=Radius*w-u,rollingInverse=inverse+Radius*Radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
             jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/rollingInverse);
@@ -303,11 +314,23 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)commands[i].Validate();
             return Advance(dt,substeps,groundHeights,commands);
         }
-        private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands)
+        public Tick StepOnRoad(float dt,int substeps,RefinedSpatialRoad road,RefinedTireDrive.Command[] commands=null)
+        {
+            // The existing body collision plane is flat; don't combine it
+            // with a different wheel-only surface and claim terrain collision.
+            if(road==null||GroundContact)throw new ArgumentException("Road experiment requires wheel-only ground contact");
+            if(commands!=null)
+            {
+                if(!Guided||commands.Length!=4)throw new ArgumentException("Spatial drive requires guided hubs and four commands");
+                for(int i=0;i<4;i++)commands[i].Validate();
+            }
+            return Advance(dt,substeps,null,commands,road);
+        }
+        private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands,RefinedSpatialRoad road=null)
         {
             if(!Finite(dt)||dt<=0||dt>1f/120||substeps<4||substeps>1024||substeps%Slices!=0||
-                groundHeights==null||groundHeights.Length!=4)throw new ArgumentException("Invalid spatial tick");
-            for(int i=0;i<4;i++)if(!Finite(groundHeights[i]))throw new ArgumentException("Invalid ground height");
+                (road==null&&(groundHeights==null||groundHeights.Length!=4)))throw new ArgumentException("Invalid spatial tick");
+            if(road==null)for(int i=0;i<4;i++)if(!Finite(groundHeights[i]))throw new ArgumentException("Invalid ground height");
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=Solver.MinimumMaterialSubsteps(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
@@ -321,7 +344,7 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
-                    samples[i]=Evaluate(c,groundHeights[i]);
+                    samples[i]=road==null?Evaluate(c,groundHeights[i]):EvaluateRoad(c,road);
                     if(Guided)for(int slot=0;slot<2;slot++)guides[i,slot]=EvaluateGuide(c,slot);
                 }
                 fl+=samples[0].GroundForce;fr+=samples[1].GroundForce;
@@ -330,7 +353,7 @@ namespace VectorLab.Research
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
                     var j=samples[i].ForceOnBody*h;
-                    var road=Vector3.up*(samples[i].GroundForce*h);
+                    var roadImpulse=samples[i].GroundNormal*(samples[i].GroundForce*h);
                     Solver.ApplyImpulse(layout.MountNode(c,0),j*.5f);
                     Solver.ApplyImpulse(layout.MountNode(c,1),j*.5f);
                     // Equal and opposite central strut impulses, plus external gravity and normal support.
@@ -344,7 +367,7 @@ namespace VectorLab.Research
                         Solver.ApplyImpulse(layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot),-impulse*InboardWeight);
                         guideHub+=impulse;guide-=impulse;
                     }
-                    velocity[i]+=(road-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
+                    velocity[i]+=(roadImpulse-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
                     if(commands!=null)
                     {
                         var result=ApplyTire(i,samples[i],commands[i],h);
@@ -354,7 +377,7 @@ namespace VectorLab.Research
                     }
                     hub[i]+=velocity[i]*h;
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
-                    spring+=j;ground+=road;
+                    spring+=j;ground+=roadImpulse;
                 }
                 Solver.Step(h,inner,Vector3.down*G);
                 gravity+=Vector3.down*(TotalMass*G*h);
