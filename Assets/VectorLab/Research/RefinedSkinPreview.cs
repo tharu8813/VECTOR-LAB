@@ -35,6 +35,13 @@ namespace VectorLab.Research
         private GameObject roadObject;
         private Material roadMaterial,wheelMaterial;
         private int drivingSubsteps;
+        private const int MaxDrivingTicksPerUpdate=4;
+        private const double DrivingPhysicsBudgetMs=12;
+        private long renderedTopology=-1;
+        private bool renderedSedan,renderedHideBroken,beamGeometryDirty=true;
+        private readonly int[] cachedPanelCounts=new int[5];
+        private double framePhysicsMs;
+        private float simulationRate;
         private float steering;
         private readonly float[] wheelAngles=new float[4];
         private Vector3 driveHeading=Vector3.forward;
@@ -191,18 +198,26 @@ namespace VectorLab.Research
         private void Update()
         {
             if(drivingMode&&Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
-            if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null)beamObject.SetActive(showBeams);}
+            if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}}
             if(!running||solver==null||failed)return;
             try
             {
                 float rate=drivingMode?1f:Mathf.Clamp(playbackRate,.1f,1f);
                 accumulator+=Time.unscaledDeltaTime*rate;
-                float cap=Dt*MaxTicksPerUpdate;
+                int maxTicks=drivingMode?MaxDrivingTicksPerUpdate:MaxTicksPerUpdate;
+                float cap=Dt*maxTicks;
                 if(accumulator>cap){DroppedWallSeconds+=(accumulator-cap)/rate;accumulator=cap;}
                 int ticks=0;
-                while(accumulator>=Dt&&ticks<MaxTicksPerUpdate&&completed<limit)
-                {Tick();accumulator-=Dt;ticks++;}
-                if(ticks>0)Refresh();
+                long frameStart=System.Diagnostics.Stopwatch.GetTimestamp();
+                while(accumulator>=Dt&&ticks<maxTicks&&completed<limit)
+                {
+                    Tick();accumulator-=Dt;ticks++;
+                    if(drivingMode&&(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency>=DrivingPhysicsBudgetMs)break;
+                }
+                framePhysicsMs=(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                if(drivingMode&&Time.unscaledDeltaTime>0)
+                    simulationRate=Mathf.Lerp(simulationRate,ticks*Dt/Time.unscaledDeltaTime,1-Mathf.Exp(-3*Time.unscaledDeltaTime));
+                if(ticks>0||(drivingMode&&beamGeometryDirty&&showBeams))Refresh();
                 if(completed>=limit)PausePreview();
             }
             catch(Exception e){StopOnError(e);}
@@ -233,11 +248,12 @@ namespace VectorLab.Research
         private void Refresh()
         {
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
-            visibleTriangles=0;visibleFallbackTriangles=0;
             components.Refresh();
             // Cosmetic skin uses component-aware weights and removes triangles
             // spanning separated structures. Research patches remain selectable.
             bool sedanVisible=showSedan&&sedanObject!=null;
+            bool topologyChanged=!drivingMode||renderedTopology!=solver.TopologyRevision||renderedSedan!=sedanVisible||renderedHideBroken!=hideBrokenEdges;
+            if(topologyChanged){visibleTriangles=0;visibleFallbackTriangles=0;}
             if(sedanObject!=null)
             {
                 sedanObject.SetActive(sedanVisible);
@@ -246,47 +262,80 @@ namespace VectorLab.Research
                 {
                     sedanBinding.LocalRotationAware=localSkinRotation;
                     sedanBinding.CopyVertices(solver,sedanVertices,components);
-                    sedanMesh.vertices=sedanVertices;visibleSedanTriangles=0;
-                    for(int p=0;p<sedanAsset.panels.Length;p++)
+                    sedanMesh.vertices=sedanVertices;
+                    if(topologyChanged)
                     {
-                        int count=sedanBinding.CopyTriangles(sedanAsset.panels[p].indices,sedanIndexBuffers[p]);
-                        sedanIndexCounts[p]=count;
-                        sedanMesh.SetTriangles(sedanIndexBuffers[p],0,count,p,false);visibleSedanTriangles+=count/3;
+                        visibleSedanTriangles=0;
+                        for(int p=0;p<sedanAsset.panels.Length;p++)
+                        {
+                            int count=sedanBinding.CopyTriangles(sedanAsset.panels[p].indices,sedanIndexBuffers[p]);
+                            sedanIndexCounts[p]=count;
+                            sedanMesh.SetTriangles(sedanIndexBuffers[p],0,count,p,false);visibleSedanTriangles+=count/3;
+                        }
+                        fragmentCoverage.Refresh(sedanAsset,sedanBinding);
                     }
                     sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
-                    fragmentCoverage.Refresh(sedanAsset,sedanBinding);
-                    cutSurface.Refresh(sedanVertices,sedanIndexBuffers,sedanIndexCounts);
-                    cutMesh.Clear();cutMesh.SetVertices(cutSurface.Vertices);cutMesh.SetTriangles(cutSurface.Indices,0);
-                    cutMesh.RecalculateNormals();cutMesh.RecalculateBounds();
+                    // Before any triangle is removed there cannot be a cut edge.
+                    // Keep updating the cut pose once topology has lost triangles.
+                    bool missing=false;
+                    for(int p=0;p<sedanIndexCounts.Length;p++)if(sedanIndexCounts[p]!=sedanAsset.panels[p].indices.Length){missing=true;break;}
+                    if(!drivingMode||missing||topologyChanged)
+                    {
+                        cutSurface.Refresh(sedanVertices,sedanIndexBuffers,sedanIndexCounts);
+                        cutMesh.Clear();cutMesh.SetVertices(cutSurface.Vertices);cutMesh.SetTriangles(cutSurface.Indices,0);
+                        cutMesh.RecalculateNormals();cutMesh.RecalculateBounds();
+                    }
                 }
             }
             for(int p=0;p<5;p++)
             {
                 var panel=(RefinedSkinBinding.Panel)p;
-                binding.CopyVertices(panel,vertices);
-                int count;
-                if(sedanVisible)
+                var mesh=meshes[p];
+                if(topologyChanged)
                 {
-                    visibleTriangles+=binding.CopyTriangles(panel,indices,hideBrokenEdges)/3;
-                    count=fragmentCoverage.CopyFallbackTriangles(binding,components,panel,indices);
-                    visibleFallbackTriangles+=count/3;
+                    int count;
+                    if(sedanVisible)
+                    {
+                        visibleTriangles+=binding.CopyTriangles(panel,indices,hideBrokenEdges)/3;
+                        count=fragmentCoverage.CopyFallbackTriangles(binding,components,panel,indices);
+                        visibleFallbackTriangles+=count/3;
+                    }
+                    else{count=binding.CopyTriangles(panel,indices,hideBrokenEdges);visibleTriangles+=count/3;}
+                    cachedPanelCounts[p]=count;
+                    panels[p].SetActive(!sedanVisible||count>0);
+                    // Assign vertices before the first index upload.
+                    binding.CopyVertices(panel,vertices);mesh.vertices=vertices;
+                    mesh.SetTriangles(indices,0,count,0,false);
                 }
-                else{count=binding.CopyTriangles(panel,indices,hideBrokenEdges);visibleTriangles+=count/3;}
-                panels[p].SetActive(!sedanVisible||count>0);
-                var mesh=meshes[p];mesh.vertices=vertices;
-                mesh.SetTriangles(indices,0,count,0,false);
-                mesh.RecalculateNormals();mesh.RecalculateBounds();
+                else if(!sedanVisible||cachedPanelCounts[p]>0)
+                {binding.CopyVertices(panel,vertices);mesh.vertices=vertices;}
+                if(!sedanVisible||cachedPanelCounts[p]>0){mesh.RecalculateNormals();mesh.RecalculateBounds();}
             }
-            int indexCount=0;brokenBeams=0;
-            for(int i=0;i<model.NodeCount;i++)beamVertices[i]=solver.Position(i);
-            for(int i=0;i<model.BeamCount;i++)
+            if(topologyChanged)
             {
-                if(solver.IsBroken(i)){brokenBeams++;continue;}
-                var b=model.Beam(i);beamIndices[indexCount++]=b.A;beamIndices[indexCount++]=b.B;
+                brokenBeams=0;
+                for(int i=0;i<model.BeamCount;i++)if(solver.IsBroken(i))brokenBeams++;
+                beamGeometryDirty=true;
             }
-            beamMesh.vertices=beamVertices;
-            beamMesh.SetIndices(beamIndices,0,indexCount,MeshTopology.Lines,0,false);
-            beamMesh.RecalculateBounds();beamObject.SetActive(showBeams);
+            if(!drivingMode||showBeams)
+            {
+                for(int i=0;i<model.NodeCount;i++)beamVertices[i]=solver.Position(i);
+                beamMesh.vertices=beamVertices;
+                if(beamGeometryDirty)
+                {
+                    int indexCount=0;
+                    for(int i=0;i<model.BeamCount;i++)
+                    {
+                        if(solver.IsBroken(i))continue;
+                        var b=model.Beam(i);beamIndices[indexCount++]=b.A;beamIndices[indexCount++]=b.B;
+                    }
+                    beamMesh.SetIndices(beamIndices,0,indexCount,MeshTopology.Lines,0,false);
+                    beamGeometryDirty=false;
+                }
+                beamMesh.RecalculateBounds();
+            }
+            beamObject.SetActive(showBeams);
+            renderedTopology=solver.TopologyRevision;renderedSedan=sedanVisible;renderedHideBroken=hideBrokenEdges;
             if(striker!=null)striker.transform.localPosition=solver.Position(model.NodeCount);
             if(drivingMode)RefreshDrivingVisuals();
             lastRefreshMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
@@ -415,7 +464,8 @@ namespace VectorLab.Research
                 GUILayout.Label($"{new Vector3(v.x,0,v.z).magnitude*3.6f:F1} km/h | gear {gear} | engine {powertrain.EngineRpm:F0} RPM");
                 GUILayout.Label($"Wheel {Math.Abs(drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft)):F0} RPM | torque {powertrain.WheelTorque:F0} Nm{(powertrain.Shifting?" | SHIFT":"")}");
                 GUILayout.Label($"Steering {steering:F0} deg | broken beams {brokenBeams} | detached {DetachedNodes}");
-                GUILayout.Label($"Simulation {lastStepMs:F1} ms | dropped wall time {DroppedWallSeconds:F1} s");
+                GUILayout.Label($"Physics {framePhysicsMs:F1} ms/frame | mesh {lastRefreshMs:F1} ms");
+                GUILayout.Label($"Simulation {simulationRate:P0} realtime | dropped {DroppedWallSeconds:F1} s");
             }
             GUILayout.Label("WASD / arrows drive | Space brake | R reset | B beams");
             GUILayout.Label("Drive into the orange wall ahead to test damage.");
@@ -508,6 +558,7 @@ namespace VectorLab.Research
         private void Release()
         {
             binding=null;components=null;solver=null;model=null;drivingRig=null;drivingLayout=null;
+            renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);
             if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
             if(roadMaterial!=null)Destroy(roadMaterial);roadMaterial=null;
