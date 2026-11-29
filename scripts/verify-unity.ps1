@@ -2,7 +2,8 @@ param(
     [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
     [switch]$BuildImpact,
     [switch]$StrictResearch,
-    [switch]$ProfileResearch
+    [switch]$ProfileResearch,
+    [switch]$ResearchScene
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -28,6 +29,9 @@ if ($ProfileResearch) {
     $rows = @(Import-Csv -LiteralPath $profileCsv)
     if ($rows.Count -ne 36 -or @($rows | Where-Object { $_.environment -notlike 'UnityEditor-*' }).Count -ne 0) { throw "Invalid operating point CSV: $profileCsv" }
     Write-Host "Research profile: $profileCsv (timing budget is diagnostic)"
+}
+if ($ResearchScene) {
+    Invoke-EditorCheck 'VectorLab.CreateRefinedResearchScene.RunSceneSmoke' 'research-scene.log' 'VECTOR LAB RESEARCH SCENE SMOKE PASS'
 }
 Invoke-EditorCheck 'VectorLab.DrivingChecks.Run' 'driving.log' 'VECTOR LAB PASS'
 if ($BuildImpact) {
