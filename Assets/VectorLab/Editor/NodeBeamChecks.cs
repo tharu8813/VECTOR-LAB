@@ -93,6 +93,7 @@ namespace VectorLab
             execute(nameof(RestingConstraintChecks),RestingConstraintChecks.Run);
             execute(nameof(RoofDropChecks),RoofDropChecks.Run);
             execute(nameof(RefinedRoofDropChecks),RefinedRoofDropChecks.Run);
+            execute(nameof(RefinedSkinBindingChecks),RefinedSkinBindingChecks.Run);
             execute(nameof(PowertrainChassisChecks),PowertrainChassisChecks.Run);
             execute(nameof(CasedPowertrainChecks),CasedPowertrainChecks.Run);
             execute(nameof(NodeFaceContactChecks),NodeFaceContactChecks.Run);
