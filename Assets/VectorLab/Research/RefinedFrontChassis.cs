@@ -309,7 +309,7 @@ namespace VectorLab.Research
                 }
             }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0||drivingBoxes!=null,
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0),
                 rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
                 localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
                 axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation);
