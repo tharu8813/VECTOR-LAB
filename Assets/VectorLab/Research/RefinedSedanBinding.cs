@@ -14,6 +14,9 @@ namespace VectorLab.Research
         private readonly float[,] weights;
         private readonly Vector3[] displacements,current,offsets;
         private readonly Frame restFrame;
+        private readonly int[] vertexComponents;
+        public int VertexComponent(int vertex)=>vertexComponents[vertex];
+        public bool ComponentFilteringActive { get; private set; }
         public bool RotationAware { get; }
         public bool RotationFrameValid { get; private set; }
         private readonly struct Frame
@@ -58,7 +61,7 @@ namespace VectorLab.Research
                 throw new ArgumentException("Expected refined cabin and bounded sedan mesh");
             rest=new Vector3[source.Length];anchors=new Vector3[model.NodeCount];
             displacements=new Vector3[model.NodeCount];current=new Vector3[model.NodeCount];offsets=new Vector3[source.Length];
-            RotationAware=rotationAware;
+            RotationAware=rotationAware;vertexComponents=new int[source.Length];
             ids=new int[source.Length,Influences];weights=new float[source.Length,Influences];
             for(int i=0;i<anchors.Length;i++)anchors[i]=model.Node(i).Position;
             if(!TryFrame(anchors,out restFrame))throw new InvalidOperationException("Undefined rest body frame");
@@ -92,14 +95,14 @@ namespace VectorLab.Research
                 offsets[v]=rest[v]-centroid;
             }
         }
-        public void CopyVertices(NodeBeamSolver solver,Vector3[] destination)
+        public void CopyVertices(NodeBeamSolver solver,Vector3[] destination,RefinedComponentGraph components=null)
         {
             if(solver==null||(solver.NodeCount!=anchors.Length&&solver.NodeCount!=anchors.Length+1))
                 throw new ArgumentException("Mismatched sedan solver");
-            CopyVertices(solver.Position,destination);
+            CopyVertices(solver.Position,destination,components);
         }
         // Public pose seam permits deterministic geometry tests without mutating physics.
-        public void CopyVertices(Func<int,Vector3> position,Vector3[] destination)
+        public void CopyVertices(Func<int,Vector3> position,Vector3[] destination,RefinedComponentGraph components=null)
         {
             if(position==null||destination==null||destination.Length!=rest.Length)
                 throw new ArgumentException("Invalid sedan pose buffer");
@@ -111,19 +114,56 @@ namespace VectorLab.Research
                 if(!Finite(displacements[i]))throw new InvalidOperationException("Nonfinite body displacement");
             }
             Frame frame=default;
-            RotationFrameValid=RotationAware&&TryFrame(current,out frame);
+            ComponentFilteringActive=components!=null&&components.ComponentCount>1;
+            // Global correction is only meaningful while all cabin anchors
+            // belong to the same main component.
+            bool cabinIntact=true;
+            if(ComponentFilteringActive)for(int i=0;i<35;i++)if(!components.IsAttached(i)){cabinIntact=false;break;}
+            RotationFrameValid=RotationAware&&cabinIntact&&TryFrame(current,out frame);
             bool correct=RotationFrameValid&&!frame.Same(restFrame);
             for(int v=0;v<rest.Length;v++)
             {
                 Vector3 delta=Vector3.zero;
-                for(int k=0;k<Influences;k++)delta+=displacements[ids[v,k]]*weights[v,k];
+                int component=components==null?0:components.ComponentOf(ids[v,0]);
+                vertexComponents[v]=component;
+                Vector3 offset=offsets[v];
+                if(ComponentFilteringActive)
+                {
+                    // Deterministic nearest-anchor ownership; coincident
+                    // vertices have identical ownership and weights.
+                    float sum=0;Vector3 centroid=Vector3.zero;
+                    for(int k=0;k<Influences;k++)
+                    {
+                        int id=ids[v,k];if(components.ComponentOf(id)!=component)continue;
+                        float w=weights[v,k];sum+=w;delta+=displacements[id]*w;centroid+=anchors[id]*w;
+                    }
+                    if(sum<=0)throw new InvalidOperationException("Missing owning anchor weight");
+                    delta/=sum;offset=rest[v]-centroid/sum;
+                }
+                else for(int k=0;k<Influences;k++)delta+=displacements[ids[v,k]]*weights[v,k];
                 // Keep local weighted deformation; rotate only the rest offset
                 // between the vertex and its weighted anchor centroid.
                 // Degenerate frame falls back to displacement-only skinning.
-                if(correct)delta+=frame.RotateFrom(restFrame,offsets[v])-offsets[v];
+                if(correct&&(!ComponentFilteringActive||component==components.MainComponent))delta+=frame.RotateFrom(restFrame,offset)-offset;
                 destination[v]=rest[v]+delta;
                 if(!Finite(destination[v]))throw new InvalidOperationException("Nonfinite sedan vertex");
             }
+        }
+        // Call after CopyVertices with the same component snapshot. Preserve
+        // winding and material groups; never draw cross-component triangles.
+        public int CopyTriangles(int[] source,int[] destination)
+        {
+            if(source==null||destination==null||source.Length%3!=0||destination.Length<source.Length)
+                throw new ArgumentException("Invalid sedan index buffer");
+            int count=0;
+            for(int i=0;i<source.Length;i+=3)
+            {
+                int a=source[i],b=source[i+1],c=source[i+2];
+                if(a<0||b<0||c<0||a>=VertexCount||b>=VertexCount||c>=VertexCount)throw new ArgumentException("Invalid sedan index");
+                if(vertexComponents[a]!=vertexComponents[b]||vertexComponents[a]!=vertexComponents[c])continue;
+                destination[count++]=a;destination[count++]=b;destination[count++]=c;
+            }
+            return count;
         }
     }
 
