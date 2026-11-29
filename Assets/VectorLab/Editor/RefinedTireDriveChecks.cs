@@ -142,8 +142,23 @@ namespace VectorLab
             }
             Debug.Log("VECTOR LAB DRIVING TRACK PASS | five scenario layouts | bounds | exact obstacles | solver integration");
         }
+        private static void CheckDrivingHud()
+        {
+            var data=new RefinedDrivingHudData(10,3250,3,20,100,4,-13,.75);
+            Require(data.SpeedKmh==36&&data.Rpm==3250&&data.Gear=="3","HUD speed RPM gear");
+            Require(Math.Abs(data.RpmFraction-.5)<1e-9&&Math.Abs(data.BrokenFraction-.2)<1e-9&&
+                Math.Abs(data.SteeringFraction+.5)<1e-9&&data.Detached==4&&data.SimulationRate==.75,"HUD physical data");
+            data=new RefinedDrivingHudData(-5,9000,-1,120,100,-5,60,2);
+            Require(data.SpeedKmh==18&&data.Gear=="R"&&data.RpmFraction==1&&
+                data.Broken==100&&data.BrokenFraction==1&&data.Detached==0&&data.SteeringFraction==1,"HUD reverse and range clamps");
+            data=new RefinedDrivingHudData(double.NaN,double.PositiveInfinity,0,1,0,0,double.NaN,double.NaN);
+            Require(data.SpeedKmh==0&&data.Rpm==0&&data.Gear=="-"&&data.RpmFraction==0&&
+                data.BrokenFraction==0&&data.SteeringFraction==0&&data.SimulationRate==0,"HUD unavailable data");
+            Debug.Log("VECTOR LAB DRIVING HUD DATA PASS | speed RPM gear | damage fraction | bounded gauges");
+        }
         public static void Run()
         {
+            CheckDrivingHud();
             CheckDrivingTracks();
             CheckDrivingVisualGeometry();
             CheckPowertrain();
