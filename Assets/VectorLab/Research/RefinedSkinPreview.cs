@@ -38,6 +38,26 @@ namespace VectorLab.Research
         private Material[] trackMarkMaterials;
         private bool outsideTrack;
         private bool showDrivingHud=true,showDrivingDiagnostics;
+        private bool scriptedDrive;
+        private bool scriptedGas,scriptedReverse,scriptedBrake;
+        private float scriptedSteer;
+        public bool IsDrivingMode=>drivingMode;
+        public bool HasDrivingCamera=>drivingCamera!=null;
+        public RefinedDrivingTrack.Mode DrivingScenario=>drivingScenario;
+        public float DrivingForwardSpeed=>drivingRig==null?0:Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
+        public int DrivingObstacleCount=>drivingRig==null?0:solver.BoxCount;
+        // Smoke runner uses the same steering, powertrain and solver path as keyboard input.
+        public void StepDrivingForSmoke(bool gas,bool reverse,bool brake,float steer)
+        {
+            if(!drivingMode||!Initialized||running)throw new InvalidOperationException("Driving smoke requires initialized paused mode");
+            scriptedDrive=true;scriptedGas=gas;scriptedReverse=reverse;scriptedBrake=brake;scriptedSteer=Mathf.Clamp(steer,-1,1);
+            try{StepPreview();}finally{scriptedDrive=false;}
+        }
+        public void ConfigureDrivingScenario(RefinedDrivingTrack.Mode mode)
+        {
+            if(!drivingMode||(int)mode<0||(int)mode>4)throw new ArgumentException("Invalid driving scenario");
+            SelectTrack(mode);
+        }
         private GUIStyle hudTitle,hudValue,hudSmall,hudText,hudButton;
         private static readonly string[] TrackButtons={"1  FREE","2  BRAKE","3  SLALOM","4  FRONT","5  OFFSET"};
         private Material roadMaterial,wheelMaterial,rimMaterial,rotorMaterial;
@@ -249,16 +269,16 @@ namespace VectorLab.Research
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
-                bool gas=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow);
-                bool reverse=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
-                float desired=(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-
+                bool gas=scriptedDrive?scriptedGas:Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow);
+                bool reverse=scriptedDrive?scriptedReverse:Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
+                float desired=scriptedDrive?scriptedSteer:(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-
                     (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
                 steering=Mathf.MoveTowards(steering,desired*26f,100f*Dt);
                 float signed=Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
                 powertrain.Step(Dt,signed,
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
-                    gas,reverse,Input.GetKey(KeyCode.Space),steering,drivingCommands);
+                    gas,reverse,scriptedDrive?scriptedBrake:Input.GetKey(KeyCode.Space),steering,drivingCommands);
                 drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands);
                 for(int i=0;i<4;i++)wheelAngles[i]=(wheelAngles[i]+(float)(drivingRig.Drive.AngularSpeed((RefinedSuspensionSupport.Corner)i)*Dt*Mathf.Rad2Deg))%360f;
             }
@@ -730,7 +750,7 @@ namespace VectorLab.Research
                 Gizmos.DrawWireSphere(transform.TransformPoint(solver.Position(model.NodeCount)),PanelCoupon.StrikerRadius);
             }
         }
-        private void OnDisable(){running=false;Release();}
+        private void OnDisable(){running=false;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
             binding=null;components=null;solver=null;model=null;drivingRig=null;drivingLayout=null;
