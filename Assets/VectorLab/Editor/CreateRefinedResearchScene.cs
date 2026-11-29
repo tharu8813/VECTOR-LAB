@@ -34,6 +34,36 @@ namespace VectorLab
             Debug.Log("VECTOR LAB RESEARCH SCENE CREATED | "+ScenePath);
         }
 
+        public const string DrivingScenePath="Assets/VectorLab/SoftbodyDriving.unity";
+        [MenuItem("Vector Lab/Open Softbody Driving Alpha")]
+        public static void OpenDrivingAlpha()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)return;
+            if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
+            if(File.Exists(DrivingScenePath))
+            {
+                EditorSceneManager.OpenScene(DrivingScenePath,OpenSceneMode.Single);
+                return;
+            }
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            Populate(scene);
+            RefinedSkinPreview preview=null;Camera camera=null;
+            foreach(var root in scene.GetRootGameObjects())
+            {
+                if(root.TryGetComponent<RefinedSkinPreview>(out var p))preview=p;
+                if(root.TryGetComponent<Camera>(out var c))camera=c;
+            }
+            if(preview==null||camera==null)throw new InvalidOperationException("Missing driving scene components");
+            preview.name="Softbody driving alpha";
+            preview.ConfigureDriving(camera);
+            camera.transform.position=new Vector3(0,4,-7);
+            camera.transform.LookAt(new Vector3(0,.8f,1.5f));
+            camera.farClipPlane=250;
+            EditorUtility.SetDirty(preview);
+            if(!EditorSceneManager.SaveScene(scene,DrivingScenePath))throw new InvalidOperationException("Could not save driving scene");
+            Debug.Log("VECTOR LAB SOFTBODY DRIVING ALPHA CREATED | "+DrivingScenePath);
+        }
+
         private static void Populate(Scene scene)
         {
             if(!scene.IsValid()||!scene.isLoaded||scene.rootCount!=0)
