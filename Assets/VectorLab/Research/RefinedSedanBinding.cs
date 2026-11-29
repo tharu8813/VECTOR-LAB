@@ -15,6 +15,11 @@ namespace VectorLab.Research
         private readonly Vector3[] displacements,current,offsets;
         private readonly Frame restFrame;
         private readonly int[] vertexComponents;
+        private readonly int[] roots,frameA,frameB;
+        private readonly Frame[] componentRestFrames,componentCurrentFrames;
+        private readonly bool[] componentFrameValid;
+        public int DetachedRotationFrames { get; private set; }
+        public bool ComponentRotationValid(int component)=>componentFrameValid[component];
         public int VertexComponent(int vertex)=>vertexComponents[vertex];
         public bool ComponentFilteringActive { get; private set; }
         public bool RotationAware { get; }
@@ -49,6 +54,65 @@ namespace VectorLab.Research
             if(!Finite(up)||!Finite(forward)||up.sqrMagnitude<.99f||forward.sqrMagnitude<.99f)return false;
             frame=new Frame(right,up,forward);return true;
         }
+        private static bool Exterior(int i)=>i<IntegratedPowertrainChassis.LeftSubframe||i>=106;
+        private static bool TryAxes(Vector3 a,Vector3 b,out Frame frame)
+        {
+            frame=default;
+            if(!Finite(a)||!Finite(b)||!Finite(a.sqrMagnitude)||!Finite(b.sqrMagnitude)||
+                a.sqrMagnitude<1e-8f||b.sqrMagnitude<1e-8f)return false;
+            var right=a.normalized;
+            var forward=b-right*Vector3.Dot(b,right);
+            if(!Finite(forward)||forward.sqrMagnitude<Mathf.Max(1e-8f,1e-4f*b.sqrMagnitude))return false;
+            forward=forward.normalized;
+            var up=Vector3.Cross(forward,right).normalized;
+            forward=Vector3.Cross(right,up).normalized;
+            if(!Finite(up)||!Finite(forward)||up.sqrMagnitude<.99f||forward.sqrMagnitude<.99f)return false;
+            frame=new Frame(right,up,forward);return true;
+        }
+        // Choose a deterministic, well-spaced rest triangle for each detached
+        // exterior component. The same anchors define its live frame; no
+        // current-position reselection that could cause orientation jumps.
+        private void RefreshDetachedFrames(RefinedComponentGraph graph)
+        {
+            DetachedRotationFrames=0;Array.Clear(componentFrameValid,0,componentFrameValid.Length);
+            if(!RotationAware||!ComponentFilteringActive)return;
+            for(int i=0;i<anchors.Length;i++){roots[i]=-1;frameA[i]=-1;frameB[i]=-1;}
+            for(int i=0;i<anchors.Length;i++)
+            {
+                if(!Exterior(i))continue;
+                int c=graph.ComponentOf(i);
+                if(c!=graph.MainComponent&&roots[c]<0)roots[c]=i;
+            }
+            for(int c=0;c<anchors.Length;c++)
+            {
+                int root=roots[c];if(root<0)continue;
+                float best=0;
+                for(int i=0;i<anchors.Length;i++)
+                {
+                    if(!Exterior(i)||graph.ComponentOf(i)!=c)continue;
+                    float d=(anchors[i]-anchors[root]).sqrMagnitude;
+                    if(d>best){best=d;frameA[c]=i;}
+                }
+                if(frameA[c]<0||best<1e-8f)continue;
+                var axis=anchors[frameA[c]]-anchors[root];
+                best=0;
+                for(int i=0;i<anchors.Length;i++)
+                {
+                    if(!Exterior(i)||graph.ComponentOf(i)!=c)continue;
+                    float area=Vector3.Cross(axis,anchors[i]-anchors[root]).sqrMagnitude;
+                    if(area>best){best=area;frameB[c]=i;}
+                }
+                if(frameB[c]<0)continue;
+                var other=anchors[frameB[c]]-anchors[root];
+                if(!TryAxes(axis,other,out componentRestFrames[c]))continue;
+                var liveA=current[frameA[c]]-current[root];
+                var liveB=current[frameB[c]]-current[root];
+                // Collapsed geometry cannot supply a meaningful orientation.
+                if(liveA.sqrMagnitude<axis.sqrMagnitude*1e-4f||liveB.sqrMagnitude<other.sqrMagnitude*1e-4f)continue;
+                if(!TryAxes(liveA,liveB,out componentCurrentFrames[c]))continue;
+                componentFrameValid[c]=true;DetachedRotationFrames++;
+            }
+        }
         public int VertexCount=>rest.Length;
         public int AnchorId(int vertex,int influence)=>ids[vertex,influence];
         public float Weight(int vertex,int influence)=>weights[vertex,influence];
@@ -62,6 +126,8 @@ namespace VectorLab.Research
             rest=new Vector3[source.Length];anchors=new Vector3[model.NodeCount];
             displacements=new Vector3[model.NodeCount];current=new Vector3[model.NodeCount];offsets=new Vector3[source.Length];
             RotationAware=rotationAware;vertexComponents=new int[source.Length];
+            roots=new int[model.NodeCount];frameA=new int[model.NodeCount];frameB=new int[model.NodeCount];
+            componentRestFrames=new Frame[model.NodeCount];componentCurrentFrames=new Frame[model.NodeCount];componentFrameValid=new bool[model.NodeCount];
             ids=new int[source.Length,Influences];weights=new float[source.Length,Influences];
             for(int i=0;i<anchors.Length;i++)anchors[i]=model.Node(i).Position;
             if(!TryFrame(anchors,out restFrame))throw new InvalidOperationException("Undefined rest body frame");
@@ -121,6 +187,7 @@ namespace VectorLab.Research
             if(ComponentFilteringActive)for(int i=0;i<35;i++)if(!components.IsAttached(i)){cabinIntact=false;break;}
             RotationFrameValid=RotationAware&&cabinIntact&&TryFrame(current,out frame);
             bool correct=RotationFrameValid&&!frame.Same(restFrame);
+            RefreshDetachedFrames(components);
             for(int v=0;v<rest.Length;v++)
             {
                 Vector3 delta=Vector3.zero;
@@ -145,6 +212,8 @@ namespace VectorLab.Research
                 // between the vertex and its weighted anchor centroid.
                 // Degenerate frame falls back to displacement-only skinning.
                 if(correct&&(!ComponentFilteringActive||component==components.MainComponent))delta+=frame.RotateFrom(restFrame,offset)-offset;
+                else if(ComponentFilteringActive&&componentFrameValid[component]&&!componentCurrentFrames[component].Same(componentRestFrames[component]))
+                    delta+=componentCurrentFrames[component].RotateFrom(componentRestFrames[component],offset)-offset;
                 destination[v]=rest[v]+delta;
                 if(!Finite(destination[v]))throw new InvalidOperationException("Nonfinite sedan vertex");
             }
