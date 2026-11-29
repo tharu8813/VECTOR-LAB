@@ -32,7 +32,11 @@ namespace VectorLab.Research
         private readonly RefinedTireDrive.Command[] drivingCommands=new RefinedTireDrive.Command[4];
         private readonly GameObject[] wheels=new GameObject[4];
         private RefinedSuspensionSupport drivingLayout;
-        private GameObject roadObject;
+        [SerializeField] private RefinedDrivingTrack.Mode drivingScenario;
+        private RefinedDrivingTrack track;
+        private GameObject roadObject,trackVisualRoot;
+        private Material[] trackMarkMaterials;
+        private bool outsideTrack;
         private Material roadMaterial,wheelMaterial,rimMaterial,rotorMaterial;
         private Mesh drivingWheelMesh;
         private int drivingSubsteps;
@@ -127,8 +131,9 @@ namespace VectorLab.Research
             {
                 model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
                 drivingLayout=new RefinedSuspensionSupport(model);
-                drivingRig=new RefinedUnsprungSuspension(model,new[]{
-                    new StaticBoxContact(new Vector3(-5,0,20),new Vector3(5,2,21))});
+                track=new RefinedDrivingTrack(drivingScenario);
+                drivingRig=new RefinedUnsprungSuspension(model,track.Obstacles);
+                outsideTrack=false;
                 solver=drivingRig.Solver;
                 drivingSubsteps=Math.Max(112,drivingRig.MinimumSubsteps(Dt));
                 if(drivingRig.MinimumSubsteps(Dt)==0)throw new InvalidOperationException("Driving material step guard");
@@ -198,7 +203,15 @@ namespace VectorLab.Research
         }
         private void Update()
         {
-            if(drivingMode&&Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
+            if(drivingMode)
+            {
+                for(int i=0;i<5;i++)
+                {
+                    if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1+i)))
+                    {SelectTrack((RefinedDrivingTrack.Mode)i);return;}
+                }
+                if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
+            }
             if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}}
             if(!running||solver==null||failed)return;
             try
@@ -219,6 +232,8 @@ namespace VectorLab.Research
                 if(drivingMode&&Time.unscaledDeltaTime>0)
                     simulationRate=Mathf.Lerp(simulationRate,ticks*Dt/Time.unscaledDeltaTime,1-Mathf.Exp(-3*Time.unscaledDeltaTime));
                 if(ticks>0||(drivingMode&&beamGeometryDirty&&showBeams))Refresh();
+                if(drivingMode&&track!=null&&!track.Contains((solver.Position(14)+solver.Position(15))*.5f))
+                {outsideTrack=true;PausePreview();}
                 if(completed>=limit)PausePreview();
             }
             catch(Exception e){StopOnError(e);}
@@ -410,7 +425,7 @@ namespace VectorLab.Research
                 obstacle=Primitive("Front wall (visual only)",PrimitiveType.Cube,
                     plane.Normal*(plane.Offset-.12f)+Vector3.up*.95f,new Vector3(3.6f,2.4f,.24f));
             }
-            else if(solver.BoxCount==1)
+            else if(!drivingMode&&solver.BoxCount==1)
             {
                 var box=solver.BoxGeometry(0);
                 obstacle=Primitive("Side obstacle (visual only)",PrimitiveType.Cube,(box.Min+box.Max)*.5f,box.Max-box.Min);
@@ -439,8 +454,29 @@ namespace VectorLab.Research
             if(rimMaterial.HasProperty("_Metallic"))rimMaterial.SetFloat("_Metallic",.8f);
             if(rimMaterial.HasProperty("_Glossiness"))rimMaterial.SetFloat("_Glossiness",.66f);
             if(rimMaterial.HasProperty("_Smoothness"))rimMaterial.SetFloat("_Smoothness",.66f);
-            roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,new Vector3(0,-.08f,0),new Vector3(180,.16f,180));
+            roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,
+                new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
+                new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ));
             roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            trackVisualRoot=new GameObject("Driving track visual geometry");
+            trackVisualRoot.transform.SetParent(transform,false);
+            trackMarkMaterials=new[]{
+                MakeMaterial("White markings",new Color(.87f,.89f,.9f)),
+                MakeMaterial("Yellow markings",new Color(.95f,.76f,.12f)),
+                MakeMaterial("Orange markings",new Color(.98f,.35f,.06f)),
+                MakeMaterial("Blue start marker",new Color(.18f,.55f,.92f))};
+            foreach(var mark in track.Markings)
+            {
+                var obj=Primitive("Painted "+mark.Kind,PrimitiveType.Cube,mark.Center,mark.Size);
+                obj.transform.SetParent(trackVisualRoot.transform,false);
+                obj.GetComponent<Renderer>().sharedMaterial=trackMarkMaterials[(int)mark.Kind];
+            }
+            for(int i=0;i<solver.BoxCount;i++)
+            {
+                var box=solver.BoxGeometry(i);
+                var obj=Primitive("Solid collision barrier "+i,PrimitiveType.Cube,(box.Min+box.Max)*.5f,box.Max-box.Min);
+                obj.transform.SetParent(trackVisualRoot.transform,false);
+            }
             var geometry=RefinedDrivingVisualGeometry.CreateWheel();
             drivingWheelMesh=new Mesh{name="Driving shared tire and alloy wheel"};
             drivingWheelMesh.vertices=geometry.Vertices;
@@ -487,9 +523,13 @@ namespace VectorLab.Research
             drivingCamera.transform.position=Vector3.Lerp(drivingCamera.transform.position,target,1-Mathf.Exp(-8*Time.unscaledDeltaTime));
             drivingCamera.transform.LookAt(transform.TransformPoint(center+forward*1.5f));
         }
+        private void SelectTrack(RefinedDrivingTrack.Mode mode)
+        {
+            drivingScenario=mode;ResetPreview();
+        }
         private void DrivingGui()
         {
-            GUILayout.BeginArea(new Rect(12,12,380,250),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,460,340),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY DRIVE ALPHA");
             if(drivingRig!=null&&solver!=null)
             {
@@ -502,7 +542,21 @@ namespace VectorLab.Research
                 GUILayout.Label($"Simulation {simulationRate:P0} realtime | dropped {DroppedWallSeconds:F1} s");
             }
             GUILayout.Label("WASD / arrows drive | Space brake | R reset | B beams");
-            GUILayout.Label("Drive into the orange wall ahead to test damage.");
+            if(track!=null)
+            {
+                GUILayout.Label("Track: "+track.Name);
+                GUILayout.Label(track.Instruction);
+            }
+            GUILayout.BeginHorizontal();
+            if(GUILayout.Button("1 Free"))SelectTrack(RefinedDrivingTrack.Mode.Free);
+            if(GUILayout.Button("2 Brake"))SelectTrack(RefinedDrivingTrack.Mode.Braking);
+            if(GUILayout.Button("3 Slalom"))SelectTrack(RefinedDrivingTrack.Mode.Slalom);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if(GUILayout.Button("4 Frontal"))SelectTrack(RefinedDrivingTrack.Mode.Frontal);
+            if(GUILayout.Button("5 Offset"))SelectTrack(RefinedDrivingTrack.Mode.Offset);
+            GUILayout.EndHorizontal();
+            if(outsideTrack)GUILayout.Label("Outside test pad - press R to restart.");
             if(failed)GUILayout.Label("FAILED - check Console");
             if(GUILayout.Button("Reset vehicle"))ResetPreview();
             GUILayout.EndArea();
@@ -594,6 +648,9 @@ namespace VectorLab.Research
             binding=null;components=null;solver=null;model=null;drivingRig=null;drivingLayout=null;
             renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);
             if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
+            if(trackVisualRoot!=null){trackVisualRoot.SetActive(false);Destroy(trackVisualRoot);}trackVisualRoot=null;
+            if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
+            trackMarkMaterials=null;track=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
             if(roadMaterial!=null)Destroy(roadMaterial);roadMaterial=null;
             if(wheelMaterial!=null)Destroy(wheelMaterial);wheelMaterial=null;
