@@ -1,0 +1,73 @@
+using System;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // Fixed-tick input adapter shared by integration tests and a future Unity
+    // preview. Does not read keyboard, change transforms or create GameObjects.
+    public sealed class RefinedSpatialDrivingSession
+    {
+        public const float Dt=1f/120;
+        public RefinedSpatialSuspension Rig { get; }
+        public RefinedDrivingPowertrain Powertrain { get; }=new RefinedDrivingPowertrain();
+        public RefinedAxleDifferential Differential { get; }
+        public RefinedSpatialRoad Road { get; }
+        public int Substeps { get; }
+        public int Ticks { get; private set; }
+        public float Steering { get; private set; }
+        public RefinedSpatialSuspension.Tick LastTick { get; private set; }
+        private readonly float[] ground=new float[4];
+        private readonly RefinedTireDrive.Command[] commands=new RefinedTireDrive.Command[4];
+        public readonly struct Input
+        {
+            public readonly bool Gas,Reverse,Brake;
+            public readonly float Steer;
+            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0)
+            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;}
+        }
+        private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
+        public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
+            RefinedSpatialRoad road=null,bool breakable=false)
+        {
+            Road=road;
+            Differential=new RefinedAxleDifferential(differential);
+            // Curved wheel terrain is deliberately separate from the flat body plane.
+            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable);
+            int minimum=Rig.Solver.MinimumMaterialSubsteps(Dt/RefinedUnsprungSuspension.CouplingSlices);
+            if(minimum<=0||minimum>1024/RefinedUnsprungSuspension.CouplingSlices)
+                throw new InvalidOperationException("Spatial session material guard");
+            Substeps=Math.Max(112,minimum*RefinedUnsprungSuspension.CouplingSlices);
+        }
+        public Vector3 Heading
+        {
+            get
+            {
+                var forward=Rig.Attitude().Forward;forward.y=0;
+                return forward.sqrMagnitude>1e-6f?forward.normalized:Vector3.forward;
+            }
+        }
+        // Do not let the momentum of a separated wheel drive the vehicle speedometer.
+        public float ForwardSpeed=>Vector3.Dot(Rig.Solver.Momentum()/Rig.SprungMass,Heading);
+        public Vector3 Center=>(Rig.Solver.Position(14)+Rig.Solver.Position(15))*.5f;
+        public void Reset()
+        {
+            Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
+            Array.Clear(commands,0,4);
+        }
+        public RefinedSpatialSuspension.Tick Step(Input input)
+        {
+            if(!Finite(input.Steer)||Math.Abs(input.Steer)>1)throw new ArgumentException("Invalid spatial driving input");
+            float speed=ForwardSpeed;
+            if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
+            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt);
+            var left=RefinedSuspensionSupport.Corner.RearLeft;
+            var right=RefinedSuspensionSupport.Corner.RearRight;
+            Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
+                Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.Gas,input.Reverse,input.Brake,Steering,commands);
+            LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential):
+                Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential);
+            Ticks++;
+            return LastTick;
+        }
+    }
+}
