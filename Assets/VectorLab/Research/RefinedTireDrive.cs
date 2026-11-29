@@ -10,14 +10,14 @@ namespace VectorLab.Research
     {
         public readonly struct Command
         {
-            public readonly double DriveTorque,BrakeTorque,Surface;
-            public Command(double drive,double brake=0,double surface=1)
-            {DriveTorque=drive;BrakeTorque=brake;Surface=surface;}
+            public readonly double DriveTorque,BrakeTorque,Surface,SteerDegrees;
+            public Command(double drive,double brake=0,double surface=1,double steerDegrees=0)
+            {DriveTorque=drive;BrakeTorque=brake;Surface=surface;SteerDegrees=steerDegrees;}
             public void Validate()
             {
                 if(!Finite(DriveTorque)||Math.Abs(DriveTorque)>RefinedWheelRotation.MaximumTorque||
                     !Finite(BrakeTorque)||BrakeTorque<0||BrakeTorque>RefinedWheelRotation.MaximumTorque||
-                    !Finite(Surface)||Surface<0||Surface>2)throw new ArgumentException("Invalid tire command");
+                    !Finite(Surface)||Surface<0||Surface>2||!Finite(SteerDegrees)||Math.Abs(SteerDegrees)>35)throw new ArgumentException("Invalid tire command");
             }
         }
         public readonly struct Result
@@ -46,6 +46,11 @@ namespace VectorLab.Research
             forward.y=0;
             bool valid=forward.sqrMagnitude>1e-6f;
             forward=valid?forward.normalized:Vector3.forward;
+            if(command.SteerDegrees!=0)
+            {
+                double angle=command.SteerDegrees*Math.PI/180;
+                forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(Vector3.up,forward)*(float)Math.Sin(angle)).normalized;
+            }
             var right=Vector3.Cross(Vector3.up,forward);
             var velocity=(solver.Velocity(a)+solver.Velocity(b))*.5f;
             double u=Vector3.Dot(velocity,forward),v=Vector3.Dot(velocity,right);
