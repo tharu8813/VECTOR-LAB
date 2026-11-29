@@ -23,6 +23,7 @@ internal static class Program
         yield return ("spatial-body-terrain-friction",SpatialBodyTerrainFrictionChecks);
         yield return ("spatial-body-terrain-energy",SpatialBodyTerrainEnergyChecks);
         yield return ("spatial-abs",SpatialAbsChecks);
+        yield return ("spatial-tcs",SpatialTcsChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -68,6 +69,64 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialTcsChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double r=.33,I=1.2,dt=1.0/480;
+        double Limit(double u,double w,double torque,double grip=1,double load=3500)=>
+            SpatialTcsController.Limit(u,w,r,I,torque,load,grip,dt);
+        Require(Limit(0,0,750)>0&&Limit(0,0,750)<750,"Launch allowance");
+        Require(Limit(0,0,750,.1)<Limit(0,0,750),"Low grip cut");
+        Require(Limit(8,16/r,750)==0,"Overspin cut");
+        Require(Limit(8,8/r,750)==-Limit(-8,-8/r,-750),"Reverse symmetry");
+        Require(Limit(0,0,750,0)==0&&Limit(0,0,750,1,0)==0,"Airborne and zero grip");
+        foreach(double speed in new[]{-20d,-2,0,2,20})
+        foreach(double rim in new[]{-30d,-2,0,2,30})
+        foreach(double torque in new[]{-750d,-100,0,100,750})
+        foreach(double grip in new[]{0d,.1,1,2})
+        foreach(double load in new[]{0d,3500})
+        {
+            double actual=Limit(speed,rim/r,torque,grip,load);
+            Require(Math.Abs(actual)<=Math.Abs(torque)+1e-9&&actual*torque>=0,"No invented or reversed drive");
+            if(actual!=0)
+            {
+                double direction=Math.Sign(torque),u=Math.Max(0,direction*speed);
+                double target=SpatialTcsController.TargetSlip(grip);
+                double ceiling=Math.Max(u+target*RefinedTireFriction.SpeedFloor,u/(1-target));
+                Require(direction*(rim+r*actual*dt/I)<=ceiling+1e-9,"Predicted rim ceiling");
+            }
+        }
+        RefinedSpatialDrivingSession Create(bool tcs)=>new RefinedSpatialDrivingSession(
+            road:new RefinedSpatialRoad(grip:.15f),experimentalAbs:true,experimentalTcs:tcs);
+        var a=Create(false);var b=Create(false);var c=Create(true);
+        for(int i=0;i<8;i++)
+        {
+            a.Step(default);b.Step(default);c.Step(default);
+            SpatialBenchmarkPlan.RequireAxialParity(a,b);SpatialBenchmarkPlan.RequireAxialParity(a,c);
+        }
+        int interventions=0,mask=0;double cut=0,driveA=0,driveC=0;
+        for(int i=0;i<64;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48,steer:i>=24?.12f:0);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.BrakeLoss>=-1e-7&&
+                t.MaxAngularResidual<1e-6&&t.DifferentialLoss>=-1e-7&&t.MaxDifferentialResidual<1e-6,"TCS physics ledger");
+            double requested=2*c.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt;
+            Require(Math.Abs(requested-t.RearInputAngularImpulse-t.RejectedAxleAngularImpulse-
+                t.TcsRejectedAxleAngularImpulse)<1e-6,"Axle command accounting");
+            Require(t.TcsInterventions>=0&&t.TcsInterventions<=4&&(t.TcsWheelMask&~12)==0&&t.TcsCutAngularImpulse>=0,"TCS telemetry");
+            if(i>=48)Require(t.TcsInterventions==0,"No drive cut while braking");
+            interventions+=t.TcsInterventions;mask|=t.TcsWheelMask;cut+=t.TcsCutAngularImpulse;
+            driveA+=a.LastTick.DriveWork;driveC+=t.DriveWork;
+        }
+        Require(interventions>0&&mask!=0&&cut>0&&a.LastTick.TcsCutAngularImpulse==0,"Integrated TCS exercised");
+        Console.WriteLine("VECTOR LAB SPATIAL TCS PASS | interventions="+interventions+" mask="+mask+" cut="+cut+
+            " drive work off/on="+driveA+"/"+driveC);
+        c.Reset();Require(c.LastTick.TcsInterventions==0&&c.LastTick.TcsWheelMask==0&&c.LastTick.TcsCutAngularImpulse==0,"TCS reset");
+    }
+
     private static void SpatialAbsChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
