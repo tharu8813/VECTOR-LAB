@@ -85,7 +85,27 @@ namespace VectorLab
                     center+=m.Node(id).Position*w;
                 }
                 var offset=rest[i]-center;
-                if(exteriorOnly&&offset.sqrMagnitude>bestOffset){bestOffset=offset.sqrMagnitude;localVertex=i;localOffset=offset;}
+                if(!exteriorOnly||offset.sqrMagnitude<=bestOffset)continue;
+                // Ensure the chosen fixture actually has a well-conditioned
+                // local rest triangle rather than a one-node or line stencil.
+                var root=m.Node(corrected.AnchorId(i,0)).Position;
+                Vector3 axis=Vector3.zero;float far=0;
+                for(int k=1;k<RefinedSedanBinding.Influences;k++)
+                {
+                    if(corrected.Weight(i,k)<=0)continue;
+                    var v=m.Node(corrected.AnchorId(i,k)).Position-root;
+                    if(v.sqrMagnitude>far){far=v.sqrMagnitude;axis=v;}
+                }
+                if(far<1e-6f)continue;
+                float area=0;
+                for(int k=1;k<RefinedSedanBinding.Influences;k++)
+                {
+                    if(corrected.Weight(i,k)<=0)continue;
+                    var v=m.Node(corrected.AnchorId(i,k)).Position-root;
+                    area=Math.Max(area,Vector3.Cross(axis,v).sqrMagnitude);
+                }
+                if(area<far*far*.001f)continue;
+                bestOffset=offset.sqrMagnitude;localVertex=i;localOffset=offset;
             }
             Require(localVertex>=0&&bestOffset>.0001f,"Local exterior fixture");
             var localMask=new bool[m.NodeCount];
