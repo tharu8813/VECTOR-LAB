@@ -673,8 +673,83 @@ namespace VectorLab
                 rig.AngularSpeed(corner)==0&&rig.Failure(corner,0).Cause==RefinedSpatialSuspension.FailureCause.None,"Wheel damage reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL WHEEL FAILURE PASS | physical overstrain | commanded release | independent rolling | max momentum residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialDifferential()
+        {
+            var open=new RefinedAxleDifferential();
+            var limited=new RefinedAxleDifferential(RefinedAxleDifferential.Mode.LimitedSlip,200);
+            var locked=new RefinedAxleDifferential(RefinedAxleDifferential.Mode.Locked);
+            double inertia=RefinedWheelRotation.DefaultInertia,h=Dt/4;
+            foreach(double torque in new[]{-600.0,0,600.0})
+            {
+                var split=open.Distribute(torque,true,true);
+                Require(split.Left==torque*.5&&split.Right==torque*.5&&split.Rejected==0,"Open equal torque split");
+                var broken=open.Distribute(torque,true,false);
+                Require(broken.Left==0&&broken.Right==0&&broken.Rejected==torque,"Disconnected axle input rejection");
+            }
+            var free=open.Couple(20,0,inertia,h);
+            var clutch=limited.Couple(20,0,inertia,h);
+            var solid=locked.Couple(20,0,inertia,h);
+            Require(free.LeftSpeed==20&&free.RightSpeed==0&&free.Loss==0,"Open permits differential speed");
+            Require(clutch.LeftSpeed<20&&clutch.RightSpeed>0&&clutch.LeftSpeed>clutch.RightSpeed&&
+                Math.Abs(clutch.LeftImpulse)<=200*h+1e-10&&clutch.Loss>0,"Limited slip bounded passive clutch");
+            Require(Math.Abs(solid.LeftSpeed-10)<1e-10&&Math.Abs(solid.RightSpeed-10)<1e-10&&solid.Loss>0,"Locked shaft common speed");
+            foreach(var x in new[]{clutch,solid})
+            {
+                double before=.5*inertia*400,after=.5*inertia*(x.LeftSpeed*x.LeftSpeed+x.RightSpeed*x.RightSpeed);
+                Require(Math.Abs(before-after-x.Loss)<1e-8&&Math.Abs(x.Residual)<1e-8,"Clutch energy and angular balance");
+            }
+            var opposite=limited.Couple(-20,0,inertia,h);
+            Require(Math.Abs(opposite.LeftSpeed+clutch.LeftSpeed)<1e-10&&Math.Abs(opposite.RightSpeed+clutch.RightSpeed)<1e-10&&
+                Math.Abs(opposite.Loss-clutch.Loss)<1e-10,"Reverse clutch symmetry");
+            var disconnected=locked.Couple(20,0,inertia,h,false);
+            Require(disconnected.LeftSpeed==20&&disconnected.RightSpeed==0&&disconnected.Loss==0,"Disconnected clutch inactive");
+
+            var rig=new RefinedSpatialSuspension(guided:true,breakable:true);
+            int steps=Math.Max(112,rig.Solver.MinimumMaterialSubsteps(Dt/4)*4);
+            var road=new float[4];var commands=new RefinedTireDrive.Command[4];
+            var left=RefinedSuspensionSupport.Corner.RearLeft;
+            var right=RefinedSuspensionSupport.Corner.RearRight;
+            commands[2]=new RefinedTireDrive.Command(150,0,0);
+            commands[3]=new RefinedTireDrive.Command(150);
+            double maxError=0;
+            RefinedSpatialSuspension.Tick Advance(RefinedAxleDifferential differential)
+            {
+                var before=rig.Momentum();
+                var t=rig.StepRearAxle(Dt,steps,road,commands,differential);
+                double error=(rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                Require(Finite(error)&&error<2&&t.DifferentialLoss>=0&&t.MaxDifferentialResidual<1e-8&&
+                    t.MaxAngularResidual<1e-8,"Coupled axle momentum and clutch audit");
+                maxError=Math.Max(maxError,error);
+                return t;
+            }
+            double RunMode(RefinedAxleDifferential differential)
+            {
+                rig.Reset();double loss=0;
+                for(int i=0;i<12;i++)
+                {
+                    var t=Advance(differential);
+                    Require(Math.Abs(t.RearInputAngularImpulse-300*Dt)<1e-5&&t.RejectedAxleAngularImpulse==0,
+                        "Rear axle input ledger");
+                    loss+=t.DifferentialLoss;
+                }
+                Require(Math.Abs(rig.RearCarrierRpm-(rig.Rpm(left)+rig.Rpm(right))*.5)<1e-8,"Carrier speed mean");
+                Require(differential.Kind==RefinedAxleDifferential.Mode.Open?loss==0:loss>0,"Clutch loss in split grip");
+                return Math.Abs(rig.AngularSpeed(left)-rig.AngularSpeed(right));
+            }
+            double openGap=RunMode(open),limitedGap=RunMode(limited),lockedGap=RunMode(locked);
+            Require(openGap>.01&&limitedGap<openGap&&lockedGap<1e-8,"Split grip differential speed response");
+            rig.Reset();
+            rig.BreakGuide(left,0);rig.BreakGuide(left,1);
+            var failed=Advance(locked);
+            Require(failed.RearInputAngularImpulse==0&&Math.Abs(failed.RejectedAxleAngularImpulse-300*Dt)<1e-5&&
+                failed.DriveWork==0&&failed.DifferentialLoss==0,"Detached shaft rejects axle drive and coupling");
+            rig.Reset();
+            Require(rig.RearCarrierRpm==0&&rig.DetachedWheelCount==0,"Differential reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL DIFFERENTIAL PASS | open gap {openGap:F4} | LSD gap {limitedGap:F4} | locked gap {lockedGap:F4} rad/s | max momentum residual {maxError:F6} Ns"));
+        }
         public static void Run()
         {
+            CheckSpatialDifferential();
             CheckSpatialWheelFailure();
             CheckSpatialRoad();
             CheckSpatialRolloverFoundation();
