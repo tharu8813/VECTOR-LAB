@@ -261,7 +261,7 @@ namespace VectorLab.Research
             }
         }
 
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -273,6 +273,8 @@ namespace VectorLab.Research
                 planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
             }
             if(drivingBoxes!=null&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Choose one obstacle mode.");
+            if(drivingGround&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Driving ground is not a research impact mode.");
+            if(drivingGround)planes=new[]{new StaticPlaneContact(Vector3.up,0,.05f,.5f,staticFriction:.55f,kineticFriction:.4f)};
             StaticBoxContact[] boxes=drivingBoxes;
             if(sideObstacle!=0)
             {
@@ -309,7 +311,7 @@ namespace VectorLab.Research
                 }
             }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0),
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:!drivingGround&&(frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0)),
                 rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
                 localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
                 axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation);
