@@ -84,4 +84,5 @@ jobs:
           path: |
             Logs/ResearchHarness/
             Logs/NodeBeamChecks/
+            Logs/RefinedOperatingPoint/
           if-no-files-found: warn
