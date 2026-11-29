@@ -1,0 +1,64 @@
+using System;
+
+namespace VectorLab.Research
+{
+    // Low-speed automatic powertrain for the playable alpha.
+    // A kinematic engine RPM estimate and torque-converter launch floor,
+    // not a simulated clutch or independent crankshaft inertia.
+    public sealed class RefinedDrivingPowertrain
+    {
+        private static readonly double[] Ratios={3.6,2.19,1.41,1.0,.83,.72};
+        public const double IdleRpm=850,RedlineRpm=6500,FinalDrive=3.7,Efficiency=.88;
+        public const double ShiftDuration=.22,MaxWheelTorque=750;
+        public int Gear { get; private set; }=1; // -1 reverse, 1..6 forward
+        public double EngineRpm { get; private set; }=IdleRpm;
+        public double ShiftRemaining { get; private set; }
+        public double WheelTorque { get; private set; }
+        public double BrakeTorque { get; private set; }
+        public bool Shifting=>ShiftRemaining>0;
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static double Clamp(double x,double low,double high)=>Math.Max(low,Math.Min(high,x));
+        private static double Ratio(int gear)=>gear<0?3.3:Ratios[gear-1];
+        public void Reset()
+        {Gear=1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;}
+        // signed speed along chassis heading; driven wheel RPM signed.
+        // Fill exactly the rear-drive commands consumed by StepDriven.
+        public void Step(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,
+            bool gas,bool reverse,bool serviceBrake,double steering,RefinedTireDrive.Command[] commands)
+        {
+            if(!Finite(dt)||dt<=0||dt>1.0/60||!Finite(signedSpeed)||Math.Abs(signedSpeed)>300||
+                !Finite(rearLeftRpm)||!Finite(rearRightRpm)||Math.Abs(rearLeftRpm)>20000||
+                Math.Abs(rearRightRpm)>20000||!Finite(steering)||Math.Abs(steering)>35||
+                commands==null||commands.Length!=4)throw new ArgumentException("Invalid driving powertrain input");
+            bool conflict=gas&&reverse;
+            bool braking=serviceBrake||conflict||(reverse&&signedSpeed>.35)||(gas&&signedSpeed<-.35);
+            int requested=gas&&!reverse?1:reverse&&!gas?-1:0;
+            double throttle=!braking&&requested!=0?1:0;
+            double wheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
+            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
+            if(!braking&&requested!=0&&Math.Abs(signedSpeed)<=.35&&Math.Sign(Gear)!=requested)
+            {Gear=requested;ShiftRemaining=ShiftDuration;}
+            double linked=wheelRpm*Ratio(Gear)*FinalDrive;
+            if(Gear>0&&!Shifting&&!braking)
+            {
+                if(throttle>0&&linked>4800&&Gear<Ratios.Length)
+                {Gear++;ShiftRemaining=ShiftDuration;}
+                else if(Gear>1&&linked<1600&&wheelRpm*Ratio(Gear-1)*FinalDrive<4200)
+                {Gear--;ShiftRemaining=ShiftDuration;}
+            }
+            linked=wheelRpm*Ratio(Gear)*FinalDrive;
+            double target=Clamp(Math.Max(linked,IdleRpm+throttle*1000),IdleRpm,RedlineRpm);
+            EngineRpm+= (target-EngineRpm)*(1-Math.Exp(-dt*12));
+            double engineTorque=180*Clamp(1-.45*Math.Abs(EngineRpm-3500)/3500,.45,1);
+            double limiter=Clamp((RedlineRpm-linked)/500,0,1);
+            // Keep the first playable arena within a low-speed envelope.
+            double speedLimit=Gear<0?3:18;
+            double speedFade=Clamp((speedLimit-Math.Abs(signedSpeed))/1.5,0,1);
+            WheelTorque=!Shifting&&requested==Math.Sign(Gear)?
+                Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade:0;
+            BrakeTorque=braking?900:0;
+            for(int i=0;i<4;i++)
+                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,1,i<2?steering:0);
+        }
+    }
+}
