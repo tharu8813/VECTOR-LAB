@@ -93,7 +93,8 @@ namespace VectorLab
             // Use actual panel release state with a prescribed separation
             // displacement to isolate render ownership from collision timing.
             var graph=new RefinedComponentGraph(m,s);
-            int splitCases=0,totalRemoved=0,totalDetachedTriangles=0;
+            int splitCases=0,totalRemoved=0,totalDetachedTriangles=0,rotatedVertices=0;
+            float worstDetachedError=0;
             foreach(var panel in new[]{RefinedSkinBinding.Panel.Hood,RefinedSkinBinding.Panel.Bumper,
                 RefinedSkinBinding.Panel.Roof,RefinedSkinBinding.Panel.Left,RefinedSkinBinding.Panel.Right})
             {
@@ -129,13 +130,47 @@ namespace VectorLab
                 Require(s.ElapsedTime==splitElapsed&&s.EnergyBalanceResidual()==splitEnergy,"Component skin modified physics");
                 if(detachedVertices>0&&removed>0&&detachedTriangles>0)splitCases++;
                 totalRemoved+=removed;totalDetachedTriangles+=detachedTriangles;
+                // Different rigid motion for the main body and the detached
+                // panel, including a large roll and an oblique rotation.
+                var mainRotation=Quaternion.AngleAxis(37,new Vector3(1,2,3));
+                var detachedRotation=Quaternion.AngleAxis(137,new Vector3(2,-1,3));
+                Vector3 SplitPose(int i)=>graph.IsAttached(i)?mainRotation*m.Node(i).Position+shift:
+                    detachedRotation*m.Node(i).Position+separation;
+                corrected.CopyVertices(SplitPose,vertices,graph);
+                Require(corrected.RotationFrameValid&&corrected.DetachedRotationFrames==1,"Independent rotation frames");
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    bool attached=corrected.VertexComponent(i)==graph.MainComponent;
+                    var expected=attached?mainRotation*rest[i]+shift:detachedRotation*rest[i]+separation;
+                    float error=Vector3.Distance(vertices[i],expected);
+                    Require(error<.00002f,"Independent rigid rotation accuracy");
+                    if(!attached){rotatedVertices++;worstDetachedError=Math.Max(worstDetachedError,error);}
+                    Require(Same(vertices[i],vertices[coincident[asset.vertices[i]]]),"Independent rotation seam");
+                }
+                // Degenerate detached pose must not reuse an earlier frame.
+                Vector3 CollapsedPose(int i)=>graph.IsAttached(i)?m.Node(i).Position:separation;
+                corrected.CopyVertices(CollapsedPose,vertices,graph);
+                binding.CopyVertices(CollapsedPose,legacyVertices,graph);
+                Require(corrected.DetachedRotationFrames==0,"Collapsed detached frame accepted");
+                for(int i=0;i<vertices.Length;i++)
+                    Require(Same(vertices[i],legacyVertices[i]),"Collapsed component fallback");
+                corrected.CopyVertices(SplitPose,vertices,graph);
+                Require(corrected.DetachedRotationFrames==1,"Detached frame recovery");
                 s.Reset();graph.Refresh();corrected.CopyVertices(s,vertices,graph);
-                Require(!corrected.ComponentFilteringActive,"Reset filtering");
+                Require(!corrected.ComponentFilteringActive&&corrected.DetachedRotationFrames==0,"Reset filtering and frames");
                 for(int i=0;i<vertices.Length;i++)Require(Same(vertices[i],rest[i]),"Separated mesh reset");
                 foreach(var group in asset.panels)
                     Require(corrected.CopyTriangles(group.indices,new int[group.indices.Length])==group.indices.Length,"Reset triangle topology");
             }
-            Require(splitCases>0&&totalRemoved>0&&totalDetachedTriangles>0,"Expected visible separated geometry");
+            Require(splitCases>0&&totalRemoved>0&&totalDetachedTriangles>0&&rotatedVertices>0,"Expected visible separated geometry");
+            // A single isolated exterior node cannot define an orientation.
+            int isolated=m.PanelNode(FrontPanelChassis.Panel.Hood,0,0);
+            for(int i=0;i<m.BeamCount;i++){var edge=m.Beam(i);if(edge.A==isolated||edge.B==isolated)s.BreakBeam(i);}
+            graph.Refresh();Require(graph.ComponentSize(isolated)==1,"Singleton setup");
+            corrected.CopyVertices(s,vertices,graph);
+            Require(corrected.DetachedRotationFrames==0&&!corrected.ComponentRotationValid(graph.ComponentOf(isolated)),"Singleton frame accepted");
+            s.Reset();graph.Refresh();corrected.CopyVertices(s,vertices,graph);
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB DETACHED ROTATION PASS | {rotatedVertices} detached vertex samples | max error {worstDetachedError:F8} m | collapse and singleton fallback"));
             Debug.Log($"VECTOR LAB SEDAN COMPONENT SKIN PASS | {splitCases}/5 cases with retained detached triangles and cuts | removed {totalRemoved} | detached triangles {totalDetachedTriangles}");
             bool rejected=false;
             try{binding.CopyVertices(s,new Vector3[1]);}catch(ArgumentException){rejected=true;}
