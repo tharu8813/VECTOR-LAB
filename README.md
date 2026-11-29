@@ -59,6 +59,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-driving-windows.ps1
 
 필요하면 `-UnityEditor` 인수로 설치 경로를 지정한다. `Builds/SoftbodyDriving/<고유 빌드 ID>/VectorLab.exe` 와 같은 상위 디렉터리의 `VectorLab-DrivingAlpha-Windows-x64-<ID>.zip`, SHA256 확인 파일이 생성된다. ZIP 전체를 풀고 EXE를 실행한다. 플레이하는 PC에는 Unity Editor가 필요하지 않지만 EXE만 따로 복사하면 안 된다. 빌드는 임시 주행 씬에서 일반 실행용(Development 플래그 없음)으로 진행되며 기존 연구 씬과 빌드 목록을 수정하지 않는다. Unity 메뉴 `Vector Lab → Build Windows Driving Alpha` 로도 실행 파일을 빌드할 수 있으며 ZIP 패키징은 PowerShell 스크립트에서 수행한다. 빌드 로그는 `Logs/Verification/driving-release-<ID>.log` 에 남는다. 독립 실행형에서는 Esc로 종료하고 포커스를 잃으면 일시정지한다(P로 재개). 기존 ProvingGround 빌드는 별도로 유지한다. 현재 GitHub CI는 Unity Windows 빌드 및 실제 플레이를 실행하지 않으므로 패키지 실물 검증은 별도 필요하다.
 
+배포 스크립트는 ZIP을 별도 임시 폴더에 풀고 그 안의 일반 실행 파일을 `-batchmode -nographics -vector-driving-startup-check` 로 실행한다. 직렬화된 주행 씬/셰이더 참조, 차체와 네 바퀴, 실제 구동 12틱을 검사하고 정상 종료 및 `VECTOR LAB DRIVING RELEASE STARTUP PASS` 마커를 확인해야 SHA256 파일을 만든다. 시작 검사가 실패한 ZIP은 제거하며 빌드 원본과 로그는 유지한다. 시작 검사 제한은 `-StartupTimeoutSeconds` (기본 90초)로 변경할 수 있다. 로그는 `Logs/Verification/driving-release-startup-<ID>.log` 에 저장된다.
+
+F9는 현재 주행 상태와 물리/메시 시간, 속도, 기어, RPM, 파손 수, 좌표를 로컬 진단 TXT로 저장한다. 주행 초기화/실행 오류 발생 시에도 예외와 상태를 가능한 범위에서 기록한다. 자동 업로드는 하지 않는다. Windows 기본 위치는 `%USERPROFILE%\AppData\LocalLow\Vector Lab\Vector Lab\DrivingDiagnostics` 이며 Unity Console/Player.log에도 저장 경로가 출력된다. [알파 배포 전 점검표](docs/driving-alpha-release-checklist.md)를 사용해 실제 그래픽/키보드/오디오/성능을 확인한다.
+
 ### 실제 소프트바디 주행 플레이어 검증 (Windows)
 
 Unity를 종료한 뒤 프로젝트 루트에서 `powershell -ExecutionPolicy Bypass -File .\scripts\verify-driving-player.ps1` 을 실행한다. 필요한 경우 `-UnityEditor` 로 설치 경로, `-TimeoutSeconds 600` 으로 실행 제한을 지정할 수 있다. 임시 씬으로 Windows 플레이어를 빌드하여 5개 트랙 초기화, 메시 공유/정리, 가속·제동·후진, 좌우 실제 차체 방향 변화, 정상 출발 위치에서 정면/오프셋 벽 접촉, 접촉 후 복구를 검사한다. 벽 접촉은 실제 솔버 충격량 횟수로 판단하며 파손 개수는 진단 정보다. 결과는 `Logs/Verification/driving-player-build.log` 및 `driving-player.log` 에 남는다. 성공 마커는 `VECTOR LAB DRIVING PLAYER PASS` 이다. 이 검사는 입력 주입 방식의 무그래픽 실행이며 실제 키보드, 카메라 렌더링, UI 배치, FPS 검증을 대신하지 않는다. GitHub의 기존 .NET shim CI는 이 Unity 전용 검사를 실행하지 않는다.
