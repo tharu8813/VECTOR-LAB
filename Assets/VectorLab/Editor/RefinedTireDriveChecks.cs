@@ -866,6 +866,75 @@ namespace VectorLab
                 }
                 EqualState(baseline.Rig,optimized.Rig);
             }
+            // A separate profiled replay keeps Stopwatch instrumentation out of
+            // the unprofiled timing comparison above. Check exact final parity
+            // against both original trajectories and per-tick parity between modes.
+            var profiledReference=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,optimizeContacts:false);
+            var profiledOptimized=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var sessions=new[]{profiledReference,profiledOptimized};
+            var stageNames=Enum.GetValues(typeof(NodeBeamSolver.ProfileStage));
+            Require(stageNames.Length==15,"Spatial profile stage contract");
+            var cumulative=new long[2,stageNames.Length];
+            var totals=new long[2,stageNames.Length];
+            var elapsed=new long[2];
+            var samples=new double[2,96];
+            double ToMs(long ticks)=>ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            using(var profileCsv=new StreamWriter("Logs/ResearchHarness/refined-spatial-contact-stage-profile.csv"))
+            {
+                profileCsv.Write("mode,scenario,tick,session_ms,unattributed_ms");
+                foreach(NodeBeamSolver.ProfileStage stage in stageNames)profileCsv.Write(","+stage+"_ms");
+                profileCsv.WriteLine();
+                for(int mode=0;mode<2;mode++)sessions[mode].Rig.Solver.StageProfilingEnabled=true;
+                for(int i=0;i<96;i++)
+                {
+                    var input=new RefinedSpatialDrivingSession.Input(gas:i<72,brake:i>=72,steer:i>=36&&i<72?.5f:0);
+                    string scenario=i<36?"launch":i<72?"steer":"brake";
+                    for(int j=0;j<2;j++)
+                    {
+                        int mode=(i+j)%2;
+                        var s=sessions[mode];var solver=s.Rig.Solver;
+                        long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                        s.Step(input);
+                        long duration=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                        samples[mode,i]=ToMs(duration);elapsed[mode]+=duration;
+                        var delta=new long[stageNames.Length];
+                        for(int k=0;k<delta.Length;k++)
+                        {
+                            long current=solver.ProfileTicks((NodeBeamSolver.ProfileStage)k);
+                            delta[k]=current-cumulative[mode,k];
+                            Require(delta[k]>=0,"Monotonic spatial stage timer");
+                            cumulative[mode,k]=current;totals[mode,k]+=delta[k];
+                        }
+                        long top=0,contact=0,material=0;
+                        for(int k=0;k<6;k++)top+=delta[k];
+                        for(int k=6;k<9;k++)contact+=delta[k];
+                        for(int k=9;k<delta.Length;k++)material+=delta[k];
+                        Require(top<=duration&&contact<=delta[(int)NodeBeamSolver.ProfileStage.Contact]&&
+                            material<=delta[(int)NodeBeamSolver.ProfileStage.Material],"Spatial profile nested timing accounting");
+                        profileCsv.Write(FormattableString.Invariant($"{(mode==0?"reference":"optimized")},{scenario},{i+1},{ToMs(duration):F6},{ToMs(duration-top):F6}"));
+                        foreach(long ticks in delta)profileCsv.Write(FormattableString.Invariant($",{ToMs(ticks):F6}"));
+                        profileCsv.WriteLine();
+                    }
+                    EqualState(profiledReference.Rig,profiledOptimized.Rig);
+                }
+            }
+            EqualState(baseline.Rig,profiledReference.Rig);
+            EqualState(optimized.Rig,profiledOptimized.Rig);
+            for(int mode=0;mode<2;mode++)
+            {
+                var solver=sessions[mode].Rig.Solver;
+                Require(totals[mode,(int)NodeBeamSolver.ProfileStage.Material]>0&&
+                    totals[mode,(int)NodeBeamSolver.ProfileStage.Contact]>0,"Spatial stage timers exercised");
+                var sorted=new double[96];
+                for(int i=0;i<96;i++)sorted[i]=samples[mode,i];
+                Array.Sort(sorted);
+                double p95=sorted[(int)Math.Ceiling(sorted.Length*.95)-1];
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL STAGE PROFILE | {(mode==0?"reference":"optimized")} | profiled mean {ToMs(elapsed[mode])/96:F3} ms | p95 {p95:F3} ms | material {ToMs(totals[mode,0])/96:F3} | resting {ToMs(totals[mode,1])/96:F3} | travel {ToMs(totals[mode,2])/96:F3} | drift {ToMs(totals[mode,3])/96:F3} | contact {ToMs(totals[mode,4])/96:F3} | ledger {ToMs(totals[mode,5])/96:F3} ms | diagnostic only"));
+                sessions[mode].Reset();
+                foreach(NodeBeamSolver.ProfileStage stage in stageNames)
+                    Require(solver.ProfileTicks(stage)==0,"Spatial stage timers reset");
+            }
             Require(optimized.Rig.MaterialGuardEvaluations==1&&baseline.Rig.MaterialGuardEvaluations==1,"Fixed-duration material guard cached");
             Require(b.DiscreteFaceGeometryQueries<=a.DiscreteFaceGeometryQueries&&b.PatchBoundsValidationFaces<=a.PatchBoundsValidationFaces,
                 "No extra contact geometry queries");
