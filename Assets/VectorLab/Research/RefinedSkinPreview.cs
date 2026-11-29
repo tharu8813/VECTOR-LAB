@@ -16,6 +16,8 @@ namespace VectorLab.Research
         [SerializeField] private bool hideBrokenEdges=true;
         [SerializeField] private bool showBeams=true;
         [SerializeField] private bool autoRun;
+        [SerializeField] private bool showControls=true;
+        [SerializeField,Range(.1f,1f)] private float playbackRate=.25f;
         private const float Dt=1f/120;
         private const int Substeps=92, MaxTicksPerUpdate=2;
         private RefinedFrontChassis model;
@@ -25,13 +27,24 @@ namespace VectorLab.Research
         private readonly GameObject[] panels=new GameObject[5];
         private readonly Vector3[] vertices=new Vector3[RefinedSkinBinding.VerticesPerPanel];
         private readonly int[] indices=new int[RefinedSkinBinding.IndicesPerPanel];
-        private Material ownedMaterial;
+        private Material ownedMaterial,obstacleMaterial,beamMaterial;
+        private GameObject obstacle,striker,beamObject;
+        private Mesh beamMesh;
+        private Vector3[] beamVertices;
+        private int[] beamIndices;
+        private int visibleTriangles,brokenBeams;
+        private double lastStepMs,lastRefreshMs;
         private bool running,failed;
         private int completed,limit;
         private float accumulator;
         public int CompletedTicks=>completed;
         public bool Running=>running;
         public bool Failed=>failed;
+        public int TickLimit=>limit;
+        public int VisibleTriangles=>visibleTriangles;
+        public int BrokenBeams=>brokenBeams;
+        public double LastStepMs=>lastStepMs;
+        public double LastRefreshMs=>lastRefreshMs;
         public double DroppedWallSeconds { get; private set; }
 
         private void OnEnable()
@@ -70,7 +83,8 @@ namespace VectorLab.Research
                 child.AddComponent<MeshFilter>().sharedMesh=mesh;
                 child.AddComponent<MeshRenderer>().sharedMaterial=material;
             }
-            limit=roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;
+            CreateResearchVisuals();
+            limit=roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
             else
             {
@@ -104,7 +118,7 @@ namespace VectorLab.Research
             if(!running||solver==null||failed)return;
             try
             {
-                accumulator+=Time.unscaledDeltaTime;
+                accumulator+=Time.unscaledDeltaTime*Mathf.Clamp(playbackRate,.1f,1f);
                 float cap=Dt*MaxTicksPerUpdate;
                 if(accumulator>cap){DroppedWallSeconds+=accumulator-cap;accumulator=cap;}
                 int ticks=0;
@@ -115,19 +129,106 @@ namespace VectorLab.Research
             }
             catch(Exception e){StopOnError(e);}
         }
-        private void Tick(){solver.Step(Dt,Substeps,Vector3.zero);completed++;}
+        private void Tick()
+        {
+            long start=System.Diagnostics.Stopwatch.GetTimestamp();
+            solver.Step(Dt,Substeps,Vector3.zero);completed++;
+            lastStepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        }
         private void StopOnError(Exception e){failed=true;PausePreview();Debug.LogException(e,this);}
         private void Refresh()
         {
+            long start=System.Diagnostics.Stopwatch.GetTimestamp();
+            visibleTriangles=0;
             for(int p=0;p<5;p++)
             {
                 var panel=(RefinedSkinBinding.Panel)p;
                 binding.CopyVertices(panel,vertices);
-                int count=binding.CopyTriangles(panel,indices,hideBrokenEdges);
+                int count=binding.CopyTriangles(panel,indices,hideBrokenEdges);visibleTriangles+=count/3;
                 var mesh=meshes[p];mesh.vertices=vertices;
                 mesh.SetTriangles(indices,0,count,0,false);
                 mesh.RecalculateNormals();mesh.RecalculateBounds();
             }
+            int indexCount=0;brokenBeams=0;
+            for(int i=0;i<model.NodeCount;i++)beamVertices[i]=solver.Position(i);
+            for(int i=0;i<model.BeamCount;i++)
+            {
+                if(solver.IsBroken(i)){brokenBeams++;continue;}
+                var b=model.Beam(i);beamIndices[indexCount++]=b.A;beamIndices[indexCount++]=b.B;
+            }
+            beamMesh.vertices=beamVertices;
+            beamMesh.SetIndices(beamIndices,0,indexCount,MeshTopology.Lines,0,false);
+            beamMesh.RecalculateBounds();beamObject.SetActive(showBeams);
+            if(striker!=null)striker.transform.localPosition=solver.Position(model.NodeCount);
+            lastRefreshMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        }
+        private Material MakeMaterial(string name,Color color,bool lines=false)
+        {
+            var shader=lines?Shader.Find("Unlit/Color"):Shader.Find("Universal Render Pipeline/Lit");
+            if(shader==null)shader=Shader.Find("Standard");
+            if(shader==null)throw new InvalidOperationException("Research visualization shader unavailable");
+            return new Material(shader){name=name,color=color};
+        }
+        private GameObject Primitive(string name,PrimitiveType type,Vector3 center,Vector3 size)
+        {
+            var obj=GameObject.CreatePrimitive(type);obj.name=name;obj.transform.SetParent(transform,false);
+            obj.transform.localPosition=center;obj.transform.localScale=size;
+            var collider=obj.GetComponent<Collider>();if(collider!=null){collider.enabled=false;Destroy(collider);}
+            obj.GetComponent<Renderer>().sharedMaterial=obstacleMaterial;
+            return obj;
+        }
+        private void CreateResearchVisuals()
+        {
+            obstacleMaterial=MakeMaterial("Research obstacle",new Color(.82f,.42f,.12f));
+            beamMaterial=MakeMaterial("Research beams",new Color(.10f,.85f,.95f),true);
+            if(solver.PlaneCount==1)
+            {
+                var plane=solver.PlaneGeometry(0);
+                // Only the front-wall scenario uses a plane; the slab is a finite display of the infinite plane.
+                obstacle=Primitive("Front wall (visual only)",PrimitiveType.Cube,
+                    plane.Normal*(plane.Offset-.12f)+Vector3.up*.95f,new Vector3(3.6f,2.4f,.24f));
+            }
+            else if(solver.BoxCount==1)
+            {
+                var box=solver.BoxGeometry(0);
+                obstacle=Primitive("Side obstacle (visual only)",PrimitiveType.Cube,(box.Min+box.Max)*.5f,box.Max-box.Min);
+            }
+            if(solver.NodeCount>model.NodeCount)
+                striker=Primitive("Roof striker (visual only)",PrimitiveType.Sphere,solver.Position(model.NodeCount),Vector3.one*(2*PanelCoupon.StrikerRadius));
+            beamObject=new GameObject("Structural beams");beamObject.transform.SetParent(transform,false);
+            beamMesh=new Mesh{name="Research beam lines"};beamMesh.MarkDynamic();
+            beamObject.AddComponent<MeshFilter>().sharedMesh=beamMesh;
+            beamObject.AddComponent<MeshRenderer>().sharedMaterial=beamMaterial;
+            beamVertices=new Vector3[model.NodeCount];beamIndices=new int[model.BeamCount*2];
+        }
+        private void OnGUI()
+        {
+            if(!showControls||!Application.isPlaying)return;
+            GUILayout.BeginArea(new Rect(12,12,340,300),GUI.skin.box);
+            GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
+            GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
+            GUILayout.BeginHorizontal();
+            foreach(Impact choice in new[]{Impact.Front,Impact.Left,Impact.Right,Impact.Roof})
+                if(GUILayout.Button(choice.ToString())){impact=choice;ResetPreview();}
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            foreach(float value in new[]{2.5f,3f,3.5f})
+                if(GUILayout.Button(value.ToString("F1")+" m/s")){speed=value;ResetPreview();}
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if(GUILayout.Button(running?"Pause":"Run")){if(running)PausePreview();else RunPreview();}
+            if(GUILayout.Button("Step"))StepPreview();if(GUILayout.Button("Reset"))ResetPreview();
+            GUILayout.EndHorizontal();
+            bool beams=GUILayout.Toggle(showBeams,"Structural beams");
+            bool tears=GUILayout.Toggle(hideBrokenEdges,"Hide broken-edge triangles");
+            if(beams!=showBeams||tears!=hideBrokenEdges)
+            {showBeams=beams;hideBrokenEdges=tears;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
+            GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
+            playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
+            GUILayout.Label($"Triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
+            GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
+            GUILayout.Label("Synthetic model / no PhysX coupling");
+            GUILayout.EndArea();
         }
         private void OnDrawGizmos()
         {
@@ -151,12 +252,18 @@ namespace VectorLab.Research
             binding=null;solver=null;model=null;
             for(int p=0;p<5;p++)
             {
-                if(panels[p]!=null)Destroy(panels[p]);
+                if(panels[p]!=null){panels[p].SetActive(false);Destroy(panels[p]);}
                 if(meshes[p]!=null)Destroy(meshes[p]);
                 panels[p]=null;meshes[p]=null;
             }
             if(ownedMaterial!=null)Destroy(ownedMaterial);
             ownedMaterial=null;
+            foreach(var obj in new[]{obstacle,striker,beamObject})if(obj!=null){obj.SetActive(false);Destroy(obj);}
+            obstacle=striker=beamObject=null;
+            if(beamMesh!=null)Destroy(beamMesh);beamMesh=null;
+            if(obstacleMaterial!=null)Destroy(obstacleMaterial);obstacleMaterial=null;
+            if(beamMaterial!=null)Destroy(beamMaterial);beamMaterial=null;
+            beamVertices=null;beamIndices=null;
         }
     }
 }
