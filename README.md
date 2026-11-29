@@ -33,6 +33,12 @@ CSV는 `%USERPROFILE%\AppData\LocalLow\Vector Lab\Vector Lab\Telemetry`에 저�
 
 큰 변형이 생긴 뒤에는 차체 하부 충돌 판정도 줄어든 외곽에 맞춰 달라진다. `F8`로 기록하면 가장 많이 밀린 판정면의 거리가 `max_hull_retreat_m`에 남는다. `R`을 누르면 초기 충돌 판정으로 돌아간다.
 
+### 직접 운전하는 소프트바디 알파 (실험)
+
+Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하면 별도 `Assets/VectorLab/SoftbodyDriving.unity` 씬을 생성하거나 연다. Play 후 Game 창을 클릭하고 W/S/A/D 또는 방향키로 운전한다. S는 전진 중 제동, 저속에서 후진이다. Space는 제동, R은 초기화, B는 구조 빔 표시 전환이다. 앞쪽 주황색 장애물은 실제 노드·빔 솔버의 충돌 상자이며, 외장 메시를 주행 중 갱신한다. 기존 ProvingGround 및 Collision Lab은 그대로 유지한다.
+
+이 알파는 평지 수직 서스펜션과 실제 구조 노드 마찰 충격량, 전륜 조향, 후륜 입력 토크를 연결한 저속 시험이다. 표시 RPM은 엔진 RPM이 아닌 바퀴 RPM이다. 완전한 구동계/변속기, 수평 휠 질량, 접촉점 레버암, 전복·지면 차체 충돌, 복잡한 환경 및 실시간 성능은 미완성이다. 실제 Unity 플레이 검증이 필요하다. 계산량이 많을 때 시뮬레이션 시간은 실제 시간보다 느리다.
+
 ### 배치 검증 및 빌드
 
 ```powershell
