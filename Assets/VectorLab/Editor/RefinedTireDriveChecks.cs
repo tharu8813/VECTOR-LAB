@@ -544,8 +544,69 @@ namespace VectorLab
                 rig.Attitude().Up.y<-.999f,"Inverted pose reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL ROLLOVER FOUNDATION PASS | force couple | inverted drop {ticks} ticks | contact {contact:F4} Ns | residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialRoad()
+        {
+            var grade=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.03f);
+            var bank=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Bank,.08f);
+            var ripple=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Ripple,.08f,8);
+            var point=new Vector3(.7f,1,1.2f);
+            var g=grade.At(point);var b=bank.At(point);var w=ripple.At(point);
+            Require(Math.Abs(g.Point.y-.036f)<1e-6f&&g.Normal.z<0&&g.Normal.x==0&&
+                Math.Abs(b.Point.y-.056f)<1e-6f&&b.Normal.x<0&&b.Normal.z==0,"Road grade and bank geometry");
+            float d=.001f;
+            float dx=(ripple.At(point+Vector3.right*d).Point.y-ripple.At(point-Vector3.right*d).Point.y)/(2*d);
+            float dz=(ripple.At(point+Vector3.forward*d).Point.y-ripple.At(point-Vector3.forward*d).Point.y)/(2*d);
+            Require((w.Normal-new Vector3(-dx,1,-dz).normalized).magnitude<.001f&&
+                (ripple.At(point+Vector3.forward*8).Normal-w.Normal).magnitude<1e-5f,"Ripple analytic normal and periodicity");
+            var rig=new RefinedSpatialSuspension(guided:true);
+            int steps=Math.Max(112,rig.Solver.MinimumMaterialSubsteps(Dt/4)*4);
+            var commands=new RefinedTireDrive.Command[4];
+            for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(150,0,1,10);
+            var flat=new RefinedSpatialRoad();
+            var legacy=rig.StepDriven(Dt,steps,new float[4],commands);
+            var legacyMomentum=rig.Momentum();
+            rig.Reset();
+            var modern=rig.StepOnRoad(Dt,steps,flat,commands);
+            Require((modern.GroundImpulse-legacy.GroundImpulse).magnitude<.001f&&
+                (modern.TireImpulse-legacy.TireImpulse).magnitude<.001f&&
+                (rig.Momentum()-legacyMomentum).magnitude<.001f,"Flat road equivalence");
+            double maxError=0;
+            foreach(var road in new[]{grade,bank,ripple})
+            {
+                rig.Reset();float totalNormal=0;Vector3 totalTire=Vector3.zero;
+                for(int i=0;i<24;i++)
+                {
+                    var before=rig.Momentum();
+                    var tick=rig.StepOnRoad(Dt,steps,road,commands);
+                    var error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse).magnitude;
+                    Require(Finite(error)&&error<2&&tick.TireLoss>=-1e-6&&tick.MaxAngularResidual<1e-8,
+                        "Road impulse and contact audit");
+                    maxError=Math.Max(maxError,error);
+                    totalNormal+=tick.GroundImpulse.y;totalTire+=tick.TireImpulse;
+                    if(road.Shape!=RefinedSpatialRoad.Profile.Ripple)
+                    {
+                        var n=road.At(Vector3.zero).Normal;
+                        Require(Vector3.Cross(tick.GroundImpulse,n).magnitude<.001f&&
+                            Math.Abs(Vector3.Dot(tick.TireImpulse,n))<.001f,"Normal and tangent separation");
+                        Require(Math.Abs(tick.MeanLoads.Total*Dt-tick.GroundImpulse.magnitude)<.01f,"Slope normal load ledger");
+                    }
+                }
+                Require(totalNormal>0&&totalTire.magnitude>0,"Road support and traction");
+            }
+            rig.Reset();
+            var ice=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.03f,grip:0);
+            var noGrip=rig.StepOnRoad(Dt,steps,ice,commands);
+            Require(noGrip.TireImpulse.sqrMagnitude==0&&noGrip.GroundImpulse.z<0&&
+                rig.AngularSpeed(RefinedSuspensionSupport.Corner.FrontLeft)>0,"Frictionless incline still has normal reaction");
+            var bodyGround=new RefinedSpatialSuspension(guided:true,groundContact:true);
+            bool rejected=false;
+            try{bodyGround.StepOnRoad(Dt,steps,grade);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&bodyGround.Solver.ElapsedTime==0,"Reject mixed flat body and curved wheel terrain");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL ROAD PASS | flat equivalence | grade bank ripple | zero grip | max momentum residual {maxError:F6} Ns"));
+        }
         public static void Run()
         {
+            CheckSpatialRoad();
             CheckSpatialRolloverFoundation();
             CheckSpatialAttitude();
             CheckSpatialTireDrive();
