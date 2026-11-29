@@ -380,6 +380,31 @@ namespace VectorLab
                 "Guide reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL GUIDE PASS | guided peak {guidedPeak:F6} m | free peak {freePeak:F6} m | max momentum residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialAttitude()
+        {
+            // Exact synthetic reference geometry: verify sign and yaw invariance
+            // independently of the uncalibrated chassis dynamics.
+            foreach(float yaw in new[]{0f,45f,120f})
+            foreach(float pitch in new[]{-12f,0f,12f})
+            foreach(float roll in new[]{-8f,0f,8f})
+            {
+                var q=Quaternion.AngleAxis(yaw,Vector3.up)*Quaternion.AngleAxis(-pitch,Vector3.right)*
+                    Quaternion.AngleAxis(roll,Vector3.forward);
+                var forward=q*Vector3.forward;var right=q*Vector3.right;
+                var center=new Vector3(2,3,-4);
+                var attitude=RefinedSpatialSuspension.MeasureAttitude(center+forward,center-forward,center+right,center-right);
+                Require(Math.Abs(attitude.PitchDegrees-pitch)<.001f&&Math.Abs(attitude.RollDegrees-roll)<.001f,
+                    "Body attitude sign and yaw invariance");
+                Require(Math.Abs(Vector3.Dot(attitude.Forward,attitude.Right))<1e-5f&&
+                    Vector3.Dot(attitude.Up,q*Vector3.up)>.9999f,"Orthonormal body frame");
+            }
+            var empty=new RefinedSpatialSuspension.WheelLoads();
+            Require(empty.FrontFraction==0&&empty.RightFraction==0,"Zero load ratios");
+            var loads=new RefinedSpatialSuspension.WheelLoads(100,200,300,400);
+            Require(loads.Total==1000&&loads.Front==300&&loads.Right==600&&Math.Abs(loads.FrontFraction-.3f)<1e-6f&&
+                Math.Abs(loads.RightFraction-.6f)<1e-6f,"Corner load aggregation");
+            Debug.Log("VECTOR LAB SPATIAL ATTITUDE PASS | 27 reference poses | corner load aggregation");
+        }
         private static void CheckSpatialTireDrive()
         {
             var rig=new RefinedSpatialSuspension(guided:true);
@@ -388,6 +413,13 @@ namespace VectorLab
             var road=new float[4];var commands=new RefinedTireDrive.Command[4];
             var front=RefinedSuspensionSupport.Corner.FrontLeft;
             double maxError=0,maxAngular=0;
+            var initial=rig.InstantaneousLoads(road);
+            Require(Math.Abs(initial.Total-rig.TotalMass*9.81f)<2,"Initial total wheel load");
+            float maxFrontChange=0,maxSideChange=0,maxPitch=0,maxRoll=0;
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            using var loadsCsv=new StreamWriter("Logs/ResearchHarness/refined-spatial-load-transfer.csv");
+            loadsCsv.WriteLine("scenario,tick,fl_n,fr_n,rl_n,rr_n,total_n,front_fraction,right_fraction,pitch_deg,roll_deg,forward_m_s,lateral_m_s,ax_m_s2,az_m_s2");
+            string scenario="launch";int sampleIndex=0;
             void Set(double torque,double brake=0,double surface=1,double steer=0)
             {
                 for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(torque,brake,surface,steer);
@@ -401,6 +433,24 @@ namespace VectorLab
                 Require(Finite(tick.DriveWork)&&Finite(tick.TireLoss)&&Finite(tick.BrakeLoss)&&
                     tick.TireLoss>=-1e-6&&tick.BrakeLoss>=-1e-6&&tick.MaxAngularResidual<1e-8,"Spatial tire energy and spin audit");
                 maxError=Math.Max(maxError,error);maxAngular=Math.Max(maxAngular,tick.MaxAngularResidual);
+                var loads=tick.MeanLoads;var attitude=rig.Attitude();
+                Require(Finite(loads.Total)&&loads.FrontLeft>=0&&loads.FrontRight>=0&&loads.RearLeft>=0&&loads.RearRight>=0&&
+                    Math.Abs(loads.Total*Dt-tick.GroundImpulse.y)<.01f,"Mean load matches applied ground impulse");
+                Require(Finite(attitude.PitchDegrees)&&Finite(attitude.RollDegrees)&&loads.FrontFraction>=0&&
+                    loads.FrontFraction<=1&&loads.RightFraction>=0&&loads.RightFraction<=1,"Finite body attitude and load fractions");
+                if(scenario=="launch"||scenario=="brake")
+                {
+                    maxFrontChange=Math.Max(maxFrontChange,Math.Abs(loads.FrontFraction-initial.FrontFraction));
+                    maxPitch=Math.Max(maxPitch,Math.Abs(attitude.PitchDegrees));
+                }
+                if(scenario=="left"||scenario=="right")
+                {
+                    maxSideChange=Math.Max(maxSideChange,Math.Abs(loads.RightFraction-initial.RightFraction));
+                    maxRoll=Math.Max(maxRoll,Math.Abs(attitude.RollDegrees));
+                }
+                var v=rig.Momentum()/rig.TotalMass;
+                var acceleration=(rig.Momentum()-before)/(rig.TotalMass*Dt);
+                loadsCsv.WriteLine(FormattableString.Invariant($"{scenario},{++sampleIndex},{loads.FrontLeft:R},{loads.FrontRight:R},{loads.RearLeft:R},{loads.RearRight:R},{loads.Total:R},{loads.FrontFraction:R},{loads.RightFraction:R},{attitude.PitchDegrees:R},{attitude.RollDegrees:R},{Vector3.Dot(v,attitude.Forward):R},{Vector3.Dot(v,attitude.Right):R},{acceleration.x:R},{acceleration.z:R}"));
                 return tick;
             }
             var arm=rig.ContactPoint(front)-rig.HubPosition(front);
@@ -416,32 +466,38 @@ namespace VectorLab
             float forward=rig.Momentum().z;
             Require(work>0&&forward>10&&solver.Momentum().z>1&&rig.AngularSpeed(front)>0,
                 "Hub traction transfers to deformable chassis through guide links");
-            Set(0,600);
+            scenario="brake";sampleIndex=0;Set(0,600);
             for(int i=0;i<72;i++)Advance();
             Require(Math.Abs(rig.Momentum().z)<forward&&Math.Abs(rig.AngularSpeed(front))<2,"Spatial braking");
-            rig.Reset();Set(-150);
+            scenario="reverse";sampleIndex=0;rig.Reset();Set(-150);
             for(int i=0;i<24;i++)Advance();
             Require(rig.Momentum().z< -5&&rig.AngularSpeed(front)<0,"Spatial reverse");
-            rig.Reset();Set(150,0,0);
+            scenario="frictionless";sampleIndex=0;rig.Reset();Set(150,0,0);
             for(int i=0;i<6;i++)Require(Advance().TireImpulse.sqrMagnitude==0,"Frictionless hub");
             Require(rig.AngularSpeed(front)>0&&Math.Abs(rig.Momentum().z)<.01f,"Free wheel spin without traction");
-            rig.Reset();Set(150);
+            scenario="airborne";sampleIndex=0;rig.Reset();Set(150);
             for(int i=0;i<4;i++)road[i]=-1;
-            for(int i=0;i<6;i++)Require(Advance().TireImpulse.sqrMagnitude==0,"Airborne hub");
+            for(int i=0;i<6;i++){var t=Advance();Require(t.TireImpulse.sqrMagnitude==0&&t.MeanLoads.Total==0,"Airborne hub and zero load");}
             Require(rig.AngularSpeed(front)>0,"Airborne spin");
             Array.Clear(road,0,4);
             float Turn(double angle)
             {
+                scenario=angle<0?"left":"right";sampleIndex=0;
                 rig.Reset();Set(150,0,1,angle);
-                return Advance().TireImpulse.x;
+                float first=Advance().TireImpulse.x;
+                for(int i=1;i<48;i++)Advance();
+                return first;
             }
             Require(Turn(25)>0&&Turn(-25)<0,"Mirrored steering traction");
+            Require(maxFrontChange>1e-5f&&maxSideChange>1e-5f&&maxPitch>1e-5f&&maxRoll>1e-5f,"Measurable dynamic load and attitude response");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL LOAD TRANSFER | front fraction delta {maxFrontChange:F6} | right fraction delta {maxSideChange:F6} | pitch {maxPitch:F4} deg | roll {maxRoll:F4} deg | diagnostic, not calibrated"));
             rig.Reset();
             Require(rig.AngularSpeed(front)==0&&rig.Momentum().sqrMagnitude==0&&solver.ElapsedTime==0,"Driven spatial reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE PASS | launch momentum {forward:F4} Ns | max momentum residual {maxError:F6} Ns | axle residual {maxAngular:E3} Nms"));
         }
         public static void Run()
         {
+            CheckSpatialAttitude();
             CheckSpatialTireDrive();
             CheckSpatialGuideLinks();
             CheckSpatialSuspension();
