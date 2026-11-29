@@ -12,6 +12,7 @@ internal static class Program
     private static System.Collections.Generic.IEnumerable<(string Name,Action Run)> ResearchChecks()
     {
         yield return ("spatial-benchmark-plan",SpatialBenchmarkPlanChecks);
+        yield return ("fixed-tick-clock",FixedTickClockChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -57,6 +58,43 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void FixedTickClockChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        foreach(int fps in new[]{30,60,120,144,240})
+        {
+            var clock=new FixedTickClock(120);int ticks=0;double dropped=0;
+            for(int frame=0;frame<fps*2;frame++)
+            {
+                dropped+=clock.Advance(1.0/fps,1,4);
+                while(clock.HasTick){clock.ConsumeTick();ticks++;}
+            }
+            Require(ticks==240&&Math.Abs(dropped)<1e-9&&clock.PendingSeconds<1e-9,"Frame-rate independence "+fps);
+        }
+        var c=new FixedTickClock(120);
+        Require(c.Advance(.1,1,4)>.06&&c.HasTick&&c.Alpha==1,"Long frame cap");
+        c.ConsumeTick();
+        Require(c.HasTick&&c.PendingSeconds>2*c.TickSeconds,"CPU budget backlog");
+        c.Advance(0,1,4);
+        int remaining=0;while(c.HasTick){c.ConsumeTick();remaining++;}
+        Require(remaining==3&&c.Alpha<1e-9,"Backlog drain");
+        c.Advance(c.TickSeconds*.5,1,4);
+        Require(!c.HasTick&&Math.Abs(c.Alpha-.5)<1e-9,"Fractional presentation alpha");
+        c.Reset();Require(c.PendingSeconds==0&&c.Alpha==0&&!c.HasTick,"Pause/reset clears backlog");
+        int slow=0;for(int i=0;i<60;i++)
+        {c.Advance(1.0/60,.25,2);while(c.HasTick){c.ConsumeTick();slow++;}}
+        Require(slow==30,"Quarter speed");
+        c.Reset();
+        double droppedWall=c.Advance(1,.25,2);
+        Require(Math.Abs(droppedWall-(1-2*c.TickSeconds/.25))<1e-9,"Dropped wall seconds");
+        c.Reset();bool rejected=false;
+        try{c.ConsumeTick();}catch(InvalidOperationException){rejected=true;}
+        Require(rejected,"Empty consume must fail");
+        foreach(double bad in new[]{-1d,double.NaN,double.PositiveInfinity})
+        {rejected=false;try{c.Advance(bad,1,4);}catch(ArgumentException){rejected=true;}Require(rejected&&c.PendingSeconds==0,"Invalid delta");}
+        Console.WriteLine("VECTOR LAB FIXED TICK CLOCK PASS | 30-240 fps, cap, budget backlog, pause, quarter speed, alpha");
+    }
+
     private static void SpatialBenchmarkPlanChecks()
     {
         var phases=SpatialBenchmarkPlan.CreatePhases();

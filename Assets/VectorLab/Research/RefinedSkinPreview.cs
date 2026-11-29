@@ -151,7 +151,8 @@ namespace VectorLab.Research
         private double lastStepMs,lastRefreshMs;
         private bool running,failed;
         private int completed,limit;
-        private float accumulator;
+        private readonly FixedTickClock tickClock=new FixedTickClock(120);
+        private bool spatialRenderDirty;
         public int CompletedTicks=>completed;
         public bool Running=>running;
         public bool Failed=>failed;
@@ -383,7 +384,7 @@ namespace VectorLab.Research
                 CreateDrivingVisuals();
                 CreateDrivingAudio();
             }
-            limit=drivingMode?int.MaxValue:roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
+            limit=drivingMode?int.MaxValue:roof?30:24;completed=0;tickClock.Reset();spatialRenderDirty=false;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(drivingMode)running=true;
             else if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
             else
@@ -404,7 +405,7 @@ namespace VectorLab.Research
         [ContextMenu("Research/Run")]
         public void RunPreview(){if(solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
         [ContextMenu("Research/Pause")]
-        public void PausePreview(){running=false;accumulator=0;drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;}
+        public void PausePreview(){running=false;tickClock.Reset();drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;}
         [ContextMenu("Research/Step One Tick")]
         public void StepPreview()
         {
@@ -438,21 +439,24 @@ namespace VectorLab.Research
             try
             {
                 float rate=drivingMode?1f:Mathf.Clamp(playbackRate,.1f,1f);
-                accumulator+=Time.unscaledDeltaTime*rate;
                 int maxTicks=drivingMode?MaxDrivingTicksPerUpdate:MaxTicksPerUpdate;
-                float cap=Dt*maxTicks;
-                if(accumulator>cap){DroppedWallSeconds+=(accumulator-cap)/rate;accumulator=cap;}
+                DroppedWallSeconds+=tickClock.Advance(Time.unscaledDeltaTime,rate,maxTicks);
                 int ticks=0;
                 long frameStart=System.Diagnostics.Stopwatch.GetTimestamp();
-                while(accumulator>=Dt&&ticks<maxTicks&&completed<limit)
+                while(tickClock.HasTick&&ticks<maxTicks&&completed<limit)
                 {
-                    Tick();accumulator-=Dt;ticks++;
+                    Tick();tickClock.ConsumeTick();ticks++;
+                    if(spatialSession!=null)spatialRenderDirty=true;
                     if(drivingMode&&(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency>=DrivingPhysicsBudgetMs)break;
                 }
                 framePhysicsMs=(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency;
                 if(drivingMode&&Time.unscaledDeltaTime>0)
                     simulationRate=Mathf.Lerp(simulationRate,ticks*Dt/Time.unscaledDeltaTime,1-Mathf.Exp(-3*Time.unscaledDeltaTime));
-                if(ticks>0||(drivingMode&&beamGeometryDirty&&showBeams))Refresh();
+                if(ticks>0||(drivingMode&&beamGeometryDirty&&showBeams))
+                {
+                    if(spatialSession!=null)spatialRenderDirty=true;
+                    else Refresh();
+                }
                 CheckDrivingBoundary();
                 if(completed>=limit)PausePreview();
             }
@@ -550,6 +554,7 @@ namespace VectorLab.Research
         }
         private void Refresh()
         {
+            spatialRenderDirty=false;
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             components.Refresh();
             // Cosmetic skin uses component-aware weights and removes triangles
@@ -837,6 +842,13 @@ namespace VectorLab.Research
         private void LateUpdate()
         {
             if(!drivingMode)return;
+            // Only the final state of a multi-tick frame is uploaded. Pausing
+            // on a boundary still presents the last completed physical state.
+            if(spatialRenderDirty&&solver!=null&&!failed)
+            {
+                try{Refresh();}
+                catch(Exception e){StopOnError(e);return;}
+            }
             UpdateDrivingAudio();
             if(solver==null||drivingCamera==null)return;
             var pose=RefinedDrivingHandling.CameraTarget(DrivingCenter,DriveForward(),DrivingForwardSpeed,cameraMode);
@@ -1105,6 +1117,7 @@ namespace VectorLab.Research
         {
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
+            tickClock.Reset();spatialRenderDirty=false;
             renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);
             if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
             if(trackVisualRoot!=null){trackVisualRoot.SetActive(false);Destroy(trackVisualRoot);}trackVisualRoot=null;
