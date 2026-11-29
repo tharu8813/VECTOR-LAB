@@ -150,8 +150,10 @@ namespace VectorLab.Research
             public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody,TireImpulse,BodyContactImpulse;
             public readonly double DriveWork,TireLoss,BrakeLoss,MaxAngularResidual,DifferentialLoss,RearInputAngularImpulse,RejectedAxleAngularImpulse,MaxDifferentialResidual;
             public readonly WheelLoads MeanLoads;
-            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0)
-            {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;TireImpulse=tire;
+            public readonly int CurbCcdHits;
+            public readonly double CurbCcdLoss;
+            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0)
+            {CurbCcdHits=curbCcdHits;CurbCcdLoss=curbCcdLoss;SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;TireImpulse=tire;
                 DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;MeanLoads=meanLoads;BodyContactImpulse=bodyContact;DifferentialLoss=differentialLoss;
                 RearInputAngularImpulse=rearInput;RejectedAxleAngularImpulse=rejected;MaxDifferentialResidual=differentialResidual;}
         }
@@ -517,6 +519,7 @@ namespace VectorLab.Research
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
+            int ccdHits=0;double ccdLoss=0;
             float fl=0,fr=0,rl=0,rr=0;
             var contactBefore=Solver.ContactImpulse;
             for(int slice=0;slice<Slices;slice++)
@@ -568,7 +571,15 @@ namespace VectorLab.Research
                         tireLoss+=result.ContactLoss;brakeLoss+=result.BrakeLoss;
                         angular=Math.Max(angular,Math.Abs(result.AngularResidual));
                     }
-                    hub[i]+=velocity[i]*h;
+                    if(road!=null&&road.TrySweepCurb(hub[i],velocity[i]*h,(float)Radius,out var hit))
+                    {
+                        var before=velocity[i];
+                        var response=SpatialCurbSweep.Resolve(hub[i],before,h,WheelMass,hit);
+                        hub[i]=response.Position;velocity[i]=response.Velocity;
+                        roadImpulse+=(velocity[i]-before)*WheelMass;
+                        ccdHits++;ccdLoss+=response.KineticLoss;
+                    }
+                    else hub[i]+=velocity[i]*h;
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=roadImpulse;
                 }
@@ -583,7 +594,7 @@ namespace VectorLab.Research
             }
             graph.Refresh();RefreshDamage();
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
-                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore,differentialLoss,rearInput,rejected,differentialResidual);
+                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss);
         }
     }
 }
