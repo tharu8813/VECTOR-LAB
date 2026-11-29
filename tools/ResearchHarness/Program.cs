@@ -16,6 +16,7 @@ internal static class Program
         yield return ("spatial-render-snapshots",SpatialRenderSnapshotChecks);
         yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
+        yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -61,6 +62,61 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialRoadProjectionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(var shape in new[]{RefinedSpatialRoad.Profile.Flat,RefinedSpatialRoad.Profile.Grade,RefinedSpatialRoad.Profile.Bank})
+        foreach(float slope in new[]{-.4f,0,.4f})
+        {
+            var road=new RefinedSpatialRoad(shape,slope,useClosestPointContact:true);
+            var hub=new Vector3(1,.7f,1.5f);
+            var vertical=road.At(hub);
+            Require(road.TryClosestPoint(hub,out var projected),"Plane projection");
+            Require(Vector3.Cross(hub-projected.Point,projected.Normal).magnitude<1e-5f,"Plane perpendicular");
+            Require(Math.Abs(Vector3.Dot(hub-projected.Point,projected.Normal)-
+                Vector3.Dot(hub-vertical.Point,vertical.Normal))<1e-6f,"Plane signed distance");
+            Require(Same(projected.Point,road.At(projected.Point).Point),"Point on plane");
+            if(shape==RefinedSpatialRoad.Profile.Flat||slope==0)
+                Require(Same(projected.Point,vertical.Point)&&Same(projected.Normal,vertical.Normal),"Flat exact");
+        }
+        var curved=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Ripple,.2f,8,grip:.65f,useClosestPointContact:true);
+        var legacy=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Ripple,.2f,8,grip:.65f);
+        int converged=0,moved=0;
+        foreach(float x in new[]{-2f,-.6f,0,.6f,2})
+        foreach(float z in new[]{-3f,-1.3f,0,1.3f,3})
+        foreach(float height in new[]{-.2f,0,.3f,.6f})
+        {
+            var point=curved.At(new Vector3(x,0,z)).Point;
+            var hub=point+Vector3.up*height;
+            var vertical=curved.At(hub);
+            Require(Same(legacy.ContactAt(hub).Point,vertical.Point),"Legacy opt-in contract");
+            if(!curved.TryClosestPoint(hub,out var result))
+            {Require(Same(result.Point,vertical.Point)&&Same(result.Normal,vertical.Normal),"Safe fallback");continue;}
+            converged++;
+            Require(Same(result.Point,curved.At(result.Point).Point)&&result.Grip==.65f,"Surface membership and grip");
+            Require(Math.Abs(result.Normal.magnitude-1)<1e-5f&&result.Normal.y>0,"Unit upward normal");
+            Require(Vector3.Cross(hub-result.Point,result.Normal).magnitude<=1e-4f,"Stationary distance");
+            Require((hub-result.Point).sqrMagnitude<=(hub-vertical.Point).sqrMagnitude+1e-7f,"Nonincreasing distance");
+            if((result.Point-vertical.Point).sqrMagnitude>1e-6f)moved++;
+        }
+        Require(converged>=90&&moved>=20,"Ripple projection coverage");
+        var far=new Vector3(0,10,0);
+        Require(!curved.TryClosestPoint(far,out var fallback)&&Same(fallback.Point,curved.At(far).Point),"Far fallback");
+        var a=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        var b=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(useClosestPointContact:true));
+        var c=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Ripple,.05f,12,useClosestPointContact:true));
+        for(int i=0;i<48;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<36,brake:i>=36,steer:i>=24&&i<36?.2f:0);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
     private static void SpatialCamberTractionChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
