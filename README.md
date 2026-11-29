@@ -49,6 +49,16 @@ Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하
 
 추가 물리 최적화는 고정된 바퀴 마운트 인덱스/역질량, 반복 조향각의 삼각함수, 동일한 물리 틱 길이의 재료 안전 하한 계산을 재사용한다. 변형된 마운트 위치·속도와 타이어 접촉은 매 결합 슬라이스에서 다시 계산하며 120Hz, 4개 결합 슬라이스, 최소 112 서브스텝 및 에너지 추적을 유지한다. 연구 하네스의 `Logs/ResearchHarness/refined-tire-drive-timing.csv`에는 전진/제동/후진/무마찰/공중/횡미끄럼별 실제 결합 틱 평균, p95, 최대 시간과 120Hz(8.333ms) 예산 충족 여부를 기록한다. 시간은 진단 지표이며 CI 합격 조건을 완화하거나 실제 Unity FPS를 보장하지 않는다.
 
+### 소프트바디 주행 알파 독립 실행형 Windows 배포
+
+Unity 6000.3.24f1 및 Windows Standalone 빌드 모듈이 설치된 개발 PC에서 Unity를 종료하고 다음 명령을 실행한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-driving-windows.ps1
+```
+
+필요하면 `-UnityEditor` 인수로 설치 경로를 지정한다. `Builds/SoftbodyDriving/<고유 빌드 ID>/VectorLab.exe` 와 같은 상위 디렉터리의 `VectorLab-DrivingAlpha-Windows-x64-<ID>.zip`, SHA256 확인 파일이 생성된다. ZIP 전체를 풀고 EXE를 실행한다. 플레이하는 PC에는 Unity Editor가 필요하지 않지만 EXE만 따로 복사하면 안 된다. 빌드는 임시 주행 씬에서 일반 실행용(Development 플래그 없음)으로 진행되며 기존 연구 씬과 빌드 목록을 수정하지 않는다. Unity 메뉴 `Vector Lab → Build Windows Driving Alpha` 로도 실행 파일을 빌드할 수 있으며 ZIP 패키징은 PowerShell 스크립트에서 수행한다. 빌드 로그는 `Logs/Verification/driving-release-<ID>.log` 에 남는다. 독립 실행형에서는 Esc로 종료하고 포커스를 잃으면 일시정지한다(P로 재개). 기존 ProvingGround 빌드는 별도로 유지한다. 현재 GitHub CI는 Unity Windows 빌드 및 실제 플레이를 실행하지 않으므로 패키지 실물 검증은 별도 필요하다.
+
 ### 실제 소프트바디 주행 플레이어 검증 (Windows)
 
 Unity를 종료한 뒤 프로젝트 루트에서 `powershell -ExecutionPolicy Bypass -File .\scripts\verify-driving-player.ps1` 을 실행한다. 필요한 경우 `-UnityEditor` 로 설치 경로, `-TimeoutSeconds 600` 으로 실행 제한을 지정할 수 있다. 임시 씬으로 Windows 플레이어를 빌드하여 5개 트랙 초기화, 메시 공유/정리, 가속·제동·후진, 좌우 실제 차체 방향 변화, 정상 출발 위치에서 정면/오프셋 벽 접촉, 접촉 후 복구를 검사한다. 벽 접촉은 실제 솔버 충격량 횟수로 판단하며 파손 개수는 진단 정보다. 결과는 `Logs/Verification/driving-player-build.log` 및 `driving-player.log` 에 남는다. 성공 마커는 `VECTOR LAB DRIVING PLAYER PASS` 이다. 이 검사는 입력 주입 방식의 무그래픽 실행이며 실제 키보드, 카메라 렌더링, UI 배치, FPS 검증을 대신하지 않는다. GitHub의 기존 .NET shim CI는 이 Unity 전용 검사를 실행하지 않는다.
