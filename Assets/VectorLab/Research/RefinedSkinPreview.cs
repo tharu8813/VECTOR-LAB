@@ -641,10 +641,10 @@ namespace VectorLab.Research
                 }
                 if(failed||outsideTrack||!running)
                 {
-                    float bx=(w-340)*.5f;
-                    HudFill(new Rect(bx,16,340,65),HudPanel);
-                    HudLabel(new Rect(bx+12,23,316,26),failed?"SIMULATION FAILED":outsideTrack?"OUTSIDE TEST PAD":"PAUSED",hudTitle,HudWarning);
-                    HudLabel(new Rect(bx+12,50,316,22),failed?"Check Console / R reset":outsideTrack?"R to restart":"P to resume",hudSmall,Color.white);
+                    float bx=(w-340)*.5f,by=h*.5f;
+                    HudFill(new Rect(bx,by,340,65),HudPanel);
+                    HudLabel(new Rect(bx+12,by+7,316,26),failed?"SIMULATION FAILED":outsideTrack?"OUTSIDE TEST PAD":"PAUSED",hudTitle,HudWarning);
+                    HudLabel(new Rect(bx+12,by+34,316,22),failed?"Check Console / R reset":outsideTrack?"R to restart":"P to resume",hudSmall,Color.white);
                 }
             }
             finally{GUI.matrix=previous;GUI.color=previousColor;GUI.contentColor=previousContent;}
