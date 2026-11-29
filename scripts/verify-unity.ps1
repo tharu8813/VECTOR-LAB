@@ -3,7 +3,8 @@ param(
     [switch]$BuildImpact,
     [switch]$StrictResearch,
     [switch]$ProfileResearch,
-    [switch]$ResearchScene
+    [switch]$ResearchScene,
+    [switch]$ResearchPlayer
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -39,6 +40,20 @@ if ($ProfileResearch) {
 }
 if ($ResearchScene) {
     Invoke-EditorCheck 'VectorLab.CreateRefinedResearchScene.RunSceneSmoke' 'research-scene.log' 'VECTOR LAB RESEARCH SCENE SMOKE PASS'
+}
+if ($ResearchPlayer) {
+    Invoke-EditorCheck 'VectorLab.CreateRefinedResearchScene.BuildResearchPlayerSmoke' 'research-player-build.log' 'VECTOR LAB RESEARCH PLAYER BUILD PASS'
+    $exe = Join-Path $root 'Builds\ResearchSmoke\VectorLab.exe'
+    $log = Join-Path $logs 'research-player.log'
+    Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList ('-batchmode -nographics -vector-research-smoke -logFile "' + $log + '"') -PassThru
+    if (-not $p.WaitForExit(180000)) {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        throw "Research player timed out; see $log"
+    }
+    if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $log) -or
+        -not (Select-String -LiteralPath $log -SimpleMatch 'VECTOR LAB RESEARCH PLAYER PASS' -Quiet) -or
+        (Select-String -LiteralPath $log -SimpleMatch 'VECTOR LAB RESEARCH PLAYER FAIL' -Quiet)) { throw "Research player smoke failed; see $log" }
 }
 Invoke-EditorCheck 'VectorLab.DrivingChecks.Run' 'driving.log' 'VECTOR LAB PASS'
 if ($BuildImpact) {
