@@ -19,6 +19,19 @@ namespace VectorLab.Research
         private readonly float[] restHub=new float[4],freeLength=new float[4],height=new float[4],velocity=new float[4];
         private readonly Sample[] samples=new Sample[4];
         private readonly float[] nextHeight=new float[4],nextVelocity=new float[4];
+        private float guardDuration=-1;
+        private int guardMinimum;
+        // Material guard is computed from immutable mass/stiffness bounds.
+        public long MaterialGuardEvaluations { get; private set; }
+        private int CachedMaterialMinimum(float duration)
+        {
+            if(duration!=guardDuration)
+            {
+                guardMinimum=solver.MinimumMaterialSubsteps(duration);
+                guardDuration=duration;MaterialGuardEvaluations++;
+            }
+            return guardMinimum;
+        }
         public const float ReferenceVehicleMass=1500f;
         public const float MassNeutralBodyScale=(ReferenceVehicleMass-4*WheelMass)/ReferenceVehicleMass;
         public float SprungMass=>layout.TotalMass;
@@ -67,7 +80,7 @@ namespace VectorLab.Research
         public int MinimumSubsteps(float dt)
         {
             if(!Finite(dt)||dt<=0||dt>1f/120)throw new ArgumentException("Invalid coupled duration");
-            int minimum=solver.MinimumMaterialSubsteps(dt/CouplingSlices);
+            int minimum=CachedMaterialMinimum(dt/CouplingSlices);
             return minimum==0||minimum>1024/CouplingSlices?0:minimum*CouplingSlices;
         }
         public void Reset()
@@ -118,7 +131,7 @@ namespace VectorLab.Research
                 groundHeights==null||groundHeights.Length!=4)throw new ArgumentException("Invalid coupled suspension tick");
             for(int i=0;i<4;i++)if(!Finite(groundHeights[i]))throw new ArgumentException("Nonfinite road height");
             float h=dt/CouplingSlices;int inner=substeps/CouplingSlices;
-            int minimum=solver.MinimumMaterialSubsteps(h);
+            int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Coupled material step guard");
             double ground=0,spring=0,gravity=0,drive=0,tire=0,brake=0,angular=0;
             Vector3 horizontal=Vector3.zero;
