@@ -921,6 +921,14 @@ Extend RefinedSedanBinding with optional refreshed structural component snapshot
 
 Preview keeps the existing sedan visible when separation occurs, refreshes each material's reusable index buffer and reports retained triangle count. Research patches remain independently selectable. Extend real-asset checks to all five commanded release cases with prescribed relative displacement, checking no cross-component weight leakage, coincident seams, retained index ordering, actual detached geometry in at least one case, read-only state and full reset. The measured per-panel coverage is pending CI; no guarantee every panel has a visible high-detail fragment. Actual Unity compilation/rendering, natural detachment, local rotation and sustained 120 Hz remain unverified. No driving or default solver changes.
 
+## S06f-7h: independent detached exterior rotation frames
+
+CI #273 (46229849307, 3a41db9) passed both jobs, failures=0. Detailed component skin retains detached triangles and removes bridging triangles in 4/5 panel release cases, 190 removed and 166 detached triangles summed across cases. This is not complete five-part asset coverage. Operating point 27/27 candidates, worst p95 8.471 ms, Step-only 120 Hz budget false.
+
+RefinedSedanBinding now selects a deterministic rest triangle for each detached structural component containing exterior anchors (lowest eligible node ID, farthest rest node, maximum rest triangle area). Its current axes are computed from the same three nodes; the rest offset from the component-filtered weighted centroid follows that orientation. Degenerate, collapsed or singleton components fall back to displacement-only mapping without retaining stale orientation. Main body correction and the unsplit path are unchanged. Arrays are reused; this is component-level rotation, not a local elastic gradient or physical part detachment contact model. Preview reports number of valid detached rotation frames.
+
+Regression checks all five commanded releases with simultaneous prescribed 37-degree main-body and 137-degree detached-component rotations and different translations, target vertex error < .02 mm, coincident seams, collapsed detached frame equivalence to legacy, recovery, singleton fallback and reset. Prior material topology checks retained. New CI pending, numerical target not yet measured. Next identify the uncovered panel and improve cosmetic coverage with explicit panel association or fallback patch rendering; actual Unity compile/play-mode verification and stable 120 Hz remain open. No driving or solver changes.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
