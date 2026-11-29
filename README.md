@@ -45,6 +45,10 @@ $editor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe'
 
 속도별 충돌 검사는 같은 배치 빌드 명령의 실행 메서드를 `VectorLab.CreateProvingGround.BuildImpactChecks`로 바꾼 뒤, 생성된 `Builds/ImpactChecks/VectorLab.exe`를 `-batchmode -nographics -vector-impact-checks -logFile unity-impact-player.log` 인수로 실행한다. 정면·오프셋·측면·후면 각 3건이 통과하면 `VECTOR LAB IMPACT PASS`가 출력된다.
 
+### 연체 물리 연구 검증
+
+`Assets/VectorLab/Research`에 기존 차량과 분리된 노드·빔 실험 모듈이 있다. Unity Editor를 닫고 `scripts/verify-unity.ps1`을 실행하면 연구 및 기존 주행 검사를 순서대로 실행한다. `-BuildImpact`를 추가하면 Windows 충돌 플레이어 검사도 실행한다. 현재 연구 모듈의 Unity 실행 결과는 아직 확인되지 않았다. [연구 구조와 한계](docs/node-beam-research.md)
+
 ## 웹 비교용 프로토타입
 
 Node.js 24 LTS와 npm, 최신 Chromium 계열 브라우저를 사용한다. 현재 외부 npm 의존성은 없다.

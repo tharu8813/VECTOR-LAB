@@ -1,0 +1,1944 @@
+using System;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+using VectorLab;
+using VectorLab.Research;
+
+internal static class Program
+{
+    private static int failures;
+    // One ordered registry for both full CI and explicitly focused runs.
+    private static System.Collections.Generic.IEnumerable<(string Name,Action Run)> ResearchChecks()
+    {
+        yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
+        yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
+        yield return ("bounds-predicate",BoundsPredicateChecks);
+        yield return ("integrated-bounds-equivalence",()=>IntegratedBoundsEquivalence(false));
+        yield return ("integrated-local-energy-equivalence",()=>IntegratedBoundsEquivalence(true));
+        yield return ("integrated-local-all-energy-equivalence",()=>IntegratedBoundsEquivalence(true,true));
+        yield return ("integrated-travel-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true));
+        yield return ("integrated-bounds-cache-equivalence",()=>IntegratedBoundsEquivalence(true,true,true,true));
+        yield return ("panel-density-scaling",PanelDensityScaling);
+        yield return ("refined-front-topology",RefinedFrontTopology);
+        yield return ("refined-front-response",()=>RefinedFrontResponse());
+        yield return ("refined-front-bend-sensitivity",()=>RefinedFrontResponse(true));
+        yield return ("front-panel-elastic-assay",FrontPanelElasticAssay);
+        yield return ("refined-front-elastic-matched-response",()=>RefinedFrontResponse(false,true));
+        yield return ("refined-cabin-topology",RefinedCabinTopology);
+        foreach(int side in new[]{0,-1,1})yield return ($"refined-cabin-impact-{side}",()=>RefinedCabinImpact(side));
+        yield return ("refined-roof-impact",()=>RefinedRoofImpact());
+        yield return ("refined-workload",RefinedWorkload);
+        yield return ("refined-preset-contract",RefinedPresetContract);
+        yield return ("refined-substep-envelope",()=>RefinedSubstepEnvelope());
+        yield return ("refined-independent-substep-envelope",()=>RefinedSubstepEnvelope(true));
+        yield return ("refined-static-bounds-envelope",()=>RefinedSubstepEnvelope(false,true));
+        yield return ("refined-independent-static-bounds-envelope",()=>RefinedSubstepEnvelope(true,true));
+        yield return ("refined-bend-reuse-envelope",()=>RefinedSubstepEnvelope(false,true,true));
+        yield return ("refined-independent-bend-reuse-envelope",()=>RefinedSubstepEnvelope(true,true,true));
+        yield return ("refined-operating-point",RefinedOperatingPointChecks.Run);
+        yield return ("refined-skin-workload",RefinedSkinWorkloadChecks.Run);
+        yield return ("refined-material-guard",RefinedMaterialGuard);
+        yield return ("refined-stage-profile",()=>RefinedStageProfile());
+        yield return ("refined-static-bounds-stage-profile",()=>RefinedStageProfile(true));
+        yield return ("bend-geometry-reuse-guards",BendGeometryReuseGuards);
+        yield return ("refined-bend-geometry-workload",()=>RefinedStageProfile(true,true));
+        yield return ("static-box-bounds-guards",StaticBoxBoundsGuards);
+        yield return ("refined-static-box-workload",()=>RefinedStaticBoxWorkload());
+        yield return ("static-plane-separated-guards",StaticPlaneSeparatedGuards);
+        yield return ("refined-static-plane-workload",()=>RefinedStaticBoxWorkload(true));
+        yield return ("parallel-axial-geometry",ParallelAxialGeometry);
+        yield return ("shared-patch-guards",()=>SharedPatchGuards());
+        yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
+        yield return ("grouped-travel-guards",GroupedTravelGuards);
+        foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
+        yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
+    }
+    private static void RecordCheck(StreamWriter results,string name,Action action)
+    {
+        int before=failures;
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        Check(name,action);
+        watch.Stop();
+        results.WriteLine($"{name},{(failures==before?"PASS":"FAIL")},{watch.ElapsedMilliseconds}");
+        results.Flush();
+    }
+    private static int Main(string[] args)
+    {
+        CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+        Console.WriteLine("VECTOR LAB .NET RESEARCH HARNESS (math shim; NOT Unity validation)");
+        // Local focused diagnostics are explicit and never replace the
+        // no-argument full CI gate. Invalid invocations fail closed.
+        if(args.Length>0)
+        {
+            var checks=new System.Collections.Generic.Dictionary<string,Action>(StringComparer.Ordinal);
+            foreach(var (name,run) in ResearchChecks())checks.Add(name,run);
+            if(args.Length==1&&args[0]=="--list-checks")
+            {
+                foreach(var name in checks.Keys)Console.WriteLine(name);
+                return 0;
+            }
+            var selected=new System.Collections.Generic.List<string>();
+            if(args.Length==1)
+            {
+                switch(args[0])
+                {
+                    case "--refined-workload-only": selected.Add("refined-workload");break;
+                    case "--refined-roof-only": selected.Add("refined-roof-impact");break;
+                    case "--refined-combined-roof-only": selected.Add("refined-combined-roof");break;
+                }
+            }
+            else if(args[0]=="--check")
+                for(int i=1;i<args.Length;i++)selected.Add(args[i]);
+            var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            foreach(string name in selected)
+                if(!checks.ContainsKey(name)||!unique.Add(name))
+                {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
+            using(var results=new StreamWriter("Logs/ResearchHarness/focused-fixture-results.csv"))
+            {
+                results.WriteLine("fixture,status,duration_ms");
+                foreach(string name in selected)RecordCheck(results,name,checks[name]);
+            }
+            Console.WriteLine($"VECTOR LAB FOCUSED DIAGNOSTIC | failures={failures}");
+            return failures==0?0:1;
+        }
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        // Independent fixtures execute even if an earlier fixture fails.
+        // Run all Unity research fixtures separately, even on failure.
+        // Longitudinal is run once in strict mode below after diagnostics.
+        using(var results=new StreamWriter("Logs/ResearchHarness/fixture-results.csv"))
+        {
+            results.WriteLine("fixture,status,duration_ms");
+            NodeBeamChecks.RunEach((name,check)=>
+            {
+                if(name==nameof(LongitudinalPowertrainChecks))return;
+                RecordCheck(results,name,check);
+            });
+        }
+        // Diagnostic cases run before the assertion-driven suite so a
+        // regression cannot prevent collection of later solver comparisons.
+        using(var csv=new StreamWriter("Logs/ResearchHarness/longitudinal-summary.csv"))
+        {
+            csv.WriteLine("case,substeps,status,peak_ledger_relative,peak_raw_relative,min_gap_m,face_hits,face_loss_j,projection_j,material_j,drift_j,contact_j,crush_j,stage_sum_j,error,speed_m_s,frames,peak_penetration_m,peak_momentum_error_ns,broken_beams,energy_gate");
+            foreach(string mode in new[]{"open","legacy","force","velocity","predictive"})
+            foreach(int substeps in mode=="force"||mode=="predictive"?new[]{128,256,512,1024}:new[]{128,256})
+                Check($"{mode}-{substeps}",()=>Diagnostic(csv,mode,substeps));
+            foreach(int speed in new[]{6,8})
+            foreach(string mode in new[]{"open","legacy","predictive"})
+            foreach(int substeps in new[]{128,256})
+                Check($"{mode}-{speed}mps-{substeps}",()=>Diagnostic(csv,mode,substeps,speed,speed==8?10:12));
+        }
+        using(var results=new StreamWriter("Logs/ResearchHarness/research-fixture-results.csv"))
+        {
+            results.WriteLine("fixture,status,duration_ms");
+            foreach(var (name,action) in ResearchChecks())
+                RecordCheck(results,name,action);
+        }
+        Console.WriteLine($"VECTOR LAB RESEARCH HARNESS | failures={failures}");
+        return failures==0?0:1;
+    }
+    // .NET shim baseline only. Wall-clock/allocation metrics are diagnostic;
+    // no machine-dependent performance threshold is enforced by CI.
+    // Density scaling of a synthetic deformable panel, not a full
+    // refined vehicle or material-calibrated mesh. Local contact topology
+    // deliberately stays bounded by the current 4096-spec research limit.
+    // Compare mesh resolutions as physical diagnostics, not exact equality.
+    // Identical original skeleton/powertrain IDs and obstacle clearance
+    // make the common response measurements meaningful.
+    // Prescribed small elastic deformations, independent of impact,
+    // contact order, damping and mounts. Compare panel internal energy
+    // at identical physical displacement fields on both grid resolutions.
+    // Free vehicle plus a localized mobile striker. Compare open control,
+    // original roof resolution, and matched optimized refined roof.
+    // One-factor ablations against the full optimized 186-node model.
+    // Compare only identical meshes and launches; timing across mesh
+    // resolutions is diagnostic, not physical equivalence.
+    private static void GroupedTravelGuards()
+    {
+        // Two query radii share one moving triangle vertex set. Exercise
+        // certified, near-limit exact fallback, and rejected travel.
+        NodeBeamSolver Make(bool grouped)
+        {
+            var nodes=new[]{
+                new NodeBeamSolver.NodeSpec(new Vector3(.3f,.3f,2),1,false,.4f),
+                new NodeBeamSolver.NodeSpec(new Vector3(.3f,.3f,-2),1,false,.2f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,1),
+                new NodeBeamSolver.NodeSpec(Vector3.right,1),
+                new NodeBeamSolver.NodeSpec(Vector3.up,1,true)};
+            return new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),
+                surfaceContacts:new[]{new NodeFaceContact.Spec(0,2,3,4),new NodeFaceContact.Spec(1,2,3,4)},
+                cacheFaceTravel:true,groupFaceTravel:grouped);
+        }
+        foreach(float speed in new[]{0f,2f,4.9f,5.1f})
+        {
+            var a=Make(false);var b=Make(true);
+            bool Run(NodeBeamSolver s)
+            {
+                s.ApplyImpulse(2,Vector3.right*speed);
+                try{s.Step(.01f,1,Vector3.zero);return true;}
+                catch(InvalidOperationException e) when(e.Message.Contains("Face contact relative travel")){return false;}
+            }
+            bool passed=Run(a),groupPassed=Run(b);
+            if(passed!=groupPassed||passed!=(speed<=4.9f))
+                throw new InvalidOperationException("Grouped travel threshold mismatch");
+            if(passed)
+            {
+                if(b.TravelGroupBoundsBuilds!=1||b.TravelGroupChecks!=2||
+                    b.FaceTravelPairChecks+b.TravelGroupCertifiedPairs!=6||
+                    b.TravelGroupCertifiedPairs!=(speed==4.9f?3:6))
+                    throw new InvalidOperationException("Grouped travel certification or fallback coverage");
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var v=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                        throw new InvalidOperationException("Grouped travel state mismatch");
+                }
+            }
+            b.Reset();
+            if(b.TravelGroupChecks!=0||b.TravelGroupCertifiedPairs!=0||b.TravelGroupBoundsBuilds!=0)
+                throw new InvalidOperationException("Grouped travel reset");
+            b.Step(.01f,1,Vector3.zero);
+            if(b.TravelGroupCertifiedPairs!=6)throw new InvalidOperationException("Grouped travel reset reuse");
+        }
+        Console.WriteLine("VECTOR LAB GROUPED TRAVEL PASS | shared vertices, distinct radii, near-limit fallback, rejection, reset");
+    }
+
+    private static void SharedPatchGuards(bool direct=false)
+    {
+        // Two triangles shared by three query nodes: the first is far,
+        // second hits and moves vertices, third must see the new geometry.
+        NodeBeamSolver Make(bool cache,bool degenerate=false)
+        {
+            var nodes=new[]{
+                new NodeBeamSolver.NodeSpec(new Vector3(.5f,.5f,2),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(new Vector3(.5f,.5f,.25f),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(new Vector3(.5f,.5f,-.25f),2,false,.2f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,3),
+                new NodeBeamSolver.NodeSpec(Vector3.right,3),
+                new NodeBeamSolver.NodeSpec(Vector3.up,3),
+                new NodeBeamSolver.NodeSpec(Vector3.right+Vector3.up,3)};
+            var faces=new System.Collections.Generic.List<NodeFaceContact.Spec>();
+            for(int i=0;i<3;i++)
+            {
+                faces.Add(new NodeFaceContact.Spec(i,3,4,5,patch:0));
+                faces.Add(new NodeFaceContact.Spec(i,4,6,5,patch:0));
+            }
+            return new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),trackEnergy:true,
+                surfaceContacts:faces.ToArray(),rejectDiscreteFaceBounds:true,cacheFaceBounds:true,cachePatchBounds:cache,directPatchValidation:cache&&direct);
+        }
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        var a=Make(false);var b=Make(true);
+        foreach(var s in new[]{a,b})
+        {s.ApplyImpulse(1,Vector3.back*6);s.ApplyImpulse(2,Vector3.forward*5);}
+        for(int frame=0;frame<12;frame++)
+        {
+            a.Step(1f/120,32,Vector3.zero);b.Step(1f/120,32,Vector3.zero);
+            for(int i=0;i<a.NodeCount;i++)
+                if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
+                    throw new InvalidOperationException("Shared patch state mismatch");
+            if(a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries||
+                a.DiscreteFaceBoundsRejected!=b.DiscreteFaceBoundsRejected||
+                a.ContactProjectionEnergy!=b.ContactProjectionEnergy||a.FaceContactKineticLoss!=b.FaceContactKineticLoss)
+                throw new InvalidOperationException("Shared patch ledger mismatch");
+            for(int i=0;i<a.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||!Same(a.FaceQueryImpulse(i),b.FaceQueryImpulse(i)))
+                    throw new InvalidOperationException("Shared patch attribution");
+        }
+        if(b.UniquePatchBounds!=1||b.PatchBoundsRejectedGroups<=0||b.PatchBoundsReuses<=0||
+            b.PatchBoundsInvalidations<=0||b.PatchBoundsValidationFaces<=0||
+            b.FaceBoundsBuilds+b.FaceBoundsReuses+b.PatchBoundsRejectedFaces!=12*32*4*6)
+            throw new InvalidOperationException("Shared patch coverage");
+        if(b.PatchDirectValidationFaces!=(direct?b.PatchBoundsValidationFaces:0))throw new InvalidOperationException("Direct patch validation coverage");
+        Console.WriteLine($"VECTOR LAB SHARED PATCH PASS | direct {direct} groups {b.PatchBoundsRejectedGroups} faces {b.PatchBoundsRejectedFaces} validated {b.PatchBoundsValidationFaces} invalidations {b.PatchBoundsInvalidations}");
+        b.Reset();
+        if(b.PatchBoundsBuilds!=0||b.PatchBoundsReuses!=0||b.PatchBoundsRejectedFaces!=0||b.PatchBoundsValidationFaces!=0)
+            throw new InvalidOperationException("Shared patch reset");
+        b.Step(1f/120,1,Vector3.zero);
+        if(b.PatchBoundsRejectedGroups==0)throw new InvalidOperationException("Shared patch reset usability");
+        // Force a triangle to collapse on a single allowed drift while the
+        // query is far away. Both paths must still reject degenerate geometry.
+        foreach(bool cache in new[]{false,true})
+        {
+            var nodes=new[]{new NodeBeamSolver.NodeSpec(new Vector3(0,0,2),1,false,.8f),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,1,true),
+                new NodeBeamSolver.NodeSpec(Vector3.right*.1f,1),
+                new NodeBeamSolver.NodeSpec(Vector3.up*.1f,1,true),
+                new NodeBeamSolver.NodeSpec(Vector3.right*.1f+Vector3.up*.1f,1,true)};
+            var s=new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),
+                surfaceContacts:new[]{new NodeFaceContact.Spec(0,1,2,3,patch:0),new NodeFaceContact.Spec(0,2,4,3,patch:0)},
+                rejectDiscreteFaceBounds:true,cacheFaceBounds:true,cachePatchBounds:cache,directPatchValidation:cache&&direct);
+            s.ApplyImpulse(2,Vector3.left*.1f);
+            bool rejected=false;
+            try{s.Step(1,1,Vector3.zero);}catch(InvalidOperationException e)
+            {rejected=e.Message.Contains("Degenerate triangle");}
+            if(!rejected)throw new InvalidOperationException("Far degenerate patch accepted");
+        }
+    }
+
+    private static void ParallelAxialGeometry()
+    {
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        var model=new RefinedFrontChassis(refineCabinSkin:true);
+        using var csv=new StreamWriter("Logs/ResearchHarness/parallel-axial.csv");
+        csv.WriteLine("workers,speed_m_s,frames,substeps,ms_per_frame,caller_allocated_bytes,batches,fractures,ledger_relative,max_projection_difference_j");
+        foreach(float speed in new[]{3f,6f})
+        {
+            const int frames=24,substeps=256;
+            var reference=model.CreateSolver(frontalWall:true,optimized:true);
+            void Launch(NodeBeamSolver s)
+            {
+                for(int i=0;i<model.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*model.Node(i).Mass));
+            }
+            Launch(reference);
+            var pos=new Vector3[frames,model.NodeCount];var vel=new Vector3[frames,model.NodeCount];
+            var rest=new float[frames,model.BeamCount];var broken=new bool[frames,model.BeamCount];
+            var energy=new double[frames];var projection=new double[frames];
+            for(int frame=0;frame<frames;frame++)
+            {
+                reference.Step(1f/120,substeps,Vector3.zero);
+                for(int i=0;i<model.NodeCount;i++){pos[frame,i]=reference.Position(i);vel[frame,i]=reference.Velocity(i);}
+                for(int i=0;i<model.BeamCount;i++){rest[frame,i]=reference.RestLength(i);broken[frame,i]=reference.IsBroken(i);}
+                energy[frame]=reference.EnergyBalanceResidual();projection[frame]=reference.ContactProjectionEnergy;
+            }
+            foreach(int workers in new[]{1,2,4})
+            {
+                var s=model.CreateSolver(frontalWall:true,optimized:true,axialGeometryWorkers:workers);
+                Launch(s);
+                for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
+                s.Reset();
+                if(s.AxialGeometryBatches!=0)throw new InvalidOperationException("Axial batch reset");
+                Launch(s);
+                long ticks=0,allocated=0;double peak=0,diff=0;
+                for(int frame=0;frame<frames;frame++)
+                {
+                    long before=GC.GetAllocatedBytesForCurrentThread(),start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    s.Step(1f/120,substeps,Vector3.zero);
+                    ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
+                    for(int i=0;i<model.NodeCount;i++)
+                        if(!Same(s.Position(i),pos[frame,i])||!Same(s.Velocity(i),vel[frame,i]))
+                            throw new InvalidOperationException("Parallel axial state mismatch");
+                    for(int i=0;i<model.BeamCount;i++)
+                        if(s.RestLength(i)!=rest[frame,i]||s.IsBroken(i)!=broken[frame,i])
+                            throw new InvalidOperationException("Parallel axial material state mismatch");
+                    double e=s.EnergyBalanceResidual();
+                    peak=Math.Max(peak,Math.Abs(e)/s.AppliedImpulseWork);
+                    diff=Math.Max(diff,Math.Abs(s.ContactProjectionEnergy-projection[frame]));
+                    if(e!=energy[frame]||diff!=0)throw new InvalidOperationException("Parallel axial energy mismatch");
+                }
+                int fractures=0;
+                for(int i=0;i<model.BeamCount;i++)
+                {
+                    var a=reference.Failure(i);var b=s.Failure(i);
+                    if(a.Cause!=b.Cause||a.Time!=b.Time||a.Strain!=b.Strain||a.AxialForce!=b.AxialForce||a.EnergyLoss!=b.EnergyLoss)
+                        throw new InvalidOperationException("Parallel axial fracture ledger mismatch");
+                    if(s.IsBroken(i))fractures++;
+                }
+                if(s.AxialGeometryBatches!=(workers==1?0:frames*substeps)||s.AxialDampingLoss!=reference.AxialDampingLoss||
+                    s.AxialPlasticLoss!=reference.AxialPlasticLoss||s.ContactImpulseCount!=reference.ContactImpulseCount||
+                    s.FaceContactImpulseCount!=reference.FaceContactImpulseCount)
+                    throw new InvalidOperationException("Parallel axial accounting");
+                for(int i=0;i<s.FaceContactCount;i++)
+                    if(s.FaceImpulseCount(i)!=reference.FaceImpulseCount(i)||s.FaceImpulseMagnitude(i)!=reference.FaceImpulseMagnitude(i))
+                        throw new InvalidOperationException("Parallel axial face attribution");
+                double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
+                csv.WriteLine(FormattableString.Invariant($"{workers},{speed},{frames},{substeps},{ms:R},{allocated},{s.AxialGeometryBatches},{fractures},{peak:R},{diff:R}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PARALLEL AXIAL | workers {workers} speed {speed} | frame {ms:F3} ms caller alloc {allocated} batches {s.AxialGeometryBatches} fractures {fractures} ledger {peak:P3} diff {diff:R} J"));
+                csv.Flush();
+            }
+        }
+        foreach(int invalid in new[]{0,9})
+        {
+            bool rejected=false;
+            try{model.CreateSolver(axialGeometryWorkers:invalid);}catch(ArgumentOutOfRangeException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Axial worker validation");
+        }
+    }
+
+    // Different substep counts intentionally have different trajectories.
+    // Candidate thresholds are research screening criteria, not calibration.
+    private static void RefinedSubstepEnvelope(bool independent=false,bool staticBounds=false,bool bendReuse=false)
+    {
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        string prefix="Logs/ResearchHarness/refined-"+(independent?"independent-":"")+(bendReuse?"bend-reuse-":staticBounds?"static-bounds-":"")+"substep-";
+        string label=(independent?"independent":"baseline")+(bendReuse?"-bend-reuse":staticBounds?"-static-bounds":"");
+        var preset=bendReuse?RefinedFrontChassis.SolverPreset.FastResearchBendReuse:staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch;
+        using var csv=new StreamWriter(prefix+"envelope.csv");
+        csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,box_hits,opposing_side_impulse_ns,coverage_pass,error");
+        using var trace=new StreamWriter(prefix+"response-trace.csv");
+        trace.WriteLine("scenario,substeps,frame,nominal_time_s,peak_node,peak_node_mass_kg,max_position_delta_m,max_velocity_delta_m_s,rms_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,reference_peak_node_vx,reference_peak_node_vy,reference_peak_node_vz,candidate_peak_node_vx,candidate_peak_node_vy,candidate_peak_node_vz,reference_contact_impulses,candidate_contact_impulses,reference_face_impulses,candidate_face_impulses,reference_external_impulse_ns,candidate_external_impulse_ns");
+        using var phase=new StreamWriter(prefix+"impulse-window.csv");
+        phase.WriteLine("scenario,substeps,node,tick,nominal_time_s,reference_vx,reference_vy,reference_vz,candidate_vx,candidate_vy,candidate_vz,position_delta_m,velocity_delta_m_s,reference_velocity_jump_m_s,candidate_velocity_jump_m_s,reference_node_static_impulse_ns,candidate_node_static_impulse_ns,reference_node_constraint_impulse_ns,candidate_node_constraint_impulse_ns,reference_node_face_hits,candidate_node_face_hits,reference_external_impulse_ns,candidate_external_impulse_ns,reference_face_hits,candidate_face_hits,max_all_node_velocity_delta_m_s,max_all_node_position_delta_m,all_nodes_above_velocity_limit");
+        using var transient=new StreamWriter(prefix+"transient-screen.csv");
+        transient.WriteLine("scenario,substeps,strict_status,non_velocity_response_pass,full_run_samples,above_limit_samples,longest_above_limit_run,peak_position_delta_m,final_velocity_delta_m_s,max_interval_average_velocity_delta_m_s,exploratory_transient_eligible");
+        // New preset repeats the reference and the previously eligible minimum; old sweeps remain unchanged.
+        int[] resolutions=staticBounds?new[]{512,92}:independent?new[]{512,128,96,92}:new[]{512,256,128,112,96,92,64,32};
+        int totalCases=independent?6:3;
+        var invalidControls=new System.Collections.Generic.List<string>();
+        var candidates=new System.Collections.Generic.Dictionary<int,(int Passed,int Completed,double WorstMean,double WorstP95)>();
+        foreach(int n in resolutions)candidates.Add(n,(0,0,0,0));
+        foreach(float speed in independent?new[]{2.5f,3.5f}:new[]{3f})
+        foreach(string scenario in independent?new[]{"front","right","roof"}:new[]{"front","left","roof"})
+        {
+            string caseName=independent?FormattableString.Invariant($"{scenario}-{speed:R}mps"):scenario;
+            bool roof=scenario=="roof";
+            bool side=scenario=="left"||scenario=="right";
+            float sideSign=scenario=="right"?1f:-1f;
+            int frames=roof?30:24;
+            int count=m.NodeCount+(roof?1:0);
+            var referencePos=new Vector3[frames,count];var referenceVel=new Vector3[frames,count];
+            var candidatePos=new Vector3[frames,count];var candidateVel=new Vector3[frames,count];
+            var referenceBroken=new bool[m.BeamCount];
+            var referenceContact=new long[frames];var referenceFace=new long[frames];
+            var referenceImpulse=new Vector3[frames];
+            var referenceStart=new Vector3[count];
+            double refWork=0,refCompression=0,refImpulse=0,refDent=0;
+            foreach(int substeps in resolutions)
+            {
+                var s=m.CreateSolverForPreset(preset,
+                    frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
+                void Launch()
+                {
+                    if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
+                    else for(int i=0;i<m.NodeCount;i++)
+                        s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="right"?Vector3.right:Vector3.left)*(speed*m.Node(i).Mass));
+                }
+                double Dent()
+                {
+                    int Id(int x,int y)=>m.PanelNode(MultiPanelChassis.Panel.Roof,x,y);
+                    var center=s.Position(Id(2,2));
+                    Vector3 u=s.Position(Id(4,0))-s.Position(Id(0,0))+s.Position(Id(4,4))-s.Position(Id(0,4));
+                    Vector3 v=s.Position(Id(0,4))-s.Position(Id(0,0))+s.Position(Id(4,4))-s.Position(Id(4,0));
+                    Vector3 rim=Vector3.zero;int n=0;
+                    for(int y=0;y<5;y++)for(int x=0;x<5;x++)
+                        if(x==0||y==0||x==4||y==4){rim+=s.Position(Id(x,y));n++;}
+                    return Vector3.Dot(rim/n-center,Vector3.Cross(v,u).normalized);
+                }
+                double ledger=0,raw=0,momentum=0,penetration=0,position=0,velocity=0,compression=0,dent=0;
+                double work=0,impulse=0,mean=0,p95=0;int broken=0,mismatches=0,completed=0;
+                var times=new double[frames];string status="PASS",error="";
+                bool nonVelocityResponsePass=false,coverage=false;
+                long boxHits=0;double opposingSideImpulse=0;
+                int peakFrame=0,peakNode=-1,overLimitFrames=0;
+                double maxAverageVelocity=0,finalVelocity=0,secondFrameVelocity=0;
+                var previous=new Vector3[count];
+                long lastContact=0,lastFace=0;Vector3 lastImpulse=Vector3.zero;
+                try
+                {
+                    Launch();s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch();
+                    double initial=s.AppliedImpulseWork;Vector3 p0=s.Momentum();
+                    for(int i=0;i<count;i++)
+                    {previous[i]=s.Position(i);if(substeps==512)referenceStart[i]=previous[i];}
+                    for(int frame=0;frame<frames;frame++)
+                    {
+                        long t=System.Diagnostics.Stopwatch.GetTimestamp();
+                        s.Step(1f/120,substeps,Vector3.zero);
+                        times[frame]=(System.Diagnostics.Stopwatch.GetTimestamp()-t)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                        completed++;
+                        double e=s.EnergyBalanceResidual();
+                        ledger=Math.Max(ledger,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(e+s.ContactProjectionEnergy)/initial);
+                        momentum=Math.Max(momentum,(s.Momentum()-p0-s.ExternalContactImpulse).magnitude);
+                        penetration=Math.Max(penetration,s.MaximumContactPenetration());
+                        for(int i=0;i<s.CrushCount;i++)compression=Math.Max(compression,s.CrushCompression(i));
+                        if(roof)dent=Math.Max(dent,Dent());
+                        double framePosition=0,frameVelocity=0,frameAverage=0,velocitySq=0;
+                        int frameNode=0;
+                        for(int i=0;i<count;i++)
+                        {
+                            var x=s.Position(i);var v=s.Velocity(i);
+                            if(substeps==128||substeps==256){candidatePos[frame,i]=x;candidateVel[frame,i]=v;}
+                            if(substeps==512){referencePos[frame,i]=x;referenceVel[frame,i]=v;}
+                            else
+                            {
+                                framePosition=Math.Max(framePosition,(x-referencePos[frame,i]).magnitude);
+                                double dv=(v-referenceVel[frame,i]).magnitude;
+                                velocitySq+=dv*dv;
+                                if(dv>frameVelocity){frameVelocity=dv;frameNode=i;}
+                                var refPrev=frame==0?referenceStart[i]:referencePos[frame-1,i];
+                                frameAverage=Math.Max(frameAverage,((x-previous[i])-(referencePos[frame,i]-refPrev)).magnitude*120);
+                            }
+                            previous[i]=x;
+                        }
+                        long contact=s.ContactImpulseCount-lastContact,face=s.FaceContactImpulseCount-lastFace;
+                        Vector3 intervalImpulse=s.ExternalContactImpulse-lastImpulse;
+                        lastContact=s.ContactImpulseCount;lastFace=s.FaceContactImpulseCount;lastImpulse=s.ExternalContactImpulse;
+                        if(substeps==512)
+                        {referenceContact[frame]=contact;referenceFace[frame]=face;referenceImpulse[frame]=intervalImpulse;}
+                        else
+                        {
+                            position=Math.Max(position,framePosition);
+                            if(frameVelocity>velocity)
+                            {secondFrameVelocity=velocity;velocity=frameVelocity;peakFrame=frame+1;peakNode=frameNode;}
+                            else secondFrameVelocity=Math.Max(secondFrameVelocity,frameVelocity);
+                            if(frameVelocity>.25)overLimitFrames++;
+                            maxAverageVelocity=Math.Max(maxAverageVelocity,frameAverage);finalVelocity=frameVelocity;
+                            var rv=referenceVel[frame,frameNode];var cv=s.Velocity(frameNode);
+                            float mass=frameNode==m.NodeCount?PanelCoupon.StrikerMass:m.Node(frameNode).Mass;
+                            trace.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{frame+1},{(frame+1)/120.0:R},{frameNode},{mass:R},{framePosition:R},{frameVelocity:R},{Math.Sqrt(velocitySq/count):R},{frameAverage:R},{rv.x:R},{rv.y:R},{rv.z:R},{cv.x:R},{cv.y:R},{cv.z:R},{referenceContact[frame]},{contact},{referenceFace[frame]},{face},{referenceImpulse[frame].magnitude:R},{intervalImpulse.magnitude:R}"));
+                        }
+                    }
+                    work=s.CrushAbsorbedWork();
+                    impulse=roof?Math.Abs((s.Velocity(m.NodeCount).y+speed)*PanelCoupon.StrikerMass):s.ExternalContactImpulse.magnitude;
+                    for(int i=0;i<s.BeamCount;i++)
+                    {
+                        bool failed=s.IsBroken(i);if(failed)broken++;
+                        if(substeps==512)referenceBroken[i]=failed;
+                        else if(failed!=referenceBroken[i])mismatches++;
+                    }
+                    if(substeps==512){refWork=work;refCompression=compression;refImpulse=impulse;refDent=dent;}
+                    bool Near(double x,double y,double floor)=>Math.Abs(x-y)<=Math.Max(floor,.05*Math.Abs(y));
+                    bool finite=double.IsFinite(ledger)&&double.IsFinite(raw)&&double.IsFinite(momentum)&&double.IsFinite(penetration)&&
+                        double.IsFinite(position)&&double.IsFinite(velocity)&&double.IsFinite(work)&&double.IsFinite(impulse)&&
+                        double.IsFinite(compression)&&double.IsFinite(dent);
+                    boxHits=s.BoxContactImpulseCount;
+                    opposingSideImpulse=side?-sideSign*s.ExternalContactImpulse.x:0;
+                    // Front crush work is a longitudinal engagement proxy,
+                    // not a necessary consequence of a low-speed side impact.
+                    // For new independent side cases require actual box hits
+                    // and opposing lateral impulse instead. Preserve baseline.
+                    coverage=impulse>1&&(roof?dent>.0001:
+                        independent&&side?boxHits>0&&opposingSideImpulse>1:work>100);
+                    if(!finite||ledger>=.05||raw>=.05||momentum>=(roof?1:3)||penetration>=.002)
+                        status="NUMERICAL_LIMIT";
+                    else if(!coverage)status="COVERAGE_LIMIT";
+                    else
+                    {
+                        nonVelocityResponsePass=position<=.01&&mismatches==0&&
+                            Near(work,refWork,1)&&Near(compression,refCompression,.002)&&
+                            Near(impulse,refImpulse,1)&&Near(dent,refDent,.002);
+                        if(substeps!=512&&(!nonVelocityResponsePass||velocity>.25))
+                            status="RESPONSE_LIMIT";
+                    }
+                }
+                catch(ArgumentException ex) when(ex.Message.Contains("Substep too large"))
+                {status="STIFFNESS_GUARD";error=ex.Message;}
+                catch(InvalidOperationException ex) when(ex.Message.Contains("relative travel exceeds")||
+                    ex.Message.Contains("travel exceeds")||ex.Message.Contains("collapsed")||ex.Message.Contains("Non-finite")||
+                    ex.Message.Contains("Nonfinite")||ex.Message.Contains("Degenerate triangle")||ex.Message.Contains("Ambiguous closest"))
+                {status="SOLVER_GUARD";error=ex.Message;}
+                if(completed>0)
+                {
+                    double sum=0;for(int i=0;i<completed;i++)sum+=times[i];mean=sum/completed;
+                    Array.Sort(times,0,completed);p95=times[(int)Math.Ceiling(.95*completed)-1];
+                }
+                // Escape CSV fields independently of numeric formatting.
+                string quote=((char)34).ToString();
+                string escapedError=quote+error.Replace(quote,quote+quote)+quote;
+                csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{completed},{status},{mean:R},{p95:R},{ledger:R},{raw:R},{momentum:R},{penetration:R},{position:R},{velocity:R},{work:R},{compression:R},{impulse:R},{dent:R},{broken},{mismatches},{boxHits},{opposingSideImpulse:R},{coverage},{escapedError}"));
+                csv.Flush();
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ENVELOPE | {label} {caseName} {substeps} | {status} {completed}/{frames} | mean {mean:F3} p95 {p95:F3} ms | ledger {ledger:P3} raw {raw:P3} | pos {position:F6} m vel {velocity:F6} m/s | work {work:F3} J impulse {impulse:F3} Ns dent {dent:F6} m | momentum {momentum:F6} Ns pen {penetration:F6} m box hits {boxHits} opposing {opposingSideImpulse:F3} Ns coverage {coverage}"));
+                trace.Flush();
+                if(substeps!=512&&completed>0)
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP RESPONSE | {caseName} {substeps} | peak frame {peakFrame} node {peakNode} velocity {velocity:F6} m/s | second frame {secondFrameVelocity:F6} final {finalVelocity:F6} over limit frames {overLimitFrames}/{completed} | max interval average {maxAverageVelocity:F6} m/s"));
+                if((substeps==128||substeps==256)&&completed==frames&&peakNode>=0&&velocity>.25)
+                {
+                    var replay=ReplaySubstepImpulseWindow(phase,m,scenario,caseName,speed,substeps,peakFrame,peakNode,frames,
+                        referencePos,referenceVel,candidatePos,candidateVel);
+                    // Separate exploratory screen, NOT a replacement for the
+                    // strict maximum-velocity requirement or runtime selection.
+                    // At most two sampled excursions in the entire trajectory,
+                    // isolated, bounded displacement, settled final response.
+                    bool eligible=nonVelocityResponsePass&&status=="RESPONSE_LIMIT"&&
+                        replay.Above<=2&&replay.Longest<=1&&replay.Position<=.01&&
+                        replay.Final<=.25&&maxAverageVelocity<=.25;
+                    transient.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{status},{nonVelocityResponsePass},{frames*128},{replay.Above},{replay.Longest},{replay.Position:R},{replay.Final:R},{maxAverageVelocity:R},{eligible}"));
+                    transient.Flush();
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP TRANSIENT SCREEN | {caseName} {substeps} | nonvelocity {nonVelocityResponsePass} | full samples {frames*128} above {replay.Above} longest {replay.Longest} | eligible {eligible} | exploratory only"));
+                }
+                var tally=candidates[substeps];
+                if(status=="PASS")tally.Passed++;
+                if(completed==frames)tally.Completed++;
+                tally.WorstMean=Math.Max(tally.WorstMean,mean);
+                tally.WorstP95=Math.Max(tally.WorstP95,p95);
+                candidates[substeps]=tally;
+                // The high-resolution control must remain valid. Lower
+                // resolutions are classified, not promoted or silently clamped.
+                if(substeps==512&&status!="PASS")
+                {
+                    // Fail closed for this scenario; do not compare to an
+                    // invalid reference, but retain independent case evidence.
+                    invalidControls.Add($"{caseName} {status} {error}");
+                    Console.WriteLine($"VECTOR LAB SUBSTEP INVALID CONTROL | {caseName} {status} | remaining resolutions not evaluated");
+                    break;
+                }
+            }
+        }
+        // Only candidates that pass every scenario can be recommended.
+        // Timings are diagnostic, never a machine-dependent CI gate.
+        using var summary=new StreamWriter(prefix+"selection.csv");
+        summary.WriteLine("substeps,scenarios_passed,scenarios_completed,worst_mean_ms,worst_p95_ms,accuracy_eligible,within_120hz_step_budget");
+        int lowestPassing=0,budgetCandidate=0;
+        foreach(int n in resolutions)
+        {
+            var result=candidates[n];
+            bool eligible=result.Passed==totalCases&&result.Completed==totalCases;
+            bool budget=eligible&&result.WorstP95<=1000.0/120;
+            if(eligible)lowestPassing=n;
+            if(budget)budgetCandidate=n;
+            summary.WriteLine(FormattableString.Invariant($"{n},{result.Passed},{result.Completed},{result.WorstMean:R},{result.WorstP95:R},{eligible},{budget}"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP SELECTION | {label} {n} | passed {result.Passed}/{totalCases} complete {result.Completed}/{totalCases} | worst mean {result.WorstMean:F3} p95 {result.WorstP95:F3} ms | eligible {eligible} budget {budget}"));
+        }
+        Console.WriteLine($"VECTOR LAB SUBSTEP CANDIDATE | {label} lowest passing {lowestPassing} | lowest passing within 120Hz p95 budget {budgetCandidate} | 0 means none; diagnostic only");
+        if(invalidControls.Count>0)throw new InvalidOperationException("Substep envelope controls failed: "+string.Join("; ",invalidControls));
+        if(staticBounds&&(candidates[92].Passed!=totalCases||candidates[92].Completed!=totalCases))
+            throw new InvalidOperationException("Previously eligible 92-substep response regressed with static bounds preset.");
+    }
+
+    // Splitting a Step into power-of-two groups preserves the actual h.
+    // Assert exact replay at every original frame boundary; do not retime
+    // or interpolate the actual solver state to explain a velocity spike.
+    private static (int Above,int Longest,double Position,double Final) ReplaySubstepImpulseWindow(StreamWriter csv,RefinedFrontChassis m,string scenario,string caseName,float speed,
+        int substeps,int peakFrame,int node,int frames,Vector3[,] referencePos,Vector3[,] referenceVel,
+        Vector3[,] candidatePos,Vector3[,] candidateVel)
+    {
+        const int ticksPerFrame=128;
+        float dt=1f/120;
+        bool roof=scenario=="roof";
+        NodeBeamSolver Make()
+        {
+            var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,
+                frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
+            if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
+            else for(int i=0;i<m.NodeCount;i++)
+                s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="right"?Vector3.right:Vector3.left)*(speed*m.Node(i).Mass));
+            return s;
+        }
+        var a=Make();var b=Make();
+        bool Same(Vector3 x,Vector3 y)=>x.x==y.x&&x.y==y.y&&x.z==y.z;
+        void CheckBoundary(int frame)
+        {
+            for(int i=0;i<a.NodeCount;i++)
+                if(!Same(a.Position(i),referencePos[frame,i])||!Same(a.Velocity(i),referenceVel[frame,i])||
+                   !Same(b.Position(i),candidatePos[frame,i])||!Same(b.Velocity(i),candidateVel[frame,i]))
+                    throw new InvalidOperationException($"Impulse window replay changed frame {frame+1} node {i}");
+        }
+        int begin=Math.Max(0,peakFrame-2),end=Math.Min(frames,peakFrame+1);
+        double peak=0,after=0,allPeak=0,allPosition=0,allAfter=0;
+        double fullPeak=0,fullPosition=0,fullFinal=0;
+        int peakTick=0,largeTicks=0,allLargeTicks=0,mostNodes=0,firstLarge=0,lastLarge=0;
+        int fullAbove=0,consecutive=0,longest=0,outside=0;
+        for(int frame=0;frame<frames;frame++)
+        {
+            for(int tick=1;tick<=ticksPerFrame;tick++)
+            {
+                var av=a.Velocity(node);var bv=b.Velocity(node);
+                var ast=a.NodeStaticImpulse(node);var bst=b.NodeStaticImpulse(node);
+                var ac=a.NodeConstraintImpulse(node);var bc=b.NodeConstraintImpulse(node);
+                var ae=a.ExternalContactImpulse;var be=b.ExternalContactImpulse;
+                long an=a.NodeFaceImpulseCount(node),bn=b.NodeFaceImpulseCount(node);
+                long af=a.FaceContactImpulseCount,bf=b.FaceContactImpulseCount;
+                a.Step(dt/ticksPerFrame,4,Vector3.zero);b.Step(dt/ticksPerFrame,substeps/ticksPerFrame,Vector3.zero);
+                var va=a.Velocity(node);var vb=b.Velocity(node);
+                double dv=(va-vb).magnitude;
+                int index=frame*ticksPerFrame+tick;
+                bool inWindow=frame>=begin&&frame<end;
+                if(inWindow)
+                {
+                    if(dv>peak){peak=dv;peakTick=index;}
+                    if(dv>.25)largeTicks++;
+                    after=dv;
+                }
+                double tickVelocity=0,tickPosition=0;int affected=0;
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    double v=(a.Velocity(i)-b.Velocity(i)).magnitude;
+                    double x=(a.Position(i)-b.Position(i)).magnitude;
+                    if(!double.IsFinite(v)||!double.IsFinite(x))
+                        throw new InvalidOperationException("Nonfinite impulse replay sample");
+                    tickVelocity=Math.Max(tickVelocity,v);tickPosition=Math.Max(tickPosition,x);
+                    if(v>.25)affected++;
+                }
+                fullPeak=Math.Max(fullPeak,tickVelocity);fullPosition=Math.Max(fullPosition,tickPosition);fullFinal=tickVelocity;
+                if(affected>0)
+                {
+                    fullAbove++;consecutive++;longest=Math.Max(longest,consecutive);
+                    if(!inWindow)outside++;
+                }
+                else consecutive=0;
+                if(inWindow)
+                {
+                    allPeak=Math.Max(allPeak,tickVelocity);allPosition=Math.Max(allPosition,tickPosition);
+                    mostNodes=Math.Max(mostNodes,affected);allAfter=tickVelocity;
+                    if(affected>0){allLargeTicks++;if(firstLarge==0)firstLarge=index;lastLarge=index;}
+                }
+                // Preserve detailed window data and expose any unexpected
+                // out-of-window excursion, without bloating the CSV.
+                if(inWindow||affected>0)csv.WriteLine(FormattableString.Invariant($"{caseName},{substeps},{node},{index},{index/(120.0*ticksPerFrame):R},{va.x:R},{va.y:R},{va.z:R},{vb.x:R},{vb.y:R},{vb.z:R},{(a.Position(node)-b.Position(node)).magnitude:R},{dv:R},{(va-av).magnitude:R},{(vb-bv).magnitude:R},{(a.NodeStaticImpulse(node)-ast).magnitude:R},{(b.NodeStaticImpulse(node)-bst).magnitude:R},{(a.NodeConstraintImpulse(node)-ac).magnitude:R},{(b.NodeConstraintImpulse(node)-bc).magnitude:R},{a.NodeFaceImpulseCount(node)-an},{b.NodeFaceImpulseCount(node)-bn},{(a.ExternalContactImpulse-ae).magnitude:R},{(b.ExternalContactImpulse-be).magnitude:R},{a.FaceContactImpulseCount-af},{b.FaceContactImpulseCount-bf},{tickVelocity:R},{tickPosition:R},{affected}"));
+            }
+            CheckBoundary(frame);
+        }
+        csv.Flush();
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP IMPULSE WINDOW | {caseName} {substeps} node {node} frames {begin+1}-{end} | peak {peak:F6} m/s tick {peakTick} over limit {largeTicks}/{(end-begin)*ticksPerFrame} final {after:F6} m/s | exact replay"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP ALL NODE WINDOW | {caseName} {substeps} | peak {allPeak:F6} m/s pos {allPosition:F6} m | ticks above limit {allLargeTicks}/{(end-begin)*ticksPerFrame} first {firstLarge} last {lastLarge} most nodes {mostNodes} | final {allAfter:F6} m/s"));
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SUBSTEP FULL REPLAY | {caseName} {substeps} | samples {frames*ticksPerFrame} above {fullAbove} longest {longest} outside {outside} | peak {fullPeak:F6} m/s pos {fullPosition:F6} m final {fullFinal:F6} m/s | exact replay"));
+        return (fullAbove,longest,fullPosition,fullFinal);
+    }
+
+    private static void StaticBoxBoundsGuards()
+    {
+        var box=new StaticBoxContact(Vector3.zero,new Vector3(1,1,1));
+        const float radius=.25f;
+        Vector3 v=Vector3.right;
+        foreach(var p in new[]{new Vector3(-.251f,.5f,.5f),new Vector3(1.251f,.5f,.5f),
+            new Vector3(.5f,-.251f,.5f),new Vector3(.5f,1.251f,.5f),
+            new Vector3(.5f,.5f,-.251f),new Vector3(.5f,.5f,1.251f)})
+        {
+            if(!box.RejectSeparated(p,v,1,radius,true,p)||box.Clearance(p,radius)<=0)
+                throw new InvalidOperationException("Separated box not certified");
+        }
+        foreach(var p in new[]{new Vector3(-.25f,.5f,.5f),new Vector3(-.249f,.5f,.5f),
+            new Vector3(-.2f,-.2f,.5f),new Vector3(.5f,.5f,.5f),new Vector3(float.NaN,0,0),
+            new Vector3(float.MaxValue,0,0)})
+            if(box.RejectSeparated(p,v,1,radius,true,p))
+                throw new InvalidOperationException("Box fallback required");
+        var far=new Vector3(-2,.5f,.5f);
+        if(box.RejectSeparated(far,v,1,radius,true,new Vector3(float.MaxValue,0,0))||
+            box.RejectSeparated(far,new Vector3(float.NaN,0,0),1,radius,false,Vector3.zero)||
+            box.RejectSeparated(far,v,0,radius,false,Vector3.zero)||
+            box.RejectSeparated(far,v,1,-1,false,Vector3.zero))
+            throw new InvalidOperationException("Invalid box input must use exact path");
+        var random=new Random(1931);int rejected=0;
+        for(int i=0;i<8192;i++)
+        {
+            var p=new Vector3((float)(random.NextDouble()*4-1.5),(float)(random.NextDouble()*4-1.5),
+                (float)(random.NextDouble()*4-1.5));
+            float rad=(float)random.NextDouble();
+            if(!box.RejectSeparated(p,v,1,rad,true,p))continue;
+            rejected++;
+            var result=box.Resolve(p,v,1,rad);
+            if(box.Clearance(p,rad)<=0||result.Position.x!=p.x||result.Position.y!=p.y||result.Position.z!=p.z||
+                result.Velocity.x!=v.x||result.Velocity.y!=v.y||result.Velocity.z!=v.z||
+                result.Impulse.sqrMagnitude!=0||result.Correction!=0||result.KineticLoss!=0)
+                throw new InvalidOperationException("False static box rejection");
+        }
+        if(rejected==0)throw new InvalidOperationException("No static box rejection coverage");
+        Console.WriteLine($"VECTOR LAB STATIC BOX BOUNDS PASS | {rejected}/8192 certified; exact fallback");
+    }
+
+    private static void StaticPlaneSeparatedGuards()
+    {
+        var plane=new StaticPlaneContact(Vector3.up,0,0);
+        var v=Vector3.down;
+        if(!plane.RejectSeparated(new Vector3(0,.251f,0),v,1,.25f)||
+            plane.RejectSeparated(new Vector3(0,.25f,0),v,1,.25f)||
+            plane.RejectSeparated(new Vector3(0,.249f,0),v,1,.25f)||
+            plane.RejectSeparated(new Vector3(0,float.NaN,0),v,1,.25f)||
+            plane.RejectSeparated(Vector3.up,new Vector3(float.PositiveInfinity,0,0),1,.25f)||
+            plane.RejectSeparated(Vector3.up,v,0,.25f)||
+            plane.RejectSeparated(Vector3.up,v,1,-1))
+            throw new InvalidOperationException("Plane separated predicate boundary");
+        var random=new Random(2273);int rejected=0;
+        foreach(var normal in new[]{Vector3.up,Vector3.back,new Vector3(1,2,3)})
+        {
+            var p=new StaticPlaneContact(normal,.1f,.4f,staticFriction:.5f,kineticFriction:.3f);
+            for(int i=0;i<2048;i++)
+            {
+                var x=new Vector3((float)(random.NextDouble()*4-2),(float)(random.NextDouble()*4-2),
+                    (float)(random.NextDouble()*4-2));
+                float radius=(float)random.NextDouble();
+                if(!p.RejectSeparated(x,v,1,radius))continue;
+                rejected++;
+                var q=p.Resolve(x,v,1,radius);
+                if(p.Clearance(x,radius)<=0||q.Position.x!=x.x||q.Position.y!=x.y||q.Position.z!=x.z||
+                    q.Velocity.x!=v.x||q.Velocity.y!=v.y||q.Velocity.z!=v.z||
+                    q.Impulse.sqrMagnitude!=0||q.FrictionImpulse.sqrMagnitude!=0||q.Correction!=0||q.KineticLoss!=0)
+                    throw new InvalidOperationException("False plane rejection");
+            }
+        }
+        if(rejected==0)throw new InvalidOperationException("No plane separation coverage");
+        Console.WriteLine($"VECTOR LAB STATIC PLANE GUARDS PASS | {rejected}/6144 certified");
+    }
+
+    private static void RefinedStaticBoxWorkload(bool plane=false)
+    {
+        using var csv=new StreamWriter(plane?"Logs/ResearchHarness/refined-static-plane-workload.csv":"Logs/ResearchHarness/refined-static-box-workload.csv");
+        csv.WriteLine("side,substeps,reference_ms,optimized_ms,reference_static_ms,optimized_static_ms,reference_queries,optimized_queries,rejected,contact_hits");
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(int side in plane?new[]{0}:new[]{-1,1})
+        foreach(int substeps in new[]{92,128})
+        {
+            NodeBeamSolver Make(RefinedFrontChassis.SolverPreset preset)=>m.CreateSolverForPreset(preset,frontalWall:plane,sideObstacle:side);
+            void Launch(NodeBeamSolver s)
+            {for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,(plane?Vector3.forward:Vector3.right*side)*(3*m.Node(i).Mass));}
+            var a=Make(RefinedFrontChassis.SolverPreset.FastResearch);
+            var b=Make(plane?RefinedFrontChassis.SolverPreset.FastResearch:RefinedFrontChassis.SolverPreset.FastResearchStaticBox);
+            b.RejectSeparatedStaticPlanes=plane;
+            long Queries(NodeBeamSolver s)=>plane?s.StaticPlaneExactQueries:s.StaticBoxExactQueries;
+            long Rejected(NodeBeamSolver s)=>plane?s.StaticPlaneSeparatedRejected:s.StaticBoxBoundsRejected;
+            long Hits(NodeBeamSolver s)=>plane?s.ContactImpulseCount:s.BoxContactImpulseCount;
+            foreach(var s in new[]{a,b})
+            {
+                s.StageProfilingEnabled=true;
+                Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
+                if(Rejected(s)!=0||Queries(s)!=0)
+                    throw new InvalidOperationException("Box query reset");
+            }
+            long ta=0,tb=0;const int frames=24;
+            for(int frame=0;frame<frames;frame++)
+            {
+                long t=System.Diagnostics.Stopwatch.GetTimestamp();
+                a.Step(1f/120,substeps,Vector3.zero);
+                ta+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                t=System.Diagnostics.Stopwatch.GetTimestamp();
+                b.Step(1f/120,substeps,Vector3.zero);
+                tb+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                for(int i=0;i<a.NodeCount;i++)
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i))||
+                        !Same(a.NodeStaticImpulse(i),b.NodeStaticImpulse(i))||
+                        !Same(a.NodeConstraintImpulse(i),b.NodeConstraintImpulse(i)))
+                        throw new InvalidOperationException("Box rejection changed node state or impulse");
+                for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i))
+                    throw new InvalidOperationException("Box rejection changed fracture");
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||
+                    a.ContactProjectionEnergy!=b.ContactProjectionEnergy||
+                    a.ContactKineticLoss!=b.ContactKineticLoss||a.ContactFrictionLoss!=b.ContactFrictionLoss||
+                    a.RestingConstraintNormalLoss!=b.RestingConstraintNormalLoss||
+                    a.ContactCorrectionDistance!=b.ContactCorrectionDistance||
+                    !Same(a.ExternalContactImpulse,b.ExternalContactImpulse)||
+                    a.BoxContactImpulseCount!=b.BoxContactImpulseCount||a.ContactImpulseCount!=b.ContactImpulseCount)
+                    throw new InvalidOperationException("Box rejection changed energy/contact ledger");
+            }
+            for(int i=0;i<a.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Box rejection changed face attribution");
+            if(Rejected(a)!=0||Rejected(b)<=0||Queries(b)<=0||
+                Queries(a)!=Queries(b)+Rejected(b)||Hits(b)<=0)
+                throw new InvalidOperationException("Box query accounting");
+            double Ms(long t)=>t*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
+            double sa=Ms(a.ProfileTicks(NodeBeamSolver.ProfileStage.StaticSweep)),
+                sb=Ms(b.ProfileTicks(NodeBeamSolver.ProfileStage.StaticSweep));
+            csv.WriteLine(FormattableString.Invariant($"{side},{substeps},{Ms(ta):R},{Ms(tb):R},{sa:R},{sb:R},{Queries(a)},{Queries(b)},{Rejected(b)},{Hits(b)}"));
+            csv.Flush();
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STATIC {(plane?"PLANE":"BOX")} WORKLOAD | side {side} {substeps} | step {Ms(ta):F3}->{Ms(tb):F3} ms static {sa:F3}->{sb:F3} ms | exact {Queries(a)}->{Queries(b)} rejected {Rejected(b)} hits {Hits(b)} | exact parity"));
+        }
+    }
+
+    private static void RefinedStageProfile(bool staticBounds=false,bool bendReuse=false)
+    {
+        string label=bendReuse?"bend-reuse":staticBounds?"static-bounds":"baseline";
+        using var csv=new StreamWriter(bendReuse?"Logs/ResearchHarness/refined-bend-geometry-workload.csv":staticBounds?"Logs/ResearchHarness/refined-static-bounds-stage-profile.csv":"Logs/ResearchHarness/refined-stage-profile.csv");
+        csv.WriteLine("scenario,substeps,plain_ms_per_frame,profiled_ms_per_frame,material_ms,resting_ms,travel_ms,drift_ms,contact_ms,ledger_ms,static_sweep_ms,face_sweep_ms,self_sweep_ms,material_setup_ms,axial_forces_ms,crush_forces_ms,bend_forces_ms,twist_forces_ms,material_audit_ms,face_queries,patch_rejected_faces,box_hits,static_constraint_count,self_candidates,face_impulses,reference_bend_ms,bend_geometry_reuses");
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(string scenario in new[]{"front","left","right","roof"})
+        foreach(int substeps in new[]{92,128})
+        {
+            bool roof=scenario=="roof";int frames=roof?30:24;
+            NodeBeamSolver Make(bool reuse=false)=>m.CreateSolverForPreset(reuse?RefinedFrontChassis.SolverPreset.FastResearchBendReuse:staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch,
+                frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
+            void Launch(NodeBeamSolver s)
+            {
+                if(roof)s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                else for(int i=0;i<m.NodeCount;i++)
+                    s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="left"?Vector3.left:Vector3.right)*(3*m.Node(i).Mass));
+            }
+            var a=Make();var b=Make(bendReuse);b.StageProfilingEnabled=true;
+            a.StageProfilingEnabled=bendReuse;
+            foreach(var s in new[]{a,b})
+            {
+                Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
+                for(int i=0;i<15;i++)if(s.ProfileTicks((NodeBeamSolver.ProfileStage)i)!=0)
+                    throw new InvalidOperationException("Profile reset");
+                if(s.BendGeometryReuses!=0)throw new InvalidOperationException("Bend reuse reset");
+            }
+            long ta=0,tb=0;
+            for(int frame=0;frame<frames;frame++)
+            {
+                long t=System.Diagnostics.Stopwatch.GetTimestamp();
+                a.Step(1f/120,substeps,Vector3.zero);
+                ta+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                t=System.Diagnostics.Stopwatch.GetTimestamp();
+                b.Step(1f/120,substeps,Vector3.zero);
+                tb+=System.Diagnostics.Stopwatch.GetTimestamp()-t;
+                for(int i=0;i<a.NodeCount;i++)
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i))||
+                        !Same(a.NodeStaticImpulse(i),b.NodeStaticImpulse(i))||!Same(a.NodeConstraintImpulse(i),b.NodeConstraintImpulse(i))||
+                        a.NodeFaceImpulseCount(i)!=b.NodeFaceImpulseCount(i))
+                        throw new InvalidOperationException("Profiling changed node state or impulse");
+                for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i))
+                    throw new InvalidOperationException("Profiling changed fracture");
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||
+                    a.ContactProjectionEnergy!=b.ContactProjectionEnergy||
+                    a.AxialDampingLoss!=b.AxialDampingLoss||a.AxialPlasticLoss!=b.AxialPlasticLoss||
+                    a.FractureEnergyLoss!=b.FractureEnergyLoss||a.CrushAbsorbedWork()!=b.CrushAbsorbedWork()||
+                    a.ContactKineticLoss!=b.ContactKineticLoss||a.ContactFrictionLoss!=b.ContactFrictionLoss||
+                    a.RestingConstraintNormalLoss!=b.RestingConstraintNormalLoss||a.StaticConstraintWork!=b.StaticConstraintWork||
+                    a.FaceContactKineticLoss!=b.FaceContactKineticLoss||a.ContactImpulseCount!=b.ContactImpulseCount||
+                    a.BoxContactImpulseCount!=b.BoxContactImpulseCount||a.StaticConstraintCount!=b.StaticConstraintCount||
+                    !Same(a.ExternalContactImpulse,b.ExternalContactImpulse))
+                    throw new InvalidOperationException("Profiling changed ledger");
+            }
+            for(int i=0;i<a.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i)||
+                    !Same(a.FaceQueryImpulse(i),b.FaceQueryImpulse(i))||a.FaceKineticLoss(i)!=b.FaceKineticLoss(i))
+                    throw new InvalidOperationException("Profiling changed contact attribution");
+            var values=new double[15];long total=0,nested=0,materialNested=0;
+            double Ms(long ticks)=>ticks*1000.0/System.Diagnostics.Stopwatch.Frequency/frames;
+            for(int i=0;i<values.Length;i++)
+            {
+                var stage=(NodeBeamSolver.ProfileStage)i;
+                long ticks=b.ProfileTicks(stage);
+                if((!bendReuse&&a.ProfileTicks(stage)!=0)||ticks<0)throw new InvalidOperationException("Invalid profile ticks");
+                if(i<6)total+=ticks;else if(i<9)nested+=ticks;else materialNested+=ticks;
+                values[i]=Ms(ticks);
+            }
+            if(total<=0||total>tb||nested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Contact)||
+                materialNested<=0||materialNested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Material))
+                throw new InvalidOperationException("Profile stage accounting");
+            if(a.BendGeometryReuses!=0||(!bendReuse&&b.BendGeometryReuses!=0)||
+                (bendReuse&&(b.BendGeometryReuses<=0||b.BendGeometryReuses>(long)frames*substeps*b.BendCount)))
+                throw new InvalidOperationException("Bend geometry reuse accounting");
+            double referenceBend=Ms(a.ProfileTicks(NodeBeamSolver.ProfileStage.BendForces));
+            string stageCsv=string.Join(",",Array.ConvertAll(values,v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
+            csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{Ms(ta):R},{Ms(tb):R},{stageCsv},{b.DiscreteFaceGeometryQueries},{b.PatchBoundsRejectedFaces},{b.BoxContactImpulseCount},{b.StaticConstraintCount},{b.TotalSelfCandidateChecks},{b.FaceContactImpulseCount},{referenceBend:R},{b.BendGeometryReuses}"));
+            csv.Flush();
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {label} {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | material setup {values[9]:F3} axial {values[10]:F3} crush {values[11]:F3} bend {values[12]:F3} twist {values[13]:F3} audit {values[14]:F3} | reference bend {referenceBend:F3} reuses {b.BendGeometryReuses} | exact parity"));
+        }
+    }
+
+    private static void BendGeometryReuseGuards()
+    {
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(int workers in new[]{1,2})
+        foreach(bool reverse in new[]{false,true})
+        {
+            var nodes=new[]{new NodeBeamSolver.NodeSpec(Vector3.left,2,true),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,2,true),new NodeBeamSolver.NodeSpec(Vector3.right,2)};
+            var beams=new[]{new NodeBeamSolver.BeamSpec(reverse?1:0,reverse?0:1,2000,0,.02f,.9f,0,0,true),
+                new NodeBeamSolver.BeamSpec(reverse?2:1,reverse?1:2,2000,0,.02f,.08f,0,0)};
+            NodeBeamSolver Make()=>new NodeBeamSolver(nodes,beams,new[]{new NodeBeamSolver.BendSpec(0,1,40)},
+                trackEnergy:true,axialGeometryWorkers:workers);
+            var a=Make();var b=Make();b.ReuseBendGeometry=true;
+            void Compare()
+            {
+                for(int i=0;i<3;i++)if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
+                    throw new InvalidOperationException("Bend geometry guard state mismatch");
+                for(int i=0;i<2;i++)if(a.IsBroken(i)!=b.IsBroken(i)||a.RestLength(i)!=b.RestLength(i))
+                    throw new InvalidOperationException("Bend geometry guard fracture mismatch");
+                if(a.BendingEnergy()!=b.BendingEnergy()||a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||a.FractureEnergyLoss!=b.FractureEnergyLoss)
+                    throw new InvalidOperationException("Bend geometry guard energy mismatch");
+            }
+            foreach(var s in new[]{a,b})s.ApplyImpulse(2,Vector3.up*2);
+            for(int i=0;i<12;i++){a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();}
+            if(b.BendGeometryReuses!=192||a.BendGeometryReuses!=0||!b.BendActive(0))throw new InvalidOperationException("Active bend reuse count");
+            foreach(var s in new[]{a,b})s.ApplyImpulse(2,Vector3.right*20);
+            for(int i=0;i<120&&a.BendActive(0);i++){a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();}
+            if(b.BendActive(0)||!b.IsBroken(1))throw new InvalidOperationException("Bend fracture not exercised");
+            long before=b.BendGeometryReuses;
+            a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();
+            if(b.BendGeometryReuses!=before)throw new InvalidOperationException("Inactive bend reused stale geometry");
+            a.Reset();b.Reset();Compare();
+            if(b.BendGeometryReuses!=0||!b.BendActive(0))throw new InvalidOperationException("Bend reuse reset");
+            a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();
+            if(b.BendGeometryReuses!=16)throw new InvalidOperationException("Bend geometry not rebuilt after reset");
+        }
+        Console.WriteLine("VECTOR LAB BEND GEOMETRY GUARDS PASS | orientations, tension-only, fracture, reset, serial/parallel");
+    }
+
+    private static void RefinedMaterialGuard()
+    {
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-material-guard.csv");
+        csv.WriteLine("nodes,rate_hz,minimum_substeps,frequency_bound_per_s,damping_rate_per_s,stiffness_node,damping_node");
+        foreach(bool cabin in new[]{false,true})
+        {
+            var m=new RefinedFrontChassis(refineCabinSkin:cabin);
+            var s=m.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch);
+            if(s.StiffnessGuardNode<0||s.StiffnessGuardNode>=s.NodeCount||
+                s.DampingGuardNode<0||s.DampingGuardNode>=s.NodeCount||
+                s.GuardFrequencyBound<=0||s.GuardDampingRate<=0)
+                throw new InvalidOperationException("Material guard diagnostics invalid");
+            foreach(int hz in new[]{60,120,240})
+            {
+                float dt=1f/hz;
+                int minimum=s.MinimumMaterialSubsteps(dt);
+                if(minimum<2||minimum>1024)
+                    throw new InvalidOperationException("Unexpected material guard range");
+                double elapsed=s.ElapsedTime;
+                bool rejected=false;
+                try{s.Step(dt,minimum-1,Vector3.zero);}
+                catch(ArgumentException ex) when(ex.Message.Contains("Substep too large")){rejected=true;}
+                if(!rejected||s.ElapsedTime!=elapsed)
+                    throw new InvalidOperationException("Material guard lower boundary");
+                s.Step(dt,minimum,Vector3.zero);
+                if(s.ElapsedTime<=elapsed)throw new InvalidOperationException("Material guard accepted step");
+                s.Reset();
+                csv.WriteLine(FormattableString.Invariant($"{s.NodeCount},{hz},{minimum},{s.GuardFrequencyBound:R},{s.GuardDampingRate:R},{s.StiffnessGuardNode},{s.DampingGuardNode}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB MATERIAL GUARD | {s.NodeCount} nodes {hz} Hz | minimum {minimum} | frequency {s.GuardFrequencyBound:F3} node {s.StiffnessGuardNode} | damping {s.GuardDampingRate:F3} node {s.DampingGuardNode}"));
+            }
+            if(s.MinimumMaterialSubsteps(float.MaxValue)!=0)
+                throw new InvalidOperationException("Impossible material guard duration accepted");
+            foreach(float invalid in new[]{0f,-1f,float.NaN,float.PositiveInfinity})
+            {
+                bool rejected=false;
+                try{s.MinimumMaterialSubsteps(invalid);}catch(ArgumentException){rejected=true;}
+                if(!rejected)throw new InvalidOperationException("Invalid guard duration accepted");
+            }
+        }
+    }
+
+    private static void RefinedPresetContract()
+    {
+        foreach(bool cabin in new[]{false,true})
+        {
+            var m=new RefinedFrontChassis(refineCabinSkin:cabin);
+            foreach(var preset in new[]{RefinedFrontChassis.SolverPreset.Reference,
+                RefinedFrontChassis.SolverPreset.OptimizedSerial,RefinedFrontChassis.SolverPreset.FastResearch,
+                RefinedFrontChassis.SolverPreset.FastResearchStaticBox,RefinedFrontChassis.SolverPreset.FastResearchStaticBounds,
+                RefinedFrontChassis.SolverPreset.FastResearchBendReuse})
+            {
+                bool optimized=preset!=RefinedFrontChassis.SolverPreset.Reference;
+                bool bendFast=preset==RefinedFrontChassis.SolverPreset.FastResearchBendReuse;
+                bool planeFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBounds||bendFast;
+                bool boxFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBox||planeFast;
+                bool fast=preset==RefinedFrontChassis.SolverPreset.FastResearch||boxFast;
+                var a=m.CreateSolver(optimized:optimized,cachePatchBounds:fast,groupFaceTravel:fast);
+                a.RejectSeparatedStaticBoxes=boxFast;
+                a.RejectSeparatedStaticPlanes=planeFast;
+                a.ReuseBendGeometry=bendFast;
+                var b=m.CreateSolverForPreset(preset);
+                if(b.RejectSeparatedStaticBoxes!=boxFast||b.RejectSeparatedStaticPlanes!=planeFast||b.ReuseBendGeometry!=bendFast)
+                    throw new InvalidOperationException("Preset static rejection flags");
+                if(a.NodeCount!=b.NodeCount||a.BeamCount!=b.BeamCount||a.FaceContactCount!=b.FaceContactCount||
+                    a.UniqueFaceBounds!=b.UniqueFaceBounds||a.UniqueFaceTravelPairs!=b.UniqueFaceTravelPairs||
+                    a.UniquePatchBounds!=b.UniquePatchBounds||b.AxialGeometryWorkers!=1)
+                    throw new InvalidOperationException("Preset topology or settings mismatch");
+                foreach(var s in new[]{a,b})
+                {
+                    s.Step(1f/120,128,Vector3.zero);
+                    if((s.DiscreteFaceBoundsRejected>0)!=optimized||
+                        (s.PatchBoundsRejectedFaces>0)!=fast||(s.TravelGroupCertifiedPairs>0)!=fast||
+                        s.PatchDirectValidationFaces!=0||s.AxialGeometryBatches!=0||(s.BendGeometryReuses>0)!=bendFast)
+                        throw new InvalidOperationException("Preset algorithm engagement");
+                }
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var v=a.Velocity(i);var w=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||v.x!=w.x||v.y!=w.y||v.z!=w.z)
+                        throw new InvalidOperationException("Preset factory state mismatch");
+                }
+                if(a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries)
+                    throw new InvalidOperationException("Preset diagnostic mismatch");
+            }
+            bool rejected=false;
+            try{m.CreateSolverForPreset((RefinedFrontChassis.SolverPreset)99);}catch(ArgumentOutOfRangeException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Invalid preset accepted");
+        }
+        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, static box, combined static bounds and bend reuse research, both densities");
+    }
+
+    private static void RefinedWorkload()
+    {
+        const int frames=24;
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        var coarse=new IntegratedPowertrainChassis();
+        var front=new RefinedFrontChassis();
+        var cabin=new RefinedFrontChassis(refineCabinSkin:true);
+        const RefinedFrontChassis.SolverOptimizations all=RefinedFrontChassis.SolverOptimizations.All;
+        using var csv=new StreamWriter("Logs/ResearchHarness/refined-workload.csv");
+        csv.WriteLine("nodes,substeps,mode,frames,beams,bends,face_specs,step_ms,ms_per_frame,allocated_bytes,queries,rejected,bounds_builds,bounds_reuses,bounds_invalidations,travel_pairs,velocity_evals,frozen_potential,local_face_evals,local_face_terms,local_static_evals,local_static_terms,face_impulses,peak_ledger,peak_raw,peak_momentum,max_projection_difference_j,patch_builds,patch_reuses,patch_invalidations,patch_rejected_groups,patch_rejected_faces,patch_validation_faces,travel_group_checks,travel_certified_pairs,travel_group_builds,patch_direct_validation_faces");
+        foreach(int substeps in new[]{256,512})
+        foreach(int density in new[]{106,138,186})
+        {
+            var model=density==138?front:cabin;
+            var options=new System.Collections.Generic.List<(string,RefinedFrontChassis.SolverOptimizations)>{("all",all)};
+            if(density!=106){options.Add(("patch",all));options.Add(("group_travel",all));options.Add(("combined",all));}
+            if(density==186)options.Add(("patch_direct",all));
+            if(density==186&&substeps==256)
+            {
+                options.Add(("none",RefinedFrontChassis.SolverOptimizations.None));
+                options.Add(("no_bounds",all&~(RefinedFrontChassis.SolverOptimizations.Bounds|RefinedFrontChassis.SolverOptimizations.BoundsCache)));
+                options.Add(("no_bounds_cache",all&~RefinedFrontChassis.SolverOptimizations.BoundsCache));
+                options.Add(("no_travel_cache",all&~RefinedFrontChassis.SolverOptimizations.TravelCache));
+                options.Add(("no_local_face",all&~RefinedFrontChassis.SolverOptimizations.LocalFaceEnergy));
+                options.Add(("no_local_static",all&~RefinedFrontChassis.SolverOptimizations.LocalStaticSelfEnergy));
+            }
+            NodeBeamSolver Make(RefinedFrontChassis.SolverOptimizations flags,bool patch=false,bool groupTravel=false,bool direct=false)=>density==106?
+                coarse.CreateSolver(frontalWall:true,engineHood:true,engineUnderbody:true,engineFascia:true,
+                    rejectDiscreteFaceBounds:true,localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,
+                    cacheFaceTravel:true,cacheFaceBounds:true):
+                model.CreateSolver(frontalWall:true,optimizationOverride:flags,cachePatchBounds:patch,groupFaceTravel:groupTravel,directPatchValidation:direct);
+            void Launch(NodeBeamSolver s)
+            {
+                for(int i=0;i<s.NodeCount;i++)
+                    s.ApplyImpulse(i,Vector3.forward*(3*(density==106?coarse.Node(i).Mass:model.Node(i).Mass)));
+            }
+            var reference=Make(all);Launch(reference);
+            var positions=new Vector3[frames,density];var velocities=new Vector3[frames,density];
+            var projection=new double[frames];var residual=new double[frames];
+            for(int frame=0;frame<frames;frame++)
+            {
+                reference.Step(1f/120,substeps,Vector3.zero);
+                for(int i=0;i<density;i++){positions[frame,i]=reference.Position(i);velocities[frame,i]=reference.Velocity(i);}
+                projection[frame]=reference.ContactProjectionEnergy;residual[frame]=reference.EnergyBalanceResidual();
+            }
+            foreach(var (mode,flags) in options)
+            {
+                var s=mode=="combined"?model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearch,frontalWall:true):
+                    Make(flags,mode=="patch"||mode=="patch_direct",mode=="group_travel",mode=="patch_direct");Launch(s);
+                for(int frame=0;frame<frames;frame++)s.Step(1f/120,substeps,Vector3.zero);
+                s.Reset();Launch(s);
+                var p0=s.Momentum();double initial=s.AppliedImpulseWork;
+                long ticks=0,allocated=0;double peak=0,raw=0,momentum=0,diff=0;
+                for(int frame=0;frame<frames;frame++)
+                {
+                    long before=GC.GetAllocatedBytesForCurrentThread();
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    s.Step(1f/120,substeps,Vector3.zero);
+                    ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                    allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
+                    for(int i=0;i<density;i++)
+                        if(!Same(s.Position(i),positions[frame,i])||!Same(s.Velocity(i),velocities[frame,i]))
+                            throw new InvalidOperationException($"Refined workload state mismatch {density}/{mode}/{frame}");
+                    double e=s.EnergyBalanceResidual();
+                    diff=Math.Max(diff,Math.Abs(s.ContactProjectionEnergy-projection[frame]));
+                    peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(e+s.ContactProjectionEnergy)/initial);
+                    momentum=Math.Max(momentum,(s.Momentum()-p0-s.ExternalContactImpulse).magnitude);
+                    if(diff>1e-6||Math.Abs(e-residual[frame])>1e-6||peak>=.05||raw>=.05||momentum>=3||s.MaximumContactPenetration()>=.002)
+                        throw new InvalidOperationException($"Refined workload numerical envelope {density}/{mode}");
+                }
+                long visits=(long)frames*substeps,queries=visits*4*s.FaceContactCount;
+                if(s.DiscreteFaceGeometryQueries+s.DiscreteFaceBoundsRejected!=queries||
+                    s.FaceContactImpulseCount!=reference.FaceContactImpulseCount||s.ContactImpulseCount!=reference.ContactImpulseCount||
+                    s.CrushAbsorbedWork()!=reference.CrushAbsorbedWork()||s.ContactImpulseCount==0)
+                    throw new InvalidOperationException("Refined workload closure");
+                if((flags&RefinedFrontChassis.SolverOptimizations.BoundsCache)!=0&&s.FaceBoundsBuilds+s.FaceBoundsReuses+s.PatchBoundsRejectedFaces!=queries)
+                    throw new InvalidOperationException("Refined bounds accounting");
+                if((flags&RefinedFrontChassis.SolverOptimizations.TravelCache)!=0&&s.FaceTravelPairChecks+s.TravelGroupCertifiedPairs!=visits*s.UniqueFaceTravelPairs)
+                    throw new InvalidOperationException("Refined travel accounting");
+                for(int i=0;i<s.BeamCount;i++)
+                    if(s.IsBroken(i)!=reference.IsBroken(i)||s.Failure(i).EnergyLoss!=reference.Failure(i).EnergyLoss)
+                        throw new InvalidOperationException("Refined workload fracture");
+                for(int i=0;i<s.FaceContactCount;i++)
+                    if(s.FaceImpulseCount(i)!=reference.FaceImpulseCount(i)||s.FaceImpulseMagnitude(i)!=reference.FaceImpulseMagnitude(i))
+                        throw new InvalidOperationException("Refined workload attribution");
+                if((mode=="group_travel"||mode=="combined")&&(s.TravelGroupCertifiedPairs<=0||s.TravelGroupChecks<=0||s.TravelGroupBoundsBuilds<=0))
+                    throw new InvalidOperationException("Grouped travel workload coverage");
+                if((mode=="patch"||mode=="combined"||mode=="patch_direct")&&(s.PatchBoundsRejectedFaces<=0||s.PatchBoundsReuses<=0||s.PatchBoundsValidationFaces>=s.PatchBoundsRejectedFaces))
+                    throw new InvalidOperationException("Shared patch workload coverage");
+                if(s.PatchDirectValidationFaces!=(mode=="patch_direct"?s.PatchBoundsValidationFaces:0))
+                    throw new InvalidOperationException("Direct patch workload coverage");
+                double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                csv.WriteLine(FormattableString.Invariant($"{density},{substeps},{mode},{frames},{s.BeamCount},{s.BendCount},{s.FaceContactCount},{ms:R},{ms/frames:R},{allocated},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FrozenPotentialEvaluations},{s.LocalFacePotentialEvaluations},{s.LocalFacePotentialTerms},{s.LocalStaticPotentialEvaluations},{s.LocalStaticPotentialTerms},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{diff:R},{s.PatchBoundsBuilds},{s.PatchBoundsReuses},{s.PatchBoundsInvalidations},{s.PatchBoundsRejectedGroups},{s.PatchBoundsRejectedFaces},{s.PatchBoundsValidationFaces},{s.TravelGroupChecks},{s.TravelGroupCertifiedPairs},{s.TravelGroupBoundsBuilds},{s.PatchDirectValidationFaces}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED WORKLOAD | {density} nodes {substeps} {mode} | frame {ms/frames:F3} ms alloc {allocated} | exact {s.DiscreteFaceGeometryQueries} rejected {s.DiscreteFaceBoundsRejected} builds {s.FaceBoundsBuilds} reuse {s.FaceBoundsReuses} | patch groups/faces/validated {s.PatchBoundsRejectedGroups}/{s.PatchBoundsRejectedFaces}/{s.PatchBoundsValidationFaces} direct {s.PatchDirectValidationFaces} | travel {s.FaceTravelPairChecks}/{s.FaceTravelVelocityEvaluations} certified {s.TravelGroupCertifiedPairs} | potential {s.FrozenPotentialEvaluations} local {s.LocalFacePotentialTerms}/{s.LocalStaticPotentialTerms} | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+                csv.Flush();
+            }
+        }
+    }
+
+    private static void RefinedRoofImpact(bool combined=false)
+    {
+        using var csv=new StreamWriter(combined?"Logs/ResearchHarness/refined-roof-impact-combined.csv":"Logs/ResearchHarness/refined-roof-impact.csv");
+        csv.WriteLine("mode,substeps,time_s,striker_momentum_y_ns,vehicle_momentum_y_ns,roof_center_gap_m,roof_dent_m,striker_hits,roof_internal_hits,broken_beams,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        foreach(int substeps in new[]{256,512})
+        {
+            var models=new[]{new RefinedFrontChassis(),new RefinedFrontChassis(refineCabinSkin:true)};
+            var solvers=new[]{models[1].CreateSolver(optimized:true,roofStriker:true,strikerContact:false),
+                models[0].CreateSolver(optimized:true,roofStriker:true),
+                models[1].CreateSolver(roofStriker:true),
+                models[1].CreateSolverForPreset(combined?RefinedFrontChassis.SolverPreset.FastResearch:RefinedFrontChassis.SolverPreset.OptimizedSerial,roofStriker:true)};
+            var modes=new[]{"open","3x3","5x5_reference","5x5_optimized"};
+            var initial=new double[4];var momentum0=new Vector3[4];
+            var peak=new double[4];var raw=new double[4];var dent=new double[4];var minGap=new double[]{1,1,1,1};
+            for(int k=0;k<4;k++)
+            {
+                var m=k==1?models[0]:models[1];var s=solvers[k];
+                int extra=k==0?0:k==1?8:32;
+                if(s.NodeCount!=m.NodeCount+1||s.FaceContactCount!=m.FaceCount+extra)
+                    throw new InvalidOperationException("Roof striker topology");
+                s.ApplyImpulse(m.NodeCount,Vector3.down*(3*PanelCoupon.StrikerMass));
+                initial[k]=s.AppliedImpulseWork;momentum0[k]=s.Momentum();
+            }
+            double diff=0;
+            for(int frame=0;frame<=30;frame++)
+            {
+                for(int k=0;k<4;k++)
+                {
+                    var m=k==1?models[0]:models[1];var s=solvers[k];
+                    int n=m.RefineCabinSkin?5:3;
+                    int Id(int x,int y)=>m.RefineCabinSkin?m.PanelNode(MultiPanelChassis.Panel.Roof,x,y):
+                        MultiPanelChassis.Start(MultiPanelChassis.Panel.Roof)+y*3+x;
+                    var center=s.Position(Id(n/2,n/2));
+                    Vector3 u=s.Position(Id(n-1,0))-s.Position(Id(0,0))+s.Position(Id(n-1,n-1))-s.Position(Id(0,n-1));
+                    Vector3 v=s.Position(Id(0,n-1))-s.Position(Id(0,0))+s.Position(Id(n-1,n-1))-s.Position(Id(n-1,0));
+                    Vector3 normal=Vector3.Cross(v,u).normalized;
+                    Vector3 rim=Vector3.zero;int count=0;long hits=0;
+                    for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+                    {
+                        int id=Id(x,y);hits+=s.NodeFaceImpulseCount(id);
+                        if(x==0||y==0||x==n-1||y==n-1){rim+=s.Position(id);count++;}
+                    }
+                    double d=Vector3.Dot(rim/count-center,normal);
+                    double gap=Vector3.Dot(center-s.Position(MultiPanelChassis.Donor(MultiPanelChassis.Panel.Roof,4)),normal);
+                    dent[k]=Math.Max(dent[k],d);minGap[k]=Math.Min(minGap[k],gap);
+                    double e=s.EnergyBalanceResidual(),r=e+s.ContactProjectionEnergy;
+                    peak[k]=Math.Max(peak[k],Math.Abs(e)/initial[k]);raw[k]=Math.Max(raw[k],Math.Abs(r)/initial[k]);
+                    double error=(s.Momentum()-momentum0[k]).magnitude,penetration=s.MaximumContactPenetration();
+                    double strikerMomentum=s.Velocity(m.NodeCount).y*PanelCoupon.StrikerMass;
+                    int broken=0;for(int i=0;i<s.BeamCount;i++)if(s.IsBroken(i))broken++;
+                    if(double.IsNaN(e)||double.IsInfinity(e)||peak[k]>=.05||raw[k]>=.05||error>=1||penetration>=.002)
+                        throw new InvalidOperationException($"Roof impact numerical envelope {modes[k]}/{substeps}/{frame}");
+                    csv.WriteLine(FormattableString.Invariant($"{modes[k]},{substeps},{s.ElapsedTime:R},{strikerMomentum:R},{s.Momentum().y-strikerMomentum:R},{gap:R},{d:R},{s.NodeFaceImpulseCount(m.NodeCount)},{hits},{broken},{e/initial[k]:R},{r/initial[k]:R},{error:R},{penetration:R}"));
+                }
+                var a=solvers[2];var b=solvers[3];
+                for(int i=0;i<a.NodeCount;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var v=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                        throw new InvalidOperationException("Refined roof state mismatch");
+                }
+                for(int i=0;i<a.BeamCount;i++)if(a.IsBroken(i)!=b.IsBroken(i)||a.Failure(i).EnergyLoss!=b.Failure(i).EnergyLoss)
+                    throw new InvalidOperationException("Refined roof fracture mismatch");
+                for(int i=0;i<a.FaceContactCount;i++)if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Refined roof attribution mismatch");
+                diff=Math.Max(diff,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+                if(diff>1e-6||Math.Abs(a.EnergyBalanceResidual()-b.EnergyBalanceResidual())>1e-6)
+                    throw new InvalidOperationException("Refined roof energy mismatch");
+                if(frame<30)foreach(var s in solvers)s.Step(1f/120,substeps,Vector3.zero);
+            }
+            for(int k=0;k<4;k++)
+            {
+                var m=k==1?models[0]:models[1];var s=solvers[k];
+                double transfer=-18-s.Velocity(m.NodeCount).y*PanelCoupon.StrikerMass;
+                long hits=s.NodeFaceImpulseCount(m.NodeCount);
+                if(k==0?(hits!=0||Math.Abs(transfer)>.001):(hits==0||Math.Abs(transfer)<=1||dent[k]<=.0001))
+                    throw new InvalidOperationException("Roof impact engagement");
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED ROOF | {modes[k]} {substeps} | transfer {Math.Abs(transfer):F4} Ns dent {dent[k]:F6} m gap {minGap[k]:F6} m hits {hits} | ledger {peak[k]:P3} raw {raw[k]:P3} diff {diff:R} J"));
+            }
+            var reference=solvers[2];var optimized=solvers[3];
+            long expected=30L*substeps*4*optimized.FaceContactCount;
+            long exact=optimized.DiscreteFaceGeometryQueries,rejected=optimized.DiscreteFaceBoundsRejected;
+            long builds=optimized.FaceBoundsBuilds,reuses=optimized.FaceBoundsReuses,patch=optimized.PatchBoundsRejectedFaces;
+            long pairs=optimized.FaceTravelPairChecks,certified=optimized.TravelGroupCertifiedPairs;
+            Console.WriteLine($"VECTOR LAB ROOF WORKLOAD | combined {combined} {substeps} | expected {expected} reference {reference.DiscreteFaceGeometryQueries} exact {exact} rejected {rejected} builds {builds} reuse {reuses} patch {patch} patch reuse {optimized.PatchBoundsReuses} travel {pairs}/{certified}");
+            if(reference.DiscreteFaceGeometryQueries!=expected||exact+rejected!=expected)
+                throw new InvalidOperationException("Refined roof logical candidate closure");
+            if(builds+reuses+patch!=expected)
+                throw new InvalidOperationException("Refined roof cache accounting closure");
+            if(combined)
+            {
+                // Whole-patch rejection can legitimately eliminate all
+                // repeated triangle-bound lookups in localized roof impacts.
+                if(patch<=0||optimized.PatchBoundsReuses<=0||certified<=0||
+                    pairs+certified!=30L*substeps*optimized.UniqueFaceTravelPairs)
+                    throw new InvalidOperationException("Combined roof optimization coverage");
+            }
+            else if(reuses<=0||patch!=0||certified!=0)
+                throw new InvalidOperationException("Refined roof triangle cache coverage");
+            csv.Flush();
+        }
+    }
+
+    private static void RefinedCabinTopology()
+    {
+        var baseline=new RefinedFrontChassis();
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        double mass=0;Vector3 center=Vector3.zero,oldCenter=Vector3.zero;
+        for(int i=0;i<m.NodeCount;i++)
+        {
+            var n=m.Node(i);mass+=n.Mass;center+=n.Position*n.Mass;
+            if(i<baseline.NodeCount)
+            {
+                var old=baseline.Node(i);oldCenter+=old.Position*old.Mass;
+                if(n.Position.x!=old.Position.x||n.Position.y!=old.Position.y||n.Position.z!=old.Position.z||
+                    ((i<43||i>=70)&&n.Mass!=old.Mass))
+                    throw new InvalidOperationException("Cabin refinement changed retained node");
+            }
+        }
+        if(m.NodeCount!=186||m.BeamCount!=714||m.BendCount!=165||m.CrushCount!=8||m.FaceCount!=1260||
+            Math.Abs(mass-1500)>.001||(center-oldCenter).magnitude/1500>1e-5)
+            throw new InvalidOperationException("Cabin refinement topology/mass");
+        foreach(var panel in new[]{MultiPanelChassis.Panel.Roof,MultiPanelChassis.Panel.Left,MultiPanelChassis.Panel.Right})
+        {
+            var ids=new System.Collections.Generic.HashSet<int>();double panelMass=0;
+            for(int y=0;y<5;y++)for(int x=0;x<5;x++)
+            {
+                int id=m.PanelNode(panel,x,y);
+                if(!ids.Add(id)||(x%2==0&&y%2==0&&id!=MultiPanelChassis.Start(panel)+(y/2)*3+x/2))
+                    throw new InvalidOperationException("Cabin panel mapping");
+                panelMass+=m.Node(id).Mass;
+            }
+            if(Math.Abs(panelMass-13.5)>1e-5)throw new InvalidOperationException("Cabin panel mass");
+            int internalLinks=0,mounts=0;
+            for(int i=0;i<m.BeamCount;i++)
+            {
+                var b=m.Beam(i);
+                if(ids.Contains(b.A)&&ids.Contains(b.B))internalLinks++;
+                if((ids.Contains(b.A)&&b.B<43)||(ids.Contains(b.B)&&b.A<43))mounts++;
+            }
+            if(internalLinks!=72||mounts!=24)throw new InvalidOperationException("Cabin panel links/mounts");
+            for(int i=0;i<96;i+=3)
+            {
+                int a=m.TriangleIndex(panel,i),b=m.TriangleIndex(panel,i+1),c=m.TriangleIndex(panel,i+2);
+                if(!ids.Contains(a)||!ids.Contains(b)||!ids.Contains(c)||
+                    Vector3.Dot(Vector3.Cross(m.Node(b).Position-m.Node(a).Position,m.Node(c).Position-m.Node(a).Position),
+                        MultiPanelChassis.Outward(panel))<=0)
+                    throw new InvalidOperationException("Cabin panel winding");
+            }
+        }
+        // Preserve every non-replaced beam, including the 104 skin mounts.
+        int index=0;
+        for(int i=0;i<baseline.BeamCount;i++)
+        {
+            var a=baseline.Beam(i);
+            if(a.A>=43&&a.A<70&&a.B>=43&&a.B<70&&(a.A-43)/9==(a.B-43)/9)continue;
+            // Refined front links appear after retained coarse links in both models.
+            var b=m.Beam(index++);
+            if(a.A!=b.A||a.B!=b.B||a.Stiffness!=b.Stiffness||a.Damping!=b.Damping||
+                a.YieldStrain!=b.YieldStrain||a.BreakStrain!=b.BreakStrain||a.PlasticRate!=b.PlasticRate||
+                a.MaxPlasticStrain!=b.MaxPlasticStrain||a.TensionOnly!=b.TensionOnly)
+                throw new InvalidOperationException("Cabin refinement changed retained link");
+        }
+        if(index!=498)throw new InvalidOperationException("Cabin retained beam count");
+        var s=m.CreateSolver(optimized:true);
+        if(s.FaceContactCount!=1260||s.FacePatchCount!=157)throw new InvalidOperationException("Cabin face group topology");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN TOPOLOGY PASS | nodes {m.NodeCount} beams {m.BeamCount} bends {m.BendCount} faces {m.FaceCount} mass {mass:F4} kg"));
+    }
+
+    private static void RefinedCabinImpact(int side,bool combined=false)
+    {
+        var m=new RefinedFrontChassis(refineCabinSkin:true);
+        var a=m.CreateSolver(frontalWall:side==0,sideObstacle:side);
+        var b=m.CreateSolverForPreset(combined?RefinedFrontChassis.SolverPreset.FastResearch:RefinedFrontChassis.SolverPreset.OptimizedSerial,
+            frontalWall:side==0,sideObstacle:side);
+        Vector3 v=side==0?Vector3.forward*3:Vector3.right*(side*3);
+        foreach(var s in new[]{a,b})
+            for(int i=0;i<m.NodeCount;i++)s.ApplyImpulse(i,v*m.Node(i).Mass);
+        Vector3 p0=b.Momentum();double initial=b.AppliedImpulseWork;
+        double peak=0,raw=0,diff=0;
+        using var csv=new StreamWriter($"Logs/ResearchHarness/refined-cabin-impact-{side}{(combined?"-combined":"")}.csv");
+        csv.WriteLine("time_s,wall_impulse_ns,crush_j,roof_hits,left_hits,right_hits,broken_beams,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        for(int frame=0;frame<24;frame++)
+        {
+            a.Step(1f/120,256,Vector3.zero);b.Step(1f/120,256,Vector3.zero);
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var w=b.Velocity(i);
+                if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=w.x||u.y!=w.y||u.z!=w.z)
+                    throw new InvalidOperationException("Refined cabin optimized state");
+            }
+            int broken=0;
+            for(int i=0;i<m.BeamCount;i++)
+            {
+                if(a.IsBroken(i)!=b.IsBroken(i))throw new InvalidOperationException("Refined cabin fracture equivalence");
+                if(b.IsBroken(i))broken++;
+            }
+            for(int i=0;i<b.FaceContactCount;i++)
+                if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i))
+                    throw new InvalidOperationException("Refined cabin attribution");
+            diff=Math.Max(diff,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+            double e=b.EnergyBalanceResidual(),momentum=(b.Momentum()-p0-b.ExternalContactImpulse).magnitude,
+                penetration=b.MaximumContactPenetration();
+            peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(e+b.ContactProjectionEnergy)/initial);
+            if(diff>1e-6||Math.Abs(a.EnergyBalanceResidual()-e)>1e-6||peak>=.05||raw>=.05||momentum>=3||penetration>=.002)
+                throw new InvalidOperationException("Refined cabin numerical envelope");
+            long Hits(MultiPanelChassis.Panel p)
+            {
+                long n=0;for(int y=0;y<5;y++)for(int x=0;x<5;x++)n+=b.NodeFaceImpulseCount(m.PanelNode(p,x,y));
+                return n;
+            }
+            csv.WriteLine(FormattableString.Invariant($"{b.ElapsedTime:R},{b.ExternalContactImpulse.magnitude:R},{b.CrushAbsorbedWork():R},{Hits(MultiPanelChassis.Panel.Roof)},{Hits(MultiPanelChassis.Panel.Left)},{Hits(MultiPanelChassis.Panel.Right)},{broken},{e/initial:R},{(e+b.ContactProjectionEnergy)/initial:R},{momentum:R},{penetration:R}"));
+        }
+        if(b.ContactImpulseCount==0||b.ExternalContactImpulse.magnitude<=1||
+            a.DiscreteFaceGeometryQueries!=b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected||b.FaceBoundsReuses==0)
+            throw new InvalidOperationException("Refined cabin impact coverage");
+        if(combined&&(b.PatchBoundsRejectedFaces<=0||b.TravelGroupCertifiedPairs<=0||
+            b.FaceTravelPairChecks+b.TravelGroupCertifiedPairs!=24L*256*b.UniqueFaceTravelPairs||
+            b.FaceBoundsBuilds+b.FaceBoundsReuses+b.PatchBoundsRejectedFaces!=24L*256*4*b.FaceContactCount))
+            throw new InvalidOperationException("Combined cabin workload closure");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED CABIN IMPACT PASS | combined {combined} side {side} | impulse {b.ExternalContactImpulse.magnitude:F3} Ns | crush {b.CrushAbsorbedWork():F3} J | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+    }
+
+    private static void FrontPanelElasticAssay()
+    {
+        var coarse=new FrontPanelChassis();
+        var refined=new RefinedFrontChassis();
+        var matched=new RefinedFrontChassis(matchPanelElasticEnergy:true);
+        using var csv=new StreamWriter("Logs/ResearchHarness/front-panel-elastic-assay.csv");
+        csv.WriteLine("panel,field,mesh,axial_j,bending_j,total_j,axial_ratio_to_coarse,bending_ratio_to_coarse");
+        foreach(var panel in new[]{FrontPanelChassis.Panel.Hood,FrontPanelChassis.Panel.Bumper})
+        {
+            int start=FrontPanelChassis.Start(panel);
+            Vector3 origin=coarse.Node(start).Position;
+            Vector3 u=(coarse.Node(start+2).Position-origin).normalized;
+            Vector3 v=(coarse.Node(start+6).Position-origin).normalized;
+            Vector3 normal=Vector3.Cross(u,v).normalized;
+            float width=Vector3.Distance(origin,coarse.Node(start+2).Position);
+            float length=Vector3.Distance(origin,coarse.Node(start+6).Position);
+            if(width<=0||length<=0||Math.Abs(Vector3.Dot(u,v))>1e-5)
+                throw new InvalidOperationException("Elastic assay requires rectangular front panel");
+            foreach(string field in new[]{"extension_u","extension_v","shear","bend_u","bend_v"})
+            {
+                double baseAxial=0,baseBend=0;
+                foreach(int mode in new[]{0,1,2})
+                {
+                    bool fine=mode>0;
+                    var model=mode==2?matched:refined;
+                    string mesh=mode==2?"5x5_matched":fine?"5x5":"3x3";
+                    int n=fine?5:3;
+                    var ids=new System.Collections.Generic.HashSet<int>();
+                    for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+                        ids.Add(fine?model.PanelNode(panel,x,y):start+y*3+x);
+                    Vector3 Rest(int i)=>fine?model.Node(i).Position:coarse.Node(i).Position;
+                    Vector3 Deformed(int i)
+                    {
+                        var p=Rest(i);float x=Vector3.Dot(p-origin,u),y=Vector3.Dot(p-origin,v);
+                        // 0.1% extension/shear; parabolic 2 mm centre deflection
+                        // relative to the edge chord for pure bending probes.
+                        switch(field)
+                        {
+                            case "extension_u":return p+u*(.001f*x);
+                            case "extension_v":return p+v*(.001f*y);
+                            case "shear":return p+u*(.001f*y);
+                            case "bend_u":return p+normal*(.008f*(x/width)*(1-x/width));
+                            default:return p+normal*(.008f*(y/length)*(1-y/length));
+                        }
+                    }
+                    NodeBeamSolver.BeamSpec Beam(int i)=>fine?model.Beam(i):coarse.Beam(i);
+                    double axial=0,bend=0;
+                    int links=0,joints=0;
+                    for(int i=0;i<(fine?model.BeamCount:coarse.BeamCount);i++)
+                    {
+                        var b=Beam(i);if(!ids.Contains(b.A)||!ids.Contains(b.B))continue;
+                        double rest=Vector3.Distance(Rest(b.A),Rest(b.B)),extension=Vector3.Distance(Deformed(b.A),Deformed(b.B))-rest;
+                        if(Math.Abs(extension/rest)>=b.YieldStrain)
+                            throw new InvalidOperationException("Elastic assay exceeded yield");
+                        axial+=.5*b.Stiffness*extension*extension;links++;
+                    }
+                    for(int i=0;i<(fine?model.BendCount:coarse.BendCount);i++)
+                    {
+                        var j=fine?model.Bend(i):coarse.Bend(i);
+                        var a=Beam(j.LeftBeam);var b=Beam(j.RightBeam);
+                        if(!ids.Contains(a.A)||!ids.Contains(a.B)||!ids.Contains(b.A)||!ids.Contains(b.B))continue;
+                        int shared=a.A==b.A||a.A==b.B?a.A:a.B;
+                        if(shared!=b.A&&shared!=b.B)throw new InvalidOperationException("Elastic assay joint");
+                        int left=a.A==shared?a.B:a.A,right=b.A==shared?b.B:b.A;
+                        var x=(Deformed(left)-Deformed(shared)).normalized;
+                        var y=(Deformed(right)-Deformed(shared)).normalized;
+                        bend+=.5*j.Stiffness*(x+y).sqrMagnitude;joints++;
+                    }
+                    if(links!=(fine?72:20)||joints!=(fine?30:6)||axial<=0||
+                        double.IsNaN(axial+bend)||double.IsInfinity(axial+bend))
+                        throw new InvalidOperationException("Elastic assay topology or energy");
+                    if(field.StartsWith("bend")&&bend<=0)throw new InvalidOperationException("Elastic assay bending engagement");
+                    if(!fine){baseAxial=axial;baseBend=bend;}
+                    double axialRatio=axial/baseAxial,bendRatio=baseBend>1e-12?bend/baseBend:0;
+                    if(mode==2&&(field.StartsWith("bend")?Math.Abs(bendRatio-1)>.005:Math.Abs(axialRatio-1)>.005))
+                        throw new InvalidOperationException("Matched elastic coefficient envelope");
+                    csv.WriteLine(FormattableString.Invariant($"{panel},{field},{mesh},{axial:R},{bend:R},{axial+bend:R},{axialRatio:R},{bendRatio:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PANEL ELASTIC | {panel} {field} {mesh} | axial {axial:R} J bend {bend:R} J | ratios {axialRatio:F4}/{bendRatio:F4}"));
+                }
+            }
+        }
+    }
+
+    private static void RefinedFrontResponse(bool sweep=false,bool matched=false)
+    {
+        var coarse=new IntegratedPowertrainChassis();
+        using var csv=new StreamWriter(matched?"Logs/ResearchHarness/refined-front-elastic-matched-response.csv":sweep?"Logs/ResearchHarness/refined-front-bend-sensitivity.csv":"Logs/ResearchHarness/refined-front-response.csv");
+        csv.WriteLine("mesh,front_bend_scale,speed_m_s,substeps,time_s,crush_work_j,peak_crush_m,engine_gap_m,hood_center_relative_y_m,fascia_center_relative_z_m,engine_momentum_z_ns,transmission_momentum_z_ns,wall_impulse_ns,engine_fascia_impulse_ns,max_front_mount_strain,intact_front_mounts,broken_beams,fracture_j,ledger_relative,raw_relative,momentum_error_ns,penetration_m");
+        foreach(float speed in new[]{3f,4f})
+        foreach(int substeps in new[]{256,512})
+        foreach(float scale in matched?new[]{1f}:sweep?(substeps==256?new[]{0f,1f,2f,4f}:new[]{2f,4f}):new[]{0f,1f})
+        {
+            bool fine=scale>0;
+            var refined=fine?new RefinedFrontChassis(scale,matched):null;
+            var s=fine?refined.CreateSolver(true,true):coarse.CreateSolver(frontalWall:true,
+                engineHood:true,engineUnderbody:true,engineFascia:true,rejectDiscreteFaceBounds:true,
+                localFaceProjectionEnergy:true,localStaticSelfProjectionEnergy:true,cacheFaceTravel:true,cacheFaceBounds:true);
+            NodeBeamSolver.NodeSpec Node(int i)=>fine?refined.Node(i):coarse.Node(i);
+            for(int i=0;i<s.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(speed*Node(i).Mass));
+            Vector3 p0=s.Momentum();double energy=s.AppliedImpulseWork;
+            double peakLedger=0,peakRaw=0,peakCompression=0,minGap=coarseGap(),peakHood=0,peakFascia=0,peakMount=0,first=-1;
+            int intactMounts=32;
+            double coarseGap()
+            {
+                Vector3 front=Vector3.zero,middle=Vector3.zero;
+                for(int j=0;j<4;j++){front+=s.Position(28+j)*.25f;middle+=s.Position(14+j)*.25f;}
+                Vector3 axis=(front-middle).normalized;float gap=float.PositiveInfinity;
+                for(int i=IntegratedPowertrainChassis.EngineStart;i<IntegratedPowertrainChassis.TransmissionStart;i++)
+                    gap=Mathf.Min(gap,Vector3.Dot(s.Position(i)-front,axis)-Node(i).Radius);
+                return gap;
+            }
+            double Relative(FrontPanelChassis.Panel panel)
+            {
+                int center=FrontPanelChassis.Start(panel)+4;
+                int[] anchors=panel==FrontPanelChassis.Panel.Hood?new[]{30,31,41,42}:new[]{39,40,41,42};
+                Vector3 rest=Vector3.zero,current=Vector3.zero;
+                foreach(int i in anchors){rest+=Node(i).Position*.25f;current+=s.Position(i)*.25f;}
+                Vector3 axis=FrontPanelChassis.Outward(panel);
+                return Vector3.Dot((s.Position(center)-current)-(Node(center).Position-rest),axis);
+            }
+            double MomentumZ(int start)
+            {
+                double sum=0;for(int i=start;i<start+8;i++)sum+=Node(i).Mass*s.Velocity(i).z;return sum;
+            }
+            for(int frame=0;frame<=36;frame++)
+            {
+                double e=s.EnergyBalanceResidual(),raw=e+s.ContactProjectionEnergy;
+                peakLedger=Math.Max(peakLedger,Math.Abs(e)/energy);peakRaw=Math.Max(peakRaw,Math.Abs(raw)/energy);
+                for(int i=0;i<s.CrushCount;i++)peakCompression=Math.Max(peakCompression,s.CrushCompression(i));
+                double gap=coarseGap(),hood=Relative(FrontPanelChassis.Panel.Hood),fascia=Relative(FrontPanelChassis.Panel.Bumper);
+                minGap=Math.Min(minGap,gap);peakHood=Math.Max(peakHood,Math.Abs(hood));peakFascia=Math.Max(peakFascia,Math.Abs(fascia));
+                if(first<0&&s.ContactImpulseCount>0)first=s.ElapsedTime;
+                double impulse=0;int broken=0;
+                for(int i=0;i<s.FaceContactCount;i++)
+                {
+                    var f=s.FaceContactSpec(i);
+                    if(f.Node>=IntegratedPowertrainChassis.EngineStart&&f.Node<IntegratedPowertrainChassis.TransmissionStart&&f.Patch==3)
+                        impulse+=s.FaceImpulseMagnitude(i);
+                }
+                double fracture=0;intactMounts=0;
+                for(int i=0;i<s.BeamCount;i++)
+                {
+                    if(s.IsBroken(i))broken++;
+                    fracture+=s.Failure(i).EnergyLoss;
+                    var link=fine?refined.Beam(i):coarse.Beam(i);
+                    bool mount=(link.A>=70&&link.A<88&&link.B<43)||(link.B>=70&&link.B<88&&link.A<43);
+                    if(mount&&!s.IsBroken(i))
+                    {intactMounts++;peakMount=Math.Max(peakMount,Math.Abs(Vector3.Distance(s.Position(link.A),s.Position(link.B))/s.OriginalLength(i)-1));}
+                }
+                if(frame==0&&intactMounts!=32)throw new InvalidOperationException("Front mount topology");
+                double momentum=(s.Momentum()-p0-s.ExternalContactImpulse).magnitude,penetration=s.MaximumContactPenetration();
+                if(double.IsNaN(e)||double.IsInfinity(e)||momentum>=3||penetration>=.002||
+                    peakLedger>=.05||peakRaw>=.05||gap<-.02||Math.Abs(fracture-s.FractureEnergyLoss)>.05)
+                    throw new InvalidOperationException($"Refined response numerical envelope {fine}/{speed}/{substeps}/{frame}");
+                csv.WriteLine(FormattableString.Invariant($"{(fine?"5x5":"3x3")},{scale},{speed},{substeps},{s.ElapsedTime:R},{s.CrushAbsorbedWork():R},{peakCompression:R},{gap:R},{hood:R},{fascia:R},{MomentumZ(IntegratedPowertrainChassis.EngineStart):R},{MomentumZ(IntegratedPowertrainChassis.TransmissionStart):R},{-s.ExternalContactImpulse.z:R},{impulse:R},{peakMount:R},{intactMounts},{broken},{fracture:R},{e/energy:R},{raw/energy:R},{momentum:R},{penetration:R}"));
+                if(frame<36)s.Step(1f/120,substeps,Vector3.zero);
+            }
+            if(first<0||Math.Abs(first-.15/speed)>1.0/120+.001||s.CrushAbsorbedWork()<=100||s.CrushAbsorbedWork()>=energy)
+                throw new InvalidOperationException("Refined response wall engagement");
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB {(matched?"REFINED ELASTIC MATCHED":sweep?"REFINED BEND SWEEP":"REFINED RESPONSE")} | {(fine?"5x5":"3x3")} scale {scale} {speed}m/s {substeps} | work {s.CrushAbsorbedWork():F2} J | compression {peakCompression:F5} m gap {minGap:F5} m | hood {peakHood:F5} m fascia {peakFascia:F5} m | mounts {intactMounts}/32 peak {peakMount:P3} | wall {-s.ExternalContactImpulse.z:F2} Ns | ledger {peakLedger:P3} raw {peakRaw:P3}"));
+            csv.Flush();
+        }
+    }
+
+    private static void RefinedFrontTopology()
+    {
+        var coarse=new IntegratedPowertrainChassis();
+        var m=new RefinedFrontChassis();
+        double mass=0;Vector3 cm=Vector3.zero,oldCm=Vector3.zero;
+        for(int i=0;i<m.NodeCount;i++)
+        {
+            var n=m.Node(i);mass+=n.Mass;cm+=n.Position*n.Mass;
+            if(i<coarse.NodeCount)
+            {
+                var old=coarse.Node(i);oldCm+=old.Position*old.Mass;
+                if(n.Position.x!=old.Position.x||n.Position.y!=old.Position.y||n.Position.z!=old.Position.z||
+                    ((i<70||i>=88)&&n.Mass!=old.Mass))
+                    throw new InvalidOperationException("Original chassis node changed");
+            }
+        }
+        if(Math.Abs(mass-1500)>.001||(cm-oldCm).magnitude/1500>1e-5)
+            throw new InvalidOperationException("Refined front mass or centre of mass");
+        foreach(var p in new[]{FrontPanelChassis.Panel.Hood,FrontPanelChassis.Panel.Bumper})
+        {
+            double panelMass=0;var ids=new System.Collections.Generic.HashSet<int>();
+            for(int y=0;y<5;y++)for(int x=0;x<5;x++)
+            {
+                int i=m.PanelNode(p,x,y);panelMass+=m.Node(i).Mass;
+                if(!ids.Add(i)||(x%2==0&&y%2==0&&i!=FrontPanelChassis.Start(p)+(y/2)*3+x/2))
+                    throw new InvalidOperationException("Refined panel node map");
+            }
+            if(Math.Abs(panelMass-13.5)>1e-5)throw new InvalidOperationException("Refined panel mass");
+            for(int j=0;j<96;j+=3)
+            {
+                int a=m.TriangleIndex(p,j),b=m.TriangleIndex(p,j+1),c=m.TriangleIndex(p,j+2);
+                if(!ids.Contains(a)||!ids.Contains(b)||!ids.Contains(c)||
+                    Vector3.Dot(Vector3.Cross(m.Node(b).Position-m.Node(a).Position,m.Node(c).Position-m.Node(a).Position),
+                        FrontPanelChassis.Outward(p))<=0)
+                    throw new InvalidOperationException("Refined triangle winding");
+            }
+        }
+        // A bend-only parameter must not modify the retained skeleton or any axial link.
+        var stiff=new RefinedFrontChassis(2);
+        if(stiff.FrontBendScale!=2||stiff.NodeCount!=m.NodeCount||stiff.BeamCount!=m.BeamCount||
+            stiff.BendCount!=m.BendCount||stiff.FaceCount!=m.FaceCount)throw new InvalidOperationException("Bend sensitivity topology");
+        for(int i=0;i<m.BendCount;i++)
+        {
+            var x=m.Bend(i);var y=stiff.Bend(i);
+            if(x.LeftBeam!=y.LeftBeam||x.RightBeam!=y.RightBeam||y.Stiffness!=x.Stiffness*(i<33?1:2))
+                throw new InvalidOperationException("Bend sensitivity isolation");
+        }
+        for(int i=0;i<m.BeamCount;i++)
+        {
+            var x=m.Beam(i);var y=stiff.Beam(i);
+            if(x.A!=y.A||x.B!=y.B||x.Stiffness!=y.Stiffness||x.Damping!=y.Damping||
+                x.YieldStrain!=y.YieldStrain||x.BreakStrain!=y.BreakStrain||x.PlasticRate!=y.PlasticRate||
+                x.MaxPlasticStrain!=y.MaxPlasticStrain||x.TensionOnly!=y.TensionOnly)
+                throw new InvalidOperationException("Bend sensitivity modified axial link");
+        }
+        foreach(float invalid in new[]{0f,5f,float.NaN,float.PositiveInfinity})
+        {
+            bool rejected=false;
+            try{new RefinedFrontChassis(invalid);}catch(ArgumentOutOfRangeException){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("Bend scale validation");
+        }
+        // The unchanged beams must retain all endpoints and material data.
+        int index=0;
+        for(int i=0;i<coarse.BeamCount;i++)
+        {
+            if((i>=305&&i<325)||(i>=341&&i<361))continue;
+            var x=coarse.Beam(i);var y=m.Beam(index++);
+            if(x.A!=y.A||x.B!=y.B||x.Stiffness!=y.Stiffness||x.Damping!=y.Damping||
+                x.YieldStrain!=y.YieldStrain||x.BreakStrain!=y.BreakStrain||x.PlasticRate!=y.PlasticRate||
+                x.MaxPlasticStrain!=y.MaxPlasticStrain||x.TensionOnly!=y.TensionOnly)
+                throw new InvalidOperationException("Refined front retained beam mismatch");
+        }
+        if(index!=414)throw new InvalidOperationException("Refined front retained beam count");
+        // Compare the two implementations of the refined topology, NOT
+        // numerical equivalence of different mesh resolutions.
+        var a0=m.CreateSolver(true,false);var b0=m.CreateSolver(true,true);
+        foreach(var solver in new[]{a0,b0})
+            for(int i=0;i<m.NodeCount;i++)solver.ApplyImpulse(i,Vector3.forward*(3*m.Node(i).Mass));
+        double peak=0,raw=0,diff=0;
+        for(int frame=0;frame<24;frame++)
+        {
+            a0.Step(1f/120,256,Vector3.zero);b0.Step(1f/120,256,Vector3.zero);
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                var x=a0.Position(i);var y=b0.Position(i);var u=a0.Velocity(i);var v=b0.Velocity(i);
+                if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                    throw new InvalidOperationException("Refined front state equivalence");
+            }
+            for(int i=0;i<m.BeamCount;i++)if(a0.IsBroken(i)!=b0.IsBroken(i))
+                throw new InvalidOperationException("Refined front fracture equivalence");
+            diff=Math.Max(diff,Math.Abs(a0.ContactProjectionEnergy-b0.ContactProjectionEnergy));
+            double e=b0.EnergyBalanceResidual();
+            peak=Math.Max(peak,Math.Abs(e)/b0.AppliedImpulseWork);
+            raw=Math.Max(raw,Math.Abs(e+b0.ContactProjectionEnergy)/b0.AppliedImpulseWork);
+            if(diff>1e-6||Math.Abs(a0.EnergyBalanceResidual()-e)>1e-6||peak>=.05||raw>=.05||
+                b0.MaximumContactPenetration()>=.002||a0.FaceContactImpulseCount!=b0.FaceContactImpulseCount)
+                throw new InvalidOperationException("Refined front numerical envelope");
+        }
+        if(b0.ContactImpulseCount==0||b0.FaceBoundsReuses==0||
+            a0.DiscreteFaceGeometryQueries!=b0.DiscreteFaceGeometryQueries+b0.DiscreteFaceBoundsRejected)
+            throw new InvalidOperationException("Refined front workload coverage");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB REFINED FRONT PASS | nodes {m.NodeCount} beams {m.BeamCount} bends {m.BendCount} faces {m.FaceCount} mass {mass:F4} kg | ledger {peak:P3} raw {raw:P3} diff {diff:R} J"));
+    }
+
+    private static void PanelDensityScaling()
+    {
+        const int frames=12,substeps=64;
+        using var csv=new StreamWriter("Logs/ResearchHarness/panel-density.csv");
+        csv.WriteLine("grid,mode,nodes,beams,triangles,face_specs,substeps,frames,step_ms,ms_per_frame,allocated_bytes,geometry_queries,rejected,bounds_builds,bounds_reuses,bounds_invalidations,travel_pairs,velocity_evals,face_impulses,peak_ledger_relative,peak_raw_relative,max_projection_difference_j");
+        foreach(int n in new[]{3,5,9,13})
+        {
+            int cells=n-1,panelNodes=n*n,spheres=cells*cells;
+            float spacing=2f/cells,radius=.15f*spacing;
+            var nodes=new System.Collections.Generic.List<NodeBeamSolver.NodeSpec>();
+            var beams=new System.Collections.Generic.List<NodeBeamSolver.BeamSpec>();
+            var faces=new System.Collections.Generic.List<NodeFaceContact.Spec>();
+            int Id(int x,int y)=>y*n+x;
+            for(int y=0;y<n;y++)
+            for(int x=0;x<n;x++)
+                nodes.Add(new NodeBeamSolver.NodeSpec(new Vector3(x*spacing,y*spacing,0),80f/panelNodes,
+                    x==0||y==0||x==n-1||y==n-1));
+            void Link(int a,int b)=>beams.Add(new NodeBeamSolver.BeamSpec(a,b,100,0,.15f,.9f,0,0));
+            for(int y=0;y<n;y++)
+            for(int x=0;x<n;x++)
+            {
+                if(x<cells)Link(Id(x,y),Id(x+1,y));
+                if(y<cells)Link(Id(x,y),Id(x,y+1));
+                if(x<cells&&y<cells)
+                {Link(Id(x,y),Id(x+1,y+1));Link(Id(x+1,y),Id(x,y+1));}
+            }
+            for(int y=0;y<cells;y++)
+            for(int x=0;x<cells;x++)
+            {
+                int query=nodes.Count;
+                nodes.Add(new NodeBeamSolver.NodeSpec(new Vector3((x+.5f)*spacing,(y+.5f)*spacing,radius+.06f),
+                    20f/spheres,false,radius));
+                for(int yy=Math.Max(0,y-1);yy<=Math.Min(cells-1,y+1);yy++)
+                for(int xx=Math.Max(0,x-1);xx<=Math.Min(cells-1,x+1);xx++)
+                {
+                    faces.Add(new NodeFaceContact.Spec(query,Id(xx,yy),Id(xx+1,yy),Id(xx+1,yy+1),patch:0));
+                    faces.Add(new NodeFaceContact.Spec(query,Id(xx,yy),Id(xx+1,yy+1),Id(xx,yy+1),patch:0));
+                }
+            }
+            if(faces.Count!=2*(3*cells-2)*(3*cells-2)||faces.Count>4096)
+                throw new InvalidOperationException("Panel density topology");
+            NodeBeamSolver Make(bool optimized)=>new NodeBeamSolver(nodes.ToArray(),beams.ToArray(),
+                trackEnergy:true,surfaceContacts:faces.ToArray(),rejectDiscreteFaceBounds:optimized,
+                localFaceProjectionEnergy:optimized,cacheFaceTravel:optimized,cacheFaceBounds:optimized);
+            void Launch(NodeBeamSolver s)
+            {
+                for(int i=panelNodes;i<nodes.Count;i++)s.ApplyImpulse(i,Vector3.back*(2*nodes[i].Mass));
+            }
+            var a=Make(false);var b=Make(true);
+            foreach(var solver in new[]{a,b})
+            {
+                Launch(solver);for(int frame=0;frame<4;frame++)solver.Step(1f/120,substeps,Vector3.zero);
+                solver.Reset();Launch(solver);
+            }
+            long[] ticks=new long[2],allocated=new long[2];
+            double[] peak=new double[2],raw=new double[2];
+            double maxDifference=0;
+            var variants=new[]{a,b};
+            for(int frame=0;frame<frames;frame++)
+            {
+                for(int k=0;k<2;k++)
+                {
+                    var s=variants[k];long mem=GC.GetAllocatedBytesForCurrentThread();
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    s.Step(1f/120,substeps,Vector3.zero);
+                    ticks[k]+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                    allocated[k]+=GC.GetAllocatedBytesForCurrentThread()-mem;
+                    double e=s.EnergyBalanceResidual();
+                    peak[k]=Math.Max(peak[k],Math.Abs(e)/s.AppliedImpulseWork);
+                    raw[k]=Math.Max(raw[k],Math.Abs(e+s.ContactProjectionEnergy)/s.AppliedImpulseWork);
+                    if(s.MaximumContactPenetration()>=.002||peak[k]>=.05||raw[k]>=.05)
+                        throw new InvalidOperationException($"Panel density numerical envelope {n}/{k}");
+                }
+                for(int i=0;i<nodes.Count;i++)
+                {
+                    var x=a.Position(i);var y=b.Position(i);var u=a.Velocity(i);var v=b.Velocity(i);
+                    if(x.x!=y.x||x.y!=y.y||x.z!=y.z||u.x!=v.x||u.y!=v.y||u.z!=v.z)
+                        throw new InvalidOperationException($"Panel density state mismatch {n}/{frame}/{i}");
+                    // Short fixture only: keep lateral motion small relative
+                    // to the explicit one-ring candidate neighborhood.
+                    var d=x-nodes[i].Position;
+                    if(Math.Abs(d.x)>.25f*spacing||Math.Abs(d.y)>.25f*spacing)
+                        throw new InvalidOperationException("Panel density neighborhood envelope");
+                }
+                maxDifference=Math.Max(maxDifference,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+                if(maxDifference>1e-6||Math.Abs(a.EnergyBalanceResidual()-b.EnergyBalanceResidual())>1e-6||
+                    a.FaceContactImpulseCount!=b.FaceContactImpulseCount||a.FaceContactKineticLoss!=b.FaceContactKineticLoss)
+                    throw new InvalidOperationException("Panel density ledger mismatch");
+                for(int i=0;i<beams.Count;i++)if(a.IsBroken(i)||b.IsBroken(i))
+                    throw new InvalidOperationException("Panel density unexpected fracture");
+            }
+            long expected=(long)faces.Count*4*frames*substeps;
+            if(a.FaceContactImpulseCount==0||a.DiscreteFaceGeometryQueries!=expected||
+                b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected!=expected||
+                b.FaceBoundsBuilds+b.FaceBoundsReuses!=expected||b.FaceBoundsReuses==0||
+                b.FaceTravelPairChecks>=a.FaceTravelPairChecks||b.FaceTravelVelocityEvaluations>=a.FaceTravelVelocityEvaluations)
+                throw new InvalidOperationException("Panel density contact/workload closure");
+            for(int k=0;k<2;k++)
+            {
+                var s=variants[k];double ms=ticks[k]*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                csv.WriteLine(FormattableString.Invariant($"{n},{(k==0?"reference":"optimized")},{s.NodeCount},{s.BeamCount},{2*spheres},{s.FaceContactCount},{substeps},{frames},{ms:R},{ms/frames:R},{allocated[k]},{s.DiscreteFaceGeometryQueries},{s.DiscreteFaceBoundsRejected},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{s.FaceContactImpulseCount},{peak[k]:R},{raw[k]:R},{maxDifference:R}"));
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB PANEL DENSITY | {n}x{n} {(k==0?"reference":"optimized")} nodes {s.NodeCount} beams {s.BeamCount} faces {s.FaceContactCount} | frame {ms/frames:F3} ms | allocated {allocated[k]} | queries {s.DiscreteFaceGeometryQueries} reused {s.FaceBoundsReuses} | ledger {peak[k]:P3} raw {raw[k]:P3} diff {maxDifference:R} J"));
+            }
+            csv.Flush();
+        }
+    }
+
+    private static void IntegratedWorkloadBaseline()
+    {
+        const int frames=36;
+        var model=new IntegratedPowertrainChassis();
+        using var csv=new StreamWriter("Logs/ResearchHarness/integrated-workload.csv");
+        {
+            csv.WriteLine("case,substeps,frames,nodes,beams,bends,crush,face_specs,face_groups,step_ms,ms_per_frame,simulated_seconds_per_wall_second,allocated_bytes,discrete_geometry_queries,frozen_potential_evaluations,face_impulses,peak_ledger_relative,peak_raw_relative,peak_momentum_error_ns,bounds_rejection,bounds_rejected,local_energy,local_potential_evaluations,local_potential_terms,local_static_self,static_eval,static_terms,self_eval,self_terms,travel_cache,travel_pairs,travel_velocity_evals,bounds_cache,unique_triangles,bounds_builds,bounds_reuses,bounds_invalidations");
+            foreach(string mode in new[]{"none","base","full"})
+            foreach(int substeps in new[]{128,256})
+            {
+                // Warm the exact same workload with a fresh solver, then
+                // measure a separate run. No CSV, construction or diagnostics
+                // inside the timed Step calls.
+                Measure(mode,substeps,false);
+                Measure(mode,substeps,true);
+                if(mode!="none"){Measure(mode,substeps,false,true);Measure(mode,substeps,true,true);}
+                if(mode=="full"){Measure(mode,substeps,false,true,true);Measure(mode,substeps,true,true,true);
+                    Measure(mode,substeps,false,true,true,true);Measure(mode,substeps,true,true,true,true);
+                    Measure(mode,substeps,false,true,true,true,true);Measure(mode,substeps,true,true,true,true,true);
+                    Measure(mode,substeps,false,true,true,true,true,true);Measure(mode,substeps,true,true,true,true,true,true);}
+            }
+        }
+        void Measure(string mode,int substeps,bool record,bool reject=false,bool local=false,bool staticSelf=false,bool travelCache=false,bool boundsCache=false)
+        {
+            var s=model.CreateSolver(frontalWall:true,skinContact:mode!="none",firewall:mode!="none",
+                engineHood:mode=="full",engineUnderbody:mode=="full",engineFascia:mode=="full",rejectDiscreteFaceBounds:reject,localFaceProjectionEnergy:local,localStaticSelfProjectionEnergy:staticSelf,cacheFaceTravel:travelCache,cacheFaceBounds:boundsCache);
+            int expected=mode=="none"?0:mode=="base"?268:428;
+            if(s.FaceContactCount!=expected)throw new InvalidOperationException("Workload topology mismatch");
+            for(int i=0;i<model.NodeCount;i++)s.ApplyImpulse(i,Vector3.forward*(4*model.Node(i).Mass));
+            Vector3 p0=s.Momentum();double initial=s.AppliedImpulseWork;
+            long ticks=0,allocated=0;double peak=0,raw=0,momentum=0;
+            for(int frame=0;frame<frames;frame++)
+            {
+                long before=GC.GetAllocatedBytesForCurrentThread();
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                s.Step(1f/120,substeps,Vector3.zero);
+                ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
+                double e=s.EnergyBalanceResidual();
+                peak=Math.Max(peak,Math.Abs(e)/initial);
+                raw=Math.Max(raw,Math.Abs(e+s.ContactProjectionEnergy)/initial);
+                momentum=Math.Max(momentum,(s.Momentum()-p0-s.ExternalContactImpulse).magnitude);
+                if(s.MaximumContactPenetration()>=.002)throw new InvalidOperationException("Workload penetration envelope");
+            }
+            long expectedQueries=(long)expected*4*frames*substeps;
+            if(s.DiscreteFaceGeometryQueries+s.DiscreteFaceBoundsRejected!=expectedQueries||(!reject&&s.DiscreteFaceBoundsRejected!=0)||(reject&&s.DiscreteFaceBoundsRejected<=expectedQueries/2)||peak>=.05||raw>=.05||momentum>=3||s.ContactImpulseCount==0)
+                throw new InvalidOperationException($"Workload verification failed: queries {s.DiscreteFaceGeometryQueries}/{expectedQueries}, ledger {peak:P3}, raw {raw:P3}, momentum {momentum:R}");
+            long visits=(long)frames*substeps;
+            if(s.FaceTravelPairChecks!=visits*(travelCache?s.UniqueFaceTravelPairs:expected*3L)||
+                (!travelCache&&s.FaceTravelVelocityEvaluations!=visits*expected*4L)||
+                (travelCache&&s.FaceTravelVelocityEvaluations>=visits*expected*4L))
+                throw new InvalidOperationException("Travel guard workload accounting");
+            if(boundsCache&&(s.FaceBoundsBuilds+s.FaceBoundsReuses!=expectedQueries||s.FaceBoundsReuses<=0||s.FaceBoundsInvalidations<=0))
+                throw new InvalidOperationException("Shared bounds cache workload accounting");
+            double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            if(record)
+            {
+                csv.WriteLine(FormattableString.Invariant($"{mode},{substeps},{frames},{s.NodeCount},{s.BeamCount},{s.BendCount},{s.CrushCount},{s.FaceContactCount},{s.FacePatchCount},{ms:R},{ms/frames:R},{(frames/120.0)/(ms/1000):R},{allocated},{s.DiscreteFaceGeometryQueries},{s.FrozenPotentialEvaluations},{s.FaceContactImpulseCount},{peak:R},{raw:R},{momentum:R},{reject},{s.DiscreteFaceBoundsRejected},{local},{s.LocalFacePotentialEvaluations},{s.LocalFacePotentialTerms},{staticSelf},{s.LocalStaticPotentialEvaluations},{s.LocalStaticPotentialTerms},{s.LocalSelfPotentialEvaluations},{s.LocalSelfPotentialTerms},{travelCache},{s.FaceTravelPairChecks},{s.FaceTravelVelocityEvaluations},{boundsCache},{s.UniqueFaceBounds},{s.FaceBoundsBuilds},{s.FaceBoundsReuses},{s.FaceBoundsInvalidations}"));
+                csv.Flush();
+                Console.WriteLine(FormattableString.Invariant($"VECTOR LAB WORKLOAD | {mode} {substeps} bounds {reject} local {local} staticSelf {staticSelf} travel {travelCache} boundsCache {boundsCache} | step {ms:F2} ms frame {ms/frames:F3} ms | allocated {allocated} bytes | queries {s.DiscreteFaceGeometryQueries} rejected {s.DiscreteFaceBoundsRejected} potential {s.FrozenPotentialEvaluations} local eval {s.LocalFacePotentialEvaluations} terms {s.LocalFacePotentialTerms} static {s.LocalStaticPotentialEvaluations}/{s.LocalStaticPotentialTerms} travel pairs {s.FaceTravelPairChecks} velocities {s.FaceTravelVelocityEvaluations} triangle builds {s.FaceBoundsBuilds} reuses {s.FaceBoundsReuses} invalidations {s.FaceBoundsInvalidations} impulses {s.FaceContactImpulseCount} | ledger {peak:P3} raw {raw:P3}"));
+            }
+            s.Reset();
+            if(s.DiscreteFaceGeometryQueries!=0||s.DiscreteFaceBoundsRejected!=0||s.FrozenPotentialEvaluations!=0||s.LocalFacePotentialEvaluations!=0||s.LocalFacePotentialTerms!=0||s.LocalStaticPotentialEvaluations!=0||s.LocalSelfPotentialEvaluations!=0||s.LocalStaticPotentialTerms!=0||s.LocalSelfPotentialTerms!=0||s.FaceTravelPairChecks!=0||s.FaceTravelVelocityEvaluations!=0||s.FaceBoundsBuilds!=0||s.FaceBoundsReuses!=0||s.FaceBoundsInvalidations!=0)
+                throw new InvalidOperationException("Workload counters reset");
+        }
+    }
+    private static void IntegratedBoundsEquivalence(bool local,bool staticSelf=false,bool travelCache=false,bool boundsCache=false)
+    {
+        var m=new IntegratedPowertrainChassis();
+        foreach(string mode in new[]{"wall","side","offset","oblique","underbody","fascia"})
+        foreach(int substeps in new[]{128,256})
+        {
+            NodeBeamSolver Make(bool reject,bool localEnergy,bool localStatic=false,bool cache=false,bool bounds=false)=>m.CreateSolver(frontalWall:mode=="wall",engineHood:true,
+                engineUnderbody:true,engineFascia:true,sideObstacle:mode=="side"?-1:0,
+                offsetFront:mode=="offset"?-1:0,obliqueWall:mode=="oblique"?-1:0,
+                localizedUnderbodyObstacle:mode=="underbody",rejectDiscreteFaceBounds:reject,localFaceProjectionEnergy:localEnergy,localStaticSelfProjectionEnergy:localStatic,cacheFaceTravel:cache,cacheFaceBounds:bounds);
+            var a=Make(local,staticSelf,travelCache,boundsCache);var b=Make(true,local,staticSelf,travelCache,boundsCache);
+            Vector3 velocity=mode=="side"?Vector3.left*3:mode=="underbody"?Vector3.down*20:Vector3.forward*(mode=="wall"?6:3);
+            if(mode=="fascia"){m.ReleaseEngine(a);m.ReleaseEngine(b);}
+            for(int i=0;i<m.NodeCount;i++)
+            {
+                if(mode=="fascia"&&(i<IntegratedPowertrainChassis.EngineStart||i>=IntegratedPowertrainChassis.TransmissionStart))continue;
+                a.ApplyImpulse(i,velocity*m.Node(i).Mass);b.ApplyImpulse(i,velocity*m.Node(i).Mass);
+            }
+            int frames=mode=="underbody"?8:36;
+            double maxProjectionDifference=0;
+            for(int frame=0;frame<frames;frame++)
+            {
+                a.Step(1f/120,substeps,Vector3.zero);b.Step(1f/120,substeps,Vector3.zero);
+                for(int i=0;i<a.NodeCount;i++)
+                    if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
+                        throw new InvalidOperationException($"Bounds state mismatch {mode}/{substeps} frame {frame} node {i}");
+                for(int i=0;i<a.BeamCount;i++)
+                    if(a.IsBroken(i)!=b.IsBroken(i)||a.Failure(i).EnergyLoss!=b.Failure(i).EnergyLoss)
+                        throw new InvalidOperationException("Bounds fracture mismatch");
+                for(int i=0;i<a.FaceContactCount;i++)
+                    if(a.FaceImpulseCount(i)!=b.FaceImpulseCount(i)||a.FaceImpulseMagnitude(i)!=b.FaceImpulseMagnitude(i)||
+                        a.FaceKineticLoss(i)!=b.FaceKineticLoss(i)||!Same(a.FaceQueryImpulse(i),b.FaceQueryImpulse(i)))
+                        throw new InvalidOperationException("Bounds contact attribution mismatch");
+                maxProjectionDifference=Math.Max(maxProjectionDifference,Math.Abs(a.ContactProjectionEnergy-b.ContactProjectionEnergy));
+                double tolerance=local?1e-6:0;
+                if(Math.Abs(a.EnergyBalanceResidual()-b.EnergyBalanceResidual())>tolerance||maxProjectionDifference>tolerance||
+                    a.CrushAbsorbedWork()!=b.CrushAbsorbedWork()||!Same(a.ExternalContactImpulse,b.ExternalContactImpulse)||
+                    a.FrozenPotentialEvaluations+a.LocalFacePotentialEvaluations+a.LocalStaticPotentialEvaluations+a.LocalSelfPotentialEvaluations!=b.FrozenPotentialEvaluations+b.LocalFacePotentialEvaluations+b.LocalStaticPotentialEvaluations+b.LocalSelfPotentialEvaluations||
+                    a.DiscreteFaceGeometryQueries+a.DiscreteFaceBoundsRejected!=b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected)
+                    throw new InvalidOperationException("Bounds ledger/workload mismatch");
+            }
+            if(travelCache&&!boundsCache&&(b.FaceTravelPairChecks>=a.FaceTravelPairChecks||b.FaceTravelVelocityEvaluations>=a.FaceTravelVelocityEvaluations||maxProjectionDifference!=0))
+                throw new InvalidOperationException("Travel cache equivalence/reduction");
+            if(boundsCache&&(b.FaceBoundsBuilds+b.FaceBoundsReuses!=a.DiscreteFaceGeometryQueries+a.DiscreteFaceBoundsRejected||
+                b.FaceBoundsReuses<=0||b.DiscreteFaceGeometryQueries!=a.DiscreteFaceGeometryQueries||
+                b.FaceTravelPairChecks!=a.FaceTravelPairChecks||maxProjectionDifference!=0))
+                throw new InvalidOperationException("Bounds cache equivalence/accounting");
+            if(b.DiscreteFaceBoundsRejected==0)throw new InvalidOperationException("Bounds rejection not exercised");
+            if(local&&b.LocalFacePotentialEvaluations>0&&b.LocalFacePotentialTerms>=b.LocalFacePotentialEvaluations*(b.BeamCount+b.CrushCount+b.BendCount+b.TwistCount))
+                throw new InvalidOperationException("Local projection did not reduce element visits");
+            Console.WriteLine($"VECTOR LAB {(boundsCache?"BOUNDS CACHE":travelCache?"TRAVEL CACHE":staticSelf?"LOCAL ALL ENERGY":local?"LOCAL ENERGY":"BOUNDS")} EQUIVALENCE PASS | {mode} {substeps} | exact {b.DiscreteFaceGeometryQueries}/{a.DiscreteFaceGeometryQueries} | rejected {b.DiscreteFaceBoundsRejected} | local eval {b.LocalFacePotentialEvaluations} terms {b.LocalFacePotentialTerms} | static {b.LocalStaticPotentialEvaluations}/{b.LocalStaticPotentialTerms} | travel pairs {b.FaceTravelPairChecks}/{a.FaceTravelPairChecks} velocities {b.FaceTravelVelocityEvaluations}/{a.FaceTravelVelocityEvaluations} | triangle builds {b.FaceBoundsBuilds} reuses {b.FaceBoundsReuses} invalidations {b.FaceBoundsInvalidations} | max projection difference {maxProjectionDifference:R} J");
+        }
+        static bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+    }
+    private static void BoundsPredicateChecks()
+    {
+        // Direct predicate checks are in this harness because the helper is
+        // internal to the research assembly. Seeded inputs are reproducible.
+        var rng=new Random(51023);
+        int rejected=0,retained=0;
+        for(int i=0;i<4096;i++)
+        {
+            var origin=new Vector3((float)(rng.NextDouble()*1990-995),
+                (float)(rng.NextDouble()*1990-995),(float)(rng.NextDouble()*1990-995));
+            var a=origin;
+            var b=origin+new Vector3(1.2f,.2f,.1f);
+            var c=origin+new Vector3(.1f,1.1f,.3f);
+            var p=origin+new Vector3((float)(rng.NextDouble()*4-2),
+                (float)(rng.NextDouble()*4-2),(float)(rng.NextDouble()*4-2));
+            float radius=(float)(.02+rng.NextDouble()*.5);
+            bool skip=NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius);
+            var exact=NodeFaceContact.ClosestGeometry(p,a,b,c);
+            if(skip)
+            {
+                rejected++;
+                if(exact.Distance<=radius)
+                    throw new InvalidOperationException("Bounds false rejection");
+            }
+            else retained++;
+        }
+        if(rejected==0||retained==0)throw new InvalidOperationException("Bounds predicate coverage");
+        bool failed=false;
+        try
+        {
+            NodeFaceContact.RejectDiscreteBounds(Vector3.up*5,Vector3.zero,Vector3.right,Vector3.right*2,.2f);
+        }
+        catch(InvalidOperationException){failed=true;}
+        if(!failed)throw new InvalidOperationException("Bounds must not hide degenerate far triangle");
+        if(NodeFaceContact.RejectDiscreteBounds(new Vector3(float.NaN,0,0),Vector3.zero,
+            Vector3.right,Vector3.up,.2f))
+            throw new InvalidOperationException("Nonfinite input must fall back to exact geometry");
+        Console.WriteLine($"VECTOR LAB BOUNDS PREDICATE PASS | rejected {rejected} retained {retained} | degeneracy and nonfinite fallback");
+    }
+    private static void Check(string name,Action action)
+    {
+        try { action();Console.WriteLine($"PASS {name}"); }
+        catch(Exception ex){failures++;Console.Error.WriteLine($"FAIL {name}: {ex}");}
+    }
+    private static void Diagnostic(StreamWriter csv,string mode,int substeps,int speed=4,int frames=12)
+    {
+        var model=new CasedPowertrainChassis();
+        var s=model.CreateLongitudinalImpactSolver(true,mode!="open",mode=="force",mode=="velocity",mode=="predictive");
+        model.Launch(s,Vector3.forward*speed);
+        Vector3 initialMomentum=s.Momentum();
+        double peakPenetration=0,peakMomentumError=0;
+        double initial=s.AppliedImpulseWork,peak=0,raw=0,gap=model.EngineReferenceGap(s);
+        string name=speed==4?$"{mode}-{substeps}":$"{mode}-{speed}mps-{substeps}";
+        try
+        {
+            using(var trace=new StreamWriter($"Logs/ResearchHarness/{name}.csv"))
+            {
+                trace.WriteLine("time_s,gap_m,energy_residual_j,raw_residual_j,projection_j,material_j,drift_j,contact_j,crush_j,face_hits,velocity_rows,force_rows,max_penetration_m");
+                for(int k=0;k<=frames*substeps;k++)
+                {
+                    double e=s.EnergyBalanceResidual(),unadjusted=e+s.ContactProjectionEnergy;
+                    gap=Math.Min(gap,model.EngineReferenceGap(s));
+                    peak=Math.Max(peak,Math.Abs(e)/initial);raw=Math.Max(raw,Math.Abs(unadjusted)/initial);
+                    peakPenetration=Math.Max(peakPenetration,s.MaximumContactPenetration());
+                    peakMomentumError=Math.Max(peakMomentumError,(s.Momentum()-initialMomentum-s.ExternalContactImpulse).magnitude);
+                    if(k%substeps==0)
+                        trace.WriteLine(FormattableString.Invariant($"{s.ElapsedTime:R},{model.EngineReferenceGap(s):R},{e:R},{unadjusted:R},{s.ContactProjectionEnergy:R},{s.ConstitutiveStageResidual:R},{s.DriftStageResidual:R},{s.ContactStageResidual:R},{s.CrushStageResidual:R},{s.FaceContactImpulseCount},{s.VelocityConstraintRows},{s.CoupledRestingRowCount},{s.MaximumContactPenetration():R}"));
+                    if(k<frames*substeps)s.Step(1f/120/substeps,1,Vector3.zero);
+                }
+            }
+            // The acceptance envelope is limited to these prescribed
+            // localized fixtures, not arbitrary crash configurations.
+            if(mode=="predictive"&&(substeps==128||substeps==256))
+            {
+                int broken=0;for(int i=0;i<s.BeamCount;i++)if(s.IsBroken(i))broken++;
+                double gapLimit=speed==4?-.012:speed==6?-.018:-.025;
+                if(!(peak<.02&&raw<.02&&gap>gapLimit&&s.FaceContactImpulseCount>0&&
+                    peakMomentumError<1&&peakPenetration<.001&&broken==0&&
+                    Math.Abs(s.StageResidualSum-s.EnergyBalanceResidual())<2))
+                    throw new InvalidOperationException(FormattableString.Invariant(
+                        $"Predictive envelope failed: ledger={peak:P4}, raw={raw:P4}, gap={gap:R}, momentum={peakMomentumError:R}, penetration={peakPenetration:R}, broken={broken}"));
+                Console.WriteLine($"VECTOR LAB PREDICTIVE ENVELOPE PASS | {speed} m/s | {substeps} substeps");
+            }
+            WriteRow("RECORDED","");
+            Console.WriteLine(FormattableString.Invariant($"DIAGNOSTIC {name} ledger={peak:P4} raw={raw:P4} gap={gap:F6} m stages={s.ConstitutiveStageResidual:F3}/{s.DriftStageResidual:F3}/{s.ContactStageResidual:F3}/{s.CrushStageResidual:F3} J | momentum={peakMomentumError:F3} Ns penetration={peakPenetration:F6} m"));
+        }
+        catch(Exception ex){WriteRow("ERROR",ex.Message);throw;}
+        void WriteRow(string status,string error)
+        {
+            int broken=0;for(int i=0;i<s.BeamCount;i++)if(s.IsBroken(i))broken++;
+            string gate=status=="ERROR"?"ERROR":peak<.02?"PASS":"FAIL";
+            csv.WriteLine(FormattableString.Invariant($"{mode},{substeps},{status},{peak:R},{raw:R},{gap:R},{s.FaceContactImpulseCount},{s.FaceContactKineticLoss:R},{s.ContactProjectionEnergy:R},{s.ConstitutiveStageResidual:R},{s.DriftStageResidual:R},{s.ContactStageResidual:R},{s.CrushStageResidual:R},{s.StageResidualSum:R},\"{error.Replace("\"","\"\"")}\",{speed},{frames},{peakPenetration:R},{peakMomentumError:R},{broken},{gate}"));
+            csv.Flush();
+        }
+    }
+}

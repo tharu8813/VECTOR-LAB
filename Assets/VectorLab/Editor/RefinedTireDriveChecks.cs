@@ -1,0 +1,75 @@
+using System;
+using System.IO;
+using UnityEngine;
+using VectorLab.Research;
+
+namespace VectorLab
+{
+    public static class RefinedTireDriveChecks
+    {
+        private const float Dt=1f/120;
+        private static void Require(bool ok,string message)
+        {if(!ok)throw new InvalidOperationException(message);}
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        public static void Run()
+        {
+            var rig=RefinedUnsprungSuspension.CreateMassNeutral();
+            var solver=rig.Solver;
+            int substeps=Math.Max(112,rig.MinimumSubsteps(Dt));
+            var road=new float[4];var commands=new RefinedTireDrive.Command[4];
+            var front=RefinedSuspensionSupport.Corner.FrontLeft;
+            double maxMomentum=0,maxAngular=0;
+            int ticks=0;
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            using var csv=new StreamWriter("Logs/ResearchHarness/refined-tire-drive.csv");
+            csv.WriteLine("scenario,tick,forward_m_s,lateral_m_s,front_left_rpm,ground_impulse_x_ns,ground_impulse_z_ns,drive_work_j,tire_loss_j,brake_loss_j,momentum_error_ns");
+            Vector3 Velocity()=>solver.Momentum()/rig.SprungMass;
+            void Set(double torque,double brake=0,double grip=1)
+            {for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(torque,brake,grip);}
+            void Advance(string scenario,int frames)
+            {
+                for(int f=0;f<frames;f++)
+                {
+                    var before=solver.Momentum();double wheelBefore=rig.WheelMomentum();
+                    var tick=rig.StepDriven(Dt,substeps,road,commands);
+                    var delta=solver.Momentum()-before;
+                    double ey=delta.y+rig.WheelMomentum()-wheelBefore-tick.GroundImpulse-tick.GravityImpulse;
+                    double ex=delta.x-tick.HorizontalImpulse.x,ez=delta.z-tick.HorizontalImpulse.z;
+                    double error=Math.Sqrt(ex*ex+ey*ey+ez*ez);
+                    Require(Finite(error)&&error<2,"Coupled external impulse balance");
+                    Require(Finite(tick.DriveWork)&&Finite(tick.TireLoss)&&Finite(tick.BrakeLoss)&&
+                        tick.TireLoss>=-1e-6&&tick.BrakeLoss>=-1e-6&&tick.MaxAngularResidual<1e-8,"Coupled tire dissipation/rotation");
+                    maxMomentum=Math.Max(maxMomentum,error);maxAngular=Math.Max(maxAngular,tick.MaxAngularResidual);
+                    var v=Velocity();
+                    csv.WriteLine(FormattableString.Invariant($"{scenario},{f+1},{v.z:R},{v.x:R},{rig.Drive.Rpm(front):R},{tick.HorizontalImpulse.x:R},{tick.HorizontalImpulse.z:R},{tick.DriveWork:R},{tick.TireLoss:R},{tick.BrakeLoss:R},{error:R}"));
+                    ticks++;
+                    if(scenario=="frictionless"||scenario=="airborne")Require(tick.HorizontalImpulse.sqrMagnitude==0,"Unexpected no-grip impulse");
+                }
+            }
+            Set(200);commands[3]=new RefinedTireDrive.Command(0,-1);
+            bool rejected=false;
+            try{rig.StepDriven(Dt,substeps,road,commands);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&solver.ElapsedTime==0&&rig.Drive.AngularSpeed(front)==0,"Invalid commands mutated state");
+            Set(200);Advance("forward",120);
+            double forward=Velocity().z;
+            Require(forward>.5&&rig.Drive.AngularSpeed(front)>0,"Forward traction");
+            Set(0,600);Advance("braking",120);
+            Require(Math.Abs(Velocity().z)<forward*.3&&Math.Abs(rig.Drive.AngularSpeed(front))<2,"Ground braking");
+            rig.Reset();Set(-200);Advance("reverse",120);
+            Require(Velocity().z<-.5&&rig.Drive.AngularSpeed(front)<0,"Reverse traction");
+            rig.Reset();Set(200,0,0);Advance("frictionless",30);
+            Require(Math.Abs(Velocity().z)<.01&&rig.Drive.AngularSpeed(front)>0,"Frictionless wheel spin");
+            rig.Reset();for(int i=0;i<4;i++)road[i]=-1;
+            Set(200);Advance("airborne",12);
+            Require(Math.Abs(Velocity().z)<.01&&rig.Drive.AngularSpeed(front)>0,"Airborne spin");
+            rig.Reset();Array.Clear(road,0,road.Length);
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+            // Impart pure lateral velocity to the physical chassis, not a coupon mass.
+            for(int i=0;i<model.NodeCount;i++)solver.ApplyImpulse(i,Vector3.right*(model.Node(i).Mass*2));
+            Set(0);Advance("lateral-slip",120);
+            Require(Math.Abs(Velocity().x)<1,"Lateral slip dissipation");
+            rig.Reset();Require(solver.ElapsedTime==0&&solver.Momentum().sqrMagnitude==0&&rig.Drive.AngularSpeed(front)==0,"Driven reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB TIRE DRIVE PASS | {ticks} ticks | forward {forward:F6} m/s | max momentum error {maxMomentum:F6} Ns | angular residual {maxAngular:E3} Nms"));
+        }
+    }
+}

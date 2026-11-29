@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // Refine hood/fascia and optionally the three cabin skin patches, keeping all
+    // original node IDs, skeleton, engine/transmission and mount topology.
+    // Synthetic membrane springs, not material-calibrated shell elements.
+    public sealed class RefinedFrontChassis
+    {
+        public const int Grid=5;
+        [Flags]
+        public enum SolverOptimizations
+        {
+            None=0, Bounds=1, LocalFaceEnergy=2, LocalStaticSelfEnergy=4,
+            TravelCache=8, BoundsCache=16,
+            All=Bounds|LocalFaceEnergy|LocalStaticSelfEnergy|TravelCache|BoundsCache
+        }
+        private readonly NodeBeamSolver.NodeSpec[] nodes;
+        private readonly NodeBeamSolver.BeamSpec[] beams;
+        private readonly NodeBeamSolver.BendSpec[] bends;
+        private readonly NodeBeamSolver.CrushSpec[] crush;
+        private readonly NodeFaceContact.Spec[] faces;
+        private readonly int[,] grid=new int[5,Grid*Grid];
+        private readonly int[][] triangles=new int[5][];
+        public int NodeCount=>nodes.Length;
+        public int BeamCount=>beams.Length;
+        public int BendCount=>bends.Length;
+        public int CrushCount=>crush.Length;
+        public int FaceCount=>faces.Length;
+        public NodeBeamSolver.NodeSpec Node(int i)=>nodes[i];
+        public NodeBeamSolver.BeamSpec Beam(int i)=>beams[i];
+        public NodeBeamSolver.BendSpec Bend(int i)=>bends[i];
+        public NodeBeamSolver.CrushSpec Crush(int i)=>crush[i];
+        public int PanelNode(FrontPanelChassis.Panel p,int x,int y)=>grid[(int)p,y*Grid+x];
+        public int TriangleIndex(FrontPanelChassis.Panel p,int i)=>triangles[(int)p][i];
+
+        // Research parameter only: the validated baseline remains 1.
+        public float FrontBendScale { get; }
+        public bool MatchPanelElasticEnergy { get; }
+        public bool RefineCabinSkin { get; }
+        // Opt-in uniform redistribution for coupled wheel experiments.
+        public float BodyMassScale { get; }
+        public int PanelNode(MultiPanelChassis.Panel p,int x,int y)
+        {
+            if(!RefineCabinSkin)throw new InvalidOperationException("Cabin skin refinement is disabled.");
+            if((int)p<0||(int)p>2||x<0||x>=Grid||y<0||y>=Grid)throw new ArgumentOutOfRangeException();
+            return grid[2+(int)p,y*Grid+x];
+        }
+        public int TriangleIndex(MultiPanelChassis.Panel p,int i)
+        {
+            if(!RefineCabinSkin)throw new InvalidOperationException("Cabin skin refinement is disabled.");
+            if((int)p<0||(int)p>2)throw new ArgumentOutOfRangeException(nameof(p));
+            return triangles[2+(int)p][i];
+        }
+        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f)
+        {
+            if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
+                throw new ArgumentOutOfRangeException(nameof(frontBendScale));
+            if(float.IsNaN(bodyMassScale)||float.IsInfinity(bodyMassScale)||bodyMassScale<.8f||bodyMassScale>1f)
+                throw new ArgumentOutOfRangeException(nameof(bodyMassScale));
+            BodyMassScale=bodyMassScale;
+            FrontBendScale=frontBendScale;
+            MatchPanelElasticEnergy=matchPanelElasticEnergy;
+            RefineCabinSkin=refineCabinSkin;
+            var original=new IntegratedPowertrainChassis();
+            var body=new FrontPanelChassis();
+            var ns=new List<NodeBeamSolver.NodeSpec>();
+            var bs=new List<NodeBeamSolver.BeamSpec>();
+            var js=new List<NodeBeamSolver.BendSpec>();
+            var fs=new List<NodeFaceContact.Spec>();
+            for(int i=0;i<original.NodeCount;i++)
+            {
+                var n=original.Node(i);
+                ns.Add(new NodeBeamSolver.NodeSpec(n.Position,n.Mass,n.Fixed,
+                    i>=43&&i<88?FrontPanelChassis.ContactRadius:n.Radius));
+            }
+            var oldToNew=new int[original.BeamCount];
+            for(int i=0;i<original.BeamCount;i++)
+            {
+                bool replace=(i>=305&&i<325)||(i>=341&&i<361);
+                if(RefineCabinSkin&&((i>=173&&i<193)||(i>=217&&i<237)||(i>=261&&i<281)))replace=true;
+                oldToNew[i]=replace?-1:bs.Count;
+                if(!replace)bs.Add(original.Beam(i));
+            }
+            for(int i=0;i<(RefineCabinSkin?15:33);i++)
+            {
+                var j=body.Bend(i);
+                js.Add(new NodeBeamSolver.BendSpec(oldToNew[j.LeftBeam],oldToNew[j.RightBeam],j.Stiffness));
+            }
+            crush=new NodeBeamSolver.CrushSpec[original.CrushCount];
+            for(int i=0;i<crush.Length;i++)crush[i]=original.Crush(i);
+            // Retain all coarse exterior nodes and their original mounts.
+            // New nodes only fill in the intervening grid points.
+            for(int k=0;k<(RefineCabinSkin?5:2);k++)
+            {
+                int start=k<2?FrontPanelChassis.Start((FrontPanelChassis.Panel)k):MultiPanelChassis.Start((MultiPanelChassis.Panel)(k-2));
+                Vector3 outward=k<2?FrontPanelChassis.Outward((FrontPanelChassis.Panel)k):MultiPanelChassis.Outward((MultiPanelChassis.Panel)(k-2));
+                float total=0;for(int i=0;i<9;i++)total+=original.Node(start+i).Mass;
+                float mass=total/(Grid*Grid);
+                for(int y=0;y<Grid;y++)
+                for(int x=0;x<Grid;x++)
+                {
+                    int id;
+                    if(x%2==0&&y%2==0)
+                    {
+                        id=start+(y/2)*3+x/2;
+                        var n=ns[id];ns[id]=new NodeBeamSolver.NodeSpec(n.Position,mass,false,n.Radius);
+                    }
+                    else
+                    {
+                        int cx=Math.Min(x/2,1),cy=Math.Min(y/2,1);
+                        float u=x*.5f-cx,v=y*.5f-cy;
+                        Vector3 a=original.Node(start+cy*3+cx).Position,b=original.Node(start+cy*3+cx+1).Position;
+                        Vector3 c=original.Node(start+(cy+1)*3+cx).Position,d=original.Node(start+(cy+1)*3+cx+1).Position;
+                        Vector3 position=a*((1-u)*(1-v))+b*(u*(1-v))+c*((1-u)*v)+d*(u*v);
+                        id=ns.Count;ns.Add(new NodeBeamSolver.NodeSpec(position,mass,false,FrontPanelChassis.ContactRadius));
+                    }
+                    grid[k,y*Grid+x]=id;
+                }
+                int Id(int x,int y)=>grid[k,y*Grid+x];
+                var panelIds=new int[Grid*Grid];
+                for(int i=0;i<panelIds.Length;i++)panelIds[i]=grid[k,i];
+                var links=new Dictionary<(int,int),int>();
+                int Link(int a,int b)
+                {
+                    var key=(Math.Min(a,b),Math.Max(a,b));
+                    if(links.TryGetValue(key,out int index))return index;
+                    index=bs.Count;links.Add(key,index);
+                    // In-plane 2D spring stiffness unchanged at half spacing;
+                    // damping scaled with spacing. Not a convergence proof.
+                    // 3x3 -> 5x5: axis link sum(length^2) is 5/6 of
+                    // coarse, diagonal sum is unchanged. Only correct axis links.
+                    bool axial=false;
+                    if(MatchPanelElasticEnergy&&k<2)
+                    {
+                        int ia=Array.IndexOf(panelIds,a),ib=Array.IndexOf(panelIds,b);
+                        axial=ia%Grid==ib%Grid||ia/Grid==ib/Grid;
+                    }
+                    bs.Add(new NodeBeamSolver.BeamSpec(a,b,MatchPanelElasticEnergy&&k<2&&axial?96000:80000,30,.012f,.4f,15,.18f));
+                    return index;
+                }
+                var ts=new List<int>();
+                for(int y=0;y<Grid;y++)
+                for(int x=0;x<Grid;x++)
+                {
+                    int a=Id(x,y);
+                    if(x<Grid-1)Link(a,Id(x+1,y));
+                    if(y<Grid-1)Link(a,Id(x,y+1));
+                    if(x<Grid-1&&y<Grid-1)
+                    {
+                        int b=Id(x+1,y),c=Id(x,y+1),d=Id(x+1,y+1);
+                        Link(a,d);Link(b,c);
+                        // Preserve front winding; cabin winding is chosen from
+                        // its actual rest geometry and outward direction.
+                        bool forward=k==0||(k>=2&&Vector3.Dot(Vector3.Cross(ns[c].Position-ns[a].Position,ns[d].Position-ns[a].Position),outward)>0);
+                        if(forward){ts.Add(a);ts.Add(c);ts.Add(d);ts.Add(a);ts.Add(d);ts.Add(b);}
+                        else{ts.Add(a);ts.Add(d);ts.Add(c);ts.Add(a);ts.Add(b);ts.Add(d);}
+                    }
+                    if(x>0&&x<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x-1,y),a),Link(a,Id(x+1,y)),40*(k<2?FrontBendScale*(MatchPanelElasticEnergy?.8f:1f):1f)));
+                    if(y>0&&y<Grid-1)js.Add(new NodeBeamSolver.BendSpec(Link(Id(x,y-1),a),Link(a,Id(x,y+1)),40*(k<2?FrontBendScale*(MatchPanelElasticEnergy?.8f:1f):1f)));
+                }
+                triangles[k]=ts.ToArray();
+            }
+            var coarse=original.CreateSolver(engineHood:true,engineUnderbody:true,engineFascia:true);
+            for(int i=0;i<coarse.FaceContactCount;i++)
+            {
+                var f=coarse.FaceContactSpec(i);
+                if(f.Node>=IntegratedPowertrainChassis.EngineStart&&f.Node<IntegratedPowertrainChassis.TransmissionStart&&
+                    (f.Patch==1||f.Patch==3))continue;
+                fs.Add(f);
+            }
+            foreach(var p in new[]{FrontPanelChassis.Panel.Hood,FrontPanelChassis.Panel.Bumper})
+            {
+                int start=FrontPanelChassis.Start(p),k=(int)p;
+                // Copy original skin-to-skeleton support triangles to newly
+                // inserted skin nodes; existing coarse contacts are retained.
+                for(int y=0;y<Grid;y++)
+                for(int x=0;x<Grid;x++)
+                {
+                    if(x%2==0&&y%2==0)continue;
+                    for(int i=0;i<coarse.FaceContactCount;i++)
+                    {
+                        var f=coarse.FaceContactSpec(i);
+                        if(f.Node==start)fs.Add(new NodeFaceContact.Spec(PanelNode(p,x,y),f.A,f.B,f.C,
+                            f.Restitution,f.BounceThreshold,f.Patch));
+                    }
+                }
+                for(int i=IntegratedPowertrainChassis.EngineStart;i<IntegratedPowertrainChassis.TransmissionStart;i++)
+                for(int j=0;j<triangles[k].Length;j+=3)
+                    fs.Add(new NodeFaceContact.Spec(i,triangles[k][j],triangles[k][j+1],triangles[k][j+2],patch:k==0?1:3));
+            }
+            if(RefineCabinSkin)
+                foreach(var p in new[]{MultiPanelChassis.Panel.Roof,MultiPanelChassis.Panel.Left,MultiPanelChassis.Panel.Right})
+                {
+                    int start=MultiPanelChassis.Start(p);
+                    for(int y=0;y<Grid;y++)for(int x=0;x<Grid;x++)
+                    {
+                        if(x%2==0&&y%2==0)continue;
+                        for(int i=0;i<coarse.FaceContactCount;i++)
+                        {
+                            var f=coarse.FaceContactSpec(i);
+                            if(f.Node==start)fs.Add(new NodeFaceContact.Spec(PanelNode(p,x,y),f.A,f.B,f.C,
+                                f.Restitution,f.BounceThreshold,f.Patch));
+                        }
+                    }
+                }
+            // Apply only after all skin donor transfers. Preserve geometry,
+            // mass fractions and COM, and keep the default crash model exact.
+            if(BodyMassScale!=1f)
+                for(int i=0;i<ns.Count;i++)
+                {
+                    var n=ns[i];
+                    ns[i]=new NodeBeamSolver.NodeSpec(n.Position,n.Mass*BodyMassScale,n.Fixed,n.Radius);
+                }
+            nodes=ns.ToArray();beams=bs.ToArray();bends=js.ToArray();faces=fs.ToArray();
+            if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=(RefineCabinSkin?714:558)||
+                BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))
+                throw new InvalidOperationException("Unexpected refined front topology.");
+        }
+        // Named research presets select algorithms only, never timestep,
+        // material properties or contact tolerances. Explicit opt-in: the
+        // legacy CreateSolver signature and its defaults remain unchanged.
+        public enum SolverPreset
+        {
+            Reference,
+            OptimizedSerial,
+            FastResearch,
+            FastResearchStaticBox,
+            FastResearchStaticBounds,
+            FastResearchBendReuse
+        }
+
+        public NodeBeamSolver CreateSolverForPreset(SolverPreset preset,bool frontalWall=false,
+            int sideObstacle=0,bool roofStriker=false,bool strikerContact=true)
+        {
+            switch(preset)
+            {
+                case SolverPreset.Reference:
+                    return CreateSolver(frontalWall:frontalWall,sideObstacle:sideObstacle,
+                        roofStriker:roofStriker,strikerContact:strikerContact);
+                case SolverPreset.OptimizedSerial:
+                    return CreateSolver(frontalWall:frontalWall,optimized:true,sideObstacle:sideObstacle,
+                        roofStriker:roofStriker,strikerContact:strikerContact);
+                case SolverPreset.FastResearch:
+                    return CreateSolver(frontalWall:frontalWall,optimized:true,sideObstacle:sideObstacle,
+                        roofStriker:roofStriker,strikerContact:strikerContact,
+                        cachePatchBounds:true,groupFaceTravel:true);
+                case SolverPreset.FastResearchStaticBox:
+                case SolverPreset.FastResearchStaticBounds:
+                case SolverPreset.FastResearchBendReuse:
+                    var solver=CreateSolver(frontalWall:frontalWall,optimized:true,sideObstacle:sideObstacle,
+                        roofStriker:roofStriker,strikerContact:strikerContact,
+                        cachePatchBounds:true,groupFaceTravel:true);
+                    solver.RejectSeparatedStaticBoxes=true;
+                    solver.RejectSeparatedStaticPlanes=preset!=SolverPreset.FastResearchStaticBox;
+                    solver.ReuseBendGeometry=preset==SolverPreset.FastResearchBendReuse;
+                    return solver;
+                default: throw new ArgumentOutOfRangeException(nameof(preset));
+            }
+        }
+
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false)
+        {
+            if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
+                throw new ArgumentException("Choose one obstacle mode.");
+            StaticPlaneContact[] planes=null;
+            if(frontalWall)
+            {
+                float leading=float.NegativeInfinity;
+                foreach(var n in nodes)leading=Mathf.Max(leading,n.Position.z+n.Radius);
+                planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
+            }
+            StaticBoxContact[] boxes=null;
+            if(sideObstacle!=0)
+            {
+                float leading=float.NegativeInfinity;
+                foreach(var n in nodes)leading=Mathf.Max(leading,sideObstacle*n.Position.x+n.Radius);
+                float near=leading+.15f,far=near+.5f;
+                boxes=new[]{new StaticBoxContact(new Vector3(sideObstacle<0?-far:near,.2f,-.22f),
+                    new Vector3(sideObstacle<0?-near:far,1.4f,.22f))};
+            }
+            var options=optimizationOverride??(optimized?SolverOptimizations.All:SolverOptimizations.None);
+            bool Has(SolverOptimizations flag)=>(options&flag)!=0;
+            if((options&~SolverOptimizations.All)!=0||(Has(SolverOptimizations.BoundsCache)&&!Has(SolverOptimizations.Bounds)))
+                throw new ArgumentException("Invalid solver optimization combination.");
+            var pose=nodes;
+            var contacts=faces;
+            if(roofStriker)
+            {
+                pose=new NodeBeamSolver.NodeSpec[NodeCount+1];Array.Copy(nodes,pose,NodeCount);
+                pose[NodeCount]=new NodeBeamSolver.NodeSpec(nodes[MultiPanelChassis.Start(MultiPanelChassis.Panel.Roof)+4].Position+
+                    new Vector3(.07f,.29f,.04f),PanelCoupon.StrikerMass,false,PanelCoupon.StrikerRadius);
+                if(strikerContact)
+                {
+                    int[] surface;
+                    if(RefineCabinSkin)surface=triangles[2];
+                    else
+                    {
+                        var cabin=new MultiPanelChassis();surface=new int[24];
+                        for(int i=0;i<24;i++)surface[i]=cabin.TriangleIndex(MultiPanelChassis.Panel.Roof,i);
+                    }
+                    contacts=new NodeFaceContact.Spec[faces.Length+surface.Length/3];
+                    Array.Copy(faces,contacts,faces.Length);
+                    for(int i=0;i<surface.Length;i+=3)
+                        contacts[faces.Length+i/3]=new NodeFaceContact.Spec(NodeCount,surface[i],surface[i+1],surface[i+2],patch:0);
+                }
+            }
+            return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0,
+                rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
+                localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
+                axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation);
+        }
+    }
+}

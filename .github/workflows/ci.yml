@@ -24,3 +24,65 @@ jobs:
           name: vector-lab-dist
           path: dist/
           if-no-files-found: error
+  research-csharp:
+    name: Research C# diagnostic and strict energy gate (.NET 8, math shim)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile actual research sources
+        run: dotnet build tools/ResearchHarness/ResearchHarness.csproj -c Release
+      - name: Check focused diagnostic selector
+        shell: bash
+        run: |
+          set -euo pipefail
+          harness=(dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build --)
+          mkdir -p Logs/ResearchHarness
+          "${harness[@]}" --list-checks | tee Logs/ResearchHarness/check-list.txt
+          grep -Fx 'refined-combined-roof' Logs/ResearchHarness/check-list.txt
+          grep -Fx 'direct-patch-guards' Logs/ResearchHarness/check-list.txt
+          set +e
+          "${harness[@]}" --check unknown-check
+          unknown_status=$?
+          "${harness[@]}" --check grouped-travel-guards grouped-travel-guards
+          duplicate_status=$?
+          set -e
+          test "$unknown_status" -eq 2
+          test "$duplicate_status" -eq 2
+          "${harness[@]}" --check direct-patch-guards grouped-travel-guards
+          grep -E '^direct-patch-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
+          grep -E '^grouped-travel-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
+      - name: Early combined preset profiling (diagnostic only)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Logs/ResearchHarness/early-profile
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build -- --check refined-static-bounds-stage-profile 2>&1 | tee Logs/ResearchHarness/early-profile/run.log
+          cp Logs/ResearchHarness/focused-fixture-results.csv Logs/ResearchHarness/early-profile/
+          cp Logs/ResearchHarness/refined-static-bounds-stage-profile.csv Logs/ResearchHarness/early-profile/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: vector-lab-research-early-profile
+          path: Logs/ResearchHarness/early-profile/
+          if-no-files-found: warn
+      - name: Run numerical diagnostics and strict gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p Logs/ResearchHarness
+          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-lab-research-diagnostics
+          path: |
+            Logs/ResearchHarness/
+            Logs/NodeBeamChecks/
+            Logs/RefinedOperatingPoint/
+          if-no-files-found: warn
