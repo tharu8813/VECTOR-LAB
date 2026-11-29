@@ -27,6 +27,9 @@ namespace VectorLab.Research
         private RefinedFrontChassis model;
         private NodeBeamSolver solver;
         private RefinedSkinBinding binding;
+        private RefinedComponentGraph components;
+        private RefinedSkinBinding.Panel releaseTarget;
+        private int commandedCuts;
         private readonly Mesh[] meshes=new Mesh[5];
         private readonly GameObject[] panels=new GameObject[5];
         private readonly Vector3[] vertices=new Vector3[RefinedSkinBinding.VerticesPerPanel];
@@ -74,6 +77,7 @@ namespace VectorLab.Research
             if(solver.MinimumMaterialSubsteps(Dt)>Substeps||solver.MinimumMaterialSubsteps(Dt)==0)
                 throw new InvalidOperationException("Preview material step guard");
             binding=new RefinedSkinBinding(model,solver);
+            components=new RefinedComponentGraph(model,solver);commandedCuts=0;
             Material material=skinMaterial;
             if(material==null)
             {
@@ -150,7 +154,10 @@ namespace VectorLab.Research
         {
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             visibleTriangles=0;
-            bool sedanVisible=showSedan&&sedanObject!=null;
+            components.Refresh();
+            // Cosmetic sedan spans component boundaries; show actual research
+            // patches instead whenever structural separation has occurred.
+            bool sedanVisible=showSedan&&sedanObject!=null&&components.DetachedNodeCount==0;
             if(sedanObject!=null)
             {
                 sedanObject.SetActive(sedanVisible);
@@ -244,7 +251,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,340,380),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,365,565),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -267,9 +274,33 @@ namespace VectorLab.Research
             GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
             GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
-            if(showSedan&&sedanBinding!=null)GUILayout.Label(sedanBinding.RotationFrameValid?"Body rotation correction active":"Body frame unavailable: displacement fallback");
+            if(showSedan&&sedanBinding!=null&&components!=null&&components.DetachedNodeCount==0)GUILayout.Label(sedanBinding.RotationFrameValid?"Body rotation correction active":"Body frame unavailable: displacement fallback");
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
+            if(components!=null)
+            {
+                GUILayout.Label($"Components {components.ComponentCount} | detached nodes {components.DetachedNodeCount}");
+                for(int p=0;p<5;p++)
+                {
+                    var panel=(RefinedSkinBinding.Panel)p;
+                    GUILayout.Label($"{panel}: {components.PanelAttachment(panel)} ({components.PanelAttachedNodes(panel)}/25)");
+                }
+                GUILayout.Label($"Engine {components.EngineAttachment} | transmission {components.TransmissionAttachment}");
+                if(components.DetachedNodeCount>0&&showSedan)GUILayout.Label("Separated structure: showing research patches");
+                GUILayout.BeginHorizontal();
+                if(GUILayout.Button("<"))releaseTarget=(RefinedSkinBinding.Panel)(((int)releaseTarget+4)%5);
+                GUILayout.Label(releaseTarget.ToString());
+                if(GUILayout.Button(">"))releaseTarget=(RefinedSkinBinding.Panel)(((int)releaseTarget+1)%5);
+                GUILayout.EndHorizontal();
+                bool enabled=GUI.enabled;GUI.enabled=enabled&&!running&&!failed;
+                if(GUILayout.Button("Commanded release (research only)"))
+                {
+                    try{commandedCuts+=components.ReleasePanel(releaseTarget);Refresh();}
+                    catch(Exception e){StopOnError(e);}
+                }
+                GUI.enabled=enabled;
+                GUILayout.Label($"Commanded boundary cuts: {commandedCuts}");
+            }
             GUILayout.Label("Synthetic model / no PhysX coupling");
             GUILayout.EndArea();
         }
@@ -292,7 +323,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;Release();}
         private void Release()
         {
-            binding=null;solver=null;model=null;
+            binding=null;components=null;solver=null;model=null;
             for(int p=0;p<5;p++)
             {
                 if(panels[p]!=null){panels[p].SetActive(false);Destroy(panels[p]);}
