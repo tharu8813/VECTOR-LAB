@@ -380,8 +380,69 @@ namespace VectorLab
                 "Guide reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL GUIDE PASS | guided peak {guidedPeak:F6} m | free peak {freePeak:F6} m | max momentum residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialTireDrive()
+        {
+            var rig=new RefinedSpatialSuspension(guided:true);
+            var solver=rig.Solver;
+            int steps=Math.Max(112,solver.MinimumMaterialSubsteps(Dt/4)*4);
+            var road=new float[4];var commands=new RefinedTireDrive.Command[4];
+            var front=RefinedSuspensionSupport.Corner.FrontLeft;
+            double maxError=0,maxAngular=0;
+            void Set(double torque,double brake=0,double surface=1,double steer=0)
+            {
+                for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(torque,brake,surface,steer);
+            }
+            RefinedSpatialSuspension.Tick Advance()
+            {
+                var before=rig.Momentum();
+                var tick=rig.StepDriven(Dt,steps,road,commands);
+                var error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse).magnitude;
+                Require(Finite(error)&&error<2,"Spatial tire external impulse balance");
+                Require(Finite(tick.DriveWork)&&Finite(tick.TireLoss)&&Finite(tick.BrakeLoss)&&
+                    tick.TireLoss>=-1e-6&&tick.BrakeLoss>=-1e-6&&tick.MaxAngularResidual<1e-8,"Spatial tire energy and spin audit");
+                maxError=Math.Max(maxError,error);maxAngular=Math.Max(maxAngular,tick.MaxAngularResidual);
+                return tick;
+            }
+            var arm=rig.ContactPoint(front)-rig.HubPosition(front);
+            Require(Math.Abs(arm.y+RefinedUnsprungSuspension.Radius)<1e-6f&&arm.x==0&&arm.z==0,
+                "Effective rolling contact arm");
+            Set(150);commands[3]=new RefinedTireDrive.Command(0,-1);
+            bool rejected=false;
+            try{rig.StepDriven(Dt,steps,road,commands);}catch(ArgumentException){rejected=true;}
+            Require(rejected&&solver.ElapsedTime==0&&rig.AngularSpeed(front)==0,"Invalid spatial command has no side effects");
+            Set(150);
+            double work=0;
+            for(int i=0;i<48;i++)work+=Advance().DriveWork;
+            float forward=rig.Momentum().z;
+            Require(work>0&&forward>10&&solver.Momentum().z>1&&rig.AngularSpeed(front)>0,
+                "Hub traction transfers to deformable chassis through guide links");
+            Set(0,600);
+            for(int i=0;i<72;i++)Advance();
+            Require(Math.Abs(rig.Momentum().z)<forward&&Math.Abs(rig.AngularSpeed(front))<2,"Spatial braking");
+            rig.Reset();Set(-150);
+            for(int i=0;i<24;i++)Advance();
+            Require(rig.Momentum().z< -5&&rig.AngularSpeed(front)<0,"Spatial reverse");
+            rig.Reset();Set(150,0,0);
+            for(int i=0;i<6;i++)Require(Advance().TireImpulse.sqrMagnitude==0,"Frictionless hub");
+            Require(rig.AngularSpeed(front)>0&&Math.Abs(rig.Momentum().z)<.01f,"Free wheel spin without traction");
+            rig.Reset();Set(150);
+            for(int i=0;i<4;i++)road[i]=-1;
+            for(int i=0;i<6;i++)Require(Advance().TireImpulse.sqrMagnitude==0,"Airborne hub");
+            Require(rig.AngularSpeed(front)>0,"Airborne spin");
+            Array.Clear(road,0,4);
+            float Turn(double angle)
+            {
+                rig.Reset();Set(150,0,1,angle);
+                return Advance().TireImpulse.x;
+            }
+            Require(Turn(25)>0&&Turn(-25)<0,"Mirrored steering traction");
+            rig.Reset();
+            Require(rig.AngularSpeed(front)==0&&rig.Momentum().sqrMagnitude==0&&solver.ElapsedTime==0,"Driven spatial reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE PASS | launch momentum {forward:F4} Ns | max momentum residual {maxError:F6} Ns | axle residual {maxAngular:E3} Nms"));
+        }
         public static void Run()
         {
+            CheckSpatialTireDrive();
             CheckSpatialGuideLinks();
             CheckSpatialSuspension();
             CheckChassisGroundContact();
