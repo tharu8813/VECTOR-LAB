@@ -56,15 +56,17 @@ jobs:
           grep -E '^direct-patch-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
           grep -E '^grouped-travel-guards,PASS,[0-9]+$' Logs/ResearchHarness/focused-fixture-results.csv
       - name: Early combined preset profiling (diagnostic only)
+        continue-on-error: true
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           mkdir -p Logs/ResearchHarness/early-profile
           dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build -- --check refined-static-bounds-stage-profile 2>&1 | tee Logs/ResearchHarness/early-profile/run.log
           cp Logs/ResearchHarness/focused-fixture-results.csv Logs/ResearchHarness/early-profile/
           cp Logs/ResearchHarness/refined-static-bounds-stage-profile.csv Logs/ResearchHarness/early-profile/
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: vector-lab-research-early-profile
           path: Logs/ResearchHarness/early-profile/
