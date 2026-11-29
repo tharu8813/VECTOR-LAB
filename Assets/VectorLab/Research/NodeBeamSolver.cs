@@ -348,8 +348,25 @@ namespace VectorLab.Research
         private readonly float[] originalLengths, restLengths;
         // Experimental read-only axial geometry stage. Worker results are
         // indexed by beam; all mutation and reductions stay on caller thread.
-        private readonly float[] axialGeometryLengths;
-        private readonly Vector3[] axialGeometryAxes;
+        private float[] axialGeometryLengths;
+        private Vector3[] axialGeometryAxes;
+        private IAxialGeometryKernel axialGeometryKernel;
+        // Opt-in; never combine an external kernel with parallel workers.
+        public IAxialGeometryKernel AxialGeometryKernel
+        {
+            get=>axialGeometryKernel;
+            set
+            {
+                if(value!=null&&AxialGeometryWorkers>1)
+                    throw new InvalidOperationException("Axial geometry kernel cannot coexist with parallel workers");
+                if(value!=null&&axialGeometryLengths==null)
+                {
+                    axialGeometryLengths=new float[beams.Length];
+                    axialGeometryAxes=new Vector3[beams.Length];
+                }
+                axialGeometryKernel=value;
+            }
+        }
         private readonly System.Threading.Tasks.ParallelOptions axialParallelOptions;
         private readonly Action<int> axialGeometryChunk;
         public int AxialGeometryWorkers { get; }
@@ -1104,7 +1121,12 @@ namespace VectorLab.Research
             double dampingStart=AxialDampingLoss;
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             ProfileMark(ref materialProfile,ProfileStage.MaterialSetup);
-            if(axialGeometryChunk!=null)
+            if(axialGeometryKernel!=null&&beams.Length>0)
+            {
+                axialGeometryKernel.Evaluate(beams,positions,broken,initialDirections,axialGeometryLengths,axialGeometryAxes);
+                AxialGeometryBatches++;
+            }
+            else if(axialGeometryChunk!=null)
             {
                 System.Threading.Tasks.Parallel.For(0,AxialGeometryWorkers,axialParallelOptions,axialGeometryChunk);
                 AxialGeometryBatches++;
@@ -1114,7 +1136,7 @@ namespace VectorLab.Research
                 if (broken[i]) continue;
                 var b = beams[i];
                 float length;Vector3 axis;
-                if(axialGeometryChunk!=null){length=axialGeometryLengths[i];axis=axialGeometryAxes[i];}
+                if(axialGeometryKernel!=null||axialGeometryChunk!=null){length=axialGeometryLengths[i];axis=axialGeometryAxes[i];}
                 else
                 {
                     Vector3 delta = positions[b.B] - positions[b.A];

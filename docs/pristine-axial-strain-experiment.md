@@ -25,3 +25,7 @@ Phase 1 성능 실험. 기존 실제 IL2CPP 플레이어 계측에서 축 방향
 ```
 
 동일한 백엔드와 런타임 face prefilter 설정으로 120틱 예열 후 960틱의 정확 일치 검증을 먼저 수행한다. 별도 타이밍 실행은 OFF → ON → ON → OFF 순서이며 각 실행마다 새 세션과 동일 예열을 사용한다. 각 960틱 CSV 및 `axial-axial-summary.csv`에 평균, p50, p95, 최대, p95 3 ms 충족 여부를 기록한다. 비교와 계측은 타이밍 구간 밖에 둔다. 순서 균형은 온도/백그라운드 부하 편향을 완전히 제거하지 않으므로 반복 측정이 필요하다. 성능 미달은 진단으로 남기고 물리 불일치는 실패로 종료한다. 기본 옵션은 계속 false이며 실제 Unity 측정 후 활성화 여부를 판단한다. 기존 일반 벤치마크는 변경하지 않는다.
+
+## Burst 축 방향 기하학 실험
+
+별도 opt-in 배치 커널로 위치 차이, 길이, 방향 벡터 계산만 이식한다. 파손, 소성, 감쇠, 힘 누적은 기존 코드에 남긴다. 기본 비활성화, 병렬 managed worker와 동시 사용 금지, solver별 버퍼 재사용. Unity Editor 메뉴 Verify Burst Axial Geometry 또는 -executeMethod VectorLab.BurstAxialGeometryVerification.Run으로 확인한다. 플레이어는 기존 -vector-spatial-benchmark 경로에 -vector-spatial-burst-axial-ab를 추가하면 기존 pristine 실험과 별개로 OFF/ON/ON/OFF 960틱 비교를 수행한다. 두 옵션을 동시에 지정하면 오류. .NET CI는 managed 대체 커널만 검증하며 Burst 컴파일 및 실제 Unity 플레이어 측정은 별도 필요하다. Strict 부동소수점 모드만으로 동등성을 보장하지 않는다.

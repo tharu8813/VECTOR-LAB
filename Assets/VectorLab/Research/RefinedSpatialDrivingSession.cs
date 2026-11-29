@@ -16,6 +16,8 @@ namespace VectorLab.Research
         // Set by the Unity runtime to the Burst face-sweep prefilter. Results
         // are bit-identical with or without it; null keeps the managed path.
         public static IFaceSweepPrefilter DefaultFaceSweepPrefilter { get; set; }
+        // Registered by Unity Burst, never selected implicitly.
+        public static IAxialGeometryKernel ExperimentalAxialGeometryKernel { get; set; }
         // Guide links at 10x the research stiffness (1.2 MN/m, about a real
         // control arm with bushings). At 1x the outer hubs tucked ~0.77 m under
         // the body in a 0.6 steer turn at 9 m/s and the car fell on its side.
