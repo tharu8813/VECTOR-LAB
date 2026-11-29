@@ -39,9 +39,13 @@ namespace VectorLab.Game.Diagnostics
                 Debug.Log("VECTOR LAB SPATIAL BENCHMARK PARITY | "+Parity());
                 // Baseline without the face-sweep prefilter, then the runtime default.
                 var prefilter=RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter;
-                RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter=null;
-                var baseline=Run(Path.ChangeExtension(path,null)+"-no-prefilter.csv");
-                RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter=prefilter;
+                Summary baseline;
+                try
+                {
+                    RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter=null;
+                    baseline=Run(Path.ChangeExtension(path,null)+"-no-prefilter.csv");
+                }
+                finally { RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter=prefilter; }
                 Debug.Log(string.Format(CultureInfo.InvariantCulture,
                     "VECTOR LAB SPATIAL BENCHMARK BASELINE | {0} no prefilter | mean {1:F3} p50 {2:F3} p95 {3:F3} max {4:F3} ms",
                     Backend,baseline.MeanMs,baseline.P50Ms,baseline.P95Ms,baseline.MaxMs));
@@ -50,7 +54,7 @@ namespace VectorLab.Game.Diagnostics
                     "VECTOR LAB SPATIAL BENCHMARK | {0} prefilter "+(RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter?.GetType().Name??"none")+" | {1} ticks | mean {2:F3} p50 {3:F3} p95 {4:F3} max {5:F3} ms | budget {6} ms {7} | {8}",
                     Backend,summary.Ticks,summary.MeanMs,summary.P50Ms,summary.P95Ms,summary.MaxMs,BudgetMs,
                     summary.WithinBudget?"MET":"MISSED",path));
-                Debug.Log("VECTOR LAB SPATIAL BENCHMARK STAGES | "+Backend+" | "+ProfileStages(240));
+                ProfileBenchmarkPhases(Path.ChangeExtension(path,null)+"-stages.csv");
                 Application.Quit(0);
             }
             catch(Exception e)
@@ -99,47 +103,62 @@ namespace VectorLab.Game.Diagnostics
             return $"{prefilter.GetType().Name} bit-identical to managed reference over 180 ticks, flags identical, skipped groups {fast.Rig.Solver.FaceSweepPrefilterSkippedGroups}";
         }
 
-        // Separate run with the solver's stage timers on (they add overhead, so
-        // the budget figure above comes from the untimed run). Mean ms per tick.
-        public static string ProfileStages(int ticks)
+        // Separate instrumented replay: exactly the same warmup, reset and 960
+        // inputs as Run. Nested stages are not added to the six top-level stages.
+        private static void ProfileBenchmarkPhases(string csvPath)
+        {
+            var session=CreateWarmedSession();
+            var solver=session.Rig.Solver;
+            var stages=(NodeBeamSolver.ProfileStage[])Enum.GetValues(typeof(NodeBeamSolver.ProfileStage));
+            solver.StageProfilingEnabled=true;
+            using(var csv=new StreamWriter(csvPath))
+            {
+                csv.Write("backend,phase,ticks,session_mean_ms");
+                foreach(var stage in stages)csv.Write(","+stage+"_mean_ms");
+                csv.WriteLine(",outside_solver_mean_ms");
+                foreach(var phase in SpatialBenchmarkPlan.CreatePhases())
+                {
+                    var before=new long[stages.Length];
+                    for(int i=0;i<stages.Length;i++)before[i]=solver.ProfileTicks(stages[i]);
+                    long start=Stopwatch.GetTimestamp();
+                    for(int i=0;i<phase.Ticks;i++)session.Step(phase.Input);
+                    double scale=1000.0/Stopwatch.Frequency/phase.Ticks;
+                    double total=(Stopwatch.GetTimestamp()-start)*scale;
+                    double sum=0;
+                    var line=new System.Text.StringBuilder();
+                    line.Append(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3:F6}",Backend,phase.Name,phase.Ticks,total));
+                    for(int i=0;i<stages.Length;i++)
+                    {
+                        double ms=(solver.ProfileTicks(stages[i])-before[i])*scale;
+                        if(stages[i]<=NodeBeamSolver.ProfileStage.Ledger)sum+=ms;
+                        line.Append(","+ms.ToString("F6",CultureInfo.InvariantCulture));
+                    }
+                    line.Append(","+(total-sum).ToString("F6",CultureInfo.InvariantCulture));
+                    csv.WriteLine(line.ToString());
+                    Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                        "VECTOR LAB SPATIAL BENCHMARK STAGES | {0} | {1} | instrumented mean {2:F3} ms | {3}",
+                        Backend,phase.Name,total,csvPath));
+                }
+            }
+            if(session.Ticks!=SpatialBenchmarkPlan.TotalTicks)
+                throw new InvalidOperationException("Instrumented benchmark tick count mismatch");
+        }
+
+        private static RefinedSpatialDrivingSession CreateWarmedSession()
         {
             var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);
-            for(int i=0;i<120;i++)session.Step(gas);
+            for(int i=0;i<SpatialBenchmarkPlan.WarmupTicks;i++)session.Step(gas);
             session.Reset();
-            var solver=session.Rig.Solver;
-            solver.StageProfilingEnabled=true;
-            long start=Stopwatch.GetTimestamp();
-            for(int i=0;i<ticks;i++)session.Step(i<ticks/2?gas:new RefinedSpatialDrivingSession.Input(gas:true,steer:.6f));
-            double total=(Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency/ticks;
-            var text=new System.Text.StringBuilder();
-            text.Append(string.Format(CultureInfo.InvariantCulture,"total {0:F3}",total));
-            double solverSum=0;
-            foreach(NodeBeamSolver.ProfileStage stage in Enum.GetValues(typeof(NodeBeamSolver.ProfileStage)))
-            {
-                double ms=solver.ProfileTicks(stage)*1000.0/Stopwatch.Frequency/ticks;
-                if(stage<=NodeBeamSolver.ProfileStage.Ledger)solverSum+=ms;
-                text.Append(string.Format(CultureInfo.InvariantCulture," | {0} {1:F3}",stage,ms));
-            }
-            text.Append(string.Format(CultureInfo.InvariantCulture," | outside solver {0:F3} ms",total-solverSum));
-            return text.ToString();
+            return session;
         }
 
         // Same inputs every run: 1 s warm-up (JIT, caches), then launch,
         // steering, braking and reverse, each from the driving session's own state.
         public static Summary Run(string csvPath)
         {
-            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
-            var gas=new RefinedSpatialDrivingSession.Input(gas:true);
-            for(int i=0;i<120;i++)session.Step(gas);
-            session.Reset();
-            var phases=new (string Name,int Ticks,RefinedSpatialDrivingSession.Input Input)[]
-            {
-                ("launch",360,gas),
-                ("steer",240,new RefinedSpatialDrivingSession.Input(gas:true,steer:.6f)),
-                ("brake",240,new RefinedSpatialDrivingSession.Input(brake:true)),
-                ("reverse",120,new RefinedSpatialDrivingSession.Input(reverse:true)),
-            };
+            var session=CreateWarmedSession();
+            var phases=SpatialBenchmarkPlan.CreatePhases();
             var times=new List<double>();
             var directory=Path.GetDirectoryName(Path.GetFullPath(csvPath));
             if(!string.IsNullOrEmpty(directory))Directory.CreateDirectory(directory);
@@ -148,21 +167,30 @@ namespace VectorLab.Game.Diagnostics
                 csv.WriteLine("backend,phase,tick,step_ms,speed_m_s,gear");
                 double toMs=1000.0/Stopwatch.Frequency;
                 foreach(var phase in phases)
-                for(int i=0;i<phase.Ticks;i++)
                 {
-                    long start=Stopwatch.GetTimestamp();
-                    session.Step(phase.Input);
-                    double ms=(Stopwatch.GetTimestamp()-start)*toMs;
-                    times.Add(ms);
-                    csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3:F4},{4:F4},{5}",
-                        Backend,phase.Name,session.Ticks,ms,session.ForwardSpeed,session.Powertrain.Gear));
+                    var phaseTimes=new double[phase.Ticks];
+                    double phaseSum=0;
+                    for(int i=0;i<phase.Ticks;i++)
+                    {
+                        long start=Stopwatch.GetTimestamp();
+                        session.Step(phase.Input);
+                        double ms=(Stopwatch.GetTimestamp()-start)*toMs;
+                        phaseTimes[i]=ms;phaseSum+=ms;times.Add(ms);
+                        csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3:F4},{4:F4},{5}",
+                            Backend,phase.Name,session.Ticks,ms,session.ForwardSpeed,session.Powertrain.Gear));
+                    }
+                    Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                        "VECTOR LAB SPATIAL BENCHMARK PHASE | {0} | {1} | {2} ticks | mean {3:F3} p95 {4:F3} ms | {5}",
+                        Backend,phase.Name,phase.Ticks,phaseSum/phase.Ticks,
+                        SpatialBenchmarkPlan.Percentile(phaseTimes,.95),csvPath));
                 }
             }
-            if(!(session.Ticks>0))throw new InvalidOperationException("Benchmark did not step");
-            times.Sort();
-            double sum=0;foreach(var t in times)sum+=t;
-            double Percentile(double p)=>times[Math.Max(0,(int)Math.Ceiling(times.Count*p)-1)];
-            return new Summary(times.Count,sum/times.Count,Percentile(.5),Percentile(.95),times[times.Count-1]);
+            if(session.Ticks!=SpatialBenchmarkPlan.TotalTicks||times.Count!=SpatialBenchmarkPlan.TotalTicks)
+                throw new InvalidOperationException("Benchmark tick count mismatch");
+            var samples=times.ToArray();
+            double sum=0;foreach(var t in samples)sum+=t;
+            return new Summary(samples.Length,sum/samples.Length,SpatialBenchmarkPlan.Percentile(samples,.5),
+                SpatialBenchmarkPlan.Percentile(samples,.95),SpatialBenchmarkPlan.Percentile(samples,1));
         }
     }
 }

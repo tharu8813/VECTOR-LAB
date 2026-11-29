@@ -11,6 +11,7 @@ internal static class Program
     // One ordered registry for both full CI and explicitly focused runs.
     private static System.Collections.Generic.IEnumerable<(string Name,Action Run)> ResearchChecks()
     {
+        yield return ("spatial-benchmark-plan",SpatialBenchmarkPlanChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -53,6 +54,33 @@ internal static class Program
         yield return ("grouped-travel-guards",GroupedTravelGuards);
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
+    }
+    private static void SpatialBenchmarkPlanChecks()
+    {
+        var phases=SpatialBenchmarkPlan.CreatePhases();
+        var names=new[]{"launch","steer","brake","reverse"};
+        var counts=new[]{360,240,240,120};
+        if(phases.Length!=4||SpatialBenchmarkPlan.WarmupTicks!=120)
+            throw new InvalidOperationException("Benchmark phase count or warmup");
+        int total=0;
+        for(int i=0;i<phases.Length;i++)
+        {
+            var phase=phases[i];total+=phase.Ticks;
+            if(phase.Name!=names[i]||phase.Ticks!=counts[i]||
+                phase.Input.Gas!=(i<2)||phase.Input.Brake!=(i==2)||phase.Input.Reverse!=(i==3)||
+                phase.Input.Steer!=(i==1?.6f:0f))
+                throw new InvalidOperationException("Benchmark input contract");
+        }
+        if(total!=960||total!=SpatialBenchmarkPlan.TotalTicks)
+            throw new InvalidOperationException("Benchmark total ticks");
+        var samples=new[]{9.0,1.0,4.0,2.0};
+        if(SpatialBenchmarkPlan.Percentile(samples,.5)!=2||
+            SpatialBenchmarkPlan.Percentile(samples,.95)!=9||samples[0]!=9||samples[1]!=1)
+            throw new InvalidOperationException("Nearest rank or sample mutation");
+        bool rejected=false;
+        try{SpatialBenchmarkPlan.Percentile(new[]{double.NaN},.95);}
+        catch(ArgumentException){rejected=true;}
+        if(!rejected)throw new InvalidOperationException("Invalid benchmark duration accepted");
     }
     private static void RecordCheck(StreamWriter results,string name,Action action)
     {
