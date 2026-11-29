@@ -604,8 +604,78 @@ namespace VectorLab
             Require(rejected&&bodyGround.Solver.ElapsedTime==0,"Reject mixed flat body and curved wheel terrain");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL ROAD PASS | flat equivalence | grade bank ripple | zero grip | max momentum residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialWheelFailure()
+        {
+            var rig=new RefinedSpatialSuspension(guided:true,breakable:true);
+            var solver=rig.Solver;
+            int steps=Math.Max(112,solver.MinimumMaterialSubsteps(Dt/4)*4);
+            var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+            var road=new float[4];var commands=new RefinedTireDrive.Command[4];
+            double maxError=0;
+            RefinedSpatialSuspension.Tick Advance()
+            {
+                var before=rig.Momentum();
+                var tick=rig.StepDriven(Dt,steps,road,commands);
+                var error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(Finite(error)&&error<2,"Wheel failure momentum balance");
+                maxError=Math.Max(maxError,error);
+                return tick;
+            }
+            for(int i=0;i<12;i++)Advance();
+            Require(rig.BrokenGuideCount==0&&rig.DetachedWheelCount==0,"Ordinary rest does not break guides");
+            rig.Reset();
+            // Physically pull the hub outward until the strain threshold is crossed.
+            rig.ApplyHubImpulse(corner,new Vector3(-600,0,0));
+            for(int i=0;i<24&&rig.BrokenGuideCount==0;i++)Advance();
+            int failed=0;
+            for(int slot=0;slot<2;slot++)
+            {
+                var failure=rig.Failure(corner,slot);
+                if(failure.Cause==RefinedSpatialSuspension.FailureCause.Overstrain)
+                {
+                    failed++;
+                    Require(Math.Abs(failure.Strain)>=RefinedSpatialSuspension.GuideBreakStrain&&
+                        failure.Time>=0&&failure.Time<=solver.ElapsedTime,"Physical overstrain failure record");
+                    Require(!rig.EvaluateGuide(corner,slot).Attached&&rig.EvaluateGuide(corner,slot).ForceOnHub.sqrMagnitude==0,
+                        "Broken guide cannot transmit force");
+                }
+            }
+            Require(failed>0,"Actual overload breaks a guide");
+            rig.Reset();
+            commands[0]=new RefinedTireDrive.Command(150,0,0);
+            Advance();
+            Require(rig.AngularSpeed(corner)>0,"Powered wheel before release");
+            var position=rig.HubPosition(corner);var velocity=rig.HubVelocity(corner);
+            var spin=rig.AngularSpeed(corner);var momentum=rig.Momentum();
+            Require(rig.BreakGuide(corner,0)&&!rig.IsWheelDetached(corner)&&rig.BrokenGuideCount==1&&
+                rig.EvaluateGuide(corner,1).Attached,"One guide fails without releasing whole hub");
+            Require(!rig.BreakGuide(corner,0)&&rig.BrokenGuideCount==1,"Repeated failure is idempotent");
+            Require(rig.BreakGuide(corner,1)&&rig.IsWheelDetached(corner)&&rig.DetachedWheelCount==1&&rig.BrokenGuideCount==2,
+                "Second guide failure releases hub");
+            Require(rig.HubPosition(corner).Equals(position)&&rig.HubVelocity(corner).Equals(velocity)&&
+                rig.AngularSpeed(corner)==spin&&rig.Momentum().Equals(momentum),"Release adds no artificial impulse or spin");
+            Require(!rig.Evaluate(corner,0).Attached&&rig.Evaluate(corner,0).ForceOnBody.sqrMagnitude==0&&
+                !rig.EvaluateGuide(corner,1).Attached,"Detached strut and guides inactive");
+            for(int i=0;i<4;i++)road[i]=-2;
+            commands[0]=new RefinedTireDrive.Command(500,500,1,25);
+            var airborne=Advance();
+            Require(airborne.DriveWork==0&&airborne.BrakeLoss==0&&airborne.TireImpulse.sqrMagnitude==0&&
+                rig.AngularSpeed(corner)==spin,"Detached hub ignores engine and brake commands");
+            Require((rig.HubVelocity(corner)-velocity-Vector3.down*(9.81f*Dt)).magnitude<1e-5f,
+                "Detached airborne hub moves under gravity");
+            Array.Clear(road,0,4);
+            var rolling=Advance();
+            Require(rolling.DriveWork==0&&rolling.BrakeLoss==0&&rolling.TireImpulse.sqrMagnitude>0,
+                "Released spinning wheel retains road traction");
+            Require(Math.Abs(rig.TotalMass-1500)<.02f,"Wheel separation preserves system mass");
+            rig.Reset();
+            Require(rig.BrokenGuideCount==0&&rig.DetachedWheelCount==0&&rig.EvaluateGuide(corner,0).Attached&&
+                rig.AngularSpeed(corner)==0&&rig.Failure(corner,0).Cause==RefinedSpatialSuspension.FailureCause.None,"Wheel damage reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL WHEEL FAILURE PASS | physical overstrain | commanded release | independent rolling | max momentum residual {maxError:F6} Ns"));
+        }
         public static void Run()
         {
+            CheckSpatialWheelFailure();
             CheckSpatialRoad();
             CheckSpatialRolloverFoundation();
             CheckSpatialAttitude();
