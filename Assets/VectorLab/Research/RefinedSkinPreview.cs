@@ -13,6 +13,10 @@ namespace VectorLab.Research
         [SerializeField] private Impact impact=Impact.Front;
         [SerializeField,Range(2.5f,3.5f)] private float speed=3f;
         [SerializeField] private Material skinMaterial;
+        [SerializeField] private TextAsset sedanSource;
+        [SerializeField] private bool showSedan=true;
+        public void SetSedanSource(TextAsset source){sedanSource=source;}
+        public bool HasSedanSource=>sedanSource!=null;
         [SerializeField] private bool hideBrokenEdges=true;
         [SerializeField] private bool showBeams=true;
         [SerializeField] private bool autoRun;
@@ -29,7 +33,11 @@ namespace VectorLab.Research
         private readonly int[] indices=new int[RefinedSkinBinding.IndicesPerPanel];
         private Material ownedMaterial,obstacleMaterial,beamMaterial;
         private GameObject obstacle,striker,beamObject;
-        private Mesh beamMesh;
+        private Mesh beamMesh,sedanMesh;
+        private GameObject sedanObject;
+        private Material[] sedanMaterials;
+        private RefinedSedanBinding sedanBinding;
+        private Vector3[] sedanVertices;
         private Vector3[] beamVertices;
         private int[] beamIndices;
         private int visibleTriangles,brokenBeams;
@@ -84,6 +92,7 @@ namespace VectorLab.Research
                 child.AddComponent<MeshRenderer>().sharedMaterial=material;
             }
             CreateResearchVisuals();
+            if(sedanSource!=null)CreateSedan();
             limit=roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
             else
@@ -141,8 +150,19 @@ namespace VectorLab.Research
         {
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             visibleTriangles=0;
+            bool sedanVisible=showSedan&&sedanObject!=null;
+            if(sedanObject!=null)
+            {
+                sedanObject.SetActive(sedanVisible);
+                if(sedanVisible)
+                {
+                    sedanBinding.CopyVertices(solver,sedanVertices);
+                    sedanMesh.vertices=sedanVertices;sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
+                }
+            }
             for(int p=0;p<5;p++)
             {
+                panels[p].SetActive(!sedanVisible);
                 var panel=(RefinedSkinBinding.Panel)p;
                 binding.CopyVertices(panel,vertices);
                 int count=binding.CopyTriangles(panel,indices,hideBrokenEdges);visibleTriangles+=count/3;
@@ -162,6 +182,25 @@ namespace VectorLab.Research
             beamMesh.RecalculateBounds();beamObject.SetActive(showBeams);
             if(striker!=null)striker.transform.localPosition=solver.Position(model.NodeCount);
             lastRefreshMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        }
+        private void CreateSedan()
+        {
+            var asset=RefinedSedanAsset.Parse(sedanSource.text);
+            sedanBinding=new RefinedSedanBinding(model,asset.vertices);
+            sedanVertices=new Vector3[sedanBinding.VertexCount];
+            sedanBinding.CopyVertices(solver,sedanVertices);
+            sedanObject=new GameObject("Sedan cosmetic body");sedanObject.transform.SetParent(transform,false);
+            sedanMesh=new Mesh{name="Research sedan body"};sedanMesh.MarkDynamic();
+            sedanMesh.vertices=sedanVertices;sedanMesh.subMeshCount=asset.panels.Length;
+            sedanMaterials=new Material[asset.panels.Length];
+            for(int i=0;i<asset.panels.Length;i++)
+            {
+                var p=asset.panels[i];sedanMesh.SetTriangles(p.indices,i,false);
+                sedanMaterials[i]=MakeMaterial("Sedan research paint "+i,new Color(p.color.r,p.color.g,p.color.b,p.color.a));
+            }
+            sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
+            sedanObject.AddComponent<MeshFilter>().sharedMesh=sedanMesh;
+            sedanObject.AddComponent<MeshRenderer>().sharedMaterials=sedanMaterials;
         }
         private Material MakeMaterial(string name,Color color,bool lines=false)
         {
@@ -205,7 +244,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,340,325),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,340,355),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -220,13 +259,14 @@ namespace VectorLab.Research
             if(GUILayout.Button(running?"Pause":"Run")){if(running)PausePreview();else RunPreview();}
             if(GUILayout.Button("Step"))StepPreview();if(GUILayout.Button("Reset"))ResetPreview();
             GUILayout.EndHorizontal();
+            bool sedan=sedanObject!=null&&GUILayout.Toggle(showSedan,"Sedan cosmetic body (no tearing)");
             bool beams=GUILayout.Toggle(showBeams,"Structural beams");
             bool tears=GUILayout.Toggle(hideBrokenEdges,"Hide broken-edge triangles");
-            if(beams!=showBeams||tears!=hideBrokenEdges)
-            {showBeams=beams;hideBrokenEdges=tears;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
+            if(beams!=showBeams||tears!=hideBrokenEdges||(sedanObject!=null&&sedan!=showSedan))
+            {showBeams=beams;hideBrokenEdges=tears;if(sedanObject!=null)showSedan=sedan;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
             GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
-            GUILayout.Label($"Triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
+            GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
             GUILayout.Label("Synthetic model / no PhysX coupling");
@@ -266,6 +306,10 @@ namespace VectorLab.Research
             if(obstacleMaterial!=null)Destroy(obstacleMaterial);obstacleMaterial=null;
             if(beamMaterial!=null)Destroy(beamMaterial);beamMaterial=null;
             beamVertices=null;beamIndices=null;
+            if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
+            if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
+            if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);
+            sedanMaterials=null;sedanBinding=null;sedanVertices=null;
         }
     }
 }
