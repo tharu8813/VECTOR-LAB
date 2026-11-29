@@ -12,21 +12,56 @@ namespace VectorLab.Research
         private readonly Vector3[] rest,anchors;
         private readonly int[,] ids;
         private readonly float[,] weights;
-        private readonly Vector3[] displacements;
+        private readonly Vector3[] displacements,current,offsets;
+        private readonly Frame restFrame;
+        public bool RotationAware { get; }
+        public bool RotationFrameValid { get; private set; }
+        private readonly struct Frame
+        {
+            public readonly Vector3 Right,Up,Forward;
+            public Frame(Vector3 right,Vector3 up,Vector3 forward){Right=right;Up=up;Forward=forward;}
+            public Vector3 RotateFrom(Frame source,Vector3 v)=>Right*Vector3.Dot(source.Right,v)+Up*Vector3.Dot(source.Up,v)+Forward*Vector3.Dot(source.Forward,v);
+            public bool Same(Frame other)=>Right.Equals(other.Right)&&Up.Equals(other.Up)&&Forward.Equals(other.Forward);
+        }
+        // A common body frame from the five structural cabin rings. Using
+        // the same frame for all vertices avoids different corrections at seams.
+        private static bool TryFrame(Vector3[] p,out Frame frame)
+        {
+            frame=default;
+            Vector3 lateral=Vector3.zero,longitudinal=Vector3.zero;
+            for(int ring=0;ring<5;ring++)
+            {
+                int i=ring*7;
+                lateral+=p[i+1]-p[i]+p[i+3]-p[i+2];
+            }
+            for(int i=0;i<7;i++)longitudinal+=p[28+i]-p[i];
+            if(!Finite(lateral)||!Finite(longitudinal)||lateral.sqrMagnitude<1e-8f||longitudinal.sqrMagnitude<1e-8f)return false;
+            Vector3 right=lateral.normalized;
+            Vector3 forward=longitudinal-right*Vector3.Dot(longitudinal,right);
+            // Reject nearly parallel or collapsed axes, not merely zero length.
+            if(!Finite(forward)||forward.sqrMagnitude<Mathf.Max(1e-8f,1e-4f*longitudinal.sqrMagnitude))return false;
+            forward=forward.normalized;
+            Vector3 up=Vector3.Cross(forward,right).normalized;
+            forward=Vector3.Cross(right,up).normalized;
+            if(!Finite(up)||!Finite(forward)||up.sqrMagnitude<.99f||forward.sqrMagnitude<.99f)return false;
+            frame=new Frame(right,up,forward);return true;
+        }
         public int VertexCount=>rest.Length;
         public int AnchorId(int vertex,int influence)=>ids[vertex,influence];
         public float Weight(int vertex,int influence)=>weights[vertex,influence];
         public Vector3 RestVertex(int i)=>rest[i];
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
-        public RefinedSedanBinding(RefinedFrontChassis model,Vector3[] source)
+        public RefinedSedanBinding(RefinedFrontChassis model,Vector3[] source,bool rotationAware=false)
         {
             if(model==null||!model.RefineCabinSkin||source==null||source.Length==0||source.Length>100000)
                 throw new ArgumentException("Expected refined cabin and bounded sedan mesh");
             rest=new Vector3[source.Length];anchors=new Vector3[model.NodeCount];
-            displacements=new Vector3[model.NodeCount];
+            displacements=new Vector3[model.NodeCount];current=new Vector3[model.NodeCount];offsets=new Vector3[source.Length];
+            RotationAware=rotationAware;
             ids=new int[source.Length,Influences];weights=new float[source.Length,Influences];
             for(int i=0;i<anchors.Length;i++)anchors[i]=model.Node(i).Position;
+            if(!TryFrame(anchors,out restFrame))throw new InvalidOperationException("Undefined rest body frame");
             var distances=new float[Influences];
             for(int v=0;v<source.Length;v++)
             {
@@ -45,10 +80,16 @@ namespace VectorLab.Research
                     distances[k]=d;ids[v,k]=n;
                 }
                 if(ids[v,Influences-1]<0)throw new InvalidOperationException("Insufficient anchors");
-                if(distances[0]<=1e-12f){weights[v,0]=1;continue;}
-                double sum=0;
-                for(int k=0;k<Influences;k++)sum+=1.0/distances[k];
-                for(int k=0;k<Influences;k++)weights[v,k]=(float)((1.0/distances[k])/sum);
+                if(distances[0]<=1e-12f)weights[v,0]=1;
+                else
+                {
+                    double sum=0;
+                    for(int k=0;k<Influences;k++)sum+=1.0/distances[k];
+                    for(int k=0;k<Influences;k++)weights[v,k]=(float)((1.0/distances[k])/sum);
+                }
+                Vector3 centroid=Vector3.zero;
+                for(int k=0;k<Influences;k++)centroid+=anchors[ids[v,k]]*weights[v,k];
+                offsets[v]=rest[v]-centroid;
             }
         }
         public void CopyVertices(NodeBeamSolver solver,Vector3[] destination)
@@ -65,13 +106,21 @@ namespace VectorLab.Research
             for(int i=0;i<anchors.Length;i++)
             {
                 if(i>=IntegratedPowertrainChassis.LeftSubframe&&i<106)continue;
-                displacements[i]=position(i)-anchors[i];
+                current[i]=position(i);
+                displacements[i]=current[i]-anchors[i];
                 if(!Finite(displacements[i]))throw new InvalidOperationException("Nonfinite body displacement");
             }
+            Frame frame=default;
+            RotationFrameValid=RotationAware&&TryFrame(current,out frame);
+            bool correct=RotationFrameValid&&!frame.Same(restFrame);
             for(int v=0;v<rest.Length;v++)
             {
                 Vector3 delta=Vector3.zero;
                 for(int k=0;k<Influences;k++)delta+=displacements[ids[v,k]]*weights[v,k];
+                // Keep local weighted deformation; rotate only the rest offset
+                // between the vertex and its weighted anchor centroid.
+                // Degenerate frame falls back to displacement-only skinning.
+                if(correct)delta+=frame.RotateFrom(restFrame,offsets[v])-offsets[v];
                 destination[v]=rest[v]+delta;
                 if(!Finite(destination[v]))throw new InvalidOperationException("Nonfinite sedan vertex");
             }
