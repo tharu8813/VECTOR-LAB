@@ -897,6 +897,14 @@ RefinedSedanBinding binds the existing Sedan.json (2008 vertices, 1010 triangles
 
 RefinedSkinPreview optionally uses the existing sedan TextAsset to create a separate dynamic mesh, with toggle between cosmetic sedan and five physical research patches, shared collision controls and resource cleanup. Scene generator assigns the asset for new scenes and fills a missing reference in existing research scenes without silently saving changes. Actual asset checks cover source topology, weight bounds/normalization, coincident vertex seams, rest pose, rigid translation, isolation from internal powertrain displacement, roof impact deformation, no solver mutation and reset. Registered in shared NodeBeamChecks, so shim CI will exercise geometry; Unity-specific rendering and scene generation remain unverified. Next validate actual Unity visual alignment and controls, then investigate bounded rotation-aware binding and component separation; do not promote the preview to driving physics without evidence.
 
+## S06f-7e: optional rotation-aware cosmetic sedan binding
+
+CI #258 (46226668732, a5db5a1) passed both jobs, failures=0. Actual sedan asset binding passed (2008 vertices, 1010 triangles, measured roof displacement .01201 m). Operating point 27/27 candidates passed, worst p95 8.487 ms; Step-only budget false. No actual Unity validation.
+
+Add optional common-body rotation correction (bf98e08). Use five structural cabin rings (nodes 0..34) to build orthonormal rest/current axes from lateral and longitudinal directions; rotate only each vertex's precomputed offset from its weighted anchor centroid, preserving existing weighted local displacement. This reproduces rigid translation/rotation within floating-point error without introducing separate frames at coincident seams. Degenerate or near-collinear body axes fall back to the original displacement-only path; nonfinite input remains rejected. Original binding constructor default remains displacement-only. Preview opts in and exposes frame/fallback status. This is a global body correction, not a local deformation gradient or physical tearing model; severe local rotations or fractured structures may still distort. No solver state, topology, contact or driving changes.
+
+Actual asset regression (83da0a5) compares prescribed 90-degree yaw, oblique 37-degree rotation and 180-degree roll with translation against known transformed vertex positions, target max error < .02 mm, and records legacy error. Also checks exact duplicate seams, collapsed/collinear fallback, recovery, actual roof impact and reset. These thresholds are proposed gates, not measured results until new CI passes. Next validate numerical and Unity visual results, then component isolation and fracture-aware binding. Actual Unity rendering and sustained 120 Hz remain open.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
