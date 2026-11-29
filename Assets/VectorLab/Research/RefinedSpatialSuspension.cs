@@ -42,13 +42,67 @@ namespace VectorLab.Research
             public GuideSample(Vector3 anchor,Vector3 hub,Vector3 force,float length,float rest,bool attached)
             {Anchor=anchor;Hub=hub;ForceOnHub=force;Length=length;RestLength=rest;Extension=length-rest;Attached=attached;}
         }
+        // Actual per-corner ground normal forces, never redistributed by a heuristic.
+        public readonly struct WheelLoads
+        {
+            public readonly float FrontLeft,FrontRight,RearLeft,RearRight;
+            public WheelLoads(float fl,float fr,float rl,float rr)
+            {FrontLeft=fl;FrontRight=fr;RearLeft=rl;RearRight=rr;}
+            public float Front=>FrontLeft+FrontRight;
+            public float Rear=>RearLeft+RearRight;
+            public float Left=>FrontLeft+RearLeft;
+            public float Right=>FrontRight+RearRight;
+            public float Total=>Front+Rear;
+            public float FrontFraction=>Total>1e-5f?Front/Total:0;
+            public float RightFraction=>Total>1e-5f?Right/Total:0;
+        }
+        public readonly struct BodyAttitude
+        {
+            public readonly Vector3 Forward,Right,Up;
+            public readonly float PitchDegrees,RollDegrees;
+            public BodyAttitude(Vector3 forward,Vector3 right,Vector3 up,float pitch,float roll)
+            {Forward=forward;Right=right;Up=up;PitchDegrees=pitch;RollDegrees=roll;}
+        }
+        // Frame from real body points: positive pitch = nose up,
+        // positive roll = right side up. Both independent of world yaw.
+        public static BodyAttitude MeasureAttitude(Vector3 front,Vector3 rear,Vector3 right,Vector3 left)
+        {
+            var longitudinal=front-rear;var lateral=right-left;
+            if(!Finite(longitudinal)||!Finite(lateral)||longitudinal.sqrMagnitude<1e-6f)
+                throw new ArgumentException("Invalid longitudinal body reference");
+            var f=longitudinal.normalized;
+            var projected=lateral-f*Vector3.Dot(lateral,f);
+            if(projected.sqrMagnitude<1e-6f)throw new ArgumentException("Degenerate lateral body reference");
+            var r=projected.normalized;var u=Vector3.Cross(f,r).normalized;
+            float pitch=Mathf.Atan2(f.y,Mathf.Sqrt(f.x*f.x+f.z*f.z))*Mathf.Rad2Deg;
+            float roll=Mathf.Atan2(r.y,u.y)*Mathf.Rad2Deg;
+            return new BodyAttitude(f,r,u,pitch,roll);
+        }
+        public BodyAttitude Attitude()
+        {
+            // Central cabin rings, not deforming bumper tips or wheel hubs.
+            Vector3 front=(Solver.Position(21)+Solver.Position(22))*.5f;
+            Vector3 rear=(Solver.Position(7)+Solver.Position(8))*.5f;
+            Vector3 right=(Solver.Position(8)+Solver.Position(15)+Solver.Position(22))/3f;
+            Vector3 left=(Solver.Position(7)+Solver.Position(14)+Solver.Position(21))/3f;
+            return MeasureAttitude(front,rear,right,left);
+        }
+        public WheelLoads InstantaneousLoads(float[] groundHeights)
+        {
+            if(groundHeights==null||groundHeights.Length!=4)throw new ArgumentException("Expected four ground heights");
+            return new WheelLoads(Evaluate(RefinedSuspensionSupport.Corner.FrontLeft,groundHeights[0]).GroundForce,
+                Evaluate(RefinedSuspensionSupport.Corner.FrontRight,groundHeights[1]).GroundForce,
+                Evaluate(RefinedSuspensionSupport.Corner.RearLeft,groundHeights[2]).GroundForce,
+                Evaluate(RefinedSuspensionSupport.Corner.RearRight,groundHeights[3]).GroundForce);
+        }
         public readonly struct Tick
         {
             public readonly Vector3 SpringImpulse,GroundImpulse,GravityImpulse,GuideImpulseOnBody,TireImpulse;
             public readonly double DriveWork,TireLoss,BrakeLoss,MaxAngularResidual;
-            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0)
+            public readonly WheelLoads MeanLoads;
+            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default)
             {SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;TireImpulse=tire;
-                DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;}
+                DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;MeanLoads=meanLoads;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
@@ -207,6 +261,7 @@ namespace VectorLab.Research
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0;
+            float fl=0,fr=0,rl=0,rr=0;
             for(int slice=0;slice<Slices;slice++)
             {
                 graph.Refresh();
@@ -216,6 +271,8 @@ namespace VectorLab.Research
                     samples[i]=Evaluate(c,groundHeights[i]);
                     if(Guided)for(int slot=0;slot<2;slot++)guides[i,slot]=EvaluateGuide(c,slot);
                 }
+                fl+=samples[0].GroundForce;fr+=samples[1].GroundForce;
+                rl+=samples[2].GroundForce;rr+=samples[3].GroundForce;
                 for(int i=0;i<4;i++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
@@ -250,7 +307,8 @@ namespace VectorLab.Research
                 gravity+=Vector3.down*(TotalMass*G*h);
             }
             graph.Refresh();
-            return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular);
+            return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
+                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices));
         }
     }
 }
