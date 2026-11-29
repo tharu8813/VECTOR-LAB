@@ -261,7 +261,7 @@ namespace VectorLab.Research
             }
         }
 
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -272,7 +272,8 @@ namespace VectorLab.Research
                 foreach(var n in nodes)leading=Mathf.Max(leading,n.Position.z+n.Radius);
                 planes=new[]{new StaticPlaneContact(Vector3.back,-(leading+.15f),0)};
             }
-            StaticBoxContact[] boxes=null;
+            if(drivingBoxes!=null&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Choose one obstacle mode.");
+            StaticBoxContact[] boxes=drivingBoxes;
             if(sideObstacle!=0)
             {
                 float leading=float.NegativeInfinity;
@@ -308,7 +309,7 @@ namespace VectorLab.Research
                 }
             }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0,
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:frontalWall||sideObstacle!=0||drivingBoxes!=null,
                 rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
                 localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
                 axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation);
