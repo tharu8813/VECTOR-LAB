@@ -68,7 +68,17 @@ Unity 메뉴 **Vector Lab > Open Spatial Driving Experiment**로 별도 `Assets/
 - **Vector Lab > Build Windows Spatial Experiment**는 별도 `Builds/SpatialDriving/` 하위 폴더에 Windows 실행 파일을 생성한다. 기존 알파용 ZIP 스크립트는 바꾸지 않았다.
 - 생성한 실행 파일을 `-batchmode -nographics -vector-spatial-startup-check -logFile spatial-startup.log` 옵션으로 실행하면 실제 씬 초기화, 메시 계층, 72개의 가속 틱과 네 허브의 시각 좌표 일치를 검사하고 PASS/FAIL 및 종료 코드를 기록한다.
 
-직전 CI #460의 433틱 통합 주행 .NET 하네스는 통과했으나 p95 11.102ms는 120Hz(8.33ms)의 한 틱 예산을 초과했다. 이는 Unity FPS가 아니며, 실험 씬의 기존 프레임 예산에 따라 시뮬레이션이 실제 시간보다 느릴 수 있다. 실제 Unity 컴파일/그래픽/Windows 빌드 및 startup 체크는 별도로 검증해야 한다. 다음은 실제 Unity 검사, 성능 개선 및 실험 주행 기능 확대다.
+직전 CI #460의 433틱 통합 주행 .NET 하네스는 통과했으나 p95 11.102ms는 120Hz(8.33ms)의 한 틱 예산을 초과했다. 이는 Unity FPS가 아니며, 실험 씬의 기존 프레임 예산에 따라 시뮬레이션이 실제 시간보다 느릴 수 있다. CI #465에서도 통합 433틱은 통과했으며 p95는 8.954ms였다(러너 간 시간 변동이 있으므로 최적화 효과로 해석하지 않는다). 실제 Unity 컴파일/그래픽/Windows 빌드는 별도 확인이 필요하다.
+
+#### 3차원 실험 주행 Windows 검증
+
+Unity Editor를 종료하고 프로젝트 루트에서 다음 명령을 실행한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-spatial-player.ps1
+```
+
+Unity 6000.3.24f1 및 Windows Standalone 빌드 모듈이 필요하다. 필요 시 `-UnityEditor`, `-BuildTimeoutSeconds`(기본 1200), `-PlayerTimeoutSeconds`(기본 300) 인수로 경로/제한을 변경한다. 기존 씬이나 기존 알파 빌드를 덮어쓰지 않고 `Builds/SpatialDriving/verify-<ID>/VectorLab.exe`를 생성한다. 빌드 성공 마커, 실행 파일/DLL/Data, 실제 일반 실행 파일의 `-vector-spatial-full-check` 종료 코드와 두 PASS 마커를 확인한다. 새 런타임 검사는 시작 검사 72틱에 더해 LSD 가속 72틱/제동 120틱/후진 84틱/조향 48틱, Locked 12틱, 명령에 의한 바퀴 분리 1틱 및 설정/씬 초기화를 검사한다. 매 틱 실제 허브와 메시 위치 및 외부 선운동량 잔차를 검사하며 분리된 바퀴도 표시되는지 확인한다. `Logs/Verification/spatial-build-<ID>.log` 및 `spatial-player-<ID>.log`에 결과를 보관한다. PASS가 없으면 실패이며, 빌드와 로그는 진단용으로 남긴다. 이는 헤드리스 실행 검사로 화면 품질, 키보드 장치 입력, 자연 충돌 파손, 실제 FPS나 오디오 출력까지 보장하지 않는다. 기존 GitHub .NET CI는 Unity 전용 코드를 컴파일하지 않는다. 다음 단계는 성능 최적화와 실제 그래픽 플레이 검증이다.
 
 
 ### 소프트바디 주행 알파 독립 실행형 Windows 배포
