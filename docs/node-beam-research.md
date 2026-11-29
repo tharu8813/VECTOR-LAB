@@ -905,6 +905,14 @@ Add optional common-body rotation correction (bf98e08). Use five structural cabi
 
 Actual asset regression (83da0a5) compares prescribed 90-degree yaw, oblique 37-degree rotation and 180-degree roll with translation against known transformed vertex positions, target max error < .02 mm, and records legacy error. Also checks exact duplicate seams, collapsed/collinear fallback, recovery, actual roof impact and reset. These thresholds are proposed gates, not measured results until new CI passes. Next validate numerical and Unity visual results, then component isolation and fracture-aware binding. Actual Unity rendering and sustained 120 Hz remain open.
 
+## S06f-7f: structural component separation and research release controls
+
+CI #262 (46227674807, 3ad930d) passed both jobs, failures=0. Sedan rotation check reports maximum rigid-transform error 1.059736 -> .000001 m (rounded log), roof displacement .01201 m. Operating point 27/27 candidates pass; worst p95 11.063 ms, Step-only budget false. Actual Unity execution remains unverified.
+
+RefinedComponentGraph builds deterministic connected components from intact axial beams and persistent (non-fracturing) crush links. Contacts, bends, rendering and the optional roof striker are excluded. Main component is the one with most of the 35 structural cabin nodes, then largest node count, then lowest node ID. Panel, engine and transmission attachment is classified as attached/partial/detached relative to this component, not as a prediction of collision response or physical force transfer. Refresh is observational and reuses arrays. Explicit ReleasePanel research command breaks only axial edges crossing the chosen 25-node panel boundary using the existing fracture accounting; rejects a persistent crush attachment, preserves internal panel edges, and is idempotent. Does not add physical contacts, fracture crush links or invent impulses.
+
+Preview displays component count, detached nodes, five panel attachment counts and powertrain status; paused-only commanded release and reset are available. The cosmetic sedan automatically yields to the research patches when any structural node is detached, avoiding a cosmetic mesh bridging separated components. Commands are labelled as commanded cuts rather than natural impact failures. The standalone regression covers all five full releases and partial fractures, intact separated panel triangles, no unrelated beam cuts, repeated release, observational refresh, reset, and engine boundary isolation. New CI pending. Actual Unity visual separation, natural detachment rates, contact topology following fracture and high-detail separated sedan parts are still open; no driving integration or default solver change.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
