@@ -747,8 +747,85 @@ namespace VectorLab
             Require(rig.RearCarrierRpm==0&&rig.DetachedWheelCount==0,"Differential reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL DIFFERENTIAL PASS | open gap {openGap:F4} | LSD gap {limitedGap:F4} | locked gap {lockedGap:F4} rad/s | max momentum residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialDrivingSession()
+        {
+            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var rig=session.Rig;
+            Require(rig.GroundContact&&rig.Guided&&session.Substeps>=112,"Integrated flat driving configuration");
+            double maxError=0;
+            var timings=new System.Collections.Generic.List<double>();
+            Directory.CreateDirectory("Logs/ResearchHarness");
+            using var csv=new StreamWriter("Logs/ResearchHarness/refined-spatial-driving-session.csv");
+            csv.WriteLine("scenario,tick,speed_m_s,gear,rpm,steering_deg,roll_deg,pitch_deg,fl_n,fr_n,rl_n,rr_n,drive_j,tire_loss_j,brake_loss_j,differential_loss_j,broken_guides,detached_wheels,momentum_residual_ns,step_ms");
+            RefinedSpatialSuspension.Tick Advance(RefinedSpatialDrivingSession s,RefinedSpatialDrivingSession.Input input,string name)
+            {
+                var before=s.Rig.Momentum();
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                var t=s.Step(input);
+                double ms=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                timings.Add(ms);
+                double error=(s.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                Require(Finite(error)&&error<2&&Finite(t.DriveWork)&&t.TireLoss>=-1e-6&&t.BrakeLoss>=-1e-6&&
+                    t.DifferentialLoss>=0&&t.MaxAngularResidual<1e-8&&t.MaxDifferentialResidual<1e-8,
+                    "Integrated driving impulse and energy audit");
+                Require(Finite(s.ForwardSpeed)&&Math.Abs(s.Steering)<=26.001&&
+                    s.Powertrain.EngineRpm>=RefinedDrivingPowertrain.IdleRpm-1e-6&&
+                    s.Powertrain.EngineRpm<=RefinedDrivingPowertrain.RedlineRpm+1e-6,"Integrated driving state bounds");
+                maxError=Math.Max(maxError,error);
+                var a=s.Rig.Attitude();var l=t.MeanLoads;
+                csv.WriteLine(FormattableString.Invariant($"{name},{s.Ticks},{s.ForwardSpeed:R},{s.Powertrain.Gear},{s.Powertrain.EngineRpm:R},{s.Steering:R},{a.RollDegrees:R},{a.PitchDegrees:R},{l.FrontLeft:R},{l.FrontRight:R},{l.RearLeft:R},{l.RearRight:R},{t.DriveWork:R},{t.TireLoss:R},{t.BrakeLoss:R},{t.DifferentialLoss:R},{s.Rig.BrokenGuideCount},{s.Rig.DetachedWheelCount},{error:R},{ms:F6}"));
+                return t;
+            }
+            bool rejected=false;
+            try{session.Step(new RefinedSpatialDrivingSession.Input(steer:float.NaN));}catch(ArgumentException){rejected=true;}
+            Require(rejected&&session.Ticks==0&&rig.Solver.ElapsedTime==0&&session.Powertrain.EngineRpm==RefinedDrivingPowertrain.IdleRpm,
+                "Invalid input rejected before state changes");
+            var gas=new RefinedSpatialDrivingSession.Input(gas:true);
+            double Launch()
+            {
+                double work=0;
+                for(int i=0;i<72;i++)work+=Advance(session,gas,"launch").DriveWork;
+                Require(work>0&&session.ForwardSpeed>.2f&&session.Center.z>0&&session.Powertrain.Gear>=1,"Automatic spatial launch");
+                return work;
+            }
+            double launchWork=Launch();float launchSpeed=session.ForwardSpeed;
+            var launched=rig.Momentum();var center=session.Center;
+            session.Reset();
+            Require(session.Ticks==0&&session.Steering==0&&session.Powertrain.Gear==1&&rig.Momentum().sqrMagnitude==0,"Full driving session reset");
+            double repeat=Launch();
+            Require((rig.Momentum()-launched).magnitude<.01f&&(session.Center-center).magnitude<.0001f&&
+                Math.Abs(repeat-launchWork)<.01,"Deterministic launch after reset");
+            double brakeLoss=0;
+            for(int i=0;i<120;i++)brakeLoss+=Advance(session,new RefinedSpatialDrivingSession.Input(brake:true),"brake").BrakeLoss;
+            Require(brakeLoss>0&&Math.Abs(session.ForwardSpeed)<launchSpeed,"Automatic spatial brake");
+            session.Reset();
+            for(int i=0;i<84;i++)Advance(session,new RefinedSpatialDrivingSession.Input(reverse:true),"reverse");
+            Require(session.Powertrain.Gear==-1&&session.ForwardSpeed<-.1f,"Automatic spatial reverse");
+            session.Reset();
+            for(int i=0;i<48;i++)Advance(session,new RefinedSpatialDrivingSession.Input(gas:true,steer:1),"steer");
+            Require(session.Steering>20&&Math.Abs(session.Heading.x)>.0001f,"Input steering through actual chassis");
+            var terrain=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
+                new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.01f));
+            Require(!terrain.Rig.GroundContact,"Terrain excludes unrelated flat body plane");
+            double terrainWork=0;
+            for(int i=0;i<36;i++)terrainWork+=Advance(terrain,gas,"grade").DriveWork;
+            Require(terrainWork>0&&terrain.LastTick.GroundImpulse.z<0&&terrain.Rig.Solver.ElapsedTime>0,
+                "Combined terrain automatic powertrain and differential");
+            var damage=new RefinedSpatialDrivingSession(breakable:true);
+            var rear=RefinedSuspensionSupport.Corner.RearLeft;
+            damage.Rig.BreakGuide(rear,0);damage.Rig.BreakGuide(rear,1);
+            var blocked=Advance(damage,gas,"detached");
+            Require(damage.Rig.DetachedWheelCount==1&&blocked.RearInputAngularImpulse==0&&
+                blocked.RejectedAxleAngularImpulse>0&&blocked.DriveWork==0,"Integrated broken axle rejects automatic drive");
+            damage.Reset();
+            Require(damage.Rig.DetachedWheelCount==0&&damage.Ticks==0&&damage.Powertrain.WheelTorque==0,"Integrated damage reset");
+            timings.Sort();
+            double p95=timings[Math.Max(0,(int)Math.Ceiling(timings.Count*.95)-1)];
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SESSION PASS | {timings.Count} ticks | launch {launchSpeed:F4} m/s | momentum residual {maxError:F6} Ns | p95 {p95:F3} ms | diagnostic, not Unity FPS"));
+        }
         public static void Run()
         {
+            CheckSpatialDrivingSession();
             CheckSpatialDifferential();
             CheckSpatialWheelFailure();
             CheckSpatialRoad();
