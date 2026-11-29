@@ -495,8 +495,58 @@ namespace VectorLab
             Require(rig.AngularSpeed(front)==0&&rig.Momentum().sqrMagnitude==0&&solver.ElapsedTime==0,"Driven spatial reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE PASS | launch momentum {forward:F4} Ns | max momentum residual {maxError:F6} Ns | axle residual {maxAngular:E3} Nms"));
         }
+        private static void CheckSpatialRolloverFoundation()
+        {
+            var upright=new RefinedSpatialSuspension(guided:true);
+            var torque=new Vector3(3,-4,5);
+            var before=upright.Solver.AngularMomentum(Vector3.zero);
+            upright.ApplyBodyAngularImpulse(torque);
+            Require(upright.Momentum().magnitude<.001f&&
+                (upright.Solver.AngularMomentum(Vector3.zero)-before-torque).magnitude<.002f,
+                "Three-axis force couple: pure angular impulse");
+            upright.Reset();
+            Require(upright.Momentum().sqrMagnitude==0,"Torque reset");
+            // A rigidly transformed starting pose preserves all original
+            // link lengths. Actual free fall and node contact occur in the solver.
+            var rig=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:180,initialClearance:.025f);
+            var solver=rig.Solver;
+            var road=new float[4];
+            var initial=rig.Attitude();
+            Require(initial.Up.y<-.999f&&Math.Abs(initial.RollDegrees)>179.9f&&solver.PlaneCount==1,"Inverted initial pose");
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                Require(rig.Evaluate(c,0).Axis.y<-.999f,"Hub pose follows body inversion");
+                for(int slot=0;slot<2;slot++)
+                    Require(Math.Abs(rig.EvaluateGuide(c,slot).Extension)<1e-5f,"Rotated guide rest length");
+            }
+            int steps=Math.Max(112,solver.MinimumMaterialSubsteps(Dt/4)*4);
+            double maxError=0;
+            float contact=0;
+            int ticks=0;
+            while(solver.PlaneContactImpulseCount==0&&ticks<36)
+            {
+                var p=rig.Momentum();
+                var tick=rig.Step(Dt,steps,road);ticks++;
+                var error=(rig.Momentum()-p-tick.GroundImpulse-tick.GravityImpulse-tick.BodyContactImpulse).magnitude;
+                Require(Finite(error)&&error<2,"Inverted drop external impulse balance");
+                maxError=Math.Max(maxError,error);
+                contact+=tick.BodyContactImpulse.y;
+            }
+            Require(solver.PlaneContactImpulseCount>0&&contact>0&&solver.BoxContactImpulseCount==0,
+                "Actual inverted chassis ground impact");
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
+            for(int i=0;i<model.NodeCount;i++)
+                Require(solver.PlaneGeometry(0).Clearance(solver.Position(i),model.Node(i).Radius)>=-.0001f,
+                    "Inverted ground nonpenetration");
+            rig.Reset();
+            Require(solver.ElapsedTime==0&&solver.PlaneContactImpulseCount==0&&rig.Momentum().sqrMagnitude==0&&
+                rig.Attitude().Up.y<-.999f,"Inverted pose reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL ROLLOVER FOUNDATION PASS | force couple | inverted drop {ticks} ticks | contact {contact:F4} Ns | residual {maxError:F6} Ns"));
+        }
         public static void Run()
         {
+            CheckSpatialRolloverFoundation();
             CheckSpatialAttitude();
             CheckSpatialTireDrive();
             CheckSpatialGuideLinks();
