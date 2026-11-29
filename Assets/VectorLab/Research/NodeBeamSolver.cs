@@ -287,9 +287,11 @@ namespace VectorLab.Research
         private readonly bool[] broken;
         private readonly float maxFrequencySquared, maxDampingRate;
         // Optional diagnostic wall-clock timers. Contact sub-stages are
-        // nested within Contact; all other main stages are disjoint.
-        public enum ProfileStage { Material,Resting,Travel,Drift,Contact,Ledger,StaticSweep,FaceSweep,SelfSweep }
-        private readonly long[] profileTicks=new long[9];
+        // nested within Contact; material detail stages are nested within Material.
+        // All six main stages remain disjoint.
+        public enum ProfileStage { Material,Resting,Travel,Drift,Contact,Ledger,StaticSweep,FaceSweep,SelfSweep,
+            MaterialSetup,AxialForces,CrushForces,BendForces,TwistForces,MaterialAudit }
+        private readonly long[] profileTicks=new long[15];
         public bool StageProfilingEnabled { get; set; }
         public bool RejectSeparatedStaticBoxes { get; set; }
         public bool RejectSeparatedStaticPlanes { get; set; }
@@ -994,6 +996,7 @@ namespace VectorLab.Research
         private void Integrate(float h, Vector3 gravity)
         {
             long profile=ProfileStart();
+            long materialProfile=profile;
             if(trackEnergy)
             {
                 Array.Copy(positions,energyStartPositions,positions.Length);
@@ -1003,6 +1006,7 @@ namespace VectorLab.Research
             double stageStart=auditDiscreteStages?StageEnergy():0;
             double dampingStart=AxialDampingLoss;
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
+            ProfileMark(ref materialProfile,ProfileStage.MaterialSetup);
             if(axialGeometryChunk!=null)
             {
                 System.Threading.Tasks.Parallel.For(0,AxialGeometryWorkers,axialParallelOptions,axialGeometryChunk);
@@ -1046,6 +1050,7 @@ namespace VectorLab.Research
                 Vector3 force = axis * (b.Stiffness * (length - restLengths[i]) + b.Damping * relativeSpeed);
                 forces[b.A] += force; forces[b.B] -= force;
             }
+            ProfileMark(ref materialProfile,ProfileStage.AxialForces);
             for (int i = 0; i < crush.Length; i++)
             {
                 var spec = crushSpecs[i];
@@ -1056,6 +1061,7 @@ namespace VectorLab.Research
                 forces[spec.A] += force;
                 forces[spec.B] -= force;
             }
+            ProfileMark(ref materialProfile,ProfileStage.CrushForces);
             for (int i = 0; i < bends.Length; i++)
             {
                 if (!BendActive(i)) continue;
@@ -1075,6 +1081,7 @@ namespace VectorLab.Research
                 forces[joint.A] += fa; forces[joint.C] += fc;
                 forces[joint.B] -= fa + fc;
             }
+            ProfileMark(ref materialProfile,ProfileStage.BendForces);
             for (int i = 0; i < twists.Length; i++)
             {
                 if (!TwistActive(i)) continue;
@@ -1083,10 +1090,12 @@ namespace VectorLab.Research
                 forces[j.A] += result.ForceA; forces[j.B] += result.ForceB;
                 forces[j.C] += result.ForceC; forces[j.D] += result.ForceD;
             }
+            ProfileMark(ref materialProfile,ProfileStage.TwistForces);
             // Damping is accumulated during force assembly but belongs to
             // the subsequent kick/drift stage, not the material update.
             double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss-dampingStart):0;
             if(auditDiscreteStages)ConstitutiveStageResidual+=stageMaterial-stageStart;
+            ProfileMark(ref materialProfile,ProfileStage.MaterialAudit);
             ProfileMark(ref profile,ProfileStage.Material);
             if(velocityRestingContact)
             {
