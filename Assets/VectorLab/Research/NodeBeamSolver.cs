@@ -246,6 +246,10 @@ namespace VectorLab.Research
         public long SweptContactCount { get; private set; }
         public double TruncatedDriftTime { get; private set; }
         public int BoxCount => boxes.Length;
+        // Immutable contact geometry for read-only visualization/debugging.
+        public int PlaneCount => planes.Length;
+        public StaticPlaneContact PlaneGeometry(int i)=>planes[i];
+        public StaticBoxContact BoxGeometry(int i)=>boxes[i];
         public long BoxContactImpulseCount { get; private set; }
         private readonly SelfContactSettings selfContact;
         private readonly SpatialContactHash contactHash;
