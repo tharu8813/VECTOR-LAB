@@ -51,6 +51,7 @@ namespace VectorLab.Research
         public float DrivingForwardSpeed=>drivingRig==null?0:Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
         public int DrivingObstacleCount=>drivingRig==null?0:solver.BoxCount;
         public long DrivingBoxHits=>drivingRig==null?0:solver.BoxContactImpulseCount;
+        public long DrivingGroundHits=>drivingRig==null?0:solver.PlaneContactImpulseCount;
         public Vector3 DrivingCenter=>drivingRig==null?Vector3.zero:(solver.Position(14)+solver.Position(15))*.5f;
         public Vector3 DrivingHeading=>drivingRig==null?Vector3.forward:DriveForward();
         public float DrivingSteering=>steering;
@@ -210,7 +211,7 @@ namespace VectorLab.Research
                 model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale);
                 drivingLayout=new RefinedSuspensionSupport(model);
                 track=new RefinedDrivingTrack(drivingScenario);
-                drivingRig=new RefinedUnsprungSuspension(model,track.Obstacles);
+                drivingRig=new RefinedUnsprungSuspension(model,track.Obstacles,drivingGround:true);
                 outsideTrack=false;
                 solver=drivingRig.Solver;
                 drivingSubsteps=Math.Max(112,drivingRig.MinimumSubsteps(Dt));
@@ -344,7 +345,8 @@ namespace VectorLab.Research
                 steering=RefinedDrivingHandling.SteeringStep(steering,desired,signed,Dt);
                 int previousGear=powertrain.Gear;
                 long previousHits=solver.BoxContactImpulseCount;
-                Vector3 previousImpulse=solver.ContactImpulse;
+                Vector3 previousImpulse=solver.BoxContactImpulse;
+                Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
                 powertrain.Step(Dt,signed,
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
@@ -355,7 +357,10 @@ namespace VectorLab.Research
                 {
                     pendingShift|=previousGear!=powertrain.Gear;
                     if(solver.BoxContactImpulseCount>previousHits)
-                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.ContactImpulse-previousImpulse).magnitude));
+                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.BoxContactImpulse-previousImpulse).magnitude));
+                    var groundDelta=solver.PlaneContactImpulse-previousGroundImpulse;
+                    // Ignore ordinary small resting support impulses.
+                    if(groundDelta.magnitude>180f)pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(groundDelta.magnitude)*.6f);
                 }
                 for(int i=0;i<4;i++)wheelAngles[i]=(wheelAngles[i]+(float)(drivingRig.Drive.AngularSpeed((RefinedSuspensionSupport.Corner)i)*Dt*Mathf.Rad2Deg))%360f;
             }
@@ -381,7 +386,7 @@ namespace VectorLab.Research
                 lines.Add("scenario="+drivingScenario+" | camera="+cameraMode);
                 lines.Add("initialized="+Initialized+" | running="+running+" | failed="+failed+" | outside="+outsideTrack);
                 lines.Add("ticks="+completed+" | substeps="+drivingSubsteps);
-                lines.Add("broken_beams="+brokenBeams+" | detached_nodes="+DetachedNodes+" | box_hits="+DrivingBoxHits);
+                lines.Add("broken_beams="+brokenBeams+" | detached_nodes="+DetachedNodes+" | box_hits="+DrivingBoxHits+" | chassis_ground_hits="+DrivingGroundHits);
                 lines.Add(FormattableString.Invariant($"speed_mps={DrivingForwardSpeed:R} | gear={powertrain.Gear} | rpm={powertrain.EngineRpm:R} | steer={steering:R}"));
                 lines.Add(FormattableString.Invariant($"physics_ms={framePhysicsMs:F3} | last_step_ms={lastStepMs:F3} | mesh_ms={lastRefreshMs:F3} | realtime={simulationRate:F4} | dropped_seconds={DroppedWallSeconds:F4}"));
                 var center=DrivingCenter;
@@ -554,7 +559,7 @@ namespace VectorLab.Research
         {
             obstacleMaterial=MakeMaterial("Research obstacle",new Color(.82f,.42f,.12f));
             beamMaterial=MakeMaterial("Research beams",new Color(.10f,.85f,.95f),true);
-            if(solver.PlaneCount==1)
+            if(!drivingMode&&solver.PlaneCount==1)
             {
                 var plane=solver.PlaneGeometry(0);
                 // Only the front-wall scenario uses a plane; the slab is a finite display of the infinite plane.
@@ -806,7 +811,7 @@ namespace VectorLab.Research
                     HudLabel(new Rect(30,176,360,23),"PHYSICS TELEMETRY",hudTitle,HudAccent);
                     HudLabel(new Rect(30,202,360,20),$"Physics {framePhysicsMs:F1} ms/frame  |  Mesh {lastRefreshMs:F1} ms",hudSmall,Color.white);
                     HudLabel(new Rect(30,224,360,20),$"Simulation {data.SimulationRate:P0} realtime  |  Dropped {DroppedWallSeconds:F1} s",hudSmall,Color.white);
-                    HudLabel(new Rect(30,246,360,20),$"Wheel torque {powertrain.WheelTorque:F0} Nm  |  Substeps {drivingSubsteps}",hudSmall,muted);
+                    HudLabel(new Rect(30,246,360,20),$"Torque {powertrain.WheelTorque:F0} Nm | Steps {drivingSubsteps} | Ground hits {DrivingGroundHits}",hudSmall,muted);
                 }
                 if(failed||outsideTrack||!running)
                 {
