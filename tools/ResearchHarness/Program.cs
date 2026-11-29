@@ -34,6 +34,8 @@ internal static class Program
         yield return ("refined-independent-substep-envelope",()=>RefinedSubstepEnvelope(true));
         yield return ("refined-static-bounds-envelope",()=>RefinedSubstepEnvelope(false,true));
         yield return ("refined-independent-static-bounds-envelope",()=>RefinedSubstepEnvelope(true,true));
+        yield return ("refined-bend-reuse-envelope",()=>RefinedSubstepEnvelope(false,true,true));
+        yield return ("refined-independent-bend-reuse-envelope",()=>RefinedSubstepEnvelope(true,true,true));
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("refined-stage-profile",()=>RefinedStageProfile());
         yield return ("refined-static-bounds-stage-profile",()=>RefinedStageProfile(true));
@@ -355,12 +357,12 @@ internal static class Program
 
     // Different substep counts intentionally have different trajectories.
     // Candidate thresholds are research screening criteria, not calibration.
-    private static void RefinedSubstepEnvelope(bool independent=false,bool staticBounds=false)
+    private static void RefinedSubstepEnvelope(bool independent=false,bool staticBounds=false,bool bendReuse=false)
     {
         var m=new RefinedFrontChassis(refineCabinSkin:true);
-        string prefix="Logs/ResearchHarness/refined-"+(independent?"independent-":"")+(staticBounds?"static-bounds-":"")+"substep-";
-        string label=(independent?"independent":"baseline")+(staticBounds?"-static-bounds":"");
-        var preset=staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch;
+        string prefix="Logs/ResearchHarness/refined-"+(independent?"independent-":"")+(bendReuse?"bend-reuse-":staticBounds?"static-bounds-":"")+"substep-";
+        string label=(independent?"independent":"baseline")+(bendReuse?"-bend-reuse":staticBounds?"-static-bounds":"");
+        var preset=bendReuse?RefinedFrontChassis.SolverPreset.FastResearchBendReuse:staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch;
         using var csv=new StreamWriter(prefix+"envelope.csv");
         csv.WriteLine("scenario,substeps,frames_completed,status,mean_step_ms,p95_step_ms,peak_ledger,peak_raw,peak_momentum_error_ns,peak_penetration_m,max_position_delta_m,max_velocity_delta_m_s,crush_work_j,peak_compression_m,impulse_ns,peak_roof_dent_m,broken_beams,fracture_mismatches,box_hits,opposing_side_impulse_ns,coverage_pass,error");
         using var trace=new StreamWriter(prefix+"response-trace.csv");
@@ -823,7 +825,7 @@ internal static class Program
         foreach(int substeps in new[]{92,128})
         {
             bool roof=scenario=="roof";int frames=roof?30:24;
-            NodeBeamSolver Make()=>m.CreateSolverForPreset(staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch,
+            NodeBeamSolver Make(bool reuse=false)=>m.CreateSolverForPreset(reuse?RefinedFrontChassis.SolverPreset.FastResearchBendReuse:staticBounds?RefinedFrontChassis.SolverPreset.FastResearchStaticBounds:RefinedFrontChassis.SolverPreset.FastResearch,
                 frontalWall:scenario=="front",sideObstacle:scenario=="left"?-1:scenario=="right"?1:0,roofStriker:roof);
             void Launch(NodeBeamSolver s)
             {
@@ -831,8 +833,8 @@ internal static class Program
                 else for(int i=0;i<m.NodeCount;i++)
                     s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="left"?Vector3.left:Vector3.right)*(3*m.Node(i).Mass));
             }
-            var a=Make();var b=Make();b.StageProfilingEnabled=true;
-            a.StageProfilingEnabled=bendReuse;b.ReuseBendGeometry=bendReuse;
+            var a=Make();var b=Make(bendReuse);b.StageProfilingEnabled=true;
+            a.StageProfilingEnabled=bendReuse;
             foreach(var s in new[]{a,b})
             {
                 Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
@@ -982,17 +984,20 @@ internal static class Program
             var m=new RefinedFrontChassis(refineCabinSkin:cabin);
             foreach(var preset in new[]{RefinedFrontChassis.SolverPreset.Reference,
                 RefinedFrontChassis.SolverPreset.OptimizedSerial,RefinedFrontChassis.SolverPreset.FastResearch,
-                RefinedFrontChassis.SolverPreset.FastResearchStaticBox,RefinedFrontChassis.SolverPreset.FastResearchStaticBounds})
+                RefinedFrontChassis.SolverPreset.FastResearchStaticBox,RefinedFrontChassis.SolverPreset.FastResearchStaticBounds,
+                RefinedFrontChassis.SolverPreset.FastResearchBendReuse})
             {
                 bool optimized=preset!=RefinedFrontChassis.SolverPreset.Reference;
-                bool planeFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBounds;
+                bool bendFast=preset==RefinedFrontChassis.SolverPreset.FastResearchBendReuse;
+                bool planeFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBounds||bendFast;
                 bool boxFast=preset==RefinedFrontChassis.SolverPreset.FastResearchStaticBox||planeFast;
                 bool fast=preset==RefinedFrontChassis.SolverPreset.FastResearch||boxFast;
                 var a=m.CreateSolver(optimized:optimized,cachePatchBounds:fast,groupFaceTravel:fast);
                 a.RejectSeparatedStaticBoxes=boxFast;
                 a.RejectSeparatedStaticPlanes=planeFast;
+                a.ReuseBendGeometry=bendFast;
                 var b=m.CreateSolverForPreset(preset);
-                if(b.RejectSeparatedStaticBoxes!=boxFast||b.RejectSeparatedStaticPlanes!=planeFast)
+                if(b.RejectSeparatedStaticBoxes!=boxFast||b.RejectSeparatedStaticPlanes!=planeFast||b.ReuseBendGeometry!=bendFast)
                     throw new InvalidOperationException("Preset static rejection flags");
                 if(a.NodeCount!=b.NodeCount||a.BeamCount!=b.BeamCount||a.FaceContactCount!=b.FaceContactCount||
                     a.UniqueFaceBounds!=b.UniqueFaceBounds||a.UniqueFaceTravelPairs!=b.UniqueFaceTravelPairs||
@@ -1003,7 +1008,7 @@ internal static class Program
                     s.Step(1f/120,128,Vector3.zero);
                     if((s.DiscreteFaceBoundsRejected>0)!=optimized||
                         (s.PatchBoundsRejectedFaces>0)!=fast||(s.TravelGroupCertifiedPairs>0)!=fast||
-                        s.PatchDirectValidationFaces!=0||s.AxialGeometryBatches!=0)
+                        s.PatchDirectValidationFaces!=0||s.AxialGeometryBatches!=0||(s.BendGeometryReuses>0)!=bendFast)
                         throw new InvalidOperationException("Preset algorithm engagement");
                 }
                 for(int i=0;i<a.NodeCount;i++)
@@ -1019,7 +1024,7 @@ internal static class Program
             try{m.CreateSolverForPreset((RefinedFrontChassis.SolverPreset)99);}catch(ArgumentOutOfRangeException){rejected=true;}
             if(!rejected)throw new InvalidOperationException("Invalid preset accepted");
         }
-        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, static box and combined static bounds research, both densities");
+        Console.WriteLine("VECTOR LAB REFINED PRESET PASS | reference, optimized serial, fast research, static box, combined static bounds and bend reuse research, both densities");
     }
 
     private static void RefinedWorkload()
