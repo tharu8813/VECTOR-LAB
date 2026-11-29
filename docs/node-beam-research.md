@@ -945,6 +945,14 @@ RefinedCutSurface welds exactly coincident rest vertices across material groups 
 
 Preview adds separate cut mesh/material, toggle and live edge count; reset/disable releases resources. Synthetic regression checks seam welding, two-sided strip geometry, thickness, rigid transform, both sides removed, collapse, nonmanifold and reset. Actual sedan regression logs per-panel cut counts and requires nonzero aggregate and complete reset. New CI pending. Actual Unity rendering and frame budget still unverified. Next address local cosmetic deformation or improve explicit panel mapping; do not equate cosmetic strips with validated fracture physics.
 
+## S06f-7k: experimental vertex-local rotation correction
+
+CI #290 (46232953301, 0c3ddc6) passed both jobs, failures=0. Cosmetic cut surface: hood 10, bumper 24, roof 10, left/right 52 each, total 148 new edges across commanded releases. Synthetic cut guards and hybrid coverage 5/5 passed. Operating point 27/27 candidates, worst p95 10.462 ms, Step-only 120 Hz budget false.
+
+Optional LocalRotationAware mode selects a deterministic rest triangle among each vertex's positive-weight anchors in its owning component (nearest root, farthest eligible anchor, maximum area third anchor). Apply the live local orthonormal frame to the rest offset from the weighted centroid instead of applying the global or detached component frame. Degenerate/collapsed/near-collinear local frames use the existing component/global/displacement fallback; no stale state or cross-fragment anchors. The default is unchanged. Preview exposes an experimental toggle (off by default) and valid vertex-local frame count. This is a local orientation approximation, not a calibrated elastic deformation gradient, and neighboring stencils can differ under severe strain. Per-vertex work adds overhead; no performance promotion.
+
+Actual-asset regression selects a well-conditioned non-cabin neighborhood with nonzero offset, rotates only those positive-weight anchors by 65 degrees, compares to the prescribed target vertex transform and global-only error, and requires local error < .02 mm. Also checks coincident seams, full-body rigid transform, collapse/recovery, rest pose, independent component rigid transform on all five releases. These are new proposed gates, not measured results until CI completes. Actual impact visual quality and Unity runtime remain unverified. Next measure local skin overhead and test smooth localized bending/strain; prioritize actual Unity play-mode verification and drive integration over unlimited cosmetic refinements. No solver/vehicle dynamics changes.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
