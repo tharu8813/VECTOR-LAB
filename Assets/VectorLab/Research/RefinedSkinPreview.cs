@@ -49,6 +49,7 @@ namespace VectorLab.Research
         private Mesh cutMesh;
         private Material cutMaterial;
         [SerializeField] private bool showCutEdges=true;
+        [SerializeField] private bool localSkinRotation;
         private int visibleSedanTriangles,visibleFallbackTriangles;
         private RefinedFragmentCoverage fragmentCoverage;
         private Vector3[] beamVertices;
@@ -174,6 +175,7 @@ namespace VectorLab.Research
                 cutObject.SetActive(sedanVisible&&showCutEdges);
                 if(sedanVisible)
                 {
+                    sedanBinding.LocalRotationAware=localSkinRotation;
                     sedanBinding.CopyVertices(solver,sedanVertices,components);
                     sedanMesh.vertices=sedanVertices;visibleSedanTriangles=0;
                     for(int p=0;p<sedanAsset.panels.Length;p++)
@@ -292,7 +294,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,365,655),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -311,8 +313,9 @@ namespace VectorLab.Research
             bool beams=GUILayout.Toggle(showBeams,"Structural beams");
             bool tears=GUILayout.Toggle(hideBrokenEdges,"Hide broken-edge triangles");
             bool cuts=GUILayout.Toggle(showCutEdges,"Cosmetic sheet cut edges");
-            if(beams!=showBeams||tears!=hideBrokenEdges||cuts!=showCutEdges||(sedanObject!=null&&sedan!=showSedan))
-            {showBeams=beams;hideBrokenEdges=tears;showCutEdges=cuts;if(sedanObject!=null)showSedan=sedan;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
+            bool local=GUILayout.Toggle(localSkinRotation,"Experimental local skin rotation");
+            if(beams!=showBeams||tears!=hideBrokenEdges||cuts!=showCutEdges||local!=localSkinRotation||(sedanObject!=null&&sedan!=showSedan))
+            {showBeams=beams;hideBrokenEdges=tears;showCutEdges=cuts;localSkinRotation=local;if(sedanObject!=null)showSedan=sedan;if(solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
             GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
             GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
@@ -322,6 +325,7 @@ namespace VectorLab.Research
                 GUILayout.Label(sedanBinding.RotationFrameValid?"Main body rotation correction active":"Body frame unavailable: displacement fallback");
                 GUILayout.Label($"Detached rotation frames: {sedanBinding.DetachedRotationFrames}");
                 GUILayout.Label($"New sheet cut edges: {cutSurface.CutEdges}");
+                if(localSkinRotation)GUILayout.Label($"Valid local frames: {sedanBinding.LocalRotationVertices}/{sedanBinding.VertexCount}");
             }
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
