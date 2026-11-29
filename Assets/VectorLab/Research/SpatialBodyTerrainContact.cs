@@ -6,7 +6,8 @@ namespace VectorLab.Research
     // Discrete compliant node-sphere contact at coupling-slice frequency.
     // Mass scaling bounds acceleration and keeps the explicit contact
     // frequency independent of the mass of refined skin nodes.
-    // No friction, position projection, mesh CCD or calibrated material.
+    // Optional Coulomb sliding/stop impulse. No position projection,
+    // mesh CCD, persistent static contact constraint or calibrated material.
     public static class SpatialBodyTerrainContact
     {
         public const float Frequency=120f,DampingRatio=.8f,MaxAcceleration=600f;
@@ -16,17 +17,22 @@ namespace VectorLab.Research
             public readonly int Hits;
             public readonly double Work;
             public readonly float MaxPenetration;
-            public Result(Vector3 impulse,int hits,double work,float depth)
-            {Impulse=impulse;Hits=hits;Work=work;MaxPenetration=depth;}
+            public readonly Vector3 FrictionImpulse;
+            public readonly double NormalWork,FrictionLoss;
+            public Result(Vector3 impulse,int hits,double work,float depth,
+                Vector3 frictionImpulse=default,double frictionLoss=0)
+            {Impulse=impulse;Hits=hits;Work=work;MaxPenetration=depth;
+                FrictionImpulse=frictionImpulse;FrictionLoss=frictionLoss;NormalWork=work+frictionLoss;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         public static Result Evaluate(Vector3 position,Vector3 velocity,float mass,float radius,
-            RefinedSpatialRoad.Sample surface,float dt)
+            RefinedSpatialRoad.Sample surface,float dt,float friction=0)
         {
             if(!Finite(position)||!Finite(velocity)||!Finite(mass)||mass<=0||!Finite(radius)||radius<0||
                 !Finite(surface.Point)||!Finite(surface.Normal)||Math.Abs(surface.Normal.sqrMagnitude-1)>1e-4||
-                !Finite(dt)||dt<=0||dt>1f/480)
+                !Finite(dt)||dt<=0||dt>1f/480||!Finite(friction)||friction<0||friction>1||
+                !Finite(surface.Grip)||surface.Grip<0||surface.Grip>2)
                 throw new ArgumentException("Invalid body terrain contact");
             float depth=radius-Vector3.Dot(position-surface.Point,surface.Normal);
             if(depth<=0)return default;
@@ -38,34 +44,53 @@ namespace VectorLab.Research
             double work=Vector3.Dot(velocity,impulse)+.5*(double)impulse.sqrMagnitude/mass;
             if(!Finite(impulse)||double.IsNaN(work)||double.IsInfinity(work))
                 throw new InvalidOperationException("Invalid terrain impulse");
-            return new Result(impulse,acceleration>0?1:0,work,depth);
+            // Tangent impulse uses the velocity after the normal response.
+            // Cap at m*v so the impulse cannot reverse tangential motion.
+            // No extra grip on the intentionally frictionless curb side/edge.
+            if(friction==0||surface.Grip==0||acceleration==0)
+                return new Result(impulse,acceleration>0?1:0,work,depth);
+            var afterNormal=velocity+impulse/mass;
+            var tangent=afterNormal-surface.Normal*Vector3.Dot(afterNormal,surface.Normal);
+            float tangentSpeed=tangent.magnitude;
+            if(tangentSpeed<=1e-6f)return new Result(impulse,1,work,depth);
+            float limit=friction*surface.Grip*impulse.magnitude;
+            float magnitude=Mathf.Min(limit,mass*tangentSpeed);
+            var tangentImpulse=tangent*(-magnitude/tangentSpeed);
+            double loss=-Vector3.Dot(afterNormal,tangentImpulse)-.5*(double)tangentImpulse.sqrMagnitude/mass;
+            if(!Finite(tangentImpulse)||double.IsNaN(loss)||double.IsInfinity(loss)||loss< -1e-6)
+                throw new InvalidOperationException("Body terrain friction audit failed");
+            loss=Math.Max(0,loss);
+            return new Result(impulse+tangentImpulse,1,work-loss,depth,tangentImpulse,loss);
         }
         public static Result Apply(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road,float dt)
         {
             if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
                 solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0||solver.BoxCount!=0)
                 throw new ArgumentException("Body terrain requires a matching road-only solver");
-            Vector3 total=Vector3.zero;int hits=0;double work=0;float depth=0;
+            Vector3 total=Vector3.zero,friction=Vector3.zero;
+            int hits=0;double work=0,loss=0;float depth=0;
             for(int i=0;i<model.NodeCount;i++)
             {
                 var node=model.Node(i);
                 if(node.Fixed)continue;
                 var position=solver.Position(i);var velocity=solver.Velocity(i);
-                var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position),dt);
+                var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position),dt,road.BodyTerrainFriction);
                 if(primary.Hits>0)solver.ApplyImpulse(i,primary.Impulse);
                 total+=primary.Impulse;hits+=primary.Hits;work+=primary.Work;
+                friction+=primary.FrictionImpulse;loss+=primary.FrictionLoss;
                 depth=Mathf.Max(depth,primary.MaxPenetration);
                 if(road.TryAdditionalCurbContact(position,out var curb))
                 {
                     // Evaluate against velocity after primary contact so
                     // sequential work reflects the impulse actually applied.
-                    var extra=Evaluate(position,solver.Velocity(i),node.Mass,node.Radius,curb,dt);
+                    var extra=Evaluate(position,solver.Velocity(i),node.Mass,node.Radius,curb,dt,road.BodyTerrainFriction);
                     if(extra.Hits>0)solver.ApplyImpulse(i,extra.Impulse);
                     total+=extra.Impulse;hits+=extra.Hits;work+=extra.Work;
+                    friction+=extra.FrictionImpulse;loss+=extra.FrictionLoss;
                     depth=Mathf.Max(depth,extra.MaxPenetration);
                 }
             }
-            return new Result(total,hits,work,depth);
+            return new Result(total,hits,work,depth,friction,loss);
         }
     }
 }

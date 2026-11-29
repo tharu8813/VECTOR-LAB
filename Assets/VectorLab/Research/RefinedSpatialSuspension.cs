@@ -156,8 +156,11 @@ namespace VectorLab.Research
             public readonly int BodyTerrainHits;
             public readonly double BodyTerrainWork;
             public readonly float BodyTerrainMaxPenetration;
-            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0)
-            {BodyTerrainImpulse=bodyTerrainImpulse;BodyTerrainHits=bodyTerrainHits;BodyTerrainWork=bodyTerrainWork;
+            public readonly Vector3 BodyTerrainFrictionImpulse;
+            public readonly double BodyTerrainNormalWork,BodyTerrainFrictionLoss;
+            public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0,Vector3 bodyTerrainFrictionImpulse=default,double bodyTerrainFrictionLoss=0)
+            {BodyTerrainFrictionImpulse=bodyTerrainFrictionImpulse;BodyTerrainFrictionLoss=bodyTerrainFrictionLoss;
+                BodyTerrainNormalWork=bodyTerrainWork+bodyTerrainFrictionLoss;BodyTerrainImpulse=bodyTerrainImpulse;BodyTerrainHits=bodyTerrainHits;BodyTerrainWork=bodyTerrainWork;
                 BodyTerrainMaxPenetration=bodyTerrainMaxPenetration;CurbCcdHits=curbCcdHits;CurbCcdLoss=curbCcdLoss;SpringImpulse=spring;GroundImpulse=ground;GravityImpulse=gravity;GuideImpulseOnBody=guide;TireImpulse=tire;
                 DriveWork=driveWork;TireLoss=tireLoss;BrakeLoss=brakeLoss;MaxAngularResidual=angular;MeanLoads=meanLoads;BodyContactImpulse=bodyContact;DifferentialLoss=differentialLoss;
                 RearInputAngularImpulse=rearInput;RejectedAxleAngularImpulse=rejected;MaxDifferentialResidual=differentialResidual;}
@@ -527,6 +530,7 @@ namespace VectorLab.Research
             int ccdHits=0;double ccdLoss=0;
             Vector3 bodyTerrain=Vector3.zero;int bodyTerrainHits=0;double bodyTerrainWork=0;
             float bodyTerrainDepth=0;
+            Vector3 bodyTerrainFriction=Vector3.zero;double bodyTerrainFrictionLoss=0;
             float fl=0,fr=0,rl=0,rr=0;
             var contactBefore=Solver.ContactImpulse;
             for(int slice=0;slice<Slices;slice++)
@@ -601,6 +605,7 @@ namespace VectorLab.Research
                     var contact=SpatialBodyTerrainContact.Apply(Model,Solver,road,h);
                     bodyTerrain+=contact.Impulse;bodyTerrainHits+=contact.Hits;
                     bodyTerrainWork+=contact.Work;bodyTerrainDepth=Mathf.Max(bodyTerrainDepth,contact.MaxPenetration);
+                    bodyTerrainFriction+=contact.FrictionImpulse;bodyTerrainFrictionLoss+=contact.FrictionLoss;
                 }
                 Solver.Step(h,inner,Vector3.down*G);
                 gravity+=Vector3.down*(TotalMass*G*h);
@@ -608,7 +613,7 @@ namespace VectorLab.Research
             graph.Refresh();RefreshDamage();
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
-                bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth);
+                bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss);
         }
     }
 }
