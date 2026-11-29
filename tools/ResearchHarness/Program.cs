@@ -78,25 +78,39 @@ internal static class Program
         Require(Math.Abs(SpatialBodyTerrainContact.ElasticEnergy(mass,.01f)-.5*mass*k*.01*.01)<1e-5,"Linear spring integral");
         double expected=mass*(.5*k*threshold*threshold+SpatialBodyTerrainContact.MaxAcceleration*(.1-threshold));
         Require(Math.Abs(SpatialBodyTerrainContact.ElasticEnergy(mass,.1f)-expected)<1e-4,"Capped spring integral");
-        // Isolated mass landing on a flat contact, with no external loads.
-        // Finer coupling steps must reduce the measured integration defect.
+        // At exactly zero penetration the discrete contact applies no
+        // impulse. The first drift creates depth = |v|*dt and thus the
+        // analytically predictable O(dt^2) elastic-energy defect.
+        // Audit that defect separately rather than require an impossible
+        // fixed 0.01 J envelope for both resolutions.
         double Drop(float dt,out double maxIncrease)
         {
             var surface=new RefinedSpatialRoad.Sample(Vector3.zero,Vector3.up,1);
             var p=new Vector3(0,radius,0);var velocity=Vector3.down;
-            double initial=.5*mass,peak=initial,positive=0;
+            double initial=.5*mass,peak=initial,positive=0,first=0,afterFirst=0,final=initial;
             for(int i=0;i<(int)Math.Round(.1/dt);i++)
             {
                 double before=.5*mass*velocity.sqrMagnitude+SpatialBodyTerrainContact.ElasticEnergy(mass,radius-p.y);
                 var result=SpatialBodyTerrainContact.Evaluate(p,velocity,mass,radius,surface,dt);
+                if(i==0)Require(result.Hits==0&&result.Impulse.sqrMagnitude==0,"Zero-depth drift contract");
                 velocity+=result.Impulse/mass;p+=velocity*dt;
                 double after=.5*mass*velocity.sqrMagnitude+SpatialBodyTerrainContact.ElasticEnergy(mass,radius-p.y);
-                positive+=Math.Max(0,after-before);peak=Math.Max(peak,after);
+                Require(!double.IsNaN(after)&&!double.IsInfinity(after),"Finite isolated drop energy");
+                double gain=Math.Max(0,after-before);
+                if(i==0)first=after-before;else afterFirst+=gain;
+                positive+=gain;peak=Math.Max(peak,after);final=after;
             }
-            maxIncrease=peak-initial;return positive;
+            double expectedFirst=.5*mass*k*(double)dt*dt;
+            maxIncrease=peak-initial;
+            Require(Math.Abs(first-expectedFirst)<1e-5,"Analytic first drift energy");
+            Require(afterFirst<1e-4&&maxIncrease<=expectedFirst+1e-4,"No further isolated energy gain");
+            Require(final<initial*.1,"Damped drop removes energy");
+            Console.WriteLine("VECTOR LAB TERRAIN DROP | dt="+dt+" first="+first+" expected="+expectedFirst+
+                " additional="+afterFirst+" peak="+maxIncrease+" final="+final);
+            return positive;
         }
         double coarse=Drop(1f/480,out double peakCoarse),fine=Drop(1f/1920,out double peakFine);
-        Require(peakCoarse<.01&&peakFine<.01&&fine<=coarse+1e-4,"Isolated drop energy envelope");
+        Require(Math.Abs(peakCoarse-16*peakFine)<.002&&fine<coarse/15,"Quadratic first-drift convergence");
         bool rejected=false;try{new RefinedSpatialRoad(auditBodyTerrainEnergy:true);}catch(ArgumentException){rejected=true;}
         Require(rejected,"Audit requires terrain contact");
         RefinedSpatialDrivingSession Create(bool audit)=>new RefinedSpatialDrivingSession(road:
