@@ -18,6 +18,7 @@ internal static class Program
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
+        yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -63,6 +64,41 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialCurbCcdChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Near(Vector3 a,Vector3 b)=>(a-b).sqrMagnitude<1e-8f;
+        const float radius=.33f,top=.15f;
+        var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,top,curbStart:0,useCurbCcd:true);
+        Require(road.TrySweepCurb(new Vector3(0,.1f,-1),new Vector3(0,0,2),radius,out var side)&&
+            Math.Abs(side.Fraction-.335f)<1e-5f&&Near(side.Normal,Vector3.back),"Side TOI");
+        Require(road.TrySweepCurb(new Vector3(0,1,1),new Vector3(0,-2,0),radius,out var upper)&&
+            Math.Abs(upper.Fraction-.26f)<1e-5f&&Near(upper.Normal,Vector3.up),"Top TOI");
+        var start=new Vector3(0,.35f,-1);var delta=new Vector3(.2f,0,2);
+        Require(road.TrySweepCurb(start,delta,radius,out var edge)&&edge.Normal.y>0&&edge.Normal.z<0,"Edge TOI");
+        var impact=start+delta*edge.Fraction;
+        Require(Math.Abs((impact-new Vector3(impact.x,top,0)).magnitude-radius)<1e-5f,"Edge radius");
+        var response=SpatialCurbSweep.Resolve(start,delta,.1f,40,edge);
+        Require(response.KineticLoss>0&&Math.Abs(Vector3.Dot(response.Velocity,edge.Normal))<1e-5f&&
+            response.Velocity.x==delta.x,"Frictionless passive impact");
+        Require(Vector3.Dot(response.Position-impact,edge.Normal)>-1e-5f,"No inward remainder");
+        Require(!road.TrySweepCurb(new Vector3(0,.6f,-1),delta,radius,out _),"Clear above curb");
+        Require(!road.TrySweepCurb(new Vector3(0,.1f,-.1f),delta,radius,out _),"Existing overlap delegated");
+        Require(!road.TrySweepCurb(new Vector3(0,.1f,-1),-delta,radius,out _),"Moving away");
+        Require(!new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,top).TrySweepCurb(start,delta,radius,out _),"Default off");
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+        float curb=probe.Rig.HubPosition(corner).z+.5f;
+        var integrated=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,top,curbStart:curb,useCurbCcd:true));
+        integrated.Rig.ApplyHubImpulse(corner,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        var before=integrated.Rig.Momentum();
+        var tick=integrated.Step(default);
+        var residual=integrated.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+        Require(tick.CurbCcdHits>0&&tick.CurbCcdLoss>0&&tick.GroundImpulse.z<0&&residual.magnitude<.2f,"Integrated CCD ledger");
+        Require(tick.TireLoss>=-1e-7&&tick.MaxAngularResidual<1e-6,"Integrated tire audit");
+        Console.WriteLine("VECTOR LAB SPATIAL CURB CCD PASS | face, edge, top, miss, overlap, passive response, momentum");
+    }
+
     private static void SpatialCurbContactChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
