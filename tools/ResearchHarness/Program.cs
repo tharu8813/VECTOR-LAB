@@ -37,6 +37,8 @@ internal static class Program
         yield return ("refined-material-guard",RefinedMaterialGuard);
         yield return ("refined-stage-profile",()=>RefinedStageProfile());
         yield return ("refined-static-bounds-stage-profile",()=>RefinedStageProfile(true));
+        yield return ("bend-geometry-reuse-guards",BendGeometryReuseGuards);
+        yield return ("refined-bend-geometry-workload",()=>RefinedStageProfile(true,true));
         yield return ("static-box-bounds-guards",StaticBoxBoundsGuards);
         yield return ("refined-static-box-workload",()=>RefinedStaticBoxWorkload());
         yield return ("static-plane-separated-guards",StaticPlaneSeparatedGuards);
@@ -810,11 +812,11 @@ internal static class Program
         }
     }
 
-    private static void RefinedStageProfile(bool staticBounds=false)
+    private static void RefinedStageProfile(bool staticBounds=false,bool bendReuse=false)
     {
-        string label=staticBounds?"static-bounds":"baseline";
-        using var csv=new StreamWriter(staticBounds?"Logs/ResearchHarness/refined-static-bounds-stage-profile.csv":"Logs/ResearchHarness/refined-stage-profile.csv");
-        csv.WriteLine("scenario,substeps,plain_ms_per_frame,profiled_ms_per_frame,material_ms,resting_ms,travel_ms,drift_ms,contact_ms,ledger_ms,static_sweep_ms,face_sweep_ms,self_sweep_ms,material_setup_ms,axial_forces_ms,crush_forces_ms,bend_forces_ms,twist_forces_ms,material_audit_ms,face_queries,patch_rejected_faces,box_hits,static_constraint_count,self_candidates,face_impulses");
+        string label=bendReuse?"bend-reuse":staticBounds?"static-bounds":"baseline";
+        using var csv=new StreamWriter(bendReuse?"Logs/ResearchHarness/refined-bend-geometry-workload.csv":staticBounds?"Logs/ResearchHarness/refined-static-bounds-stage-profile.csv":"Logs/ResearchHarness/refined-stage-profile.csv");
+        csv.WriteLine("scenario,substeps,plain_ms_per_frame,profiled_ms_per_frame,material_ms,resting_ms,travel_ms,drift_ms,contact_ms,ledger_ms,static_sweep_ms,face_sweep_ms,self_sweep_ms,material_setup_ms,axial_forces_ms,crush_forces_ms,bend_forces_ms,twist_forces_ms,material_audit_ms,face_queries,patch_rejected_faces,box_hits,static_constraint_count,self_candidates,face_impulses,reference_bend_ms,bend_geometry_reuses");
         var m=new RefinedFrontChassis(refineCabinSkin:true);
         bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
         foreach(string scenario in new[]{"front","left","right","roof"})
@@ -830,11 +832,13 @@ internal static class Program
                     s.ApplyImpulse(i,(scenario=="front"?Vector3.forward:scenario=="left"?Vector3.left:Vector3.right)*(3*m.Node(i).Mass));
             }
             var a=Make();var b=Make();b.StageProfilingEnabled=true;
+            a.StageProfilingEnabled=bendReuse;b.ReuseBendGeometry=bendReuse;
             foreach(var s in new[]{a,b})
             {
                 Launch(s);s.Step(1f/120,substeps,Vector3.zero);s.Reset();Launch(s);
                 for(int i=0;i<15;i++)if(s.ProfileTicks((NodeBeamSolver.ProfileStage)i)!=0)
                     throw new InvalidOperationException("Profile reset");
+                if(s.BendGeometryReuses!=0)throw new InvalidOperationException("Bend reuse reset");
             }
             long ta=0,tb=0;
             for(int frame=0;frame<frames;frame++)
@@ -873,18 +877,61 @@ internal static class Program
             {
                 var stage=(NodeBeamSolver.ProfileStage)i;
                 long ticks=b.ProfileTicks(stage);
-                if(a.ProfileTicks(stage)!=0||ticks<0)throw new InvalidOperationException("Invalid profile ticks");
+                if((!bendReuse&&a.ProfileTicks(stage)!=0)||ticks<0)throw new InvalidOperationException("Invalid profile ticks");
                 if(i<6)total+=ticks;else if(i<9)nested+=ticks;else materialNested+=ticks;
                 values[i]=Ms(ticks);
             }
             if(total<=0||total>tb||nested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Contact)||
                 materialNested<=0||materialNested>b.ProfileTicks(NodeBeamSolver.ProfileStage.Material))
                 throw new InvalidOperationException("Profile stage accounting");
+            if(a.BendGeometryReuses!=0||(!bendReuse&&b.BendGeometryReuses!=0)||
+                (bendReuse&&(b.BendGeometryReuses<=0||b.BendGeometryReuses>(long)frames*substeps*b.BendCount)))
+                throw new InvalidOperationException("Bend geometry reuse accounting");
+            double referenceBend=Ms(a.ProfileTicks(NodeBeamSolver.ProfileStage.BendForces));
             string stageCsv=string.Join(",",Array.ConvertAll(values,v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
-            csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{Ms(ta):R},{Ms(tb):R},{stageCsv},{b.DiscreteFaceGeometryQueries},{b.PatchBoundsRejectedFaces},{b.BoxContactImpulseCount},{b.StaticConstraintCount},{b.TotalSelfCandidateChecks},{b.FaceContactImpulseCount}"));
+            csv.WriteLine(FormattableString.Invariant($"{scenario},{substeps},{Ms(ta):R},{Ms(tb):R},{stageCsv},{b.DiscreteFaceGeometryQueries},{b.PatchBoundsRejectedFaces},{b.BoxContactImpulseCount},{b.StaticConstraintCount},{b.TotalSelfCandidateChecks},{b.FaceContactImpulseCount},{referenceBend:R},{b.BendGeometryReuses}"));
             csv.Flush();
-            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {label} {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | material setup {values[9]:F3} axial {values[10]:F3} crush {values[11]:F3} bend {values[12]:F3} twist {values[13]:F3} audit {values[14]:F3} | exact parity"));
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB STAGE PROFILE | {label} {scenario} {substeps} | plain {Ms(ta):F3} profiled {Ms(tb):F3} ms | material {values[0]:F3} resting {values[1]:F3} travel {values[2]:F3} drift {values[3]:F3} contact {values[4]:F3} ledger {values[5]:F3} | static {values[6]:F3} face {values[7]:F3} self {values[8]:F3} | material setup {values[9]:F3} axial {values[10]:F3} crush {values[11]:F3} bend {values[12]:F3} twist {values[13]:F3} audit {values[14]:F3} | reference bend {referenceBend:F3} reuses {b.BendGeometryReuses} | exact parity"));
         }
+    }
+
+    private static void BendGeometryReuseGuards()
+    {
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        foreach(int workers in new[]{1,2})
+        foreach(bool reverse in new[]{false,true})
+        {
+            var nodes=new[]{new NodeBeamSolver.NodeSpec(Vector3.left,2,true),
+                new NodeBeamSolver.NodeSpec(Vector3.zero,2,true),new NodeBeamSolver.NodeSpec(Vector3.right,2)};
+            var beams=new[]{new NodeBeamSolver.BeamSpec(reverse?1:0,reverse?0:1,2000,0,.02f,.9f,0,0,true),
+                new NodeBeamSolver.BeamSpec(reverse?2:1,reverse?1:2,2000,0,.02f,.08f,0,0)};
+            NodeBeamSolver Make()=>new NodeBeamSolver(nodes,beams,new[]{new NodeBeamSolver.BendSpec(0,1,40)},
+                trackEnergy:true,axialGeometryWorkers:workers);
+            var a=Make();var b=Make();b.ReuseBendGeometry=true;
+            void Compare()
+            {
+                for(int i=0;i<3;i++)if(!Same(a.Position(i),b.Position(i))||!Same(a.Velocity(i),b.Velocity(i)))
+                    throw new InvalidOperationException("Bend geometry guard state mismatch");
+                for(int i=0;i<2;i++)if(a.IsBroken(i)!=b.IsBroken(i)||a.RestLength(i)!=b.RestLength(i))
+                    throw new InvalidOperationException("Bend geometry guard fracture mismatch");
+                if(a.BendingEnergy()!=b.BendingEnergy()||a.EnergyBalanceResidual()!=b.EnergyBalanceResidual()||a.FractureEnergyLoss!=b.FractureEnergyLoss)
+                    throw new InvalidOperationException("Bend geometry guard energy mismatch");
+            }
+            foreach(var s in new[]{a,b})s.ApplyImpulse(2,Vector3.up*2);
+            for(int i=0;i<12;i++){a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();}
+            if(b.BendGeometryReuses!=192||a.BendGeometryReuses!=0||!b.BendActive(0))throw new InvalidOperationException("Active bend reuse count");
+            foreach(var s in new[]{a,b})s.ApplyImpulse(2,Vector3.right*20);
+            for(int i=0;i<120&&a.BendActive(0);i++){a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();}
+            if(b.BendActive(0)||!b.IsBroken(1))throw new InvalidOperationException("Bend fracture not exercised");
+            long before=b.BendGeometryReuses;
+            a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();
+            if(b.BendGeometryReuses!=before)throw new InvalidOperationException("Inactive bend reused stale geometry");
+            a.Reset();b.Reset();Compare();
+            if(b.BendGeometryReuses!=0||!b.BendActive(0))throw new InvalidOperationException("Bend reuse reset");
+            a.Step(1f/120,16,Vector3.zero);b.Step(1f/120,16,Vector3.zero);Compare();
+            if(b.BendGeometryReuses!=16)throw new InvalidOperationException("Bend geometry not rebuilt after reset");
+        }
+        Console.WriteLine("VECTOR LAB BEND GEOMETRY GUARDS PASS | orientations, tension-only, fracture, reset, serial/parallel");
     }
 
     private static void RefinedMaterialGuard()
