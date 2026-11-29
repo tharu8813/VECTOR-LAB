@@ -889,6 +889,14 @@ powershell -ExecutionPolicy Bypass -File scripts/verify-unity.ps1 -StrictResearc
 ```
 Scene smoke log: Logs/Verification/research-scene.log. The .NET harness checks solver geometry only, not Unity-only UI/mesh/scene APIs. Actual pinned-editor compilation, scene creation, play-mode controls, rendering and cleanup still require a Unity installation. No change to driving integration, no default preset promotion, no claim of a calibrated vehicle or sustained 120 Hz.
 
+## S06f-7d: existing sedan cosmetic deformation binding
+
+CI #250 (46225574839, 9a37bb4) passed both jobs, failures=0, skin binding checks and all 27 operating-point candidates. Worst p95 10.850 ms; Step-only 120 Hz budget false. No actual Unity execution evidence.
+
+RefinedSedanBinding binds the existing Sedan.json (2008 vertices, 1010 triangles, eight material groups) to eight nearest exterior/skeleton nodes per vertex with normalized inverse-square distance weights and deterministic tie order. Explicit visual offset (0, .7, 0) metres aligns the asset's local body coordinates approximately with the synthetic research frame. Internal subframe, engine and transmission nodes are excluded. Runtime copies weighted displacements into reusable buffers; original triangles and material groups are retained. This is a cosmetic approximation, not a calibrated mesh, exact rigid rotation mapping, physical fracture/tearing or collision geometry. Original driving asset and controller remain untouched.
+
+RefinedSkinPreview optionally uses the existing sedan TextAsset to create a separate dynamic mesh, with toggle between cosmetic sedan and five physical research patches, shared collision controls and resource cleanup. Scene generator assigns the asset for new scenes and fills a missing reference in existing research scenes without silently saving changes. Actual asset checks cover source topology, weight bounds/normalization, coincident vertex seams, rest pose, rigid translation, isolation from internal powertrain displacement, roof impact deformation, no solver mutation and reset. Registered in shared NodeBeamChecks, so shim CI will exercise geometry; Unity-specific rendering and scene generation remain unverified. Next validate actual Unity visual alignment and controls, then investigate bounded rotation-aware binding and component separation; do not promote the preview to driving physics without evidence.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
