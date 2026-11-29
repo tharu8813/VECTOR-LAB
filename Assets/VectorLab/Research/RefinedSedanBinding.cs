@@ -23,6 +23,9 @@ namespace VectorLab.Research
         public int VertexComponent(int vertex)=>vertexComponents[vertex];
         public bool ComponentFilteringActive { get; private set; }
         public bool RotationAware { get; }
+        // Experimental local correction; global/fragment mode remains the default.
+        public bool LocalRotationAware { get; set; }
+        public int LocalRotationVertices { get; private set; }
         public bool RotationFrameValid { get; private set; }
         private readonly struct Frame
         {
@@ -113,6 +116,39 @@ namespace VectorLab.Research
                 componentFrameValid[c]=true;DetachedRotationFrames++;
             }
         }
+        // A vertex-local frame uses only positive-weight anchors in the
+        // owning component. Deterministic rest selection avoids switching
+        // orientation references as the pose moves. Never mix fragments.
+        private bool TryLocalFrame(int vertex,int component,RefinedComponentGraph graph,
+            out Frame source,out Frame target)
+        {
+            source=target=default;
+            int root=ids[vertex,0],a=-1,b=-1;
+            float best=0;
+            for(int k=1;k<Influences;k++)
+            {
+                int n=ids[vertex,k];
+                if(weights[vertex,k]<=0||(ComponentFilteringActive&&graph.ComponentOf(n)!=component))continue;
+                float d=(anchors[n]-anchors[root]).sqrMagnitude;
+                if(d>best){best=d;a=n;}
+            }
+            if(a<0||best<1e-8f)return false;
+            var axis=anchors[a]-anchors[root];best=0;
+            for(int k=1;k<Influences;k++)
+            {
+                int n=ids[vertex,k];
+                if(n==a||weights[vertex,k]<=0||(ComponentFilteringActive&&graph.ComponentOf(n)!=component))continue;
+                float area=Vector3.Cross(axis,anchors[n]-anchors[root]).sqrMagnitude;
+                if(area>best){best=area;b=n;}
+            }
+            if(b<0)return false;
+            var other=anchors[b]-anchors[root];
+            if(!TryAxes(axis,other,out source))return false;
+            var liveA=current[a]-current[root];var liveB=current[b]-current[root];
+            if(liveA.sqrMagnitude<axis.sqrMagnitude*1e-4f||liveB.sqrMagnitude<other.sqrMagnitude*1e-4f||
+                Vector3.Cross(liveA,liveB).sqrMagnitude<best*1e-4f)return false;
+            return TryAxes(liveA,liveB,out target);
+        }
         public int VertexCount=>rest.Length;
         public int AnchorId(int vertex,int influence)=>ids[vertex,influence];
         public float Weight(int vertex,int influence)=>weights[vertex,influence];
@@ -188,6 +224,7 @@ namespace VectorLab.Research
             RotationFrameValid=RotationAware&&cabinIntact&&TryFrame(current,out frame);
             bool correct=RotationFrameValid&&!frame.Same(restFrame);
             RefreshDetachedFrames(components);
+            LocalRotationVertices=0;
             for(int v=0;v<rest.Length;v++)
             {
                 Vector3 delta=Vector3.zero;
@@ -211,7 +248,12 @@ namespace VectorLab.Research
                 // Keep local weighted deformation; rotate only the rest offset
                 // between the vertex and its weighted anchor centroid.
                 // Degenerate frame falls back to displacement-only skinning.
-                if(correct&&(!ComponentFilteringActive||component==components.MainComponent))delta+=frame.RotateFrom(restFrame,offset)-offset;
+                if(RotationAware&&LocalRotationAware&&TryLocalFrame(v,component,components,out Frame localRest,out Frame localLive))
+                {
+                    LocalRotationVertices++;
+                    if(!localLive.Same(localRest))delta+=localLive.RotateFrom(localRest,offset)-offset;
+                }
+                else if(correct&&(!ComponentFilteringActive||component==components.MainComponent))delta+=frame.RotateFrom(restFrame,offset)-offset;
                 else if(ComponentFilteringActive&&componentFrameValid[component]&&!componentCurrentFrames[component].Same(componentRestFrames[component]))
                     delta+=componentCurrentFrames[component].RotateFrom(componentRestFrames[component],offset)-offset;
                 destination[v]=rest[v]+delta;
