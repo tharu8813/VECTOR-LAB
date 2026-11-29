@@ -17,6 +17,7 @@ namespace VectorLab.Game.Diagnostics
     {
         public const double BudgetMs=3.0;
         private const string Flag="-vector-spatial-benchmark";
+        private const string AxialAbFlag="-vector-spatial-axial-ab";
 
         public readonly struct Summary
         {
@@ -37,6 +38,12 @@ namespace VectorLab.Game.Diagnostics
             try
             {
                 Debug.Log("VECTOR LAB SPATIAL BENCHMARK PARITY | "+Parity());
+                if(Array.IndexOf(args,AxialAbFlag)>=0)
+                {
+                    RunAxialComparison(path);
+                    Application.Quit(0);
+                    return;
+                }
                 // Baseline without the face-sweep prefilter, then the runtime default.
                 var prefilter=RefinedSpatialDrivingSession.DefaultFaceSweepPrefilter;
                 Summary baseline;
@@ -144,20 +151,61 @@ namespace VectorLab.Game.Diagnostics
                 throw new InvalidOperationException("Instrumented benchmark tick count mismatch");
         }
 
-        private static RefinedSpatialDrivingSession CreateWarmedSession()
+        private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false)
         {
-            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
+            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
+                reusePristineAxialStrain:reusePristineAxialStrain);
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);
             for(int i=0;i<SpatialBenchmarkPlan.WarmupTicks;i++)session.Step(gas);
             session.Reset();
             return session;
         }
 
+        // ABBA order balances first/last run effects, without claiming that
+        // four samples eliminate machine load or thermal variation.
+        private static void RunAxialComparison(string path)
+        {
+            var reference=CreateWarmedSession(false);
+            var candidate=CreateWarmedSession(true);
+            SpatialBenchmarkPlan.RequireAxialParity(reference,candidate);
+            foreach(var phase in SpatialBenchmarkPlan.CreatePhases())
+                for(int i=0;i<phase.Ticks;i++)
+                {
+                    reference.Step(phase.Input);candidate.Step(phase.Input);
+                    SpatialBenchmarkPlan.RequireAxialParity(reference,candidate);
+                }
+            if(reference.Ticks!=SpatialBenchmarkPlan.TotalTicks)
+                throw new InvalidOperationException("Axial parity tick count mismatch");
+            Debug.Log("VECTOR LAB SPATIAL AXIAL PARITY PASS | "+reference.Ticks+" ticks");
+            string prefix=Path.ChangeExtension(path,null);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+            var order=SpatialBenchmarkPlan.AxialComparisonOrder();
+            // The parity replay and timing runs are separate. Never time comparisons.
+            using(var csv=new StreamWriter(prefix+"-axial-summary.csv"))
+            {
+                csv.WriteLine("backend,run,mode,ticks,mean_ms,p50_ms,p95_ms,max_ms,p95_budget_met");
+                for(int i=0;i<order.Length;i++)
+                {
+                    bool enabled=order[i];
+                    string mode=enabled?"on":"off";
+                    var summary=Run(prefix+"-axial-"+(i+1)+"-"+mode+".csv",enabled);
+                    string line=string.Format(CultureInfo.InvariantCulture,
+                        "{0},{1},{2},{3},{4:F6},{5:F6},{6:F6},{7:F6},{8}",
+                        Backend,i+1,mode,summary.Ticks,summary.MeanMs,summary.P50Ms,summary.P95Ms,
+                        summary.MaxMs,summary.WithinBudget?"true":"false");
+                    csv.WriteLine(line);
+                    csv.Flush();
+                    Debug.Log("VECTOR LAB SPATIAL AXIAL AB | "+line);
+                }
+            }
+            Debug.Log("VECTOR LAB SPATIAL AXIAL AB COMPLETE | "+prefix+"-axial-summary.csv");
+        }
+
         // Same inputs every run: 1 s warm-up (JIT, caches), then launch,
         // steering, braking and reverse, each from the driving session's own state.
-        public static Summary Run(string csvPath)
+        public static Summary Run(string csvPath,bool reusePristineAxialStrain=false)
         {
-            var session=CreateWarmedSession();
+            var session=CreateWarmedSession(reusePristineAxialStrain);
             var phases=SpatialBenchmarkPlan.CreatePhases();
             var times=new List<double>();
             var directory=Path.GetDirectoryName(Path.GetFullPath(csvPath));

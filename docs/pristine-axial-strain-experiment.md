@@ -15,3 +15,13 @@ Phase 1 성능 실험. 기존 실제 IL2CPP 플레이어 계측에서 축 방향
 ## CI #481 실패 수정
 
 워크플로 파일 편집 중 정규식의 달러 기호와 따옴표가 문자열 치환 메타문자로 처리되어 YAML 뒷부분이 반복 삽입되었다. CI 작업이 0개로 시작되지 않았다. #480에서 실행된 정상 워크플로를 기반으로 집중 테스트 이름과 PASS 확인 한 줄만 추가하여 복구한다. 이전 케이블 재료 수정 및 전체 회귀 조건은 유지한다. 새 CI에서 실제 검증 필요.
+
+## 실제 Unity A/B 비교
+
+기존 벤치마크 플래그에 `-vector-spatial-axial-ab`를 추가한다.
+
+```powershell
+.\\VectorLab.exe -batchmode -nographics -vector-spatial-benchmark Logs/axial.csv -vector-spatial-axial-ab -logFile Logs/axial-player.log
+```
+
+동일한 백엔드와 런타임 face prefilter 설정으로 120틱 예열 후 960틱의 정확 일치 검증을 먼저 수행한다. 별도 타이밍 실행은 OFF → ON → ON → OFF 순서이며 각 실행마다 새 세션과 동일 예열을 사용한다. 각 960틱 CSV 및 `axial-axial-summary.csv`에 평균, p50, p95, 최대, p95 3 ms 충족 여부를 기록한다. 비교와 계측은 타이밍 구간 밖에 둔다. 순서 균형은 온도/백그라운드 부하 편향을 완전히 제거하지 않으므로 반복 측정이 필요하다. 성능 미달은 진단으로 남기고 물리 불일치는 실패로 종료한다. 기본 옵션은 계속 false이며 실제 Unity 측정 후 활성화 여부를 판단한다. 기존 일반 벤치마크는 변경하지 않는다.
