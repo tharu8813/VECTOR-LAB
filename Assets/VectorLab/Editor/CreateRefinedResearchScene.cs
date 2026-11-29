@@ -72,6 +72,42 @@ namespace VectorLab
             preview.SetSedanSource(asset);EditorUtility.SetDirty(preview);
         }
 
+        // Build a temporary scene, never the user's saved research or driving scene.
+        public static void BuildResearchPlayerSmoke()
+        {
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Build requires edit mode");
+            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/VectorLab/RefinedResearchSmokeTemp.unity");
+            var original=SceneManager.GetActiveScene();
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            try
+            {
+                Populate(scene);
+                RefinedSkinPreview preview=null;
+                foreach(var root in scene.GetRootGameObjects())
+                {
+                    var candidate=root.GetComponent<RefinedSkinPreview>();
+                    if(candidate!=null)preview=candidate;
+                }
+                if(preview==null)throw new InvalidOperationException("Missing smoke preview");
+                var runner=new GameObject("Research player smoke").AddComponent<RefinedResearchPlayerSmoke>();
+                runner.Assign(preview);
+                if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary smoke scene");
+                Directory.CreateDirectory("Builds/ResearchSmoke");
+                var report=BuildPipeline.BuildPlayer(new[]{path},"Builds/ResearchSmoke/VectorLab.exe",
+                    BuildTarget.StandaloneWindows64,BuildOptions.StrictMode|BuildOptions.Development);
+                if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                    throw new InvalidOperationException("Research player build failed: "+report.summary.totalErrors);
+                Debug.Log("VECTOR LAB RESEARCH PLAYER BUILD PASS");
+            }
+            finally
+            {
+                if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
+                if(scene.IsValid()&&scene.isLoaded)EditorSceneManager.CloseScene(scene,true);
+                if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
+                    throw new InvalidOperationException("Could not remove temporary smoke scene "+path);
+            }
+        }
+
         // Edit-mode construction smoke, not a play-mode or graphics test.
         // An unsaved additive scene keeps tracked assets untouched.
         public static void RunSceneSmoke()
