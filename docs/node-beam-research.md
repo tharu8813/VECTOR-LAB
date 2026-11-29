@@ -867,6 +867,16 @@ powershell -ExecutionPolicy Bypass -File scripts/verify-unity.ps1 -StrictResearc
 ```
 Review Logs/Verification/refined-operating-point.log and Logs/RefinedOperatingPoint/operating-point.csv. Timing failures are reported rather than silently adjusting substeps or relaxing thresholds. Next establish the actual Unity evidence and a separate experimental visualization path without replacing the current sedan/PhysX crash pipeline.
 
+## S06f-7b: independent deformable skin preview
+
+CI #234 (46223248038, 7fa6d03) passed both jobs, failures=0. Shared operating-point check passes 27/27 candidate runs, worst p95 6.710 ms, Step-only 120 Hz budget true on the .NET math shim; no actual Unity evidence yet.
+
+RefinedSkinBinding maps the five 5x5 skin panels to the actual solver node IDs and existing wound triangle topology (125 render vertices and 160 triangles). Each visible triangle requires its three corresponding axial edges to remain intact; broken-edge filtering is optional and visual only, never modifies the solver or its contact topology. Caller-owned buffers avoid per-copy allocation. RefinedSkinBindingChecks verifies exact node and triangle mappings, edge correspondence, commanded fracture filtering, reset, read-only ledger behavior and actual roof-impact deformation. It is registered in the common Unity/standalone check suite.
+
+RefinedSkinPreview is a separate Unity-only MonoBehaviour, not installed in the driving scene. It uses five dynamic meshes, recalculated normals/bounds, optional beam/striker gizmos, 92 substeps at 120 Hz, bounded catch-up with dropped wall time reporting, manual tick/run/pause/reset and finite research scenario duration (24 or 30 ticks). It does not modify project fixed timestep or add colliders/rigidbodies. Material can be supplied, otherwise a runtime fallback is used; resources released on disable. No finished vehicle mesh, obstacle rendering, physical tearing/contact topology changes, camera or driving controller integration.
+
+Manual Unity smoke: open a new test scene, create an empty GameObject at origin with unit scale, add Vector Lab > Research > Refined Skin Preview, add a camera/light or inspect Scene view, enter Play Mode. Default paused; component context menu Research/Step One Tick, Research/Run, Research/Pause, Research/Reset (Play Mode). Use the supported scenario/speed settings (3 m/s baseline; 2.5/3.5 m/s independent), reset after changing them. Compare roof dent and beam gizmos, toggle broken-edge filtering before reset, verify cleanup when disabled. This preview is synthetic and rendering is not benchmarked. New CI pending; the standalone harness does not compile the Unity-only component. Actual Unity compile/play-mode validation remains required.
+
 ## Next gates
 
 1. Execute the editor checks in the pinned Unity version and record logs.
