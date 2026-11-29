@@ -325,8 +325,64 @@ namespace VectorLab
             Require(rejected&&solver.ElapsedTime==0,"Spatial guard");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL SUSPENSION PASS | independent XYZ hubs | central force | max momentum residual {maxError:F6} Ns"));
         }
+        private static void CheckSpatialGuideLinks()
+        {
+            var guided=new RefinedSpatialSuspension(guided:true);
+            var free=new RefinedSpatialSuspension();
+            var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+            var road=new float[4];
+            int steps=Math.Max(112,guided.Solver.MinimumMaterialSubsteps(Dt/4)*4);
+            Require(guided.Guided&&!free.Guided,"Opt-in guide mode");
+            for(int i=0;i<4;i++)
+            for(int slot=0;slot<2;slot++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                var g=guided.EvaluateGuide(c,slot);
+                Require(g.Attached&&g.RestLength>.1f&&Math.Abs(g.Extension)<1e-6f&&
+                    g.ForceOnHub.sqrMagnitude<1e-6f&&!free.EvaluateGuide(c,slot).Attached,"Unloaded guide rest geometry");
+            }
+            var impulse=new Vector3(-20,0,15);
+            guided.ApplyHubImpulse(corner,impulse);free.ApplyHubImpulse(corner,impulse);
+            var velocity=guided.HubVelocity(corner);
+            var force=Vector3.zero;
+            for(int slot=0;slot<2;slot++)
+            {
+                var g=guided.EvaluateGuide(corner,slot);
+                Require(Vector3.Cross(g.Anchor-g.Hub,g.ForceOnHub).magnitude<.01f,"Guide central force");
+                force+=g.ForceOnHub;
+            }
+            Require(Vector3.Dot(force,velocity)<0,"Guide damping opposes relative axial motion");
+            float HorizontalOffset(RefinedSpatialSuspension rig)
+            {
+                var sample=rig.Evaluate(corner,0);
+                var offset=sample.Hub-sample.Mount;offset.y=0;
+                return offset.magnitude;
+            }
+            double maxError=0;
+            float guidedPeak=0,freePeak=0;
+            bool transferred=false;
+            for(int i=0;i<24;i++)
+            {
+                var before=guided.Momentum();
+                var tick=guided.Step(Dt,steps,road);
+                var error=(guided.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse).magnitude;
+                Require(Finite(error)&&error<2,"Guide internal impulse balance");
+                maxError=Math.Max(maxError,error);
+                transferred|=tick.GuideImpulseOnBody.sqrMagnitude>1e-6f;
+                var baseline=free.Step(Dt,steps,road);
+                Require(baseline.GuideImpulseOnBody.sqrMagnitude==0,"Free baseline no guide force");
+                guidedPeak=Math.Max(guidedPeak,HorizontalOffset(guided));
+                freePeak=Math.Max(freePeak,HorizontalOffset(free));
+            }
+            Require(transferred&&freePeak>.001f&&guidedPeak<freePeak,"Guide links limit relative hub excursion");
+            guided.Reset();
+            Require(guided.EvaluateGuide(corner,0).ForceOnHub.sqrMagnitude<1e-6f&&guided.Momentum().sqrMagnitude==0,
+                "Guide reset");
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL GUIDE PASS | guided peak {guidedPeak:F6} m | free peak {freePeak:F6} m | max momentum residual {maxError:F6} Ns"));
+        }
         public static void Run()
         {
+            CheckSpatialGuideLinks();
             CheckSpatialSuspension();
             CheckChassisGroundContact();
             CheckCoupledGuardCache();
