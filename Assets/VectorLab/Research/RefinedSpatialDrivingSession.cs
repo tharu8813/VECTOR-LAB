@@ -9,7 +9,7 @@ namespace VectorLab.Research
     {
         public const float Dt=1f/120;
         public RefinedSpatialSuspension Rig { get; }
-        public RefinedDrivingPowertrain Powertrain { get; }=new RefinedDrivingPowertrain();
+        public RefinedDrivingPowertrain Powertrain { get; }
         public RefinedAxleDifferential Differential { get; }
         public RefinedSpatialRoad Road { get; }
         public int Substeps { get; }
@@ -31,13 +31,15 @@ namespace VectorLab.Research
         {
             public readonly bool Gas,Reverse,Brake;
             public readonly float Steer;
-            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0)
-            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;}
+            public readonly int? ManualGear;
+            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null)
+            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;ManualGear=manualGear;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false)
         {
+            Powertrain=new RefinedDrivingPowertrain(manualTransmission);
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
             // Road sessions exclude the old flat body plane. The optional
@@ -70,14 +72,16 @@ namespace VectorLab.Research
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
         {
-            if(!Finite(input.Steer)||Math.Abs(input.Steer)>1)throw new ArgumentException("Invalid spatial driving input");
+            if(!Finite(input.Steer)||Math.Abs(input.Steer)>1||
+                (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6)))
+                throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
             Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
-                Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.Gas,input.Reverse,input.Brake,Steering,commands);
+                Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.Gas,input.Reverse,input.Brake,Steering,commands,input.ManualGear);
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential);
             Ticks++;

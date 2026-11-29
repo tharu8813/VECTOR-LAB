@@ -10,7 +10,12 @@ namespace VectorLab.Research
         private static readonly double[] Ratios={3.6,2.19,1.41,1.0,.83,.72};
         public const double IdleRpm=850,RedlineRpm=6500,FinalDrive=3.7,Efficiency=.88;
         public const double ShiftDuration=.22,MaxWheelTorque=750;
-        public int Gear { get; private set; }=1; // -1 reverse, 1..6 forward
+        public enum ShiftDecision { None, Accepted, Busy, DirectionInterlock, OverRev }
+        public bool ManualTransmission { get; }
+        public ShiftDecision LastShiftDecision { get; private set; }
+        public int Gear { get; private set; }=1; // -1 reverse, 0 neutral (manual), 1..6 forward
+        public RefinedDrivingPowertrain(bool manualTransmission=false)
+        {ManualTransmission=manualTransmission;Gear=manualTransmission?0:1;}
         public double EngineRpm { get; private set; }=IdleRpm;
         public double ShiftRemaining { get; private set; }
         public double WheelTorque { get; private set; }
@@ -20,16 +25,22 @@ namespace VectorLab.Research
         private static double Clamp(double x,double low,double high)=>Math.Max(low,Math.Min(high,x));
         private static double Ratio(int gear)=>gear<0?3.3:Ratios[gear-1];
         public void Reset()
-        {Gear=1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;}
+        {Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // signed speed along chassis heading; driven wheel RPM signed.
         // Fill exactly the rear-drive commands consumed by StepDriven.
         public void Step(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,
-            bool gas,bool reverse,bool serviceBrake,double steering,RefinedTireDrive.Command[] commands)
+            bool gas,bool reverse,bool serviceBrake,double steering,RefinedTireDrive.Command[] commands,int? manualGear=null)
         {
             if(!Finite(dt)||dt<=0||dt>1.0/60||!Finite(signedSpeed)||Math.Abs(signedSpeed)>300||
                 !Finite(rearLeftRpm)||!Finite(rearRightRpm)||Math.Abs(rearLeftRpm)>20000||
                 Math.Abs(rearRightRpm)>20000||!Finite(steering)||Math.Abs(steering)>35||
-                commands==null||commands.Length!=4)throw new ArgumentException("Invalid driving powertrain input");
+                commands==null||commands.Length!=4||(manualGear.HasValue&&(!ManualTransmission||manualGear.Value< -1||manualGear.Value>6)))
+                throw new ArgumentException("Invalid driving powertrain input");
+            if(ManualTransmission)
+            {
+                StepManual(dt,signedSpeed,rearLeftRpm,rearRightRpm,gas,reverse,serviceBrake,steering,commands,manualGear);
+                return;
+            }
             bool conflict=gas&&reverse;
             bool braking=serviceBrake||conflict||(reverse&&signedSpeed>.35)||(gas&&signedSpeed<-.35);
             int requested=gas&&!reverse?1:reverse&&!gas?-1:0;
@@ -56,6 +67,50 @@ namespace VectorLab.Research
             double speedFade=Clamp((speedLimit-Math.Abs(signedSpeed))/1.5,0,1);
             WheelTorque=!Shifting&&requested==Math.Sign(Gear)?
                 Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade:0;
+            BrakeTorque=braking?900:0;
+            for(int i=0;i<4;i++)
+                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,1,i<2?steering:0);
+        }
+
+        // Explicit gear selector. Inputs are requests, not queued shifts.
+        // Gas is throttle in either selected direction; the legacy reverse
+        // pedal is treated as braking, not an implicit gear change.
+        private void StepManual(double dt,double signedSpeed,double leftRpm,double rightRpm,
+            bool gas,bool reverse,bool serviceBrake,double steering,RefinedTireDrive.Command[] commands,int? manualGear)
+        {
+            LastShiftDecision=ShiftDecision.None;
+            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
+            double wheelRpm=Math.Abs((leftRpm+rightRpm)*.5);
+            double peakRpm=Math.Max(Math.Abs(leftRpm),Math.Abs(rightRpm));
+            if(manualGear.HasValue&&manualGear.Value!=Gear)
+            {
+                int targetGear=manualGear.Value;
+                if(Shifting)LastShiftDecision=ShiftDecision.Busy;
+                else if((targetGear<0&&Math.Abs(signedSpeed)>.35)||
+                    (targetGear>0&&(signedSpeed<-.35||(Gear<0&&Math.Abs(signedSpeed)>.35))))
+                    LastShiftDecision=ShiftDecision.DirectionInterlock;
+                else if(targetGear!=0&&peakRpm*Ratio(targetGear)*FinalDrive>RedlineRpm)
+                    LastShiftDecision=ShiftDecision.OverRev;
+                else
+                {
+                    Gear=targetGear;ShiftRemaining=ShiftDuration;
+                    LastShiftDecision=ShiftDecision.Accepted;
+                }
+            }
+            bool braking=serviceBrake||reverse||(gas&&Gear!=0&&signedSpeed*Math.Sign(Gear)<-.35);
+            double throttle=gas&&!braking?1:0;
+            double linked=Gear==0?0:wheelRpm*Ratio(Gear)*FinalDrive;
+            double target=Clamp(Math.Max(linked,IdleRpm+throttle*1000),IdleRpm,RedlineRpm);
+            EngineRpm+=(target-EngineRpm)*(1-Math.Exp(-dt*12));
+            WheelTorque=0;
+            if(Gear!=0&&!Shifting)
+            {
+                double engineTorque=180*Clamp(1-.45*Math.Abs(EngineRpm-3500)/3500,.45,1);
+                double limiter=Clamp((RedlineRpm-linked)/500,0,1);
+                double speedLimit=Gear<0?3:18;
+                double speedFade=Clamp((speedLimit-Math.Abs(signedSpeed))/1.5,0,1);
+                WheelTorque=Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade;
+            }
             BrakeTorque=braking?900:0;
             for(int i=0;i<4;i++)
                 commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,1,i<2?steering:0);

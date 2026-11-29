@@ -25,6 +25,7 @@ internal static class Program
         yield return ("spatial-abs",SpatialAbsChecks);
         yield return ("spatial-tcs",SpatialTcsChecks);
         yield return ("spatial-assist-comparison",()=>SpatialAssistComparison(false));
+        yield return ("spatial-manual-transmission",SpatialManualTransmissionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -202,6 +203,58 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialManualTransmissionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/120;
+        var p=new RefinedDrivingPowertrain(manualTransmission:true);
+        var commands=new RefinedTireDrive.Command[4];
+        void Step(double speed=0,double rpm=0,bool gas=false,bool reverse=false,bool brake=false,int? gear=null)=>
+            p.Step(dt,speed,rpm,rpm,gas,reverse,brake,0,commands,gear);
+        void Finish()
+        {
+            for(int i=0;i<30;i++)Step();
+            Require(!p.Shifting,"Manual shift finished");
+        }
+        Require(p.Gear==0&&p.ManualTransmission,"Manual starts neutral");
+        Step(gas:true);Require(p.WheelTorque==0&&p.EngineRpm>RefinedDrivingPowertrain.IdleRpm,"Neutral rev");
+        Step(gas:true,gear:1);Require(p.Gear==1&&p.Shifting&&p.WheelTorque==0&&
+            p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.Accepted,"First gear shift");
+        Step(gas:true,gear:2);Require(p.Gear==1&&p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.Busy,"Busy shift rejection");
+        Finish();Step(gas:true);Require(p.WheelTorque>0&&commands[0].DriveTorque==0&&commands[2].DriveTorque==commands[3].DriveTorque,"Manual forward rear drive");
+        Step(speed:5,rpm:600,gear:-1);Require(p.Gear==1&&p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock,"Moving reverse rejection");
+        Step(speed:5,rpm:600,gear:6);Require(p.Gear==6&&p.Shifting,"Explicit upshift");Finish();
+        Step(speed:5,rpm:700,gear:1);Require(p.Gear==6&&p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.OverRev,"Overrev downshift rejection");
+        Step(speed:5,rpm:600,gas:true);Require(p.Gear==6,"No automatic downshift");
+        Step(gear:0);Require(p.Gear==0&&p.WheelTorque==0,"Neutral disconnect");Finish();
+        Step(speed:2,gear:-1);Require(p.Gear==0&&p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock,"Neutral cannot bypass reverse interlock");
+        Step(gear:-1);Finish();Step(gas:true);Require(p.Gear==-1&&p.WheelTorque<0,"Explicit reverse throttle");
+        Step(gas:true,speed:2);Require(p.WheelTorque==0&&p.BrakeTorque==900,"Opposite motion interlock");
+        Step(gas:true,reverse:true);Require(p.WheelTorque==0&&p.BrakeTorque==900,"Legacy reverse pedal brake");
+        Step(speed:-2,gear:1);Require(p.Gear==-1&&p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock,"Forward direction interlock");
+        p.Reset();Require(p.Gear==0&&!p.Shifting&&p.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.None,"Manual reset");
+        bool rejected=false;try{Step(gear:7);}catch(ArgumentException){rejected=true;}
+        Require(rejected&&p.Gear==0,"Invalid gear rejected before mutation");
+        var a=new RefinedSpatialDrivingSession();var b=new RefinedSpatialDrivingSession(manualTransmission:false);
+        var c=new RefinedSpatialDrivingSession(manualTransmission:true,experimentalAbs:true,experimentalTcs:true);
+        double driven=0;int accepted=0;
+        for(int i=0;i<64;i++)
+        {
+            var automatic=new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48);
+            a.Step(automatic);b.Step(automatic);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48,manualGear:i==0?1:(int?)null);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.BrakeLoss>=-1e-7&&t.MaxAngularResidual<1e-6,"Manual integration audit");
+            if(c.Powertrain.Shifting)Require(c.Powertrain.WheelTorque==0,"No shift drive");
+            if(c.Powertrain.LastShiftDecision==RefinedDrivingPowertrain.ShiftDecision.Accepted)accepted++;
+            driven+=t.DriveWork;
+        }
+        Require(accepted==1&&c.Powertrain.Gear==1&&driven>0,"Manual integrated drive exercised");
+        c.Reset();Require(c.Powertrain.Gear==0&&c.Ticks==0,"Manual session reset");
+        Console.WriteLine("VECTOR LAB SPATIAL MANUAL TRANSMISSION PASS | neutral, shift interruption, direction, overrev, automatic parity, physics audit");
     }
 
     private static void SpatialTcsChecks()
