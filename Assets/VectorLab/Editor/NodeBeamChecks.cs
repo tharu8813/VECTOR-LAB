@@ -101,6 +101,7 @@ namespace VectorLab
             execute(nameof(RefinedUnsprungSuspensionChecks),RefinedUnsprungSuspensionChecks.Run);
             execute(nameof(RefinedSuspensionEnduranceChecks),RefinedSuspensionEnduranceChecks.Run);
             execute(nameof(RefinedTireFrictionChecks),RefinedTireFrictionChecks.Run);
+            execute(nameof(RefinedWheelRotationChecks),RefinedWheelRotationChecks.Run);
             execute(nameof(PowertrainChassisChecks),PowertrainChassisChecks.Run);
             execute(nameof(CasedPowertrainChecks),CasedPowertrainChecks.Run);
             execute(nameof(NodeFaceContactChecks),NodeFaceContactChecks.Run);
