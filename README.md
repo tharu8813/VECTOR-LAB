@@ -78,11 +78,17 @@ Unity Editor를 종료하고 프로젝트 루트에서 다음 명령을 실행�
 powershell -ExecutionPolicy Bypass -File .\scripts\verify-spatial-player.ps1
 ```
 
-Unity 6000.3.24f1 및 Windows Standalone 빌드 모듈이 필요하다. 필요 시 `-UnityEditor`, `-BuildTimeoutSeconds`(기본 1200), `-PlayerTimeoutSeconds`(기본 300) 인수로 경로/제한을 변경한다. 기존 씬이나 기존 알파 빌드를 덮어쓰지 않고 `Builds/SpatialDriving/verify-<ID>/VectorLab.exe`를 생성한다. 빌드 성공 마커, 실행 파일/DLL/Data, 실제 일반 실행 파일의 `-vector-spatial-full-check` 종료 코드와 두 PASS 마커를 확인한다. 새 런타임 검사는 시작 검사 72틱에 더해 LSD 가속 72틱/제동 120틱/후진 84틱/조향 48틱, Locked 12틱, 명령에 의한 바퀴 분리 1틱 및 설정/씬 초기화를 검사한다. 매 틱 실제 허브와 메시 위치 및 외부 선운동량 잔차를 검사하며 분리된 바퀴도 표시되는지 확인한다. `Logs/Verification/spatial-build-<ID>.log` 및 `spatial-player-<ID>.log`에 결과를 보관한다. PASS가 없으면 실패이며, 빌드와 로그는 진단용으로 남긴다. 이는 헤드리스 실행 검사로 화면 품질, 키보드 장치 입력, 자연 충돌 파손, 실제 FPS나 오디오 출력까지 보장하지 않는다. 기존 GitHub .NET CI는 Unity 전용 코드를 컴파일하지 않는다. ### 3차원 주행 물리 성능 개선 1단계
+Unity 6000.3.24f1 및 Windows Standalone 빌드 모듈이 필요하다. 필요 시 `-UnityEditor`, `-BuildTimeoutSeconds`(기본 1200), `-PlayerTimeoutSeconds`(기본 300) 인수로 경로/제한을 변경한다. 기존 씬이나 기존 알파 빌드를 덮어쓰지 않고 `Builds/SpatialDriving/verify-<ID>/VectorLab.exe`를 생성한다. 빌드 성공 마커, 실행 파일/DLL/Data, 실제 일반 실행 파일의 `-vector-spatial-full-check` 종료 코드와 두 PASS 마커를 확인한다. 새 런타임 검사는 시작 검사 72틱에 더해 LSD 가속 72틱/제동 120틱/후진 84틱/조향 48틱, Locked 12틱, 명령에 의한 바퀴 분리 1틱 및 설정/씬 초기화를 검사한다. 매 틱 실제 허브와 메시 위치 및 외부 선운동량 잔차를 검사하며 분리된 바퀴도 표시되는지 확인한다. `Logs/Verification/spatial-build-<ID>.log` 및 `spatial-player-<ID>.log`에 결과를 보관한다. PASS가 없으면 실패이며, 빌드와 로그는 진단용으로 남긴다. 이는 헤드리스 실행 검사로 화면 품질, 키보드 장치 입력, 자연 충돌 파손, 실제 FPS나 오디오 출력까지 보장하지 않는다. 기존 GitHub .NET CI는 Unity 전용 코드를 컴파일하지 않는다.
+
+### 3차원 주행 물리 성능 개선 1단계
 
 CI #468의 통합 세션 p95는 11.194ms였다. `SkipUnchangedContactSweeps`는 이산 면/정적 접촉에서 두 번째(반발 없는) 전체 패스에 위치 보정과 충격량·속도 변화가 전혀 없을 때만 나머지 동일 패스를 생략한다. 실제 접촉이 계속 변화하면 기존 반복 상한을 유지하며 연속 접촉 및 구형 self-contact의 반복을 줄이지 않는다. 정적 장애물이 없는 경우 빈 정적 검사도 생략한다. 3차원 주행 세션에 기본 적용하고 `optimizeContacts:false`로 기준 방식을 재현할 수 있다. 기존 연구 및 알파의 기본 솔버 설정은 유지된다. 별도로 고정 물리 틱의 불변 재료 안정성 가드 계산을 캐싱한다. 물리 120Hz, 재료 서브스텝 수, 접촉 검증 기준 및 에너지 기록은 그대로 유지한다.
 
 동일 실행에서 최적화 전후 96틱의 노드/허브 위치·속도, 빔 rest length/파손, 접촉 충격량·손실 및 에너지 장부의 정확한 일치를 검사하고 뒤집힌 차체의 실제 노면 접촉도 비교한다. 분리된 단일 면 fixture에서 4회 검사 중 정확히 2회 생략을 검증한다. `VECTOR LAB SPATIAL OPTIMIZATION PASS` 로그에 생략 패스 수, 면 쿼리 수, 두 방식의 평균 소요 시간을 출력한다. 성능 시간은 진단값이며 CI 성공 조건으로 강제하지 않는다. 신규 CI 결과와 실제 Unity FPS는 별도로 확인해야 한다. 다음은 측정 결과를 바탕으로 추가 병목 최적화 또는 경사/요철 지형의 실험 주행 연동이다.
+
+### 3차원 주행 물리 성능 개선 2단계: 병목 계측
+
+기존 비계측 96틱 성능 비교와 별도로 동일 입력을 두 모드에서 다시 실행한다. `refined-spatial-contact-stage-profile.csv`에 가속 36틱, 조향 36틱, 제동 24틱의 전체 세션 시간, 6개 상위 물리 단계 및 9개 하위 단계와 미분류 시간을 틱별로 기록한다. 하위 단계는 상위 단계에 포함되므로 중복 합산하지 않는다. 계측 모드 간 매 틱 및 비계측 모드와 최종 물리 상태/에너지 기록 일치, 타이머 포함 관계 및 초기화를 검사한다. `VECTOR LAB SPATIAL STAGE PROFILE` 로그에 모드별 평균/p95 및 상위 단계 평균을 출력한다. 계측 오버헤드가 포함되므로 비계측 지연 목표(120Hz, 8.333ms)나 Unity FPS를 이 값으로 판정하지 않는다. 이 단계는 진단 전용이며 물리 설정은 변경하지 않는다. CI 결과 확인 후 실제 병목을 선정한다.
 
 
 ### 소프트바디 주행 알파 독립 실행형 Windows 배포
