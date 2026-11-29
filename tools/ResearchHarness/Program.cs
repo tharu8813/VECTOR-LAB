@@ -14,6 +14,7 @@ internal static class Program
         yield return ("spatial-benchmark-plan",SpatialBenchmarkPlanChecks);
         yield return ("fixed-tick-clock",FixedTickClockChecks);
         yield return ("spatial-render-snapshots",SpatialRenderSnapshotChecks);
+        yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -59,6 +60,51 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialWheelPoseChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Near(Vector3 a,Vector3 b)=>(a-b).sqrMagnitude<1e-8f;
+        void Frame(SpatialWheelPose p)
+        {
+            Require(Math.Abs(p.Forward.magnitude-1)<1e-5&&Math.Abs(p.Up.magnitude-1)<1e-5&&
+                Math.Abs(p.Right.magnitude-1)<1e-5&&Math.Abs(Vector3.Dot(p.Forward,p.Up))<1e-5&&
+                Near(Vector3.Cross(p.Up,p.Forward),p.Right),"Orthonormal wheel frame");
+        }
+        var flat=SpatialWheelPose.FromGeometry(Vector3.forward,Vector3.up);
+        Frame(flat);Require(Near(flat.Right,Vector3.right)&&flat.CamberDegrees(true)==0,"Flat camber");
+        foreach(float roll in new[]{-15f,15f})
+        {
+            var q=Quaternion.AngleAxis(roll,Vector3.forward);
+            var p=SpatialWheelPose.FromGeometry(q*Vector3.forward,q*Vector3.up);
+            Frame(p);Require(Near(p.Up,q*Vector3.up)&&Math.Abs(p.CamberDegrees(true)+roll)<1e-4&&
+                Math.Abs(p.CamberDegrees(false)-roll)<1e-4,"Signed camber");
+            var yaw=Quaternion.AngleAxis(53,Vector3.up);
+            var rotated=SpatialWheelPose.FromGeometry(yaw*p.Forward,yaw*p.Up);
+            Require(Math.Abs(rotated.CamberDegrees(true)-p.CamberDegrees(true))<1e-4,"Yaw independent camber");
+            Frame(SpatialWheelPose.Blend(flat,p,.5f));
+            Require(Math.Abs(SpatialWheelPose.Blend(flat,p,.5f).CamberDegrees(true)+roll*.5f)<1e-4,"Midpoint camber");
+            var rig=new RefinedSpatialSuspension(guided:true,groundContact:true,initialRollDegrees:roll,breakable:true);
+            var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+            var live=rig.WheelPose(corner);Frame(live);
+            Require(Math.Abs(live.CamberDegrees(false)-roll)<.01,"Rig roll geometry");
+            rig.BreakGuide(corner,0);rig.BreakGuide(corner,1);
+            var released=rig.WheelPose(corner);
+            Require(rig.IsWheelDetached(corner)&&Near(released.Up,live.Up),"Detachment preserves pose");
+            rig.ApplyHubImpulse(corner,Vector3.right*20);
+            rig.Solver.ApplyImpulse(28,Vector3.up*2);
+            rig.Solver.Step(1f/120,256,Vector3.zero);
+            Require(Near(rig.WheelPose(corner).Up,released.Up)&&Near(rig.WheelPose(corner).Forward,released.Forward),"Detached pose independent of chassis");
+            rig.Reset();Require(!rig.IsWheelDetached(corner)&&Near(rig.WheelPose(corner).Up,live.Up),"Reset pose");
+        }
+        foreach(var p in new[]{
+            SpatialWheelPose.FromGeometry(Vector3.zero,Vector3.zero),
+            SpatialWheelPose.FromGeometry(Vector3.forward,Vector3.forward),
+            SpatialWheelPose.FromGeometry(new Vector3(float.NaN,0,0),Vector3.up),
+            SpatialWheelPose.Blend(flat,SpatialWheelPose.FromGeometry(Vector3.back,Vector3.up),.5f)})
+            Frame(p);
+        Console.WriteLine("VECTOR LAB SPATIAL WHEEL POSE PASS | roll, yaw, signed camber, blend, fallback, detachment, reset");
+    }
+
     private static void SpatialRenderSnapshotChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -75,6 +121,7 @@ internal static class Program
             var old=solver.Position(14);var center=a.Center;
             var oldHub=a.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft);
             float oldSpin=spins[0];
+            var oldPose=a.Rig.WheelPose(RefinedSuspensionSupport.Corner.FrontLeft);
             var input=new RefinedSpatialDrivingSession.Input(gas:true,steer:t>=12?.3f:0);
             a.Step(input);b.Step(input);
             for(int i=0;i<4;i++)spins[i]=(spins[i]+(float)(a.Rig.AngularSpeed((RefinedSuspensionSupport.Corner)i)*RefinedSpatialDrivingSession.Dt*Mathf.Rad2Deg))%360f;
@@ -85,6 +132,8 @@ internal static class Program
             Require(Same(snap.Center(0),center)&&Same(snap.Center(1),a.Center)&&
                 Same(snap.Hub(0,0),oldHub)&&Same(snap.Hub(0,1),a.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft)),"Camera and hub endpoints");
             Require(snap.WheelSpin(0,0)==oldSpin&&snap.WheelSpin(0,1)==spins[0],"Spin endpoints");
+            Require(Same(snap.WheelPose(0,0).Up,oldPose.Up)&&Same(snap.WheelPose(0,1).Up,
+                a.Rig.WheelPose(RefinedSuspensionSupport.Corner.FrontLeft).Up),"Wheel pose endpoints");
             Require(Same(snap.Node(14,-1),old)&&Same(snap.Node(14,2),solver.Position(14)),"Alpha clamped");
             SpatialBenchmarkPlan.RequireAxialParity(a,b);
         }
