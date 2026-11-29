@@ -37,6 +37,9 @@ namespace VectorLab.Research
         private GameObject roadObject,trackVisualRoot;
         private Material[] trackMarkMaterials;
         private bool outsideTrack;
+        private bool showDrivingHud=true,showDrivingDiagnostics;
+        private GUIStyle hudTitle,hudValue,hudSmall,hudText,hudButton;
+        private static readonly string[] TrackButtons={"1  FREE","2  BRAKE","3  SLALOM","4  FRONT","5  OFFSET"};
         private Material roadMaterial,wheelMaterial,rimMaterial,rotorMaterial;
         private Mesh drivingWheelMesh;
         private int drivingSubsteps;
@@ -211,8 +214,11 @@ namespace VectorLab.Research
                     {SelectTrack((RefinedDrivingTrack.Mode)i);return;}
                 }
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
+                if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
+                if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
+                if(Input.GetKeyDown(KeyCode.P))ToggleDrivingPause();
             }
-            if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}}
+            if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}if(!running&&solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
             if(!running||solver==null||failed)return;
             try
             {
@@ -527,39 +533,121 @@ namespace VectorLab.Research
         {
             drivingScenario=mode;ResetPreview();
         }
+        private void ToggleDrivingPause()
+        {
+            if(failed||outsideTrack||solver==null)return;
+            if(running)PausePreview();else RunPreview();
+        }
+        private static readonly Color HudPanel=new Color(.045f,.065f,.085f,.94f);
+        private static readonly Color HudTrack=new Color(.15f,.20f,.25f,1);
+        private static readonly Color HudAccent=new Color(.28f,.88f,.83f);
+        private static readonly Color HudWarning=new Color(1,.68f,.28f);
+        private static readonly Color HudDanger=new Color(1,.34f,.32f);
+        private static void HudFill(Rect rect,Color color)
+        {
+            var old=GUI.color;GUI.color=color;
+            GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=old;
+        }
+        private void PrepareHud()
+        {
+            if(hudTitle!=null)return;
+            hudTitle=new GUIStyle(GUI.skin.label){fontSize=16,fontStyle=FontStyle.Bold};
+            hudValue=new GUIStyle(GUI.skin.label){fontSize=54,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleLeft};
+            hudSmall=new GUIStyle(GUI.skin.label){fontSize=12};
+            hudText=new GUIStyle(GUI.skin.label){fontSize=14,wordWrap=true};
+            hudButton=new GUIStyle(GUI.skin.button){fontSize=12,fontStyle=FontStyle.Bold};
+            foreach(var style in new[]{hudTitle,hudValue,hudSmall,hudText})style.normal.textColor=Color.white;
+        }
+        private static void HudLabel(Rect rect,string text,GUIStyle style,Color color)
+        {
+            var old=GUI.contentColor;GUI.contentColor=color;GUI.Label(rect,text,style);GUI.contentColor=old;
+        }
         private void DrivingGui()
         {
-            GUILayout.BeginArea(new Rect(12,12,460,340),GUI.skin.box);
-            GUILayout.Label("VECTOR LAB / SOFTBODY DRIVE ALPHA");
-            if(drivingRig!=null&&solver!=null)
+            PrepareHud();
+            var previous=GUI.matrix;
+            var previousColor=GUI.color;
+            var previousContent=GUI.contentColor;
+            try
             {
-                var v=solver.Momentum()/drivingRig.SprungMass;
-                string gear=powertrain.Gear<0?"R":powertrain.Gear.ToString();
-                GUILayout.Label($"{new Vector3(v.x,0,v.z).magnitude*3.6f:F1} km/h | gear {gear} | engine {powertrain.EngineRpm:F0} RPM");
-                GUILayout.Label($"Wheel {Math.Abs(drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft)):F0} RPM | torque {powertrain.WheelTorque:F0} Nm{(powertrain.Shifting?" | SHIFT":"")}");
-                GUILayout.Label($"Steering {steering:F0} deg | broken beams {brokenBeams} | detached {DetachedNodes}");
-                GUILayout.Label($"Physics {framePhysicsMs:F1} ms/frame | mesh {lastRefreshMs:F1} ms");
-                GUILayout.Label($"Simulation {simulationRate:P0} realtime | dropped {DroppedWallSeconds:F1} s");
+                // At low resolution, scale all instrument groups together.
+                float scale=Mathf.Min(1.5f,Mathf.Min(Screen.width/1000f,Screen.height/600f));
+                if(scale<=0)return;
+                GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+                float w=Screen.width/scale,h=Screen.height/scale;
+                GUI.color=Color.white;GUI.contentColor=Color.white;
+                if(!showDrivingHud)
+                {
+                    HudFill(new Rect(12,12,155,30),HudPanel);
+                    if(GUI.Button(new Rect(16,15,147,24),"H  Show HUD",hudButton))showDrivingHud=true;
+                    if(failed||outsideTrack)HudLabel(new Rect(180,12,600,30),failed?"FAILED - R reset":"OUTSIDE TRACK - R reset",hudTitle,HudWarning);
+                    return;
+                }
+                var muted=new Color(.67f,.75f,.81f);
+                HudFill(new Rect(16,16,390,142),HudPanel);
+                HudLabel(new Rect(30,25,350,24),"VECTOR LAB   /   DRIVING ALPHA",hudTitle,HudAccent);
+                HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name,hudTitle,Color.white);
+                HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
+                float top=w-354;
+                HudFill(new Rect(top,16,338,126),HudPanel);
+                HudLabel(new Rect(top+12,23,310,22),"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
+                for(int i=0;i<5;i++)
+                {
+                    int column=i%3,row=i/3;
+                    Rect button=new Rect(top+12+column*105,50+row*34,101,29);
+                    bool selected=(int)drivingScenario==i;
+                    var old=GUI.backgroundColor;GUI.backgroundColor=selected?HudAccent:Color.white;
+                    bool click=GUI.Button(button,TrackButtons[i],hudButton);
+                    GUI.backgroundColor=old;
+                    if(click&&!selected)SelectTrack((RefinedDrivingTrack.Mode)i);
+                }
+                var v=solver==null||drivingRig==null?Vector3.zero:solver.Momentum()/drivingRig.SprungMass;
+                var data=new RefinedDrivingHudData(new Vector3(v.x,0,v.z).magnitude,
+                    powertrain.EngineRpm,powertrain.Gear,solver==null?0:brokenBeams,model==null?0:model.BeamCount,
+                    DetachedNodes,steering,simulationRate);
+                float x=w-392,y=h-194;
+                HudFill(new Rect(x,y,376,154),HudPanel);
+                HudLabel(new Rect(x+14,y+6,190,20),"SPEED  /  km/h",hudSmall,muted);
+                HudLabel(new Rect(x+12,y+23,210,65),data.SpeedKmh.ToString("D2"),hudValue,Color.white);
+                HudLabel(new Rect(x+231,y+6,120,20),powertrain.Shifting?"SHIFTING":"GEAR",hudSmall,powertrain.Shifting?HudWarning:muted);
+                HudLabel(new Rect(x+228,y+23,100,65),data.Gear,hudValue,HudAccent);
+                HudLabel(new Rect(x+14,y+88,220,22),$"ENGINE   {data.Rpm:N0} RPM",hudText,Color.white);
+                HudFill(new Rect(x+14,y+114,348,12),HudTrack);
+                HudFill(new Rect(x+14,y+114,348*(float)data.RpmFraction,12),data.RpmFraction>.9?HudDanger:HudAccent);
+                for(int i=1;i<7;i++)HudFill(new Rect(x+14+348*i/7f,y+114,1,12),HudPanel);
+                HudLabel(new Rect(x+14,y+129,270,19),"0                          3,500                   6,500",hudSmall,muted);
+                float dy=h-194;
+                HudFill(new Rect(16,dy,306,154),HudPanel);
+                HudLabel(new Rect(30,dy+9,270,22),"STRUCTURAL DAMAGE",hudTitle,muted);
+                HudLabel(new Rect(30,dy+36,272,24),$"Broken beams  {data.Broken} / {data.TotalBeams}",hudText,data.Broken>0?HudWarning:Color.white);
+                HudFill(new Rect(30,dy+63,278,7),HudTrack);
+                HudFill(new Rect(30,dy+63,278*(float)data.BrokenFraction,7),HudDanger);
+                HudLabel(new Rect(30,dy+76,270,20),$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
+                HudLabel(new Rect(30,dy+105,270,18),$"STEERING   {steering:+0;-0;0} deg",hudSmall,muted);
+                HudFill(new Rect(30,dy+128,278,5),HudTrack);
+                HudFill(new Rect(168,dy+123,2,15),muted);
+                HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+121,6,19),HudAccent);
+                HudFill(new Rect(16,h-32,w-32,24),HudPanel);
+                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   B BEAMS   F3 DATA   H HUD",hudSmall,muted);
+                if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
+                if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
+                if(showDrivingDiagnostics)
+                {
+                    HudFill(new Rect(16,170,390,116),HudPanel);
+                    HudLabel(new Rect(30,176,360,23),"PHYSICS TELEMETRY",hudTitle,HudAccent);
+                    HudLabel(new Rect(30,202,360,20),$"Physics {framePhysicsMs:F1} ms/frame  |  Mesh {lastRefreshMs:F1} ms",hudSmall,Color.white);
+                    HudLabel(new Rect(30,224,360,20),$"Simulation {data.SimulationRate:P0} realtime  |  Dropped {DroppedWallSeconds:F1} s",hudSmall,Color.white);
+                    HudLabel(new Rect(30,246,360,20),$"Wheel torque {powertrain.WheelTorque:F0} Nm  |  Substeps {drivingSubsteps}",hudSmall,muted);
+                }
+                if(failed||outsideTrack||!running)
+                {
+                    float bx=(w-340)*.5f;
+                    HudFill(new Rect(bx,16,340,65),HudPanel);
+                    HudLabel(new Rect(bx+12,23,316,26),failed?"SIMULATION FAILED":outsideTrack?"OUTSIDE TEST PAD":"PAUSED",hudTitle,HudWarning);
+                    HudLabel(new Rect(bx+12,50,316,22),failed?"Check Console / R reset":outsideTrack?"R to restart":"P to resume",hudSmall,Color.white);
+                }
             }
-            GUILayout.Label("WASD / arrows drive | Space brake | R reset | B beams");
-            if(track!=null)
-            {
-                GUILayout.Label("Track: "+track.Name);
-                GUILayout.Label(track.Instruction);
-            }
-            GUILayout.BeginHorizontal();
-            if(GUILayout.Button("1 Free"))SelectTrack(RefinedDrivingTrack.Mode.Free);
-            if(GUILayout.Button("2 Brake"))SelectTrack(RefinedDrivingTrack.Mode.Braking);
-            if(GUILayout.Button("3 Slalom"))SelectTrack(RefinedDrivingTrack.Mode.Slalom);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if(GUILayout.Button("4 Frontal"))SelectTrack(RefinedDrivingTrack.Mode.Frontal);
-            if(GUILayout.Button("5 Offset"))SelectTrack(RefinedDrivingTrack.Mode.Offset);
-            GUILayout.EndHorizontal();
-            if(outsideTrack)GUILayout.Label("Outside test pad - press R to restart.");
-            if(failed)GUILayout.Label("FAILED - check Console");
-            if(GUILayout.Button("Reset vehicle"))ResetPreview();
-            GUILayout.EndArea();
+            finally{GUI.matrix=previous;GUI.color=previousColor;GUI.contentColor=previousContent;}
         }
         private void OnGUI()
         {
