@@ -811,9 +811,9 @@ namespace VectorLab.Research
                     wheels[i].SetActive(true);
                     wheels[i].transform.localPosition=spatialPoseInterpolated?spatialSnapshots.Hub(i,spatialRenderAlpha):rig.HubPosition(corner);
                     float steer=i<2&&!rig.IsWheelDetached(corner)?(spatialPoseInterpolated?spatialSnapshots.Steering(spatialRenderAlpha):steering):0;
-                    var heading=spatialPoseInterpolated?spatialSnapshots.WheelHeading(i,spatialRenderAlpha):rig.WheelHeading(corner);
+                    var pose=spatialPoseInterpolated?spatialSnapshots.WheelPose(i,spatialRenderAlpha):rig.WheelPose(corner);
                     float spin=spatialPoseInterpolated?spatialSnapshots.WheelSpin(i,spatialRenderAlpha):wheelAngles[i];
-                    wheels[i].transform.localRotation=Quaternion.LookRotation(heading)*Quaternion.Euler(0,steer,0)*Quaternion.Euler(spin,0,0);
+                    wheels[i].transform.localRotation=Quaternion.LookRotation(pose.Forward,pose.Up)*Quaternion.Euler(0,steer,0)*Quaternion.Euler(spin,0,0);
                     continue;
                 }
                 var sample=drivingRig.Evaluate(corner,0);

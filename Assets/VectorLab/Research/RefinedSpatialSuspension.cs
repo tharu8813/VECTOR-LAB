@@ -64,6 +64,7 @@ namespace VectorLab.Research
         private readonly GuideFailure[,] guideFailures=new GuideFailure[4,2];
         private readonly bool[] detached=new bool[4];
         private readonly Vector3[] detachedForward=new Vector3[4];
+        private readonly SpatialWheelPose[] detachedVisualPose=new SpatialWheelPose[4];
         public bool Breakable { get; }
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
@@ -229,7 +230,8 @@ namespace VectorLab.Research
             Solver.Reset();graph.Refresh();
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
-            Array.Clear(detachedForward,0,4);BrokenGuideCount=DetachedWheelCount=0;
+            Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
+            BrokenGuideCount=DetachedWheelCount=0;
         }
         public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)];
         public Vector3 HubVelocity(RefinedSuspensionSupport.Corner c)=>velocity[Index(c)];
@@ -242,6 +244,16 @@ namespace VectorLab.Research
             heading.y=0;
             return heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
         }
+        // Read-only geometric estimate from the strut and longitudinal rail.
+        // The hub is a point mass, not a rigid upright; this is deliberately
+        // separate from the existing tangent-plane traction/contact model.
+        public SpatialWheelPose WheelPose(RefinedSuspensionSupport.Corner c)
+        {
+            int i=Index(c);
+            return detached[i]?detachedVisualPose[i]:AttachedWheelPose(i);
+        }
+        private SpatialWheelPose AttachedWheelPose(int i)=>
+            SpatialWheelPose.FromGeometry(RailForward(i),StrutTop(i,Solver.Position)-hub[i]);
         // Effective rolling contact arm, not a mesh collision or independent camber state.
         public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]-Vector3.up*(float)Radius;
         public Vector3 Momentum()
@@ -306,6 +318,7 @@ namespace VectorLab.Research
                 // Release the strut and powered connection with the last rail
                 // heading; do not change hub position, velocity, spin or mass.
                 detachedForward[i]=RailForward(i).normalized;
+                detachedVisualPose[i]=AttachedWheelPose(i);
                 detached[i]=true;DetachedWheelCount++;
             }
         }

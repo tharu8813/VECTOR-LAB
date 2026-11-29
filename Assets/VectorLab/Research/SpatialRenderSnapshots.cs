@@ -10,7 +10,8 @@ namespace VectorLab.Research
         private sealed class Frame
         {
             public readonly Vector3[] Nodes;
-            public readonly Vector3[] Hubs=new Vector3[4],WheelHeadings=new Vector3[4];
+            public readonly Vector3[] Hubs=new Vector3[4];
+            public readonly SpatialWheelPose[] WheelPoses=new SpatialWheelPose[4];
             public readonly float[] Spins=new float[4],SpinSteps=new float[4];
             public Vector3 Center,Heading;
             public float Speed,Steering;
@@ -43,7 +44,7 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
-                current.Hubs[i]=rig.HubPosition(c);current.WheelHeadings[i]=rig.WheelHeading(c);
+                current.Hubs[i]=rig.HubPosition(c);current.WheelPoses[i]=rig.WheelPose(c);
                 current.Spins[i]=spinAngles[i];
                 current.SpinSteps[i]=(float)(rig.AngularSpeed(c)*RefinedSpatialDrivingSession.Dt*Mathf.Rad2Deg);
                 if(rig.IsWheelDetached(c))current.DetachedMask|=1<<i;
@@ -73,7 +74,11 @@ namespace VectorLab.Research
         public Vector3 Hub(int i,float alpha)=>Blend(previous.Hubs[i],current.Hubs[i],Alpha(alpha));
         public Vector3 Center(float alpha)=>Blend(previous.Center,current.Center,Alpha(alpha));
         public Vector3 Heading(float alpha)=>Direction(previous.Heading,current.Heading,Alpha(alpha));
-        public Vector3 WheelHeading(int i,float alpha)=>Direction(previous.WheelHeadings[i],current.WheelHeadings[i],Alpha(alpha));
+        public SpatialWheelPose WheelPose(int i,float alpha)
+        {
+            float t=Alpha(alpha);
+            return t>=1?current.WheelPoses[i]:SpatialWheelPose.Blend(previous.WheelPoses[i],current.WheelPoses[i],t);
+        }
         public float Speed(float alpha)=>Blend(previous.Speed,current.Speed,Alpha(alpha));
         public float Steering(float alpha)=>Blend(previous.Steering,current.Steering,Alpha(alpha));
         public float WheelSpin(int i,float alpha)
