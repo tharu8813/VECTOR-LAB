@@ -40,7 +40,8 @@ namespace VectorLab.Research
         {
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
-            // Curved wheel terrain is deliberately separate from the flat body plane.
+            // Road sessions exclude the old flat body plane. The optional
+            // node terrain adapter supplies body reactions on the same road.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;

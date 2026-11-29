@@ -19,6 +19,7 @@ internal static class Program
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
+        yield return ("spatial-body-terrain",SpatialBodyTerrainChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -64,6 +65,57 @@ internal static class Program
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }
+    private static void SpatialBodyTerrainChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const float dt=1f/480,radius=.04f;
+        var flat=new RefinedSpatialRoad(useBodyTerrainContact:true);
+        var p=new Vector3(0,.03f,0);var surface=flat.ContactAt(p);
+        var a=SpatialBodyTerrainContact.Evaluate(p,Vector3.down,2,radius,surface,dt);
+        var b=SpatialBodyTerrainContact.Evaluate(p,Vector3.down,10,radius,surface,dt);
+        Require(a.Hits==1&&a.Impulse.y>0&&a.Impulse.x==0&&a.Impulse.z==0&&a.Work<0,"Normal reaction");
+        Require((a.Impulse/2-b.Impulse/10).sqrMagnitude<1e-10f,"Mass scaled contact");
+        Require(SpatialBodyTerrainContact.Evaluate(p,Vector3.up*10,2,radius,surface,dt).Hits==0,"No tensile contact");
+        Require(SpatialBodyTerrainContact.Evaluate(Vector3.up,Vector3.down,2,radius,surface,dt).Hits==0,"Clearance");
+        var bank=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Bank,.3f,useBodyTerrainContact:true);
+        var q=bank.ContactAt(new Vector3(1,.31f,0));
+        var reaction=SpatialBodyTerrainContact.Evaluate(new Vector3(1,.31f,0),-q.Normal,2,radius,q,dt);
+        Require(reaction.Impulse.x<0&&reaction.Impulse.y>0&&Vector3.Cross(reaction.Impulse,q.Normal).sqrMagnitude<1e-10f,"Bank normal");
+        var guard=new RefinedSpatialDrivingSession();
+        bool rejected=false;try{SpatialBodyTerrainContact.Apply(guard.Rig.Model,guard.Rig.Solver,flat,dt);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Reject double ground contact");
+        var baseline=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        var disabled=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(useBodyTerrainContact:false));
+        for(int i=0;i<16;i++)
+        {baseline.Step(default);disabled.Step(default);SpatialBenchmarkPlan.RequireAxialParity(baseline,disabled);}
+        // Start on an elevated road that actually intersects low body nodes,
+        // rather than depending on whether suspension bottoming happens in
+        // an arbitrarily short driving test. Choose the height via live data.
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float lowest=float.PositiveInfinity;
+        for(int i=0;i<probe.Rig.Model.NodeCount;i++)
+        {
+            var n=probe.Rig.Model.Node(i);
+            if(!n.Fixed)lowest=Mathf.Min(lowest,n.Position.y-n.Radius);
+        }
+        // Grade with zero slope is flat; curb top provides a raised plane.
+        Require(lowest<.3f,"Fixture has low chassis nodes");
+        var elevated=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.3f,curbStart:-100,useBodyTerrainContact:true);
+        var session=new RefinedSpatialDrivingSession(road:elevated);
+        int hits=0;float penetration=0;double work=0;
+        for(int i=0;i<24;i++)
+        {
+            var before=session.Rig.Momentum();var t=session.Step(default);
+            var residual=session.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            hits+=t.BodyTerrainHits;penetration=Mathf.Max(penetration,t.BodyTerrainMaxPenetration);work+=t.BodyTerrainWork;
+            Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6,"Terrain momentum and tire audit");
+            Require(!double.IsNaN(t.BodyTerrainWork)&&!double.IsInfinity(t.BodyTerrainWork),"Finite terrain work");
+        }
+        Require(hits>0&&penetration>0&&!double.IsNaN(work),"Terrain body contacts exercised");
+        session.Reset();Require(session.LastTick.BodyTerrainHits==0&&session.LastTick.BodyTerrainImpulse.sqrMagnitude==0,"Reset terrain ledger");
+        Console.WriteLine("VECTOR LAB SPATIAL BODY TERRAIN PASS | normal, mass scaling, separation, bank, no double ground, integrated audit");
+    }
+
     private static void SpatialCurbCcdChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
