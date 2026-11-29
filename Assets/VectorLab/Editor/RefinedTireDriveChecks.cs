@@ -156,8 +156,45 @@ namespace VectorLab
                 data.BrokenFraction==0&&data.SteeringFraction==0&&data.SimulationRate==0,"HUD unavailable data");
             Debug.Log("VECTOR LAB DRIVING HUD DATA PASS | speed RPM gear | damage fraction | bounded gauges");
         }
+        private static void CheckDrivingHandling()
+        {
+            Require(RefinedDrivingHandling.SteeringLimit(0)==26&&RefinedDrivingHandling.SteeringLimit(18)==11,
+                "Low/high speed steering limits");
+            float last=26;
+            for(int i=0;i<=40;i++)
+            {
+                float speed=i*.5f,limit=RefinedDrivingHandling.SteeringLimit(speed);
+                Require(limit<=last+1e-6f&&limit>=11&&limit==RefinedDrivingHandling.SteeringLimit(-speed),"Monotonic symmetric steering limits");
+                last=limit;
+            }
+            float left=0,right=0;
+            for(int i=0;i<120;i++)
+            {
+                left=RefinedDrivingHandling.SteeringStep(left,-1,18,Dt);
+                right=RefinedDrivingHandling.SteeringStep(right,1,18,Dt);
+                Require(Math.Abs(left+right)<1e-6f&&right<=11.00001f,"Mirrored steering");
+            }
+            Require(Math.Abs(right-11)<1e-5f,"High speed steering converges");
+            for(int i=0;i<12;i++)right=RefinedDrivingHandling.SteeringStep(right,0,18,Dt);
+            Require(Math.Abs(right)<1e-6f,"Steering return to center");
+            var center=new Vector3(2,1,5);
+            var slow=RefinedDrivingHandling.CameraTarget(center,Vector3.forward,0,RefinedDrivingHandling.CameraMode.Chase);
+            var fast=RefinedDrivingHandling.CameraTarget(center,Vector3.forward,18,RefinedDrivingHandling.CameraMode.Chase);
+            var near=RefinedDrivingHandling.CameraTarget(center,Vector3.forward,0,RefinedDrivingHandling.CameraMode.Near);
+            var top=RefinedDrivingHandling.CameraTarget(center,Vector3.forward,0,RefinedDrivingHandling.CameraMode.Overhead);
+            var turn=RefinedDrivingHandling.CameraTarget(center,Vector3.right,0,RefinedDrivingHandling.CameraMode.Chase);
+            var fallback=RefinedDrivingHandling.CameraTarget(center,Vector3.zero,0,RefinedDrivingHandling.CameraMode.Chase);
+            Require(fast.Position.z<slow.Position.z&&fast.Fov>slow.Fov&&fast.Look.z>slow.Look.z,"Speed-dependent chase framing");
+            Require(near.Position.z>slow.Position.z&&top.Position.y>slow.Position.y,"Distinct camera modes");
+            Require(turn.Position.x<center.x&&turn.Look.x>center.x&&Math.Abs(turn.Position.z-center.z)<1e-6f&&
+                fallback.Position.Equals(slow.Position),"Heading-relative and fallback camera");
+            float whole=RefinedDrivingHandling.Blend(6,1f/30),half=RefinedDrivingHandling.Blend(6,1f/60);
+            Require(Math.Abs(whole-(1-(1-half)*(1-half)))<1e-6f,"Frame-rate-independent smoothing");
+            Debug.Log("VECTOR LAB DRIVING HANDLING PASS | symmetric steering | camera profiles | smoothing");
+        }
         public static void Run()
         {
+            CheckDrivingHandling();
             CheckDrivingHud();
             CheckDrivingTracks();
             CheckDrivingVisualGeometry();
