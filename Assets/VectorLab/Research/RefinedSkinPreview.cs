@@ -83,6 +83,10 @@ namespace VectorLab.Research
         private RefinedDrivingHandling.CameraMode cameraMode;
         private Vector3 cameraLook;
         private bool cameraSnap=true;
+        private RefinedDrivingAudio drivingAudio;
+        private bool soundMuted;
+        private float pendingImpact,tireSoundGain;
+        private bool pendingShift;
         public void ConfigureDriving(Camera camera)
         {drivingMode=true;drivingCamera=camera;showBeams=false;autoRun=true;}
         private RefinedFrontChassis model;
@@ -203,7 +207,11 @@ namespace VectorLab.Research
             }
             CreateResearchVisuals();
             if(sedanSource!=null)CreateSedan();
-            if(drivingMode)CreateDrivingVisuals();
+            if(drivingMode)
+            {
+                CreateDrivingVisuals();
+                CreateDrivingAudio();
+            }
             limit=drivingMode?int.MaxValue:roof?30:24;completed=0;accumulator=0;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(drivingMode)running=true;
             else if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
@@ -225,7 +233,7 @@ namespace VectorLab.Research
         [ContextMenu("Research/Run")]
         public void RunPreview(){if(solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
         [ContextMenu("Research/Pause")]
-        public void PausePreview(){running=false;accumulator=0;}
+        public void PausePreview(){running=false;accumulator=0;drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;}
         [ContextMenu("Research/Step One Tick")]
         public void StepPreview()
         {
@@ -246,6 +254,7 @@ namespace VectorLab.Research
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
+                if(Input.GetKeyDown(KeyCode.M)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
                 if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
                 if(Input.GetKeyDown(KeyCode.P))ToggleDrivingPause();
             }
@@ -290,11 +299,21 @@ namespace VectorLab.Research
                     (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
                 float signed=Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
                 steering=RefinedDrivingHandling.SteeringStep(steering,desired,signed,Dt);
+                int previousGear=powertrain.Gear;
+                long previousHits=solver.BoxContactImpulseCount;
+                Vector3 previousImpulse=solver.ContactImpulse;
                 powertrain.Step(Dt,signed,
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearLeft),
                     drivingRig.Drive.Rpm(RefinedSuspensionSupport.Corner.RearRight),
                     gas,reverse,scriptedDrive?scriptedBrake:Input.GetKey(KeyCode.Space),steering,drivingCommands);
-                drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands);
+                var driveTick=drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands);
+                tireSoundGain=RefinedDrivingSound.TireGain(driveTick.TireLoss,Dt,signed);
+                if(drivingAudio!=null&&!soundMuted&&!scriptedDrive)
+                {
+                    pendingShift|=previousGear!=powertrain.Gear;
+                    if(solver.BoxContactImpulseCount>previousHits)
+                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.ContactImpulse-previousImpulse).magnitude));
+                }
                 for(int i=0;i<4;i++)wheelAngles[i]=(wheelAngles[i]+(float)(drivingRig.Drive.AngularSpeed((RefinedSuspensionSupport.Corner)i)*Dt*Mathf.Rad2Deg))%360f;
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
@@ -555,13 +574,34 @@ namespace VectorLab.Research
                 wheels[i].transform.localRotation=Quaternion.LookRotation(rail)*Quaternion.Euler(0,i<2?steering:0,0)*Quaternion.Euler(wheelAngles[i],0,0);
             }
         }
+        private void CreateDrivingAudio()
+        {
+            // Headless checks deliberately do not require an audio device.
+            if(Application.isBatchMode||drivingCamera==null)return;
+            try
+            {
+                if(drivingCamera.GetComponent<AudioListener>()==null&&UnityEngine.Object.FindFirstObjectByType<AudioListener>()==null)
+                    drivingCamera.gameObject.AddComponent<AudioListener>();
+                drivingAudio=new RefinedDrivingAudio(transform);
+            }
+            catch(Exception e){Debug.LogWarning("Driving audio unavailable: "+e.Message,this);}
+        }
+        private void UpdateDrivingAudio()
+        {
+            if(drivingAudio==null)return;
+            drivingAudio.Update(running&&!failed&&!soundMuted&&solver!=null,powertrain.EngineRpm,
+                powertrain.WheelTorque,powertrain.Shifting,tireSoundGain,pendingImpact,pendingShift,Time.unscaledDeltaTime);
+            pendingImpact=0;pendingShift=false;
+        }
         private void CycleDrivingCamera()
         {
             cameraMode=(RefinedDrivingHandling.CameraMode)(((int)cameraMode+1)%3);
         }
         private void LateUpdate()
         {
-            if(!drivingMode||solver==null||drivingCamera==null)return;
+            if(!drivingMode)return;
+            UpdateDrivingAudio();
+            if(solver==null||drivingCamera==null)return;
             var pose=RefinedDrivingHandling.CameraTarget(DrivingCenter,DriveForward(),DrivingForwardSpeed,cameraMode);
             var target=transform.TransformPoint(pose.Position);
             var look=transform.TransformPoint(pose.Look);
@@ -639,7 +679,7 @@ namespace VectorLab.Research
                 var muted=new Color(.67f,.75f,.81f);
                 HudFill(new Rect(16,16,390,142),HudPanel);
                 HudLabel(new Rect(30,25,350,24),"VECTOR LAB   /   DRIVING ALPHA",hudTitle,HudAccent);
-                HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode,hudTitle,Color.white);
+                HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode+(soundMuted?"  /  MUTED":""),hudTitle,Color.white);
                 HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
                 HudFill(new Rect(top,16,338,126),HudPanel);
@@ -681,7 +721,7 @@ namespace VectorLab.Research
                 HudFill(new Rect(168,dy+123,2,15),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+121,6,19),HudAccent);
                 HudFill(new Rect(16,h-32,w-32,24),HudPanel);
-                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   B BEAMS   F3 DATA   H HUD",hudSmall,muted);
+                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   H HUD",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
                 if(showDrivingDiagnostics)
@@ -786,6 +826,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
+            drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;drivingLayout=null;
             renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);
             if(roadObject!=null){roadObject.SetActive(false);Destroy(roadObject);}roadObject=null;
