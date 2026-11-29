@@ -1,7 +1,8 @@
 param(
     [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
     [switch]$BuildImpact,
-    [switch]$StrictResearch
+    [switch]$StrictResearch,
+    [switch]$ProfileResearch
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -18,6 +19,15 @@ function Invoke-EditorCheck([string]$Method, [string]$LogName, [string]$Marker) 
 Invoke-EditorCheck 'VectorLab.NodeBeamChecks.Run' 'node-beam.log' 'VECTOR LAB NODE BEAM PASS'
 if ($StrictResearch) {
     Invoke-EditorCheck 'VectorLab.LongitudinalPowertrainChecks.RunStrict' 'longitudinal-strict.log' 'VECTOR LAB LONGITUDINAL ENERGY GATE PASS'
+}
+if ($ProfileResearch) {
+    $profileCsv = Join-Path $root 'Logs\RefinedOperatingPoint\operating-point.csv'
+    Remove-Item -LiteralPath $profileCsv -ErrorAction SilentlyContinue
+    Invoke-EditorCheck 'VectorLab.RefinedOperatingPointChecks.Run' 'refined-operating-point.log' 'VECTOR LAB OPERATING POINT PASS | UnityEditor-'
+    if (-not (Test-Path -LiteralPath $profileCsv -PathType Leaf)) { throw "Missing operating point CSV: $profileCsv" }
+    $rows = @(Import-Csv -LiteralPath $profileCsv)
+    if ($rows.Count -ne 36 -or @($rows | Where-Object { $_.environment -notlike 'UnityEditor-*' }).Count -ne 0) { throw "Invalid operating point CSV: $profileCsv" }
+    Write-Host "Research profile: $profileCsv (timing budget is diagnostic)"
 }
 Invoke-EditorCheck 'VectorLab.DrivingChecks.Run' 'driving.log' 'VECTOR LAB PASS'
 if ($BuildImpact) {
