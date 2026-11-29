@@ -186,7 +186,7 @@ namespace VectorLab.Research
         private void CreateSedan()
         {
             var asset=RefinedSedanAsset.Parse(sedanSource.text);
-            sedanBinding=new RefinedSedanBinding(model,asset.vertices);
+            sedanBinding=new RefinedSedanBinding(model,asset.vertices,rotationAware:true);
             sedanVertices=new Vector3[sedanBinding.VertexCount];
             sedanBinding.CopyVertices(solver,sedanVertices);
             sedanObject=new GameObject("Sedan cosmetic body");sedanObject.transform.SetParent(transform,false);
@@ -244,7 +244,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             if(!showControls||!Application.isPlaying)return;
-            GUILayout.BeginArea(new Rect(12,12,340,355),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(12,12,340,380),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
             GUILayout.Label(failed?"FAILED - check Console":solver==null?"Not initialized":$"{impact} | {completed}/{limit} ticks | {speed:F1} m/s");
             GUILayout.BeginHorizontal();
@@ -267,6 +267,7 @@ namespace VectorLab.Research
             GUILayout.Label($"Playback {playbackRate:P0} (visual replay)");
             playbackRate=GUILayout.HorizontalSlider(playbackRate,.1f,1f);
             GUILayout.Label($"Research patch triangles {visibleTriangles}/160 | broken beams {brokenBeams}");
+            if(showSedan&&sedanBinding!=null)GUILayout.Label(sedanBinding.RotationFrameValid?"Body rotation correction active":"Body frame unavailable: displacement fallback");
             GUILayout.Label($"Last step {lastStepMs:F2} ms | mesh {lastRefreshMs:F2} ms");
             GUILayout.Label($"Dropped wall time {DroppedWallSeconds:F3} s");
             GUILayout.Label("Synthetic model / no PhysX coupling");
