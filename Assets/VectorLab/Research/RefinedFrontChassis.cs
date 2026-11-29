@@ -214,7 +214,8 @@ namespace VectorLab.Research
             Reference,
             OptimizedSerial,
             FastResearch,
-            FastResearchStaticBox
+            FastResearchStaticBox,
+            FastResearchStaticBounds
         }
 
         public NodeBeamSolver CreateSolverForPreset(SolverPreset preset,bool frontalWall=false,
@@ -233,10 +234,12 @@ namespace VectorLab.Research
                         roofStriker:roofStriker,strikerContact:strikerContact,
                         cachePatchBounds:true,groupFaceTravel:true);
                 case SolverPreset.FastResearchStaticBox:
+                case SolverPreset.FastResearchStaticBounds:
                     var solver=CreateSolver(frontalWall:frontalWall,optimized:true,sideObstacle:sideObstacle,
                         roofStriker:roofStriker,strikerContact:strikerContact,
                         cachePatchBounds:true,groupFaceTravel:true);
                     solver.RejectSeparatedStaticBoxes=true;
+                    solver.RejectSeparatedStaticPlanes=preset==SolverPreset.FastResearchStaticBounds;
                     return solver;
                 default: throw new ArgumentOutOfRangeException(nameof(preset));
             }
