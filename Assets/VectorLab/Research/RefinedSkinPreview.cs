@@ -46,10 +46,17 @@ namespace VectorLab.Research
         public RefinedDrivingTrack.Mode DrivingScenario=>drivingScenario;
         public float DrivingForwardSpeed=>drivingRig==null?0:Vector3.Dot(solver.Momentum()/drivingRig.SprungMass,DriveForward());
         public int DrivingObstacleCount=>drivingRig==null?0:solver.BoxCount;
+        public long DrivingBoxHits=>drivingRig==null?0:solver.BoxContactImpulseCount;
+        public Vector3 DrivingCenter=>drivingRig==null?Vector3.zero:(solver.Position(14)+solver.Position(15))*.5f;
+        public Vector3 DrivingHeading=>drivingRig==null?Vector3.forward:DriveForward();
+        public float DrivingSteering=>steering;
+        public int DrivingGear=>powertrain.Gear;
+        public bool DrivingOutsideTrack=>outsideTrack;
         // Smoke runner uses the same steering, powertrain and solver path as keyboard input.
         public void StepDrivingForSmoke(bool gas,bool reverse,bool brake,float steer)
         {
-            if(!drivingMode||!Initialized||running)throw new InvalidOperationException("Driving smoke requires initialized paused mode");
+            if(!drivingMode||!Initialized||running||outsideTrack)throw new InvalidOperationException("Driving smoke requires initialized paused in-bounds mode");
+            if(float.IsNaN(steer)||float.IsInfinity(steer))throw new ArgumentException("Nonfinite steering input");
             scriptedDrive=true;scriptedGas=gas;scriptedReverse=reverse;scriptedBrake=brake;scriptedSteer=Mathf.Clamp(steer,-1,1);
             try{StepPreview();}finally{scriptedDrive=false;}
         }
@@ -213,15 +220,15 @@ namespace VectorLab.Research
             catch(Exception e){failed=true;Debug.LogException(e,this);Release();}
         }
         [ContextMenu("Research/Run")]
-        public void RunPreview(){if(solver!=null&&!failed&&completed<limit)running=true;}
+        public void RunPreview(){if(solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
         [ContextMenu("Research/Pause")]
         public void PausePreview(){running=false;accumulator=0;}
         [ContextMenu("Research/Step One Tick")]
         public void StepPreview()
         {
             PausePreview();
-            if(solver==null||failed||completed>=limit)return;
-            try{Tick();Refresh();}
+            if(solver==null||failed||outsideTrack||completed>=limit)return;
+            try{Tick();Refresh();CheckDrivingBoundary();}
             catch(Exception e){StopOnError(e);}
         }
         private void Update()
@@ -258,11 +265,15 @@ namespace VectorLab.Research
                 if(drivingMode&&Time.unscaledDeltaTime>0)
                     simulationRate=Mathf.Lerp(simulationRate,ticks*Dt/Time.unscaledDeltaTime,1-Mathf.Exp(-3*Time.unscaledDeltaTime));
                 if(ticks>0||(drivingMode&&beamGeometryDirty&&showBeams))Refresh();
-                if(drivingMode&&track!=null&&!track.Contains((solver.Position(14)+solver.Position(15))*.5f))
-                {outsideTrack=true;PausePreview();}
+                CheckDrivingBoundary();
                 if(completed>=limit)PausePreview();
             }
             catch(Exception e){StopOnError(e);}
+        }
+        private void CheckDrivingBoundary()
+        {
+            if(drivingMode&&track!=null&&!track.Contains(DrivingCenter))
+            {outsideTrack=true;PausePreview();}
         }
         private void Tick()
         {
