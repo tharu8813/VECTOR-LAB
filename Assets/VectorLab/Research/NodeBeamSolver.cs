@@ -251,6 +251,9 @@ namespace VectorLab.Research
         public StaticPlaneContact PlaneGeometry(int i)=>planes[i];
         public StaticBoxContact BoxGeometry(int i)=>boxes[i];
         public long BoxContactImpulseCount { get; private set; }
+        public long PlaneContactImpulseCount { get; private set; }
+        public Vector3 BoxContactImpulse { get; private set; }
+        public Vector3 PlaneContactImpulse { get; private set; }
         private readonly SelfContactSettings selfContact;
         private readonly SpatialContactHash contactHash;
         private readonly long[] referencePairs;
@@ -910,7 +913,8 @@ namespace VectorLab.Research
             Array.Clear(nodeStaticHits,0,nodeStaticHits.Length);
             ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
-            ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0;
+            ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0; PlaneContactImpulseCount = 0;
+            BoxContactImpulse=PlaneContactImpulse=Vector3.zero;
             SweptContactCount = 0; TruncatedDriftTime = 0;
             SweptSelfContactCount = 0; SweptSelfCandidateChecks = 0; TruncatedSelfDriftTime = 0;
             SweptBoundsChecks = 0; LastSweptCandidateCount = 0;
@@ -1681,7 +1685,8 @@ namespace VectorLab.Research
             {
                 ContactImpulseCount++;
                 nodeStaticHits[i]++;
-                if (box) BoxContactImpulseCount++;
+                if (box){BoxContactImpulseCount++;BoxContactImpulse+=result.Impulse;}
+                else{PlaneContactImpulseCount++;PlaneContactImpulse+=result.Impulse;}
             }
         }
 
