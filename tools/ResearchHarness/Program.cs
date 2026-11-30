@@ -42,6 +42,7 @@ internal static class Program
         yield return ("spatial-powertrain-hud",SpatialPowertrainHudChecks);
         yield return ("spatial-analog-input",SpatialAnalogInputChecks);
         yield return ("spatial-gamepad-profile",SpatialGamepadProfileChecks);
+        yield return ("spatial-multi-device-input",SpatialMultiDeviceInputChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -221,6 +222,28 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private static void SpatialMultiDeviceInputChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var p=new SpatialGamepadProfile();
+        Require(p.DeviceIdentity(new[]{"Pad"})!=null&&p.DeviceIdentity(new[]{"Pad","Pedals"})==null,"Single auto isolation");
+        const string legacy="1|0|9|8|4|1|3|5|4|0|0|0|0|0.05|0.12|1";
+        Require(SpatialGamepadProfile.TryDecode(legacy,out var old)&&old.Valid&&!old.ExplicitDevices,"Migrate v1");
+        p.SetExplicitDevices(true);p.ThrottleDevice=2;p.BrakeDevice=2;p.ClutchDevice=3;
+        p.SteerAxis=0;p.ThrottleAxis=0;p.BrakeAxis=1;p.ClutchAxis=0;
+        Require(p.Valid,"Same axis number on different devices");
+        var names=new[]{"Wheel","Pedals","Clutch","Unused"};
+        string identity=p.DeviceIdentity(names);
+        Require(identity!=null&&p.DeviceIdentity(new[]{"Wheel","Pedals","Clutch","Other"})==identity,"Ignore unused device");
+        Require(p.DeviceIdentity(new[]{"Wheel","","Clutch"})==null&&p.DeviceIdentity(new[]{"Wheel","Pedals"})==null,"Missing selected device");
+        Require(p.DeviceIdentity(new[]{"Wheel","New pedals","Clutch"})!=identity,"Device change");
+        Require(SpatialGamepadProfile.TryDecode(p.Encode(),out var restored)&&restored.Encode()==p.Encode(),"Multi-device persistence");
+        p.BrakeAxis=0;Require(!p.Valid,"Same slot and axis collision");
+        p.BrakeAxis=1;p.ButtonDevice=0;Require(!p.Valid,"Mixed automatic/explicit rejection");
+        p.ButtonDevice=9;Require(!p.Valid,"Slot bound");
+        p.SetExplicitDevices(false);Require(!p.Valid,"Auto mode prevents overlapping axes");
+        Console.WriteLine("VECTOR LAB SPATIAL MULTI DEVICE INPUT PASS");
+    }
     private static void SpatialGamepadProfileChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

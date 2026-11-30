@@ -6,7 +6,49 @@ namespace VectorLab.Research
     // Explicit legacy axis/button profile, independent of Unity and PlayerPrefs.
     public sealed class SpatialGamepadProfile
     {
-        public const int AxisCount=16,ButtonCount=20;
+        public const int AxisCount=16,ButtonCount=20,DeviceCount=8;
+        // 0 = automatic single-device mode; 1..8 = explicit Unity joystick slot.
+        public int SteerDevice,ThrottleDevice,BrakeDevice,ClutchDevice,ButtonDevice;
+        public bool ExplicitDevices=>SteerDevice!=0;
+        public void SetExplicitDevices(bool enabled)
+        {
+            SteerDevice=ThrottleDevice=BrakeDevice=ClutchDevice=ButtonDevice=enabled?1:0;
+        }
+        public bool UsesDevice(int slot)=>slot==SteerDevice||slot==ThrottleDevice||slot==BrakeDevice||slot==ClutchDevice||slot==ButtonDevice;
+        private static bool Slot(int value)=>value>=1&&value<=DeviceCount;
+        private bool ValidDevices=>ExplicitDevices?
+            Slot(SteerDevice)&&Slot(ThrottleDevice)&&Slot(BrakeDevice)&&Slot(ClutchDevice)&&Slot(ButtonDevice):
+            ThrottleDevice==0&&BrakeDevice==0&&ClutchDevice==0&&ButtonDevice==0;
+        private static bool Different(int slotA,int axisA,int slotB,int axisB)=>slotA!=slotB||axisA!=axisB;
+        private bool ValidAxes=>SteerAxis>=0&&SteerAxis<AxisCount&&ThrottleAxis>=0&&ThrottleAxis<AxisCount&&
+            BrakeAxis>=0&&BrakeAxis<AxisCount&&ClutchAxis>=0&&ClutchAxis<AxisCount&&
+            Different(SteerDevice,SteerAxis,ThrottleDevice,ThrottleAxis)&&Different(SteerDevice,SteerAxis,BrakeDevice,BrakeAxis)&&
+            Different(SteerDevice,SteerAxis,ClutchDevice,ClutchAxis)&&Different(ThrottleDevice,ThrottleAxis,BrakeDevice,BrakeAxis)&&
+            Different(ThrottleDevice,ThrottleAxis,ClutchDevice,ClutchAxis)&&Different(BrakeDevice,BrakeAxis,ClutchDevice,ClutchAxis);
+        // Only selected slots participate in the identity check; unused devices do not affect driving.
+        public string DeviceIdentity(string[] names)
+        {
+            if(!Valid||names==null)return null;
+            if(!ExplicitDevices)
+            {
+                string single=null;
+                for(int i=0;i<names.Length;i++)
+                {
+                    if(string.IsNullOrEmpty(names[i]))continue;
+                    if(single!=null||i>=DeviceCount)return null;
+                    single=(i+1)+":"+names[i].Length+":"+names[i];
+                }
+                return single;
+            }
+            var identity=new System.Text.StringBuilder();
+            for(int slot=1;slot<=DeviceCount;slot++)
+            {
+                if(!UsesDevice(slot))continue;
+                if(slot>names.Length||string.IsNullOrEmpty(names[slot-1]))return null;
+                string name=names[slot-1];identity.Append(slot).Append(':').Append(name.Length).Append(':').Append(name).Append(';');
+            }
+            return identity.ToString();
+        }
         public enum PedalMode { Positive, Negative, SignedPositive, SignedNegative }
         public int SteerAxis=0,ThrottleAxis=9,BrakeAxis=8,ClutchAxis=4;
         public int ReverseButton=1,StarterButton=3,UpButton=5,DownButton=4;
@@ -18,7 +60,7 @@ namespace VectorLab.Research
         private static bool Distinct(int a,int b,int c,int d,int limit)=>
             a>=0&&a<limit&&b>=0&&b<limit&&c>=0&&c<limit&&d>=0&&d<limit&&
             a!=b&&a!=c&&a!=d&&b!=c&&b!=d&&c!=d;
-        public bool Valid=>Distinct(SteerAxis,ThrottleAxis,BrakeAxis,ClutchAxis,AxisCount)&&
+        public bool Valid=>ValidDevices&&ValidAxes&&
             Distinct(ReverseButton,StarterButton,UpButton,DownButton,ButtonCount)&&
             (int)ThrottleMode>=0&&(int)ThrottleMode<=3&&(int)BrakeMode>=0&&(int)BrakeMode<=3&&(int)ClutchMode>=0&&(int)ClutchMode<=3&&
             Between(PedalDeadzone,0,.4f)&&Between(SteerDeadzone,0,.4f)&&Between(SteerExponent,.5f,3f);
@@ -40,13 +82,14 @@ namespace VectorLab.Research
             float value=SpatialAnalogInput.Steer(InvertSteer?-raw:raw,SteerDeadzone);
             return Math.Sign(value)*(float)Math.Pow(Math.Abs(value),SteerExponent);
         }
-        public string Encode()=>FormattableString.Invariant($"1|{SteerAxis}|{ThrottleAxis}|{BrakeAxis}|{ClutchAxis}|{ReverseButton}|{StarterButton}|{UpButton}|{DownButton}|{(InvertSteer?1:0)}|{(int)ThrottleMode}|{(int)BrakeMode}|{(int)ClutchMode}|{PedalDeadzone:R}|{SteerDeadzone:R}|{SteerExponent:R}");
+        public string Encode()=>FormattableString.Invariant($"2|{SteerAxis}|{ThrottleAxis}|{BrakeAxis}|{ClutchAxis}|{ReverseButton}|{StarterButton}|{UpButton}|{DownButton}|{(InvertSteer?1:0)}|{(int)ThrottleMode}|{(int)BrakeMode}|{(int)ClutchMode}|{PedalDeadzone:R}|{SteerDeadzone:R}|{SteerExponent:R}|{SteerDevice}|{ThrottleDevice}|{BrakeDevice}|{ClutchDevice}|{ButtonDevice}");
         public static bool TryDecode(string encoded,out SpatialGamepadProfile profile)
         {
             profile=new SpatialGamepadProfile();
             if(string.IsNullOrEmpty(encoded))return false;
             var fields=encoded.Split('|');
-            if(fields.Length!=16||fields[0]!="1")return false;
+            bool legacy=fields.Length==16&&fields[0]=="1";
+            if(!legacy&&(fields.Length!=21||fields[0]!="2"))return false;
             var numbers=new int[12];
             for(int i=0;i<numbers.Length;i++)
                 if(!int.TryParse(fields[i+1],NumberStyles.Integer,CultureInfo.InvariantCulture,out numbers[i]))return false;
@@ -57,6 +100,11 @@ namespace VectorLab.Research
                 ReverseButton=numbers[4],StarterButton=numbers[5],UpButton=numbers[6],DownButton=numbers[7],
                 InvertSteer=numbers[8]==1,ThrottleMode=(PedalMode)numbers[9],BrakeMode=(PedalMode)numbers[10],ClutchMode=(PedalMode)numbers[11]
             };
+            if(!legacy&&(!int.TryParse(fields[16],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.SteerDevice)||
+                !int.TryParse(fields[17],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.ThrottleDevice)||
+                !int.TryParse(fields[18],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.BrakeDevice)||
+                !int.TryParse(fields[19],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.ClutchDevice)||
+                !int.TryParse(fields[20],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.ButtonDevice)))return false;
             if(!float.TryParse(fields[13],NumberStyles.Float,CultureInfo.InvariantCulture,out candidate.PedalDeadzone)||
                 !float.TryParse(fields[14],NumberStyles.Float,CultureInfo.InvariantCulture,out candidate.SteerDeadzone)||
                 !float.TryParse(fields[15],NumberStyles.Float,CultureInfo.InvariantCulture,out candidate.SteerExponent)||!candidate.Valid)return false;
