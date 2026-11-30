@@ -3,7 +3,8 @@ param(
     [ValidateRange(60,3600)][int]$BuildTimeoutSeconds = 1200,
     [ValidateRange(60,1800)][int]$PlayerTimeoutSeconds = 300,
     [switch]$AxialBenchmarks,
-    [switch]$FfbSmoke
+    [switch]$FfbSmoke,
+    [ValidateSet('ProjectDefault','Mono','IL2CPP')][string]$Backend = 'ProjectDefault'
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -16,6 +17,32 @@ New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $buildLog = Join-Path $logs "spatial-build-$stamp.log"
 $playerLog = Join-Path $logs "spatial-player-$stamp.log"
 $exe = Join-Path $output 'VectorLab.exe'
+$evidenceFile = Join-Path $logs "spatial-evidence-$stamp.json"
+$evidence = [ordered]@{
+    schema = 1
+    commit = $null
+    requestedBackend = $Backend
+    ffbRequested = [bool]$FfbSmoke
+    physicalOutputTested = $false
+    guiTested = $false
+    build = 'NOT_RUN'
+    fullDriving = 'NOT_RUN'
+    nativeCTest = 'NOT_RUN'
+    packagedDll = 'NOT_RUN'
+    ffbPlayer = 'NOT_RUN'
+    dllSha256 = $null
+    result = 'FAIL'
+}
+function Save-Evidence {
+    $evidence | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $evidenceFile -Encoding UTF8
+}
+try {
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue
+    if ($git) {
+        $revision = & $git.Source -C $root rev-parse HEAD
+        if ($LASTEXITCODE -eq 0) { $evidence.commit = "$revision".Trim() }
+    }
+    Save-Evidence
 
 function Invoke-CheckedProcess([string]$File, [string]$Arguments, [string]$WorkingDirectory, [int]$Timeout, [string]$Log) {
     $process = Start-Process -FilePath $File -WorkingDirectory $WorkingDirectory -ArgumentList $Arguments -PassThru
@@ -31,6 +58,7 @@ function Invoke-CheckedProcess([string]$File, [string]$Arguments, [string]$Worki
     }
 }
 
+if ($AxialBenchmarks -and $Backend -eq 'Mono') { throw 'Axial benchmarks require IL2CPP' }
 if ($AxialBenchmarks) {
     $node = (Get-Command node -CommandType Application -ErrorAction Stop).Source
     $editorLog = Join-Path $logs "spatial-burst-editor-$stamp.log"
@@ -53,6 +81,7 @@ if ($FfbSmoke) {
     if ($LASTEXITCODE -ne 0) { throw 'FFB native build failed' }
     & $ctest --test-dir $nativeBuild -C Release --output-on-failure
     if ($LASTEXITCODE -ne 0) { throw 'FFB native CTest failed' }
+    $evidence.nativeCTest = 'PASS'; Save-Evidence
     $ffbDll = Join-Path $nativeBuild 'Release\VectorLabFfbDiscovery.dll'
     if (-not (Test-Path -LiteralPath $ffbDll -PathType Leaf)) { throw "FFB DLL missing: $ffbDll" }
 }
@@ -61,6 +90,7 @@ $prior = [Environment]::GetEnvironmentVariable('VECTOR_LAB_SPATIAL_BUILD_DIR','P
 $priorBackend = [Environment]::GetEnvironmentVariable('VECTOR_LAB_SCRIPTING_BACKEND','Process')
 $priorConfig = [Environment]::GetEnvironmentVariable('VECTOR_LAB_IL2CPP_CONFIG','Process')
 try {
+    if ($Backend -ne 'ProjectDefault') { $env:VECTOR_LAB_SCRIPTING_BACKEND = $Backend }
     if ($AxialBenchmarks) {
         $env:VECTOR_LAB_SCRIPTING_BACKEND = 'IL2CPP'
         $env:VECTOR_LAB_IL2CPP_CONFIG = 'Release'
@@ -85,6 +115,7 @@ foreach ($file in @($exe,(Join-Path $output 'UnityPlayer.dll'))) {
 if (-not (Test-Path -LiteralPath (Join-Path $output 'VectorLab_Data') -PathType Container)) {
     throw 'Missing VectorLab_Data directory'
 }
+$evidence.build = 'PASS'; Save-Evidence
 $argsText = '-batchmode -nographics -vector-spatial-full-check -logFile "' + $playerLog + '"'
 Invoke-CheckedProcess $exe $argsText $output $PlayerTimeoutSeconds $playerLog
 if (-not (Test-Path -LiteralPath $playerLog -PathType Leaf) -or
@@ -93,12 +124,16 @@ if (-not (Test-Path -LiteralPath $playerLog -PathType Leaf) -or
     (Select-String -LiteralPath $playerLog -Pattern 'VECTOR LAB SPATIAL (FULL|STARTUP) FAIL' -Quiet)) {
     throw "Spatial player verification failed; see $playerLog"
 }
+$evidence.fullDriving = 'PASS'; Save-Evidence
 Select-String -LiteralPath $playerLog -SimpleMatch 'VECTOR LAB SPATIAL FULL PASS' | ForEach-Object { Write-Host $_.Line }
 if ($FfbSmoke) {
     $plugins = @(Get-ChildItem -LiteralPath (Join-Path $output 'VectorLab_Data') -Recurse -File -Filter 'VectorLabFfbDiscovery.dll')
     if ($plugins.Count -ne 1 -or (Get-FileHash -LiteralPath $plugins[0].FullName -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $ffbDll -Algorithm SHA256).Hash) {
         throw 'Missing, duplicate or mismatched packaged FFB DLL'
     }
+    $evidence.packagedDll = 'PASS'
+    $evidence.dllSha256 = (Get-FileHash -LiteralPath $ffbDll -Algorithm SHA256).Hash.ToLowerInvariant()
+    Save-Evidence
     $ffbArgs = '-batchmode -nographics -vector-spatial-ffb-check -logFile "' + $ffbLog + '"'
     Invoke-CheckedProcess $exe $ffbArgs $output $PlayerTimeoutSeconds $ffbLog
     if (-not (Test-Path -LiteralPath $ffbLog -PathType Leaf) -or
@@ -106,6 +141,7 @@ if ($FfbSmoke) {
         (Select-String -LiteralPath $ffbLog -Pattern 'VECTOR LAB SPATIAL FFB PLAYER FAIL|DllNotFoundException|EntryPointNotFoundException' -Quiet)) {
         throw "FFB player verification failed; see $ffbLog"
     }
+    $evidence.ffbPlayer = 'PASS'; Save-Evidence
     Write-Host "FFB player log: $ffbLog"
 }
 if ($AxialBenchmarks) {
@@ -132,3 +168,9 @@ Write-Host 'VECTOR LAB SPATIAL PLAYER VERIFICATION PASS'
 Write-Host "Executable: $exe"
 Write-Host "Build log: $buildLog"
 Write-Host "Player log: $playerLog"
+
+    $evidence.result = 'PASS'
+} finally {
+    Save-Evidence
+    Write-Host "Verification evidence: $evidenceFile"
+}

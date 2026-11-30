@@ -94,6 +94,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Parse Unity verification PowerShell (no Unity runtime)
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path scripts/verify-spatial-player.ps1).Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Format-List; throw 'Invalid Unity verification script' }
       - name: Build native read-only discovery
         run: cmake -S native/ffb-discovery -B build/ffb-discovery -A x64
       - run: cmake --build build/ffb-discovery --config Release
