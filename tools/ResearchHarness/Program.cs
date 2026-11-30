@@ -45,6 +45,7 @@ internal static class Program
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-road-presets",SpatialRoadPresetChecks);
         yield return ("spatial-road-spawn-camera",SpatialRoadSpawnCameraChecks);
+        yield return ("spatial-road-equilibrium",SpatialRoadEquilibriumChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1719,6 +1720,76 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialRoadEquilibriumChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool rejected=false;try{new RefinedSpatialDrivingSession(settleInitialRoad:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Settlement dependency");
+        int trials=0,accepted=0,ticks=0;
+        foreach(var shape in new[]{RefinedSpatialRoad.Profile.Grade,RefinedSpatialRoad.Profile.Bank,RefinedSpatialRoad.Profile.Ripple})
+        foreach(float amplitude in new[]{-.05f,.05f,-.1f,.1f})
+        {
+            var road=new RefinedSpatialRoad(shape,amplitude,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+            var reference=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true);
+            var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true,settleInitialRoad:true);
+            var rig=session.Rig;var result=rig.InitialRoadEquilibrium;
+            Require(result.Attempted&&result.Iterations<=SpatialRoadEquilibrium.MaxIterations&&
+                result.InitialResidual>=0&&result.FinalResidual>=0&&result.FinalResidual<=result.InitialResidual,"Settlement bounded residual");
+            // Independently evaluate committed physical spring and guide forces,
+            // using the actual runtime road samples, not the Newton residual.
+            double Measure(RefinedSpatialSuspension r)
+            {
+                var center=Vector3.zero;
+                for(int n=0;n<r.Model.NodeCount;n++)center+=r.Solver.Position(n)*r.Model.Node(n).Mass;
+                center/=r.SprungMass;
+                var force=Vector3.down*(r.SprungMass*RefinedSuspensionSupport.Gravity);var moment=Vector3.zero;
+                double sum=0;
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;var contact=r.EvaluateRoad(c,road);
+                    var spring=contact.ForceOnBody;force+=spring;moment+=Vector3.Cross(contact.Mount-center,spring);
+                    var hub=contact.GroundNormal*contact.GroundForce-spring+Vector3.down*(RefinedSpatialSuspension.WheelMass*RefinedSuspensionSupport.Gravity);
+                    for(int j=0;j<2;j++)
+                    {
+                        var guide=r.EvaluateGuide(c,j);
+                        hub+=guide.ForceOnHub;force-=guide.ForceOnHub;moment-=Vector3.Cross(guide.Anchor-center,guide.ForceOnHub);
+                    }
+                    sum+=hub.y*(double)hub.y;
+                }
+                return Math.Sqrt(sum+force.y*(double)force.y+.25*(moment.x*(double)moment.x+moment.z*(double)moment.z));
+            }
+            double before=Measure(reference.Rig),after=Measure(rig);
+            Require(Math.Abs(before-result.InitialResidual)<.2&&Math.Abs(after-result.FinalResidual)<.2,"Independent static residual agreement");
+            if(result.Accepted){Require(after<before*.98&&after<=.03*rig.TotalMass*RefinedSuspensionSupport.Gravity+.2,"Accepted settlement improvement");accepted++;}
+            else SpatialBenchmarkPlan.RequireAxialParity(reference,session);
+            var nodes=new Vector3[rig.Model.NodeCount];var hubs=new Vector3[4];
+            for(int n=0;n<nodes.Length;n++)
+            {
+                nodes[n]=rig.Solver.Position(n);var sample=road.ContactAt(nodes[n]);
+                Require(Vector3.Dot(nodes[n]-sample.Point,sample.Normal)>=rig.Model.Node(n).Radius+.004f,"Settled body clearance");
+                Require(Math.Abs((nodes[n]-nodes[0]).magnitude-(reference.Rig.Solver.Position(n)-reference.Rig.Solver.Position(0)).magnitude)<1e-5,"Settled rigid body geometry");
+            }
+            for(int w=0;w<4;w++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)w;hubs[w]=rig.HubPosition(c);
+                for(int j=0;j<2;j++)Require(rig.EvaluateGuide(c,j).RestLength==reference.Rig.EvaluateGuide(c,j).RestLength,"Guide rest length unchanged");
+            }
+            for(int k=0;k<12;k++)
+            {
+                var momentum=rig.Momentum();var tick=session.Step(new RefinedSpatialDrivingSession.Input());
+                double error=(rig.Momentum()-momentum-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(error<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.TireLoss>=-1e-7,"Settled driving ledger");ticks++;
+            }
+            session.Reset();
+            for(int n=0;n<nodes.Length;n++)Require((nodes[n]-rig.Solver.Position(n)).sqrMagnitude==0,"Settled node reset");
+            for(int w=0;w<4;w++)Require((hubs[w]-rig.HubPosition((RefinedSuspensionSupport.Corner)w)).sqrMagnitude==0,"Settled hub reset");
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB ROAD EQUILIBRIUM | {shape} {amplitude:R} | accepted={result.Accepted} | before={before:R} | after={after:R}"));
+            trials++;
+        }
+        Require(trials==12&&accepted>0&&ticks==144,"Static settlement coverage");
+        Console.WriteLine("VECTOR LAB ROAD EQUILIBRIUM PASS | "+accepted+"/"+trials+" accepted | "+ticks+" ticks");
     }
 
     private static void SpatialRoadSpawnCameraChecks()

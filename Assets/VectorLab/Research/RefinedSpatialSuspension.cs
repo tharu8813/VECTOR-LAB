@@ -215,6 +215,7 @@ namespace VectorLab.Research
         private readonly double[] rscAddedTorque=new double[4],combinedServicePeak=new double[4];
         public double LastRscAddedTorque(RefinedSuspensionSupport.Corner c)=>rscAddedTorque[Index(c)];
         public SpatialRscController.Result LastRsc { get; private set; }
+        public SpatialRoadEquilibrium.Result InitialRoadEquilibrium { get; private set; }
         public bool ExperimentalEscRoadFrame { get; }
         public SpatialEscRoadFrame.Result LastEscRoadFrame { get; private set; }
         private SpatialRscRoadFrame.Quality sharedRoadQuality;
@@ -397,7 +398,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -451,6 +452,8 @@ namespace VectorLab.Research
             guideStiffness=GuideStiffness*guideStiffnessScale;guideDamping=GuideDamping*(float)Math.Sqrt(guideStiffnessScale);
             Breakable=breakable;
             if(initialRoad!=null&&groundContact)throw new ArgumentException("Road spawn cannot use flat body plane");
+            if(settleInitialRoad&&(initialRoad==null||!guided||initialRoad.Shape==RefinedSpatialRoad.Profile.Flat||initialRoad.Shape==RefinedSpatialRoad.Profile.Curb))
+                throw new ArgumentException("Static road settlement requires guided nonflat road spawn");
             if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
             Guided=guided;GroundContact=groundContact;
@@ -515,7 +518,23 @@ namespace VectorLab.Research
                 // Rigidly align to the local tangent at the spawn origin.
                 // Keep suspension spring/guide rest geometry unchanged.
                 var pose=SpatialRoadSpawn.Create(initialRoad,model,restHub);
-                for(int i=0;i<4;i++)restHub[i]=pose.Transform(restHub[i]);
+                if(settleInitialRoad)
+                {
+                    var tops=new Vector3[4];var anchors=new Vector3[4,2];
+                    for(int i=0;i<4;i++)
+                    {
+                        var c=(RefinedSuspensionSupport.Corner)i;tops[i]=StrutTop(i,n=>model.Node(n).Position);
+                        for(int slot=0;slot<2;slot++)
+                        {
+                            int a=layout.MountNode(c,slot),b=layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot);
+                            anchors[i,slot]=model.Node(a).Position*(1-InboardWeight)+model.Node(b).Position*InboardWeight;
+                        }
+                    }
+                    InitialRoadEquilibrium=SpatialRoadEquilibrium.Create(initialRoad,model,layout,pose,restHub,tops,anchors,freeLength,guideRestLength,guideStiffness);
+                    pose=InitialRoadEquilibrium.Pose;
+                    Array.Copy(InitialRoadEquilibrium.Hubs,restHub,4);
+                }
+                else for(int i=0;i<4;i++)restHub[i]=pose.Transform(restHub[i]);
                 Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
                     roadPose:true,drivingRollDegrees:pose.Roll,drivingPitchDegrees:pose.Pitch,drivingLift:pose.Lift);
                 Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;

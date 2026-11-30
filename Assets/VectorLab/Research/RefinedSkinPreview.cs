@@ -700,6 +700,7 @@ namespace VectorLab.Research
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
+                        settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         experimentalCamberTraction:advancedTires,experimentalLoadSensitivity:advancedTires,
                         experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,
                         experimentalTirePressure:advancedTires,experimentalPressureMechanics:advancedTires,
@@ -1020,6 +1021,8 @@ namespace VectorLab.Research
                     if(spatialSession.Road!=null)
                     {
                         lines.Add("road_preset="+SelectedRoad+" | road_shape="+spatialSession.Road.Shape+" | grip_layout="+spatialSession.Road.SurfaceLayout);
+                        var settlement=spatialSession.Rig.InitialRoadEquilibrium;
+                        if(settlement.Attempted)lines.Add(FormattableString.Invariant($"road_settled={settlement.Accepted} | initial_residual_n_equiv={settlement.InitialResidual:R} | final_residual_n_equiv={settlement.FinalResidual:R} | iterations={settlement.Iterations} | roll={settlement.Pose.Roll:R} | pitch={settlement.Pose.Pitch:R} | lift={settlement.Pose.Lift:R}"));
                         for(int i=0;i<4;i++)
                         {
                             var c=(RefinedSuspensionSupport.Corner)i;var contact=spatialSession.Rig.EvaluateRoad(c,spatialSession.Road);
