@@ -39,6 +39,8 @@ namespace VectorLab.Research
         // Runtime-only experiment selector: 0 legacy, 1 advanced flat,
         // 2 advanced curb. Never silently change the shipped default.
         private int spatialTireMode;
+        private SpatialAssistOptions spatialAssistOptions=SpatialAssistOptions.All;
+        private bool showAssistPanel;
         private bool showTirePanel=true,showBrakePanel,showHydraulicPanel;
         private const float TireCurbStart=6f,TireCurbHeight=.15f;
         private readonly Mesh[] individualWheelMeshes=new Mesh[4];
@@ -651,6 +653,14 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)brakeHeat+=spatialSession.Rig.BrakeThermal((RefinedSuspensionSupport.Corner)i).Heat;
             Require(brakeHeat>0&&spatialSession.Rig.BrakePressure(RefinedSuspensionSupport.Corner.FrontLeft).Fraction>0&&
                 spatialSession.Rig.BrakeFluid(0).Heat>0,"Advanced brake runtime heat and pressure");
+            // Exercise requested/effective option wiring with actual player resets.
+            spatialAbs=true;spatialAssistOptions=SpatialAssistOptions.All;ResetPreview();PausePreview();
+            Require(spatialSession.Rig.ExperimentalRscBrake&&spatialSession.Rig.ExperimentalAssistFailsafe,"All assist settings");
+            spatialAssistOptions^=SpatialAssistOptions.Esc;ResetPreview();PausePreview();
+            Require(spatialSession.Rig.ExperimentalEbd&&!spatialSession.Rig.ExperimentalEsc&&!spatialSession.Rig.ExperimentalRsc&&
+                !spatialSession.Rig.ExperimentalRscBrake&&!spatialSession.Rig.ExperimentalAssistFailsafe,"Assist prerequisite reset");
+            spatialAssistOptions=SpatialAssistOptions.All;ResetPreview();PausePreview();
+            Require(spatialSession.Rig.ExperimentalRscBrake,"Restore requested assists");
             spatialTireMode=2;ResetPreview();PausePreview();
             Require(Initialized&&spatialSession.Road!=null&&spatialSession.Road.UseCurbCcd&&
                 spatialSession.Road.UseBodyTerrainContact,"Curb experiment preset");
@@ -672,6 +682,7 @@ namespace VectorLab.Research
                 {
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
+                    var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
                     var tireRoad=spatialTireMode==2?new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,TireCurbHeight,
                         curbStart:TireCurbStart,useCurbCcd:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f):null;
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
@@ -681,7 +692,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
-                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,experimentalRsc:advancedTires&&spatialAbs,experimentalRscBrake:advancedTires&&spatialAbs,experimentalAssistStabilization:advancedTires&&spatialAbs,experimentalAssistFailsafe:advancedTires&&spatialAbs,
+                        experimentalEbd:assists.Has(SpatialAssistOptions.Ebd),experimentalEsc:assists.Has(SpatialAssistOptions.Esc),experimentalRsc:assists.Has(SpatialAssistOptions.Rsc),experimentalRscBrake:assists.Has(SpatialAssistOptions.RscBrake),experimentalAssistStabilization:assists.Has(SpatialAssistOptions.Esc),experimentalAssistFailsafe:assists.Has(SpatialAssistOptions.Esc),
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1015,6 +1026,8 @@ namespace VectorLab.Research
                         var rsc=spatialSession.Rig.LastRsc;
                         lines.Add(FormattableString.Invariant($"rsc_risk={rsc.Risk:R} | roll_deg={rsc.RollDegrees:R} | roll_rate_deg_s={rsc.RollRateDegrees:R} | load_transfer={rsc.LoadTransfer:R} | predicted_roll_deg={rsc.PredictedRollDegrees:R} | engine_factor={rsc.EngineFactor:R} | applied_factor_min={spatialSession.Rig.LastRscAppliedEngineFactor:R} | additional_axle_cut_nms={spatialSession.Rig.LastRscRejectedAxleAngularImpulse:R} | rsc_brake_mask={spatialSession.Rig.LastRscBrake.WheelMask} | unloaded_mask={spatialSession.Rig.LastRscBrake.UnloadedMask} | rsc_brake_request_nm={spatialSession.Rig.LastRscBrake.Request:R} | esc_suppressed={spatialSession.Rig.LastRscSuppressedEsc}"));
                     }
+                    var assistHud=new SpatialAssistHudData(spatialSession);
+                    lines.Add(FormattableString.Invariant($"assist_requested={spatialAssistOptions} | abs_lamp={assistHud.Abs} | tcs_lamp={assistHud.Tcs} | ebd_lamp={assistHud.Ebd} | esc_lamp={assistHud.Esc} | rsc_lamp={assistHud.Rsc} | assist_summary={assistHud.Summary}"));
                     if(spatialSession.Rig.ExperimentalAssistFailsafe)
                     {
                         var assist=spatialSession.Rig.LastAssistStatus;
@@ -1482,6 +1495,52 @@ namespace VectorLab.Research
         {
             var old=GUI.contentColor;GUI.contentColor=color;GUI.Label(rect,text,style);GUI.contentColor=old;
         }
+        private Color AssistLampColor(SpatialAssistHudData.Lamp lamp,Color muted)
+        {
+            switch(lamp)
+            {
+                case SpatialAssistHudData.Lamp.Active:return HudAccent;
+                case SpatialAssistHudData.Lamp.Limited:return HudWarning;
+                case SpatialAssistHudData.Lamp.Fault:return HudDanger;
+                default:return muted;
+            }
+        }
+        private void DrawAssistLamps(float x,float y,SpatialAssistHudData data,Color muted)
+        {
+            var lamps=new[]{data.Abs,data.Tcs,data.Ebd,data.Esc,data.Rsc};
+            string[] names={"ABS","TCS","EBD","ESC","RSC"};
+            for(int i=0;i<5;i++)
+            {
+                var lamp=lamps[i];float left=x+i*62;
+                HudFill(new Rect(left,y,58,35),HudTrack);
+                Color color=AssistLampColor(lamp,muted);
+                HudLabel(new Rect(left+4,y,54,17),names[i],hudSmall,color);
+                HudLabel(new Rect(left+4,y+15,54,18),lamp.ToString().ToUpperInvariant(),hudSmall,color);
+            }
+        }
+        private void DrawAssistPanel(float top,Color muted)
+        {
+            var rig=spatialSession.Rig;
+            var state=new SpatialAssistHudData(spatialSession);
+            var settings=new SpatialAssistSettings(spatialTireMode!=0,spatialAbs,spatialAssistOptions);
+            HudLabel(new Rect(top+12,23,310,22),"DRIVING ASSISTS / EXPERIMENTAL",hudTitle,HudAccent);
+            if(GUI.Button(new Rect(top+12,50,153,29),"ABS "+(spatialAbs?"ON":"OFF"),hudButton)){ToggleSpatialOption(1);return;}
+            if(GUI.Button(new Rect(top+169,50,153,29),"TCS "+(spatialTcs?"ON":"OFF"),hudButton)){ToggleSpatialOption(2);return;}
+            var options=new[]{SpatialAssistOptions.Ebd,SpatialAssistOptions.Esc,SpatialAssistOptions.Rsc,SpatialAssistOptions.RscBrake};
+            string[] names={"EBD","ESC","RSC power","RSC brake"};
+            for(int i=0;i<4;i++)
+            {
+                if(GUI.Button(new Rect(top+12+(i%2)*157,84+(i/2)*33,153,29),names[i]+" "+settings.Label(options[i]),hudButton))
+                {spatialAssistOptions^=options[i];ResetPreview();return;}
+            }
+            HudLabel(new Rect(top+12,150,310,19),"WAIT = prerequisite off | changes reset car",hudSmall,muted);
+            DrawAssistLamps(top+12,171,state,muted);
+            HudLabel(new Rect(top+12,209,310,20),state.Summary,hudSmall,state.BrakeFailed?HudDanger:
+                state.BrakeDegraded||state.Faults!=SpatialAssistFault.None?HudWarning:muted);
+            HudLabel(new Rect(top+12,230,310,20),$"Brake {state.BrakeMask:X1} | Support {state.SupportMask:X1} | Available {state.AvailableMask:X1}",hudSmall,muted);
+            HudLabel(new Rect(top+12,249,310,19),"F9 report: detailed flags / masks",hudSmall,muted);
+            if(GUI.Button(new Rect(top+12,270,310,29),"Back to vehicle options",hudButton))showAssistPanel=false;
+        }
         private void DrawTireHud(Color muted)
         {
             if(showBrakePanel&&showHydraulicPanel&&spatialSession.Rig.ExperimentalBrakeHydraulics)
@@ -1871,19 +1930,21 @@ namespace VectorLab.Research
                 float top=w-354;
                 HudFill(new Rect(top,16,338,spatialDrivingMode?304:126),HudPanel);
                 HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?(spatialTireMode==2?"SPATIAL PHYSICS   /   CURB":"SPATIAL PHYSICS   /   FLAT ONLY"):"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
-                if(spatialDrivingMode)
+                if(spatialDrivingMode&&showAssistPanel&&spatialSession!=null)DrawAssistPanel(top,muted);
+                else if(spatialDrivingMode)
                 {
                     if(GUI.Button(new Rect(top+12,50,310,29),"F5  Differential: "+spatialDifferential,hudButton)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();}
                     if(GUI.Button(new Rect(top+12,84,310,29),"F6  Guide failure: "+(spatialBreakable?"ON":"OFF"),hudButton)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
                     if(GUI.Button(new Rect(top+12,118,310,29),"F7  Transmission: "+(spatialManualTransmission?"MANUAL":"AUTO")+" (reset)",hudButton)){ToggleSpatialOption(0);return;}
                     if(GUI.Button(new Rect(top+12,152,153,29),"F8 ABS "+(spatialAbs?"ON":"OFF"),hudButton)){ToggleSpatialOption(1);return;}
                     if(GUI.Button(new Rect(top+169,152,153,29),"F10 TCS "+(spatialTcs?"ON":"OFF"),hudButton)){ToggleSpatialOption(2);return;}
-                    HudLabel(new Rect(top+12,184,310,20),"Options reset vehicle  |  assists experimental",hudSmall,muted);
-                    var t=spatialSession==null?default:spatialSession.LastTick;
-                    HudLabel(new Rect(top+12,207,310,20),
-                        "ABS "+(spatialAbs?(t.AbsInterventions>0?"ACTIVE":"READY"):"OFF")+
-                        "   /   TCS "+(spatialTcs?(t.TcsInterventions>0?"ACTIVE":"READY"):"OFF"),
-                        hudSmall,t.AbsInterventions>0||t.TcsInterventions>0?HudWarning:muted);
+                    if(GUI.Button(new Rect(top+12,184,310,24),"Assist settings / warnings (reset)",hudButton))showAssistPanel=true;
+                    if(spatialSession!=null)
+                    {
+                        var state=new SpatialAssistHudData(spatialSession);
+                        HudLabel(new Rect(top+12,210,310,20),state.Summary,hudSmall,state.BrakeFailed?HudDanger:
+                            state.BrakeDegraded||state.Faults!=SpatialAssistFault.None?HudWarning:muted);
+                    }
                     if(GUI.Button(new Rect(top+12,235,310,29),"F4  Engine: "+(spatialPhysicalPowertrain?"PHYSICAL":"LEGACY")+" (reset)",hudButton)){ToggleSpatialOption(3);return;}
                     if(spatialPhysicalPowertrain)
                     {
