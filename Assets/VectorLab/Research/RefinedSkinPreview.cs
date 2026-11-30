@@ -692,7 +692,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
-                        experimentalEbd:assists.Has(SpatialAssistOptions.Ebd),experimentalEsc:assists.Has(SpatialAssistOptions.Esc),experimentalRsc:assists.Has(SpatialAssistOptions.Rsc),experimentalRscBrake:assists.Has(SpatialAssistOptions.RscBrake),experimentalAssistStabilization:assists.Has(SpatialAssistOptions.Esc),experimentalAssistFailsafe:assists.Has(SpatialAssistOptions.Esc),
+                        experimentalEbd:assists.Has(SpatialAssistOptions.Ebd),experimentalEsc:assists.Has(SpatialAssistOptions.Esc),experimentalRsc:assists.Has(SpatialAssistOptions.Rsc),experimentalRscBrake:assists.Has(SpatialAssistOptions.RscBrake),experimentalAssistStabilization:assists.Has(SpatialAssistOptions.Esc),experimentalAssistFailsafe:assists.Has(SpatialAssistOptions.Esc),experimentalRscRoadFrame:assists.Has(SpatialAssistOptions.Rsc),
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1024,6 +1024,11 @@ namespace VectorLab.Research
                     if(spatialSession.Rig.ExperimentalRsc)
                     {
                         var rsc=spatialSession.Rig.LastRsc;
+                        if(spatialSession.Rig.ExperimentalRscRoadFrame)
+                        {
+                            var frame=spatialSession.Rig.LastRscRoadFrame;
+                            lines.Add(FormattableString.Invariant($"rsc_road_frame={frame.State} | world_roll_deg={frame.WorldRoll:R} | relative_roll_deg={frame.RelativeRoll:R} | road_bank_deg={frame.Bank:R} | bank_rate_deg_s={frame.BankRate:R} | relative_rate_deg_s={frame.RelativeRate:R}"));
+                        }
                         lines.Add(FormattableString.Invariant($"rsc_risk={rsc.Risk:R} | roll_deg={rsc.RollDegrees:R} | roll_rate_deg_s={rsc.RollRateDegrees:R} | load_transfer={rsc.LoadTransfer:R} | predicted_roll_deg={rsc.PredictedRollDegrees:R} | engine_factor={rsc.EngineFactor:R} | applied_factor_min={spatialSession.Rig.LastRscAppliedEngineFactor:R} | additional_axle_cut_nms={spatialSession.Rig.LastRscRejectedAxleAngularImpulse:R} | rsc_brake_mask={spatialSession.Rig.LastRscBrake.WheelMask} | unloaded_mask={spatialSession.Rig.LastRscBrake.UnloadedMask} | rsc_brake_request_nm={spatialSession.Rig.LastRscBrake.Request:R} | esc_suppressed={spatialSession.Rig.LastRscSuppressedEsc}"));
                     }
                     var assistHud=new SpatialAssistHudData(spatialSession);
