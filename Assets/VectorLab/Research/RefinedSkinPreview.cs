@@ -67,6 +67,10 @@ namespace VectorLab.Research
         private int padDiscoveryIndex;
         private SpatialFfbDiscovery.Preparation padFfbPlan;
         private float padFfbDryCommand;
+        private readonly SpatialNativeVirtualFeedback nativeVirtual=new SpatialNativeVirtualFeedback();
+        private SpatialFfbVirtualProfile virtualProfile;
+        private ulong nativeArmTick;
+        private bool nativeVirtualRequested;
         private static bool WindowsFfbPlatform=>
             (Application.platform==RuntimePlatform.WindowsPlayer||Application.platform==RuntimePlatform.WindowsEditor)&&IntPtr.Size==8;
         private readonly SpatialHPattern hPattern=new SpatialHPattern();
@@ -130,6 +134,19 @@ namespace VectorLab.Research
         private void StopVirtualFeedback(string reason)
         {
             feedbackOutput.Stop(reason);virtualFeedbackRequested=false;
+            nativeVirtualRequested=false;if(nativeVirtual.Active)nativeVirtual.Close(reason);
+        }
+        private void UpdateNativeVirtualFeedback()
+        {
+            if(!nativeVirtualRequested)return;
+            if(!FeedbackPermitted||!virtualProfile.Valid||
+                !virtualProfile.TryCommand(spatialSession.LastForceFeedback.Filtered,out double command))
+            {StopVirtualFeedback("Virtual permission lost");return;}
+            if(!nativeVirtual.Active){nativeVirtualRequested=false;return;}
+            ulong tick=(ulong)spatialSession.Ticks;
+            if(tick<nativeArmTick){StopVirtualFeedback("Tick reset");return;}
+            nativeVirtual.Update(tick-nativeArmTick,command);
+            if(!nativeVirtual.Active)nativeVirtualRequested=false;
         }
         private void UpdateVirtualFeedback()
         {
@@ -636,11 +653,21 @@ namespace VectorLab.Research
                 }
                 if(Input.GetKeyDown(KeyCode.F2)){gamepadEnabled=!gamepadEnabled;gearRequest.Clear();ClearGamepad();}
                 // V toggles the virtual sink only; never opens a physical device.
+                if(Input.GetKeyDown(KeyCode.N))
+                {
+                    if(nativeVirtualRequested)StopVirtualFeedback("User stop");
+                    else if(FeedbackPermitted&&virtualProfile.Valid)
+                    {
+                        StopVirtualFeedback("Switch virtual backend");
+                        nativeArmTick=(ulong)spatialSession.Ticks;
+                        nativeVirtualRequested=nativeVirtual.Open(WindowsFfbPlatform);
+                    }
+                }
                 if(Input.GetKeyDown(KeyCode.V))
                 {
                     if(feedbackOutput.Status==SpatialFeedbackOutput.State.Fault)feedbackOutput.AcknowledgeFault();
                     else if(virtualFeedbackRequested)StopVirtualFeedback("User stop");
-                    else if(FeedbackPermitted)virtualFeedbackRequested=true;
+                    else if(FeedbackPermitted){StopVirtualFeedback("Switch virtual backend");virtualFeedbackRequested=true;}
                 }
                 SampleGamepad();
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
@@ -692,7 +719,7 @@ namespace VectorLab.Research
                 }
                 CheckDrivingBoundary();
                 if(completed>=limit)PausePreview();
-                UpdateVirtualFeedback();
+                UpdateVirtualFeedback();UpdateNativeVirtualFeedback();
             }
             catch(Exception e){StopOnError(e);}
         }
@@ -794,6 +821,7 @@ namespace VectorLab.Research
                     var feedback=spatialSession.LastForceFeedback;
                     lines.Add(FormattableString.Invariant($"ffb_model_only=true | front_aligning_impulse_nms={t.FrontAligningImpulse:R} | ffb_aligning_nm={feedback.Aligning:R} | ffb_damping_nm={feedback.Damping:R} | ffb_road_nm={feedback.Road:R} | ffb_filtered_nm={feedback.Filtered:R} | ffb_preview_nm={FeedbackPreview:R}"));
                     lines.Add(FormattableString.Invariant($"ffb_transport=virtual_only | ffb_output_state={feedbackOutput.Status} | ffb_output_reason={feedbackOutput.Reason} | ffb_virtual_normalized={(virtualFeedback?.Current??0):R}"));
+                    lines.Add(FormattableString.Invariant($"ffb_native_virtual={nativeVirtual.Active} | state={nativeVirtual.Last.State} | reason={nativeVirtual.Message} | last_tick={nativeVirtual.Last.LastWritten} | normalized={(nativeVirtual.Active?nativeVirtual.Last.Normalized:0):R}"));
                     lines.Add("manual="+powertrain.ManualTransmission+" | abs="+spatialSession.Rig.ExperimentalAbs+
                         " | tcs="+spatialSession.Rig.ExperimentalTcs+" | physical_engine="+spatialSession.ExperimentalPhysicalPowertrain+
                         " | pedal="+(spatialSession.LastClutchPedal?.ToString("R",System.Globalization.CultureInfo.InvariantCulture)??"auto")+
@@ -1385,8 +1413,8 @@ namespace VectorLab.Research
         }
         private void DrawFfbDiscovery(float w,float h)
         {
-            float x=(w-850)*.5f,y=(h-540)*.5f;
-            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,540),HudPanel);
+            float x=(w-850)*.5f,y=(h-650)*.5f;
+            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,650),HudPanel);
             x+=20;y+=14;
             HudLabel(new Rect(x,y,810,25),"DIRECTINPUT FFB DISCOVERY / READ ONLY",hudTitle,HudAccent);
             if(GUI.Button(new Rect(x,y+38,200,30),"Scan attached devices",hudButton))
@@ -1421,9 +1449,19 @@ namespace VectorLab.Research
                     HudLabel(new Rect(x,y+358,810,22),padFfbPlan.Status,hudSmall,padFfbPlan.Success?HudAccent:HudWarning);
                     if(padFfbPlan.Success)HudLabel(new Rect(x,y+383,810,22),$"Axis 0x{plan.AxisId:X} | magnitude {plan.Magnitude} | {plan.DurationUs} us",hudText,Color.white);
                 }
+                bool selected=virtualProfile.Matches(device.Instance,device.Product);
+                bool invert=selected&&virtualProfile.Inverted;
+                float gain=selected?(float)virtualProfile.Gain:.1f;
+                if(GUI.Button(new Rect(x,y+425,230,30),invert?"Virtual polarity: reversed":"Virtual polarity: normal",hudButton)&&eligible)
+                    virtualProfile=new SpatialFfbVirtualProfile(device.Instance,device.Product,!invert,gain);
+                float changedGain=DrawPadSlider(x,y+463,"Virtual gain",gain,0,.25f);
+                if(eligible&&changedGain!=gain)virtualProfile=new SpatialFfbVirtualProfile(device.Instance,device.Product,invert,changedGain);
+                if(eligible&&GUI.Button(new Rect(x,y+501,230,30),"Select virtual profile",hudButton))
+                    virtualProfile=new SpatialFfbVirtualProfile(device.Instance,device.Product,invert,changedGain);
+                HudLabel(new Rect(x+245,y+506,565,22),virtualProfile.Matches(device.Instance,device.Product)?"Selected for virtual output only":"Not selected",hudSmall,Color.white);
             }
-            HudLabel(new Rect(x,y+425,810,24),"GUIDs are not mapped to Unity slots. Dry run only; no hardware output.",hudSmall,Color.white);
-            if(GUI.Button(new Rect(x,y+465,230,34),"Back to settings",hudButton)){padDiscoveryPage=false;padFfbPlan=null;}
+            HudLabel(new Rect(x,y+548,810,24),"N: native virtual output after resume / no physical output. GUIDs not mapped to Unity slots.",hudSmall,Color.white);
+            if(GUI.Button(new Rect(x,y+582,230,34),"Back to settings",hudButton)){padDiscoveryPage=false;padFfbPlan=null;}
         }
         private void DrawPadSettings(float w,float h)
         {
@@ -1574,7 +1612,7 @@ namespace VectorLab.Research
                 HudLabel(new Rect(30,dy+100,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
                 HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F1 CFG  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
                 if(spatialSession!=null&&showDrivingDiagnostics)
-                    HudLabel(new Rect(30,dy-21,290,20),$"FFB {FeedbackPreview:+0.00;-0.00;0.00} Nm | V virtual {feedbackOutput.Status}",hudSmall,muted);
+                    HudLabel(new Rect(30,dy-21,290,20),$"FFB | V managed {feedbackOutput.Status} / N {nativeVirtual.Message}",hudSmall,muted);
                 HudFill(new Rect(30,dy+137,278,5),HudTrack);
                 HudFill(new Rect(168,dy+133,2,13),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+131,6,17),HudAccent);
