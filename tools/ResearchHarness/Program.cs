@@ -28,6 +28,7 @@ internal static class Program
         yield return ("spatial-assist-comparison",()=>SpatialAssistComparison(false));
         yield return ("spatial-manual-transmission",SpatialManualTransmissionChecks);
         yield return ("spatial-gear-request",SpatialGearRequestChecks);
+        yield return ("spatial-engine-clutch",SpatialEngineClutchChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -205,6 +206,56 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialEngineClutchChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/480;
+        double idle=SpatialEngineClutch.IdleOmega;
+        var neutral=SpatialEngineClutch.Step(idle,0,0,0,1,1,dt);
+        Require(neutral.EngineOmega>idle&&neutral.ClutchImpulse==0&&neutral.LeftOmega==0,"Neutral free rev");
+        var open=SpatialEngineClutch.Step(idle,1,2,1,1,0,dt);
+        Require(open.LeftOmega==1&&open.RightOmega==2&&open.ClutchLoss==0,"Disengaged clutch");
+        var launch=SpatialEngineClutch.Step(idle,0,0,1,1,1,dt);
+        var reverse=SpatialEngineClutch.Step(idle,0,0,-1,1,1,dt);
+        Require(launch.WheelImpulse>0&&reverse.WheelImpulse<0&&launch.ClutchLoss>0,"Forward and reverse transfer");
+        var overrun=SpatialEngineClutch.Step(idle,30,30,1,0,1,dt);
+        Require(overrun.ClutchImpulse<0&&overrun.WheelImpulse<0&&overrun.EngineOmega>idle,"Engine braking");
+        var redline=SpatialEngineClutch.Step(SpatialEngineClutch.RedlineOmega,0,0,0,1,0,dt);
+        Require(redline.CombustionImpulse==0&&redline.EngineOmega<SpatialEngineClutch.RedlineOmega,"Fuel cutoff");
+        foreach(int gear in new[]{-1,0,1,2,3,4,5,6})
+        foreach(double e in new[]{0d,idle,350,800})
+        foreach(double l in new[]{-50d,0,10,50})
+        foreach(double r in new[]{-50d,0,10,50})
+        foreach(double throttle in new[]{0d,.5,1})
+        foreach(double engagement in new[]{0d,.25,1})
+        {
+            var t=SpatialEngineClutch.Step(e,l,r,gear,throttle,engagement,dt);
+            double ratio=RefinedDrivingPowertrain.SignedOverallRatio(gear);
+            Require(t.EngineOmega>=-1e-10&&t.DragLoss>=0&&t.ClutchLoss>=0&&
+                Math.Abs(t.EnergyResidual)<1e-6&&Math.Abs(t.EngineAngularResidual)<1e-8&&Math.Abs(t.WheelAngularResidual)<1e-8,"Engine/clutch ledger");
+            Require(Math.Abs(t.ClutchImpulse)<=SpatialEngineClutch.ClutchCapacity*engagement*dt+1e-9&&
+                Math.Abs(t.SlipAfter)<=Math.Abs(t.SlipBefore)+1e-8&&t.SlipAfter*t.SlipBefore>=-1e-8,"Passive coupling bound");
+            Require(Math.Abs(t.WheelImpulse-ratio*t.ClutchImpulse*.5)<1e-10&&
+                Math.Abs((t.LeftOmega-t.RightOmega)-(l-r))<1e-9,"Ideal equal torque ratio");
+            if(gear==0||engagement==0)Require(t.ClutchImpulse==0&&t.LeftOmega==l&&t.RightOmega==r,"Disconnected exact parity");
+        }
+        // Repeated launch with progressive clutch engagement and no external
+        // wheel contact, then closed-throttle overrun. Audit cumulative work.
+        double engine=idle,left=0,right=0,work=0,drag=0,loss=0;
+        double initial=SpatialEngineClutch.Energy(engine,left,right);
+        for(int i=0;i<960;i++)
+        {
+            double pedal=Math.Min(1,i/120.0);
+            var t=SpatialEngineClutch.Step(engine,left,right,1,i<480?1:0,pedal,dt);
+            engine=t.EngineOmega;left=t.LeftOmega;right=t.RightOmega;
+            work+=t.CombustionWork;drag+=t.DragLoss;loss+=t.ClutchLoss;
+        }
+        double final=SpatialEngineClutch.Energy(engine,left,right);
+        Require(left>0&&right==left&&loss>0&&drag>0&&Math.Abs(final-initial-work+drag+loss)<1e-6,"Repeated coupled energy");
+        Console.WriteLine("VECTOR LAB SPATIAL ENGINE CLUTCH PASS | 4608 cases | final rpm="+
+            engine/SpatialEngineClutch.RpmToRadians+" | combustion="+work+" J | drag="+drag+" J | clutch="+loss+" J");
     }
 
     private static void SpatialGearRequestChecks()

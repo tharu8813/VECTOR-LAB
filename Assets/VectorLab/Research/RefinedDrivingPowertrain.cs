@@ -24,6 +24,13 @@ namespace VectorLab.Research
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         private static double Clamp(double x,double low,double high)=>Math.Max(low,Math.Min(high,x));
         private static double Ratio(int gear)=>gear<0?3.3:Ratios[gear-1];
+        // Signed ideal gear/final-drive ratio for the independent physical
+        // engine/clutch experiment. Neutral is disconnected, not a ratio.
+        public static double SignedOverallRatio(int gear)
+        {
+            if(gear< -1||gear>6)throw new ArgumentOutOfRangeException(nameof(gear));
+            return gear==0?0:Math.Sign(gear)*Ratio(gear)*FinalDrive;
+        }
         public void Reset()
         {Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // signed speed along chassis heading; driven wheel RPM signed.
