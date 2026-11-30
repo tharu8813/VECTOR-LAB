@@ -43,6 +43,7 @@ internal static class Program
         yield return ("spatial-analog-input",SpatialAnalogInputChecks);
         yield return ("spatial-gamepad-profile",SpatialGamepadProfileChecks);
         yield return ("spatial-multi-device-input",SpatialMultiDeviceInputChecks);
+        yield return ("spatial-axis-calibration",SpatialAxisCalibrationChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -222,6 +223,29 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private static void SpatialAxisCalibrationChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Near(float a,float b)=>Math.Abs(a-b)<1e-6;
+        var pedal=new SpatialAxisCalibration(.9f,.9f,-.7f);
+        Require(pedal.Valid(false)&&Near(pedal.Normalize(.1f,false),.5f)&&pedal.Normalize(-1,false)==1&&pedal.Normalize(1,false)==0,"Inverted pedal and clamp");
+        var steer=new SpatialAxisCalibration(-.8f,.2f,.7f);
+        Require(steer.Valid(true)&&Near(steer.Normalize(-.3f,true),-.5f)&&Near(steer.Normalize(.45f,true),.5f)&&steer.Normalize(.2f,true)==0,"Asymmetric steering center");
+        var reversed=new SpatialAxisCalibration(.8f,.1f,-.5f);
+        Require(reversed.Valid(true)&&Near(reversed.Normalize(.8f,true),-1)&&Near(reversed.Normalize(-.5f,true),1),"Reverse axis steering");
+        Require(!new SpatialAxisCalibration(0,0,.01f).Valid(false)&&!new SpatialAxisCalibration(-.5f,.7f,.2f).Valid(true)&&
+            !new SpatialAxisCalibration(0,0,float.NaN).Valid(false),"Reject insufficient/nonmonotonic/invalid capture");
+        var p=new SpatialGamepadProfile();string identity=p.DeviceIdentity(new[]{"Wheel"});
+        p.SetCalibration(0,steer,identity);p.SetCalibration(1,pedal,identity);
+        Require(p.Valid&&p.HasCalibration&&p.CalibrationMatches(identity)&&!p.CalibrationMatches(p.DeviceIdentity(new[]{"Other"})),"Device-bound calibration");
+        Require(Near(p.Steer(.2f),0)&&p.Pedal(-.7f,SpatialGamepadProfile.PedalMode.Positive,p.ThrottleCalibration)==1,"Profile normalization");
+        Require(SpatialGamepadProfile.TryDecode(p.Encode(),out var restored)&&restored.Encode()==p.Encode(),"v3 roundtrip");
+        const string v2="2|0|9|8|4|1|3|5|4|0|0|0|0|0.05|0.12|1|0|0|0|0|0";
+        Require(SpatialGamepadProfile.TryDecode(v2,out var old)&&!old.HasCalibration&&old.Valid,"v2 migration");
+        p.SetCalibration(2,pedal,"different");Require(!p.SteerCalibration.Enabled&&!p.ThrottleCalibration.Enabled&&p.BrakeCalibration.Enabled,"New device invalidates old captures");
+        p.SetExplicitDevices(true);Require(!p.HasCalibration&&p.Valid,"Mode change resets calibration");
+        Console.WriteLine("VECTOR LAB SPATIAL AXIS CALIBRATION PASS");
+    }
     private static void SpatialMultiDeviceInputChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
