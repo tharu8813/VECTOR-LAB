@@ -51,6 +51,7 @@ internal static class Program
         yield return ("spatial-low-speed-brake-coupling",SpatialLowSpeedBrakeCouplingChecks);
         yield return ("spatial-low-speed-brake-performance",SpatialLowSpeedBrakePerformanceChecks);
         yield return ("spatial-low-speed-endurance",()=>SpatialLowSpeedEndurance(false));
+        yield return ("spatial-mechanical-parking",SpatialMechanicalParkingChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1725,6 +1726,90 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialMechanicalParkingChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        int pure=0;
+        foreach(double damage in new[]{0d,.25,.75,1d})
+        foreach(double capacity in new[]{0d,.5,1d})
+        foreach(bool attached in new[]{false,true})
+        foreach(double spin in new[]{-20d,-.1,0,.1,20d})
+        foreach(double service in new[]{0d,500,4500,5000})
+        {
+            var state=new SpatialMechanicalParkingBrake.State(damage);
+            double torque=SpatialMechanicalParkingBrake.AdditionalTorque(service,state.Torque(capacity,attached));
+            double budget=torque/480;
+            var step=SpatialMechanicalParkingBrake.Apply(spin,1.2,budget);
+            Require(torque>=0&&torque+service<=5000&&Math.Abs(step.Impulse)<=budget+1e-12&&
+                Math.Abs(step.Spin)<=Math.Abs(spin)+1e-12&&step.Loss>=0&&
+                Math.Abs(1.2*(step.Spin-spin)-step.Impulse)<1e-10&&
+                Math.Abs(.6*(spin*spin-step.Spin*step.Spin)-step.Loss)<1e-10,"Parking passive impulse and capacity");
+            if(!attached||damage==1||capacity==0)Require(torque==0&&step.Impulse==0&&step.Loss==0,"Parking unavailable");
+            pure++;
+        }
+        var cable=new SpatialMechanicalParkingBrake.State(.2);
+        Require(cable.Impact(499).CableDamage==.2&&cable.Impact(1500).CableDamage>.2&&cable.Impact(2500).CableDamage==1,"Cable impact progression");
+        int trials=0,ticks=0;double isolatedWork=0;
+        foreach(bool physical in new[]{false,true})
+        foreach(bool coupled in new[]{false,true})
+        foreach(int fault in new[]{0,1,2,3})
+        {
+            bool hydraulicFailed=fault!=0,oneCable=fault==2,bothCables=fault==3;
+            var circuit=hydraulicFailed?new SpatialBrakeHydraulics.State(1,0):default;
+            var left=new SpatialMechanicalParkingBrake.State(oneCable||bothCables?1:0);
+            var right=new SpatialMechanicalParkingBrake.State(bothCables?1:0);
+            var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.1f,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+            var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true,settleInitialRoad:true,
+                experimentalMechanicalParking:true,initialParkingLeft:left,initialParkingRight:right,
+                experimentalLowSpeedTraction:true,experimentalLowSpeedBrakeCoupling:coupled,experimentalTireRelaxation:true,
+                experimentalPhysicalPowertrain:physical,experimentalBrakeThermal:true,experimentalBrakeWear:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalAbs:true,experimentalAbsValve:true,
+                experimentalEbd:true,experimentalTcs:true,initialCircuitA:circuit,initialCircuitB:circuit);
+            var rig=session.Rig;
+            // Seed a signed rolling disturbance independent of the engine.
+            var v=Vector3.forward*.15f;
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var node=rig.Model.Node(i);if(!node.Fixed)rig.Solver.ApplyImpulse(i,node.Mass*v);
+            }
+            for(int i=0;i<4;i++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+            double parkingWork=0;
+            for(int k=0;k<48;k++)
+            {
+                bool park=k<32,service=k>=16&&k<40;
+                var before=rig.Momentum();var tick=session.Step(new RefinedSpatialDrivingSession.Input(brake:service,parkingBrake:park));
+                double error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(error<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Parking runtime audit");
+                double heat=0;
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;heat+=rig.LastBrakeThermal(c).Input;
+                    double loss=rig.LastMechanicalParkingLossAt(c),used=rig.LastMechanicalParkingImpulse(c),torque=rig.LastMechanicalParkingTorque(c);
+                    Require(loss>=0&&used>=0&&used<=SpatialMechanicalParkingBrake.NominalTorque*RefinedSpatialDrivingSession.Dt+1e-8&&
+                        torque>=0&&torque<=SpatialMechanicalParkingBrake.NominalTorque,"Parking per-wheel budget");
+                    if(!park||w<2||(w==2&&(oneCable||bothCables))||(w==3&&bothCables))
+                        Require(loss==0&&used==0&&torque==0,"Parking channel isolation");
+                    if(hydraulicFailed)Require(rig.BrakePressure(c).Fraction==0&&rig.EffectiveBrakeFactor(c)==0,"No hydraulic resurrection");
+                }
+                Require(rig.MechanicalParkingRequested==park&&Math.Abs(heat-tick.BrakeLoss)<1e-5&&
+                    rig.LastMechanicalParkingLoss<=tick.BrakeLoss+1e-8,"Shared rotor energy counted once");
+                if(hydraulicFailed)Require(Math.Abs(tick.BrakeLoss-rig.LastMechanicalParkingLoss)<1e-8,"Only independent mechanical brake work");
+                parkingWork+=rig.LastMechanicalParkingLoss;ticks++;
+            }
+            if(bothCables)Require(parkingWork==0,"Both cables failed");
+            else Require(parkingWork>0,"Actual mechanical work");
+            if(fault==1)isolatedWork+=parkingWork;
+            session.Reset();
+            Require(!rig.MechanicalParkingRequested&&rig.LastMechanicalParkingLoss==0&&
+                rig.ParkingCable(RefinedSuspensionSupport.Corner.RearLeft).Equals(left)&&
+                rig.ParkingCable(RefinedSuspensionSupport.Corner.RearRight).Equals(right),"Parking reset seed");
+            trials++;
+        }
+        Require(pure==480&&trials==16&&ticks==768&&isolatedWork>0,"Mechanical parking coverage");
+        Console.WriteLine($"VECTOR LAB MECHANICAL PARKING PASS | {pure} pure | {trials} trials | {ticks} ticks | isolated work {isolatedWork:R} J");
     }
 
     private static void SpatialLowSpeedEndurance(bool extended)
