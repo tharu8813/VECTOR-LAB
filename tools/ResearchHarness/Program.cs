@@ -249,6 +249,23 @@ internal static class Program
         if(!device.ForceFeedback||!device.ConstantForce||device.Complete)throw new InvalidOperationException("Partial capability flags");
         device.EffectResult=-1;
         if(device.ConstantForce)throw new InvalidOperationException("Failed effect query must not advertise support");
+        if(System.Runtime.InteropServices.Marshal.SizeOf(typeof(SpatialFfbDiscovery.Plan))!=SpatialFfbDiscovery.PlanSize)
+            throw new InvalidOperationException("Plan ABI mismatch");
+        device.Instance=Guid.NewGuid();device.Product=Guid.NewGuid();device.ObjectResult=0;device.EffectResult=0;device.Actuators=1;
+        var scan=new SpatialFfbDiscovery.Result(new[]{device},"test",true);
+        if(!SpatialFfbDiscovery.TrySelect(scan,device.Instance,device.Product,out _)||
+            SpatialFfbDiscovery.TrySelect(scan,device.Instance,Guid.NewGuid(),out _)||
+            SpatialFfbDiscovery.TrySelect(new SpatialFfbDiscovery.Result(new[]{device,device},"duplicate",true),device.Instance,device.Product,out _)||
+            SpatialFfbDiscovery.TrySelect(new SpatialFfbDiscovery.Result(new[]{device},"truncated",true,true),device.Instance,device.Product,out _))
+            throw new InvalidOperationException("Exact GUID selection");
+        device.Actuators=2;
+        if(SpatialFfbDiscovery.TrySelect(new SpatialFfbDiscovery.Result(new[]{device},"multi",true),device.Instance,device.Product,out _))
+            throw new InvalidOperationException("Ambiguous actuator");
+        var plan=new SpatialFfbDiscovery.Plan{AxisId=2,DurationUs=100000,Magnitude=-2500,Direction=10000};
+        if(!SpatialFfbDiscovery.ValidPlan(plan,-.25,100)||SpatialFfbDiscovery.ValidPlan(plan,-.26,100)||
+            SpatialFfbDiscovery.ValidPlan(plan,-.25,101)||SpatialFfbDiscovery.ValidCommand(double.NaN,100)||
+            SpatialFfbDiscovery.Prepare(false,scan,device.Instance,device.Product,0,100).Success)
+            throw new InvalidOperationException("Dry-run command validation");
         Console.WriteLine("VECTOR LAB SPATIAL FFB DISCOVERY ABI PASS");
     }
     private static void SpatialFeedbackOutputChecks()
