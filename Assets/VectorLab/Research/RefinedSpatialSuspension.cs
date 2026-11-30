@@ -26,6 +26,21 @@ namespace VectorLab.Research
         private readonly SpatialBrakeThermal.State[] brakeThermal=new SpatialBrakeThermal.State[4];
         private readonly SpatialBrakeThermal.Result[] lastBrakeThermal=new SpatialBrakeThermal.Result[4];
         private readonly double[] brakeThermalLoss=new double[4];
+        private readonly SpatialBrakeWear.State initialBrakeWearState;
+        private readonly SpatialBrakeWear.State[] brakeWear=new SpatialBrakeWear.State[4];
+        private readonly double[] brakeImpactDamage=new double[4];
+        public SpatialBrakeWear.State BrakeWear(RefinedSuspensionSupport.Corner c)=>brakeWear[Index(c)];
+        public double EffectiveBrakeFactor(RefinedSuspensionSupport.Corner c)
+        {
+            int i=Index(c);
+            if(detached[i])return 0;
+            return BrakeCapacity(i);
+        }
+        private double BrakeCapacity(int i)
+        {
+            double factor=ExperimentalBrakeThermal?brakeThermal[i].Factor:1;
+            return ExperimentalBrakeWear?factor*brakeWear[i].Factor:factor;
+        }
         public SpatialBrakeThermal.State BrakeThermal(RefinedSuspensionSupport.Corner c)=>brakeThermal[Index(c)];
         public SpatialBrakeThermal.Result LastBrakeThermal(RefinedSuspensionSupport.Corner c)=>lastBrakeThermal[Index(c)];
         private readonly SpatialTirePressure.State[] tirePressure=new SpatialTirePressure.State[4];
@@ -91,6 +106,7 @@ namespace VectorLab.Research
         public bool ExperimentalTirePressure { get; }
         public bool ExperimentalPressureMechanics { get; }
         public bool ExperimentalBrakeThermal { get; }
+        public bool ExperimentalBrakeWear { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -234,7 +250,7 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -242,6 +258,10 @@ namespace VectorLab.Research
             ExperimentalPressureMechanics=experimentalPressureMechanics;
             if(!experimentalBrakeThermal&&initialBrakeHeat.Heat!=0)throw new ArgumentException("Initial brake heat requires brake thermal model");
             ExperimentalBrakeThermal=experimentalBrakeThermal;initialBrakeState=initialBrakeHeat;
+            if(experimentalBrakeWear&&!experimentalBrakeThermal)throw new ArgumentException("Brake wear requires thermal model");
+            if(!experimentalBrakeWear&&(initialBrakeWear.Wear!=0||initialBrakeWear.HeatDamage!=0||initialBrakeWear.ImpactDamage!=0))
+                throw new ArgumentException("Initial brake wear requires wear model");
+            ExperimentalBrakeWear=experimentalBrakeWear;initialBrakeWearState=initialBrakeWear;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -315,7 +335,8 @@ namespace VectorLab.Research
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
             Array.Clear(tirePressure,0,4);Array.Clear(tireImpactDamage,0,4);
-            for(int i=0;i<4;i++)brakeThermal[i]=initialBrakeState;
+            for(int i=0;i<4;i++){brakeThermal[i]=initialBrakeState;brakeWear[i]=initialBrakeWearState;}
+            Array.Clear(brakeImpactDamage,0,4);
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -601,7 +622,7 @@ namespace VectorLab.Research
             double contactLoss=jx*slip-jy*v-.5*(rollingInverse*jx*jx+inverse*jy*jy);
             w-=radius*jx/WheelInertia;
             double contacted=w;
-            double requestedBrake=ExperimentalBrakeThermal?command.BrakeTorque*brakeThermal[i].Factor:command.BrakeTorque;
+            double requestedBrake=command.BrakeTorque*BrakeCapacity(i);
             double brake=support.Attached?-Math.Sign(w)*Math.Min(requestedBrake*h,Math.Abs(w)*WheelInertia):0;
             if(ExperimentalAbs&&support.Attached&&!detached[i]&&load>0&&surface>0&&brake!=0)
             {
@@ -677,6 +698,7 @@ namespace VectorLab.Research
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
             if(ExperimentalTireCondition)Array.Clear(tireConditionLoss,0,4);
             if(ExperimentalBrakeThermal)Array.Clear(brakeThermalLoss,0,4);
+            if(ExperimentalBrakeWear)Array.Clear(brakeImpactDamage,0,4);
             if(ExperimentalTirePressure)Array.Clear(tireImpactDamage,0,4);
             int ccdHits=0;double ccdLoss=0,pressureRollingLoss=0;
             int absMask=0,absInterventions=0;double absReleased=0;
@@ -832,6 +854,8 @@ namespace VectorLab.Research
                         roadImpulse+=curbImpulse;
                         if(ExperimentalTirePressure)
                             tireImpactDamage[i]=Math.Min(1,tireImpactDamage[i]+SpatialTirePressure.ImpactDamage(curbImpulse.magnitude));
+                        if(ExperimentalBrakeWear)
+                            brakeImpactDamage[i]=Math.Min(1,brakeImpactDamage[i]+SpatialBrakeWear.CollisionIncrement(curbImpulse.magnitude));
                         if(samples[i].Attached&&!detached[i])
                         {
                             if(i==0)frontLeftCurb+=curbImpulse.magnitude;
@@ -891,6 +915,9 @@ namespace VectorLab.Research
                         Math.Min(300,velocity[i].magnitude),dt);
                     if(Math.Abs(result.Residual)>1e-7*Math.Max(1,brakeThermal[i].Heat+result.Input))
                         throw new InvalidOperationException("Brake heat ledger failed");
+                    if(ExperimentalBrakeWear)
+                        brakeWear[i]=SpatialBrakeWear.Step(brakeWear[i],result.Input,
+                            .5*brakeThermal[i].TemperatureC+.5*result.Stored.TemperatureC,brakeImpactDamage[i],dt);
                     lastBrakeThermal[i]=result;brakeThermal[i]=result.Stored;
                 }
             // Commit pressure after the mechanical tick, so all slices used

@@ -24,6 +24,7 @@ internal static class Program
         yield return ("spatial-pressure-mechanics",SpatialPressureMechanicsChecks);
         yield return ("spatial-tire-integration",SpatialTireIntegrationChecks);
         yield return ("spatial-brake-thermal",SpatialBrakeThermalChecks);
+        yield return ("spatial-brake-wear",SpatialBrakeWearChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1753,6 +1754,55 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialBrakeWearChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var healthy=default(SpatialBrakeWear.State);
+        Require(healthy.Factor==1,"Healthy brake");
+        Require(SpatialBrakeWear.CollisionIncrement(500)==0&&SpatialBrakeWear.CollisionIncrement(1500)==.5&&
+            SpatialBrakeWear.CollisionIncrement(2500)==1,"Impact thresholds");
+        var state=healthy;
+        for(int i=0;i<1000;i++)
+        {
+            var next=SpatialBrakeWear.Step(state,3000,850,0,.1);
+            Require(next.Wear>=state.Wear&&next.HeatDamage>=state.HeatDamage&&next.Factor<=state.Factor&&next.Factor>=0,"Irreversible wear");
+            state=next;
+        }
+        Require(state.Wear>0&&state.HeatDamage==1,"Overheat exposure and wear");
+        var cool=SpatialBrakeWear.Step(state,0,20,0,1);
+        Require(cool.Wear==state.Wear&&cool.HeatDamage==state.HeatDamage&&cool.Factor==state.Factor,"Cooling cannot repair damage");
+        Require(SpatialBrakeWear.Step(healthy,1e9,20,1,1).Factor==0,"Saturated failure");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalBrakeWear:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Thermal dependency");
+        var worn=new SpatialBrakeWear.State(.5,.5,0);
+        var a=new RefinedSpatialDrivingSession(experimentalBrakeThermal:true);
+        var b=new RefinedSpatialDrivingSession(experimentalBrakeThermal:true,experimentalBrakeWear:true,initialBrakeWear:worn);
+        var heights=new[]{-10f,-10f,-10f,-10f};
+        var commands=new[]{new RefinedTireDrive.Command(300),new RefinedTireDrive.Command(0),
+            new RefinedTireDrive.Command(0),new RefinedTireDrive.Command(0)};
+        a.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,a.Substeps,heights,commands);
+        b.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,b.Substeps,heights,commands);
+        var c=RefinedSuspensionSupport.Corner.FrontLeft;
+        commands[0]=new RefinedTireDrive.Command(0,100);
+        var at=a.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,a.Substeps,heights,commands);
+        var bt=b.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,b.Substeps,heights,commands);
+        Require(at.BrakeLoss>bt.BrakeLoss&&bt.BrakeLoss>0&&b.Rig.AngularSpeed(c)>a.Rig.AngularSpeed(c)&&bt.MaxAngularResidual<1e-6,"Actual permanent capacity reduction");
+        b.Reset();Require(b.Rig.BrakeWear(c).Wear==worn.Wear&&b.Rig.BrakeWear(c).Factor==worn.Factor,"Configured wear reset");
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float edge=probe.Rig.HubPosition(c).z+.5f;
+        var hit=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:edge,useCurbCcd:true),
+            experimentalBrakeThermal:true,experimentalBrakeWear:true);
+        hit.Rig.ApplyHubImpulse(c,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        var before=hit.Rig.Momentum();var tick=hit.Step(default);
+        var residual=hit.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+        Require(tick.CurbCcdHits>0&&hit.Rig.BrakeWear(c).ImpactDamage>0&&
+            hit.Rig.BrakeWear(RefinedSuspensionSupport.Corner.RearLeft).ImpactDamage==0&&residual.magnitude<.2f,"Committed per-wheel brake impact");
+        Require(hit.Rig.EffectiveBrakeFactor(c)<1&&hit.Rig.LastBrakeThermal(c).Input==0,"Damage is not brake heat");
+        hit.Reset();Require(hit.Rig.BrakeWear(c).Factor==1&&hit.Rig.EffectiveBrakeFactor(c)==1,"Healthy reset");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL BRAKE WEAR PASS | worn_factor={worn.Factor:R} | normal_loss={at.BrakeLoss:R} | worn_loss={bt.BrakeLoss:R}"));
     }
 
     private static void SpatialBrakeThermalChecks()
