@@ -146,6 +146,46 @@ namespace VectorLab.Research
         public bool ExperimentalRsc { get; }
         public bool ExperimentalRscBrake { get; }
         public bool ExperimentalAssistStabilization { get; }
+        public bool ExperimentalAssistFailsafe { get; }
+        public SpatialAssistFailsafe.Status LastAssistStatus { get; private set; }
+        public SpatialAssistFault LastAssistFaults { get; private set; }
+        private static readonly int[] assistReferenceNodes={7,8,14,15,21,22};
+        // Pairwise cabin lengths detect significant deformation even if the
+        // damaged reference nodes remain graph-connected.
+        private bool AssistReferencesValid()
+        {
+            for(int a=0;a<assistReferenceNodes.Length;a++)
+            {
+                int i=assistReferenceNodes[a];
+                if(!graph.IsAttached(i))return false;
+                for(int b=a+1;b<assistReferenceNodes.Length;b++)
+                {
+                    int j=assistReferenceNodes[b];
+                    double nominal=(Model.Node(i).Position-Model.Node(j).Position).magnitude;
+                    double current=(Solver.Position(i)-Solver.Position(j)).magnitude;
+                    if(!SpatialAssistFailsafe.ReferenceLengthValid(current,nominal))return false;
+                }
+            }
+            for(int w=0;w<4;w++)
+            for(int j=0;j<2;j++)
+                if(!graph.IsAttached(layout.MountNode((RefinedSuspensionSupport.Corner)w,j)))return false;
+            return true;
+        }
+        private SpatialAssistFailsafe.Status AssistStatus(RefinedTireDrive.Command[] commands)
+        {
+            int support=0,brake=0,traction=0;
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                if(samples[i].Attached&&EffectiveBrakeFactor(c)>=SpatialAssistFailsafe.MinimumBrakeFactor)brake|=1<<i;
+                if(!samples[i].Attached||samples[i].GroundForce<=100)continue;
+                support|=1<<i;
+                if(commands!=null&&EffectiveTireSurface(i,samples[i].GroundForce,
+                    Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip))>0)traction|=1<<i;
+            }
+            return SpatialAssistFailsafe.Evaluate(commands!=null,DetachedWheelCount!=0,BrokenGuideCount!=0,
+                AssistReferencesValid(),support,brake,traction);
+        }
         private SpatialAssistRelease escRelease,rscRelease;
         private int rscHeldMask;
         public double EscFilteredFactor=>escRelease.Factor;
@@ -315,7 +355,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -352,6 +392,8 @@ namespace VectorLab.Research
             ExperimentalRscBrake=experimentalRscBrake;
             if(experimentalAssistStabilization&&!experimentalEsc)throw new ArgumentException("Assist stabilization requires ESC");
             ExperimentalAssistStabilization=experimentalAssistStabilization;
+            if(experimentalAssistFailsafe&&!experimentalEsc)throw new ArgumentException("Assist failsafe requires ESC");
+            ExperimentalAssistFailsafe=experimentalAssistFailsafe;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -433,6 +475,7 @@ namespace VectorLab.Research
             Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;
             LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;
             ResetRscBrake();escRelease.Reset();rscRelease.Reset();rscHeldMask=0;
+            LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -683,7 +726,8 @@ namespace VectorLab.Research
                     if(i<2){front+=Solver.Position(node)*.25f;fv+=Solver.Velocity(node)*.25f;}
                     else{rear+=Solver.Position(node)*.25f;rv+=Solver.Velocity(node)*.25f;}
                 }
-                if(samples[i].Attached&&samples[i].GroundForce>100&&EffectiveBrakeFactor(c)>0)
+                if(samples[i].Attached&&samples[i].GroundForce>100&&EffectiveBrakeFactor(c)>0&&
+                    (!ExperimentalAssistFailsafe||(LastAssistStatus.AvailableMask&(1<<i))!=0))
                 {
                     double surface=EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip));
                     if(surface>0){available|=1<<i;grip+=surface;}
@@ -748,7 +792,8 @@ namespace VectorLab.Research
                 if(samples[i].GroundForce<=100)continue;
                 supported|=1<<i;
                 var c=(RefinedSuspensionSupport.Corner)i;
-                if(EffectiveBrakeFactor(c)>0&&commands[i].BrakeTorque<RefinedWheelRotation.MaximumTorque&&
+                if(EffectiveBrakeFactor(c)>0&&(!ExperimentalAssistFailsafe||(LastAssistStatus.AvailableMask&(1<<i))!=0)&&
+                    commands[i].BrakeTorque<RefinedWheelRotation.MaximumTorque&&
                     EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip))>0)
                     available|=1<<i;
             }
@@ -931,6 +976,7 @@ namespace VectorLab.Research
             if(ExperimentalEsc){Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;}
             if(ExperimentalRsc){LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;}
             if(ExperimentalRscBrake)ResetRscBrake();
+            if(ExperimentalAssistFailsafe){LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;}
             if(ExperimentalAssistStabilization&&commands==null){escRelease.Reset();rscRelease.Reset();rscHeldMask=0;}
             // No-command research path does not integrate tire torque at all.
             // Discard any previous pressure rather than replay it on re-entry.
@@ -961,12 +1007,22 @@ namespace VectorLab.Research
                     samples[i]=road==null?Evaluate(c,groundHeights[i]):EvaluateRoad(c,road);
                     if(Guided)for(int slot=0;slot<2;slot++)guides[i,slot]=EvaluateGuide(c,slot);
                 }
+                if(ExperimentalAssistFailsafe){LastAssistStatus=AssistStatus(commands);LastAssistFaults|=LastAssistStatus.Faults;}
                 bool escValid=false,rscValid=false;
-                if(ExperimentalEsc){escSlice=EvaluateEsc(commands,out escValid);LastEsc=escSlice;}
-                if(ExperimentalRsc)LastRsc=EvaluateRsc(commands,out rscValid);
+                if(ExperimentalEsc)
+                {
+                    escSlice=!ExperimentalAssistFailsafe||LastAssistStatus.EscAllowed?EvaluateEsc(commands,out escValid):default;
+                    LastEsc=escSlice;
+                }
+                if(ExperimentalRsc)LastRsc=!ExperimentalAssistFailsafe||LastAssistStatus.RscAllowed?EvaluateRsc(commands,out rscValid):default;
+                if(ExperimentalAssistFailsafe)
+                {
+                    if(!escValid)escRelease.Reset();
+                    if(!rscValid){rscRelease.Reset();rscHeldMask=0;}
+                }
                 if(ExperimentalRscBrake)
                 {
-                    LastRscBrake=EvaluateRscBrake(commands);
+                    LastRscBrake=!ExperimentalAssistFailsafe||LastAssistStatus.RscAllowed?EvaluateRscBrake(commands):default;
                     rscHeldMask=ExperimentalAssistStabilization?LastRscBrake.WheelMask:0;
                     coordinatedBrake=SpatialRscController.Coordinate(escSlice,LastRscBrake);
                     LastRscSuppressedEsc|=LastRscBrake.Active&&escSlice.Active&&escSlice.WheelMask!=LastRscBrake.WheelMask;
@@ -1271,6 +1327,20 @@ namespace VectorLab.Research
                 engineStart+driveWork-combustion-starterWork+engineDrag+clutchLoss+gearLoss+finalDriveLoss:0;
             if(engine.HasValue&&(!Finite(engineResidual)||Math.Abs(engineResidual)>1e-6*Math.Max(1,engineStart+combustion+starterWork)))
                 throw new InvalidOperationException("Integrated engine/clutch transfer audit failed");
+            if(ExperimentalAssistFailsafe)
+            {
+                // Re-sample committed contact and brake capacity. Preserve
+                // applied-tick telemetry but never carry invalid filter state.
+                for(int i=0;i<4;i++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)i;
+                    samples[i]=road==null?Evaluate(c,groundHeights[i]):EvaluateRoad(c,road);
+                }
+                LastAssistStatus=AssistStatus(commands);LastAssistFaults|=LastAssistStatus.Faults;
+                if(!LastAssistStatus.EscAllowed)escRelease.Reset();
+                if(!LastAssistStatus.RscAllowed)rscRelease.Reset();
+                if(!LastAssistStatus.RscAllowed||(rscHeldMask&LastAssistStatus.AvailableMask)==0)rscHeldMask=0;
+            }
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
