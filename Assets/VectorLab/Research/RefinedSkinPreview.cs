@@ -39,10 +39,14 @@ namespace VectorLab.Research
         // Runtime-only experiment selector: 0 legacy, 1 advanced flat,
         // 2 advanced curb. Never silently change the shipped default.
         private int spatialTireMode;
+        private Mesh spatialRoadMesh;
+        private Material spatialLowGripMaterial;
+        private SpatialDrivingRoadPreset.Mode SelectedRoad=>(SpatialDrivingRoadPreset.Mode)spatialTireMode;
+        private bool showRoadChoices;
         private SpatialAssistOptions spatialAssistOptions=SpatialAssistOptions.All;
         private bool showAssistPanel;
         private bool showTirePanel=true,showBrakePanel,showHydraulicPanel;
-        private const float TireCurbStart=6f,TireCurbHeight=.15f;
+        private const float TireCurbStart=SpatialDrivingRoadPreset.TransitionZ,TireCurbHeight=SpatialDrivingRoadPreset.CurbHeight;
         private readonly Mesh[] individualWheelMeshes=new Mesh[4];
         private readonly Vector3[][] individualWheelVertices=new Vector3[4][];
         private readonly float[] renderedWheelRadius=new float[4];
@@ -664,7 +668,17 @@ namespace VectorLab.Research
             spatialTireMode=2;ResetPreview();PausePreview();
             Require(Initialized&&spatialSession.Road!=null&&spatialSession.Road.UseCurbCcd&&
                 spatialSession.Road.UseBodyTerrainContact,"Curb experiment preset");
+            for(int i=3;i<SpatialDrivingRoadPreset.Count;i++)
+            {
+                spatialTireMode=i;ResetPreview();PausePreview();
+                Require(Initialized&&spatialSession.Road!=null&&spatialRoadMesh!=null&&spatialRoadMesh.vertexCount==51681&&
+                    roadObject.GetComponent<Collider>()==null&&spatialLowGripMaterial!=null,"Mixed road player visual preset "+i);
+                var vertices=spatialRoadMesh.vertices;
+                Require((vertices[0]-spatialSession.Road.At(vertices[0]).Point).sqrMagnitude<1e-10f,"Road mesh height");
+                Step(gas:true);
+            }
             spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
+            Require(spatialRoadMesh==null&&spatialLowGripMaterial==null&&spatialSession.Road==null,"Road visual legacy reset");
             Require(!spatialSession.Rig.ExperimentalPressureMechanics&&individualWheelMeshes[0]==null,"Legacy tire reset");
             Debug.Log("VECTOR LAB SPATIAL TIRE UI PASS | preset, independent mesh, runtime heat, curb, legacy reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
@@ -683,8 +697,7 @@ namespace VectorLab.Research
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
-                    var tireRoad=spatialTireMode==2?new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,TireCurbHeight,
-                        curbStart:TireCurbStart,useCurbCcd:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f):null;
+                    var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
                         experimentalCamberTraction:advancedTires,experimentalLoadSensitivity:advancedTires,
                         experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,
@@ -1003,6 +1016,15 @@ namespace VectorLab.Research
                             var brake=spatialSession.Rig.BrakeThermal(c);var wear=spatialSession.Rig.BrakeWear(c);
                             lines.Add(FormattableString.Invariant($"brake={c} | temp_c={brake.TemperatureC:R} | pad_wear={wear.Wear:R} | heat_damage={wear.HeatDamage:R} | impact_damage={wear.ImpactDamage:R} | capacity={spatialSession.Rig.EffectiveBrakeFactor(c):R} | input_j={spatialSession.Rig.LastBrakeThermal(c).Input:R}"));
                         }
+                    if(spatialSession.Road!=null)
+                    {
+                        lines.Add("road_preset="+SelectedRoad+" | road_shape="+spatialSession.Road.Shape+" | grip_layout="+spatialSession.Road.SurfaceLayout);
+                        for(int i=0;i<4;i++)
+                        {
+                            var c=(RefinedSuspensionSupport.Corner)i;var contact=spatialSession.Rig.EvaluateRoad(c,spatialSession.Road);
+                            lines.Add(FormattableString.Invariant($"road_wheel={c} | surface_grip={contact.SurfaceGrip:R} | normal_y={contact.GroundNormal.y:R} | normal_load_n={contact.GroundForce:R}"));
+                        }
+                    }
                     if(spatialSession.Rig.ExperimentalBrakeHydraulics)
                     {
                         for(int j=0;j<2;j++)
@@ -1267,10 +1289,29 @@ namespace VectorLab.Research
             if(rimMaterial.HasProperty("_Metallic"))rimMaterial.SetFloat("_Metallic",.8f);
             if(rimMaterial.HasProperty("_Glossiness"))rimMaterial.SetFloat("_Glossiness",.66f);
             if(rimMaterial.HasProperty("_Smoothness"))rimMaterial.SetFloat("_Smoothness",.66f);
-            roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,
-                new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
-                new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ));
-            roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            var road=spatialSession?.Road;
+            bool custom=road!=null&&road.Shape!=RefinedSpatialRoad.Profile.Curb;
+            if(custom)
+            {
+                var geometryRoad=SpatialDrivingRoadPreset.CreateMesh(road);
+                spatialRoadMesh=new Mesh{name="Analytic road surface (visual only)"};
+                spatialRoadMesh.vertices=geometryRoad.Vertices;spatialRoadMesh.normals=geometryRoad.Normals;
+                spatialRoadMesh.subMeshCount=2;
+                spatialRoadMesh.SetTriangles(geometryRoad.High,0);spatialRoadMesh.SetTriangles(geometryRoad.Low,1);
+                spatialRoadMesh.RecalculateBounds();
+                spatialLowGripMaterial=MakeMaterial("Low grip road",new Color(.35f,.56f,.69f));
+                roadObject=new GameObject("Analytic road surface (visual only)");
+                roadObject.transform.SetParent(transform,false);
+                roadObject.AddComponent<MeshFilter>().sharedMesh=spatialRoadMesh;
+                roadObject.AddComponent<MeshRenderer>().sharedMaterials=new[]{roadMaterial,spatialLowGripMaterial};
+            }
+            else
+            {
+                roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,
+                    new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
+                    new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ));
+                roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            }
             trackVisualRoot=new GameObject("Driving track visual geometry");
             trackVisualRoot.transform.SetParent(transform,false);
             trackMarkMaterials=new[]{
@@ -1278,6 +1319,8 @@ namespace VectorLab.Research
                 MakeMaterial("Yellow markings",new Color(.95f,.76f,.12f)),
                 MakeMaterial("Orange markings",new Color(.98f,.35f,.06f)),
                 MakeMaterial("Blue start marker",new Color(.18f,.55f,.92f))};
+            // Avoid floating flat markings on nonflat analytic roads.
+            if(!custom||road.Shape==RefinedSpatialRoad.Profile.Flat)
             foreach(var mark in track.Markings)
             {
                 var obj=Primitive("Painted "+mark.Kind,PrimitiveType.Cube,mark.Center,mark.Size);
@@ -1931,16 +1974,39 @@ namespace VectorLab.Research
                 HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode+(soundMuted?"  /  MUTED":""),hudTitle,Color.white);
                 if(spatialDrivingMode)
                 {
-                    HudLabel(new Rect(30,78,355,39),spatialTireMode==2?"Raised 15 cm curb at Z = 6 m. Experimental road.":track==null?"":track.Instruction,hudSmall,muted);
-                    string mode=spatialTireMode==0?"LEGACY":spatialTireMode==1?"ADVANCED FLAT":"ADVANCED CURB";
-                    if(GUI.Button(new Rect(30,119,350,28),"Tires: "+mode+" (reset)",hudButton))
-                    {spatialTireMode=(spatialTireMode+1)%3;showTirePanel=true;showBrakePanel=false;showHydraulicPanel=false;ResetPreview();return;}
+                    HudLabel(new Rect(30,78,355,39),SpatialDrivingRoadPreset.Instruction(SelectedRoad),hudSmall,muted);
+                    if(GUI.Button(new Rect(30,119,350,28),"Road / tires: "+SpatialDrivingRoadPreset.Name(SelectedRoad),hudButton))
+                        showRoadChoices=!showRoadChoices;
                 }
                 else HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
                 HudFill(new Rect(top,16,338,spatialDrivingMode?304:126),HudPanel);
-                HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?(spatialTireMode==2?"SPATIAL PHYSICS   /   CURB":"SPATIAL PHYSICS   /   FLAT ONLY"):"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
-                if(spatialDrivingMode&&showAssistPanel&&spatialSession!=null)DrawAssistPanel(top,muted);
+                HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?"SPATIAL PHYSICS / "+SpatialDrivingRoadPreset.Name(SelectedRoad):"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
+                if(spatialDrivingMode&&showRoadChoices)
+                {
+                    HudLabel(new Rect(top+12,23,310,22),"SELECT ROAD / VEHICLE RESET",hudTitle,HudAccent);
+                    for(int i=0;i<SpatialDrivingRoadPreset.Count;i++)
+                    {
+                        var option=(SpatialDrivingRoadPreset.Mode)i;
+                        bool selected=i==spatialTireMode;
+                        var old=GUI.backgroundColor;GUI.backgroundColor=selected?HudAccent:Color.white;
+                        bool click=GUI.Button(new Rect(top+12+(i%2)*157,50+(i/2)*34,153,29),
+                            SpatialDrivingRoadPreset.Name(option),hudButton);
+                        GUI.backgroundColor=old;
+                        if(click)
+                        {
+                            showRoadChoices=false;
+                            if(!selected)
+                            {
+                                spatialTireMode=i;showTirePanel=true;showBrakePanel=false;showHydraulicPanel=false;
+                                ResetPreview();return;
+                            }
+                        }
+                    }
+                    HudLabel(new Rect(top+12,225,310,19),"Blue surface = low grip. Changes reset car.",hudSmall,muted);
+                    if(GUI.Button(new Rect(top+12,270,310,29),"Cancel",hudButton))showRoadChoices=false;
+                }
+                else if(spatialDrivingMode&&showAssistPanel&&spatialSession!=null)DrawAssistPanel(top,muted);
                 else if(spatialDrivingMode)
                 {
                     if(GUI.Button(new Rect(top+12,50,310,29),"F5  Differential: "+spatialDifferential,hudButton)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();}
@@ -2164,6 +2230,8 @@ namespace VectorLab.Research
             if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
             trackMarkMaterials=null;track=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
+            if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;
+            if(spatialLowGripMaterial!=null)Destroy(spatialLowGripMaterial);spatialLowGripMaterial=null;
             if(roadMaterial!=null)Destroy(roadMaterial);roadMaterial=null;
             if(wheelMaterial!=null)Destroy(wheelMaterial);wheelMaterial=null;
             if(rimMaterial!=null)Destroy(rimMaterial);rimMaterial=null;

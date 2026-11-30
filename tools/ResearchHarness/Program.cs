@@ -43,6 +43,7 @@ internal static class Program
         yield return ("spatial-assist-endurance",()=>SpatialAssistEndurance(false));
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
+        yield return ("spatial-road-presets",SpatialRoadPresetChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1717,6 +1718,63 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialRoadPresetChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        Require(SpatialDrivingRoadPreset.Count==10&&SpatialDrivingRoadPreset.Create(SpatialDrivingRoadPreset.Mode.Legacy)==null&&
+            SpatialDrivingRoadPreset.Create(SpatialDrivingRoadPreset.Mode.AdvancedFlat)==null,"Legacy flat solver retained");
+        var curb=SpatialDrivingRoadPreset.Create(SpatialDrivingRoadPreset.Mode.Curb);
+        Require(curb.Shape==RefinedSpatialRoad.Profile.Curb&&curb.UseCurbCcd&&curb.UseBodyTerrainContact&&curb.CurbStart==6&&curb.Amplitude==.15f,"Existing curb contract");
+        int presets=0,triangles=0,ticks=0;
+        for(int i=3;i<SpatialDrivingRoadPreset.Count;i++)
+        {
+            var mode=(SpatialDrivingRoadPreset.Mode)i;
+            var road=SpatialDrivingRoadPreset.Create(mode);
+            Require(road.UseBodyTerrainContact&&road.UseClosestPointContact&&!road.UseCurbCcd&&
+                SpatialDrivingRoadPreset.Name(mode).Length>0&&SpatialDrivingRoadPreset.Instruction(mode).Length>0,"Road preset config");
+            var mesh=SpatialDrivingRoadPreset.CreateMesh(road);
+            Require(mesh.Vertices.Length==51681&&mesh.Normals.Length==mesh.Vertices.Length&&
+                mesh.High.Length+mesh.Low.Length==307200,"Mesh topology and size");
+            foreach(var group in new[]{mesh.High,mesh.Low})
+            for(int j=0;j<group.Length;j+=3)
+            {
+                int ia=group[j],ib=group[j+1],ic=group[j+2];
+                Require(ia>=0&&ia<mesh.Vertices.Length&&ib>=0&&ib<mesh.Vertices.Length&&ic>=0&&ic<mesh.Vertices.Length,"Mesh indices");
+                var a=mesh.Vertices[ia];var b=mesh.Vertices[ib];var c=mesh.Vertices[ic];
+                Require(Vector3.Cross(b-a,c-a).y>0,"Upward winding");
+                var center=(a+b+c)/3f;
+                Require((road.GripAt(center)<.5f)==ReferenceEquals(group,mesh.Low),"Triangle material agrees with physics");
+                Require(Math.Abs(center.y-road.At(center).Point.y)<.005,"Analytic surface tessellation error");
+                triangles++;
+            }
+            for(int j=0;j<mesh.Vertices.Length;j++)
+            {
+                var sample=road.At(mesh.Vertices[j]);
+                Require((sample.Point-mesh.Vertices[j]).sqrMagnitude==0&&(sample.Normal-mesh.Normals[j]).sqrMagnitude==0,"Vertex and normal agree with analytic road");
+            }
+            if(mode==SpatialDrivingRoadPreset.Mode.LowGrip)Require(mesh.High.Length==0&&mesh.Low.Length>0,"Uniform low grip rendering");
+            if(mode==SpatialDrivingRoadPreset.Mode.SplitGrip||mode==SpatialDrivingRoadPreset.Mode.GripStep||mode==SpatialDrivingRoadPreset.Mode.GripSwap)
+                Require(mesh.High.Length>0&&mesh.Low.Length>0,"Mixed materials visible");
+            var session=new RefinedSpatialDrivingSession(road:road,experimentalAbs:true,experimentalTcs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,experimentalEsc:true,
+                experimentalRsc:true,experimentalRscBrake:true,experimentalAssistFailsafe:true,experimentalAssistStabilization:true,
+                experimentalEscRoadFrame:true,experimentalRscRoadFrame:true,experimentalTirePressure:true,experimentalPressureMechanics:true);
+            for(int k=0;k<8;k++)
+            {
+                var before=session.Rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:k<4,brake:k>=4,steer:.15f));
+                double residual=(session.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Preset drive ledger");
+                ticks++;
+            }
+            session.Reset();Require(session.Ticks==0&&ReferenceEquals(session.Road,road),"Preset reset preserves road");
+            presets++;
+        }
+        Require(presets==7&&triangles==716800&&ticks==56,"Preset coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL ROAD PRESETS PASS | "+presets+" | "+triangles+" triangles | "+ticks+" ticks");
     }
 
     private static void SpatialMixedGripChecks(bool extended)
