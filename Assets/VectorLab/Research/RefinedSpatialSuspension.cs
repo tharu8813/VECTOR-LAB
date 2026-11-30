@@ -175,6 +175,8 @@ namespace VectorLab.Research
             public readonly WheelLoads MeanLoads;
             public readonly int CurbCcdHits;
             public readonly double CurbCcdLoss,PressureRollingLoss;
+            public readonly double PressureElasticBefore,PressureElasticAfter;
+            public double PressureElasticRelease=>PressureElasticBefore-PressureElasticAfter;
             public readonly Vector3 BodyTerrainImpulse;
             public readonly int BodyTerrainHits;
             public readonly double BodyTerrainWork;
@@ -201,9 +203,11 @@ namespace VectorLab.Research
                 double engineEnergyResidual=0,double engineMaxSliceResidual=0,
                 double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0,double engineGearLoss=0,double engineFinalDriveLoss=0,
                 double frontAligningImpulse=0,double frontLeftCurbImpulse=0,double frontRightCurbImpulse=0,
-                float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0,double pressureRollingLoss=0)
+                float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0,double pressureRollingLoss=0,
+                double pressureElasticBefore=0,double pressureElasticAfter=0)
             {FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
                 AttachedFrontLeftLoad=attachedFrontLeftLoad;AttachedFrontRightLoad=attachedFrontRightLoad;PressureRollingLoss=pressureRollingLoss;
+                PressureElasticBefore=pressureElasticBefore;PressureElasticAfter=pressureElasticAfter;
                 EngineGearLoss=engineGearLoss;EngineFinalDriveLoss=engineFinalDriveLoss;
                 EngineStarterWork=engineStarterWork;EngineStalls=engineStalls;EngineStarts=engineStarts;EngineStarterSlices=engineStarterSlices;
                 PhysicalPowertrain=physicalPowertrain;EngineCombustionWork=engineCombustionWork;EngineDragLoss=engineDragLoss;
@@ -471,6 +475,26 @@ namespace VectorLab.Research
                 }
             }
             return EvaluateSurface(c,surface,extra);
+        }
+        // Evaluate both pressure states at identical final hub geometry and
+        // road faces. No position or impulse change is made by this audit.
+        private void AuditPressureCommit(int i,SpatialTirePressure.State previous,SpatialTirePressure.State next,
+            float[] groundHeights,RefinedSpatialRoad road,out double before,out double after)
+        {
+            var position=hub[i];
+            var primary=road==null?new RefinedSpatialRoad.Sample(new Vector3(position.x,groundHeights[i],position.z),Vector3.up,1):
+                road.ContactAt(position);
+            double distance=Vector3.Dot(position-primary.Point,primary.Normal);
+            before=SpatialTirePressureMechanics.ElasticEnergy(previous,distance);
+            after=SpatialTirePressureMechanics.ElasticEnergy(next,distance);
+            if(road!=null&&road.TryAdditionalCurbContact(position,out var curb))
+            {
+                distance=Vector3.Dot(position-curb.Point,curb.Normal);
+                before+=SpatialTirePressureMechanics.ElasticEnergy(previous,distance);
+                after+=SpatialTirePressureMechanics.ElasticEnergy(next,distance);
+            }
+            if(!Finite(before)||!Finite(after)||after>before+1e-8*Math.Max(1,before))
+                throw new InvalidOperationException("Pressure commit increased elastic potential");
         }
         private Sample EvaluateSurface(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad.Sample surface,Vector3 extraGroundForce=default)
         {
@@ -846,9 +870,18 @@ namespace VectorLab.Research
             }
             // Commit pressure after the mechanical tick, so all slices used
             // the same previous pressure. Detached and airborne tires leak too.
+            double pressureElasticBefore=0,pressureElasticAfter=0;
             if(ExperimentalTirePressure)
                 for(int i=0;i<4;i++)
-                    tirePressure[i]=SpatialTirePressure.Step(tirePressure[i],tireImpactDamage[i],dt);
+                {
+                    var next=SpatialTirePressure.Step(tirePressure[i],tireImpactDamage[i],dt);
+                    if(ExperimentalPressureMechanics)
+                    {
+                        AuditPressureCommit(i,tirePressure[i],next,groundHeights,road,out double before,out double after);
+                        pressureElasticBefore+=before;pressureElasticAfter+=after;
+                    }
+                    tirePressure[i]=next;
+                }
             double engineResidual=engine.HasValue?.5*SpatialEngineClutch.EngineInertia*PhysicalEngineOmega*PhysicalEngineOmega-
                 engineStart+driveWork-combustion-starterWork+engineDrag+clutchLoss+gearLoss+finalDriveLoss:0;
             if(engine.HasValue&&(!Finite(engineResidual)||Math.Abs(engineResidual)>1e-6*Math.Max(1,engineStart+combustion+starterWork)))
@@ -858,7 +891,7 @@ namespace VectorLab.Research
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
                 audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased,
                 tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices,gearLoss,finalDriveLoss,
-                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss);
+                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss,pressureElasticBefore,pressureElasticAfter);
         }
     }
 }
