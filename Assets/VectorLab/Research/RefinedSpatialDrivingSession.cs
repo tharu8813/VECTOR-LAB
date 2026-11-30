@@ -81,7 +81,7 @@ namespace VectorLab.Research
             RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
             SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
             SpatialCoolingCircuit.State initialCoolant=default,bool experimentalPowertrainWear=false,
-            SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false)
+            SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -114,7 +114,7 @@ namespace VectorLab.Research
             // Road sessions exclude the old flat body plane. The optional
             // node terrain adapter supplies body reactions on the same road.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
-            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition);
+            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;

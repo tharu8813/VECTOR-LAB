@@ -19,6 +19,7 @@ internal static class Program
         yield return ("spatial-tire-load-sensitivity",SpatialTireLoadSensitivityChecks);
         yield return ("spatial-tire-relaxation",SpatialTireRelaxationChecks);
         yield return ("spatial-tire-condition",SpatialTireConditionChecks);
+        yield return ("spatial-tire-pressure",SpatialTirePressureChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1748,6 +1749,67 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialTirePressureChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var healthy=default(SpatialTirePressure.State);
+        Require(healthy.GaugeKPa==230&&healthy.GripFactor==1&&!healthy.Flat,"Healthy pressure");
+        Require(SpatialTirePressure.ImpactDamage(0)==0&&SpatialTirePressure.ImpactDamage(200)==0&&
+            SpatialTirePressure.ImpactDamage(700)==.5&&SpatialTirePressure.ImpactDamage(1200)==1,"Impact severity");
+        for(int i=0;i<1200;i++)healthy=SpatialTirePressure.Step(healthy,SpatialTirePressure.ImpactDamage(199),1d/120);
+        Require(healthy.PressureRatio==1&&healthy.Damage==0,"Small impacts cannot accumulate damage");
+        var punctured=SpatialTirePressure.Step(healthy,.5,1d/120);
+        Require(punctured.Damage==.5&&punctured.PressureRatio<1,"Leak begins");
+        var whole=SpatialTirePressure.Step(punctured,0,1);
+        var split=punctured;
+        for(int i=0;i<120;i++)split=SpatialTirePressure.Step(split,0,1d/120);
+        Require(Math.Abs(split.PressureRatio-whole.PressureRatio)<1e-12,"Leak time subdivision");
+        var flat=SpatialTirePressure.Step(punctured,1,1);
+        for(int i=0;i<20;i++)
+        {
+            var next=SpatialTirePressure.Step(flat,0,1);
+            Require(next.PressureRatio<=flat.PressureRatio&&next.Damage==1&&next.GripFactor>=SpatialTirePressure.FlatGrip,"Irreversible bounded leak");
+            flat=next;
+        }
+        Require(flat.Flat&&flat.GripFactor<.451,"Flat grip");
+        foreach(double invalid in new[]{-1d,double.NaN,double.PositiveInfinity})
+        {
+            bool rejected=false;
+            try{SpatialTirePressure.ImpactDamage(invalid);}catch(ArgumentException){rejected=true;}
+            Require(rejected,"Invalid impulse");
+        }
+        // Same integrated CCD fixture as spatial-curb-ccd. No direct
+        // injection of pressure damage into the vehicle.
+        var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float edge=probe.Rig.HubPosition(corner).z+.5f;
+        RefinedSpatialDrivingSession Create(bool enable)=>
+            new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:edge,useCurbCcd:true),
+                experimentalTirePressure:enable);
+        var a=Create(false);var b=Create(false);var c=Create(true);
+        foreach(var vehicle in new[]{a,b,c})vehicle.Rig.ApplyHubImpulse(corner,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        var before=c.Rig.Momentum();
+        var t=c.Step(default);a.Step(default);b.Step(default);
+        SpatialBenchmarkPlan.RequireAxialParity(a,b);
+        SpatialBenchmarkPlan.RequireAxialParity(a,c); // state commit follows mechanical tick
+        var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+        Require(t.CurbCcdHits>0&&t.CurbCcdLoss>0&&residual.magnitude<.2f,"Committed impact ledger");
+        var damaged=c.Rig.TirePressure(corner);
+        Require(damaged.Damage>0&&damaged.PressureRatio<1&&a.Rig.TirePressure(corner).Damage==0,"Actual CCD puncture");
+        Require(c.Rig.TirePressure(RefinedSuspensionSupport.Corner.RearLeft).Damage==0,"Independent wheel damage");
+        before=c.Rig.Momentum();t=c.Step(default);
+        residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+        Require(c.Rig.TirePressure(corner).PressureRatio<=damaged.PressureRatio&&
+            t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Post-impact mechanical audit");
+        c.Reset();
+        for(int i=0;i<4;i++)
+        {
+            var state=c.Rig.TirePressure((RefinedSuspensionSupport.Corner)i);
+            Require(state.Damage==0&&state.PressureRatio==1,"Pressure reset");
+        }
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE PRESSURE PASS | impact_damage={damaged.Damage:R} | pressure_kpa={damaged.GaugeKPa:R} | flat_factor={flat.GripFactor:R}"));
     }
 
     private static void SpatialTireConditionChecks()
