@@ -24,6 +24,7 @@ internal static class Program
         yield return ("spatial-body-terrain-energy",SpatialBodyTerrainEnergyChecks);
         yield return ("spatial-abs",SpatialAbsChecks);
         yield return ("spatial-tcs",SpatialTcsChecks);
+        yield return ("spatial-tcs-launch-compensation",SpatialTcsLaunchCompensationChecks);
         yield return ("spatial-assist-comparison",()=>SpatialAssistComparison(false));
         yield return ("spatial-manual-transmission",SpatialManualTransmissionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
@@ -257,13 +258,70 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL MANUAL TRANSMISSION PASS | neutral, shift interruption, direction, overrev, automatic parity, physics audit");
     }
 
+    private static void SpatialTcsLaunchCompensationChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double r=.33,I=1.2,dt=1.0/480,load=3500;
+        foreach(double grip in new[]{.15,1d})
+        {
+            double old=SpatialTcsController.Limit(0,0,r,I,750,load,grip,dt,false);
+            double improved=SpatialTcsController.Limit(0,0,r,I,750,load,grip,dt,true);
+            Require(improved>old&&improved<=750,"Launch torque allowance");
+            double expected=RefinedTireFriction.LongitudinalMu*grip*load*dt*
+                (1.0/RefinedUnsprungSuspension.WheelMass+r*r/I);
+            double start=SpatialTcsController.RimCeiling(0,r,I,load,grip,dt);
+            double legacy=SpatialTcsController.RimCeiling(0,r,I,load,grip,dt,false);
+            Require(Math.Abs(start-legacy-expected)<1e-10,"Impulse-derived launch margin");
+            double mid=SpatialTcsController.RimCeiling(2,r,I,load,grip,dt)-
+                SpatialTcsController.RimCeiling(2,r,I,load,grip,dt,false);
+            Require(Math.Abs(mid-expected*.5)<1e-10,"Launch fade");
+            foreach(double speed in new[]{3d,8,20})
+            foreach(double rim in new[]{0d,3,10,30})
+                Require(SpatialTcsController.Limit(speed,rim/r,r,I,750,load,grip,dt,true)==
+                    SpatialTcsController.Limit(speed,rim/r,r,I,750,load,grip,dt,false),"High speed parity");
+            Require(SpatialTcsController.Limit(-2,0,r,I,750,load,grip,dt,true)==
+                SpatialTcsController.Limit(-2,0,r,I,750,load,grip,dt,false),"Opposite direction legacy");
+            var road=new RefinedSpatialRoad(grip:(float)grip);
+            RefinedSpatialDrivingSession Create(bool tcs,bool compensation)=>new RefinedSpatialDrivingSession(
+                road:road,experimentalTcs:tcs,tcsLaunchCompensation:compensation);
+            var a=Create(true,false);var b=Create(true,true);
+            var offA=Create(false,false);var offB=Create(false,true);
+            SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            double cutA=0,cutB=0,peakA=0,peakB=0;
+            for(int i=0;i<24;i++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:true);
+                a.Step(input);var before=b.Rig.Momentum();var t=b.Step(input);
+                offA.Step(input);offB.Step(input);SpatialBenchmarkPlan.RequireAxialParity(offA,offB);
+                var residual=b.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+                Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.BrakeLoss>=-1e-7&&
+                    t.MaxAngularResidual<1e-6&&t.MaxDifferentialResidual<1e-6,"Launch physics ledger");
+                Require(Math.Abs(2*b.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt-t.RearInputAngularImpulse-
+                    t.RejectedAxleAngularImpulse-t.TcsRejectedAxleAngularImpulse)<1e-6,"Launch axle accounting");
+                cutA+=a.LastTick.TcsCutAngularImpulse;cutB+=t.TcsCutAngularImpulse;
+                for(int wheel=2;wheel<4;wheel++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)wheel;
+                    peakA=Math.Max(peakA,Math.Abs(r*a.Rig.AngularSpeed(c)));
+                    peakB=Math.Max(peakB,Math.Abs(r*b.Rig.AngularSpeed(c)));
+                }
+            }
+            Console.WriteLine("VECTOR LAB TCS LAUNCH COMPARISON | grip="+grip+" speed legacy/new/off="+
+                a.ForwardSpeed+"/"+b.ForwardSpeed+"/"+offA.ForwardSpeed+" cut legacy/new="+cutA+"/"+cutB+
+                " peak rim speed legacy/new="+peakA+"/"+peakB);
+            Require(b.ForwardSpeed>a.ForwardSpeed&&cutB<cutA,"Improved short launch versus legacy TCS");
+            Require(!double.IsNaN(peakB)&&!double.IsInfinity(peakB),"Finite launch spin");
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL TCS LAUNCH COMPENSATION PASS");
+    }
+
     private static void SpatialTcsChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         const double r=.33,I=1.2,dt=1.0/480;
         double Limit(double u,double w,double torque,double grip=1,double load=3500)=>
             SpatialTcsController.Limit(u,w,r,I,torque,load,grip,dt);
-        Require(Limit(0,0,750)>0&&Limit(0,0,750)<750,"Launch allowance");
+        Require(Limit(0,0,750)>0&&Limit(0,0,750)<=750,"Launch allowance");
         Require(Limit(0,0,750,.1)<Limit(0,0,750),"Low grip cut");
         Require(Limit(8,16/r,750)==0,"Overspin cut");
         Require(Limit(8,8/r,750)==-Limit(-8,-8/r,-750),"Reverse symmetry");
@@ -279,8 +337,7 @@ internal static class Program
             if(actual!=0)
             {
                 double direction=Math.Sign(torque),u=Math.Max(0,direction*speed);
-                double target=SpatialTcsController.TargetSlip(grip);
-                double ceiling=Math.Max(u+target*RefinedTireFriction.SpeedFloor,u/(1-target));
+                double ceiling=SpatialTcsController.RimCeiling(direction*speed,r,I,load,grip,dt,direction*speed>=0);
                 Require(direction*(rim+r*actual*dt/I)<=ceiling+1e-9,"Predicted rim ceiling");
             }
         }
