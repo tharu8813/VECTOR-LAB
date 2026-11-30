@@ -1008,7 +1008,7 @@ namespace VectorLab.Research
                     if(spatialSession.Rig.ExperimentalEsc)
                     {
                         var esc=spatialSession.Rig.LastEsc;
-                        lines.Add(FormattableString.Invariant($"esc_mask={esc.WheelMask} | desired_yaw_rad_s={esc.DesiredYaw:R} | actual_yaw_rad_s={esc.ActualYaw:R} | request_nm={esc.Request:R} | sideslip_rad={esc.SideslipRadians:R} | engine_factor_requested={esc.EngineFactor:R} | engine_factor_applied_min={spatialSession.Rig.LastEscAppliedEngineFactor:R}"));
+                        lines.Add(FormattableString.Invariant($"esc_mask={esc.WheelMask} | desired_yaw_rad_s={esc.DesiredYaw:R} | actual_yaw_rad_s={esc.ActualYaw:R} | request_nm={esc.Request:R} | sideslip_rad={esc.SideslipRadians:R} | engine_factor_requested={esc.EngineFactor:R} | engine_factor_applied_min={spatialSession.Rig.LastEscAppliedEngineFactor:R} | external_axle_request_cut_nms={spatialSession.Rig.LastEscRejectedAxleAngularImpulse:R}"));
                     }
                     if(spatialSession.ExperimentalThermal)
                     {
