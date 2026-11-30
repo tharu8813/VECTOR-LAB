@@ -15,6 +15,7 @@ namespace VectorLab.Research
         public int Substeps { get; }
         public bool ExperimentalPhysicalPowertrain { get; }
         public bool ExperimentalIgnition { get; }
+        public bool ExperimentalDrivetrainLosses { get; }
         public bool StarterAllowed { get; private set; }
         // Null denotes the original automatic clutch policy. Pedal convention:
         // zero released, one fully depressed. Engagement is the commanded
@@ -47,8 +48,10 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false)
         {
+            if(experimentalDrivetrainLosses&&!experimentalPhysicalPowertrain)throw new ArgumentException("Drivetrain losses require physical engine");
+            ExperimentalDrivetrainLosses=experimentalDrivetrainLosses;
             if(experimentalIgnition&&!experimentalPhysicalPowertrain)throw new ArgumentException("Ignition requires physical engine");
             ExperimentalPhysicalPowertrain=experimentalPhysicalPowertrain;ExperimentalIgnition=experimentalIgnition;
             Powertrain=new RefinedDrivingPowertrain(manualTransmission);
@@ -119,7 +122,7 @@ namespace VectorLab.Research
                 bool starter=input.Starter&&StarterAllowed&&!Rig.PhysicalEngineRunning;
                 if(starter)engagement=0;
                 LastClutchPedal=input.ClutchPedal;ClutchEngagementCommand=engagement;
-                engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade,ExperimentalIgnition,starter);
+                engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade,ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
