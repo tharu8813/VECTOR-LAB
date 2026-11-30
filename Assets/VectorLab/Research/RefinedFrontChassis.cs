@@ -328,7 +328,7 @@ namespace VectorLab.Research
             if((options&~SolverOptimizations.All)!=0||(Has(SolverOptimizations.BoundsCache)&&!Has(SolverOptimizations.Bounds)))
                 throw new ArgumentException("Invalid solver optimization combination.");
             if(float.IsNaN(drivingRollDegrees)||float.IsInfinity(drivingRollDegrees)||Math.Abs(drivingRollDegrees)>180||
-                float.IsNaN(drivingLift)||float.IsInfinity(drivingLift)||drivingLift<0||drivingLift>10||
+                float.IsNaN(drivingLift)||float.IsInfinity(drivingLift)||drivingLift<(roadPose?-2:0)||drivingLift>10||
                 float.IsNaN(drivingPitchDegrees)||float.IsInfinity(drivingPitchDegrees)||Math.Abs(drivingPitchDegrees)>30||
                 (roadPose&&(drivingGround||frontalWall||sideObstacle!=0||roofStriker||drivingBoxes!=null))||
                 (!roadPose&&drivingPitchDegrees!=0)||(!drivingGround&&!roadPose&&(drivingRollDegrees!=0||drivingLift!=0)))
