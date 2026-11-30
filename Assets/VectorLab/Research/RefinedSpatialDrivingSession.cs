@@ -14,6 +14,8 @@ namespace VectorLab.Research
         public RefinedSpatialRoad Road { get; }
         public int Substeps { get; }
         public bool ExperimentalPhysicalPowertrain { get; }
+        public bool ExperimentalIgnition { get; }
+        public bool StarterAllowed { get; private set; }
         // Null denotes the original automatic clutch policy. Pedal convention:
         // zero released, one fully depressed. Engagement is the commanded
         // capacity before the independent axle-disconnect/TCS restrictions.
@@ -39,14 +41,16 @@ namespace VectorLab.Research
             public readonly float Steer;
             public readonly int? ManualGear;
             public readonly float? ClutchPedal;
-            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null,float? clutchPedal=null)
-            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;}
+            public readonly bool Starter;
+            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false)
+            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;Starter=starter;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false)
         {
-            ExperimentalPhysicalPowertrain=experimentalPhysicalPowertrain;
+            if(experimentalIgnition&&!experimentalPhysicalPowertrain)throw new ArgumentException("Ignition requires physical engine");
+            ExperimentalPhysicalPowertrain=experimentalPhysicalPowertrain;ExperimentalIgnition=experimentalIgnition;
             Powertrain=new RefinedDrivingPowertrain(manualTransmission);
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
@@ -76,7 +80,7 @@ namespace VectorLab.Research
         public void Reset()
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
-            LastClutchPedal=null;ClutchEngagementCommand=0;
+            LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             Array.Clear(commands,0,4);
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
@@ -84,7 +88,8 @@ namespace VectorLab.Research
             if(!Finite(input.Steer)||Math.Abs(input.Steer)>1||
                 (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6))||
                 (input.ClutchPedal.HasValue&&(!ExperimentalPhysicalPowertrain||!Powertrain.ManualTransmission||
-                    !Finite(input.ClutchPedal.Value)||input.ClutchPedal.Value<0||input.ClutchPedal.Value>1)))
+                    !Finite(input.ClutchPedal.Value)||input.ClutchPedal.Value<0||input.ClutchPedal.Value>1))||
+                (input.Starter&&!ExperimentalIgnition))
                 throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
@@ -106,8 +111,15 @@ namespace VectorLab.Research
                 bool clutchAllowed=!braking&&!Powertrain.Shifting&&aligned;
                 double engagement=clutchAllowed?
                     (input.ClutchPedal.HasValue?1.0-input.ClutchPedal.Value:(throttle||Math.Abs(speed)>1?1:0)):0;
+                // Explicit manual interlock: the pedal must be nearly fully
+                // pressed, not merely auto-disconnected by service braking.
+                StarterAllowed=ExperimentalIgnition&&(gear==0||
+                    (Powertrain.ManualTransmission&&input.ClutchPedal.GetValueOrDefault()>=.95f)||
+                    (!Powertrain.ManualTransmission&&Math.Abs(speed)<=.35f&&braking));
+                bool starter=input.Starter&&StarterAllowed&&!Rig.PhysicalEngineRunning;
+                if(starter)engagement=0;
                 LastClutchPedal=input.ClutchPedal;ClutchEngagementCommand=engagement;
-                engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade);
+                engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade,ExperimentalIgnition,starter);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
