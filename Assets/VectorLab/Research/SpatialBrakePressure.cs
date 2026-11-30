@@ -22,13 +22,13 @@ namespace VectorLab.Research
             public readonly double Mean,Target;
             public Result(State stored,double mean,double target){Stored=stored;Mean=mean;Target=target;}
         }
-        public static Result Step(State previous,double target,double ceiling,double vapor,double dt)
+        public static Result Step(State previous,double target,double ceiling,double vapor,double dt,double releaseSeconds=ReleaseSeconds)
         {
-            if(!(ceiling>=0&&ceiling<=1)||!(target>=0&&target<=ceiling)||!(vapor>=0&&vapor<=1)||!(dt>0&&dt<=1))
+            if(!(ceiling>=0&&ceiling<=1)||!(target>=0&&target<=ceiling)||!(vapor>=0&&vapor<=1)||!(dt>0&&dt<=1)||!(releaseSeconds>=.001&&releaseSeconds<=1))
                 throw new ArgumentException("Invalid pressure response point");
             // A severed/empty circuit cannot retain stored caliper pressure.
             double start=Math.Min(previous.Fraction,ceiling);
-            double tau=target>start?ApplySeconds*(1+(VaporApplyMultiplier-1)*vapor):ReleaseSeconds;
+            double tau=target>start?ApplySeconds*(1+(VaporApplyMultiplier-1)*vapor):releaseSeconds;
             double x=dt/tau;
             double decay=Math.Exp(-x);
             // Exact mean over the mechanical slice, using a series at tiny x.

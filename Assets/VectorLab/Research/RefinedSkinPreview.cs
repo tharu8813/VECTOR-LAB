@@ -39,7 +39,7 @@ namespace VectorLab.Research
         // Runtime-only experiment selector: 0 legacy, 1 advanced flat,
         // 2 advanced curb. Never silently change the shipped default.
         private int spatialTireMode;
-        private bool showTirePanel=true,showBrakePanel;
+        private bool showTirePanel=true,showBrakePanel,showHydraulicPanel;
         private const float TireCurbStart=6f,TireCurbHeight=.15f;
         private readonly Mesh[] individualWheelMeshes=new Mesh[4];
         private readonly Vector3[][] individualWheelVertices=new Vector3[4][];
@@ -642,11 +642,14 @@ namespace VectorLab.Research
             double treadHeat=0;
             for(int i=0;i<4;i++)treadHeat+=spatialSession.Rig.TireCondition((RefinedSuspensionSupport.Corner)i).Heat;
             Require(treadHeat>0,"Advanced tire runtime heat");
-            Require(spatialSession.Rig.ExperimentalBrakeThermal&&spatialSession.Rig.ExperimentalBrakeWear,"Advanced brake preset");
+            Require(spatialSession.Rig.ExperimentalBrakeThermal&&spatialSession.Rig.ExperimentalBrakeWear&&
+                spatialSession.Rig.ExperimentalBrakeHydraulics&&spatialSession.Rig.ExperimentalBrakeFluid&&
+                spatialSession.Rig.ExperimentalBrakePressure&&spatialSession.Rig.ExperimentalAbsValve==spatialAbs,"Advanced brake preset");
             for(int i=0;i<12;i++)Step(brake:true);
             double brakeHeat=0;
             for(int i=0;i<4;i++)brakeHeat+=spatialSession.Rig.BrakeThermal((RefinedSuspensionSupport.Corner)i).Heat;
-            Require(brakeHeat>0,"Advanced brake runtime heat");
+            Require(brakeHeat>0&&spatialSession.Rig.BrakePressure(RefinedSuspensionSupport.Corner.FrontLeft).Fraction>0&&
+                spatialSession.Rig.BrakeFluid(0).Heat>0,"Advanced brake runtime heat and pressure");
             spatialTireMode=2;ResetPreview();PausePreview();
             Require(Initialized&&spatialSession.Road!=null&&spatialSession.Road.UseCurbCcd&&
                 spatialSession.Road.UseBodyTerrainContact,"Curb experiment preset");
@@ -675,6 +678,8 @@ namespace VectorLab.Research
                         experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,
                         experimentalTirePressure:advancedTires,experimentalPressureMechanics:advancedTires,
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
+                        experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
+                        experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -985,6 +990,19 @@ namespace VectorLab.Research
                             var brake=spatialSession.Rig.BrakeThermal(c);var wear=spatialSession.Rig.BrakeWear(c);
                             lines.Add(FormattableString.Invariant($"brake={c} | temp_c={brake.TemperatureC:R} | pad_wear={wear.Wear:R} | heat_damage={wear.HeatDamage:R} | impact_damage={wear.ImpactDamage:R} | capacity={spatialSession.Rig.EffectiveBrakeFactor(c):R} | input_j={spatialSession.Rig.LastBrakeThermal(c).Input:R}"));
                         }
+                    if(spatialSession.Rig.ExperimentalBrakeHydraulics)
+                    {
+                        for(int j=0;j<2;j++)
+                        {
+                            var circuit=spatialSession.Rig.BrakeCircuit(j);var fluid=spatialSession.Rig.BrakeFluid(j);
+                            lines.Add(FormattableString.Invariant($"brake_circuit={j} | fill={circuit.Fill:R} | damage={circuit.Damage:R} | fluid_c={fluid.TemperatureC:R} | vapor={fluid.VaporFraction:R} | fluid_cooled_j={spatialSession.Rig.LastBrakeFluid(j).Cooled:R}"));
+                        }
+                        for(int i=0;i<4;i++)
+                        {
+                            var c=(RefinedSuspensionSupport.Corner)i;
+                            lines.Add(FormattableString.Invariant($"caliper={c} | pressure_fraction={spatialSession.Rig.BrakePressure(c).Fraction:R} | abs_valve={spatialSession.Rig.AbsValveMode(c)}"));
+                        }
+                    }
                     if(spatialSession.ExperimentalThermal)
                     {
                         var status=new SpatialPowertrainHudData(spatialSession);var thermal=spatialSession.LastThermalTick;
@@ -1447,6 +1465,28 @@ namespace VectorLab.Research
         }
         private void DrawTireHud(Color muted)
         {
+            if(showBrakePanel&&showHydraulicPanel&&spatialSession.Rig.ExperimentalBrakeHydraulics)
+            {
+                HudFill(new Rect(16,170,390,202),HudPanel);
+                HudLabel(new Rect(30,176,360,22),"HYDRAULICS  /  EXPERIMENTAL",hudTitle,HudAccent);
+                for(int j=0;j<2;j++)
+                {
+                    var circuit=spatialSession.Rig.BrakeCircuit(j);var fluid=spatialSession.Rig.BrakeFluid(j);
+                    HudLabel(new Rect(30,200+j*23,360,22),FormattableString.Invariant(
+                        $"{(j==0?"A FL/RR":"B FR/RL")}  Fill {circuit.Fill:P0}  {fluid.TemperatureC:F0} C  Vapor {fluid.VaporFraction:P0}"),
+                        hudSmall,circuit.PressureFactor==0?HudDanger:circuit.Damage>0||fluid.VaporFraction>0?HudWarning:Color.white);
+                }
+                HudLabel(new Rect(30,247,360,18),"Caliper fraction of max torque / ABS valve",hudSmall,muted);
+                for(int i=0;i<4;i++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)i;
+                    HudLabel(new Rect(30+(i%2)*180,267+(i/2)*22,175,22),FormattableString.Invariant(
+                        $"{(i==0?"FL":i==1?"FR":i==2?"RL":"RR")}  {spatialSession.Rig.BrakePressure(c).Fraction:P1}  {spatialSession.Rig.AbsValveMode(c)}"),hudSmall,Color.white);
+                }
+                HudLabel(new Rect(30,316,360,20),"Valve control requires ABS enabled",hudSmall,muted);
+                if(GUI.Button(new Rect(30,339,360,26),"Show brake status",hudButton))showHydraulicPanel=false;
+                return;
+            }
             if(showBrakePanel&&spatialSession.Rig.ExperimentalBrakeThermal)
             {
                 HudFill(new Rect(16,170,390,202),HudPanel);
@@ -1463,7 +1503,8 @@ namespace VectorLab.Research
                         hudSmall,capacity==0?HudDanger:capacity<.9?HudWarning:Color.white);
                 }
                 HudLabel(new Rect(30,316,360,20),"Capacity before ABS / tire grip limit",hudSmall,muted);
-                if(GUI.Button(new Rect(30,339,360,26),"Show tire status",hudButton))showBrakePanel=false;
+                if(GUI.Button(new Rect(30,339,175,26),"Tire status",hudButton))showBrakePanel=false;
+                if(spatialSession.Rig.ExperimentalBrakeHydraulics&&GUI.Button(new Rect(215,339,175,26),"Hydraulics",hudButton))showHydraulicPanel=true;
                 return;
             }
             HudFill(new Rect(16,170,390,202),HudPanel);
@@ -1801,7 +1842,7 @@ namespace VectorLab.Research
                     HudLabel(new Rect(30,78,355,39),spatialTireMode==2?"Raised 15 cm curb at Z = 6 m. Experimental road.":track==null?"":track.Instruction,hudSmall,muted);
                     string mode=spatialTireMode==0?"LEGACY":spatialTireMode==1?"ADVANCED FLAT":"ADVANCED CURB";
                     if(GUI.Button(new Rect(30,119,350,28),"Tires: "+mode+" (reset)",hudButton))
-                    {spatialTireMode=(spatialTireMode+1)%3;showTirePanel=true;showBrakePanel=false;ResetPreview();return;}
+                    {spatialTireMode=(spatialTireMode+1)%3;showTirePanel=true;showBrakePanel=false;showHydraulicPanel=false;ResetPreview();return;}
                 }
                 else HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
