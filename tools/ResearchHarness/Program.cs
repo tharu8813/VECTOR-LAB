@@ -30,6 +30,7 @@ internal static class Program
         yield return ("spatial-gear-request",SpatialGearRequestChecks);
         yield return ("spatial-engine-clutch",SpatialEngineClutchChecks);
         yield return ("spatial-engine-clutch-integration",SpatialEngineClutchIntegrationChecks);
+        yield return ("spatial-clutch-pedal",SpatialClutchPedalChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -207,6 +208,55 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialClutchPedalChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        RefinedSpatialDrivingSession Create()=>new RefinedSpatialDrivingSession(manualTransmission:true,experimentalPhysicalPowertrain:true);
+        var open=Create();var half=Create();var closed=Create();
+        foreach(var s in new[]{open,half,closed})
+        {
+            s.Step(new RefinedSpatialDrivingSession.Input(manualGear:1,clutchPedal:1));
+            for(int i=0;i<30;i++)s.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:1));
+            Require(s.Powertrain.Gear==1&&!s.Powertrain.Shifting&&s.LastTick.DriveWork==0&&s.ClutchEngagementCommand==0,"Free rev before launch");
+        }
+        SpatialBenchmarkPlan.RequireAxialParity(open,half);SpatialBenchmarkPlan.RequireAxialParity(open,closed);
+        var a=open.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:1));
+        var b=half.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:.75f));
+        var c=closed.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:0));
+        Require(a.RearInputAngularImpulse==0&&a.DriveWork==0&&a.EngineClutchLoss==0&&
+            b.RearInputAngularImpulse>0&&c.RearInputAngularImpulse>b.RearInputAngularImpulse,"Pedal scales transmitted torque");
+        Require(open.Rig.PhysicalEngineOmega>half.Rig.PhysicalEngineOmega&&half.Rig.PhysicalEngineOmega>closed.Rig.PhysicalEngineOmega,"Pedal changes crank reaction");
+        Require(half.ClutchEngagementCommand==.25&&closed.ClutchEngagementCommand==1,"Explicit pedal convention");
+        double work=0;
+        for(int i=0;i<24;i++)
+        {
+            var before=half.Rig.Momentum();
+            var t=half.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:.5f));
+            var residual=half.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&Math.Abs(t.EngineEnergyResidual)<1e-5&&t.EngineClutchLoss>=0&&
+                t.TireLoss>=-1e-7&&half.ClutchEngagementCommand==.5,"Partial clutch physical audit");
+            work+=t.DriveWork;
+        }
+        Require(work>0&&half.ForwardSpeed>0,"Half clutch launch");
+        var braking=half.Step(new RefinedSpatialDrivingSession.Input(gas:true,brake:true,clutchPedal:0));
+        Require(braking.RearInputAngularImpulse==0&&half.ClutchEngagementCommand==0,"Brake safety override");
+        var shift=half.Step(new RefinedSpatialDrivingSession.Input(gas:true,manualGear:0,clutchPedal:0));
+        Require(half.Powertrain.Gear==0&&shift.RearInputAngularImpulse==0&&half.ClutchEngagementCommand==0,"Shift/neutral override");
+        foreach(float value in new[]{float.NaN,float.PositiveInfinity,-.1f,1.1f})
+        {
+            int ticks=half.Ticks;bool rejected=false;
+            try{half.Step(new RefinedSpatialDrivingSession.Input(clutchPedal:value));}catch(ArgumentException){rejected=true;}
+            Require(rejected&&half.Ticks==ticks,"Invalid pedal rejected before tick");
+        }
+        foreach(var s in new[]{new RefinedSpatialDrivingSession(manualTransmission:true),new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true)})
+        {
+            bool rejected=false;try{s.Step(new RefinedSpatialDrivingSession.Input(clutchPedal:.5f));}catch(ArgumentException){rejected=true;}
+            Require(rejected&&s.Ticks==0,"Pedal only in physical manual mode");
+        }
+        half.Reset();Require(!half.LastClutchPedal.HasValue&&half.ClutchEngagementCommand==0&&half.Powertrain.Gear==0,"Clutch reset");
+        Console.WriteLine("VECTOR LAB SPATIAL CLUTCH PEDAL PASS | open/partial/full impulse="+a.RearInputAngularImpulse+"/"+b.RearInputAngularImpulse+"/"+c.RearInputAngularImpulse+" | half-clutch work="+work);
     }
 
     private static void SpatialEngineClutchIntegrationChecks()
