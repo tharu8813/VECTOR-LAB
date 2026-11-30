@@ -132,6 +132,10 @@ namespace VectorLab.Research
         public bool ExperimentalCamberTraction { get; }
         public bool ExperimentalLoadSensitivity { get; }
         public bool ExperimentalTireRelaxation { get; }
+        public bool ExperimentalLowSpeedTraction { get; }
+        public int LastLowSpeedContacts { get; private set; }
+        public int LastLowSpeedSaturated { get; private set; }
+        public double LastLowSpeedPeakWeight { get; private set; }
         public bool ExperimentalTireCondition { get; }
         public bool ExperimentalTirePressure { get; }
         public bool ExperimentalPressureMechanics { get; }
@@ -398,9 +402,10 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
+            ExperimentalLowSpeedTraction=experimentalLowSpeedTraction;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
             if(experimentalPressureMechanics&&!experimentalTirePressure)throw new ArgumentException("Pressure mechanics requires pressure state");
             ExperimentalPressureMechanics=experimentalPressureMechanics;
@@ -548,6 +553,7 @@ namespace VectorLab.Research
         {
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);
+            LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
             Array.Clear(tirePressure,0,4);Array.Clear(tireImpactDamage,0,4);
             for(int i=0;i<4;i++){brakeThermal[i]=initialBrakeState;brakeWear[i]=initialBrakeWearState;}
@@ -963,6 +969,19 @@ namespace VectorLab.Research
                 jx=response.Longitudinal;jy=response.Lateral;
             }
             else if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
+            if(ExperimentalLowSpeedTraction&&support.Attached&&!detached[i]&&valid&&load>0&&surface>0)
+            {
+                var low=SpatialLowSpeedTraction.Evaluate(u,radius*w,v,jx,jy,load,surface,h,inverse,rollingInverse);
+                if(low.Weight>0)
+                {
+                    jx=low.Longitudinal;jy=low.Lateral;
+                    LastLowSpeedContacts++;if(low.Saturated)LastLowSpeedSaturated++;
+                    LastLowSpeedPeakWeight=Math.Max(LastLowSpeedPeakWeight,low.Weight);
+                    // Synchronize the transient model with the delivered
+                    // impulse so it does not retain a hidden stale demand.
+                    if(ExperimentalTireRelaxation)tireRelaxation[i].CommitDelivered(jx,jy,load,surface,h);
+                }
+            }
             var impulse=forward*(float)jx+right*(float)jy;
             if(i<2&&support.Attached&&!detached[i]&&valid)
                 aligningImpulse=SpatialForceFeedback.AligningImpulse(jy,u,v);
@@ -1089,6 +1108,7 @@ namespace VectorLab.Research
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
+            LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;
             if(ExperimentalTireCondition)Array.Clear(tireConditionLoss,0,4);
             if(ExperimentalBrakeThermal)Array.Clear(brakeThermalLoss,0,4);
             if(ExperimentalBrakeWear)Array.Clear(brakeImpactDamage,0,4);

@@ -14,6 +14,13 @@ namespace VectorLab.Research
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         private static double Clamp(double x,double lo,double hi)=>Math.Max(lo,Math.Min(hi,x));
         private static double Normalize(double j,double cap)=>Clamp(j,-cap,cap)/cap;
+        internal void CommitDelivered(double jx,double jy,double load,double surface,double dt)
+        {
+            double capX=load*RefinedTireFriction.LongitudinalMu*surface*dt;
+            double capY=load*RefinedTireFriction.LateralMu*surface*dt;
+            if(capX<=0||capY<=0){Reset();return;}
+            Longitudinal=Normalize(jx,capX);Lateral=Normalize(jy,capY);
+        }
         public SpatialCamberTraction.Impulses Step(double targetX,double targetY,double forward,double rim,double lateral,
             double load,double surface,double dt,double inverseMass,double rollingInverse)
         {
