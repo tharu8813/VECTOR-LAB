@@ -62,7 +62,16 @@ namespace VectorLab.Research
         private bool gamepadEnabled,gamepadArmed,gamepadConnected;
         private const string PadProfileKey="VectorLab.GamepadProfile.v1";
         private SpatialGamepadProfile padProfile=new SpatialGamepadProfile(),padDraft;
-        private bool padProfileLoaded,padCalibrationPage;
+        private bool padProfileLoaded,padCalibrationPage,padShifterPage;
+        private readonly SpatialHPattern hPattern=new SpatialHPattern();
+        private bool HPatternActive=>gamepadEnabled&&padProfile.HPatternEnabled&&spatialSession!=null&&powertrain.ManualTransmission;
+        private static int ReadShifterMask(SpatialGamepadProfile profile)
+        {
+            int mask=0;
+            for(int i=0;i<SpatialHPattern.PositionCount;i++)
+                if(Input.GetKey(PadButton(profile.ShifterDevice,profile.GearButtons[i])))mask|=1<<i;
+            return mask;
+        }
         private int padCaptureChannel=-1,padCaptureStage;
         private float padCaptureStart,padCaptureCenter;
         private string padCaptureIdentity,padCalibrationMessage="";
@@ -90,7 +99,7 @@ namespace VectorLab.Research
         }
         private void OpenPadSettings()
         {
-            LoadPadProfile();PausePreview();padDraft=padProfile.Copy();padCalibrationPage=false;padCaptureChannel=-1;padCalibrationMessage="";
+            LoadPadProfile();PausePreview();padDraft=padProfile.Copy();padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;padCalibrationMessage="";
         }
         private void ClosePadSettings(bool apply)
         {
@@ -100,14 +109,14 @@ namespace VectorLab.Research
                 padProfile=padDraft.Copy();
                 PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();
             }
-            padDraft=null;padCalibrationPage=false;padCaptureChannel=-1;ClearGamepad();
+            padDraft=null;padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;ClearGamepad();
             // Remain paused; P explicitly resumes. Never resume with held controls.
         }
         private float padThrottle,padBrake,padClutch,padSteer;
         private bool padReverse,padStarter;
         private float lastThrottle,lastBrake,lastReverse;
         private void ClearGamepad()
-        {gamepadArmed=false;gamepadConnected=false;padDevice=null;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;}
+        {gamepadArmed=false;gamepadConnected=false;padDevice=null;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;hPattern.Reset();}
         private void SampleGamepad()
         {
             if(!gamepadEnabled||!Application.isFocused){ClearGamepad();return;}
@@ -134,17 +143,23 @@ namespace VectorLab.Research
                 brake=profile.Pedal(rawBrake,profile.BrakeMode,profile.BrakeCalibration),
                 clutch=profile.Pedal(rawClutch,profile.ClutchMode,profile.ClutchCalibration),steer=profile.Steer(rawSteer);
             bool reverse=Input.GetKey(PadButton(profile.ButtonDevice,profile.ReverseButton)),starter=Input.GetKey(PadButton(profile.ButtonDevice,profile.StarterButton));
-            bool up=Input.GetKey(PadButton(profile.ButtonDevice,profile.UpButton)),down=Input.GetKey(PadButton(profile.ButtonDevice,profile.DownButton));
+            bool direct=HPatternActive;
+            int shifterMask=direct?ReadShifterMask(profile):0;
+            bool up=!direct&&Input.GetKey(PadButton(profile.ButtonDevice,profile.UpButton)),down=!direct&&Input.GetKey(PadButton(profile.ButtonDevice,profile.DownButton));
             if(!gamepadArmed)
             {
-                gamepadArmed=throttle==0&&brake==0&&clutch==0&&steer==0&&!reverse&&!starter&&!up&&!down;
+                gamepadArmed=throttle==0&&brake==0&&clutch==0&&steer==0&&!reverse&&!starter&&!up&&!down&&shifterMask==0;
                 return;
             }
             padThrottle=throttle;padBrake=brake;padClutch=clutch;padSteer=steer;padReverse=reverse;padStarter=starter;
             if(running&&spatialSession!=null&&powertrain.ManualTransmission)
             {
-                bool upEdge=Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.UpButton)),downEdge=Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.DownButton));
-                if(upEdge!=downEdge)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
+                if(direct)hPattern.Observe(shifterMask);
+                else
+                {
+                    bool upEdge=Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.UpButton)),downEdge=Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.DownButton));
+                    if(upEdge!=downEdge)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
+                }
             }
         }
         public bool IsDrivingMode=>drivingMode;
@@ -576,7 +591,7 @@ namespace VectorLab.Research
                 {
                     if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F1))
                     {
-                        if(padCalibrationPage){padCalibrationPage=false;padCaptureChannel=-1;}
+                        if(padCalibrationPage||padShifterPage){padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;}
                         else ClosePadSettings(false);
                     }
                     return;
@@ -587,7 +602,7 @@ namespace VectorLab.Research
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1+i)))
                     {SelectTrack((RefinedDrivingTrack.Mode)i);return;}
                 }
-                if(Input.GetKeyDown(KeyCode.F2)){gamepadEnabled=!gamepadEnabled;ClearGamepad();}
+                if(Input.GetKeyDown(KeyCode.F2)){gamepadEnabled=!gamepadEnabled;gearRequest.Clear();ClearGamepad();}
                 SampleGamepad();
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
@@ -598,7 +613,7 @@ namespace VectorLab.Research
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F7)){ToggleSpatialOption(0);return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F8)){ToggleSpatialOption(1);return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F10)){ToggleSpatialOption(2);return;}
-                if(running&&spatialSession!=null&&powertrain.ManualTransmission)
+                if(running&&spatialSession!=null&&powertrain.ManualTransmission&&!HPatternActive)
                 {
                     if(Input.GetKeyDown(KeyCode.Minus)||Input.GetKeyDown(KeyCode.KeypadMinus))gearRequest.Request(-1);
                     for(int i=0;i<=6;i++)
@@ -668,7 +683,9 @@ namespace VectorLab.Research
                 if(spatialSession!=null)
                 {
                     if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
-                    int? gear=scriptedDrive?scriptedGear:gearRequest.Consume();
+                    int? gear=scriptedDrive?scriptedGear:HPatternActive?
+                        (gamepadArmed?hPattern.Take(powertrain.Gear,powertrain.Shifting):null):gearRequest.Consume();
+                    if(!scriptedDrive&&HPatternActive)gearRequest.Clear();
                     float? pedal=scriptedDrive?scriptedClutchPedal:null;
                     if(!scriptedDrive&&spatialSession.ExperimentalPhysicalPowertrain&&powertrain.ManualTransmission)
                     {
@@ -1290,13 +1307,42 @@ namespace VectorLab.Research
                 if(GUI.Button(new Rect(x+260,y+348,200,34),"Cancel capture",hudButton))padCaptureChannel=-1;
             }
             HudLabel(new Rect(x,y+398,810,24),padCalibrationMessage,hudSmall,Color.white);
-            if(GUI.Button(new Rect(x,y+442,220,34),"Back to settings",hudButton)){padCalibrationPage=false;padCaptureChannel=-1;}
+            if(GUI.Button(new Rect(x,y+442,220,34),"Back to settings",hudButton)){padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;}
             bool clearEnabled=GUI.enabled;GUI.enabled=clearEnabled&&padCaptureChannel<0;
             if(GUI.Button(new Rect(x+240,y+442,220,34),"Clear all calibration",hudButton))draft.ClearCalibrations();
             GUI.enabled=clearEnabled;
         }
+        private void DrawPadShifter(float w,float h)
+        {
+            var draft=padDraft;float x=(w-760)*.5f,y=(h-510)*.5f;
+            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));
+            HudFill(new Rect(x,y,760,510),HudPanel);x+=20;y+=14;
+            HudLabel(new Rect(x,y,490,25),"H-PATTERN SHIFTER  /  PAUSED",hudTitle,HudAccent);
+            if(GUI.Button(new Rect(x+510,y,205,28),draft.HPatternEnabled?"Direct H-pattern ON":"Sequential mode",hudButton))
+            {draft.HPatternEnabled=!draft.HPatternEnabled;draft.ClearCalibrations();}
+            HudLabel(new Rect(x,y+37,710,22),"Maintained gear contacts. All released = neutral. Manual transmission only.",hudSmall,Color.white);
+            if(draft.ExplicitDevices)
+            {
+                HudLabel(new Rect(x,y+70,200,22),"Shifter device slot",hudText,Color.white);
+                int slot=DrawPadNumber(x+220,y+67,draft.ShifterDevice-1,SpatialGamepadProfile.DeviceCount,1)+1;
+                if(slot!=draft.ShifterDevice){draft.ShifterDevice=slot;draft.ClearCalibrations();}
+            }
+            var names=Input.GetJoystickNames();bool connected=PadPreviewAvailable(draft,names,draft.ShifterDevice);
+            for(int i=0;i<SpatialHPattern.PositionCount;i++)
+            {
+                float row=y+105+i*36;
+                string label=i==0?"Reverse":"Gear "+i;
+                draft.GearButtons[i]=DrawPadBinding(x,row,label,draft.GearButtons[i],draft.ShifterDevice,connected);
+            }
+            int? selected=connected?SpatialHPattern.DecodeMask(ReadShifterMask(draft)):null;
+            string state=!connected?"Device unavailable":!selected.HasValue?"CONFLICT - multiple contacts":selected.Value==0?"NEUTRAL":selected.Value<0?"REVERSE":"GEAR "+selected.Value;
+            HudLabel(new Rect(x,y+365,710,24),state,hudTitle,connected&&selected.HasValue?HudAccent:HudWarning);
+            HudLabel(new Rect(x,y+395,710,24),draft.ValidHPattern?"F2 enables input; neutral and released controls required.":"Duplicate gear buttons or overlap with reverse/starter.",hudSmall,draft.ValidHPattern?Color.white:HudWarning);
+            if(GUI.Button(new Rect(x,y+435,230,34),"Back to settings",hudButton))padShifterPage=false;
+        }
         private void DrawPadSettings(float w,float h)
         {
+            if(padShifterPage){DrawPadShifter(w,h);return;}
             if(padCalibrationPage){DrawPadCalibration(w,h);return;}
             var draft=padDraft;string previousBinding=draft.AxisBindingKey;
             float x=(w-850)*.5f,y=(h-580)*.5f;
@@ -1347,6 +1393,7 @@ namespace VectorLab.Research
             if(apply){ClosePadSettings(true);return;}
             if(GUI.Button(new Rect(x,y+506,300,32),"Axis calibration ("+(draft.HasCalibration?"CUSTOM":"DEFAULT")+")",hudButton))
             {padCalibrationPage=true;padCaptureChannel=-1;padCalibrationMessage="";}
+            if(GUI.Button(new Rect(x+320,y+506,300,32),"H-pattern ("+(draft.HPatternEnabled?"ON":"OFF")+")",hudButton))padShifterPage=true;
         }
         private void DrivingGui()
         {
@@ -1445,7 +1492,7 @@ namespace VectorLab.Research
                     float offset=physical?88:48;
                     HudFill(new Rect(x,y-offset,376,offset-6),HudPanel);
                     HudLabel(new Rect(x+10,y-offset+3,356,19),"1-6 gears  |  0 neutral  |  - reverse  |  W throttle",hudSmall,Color.white);
-                    HudLabel(new Rect(x+10,y-offset+23,356,19),"Shift: "+displayedShiftDecision+"  |  S/SPACE brake",hudSmall,
+                    HudLabel(new Rect(x+10,y-offset+23,356,19),"Shift: "+displayedShiftDecision+(HPatternActive?" | H "+(hPattern.Conflict?"CONFLICT":hPattern.StableGear?.ToString()??"WAIT"):"  |  S/SPACE brake"),hudSmall,
                         displayedShiftDecision==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock||
                         displayedShiftDecision==RefinedDrivingPowertrain.ShiftDecision.OverRev||
                         displayedShiftDecision==RefinedDrivingPowertrain.ShiftDecision.Busy?HudWarning:muted);

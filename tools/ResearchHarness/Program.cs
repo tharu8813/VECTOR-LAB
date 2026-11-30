@@ -44,6 +44,7 @@ internal static class Program
         yield return ("spatial-gamepad-profile",SpatialGamepadProfileChecks);
         yield return ("spatial-multi-device-input",SpatialMultiDeviceInputChecks);
         yield return ("spatial-axis-calibration",SpatialAxisCalibrationChecks);
+        yield return ("spatial-h-pattern",SpatialHPatternChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -223,6 +224,30 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private static void SpatialHPatternChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        Require(SpatialHPattern.DecodeMask(0)==0&&SpatialHPattern.DecodeMask(1)==-1&&SpatialHPattern.DecodeMask(64)==6&&
+            !SpatialHPattern.DecodeMask(3).HasValue&&!SpatialHPattern.DecodeMask(128).HasValue,"Contact decoding");
+        var h=new SpatialHPattern();
+        h.Observe(2);Require(!h.Take(0,false).HasValue,"Debounce");
+        h.Observe(2);Require(!h.Take(0,true).HasValue&&h.Take(0,false)==1,"Wait for shift timer");
+        h.Observe(2);Require(!h.Take(0,false).HasValue,"Held rejected request not repeated");
+        h.Observe(0);h.Observe(0);Require(h.Take(1,false)==0,"Neutral contact release");
+        h.Observe(4);h.Observe(4);Require(h.Take(0,false)==2,"Direct second");
+        h.Observe(6);Require(h.Conflict&&h.Take(2,false)==0,"Conflict requests neutral");
+        h.Observe(4);h.Observe(4);Require(!h.Take(0,false).HasValue,"Conflict requires neutral");
+        h.Observe(0);h.Observe(0);h.Observe(1);h.Observe(1);Require(!h.Conflict&&h.Take(0,false)==-1,"Neutral recovery");
+        h.Reset();Require(!h.Take(0,false).HasValue&&!h.StableGear.HasValue,"Reset clears pending");
+        var p=new SpatialGamepadProfile();p.SetExplicitDevices(true);p.HPatternEnabled=true;p.ShifterDevice=2;
+        Require(p.Valid&&p.DeviceIdentity(new[]{"Wheel"})==null&&p.DeviceIdentity(new[]{"Wheel","Shifter"})!=null,"Separate device required");
+        var copy=p.Copy();copy.GearButtons[1]=copy.GearButtons[0];Require(p.Valid&&!copy.Valid,"Deep copy and duplicate validation");
+        copy=p.Copy();copy.ShifterDevice=copy.ButtonDevice;copy.GearButtons[0]=copy.StarterButton;Require(!copy.Valid,"Starter collision");
+        Require(SpatialGamepadProfile.TryDecode(p.Encode(),out var restored)&&restored.Encode()==p.Encode(),"v4 roundtrip");
+        const string v3="3|0|9|8|4|1|3|5|4|0|0|0|0|0.05|0.12|1|1|1|1|1|1|-|-|-|-|";
+        Require(SpatialGamepadProfile.TryDecode(v3,out var old)&&old.Valid&&!old.HPatternEnabled&&old.ShifterDevice==1,"v3 migration");
+        Console.WriteLine("VECTOR LAB SPATIAL H PATTERN PASS");
+    }
     private static void SpatialAxisCalibrationChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
