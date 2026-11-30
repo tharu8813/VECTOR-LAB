@@ -40,6 +40,7 @@ internal static class Program
         yield return ("spatial-cooling-damage",SpatialCoolingDamageChecks);
         yield return ("spatial-structural-powertrain",SpatialStructuralPowertrainChecks);
         yield return ("spatial-powertrain-hud",SpatialPowertrainHudChecks);
+        yield return ("spatial-analog-input",SpatialAnalogInputChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -219,6 +220,37 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private static void SpatialAnalogInputChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        Require(SpatialAnalogInput.Pedal(0)==0&&SpatialAnalogInput.Pedal(-1)==0&&SpatialAnalogInput.Pedal(float.NaN)==0&&
+            SpatialAnalogInput.Pedal(1)==1&&SpatialAnalogInput.Pedal(2)==1&&Math.Abs(SpatialAnalogInput.Pedal(.525f)-.5f)<1e-6,"Pedal normalization");
+        Require(SpatialAnalogInput.Steer(.1f)==0&&SpatialAnalogInput.Steer(float.PositiveInfinity)==0&&
+            SpatialAnalogInput.Steer(-1)==-1&&Math.Abs(SpatialAnalogInput.Steer(.56f)-.5f)<1e-6,"Steering normalization");
+        var a=new RefinedDrivingPowertrain();var b=new RefinedDrivingPowertrain();
+        var cmds=new RefinedTireDrive.Command[4];var other=new RefinedTireDrive.Command[4];
+        a.Step(1d/120,0,0,0,true,false,false,0,cmds);
+        b.Step(1d/120,0,0,0,1d,0d,0d,0,other);
+        Require(a.WheelTorque==b.WheelTorque&&a.EngineRpm==b.EngineRpm&&a.BrakeTorque==b.BrakeTorque,"Digital parity");
+        b.Reset();b.Step(1d/120,0,0,0,.5,0,0,0,other);
+        Require(b.WheelTorque>0&&b.WheelTorque<a.WheelTorque,"Partial throttle");
+        b.Step(1d/120,0,0,0,1d,0d,.25,0,other);
+        Require(b.BrakeTorque==225&&b.WheelTorque==0,"Brake priority");
+        b.Step(1d/120,2,0,0,0d,.2,0d,0,other);
+        Require(b.BrakeTorque==900&&b.WheelTorque==0,"Direction interlock");
+        var session=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,manualTransmission:true);
+        session.Step(new RefinedSpatialDrivingSession.Input(.8f,0,.25f,.4f,clutchPedal:.25f));
+        Require(session.Powertrain.BrakeTorque==225&&session.Powertrain.WheelTorque==0&&session.LastClutchPedal==.25f&&session.Steering>0,"Physical pedal path");
+        var half=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,manualTransmission:true);
+        var full=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,manualTransmission:true);
+        half.Step(new RefinedSpatialDrivingSession.Input(.5f,0,0));
+        full.Step(new RefinedSpatialDrivingSession.Input(1f,0,0));
+        Require(half.Powertrain.EngineRpm<full.Powertrain.EngineRpm,"Analog combustion input");
+        int ticks=session.Ticks;bool rejected=false;
+        try{session.Step(new RefinedSpatialDrivingSession.Input(float.NaN,0,0));}catch(ArgumentException){rejected=true;}
+        Require(rejected&&session.Ticks==ticks,"Invalid pedal rejected before tick");
+        Console.WriteLine("VECTOR LAB SPATIAL ANALOG INPUT PASS");
+    }
     private static void SpatialPowertrainHudChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
