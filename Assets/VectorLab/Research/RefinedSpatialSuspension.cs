@@ -36,6 +36,8 @@ namespace VectorLab.Research
         private readonly SpatialBrakeFluid.State[] brakeFluid=new SpatialBrakeFluid.State[2];
         private readonly SpatialBrakeFluid.Result[] lastBrakeFluid=new SpatialBrakeFluid.Result[2];
         private readonly SpatialBrakePressure.State[] brakePressure=new SpatialBrakePressure.State[4];
+        private readonly SpatialAbsValve.Mode[] absValve=new SpatialAbsValve.Mode[4];
+        public SpatialAbsValve.Mode AbsValveMode(RefinedSuspensionSupport.Corner c)=>absValve[Index(c)];
         public SpatialBrakePressure.State BrakePressure(RefinedSuspensionSupport.Corner c)=>brakePressure[Index(c)];
         public SpatialBrakeFluid.State BrakeFluid(int circuit)
         {
@@ -135,6 +137,7 @@ namespace VectorLab.Research
         public bool ExperimentalBrakeHydraulics { get; }
         public bool ExperimentalBrakeFluid { get; }
         public bool ExperimentalBrakePressure { get; }
+        public bool ExperimentalAbsValve { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -281,7 +284,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -304,6 +307,9 @@ namespace VectorLab.Research
             ExperimentalBrakeFluid=experimentalBrakeFluid;this.initialFluidA=initialFluidA;this.initialFluidB=initialFluidB;
             if(experimentalBrakePressure&&!experimentalBrakeHydraulics)throw new ArgumentException("Brake pressure requires hydraulics");
             ExperimentalBrakePressure=experimentalBrakePressure;
+            if(experimentalAbsValve&&(!experimentalBrakePressure||!experimentalAbs))
+                throw new ArgumentException("ABS valve requires pressure model and ABS");
+            ExperimentalAbsValve=experimentalAbsValve;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -381,7 +387,7 @@ namespace VectorLab.Research
             Array.Clear(brakeImpactDamage,0,4);
             brakeCircuits[0]=initialCircuitA;brakeCircuits[1]=initialCircuitB;Array.Clear(circuitImpact,0,2);
             brakeFluid[0]=initialFluidA;brakeFluid[1]=initialFluidB;Array.Clear(lastBrakeFluid,0,2);
-            Array.Clear(brakePressure,0,4);
+            Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -675,8 +681,15 @@ namespace VectorLab.Research
                 int circuit=SpatialBrakeHydraulics.Circuit(i);
                 double ceiling=support.Attached&&!detached[i]?brakeCircuits[circuit].PressureFactor*FluidFactor(i):0;
                 double target=Math.Min(ceiling,effectiveRequest/RefinedWheelRotation.MaximumTorque);
-                var response=SpatialBrakePressure.Step(brakePressure[i],target,ceiling,
-                    ExperimentalBrakeFluid?brakeFluid[circuit].VaporFraction:0,h);
+                double vapor=ExperimentalBrakeFluid?brakeFluid[circuit].VaporFraction:0;
+                SpatialBrakePressure.Result response;
+                if(ExperimentalAbsValve)
+                {
+                    var valve=SpatialAbsValve.Step(absValve[i],brakePressure[i],target,ceiling,vapor,
+                        u+jx*inverse,w,radius,surface,support.Attached&&!detached[i]&&load>0,h);
+                    absValve[i]=valve.Valve;response=valve.Pressure;
+                }
+                else response=SpatialBrakePressure.Step(brakePressure[i],target,ceiling,vapor,h);
                 brakePressure[i]=response.Stored;
                 effectiveRequest=response.Mean*RefinedWheelRotation.MaximumTorque;
             }
@@ -760,7 +773,7 @@ namespace VectorLab.Research
             if(ExperimentalBrakeHydraulics)Array.Clear(circuitImpact,0,2);
             // No-command research path does not integrate tire torque at all.
             // Discard any previous pressure rather than replay it on re-entry.
-            if(ExperimentalBrakePressure&&commands==null)Array.Clear(brakePressure,0,4);
+            if(ExperimentalBrakePressure&&commands==null){Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);}
             if(ExperimentalTirePressure)Array.Clear(tireImpactDamage,0,4);
             int ccdHits=0;double ccdLoss=0,pressureRollingLoss=0;
             int absMask=0,absInterventions=0;double absReleased=0;
@@ -1024,7 +1037,10 @@ namespace VectorLab.Research
                         // exposing it to diagnostics or the next mechanical tick.
                         double ceiling=brakeCircuits[circuit].PressureFactor*(ExperimentalBrakeFluid?brakeFluid[circuit].Factor:1);
                         for(int i=0;i<4;i++)if(SpatialBrakeHydraulics.Circuit(i)==circuit)
+                        {
                             brakePressure[i]=new SpatialBrakePressure.State(detached[i]?0:Math.Min(ceiling,brakePressure[i].Fraction));
+                            if(detached[i]||ceiling==0)absValve[i]=SpatialAbsValve.Mode.Inactive;
+                        }
                     }
                 }
             }

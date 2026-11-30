@@ -28,6 +28,7 @@ internal static class Program
         yield return ("spatial-brake-hydraulics",SpatialBrakeHydraulicsChecks);
         yield return ("spatial-brake-fluid",SpatialBrakeFluidChecks);
         yield return ("spatial-brake-pressure",SpatialBrakePressureChecks);
+        yield return ("spatial-abs-valve",SpatialAbsValveChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1757,6 +1758,74 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialAbsValveChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double radius=.33,speed=8,dt=.002;
+        var initial=new SpatialBrakePressure.State(.6);
+        double desired=SpatialAbsController.TargetSlip(1);
+        SpatialAbsValve.Result Step(SpatialAbsValve.Mode mode,SpatialBrakePressure.State p,double slip,double demand=.8,double ceiling=1,double v=speed,bool contact=true)=>
+            SpatialAbsValve.Step(mode,p,demand,ceiling,0,v,(1-slip)*v/radius,radius,1,contact,dt);
+        var dump=Step(SpatialAbsValve.Mode.Apply,initial,desired+.05);
+        Require(dump.Valve==SpatialAbsValve.Mode.Dump&&dump.Pressure.Stored.Fraction<initial.Fraction&&
+            dump.Pressure.Mean<initial.Fraction,"Dump caliper pressure");
+        var hold=Step(dump.Valve,dump.Pressure.Stored,desired-.005);
+        Require(hold.Valve==SpatialAbsValve.Mode.Hold&&hold.Pressure.Stored.Fraction==dump.Pressure.Stored.Fraction,"Hold pressure");
+        var apply=Step(hold.Valve,hold.Pressure.Stored,0);
+        Require(apply.Valve==SpatialAbsValve.Mode.Apply&&apply.Pressure.Stored.Fraction>hold.Pressure.Stored.Fraction,"Reapply pressure");
+        Require(Step(SpatialAbsValve.Mode.Apply,initial,desired+.05,v:-speed).Pressure.Stored.Fraction==dump.Pressure.Stored.Fraction,"Reverse symmetry");
+        Require(Step(dump.Valve,initial,1,demand:0).Valve==SpatialAbsValve.Mode.Inactive&&
+            Step(dump.Valve,initial,1,v:1).Valve==SpatialAbsValve.Mode.Inactive&&
+            Step(dump.Valve,initial,1,contact:false).Valve==SpatialAbsValve.Mode.Inactive,"Bypass conditions");
+        Require(Step(dump.Valve,initial,1,demand:0,ceiling:0).Pressure.Stored.Fraction==0,"Failed circuit");
+        foreach(double grip in new[]{0d,.2,1,2})
+        foreach(double slip in new[]{-.2,0,.03,.1,.5,1,2})
+        foreach(double demand in new[]{0d,.2,.8})
+        foreach(SpatialAbsValve.Mode mode in Enum.GetValues(typeof(SpatialAbsValve.Mode)))
+        {
+            var next=SpatialAbsValve.Step(mode,initial,demand,1,.5,speed,(1-slip)*speed/radius,radius,grip,true,dt);
+            Require(next.Pressure.Stored.Fraction>=0&&next.Pressure.Stored.Fraction<=1&&
+                next.Pressure.Mean>=0&&next.Pressure.Mean<=1&&next.Pressure.Target<=demand,"Valve pressure bounds");
+        }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalAbsValve:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Valve dependency");
+        var active=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+            experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalBrakeFluid:true,experimentalAbsValve:true);
+        for(int i=0;i<active.Rig.Model.NodeCount;i++)
+        {
+            var n=active.Rig.Model.Node(i);
+            if(!n.Fixed)active.Rig.Solver.ApplyImpulse(i,Vector3.forward*(n.Mass*8));
+        }
+        for(int i=0;i<4;i++)active.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+            Vector3.forward*(RefinedSpatialSuspension.WheelMass*8));
+        int dumps=0;double heat=0;
+        for(int i=0;i<48;i++)
+        {
+            var before=active.Rig.Momentum();
+            var tick=active.Step(new RefinedSpatialDrivingSession.Input(brake:i<36));
+            var residual=active.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7,"Integrated valve audit");
+            for(int w=0;w<4;w++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)w;
+                if(active.Rig.AbsValveMode(c)==SpatialAbsValve.Mode.Dump)dumps++;
+                double p=active.Rig.BrakePressure(c).Fraction;
+                Require(p>=0&&p<=1,"Integrated pressure bounds");
+                if(i>=36)Require(active.Rig.AbsValveMode(c)==SpatialAbsValve.Mode.Inactive,"Pedal release disables valve");
+            }
+            heat+=tick.BrakeLoss;
+        }
+        Require(dumps>0&&heat>0,"Integrated valve activity and brake loss");
+        active.Reset();
+        for(int i=0;i<4;i++)
+        {
+            var c=(RefinedSuspensionSupport.Corner)i;
+            Require(active.Rig.AbsValveMode(c)==SpatialAbsValve.Mode.Inactive&&active.Rig.BrakePressure(c).Fraction==0,"Valve reset");
+        }
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL ABS VALVE PASS | dump_samples={dumps} | brake_loss={heat:R}"));
     }
 
     private static void SpatialBrakePressureChecks()
