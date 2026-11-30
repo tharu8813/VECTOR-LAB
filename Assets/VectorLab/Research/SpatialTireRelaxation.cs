@@ -52,4 +52,36 @@ namespace VectorLab.Research
             return new SpatialCamberTraction.Impulses(jx,jy);
         }
     }
+
+    // Synthetic sliding-grip hysteresis. A scalar reduces the existing
+    // friction ellipse, never adds an impulse or stores mechanical energy.
+    // At crawling speed the original static/low-speed solver is unchanged.
+    public struct SpatialSlidingGrip
+    {
+        public const double MinimumFactor=.72,SlipStart=.18,SlipFull=.65;
+        public const double LossTime=.045,RecoveryTime=.18;
+        public double Sliding {get;private set;}
+        public void Reset(){this=default;}
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static double Smooth(double x)
+        {
+            x=Math.Max(0,Math.Min(1,x));return x*x*(3-2*x);
+        }
+        public double Step(double forward,double rim,double lateral,double load,double surface,double dt)
+        {
+            if(!Finite(forward)||!Finite(rim)||!Finite(lateral)||Math.Abs(forward)>300||
+                Math.Abs(lateral)>300||Math.Abs(rim)>3000||!(load>=0&&load<=RefinedUnsprungSuspension.MaxTireForce)||
+                !(surface>=0&&surface<=2)||!(dt>0&&dt<=1.0/120))
+                throw new ArgumentException("Invalid sliding grip operating point");
+            if(load==0||surface==0){Reset();return 1;}
+            double scale=Math.Max(RefinedTireFriction.SpeedFloor,Math.Max(Math.Abs(forward),Math.Abs(rim)));
+            double sx=(rim-forward)/scale,sy=lateral/scale;
+            double speedWeight=Smooth((Math.Max(Math.Abs(forward),Math.Abs(lateral))-2)/3);
+            double target=speedWeight*Smooth((Math.Sqrt(sx*sx+sy*sy)-SlipStart)/(SlipFull-SlipStart));
+            double tau=target>Sliding?LossTime:RecoveryTime;
+            Sliding+= (target-Sliding)*(1-Math.Exp(-dt/tau));
+            Sliding=Math.Max(0,Math.Min(1,Sliding));
+            return 1-(1-MinimumFactor)*speedWeight*Sliding;
+        }
+    }
 }
