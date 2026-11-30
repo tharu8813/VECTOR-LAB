@@ -21,6 +21,7 @@ internal static class Program
         yield return ("spatial-tire-condition",SpatialTireConditionChecks);
         yield return ("spatial-tire-pressure",SpatialTirePressureChecks);
         yield return ("spatial-pressure-mechanics",SpatialPressureMechanicsChecks);
+        yield return ("spatial-tire-integration",SpatialTireIntegrationChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1750,6 +1751,79 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialTireIntegrationChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var healthy=default(SpatialTirePressure.State);
+        double radius=SpatialTirePressureMechanics.Radius(healthy);
+        double rate=SpatialTirePressureMechanics.Rate(healthy);
+        double cap=RefinedUnsprungSuspension.MaxTireForce;
+        Require(SpatialTirePressureMechanics.ElasticEnergy(healthy,radius+.1)==0,"Airborne elastic energy");
+        double distance=radius-.01;
+        Require(Math.Abs(SpatialTirePressureMechanics.ElasticEnergy(healthy,distance)-.5*rate*.01*.01)<1e-8,"Quadratic energy");
+        double depth=cap/rate+.05;
+        Require(Math.Abs(SpatialTirePressureMechanics.ElasticEnergy(healthy,radius-depth)-
+            (.5*cap*cap/rate+cap*.05))<1e-8,"Capped spring integral");
+        foreach(double d in new[]{-.1,0,.15,.25,.28,.30,.32,.33,.4,1})
+        {
+            double previous=SpatialTirePressureMechanics.ElasticEnergy(healthy,d);
+            for(int i=1;i<=100;i++)
+            {
+                var state=new SpatialTirePressure.State(1,i/100d);
+                double next=SpatialTirePressureMechanics.ElasticEnergy(state,d);
+                Require(next>=0&&next<=previous+1e-9,"Deflation does not add elastic potential");
+                previous=next;
+            }
+        }
+        RefinedSpatialDrivingSession Create(RefinedSpatialRoad road)=>
+            new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:road,
+                experimentalCamberTraction:true,experimentalAbs:true,experimentalTcs:true,
+                experimentalLoadSensitivity:true,experimentalTireRelaxation:true,experimentalTireCondition:true,
+                experimentalTirePressure:true,experimentalPressureMechanics:true);
+        var flat=Create(new RefinedSpatialRoad());
+        double heat=0,wear=0,release=0;
+        void Audit(RefinedSpatialDrivingSession vehicle,RefinedSpatialDrivingSession.Input input)
+        {
+            var before=vehicle.Rig.Momentum();var t=vehicle.Step(input);
+            var residual=vehicle.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.BrakeLoss>=-1e-7&&
+                t.PressureRollingLoss>=0&&t.MaxAngularResidual<1e-6,"Integrated tire mechanical audit");
+            Require(t.PressureElasticBefore>=0&&t.PressureElasticAfter>=0&&t.PressureElasticRelease>=-1e-8,
+                "Pressure energy commit audit");
+            release+=t.PressureElasticRelease;
+            double slipLoss=0;heat=0;wear=0;
+            for(int i=0;i<4;i++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)i;
+                var condition=vehicle.Rig.LastTireCondition(corner);
+                slipLoss+=condition.ContactLoss;heat+=condition.Stored.Heat;wear+=condition.Stored.Wear;
+                Require(Math.Abs(condition.Residual)<1e-7&&condition.Stored.Wear>=0&&condition.Stored.Wear<=1,"Independent tire heat audit");
+            }
+            Require(Math.Abs(slipLoss-t.TireLoss)<1e-5,"Slip heat excludes rolling and pressure release");
+        }
+        for(int i=0;i<96;i++)
+            Audit(flat,new RefinedSpatialDrivingSession.Input(gas:i<64,brake:i>=64,steer:i>=32&&i<64?.5f:0));
+        Require(heat>0&&wear>0&&release==0,"Healthy integrated tire run");
+        var corner0=RefinedSuspensionSupport.Corner.FrontLeft;
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float edge=probe.Rig.HubPosition(corner0).z+.5f;
+        var hit=Create(new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:edge,useCurbCcd:true));
+        hit.Rig.ApplyHubImpulse(corner0,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        Audit(hit,default);
+        Require(hit.LastTick.CurbCcdHits>0&&hit.Rig.TirePressure(corner0).Damage>0,"All-options curb damage");
+        for(int i=0;i<8;i++)Audit(hit,default);
+        Require(hit.Rig.TirePressure(corner0).PressureRatio<1,"All-options leak persists");
+        double pressure=hit.Rig.TirePressure(corner0).GaugeKPa;
+        hit.Reset();
+        for(int i=0;i<4;i++)
+        {
+            var c=(RefinedSuspensionSupport.Corner)i;
+            Require(hit.Rig.TireCondition(c).Wear==0&&hit.Rig.TireCondition(c).Heat==0&&hit.Rig.TirePressure(c).PressureRatio==1&&
+                hit.Rig.TireRelaxationState(c).Longitudinal==0&&hit.Rig.TireRelaxationState(c).Lateral==0,"Combined reset");
+        }
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE INTEGRATION PASS | pressure={pressure:R} kPa | diagnostic elastic release={release:R} J | heat={heat:R} J"));
     }
 
     private static void SpatialPressureMechanicsChecks()

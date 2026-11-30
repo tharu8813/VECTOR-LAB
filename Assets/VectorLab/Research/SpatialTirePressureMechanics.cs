@@ -13,6 +13,15 @@ namespace VectorLab.Research
             RefinedUnsprungSuspension.TireRate*(float)(1-(1-FlatStiffnessFactor)*state.PressureLoss);
         public static float Damping(SpatialTirePressure.State state)=>
             RefinedUnsprungSuspension.TireDamping*(float)Math.Sqrt(1-(1-FlatStiffnessFactor)*state.PressureLoss);
+        // Integral of the capped spring-only normal force. Damping is
+        // deliberately excluded. This is a diagnostic contact potential.
+        public static double ElasticEnergy(SpatialTirePressure.State state,double distance)
+        {
+            if(double.IsNaN(distance)||double.IsInfinity(distance))throw new ArgumentException("Invalid tire contact distance");
+            double x=Math.Max(0,Radius(state)-distance),k=Rate(state);
+            double cap=RefinedUnsprungSuspension.MaxTireForce,limit=cap/k;
+            return x<=limit?.5*k*x*x: .5*k*limit*limit+cap*(x-limit);
+        }
         public readonly struct Resistance
         {
             public readonly double Spin,AngularImpulse,Loss;
