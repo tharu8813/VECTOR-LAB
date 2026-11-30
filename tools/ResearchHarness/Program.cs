@@ -23,6 +23,7 @@ internal static class Program
         yield return ("spatial-tire-pressure",SpatialTirePressureChecks);
         yield return ("spatial-pressure-mechanics",SpatialPressureMechanicsChecks);
         yield return ("spatial-tire-integration",SpatialTireIntegrationChecks);
+        yield return ("spatial-brake-thermal",SpatialBrakeThermalChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1752,6 +1753,84 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialBrakeThermalChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var cold=default(SpatialBrakeThermal.State);
+        var hot=new SpatialBrakeThermal.State((850-20)*SpatialBrakeThermal.HeatCapacity);
+        Require(cold.TemperatureC==20&&cold.Factor==1&&Math.Abs(hot.Factor-.4)<1e-12,"Brake fade endpoints");
+        double previous=1;
+        for(int i=20;i<=900;i++)
+        {
+            var state=new SpatialBrakeThermal.State((i-20)*SpatialBrakeThermal.HeatCapacity);
+            Require(state.Factor<=previous+1e-12&&state.Factor>=.4-1e-12,"Monotonic fade");
+            previous=state.Factor;
+        }
+        var heated=cold;double input=0,cooled=0;
+        for(int i=0;i<600;i++)
+        {
+            var result=SpatialBrakeThermal.Step(heated,6000,15,.1);
+            input+=result.Input;cooled+=result.Cooled;heated=result.Stored;
+            Require(Math.Abs(result.Residual)<1e-7&&result.Cooled>=0,"Brake heat ledger");
+        }
+        Require(heated.Factor<1&&Math.Abs(heated.Heat+cooled-input)<1e-5,"Repeated braking heats and fades");
+        var slow=SpatialBrakeThermal.Step(hot,0,0,1);
+        var fast=SpatialBrakeThermal.Step(hot,0,40,1);
+        Require(fast.Stored.Heat<slow.Stored.Heat&&slow.Stored.Heat<hot.Heat,"Speed dependent cooling");
+        var recovering=new SpatialBrakeThermal.State((550-20)*SpatialBrakeThermal.HeatCapacity);
+        Require(SpatialBrakeThermal.Step(recovering,0,40,1).Stored.Factor>recovering.Factor,"Fade recovery");
+        var split=hot;
+        for(int i=0;i<120;i++)split=SpatialBrakeThermal.Step(split,0,40,1d/120).Stored;
+        Require(Math.Abs(split.Heat-fast.Stored.Heat)<1e-5,"Cooling subdivision");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(initialBrakeHeat:hot);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Initial heat requires enabled model");
+        // Airborne isolated wheel: use actual rig drive/brake impulses but no
+        // tread friction, so a hot brake cannot hide behind a tire/ABS limit.
+        var c=new RefinedSpatialDrivingSession(experimentalBrakeThermal:true);
+        var d=new RefinedSpatialDrivingSession(experimentalBrakeThermal:true,initialBrakeHeat:hot);
+        var heights=new[]{-10f,-10f,-10f,-10f};
+        var commands=new[]{new RefinedTireDrive.Command(300),new RefinedTireDrive.Command(0),
+            new RefinedTireDrive.Command(0),new RefinedTireDrive.Command(0)};
+        c.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,c.Substeps,heights,commands);
+        d.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,d.Substeps,heights,commands);
+        var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+        Require(c.Rig.AngularSpeed(corner)>0&&c.Rig.AngularSpeed(corner)==d.Rig.AngularSpeed(corner),"Airborne spin seed");
+        commands[0]=new RefinedTireDrive.Command(0,100);
+        var ct=c.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,c.Substeps,heights,commands);
+        var ht=d.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,d.Substeps,heights,commands);
+        Require(ct.BrakeLoss>ht.BrakeLoss&&ht.BrakeLoss>0&&d.Rig.AngularSpeed(corner)>c.Rig.AngularSpeed(corner)&&
+            ct.MaxAngularResidual<1e-6&&ht.MaxAngularResidual<1e-6,"Actual hot brake fade");
+        Require(c.Rig.BrakeThermal(corner).Heat>0&&c.Rig.BrakeThermal(RefinedSuspensionSupport.Corner.FrontRight).Heat==0,"Independent rotor heat");
+        var a=new RefinedSpatialDrivingSession(experimentalTireCondition:true,experimentalAbs:true);
+        var b=new RefinedSpatialDrivingSession(experimentalTireCondition:true,experimentalAbs:true,experimentalBrakeThermal:false);
+        var active=new RefinedSpatialDrivingSession(experimentalTireCondition:true,experimentalAbs:true,experimentalBrakeThermal:true);
+        double brakeHeat=0;
+        for(int i=0;i<72;i++)
+        {
+            var command=new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48);
+            a.Step(command);b.Step(command);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=active.Rig.Momentum();var tick=active.Step(command);
+            SpatialBenchmarkPlan.RequireAxialParity(a,active); // cold factor exactly 1
+            var residual=active.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&tick.MaxAngularResidual<1e-6,"Combined ABS brake audit");
+            double brakeInput=0,tireInput=0;brakeHeat=0;
+            for(int w=0;w<4;w++)
+            {
+                var p=(RefinedSuspensionSupport.Corner)w;
+                var result=active.Rig.LastBrakeThermal(p);
+                brakeInput+=result.Input;tireInput+=active.Rig.LastTireCondition(p).ContactLoss;
+                brakeHeat+=result.Stored.Heat;
+                Require(result.AppliedFactor==1&&Math.Abs(result.Residual)<1e-7,"Cold ABS factor");
+            }
+            Require(Math.Abs(brakeInput-tick.BrakeLoss)<1e-5&&Math.Abs(tireInput-tick.TireLoss)<1e-5,"Separate brake and tread ledgers");
+        }
+        Require(brakeHeat>0,"Integrated braking heats rotors");
+        active.Reset();d.Reset();
+        Require(active.Rig.BrakeThermal(corner).Heat==0&&active.Rig.LastBrakeThermal(corner).Input==0&&d.Rig.BrakeThermal(corner).Heat==hot.Heat,"Reset restores configured initial state");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL BRAKE THERMAL PASS | cold_loss={ct.BrakeLoss:R} | hot_loss={ht.BrakeLoss:R} | integrated_heat={brakeHeat:R}"));
     }
 
     private static void SpatialTireIntegrationChecks()
