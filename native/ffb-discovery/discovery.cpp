@@ -7,6 +7,7 @@
 #include <cmath>
 #include <type_traits>
 #include "discovery.h"
+#include "directinput_zero.h"
 
 static_assert(sizeof(wchar_t)==2 && sizeof(GUID)==16);
 static_assert(sizeof(VlFfbDevice)==1108);
@@ -55,6 +56,41 @@ struct ConstantDescription {
     ConstantDescription(const ConstantDescription&)=delete;
     ConstantDescription& operator=(const ConstantDescription&)=delete;
 };
+// Shared fresh identity and capability validation; no acquisition.
+HRESULT open_verified(const GUID& selected,const GUID& expectedProduct,
+    ComPtr<IDirectInput8W>& input,ComPtr<IDirectInputDevice8W>& device,DWORD& axis) noexcept {
+    GUID empty{};
+    if(IsEqualGUID(selected,empty)||IsEqualGUID(expectedProduct,empty))return E_INVALIDARG;
+    HRESULT hr=DirectInput8Create(GetModuleHandleW(nullptr),DIRECTINPUT_VERSION,IID_IDirectInput8W,
+                                 reinterpret_cast<void**>(&input.value),nullptr);
+    if(FAILED(hr))return hr;
+    hr=input.value->GetDeviceStatus(selected);
+    if(hr!=DI_OK)return FAILED(hr)?hr:E_FAIL;
+    hr=input.value->CreateDevice(selected,&device.value,nullptr);
+    if(FAILED(hr))return hr;
+    DIDEVICEINSTANCEW actual{};actual.dwSize=sizeof(actual);
+    hr=device.value->GetDeviceInfo(&actual);
+    if(FAILED(hr))return hr;
+    if(!IsEqualGUID(actual.guidInstance,selected)||!IsEqualGUID(actual.guidProduct,expectedProduct))return E_FAIL;
+    DIDEVCAPS caps{};caps.dwSize=sizeof(caps);
+    hr=device.value->GetCapabilities(&caps);
+    if(FAILED(hr))return hr;
+    if(!(caps.dwFlags&DIDC_FORCEFEEDBACK))return E_FAIL;
+    ActuatorScan actuators;
+    hr=device.value->EnumObjects(actuator_callback,&actuators,DIDFT_AXIS);
+    if(FAILED(hr))return hr;
+    // Do not guess which of several actuators is the steering wheel.
+    if(actuators.count!=1)return E_FAIL;
+    DIEFFECTINFOW effect{};effect.dwSize=sizeof(effect);
+    hr=device.value->GetEffectInfo(&effect,GUID_ConstantForce);
+    if(FAILED(hr))return hr;
+    if(!IsEqualGUID(effect.guid,GUID_ConstantForce)||DIEFT_GETTYPE(effect.dwEffType)!=DIEFT_CONSTANTFORCE)return E_FAIL;
+    // Recheck attachment before returning the ephemeral description.
+    hr=input.value->GetDeviceStatus(selected);
+    if(hr!=DI_OK)return FAILED(hr)?hr:E_FAIL;
+    axis=actuators.id;
+    return S_OK;
+}
 struct Scan {
     IDirectInput8W* input;
     VlFfbDevice* records;
@@ -120,35 +156,11 @@ int32_t __cdecl vl_ffb_prepare(const uint8_t* instance,const uint8_t* product,do
     std::memcpy(&selected,instance,16);std::memcpy(&expectedProduct,product,16);
     if(IsEqualGUID(selected,empty)||IsEqualGUID(expectedProduct,empty))return E_INVALIDARG;
     ComPtr<IDirectInput8W> input;
-    HRESULT hr=DirectInput8Create(GetModuleHandleW(nullptr),DIRECTINPUT_VERSION,IID_IDirectInput8W,
-                                 reinterpret_cast<void**>(&input.value),nullptr);
-    if(FAILED(hr))return hr;
-    hr=input.value->GetDeviceStatus(selected);
-    if(hr!=DI_OK)return FAILED(hr)?hr:E_FAIL;
     ComPtr<IDirectInputDevice8W> device;
-    hr=input.value->CreateDevice(selected,&device.value,nullptr);
+    DWORD axis=0;
+    HRESULT hr=open_verified(selected,expectedProduct,input,device,axis);
     if(FAILED(hr))return hr;
-    DIDEVICEINSTANCEW actual{};actual.dwSize=sizeof(actual);
-    hr=device.value->GetDeviceInfo(&actual);
-    if(FAILED(hr))return hr;
-    if(!IsEqualGUID(actual.guidInstance,selected)||!IsEqualGUID(actual.guidProduct,expectedProduct))return E_FAIL;
-    DIDEVCAPS caps{};caps.dwSize=sizeof(caps);
-    hr=device.value->GetCapabilities(&caps);
-    if(FAILED(hr))return hr;
-    if(!(caps.dwFlags&DIDC_FORCEFEEDBACK))return E_FAIL;
-    ActuatorScan actuators;
-    hr=device.value->EnumObjects(actuator_callback,&actuators,DIDFT_AXIS);
-    if(FAILED(hr))return hr;
-    // Do not guess which of several actuators is the steering wheel.
-    if(actuators.count!=1)return E_FAIL;
-    DIEFFECTINFOW effect{};effect.dwSize=sizeof(effect);
-    hr=device.value->GetEffectInfo(&effect,GUID_ConstantForce);
-    if(FAILED(hr))return hr;
-    if(!IsEqualGUID(effect.guid,GUID_ConstantForce)||DIEFT_GETTYPE(effect.dwEffType)!=DIEFT_CONSTANTFORCE)return E_FAIL;
-    // Recheck attachment before returning the ephemeral description.
-    hr=input.value->GetDeviceStatus(selected);
-    if(hr!=DI_OK)return FAILED(hr)?hr:E_FAIL;
-    return vl_ffb_plan_constant(actuators.id,normalized,durationMs,plan);
+    return vl_ffb_plan_constant(axis,normalized,durationMs,plan);
 }
 uint32_t __cdecl vl_ffb_record_size(){return sizeof(VlFfbDevice);}
 int32_t __cdecl vl_ffb_scan(VlFfbDevice* records,uint32_t capacity,uint32_t* count,uint32_t* truncated){
@@ -162,4 +174,65 @@ int32_t __cdecl vl_ffb_scan(VlFfbDevice* records,uint32_t capacity,uint32_t* cou
     hr=input.value->EnumDevices(DI8DEVCLASS_GAMECTRL,device_callback,&scan,DIEDFL_ATTACHEDONLY|DIEDFL_FORCEFEEDBACK);
     if(SUCCEEDED(hr)){*count=scan.count;*truncated=scan.truncated;}
     return hr;
+}
+
+namespace vlffb {
+// Compiled, but deliberately unreachable from all exported functions.
+// Even zero-effect acquisition may interact with a driver's own autocenter.
+bool DirectInputZeroBackend::foreground() const noexcept {
+    DWORD process=0;
+    if(!window_||!IsWindow(window_)||!GetWindowThreadProcessId(window_,&process)||
+       process!=GetCurrentProcessId())return false;
+    return GetAncestor(window_,GA_ROOT)==window_&&GetForegroundWindow()==window_;
+}
+DirectInputZeroBackend::~DirectInputZeroBackend(){
+    // Emergency best effort if caller failed to use ZeroLifecycle.
+    if(effect_){stop();unload();releaseEffect();}
+    if(device_){unacquire();releaseDevice();}
+}
+int32_t DirectInputZeroBackend::open() noexcept {
+    if(device_||input_||!foreground())return E_FAIL;
+    ComPtr<IDirectInput8W> input;
+    ComPtr<IDirectInputDevice8W> device;
+    DWORD axis=0;
+    HRESULT hr=open_verified(instance_,product_,input,device,axis);
+    if(FAILED(hr))return hr;
+    input_=input.value;input.value=nullptr;
+    device_=device.value;device.value=nullptr;
+    axis_=axis;return S_OK;
+}
+int32_t DirectInputZeroBackend::configure() noexcept {
+    if(!device_||!foreground())return E_FAIL;
+    HRESULT hr=device_->SetDataFormat(&c_dfDIJoystick2);
+    if(FAILED(hr))return hr;
+    return device_->SetCooperativeLevel(window_,DISCL_FOREGROUND|DISCL_EXCLUSIVE);
+}
+int32_t DirectInputZeroBackend::acquire() noexcept {
+    if(!device_||!foreground()||!input_||input_->GetDeviceStatus(instance_)!=DI_OK)return E_FAIL;
+    return device_->Acquire();
+}
+int32_t DirectInputZeroBackend::createZero() noexcept {
+    if(!device_||effect_||!foreground()||!input_||input_->GetDeviceStatus(instance_)!=DI_OK)return E_FAIL;
+    ConstantDescription zero(axis_,0,100);
+    zero.effect.dwGain=0; // Two independent zero-valued effect fields.
+    // Create only, never Start or SetParameters. No autocenter/global gain changes.
+    return device_->CreateEffect(GUID_ConstantForce,&zero.effect,&effect_,nullptr);
+}
+int32_t DirectInputZeroBackend::stop() noexcept {
+    return effect_?effect_->Stop():S_OK;
+}
+int32_t DirectInputZeroBackend::unload() noexcept {
+    return effect_?effect_->Unload():S_OK;
+}
+void DirectInputZeroBackend::releaseEffect() noexcept {
+    if(effect_){effect_->Release();effect_=nullptr;}
+}
+int32_t DirectInputZeroBackend::unacquire() noexcept {
+    return device_?device_->Unacquire():S_OK;
+}
+void DirectInputZeroBackend::releaseDevice() noexcept {
+    if(device_){device_->Release();device_=nullptr;}
+    if(input_){input_->Release();input_=nullptr;}
+    axis_=0;
+}
 }
