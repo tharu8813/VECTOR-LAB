@@ -58,8 +58,40 @@ namespace VectorLab.Research
         private bool outsideTrack;
         private bool showDrivingHud=true,showDrivingDiagnostics;
         private bool scriptedDrive;
-        private bool scriptedGas,scriptedReverse,scriptedBrake;
-        private float scriptedSteer;
+        private float scriptedThrottle,scriptedReverse,scriptedBrake,scriptedSteer;
+        private bool gamepadEnabled,gamepadArmed,gamepadConnected;
+        private float padThrottle,padBrake,padClutch,padSteer;
+        private bool padReverse,padStarter;
+        private float lastThrottle,lastBrake,lastReverse;
+        private void ClearGamepad()
+        {gamepadArmed=false;gamepadConnected=false;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;}
+        private void SampleGamepad()
+        {
+            if(!gamepadEnabled||!Application.isFocused){ClearGamepad();return;}
+            var names=Input.GetJoystickNames();
+            int count=0;
+            foreach(var name in names)if(!string.IsNullOrEmpty(name))count++;
+            // Explicit single-controller Windows legacy mapping; no mixing devices.
+            if(count!=1){ClearGamepad();return;}
+            gamepadConnected=true;
+            float throttle=SpatialAnalogInput.Pedal(Input.GetAxisRaw("VL Pad Throttle"));
+            float brake=SpatialAnalogInput.Pedal(Input.GetAxisRaw("VL Pad Brake"));
+            float clutch=SpatialAnalogInput.Pedal(Input.GetAxisRaw("VL Pad Clutch"));
+            float steer=SpatialAnalogInput.Steer(Input.GetAxisRaw("VL Pad Steer"));
+            bool reverse=Input.GetKey(KeyCode.JoystickButton1),starter=Input.GetKey(KeyCode.JoystickButton3);
+            bool up=Input.GetKey(KeyCode.JoystickButton5),down=Input.GetKey(KeyCode.JoystickButton4);
+            if(!gamepadArmed)
+            {
+                gamepadArmed=throttle==0&&brake==0&&clutch==0&&steer==0&&!reverse&&!starter&&!up&&!down;
+                return;
+            }
+            padThrottle=throttle;padBrake=brake;padClutch=clutch;padSteer=steer;padReverse=reverse;padStarter=starter;
+            if(running&&spatialSession!=null&&powertrain.ManualTransmission)
+            {
+                bool upEdge=Input.GetKeyDown(KeyCode.JoystickButton5),downEdge=Input.GetKeyDown(KeyCode.JoystickButton4);
+                if(upEdge!=downEdge)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
+            }
+        }
         public bool IsDrivingMode=>drivingMode;
         public bool HasDrivingCamera=>drivingCamera!=null;
         public RefinedDrivingTrack.Mode DrivingScenario=>drivingScenario;
@@ -74,10 +106,12 @@ namespace VectorLab.Research
         public bool DrivingOutsideTrack=>outsideTrack;
         // Smoke runner uses the same steering, powertrain and solver path as keyboard input.
         public void StepDrivingForSmoke(bool gas,bool reverse,bool brake,float steer,int? manualGear=null,float? clutchPedal=null,bool starter=false)
+            =>StepDrivingAnalogForSmoke(gas?1f:0f,reverse?1f:0f,brake?1f:0f,steer,manualGear,clutchPedal,starter);
+        public void StepDrivingAnalogForSmoke(float throttle,float reverse,float brake,float steer,int? manualGear=null,float? clutchPedal=null,bool starter=false)
         {
             if(!drivingMode||!Initialized||running||outsideTrack)throw new InvalidOperationException("Driving smoke requires initialized paused in-bounds mode");
             if(float.IsNaN(steer)||float.IsInfinity(steer))throw new ArgumentException("Nonfinite steering input");
-            scriptedDrive=true;scriptedGas=gas;scriptedReverse=reverse;scriptedBrake=brake;scriptedSteer=Mathf.Clamp(steer,-1,1);
+            scriptedDrive=true;scriptedThrottle=throttle;scriptedReverse=reverse;scriptedBrake=brake;scriptedSteer=Mathf.Clamp(steer,-1,1);
             scriptedGear=manualGear;scriptedClutchPedal=clutchPedal;scriptedStarter=starter;
             try{StepPreview();}finally{scriptedDrive=false;scriptedGear=null;scriptedClutchPedal=null;scriptedStarter=false;}
         }
@@ -350,6 +384,10 @@ namespace VectorLab.Research
             Require(spatialSession.ClutchEngagementCommand==.5&&DrivingForwardSpeed>.01f,"Physical half clutch launch");
             Step(gas:true,clutchPedal:1);Require(powertrain.WheelTorque==0,"Physical clutch released torque");
             Debug.Log("VECTOR LAB SPATIAL CLUTCH INPUT PASS");
+            ResetFor(RefinedAxleDifferential.Mode.Open);
+            StepDrivingAnalogForSmoke(.8f,0,.25f,.4f);
+            Require(CompletedTicks==1&&powertrain.BrakeTorque==225&&powertrain.WheelTorque==0&&DrivingSteering>0,"Spatial analog runtime brake priority");
+            Debug.Log("VECTOR LAB SPATIAL ANALOG INPUT PASS");
             ResetFor(RefinedAxleDifferential.Mode.Open,breakable:true,physical:true,advanced:true);
             var coldHud=new SpatialPowertrainHudData(spatialSession);
             Require(coldHud.Warnings==SpatialPowertrainHudData.Warning.None&&coldHud.Fill==1,"Advanced HUD cold reset");
@@ -463,7 +501,7 @@ namespace VectorLab.Research
         [ContextMenu("Research/Pause")]
         public void PausePreview()
         {
-            running=false;gearRequest.Clear();tickClock.Reset();spatialSnapshots?.Invalidate();
+            running=false;gearRequest.Clear();ClearGamepad();tickClock.Reset();spatialSnapshots?.Invalidate();
             spatialRenderDirty=spatialSession!=null&&!failed;spatialPoseInterpolated=false;
             drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;
         }
@@ -484,6 +522,8 @@ namespace VectorLab.Research
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1+i)))
                     {SelectTrack((RefinedDrivingTrack.Mode)i);return;}
                 }
+                if(Input.GetKeyDown(KeyCode.F2)){gamepadEnabled=!gamepadEnabled;ClearGamepad();}
+                SampleGamepad();
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
@@ -546,12 +586,15 @@ namespace VectorLab.Research
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
-                bool gas=scriptedDrive?scriptedGas:Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow);
-                bool reverse=scriptedDrive?scriptedReverse:Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
-                float desired=scriptedDrive?scriptedSteer:(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)-
-                    (Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
+                bool forwardKey=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow);
+                bool reverseKey=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
+                bool rightKey=Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow),leftKey=Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow);
+                float gas=scriptedDrive?scriptedThrottle:Mathf.Max(forwardKey?1:0,padReverse?0:padThrottle);
+                float reverse=scriptedDrive?scriptedReverse:Mathf.Max(reverseKey?1:0,padReverse?padThrottle:0);
+                float desired=scriptedDrive?scriptedSteer:(rightKey||leftKey?(rightKey?1:0)-(leftKey?1:0):padSteer);
                 float signed=DrivingForwardSpeed;
-                bool brake=scriptedDrive?scriptedBrake:Input.GetKey(KeyCode.Space);
+                float brake=scriptedDrive?scriptedBrake:Mathf.Max(Input.GetKey(KeyCode.Space)?1:0,padBrake);
+                lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 int previousGear=powertrain.Gear;
                 long previousHits=solver.BoxContactImpulseCount;
                 Vector3 previousImpulse=solver.BoxContactImpulse;
@@ -564,12 +607,12 @@ namespace VectorLab.Research
                     float? pedal=scriptedDrive?scriptedClutchPedal:null;
                     if(!scriptedDrive&&spatialSession.ExperimentalPhysicalPowertrain&&powertrain.ManualTransmission)
                     {
-                        // Held state, sampled per tick (not an edge event).
-                        pedal=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
-                            Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f;
+                        // Keyboard clutch takes precedence only by greater pressure.
+                        pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
+                            Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
-                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I))));
+                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I)||padStarter)));
                     if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                 }
@@ -1167,10 +1210,11 @@ namespace VectorLab.Research
                 HudFill(new Rect(30,dy+63,278,7),HudTrack);
                 HudFill(new Rect(30,dy+63,278*(float)data.BrokenFraction,7),HudDanger);
                 HudLabel(new Rect(30,dy+76,270,20),spatialDrivingMode?$"Guides {SpatialBrokenGuides}/8  |  Wheels {SpatialDetachedWheels}/4":$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
-                HudLabel(new Rect(30,dy+105,270,18),$"STEERING   {steering:+0;-0;0} deg",hudSmall,muted);
-                HudFill(new Rect(30,dy+128,278,5),HudTrack);
-                HudFill(new Rect(168,dy+123,2,15),muted);
-                HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+121,6,19),HudAccent);
+                HudLabel(new Rect(30,dy+100,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
+                HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
+                HudFill(new Rect(30,dy+137,278,5),HudTrack);
+                HudFill(new Rect(168,dy+133,2,13),muted);
+                HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+131,6,17),HudAccent);
                 if(spatialDrivingMode&&spatialManualTransmission)
                 {
                     bool physical=spatialSession!=null&&spatialSession.ExperimentalPhysicalPowertrain;
@@ -1305,7 +1349,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
-            gearRequest.Clear();displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;
+            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
             tickClock.Reset();spatialRenderDirty=false;spatialPoseInterpolated=false;spatialSnapshots=null;

@@ -59,15 +59,21 @@ namespace VectorLab.Research
         private readonly RefinedTireDrive.Command[] commands=new RefinedTireDrive.Command[4];
         public readonly struct Input
         {
-            public readonly bool Gas,Reverse,Brake;
+            public readonly float ThrottlePedal,ReversePedal,BrakePedal;
+            public bool Gas=>ThrottlePedal>0;
+            public bool Reverse=>ReversePedal>0;
+            public bool Brake=>BrakePedal>0;
             public readonly float Steer;
             public readonly int? ManualGear;
             public readonly float? ClutchPedal;
             public readonly bool Starter;
             public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false)
-            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;Starter=starter;}
+                :this(gas?1f:0f,reverse?1f:0f,brake?1f:0f,steer,manualGear,clutchPedal,starter){}
+            public Input(float throttlePedal,float reversePedal,float brakePedal,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false)
+            {ThrottlePedal=throttlePedal;ReversePedal=reversePedal;BrakePedal=brakePedal;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;Starter=starter;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
+        private static bool ValidPedal(float x)=>Finite(x)&&x>=0&&x<=1;
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
             RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
             SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
@@ -136,7 +142,8 @@ namespace VectorLab.Research
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
         {
-            if(!Finite(input.Steer)||Math.Abs(input.Steer)>1||
+            if(!ValidPedal(input.ThrottlePedal)||!ValidPedal(input.ReversePedal)||!ValidPedal(input.BrakePedal)||
+                !Finite(input.Steer)||Math.Abs(input.Steer)>1||
                 (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6))||
                 (input.ClutchPedal.HasValue&&(!ExperimentalPhysicalPowertrain||!Powertrain.ManualTransmission||
                     !Finite(input.ClutchPedal.Value)||input.ClutchPedal.Value<0||input.ClutchPedal.Value>1))||
@@ -148,7 +155,7 @@ namespace VectorLab.Research
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
-                Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.Gas,input.Reverse,input.Brake,Steering,commands,input.ManualGear);
+                Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.ThrottlePedal,input.ReversePedal,input.BrakePedal,Steering,commands,input.ManualGear);
             SpatialEngineClutch.Control? engine=null;
             if(ExperimentalPhysicalPowertrain)
             {
@@ -156,12 +163,12 @@ namespace VectorLab.Research
                 // but never its synthetic rear drive or RPM as physics input.
                 int gear=Powertrain.Gear;
                 bool braking=Powertrain.BrakeTorque>0;
-                bool throttle=!braking&&(Powertrain.ManualTransmission?input.Gas:input.Gas||input.Reverse);
+                double throttle=braking?0:Powertrain.ManualTransmission?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
                 bool aligned=gear!=0&&speed*Math.Sign(gear)>=-.35f;
                 double fade=Math.Max(0,Math.Min(1,((gear<0?3:18)-Math.Abs(speed))/1.5));
                 bool clutchAllowed=!braking&&!Powertrain.Shifting&&aligned;
                 double engagement=clutchAllowed?
-                    (input.ClutchPedal.HasValue?1.0-input.ClutchPedal.Value:(throttle||Math.Abs(speed)>1?1:0)):0;
+                    (input.ClutchPedal.HasValue?1.0-input.ClutchPedal.Value:(throttle>0||Math.Abs(speed)>1?1:0)):0;
                 // Explicit manual interlock: the pedal must be nearly fully
                 // pressed, not merely auto-disconnected by service braking.
                 StarterAllowed=ExperimentalIgnition&&(Rig.StructuralPowertrain?.EngineAvailable??true)&&(gear==0||
@@ -177,7 +184,7 @@ namespace VectorLab.Research
                     SpatialPowertrainThermal.Protection.Unrestricted;
                 AppliedEngineFactor=ThermalProtection.EngineFactor*(ExperimentalPowertrainWear?WearState.EngineFactor:1);
                 AppliedClutchFactor=ThermalProtection.ClutchFactor*(ExperimentalPowertrainWear?WearState.ClutchFactor:1);
-                engine=new SpatialEngineClutch.Control(gear,throttle?fade*AppliedEngineFactor:0,
+                engine=new SpatialEngineClutch.Control(gear,throttle*fade*AppliedEngineFactor,
                     engagement*AppliedClutchFactor,RefinedDrivingPowertrain.MaxWheelTorque*fade,
                     ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
