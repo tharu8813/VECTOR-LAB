@@ -17,6 +17,7 @@ internal static class Program
         yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("spatial-tire-load-sensitivity",SpatialTireLoadSensitivityChecks);
+        yield return ("spatial-tire-relaxation",SpatialTireRelaxationChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1746,6 +1747,73 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialTireRelaxationChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/480,load=3000,inv=.025,rolling=.1;
+        var state=new SpatialTireRelaxation();
+        double capX=load*RefinedTireFriction.LongitudinalMu*dt,capY=load*RefinedTireFriction.LateralMu*dt;
+        var first=state.Step(capX,0,10,12,0,load,1,dt,inv,rolling);
+        Require(first.Longitudinal>0&&first.Longitudinal<capX&&first.Lateral==0,"Delayed force rise");
+        double previous=first.Longitudinal;
+        for(int i=0;i<100;i++)
+        {
+            var j=state.Step(capX,0,10,12,0,load,1,dt,inv,rolling);
+            Require(j.Longitudinal>=previous-1e-12&&j.Longitudinal<=capX,"Monotonic relaxation");
+            previous=j.Longitudinal;
+        }
+        Require(previous>capX*.999,"Steady state convergence");
+        var reversed=state.Step(-capX,0,-10,-12,0,load,1,dt,inv,rolling);
+        Require(reversed.Longitudinal<=0,"No stale forward impulse in reverse");
+        var air=state.Step(capX,capY,10,12,-2,0,1,dt,inv,rolling);
+        Require(air.Longitudinal==0&&air.Lateral==0&&state.Longitudinal==0&&state.Lateral==0,"Airborne reset");
+        var one=new SpatialTireRelaxation();var split=new SpatialTireRelaxation();
+        one.Step(capX,0,10,12,0,load,1,dt,inv,rolling);
+        for(int k=0;k<4;k++)split.Step(capX/4,0,10,12,0,load,1,dt/4,inv,rolling);
+        Require(Math.Abs(one.Longitudinal-split.Longitudinal)<1e-12,"Exponential subdivision");
+        double maxLossError=0;
+        foreach(double u in new[]{-20d,0,20})
+        foreach(double slip in new[]{-3d,-.01,0,.01,3})
+        foreach(double lateral in new[]{-2d,0,2})
+        foreach(double fz in new[]{0d,750,3000,12000})
+        foreach(double grip in new[]{0d,.1,1,2})
+        {
+            var j=state.Step(Math.Sign(slip)*capX,-Math.Sign(lateral)*capY,u,u+slip,lateral,fz,grip,dt,inv,rolling);
+            double loss=j.Longitudinal*slip-j.Lateral*lateral-.5*(rolling*j.Longitudinal*j.Longitudinal+inv*j.Lateral*j.Lateral);
+            Require(loss>=-1e-9&&Math.Abs(j.Longitudinal)<=Math.Abs(slip)/rolling+1e-12&&Math.Abs(j.Lateral)<=Math.Abs(lateral)/inv+1e-12,"Transient slip/energy audit");
+            maxLossError=Math.Max(maxLossError,-loss);
+            if(fz*grip==0)Require(j.Longitudinal==0&&j.Lateral==0,"Zero contact");
+            else
+            {
+                double x=j.Longitudinal/(fz*RefinedTireFriction.LongitudinalMu*grip*dt);
+                double y=j.Lateral/(fz*RefinedTireFriction.LateralMu*grip*dt);
+                Require(x*x+y*y<=1+1e-10,"Transient friction ellipse");
+            }
+        }
+        var a=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalLoadSensitivity:true,experimentalAbs:true,experimentalTcs:true);
+        var b=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalLoadSensitivity:true,experimentalAbs:true,experimentalTcs:true,experimentalTireRelaxation:false);
+        var c=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalLoadSensitivity:true,experimentalAbs:true,experimentalTcs:true,experimentalTireRelaxation:true);
+        Require(!a.Rig.ExperimentalTireRelaxation&&c.Rig.ExperimentalTireRelaxation,"Opt-in contract");
+        double changed=0;
+        for(int i=0;i<60;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<42,brake:i>=42,steer:i>=24&&i<42?.5f:0);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Relaxation driving audit");
+            changed+=(t.TireImpulse-a.LastTick.TireImpulse).magnitude;
+        }
+        Require(changed>1e-6,"Transient traction path exercised");
+        c.Reset();
+        for(int i=0;i<4;i++)
+        {
+            var reset=c.Rig.TireRelaxationState((RefinedSuspensionSupport.Corner)i);
+            Require(reset.Longitudinal==0&&reset.Lateral==0,"Vehicle reset clears memory");
+        }
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE RELAXATION PASS | first={first.Longitudinal:R} | steady={previous:R} | difference={changed:R} | max_negative_loss={maxLossError:R}"));
     }
 
     private static void SpatialTireLoadSensitivityChecks()
