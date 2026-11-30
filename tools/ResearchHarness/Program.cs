@@ -26,6 +26,7 @@ internal static class Program
         yield return ("spatial-brake-thermal",SpatialBrakeThermalChecks);
         yield return ("spatial-brake-wear",SpatialBrakeWearChecks);
         yield return ("spatial-brake-hydraulics",SpatialBrakeHydraulicsChecks);
+        yield return ("spatial-brake-fluid",SpatialBrakeFluidChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1755,6 +1756,75 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialBrakeFluidChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var cold=default(SpatialBrakeFluid.State);
+        var half=new SpatialBrakeFluid.State(SpatialBrakeFluid.BoilEnergy+.5*SpatialBrakeFluid.LatentEnergy);
+        var vapor=new SpatialBrakeFluid.State(SpatialBrakeFluid.BoilEnergy+SpatialBrakeFluid.LatentEnergy+50000);
+        Require(cold.Factor==1&&cold.TemperatureC==20&&half.TemperatureC==SpatialBrakeFluid.BoilingC&&
+            Math.Abs(half.Factor-.55)<1e-12&&Math.Abs(vapor.Factor-.1)<1e-12,"Latent plateau and vapor fade");
+        var rotor=new SpatialBrakeThermal.State((750-20)*SpatialBrakeThermal.HeatCapacity);
+        var dry=SpatialBrakeFluid.Step(cold,rotor,default,0,0,1);
+        Require(dry.First.Heat==rotor.Heat&&dry.Stored.Heat==0,"Empty circuit conduction disabled");
+        var q=SpatialBrakeFluid.Step(cold,rotor,default,1,0,1);
+        var mirrored=SpatialBrakeFluid.Step(cold,default,rotor,1,0,1);
+        Require(q.FirstTransfer>0&&q.SecondTransfer==0&&q.Stored.Heat==mirrored.Stored.Heat&&
+            Math.Abs(q.Residual)<1e-8,"Symmetric conservative transfer");
+        var recover=SpatialBrakeFluid.Step(half,default,default,1,40,1);
+        Require(recover.FirstTransfer<0&&recover.SecondTransfer<0&&recover.Stored.Factor>half.Factor&&
+            recover.Cooled>0&&Math.Abs(recover.Residual)<1e-8,"Cooling and condensation");
+        var node=cold;var aRotor=rotor;var bRotor=rotor;
+        for(int i=0;i<600;i++)
+        {
+            var next=SpatialBrakeFluid.Step(node,aRotor,bRotor,1,0,.1);
+            Require(Math.Abs(next.Residual)<1e-7&&next.Stored.Heat>=0&&next.First.Heat>=0&&next.Second.Heat>=0,"Fluid transfer energy");
+            node=next.Stored;aRotor=next.First;bRotor=next.Second;
+        }
+        Require(node.VaporFraction>0,"Rotor heat can boil fluid");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalBrakeFluid:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Fluid dependency");
+        RefinedSpatialDrivingSession Create(SpatialBrakeFluid.State seed)=>
+            new RefinedSpatialDrivingSession(experimentalBrakeThermal:true,experimentalBrakeHydraulics:true,experimentalBrakeFluid:true,initialFluidA:seed);
+        var a=Create(cold);var b=Create(vapor);
+        var heights=new[]{-10f,-10f,-10f,-10f};var commands=new RefinedTireDrive.Command[4];
+        for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(300);
+        a.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,a.Substeps,heights,commands);
+        b.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,b.Substeps,heights,commands);
+        for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,100);
+        var at=a.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,a.Substeps,heights,commands);
+        var bt=b.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,b.Substeps,heights,commands);
+        var fl=RefinedSuspensionSupport.Corner.FrontLeft;var fr=RefinedSuspensionSupport.Corner.FrontRight;
+        Require(at.BrakeLoss>bt.BrakeLoss&&bt.BrakeLoss>0&&b.Rig.AngularSpeed(fl)>a.Rig.AngularSpeed(fl)&&
+            a.Rig.AngularSpeed(fr)==b.Rig.AngularSpeed(fr)&&bt.MaxAngularResidual<1e-6,"Vapor lock isolated actual brake");
+        var active=new RefinedSpatialDrivingSession(experimentalBrakeThermal:true,experimentalBrakeHydraulics:true,
+            experimentalBrakeFluid:true,experimentalBrakeWear:true,experimentalAbs:true,initialBrakeHeat:rotor);
+        double SumHeat()
+        {
+            double total=active.Rig.BrakeFluid(0).Heat+active.Rig.BrakeFluid(1).Heat;
+            for(int i=0;i<4;i++)total+=active.Rig.BrakeThermal((RefinedSuspensionSupport.Corner)i).Heat;
+            return total;
+        }
+        for(int i=0;i<72;i++)
+        {
+            double before=SumHeat();var tick=active.Step(new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48));
+            double cooled=0;
+            for(int w=0;w<4;w++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)w;var result=active.Rig.LastBrakeThermal(c);
+                Require(result.Stored.Heat==active.Rig.BrakeThermal(c).Heat&&Math.Abs(result.Residual)<1e-7,"Rotor transfer ledger");
+                cooled+=result.Cooled;
+            }
+            for(int j=0;j<2;j++)cooled+=active.Rig.LastBrakeFluid(j).Cooled;
+            Require(Math.Abs(SumHeat()-before+cooled-tick.BrakeLoss)<1e-6,"Combined thermal ledger");
+        }
+        Require(active.Rig.BrakeFluid(0).Heat>0&&active.Rig.BrakeFluid(1).Heat>0,"Integrated conduction");
+        active.Reset();b.Reset();
+        Require(active.Rig.BrakeFluid(0).Heat==0&&b.Rig.BrakeFluid(0).Heat==vapor.Heat,"Fluid reset");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL BRAKE FLUID PASS | cold_loss={at.BrakeLoss:R} | vapor_loss={bt.BrakeLoss:R}"));
     }
 
     private static void SpatialBrakeHydraulicsChecks()

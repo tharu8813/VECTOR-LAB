@@ -32,6 +32,20 @@ namespace VectorLab.Research
         private readonly SpatialBrakeHydraulics.State initialCircuitA,initialCircuitB;
         private readonly SpatialBrakeHydraulics.State[] brakeCircuits=new SpatialBrakeHydraulics.State[2];
         private readonly double[] circuitImpact=new double[2];
+        private readonly SpatialBrakeFluid.State initialFluidA,initialFluidB;
+        private readonly SpatialBrakeFluid.State[] brakeFluid=new SpatialBrakeFluid.State[2];
+        private readonly SpatialBrakeFluid.Result[] lastBrakeFluid=new SpatialBrakeFluid.Result[2];
+        public SpatialBrakeFluid.State BrakeFluid(int circuit)
+        {
+            if(circuit<0||circuit>=2)throw new ArgumentOutOfRangeException(nameof(circuit));
+            return brakeFluid[circuit];
+        }
+        public SpatialBrakeFluid.Result LastBrakeFluid(int circuit)
+        {
+            if(circuit<0||circuit>=2)throw new ArgumentOutOfRangeException(nameof(circuit));
+            return lastBrakeFluid[circuit];
+        }
+        private double FluidFactor(int i)=>ExperimentalBrakeFluid?brakeFluid[SpatialBrakeHydraulics.Circuit(i)].Factor:1;
         public SpatialBrakeHydraulics.State BrakeCircuit(int circuit)
         {
             if(circuit<0||circuit>=2)throw new ArgumentOutOfRangeException(nameof(circuit));
@@ -43,7 +57,7 @@ namespace VectorLab.Research
         {
             int i=Index(c);
             if(detached[i])return 0;
-            return BrakeCapacity(i)*(ExperimentalBrakeHydraulics?brakeCircuits[SpatialBrakeHydraulics.Circuit(i)].PressureFactor:1);
+            return BrakeCapacity(i)*(ExperimentalBrakeHydraulics?brakeCircuits[SpatialBrakeHydraulics.Circuit(i)].PressureFactor:1)*FluidFactor(i);
         }
         private double BrakeCapacity(int i)
         {
@@ -117,6 +131,7 @@ namespace VectorLab.Research
         public bool ExperimentalBrakeThermal { get; }
         public bool ExperimentalBrakeWear { get; }
         public bool ExperimentalBrakeHydraulics { get; }
+        public bool ExperimentalBrakeFluid { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -261,7 +276,8 @@ namespace VectorLab.Research
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
-            SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default)
+            SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
+            bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -277,6 +293,11 @@ namespace VectorLab.Research
                 initialCircuitB.Damage!=0||initialCircuitB.LostFraction!=0))
                 throw new ArgumentException("Initial circuit damage requires hydraulic model");
             ExperimentalBrakeHydraulics=experimentalBrakeHydraulics;this.initialCircuitA=initialCircuitA;this.initialCircuitB=initialCircuitB;
+            if(experimentalBrakeFluid&&(!experimentalBrakeThermal||!experimentalBrakeHydraulics))
+                throw new ArgumentException("Brake fluid requires thermal and hydraulic models");
+            if(!experimentalBrakeFluid&&(initialFluidA.Heat!=0||initialFluidB.Heat!=0))
+                throw new ArgumentException("Initial fluid heat requires fluid model");
+            ExperimentalBrakeFluid=experimentalBrakeFluid;this.initialFluidA=initialFluidA;this.initialFluidB=initialFluidB;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -353,6 +374,7 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++){brakeThermal[i]=initialBrakeState;brakeWear[i]=initialBrakeWearState;}
             Array.Clear(brakeImpactDamage,0,4);
             brakeCircuits[0]=initialCircuitA;brakeCircuits[1]=initialCircuitB;Array.Clear(circuitImpact,0,2);
+            brakeFluid[0]=initialFluidA;brakeFluid[1]=initialFluidB;Array.Clear(lastBrakeFluid,0,2);
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -640,7 +662,7 @@ namespace VectorLab.Research
             double contacted=w;
             double hydraulicRequest=ExperimentalBrakeHydraulics?
                 SpatialBrakeHydraulics.RequestedTorque(i,command.BrakeTorque,brakeCircuits[SpatialBrakeHydraulics.Circuit(i)]):command.BrakeTorque;
-            double requestedBrake=hydraulicRequest*BrakeCapacity(i);
+            double requestedBrake=hydraulicRequest*BrakeCapacity(i)*FluidFactor(i);
             double brake=support.Attached?-Math.Sign(w)*Math.Min(requestedBrake*h,Math.Abs(w)*WheelInertia):0;
             if(ExperimentalAbs&&support.Attached&&!detached[i]&&load>0&&surface>0&&brake!=0)
             {
@@ -944,6 +966,24 @@ namespace VectorLab.Research
                             .5*brakeThermal[i].TemperatureC+.5*result.Stored.TemperatureC,brakeImpactDamage[i],dt);
                     lastBrakeThermal[i]=result;brakeThermal[i]=result.Stored;
                 }
+            // Transfer existing rotor heat, not a second mechanical source.
+            // Use the previous circuit fill, then commit hydraulic leakage.
+            if(ExperimentalBrakeFluid)
+            {
+                for(int circuit=0;circuit<2;circuit++)
+                {
+                    int a=circuit,b=3-circuit;
+                    var result=SpatialBrakeFluid.Step(brakeFluid[circuit],brakeThermal[a],brakeThermal[b],
+                        brakeCircuits[circuit].Fill,Math.Min(300,.5*velocity[a].magnitude+.5*velocity[b].magnitude),dt);
+                    double scale=Math.Max(1,brakeFluid[circuit].Heat+brakeThermal[a].Heat+brakeThermal[b].Heat);
+                    if(!Finite(result.Residual)||Math.Abs(result.Residual)>1e-7*scale)
+                        throw new InvalidOperationException("Brake fluid heat ledger failed");
+                    lastBrakeFluid[circuit]=result;brakeFluid[circuit]=result.Stored;
+                    lastBrakeThermal[a]=lastBrakeThermal[a].WithFluidTransfer(result.First,result.FirstTransfer);
+                    lastBrakeThermal[b]=lastBrakeThermal[b].WithFluidTransfer(result.Second,result.SecondTransfer);
+                    brakeThermal[a]=result.First;brakeThermal[b]=result.Second;
+                }
+            }
             // Hold circuit integrity across mechanical slices. Commit
             // leakage and broken-line damage only at full tick completion.
             if(ExperimentalBrakeHydraulics)
