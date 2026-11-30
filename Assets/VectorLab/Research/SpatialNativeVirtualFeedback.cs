@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace VectorLab.Research
 {
-    // Session-only virtual calibration, not actual measured polarity or Nm.
+    // Virtual calibration preferences, not actual measured polarity or Nm.
     public readonly struct SpatialFfbVirtualProfile
     {
         public readonly Guid Instance,Product;

@@ -49,6 +49,7 @@ internal static class Program
         yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);
         yield return ("spatial-ffb-discovery-abi",SpatialFfbDiscoveryChecks);
         yield return ("spatial-native-virtual-profile",SpatialNativeVirtualProfileChecks);
+        yield return ("spatial-ffb-profile-store",SpatialFfbProfileStoreChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -239,6 +240,29 @@ internal static class Program
         public bool TryWrite(double normalizedTorque,double leaseSeconds)
         {Writes++;if(ThrowWrite)throw new InvalidOperationException("write");return !RejectWrite;}
         public bool TryStop(){Stops++;return !RejectStop;}
+    }
+    private static void SpatialFfbProfileStoreChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var instance=Guid.NewGuid();var product=Guid.NewGuid();
+        var profile=new SpatialFfbVirtualProfile(instance,product,true,.125);
+        var store=new SpatialFfbProfileStore();
+        Require(store.Set(profile)&&store.Count==1,"Store");
+        Require(SpatialFfbProfileStore.TryDecode(store.Encode(),out var restored)&&restored.TryGet(instance,product,out var p)&&p.Inverted&&p.Gain==.125,"Round trip");
+        Require(!restored.TryGet(instance,Guid.NewGuid(),out _),"Exact GUID pair");
+        var draft=restored.Copy();Require(draft.Remove(instance,product)&&restored.Count==1,"Draft isolation");
+        Require(!SpatialFfbProfileStore.TryDecode(store.Encode()+"|"+store.Encode().Substring(2),out var invalid)&&invalid.Count==0,"Duplicate rejected");
+        Require(!SpatialFfbProfileStore.TryDecode(store.Encode().Replace("0.125","NaN"),out invalid)&&invalid.Count==0,"NaN rejected");
+        Require(!SpatialFfbProfileStore.TryDecode("2",out invalid)&&invalid.Count==0,"Future version rejected");
+        for(int i=1;i<SpatialFfbProfileStore.Capacity;i++)Require(store.Set(new SpatialFfbVirtualProfile(Guid.NewGuid(),product,false,.1)),"Capacity");
+        Require(!store.Set(new SpatialFfbVirtualProfile(Guid.NewGuid(),product,false,.1))&&store.Count==16,"No silent eviction");
+        Require(store.Set(new SpatialFfbVirtualProfile(instance,product,false,.2))&&store.Count==16,"Existing update at capacity");
+        Require(!SpatialFfbQualification.PhysicalOutputAvailable&&SpatialFfbQualification.Report(null,instance,product,null).Contains("NOT VERIFIED"),"Physical gate");
+        var device=new SpatialFfbDiscovery.Device{Instance=instance,Product=product,Flags=0x100,EffectMask=1,Actuators=1};
+        var scan=new SpatialFfbDiscovery.Result(new[]{device},"test",true);
+        string report=SpatialFfbQualification.Report(scan,instance,product,new SpatialFfbDiscovery.Preparation("test",true));
+        Require(report.Contains("PASS (software only)")&&report.Contains("PHYSICAL OUTPUT BLOCKED")&&report.Contains("NOT VERIFIED"),"Software evidence cannot qualify hardware");
+        Console.WriteLine("VECTOR LAB FFB PROFILE STORE PASS");
     }
     private static void SpatialNativeVirtualProfileChecks()
     {
