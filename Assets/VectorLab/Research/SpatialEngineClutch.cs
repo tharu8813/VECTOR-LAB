@@ -32,11 +32,26 @@ namespace VectorLab.Research
                 SlipBefore=before;SlipAfter=after;EngineAngularResidual=engineResidual;WheelAngularResidual=wheelResidual;
             }
         }
-        public static Result Step(double engine,double left,double right,int gear,double throttle,double engagement,double dt)
+        public readonly struct Control
+        {
+            public readonly int Gear;
+            public readonly double Throttle,Engagement,MaxDriveWheelTorque;
+            public Control(int gear,double throttle,double engagement,double maxDriveWheelTorque)
+            {
+                RefinedDrivingPowertrain.SignedOverallRatio(gear);
+                if(!Finite(throttle)||throttle<0||throttle>1||!Finite(engagement)||engagement<0||engagement>1||
+                    !Finite(maxDriveWheelTorque)||maxDriveWheelTorque<0||maxDriveWheelTorque>RefinedWheelRotation.MaximumTorque)
+                    throw new ArgumentException("Invalid physical powertrain control");
+                Gear=gear;Throttle=throttle;Engagement=engagement;MaxDriveWheelTorque=maxDriveWheelTorque;
+            }
+        }
+        public static Result Step(double engine,double left,double right,int gear,double throttle,double engagement,double dt,
+            double maxDriveWheelTorque=RefinedWheelRotation.MaximumTorque)
         {
             if(!Finite(engine)||engine<0||engine>10000||!Finite(left)||Math.Abs(left)>2000||
                 !Finite(right)||Math.Abs(right)>2000||!Finite(throttle)||throttle<0||throttle>1||
-                !Finite(engagement)||engagement<0||engagement>1||!Finite(dt)||dt<=0||dt>1.0/480+1e-9)
+                !Finite(engagement)||engagement<0||engagement>1||!Finite(dt)||dt<=0||dt>1.0/480+1e-9||
+                !Finite(maxDriveWheelTorque)||maxDriveWheelTorque<0||maxDriveWheelTorque>RefinedWheelRotation.MaximumTorque)
                 throw new ArgumentException("Invalid engine/clutch operating point");
             double ratio=RefinedDrivingPowertrain.SignedOverallRatio(gear);
             double rpm=engine/RpmToRadians;
@@ -60,6 +75,10 @@ namespace VectorLab.Research
             // One-way crank rotation guard; no hard speed clamp or hidden
             // energy injection. Negative impulse is allowed for engine braking.
             clutch=Math.Min(clutch,pre*EngineInertia);
+            // Limit positive crank-to-axle transfer, not back-drive.
+            // Re-evaluate the actual reaction and dissipation rather than
+            // discard a wheel impulse after it has left the crankshaft.
+            if(ratio!=0&&clutch>0)clutch=Math.Min(clutch,2*maxDriveWheelTorque*dt/Math.Abs(ratio));
             double wheel=ratio*clutch*.5;
             double e=pre-clutch/EngineInertia,l=left+wheel/WheelInertia,r=right+wheel/WheelInertia;
             double after=ratio==0?0:e-ratio*(l+r)*.5;

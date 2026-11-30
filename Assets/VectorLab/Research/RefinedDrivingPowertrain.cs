@@ -31,6 +31,11 @@ namespace VectorLab.Research
             if(gear< -1||gear>6)throw new ArgumentOutOfRangeException(nameof(gear));
             return gear==0?0:Math.Sign(gear)*Ratio(gear)*FinalDrive;
         }
+        internal void SetPhysicalFeedback(double engineRpm,double meanWheelTorque)
+        {
+            if(!Finite(engineRpm)||engineRpm<0||!Finite(meanWheelTorque))throw new ArgumentException("Invalid physical feedback");
+            EngineRpm=engineRpm;WheelTorque=meanWheelTorque;
+        }
         public void Reset()
         {Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // signed speed along chassis heading; driven wheel RPM signed.

@@ -13,6 +13,7 @@ namespace VectorLab.Research
         public RefinedAxleDifferential Differential { get; }
         public RefinedSpatialRoad Road { get; }
         public int Substeps { get; }
+        public bool ExperimentalPhysicalPowertrain { get; }
         // Set by the Unity runtime to the Burst face-sweep prefilter. Results
         // are bit-identical with or without it; null keeps the managed path.
         public static IFaceSweepPrefilter DefaultFaceSweepPrefilter { get; set; }
@@ -37,8 +38,9 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false)
         {
+            ExperimentalPhysicalPowertrain=experimentalPhysicalPowertrain;
             Powertrain=new RefinedDrivingPowertrain(manualTransmission);
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
@@ -82,8 +84,23 @@ namespace VectorLab.Research
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
                 Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.Gas,input.Reverse,input.Brake,Steering,commands,input.ManualGear);
-            LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential):
-                Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential);
+            SpatialEngineClutch.Control? engine=null;
+            if(ExperimentalPhysicalPowertrain)
+            {
+                // Reuse legacy gear selection and service brake arbitration,
+                // but never its synthetic rear drive or RPM as physics input.
+                int gear=Powertrain.Gear;
+                bool braking=Powertrain.BrakeTorque>0;
+                bool throttle=!braking&&(Powertrain.ManualTransmission?input.Gas:input.Gas||input.Reverse);
+                bool aligned=gear!=0&&speed*Math.Sign(gear)>=-.35f;
+                double fade=Math.Max(0,Math.Min(1,((gear<0?3:18)-Math.Abs(speed))/1.5));
+                double engagement=!braking&&!Powertrain.Shifting&&aligned&&(throttle||Math.Abs(speed)>1)?1:0;
+                engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade);
+                for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
+            }
+            LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
+                Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine);
+            if(engine.HasValue)Powertrain.SetPhysicalFeedback(Rig.PhysicalEngineOmega/SpatialEngineClutch.RpmToRadians,LastTick.RearInputAngularImpulse/(2*Dt));
             Ticks++;
             return LastTick;
         }

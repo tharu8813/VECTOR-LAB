@@ -29,6 +29,7 @@ internal static class Program
         yield return ("spatial-manual-transmission",SpatialManualTransmissionChecks);
         yield return ("spatial-gear-request",SpatialGearRequestChecks);
         yield return ("spatial-engine-clutch",SpatialEngineClutchChecks);
+        yield return ("spatial-engine-clutch-integration",SpatialEngineClutchIntegrationChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -206,6 +207,56 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialEngineClutchIntegrationChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        double idle=SpatialEngineClutch.IdleOmega;
+        var full=SpatialEngineClutch.Step(idle,0,0,1,1,1,1.0/480);
+        var cut=SpatialEngineClutch.Step(idle,0,0,1,1,1,1.0/480,10);
+        Require(cut.WheelImpulse<full.WheelImpulse&&cut.EngineOmega>full.EngineOmega&&
+            Math.Abs(cut.WheelImpulse*480-10)<1e-9,"Reduced torque retained at crank");
+        var a=new RefinedSpatialDrivingSession();
+        var b=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:false);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(!b.LastTick.PhysicalPowertrain,"Default unchanged");
+        }
+        foreach(float grip in new[]{1f,.15f})
+        {
+            var c=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),
+                experimentalAbs:true,experimentalTcs:true,manualTransmission:true,experimentalPhysicalPowertrain:true);
+            double drive=0,combustion=0,drag=0,clutch=0,peak=0;
+            int cuts=0;
+            for(int i=0;i<80;i++)
+            {
+                var before=c.Rig.Momentum();
+                var t=c.Step(new RefinedSpatialDrivingSession.Input(gas:i<64,brake:i>=64,manualGear:i==4?1:(int?)null));
+                var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+                Require(t.PhysicalPowertrain&&residual.magnitude<.2f&&t.TireLoss>=-1e-7&&t.BrakeLoss>=-1e-7&&
+                    t.MaxAngularResidual<1e-6&&Math.Abs(t.EngineEnergyResidual)<1e-5&&t.EngineMaxSliceResidual<1e-6&&
+                    t.EngineClutchLoss>=0&&t.EngineDragLoss>=0,"Integrated engine transfer ledger");
+                Require(Math.Abs(c.Powertrain.EngineRpm-c.Rig.PhysicalEngineOmega/SpatialEngineClutch.RpmToRadians)<1e-8,"Actual RPM feedback");
+                if(c.Powertrain.Gear==0||c.Powertrain.Shifting||i>=64)
+                    Require(t.RearInputAngularImpulse==0&&t.DriveWork==0,"Neutral/shift/service brake disengages");
+                drive+=t.DriveWork;combustion+=t.EngineCombustionWork;drag+=t.EngineDragLoss;clutch+=t.EngineClutchLoss;
+                cuts+=t.TcsInterventions;peak=Math.Max(peak,Math.Abs(t.EngineEnergyResidual));
+            }
+            double delta=.5*SpatialEngineClutch.EngineInertia*(c.Rig.PhysicalEngineOmega*c.Rig.PhysicalEngineOmega-idle*idle);
+            Require(drive>0&&clutch>0&&Math.Abs(delta+drive-combustion+drag+clutch)<1e-4,"Cumulative crank to actual wheel energy");
+            if(grip<1)Require(cuts>0,"Low grip clutch TCS exercised");
+            Console.WriteLine("VECTOR LAB ENGINE INTEGRATION | grip="+grip+" wheel work="+drive+" clutch="+clutch+" cuts="+cuts+" residual="+peak);
+            c.Reset();Require(c.Rig.PhysicalEngineOmega==idle&&c.Powertrain.Gear==0&&!c.LastTick.PhysicalPowertrain,"Physical reset");
+        }
+        var broken=new RefinedSpatialDrivingSession(breakable:true,experimentalPhysicalPowertrain:true);
+        var rear=RefinedSuspensionSupport.Corner.RearLeft;
+        broken.Rig.BreakGuide(rear,0);broken.Rig.BreakGuide(rear,1);
+        var tBroken=broken.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+        Require(tBroken.RearInputAngularImpulse==0&&tBroken.DriveWork==0&&tBroken.EngineClutchLoss==0&&broken.Rig.PhysicalEngineOmega>idle,"Disconnected axle free rev");
+        Console.WriteLine("VECTOR LAB SPATIAL ENGINE CLUTCH INTEGRATION PASS");
     }
 
     private static void SpatialEngineClutchChecks()
