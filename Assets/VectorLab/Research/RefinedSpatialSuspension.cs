@@ -18,6 +18,8 @@ namespace VectorLab.Research
         private readonly float[] freeLength=new float[4];
         private readonly Sample[] samples=new Sample[4];
         private readonly double[] spin=new double[4];
+        private readonly SpatialTireRelaxation[] tireRelaxation=new SpatialTireRelaxation[4];
+        public SpatialTireRelaxation TireRelaxationState(RefinedSuspensionSupport.Corner c)=>tireRelaxation[Index(c)];
         private float guardDuration=-1;
         private int guardMinimum;
         public long MaterialGuardEvaluations { get; private set; }
@@ -70,6 +72,7 @@ namespace VectorLab.Research
         public bool Breakable { get; }
         public bool ExperimentalCamberTraction { get; }
         public bool ExperimentalLoadSensitivity { get; }
+        public bool ExperimentalTireRelaxation { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -209,9 +212,9 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false)
         {
-            ExperimentalLoadSensitivity=experimentalLoadSensitivity;
+            ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -282,7 +285,7 @@ namespace VectorLab.Research
         public void Reset()
         {
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
-            Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);
+            Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
             BrokenGuideCount=DetachedWheelCount=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
@@ -374,7 +377,7 @@ namespace VectorLab.Research
                 // heading; do not change hub position, velocity, spin or mass.
                 detachedForward[i]=RailForward(i).normalized;
                 detachedVisualPose[i]=AttachedWheelPose(i);
-                detached[i]=true;DetachedWheelCount++;
+                tireRelaxation[i].Reset();detached[i]=true;DetachedWheelCount++;
             }
         }
         public bool BreakGuide(RefinedSuspensionSupport.Corner c,int slot)
@@ -524,6 +527,12 @@ namespace VectorLab.Research
                 var experimental=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,h,inverse,rollingInverse);
                 jx=experimental.Longitudinal;jy=experimental.Lateral;
             }
+            if(ExperimentalTireRelaxation&&support.Attached&&!detached[i])
+            {
+                var response=tireRelaxation[i].Step(jx,jy,u,Radius*w,v,load,surface,h,inverse,rollingInverse);
+                jx=response.Longitudinal;jy=response.Lateral;
+            }
+            else if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
             var impulse=forward*(float)jx+right*(float)jy;
             if(i<2&&support.Attached&&!detached[i]&&valid)
                 aligningImpulse=SpatialForceFeedback.AligningImpulse(jy,u,v);
@@ -740,6 +749,7 @@ namespace VectorLab.Research
                         tireLoss+=result.ContactLoss;brakeLoss+=result.BrakeLoss;
                         angular=Math.Max(angular,Math.Abs(result.AngularResidual));
                     }
+                    else if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
                     if(road!=null&&road.TrySweepCurb(hub[i],velocity[i]*h,(float)Radius,out var hit))
                     {
                         var before=velocity[i];

@@ -1,0 +1,48 @@
+using System;
+
+namespace VectorLab.Research
+{
+    // Passive transient traction approximation. State is normalized delivered
+    // force, not stored elastic energy. No delayed force may reverse slip,
+    // violate the current friction ellipse, or do positive contact work.
+    public struct SpatialTireRelaxation
+    {
+        public const double LongitudinalLength=.15,LateralLength=.25,MinimumSpeed=.5;
+        public double Longitudinal {get;private set;}
+        public double Lateral {get;private set;}
+        public void Reset(){this=default;}
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static double Clamp(double x,double lo,double hi)=>Math.Max(lo,Math.Min(hi,x));
+        private static double Normalize(double j,double cap)=>Clamp(j,-cap,cap)/cap;
+        public SpatialCamberTraction.Impulses Step(double targetX,double targetY,double forward,double rim,double lateral,
+            double load,double surface,double dt,double inverseMass,double rollingInverse)
+        {
+            if(!Finite(targetX)||!Finite(targetY)||!Finite(forward)||!Finite(rim)||!Finite(lateral)||
+                !Finite(load)||load<0||load>RefinedUnsprungSuspension.MaxTireForce||
+                !(surface>=0&&surface<=2)||!(dt>0&&dt<=1.0/120)||
+                !Finite(inverseMass)||!Finite(rollingInverse)||inverseMass<=0||rollingInverse<inverseMass)
+                throw new ArgumentException("Invalid tire relaxation operating point");
+            double capX=load*RefinedTireFriction.LongitudinalMu*surface*dt;
+            double capY=load*RefinedTireFriction.LateralMu*surface*dt;
+            if(capX<=0||capY<=0){Reset();return default;}
+            double speed=Math.Max(MinimumSpeed,Math.Max(Math.Abs(forward),Math.Abs(rim)));
+            double ax=1-Math.Exp(-speed*dt/LongitudinalLength);
+            double ay=1-Math.Exp(-speed*dt/LateralLength);
+            double x=Longitudinal+(Normalize(targetX,capX)-Longitudinal)*ax;
+            double y=Lateral+(Normalize(targetY,capY)-Lateral)*ay;
+            double slip=rim-forward;
+            // Reproject onto the current friction ellipse after independent
+            // filtering and reject any component that would inject energy.
+            if(x*slip<=0)x=0;
+            if(y*lateral>=0)y=0;
+            double norm=Math.Sqrt(x*x+y*y);
+            if(norm>1){x/=norm;y/=norm;}
+            double jx=Math.Sign(x)*Math.Min(Math.Abs(x*capX),Math.Abs(slip)/rollingInverse);
+            double jy=Math.Sign(y)*Math.Min(Math.Abs(y*capY),Math.Abs(lateral)/inverseMass);
+            // Remember delivered (not unconstrained) force, so a cap or
+            // contact loss cannot accumulate a hidden impulse for later.
+            Longitudinal=jx/capX;Lateral=jy/capY;
+            return new SpatialCamberTraction.Impulses(jx,jy);
+        }
+    }
+}
