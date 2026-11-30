@@ -27,6 +27,7 @@ internal static class Program
         yield return ("spatial-tcs-launch-compensation",SpatialTcsLaunchCompensationChecks);
         yield return ("spatial-assist-comparison",()=>SpatialAssistComparison(false));
         yield return ("spatial-manual-transmission",SpatialManualTransmissionChecks);
+        yield return ("spatial-gear-request",SpatialGearRequestChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -204,6 +205,26 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialGearRequestChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var request=new SpatialGearRequest();
+        Require(!request.Consume().HasValue,"Initial empty");
+        foreach(int gear in new[]{-1,0,1,2,3,4,5,6})
+        {
+            request.Request(gear);
+            Require(request.Consume()==gear&&!request.Consume().HasValue,"Single physics-tick consumption");
+        }
+        request.Request(1);request.Request(2);
+        Require(request.Consume()==2,"Latest input wins across zero-tick frames");
+        request.Request(-1);request.Clear();
+        Require(!request.Consume().HasValue,"Pause/reset clears input");
+        request.Request(3);
+        bool rejected=false;try{request.Request(7);}catch(ArgumentOutOfRangeException){rejected=true;}
+        Require(rejected&&request.Consume()==3,"Invalid request does not replace valid one");
+        Console.WriteLine("VECTOR LAB SPATIAL GEAR REQUEST PASS");
     }
 
     private static void SpatialManualTransmissionChecks()

@@ -35,6 +35,10 @@ namespace VectorLab.Research
         [SerializeField] private bool spatialDrivingMode;
         [SerializeField] private RefinedAxleDifferential.Mode spatialDifferential=RefinedAxleDifferential.Mode.Open;
         [SerializeField] private bool spatialBreakable;
+        [SerializeField] private bool spatialManualTransmission,spatialAbs,spatialTcs;
+        private readonly SpatialGearRequest gearRequest=new SpatialGearRequest();
+        private int? scriptedGear;
+        private RefinedDrivingPowertrain.ShiftDecision displayedShiftDecision;
         private RefinedSpatialDrivingSession spatialSession;
         private RefinedDrivingPowertrain powertrain=>spatialSession==null?legacyPowertrain:spatialSession.Powertrain;
         private float SprungMass=>spatialSession!=null?spatialSession.Rig.SprungMass:drivingRig!=null?drivingRig.SprungMass:1;
@@ -67,12 +71,13 @@ namespace VectorLab.Research
         public int DrivingGear=>powertrain.Gear;
         public bool DrivingOutsideTrack=>outsideTrack;
         // Smoke runner uses the same steering, powertrain and solver path as keyboard input.
-        public void StepDrivingForSmoke(bool gas,bool reverse,bool brake,float steer)
+        public void StepDrivingForSmoke(bool gas,bool reverse,bool brake,float steer,int? manualGear=null)
         {
             if(!drivingMode||!Initialized||running||outsideTrack)throw new InvalidOperationException("Driving smoke requires initialized paused in-bounds mode");
             if(float.IsNaN(steer)||float.IsInfinity(steer))throw new ArgumentException("Nonfinite steering input");
             scriptedDrive=true;scriptedGas=gas;scriptedReverse=reverse;scriptedBrake=brake;scriptedSteer=Mathf.Clamp(steer,-1,1);
-            try{StepPreview();}finally{scriptedDrive=false;}
+            scriptedGear=manualGear;
+            try{StepPreview();}finally{scriptedDrive=false;scriptedGear=null;}
         }
         public void ConfigureDrivingScenario(RefinedDrivingTrack.Mode mode)
         {
@@ -269,20 +274,23 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)
                     Require((DrivingWheelPosition(i)-SpatialHubPosition(i)).sqrMagnitude<1e-10f,"Spatial hub visual mismatch "+i);
             }
-            void ResetFor(RefinedAxleDifferential.Mode mode,bool breakable=false)
+            void ResetFor(RefinedAxleDifferential.Mode mode,bool breakable=false,bool manual=false,bool abs=false,bool tcs=false)
             {
-                spatialDifferential=mode;spatialBreakable=breakable;ResetPreview();PausePreview();
+                spatialDifferential=mode;spatialBreakable=breakable;
+                spatialManualTransmission=manual;spatialAbs=abs;spatialTcs=tcs;ResetPreview();PausePreview();
                 Require(Initialized&&CompletedTicks==0&&spatialSession!=null&&spatialSession.Ticks==0&&
                     spatialSession.Differential.Kind==mode&&spatialSession.Rig.Breakable==breakable&&
+                    spatialSession.Powertrain.ManualTransmission==manual&&spatialSession.Rig.ExperimentalAbs==abs&&
+                    spatialSession.Rig.ExperimentalTcs==tcs&&
                     SpatialBrokenGuides==0&&SpatialDetachedWheels==0&&Math.Abs(DrivingForwardSpeed)<.001f,"Spatial scene reset");
                 CheckVisuals();
             }
             double maxResidual=0;
-            void Step(bool gas=false,bool reverse=false,bool brake=false,float steer=0)
+            void Step(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null)
             {
                 int expected=CompletedTicks+1;
                 var before=spatialSession.Rig.Momentum();
-                StepDrivingForSmoke(gas,reverse,brake,steer);
+                StepDrivingForSmoke(gas,reverse,brake,steer,manualGear);
                 Require(Initialized&&!Running&&!DrivingOutsideTrack&&CompletedTicks==expected&&spatialSession.Ticks==expected,"Spatial runtime tick "+expected);
                 var t=spatialSession.LastTick;
                 double residual=(spatialSession.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
@@ -319,6 +327,15 @@ namespace VectorLab.Research
                 spatialSession.LastTick.RearInputAngularImpulse==0&&spatialSession.LastTick.RejectedAxleAngularImpulse>0,
                 "Spatial released hub and rejected axle drive");
             CheckVisuals();
+            ResetFor(RefinedAxleDifferential.Mode.Open,manual:true,abs:true,tcs:true);
+            Require(DrivingGear==0,"Manual neutral");
+            Step(gas:true);Require(powertrain.WheelTorque==0,"Neutral no drive");
+            Step(gas:true,manualGear:1);
+            Require(DrivingGear==1&&powertrain.Shifting&&powertrain.WheelTorque==0,"Manual shift from preview");
+            for(int i=0;i<48;i++)Step(gas:true);
+            Require(!powertrain.Shifting&&DrivingForwardSpeed>.05f,"Manual launch");
+            Step(brake:true);
+            Debug.Log("VECTOR LAB SPATIAL ASSIST INPUT PASS | manual gear, ABS/TCS configuration, neutral, shift, launch");
             ResetFor(RefinedAxleDifferential.Mode.Open);
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
         }
@@ -334,7 +351,8 @@ namespace VectorLab.Research
                 if(spatialDrivingMode)
                 {
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
-                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,breakable:spatialBreakable);
+                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,breakable:spatialBreakable,
+                        manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs);
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -411,7 +429,7 @@ namespace VectorLab.Research
         [ContextMenu("Research/Pause")]
         public void PausePreview()
         {
-            running=false;tickClock.Reset();spatialSnapshots?.Invalidate();
+            running=false;gearRequest.Clear();tickClock.Reset();spatialSnapshots?.Invalidate();
             spatialRenderDirty=spatialSession!=null&&!failed;spatialPoseInterpolated=false;
             drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;
         }
@@ -435,6 +453,16 @@ namespace VectorLab.Research
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F7)){ToggleSpatialOption(0);return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F8)){ToggleSpatialOption(1);return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F10)){ToggleSpatialOption(2);return;}
+                if(running&&spatialSession!=null&&powertrain.ManualTransmission)
+                {
+                    if(Input.GetKeyDown(KeyCode.Minus)||Input.GetKeyDown(KeyCode.KeypadMinus))gearRequest.Request(-1);
+                    for(int i=0;i<=6;i++)
+                        if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0+i)))
+                            gearRequest.Request(i);
+                }
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){Application.Quit();return;}
@@ -495,7 +523,9 @@ namespace VectorLab.Research
                 if(spatialSession!=null)
                 {
                     if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
-                    var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired));
+                    int? gear=scriptedDrive?scriptedGear:gearRequest.Consume();
+                    var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear));
+                    if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                 }
                 else
@@ -548,6 +578,13 @@ namespace VectorLab.Research
                 lines.Add("initialized="+Initialized+" | running="+running+" | failed="+failed+" | outside="+outsideTrack);
                 lines.Add("ticks="+completed+" | substeps="+drivingSubsteps);
                 lines.Add("spatial="+spatialDrivingMode+" | differential="+spatialDifferential+" | breakable="+spatialBreakable+" | broken_guides="+SpatialBrokenGuides+" | detached_wheels="+SpatialDetachedWheels);
+                if(spatialSession!=null)
+                {
+                    var t=spatialSession.LastTick;
+                    lines.Add("manual="+powertrain.ManualTransmission+" | abs="+spatialSession.Rig.ExperimentalAbs+
+                        " | tcs="+spatialSession.Rig.ExperimentalTcs+" | shift="+displayedShiftDecision+
+                        " | abs_mask="+t.AbsWheelMask+" | tcs_mask="+t.TcsWheelMask);
+                }
                 lines.Add("broken_beams="+brokenBeams+" | detached_nodes="+DetachedNodes+" | box_hits="+DrivingBoxHits+" | chassis_ground_hits="+DrivingGroundHits);
                 lines.Add(FormattableString.Invariant($"speed_mps={DrivingForwardSpeed:R} | gear={powertrain.Gear} | rpm={powertrain.EngineRpm:R} | steer={steering:R}"));
                 lines.Add(FormattableString.Invariant($"physics_ms={framePhysicsMs:F3} | last_step_ms={lastStepMs:F3} | mesh_ms={lastRefreshMs:F3} | realtime={simulationRate:F4} | dropped_seconds={DroppedWallSeconds:F4}"));
@@ -931,6 +968,15 @@ namespace VectorLab.Research
             if(failed||outsideTrack||solver==null)return;
             if(running)PausePreview();else RunPreview();
         }
+        private void ToggleSpatialOption(int option)
+        {
+            if(!IsSpatialDrivingMode)return;
+            if(option==0)spatialManualTransmission=!spatialManualTransmission;
+            else if(option==1)spatialAbs=!spatialAbs;
+            else if(option==2)spatialTcs=!spatialTcs;
+            else throw new ArgumentOutOfRangeException(nameof(option));
+            ResetPreview();
+        }
         private static readonly Color HudPanel=new Color(.045f,.065f,.085f,.94f);
         private static readonly Color HudTrack=new Color(.15f,.20f,.25f,1);
         private static readonly Color HudAccent=new Color(.28f,.88f,.83f);
@@ -982,12 +1028,21 @@ namespace VectorLab.Research
                 HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode+(soundMuted?"  /  MUTED":""),hudTitle,Color.white);
                 HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
-                HudFill(new Rect(top,16,338,126),HudPanel);
+                HudFill(new Rect(top,16,338,spatialDrivingMode?232:126),HudPanel);
                 HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?"SPATIAL PHYSICS   /   FLAT ONLY":"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
                 if(spatialDrivingMode)
                 {
                     if(GUI.Button(new Rect(top+12,50,310,29),"F5  Differential: "+spatialDifferential,hudButton)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();}
-                    if(GUI.Button(new Rect(top+12,84,310,29),"F6  Guide failure: "+(spatialBreakable?"ON":"OFF"),hudButton)){spatialBreakable=!spatialBreakable;ResetPreview();}
+                    if(GUI.Button(new Rect(top+12,84,310,29),"F6  Guide failure: "+(spatialBreakable?"ON":"OFF"),hudButton)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
+                    if(GUI.Button(new Rect(top+12,118,310,29),"F7  Transmission: "+(spatialManualTransmission?"MANUAL":"AUTO")+" (reset)",hudButton)){ToggleSpatialOption(0);return;}
+                    if(GUI.Button(new Rect(top+12,152,153,29),"F8 ABS "+(spatialAbs?"ON":"OFF"),hudButton)){ToggleSpatialOption(1);return;}
+                    if(GUI.Button(new Rect(top+169,152,153,29),"F10 TCS "+(spatialTcs?"ON":"OFF"),hudButton)){ToggleSpatialOption(2);return;}
+                    HudLabel(new Rect(top+12,184,310,20),"Options reset vehicle  |  assists experimental",hudSmall,muted);
+                    var t=spatialSession==null?default:spatialSession.LastTick;
+                    HudLabel(new Rect(top+12,207,310,20),
+                        "ABS "+(spatialAbs?(t.AbsInterventions>0?"ACTIVE":"READY"):"OFF")+
+                        "   /   TCS "+(spatialTcs?(t.TcsInterventions>0?"ACTIVE":"READY"):"OFF"),
+                        hudSmall,t.AbsInterventions>0||t.TcsInterventions>0?HudWarning:muted);
                 }
                 for(int i=0;!spatialDrivingMode&&i<5;i++)
                 {
@@ -1007,8 +1062,8 @@ namespace VectorLab.Research
                 HudFill(new Rect(x,y,376,154),HudPanel);
                 HudLabel(new Rect(x+14,y+6,190,20),"SPEED  /  km/h",hudSmall,muted);
                 HudLabel(new Rect(x+12,y+23,210,65),data.SpeedKmh.ToString("D2"),hudValue,Color.white);
-                HudLabel(new Rect(x+231,y+6,120,20),powertrain.Shifting?"SHIFTING":"GEAR",hudSmall,powertrain.Shifting?HudWarning:muted);
-                HudLabel(new Rect(x+228,y+23,100,65),data.Gear,hudValue,HudAccent);
+                HudLabel(new Rect(x+231,y+6,120,20),powertrain.Shifting?"SHIFTING":powertrain.ManualTransmission?"MANUAL GEAR":"GEAR",hudSmall,powertrain.Shifting?HudWarning:muted);
+                HudLabel(new Rect(x+228,y+23,100,65),powertrain.ManualTransmission&&powertrain.Gear==0?"N":data.Gear,hudValue,HudAccent);
                 HudLabel(new Rect(x+14,y+88,220,22),$"ENGINE   {data.Rpm:N0} RPM",hudText,Color.white);
                 HudFill(new Rect(x+14,y+114,348,12),HudTrack);
                 HudFill(new Rect(x+14,y+114,348*(float)data.RpmFraction,12),data.RpmFraction>.9?HudDanger:HudAccent);
@@ -1025,6 +1080,15 @@ namespace VectorLab.Research
                 HudFill(new Rect(30,dy+128,278,5),HudTrack);
                 HudFill(new Rect(168,dy+123,2,15),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+121,6,19),HudAccent);
+                if(spatialDrivingMode&&spatialManualTransmission)
+                {
+                    HudFill(new Rect(x,y-48,376,42),HudPanel);
+                    HudLabel(new Rect(x+10,y-45,356,19),"1-6 gears  |  0 neutral  |  - reverse  |  W throttle",hudSmall,Color.white);
+                    HudLabel(new Rect(x+10,y-25,356,19),"Shift: "+displayedShiftDecision+"  |  S/SPACE brake",hudSmall,
+                        displayedShiftDecision==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock||
+                        displayedShiftDecision==RefinedDrivingPowertrain.ShiftDecision.OverRev||
+                        displayedShiftDecision==RefinedDrivingPowertrain.ShiftDecision.Busy?HudWarning:muted);
+                }
                 HudFill(new Rect(16,h-32,w-32,24),HudPanel);
                 HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
@@ -1135,6 +1199,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
+            gearRequest.Clear();displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
             tickClock.Reset();spatialRenderDirty=false;spatialPoseInterpolated=false;spatialSnapshots=null;
