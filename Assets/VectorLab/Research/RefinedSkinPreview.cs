@@ -692,7 +692,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
-                        experimentalEbd:assists.Has(SpatialAssistOptions.Ebd),experimentalEsc:assists.Has(SpatialAssistOptions.Esc),experimentalRsc:assists.Has(SpatialAssistOptions.Rsc),experimentalRscBrake:assists.Has(SpatialAssistOptions.RscBrake),experimentalAssistStabilization:assists.Has(SpatialAssistOptions.Esc),experimentalAssistFailsafe:assists.Has(SpatialAssistOptions.Esc),experimentalRscRoadFrame:assists.Has(SpatialAssistOptions.Rsc),
+                        experimentalEbd:assists.Has(SpatialAssistOptions.Ebd),experimentalEsc:assists.Has(SpatialAssistOptions.Esc),experimentalRsc:assists.Has(SpatialAssistOptions.Rsc),experimentalRscBrake:assists.Has(SpatialAssistOptions.RscBrake),experimentalAssistStabilization:assists.Has(SpatialAssistOptions.Esc),experimentalAssistFailsafe:assists.Has(SpatialAssistOptions.Esc),experimentalRscRoadFrame:assists.Has(SpatialAssistOptions.Rsc),experimentalEscRoadFrame:assists.Has(SpatialAssistOptions.Esc),
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1019,6 +1019,11 @@ namespace VectorLab.Research
                     if(spatialSession.Rig.ExperimentalEsc)
                     {
                         var esc=spatialSession.Rig.LastEsc;
+                        if(spatialSession.Rig.ExperimentalEscRoadFrame)
+                        {
+                            var frame=spatialSession.Rig.LastEscRoadFrame;
+                            lines.Add(FormattableString.Invariant($"esc_road_frame={frame.State} | forward_m_s={frame.Speed:R} | lateral_m_s={frame.LateralSpeed:R} | yaw_rad_s={frame.Yaw:R} | lateral_gravity_m_s2={frame.LateralGravity:R} | normal_gravity_m_s2={frame.NormalGravity:R}"));
+                        }
                         lines.Add(FormattableString.Invariant($"esc_mask={esc.WheelMask} | desired_yaw_rad_s={esc.DesiredYaw:R} | actual_yaw_rad_s={esc.ActualYaw:R} | request_nm={esc.Request:R} | sideslip_rad={esc.SideslipRadians:R} | engine_factor_requested={esc.EngineFactor:R} | engine_factor_applied_min={spatialSession.Rig.LastEscAppliedEngineFactor:R} | external_axle_request_cut_nms={spatialSession.Rig.LastEscRejectedAxleAngularImpulse:R}"));
                     }
                     if(spatialSession.Rig.ExperimentalRsc)

@@ -31,6 +31,7 @@ internal static class Program
         yield return ("spatial-abs-valve",SpatialAbsValveChecks);
         yield return ("spatial-ebd",SpatialEbdChecks);
         yield return ("spatial-esc",SpatialEscChecks);
+        yield return ("spatial-esc-road-frame",SpatialEscRoadFrameChecks);
         yield return ("spatial-rsc",SpatialRscChecks);
         yield return ("spatial-rsc-road-frame",SpatialRscRoadFrameChecks);
         yield return ("spatial-rsc-brake",SpatialRscBrakeChecks);
@@ -1854,6 +1855,94 @@ internal static class Program
         }
         Require(rows==28&&mixedTicks>0&&changedTicks>0&&bankBypass>0,"Mixed road coverage");
         Console.WriteLine("VECTOR LAB SPATIAL MIXED GRIP PASS | "+rows+" trials | "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialEscRoadFrameChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        int cases=0;
+        foreach(float bank in new[]{-20f,-10,0,10,20})
+        foreach(float heading in new[]{-90f,-30,0,45,150})
+        foreach(float lateral in new[]{-3f,0,3})
+        foreach(float yaw in new[]{-.8f,0,.8f})
+        {
+            var q=Quaternion.AngleAxis(heading,Vector3.up)*Quaternion.AngleAxis(bank,Vector3.forward);
+            var forward=q*Vector3.forward;var right=q*Vector3.right;var normal=q*Vector3.up;
+            var velocity=8*forward+lateral*right;
+            var frame=SpatialEscRoadFrame.Estimate(2.6f*forward,velocity+right*(yaw*1.3f),velocity-right*(yaw*1.3f),normal);
+            Require(frame.Valid&&Math.Abs(frame.Speed-8)<1e-5&&Math.Abs(frame.LateralSpeed-lateral)<1e-5&&
+                Math.Abs(frame.Yaw-yaw)<1e-5&&Math.Abs(frame.Wheelbase-2.6)<1e-5&&
+                Math.Abs(frame.LateralGravity+9.81*Math.Sin(bank*Math.PI/180))<1e-5&&
+                Math.Abs(frame.NormalGravity-9.81*Math.Cos(bank*Math.PI/180))<1e-5,"ESC tangent projection and gravity");
+            cases++;
+        }
+        Require(!SpatialEscRoadFrame.Estimate(Vector3.up,Vector3.zero,Vector3.zero,Vector3.up).Valid&&
+            !SpatialEscRoadFrame.Estimate(Vector3.forward,Vector3.zero,Vector3.zero,Vector3.right).Valid,"Degenerate tangent and steep normal");
+        foreach(double gravity in new[]{-3d,0,3})
+        foreach(double grip in new[]{0d,.1,1})
+        {
+            var right=SpatialEscController.Evaluate(8,30,2.6,0,grip,15,0,gravity,9);
+            var left=SpatialEscController.Evaluate(8,-30,2.6,0,grip,15,0,-gravity,9);
+            Require(right.DesiredYaw>=0&&right.DesiredYaw<=Math.Max(0,(9*grip+gravity)/8)+1e-12&&
+                right.DesiredYaw==-left.DesiredYaw&&right.Request==left.Request,"Directional grip bound and mirror");
+            Require(SpatialEscController.Evaluate(8,0,2.6,0,grip,15,0,gravity,9).DesiredYaw==0,"No uncommanded turn");
+        }
+        bool rejected=false;try{new RefinedSpatialDrivingSession(experimentalEscRoadFrame:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"ESC road frame dependency");
+        int flatTicks=0,bankTicks=0,steepTicks=0;
+        foreach(float slope in new[]{0f,-.3f,.3f,.5f})
+        foreach(bool physical in new[]{false,true})
+        {
+            RefinedSpatialDrivingSession Create(bool corrected)=>new RefinedSpatialDrivingSession(
+                road:new RefinedSpatialRoad(slope==0?RefinedSpatialRoad.Profile.Flat:RefinedSpatialRoad.Profile.Bank,slope,useClosestPointContact:true),
+                experimentalAbs:true,experimentalTcs:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                experimentalEbd:true,experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,
+                experimentalAssistStabilization:true,experimentalAssistFailsafe:true,experimentalRscRoadFrame:corrected,
+                experimentalEscRoadFrame:corrected,experimentalPhysicalPowertrain:physical,experimentalBrakeThermal:true);
+            var reference=Create(false);var corrected=Create(true);
+            foreach(var session in new[]{reference,corrected})
+            {
+                var rig=session.Rig;var v=Vector3.forward*8+Vector3.right*2;
+                for(int i=0;i<rig.Model.NodeCount;i++)
+                {
+                    var node=rig.Model.Node(i);
+                    if(!node.Fixed)rig.Solver.ApplyImpulse(i,node.Mass*v);
+                }
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            }
+            for(int k=0;k<24;k++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:k<12,brake:k>=12,steer:k<12?.2f:-.2f);
+                reference.Step(input);
+                var rig=corrected.Rig;var before=rig.Momentum();var tick=corrected.Step(input);
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                double axle=physical?0:Math.Abs(2*corrected.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt-
+                    rig.LastEscRejectedAxleAngularImpulse-rig.LastRscRejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse-
+                    tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse);
+                Require(residual<.2&&axle<1e-6&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"ESC road physics audit");
+                var frame=rig.LastEscRoadFrame;
+                if(slope==0)
+                {
+                    SpatialBenchmarkPlan.RequireAxialParity(reference,corrected);
+                    Require(reference.LastTick.Equals(tick)&&reference.Rig.LastEsc.Equals(rig.LastEsc)&&
+                        reference.Rig.LastRsc.Equals(rig.LastRsc),"Flat road exact parity");flatTicks++;
+                }
+                else if(Math.Abs(slope)<.4f&&frame.Valid)
+                {
+                    Require(Math.Sign(frame.LateralGravity)==-Math.Sign(slope)&&Math.Abs(frame.LateralGravity)>1&&
+                        frame.NormalGravity<9.81,"Bank gravity telemetry");bankTicks++;
+                }
+                if(Math.Abs(slope)>.4f)
+                {
+                    Require(!frame.Valid&&rig.EscFilteredFactor==1&&!rig.LastEsc.Active&&rig.LastEscRejectedAxleAngularImpulse==0,
+                        "Excess slope ESC bypass");steepTicks++;
+                }
+            }
+            corrected.Reset();Require(!corrected.Rig.LastEscRoadFrame.Valid,"ESC road reset");
+        }
+        Require(cases==225&&flatTicks==48&&bankTicks>0&&steepTicks==48,"ESC road frame coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL ESC ROAD FRAME PASS | "+cases+" geometry cases | "+bankTicks+" bank-ready ticks");
     }
 
     private static void SpatialRscRoadFrameChecks()

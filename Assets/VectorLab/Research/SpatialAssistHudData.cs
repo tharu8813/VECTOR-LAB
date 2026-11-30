@@ -66,7 +66,8 @@ namespace VectorLab.Research
             Abs=Resolve(rig.ExperimentalAbs,tick.AbsInterventions>0,BrakeDegraded,BrakeFailed);
             Tcs=Resolve(rig.ExperimentalTcs,tick.TcsInterventions>0,rig.DetachedWheelCount>0,false);
             Ebd=Resolve(rig.ExperimentalEbd,ebdActive,BrakeDegraded,BrakeFailed);
-            Esc=Resolve(rig.ExperimentalEsc,escActive,BrakeDegraded||(sampled&&!status.EscAllowed),geometryFailed||BrakeFailed);
+            Esc=Resolve(rig.ExperimentalEsc,escActive,BrakeDegraded||(sampled&&!status.EscAllowed)||
+                (session.Ticks>0&&rig.ExperimentalEscRoadFrame&&!rig.LastEscRoadFrame.Valid),geometryFailed||BrakeFailed);
             Rsc=Resolve(rig.ExperimentalRsc,rscActive,BrakeDegraded||(sampled&&!status.RscAllowed)||
                 (session.Ticks>0&&rig.ExperimentalRscRoadFrame&&!rig.LastRscRoadFrame.Valid),geometryFailed);
         }
