@@ -41,6 +41,7 @@ internal static class Program
         yield return ("spatial-structural-powertrain",SpatialStructuralPowertrainChecks);
         yield return ("spatial-powertrain-hud",SpatialPowertrainHudChecks);
         yield return ("spatial-analog-input",SpatialAnalogInputChecks);
+        yield return ("spatial-gamepad-profile",SpatialGamepadProfileChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -220,6 +221,27 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private static void SpatialGamepadProfileChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var p=new SpatialGamepadProfile();
+        Require(p.Valid&&p.ThrottleAxis==9&&p.BrakeAxis==8&&p.SteerAxis==0&&p.ClutchAxis==4,"Default mapping");
+        Require(p.Pedal(0,SpatialGamepadProfile.PedalMode.Positive)==0&&p.Pedal(-1,SpatialGamepadProfile.PedalMode.Negative)==1&&
+            p.Pedal(-1,SpatialGamepadProfile.PedalMode.SignedPositive)==0&&p.Pedal(1,SpatialGamepadProfile.PedalMode.SignedNegative)==0&&
+            p.Pedal(1,SpatialGamepadProfile.PedalMode.SignedPositive)==1&&p.Pedal(-1,SpatialGamepadProfile.PedalMode.SignedNegative)==1,"Pedal ranges");
+        Require(!SpatialGamepadProfile.ValidRaw(float.NaN)&&!SpatialGamepadProfile.ValidRaw(float.PositiveInfinity)&&!SpatialGamepadProfile.ValidRaw(1.01f),"Reject invalid device samples");
+        p.PedalDeadzone=.1f;p.SteerDeadzone=.2f;p.SteerExponent=2;p.InvertSteer=true;
+        p.ThrottleAxis=11;p.ReverseButton=8;p.ThrottleMode=SpatialGamepadProfile.PedalMode.SignedNegative;
+        Require(Math.Abs(p.Steer(.6f)+.25f)<1e-6&&p.Steer(.1f)==0&&Math.Abs(p.Pedal(.55f,SpatialGamepadProfile.PedalMode.Positive)-.5f)<1e-6,"Response and deadzones");
+        string encoded=p.Encode();
+        Require(SpatialGamepadProfile.TryDecode(encoded,out var restored)&&restored.Encode()==encoded,"Profile roundtrip");
+        var copy=p.Copy();copy.ThrottleAxis=copy.BrakeAxis;
+        Require(!copy.Valid&&p.Valid&&!SpatialGamepadProfile.TryDecode(copy.Encode(),out var fallback)&&fallback.Valid&&fallback.ThrottleAxis==9,"Duplicate axes rejected and defaults restored");
+        copy=p.Copy();copy.UpButton=copy.DownButton;Require(!copy.Valid,"Duplicate buttons rejected");
+        copy=p.Copy();copy.SteerExponent=float.NaN;Require(!SpatialGamepadProfile.TryDecode(copy.Encode(),out _),"Invalid response rejected");
+        Require(!SpatialGamepadProfile.TryDecode("2|unknown",out _)&&!SpatialGamepadProfile.TryDecode("1|broken",out _),"Version and malformed data rejection");
+        Console.WriteLine("VECTOR LAB SPATIAL GAMEPAD PROFILE PASS");
+    }
     private static void SpatialAnalogInputChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

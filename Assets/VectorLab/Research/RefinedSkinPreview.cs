@@ -60,26 +60,74 @@ namespace VectorLab.Research
         private bool scriptedDrive;
         private float scriptedThrottle,scriptedReverse,scriptedBrake,scriptedSteer;
         private bool gamepadEnabled,gamepadArmed,gamepadConnected;
+        private const string PadProfileKey="VectorLab.GamepadProfile.v1";
+        private SpatialGamepadProfile padProfile=new SpatialGamepadProfile(),padDraft;
+        private bool padProfileLoaded;
+        private string padDevice;
+        private static readonly string[] PadAxisNames=CreatePadAxisNames();
+        private static string[] CreatePadAxisNames()
+        {
+            var names=new string[SpatialGamepadProfile.AxisCount];
+            for(int i=0;i<names.Length;i++)names[i]="VL Pad Axis "+i;
+            return names;
+        }
+        private static float PadAxis(int index)=>Input.GetAxisRaw(PadAxisNames[index]);
+        private static KeyCode PadButton(int index)=>(KeyCode)((int)KeyCode.JoystickButton0+index);
+        private static string SinglePadDevice()
+        {
+            var names=Input.GetJoystickNames();string device=null;
+            for(int i=0;i<names.Length;i++)
+            {
+                if(string.IsNullOrEmpty(names[i]))continue;
+                if(device!=null)return null;
+                device=i+":"+names[i];
+            }
+            return device;
+        }
+        private void LoadPadProfile()
+        {
+            if(padProfileLoaded)return;
+            padProfileLoaded=true;
+            SpatialGamepadProfile.TryDecode(PlayerPrefs.GetString(PadProfileKey,""),out padProfile);
+        }
+        private void OpenPadSettings()
+        {
+            LoadPadProfile();PausePreview();padDraft=padProfile.Copy();
+        }
+        private void ClosePadSettings(bool apply)
+        {
+            if(apply)
+            {
+                if(padDraft==null||!padDraft.Valid)return;
+                padProfile=padDraft.Copy();
+                PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();
+            }
+            padDraft=null;ClearGamepad();
+            // Remain paused; P explicitly resumes. Never resume with held controls.
+        }
         private float padThrottle,padBrake,padClutch,padSteer;
         private bool padReverse,padStarter;
         private float lastThrottle,lastBrake,lastReverse;
         private void ClearGamepad()
-        {gamepadArmed=false;gamepadConnected=false;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;}
+        {gamepadArmed=false;gamepadConnected=false;padDevice=null;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;}
         private void SampleGamepad()
         {
             if(!gamepadEnabled||!Application.isFocused){ClearGamepad();return;}
-            var names=Input.GetJoystickNames();
-            int count=0;
-            foreach(var name in names)if(!string.IsNullOrEmpty(name))count++;
-            // Explicit single-controller Windows legacy mapping; no mixing devices.
-            if(count!=1){ClearGamepad();return;}
+            LoadPadProfile();
+            string device=SinglePadDevice();
+            if(device==null){ClearGamepad();return;}
+            if(device!=padDevice){ClearGamepad();padDevice=device;}
             gamepadConnected=true;
-            float throttle=SpatialAnalogInput.Pedal(Input.GetAxisRaw("VL Pad Throttle"));
-            float brake=SpatialAnalogInput.Pedal(Input.GetAxisRaw("VL Pad Brake"));
-            float clutch=SpatialAnalogInput.Pedal(Input.GetAxisRaw("VL Pad Clutch"));
-            float steer=SpatialAnalogInput.Steer(Input.GetAxisRaw("VL Pad Steer"));
-            bool reverse=Input.GetKey(KeyCode.JoystickButton1),starter=Input.GetKey(KeyCode.JoystickButton3);
-            bool up=Input.GetKey(KeyCode.JoystickButton5),down=Input.GetKey(KeyCode.JoystickButton4);
+            var profile=padProfile;
+            float rawThrottle=PadAxis(profile.ThrottleAxis),rawBrake=PadAxis(profile.BrakeAxis),
+                rawClutch=PadAxis(profile.ClutchAxis),rawSteer=PadAxis(profile.SteerAxis);
+            if(!SpatialGamepadProfile.ValidRaw(rawThrottle)||!SpatialGamepadProfile.ValidRaw(rawBrake)||
+                !SpatialGamepadProfile.ValidRaw(rawClutch)||!SpatialGamepadProfile.ValidRaw(rawSteer))
+            {ClearGamepad();return;}
+            float throttle=profile.Pedal(rawThrottle,profile.ThrottleMode),brake=profile.Pedal(rawBrake,profile.BrakeMode),
+                clutch=profile.Pedal(rawClutch,profile.ClutchMode),steer=profile.Steer(rawSteer);
+            bool reverse=Input.GetKey(PadButton(profile.ReverseButton)),starter=Input.GetKey(PadButton(profile.StarterButton));
+            bool up=Input.GetKey(PadButton(profile.UpButton)),down=Input.GetKey(PadButton(profile.DownButton));
             if(!gamepadArmed)
             {
                 gamepadArmed=throttle==0&&brake==0&&clutch==0&&steer==0&&!reverse&&!starter&&!up&&!down;
@@ -88,7 +136,7 @@ namespace VectorLab.Research
             padThrottle=throttle;padBrake=brake;padClutch=clutch;padSteer=steer;padReverse=reverse;padStarter=starter;
             if(running&&spatialSession!=null&&powertrain.ManualTransmission)
             {
-                bool upEdge=Input.GetKeyDown(KeyCode.JoystickButton5),downEdge=Input.GetKeyDown(KeyCode.JoystickButton4);
+                bool upEdge=Input.GetKeyDown(PadButton(profile.UpButton)),downEdge=Input.GetKeyDown(PadButton(profile.DownButton));
                 if(upEdge!=downEdge)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
             }
         }
@@ -497,7 +545,7 @@ namespace VectorLab.Research
             catch(Exception e){failed=true;Debug.LogException(e,this);if(drivingMode)SaveDrivingDiagnostic("reset-failure",e);Release();}
         }
         [ContextMenu("Research/Run")]
-        public void RunPreview(){if(solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
+        public void RunPreview(){if(padDraft==null&&solver!=null&&!failed&&!outsideTrack&&completed<limit)running=true;}
         [ContextMenu("Research/Pause")]
         public void PausePreview()
         {
@@ -517,6 +565,12 @@ namespace VectorLab.Research
         {
             if(drivingMode)
             {
+                if(padDraft!=null)
+                {
+                    if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F1))ClosePadSettings(false);
+                    return;
+                }
+                if(Input.GetKeyDown(KeyCode.F1)){OpenPadSettings();return;}
                 for(int i=0;!spatialDrivingMode&&i<5;i++)
                 {
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1+i)))
@@ -1125,6 +1179,70 @@ namespace VectorLab.Research
                 state.Has(SpatialPowertrainHudData.Warning.Structure)?HudWarning:muted);
             HudLabel(new Rect(30,366,360,20),$"Heat/wear limits: engine {state.AppliedEngineFactor:P0}  |  clutch {state.AppliedClutchFactor:P0}",hudSmall,muted);
         }
+        private int DrawPadNumber(float x,float y,int value,int limit)
+        {
+            if(GUI.Button(new Rect(x,y,30,24),"-",hudButton))value=(value+limit-1)%limit;
+            HudLabel(new Rect(x+37,y+2,40,22),value.ToString(),hudText,Color.white);
+            if(GUI.Button(new Rect(x+72,y,30,24),"+",hudButton))value=(value+1)%limit;
+            return value;
+        }
+        private void DrawPadAxis(float x,float y,string label,ref int axis,ref SpatialGamepadProfile.PedalMode mode,SpatialGamepadProfile draft,bool connected)
+        {
+            HudLabel(new Rect(x,y+3,126,22),label,hudText,Color.white);
+            axis=DrawPadNumber(x+130,y,axis,SpatialGamepadProfile.AxisCount);
+            if(GUI.Button(new Rect(x+240,y,135,24),mode.ToString(),hudButton))
+                mode=(SpatialGamepadProfile.PedalMode)(((int)mode+1)%4);
+            float raw=connected?PadAxis(axis):0;
+            HudLabel(new Rect(x+387,y+3,190,22),connected?$"{raw:+0.00;-0.00;0.00}   /   {draft.Pedal(raw,mode):P0}":"--",hudSmall,Color.white);
+        }
+        private int DrawPadBinding(float x,float y,string label,int value,bool connected)
+        {
+            HudLabel(new Rect(x,y+3,126,22),label,hudText,Color.white);
+            value=DrawPadNumber(x+130,y,value,SpatialGamepadProfile.ButtonCount);
+            HudLabel(new Rect(x+240,y+3,135,22),connected&&Input.GetKey(PadButton(value))?"PRESSED":"--",hudSmall,Color.white);
+            return value;
+        }
+        private float DrawPadSlider(float x,float y,string label,float value,float min,float max)
+        {
+            HudLabel(new Rect(x,y,185,22),label,hudText,Color.white);
+            value=GUI.HorizontalSlider(new Rect(x+190,y+6,240,20),value,min,max);
+            HudLabel(new Rect(x+445,y,95,22),value.ToString("F2"),hudText,Color.white);
+            return value;
+        }
+        private void DrawPadSettings(float w,float h)
+        {
+            var draft=padDraft;
+            float x=(w-650)*.5f,y=(h-530)*.5f;
+            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));
+            HudFill(new Rect(x,y,650,530),HudPanel);
+            x+=20;y+=14;
+            var device=SinglePadDevice();bool connected=device!=null&&Application.isFocused;
+            HudLabel(new Rect(x,y,610,25),"GAMEPAD SETTINGS  /  PAUSED",hudTitle,HudAccent);
+            HudLabel(new Rect(x,y+27,610,22),connected?device:"Connect exactly one controller to preview inputs.",hudSmall,Color.white);
+            HudLabel(new Rect(x,y+51,610,22),"Axis number (0-based)   /   polarity or range   /   raw and normalized",hudSmall,Color.white);
+            HudLabel(new Rect(x,y+76,126,22),"Steering",hudText,Color.white);
+            draft.SteerAxis=DrawPadNumber(x+130,y+73,draft.SteerAxis,SpatialGamepadProfile.AxisCount);
+            if(GUI.Button(new Rect(x+240,y+73,135,24),draft.InvertSteer?"Inverted":"Normal",hudButton))draft.InvertSteer=!draft.InvertSteer;
+            float raw=connected?PadAxis(draft.SteerAxis):0;
+            HudLabel(new Rect(x+387,y+76,190,22),connected?$"{raw:+0.00;-0.00;0.00}   /   {draft.Steer(raw):P0}":"--",hudSmall,Color.white);
+            DrawPadAxis(x,y+103,"Throttle",ref draft.ThrottleAxis,ref draft.ThrottleMode,draft,connected);
+            DrawPadAxis(x,y+133,"Brake",ref draft.BrakeAxis,ref draft.BrakeMode,draft,connected);
+            DrawPadAxis(x,y+163,"Clutch",ref draft.ClutchAxis,ref draft.ClutchMode,draft,connected);
+            draft.ReverseButton=DrawPadBinding(x,y+199,"Reverse modifier",draft.ReverseButton,connected);
+            draft.StarterButton=DrawPadBinding(x,y+229,"Starter",draft.StarterButton,connected);
+            draft.UpButton=DrawPadBinding(x,y+259,"Shift up",draft.UpButton,connected);
+            draft.DownButton=DrawPadBinding(x,y+289,"Shift down",draft.DownButton,connected);
+            draft.PedalDeadzone=DrawPadSlider(x,y+324,"Pedal deadzone",draft.PedalDeadzone,0,.4f);
+            draft.SteerDeadzone=DrawPadSlider(x,y+352,"Steering deadzone",draft.SteerDeadzone,0,.4f);
+            draft.SteerExponent=DrawPadSlider(x,y+380,"Steer response exponent",draft.SteerExponent,.5f,3f);
+            HudLabel(new Rect(x,y+410,610,22),draft.Valid?"Release all controls before driving. P resumes.":"Axes and buttons must be unique within their groups.",hudSmall,draft.Valid?Color.white:HudWarning);
+            if(GUI.Button(new Rect(x,y+448,180,32),"Defaults",hudButton))padDraft=new SpatialGamepadProfile();
+            if(GUI.Button(new Rect(x+215,y+448,180,32),"Cancel / F1",hudButton)){ClosePadSettings(false);return;}
+            bool enabled=GUI.enabled;GUI.enabled=enabled&&draft.Valid;
+            bool apply=GUI.Button(new Rect(x+430,y+448,180,32),"Apply & save",hudButton);
+            GUI.enabled=enabled;
+            if(apply)ClosePadSettings(true);
+        }
         private void DrivingGui()
         {
             PrepareHud();
@@ -1139,6 +1257,7 @@ namespace VectorLab.Research
                 GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
                 float w=Screen.width/scale,h=Screen.height/scale;
                 GUI.color=Color.white;GUI.contentColor=Color.white;
+                if(padDraft!=null){DrawPadSettings(w,h);return;}
                 if(!showDrivingHud)
                 {
                     HudFill(new Rect(12,12,155,30),HudPanel);
@@ -1211,7 +1330,7 @@ namespace VectorLab.Research
                 HudFill(new Rect(30,dy+63,278*(float)data.BrokenFraction,7),HudDanger);
                 HudLabel(new Rect(30,dy+76,270,20),spatialDrivingMode?$"Guides {SpatialBrokenGuides}/8  |  Wheels {SpatialDetachedWheels}/4":$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
                 HudLabel(new Rect(30,dy+100,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
-                HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
+                HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F1 CFG  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
                 HudFill(new Rect(30,dy+137,278,5),HudTrack);
                 HudFill(new Rect(168,dy+133,2,13),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+131,6,17),HudAccent);
@@ -1346,7 +1465,7 @@ namespace VectorLab.Research
         {
             if(!focused&&drivingMode&&Application.isPlaying&&!Application.isBatchMode&&Initialized)PausePreview();
         }
-        private void OnDisable(){running=false;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
+        private void OnDisable(){running=false;padDraft=null;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
             gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;
