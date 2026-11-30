@@ -147,6 +147,9 @@ namespace VectorLab.Research
         private SpatialEscController.Result escSlice;
         // Minimum factor actually passed to positive propulsion this tick.
         public double LastEscAppliedEngineFactor { get; private set; }=1;
+        // Positive external axle request removed before differential/TCS (Nms).
+        // Not an energy loss; physical engine throttle reduction has no equivalent axle command.
+        public double LastEscRejectedAxleAngularImpulse { get; private set; }
         private readonly double[] escAddedTorque=new double[4];
         public double LastEscAddedTorque(RefinedSuspensionSupport.Corner c)=>escAddedTorque[Index(c)];
         public bool ExperimentalAbs { get; }
@@ -404,7 +407,7 @@ namespace VectorLab.Research
             brakeCircuits[0]=initialCircuitA;brakeCircuits[1]=initialCircuitB;Array.Clear(circuitImpact,0,2);
             brakeFluid[0]=initialFluidA;brakeFluid[1]=initialFluidB;Array.Clear(lastBrakeFluid,0,2);
             Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);Array.Clear(ebdCutTorque,0,4);
-            Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;
+            Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -834,7 +837,7 @@ namespace VectorLab.Research
             if(ExperimentalBrakeWear)Array.Clear(brakeImpactDamage,0,4);
             if(ExperimentalBrakeHydraulics)Array.Clear(circuitImpact,0,2);
             if(ExperimentalEbd)Array.Clear(ebdCutTorque,0,4);
-            if(ExperimentalEsc){Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;}
+            if(ExperimentalEsc){Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;}
             // No-command research path does not integrate tire torque at all.
             // Discard any previous pressure rather than replay it on re-entry.
             if(ExperimentalBrakePressure&&commands==null){Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);}
@@ -869,7 +872,9 @@ namespace VectorLab.Research
                 double rearRequest=differential==null?0:commands[2].DriveTorque+commands[3].DriveTorque;
                 if(ExperimentalEsc&&rearConnected&&!engine.HasValue&&rearRequest>0)
                 {
+                    double rawRequest=rearRequest;
                     rearRequest*=escSlice.EngineFactor;
+                    LastEscRejectedAxleAngularImpulse+=(rawRequest-rearRequest)*h;
                     LastEscAppliedEngineFactor=Math.Min(LastEscAppliedEngineFactor,escSlice.EngineFactor);
                 }
                 var split=differential==null?default:differential.Distribute(rearRequest,samples[2].Attached,samples[3].Attached);

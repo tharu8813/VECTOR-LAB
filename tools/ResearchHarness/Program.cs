@@ -31,6 +31,7 @@ internal static class Program
         yield return ("spatial-abs-valve",SpatialAbsValveChecks);
         yield return ("spatial-ebd",SpatialEbdChecks);
         yield return ("spatial-esc",SpatialEscChecks);
+        yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1875,6 +1876,125 @@ internal static class Program
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL ESC PASS | peak_request_nm={peak:R} | brake_loss={loss:R}"));
     }
 
+    // Short matched-state diagnostics are mandatory; extended runs are opt-in.
+    // The same independent body velocity/heading metric is used with ESC off.
+    private static void SpatialStabilityComparison(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double a?a.ToString("R",CultureInfo.InvariantCulture):
+            x is float b?b.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int horizon=extended?240:24;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-stability-"+(extended?"extended":"ci");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var samples=new StreamWriter(prefix+"-ticks.csv");
+        summary.WriteLine("grip,scenario,esc,tcs,ticks,seconds,peak_abs_body_slip_deg,rms_body_slip_deg,slip_samples,peak_abs_roll_deg,peak_lateral_m,final_forward_m_s,esc_brake_ticks,esc_power_ticks,tcs_interventions,abs_interventions,esc_cut_nms,tcs_cut_nms,drive_work_j,brake_loss_j,tire_loss_j,peak_momentum_residual_ns,peak_axle_residual_nms");
+        samples.WriteLine("grip,scenario,esc,tcs,tick,steer,gas,brake,forward_m_s,body_slip_deg,slip_valid,roll_deg,lateral_m,esc_peak_brake_request_nm,esc_power_factor_min,esc_cut_nms,tcs_interventions,tcs_cut_nms,abs_interventions,drive_work_j,brake_loss_j,tire_loss_j,momentum_residual_ns,axle_residual_nms");
+        int rows=0,escBrakeTotal=0,escPowerTotal=0,tcsTotal=0;
+        bool combinedCut=false;
+        foreach(float grip in new[]{1f,.15f})
+        foreach(string scenario in new[]{"lane-reversal","corner-brake","sliding-throttle","launch"})
+        {
+            RefinedSpatialDrivingSession reference=null;
+            foreach(int mode in new[]{0,1,2,3})
+            {
+                bool esc=(mode&1)!=0,tcs=(mode&2)!=0;
+                var session=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),
+                    experimentalAbs:true,experimentalTcs:tcs,experimentalBrakeHydraulics:true,
+                    experimentalBrakePressure:true,experimentalAbsValve:true,experimentalEbd:true,
+                    experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalBrakeFluid:true,experimentalEsc:esc);
+                // Identical zero-spin initial condition for every option.
+                var v=scenario=="launch"?Vector3.zero:Vector3.forward*8;
+                if(scenario=="sliding-throttle")v+=Vector3.right*4;
+                for(int i=0;i<session.Rig.Model.NodeCount;i++)
+                {
+                    var n=session.Rig.Model.Node(i);
+                    if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,v*n.Mass);
+                }
+                for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+                // Create an unadvanced copy before the first trial.
+                if(reference==null)
+                {
+                    reference=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),
+                        experimentalAbs:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                        experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeThermal:true,
+                        experimentalBrakeWear:true,experimentalBrakeFluid:true);
+                    for(int i=0;i<reference.Rig.Model.NodeCount;i++)
+                    {
+                        var n=reference.Rig.Model.Node(i);
+                        if(!n.Fixed)reference.Rig.Solver.ApplyImpulse(i,v*n.Mass);
+                    }
+                    for(int i=0;i<4;i++)reference.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+                }
+                SpatialBenchmarkPlan.RequireAxialParity(reference,session);
+                var origin=session.Center;
+                double peakSlip=0,slipSquares=0,peakRoll=0,peakLateral=0,escCut=0,tcsCut=0,drive=0,brakeLoss=0,tireLoss=0,peakResidual=0,peakAxle=0;
+                int slipSamples=0,brakeTicks=0,powerTicks=0,tcsCount=0,absCount=0;
+                for(int k=0;k<horizon;k++)
+                {
+                    float steer=scenario=="lane-reversal"?(k<horizon/3?.65f:k<2*horizon/3?-.65f:0):
+                        scenario=="corner-brake"?.6f:scenario=="sliding-throttle"?.25f:0;
+                    bool gas=scenario=="sliding-throttle"||scenario=="launch";
+                    bool brake=scenario=="corner-brake"&&k>=horizon/3;
+                    var before=session.Rig.Momentum();
+                    var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:gas,brake:brake,steer:steer));
+                    var rig=session.Rig;
+                    double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    double removed=rig.LastEscRejectedAxleAngularImpulse;
+                    double raw=2*session.Powertrain.WheelTorque*dt;
+                    double axle=Math.Abs(raw-removed-tick.RearInputAngularImpulse-tick.RejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse);
+                    Require(Finite(residual)&&residual<.2&&Finite(axle)&&axle<1e-6&&tick.TireLoss>=-1e-7&&
+                        tick.BrakeLoss>=-1e-7&&tick.MaxAngularResidual<1e-6&&tick.DifferentialLoss>=-1e-7&&tick.MaxDifferentialResidual<1e-6,"Stability physics/command ledger");
+                    double factor=rig.LastEscAppliedEngineFactor,peakRequest=0,heat=0;
+                    for(int w=0;w<4;w++)
+                    {
+                        var c=(RefinedSuspensionSupport.Corner)w;
+                        peakRequest=Math.Max(peakRequest,rig.LastEscAddedTorque(c));heat+=rig.LastBrakeThermal(c).Input;
+                    }
+                    Require(Math.Abs(heat-tick.BrakeLoss)<1e-5&&factor>=SpatialEscController.MinimumEngineFactor&&factor<=1&&
+                        peakRequest>=0&&peakRequest<=SpatialEscController.MaximumRequest&&removed>=0&&removed<=Math.Max(0,raw)+1e-6,"Stability brake/ESC bounds");
+                    Require((esc||removed==0&&factor==1&&peakRequest==0)&&
+                        (tcs||tick.TcsInterventions==0&&tick.TcsCutAngularImpulse==0)&&
+                        (gas||removed==0&&factor==1),"Stability option isolation");
+                    // Independent sprung-mass velocity projected onto horizontal chassis axes.
+                    var velocity=rig.Solver.Momentum()/rig.SprungMass;
+                    var heading=session.Heading;
+                    double forward=Vector3.Dot(velocity,heading),side=Vector3.Dot(velocity,Vector3.Cross(Vector3.up,heading));
+                    bool valid=forward>=SpatialEscController.MinimumSpeed;
+                    double slip=valid?Math.Atan2(side,forward)*180/Math.PI:0;
+                    double roll=rig.Attitude().RollDegrees,lateral=session.Center.x-origin.x;
+                    Require(Finite(forward)&&Finite(side)&&Finite(slip)&&Finite(roll)&&Finite(lateral)&&Finite(tick.DriveWork),"Finite stability metrics");
+                    if(valid){peakSlip=Math.Max(peakSlip,Math.Abs(slip));slipSquares+=slip*slip;slipSamples++;}
+                    peakRoll=Math.Max(peakRoll,Math.Abs(roll));peakLateral=Math.Max(peakLateral,Math.Abs(lateral));
+                    if(peakRequest>0)brakeTicks++;
+                    if(factor<1)powerTicks++;
+                    if(esc&&tcs&&removed>0&&tick.TcsCutAngularImpulse>0)combinedCut=true;
+                    escCut+=removed;tcsCut+=tick.TcsCutAngularImpulse;tcsCount+=tick.TcsInterventions;absCount+=tick.AbsInterventions;
+                    drive+=tick.DriveWork;brakeLoss+=tick.BrakeLoss;tireLoss+=tick.TireLoss;
+                    peakResidual=Math.Max(peakResidual,residual);peakAxle=Math.Max(peakAxle,axle);
+                    samples.WriteLine(Csv(grip,scenario,esc?1:0,tcs?1:0,k+1,steer,gas?1:0,brake?1:0,forward,slip,valid?1:0,roll,lateral,
+                        peakRequest,factor,removed,tick.TcsInterventions,tick.TcsCutAngularImpulse,tick.AbsInterventions,
+                        tick.DriveWork,tick.BrakeLoss,tick.TireLoss,residual,axle));
+                }
+                double rms=slipSamples==0?0:Math.Sqrt(slipSquares/slipSamples);
+                summary.WriteLine(Csv(grip,scenario,esc?1:0,tcs?1:0,horizon,horizon*(double)dt,peakSlip,rms,slipSamples,peakRoll,peakLateral,
+                    session.ForwardSpeed,brakeTicks,powerTicks,tcsCount,absCount,escCut,tcsCut,drive,brakeLoss,tireLoss,peakResidual,peakAxle));
+                Console.WriteLine(Csv("VECTOR LAB STABILITY TRIAL",grip,scenario,esc?1:0,tcs?1:0,peakSlip,rms,slipSamples,brakeTicks,powerTicks,tcsCount,peakAxle));
+                summary.Flush();samples.Flush();
+                rows++;escBrakeTotal+=brakeTicks;escPowerTotal+=powerTicks;tcsTotal+=tcsCount;
+                session.Reset();Require(rigReset(session),"Stability reset");
+            }
+        }
+        bool rigReset(RefinedSpatialDrivingSession session)=>session.Rig.LastEscRejectedAxleAngularImpulse==0&&session.Rig.LastEscAppliedEngineFactor==1&&session.LastTick.TcsInterventions==0;
+        Require(rows==32&&escBrakeTotal>0&&escPowerTotal>0&&tcsTotal>0,"Stability matrix/intervention coverage");
+        // A simultaneous cut is reported, not assumed: depending on grip the
+        // first limiter may satisfy the other controller's target already.
+        Console.WriteLine("VECTOR LAB SPATIAL STABILITY COMPARISON PASS | "+rows+" trials | simultaneous_cut="+combinedCut+" | "+prefix+"-summary.csv");
+    }
+
     private static void SpatialEbdChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -2973,6 +3093,11 @@ internal static class Program
             try{SpatialAssistComparison(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST BENCHMARK FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-stability-benchmark")
+        {
+            try{SpatialStabilityComparison(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB STABILITY BENCHMARK FAIL | "+e);return 1;}
+        }
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -2997,7 +3122,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
