@@ -1,0 +1,67 @@
+using System;
+
+namespace VectorLab.Research
+{
+    // Four independent lumped thermal masses above a fixed ambient.
+    // Combustion waste heat is an explicitly external estimate, not part
+    // of the audited mechanical work. No thermal feedback or fluid circuit.
+    public static class SpatialPowertrainThermal
+    {
+        public const double AmbientC=20,EngineCapacity=80000,ClutchCapacity=6000,
+            GearboxCapacity=18000,FinalDriveCapacity=12000;
+        public const double CombustionWasteHeatRatio=1.5;
+        private static bool Nonnegative(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x)&&x>=0;
+        public readonly struct Heat
+        {
+            public readonly double Engine,Clutch,Gearbox,FinalDrive;
+            public Heat(double engine,double clutch,double gearbox,double finalDrive)
+            {
+                if(!Nonnegative(engine)||!Nonnegative(clutch)||!Nonnegative(gearbox)||!Nonnegative(finalDrive)||
+                    !Nonnegative(engine+clutch+gearbox+finalDrive))throw new ArgumentException("Invalid thermal energy");
+                Engine=engine;Clutch=clutch;Gearbox=gearbox;FinalDrive=finalDrive;
+            }
+            public double Total=>Engine+Clutch+Gearbox+FinalDrive;
+            public double EngineC=>AmbientC+Engine/EngineCapacity;
+            public double ClutchC=>AmbientC+Clutch/ClutchCapacity;
+            public double GearboxC=>AmbientC+Gearbox/GearboxCapacity;
+            public double FinalDriveC=>AmbientC+FinalDrive/FinalDriveCapacity;
+        }
+        public readonly struct Result
+        {
+            public readonly Heat Stored,Input,Cooled;
+            public readonly double EstimatedCombustionHeat,Residual;
+            public Result(Heat stored,Heat input,Heat cooled,double estimated,double residual)
+            {Stored=stored;Input=input;Cooled=cooled;EstimatedCombustionHeat=estimated;Residual=residual;}
+        }
+        // Inputs are tick-integrated joules, not watts. Deposit once, then
+        // integrate Newton cooling exactly for the held airflow over the tick.
+        // This split is first-order for continuous heat generation.
+        public static Result Step(Heat previous,double combustionWork,double engineDragLoss,double clutchLoss,
+            double gearLoss,double finalDriveLoss,double differentialLoss,double speed,double dt)
+        {
+            if(!Nonnegative(combustionWork)||!Nonnegative(engineDragLoss)||!Nonnegative(clutchLoss)||
+                !Nonnegative(gearLoss)||!Nonnegative(finalDriveLoss)||!Nonnegative(differentialLoss)||
+                !Nonnegative(speed)||speed>300||!Nonnegative(dt)||dt<=0||dt>1)
+                throw new ArgumentException("Invalid thermal operating point");
+            double estimated=combustionWork*CombustionWasteHeatRatio;
+            var input=new Heat(engineDragLoss+estimated,clutchLoss,gearLoss,finalDriveLoss+differentialLoss);
+            var hot=new Heat(previous.Engine+input.Engine,previous.Clutch+input.Clutch,
+                previous.Gearbox+input.Gearbox,previous.FinalDrive+input.FinalDrive);
+            // Synthetic conductances in W/K: baseline still-air heat loss
+            // plus bounded speed-dependent airflow; no thermostat or fan.
+            double airflow=Math.Min(30,speed);
+            double Cool(double energy,double capacity,double conductance)=>
+                energy*Math.Exp(-conductance*dt/capacity);
+            var stored=new Heat(Cool(hot.Engine,EngineCapacity,100+12*airflow),
+                Cool(hot.Clutch,ClutchCapacity,12+2*airflow),
+                Cool(hot.Gearbox,GearboxCapacity,20+3*airflow),
+                Cool(hot.FinalDrive,FinalDriveCapacity,16+2*airflow));
+            var cooled=new Heat(hot.Engine-stored.Engine,hot.Clutch-stored.Clutch,
+                hot.Gearbox-stored.Gearbox,hot.FinalDrive-stored.FinalDrive);
+            double residual=stored.Total-previous.Total-input.Total+cooled.Total;
+            if(double.IsNaN(residual)||double.IsInfinity(residual)||Math.Abs(residual)>1e-9*Math.Max(1,hot.Total))
+                throw new InvalidOperationException("Powertrain thermal audit failed");
+            return new Result(stored,input,cooled,estimated,residual);
+        }
+    }
+}
