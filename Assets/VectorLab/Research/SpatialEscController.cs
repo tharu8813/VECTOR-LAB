@@ -24,18 +24,24 @@ namespace VectorLab.Research
             public bool TorqueIntervention=>torqueReduction>0;
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
-        public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask,double lateralSpeed=0)
+        public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask,double lateralSpeed=0,double lateralGravity=0,double normalGravity=9.81)
         {
             if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(steerDegrees)||Math.Abs(steerDegrees)>35||
                 !(wheelbase>=.5&&wheelbase<=6)||!Finite(actualYaw)||!(grip>=0&&grip<=2)||
-                (availableMask&~15)!=0)throw new ArgumentException("Invalid ESC operating point");
+                (availableMask&~15)!=0||!Finite(lateralGravity)||Math.Abs(lateralGravity)>9.81||
+                !Finite(normalGravity)||normalGravity<=0||normalGravity>9.81)throw new ArgumentException("Invalid ESC operating point");
             if(speed<MinimumSpeed||grip==0)return new Result(0,actualYaw,0,0);
             double sideslip=Math.Atan2(lateralSpeed,speed);
             double severity=Math.Max(0,Math.Min(1,(Math.Abs(sideslip)-SlipStart)/(SlipFull-SlipStart)));
             double speedFade=Math.Max(0,Math.Min(1,(speed-MinimumSpeed)/MinimumSpeed));
             double reduction=availableMask==0?0:(1-MinimumEngineFactor)*severity*speedFade;
-            double bound=9.81*grip/speed;
-            double desired=Math.Max(-bound,Math.Min(bound,speed*Math.Tan(steerDegrees*Math.PI/180)/wheelbase));
+            // Lateral tire acceleration is bounded around the downhill
+            // gravity component. Never demand a turn opposite the steering
+            // solely because gravity exceeds the available grip.
+            double bound=normalGravity*grip/speed;
+            double positive=Math.Max(0,bound+lateralGravity/speed);
+            double negative=Math.Max(0,bound-lateralGravity/speed);
+            double desired=Math.Max(-negative,Math.Min(positive,speed*Math.Tan(steerDegrees*Math.PI/180)/wheelbase));
             double error=desired-actualYaw;
             double request=Math.Min(MaximumRequest,Gain*Math.Max(0,Math.Abs(error)-Deadband));
             if(request==0)return new Result(desired,actualYaw,0,0,sideslip,reduction);
