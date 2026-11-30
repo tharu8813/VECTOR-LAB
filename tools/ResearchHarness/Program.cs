@@ -20,6 +20,7 @@ internal static class Program
         yield return ("spatial-tire-relaxation",SpatialTireRelaxationChecks);
         yield return ("spatial-tire-condition",SpatialTireConditionChecks);
         yield return ("spatial-tire-pressure",SpatialTirePressureChecks);
+        yield return ("spatial-pressure-mechanics",SpatialPressureMechanicsChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1749,6 +1750,59 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialPressureMechanicsChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var healthy=default(SpatialTirePressure.State);
+        var flat=new SpatialTirePressure.State(1,1);
+        Require(SpatialTirePressureMechanics.Radius(healthy)==RefinedUnsprungSuspension.Radius&&
+            SpatialTirePressureMechanics.Rate(healthy)==RefinedUnsprungSuspension.TireRate&&
+            SpatialTirePressureMechanics.Damping(healthy)==RefinedUnsprungSuspension.TireDamping,"Healthy geometry parity");
+        Require(Math.Abs(SpatialTirePressureMechanics.Radius(flat)-RefinedUnsprungSuspension.Radius*.85)<1e-6&&
+            Math.Abs(SpatialTirePressureMechanics.Rate(flat)-RefinedUnsprungSuspension.TireRate*.55)<.1,"Flat geometry");
+        const double inertia=1.2,dt=1d/480;
+        double prevR=SpatialTirePressureMechanics.Radius(healthy),prevK=SpatialTirePressureMechanics.Rate(healthy);
+        for(int i=0;i<=100;i++)
+        {
+            var state=new SpatialTirePressure.State(1,i/100d);
+            double radius=SpatialTirePressureMechanics.Radius(state),rate=SpatialTirePressureMechanics.Rate(state);
+            Require(radius<=prevR&&rate<=prevK&&radius>0&&rate>0,"Monotonic geometry");
+            prevR=radius;prevK=rate;
+            foreach(double spin in new[]{-100d,-.0001,0,.0001,100})
+            foreach(double load in new[]{0d,3000,20000})
+            foreach(double grip in new[]{0d,.1,1})
+            {
+                var q=SpatialTirePressureMechanics.Apply(state,spin,load,grip,dt,inertia);
+                Require(Math.Abs(q.Spin)<=Math.Abs(spin)+1e-12&&q.Spin*spin>=0&&q.Loss>=0&&
+                    Math.Abs(inertia*(q.Spin-spin)-q.AngularImpulse)<1e-9&&
+                    Math.Abs(.5*inertia*(spin*spin-q.Spin*q.Spin)-q.Loss)<1e-9,"Passive rolling torque audit");
+                if(i==0||load==0||grip==0||spin==0)Require(q.Spin==spin&&q.Loss==0,"No extra rolling loss");
+            }
+        }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalPressureMechanics:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Pressure dependency");
+        var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float edge=probe.Rig.HubPosition(corner).z+.5f;
+        RefinedSpatialDrivingSession Create(bool mechanics)=>
+            new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:edge,useCurbCcd:true),
+                experimentalTirePressure:true,experimentalPressureMechanics:mechanics);
+        var a=Create(false);var b=Create(true);
+        foreach(var vehicle in new[]{a,b})vehicle.Rig.ApplyHubImpulse(corner,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        var initial=b.Step(default);a.Step(default);
+        SpatialBenchmarkPlan.RequireAxialParity(a,b);
+        Require(initial.CurbCcdHits>0&&initial.PressureRollingLoss==0&&b.Rig.TirePressure(corner).Damage>0&&
+            b.Rig.EffectiveTireRadius(corner)<a.Rig.EffectiveTireRadius(corner),"Post-impact radius commit");
+        var before=b.Rig.Momentum();var t=b.Step(default);a.Step(default);
+        var residual=b.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+        Require(t.PressureRollingLoss>=0&&t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Post-impact wheel audit");
+        Require(b.Rig.EffectiveTireRadius(RefinedSuspensionSupport.Corner.RearLeft)==RefinedUnsprungSuspension.Radius,"Independent radius");
+        b.Reset();
+        Require(b.Rig.EffectiveTireRadius(corner)==RefinedUnsprungSuspension.Radius,"Reset radius");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL PRESSURE MECHANICS PASS | flat radius={prevR:R} | flat stiffness={prevK:R} | post-impact rolling loss={t.PressureRollingLoss:R}"));
     }
 
     private static void SpatialTirePressureChecks()
