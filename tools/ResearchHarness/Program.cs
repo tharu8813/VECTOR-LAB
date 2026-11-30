@@ -49,6 +49,7 @@ internal static class Program
         yield return ("spatial-hill-hold",SpatialHillHoldChecks);
         yield return ("spatial-low-speed-traction",SpatialLowSpeedTractionChecks);
         yield return ("spatial-low-speed-brake-coupling",SpatialLowSpeedBrakeCouplingChecks);
+        yield return ("spatial-low-speed-brake-performance",SpatialLowSpeedBrakePerformanceChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1723,6 +1724,109 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialLowSpeedBrakePerformanceChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double h=1.0/480,inverse=1.0/40,radius=.33,inertia=1.2,rolling=inverse+radius*radius/inertia;
+        int pure=0,fixedPoints=0,budgetStops=0;long fixedPasses=0,adaptivePasses=0,fixedCalls=0,adaptiveCalls=0;
+        foreach(double u in new[]{-.3,-.1,0,.1,.3})
+        foreach(double rim in new[]{-.3,-.1,0,.1,.3})
+        foreach(double v in new[]{-.1,0,.1})
+        foreach(double load in new[]{100d,3000})
+        foreach(double surface in new[]{.15,1d})
+        foreach(double budget in new[]{0d,.1,2,10})
+        foreach(double weight in new[]{0d,.25,.5,1d})
+        {
+            double capX=load*surface*RefinedTireFriction.LongitudinalMu*h,capY=load*surface*RefinedTireFriction.LateralMu*h;
+            var low=SpatialLowSpeedTraction.Evaluate(u,rim,v,0,0,load,surface,h,inverse,rolling);
+            var a=SpatialLowSpeedBrakeCoupling.Evaluate(u,v,rim/radius,low.Longitudinal,low.Lateral,radius,inertia,inverse,capX,capY,budget,weight,false);
+            var b=SpatialLowSpeedBrakeCoupling.Evaluate(u,v,rim/radius,low.Longitudinal,low.Lateral,radius,inertia,inverse,capX,capY,budget,weight,true);
+            Require(a.Longitudinal==b.Longitudinal&&a.Lateral==b.Lateral&&a.Spin==b.Spin&&a.BrakeImpulse==b.BrakeImpulse&&
+                a.ContactLoss==b.ContactLoss&&a.BrakeLoss==b.BrakeLoss&&a.FrictionUsed==b.FrictionUsed&&a.BrakeUsed==b.BrakeUsed&&
+                a.RemainingSlip==b.RemainingSlip&&a.RemainingLateral==b.RemainingLateral,"Adaptive contact exact numeric parity");
+            Require(a.Iterations==8&&b.Iterations<=8&&b.ContactEvaluations<=a.ContactEvaluations&&b.BrakeEvaluations<=a.BrakeEvaluations,"Adaptive call bounds");
+            if(b.Reason==SpatialLowSpeedBrakeCoupling.StopReason.FixedPoint)
+            {Require(b.Spin==0&&(weight==0||(b.RemainingSlip==0&&b.RemainingLateral==0)),"Fixed point qualification");fixedPoints++;}
+            if(b.Reason==SpatialLowSpeedBrakeCoupling.StopReason.BudgetLimited)budgetStops++;
+            fixedPasses+=a.Iterations;adaptivePasses+=b.Iterations;
+            fixedCalls+=a.ContactEvaluations+a.BrakeEvaluations;adaptiveCalls+=b.ContactEvaluations+b.BrakeEvaluations;pure++;
+        }
+        Require(pure==4800&&fixedPoints>0&&budgetStops>0&&adaptivePasses<fixedPasses&&adaptiveCalls<fixedCalls,"Deterministic arithmetic savings");
+        // Preserve the larger allowance of the final brake pass even if the
+        // early brake calls have no effect. A nonzero slip may recreate spin.
+        var recreated=SpatialLowSpeedBrakeCoupling.Evaluate(.1,0,0,0,0,radius,inertia,inverse,10,10,1,1);
+        Require(recreated.Iterations>0&&recreated.BrakeUsed>0,"No premature stop with moving locked wheel");
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var report=new StreamWriter("Logs/ResearchHarness/spatial-low-speed-brake-performance.csv");
+        report.WriteLine("slope,grip,physical,adaptive,ticks,mean_ms,p95_ms,max_ms,coupled_contacts,passes,contact_evaluations,brake_evaluations,fixed_points,budget_stops,peak_slip_m_s");
+        int pairs=0,ticks=0;long runtimeContacts=0;
+        const int horizon=48;
+        foreach(float slope in new[]{-.1f,.1f})
+        foreach(float grip in new[]{.2f,1f})
+        foreach(bool physical in new[]{false,true})
+        {
+            RefinedSpatialDrivingSession Create(bool adaptive)
+            {
+                var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,slope,grip:grip,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+                var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true,settleInitialRoad:true,
+                    experimentalHillHold:true,experimentalPhysicalPowertrain:physical,experimentalLowSpeedTraction:true,
+                    experimentalLowSpeedBrakeCoupling:true,experimentalTireRelaxation:true,
+                    experimentalBrakeThermal:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                    experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalTcs:true);
+                session.Rig.AdaptiveLowSpeedBrakePasses=adaptive;return session;
+            }
+            var warmInput=new RefinedSpatialDrivingSession.Input(brake:true);
+            Create(false).Step(warmInput);Create(true).Step(warmInput);
+            var sessions=new[]{Create(false),Create(true)};
+            var times=new[]{new double[horizon],new double[horizon]};
+            var contacts=new long[2];var passes=new long[2];var contactCalls=new long[2];var brakeCalls=new long[2];
+            var fixedCount=new long[2];var budgetCount=new long[2];var peak=new double[2];
+            for(int k=0;k<horizon;k++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(brake:k<12,parkingBrake:k>=24&&k<36,gas:k>=36);
+                for(int q=0;q<2;q++)
+                {
+                    int i=(q+k)%2;var session=sessions[i];var rig=session.Rig;var before=rig.Momentum();
+                    long start=System.Diagnostics.Stopwatch.GetTimestamp();var tick=session.Step(input);
+                    times[i][k]=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                    double error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    Require(error<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                        Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Adaptive physics audit");
+                    contacts[i]+=rig.LastCoupledBrakeContacts;passes[i]+=rig.LastCoupledBrakePasses;
+                    contactCalls[i]+=rig.LastCoupledBrakeContactEvaluations;brakeCalls[i]+=rig.LastCoupledBrakeEvaluations;
+                    fixedCount[i]+=rig.LastCoupledBrakeFixedPoints;budgetCount[i]+=rig.LastCoupledBrakeBudgetStops;
+                    peak[i]=Math.Max(peak[i],rig.LastCoupledBrakePeakSlip);ticks++;
+                }
+                var a=sessions[0];var b=sessions[1];var ar=a.Rig;var br=b.Rig;
+                SpatialBenchmarkPlan.RequireAxialParity(a,b);
+                Require(a.LastTick.Equals(b.LastTick)&&a.Center.Equals(b.Center)&&a.ForwardSpeed==b.ForwardSpeed&&
+                    ar.LastCoupledBrakeContacts==br.LastCoupledBrakeContacts&&ar.LastCoupledBrakePeakSlip==br.LastCoupledBrakePeakSlip&&
+                    ar.PhysicalEngineOmega==br.PhysicalEngineOmega,"Adaptive runtime exact tick parity");
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;
+                    Require(ar.HubPosition(c).Equals(br.HubPosition(c))&&ar.HubVelocity(c).Equals(br.HubVelocity(c))&&
+                        ar.AngularSpeed(c)==br.AngularSpeed(c)&&ar.BrakePressure(c).Equals(br.BrakePressure(c))&&
+                        ar.BrakeThermal(c).Equals(br.BrakeThermal(c))&&ar.TireRelaxationState(c).Equals(br.TireRelaxationState(c)),"Adaptive wheel parity");
+                }
+            }
+            Require(contacts[0]==contacts[1]&&contacts[0]>0&&passes[0]==8*contacts[0]&&passes[1]<=passes[0]&&
+                contactCalls[1]<=contactCalls[0]&&brakeCalls[1]<=brakeCalls[0]&&peak[0]==peak[1],"Runtime work bounds");
+            runtimeContacts+=contacts[0];
+            for(int i=0;i<2;i++)
+            {
+                double sum=0;foreach(double t in times[i])sum+=t;Array.Sort(times[i]);
+                report.WriteLine(FormattableString.Invariant($"{slope:R},{grip:R},{physical},{i==1},{horizon},{sum/horizon:R},{times[i][(int)Math.Ceiling(.95*horizon)-1]:R},{times[i][horizon-1]:R},{contacts[i]},{passes[i]},{contactCalls[i]},{brakeCalls[i]},{fixedCount[i]},{budgetCount[i]},{peak[i]:R}"));
+                sessions[i].Reset();var rig=sessions[i].Rig;
+                Require(rig.LastCoupledBrakePasses==0&&rig.LastCoupledBrakeContactEvaluations==0&&rig.LastCoupledBrakeEvaluations==0&&
+                    rig.LastCoupledBrakeFixedPoints==0&&rig.LastCoupledBrakeBudgetStops==0&&rig.LastCoupledBrakePeakSlip==0,"Adaptive telemetry reset");
+            }
+            pairs++;
+        }
+        Require(pairs==8&&ticks==768&&runtimeContacts>0,"Adaptive runtime coverage");
+        Console.WriteLine($"VECTOR LAB LOW SPEED BRAKE PERFORMANCE PASS | {pure} exact cases | passes {fixedPasses}->{adaptivePasses} | evaluations {fixedCalls}->{adaptiveCalls} | fixed {fixedPoints} | budget {budgetStops} | {ticks} ticks");
     }
 
     private static void SpatialLowSpeedBrakeCouplingChecks()

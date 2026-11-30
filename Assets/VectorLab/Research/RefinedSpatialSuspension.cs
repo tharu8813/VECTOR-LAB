@@ -135,6 +135,19 @@ namespace VectorLab.Research
         public bool ExperimentalLowSpeedTraction { get; }
         public bool ExperimentalLowSpeedBrakeCoupling { get; }
         public int LastCoupledBrakeContacts { get; private set; }
+        // Reference toggle for deterministic benchmark comparisons only.
+        public bool AdaptiveLowSpeedBrakePasses { get; set; }=true;
+        public int LastCoupledBrakePasses { get; private set; }
+        public int LastCoupledBrakeContactEvaluations { get; private set; }
+        public int LastCoupledBrakeEvaluations { get; private set; }
+        public int LastCoupledBrakeFixedPoints { get; private set; }
+        public int LastCoupledBrakeBudgetStops { get; private set; }
+        public double LastCoupledBrakePeakSlip { get; private set; }
+        private void ResetCoupledBrakeDiagnostics()
+        {
+            LastCoupledBrakeContacts=LastCoupledBrakePasses=LastCoupledBrakeContactEvaluations=LastCoupledBrakeEvaluations=0;
+            LastCoupledBrakeFixedPoints=LastCoupledBrakeBudgetStops=0;LastCoupledBrakePeakSlip=0;
+        }
         public int LastLowSpeedContacts { get; private set; }
         public int LastLowSpeedSaturated { get; private set; }
         public double LastLowSpeedPeakWeight { get; private set; }
@@ -557,7 +570,7 @@ namespace VectorLab.Research
         {
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);
-            LastLowSpeedContacts=LastLowSpeedSaturated=LastCoupledBrakeContacts=0;LastLowSpeedPeakWeight=0;
+            LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
             Array.Clear(tirePressure,0,4);Array.Clear(tireImpactDamage,0,4);
             for(int i=0;i<4;i++){brakeThermal[i]=initialBrakeState;brakeWear[i]=initialBrakeWearState;}
@@ -1056,10 +1069,15 @@ namespace VectorLab.Research
             {
                 var coupled=SpatialLowSpeedBrakeCoupling.Evaluate(u,v,drivenSpin,jx,jy,radius,WheelInertia,inverse,
                     load*surface*RefinedTireFriction.LongitudinalMu*h,load*surface*RefinedTireFriction.LateralMu*h,
-                    requestedBrake*h,lowWeight);
+                    requestedBrake*h,lowWeight,AdaptiveLowSpeedBrakePasses);
                 jx=coupled.Longitudinal;jy=coupled.Lateral;w=coupled.Spin;brake=coupled.BrakeImpulse;
                 contactLoss=coupled.ContactLoss;brakeLoss=coupled.BrakeLoss;
                 LastCoupledBrakeContacts++;
+                LastCoupledBrakePasses+=coupled.Iterations;LastCoupledBrakeContactEvaluations+=coupled.ContactEvaluations;
+                LastCoupledBrakeEvaluations+=coupled.BrakeEvaluations;
+                if(coupled.Reason==SpatialLowSpeedBrakeCoupling.StopReason.FixedPoint)LastCoupledBrakeFixedPoints++;
+                if(coupled.Reason==SpatialLowSpeedBrakeCoupling.StopReason.BudgetLimited)LastCoupledBrakeBudgetStops++;
+                LastCoupledBrakePeakSlip=Math.Max(LastCoupledBrakePeakSlip,Math.Max(Math.Abs(coupled.RemainingSlip),Math.Abs(coupled.RemainingLateral)));
                 if(ExperimentalTireRelaxation)tireRelaxation[i].CommitDelivered(jx,jy,load,surface,h);
             }
             var impulse=forward*(float)jx+right*(float)jy;
@@ -1128,7 +1146,7 @@ namespace VectorLab.Research
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
-            LastLowSpeedContacts=LastLowSpeedSaturated=LastCoupledBrakeContacts=0;LastLowSpeedPeakWeight=0;
+            LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             if(ExperimentalTireCondition)Array.Clear(tireConditionLoss,0,4);
             if(ExperimentalBrakeThermal)Array.Clear(brakeThermalLoss,0,4);
             if(ExperimentalBrakeWear)Array.Clear(brakeImpactDamage,0,4);
