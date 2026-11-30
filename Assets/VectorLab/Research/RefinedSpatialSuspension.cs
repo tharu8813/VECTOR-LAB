@@ -12,6 +12,8 @@ namespace VectorLab.Research
         private const float G=RefinedSuspensionSupport.Gravity;
         private readonly RefinedSuspensionSupport layout;
         private readonly RefinedComponentGraph graph;
+        private readonly SpatialPowertrainStructure powertrainStructure;
+        public SpatialPowertrainStructure.Status? StructuralPowertrain=>powertrainStructure?.Read();
         private readonly Vector3[] restHub=new Vector3[4],hub=new Vector3[4],velocity=new Vector3[4];
         private readonly float[] freeLength=new float[4];
         private readonly Sample[] samples=new Sample[4];
@@ -200,7 +202,7 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false)
         {
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
@@ -266,11 +268,12 @@ namespace VectorLab.Research
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
             graph=new RefinedComponentGraph(model,Solver);
+            if(experimentalStructuralPowertrain)powertrainStructure=new SpatialPowertrainStructure(model,Solver,graph);
             Reset();
         }
         public void Reset()
         {
-            Solver.Reset();graph.Refresh();
+            Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -614,10 +617,14 @@ namespace VectorLab.Research
                     if(engine.HasValue)
                     {
                         var c=engine.Value;
-                        double engagement=rearConnected?c.Engagement:0;
-                        bool firing=!c.IgnitionSimulation||PhysicalEngineRunning;
-                        bool starter=c.IgnitionSimulation&&!firing&&c.StarterRequested;
-                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,c.Throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter,c.DrivetrainLosses);
+                        var structure=StructuralPowertrain;
+                        bool available=!structure.HasValue||structure.Value.EngineAvailable;
+                        if(!available){PhysicalEngineRunning=false;lowEngineSpeedSeconds=0;}
+                        double engagement=rearConnected?c.Engagement*(structure?.TransferFactor??1):0;
+                        double throttle=c.Throttle*(structure?.EngineFactor??1);
+                        bool firing=available&&(!c.IgnitionSimulation||PhysicalEngineRunning);
+                        bool starter=available&&c.IgnitionSimulation&&!firing&&c.StarterRequested;
+                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter,c.DrivetrainLosses);
                         var actual=candidate;
                         double requested=candidate.WheelImpulse/h;
                         // TCS limits positive engine-to-wheel transfer only.
@@ -629,7 +636,7 @@ namespace VectorLab.Research
                             double limit=Math.Min(Math.Abs(left),Math.Abs(right));
                             if(limit<Math.Abs(requested))
                             {
-                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,c.Throttle,engagement,h,limit,firing,starter,c.DrivetrainLosses);
+                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,limit,firing,starter,c.DrivetrainLosses);
                                 double cut=candidate.WheelImpulse-actual.WheelImpulse;
                                 if(Math.Abs(cut)>0)
                                 {
