@@ -4,12 +4,33 @@ namespace VectorLab.Research
 {
     // Four independent lumped thermal masses above a fixed ambient.
     // Combustion waste heat is an explicitly external estimate, not part
-    // of the audited mechanical work. No thermal feedback or fluid circuit.
+    // of the audited mechanical work. Optional protection is evaluated by
+    // the driving session; no fluid circuit or permanent damage.
     public static class SpatialPowertrainThermal
     {
         public const double AmbientC=20,EngineCapacity=80000,ClutchCapacity=6000,
             GearboxCapacity=18000,FinalDriveCapacity=12000;
         public const double CombustionWasteHeatRatio=1.5;
+        // Synthetic protection curves, not calibrated material failure limits.
+        public const double EngineFadeStartC=105,EngineFadeEndC=140,EngineMinimumFactor=.35;
+        public const double ClutchFadeStartC=180,ClutchFadeEndC=350,ClutchMinimumFactor=.2;
+        public readonly struct Protection
+        {
+            public readonly double EngineFactor,ClutchFactor;
+            public Protection(double engine,double clutch){EngineFactor=engine;ClutchFactor=clutch;}
+            public static Protection Unrestricted=>new Protection(1,1);
+        }
+        public static Protection EvaluateProtection(Heat heat)
+        {
+            double Fade(double temperature,double start,double end,double minimum)
+            {
+                if(temperature<=start)return 1;
+                if(temperature>=end)return minimum;
+                return 1-(1-minimum)*(temperature-start)/(end-start);
+            }
+            return new Protection(Fade(heat.EngineC,EngineFadeStartC,EngineFadeEndC,EngineMinimumFactor),
+                Fade(heat.ClutchC,ClutchFadeStartC,ClutchFadeEndC,ClutchMinimumFactor));
+        }
         private static bool Nonnegative(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x)&&x>=0;
         public readonly struct Heat
         {
