@@ -71,6 +71,8 @@ namespace VectorLab.Research
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
         public double PhysicalEngineOmega { get; private set; }=SpatialEngineClutch.IdleOmega;
+        public bool PhysicalEngineRunning { get; private set; }=true;
+        private double lowEngineSpeedSeconds;
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
         public bool Guided { get; }
@@ -170,13 +172,17 @@ namespace VectorLab.Research
             public readonly double TcsCutAngularImpulse,TcsRejectedAxleAngularImpulse;
             public readonly bool PhysicalPowertrain;
             public readonly double EngineCombustionWork,EngineDragLoss,EngineClutchLoss,EngineEnergyResidual,EngineMaxSliceResidual;
+            public readonly double EngineStarterWork;
+            public readonly int EngineStalls,EngineStarts,EngineStarterSlices;
             public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0,Vector3 bodyTerrainFrictionImpulse=default,double bodyTerrainFrictionLoss=0,
                 bool bodyTerrainEnergyAudited=false,double bodyTerrainElasticStart=0,double bodyTerrainElasticEnd=0,double bodyTerrainMaxPositiveSliceResidual=0,
                 int absWheelMask=0,int absInterventions=0,double absReleasedAngularImpulse=0,
                 int tcsWheelMask=0,int tcsInterventions=0,double tcsCutAngularImpulse=0,double tcsRejectedAxleAngularImpulse=0,
                 bool physicalPowertrain=false,double engineCombustionWork=0,double engineDragLoss=0,double engineClutchLoss=0,
-                double engineEnergyResidual=0,double engineMaxSliceResidual=0)
-            {PhysicalPowertrain=physicalPowertrain;EngineCombustionWork=engineCombustionWork;EngineDragLoss=engineDragLoss;
+                double engineEnergyResidual=0,double engineMaxSliceResidual=0,
+                double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0)
+            {EngineStarterWork=engineStarterWork;EngineStalls=engineStalls;EngineStarts=engineStarts;EngineStarterSlices=engineStarterSlices;
+                PhysicalPowertrain=physicalPowertrain;EngineCombustionWork=engineCombustionWork;EngineDragLoss=engineDragLoss;
                 EngineClutchLoss=engineClutchLoss;EngineEnergyResidual=engineEnergyResidual;EngineMaxSliceResidual=engineMaxSliceResidual;
                 TcsWheelMask=tcsWheelMask;TcsInterventions=tcsInterventions;TcsCutAngularImpulse=tcsCutAngularImpulse;
                 TcsRejectedAxleAngularImpulse=tcsRejectedAxleAngularImpulse;AbsWheelMask=absWheelMask;AbsInterventions=absInterventions;AbsReleasedAngularImpulse=absReleasedAngularImpulse;
@@ -268,6 +274,7 @@ namespace VectorLab.Research
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
             BrokenGuideCount=DetachedWheelCount=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
+            PhysicalEngineRunning=true;lowEngineSpeedSeconds=0;
         }
         public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)];
         public Vector3 HubVelocity(RefinedSuspensionSupport.Corner c)=>velocity[Index(c)];
@@ -579,7 +586,8 @@ namespace VectorLab.Research
             int absMask=0,absInterventions=0;double absReleased=0;
             int tcsMask=0,tcsInterventions=0;double tcsCut=0,tcsRejected=0;
             double engineStart=.5*SpatialEngineClutch.EngineInertia*PhysicalEngineOmega*PhysicalEngineOmega;
-            double combustion=0,engineDrag=0,clutchLoss=0,engineMaxSliceResidual=0;
+            double combustion=0,engineDrag=0,clutchLoss=0,engineMaxSliceResidual=0,starterWork=0;
+            int stalls=0,starts=0,starterSlices=0;
             Vector3 bodyTerrain=Vector3.zero;int bodyTerrainHits=0;double bodyTerrainWork=0;
             float bodyTerrainDepth=0;
             Vector3 bodyTerrainFriction=Vector3.zero;double bodyTerrainFrictionLoss=0;
@@ -605,7 +613,9 @@ namespace VectorLab.Research
                     {
                         var c=engine.Value;
                         double engagement=rearConnected?c.Engagement:0;
-                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,c.Throttle,engagement,h,c.MaxDriveWheelTorque);
+                        bool firing=!c.IgnitionSimulation||PhysicalEngineRunning;
+                        bool starter=c.IgnitionSimulation&&!firing&&c.StarterRequested;
+                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,c.Throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter);
                         var actual=candidate;
                         double requested=candidate.WheelImpulse/h;
                         // TCS limits positive engine-to-wheel transfer only.
@@ -617,7 +627,7 @@ namespace VectorLab.Research
                             double limit=Math.Min(Math.Abs(left),Math.Abs(right));
                             if(limit<Math.Abs(requested))
                             {
-                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,c.Throttle,engagement,h,limit);
+                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,c.Throttle,engagement,h,limit,firing,starter);
                                 double cut=candidate.WheelImpulse-actual.WheelImpulse;
                                 if(Math.Abs(cut)>0)
                                 {
@@ -628,6 +638,18 @@ namespace VectorLab.Research
                             }
                         }
                         PhysicalEngineOmega=actual.EngineOmega;
+                        starterWork+=actual.StarterWork;if(starter)starterSlices++;
+                        if(c.IgnitionSimulation)
+                        {
+                            if(PhysicalEngineRunning)
+                            {
+                                lowEngineSpeedSeconds=actual.EngineRpm<SpatialEngineClutch.StallRpm?lowEngineSpeedSeconds+h:0;
+                                if(lowEngineSpeedSeconds>=SpatialEngineClutch.StallSeconds)
+                                {PhysicalEngineRunning=false;lowEngineSpeedSeconds=0;stalls++;}
+                            }
+                            else if(starter&&actual.EngineRpm>=SpatialEngineClutch.RestartRpm)
+                            {PhysicalEngineRunning=true;lowEngineSpeedSeconds=0;starts++;}
+                        }
                         combustion+=actual.CombustionWork;engineDrag+=actual.DragLoss;clutchLoss+=actual.ClutchLoss;
                         engineMaxSliceResidual=Math.Max(engineMaxSliceResidual,Math.Abs(actual.EnergyResidual));
                         // Apply actual wheel impulse only through the existing
@@ -730,14 +752,14 @@ namespace VectorLab.Research
             }
             graph.Refresh();RefreshDamage();
             double engineResidual=engine.HasValue?.5*SpatialEngineClutch.EngineInertia*PhysicalEngineOmega*PhysicalEngineOmega-
-                engineStart+driveWork-combustion+engineDrag+clutchLoss:0;
-            if(engine.HasValue&&(!Finite(engineResidual)||Math.Abs(engineResidual)>1e-6*Math.Max(1,engineStart+combustion)))
+                engineStart+driveWork-combustion-starterWork+engineDrag+clutchLoss:0;
+            if(engine.HasValue&&(!Finite(engineResidual)||Math.Abs(engineResidual)>1e-6*Math.Max(1,engineStart+combustion+starterWork)))
                 throw new InvalidOperationException("Integrated engine/clutch transfer audit failed");
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
                 audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased,
-                tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual);
+                tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices);
         }
     }
 }

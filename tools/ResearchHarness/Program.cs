@@ -31,6 +31,7 @@ internal static class Program
         yield return ("spatial-engine-clutch",SpatialEngineClutchChecks);
         yield return ("spatial-engine-clutch-integration",SpatialEngineClutchIntegrationChecks);
         yield return ("spatial-clutch-pedal",SpatialClutchPedalChecks);
+        yield return ("spatial-engine-ignition",SpatialEngineIgnitionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -208,6 +209,52 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialEngineIgnitionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/480;
+        var stopped=SpatialEngineClutch.Step(0,0,0,0,1,0,dt,running:false);
+        Require(stopped.EngineOmega==0&&stopped.CombustionWork==0&&stopped.StarterWork==0,"No automatic revival");
+        var cranking=SpatialEngineClutch.Step(0,0,0,0,1,0,dt,running:false,starter:true);
+        Require(cranking.EngineOmega>0&&cranking.CombustionWork==0&&cranking.StarterWork>0&&
+            Math.Abs(cranking.EnergyResidual)<1e-9,"Starter energy");
+        var a=new RefinedSpatialDrivingSession(manualTransmission:true,experimentalPhysicalPowertrain:true);
+        var b=new RefinedSpatialDrivingSession(manualTransmission:true,experimentalPhysicalPowertrain:true,experimentalIgnition:false);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.Rig.PhysicalEngineOmega==b.Rig.PhysicalEngineOmega&&b.LastTick.EngineStarterWork==0,"Disabled ignition parity");
+        }
+        var s=new RefinedSpatialDrivingSession(manualTransmission:true,experimentalPhysicalPowertrain:true,experimentalIgnition:true);
+        int stalls=0,starts=0;double starterWork=0,peak=0;
+        RefinedSpatialSuspension.Tick Step(RefinedSpatialDrivingSession.Input input)
+        {
+            var t=s.Step(input);stalls+=t.EngineStalls;starts+=t.EngineStarts;starterWork+=t.EngineStarterWork;
+            peak=Math.Max(peak,Math.Abs(t.EngineEnergyResidual));
+            Require(Math.Abs(t.EngineEnergyResidual)<1e-5&&t.EngineStarterWork>=0&&t.EngineClutchLoss>=0,"Ignition integrated energy");
+            return t;
+        }
+        Step(new RefinedSpatialDrivingSession.Input(manualGear:1,clutchPedal:1));
+        for(int i=0;i<30;i++)Step(new RefinedSpatialDrivingSession.Input(clutchPedal:1));
+        for(int i=0;i<180&&s.Rig.PhysicalEngineRunning;i++)Step(new RefinedSpatialDrivingSession.Input(clutchPedal:0));
+        Require(!s.Rig.PhysicalEngineRunning&&stalls==1,"Loaded clutch stall");
+        var denied=Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:0,starter:true));
+        Require(!s.StarterAllowed&&denied.EngineStarterWork==0&&denied.EngineCombustionWork==0&&!s.Rig.PhysicalEngineRunning,"In-gear starter interlock");
+        for(int i=0;i<12;i++)Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:1));
+        Require(!s.Rig.PhysicalEngineRunning&&s.LastTick.EngineCombustionWork==0,"No restart by throttle");
+        for(int i=0;i<180&&!s.Rig.PhysicalEngineRunning;i++)
+        {
+            var t=Step(new RefinedSpatialDrivingSession.Input(clutchPedal:1,starter:true));
+            Require(t.RearInputAngularImpulse==0&&t.DriveWork==0,"Starter disconnected");
+        }
+        Require(s.Rig.PhysicalEngineRunning&&starts==1&&starterWork>0,"Explicit restart");
+        Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:1,starter:true));
+        Require(s.LastTick.EngineStarterWork==0&&s.LastTick.EngineCombustionWork>0,"Starter cuts out when running");
+        Console.WriteLine("VECTOR LAB SPATIAL IGNITION PASS | stalls="+stalls+" starts="+starts+" starter work="+starterWork+" J residual="+peak);
+        s.Reset();Require(s.Rig.PhysicalEngineRunning&&s.Rig.PhysicalEngineOmega==SpatialEngineClutch.IdleOmega&&!s.StarterAllowed,"Ignition reset");
     }
 
     private static void SpatialClutchPedalChecks()

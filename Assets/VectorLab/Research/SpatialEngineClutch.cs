@@ -8,6 +8,7 @@ namespace VectorLab.Research
     public static class SpatialEngineClutch
     {
         public const double EngineInertia=.25,ClutchCapacity=240;
+        public const double StallRpm=400,RestartRpm=650,StallSeconds=.025,StarterTorque=80;
         public const double WheelInertia=RefinedWheelRotation.DefaultInertia;
         public const double RpmToRadians=2*Math.PI/60;
         public const double IdleOmega=RefinedDrivingPowertrain.IdleRpm*RpmToRadians;
@@ -20,12 +21,15 @@ namespace VectorLab.Research
         {
             public readonly double EngineOmega,LeftOmega,RightOmega;
             public readonly double CombustionImpulse,DragImpulse,ClutchImpulse,WheelImpulse;
+            public readonly double StarterImpulse,StarterWork;
             public readonly double CombustionWork,DragLoss,ClutchLoss,EnergyResidual;
             public readonly double SlipBefore,SlipAfter,EngineAngularResidual,WheelAngularResidual;
             public double EngineRpm=>EngineOmega/RpmToRadians;
             public Result(double engine,double left,double right,double combustion,double drag,double clutch,double wheel,
-                double work,double dragLoss,double clutchLoss,double residual,double before,double after,double engineResidual,double wheelResidual)
+                double work,double dragLoss,double clutchLoss,double residual,double before,double after,double engineResidual,double wheelResidual,
+                double starterImpulse=0,double starterWork=0)
             {
+                StarterImpulse=starterImpulse;StarterWork=starterWork;
                 EngineOmega=engine;LeftOmega=left;RightOmega=right;
                 CombustionImpulse=combustion;DragImpulse=drag;ClutchImpulse=clutch;WheelImpulse=wheel;
                 CombustionWork=work;DragLoss=dragLoss;ClutchLoss=clutchLoss;EnergyResidual=residual;
@@ -36,17 +40,21 @@ namespace VectorLab.Research
         {
             public readonly int Gear;
             public readonly double Throttle,Engagement,MaxDriveWheelTorque;
-            public Control(int gear,double throttle,double engagement,double maxDriveWheelTorque)
+            public readonly bool IgnitionSimulation,StarterRequested;
+            public Control(int gear,double throttle,double engagement,double maxDriveWheelTorque,bool ignitionSimulation=false,bool starterRequested=false)
             {
                 RefinedDrivingPowertrain.SignedOverallRatio(gear);
                 if(!Finite(throttle)||throttle<0||throttle>1||!Finite(engagement)||engagement<0||engagement>1||
                     !Finite(maxDriveWheelTorque)||maxDriveWheelTorque<0||maxDriveWheelTorque>RefinedWheelRotation.MaximumTorque)
                     throw new ArgumentException("Invalid physical powertrain control");
+                if(starterRequested&&(!ignitionSimulation||(gear!=0&&engagement!=0)))
+                    throw new ArgumentException("Starter requires disconnected clutch");
                 Gear=gear;Throttle=throttle;Engagement=engagement;MaxDriveWheelTorque=maxDriveWheelTorque;
+                IgnitionSimulation=ignitionSimulation;StarterRequested=starterRequested;
             }
         }
         public static Result Step(double engine,double left,double right,int gear,double throttle,double engagement,double dt,
-            double maxDriveWheelTorque=RefinedWheelRotation.MaximumTorque)
+            double maxDriveWheelTorque=RefinedWheelRotation.MaximumTorque,bool running=true,bool starter=false)
         {
             if(!Finite(engine)||engine<0||engine>10000||!Finite(left)||Math.Abs(left)>2000||
                 !Finite(right)||Math.Abs(right)>2000||!Finite(throttle)||throttle<0||throttle>1||
@@ -63,9 +71,13 @@ namespace VectorLab.Research
             // Explicit automatic idle assist, including recovery from zero.
             // Not a starter/ignition/stall simulation.
             double idle=engine<=IdleOmega?Math.Min(65,dragTorque+2*(IdleOmega-engine)):0;
-            double combustion=(combustionTorque+idle)*dt;
+            if(starter&&(running||(gear!=0&&engagement!=0)))throw new ArgumentException("Invalid starter state");
+            double combustion=running?(combustionTorque+idle)*dt:0;
             double driven=engine+combustion/EngineInertia;
             double work=combustion*engine+.5*combustion*combustion/EngineInertia;
+            double starterImpulse=starter?Math.Min(StarterTorque*dt,Math.Max(0,((RestartRpm+100)*RpmToRadians-driven)*EngineInertia)):0;
+            double starterWork=starterImpulse*driven+.5*starterImpulse*starterImpulse/EngineInertia;
+            driven+=starterImpulse/EngineInertia;
             double drag=Math.Min(dragTorque*dt,driven*EngineInertia);
             double pre=driven-drag/EngineInertia;
             double dragLoss=drag*driven-.5*drag*drag/EngineInertia;
@@ -83,8 +95,8 @@ namespace VectorLab.Research
             double e=pre-clutch/EngineInertia,l=left+wheel/WheelInertia,r=right+wheel/WheelInertia;
             double after=ratio==0?0:e-ratio*(l+r)*.5;
             double loss=clutch*mismatch-.5*inverse*clutch*clutch;
-            double residual=Energy(e,l,r)-Energy(engine,left,right)-work+dragLoss+loss;
-            double er=EngineInertia*(e-engine)-combustion+drag+clutch;
+            double residual=Energy(e,l,r)-Energy(engine,left,right)-work-starterWork+dragLoss+loss;
+            double er=EngineInertia*(e-engine)-combustion-starterImpulse+drag+clutch;
             double wr=WheelInertia*((l-left)+(r-right))-2*wheel;
             if(!Finite(residual)||!Finite(loss)||loss< -1e-8||dragLoss< -1e-8||
                 !Finite(e)||!Finite(l)||!Finite(r)||e< -1e-10||
@@ -92,7 +104,7 @@ namespace VectorLab.Research
                 Math.Abs(residual)>1e-8*Math.Max(1,Energy(engine,left,right)+work))
                 throw new InvalidOperationException("Engine/clutch energy audit failed");
             return new Result(e,l,r,combustion,drag,clutch,wheel,work,Math.Max(0,dragLoss),Math.Max(0,loss),
-                residual,mismatch,after,er,wr);
+                residual,mismatch,after,er,wr,starterImpulse,starterWork);
         }
     }
 }
