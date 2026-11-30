@@ -215,8 +215,22 @@ int32_t DirectInputZeroBackend::createZero() noexcept {
     if(!device_||effect_||!foreground()||!input_||input_->GetDeviceStatus(instance_)!=DI_OK)return E_FAIL;
     ConstantDescription zero(axis_,0,100);
     zero.effect.dwGain=0; // Two independent zero-valued effect fields.
-    // Create only, never Start or SetParameters. No autocenter/global gain changes.
+    // Preparation only; never Start here. No autocenter/global gain changes.
     return device_->CreateEffect(GUID_ConstantForce,&zero.effect,&effect_,nullptr);
+}
+bool DirectInputZeroBackend::permitted() noexcept {
+    return device_&&effect_&&input_&&foreground()&&input_->GetDeviceStatus(instance_)==DI_OK;
+}
+int32_t DirectInputZeroBackend::writeFinite(double normalized,uint32_t durationMs) noexcept {
+    // Internal only: not exported, not instantiated by gameplay. Hardware
+    // qualification must establish that finite duration and stop really work.
+    if(!valid_command(normalized,durationMs)||!permitted())return E_FAIL;
+    if(normalized==0)return stop();
+    ConstantDescription command(axis_,normalized,durationMs);
+    HRESULT hr=effect_->SetParameters(&command.effect,
+        DIEP_DURATION|DIEP_GAIN|DIEP_TYPESPECIFICPARAMS|DIEP_START);
+    // A positive warning (e.g. truncated parameters) is not accepted for torque.
+    return hr==DI_OK?S_OK:FAILED(hr)?hr:E_FAIL;
 }
 int32_t DirectInputZeroBackend::stop() noexcept {
     return effect_?effect_->Stop():S_OK;
