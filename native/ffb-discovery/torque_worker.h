@@ -87,6 +87,12 @@ private:
                 }
             }
         }
+        // Reject submissions as soon as teardown begins, not only after
+        // the backend has returned from cleanup.
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            stopRequested=true;
+        }
         session.close();
         {
             std::lock_guard<std::mutex> lock(mutex);

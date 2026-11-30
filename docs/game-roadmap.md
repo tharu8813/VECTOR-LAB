@@ -277,3 +277,5 @@
 - **FFB 7차(Unity↔native 가상 통합):** 별도 virtual ABI v1(32-byte status), generation token 단일 세션 open/submit/poll/close, C++ worker의 비구동 가상 backend만 export. F1 장치별 GUID 쌍 세션 프로필/극성/0–25% gain, N으로 native virtual 명시적 활성화(V managed virtual), 활성화 이후 물리 틱만 전달, pause/reset/focus/quit 정리, F9 상태. 프로필 저장/실제 극성·토크 보정 아님, 물리 장치 출력 API 없음. CTest 및 Windows .NET P/Invoke smoke, Unity 실기기 미검증.
 
 - **FFB 8차(가상 프로필 저장/검증 보고):** GUID 쌍 기준 최대 16개 virtual polarity/gain 버전형 PlayerPrefs 저장, F1 draft 복사/선택/삭제/전체 삭제/Apply & save, 잘못된 데이터 및 중복/미래 버전 전체 거부, 용량 초과 자동 삭제 없음. 재시작 후 선택 및 무장 자동 복구 없음. 장치 조회/dry-run 결과와 실측 극성·토크·만료·비상 차단·disconnect/freeze/stall·Unity 실기기 미검증 분리한 클립보드 보고서. 물리 출력 영구 차단 상태 유지, 순수 회귀 추가.
+
+- **FFB 9차(가상 통합 스트레스):** 종료 시작 시 mailbox 차단, close 실패 token 보존/재시도, terminal orphan 명시적 open 회수, DLL process-lifetime pin(실행 중 DLL 교체 불가), focus/pause/disable 정리 보강. Windows CTest 128회 open/close·동시 poll·stale token·200개 fresh command/duplicate·만료·orphan 회수, 프로세스 handle 수 진단, .NET interop 64회 반복. 실기기 및 Unity 플레이어 검증/완전한 누수 검사 아님.
