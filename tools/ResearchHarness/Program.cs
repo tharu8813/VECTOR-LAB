@@ -35,6 +35,7 @@ internal static class Program
         yield return ("spatial-rsc-brake",SpatialRscBrakeChecks);
         yield return ("spatial-rsc-comparison",()=>SpatialRscComparison(false));
         yield return ("spatial-assist-release",SpatialAssistReleaseChecks);
+        yield return ("spatial-assist-failsafe",SpatialAssistFailsafeChecks);
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -2105,6 +2106,79 @@ internal static class Program
                 session.Rig.EscReleaseHold==0&&session.Rig.RscReleaseHold==0,"Filtered session reset");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST RELEASE PASS");
+    }
+
+    private static void SpatialAssistFailsafeChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        for(int support=0;support<16;support++)
+        for(int traction=0;traction<16;traction++)
+        for(int brake=0;brake<16;brake++)
+        for(int flags=0;flags<16;flags++)
+        {
+            if((traction&~support)!=0)continue;
+            bool command=(flags&1)!=0,detached=(flags&2)!=0,guide=(flags&4)!=0,references=(flags&8)!=0;
+            var status=SpatialAssistFailsafe.Evaluate(command,detached,guide,references,support,brake,traction);
+            bool geometry=command&&!detached&&!guide&&references;
+            Require(status.GeometryValid==geometry&&status.EscAllowed==(geometry&&(brake&traction)!=0)&&
+                status.RscAllowed==(geometry&&support!=0)&&status.AvailableMask==(brake&traction),"Failsafe mask policy");
+        }
+        Require(SpatialAssistFailsafe.ReferenceLengthValid(1,1)&&!SpatialAssistFailsafe.ReferenceLengthValid(.5,1)&&
+            !SpatialAssistFailsafe.ReferenceLengthValid(1.5,1)&&!SpatialAssistFailsafe.ReferenceLengthValid(double.NaN,1),"Reference geometry guard");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalAssistFailsafe:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Failsafe dependency");
+        foreach(int failure in new[]{0,1,2})
+        {
+            var session=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalTcs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,
+                experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,experimentalAssistStabilization:true,
+                experimentalAssistFailsafe:true,initialCircuitA:new SpatialBrakeHydraulics.State(failure>=1?1:0,0),
+                initialCircuitB:new SpatialBrakeHydraulics.State(failure==2?1:0,0),experimentalBrakeThermal:true);
+            var rig=session.Rig;var v=Vector3.forward*8+Vector3.right*4;
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var n=rig.Model.Node(i);
+                if(!n.Fixed)rig.Solver.ApplyImpulse(i,v*n.Mass);
+            }
+            for(int i=0;i<4;i++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+            int expected=failure==0?15:failure==1?6:0;
+            for(int k=0;k<8;k++)
+            {
+                var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:k<4,brake:k>=4,steer:.4f));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Failsafe physics audit");
+                Require((rig.LastAssistStatus.BrakeMask&~expected)==0&&
+                    (failure==0||(rig.LastAssistFaults&SpatialAssistFault.BrakeDegraded)!=0),"Brake fault reporting");
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;
+                    if((expected&(1<<w))==0)Require(rig.LastEscAddedTorque(c)==0&&rig.LastRscAddedTorque(c)==0&&rig.BrakePressure(c).Fraction==0,"No failed-circuit assist");
+                }
+                if(failure==2)Require(!rig.LastAssistStatus.EscAllowed&&rig.EscFilteredFactor==1&&
+                    !rig.LastEsc.Active&&tick.BrakeLoss==0,"Total brake failure bypass");
+                Require(Math.Abs(2*session.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt-rig.LastEscRejectedAxleAngularImpulse-
+                    rig.LastRscRejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse-tick.RejectedAxleAngularImpulse-
+                    tick.RearInputAngularImpulse)<1e-6,"Failsafe axle ledger");
+            }
+            session.Reset();Require(rig.LastAssistFaults==SpatialAssistFault.None&&rig.EscFilteredFactor==1,"Failsafe reset");
+        }
+        foreach(bool detach in new[]{false,true})
+        {
+            var session=new RefinedSpatialDrivingSession(breakable:true,experimentalAbs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,experimentalEsc:true,
+                experimentalRsc:true,experimentalRscBrake:true,experimentalAssistStabilization:true,experimentalAssistFailsafe:true);
+            var rig=session.Rig;var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+            rig.BreakGuide(corner,0);if(detach)rig.BreakGuide(corner,1);
+            session.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+            Require((rig.LastAssistFaults&SpatialAssistFault.GuideDamaged)!=0&&
+                (!detach||(rig.LastAssistFaults&SpatialAssistFault.WheelDetached)!=0)&&
+                !rig.LastAssistStatus.EscAllowed&&!rig.LastAssistStatus.RscAllowed&&
+                rig.EscFilteredFactor==1&&rig.RscFilteredFactor==1&&!rig.LastRscBrake.Active,"Guide/detachment bypass");
+            session.Reset();Require(rig.LastAssistFaults==SpatialAssistFault.None,"Damage reset");
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL ASSIST FAILSAFE PASS");
     }
 
     private static void SpatialRscComparison(bool extended)
