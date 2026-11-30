@@ -38,7 +38,7 @@ namespace VectorLab.Research
         public double AppliedClutchFactor { get; private set; }=1;
         private readonly SpatialCoolingCircuit.State initialCoolingState;
         public SpatialCoolingCircuit.State CoolingState { get; private set; }
-        public double TotalThermalEnergy=>ThermalState.Total+CoolingState.Total;
+        public double TotalThermalEnergy=>ThermalState.Total+CoolingState.Total+Rig.LsdCondition.Heat;
         private readonly SpatialPowertrainThermal.Heat initialThermalState;
         // Factors held over the last completed mechanical tick.
         public SpatialPowertrainThermal.Protection ThermalProtection { get; private set; }=SpatialPowertrainThermal.Protection.Unrestricted;
@@ -92,7 +92,7 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200,bool experimentalAsymmetricLsd=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -123,14 +123,15 @@ namespace VectorLab.Research
             if(alignInitialRoad&&road==null)throw new ArgumentException("Road alignment requires a road");
             if(settleInitialRoad&&!alignInitialRoad)throw new ArgumentException("Static settlement requires aligned spawn");
             Road=road;ExperimentalHillHold=experimentalHillHold;
-            Differential=new RefinedAxleDifferential(differential,differentialClutchTorque,experimentalTorqueSensitiveLsd);
+            if(experimentalLsdCondition&&differential!=RefinedAxleDifferential.Mode.LimitedSlip)throw new ArgumentException("LSD condition requires limited-slip axle");
+            Differential=new RefinedAxleDifferential(differential,differentialClutchTorque,experimentalTorqueSensitiveLsd,experimentalAsymmetricLsd);
             // Road sessions exclude the old flat body plane. The optional
             // node terrain adapter supplies body reactions on the same road.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure,experimentalPressureMechanics:experimentalPressureMechanics,experimentalBrakeThermal:experimentalBrakeThermal,initialBrakeHeat:initialBrakeHeat,experimentalBrakeWear:experimentalBrakeWear,initialBrakeWear:initialBrakeWear,experimentalBrakeHydraulics:experimentalBrakeHydraulics,
                 initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB,experimentalBrakeFluid:experimentalBrakeFluid,
                 initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame,initialRoad:alignInitialRoad?road:null,settleInitialRoad:settleInitialRoad,experimentalLowSpeedTraction:experimentalLowSpeedTraction,experimentalLowSpeedBrakeCoupling:experimentalLowSpeedBrakeCoupling,experimentalMechanicalParking:experimentalMechanicalParking,
-                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist);
+                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist,experimentalLsdCondition:experimentalLsdCondition,initialLsdCondition:initialLsdCondition);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
@@ -263,7 +264,7 @@ namespace VectorLab.Research
                     FrontPermanentCrush=Math.Max(FrontPermanentCrush,SpatialCoolingCircuit.MeasureFrontCrush(Rig.Model,Rig.Solver));
                 LastThermalTick=SpatialPowertrainThermal.Step(ThermalState,LastTick.EngineCombustionWork,
                     LastTick.EngineDragLoss,LastTick.EngineClutchLoss,LastTick.EngineGearLoss,
-                    LastTick.EngineFinalDriveLoss,LastTick.DifferentialLoss,Math.Abs(speed),Dt,
+                    LastTick.EngineFinalDriveLoss,Rig.ExperimentalLsdCondition?0:LastTick.DifferentialLoss,Math.Abs(speed),Dt,
                     ExperimentalCoolingCircuit?CoolingState:(SpatialCoolingCircuit.State?)null,
                     ExperimentalCoolingCircuit?Powertrain.EngineRpm:0,
                     ExperimentalCoolingDamage?SpatialCoolingCircuit.RadiatorDamage(FrontPermanentCrush):0);

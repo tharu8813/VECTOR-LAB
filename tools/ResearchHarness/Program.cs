@@ -58,6 +58,7 @@ internal static class Program
         yield return ("spatial-parking-recovery",()=>SpatialParkingRecoveryChecks(false));
         yield return ("spatial-adaptive-countersteer",()=>SpatialAdaptiveCountersteerChecks(false));
         yield return ("spatial-drift-differential",SpatialDriftDifferentialChecks);
+        yield return ("spatial-lsd-condition",SpatialLsdConditionChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1732,6 +1733,112 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialLsdConditionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double h=1.0/480,I=RefinedWheelRotation.DefaultInertia;
+        var diff=new RefinedAxleDifferential(RefinedAxleDifferential.Mode.LimitedSlip,200,true,true);
+        Require(diff.CouplingCapacity(400,20)==160&&diff.CouplingCapacity(-400,20)==100&&
+            diff.CouplingCapacity(-400,-20)==160&&diff.CouplingCapacity(400,-20)==100&&
+            diff.CouplingCapacity(-400,1)==130&&diff.CouplingCapacity(0,20)==60,"Power/coast ramp and reverse symmetry");
+        int pure=0;
+        foreach(double torque in new[]{-1000d,-400,0,400,1000})
+        foreach(double carrier in new[]{-20d,-2,-1,0,1,2,20})
+        foreach(double factor in new[]{0d,.12,.5,1})
+        foreach(double gap in new[]{-100d,-1,0,1,100})
+        {
+            double left=carrier-gap*.5,right=carrier+gap*.5;
+            var x=diff.Couple(left,right,I,h,true,torque,carrier,factor);
+            var y=diff.Couple(-left,-right,I,h,true,-torque,-carrier,factor);
+            double cap=diff.CouplingCapacity(torque,carrier,factor);
+            Require(cap>=0&&cap<=200*factor+1e-10&&Math.Abs(x.LeftImpulse)<=cap*h+1e-10&&
+                Math.Abs(x.Residual)<1e-10&&x.Loss>=0&&Math.Abs(x.Loss-.5*I*(left*left+right*right-x.LeftSpeed*x.LeftSpeed-x.RightSpeed*x.RightSpeed))<1e-8&&
+                Math.Abs(x.LeftSpeed-x.RightSpeed)<=Math.Abs(gap)+1e-10&&Math.Abs(x.LeftSpeed+y.LeftSpeed)<1e-10&&
+                Math.Abs(x.RightSpeed+y.RightSpeed)<1e-10&&Math.Abs(x.Loss-y.Loss)<1e-10,"Conditioned coupling passivity and symmetry");
+            pure++;
+        }
+        var seed=new SpatialLsdCondition.State(600000,.5);
+        Require(Math.Abs(seed.TemperatureC-260)<1e-10&&Math.Abs(seed.Factor-.26)<1e-10,"Thermal fade and wear");
+        var stationary=SpatialLsdCondition.Step(seed,0,0,1);
+        var moving=SpatialLsdCondition.Step(seed,0,30,1);
+        Require(moving.Stored.Heat<stationary.Stored.Heat&&stationary.Stored.Heat<seed.Heat&&moving.Stored.Wear==seed.Wear,
+            "Cooling without wear recovery");
+        var partition=seed;
+        for(int i=0;i<120;i++)partition=SpatialLsdCondition.Step(partition,0,30,1.0/120).Stored;
+        Require(Math.Abs(partition.Heat-moving.Stored.Heat)<1e-6,"Cooling subdivision");
+        var state=default(SpatialLsdCondition.State);double supplied=0,cooled=0;
+        for(int k=0;k<7200;k++)
+        {
+            double loss=k<3600?200:0;
+            var x=SpatialLsdCondition.Step(state,loss,k<3600?0:30,1.0/120);
+            Require(x.Stored.Wear>=state.Wear&&x.Stored.Factor>=.12-1e-12&&x.Stored.Factor<=1&&
+                Math.Abs(x.Residual)<1e-7&&x.Input==loss&&x.Cooled>=0,"Long condition ledger");
+            state=x.Stored;supplied+=x.Input;cooled+=x.Cooled;
+        }
+        Require(Math.Abs(state.Heat-supplied+cooled)<1e-5&&state.Wear>0&&state.Factor<1,"Cumulative condition ledger");
+        Require(SpatialLsdCondition.Step(new SpatialLsdCondition.State(0,.99),1000000,0,1).Stored.Wear==1,"Wear saturation");
+        bool rejected=false;try{new RefinedAxleDifferential(RefinedAxleDifferential.Mode.LimitedSlip,200,false,true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Asymmetric dependency");
+        rejected=false;try{new RefinedSpatialDrivingSession(experimentalLsdCondition:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Condition dependency");
+        const int horizon=96;
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter("Logs/ResearchHarness/spatial-lsd-condition.csv");
+        csv.WriteLine("physical,mode,tick,gas,parking,axle_input_nms,clutch_impulse_nms,clutch_budget_nms,clutch_loss_j,heat_j,temperature_c,wear,applied_factor,cooled_j,final_drive_heat_input_j");
+        int trials=0,ticks=0;double totalConditionInput=0,totalConditionCooled=0;
+        foreach(bool physical in new[]{false,true})
+        foreach(int mode in new[]{0,1,2,3})
+        {
+            bool enabled=mode>=2;
+            var initial=mode==3?seed:default;
+            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
+                road:new RefinedSpatialRoad(grip:1,gripLayout:RefinedSpatialRoad.GripLayout.SplitX,alternateGrip:.25f),
+                experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:mode!=0,experimentalLsdCondition:enabled,initialLsdCondition:initial,
+                experimentalPhysicalPowertrain:physical,experimentalThermal:physical,experimentalDrivetrainLosses:physical,
+                experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalTireRelaxation:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+                experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true);
+            var rig=session.Rig;var v=Vector3.forward*8+Vector3.right*2;
+            for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*v);}
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            double heatIn=0,heatOut=0,allIn=0,allOut=0;
+            for(int k=0;k<horizon;k++)
+            {
+                bool park=k>=24&&k<48;float gas=k<24?.5f:k<48?0:k<72?.75f:0;
+                var before=rig.Momentum();var conditionBefore=rig.LsdCondition;
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas,0,0,k<48?.4f:k<72?-.4f:0,parkingBrake:park));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                var t=rig.LastLsdCondition;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.DifferentialLoss>=0&&
+                    rig.LastDifferentialAbsoluteImpulse<=rig.LastDifferentialImpulseBudget+1e-8&&
+                    rig.LastDifferentialImpulseBudget<=200*dt*rig.LastLsdAppliedFactor+1e-6,"Conditioned axle mechanics");
+                Require(rig.LastLsdAppliedFactor==(enabled?conditionBefore.Factor:1)&&rig.LsdCondition.Wear>=conditionBefore.Wear,
+                    "Prior committed condition and irreversible wear");
+                if(enabled)Require(t.Input==tick.DifferentialLoss&&Math.Abs(t.Residual)<1e-7&&t.Cooled>=0,"Separate committed clutch heat");
+                else Require(t.Input==0&&rig.LsdCondition.Heat==0&&rig.LsdCondition.Wear==0,"Disabled condition isolation");
+                heatIn+=t.Input;heatOut+=t.Cooled;
+                double finalDriveInput=physical?session.LastThermalTick.Input.FinalDrive:0;
+                if(physical)
+                {
+                    var thermal=session.LastThermalTick;
+                    Require(finalDriveInput==tick.EngineFinalDriveLoss+(enabled?0:tick.DifferentialLoss),"No duplicate differential heat");
+                    allIn+=thermal.Input.Total;allOut+=thermal.Cooled.Total;
+                }
+                csv.WriteLine(FormattableString.Invariant($"{(physical?1:0)},{mode},{k+1},{gas:R},{(park?1:0)},{tick.RearInputAngularImpulse:R},{rig.LastDifferentialAbsoluteImpulse:R},{rig.LastDifferentialImpulseBudget:R},{tick.DifferentialLoss:R},{rig.LsdCondition.Heat:R},{rig.LsdCondition.TemperatureC:R},{rig.LsdCondition.Wear:R},{rig.LastLsdAppliedFactor:R},{t.Cooled:R},{finalDriveInput:R}"));
+                ticks++;
+            }
+            Require(Math.Abs(rig.LsdCondition.Heat-initial.Heat-heatIn+heatOut)<1e-6&&
+                Math.Abs(session.TotalThermalEnergy-initial.Heat-heatIn-allIn+heatOut+allOut)<1e-5,"Integrated total thermal ledger");
+            totalConditionInput+=heatIn;totalConditionCooled+=heatOut;
+            session.Reset();
+            Require(rig.LsdCondition.Heat==initial.Heat&&rig.LsdCondition.Wear==initial.Wear&&rig.LastLsdCondition.Input==0,"Seeded condition reset");
+            trials++;
+        }
+        Require(pure==700&&trials==8&&ticks==768&&totalConditionInput>0&&totalConditionCooled>0,"LSD condition coverage");
+        Console.WriteLine($"VECTOR LAB LSD CONDITION PASS | {pure} pure | {trials} trials | {ticks} ticks | heat {totalConditionInput:R} J | cooled {totalConditionCooled:R} J");
     }
 
     private static void SpatialDriftDifferentialChecks()
