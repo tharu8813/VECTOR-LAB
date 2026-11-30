@@ -50,6 +50,7 @@ internal static class Program
         yield return ("spatial-low-speed-traction",SpatialLowSpeedTractionChecks);
         yield return ("spatial-low-speed-brake-coupling",SpatialLowSpeedBrakeCouplingChecks);
         yield return ("spatial-low-speed-brake-performance",SpatialLowSpeedBrakePerformanceChecks);
+        yield return ("spatial-low-speed-endurance",()=>SpatialLowSpeedEndurance(false));
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1724,6 +1725,187 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialLowSpeedEndurance(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double d?d.ToString("R",CultureInfo.InvariantCulture):
+            x is float f?f.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        // Arm, hold/timeout, parking, re-arm, launch, stop, coast.
+        // CI is a short smoke; only extended covers the nominal hold timeout.
+        int[] lengths=extended?new[]{120,240,240,120,120,120,120}:new[]{8,8,8,8,8,8,8};
+        int cycleTicks=0;foreach(int length in lengths)cycleTicks+=length;
+        int cycles=extended?2:1,horizon=cycleTicks*cycles;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-low-speed-endurance-"+(extended?"extended":"ci");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var samples=new StreamWriter(prefix+"-ticks.csv");
+        using var paired=new StreamWriter(prefix+"-paired.csv");
+        summary.WriteLine("scenario,grade,grip,physical,coupled,ticks,seconds,cycles,hold_peak_excursion_m,parking_peak_excursion_m,hold_peak_speed_m_s,parking_peak_speed_m_s,hold_speed_variation_m_s,parking_speed_variation_m_s,hold_wheel_rim_variation_m_s,parking_wheel_rim_variation_m_s,peak_coupled_residual_m_s,hold_ticks,release_ticks,parking_ticks,brake_loss_j,tire_loss_j,cooled_j,heat_residual_j,final_fill_a,min_brake_factor,coupled_contacts,passes,contact_evaluations,brake_evaluations,mean_step_ms,p95_step_ms,max_step_ms,peak_momentum_error_ns,peak_engine_error_j");
+        samples.WriteLine("scenario,physical,coupled,tick,cycle,phase,z_m,forward_m_s,phase_excursion_m,hold_state,hold_remaining_s,hold_request_nm,parking,fl_rim_m_s,fr_rim_m_s,rl_rim_m_s,rr_rim_m_s,peak_coupled_residual_m_s,coupled_contacts,passes,fixed_points,budget_stops,brake_loss_j,tire_loss_j,heat_residual_j,fill_a,fill_b,min_brake_factor,momentum_error_ns,engine_error_j");
+        paired.WriteLine("scenario,physical,delta_hold_peak_excursion_m,delta_parking_peak_excursion_m,delta_hold_peak_speed_m_s,delta_parking_peak_speed_m_s,delta_hold_wheel_rim_variation_m_s,delta_parking_wheel_rim_variation_m_s,delta_brake_loss_j,delta_tire_loss_j,delta_mean_step_ms");
+        int trials=0,pairs=0,totalTicks=0;long actualCoupled=0;int healthyHoldTrials=0,leakTrials=0,failedTrials=0;
+        foreach(string scenario in new[]{"uphill-dry","downhill-dry","uphill-low-grip","downhill-low-grip","failed-circuit","hot-leaking"})
+        foreach(bool physical in new[]{false,true})
+        {
+            float slope=scenario.StartsWith("downhill",StringComparison.Ordinal)||scenario=="hot-leaking"?-.1f:.1f;
+            float grip=scenario.Contains("low-grip")?.15f:scenario=="hot-leaking"?.25f:1f;
+            bool failed=scenario=="failed-circuit",hot=scenario=="hot-leaking";
+            var circuit=failed?new SpatialBrakeHydraulics.State(1,0):hot?new SpatialBrakeHydraulics.State(.65,.25):default;
+            var rotor=hot?new SpatialBrakeThermal.State((720-SpatialBrakeThermal.AmbientC)*SpatialBrakeThermal.HeatCapacity):default;
+            var fluid=hot?new SpatialBrakeFluid.State(SpatialBrakeFluid.BoilEnergy+.4*SpatialBrakeFluid.LatentEnergy):default;
+            var comparison=new double[2,9];
+            foreach(bool coupled in new[]{false,true})
+            {
+                var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,slope,grip:grip,useClosestPointContact:true,
+                    useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+                var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true,settleInitialRoad:true,
+                    experimentalHillHold:true,experimentalPhysicalPowertrain:physical,
+                    experimentalLowSpeedTraction:true,experimentalLowSpeedBrakeCoupling:coupled,experimentalTireRelaxation:true,
+                    experimentalCamberTraction:true,experimentalLoadSensitivity:true,experimentalTireCondition:true,
+                    experimentalTirePressure:true,experimentalPressureMechanics:true,experimentalAbs:true,experimentalTcs:true,
+                    experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalBrakeHydraulics:true,
+                    experimentalBrakeFluid:true,experimentalBrakePressure:true,experimentalAbsValve:true,experimentalEbd:true,
+                    experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,experimentalAssistStabilization:true,
+                    experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,experimentalRscRoadFrame:true,
+                    initialCircuitA:circuit,initialBrakeHeat:rotor,initialFluidA:fluid,initialFluidB:fluid);
+                var rig=session.Rig;
+                double Heat()
+                {
+                    double q=rig.BrakeFluid(0).Heat+rig.BrakeFluid(1).Heat;
+                    for(int w=0;w<4;w++)q+=rig.BrakeThermal((RefinedSuspensionSupport.Corner)w).Heat;
+                    return q;
+                }
+                double initialHeat=Heat(),totalBrake=0,totalTire=0,totalCooling=0,peakMomentum=0,peakEngine=0,minFactor=1,peakSlip=0;
+                double[] fill={rig.BrakeCircuit(0).Fill,rig.BrakeCircuit(1).Fill};
+                var wear=new double[4];var treadWear=new double[4];var pressureLoss=new double[4];var heatDamage=new double[4];
+                var previousRim=new double[4];var rim=new double[4];var times=new double[horizon];
+                var phaseExcursion=new double[7];var phaseSpeed=new double[7];var speedVariation=new double[7];var rimVariation=new double[7];
+                long contacts=0,passes=0,contactEvaluations=0,brakeEvaluations=0;
+                int holdTicks=0,releaseTicks=0,parkingTicks=0,k=0;
+                for(int cycle=0;cycle<cycles;cycle++)
+                for(int phase=0;phase<lengths.Length;phase++)
+                {
+                    double phaseStart=session.Center.z;
+                    double previousSpeed=session.ForwardSpeed;
+                    for(int w=0;w<4;w++)
+                    {
+                        var c=(RefinedSuspensionSupport.Corner)w;
+                        previousRim[w]=rig.AngularSpeed(c)*rig.EffectiveTireRadius(c);
+                    }
+                    for(int n=0;n<lengths[phase];n++,k++)
+                    {
+                        bool parking=phase==2,braking=phase==0||phase==3||phase==5,gas=phase==4;
+                        var input=new RefinedSpatialDrivingSession.Input(brake:braking,gas:gas,parkingBrake:parking);
+                        double oldHeat=Heat();var before=rig.Momentum();
+                        long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                        var tick=session.Step(input);
+                        times[k]=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                        double error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                        double axle=physical?0:Math.Abs(2*session.Powertrain.WheelTorque*dt-rig.LastEscRejectedAxleAngularImpulse-
+                            rig.LastRscRejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse-tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse);
+                        Require(Finite(error)&&error<.2&&axle<1e-6&&Math.Abs(tick.EngineEnergyResidual)<1e-4&&
+                            tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.BrakeLoss>=-1e-7&&
+                            tick.TireLoss>=-1e-7&&tick.PressureRollingLoss>=-1e-7,"Low speed endurance mechanical ledger");
+                        Require(session.LastParkingBrake==parking&&session.LastHillBrakeRequest>=0&&session.LastHillBrakeRequest<=900&&
+                            session.HillHoldRemaining>=0&&session.HillHoldRemaining<=SpatialHillHold.HoldSeconds&&session.Ticks==k+1,
+                            "Continuous hold state bounds");
+                        if(parking)
+                        {
+                            Require(session.HillHoldState==SpatialHillHold.Phase.Off&&session.LastHillBrakeRequest==0,"Parking cancels hold");
+                            parkingTicks++;
+                        }
+                        if(braking)Require(session.LastHillBrakeRequest==0,"Driver brake owns request");
+                        if(phase==1&&n*dt>SpatialHillHold.HoldSeconds)
+                            Require(session.LastHillBrakeRequest==0,"No hold beyond timeout");
+                        if(session.HillHoldState==SpatialHillHold.Phase.Holding&&session.LastHillBrakeRequest>0)holdTicks++;
+                        if(session.HillHoldState==SpatialHillHold.Phase.Releasing)releaseTicks++;
+                        Require(rig.LastCoupledBrakeContacts<=rig.LastLowSpeedContacts&&rig.LastCoupledBrakePasses<=8*rig.LastCoupledBrakeContacts&&
+                            (coupled||rig.LastCoupledBrakeContacts==0)&&Finite(rig.LastCoupledBrakePeakSlip),"Coupled iteration bounds");
+                        contacts+=rig.LastCoupledBrakeContacts;passes+=rig.LastCoupledBrakePasses;
+                        contactEvaluations+=rig.LastCoupledBrakeContactEvaluations;brakeEvaluations+=rig.LastCoupledBrakeEvaluations;
+                        peakSlip=Math.Max(peakSlip,rig.LastCoupledBrakePeakSlip);
+                        double cooled=0,heatInput=0,tickMin=1;
+                        for(int w=0;w<4;w++)
+                        {
+                            var c=(RefinedSuspensionSupport.Corner)w;
+                            var b=rig.LastBrakeThermal(c);var bw=rig.BrakeWear(c);var tread=rig.TireCondition(c);var pressure=rig.TirePressure(c);
+                            double factor=rig.EffectiveBrakeFactor(c),caliper=rig.BrakePressure(c).Fraction;
+                            int hydraulic=SpatialBrakeHydraulics.Circuit(w);
+                            double ceiling=rig.BrakeCircuit(hydraulic).PressureFactor*rig.BrakeFluid(hydraulic).Factor;
+                            Require(Finite(factor)&&factor>=0&&factor<=1&&caliper>=0&&caliper<=ceiling+1e-12&&
+                                Finite(b.Stored.Heat)&&b.Stored.Heat>=0&&b.Cooled>=0&&
+                                bw.Wear>=wear[w]&&bw.HeatDamage>=heatDamage[w]&&tread.Wear>=treadWear[w]&&pressure.PressureLoss>=pressureLoss[w],
+                                "Endurance wheel health and monotonic wear");
+                            if(failed&&hydraulic==0)Require(caliper==0&&factor==0&&b.Input==0,"Failed circuit cannot brake");
+                            wear[w]=bw.Wear;heatDamage[w]=bw.HeatDamage;treadWear[w]=tread.Wear;pressureLoss[w]=pressure.PressureLoss;
+                            cooled+=b.Cooled;heatInput+=b.Input;tickMin=Math.Min(tickMin,factor);
+                            rim[w]=rig.AngularSpeed(c)*rig.EffectiveTireRadius(c);
+                            Require(Finite(rim[w]),"Finite wheel rim speed");
+                            rimVariation[phase]+=Math.Abs(rim[w]-previousRim[w]);previousRim[w]=rim[w];
+                        }
+                        for(int c=0;c<2;c++)
+                        {
+                            var state=rig.BrakeCircuit(c);var bf=rig.LastBrakeFluid(c);
+                            Require(state.Fill>=0&&state.Fill<=fill[c]+1e-12&&Finite(bf.Stored.Heat)&&
+                                bf.Stored.VaporFraction>=0&&bf.Stored.VaporFraction<=1&&bf.Cooled>=0,"Endurance circuit state");
+                            fill[c]=state.Fill;cooled+=bf.Cooled;
+                        }
+                        double thermal=(Heat()-oldHeat)+cooled-tick.BrakeLoss;
+                        Require(Math.Abs(heatInput-tick.BrakeLoss)<1e-5&&Math.Abs(thermal)<1e-5*Math.Max(1,tick.BrakeLoss),"Rotor/fluid energy balance");
+                        totalBrake+=tick.BrakeLoss;totalTire+=tick.TireLoss;totalCooling+=cooled;
+                        double cumulative=Heat()-initialHeat+totalCooling-totalBrake;
+                        Require(Math.Abs(cumulative)<1e-5*Math.Max(1,totalBrake+horizon),"Cumulative thermal ledger");
+                        double speed=session.ForwardSpeed,excursion=Math.Abs(session.Center.z-phaseStart);
+                        Require(Finite(speed)&&Finite(excursion)&&Finite(Heat()),"Continuous motion finite");
+                        phaseExcursion[phase]=Math.Max(phaseExcursion[phase],excursion);
+                        phaseSpeed[phase]=Math.Max(phaseSpeed[phase],Math.Abs(speed));
+                        speedVariation[phase]+=Math.Abs(speed-previousSpeed);previousSpeed=speed;
+                        minFactor=Math.Min(minFactor,tickMin);peakMomentum=Math.Max(peakMomentum,error);
+                        peakEngine=Math.Max(peakEngine,Math.Abs(tick.EngineEnergyResidual));
+                        samples.WriteLine(Csv(scenario,physical?1:0,coupled?1:0,k+1,cycle+1,phase,session.Center.z,speed,excursion,
+                            session.HillHoldState,session.HillHoldRemaining,session.LastHillBrakeRequest,parking?1:0,
+                            rim[0],rim[1],rim[2],rim[3],rig.LastCoupledBrakePeakSlip,rig.LastCoupledBrakeContacts,rig.LastCoupledBrakePasses,
+                            rig.LastCoupledBrakeFixedPoints,rig.LastCoupledBrakeBudgetStops,tick.BrakeLoss,tick.TireLoss,cumulative,
+                            fill[0],fill[1],tickMin,error,tick.EngineEnergyResidual));
+                        totalTicks++;
+                    }
+                }
+                Require(k==horizon&&parkingTicks==lengths[2]*cycles&&totalBrake>=0&&totalTire>=0,"Endurance phase coverage");
+                if(coupled){Require(contacts>0,"Actual coupled path");actualCoupled+=contacts;}
+                if(scenario=="uphill-dry"||scenario=="downhill-dry")
+                {Require(holdTicks>0&&totalBrake>0,"Healthy hold coverage");healthyHoldTrials++;}
+                if(failed){Require(minFactor==0,"Failed brake capacity");failedTrials++;}
+                if(hot){Require(fill[0]<circuit.Fill&&minFactor<1,"Hot leak persists");leakTrials++;}
+                double sum=0;foreach(double t in times)sum+=t;Array.Sort(times);
+                double mean=sum/horizon;
+                int mode=coupled?1:0;
+                var metrics=new[]{phaseExcursion[1],phaseExcursion[2],phaseSpeed[1],phaseSpeed[2],rimVariation[1],rimVariation[2],totalBrake,totalTire,mean};
+                for(int m=0;m<metrics.Length;m++)comparison[mode,m]=metrics[m];
+                double finalHeat=Heat()-initialHeat+totalCooling-totalBrake;
+                summary.WriteLine(Csv(scenario,slope,grip,physical?1:0,mode,horizon,horizon*(double)dt,cycles,
+                    phaseExcursion[1],phaseExcursion[2],phaseSpeed[1],phaseSpeed[2],speedVariation[1],speedVariation[2],rimVariation[1],rimVariation[2],
+                    peakSlip,holdTicks,releaseTicks,parkingTicks,totalBrake,totalTire,totalCooling,finalHeat,fill[0],minFactor,
+                    contacts,passes,contactEvaluations,brakeEvaluations,mean,times[(int)Math.Ceiling(.95*horizon)-1],times[horizon-1],peakMomentum,peakEngine));
+                Console.WriteLine(Csv("VECTOR LAB LOW SPEED ENDURANCE TRIAL",scenario,physical?1:0,mode,horizon,phaseExcursion[1],phaseExcursion[2],contacts,finalHeat));
+                session.Reset();
+                Require(session.Ticks==0&&!session.LastParkingBrake&&session.HillHoldState==SpatialHillHold.Phase.Off&&
+                    session.LastHillBrakeRequest==0&&rig.LastCoupledBrakeContacts==0&&rig.LastCoupledBrakePasses==0&&
+                    Heat()==initialHeat&&rig.BrakeCircuit(0).Equals(circuit)&&rig.BrakeCircuit(1).Equals(default(SpatialBrakeHydraulics.State)),
+                    "Endurance reset restores seed");
+                trials++;summary.Flush();samples.Flush();
+            }
+            var delta=new object[11];delta[0]=scenario;delta[1]=physical?1:0;
+            for(int m=0;m<9;m++)delta[m+2]=comparison[1,m]-comparison[0,m];
+            paired.WriteLine(Csv(delta));paired.Flush();pairs++;
+        }
+        Require(trials==24&&pairs==12&&totalTicks==24*horizon&&actualCoupled>0&&healthyHoldTrials==8&&failedTrials==4&&leakTrials==4,
+            "Low speed endurance scenario coverage");
+        Console.WriteLine($"VECTOR LAB LOW SPEED ENDURANCE PASS | {trials} trials | {totalTicks} ticks | {prefix}-summary.csv");
     }
 
     private static void SpatialLowSpeedBrakePerformanceChecks()
@@ -4718,6 +4900,11 @@ internal static class Program
             try{SpatialAssistEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-low-speed-endurance")
+        {
+            try{SpatialLowSpeedEndurance(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB LOW SPEED ENDURANCE FAIL | "+e);return 1;}
+        }
         if(args.Length==1&&args[0]=="--spatial-mixed-grip")
         {
             try{SpatialMixedGripChecks(true);return 0;}
@@ -4747,7 +4934,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-mixed-grip | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
