@@ -281,3 +281,5 @@
 - **FFB 9차(가상 통합 스트레스):** 종료 시작 시 mailbox 차단, close 실패 token 보존/재시도, terminal orphan 명시적 open 회수, DLL process-lifetime pin(실행 중 DLL 교체 불가), focus/pause/disable 정리 보강. Windows CTest 128회 open/close·동시 poll·stale token·200개 fresh command/duplicate·만료·orphan 회수, 프로세스 handle 수 진단, .NET interop 64회 반복. 실기기 및 Unity 플레이어 검증/완전한 누수 검사 아님.
 
 - **FFB 10차(Unity 플레이어 통합 검증 경로):** 기존 scripts/verify-spatial-player.ps1에 -FfbSmoke 옵션, native CMake/CTest→임시 Windows x64 plugin import→spatial release build→패키지 DLL SHA-256 일치→기존 full driving 및 별도 batch FFB check. 아날로그 실제 물리 틱 12회/FFB sample, 격리 PlayerPrefs roundtrip, native 가상 명령/만료/reopen/pause/reset 정리. 기존 설치 DLL 덮어쓰기 금지 및 임시 asset 정리. 로컬 Unity 6000.3.24f1/라이선스/빌드 모듈 필요, hosted CI에서는 실제 Unity 미실행; GUI·실기기 미검증. 물리 출력 비활성 유지.
+
+- **FFB 11차(실제 Unity 수동 CI 및 evidence):** trusted main 전용 workflow_dispatch, 전용 Windows x64 vectorlab-unity runner/라이선스 확인 명시 입력, Mono/IL2CPP 선택, 로그/JSON evidence artifact. 일반 hosted CI는 PowerShell parser만 추가(실제 Unity 아님). 단계별 build/full driving/native CTest/DLL hash/FFB player 결과, 실패 시에도 JSON 저장. 설정 검증 실패에도 scripting backend 복구. runner 등록 및 실제 실행 미확인, GUI·물리 휠 미검증.

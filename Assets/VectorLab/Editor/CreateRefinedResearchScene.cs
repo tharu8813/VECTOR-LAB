@@ -173,6 +173,10 @@ namespace VectorLab
                 var target=UnityEditor.Build.NamedBuildTarget.Standalone;
                 var previousBackend=PlayerSettings.GetScriptingBackend(target);
                 var previousConfig=PlayerSettings.GetIl2CppCompilerConfiguration(target);
+                // Restore even if configuration validation or a setter fails.
+                UnityEditor.Build.Reporting.BuildReport report;
+                try
+                {
                 string requested=Environment.GetEnvironmentVariable("VECTOR_LAB_SCRIPTING_BACKEND");
                 if(string.Equals(requested,"IL2CPP",StringComparison.OrdinalIgnoreCase))
                     PlayerSettings.SetScriptingBackend(target,ScriptingImplementation.IL2CPP);
@@ -187,8 +191,9 @@ namespace VectorLab
                         throw new InvalidOperationException("Unknown VECTOR_LAB_IL2CPP_CONFIG "+config);
                     PlayerSettings.SetIl2CppCompilerConfiguration(target,parsed);
                 }
-                UnityEditor.Build.Reporting.BuildReport report;
-                try{report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,BuildOptions.StrictMode);}
+                Debug.Log("VECTOR LAB PLAYER BACKEND | "+PlayerSettings.GetScriptingBackend(target));
+                report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,BuildOptions.StrictMode);
+                }
                 finally
                 {
                     PlayerSettings.SetScriptingBackend(target,previousBackend);

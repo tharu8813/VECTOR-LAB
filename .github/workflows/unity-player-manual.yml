@@ -1,0 +1,44 @@
+name: Unity Windows player verification (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: 'Windows scripting backend'
+        type: choice
+        options: [IL2CPP, Mono]
+        default: IL2CPP
+      confirm_runner:
+        description: 'Dedicated licensed Windows runner is online; trusted main only'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: vector-lab-unity-windows
+  cancel-in-progress: false
+jobs:
+  verify-player:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_runner == true
+    runs-on: [self-hosted, Windows, X64, vectorlab-unity]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run licensed Unity player verification
+        shell: pwsh
+        env:
+          VECTOR_LAB_VERIFY_BACKEND: ${{ inputs.backend }}
+          VECTOR_LAB_UNITY_EDITOR: ${{ vars.VECTOR_LAB_UNITY_EDITOR }}
+        run: |
+          $editor = $env:VECTOR_LAB_UNITY_EDITOR
+          if (-not $editor) { $editor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe' }
+          & ./scripts/verify-spatial-player.ps1 -UnityEditor $editor -Backend $env:VECTOR_LAB_VERIFY_BACKEND -FfbSmoke -BuildTimeoutSeconds 3600 -PlayerTimeoutSeconds 600
+      - name: Archive verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-player-verification-${{ inputs.backend }}-${{ github.run_id }}
+          path: Logs/Verification/
+          if-no-files-found: warn
