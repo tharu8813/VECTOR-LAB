@@ -30,6 +30,7 @@ internal static class Program
         yield return ("spatial-brake-pressure",SpatialBrakePressureChecks);
         yield return ("spatial-abs-valve",SpatialAbsValveChecks);
         yield return ("spatial-ebd",SpatialEbdChecks);
+        yield return ("spatial-esc",SpatialEscChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1759,6 +1760,75 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialEscChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        SpatialEscController.Result Eval(double steer,double yaw,int mask=15,double speed=8,double grip=1)=>
+            SpatialEscController.Evaluate(speed,steer,2.6,yaw,grip,mask);
+        var right=Eval(15,0);var left=Eval(-15,0);
+        Require(right.Active&&right.WheelMask==8&&left.WheelMask==4&&right.Request==left.Request,"Turn-in mirror");
+        Require(Eval(15,right.DesiredYaw+1).WheelMask==1&&Eval(-15,left.DesiredYaw-1).WheelMask==2,"Excess yaw correction");
+        Require(Eval(0,.8).WheelMask==1&&Eval(0,-.8).WheelMask==2,"Straight yaw correction");
+        Require(Eval(15,right.DesiredYaw).Request==0&&Eval(15,0,speed:-8).Request==0&&
+            Eval(15,0,grip:0).Request==0&&Eval(15,0,mask:0).Request==0,"Bypass and deadband");
+        Require(Eval(15,0,mask:2).WheelMask==2&&Eval(15,0,mask:5).WheelMask==0,"Same-side fallback");
+        foreach(double speed in new[]{-8d,0,3,8,20})
+        foreach(double steer in new[]{-26d,-10,0,10,26})
+        foreach(double yaw in new[]{-3d,-.5,0,.5,3})
+        foreach(double grip in new[]{0d,.2,1,2})
+        for(int mask=0;mask<16;mask++)
+        {
+            var result=Eval(steer,yaw,mask,speed,grip);
+            Require(result.Request>=0&&result.Request<=SpatialEscController.MaximumRequest&&
+                (result.WheelMask&~mask)==0&&(result.WheelMask&(result.WheelMask-1))==0,"ESC request bounds");
+            if(result.Active)
+            {
+                bool positive=result.DesiredYaw>yaw;
+                Require((result.WheelMask&(positive?10:5))!=0,"Correction sign");
+            }
+        }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalEsc:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"ESC dependency");
+        RefinedSpatialDrivingSession Create(bool esc)=>new RefinedSpatialDrivingSession(experimentalAbs:true,
+            experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,experimentalAbsValve:true,
+            experimentalBrakeThermal:true,experimentalBrakeFluid:true,experimentalBrakeWear:true,experimentalEsc:esc);
+        var active=Create(true);var inactive=Create(false);
+        foreach(var session in new[]{active,inactive})
+        {
+            for(int i=0;i<session.Rig.Model.NodeCount;i++)
+            {
+                var n=session.Rig.Model.Node(i);
+                if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,Vector3.forward*(n.Mass*8));
+            }
+            for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                Vector3.forward*(RefinedSpatialSuspension.WheelMass*8));
+        }
+        double peak=0,loss=0;
+        for(int i=0;i<60;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(steer:i<40?.6f:0);
+            inactive.Step(input);
+            var before=active.Rig.Momentum();var tick=active.Step(input);
+            var residual=active.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7,"ESC mechanical audit");
+            double thermal=0;
+            for(int w=0;w<4;w++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)w;
+                double extra=active.Rig.LastEscAddedTorque(c);
+                Require(extra>=0&&extra<=SpatialEscController.MaximumRequest&&inactive.Rig.LastEscAddedTorque(c)==0,"ESC diagnostic bounds");
+                peak=Math.Max(peak,extra);thermal+=active.Rig.LastBrakeThermal(c).Input;
+            }
+            Require(Math.Abs(thermal-tick.BrakeLoss)<1e-5,"ESC heat ledger");
+            loss+=tick.BrakeLoss;
+        }
+        Require(peak>0&&loss>0,"Actual ESC request and brake work");
+        Require(!inactive.Rig.LastEsc.Active,"Disabled ESC");
+        active.Reset();Require(!active.Rig.LastEsc.Active&&active.Rig.LastEscAddedTorque(RefinedSuspensionSupport.Corner.FrontLeft)==0,"ESC reset");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL ESC PASS | peak_request_nm={peak:R} | brake_loss={loss:R}"));
     }
 
     private static void SpatialEbdChecks()
