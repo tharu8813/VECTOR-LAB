@@ -10,6 +10,25 @@ namespace VectorLab.Research
         // 0 = automatic single-device mode; 1..8 = explicit Unity joystick slot.
         public int SteerDevice,ThrottleDevice,BrakeDevice,ClutchDevice,ButtonDevice;
         public bool ExplicitDevices=>SteerDevice!=0;
+        public bool HPatternEnabled;
+        public int ShifterDevice;
+        public int[] GearButtons={14,8,9,10,11,12,13};
+        public bool ValidHPattern
+        {
+            get
+            {
+                if(GearButtons==null||GearButtons.Length!=SpatialHPattern.PositionCount||
+                    (ExplicitDevices?!Slot(ShifterDevice):ShifterDevice!=0))return false;
+                int seen=0;
+                foreach(int button in GearButtons)
+                {
+                    if(button<0||button>=ButtonCount||(seen&(1<<button))!=0)return false;
+                    if(HPatternEnabled&&ShifterDevice==ButtonDevice&&(button==StarterButton||button==ReverseButton))return false;
+                    seen|=1<<button;
+                }
+                return true;
+            }
+        }
         public SpatialAxisCalibration SteerCalibration,ThrottleCalibration,BrakeCalibration,ClutchCalibration;
         public string CalibrationIdentity="";
         public bool HasCalibration=>SteerCalibration.Enabled||ThrottleCalibration.Enabled||BrakeCalibration.Enabled||ClutchCalibration.Enabled;
@@ -34,9 +53,9 @@ namespace VectorLab.Research
         public void SetExplicitDevices(bool enabled)
         {
             ClearCalibrations();
-            SteerDevice=ThrottleDevice=BrakeDevice=ClutchDevice=ButtonDevice=enabled?1:0;
+            SteerDevice=ThrottleDevice=BrakeDevice=ClutchDevice=ButtonDevice=ShifterDevice=enabled?1:0;
         }
-        public bool UsesDevice(int slot)=>slot==SteerDevice||slot==ThrottleDevice||slot==BrakeDevice||slot==ClutchDevice||slot==ButtonDevice;
+        public bool UsesDevice(int slot)=>slot==SteerDevice||slot==ThrottleDevice||slot==BrakeDevice||slot==ClutchDevice||slot==ButtonDevice||(HPatternEnabled&&slot==ShifterDevice);
         private static bool Slot(int value)=>value>=1&&value<=DeviceCount;
         private bool ValidDevices=>ExplicitDevices?
             Slot(SteerDevice)&&Slot(ThrottleDevice)&&Slot(BrakeDevice)&&Slot(ClutchDevice)&&Slot(ButtonDevice):
@@ -77,12 +96,16 @@ namespace VectorLab.Research
         public bool InvertSteer;
         public PedalMode ThrottleMode,BrakeMode,ClutchMode;
         public float PedalDeadzone=.05f,SteerDeadzone=.12f,SteerExponent=1f;
-        public SpatialGamepadProfile Copy()=>(SpatialGamepadProfile)MemberwiseClone();
+        public SpatialGamepadProfile Copy()
+        {
+            var copy=(SpatialGamepadProfile)MemberwiseClone();
+            copy.GearButtons=(int[])GearButtons.Clone();return copy;
+        }
         private static bool Between(float x,float min,float max)=>x>=min&&x<=max;
         private static bool Distinct(int a,int b,int c,int d,int limit)=>
             a>=0&&a<limit&&b>=0&&b<limit&&c>=0&&c<limit&&d>=0&&d<limit&&
             a!=b&&a!=c&&a!=d&&b!=c&&b!=d&&c!=d;
-        public bool Valid=>ValidDevices&&ValidAxes&&
+        public bool Valid=>ValidDevices&&ValidAxes&&ValidHPattern&&
             SteerCalibration.Valid(true)&&ThrottleCalibration.Valid(false)&&BrakeCalibration.Valid(false)&&ClutchCalibration.Valid(false)&&
             (HasCalibration?!string.IsNullOrEmpty(CalibrationIdentity):string.IsNullOrEmpty(CalibrationIdentity))&&
             Distinct(ReverseButton,StarterButton,UpButton,DownButton,ButtonCount)&&
@@ -108,7 +131,7 @@ namespace VectorLab.Research
             float value=SpatialAnalogInput.Steer(InvertSteer?-raw:raw,SteerDeadzone);
             return Math.Sign(value)*(float)Math.Pow(Math.Abs(value),SteerExponent);
         }
-        public string Encode()=>FormattableString.Invariant($"3|{SteerAxis}|{ThrottleAxis}|{BrakeAxis}|{ClutchAxis}|{ReverseButton}|{StarterButton}|{UpButton}|{DownButton}|{(InvertSteer?1:0)}|{(int)ThrottleMode}|{(int)BrakeMode}|{(int)ClutchMode}|{PedalDeadzone:R}|{SteerDeadzone:R}|{SteerExponent:R}|{SteerDevice}|{ThrottleDevice}|{BrakeDevice}|{ClutchDevice}|{ButtonDevice}|{SteerCalibration.Encode()}|{ThrottleCalibration.Encode()}|{BrakeCalibration.Encode()}|{ClutchCalibration.Encode()}|{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CalibrationIdentity??""))}");
+        public string Encode()=>FormattableString.Invariant($"4|{SteerAxis}|{ThrottleAxis}|{BrakeAxis}|{ClutchAxis}|{ReverseButton}|{StarterButton}|{UpButton}|{DownButton}|{(InvertSteer?1:0)}|{(int)ThrottleMode}|{(int)BrakeMode}|{(int)ClutchMode}|{PedalDeadzone:R}|{SteerDeadzone:R}|{SteerExponent:R}|{SteerDevice}|{ThrottleDevice}|{BrakeDevice}|{ClutchDevice}|{ButtonDevice}|{SteerCalibration.Encode()}|{ThrottleCalibration.Encode()}|{BrakeCalibration.Encode()}|{ClutchCalibration.Encode()}|{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CalibrationIdentity??""))}|{(HPatternEnabled?1:0)}|{ShifterDevice}|{string.Join(",",GearButtons)}");
         public static bool TryDecode(string encoded,out SpatialGamepadProfile profile)
         {
             profile=new SpatialGamepadProfile();
@@ -117,7 +140,8 @@ namespace VectorLab.Research
             bool legacy=fields.Length==16&&fields[0]=="1";
             bool version2=fields.Length==21&&fields[0]=="2";
             bool version3=fields.Length==26&&fields[0]=="3";
-            if(!legacy&&!version2&&!version3)return false;
+            bool version4=fields.Length==29&&fields[0]=="4";
+            if(!legacy&&!version2&&!version3&&!version4)return false;
             var numbers=new int[12];
             for(int i=0;i<numbers.Length;i++)
                 if(!int.TryParse(fields[i+1],NumberStyles.Integer,CultureInfo.InvariantCulture,out numbers[i]))return false;
@@ -133,7 +157,18 @@ namespace VectorLab.Research
                 !int.TryParse(fields[18],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.BrakeDevice)||
                 !int.TryParse(fields[19],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.ClutchDevice)||
                 !int.TryParse(fields[20],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.ButtonDevice)))return false;
-            if(version3)
+            candidate.ShifterDevice=candidate.ExplicitDevices?candidate.ButtonDevice:0;
+            if(version4)
+            {
+                if(fields[26]!="0"&&fields[26]!="1")return false;
+                candidate.HPatternEnabled=fields[26]=="1";
+                if(!int.TryParse(fields[27],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.ShifterDevice))return false;
+                var bindings=fields[28].Split(',');
+                if(bindings.Length!=SpatialHPattern.PositionCount)return false;
+                for(int i=0;i<bindings.Length;i++)
+                    if(!int.TryParse(bindings[i],NumberStyles.Integer,CultureInfo.InvariantCulture,out candidate.GearButtons[i]))return false;
+            }
+            if(version3||version4)
             {
                 if(!SpatialAxisCalibration.TryDecode(fields[21],true,out candidate.SteerCalibration)||
                     !SpatialAxisCalibration.TryDecode(fields[22],false,out candidate.ThrottleCalibration)||
