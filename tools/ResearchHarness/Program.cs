@@ -18,6 +18,7 @@ internal static class Program
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("spatial-tire-load-sensitivity",SpatialTireLoadSensitivityChecks);
         yield return ("spatial-tire-relaxation",SpatialTireRelaxationChecks);
+        yield return ("spatial-tire-condition",SpatialTireConditionChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1747,6 +1748,71 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialTireConditionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var cold=default(SpatialTireCondition.State);
+        Require(cold.TemperatureC==20&&cold.GripFactor==.85&&cold.Wear==0,"Cold tire");
+        var warm=new SpatialTireCondition.State(50*SpatialTireCondition.HeatCapacity,0);
+        var hot=new SpatialTireCondition.State(140*SpatialTireCondition.HeatCapacity,0);
+        Require(warm.GripFactor==1&&Math.Abs(hot.GripFactor-.6)<1e-12,"Synthetic thermal grip curve");
+        Require(new SpatialTireCondition.State(warm.Heat,1).GripFactor==.55,"Worn grip");
+        var state=cold;
+        double sumInput=0,sumRoad=0,sumCooling=0,totalLoss=0;
+        for(int i=0;i<600;i++)
+        {
+            double loss=2000;
+            var t=SpatialTireCondition.Step(state,loss,10,.1);
+            Require(t.Stored.Heat>=0&&t.Stored.Wear>=state.Wear&&t.Stored.Wear<=1&&Math.Abs(t.Residual)<1e-7,"Heating ledger");
+            sumInput+=t.TireHeat;sumRoad+=t.RoadHeat;sumCooling+=t.Cooled;totalLoss+=loss;state=t.Stored;
+        }
+        Require(state.TemperatureC>20&&state.Wear>0&&Math.Abs(sumInput+sumRoad-totalLoss)<1e-6&&
+            Math.Abs(state.Heat+sumCooling-sumInput)<1e-6,"Accumulated heat and wear");
+        var slow=SpatialTireCondition.Step(state,0,0,1);
+        var fast=SpatialTireCondition.Step(state,0,40,1);
+        Require(fast.Stored.Heat<slow.Stored.Heat&&slow.Stored.Heat<state.Heat&&fast.Stored.Wear==state.Wear,"Cooling does not restore wear");
+        var split=state;for(int i=0;i<10;i++)split=SpatialTireCondition.Step(split,0,40,.1).Stored;
+        Require(Math.Abs(split.Heat-fast.Stored.Heat)<1e-7,"Cooling subdivision");
+        Require(SpatialTireCondition.Step(cold,SpatialTireCondition.WearEnergy*10,0,1).Stored.Wear==1,"Wear saturation");
+        foreach(double invalid in new[]{-1d,double.NaN,double.PositiveInfinity})
+        {
+            bool rejected=false;try{SpatialTireCondition.Step(cold,invalid,0,1);}catch(ArgumentException){rejected=true;}
+            Require(rejected,"Invalid loss rejected");
+        }
+        var a=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalLoadSensitivity:true,experimentalTireRelaxation:true);
+        var b=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalLoadSensitivity:true,experimentalTireRelaxation:true,experimentalTireCondition:false);
+        var c=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalLoadSensitivity:true,experimentalTireRelaxation:true,experimentalTireCondition:true);
+        Require(!a.Rig.ExperimentalTireCondition&&c.Rig.ExperimentalTireCondition,"Opt-in contract");
+        double heat=0,wear=0,changed=0;
+        for(int i=0;i<72;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48,steer:i>=24&&i<48?.5f:0);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var tick=c.Step(input);
+            var residual=c.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+            Require(tick.TireLoss>=-1e-7&&tick.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Tire condition mechanical audit");
+            double committed=0;heat=0;wear=0;
+            for(int w=0;w<4;w++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)w;
+                var t=c.Rig.LastTireCondition(corner);
+                committed+=t.ContactLoss;heat+=t.Stored.Heat;wear+=t.Stored.Wear;
+                Require(Math.Abs(t.Residual)<1e-7&&t.Stored.GripFactor>=.33-1e-12&&t.Stored.GripFactor<=1,"Wheel heat ledger");
+            }
+            Require(Math.Abs(committed-tick.TireLoss)<1e-5,"Only committed tire contact loss heats tread");
+            changed+=(tick.TireImpulse-a.LastTick.TireImpulse).magnitude;
+        }
+        Require(heat>0&&wear>0&&changed>1e-6,"Integrated condition exercised");
+        c.Reset();
+        for(int w=0;w<4;w++)
+        {
+            var corner=(RefinedSuspensionSupport.Corner)w;
+            Require(c.Rig.TireCondition(corner).Heat==0&&c.Rig.TireCondition(corner).Wear==0&&
+                c.Rig.LastTireCondition(corner).ContactLoss==0,"Reset clears condition and audit");
+        }
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE CONDITION PASS | heat={heat:R} J | wear={wear:R} | impulse_difference={changed:R}"));
     }
 
     private static void SpatialTireRelaxationChecks()
