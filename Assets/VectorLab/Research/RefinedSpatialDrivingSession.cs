@@ -14,6 +14,11 @@ namespace VectorLab.Research
         public RefinedSpatialRoad Road { get; }
         public int Substeps { get; }
         public bool ExperimentalPhysicalPowertrain { get; }
+        // Null denotes the original automatic clutch policy. Pedal convention:
+        // zero released, one fully depressed. Engagement is the commanded
+        // capacity before the independent axle-disconnect/TCS restrictions.
+        public float? LastClutchPedal { get; private set; }
+        public double ClutchEngagementCommand { get; private set; }
         // Set by the Unity runtime to the Burst face-sweep prefilter. Results
         // are bit-identical with or without it; null keeps the managed path.
         public static IFaceSweepPrefilter DefaultFaceSweepPrefilter { get; set; }
@@ -33,8 +38,9 @@ namespace VectorLab.Research
             public readonly bool Gas,Reverse,Brake;
             public readonly float Steer;
             public readonly int? ManualGear;
-            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null)
-            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;ManualGear=manualGear;}
+            public readonly float? ClutchPedal;
+            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null,float? clutchPedal=null)
+            {Gas=gas;Reverse=reverse;Brake=brake;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
@@ -70,12 +76,15 @@ namespace VectorLab.Research
         public void Reset()
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
+            LastClutchPedal=null;ClutchEngagementCommand=0;
             Array.Clear(commands,0,4);
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
         {
             if(!Finite(input.Steer)||Math.Abs(input.Steer)>1||
-                (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6)))
+                (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6))||
+                (input.ClutchPedal.HasValue&&(!ExperimentalPhysicalPowertrain||!Powertrain.ManualTransmission||
+                    !Finite(input.ClutchPedal.Value)||input.ClutchPedal.Value<0||input.ClutchPedal.Value>1)))
                 throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
@@ -94,7 +103,10 @@ namespace VectorLab.Research
                 bool throttle=!braking&&(Powertrain.ManualTransmission?input.Gas:input.Gas||input.Reverse);
                 bool aligned=gear!=0&&speed*Math.Sign(gear)>=-.35f;
                 double fade=Math.Max(0,Math.Min(1,((gear<0?3:18)-Math.Abs(speed))/1.5));
-                double engagement=!braking&&!Powertrain.Shifting&&aligned&&(throttle||Math.Abs(speed)>1)?1:0;
+                bool clutchAllowed=!braking&&!Powertrain.Shifting&&aligned;
+                double engagement=clutchAllowed?
+                    (input.ClutchPedal.HasValue?1.0-input.ClutchPedal.Value:(throttle||Math.Abs(speed)>1?1:0)):0;
+                LastClutchPedal=input.ClutchPedal;ClutchEngagementCommand=engagement;
                 engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
             }
