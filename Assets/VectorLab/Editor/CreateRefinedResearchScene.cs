@@ -115,6 +115,32 @@ namespace VectorLab
         public static void BuildDrivingWindows()=>BuildDrivingWindows(false);
         [MenuItem("Vector Lab/Build Windows Spatial Experiment")]
         public static void BuildSpatialDrivingWindows()=>BuildDrivingWindows(true);
+        // Only the opt-in FFB smoke build stages a DLL; never overwrite an
+        // installed plugin or enable a physical device. The temporary asset
+        // folder is removed by the build's finally block.
+        private static void StageFfbSmokePlugin(string folder,string source)
+        {
+            if(!File.Exists(source))throw new FileNotFoundException("FFB smoke DLL missing",source);
+            foreach(string guid in AssetDatabase.FindAssets("VectorLabFfbDiscovery"))
+            {
+                string existing=AssetDatabase.GUIDToAssetPath(guid);
+                if(string.Equals(Path.GetFileName(existing),"VectorLabFfbDiscovery.dll",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Remove the existing FFB plugin before an isolated smoke build: "+existing);
+            }
+            if(string.IsNullOrEmpty(AssetDatabase.CreateFolder("Assets/VectorLab",Path.GetFileName(folder))))
+                throw new InvalidOperationException("Could not create temporary plugin folder");
+            string path=folder+"/VectorLabFfbDiscovery.dll";
+            File.Copy(source,path,false);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            var importer=AssetImporter.GetAtPath(path) as PluginImporter;
+            if(importer==null)throw new InvalidOperationException("FFB DLL was not imported as a native plugin");
+            importer.SetCompatibleWithAnyPlatform(false);
+            importer.SetCompatibleWithEditor(false);
+            importer.SetCompatibleWithPlatform(BuildTarget.StandaloneWindows64,true);
+            importer.SetPlatformData(BuildTarget.StandaloneWindows64,"CPU","x86_64");
+            importer.SaveAndReimport();
+        }
+
         private static void BuildDrivingWindows(bool spatial)
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Build requires edit mode");
@@ -127,8 +153,15 @@ namespace VectorLab
             string path=AssetDatabase.GenerateUniqueAssetPath(spatial?"Assets/VectorLab/SpatialReleaseTemp.unity":"Assets/VectorLab/DrivingReleaseTemp.unity");
             var original=SceneManager.GetActiveScene();
             var scene=NewTemporaryScene();
+            string pluginFolder=null;
             try
             {
+                string ffbDll=Environment.GetEnvironmentVariable("VECTOR_LAB_FFB_SMOKE_DLL");
+                if(spatial&&!string.IsNullOrEmpty(ffbDll))
+                {
+                    pluginFolder=AssetDatabase.GenerateUniqueAssetPath("Assets/VectorLab/FfbSmokePluginTemp");
+                    StageFfbSmokePlugin(pluginFolder,Path.GetFullPath(ffbDll));
+                }
                 PopulateDriving(scene,spatial);
                 if(!EditorSceneManager.SaveScene(scene,path))throw new InvalidOperationException("Could not save temporary release scene");
                 Directory.CreateDirectory(folder);
@@ -169,8 +202,16 @@ namespace VectorLab
             {
                 if(original.IsValid()&&original.isLoaded)SceneManager.SetActiveScene(original);
                 CloseTemporaryScene(scene);
-                if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
-                    throw new InvalidOperationException("Could not remove temporary release scene "+path);
+                try
+                {
+                    if(File.Exists(path)&&!AssetDatabase.DeleteAsset(path))
+                        throw new InvalidOperationException("Could not remove temporary release scene "+path);
+                }
+                finally
+                {
+                    if(pluginFolder!=null&&AssetDatabase.IsValidFolder(pluginFolder)&&!AssetDatabase.DeleteAsset(pluginFolder))
+                        throw new InvalidOperationException("Could not remove temporary FFB plugin "+pluginFolder);
+                }
             }
         }
 
