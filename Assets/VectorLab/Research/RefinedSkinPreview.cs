@@ -62,7 +62,9 @@ namespace VectorLab.Research
         private bool gamepadEnabled,gamepadArmed,gamepadConnected;
         private const string PadProfileKey="VectorLab.GamepadProfile.v1";
         private SpatialGamepadProfile padProfile=new SpatialGamepadProfile(),padDraft;
-        private bool padProfileLoaded,padCalibrationPage,padShifterPage;
+        private bool padProfileLoaded,padCalibrationPage,padShifterPage,padDiscoveryPage;
+        private SpatialFfbDiscovery.Result padDiscovery;
+        private int padDiscoveryIndex;
         private readonly SpatialHPattern hPattern=new SpatialHPattern();
         private bool HPatternActive=>gamepadEnabled&&padProfile.HPatternEnabled&&spatialSession!=null&&powertrain.ManualTransmission;
         private static int ReadShifterMask(SpatialGamepadProfile profile)
@@ -99,7 +101,7 @@ namespace VectorLab.Research
         }
         private void OpenPadSettings()
         {
-            LoadPadProfile();PausePreview();padDraft=padProfile.Copy();padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;padCalibrationMessage="";
+            LoadPadProfile();PausePreview();padDraft=padProfile.Copy();padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;padCalibrationMessage="";
         }
         private void ClosePadSettings(bool apply)
         {
@@ -109,7 +111,7 @@ namespace VectorLab.Research
                 padProfile=padDraft.Copy();
                 PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();
             }
-            padDraft=null;padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;ClearGamepad();
+            padDraft=null;padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;ClearGamepad();
             // Remain paused; P explicitly resumes. Never resume with held controls.
         }
         private float padThrottle,padBrake,padClutch,padSteer;
@@ -617,7 +619,7 @@ namespace VectorLab.Research
                 {
                     if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F1))
                     {
-                        if(padCalibrationPage||padShifterPage){padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;}
+                        if(padCalibrationPage||padShifterPage||padDiscoveryPage){padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;}
                         else ClosePadSettings(false);
                     }
                     return;
@@ -1344,7 +1346,7 @@ namespace VectorLab.Research
                 if(GUI.Button(new Rect(x+260,y+348,200,34),"Cancel capture",hudButton))padCaptureChannel=-1;
             }
             HudLabel(new Rect(x,y+398,810,24),padCalibrationMessage,hudSmall,Color.white);
-            if(GUI.Button(new Rect(x,y+442,220,34),"Back to settings",hudButton)){padCalibrationPage=false;padShifterPage=false;padCaptureChannel=-1;}
+            if(GUI.Button(new Rect(x,y+442,220,34),"Back to settings",hudButton)){padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;}
             bool clearEnabled=GUI.enabled;GUI.enabled=clearEnabled&&padCaptureChannel<0;
             if(GUI.Button(new Rect(x+240,y+442,220,34),"Clear all calibration",hudButton))draft.ClearCalibrations();
             GUI.enabled=clearEnabled;
@@ -1377,8 +1379,35 @@ namespace VectorLab.Research
             HudLabel(new Rect(x,y+395,710,24),draft.ValidHPattern?"F2 enables input; neutral and released controls required.":"Duplicate gear buttons or overlap with reverse/starter.",hudSmall,draft.ValidHPattern?Color.white:HudWarning);
             if(GUI.Button(new Rect(x,y+435,230,34),"Back to settings",hudButton))padShifterPage=false;
         }
+        private void DrawFfbDiscovery(float w,float h)
+        {
+            float x=(w-850)*.5f,y=(h-440)*.5f;
+            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,440),HudPanel);
+            x+=20;y+=14;
+            HudLabel(new Rect(x,y,810,25),"DIRECTINPUT FFB DISCOVERY / READ ONLY",hudTitle,HudAccent);
+            if(GUI.Button(new Rect(x,y+38,200,30),"Scan attached devices",hudButton))
+            {
+                bool windows=Application.platform==RuntimePlatform.WindowsPlayer||Application.platform==RuntimePlatform.WindowsEditor;
+                padDiscovery=SpatialFfbDiscovery.Scan(windows&&IntPtr.Size==8);padDiscoveryIndex=0;
+            }
+            HudLabel(new Rect(x+220,y+42,590,24),padDiscovery?.Status??"Press Scan. No motors are activated.",hudText,Color.white);
+            if(padDiscovery!=null&&padDiscovery.Devices.Length>0)
+            {
+                padDiscoveryIndex=DrawPadNumber(x,y+82,padDiscoveryIndex,padDiscovery.Devices.Length,1);
+                var device=padDiscovery.Devices[padDiscoveryIndex];
+                HudLabel(new Rect(x+130,y+85,680,24),device.Name+" / "+device.ProductName,hudTitle,Color.white);
+                HudLabel(new Rect(x,y+125,810,24),"Instance: "+device.Instance,hudText,Color.white);
+                HudLabel(new Rect(x,y+155,810,24),"Product: "+device.Product,hudText,Color.white);
+                HudLabel(new Rect(x,y+185,810,24),$"Axes {device.Axes} | Buttons {device.Buttons} | Actuators {device.Actuators} | Effects {device.Effects}",hudText,Color.white);
+                HudLabel(new Rect(x,y+215,810,24),$"FFB {device.ForceFeedback} | Constant force {device.ConstantForce} | Effect flags 0x{device.EffectMask:X}",hudText,Color.white);
+                HudLabel(new Rect(x,y+245,810,24),device.Complete?"Capability queries complete":"Partial query failure; unknown capability is not unsupported.",hudSmall,device.Complete?Color.white:HudWarning);
+            }
+            HudLabel(new Rect(x,y+300,810,24),"GUIDs are not mapped to Unity joystick slots. No physical output in this build.",hudSmall,Color.white);
+            if(GUI.Button(new Rect(x,y+350,230,34),"Back to settings",hudButton))padDiscoveryPage=false;
+        }
         private void DrawPadSettings(float w,float h)
         {
+            if(padDiscoveryPage){DrawFfbDiscovery(w,h);return;}
             if(padShifterPage){DrawPadShifter(w,h);return;}
             if(padCalibrationPage){DrawPadCalibration(w,h);return;}
             var draft=padDraft;string previousBinding=draft.AxisBindingKey;
@@ -1433,6 +1462,8 @@ namespace VectorLab.Research
             if(GUI.Button(new Rect(x+320,y+506,300,32),"H-pattern ("+(draft.HPatternEnabled?"ON":"OFF")+")",hudButton))padShifterPage=true;
             HudLabel(new Rect(x+625,y+506,185,19),"FFB preview "+feedbackPreviewGain.ToString("P0"),hudSmall,Color.white);
             feedbackPreviewGain=GUI.HorizontalSlider(new Rect(x+625,y+526,180,16),feedbackPreviewGain,0,1);
+            if(GUI.Button(new Rect(x+625,y+466,185,32),"FFB device scan",hudButton))
+            {padDiscoveryPage=true;padDiscovery=null;padDiscoveryIndex=0;}
         }
         private void DrivingGui()
         {
