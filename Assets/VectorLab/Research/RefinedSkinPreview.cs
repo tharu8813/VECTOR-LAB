@@ -681,7 +681,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
-                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,experimentalRsc:advancedTires&&spatialAbs,
+                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,experimentalRsc:advancedTires&&spatialAbs,experimentalRscBrake:advancedTires&&spatialAbs,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1002,7 +1002,7 @@ namespace VectorLab.Research
                         for(int i=0;i<4;i++)
                         {
                             var c=(RefinedSuspensionSupport.Corner)i;
-                            lines.Add(FormattableString.Invariant($"caliper={c} | pressure_fraction={spatialSession.Rig.BrakePressure(c).Fraction:R} | abs_valve={spatialSession.Rig.AbsValveMode(c)} | ebd_cut_nm={spatialSession.Rig.LastEbdCutTorque(c):R} | esc_added_nm={spatialSession.Rig.LastEscAddedTorque(c):R}"));
+                            lines.Add(FormattableString.Invariant($"caliper={c} | pressure_fraction={spatialSession.Rig.BrakePressure(c).Fraction:R} | abs_valve={spatialSession.Rig.AbsValveMode(c)} | ebd_cut_nm={spatialSession.Rig.LastEbdCutTorque(c):R} | esc_added_nm={spatialSession.Rig.LastEscAddedTorque(c):R} | rsc_added_nm={spatialSession.Rig.LastRscAddedTorque(c):R}"));
                         }
                     }
                     if(spatialSession.Rig.ExperimentalEsc)
@@ -1013,7 +1013,7 @@ namespace VectorLab.Research
                     if(spatialSession.Rig.ExperimentalRsc)
                     {
                         var rsc=spatialSession.Rig.LastRsc;
-                        lines.Add(FormattableString.Invariant($"rsc_risk={rsc.Risk:R} | roll_deg={rsc.RollDegrees:R} | roll_rate_deg_s={rsc.RollRateDegrees:R} | load_transfer={rsc.LoadTransfer:R} | predicted_roll_deg={rsc.PredictedRollDegrees:R} | engine_factor={rsc.EngineFactor:R} | applied_factor_min={spatialSession.Rig.LastRscAppliedEngineFactor:R} | additional_axle_cut_nms={spatialSession.Rig.LastRscRejectedAxleAngularImpulse:R}"));
+                        lines.Add(FormattableString.Invariant($"rsc_risk={rsc.Risk:R} | roll_deg={rsc.RollDegrees:R} | roll_rate_deg_s={rsc.RollRateDegrees:R} | load_transfer={rsc.LoadTransfer:R} | predicted_roll_deg={rsc.PredictedRollDegrees:R} | engine_factor={rsc.EngineFactor:R} | applied_factor_min={spatialSession.Rig.LastRscAppliedEngineFactor:R} | additional_axle_cut_nms={spatialSession.Rig.LastRscRejectedAxleAngularImpulse:R} | rsc_brake_mask={spatialSession.Rig.LastRscBrake.WheelMask} | unloaded_mask={spatialSession.Rig.LastRscBrake.UnloadedMask} | rsc_brake_request_nm={spatialSession.Rig.LastRscBrake.Request:R} | esc_suppressed={spatialSession.Rig.LastRscSuppressedEsc}"));
                     }
                     if(spatialSession.ExperimentalThermal)
                     {
@@ -1499,7 +1499,7 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)cut+=spatialSession.Rig.LastEbdCutTorque((RefinedSuspensionSupport.Corner)i);
                 var esc=spatialSession.Rig.LastEsc;
                 HudLabel(new Rect(30,316,360,20),spatialSession.Rig.ExperimentalEbd?
-                    $"EBD {cut:F0} | ESC {esc.Request:F0} Nm | slip {esc.SideslipRadians*180/Math.PI:F0}° | RSC {spatialSession.Rig.LastRsc.Risk:P0}":"Valve / EBD / ESC / RSC require ABS",hudSmall,cut>0||esc.Active||esc.TorqueIntervention||spatialSession.Rig.LastRsc.Active?HudWarning:muted);
+                    $"EBD {cut:F0} | ESC {esc.Request:F0} Nm | slip {esc.SideslipRadians*180/Math.PI:F0}° | RSC {spatialSession.Rig.LastRsc.Risk:P0}/{spatialSession.Rig.LastRscBrake.Request:F0}Nm":"Valve / EBD / ESC / RSC require ABS",hudSmall,cut>0||esc.Active||esc.TorqueIntervention||spatialSession.Rig.LastRsc.Active?HudWarning:muted);
                 if(GUI.Button(new Rect(30,339,360,26),"Show brake status",hudButton))showHydraulicPanel=false;
                 return;
             }

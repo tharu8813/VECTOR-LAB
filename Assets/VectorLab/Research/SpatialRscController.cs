@@ -3,11 +3,47 @@ using System;
 namespace VectorLab.Research
 {
     // Synthetic, level-road roll-risk estimator. Positive roll = right side up.
-    // Propulsion request limiter only; not a rollover prevention guarantee.
+    // Synthetic propulsion and optional service-brake request limiter; not a rollover prevention guarantee.
     public static class SpatialRscController
     {
         public const double MinimumSpeed=3,PredictionSeconds=.2,MinimumEngineFactor=.1;
         public const double RollStart=10,RollFull=25,TransferStart=.65,TransferFull=.95;
+        public const double MaximumBrakeRequest=500,BrakeRiskStart=.25,MinimumSignedTransfer=.25;
+        public readonly struct BrakeResult
+        {
+            public readonly int WheelMask,UnloadedMask;
+            public readonly double Request;
+            public BrakeResult(int mask,int unloaded,double request){WheelMask=mask;UnloadedMask=unloaded;Request=request;}
+            public bool Active=>WheelMask!=0&&Request>0;
+        }
+        // At most one loaded front wheel, and only with coherent roll/load evidence.
+        // Unloaded means low sampled normal force, not confirmed geometric lift.
+        public static BrakeResult SelectBrake(Result state,int supportedMask,int availableMask)
+        {
+            if((supportedMask&~15)!=0||(availableMask&~supportedMask)!=0)throw new ArgumentException("Invalid RSC support masks");
+            int unloaded=15^supportedMask;
+            if(state.Risk<=BrakeRiskStart)return new BrakeResult(0,unloaded,0);
+            double sign=Math.Sign(Math.Abs(state.PredictedRollDegrees)>Math.Abs(state.RollDegrees)?state.PredictedRollDegrees:state.RollDegrees);
+            double transfer=sign*state.LoadTransfer;
+            if(sign==0||transfer<MinimumSignedTransfer)return new BrakeResult(0,unloaded,0);
+            int target=sign>0?1:2,opposite=sign>0?10:5;
+            if((availableMask&target)==0||(transfer<TransferStart&&(unloaded&opposite)==0))
+                return new BrakeResult(0,unloaded,0);
+            return new BrakeResult(target,unloaded,MaximumBrakeRequest*Clamp01((state.Risk-BrakeRiskStart)/(1-BrakeRiskStart)));
+        }
+        public readonly struct BrakeRequest
+        {
+            public readonly int WheelMask;
+            public readonly double Esc,Rsc;
+            public BrakeRequest(int mask,double esc,double rsc){WheelMask=mask;Esc=esc;Rsc=rsc;}
+        }
+        // RSC priority on a different wheel; max (not sum) on the same wheel.
+        public static BrakeRequest Coordinate(SpatialEscController.Result esc,BrakeResult rsc)
+        {
+            if(!rsc.Active)return new BrakeRequest(esc.WheelMask,esc.Request,0);
+            double retained=esc.WheelMask==rsc.WheelMask?esc.Request:0;
+            return new BrakeRequest(rsc.WheelMask,retained,Math.Max(0,rsc.Request-retained));
+        }
         public readonly struct Result
         {
             public readonly double RollDegrees,RollRateDegrees,LoadTransfer,PredictedRollDegrees,Risk;
