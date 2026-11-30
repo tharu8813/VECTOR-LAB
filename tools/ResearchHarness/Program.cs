@@ -36,6 +36,7 @@ internal static class Program
         yield return ("spatial-powertrain-thermal",SpatialPowertrainThermalChecks);
         yield return ("spatial-thermal-protection",SpatialThermalProtectionChecks);
         yield return ("spatial-cooling-circuit",SpatialCoolingCircuitChecks);
+        yield return ("spatial-powertrain-wear",SpatialPowertrainWearChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -213,6 +214,80 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialPowertrainWearChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        SpatialPowertrainThermal.Heat Heat(double engine,double clutch)=>new SpatialPowertrainThermal.Heat(
+            (engine-20)*SpatialPowertrainThermal.EngineCapacity,(clutch-20)*SpatialPowertrainThermal.ClutchCapacity,0,0);
+        var cold=SpatialPowertrainWear.Step(default,default,default,0,1);
+        Require(cold.Stored.EngineDamage==0&&cold.Stored.ClutchDamage==0,"Cold no wear");
+        var slip=SpatialPowertrainWear.Step(default,default,default,15000,1);
+        Require(slip.Stored.EngineDamage==0&&Math.Abs(slip.Stored.ClutchDamage-.001)<1e-12,"Cold slip work dose");
+        var hot=Heat(180,450);var state=default(SpatialPowertrainWear.State);
+        for(int i=0;i<60;i++)
+        {
+            var t=SpatialPowertrainWear.Step(state,hot,hot,0,1);
+            Require(t.Stored.EngineDamage>=state.EngineDamage&&t.Stored.ClutchDamage>=state.ClutchDamage,"Monotonic hot damage");
+            state=t.Stored;
+        }
+        Require(Math.Abs(state.EngineDamage-1.0/3)<1e-12&&Math.Abs(state.ClutchDamage-.5)<1e-12,"Known thermal dose");
+        var cooled=SpatialPowertrainWear.Step(state,default,default,0,1);
+        Require(cooled.Stored.EngineDamage==state.EngineDamage&&cooled.Stored.ClutchDamage==state.ClutchDamage,"Cooling cannot repair");
+        var saturated=state;
+        for(int i=0;i<300;i++)saturated=SpatialPowertrainWear.Step(saturated,hot,hot,100000,1).Stored;
+        Require(saturated.EngineDamage==1&&saturated.ClutchDamage==1&&saturated.EngineFactor==0&&saturated.ClutchFactor==0,"Damage saturation");
+        var partition=default(SpatialPowertrainWear.State);
+        for(int i=0;i<120;i++)partition=SpatialPowertrainWear.Step(partition,hot,hot,15000.0/120,1.0/120).Stored;
+        var single=SpatialPowertrainWear.Step(default,hot,hot,15000,1).Stored;
+        Require(Math.Abs(partition.EngineDamage-single.EngineDamage)<1e-12&&Math.Abs(partition.ClutchDamage-single.ClutchDamage)<1e-12,"Held dose partition");
+        RefinedSpatialDrivingSession Create(bool wear,SpatialPowertrainWear.State damage=default,SpatialPowertrainThermal.Heat heat=default,bool protect=false)=>
+            new RefinedSpatialDrivingSession(manualTransmission:true,experimentalPhysicalPowertrain:true,experimentalThermal:true,
+                experimentalPowertrainWear:wear,initialWear:damage,initialHeat:heat,experimentalThermalProtection:protect,
+                experimentalDrivetrainLosses:true,experimentalTcs:true);
+        var a=Create(false);var b=Create(true);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.Rig.PhysicalEngineOmega==b.Rig.PhysicalEngineOmega&&b.WearState.EngineDamage==0&&b.WearState.ClutchDamage==0,"Healthy neutral parity");
+        }
+        var healthy=Create(false);var damaged=Create(true,new SpatialPowertrainWear.State(.6,0));
+        double healthyWork=healthy.Step(new RefinedSpatialDrivingSession.Input(gas:true)).EngineCombustionWork;
+        double damagedWork=damaged.Step(new RefinedSpatialDrivingSession.Input(gas:true)).EngineCombustionWork;
+        Require(damagedWork<healthyWork&&damaged.AppliedEngineFactor==.4&&damaged.ThermalState.EngineC<125,"Cold permanent engine loss");
+        var c=Create(false);var e=Create(true,new SpatialPowertrainWear.State(0,.9));
+        for(int i=0;i<32;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true,manualGear:i==0?1:(int?)null,clutchPedal:1);
+            c.Step(input);e.Step(input);SpatialBenchmarkPlan.RequireAxialParity(c,e);
+        }
+        var launch=new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:0);
+        var full=c.Step(launch);var worn=e.Step(launch);
+        Require(worn.RearInputAngularImpulse>0&&worn.RearInputAngularImpulse<full.RearInputAngularImpulse&&
+            Math.Abs(e.AppliedClutchFactor-.1)<1e-12,"Cold permanent clutch loss");
+        var initial=new SpatialPowertrainWear.State(.1,.1);
+        var s=Create(true,initial,hot,true);
+        double heatInput=0,rejected=0;
+        for(int i=0;i<64;i++)
+        {
+            var previous=s.WearState;var oldHeat=s.ThermalState;
+            var t=s.Step(new RefinedSpatialDrivingSession.Input(gas:i<56,brake:i>=56,manualGear:i==0?1:(int?)null,clutchPedal:0));
+            var expected=SpatialPowertrainWear.Step(previous,oldHeat,s.ThermalState,t.EngineClutchLoss,RefinedSpatialDrivingSession.Dt);
+            Require(s.WearState.EngineDamage==expected.Stored.EngineDamage&&s.WearState.ClutchDamage==expected.Stored.ClutchDamage&&
+                Math.Abs(t.EngineEnergyResidual)<1e-5&&Math.Abs(s.LastThermalTick.Residual)<1e-6,"Committed hot wear and energy");
+            heatInput+=s.LastThermalTick.Input.Total;rejected+=s.LastThermalTick.TotalRejected;
+        }
+        Require(s.WearState.EngineDamage>initial.EngineDamage&&s.WearState.ClutchDamage>initial.ClutchDamage&&
+            Math.Abs(s.TotalThermalEnergy-hot.Total-heatInput+rejected)<1e-5,"Integrated accumulation");
+        Console.WriteLine("VECTOR LAB SPATIAL POWERTRAIN WEAR PASS | engine damage="+s.WearState.EngineDamage+
+            " clutch damage="+s.WearState.ClutchDamage+" cold combustion off/on="+healthyWork+"/"+damagedWork+
+            " clutch impulse off/on="+full.RearInputAngularImpulse+"/"+worn.RearInputAngularImpulse);
+        s.Reset();Require(s.WearState.EngineDamage==initial.EngineDamage&&s.WearState.ClutchDamage==initial.ClutchDamage&&
+            s.LastWearTick.EngineIncrement==0,"Scenario reset");
+        bool invalid=false;try{new SpatialPowertrainWear.State(-.1,0);}catch(ArgumentException){invalid=true;}
+        Require(invalid,"Invalid wear rejected");
     }
 
     private static void SpatialCoolingCircuitChecks()

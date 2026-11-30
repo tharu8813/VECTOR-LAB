@@ -19,6 +19,13 @@ namespace VectorLab.Research
         public bool ExperimentalThermal { get; }
         public bool ExperimentalThermalProtection { get; }
         public bool ExperimentalCoolingCircuit { get; }
+        public bool ExperimentalPowertrainWear { get; }
+        private readonly SpatialPowertrainWear.State initialWearState;
+        public SpatialPowertrainWear.State WearState { get; private set; }
+        public SpatialPowertrainWear.Result LastWearTick { get; private set; }
+        // Capacity multipliers actually held during the last tick.
+        public double AppliedEngineFactor { get; private set; }=1;
+        public double AppliedClutchFactor { get; private set; }=1;
         private readonly SpatialCoolingCircuit.State initialCoolingState;
         public SpatialCoolingCircuit.State CoolingState { get; private set; }
         public double TotalThermalEnergy=>ThermalState.Total+CoolingState.Total;
@@ -61,8 +68,13 @@ namespace VectorLab.Research
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
             RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
             SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
-            SpatialCoolingCircuit.State initialCoolant=default)
+            SpatialCoolingCircuit.State initialCoolant=default,bool experimentalPowertrainWear=false,
+            SpatialPowertrainWear.State initialWear=default)
         {
+            if(experimentalPowertrainWear&&!experimentalThermal)throw new ArgumentException("Wear requires thermal model");
+            if(!experimentalPowertrainWear&&(initialWear.EngineDamage!=0||initialWear.ClutchDamage!=0))
+                throw new ArgumentException("Initial wear requires wear model");
+            ExperimentalPowertrainWear=experimentalPowertrainWear;initialWearState=initialWear;WearState=initialWear;
             if(experimentalCoolingCircuit&&!experimentalThermal)throw new ArgumentException("Cooling circuit requires thermal model");
             if(!experimentalCoolingCircuit&&(initialCoolant.Total!=0||initialCoolant.Fan))
                 throw new ArgumentException("Initial coolant requires cooling circuit");
@@ -109,6 +121,7 @@ namespace VectorLab.Research
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;
             ThermalProtection=SpatialPowertrainThermal.Protection.Unrestricted;
+            WearState=initialWearState;LastWearTick=default;AppliedEngineFactor=AppliedClutchFactor=1;
             Array.Clear(commands,0,4);
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
@@ -152,8 +165,10 @@ namespace VectorLab.Research
                 // capacity. Idle assist and starter remain independent.
                 ThermalProtection=ExperimentalThermalProtection?SpatialPowertrainThermal.EvaluateProtection(ThermalState):
                     SpatialPowertrainThermal.Protection.Unrestricted;
-                engine=new SpatialEngineClutch.Control(gear,throttle?fade*ThermalProtection.EngineFactor:0,
-                    engagement*ThermalProtection.ClutchFactor,RefinedDrivingPowertrain.MaxWheelTorque*fade,
+                AppliedEngineFactor=ThermalProtection.EngineFactor*(ExperimentalPowertrainWear?WearState.EngineFactor:1);
+                AppliedClutchFactor=ThermalProtection.ClutchFactor*(ExperimentalPowertrainWear?WearState.ClutchFactor:1);
+                engine=new SpatialEngineClutch.Control(gear,throttle?fade*AppliedEngineFactor:0,
+                    engagement*AppliedClutchFactor,RefinedDrivingPowertrain.MaxWheelTorque*fade,
                     ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
             }
@@ -164,6 +179,7 @@ namespace VectorLab.Research
             {
                 // Deposit only the committed mechanical ledger (never the
                 // rejected TCS trial). Brake/tire heat belongs elsewhere.
+                var beforeHeat=ThermalState;
                 LastThermalTick=SpatialPowertrainThermal.Step(ThermalState,LastTick.EngineCombustionWork,
                     LastTick.EngineDragLoss,LastTick.EngineClutchLoss,LastTick.EngineGearLoss,
                     LastTick.EngineFinalDriveLoss,LastTick.DifferentialLoss,Math.Abs(speed),Dt,
@@ -171,6 +187,11 @@ namespace VectorLab.Research
                     ExperimentalCoolingCircuit?Powertrain.EngineRpm:0);
                 ThermalState=LastThermalTick.Stored;
                 if(ExperimentalCoolingCircuit)CoolingState=LastThermalTick.Cooling.Stored;
+                if(ExperimentalPowertrainWear)
+                {
+                    LastWearTick=SpatialPowertrainWear.Step(WearState,beforeHeat,ThermalState,LastTick.EngineClutchLoss,Dt);
+                    WearState=LastWearTick.Stored;
+                }
             }
             Ticks++;
             return LastTick;
