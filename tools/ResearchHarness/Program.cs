@@ -1789,6 +1789,24 @@ internal static class Program
                 Require((result.WheelMask&(positive?10:5))!=0,"Correction sign");
             }
         }
+        SpatialEscController.Result Slip(double degrees,double speed=8,int mask=15,double grip=1)=>
+            SpatialEscController.Evaluate(speed,0,2.6,0,grip,mask,speed*Math.Tan(degrees*Math.PI/180));
+        Require(default(SpatialEscController.Result).EngineFactor==1&&Slip(0).EngineFactor==1&&Slip(5).EngineFactor==1,"No sideslip cut");
+        Require(Slip(15).TorqueIntervention&&!Slip(15).Active&&Slip(15).EngineFactor==Slip(-15).EngineFactor&&
+            Math.Abs(Slip(15).SideslipRadians-15*Math.PI/180)<1e-12,"Mirrored independent slip intervention");
+        Require(Math.Abs(Slip(30).EngineFactor-SpatialEscController.MinimumEngineFactor)<1e-12&&
+            Slip(30,3).EngineFactor==1&&Slip(30,4).EngineFactor>Slip(30,8).EngineFactor&&
+            Slip(30,-8).EngineFactor==1&&Slip(30,mask:0).EngineFactor==1&&Slip(30,grip:0).EngineFactor==1,"Slip gates and cap");
+        foreach(double speed in new[]{-8d,0,3,4,6,8,20})
+        for(int angle=-85;angle<=85;angle++)
+        {
+            var slip=Slip(angle,speed);
+            Require(slip.EngineFactor>=SpatialEscController.MinimumEngineFactor&&slip.EngineFactor<=1&&
+                Math.Abs(slip.EngineFactor-Slip(-angle,speed).EngineFactor)<1e-12,"Slip factor bounds and symmetry");
+        }
+        bool invalid=false;
+        try{SpatialEscController.Evaluate(8,0,2.6,0,1,15,double.NaN);}catch(ArgumentException){invalid=true;}
+        Require(invalid,"Nonfinite lateral velocity");
         bool rejected=false;
         try{new RefinedSpatialDrivingSession(experimentalEsc:true);}catch(ArgumentException){rejected=true;}
         Require(rejected,"ESC dependency");
@@ -1827,7 +1845,33 @@ internal static class Program
         }
         Require(peak>0&&loss>0,"Actual ESC request and brake work");
         Require(!inactive.Rig.LastEsc.Active,"Disabled ESC");
-        active.Reset();Require(!active.Rig.LastEsc.Active&&active.Rig.LastEscAddedTorque(RefinedSuspensionSupport.Corner.FrontLeft)==0,"ESC reset");
+        active.Reset();Require(!active.Rig.LastEsc.Active&&active.Rig.LastEscAddedTorque(RefinedSuspensionSupport.Corner.FrontLeft)==0&&
+            active.Rig.LastEscAppliedEngineFactor==1&&active.Rig.LastEsc.EngineFactor==1,"ESC reset");
+        foreach(bool physical in new[]{false,true})
+        {
+            var sliding=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalBrakeHydraulics:true,
+                experimentalBrakePressure:true,experimentalEbd:true,experimentalEsc:true,experimentalPhysicalPowertrain:physical);
+            var v=Vector3.forward*8+Vector3.right*4;
+            for(int i=0;i<sliding.Rig.Model.NodeCount;i++)
+            {
+                var n=sliding.Rig.Model.Node(i);
+                if(!n.Fixed)sliding.Rig.Solver.ApplyImpulse(i,v*n.Mass);
+            }
+            for(int i=0;i<4;i++)sliding.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+            double minFactor=1;
+            for(int i=0;i<12;i++)
+            {
+                var before=sliding.Rig.Momentum();var tick=sliding.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+                var residual=sliding.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+                Require(residual.magnitude<.2f&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7,"Slip intervention mechanical audit");
+                minFactor=Math.Min(minFactor,sliding.Rig.LastEscAppliedEngineFactor);
+                Require(minFactor>=SpatialEscController.MinimumEngineFactor,"Applied propulsion cap");
+            }
+            Require(minFactor<1,"Actual propulsion intervention "+physical);
+            sliding.Step(new RefinedSpatialDrivingSession.Input());
+            Require(sliding.Rig.LastEscAppliedEngineFactor==1,"No propulsion intervention without throttle");
+            sliding.Reset();Require(sliding.Rig.LastEscAppliedEngineFactor==1,"Propulsion reset");
+        }
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL ESC PASS | peak_request_nm={peak:R} | brake_loss={loss:R}"));
     }
 
