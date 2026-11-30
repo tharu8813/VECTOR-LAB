@@ -37,6 +37,7 @@ internal static class Program
         yield return ("spatial-assist-release",SpatialAssistReleaseChecks);
         yield return ("spatial-assist-failsafe",SpatialAssistFailsafeChecks);
         yield return ("spatial-assist-hud",SpatialAssistHudChecks);
+        yield return ("spatial-assist-performance",()=>SpatialAssistPerformance(false));
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -2231,6 +2232,123 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST HUD PASS");
     }
 
+    private static void SpatialAssistPerformance(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double d?d.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        int horizon=extended?120:12;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-assist-performance-"+(extended?"extended":"ci");
+        using var report=new StreamWriter(prefix+".csv");
+        report.WriteLine("grip,physical,failed_circuit,mode,ticks,mean_ms,p50_ms,p95_ms,max_ms,allocated_bytes,assist_surface_evaluations,nominal_length_evaluations,peak_momentum_residual_ns,peak_axle_residual_nms,peak_engine_residual_j,brake_loss_j");
+        int comparisons=0;long oldCalls=0,newCalls=0,oldNominal=0;
+        foreach(float grip in new[]{1f,.15f})
+        foreach(bool physical in new[]{false,true})
+        foreach(bool failed in new[]{false,true})
+        {
+            RefinedSpatialDrivingSession Create(int mode)
+            {
+                bool on=mode!=0;
+                var session=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),
+                    experimentalAbs:on,experimentalTcs:on,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                    experimentalAbsValve:on,experimentalEbd:on,experimentalEsc:on,experimentalRsc:on,
+                    experimentalRscBrake:on,experimentalAssistStabilization:on,experimentalAssistFailsafe:on,
+                    experimentalPhysicalPowertrain:physical,experimentalBrakeThermal:true,experimentalBrakeWear:true,
+                    experimentalBrakeFluid:true,experimentalLoadSensitivity:true,experimentalTireCondition:true,
+                    experimentalTireRelaxation:true,experimentalTirePressure:true,experimentalPressureMechanics:true,
+                    initialCircuitA:new SpatialBrakeHydraulics.State(failed?1:0,0));
+                session.Rig.ReuseAssistSamples=mode==2;
+                var center=session.Center;
+                var v=Vector3.forward*8+Vector3.right*3;
+                for(int i=0;i<session.Rig.Model.NodeCount;i++)
+                {
+                    var n=session.Rig.Model.Node(i);
+                    if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,n.Mass*(v+
+                        Vector3.Cross(Vector3.forward,session.Rig.Solver.Position(i)-center)*1.5f));
+                }
+                for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+                return session;
+            }
+            // JIT warmup outside the timed trials. Each actual trial starts
+            // from a new identical seeded state, including zero wheel spin.
+            for(int i=0;i<3;i++)Create(i).Step(default);
+            var sessions=new[]{Create(0),Create(1),Create(2)};
+            SpatialBenchmarkPlan.RequireAxialParity(sessions[0],sessions[1]);
+            SpatialBenchmarkPlan.RequireAxialParity(sessions[1],sessions[2]);
+            var times=new[]{new double[horizon],new double[horizon],new double[horizon]};
+            var allocated=new long[3];var calls=new long[3];var nominal=new long[3];
+            var momentum=new double[3];var axle=new double[3];var energy=new double[3];var brake=new double[3];
+            var order=new[]{0,1,2};
+            for(int k=0;k<horizon;k++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:k<horizon/2,brake:k>=horizon/2,
+                    steer:k<horizon/3?.5f:k<2*horizon/3?-.5f:0);
+                for(int q=0;q<3;q++)
+                {
+                    // Rotate execution order to avoid a fixed first/last bias.
+                    int i=order[(q+k)%3];var session=sessions[i];var rig=session.Rig;
+                    var before=rig.Momentum();
+                    long mem=GC.GetAllocatedBytesForCurrentThread(),start=System.Diagnostics.Stopwatch.GetTimestamp();
+                    var tick=session.Step(input);
+                    long elapsed=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+                    allocated[i]+=GC.GetAllocatedBytesForCurrentThread()-mem;
+                    times[i][k]=elapsed*1000.0/System.Diagnostics.Stopwatch.Frequency;
+                    calls[i]+=rig.LastAssistSurfaceEvaluations;nominal[i]+=rig.LastAssistNominalEvaluations;
+                    double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    double angular=Math.Abs(2*session.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt-rig.LastEscRejectedAxleAngularImpulse-
+                        rig.LastRscRejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse-tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse);
+                    if(physical)angular=0; // physical path uses engine energy ledger, not external command.
+                    double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
+                    Require(residual<.2&&angular<1e-6&&Math.Abs(tick.EngineEnergyResidual)<1e-4&&
+                        tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7&&
+                        Math.Abs(heat-tick.BrakeLoss)<1e-5,"Assist performance physics ledger");
+                    momentum[i]=Math.Max(momentum[i],residual);axle[i]=Math.Max(axle[i],angular);
+                    energy[i]=Math.Max(energy[i],Math.Abs(tick.EngineEnergyResidual));brake[i]+=tick.BrakeLoss;
+                }
+                var a=sessions[1];var b=sessions[2];var ra=a.Rig;var rb=b.Rig;
+                SpatialBenchmarkPlan.RequireAxialParity(a,b);
+                Require(a.LastTick.Equals(b.LastTick)&&ra.LastEsc.Equals(rb.LastEsc)&&ra.LastRsc.Equals(rb.LastRsc)&&
+                    ra.LastRscBrake.Equals(rb.LastRscBrake)&&ra.LastAssistStatus.Equals(rb.LastAssistStatus)&&
+                    ra.LastAssistFaults==rb.LastAssistFaults&&ra.LastRscSuppressedEsc==rb.LastRscSuppressedEsc&&
+                    ra.EscFilteredFactor==rb.EscFilteredFactor&&ra.RscFilteredFactor==rb.RscFilteredFactor&&
+                    ra.EscReleaseHold==rb.EscReleaseHold&&ra.RscReleaseHold==rb.RscReleaseHold&&
+                    ra.LastEscRejectedAxleAngularImpulse==rb.LastEscRejectedAxleAngularImpulse&&
+                    ra.LastRscRejectedAxleAngularImpulse==rb.LastRscRejectedAxleAngularImpulse&&
+                    ra.LastEscAppliedEngineFactor==rb.LastEscAppliedEngineFactor&&ra.LastRscAppliedEngineFactor==rb.LastRscAppliedEngineFactor&&
+                    ra.PhysicalEngineOmega==rb.PhysicalEngineOmega,"Assist optimization exact telemetry parity");
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;
+                    Require(ra.LastEscAddedTorque(c)==rb.LastEscAddedTorque(c)&&ra.LastRscAddedTorque(c)==rb.LastRscAddedTorque(c)&&
+                        ra.BrakePressure(c).Equals(rb.BrakePressure(c))&&ra.BrakeThermal(c).Equals(rb.BrakeThermal(c))&&
+                        ra.BrakeWear(c).Equals(rb.BrakeWear(c))&&ra.TirePressure(c).Equals(rb.TirePressure(c))&&
+                        ra.TireCondition(c).Equals(rb.TireCondition(c))&&ra.AbsValveMode(c)==rb.AbsValveMode(c),"Assist wheel state parity");
+                }
+                for(int c=0;c<2;c++)Require(ra.BrakeCircuit(c).Equals(rb.BrakeCircuit(c))&&ra.BrakeFluid(c).Equals(rb.BrakeFluid(c)),"Assist circuit parity");
+                Require(rb.LastAssistSurfaceEvaluations<=ra.LastAssistSurfaceEvaluations&&rb.LastAssistNominalEvaluations==0,
+                    "No redundant assist sample work");
+                comparisons++;
+            }
+            for(int i=0;i<3;i++)
+            {
+                double sum=0,max=0;foreach(double ms in times[i]){sum+=ms;max=Math.Max(max,ms);}
+                string mode=i==0?"off":i==1?"full-reference":"full-cached";
+                report.WriteLine(Csv(grip,physical?1:0,failed?1:0,mode,horizon,sum/horizon,
+                    SpatialBenchmarkPlan.Percentile(times[i],.5),SpatialBenchmarkPlan.Percentile(times[i],.95),max,
+                    allocated[i],calls[i],nominal[i],momentum[i],axle[i],energy[i],brake[i]));
+                Console.WriteLine(Csv("VECTOR LAB ASSIST PERFORMANCE",grip,physical?1:0,failed?1:0,mode,sum/horizon,calls[i],nominal[i]));
+                sessions[i].Reset();
+                Require(sessions[i].Rig.LastAssistSurfaceEvaluations==0&&sessions[i].Rig.LastAssistNominalEvaluations==0,"Assist counters reset");
+            }
+            oldCalls+=calls[1];newCalls+=calls[2];oldNominal+=nominal[1];report.Flush();
+        }
+        // Timing is diagnostic only: CI scheduling is noisy. Deterministic
+        // reductions in duplicate work and exact parity are hard gates.
+        Require(comparisons==8*horizon&&oldCalls>newCalls&&oldNominal>0,"Assist optimization coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL ASSIST PERFORMANCE PASS | "+comparisons+" paired ticks | surface evaluations "+oldCalls+" -> "+newCalls+" | "+prefix+".csv");
+    }
+
     private static void SpatialRscComparison(bool extended)
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -3605,6 +3723,11 @@ internal static class Program
             try{SpatialRscComparison(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB RSC BENCHMARK FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-assist-performance")
+        {
+            try{SpatialAssistPerformance(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST PERFORMANCE FAIL | "+e);return 1;}
+        }
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -3629,7 +3752,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}

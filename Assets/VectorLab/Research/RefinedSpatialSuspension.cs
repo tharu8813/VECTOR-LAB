@@ -150,10 +150,22 @@ namespace VectorLab.Research
         public SpatialAssistFailsafe.Status LastAssistStatus { get; private set; }
         public SpatialAssistFault LastAssistFaults { get; private set; }
         private static readonly int[] assistReferenceNodes={7,8,14,15,21,22};
+        private readonly double[] assistNominalLengths=new double[15],assistSurface=new double[4];
+        // Reference path remains available for exact A/B validation. Cache
+        // lifetime is one AssistStatus call, never across coupling slices.
+        public bool ReuseAssistSamples { get; set; }=true;
+        public int LastAssistSurfaceEvaluations { get; private set; }
+        public int LastAssistNominalEvaluations { get; private set; }
+        private double SampleAssistSurface(int i,RefinedTireDrive.Command command)
+        {
+            LastAssistSurfaceEvaluations++;
+            return EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,command.Surface*samples[i].SurfaceGrip));
+        }
         // Pairwise cabin lengths detect significant deformation even if the
         // damaged reference nodes remain graph-connected.
         private bool AssistReferencesValid()
         {
+            int pair=0;
             for(int a=0;a<assistReferenceNodes.Length;a++)
             {
                 int i=assistReferenceNodes[a];
@@ -161,7 +173,8 @@ namespace VectorLab.Research
                 for(int b=a+1;b<assistReferenceNodes.Length;b++)
                 {
                     int j=assistReferenceNodes[b];
-                    double nominal=(Model.Node(i).Position-Model.Node(j).Position).magnitude;
+                    double nominal=assistNominalLengths[pair++];
+                    if(!ReuseAssistSamples){LastAssistNominalEvaluations++;nominal=(Model.Node(i).Position-Model.Node(j).Position).magnitude;}
                     double current=(Solver.Position(i)-Solver.Position(j)).magnitude;
                     if(!SpatialAssistFailsafe.ReferenceLengthValid(current,nominal))return false;
                 }
@@ -180,8 +193,12 @@ namespace VectorLab.Research
                 if(samples[i].Attached&&EffectiveBrakeFactor(c)>=SpatialAssistFailsafe.MinimumBrakeFactor)brake|=1<<i;
                 if(!samples[i].Attached||samples[i].GroundForce<=100)continue;
                 support|=1<<i;
-                if(commands!=null&&EffectiveTireSurface(i,samples[i].GroundForce,
-                    Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip))>0)traction|=1<<i;
+                if(commands!=null)
+                {
+                    double surface=SampleAssistSurface(i,commands[i]);
+                    if(ReuseAssistSamples)assistSurface[i]=surface;
+                    if(surface>0)traction|=1<<i;
+                }
             }
             return SpatialAssistFailsafe.Evaluate(commands!=null,DetachedWheelCount!=0,BrokenGuideCount!=0,
                 AssistReferencesValid(),support,brake,traction);
@@ -409,6 +426,13 @@ namespace VectorLab.Research
             Guided=guided;GroundContact=groundContact;
             var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale,drivingSupports:drivingSupports);
             Model=model;
+            if(ExperimentalAssistFailsafe)
+            {
+                int pair=0;
+                for(int a=0;a<assistReferenceNodes.Length;a++)
+                for(int b=a+1;b<assistReferenceNodes.Length;b++)
+                    assistNominalLengths[pair++]=(model.Node(assistReferenceNodes[a]).Position-model.Node(assistReferenceNodes[b]).Position).magnitude;
+            }
             layout=new RefinedSuspensionSupport(model);
             for(int i=0;i<4;i++)
             {
@@ -476,6 +500,7 @@ namespace VectorLab.Research
             LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;
             ResetRscBrake();escRelease.Reset();rscRelease.Reset();rscHeldMask=0;
             LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;
+            LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -726,10 +751,14 @@ namespace VectorLab.Research
                     if(i<2){front+=Solver.Position(node)*.25f;fv+=Solver.Velocity(node)*.25f;}
                     else{rear+=Solver.Position(node)*.25f;rv+=Solver.Velocity(node)*.25f;}
                 }
-                if(samples[i].Attached&&samples[i].GroundForce>100&&EffectiveBrakeFactor(c)>0&&
+                if(ExperimentalAssistFailsafe&&ReuseAssistSamples)
+                {
+                    if((LastAssistStatus.AvailableMask&(1<<i))!=0){available|=1<<i;grip+=assistSurface[i];}
+                }
+                else if(samples[i].Attached&&samples[i].GroundForce>100&&EffectiveBrakeFactor(c)>0&&
                     (!ExperimentalAssistFailsafe||(LastAssistStatus.AvailableMask&(1<<i))!=0))
                 {
-                    double surface=EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip));
+                    double surface=SampleAssistSurface(i,commands[i]);
                     if(surface>0){available|=1<<i;grip+=surface;}
                 }
             }
@@ -792,9 +821,13 @@ namespace VectorLab.Research
                 if(samples[i].GroundForce<=100)continue;
                 supported|=1<<i;
                 var c=(RefinedSuspensionSupport.Corner)i;
-                if(EffectiveBrakeFactor(c)>0&&(!ExperimentalAssistFailsafe||(LastAssistStatus.AvailableMask&(1<<i))!=0)&&
-                    commands[i].BrakeTorque<RefinedWheelRotation.MaximumTorque&&
-                    EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip))>0)
+                if(ExperimentalAssistFailsafe&&ReuseAssistSamples)
+                {
+                    if((LastAssistStatus.AvailableMask&(1<<i))!=0&&commands[i].BrakeTorque<RefinedWheelRotation.MaximumTorque)
+                        available|=1<<i;
+                }
+                else if(EffectiveBrakeFactor(c)>0&&(!ExperimentalAssistFailsafe||(LastAssistStatus.AvailableMask&(1<<i))!=0)&&
+                    commands[i].BrakeTorque<RefinedWheelRotation.MaximumTorque&&SampleAssistSurface(i,commands[i])>0)
                     available|=1<<i;
             }
             return SpatialRscController.SelectBrake(LastRsc,supported,available,ExperimentalAssistStabilization,rscHeldMask);
@@ -976,6 +1009,7 @@ namespace VectorLab.Research
             if(ExperimentalEsc){Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;}
             if(ExperimentalRsc){LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;}
             if(ExperimentalRscBrake)ResetRscBrake();
+            LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             if(ExperimentalAssistFailsafe){LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;}
             if(ExperimentalAssistStabilization&&commands==null){escRelease.Reset();rscRelease.Reset();rscHeldMask=0;}
             // No-command research path does not integrate tire torque at all.
