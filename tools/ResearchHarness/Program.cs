@@ -34,6 +34,7 @@ internal static class Program
         yield return ("spatial-rsc",SpatialRscChecks);
         yield return ("spatial-rsc-brake",SpatialRscBrakeChecks);
         yield return ("spatial-rsc-comparison",()=>SpatialRscComparison(false));
+        yield return ("spatial-assist-release",SpatialAssistReleaseChecks);
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -2033,6 +2034,79 @@ internal static class Program
     }
 
     // Paired deterministic sensitivity assay, not an ISO rollover test.
+    private static void SpatialAssistReleaseChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double h=1d/480;
+        var filter=new SpatialAssistRelease();
+        Require(filter.Factor==1&&filter.Step(.25,true,h)==.25,"Immediate attack");
+        for(int i=0;i<28;i++)Require(filter.Step(1,true,h)==.25,"Release hold");
+        double previous=filter.Factor;
+        for(int i=0;i<240;i++)
+        {
+            double actual=filter.Step(1,true,h);
+            Require(actual>=previous&&actual<=Math.Min(1,previous+SpatialAssistRelease.RecoveryPerSecond*h)+1e-12,"Bounded recovery");
+            previous=actual;
+        }
+        Require(filter.Factor==1,"Full release");
+        for(int i=0;i<480;i++)
+        {
+            double target=i%2==0?.4:.45;
+            double actual=filter.Step(target,true,h);
+            Require(actual<=target+1e-12&&Math.Abs(actual-.4)<1e-12,"No boundary chatter");
+        }
+        Require(filter.Step(.1,true,h)<=.1+1e-12&&filter.Step(.1,false,h)==1&&filter.HoldRemaining==0,"Immediate attack/bypass");
+        filter.Step(.2,true,h);filter.Reset();Require(filter.Factor==1,"Release reset");
+        var enter=new SpatialRscController.Result(20,0,.9,20,.26);
+        var boundary=new SpatialRscController.Result(20,0,.9,20,.22);
+        var exit=new SpatialRscController.Result(20,0,.9,20,.17);
+        var selected=SpatialRscController.SelectBrake(enter,5,5,true);
+        Require(selected.Active&&selected.WheelMask==1&&
+            !SpatialRscController.SelectBrake(boundary,5,5,true).Active&&
+            SpatialRscController.SelectBrake(boundary,5,5,true,selected.WheelMask).Active&&
+            !SpatialRscController.SelectBrake(exit,5,5,true,selected.WheelMask).Active,"RSC brake hysteresis");
+        Require(!SpatialRscController.SelectBrake(boundary,5,4,true,1).Active&&
+            !SpatialRscController.SelectBrake(new SpatialRscController.Result(-20,0,-.9,-20,.22),10,10,true,1).Active,
+            "No retained unavailable or opposite wheel");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalAssistStabilization:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Stabilization dependency");
+        foreach(bool physical in new[]{false,true})
+        {
+            var session=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalTcs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,
+                experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,
+                experimentalAssistStabilization:true,experimentalPhysicalPowertrain:physical);
+            var v=Vector3.forward*8+Vector3.right*4;
+            for(int i=0;i<session.Rig.Model.NodeCount;i++)
+            {
+                var n=session.Rig.Model.Node(i);
+                if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,v*n.Mass);
+            }
+            for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,v*RefinedSpatialSuspension.WheelMass);
+            double min=1;
+            for(int i=0;i<16;i++)
+            {
+                var rig=session.Rig;var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:i<12));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Filtered physics ledger");
+                Require(rig.EscFilteredFactor<=rig.LastEsc.EngineFactor+1e-12||i>=12,"Filtered ESC no weaker than raw");
+                Require(rig.RscFilteredFactor<=rig.LastRsc.EngineFactor+1e-12||i>=12,"Filtered RSC no weaker than raw");
+                if(!physical)
+                    Require(Math.Abs(2*session.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt-rig.LastEscRejectedAxleAngularImpulse-
+                        rig.LastRscRejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse-tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse)<1e-6,"Filtered axle ledger");
+                else Require(Math.Abs(tick.EngineEnergyResidual)<1e-4,"Filtered engine energy");
+                min=Math.Min(min,rig.LastEscAppliedEngineFactor);
+                if(i>=12)Require(rig.EscFilteredFactor==1&&rig.RscFilteredFactor==1&&rig.LastEscAppliedEngineFactor==1&&rig.LastRscAppliedEngineFactor==1,"No throttle reset");
+            }
+            Require(min<1,"Filtered integration exercised");
+            session.Reset();Require(session.Rig.EscFilteredFactor==1&&session.Rig.RscFilteredFactor==1&&
+                session.Rig.EscReleaseHold==0&&session.Rig.RscReleaseHold==0,"Filtered session reset");
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL ASSIST RELEASE PASS");
+    }
+
     private static void SpatialRscComparison(bool extended)
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

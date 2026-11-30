@@ -681,7 +681,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
-                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,experimentalRsc:advancedTires&&spatialAbs,experimentalRscBrake:advancedTires&&spatialAbs,
+                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,experimentalRsc:advancedTires&&spatialAbs,experimentalRscBrake:advancedTires&&spatialAbs,experimentalAssistStabilization:advancedTires&&spatialAbs,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1015,6 +1015,8 @@ namespace VectorLab.Research
                         var rsc=spatialSession.Rig.LastRsc;
                         lines.Add(FormattableString.Invariant($"rsc_risk={rsc.Risk:R} | roll_deg={rsc.RollDegrees:R} | roll_rate_deg_s={rsc.RollRateDegrees:R} | load_transfer={rsc.LoadTransfer:R} | predicted_roll_deg={rsc.PredictedRollDegrees:R} | engine_factor={rsc.EngineFactor:R} | applied_factor_min={spatialSession.Rig.LastRscAppliedEngineFactor:R} | additional_axle_cut_nms={spatialSession.Rig.LastRscRejectedAxleAngularImpulse:R} | rsc_brake_mask={spatialSession.Rig.LastRscBrake.WheelMask} | unloaded_mask={spatialSession.Rig.LastRscBrake.UnloadedMask} | rsc_brake_request_nm={spatialSession.Rig.LastRscBrake.Request:R} | esc_suppressed={spatialSession.Rig.LastRscSuppressedEsc}"));
                     }
+                    if(spatialSession.Rig.ExperimentalAssistStabilization)
+                        lines.Add(FormattableString.Invariant($"assist_release=true | esc_filtered={spatialSession.Rig.EscFilteredFactor:R} | rsc_filtered={spatialSession.Rig.RscFilteredFactor:R} | esc_hold_s={spatialSession.Rig.EscReleaseHold:R} | rsc_hold_s={spatialSession.Rig.RscReleaseHold:R}"));
                     if(spatialSession.ExperimentalThermal)
                     {
                         var status=new SpatialPowertrainHudData(spatialSession);var thermal=spatialSession.LastThermalTick;
