@@ -36,6 +36,7 @@ internal static class Program
         yield return ("spatial-rsc-comparison",()=>SpatialRscComparison(false));
         yield return ("spatial-assist-release",SpatialAssistReleaseChecks);
         yield return ("spatial-assist-failsafe",SpatialAssistFailsafeChecks);
+        yield return ("spatial-assist-hud",SpatialAssistHudChecks);
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -2179,6 +2180,55 @@ internal static class Program
             session.Reset();Require(rig.LastAssistFaults==SpatialAssistFault.None,"Damage reset");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST FAILSAFE PASS");
+    }
+
+    private static void SpatialAssistHudChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        foreach(bool advanced in new[]{false,true})
+        foreach(bool abs in new[]{false,true})
+        for(int mask=0;mask<16;mask++)
+        {
+            var requested=(SpatialAssistOptions)mask;
+            var settings=new SpatialAssistSettings(advanced,abs,requested);
+            bool ebd=advanced&&abs&&(mask&1)!=0,esc=ebd&&(mask&2)!=0,
+                rsc=esc&&(mask&4)!=0,brake=rsc&&(mask&8)!=0;
+            Require(settings.Requested==requested&&settings.Has(SpatialAssistOptions.Ebd)==ebd&&
+                settings.Has(SpatialAssistOptions.Esc)==esc&&settings.Has(SpatialAssistOptions.Rsc)==rsc&&
+                settings.Has(SpatialAssistOptions.RscBrake)==brake,"Assist dependency matrix");
+            foreach(var option in new[]{SpatialAssistOptions.Ebd,SpatialAssistOptions.Esc,SpatialAssistOptions.Rsc,SpatialAssistOptions.RscBrake})
+                Require(settings.Label(option)==(settings.Has(option)?"ON":(requested&option)!=0?"WAIT":"OFF"),"Requested/effective label");
+        }
+        for(int i=0;i<16;i++)
+        {
+            bool enabled=(i&1)!=0,active=(i&2)!=0,unavailable=(i&4)!=0,failed=(i&8)!=0;
+            var expected=!enabled?SpatialAssistHudData.Lamp.Off:failed?SpatialAssistHudData.Lamp.Fault:
+                active?SpatialAssistHudData.Lamp.Active:unavailable?SpatialAssistHudData.Lamp.Limited:SpatialAssistHudData.Lamp.Ready;
+            Require(SpatialAssistHudData.Resolve(enabled,active,unavailable,failed)==expected,"Lamp priority");
+        }
+        var legacy=new RefinedSpatialDrivingSession();
+        var old=new SpatialAssistHudData(legacy);
+        Require(old.Abs==SpatialAssistHudData.Lamp.Off&&old.Tcs==SpatialAssistHudData.Lamp.Off&&
+            old.Ebd==SpatialAssistHudData.Lamp.Off&&old.Esc==SpatialAssistHudData.Lamp.Off&&old.Rsc==SpatialAssistHudData.Lamp.Off,"Legacy lamps");
+        foreach(int failed in new[]{0,1,2})
+        {
+            var session=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalTcs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,
+                experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,experimentalAssistFailsafe:true,
+                initialCircuitA:new SpatialBrakeHydraulics.State(failed>=1?1:0,0),
+                initialCircuitB:new SpatialBrakeHydraulics.State(failed==2?1:0,0));
+            var initial=new SpatialAssistHudData(session);
+            Require(initial.BrakeMask==(failed==0?15:failed==1?6:0)&&initial.BrakeDegraded==(failed!=0)&&
+                initial.BrakeFailed==(failed==2)&&initial.Faults==SpatialAssistFault.None,"Initial HUD capacity");
+            session.Step(default);
+            var current=new SpatialAssistHudData(session);
+            Require(current.BrakeFailed==(failed==2)&&current.Abs==(failed==2?SpatialAssistHudData.Lamp.Fault:
+                failed==1?SpatialAssistHudData.Lamp.Limited:SpatialAssistHudData.Lamp.Ready),"Brake fault lamp");
+            Require(failed!=2||current.Esc==SpatialAssistHudData.Lamp.Fault&&current.Rsc!=SpatialAssistHudData.Lamp.Fault,"Independent RSC lamp");
+            Require(session.Ticks==1&&new SpatialAssistHudData(session).Summary==current.Summary,"Read only snapshot");
+            session.Reset();Require(new SpatialAssistHudData(session).Faults==SpatialAssistFault.None,"HUD reset");
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL ASSIST HUD PASS");
     }
 
     private static void SpatialRscComparison(bool extended)
