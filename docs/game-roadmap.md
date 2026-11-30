@@ -275,3 +275,5 @@
 - **FFB 6차(네이티브 내부 전송/워치독):** 단일 C++ worker가 생명주기 및 finite write를 소유, 최신 완료 틱 mailbox·중복 갱신 차단·제출 기준 100ms 이하 만료·5ms 권한 확인·±0.25 제한, 만료/정지/포커스/장치/오류 시 정리 및 재활성 차단. DirectInput 내부 SetParameters(DIEP_START) 경로 추가, 0은 Stop, 비 DI_OK 전송 결과 실패. CTest fake backend로 Unity 호출 없이 만료 및 stop/permission/write/setup/cleanup 오류 검증. C ABI/Unity에서 생성 호출 없음, ABI v2 유지. OS 스케줄링·차단 driver call/프로세스 정지·하드웨어 자체 lease 보장 불가, 실제 장치 인증/극성/비상 물리 차단 전 출력 금지.
 
 - **FFB 7차(Unity↔native 가상 통합):** 별도 virtual ABI v1(32-byte status), generation token 단일 세션 open/submit/poll/close, C++ worker의 비구동 가상 backend만 export. F1 장치별 GUID 쌍 세션 프로필/극성/0–25% gain, N으로 native virtual 명시적 활성화(V managed virtual), 활성화 이후 물리 틱만 전달, pause/reset/focus/quit 정리, F9 상태. 프로필 저장/실제 극성·토크 보정 아님, 물리 장치 출력 API 없음. CTest 및 Windows .NET P/Invoke smoke, Unity 실기기 미검증.
+
+- **FFB 8차(가상 프로필 저장/검증 보고):** GUID 쌍 기준 최대 16개 virtual polarity/gain 버전형 PlayerPrefs 저장, F1 draft 복사/선택/삭제/전체 삭제/Apply & save, 잘못된 데이터 및 중복/미래 버전 전체 거부, 용량 초과 자동 삭제 없음. 재시작 후 선택 및 무장 자동 복구 없음. 장치 조회/dry-run 결과와 실측 극성·토크·만료·비상 차단·disconnect/freeze/stall·Unity 실기기 미검증 분리한 클립보드 보고서. 물리 출력 영구 차단 상태 유지, 순수 회귀 추가.

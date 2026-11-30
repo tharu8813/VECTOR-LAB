@@ -68,7 +68,18 @@ namespace VectorLab.Research
         private SpatialFfbDiscovery.Preparation padFfbPlan;
         private float padFfbDryCommand;
         private readonly SpatialNativeVirtualFeedback nativeVirtual=new SpatialNativeVirtualFeedback();
-        private SpatialFfbVirtualProfile virtualProfile;
+        private SpatialFfbVirtualProfile virtualProfile,virtualProfileDraft;
+        private const string FfbProfileKey="VectorLab.FfbVirtualProfiles.v1";
+        private SpatialFfbProfileStore ffbProfiles=new SpatialFfbProfileStore(),ffbProfilesDraft;
+        private bool ffbProfilesLoaded;
+        private string ffbProfileMessage="";
+        private void LoadFfbProfiles()
+        {
+            if(ffbProfilesLoaded)return;
+            ffbProfilesLoaded=true;
+            if(!SpatialFfbProfileStore.TryDecode(PlayerPrefs.GetString(FfbProfileKey,""),out ffbProfiles))
+                ffbProfileMessage="Invalid saved FFB profiles; using empty defaults";
+        }
         private ulong nativeArmTick;
         private bool nativeVirtualRequested;
         private static bool WindowsFfbPlatform=>
@@ -109,7 +120,8 @@ namespace VectorLab.Research
         }
         private void OpenPadSettings()
         {
-            LoadPadProfile();PausePreview();padDraft=padProfile.Copy();padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;padCalibrationMessage="";
+            LoadPadProfile();LoadFfbProfiles();PausePreview();padDraft=padProfile.Copy();
+            ffbProfilesDraft=ffbProfiles.Copy();virtualProfileDraft=virtualProfile;padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;padCalibrationMessage="";
         }
         private void ClosePadSettings(bool apply)
         {
@@ -117,8 +129,14 @@ namespace VectorLab.Research
             {
                 if(padDraft==null||!padDraft.Valid)return;
                 padProfile=padDraft.Copy();
+                if(ffbProfilesDraft!=null)
+                {
+                    ffbProfiles=ffbProfilesDraft.Copy();virtualProfile=virtualProfileDraft;
+                    PlayerPrefs.SetString(FfbProfileKey,ffbProfiles.Encode());
+                }
                 PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();
             }
+            ffbProfilesDraft=null;virtualProfileDraft=default;
             padDraft=null;padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;ClearGamepad();
             // Remain paused; P explicitly resumes. Never resume with held controls.
         }
@@ -1413,8 +1431,8 @@ namespace VectorLab.Research
         }
         private void DrawFfbDiscovery(float w,float h)
         {
-            float x=(w-850)*.5f,y=(h-650)*.5f;
-            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,650),HudPanel);
+            float x=(w-850)*.5f,y=(h-670)*.5f;
+            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,670),HudPanel);
             x+=20;y+=14;
             HudLabel(new Rect(x,y,810,25),"DIRECTINPUT FFB DISCOVERY / READ ONLY",hudTitle,HudAccent);
             if(GUI.Button(new Rect(x,y+38,200,30),"Scan attached devices",hudButton))
@@ -1449,19 +1467,40 @@ namespace VectorLab.Research
                     HudLabel(new Rect(x,y+358,810,22),padFfbPlan.Status,hudSmall,padFfbPlan.Success?HudAccent:HudWarning);
                     if(padFfbPlan.Success)HudLabel(new Rect(x,y+383,810,22),$"Axis 0x{plan.AxisId:X} | magnitude {plan.Magnitude} | {plan.DurationUs} us",hudText,Color.white);
                 }
-                bool selected=virtualProfile.Matches(device.Instance,device.Product);
-                bool invert=selected&&virtualProfile.Inverted;
-                float gain=selected?(float)virtualProfile.Gain:.1f;
-                if(GUI.Button(new Rect(x,y+425,230,30),invert?"Virtual polarity: reversed":"Virtual polarity: normal",hudButton)&&eligible)
-                    virtualProfile=new SpatialFfbVirtualProfile(device.Instance,device.Product,!invert,gain);
+                bool saved=ffbProfilesDraft.TryGet(device.Instance,device.Product,out var profile);
+                bool invert=saved&&profile.Inverted;
+                float gain=saved?(float)profile.Gain:.1f;
+                bool editEnabled=GUI.enabled;GUI.enabled=editEnabled&&eligible;
+                if(GUI.Button(new Rect(x,y+425,230,30),invert?"Virtual polarity: reversed":"Virtual polarity: normal",hudButton))invert=!invert;
                 float changedGain=DrawPadSlider(x,y+463,"Virtual gain",gain,0,.25f);
-                if(eligible&&changedGain!=gain)virtualProfile=new SpatialFfbVirtualProfile(device.Instance,device.Product,invert,changedGain);
-                if(eligible&&GUI.Button(new Rect(x,y+501,230,30),"Select virtual profile",hudButton))
-                    virtualProfile=new SpatialFfbVirtualProfile(device.Instance,device.Product,invert,changedGain);
-                HudLabel(new Rect(x+245,y+506,565,22),virtualProfile.Matches(device.Instance,device.Product)?"Selected for virtual output only":"Not selected",hudSmall,Color.white);
+                bool choose=GUI.Button(new Rect(x,y+501,230,30),"Select / save profile",hudButton);
+                if(eligible&&(choose||changedGain!=gain||invert!=(saved&&profile.Inverted)))
+                {
+                    var edited=new SpatialFfbVirtualProfile(device.Instance,device.Product,invert,changedGain);
+                    if(ffbProfilesDraft.Set(edited))
+                    {virtualProfileDraft=edited;ffbProfileMessage="Draft updated; Apply & save to commit";}
+                    else ffbProfileMessage="Profile limit reached; remove an old profile";
+                }
+                GUI.enabled=editEnabled&&saved;
+                if(GUI.Button(new Rect(x+245,y+501,155,30),"Forget profile",hudButton))
+                {
+                    ffbProfilesDraft.Remove(device.Instance,device.Product);
+                    if(virtualProfileDraft.Matches(device.Instance,device.Product))virtualProfileDraft=default;
+                    ffbProfileMessage="Profile removed in draft";
+                }
+                GUI.enabled=editEnabled;
+                if(GUI.Button(new Rect(x+420,y+501,200,30),"Copy qualification report",hudButton))
+                {
+                    GUIUtility.systemCopyBuffer=SpatialFfbQualification.Report(padDiscovery,device.Instance,device.Product,padFfbPlan);
+                    ffbProfileMessage="Diagnostic report copied; physical output blocked";
+                }
+                HudLabel(new Rect(x,y+535,810,22),virtualProfileDraft.Matches(device.Instance,device.Product)?"Selected in draft / virtual only":saved?"Saved profile / not selected":"No stored profile",hudSmall,Color.white);
             }
-            HudLabel(new Rect(x,y+548,810,24),"N: native virtual output after resume / no physical output. GUIDs not mapped to Unity slots.",hudSmall,Color.white);
-            if(GUI.Button(new Rect(x,y+582,230,34),"Back to settings",hudButton)){padDiscoveryPage=false;padFfbPlan=null;}
+            HudLabel(new Rect(x,y+557,810,22),ffbProfileMessage,hudSmall,Color.white);
+            HudLabel(new Rect(x,y+578,810,22),"Apply & save commits preferences. N starts virtual output only after explicit selection.",hudSmall,Color.white);
+            if(GUI.Button(new Rect(x,y+602,230,28),"Back to settings",hudButton)){padDiscoveryPage=false;padFfbPlan=null;}
+            if(GUI.Button(new Rect(x+250,y+602,230,28),"Clear all saved profiles (draft)",hudButton))
+            {ffbProfilesDraft=new SpatialFfbProfileStore();virtualProfileDraft=default;ffbProfileMessage="All profiles removed in draft";}
         }
         private void DrawPadSettings(float w,float h)
         {
