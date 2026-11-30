@@ -1,3 +1,6 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #include "discovery.h"
 #include "torque_worker.h"
 #include <mutex>
@@ -39,10 +42,20 @@ struct Session {
     explicit Session():worker(backend){}
 };
 // Explicit close owns join. Never join a live thread under DLL loader lock.
-// A forgotten virtual-only session has no physical resources.
+// A forgotten virtual-only session expires and can be reclaimed on explicit open.
 std::mutex gate;
 Session* session=nullptr;
 uint64_t generation=0;
+bool modulePinned=false;
+// Prevent unloading worker code during editor domain reload or a forgotten
+// virtual session. Pin is process-lifetime; no loader-lock join.
+bool pinModule(){
+    if(modulePinned)return true;
+    HMODULE module=nullptr;
+    modulePinned=GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+        reinterpret_cast<LPCWSTR>(&gate),&module)!=FALSE;
+    return modulePinned;
+}
 bool valid(uint64_t token){return session&&token&&token==generation;}
 }
 uint32_t __cdecl vl_ffb_virtual_abi(){return 1;}
@@ -52,7 +65,14 @@ int32_t __cdecl vl_ffb_virtual_open(uint64_t* token){
     *token=0;
     try{
         std::lock_guard<std::mutex> lock(gate);
-        if(session||generation==UINT64_MAX)return -2;
+        if(generation==UINT64_MAX)return -2;
+        if(session){
+            const auto state=session->worker.snapshot().status;
+            if(state!=TorqueWorker::Status::Fault&&state!=TorqueWorker::Status::Stopped)return -2;
+            // Explicit open may reclaim an already terminal orphan, never a live worker.
+            delete session;session=nullptr;
+        }
+        if(!pinModule())return -3;
         session=new Session();*token=++generation;return 0;
     }catch(...){return -3;}
 }

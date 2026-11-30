@@ -164,7 +164,7 @@ namespace VectorLab.Research
             ulong tick=(ulong)spatialSession.Ticks;
             if(tick<nativeArmTick){StopVirtualFeedback("Tick reset");return;}
             nativeVirtual.Update(tick-nativeArmTick,command);
-            if(!nativeVirtual.Active)nativeVirtualRequested=false;
+            if(!nativeVirtual.Active||nativeVirtual.ClosePending)nativeVirtualRequested=false;
         }
         private void UpdateVirtualFeedback()
         {
@@ -1784,11 +1784,18 @@ namespace VectorLab.Research
         }
         private void OnApplicationFocus(bool focused)
         {
-            if(!focused&&drivingMode&&Application.isPlaying&&!Application.isBatchMode&&Initialized)PausePreview();
+            if(!focused)
+            {
+                StopVirtualFeedback("Focus lost");
+                if(drivingMode&&Application.isPlaying&&!Application.isBatchMode&&Initialized)PausePreview();
+            }
         }
-        private void OnApplicationPause(bool paused){if(paused&&drivingMode)PausePreview();}
+        private void OnApplicationPause(bool paused)
+        {
+            if(paused){StopVirtualFeedback("Application paused");if(drivingMode&&Initialized)PausePreview();}
+        }
         private void OnApplicationQuit(){StopVirtualFeedback("Quit");}
-        private void OnDisable(){running=false;padDraft=null;Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
+        private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
             gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;

@@ -44,23 +44,26 @@ namespace VectorLab.Research
         [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int vl_ffb_virtual_close(ulong token);
         private ulong token,lastTick;
         public bool Active=>token!=0;
+        public bool ClosePending {get;private set;}
         public Status Last {get;private set;}
         public string Message {get;private set;}="Off";
         public bool Open(bool windowsX64)
         {
-            if(Active||!windowsX64)return false;
+            if(!windowsX64)return false;
+            if(ClosePending)Close("Retry previous close");
+            if(Active)return false;
             try
             {
                 if(Marshal.SizeOf(typeof(Status))!=Size||vl_ffb_virtual_abi()!=Abi||vl_ffb_virtual_size()!=Size)
                 {Message="Virtual ABI mismatch";return false;}
                 if(vl_ffb_virtual_open(out token)!=0||token==0){token=0;Message="Virtual open failed";return false;}
-                lastTick=0;Last=default;Message="Starting virtual worker";return true;
+                lastTick=0;ClosePending=false;Last=default;Message="Starting virtual worker";return true;
             }
             catch(Exception e){token=0;Message=e.GetType().Name;return false;}
         }
         public bool Poll()
         {
-            if(!Active)return false;
+            if(!Active||ClosePending)return false;
             try
             {
                 if(vl_ffb_virtual_poll(token,out Status status)!=0||(uint)status.State>3||
@@ -87,8 +90,14 @@ namespace VectorLab.Research
         {
             Message=reason;
             if(!Active)return;
-            ulong previous=token;token=0;lastTick=0;
-            try{if(vl_ffb_virtual_close(previous)!=0)Message=reason+" / close failed";}
+            ClosePending=true;
+            try
+            {
+                int result=vl_ffb_virtual_close(token);
+                // -1 means this generation no longer owns a session.
+                if(result==0||result==-1){token=0;lastTick=0;ClosePending=false;}
+                else Message=reason+" / close failed ("+result+")";
+            }
             catch(Exception e){Message=reason+" / "+e.GetType().Name;}
         }
         public void Dispose()=>Close("Disposed");
