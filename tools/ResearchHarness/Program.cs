@@ -16,6 +16,7 @@ internal static class Program
         yield return ("spatial-render-snapshots",SpatialRenderSnapshotChecks);
         yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
+        yield return ("spatial-tire-load-sensitivity",SpatialTireLoadSensitivityChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1745,6 +1746,57 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialTireLoadSensitivityChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        double previousFactor=2,previousCapacity=-1;
+        for(int n=0;n<=256;n++)
+        {
+            double load=RefinedUnsprungSuspension.MaxTireForce*(n/256.0);
+            double factor=SpatialTireLoadSensitivity.Factor(load);
+            Require(factor>=.75&&factor<=1.2&&factor<=previousFactor+1e-12,"Load coefficient monotonic");
+            Require(load*factor>=previousCapacity-1e-9,"Absolute capacity monotonic");
+            previousFactor=factor;previousCapacity=load*factor;
+            foreach(double surface in new[]{0d,.15,1,2})
+            {
+                double effective=SpatialTireLoadSensitivity.Surface(load,surface);
+                Require(effective>=0&&effective<=2&&(surface!=0||effective==0),"Effective surface");
+                var sample=RefinedTireFriction.Evaluate(10,3,15/RefinedUnsprungSuspension.Radius,load,RefinedUnsprungSuspension.Radius,effective);
+                Require(sample.ContactPower<=1e-8&&sample.Utilization<=1+1e-12,"Combined grip audit");
+                if(load>0&&effective>0)
+                {
+                    double x=sample.LongitudinalForce/(load*RefinedTireFriction.LongitudinalMu*effective);
+                    double y=sample.LateralForce/(load*RefinedTireFriction.LateralMu*effective);
+                    Require(x*x+y*y<=1+1e-10,"Load-sensitive friction ellipse");
+                }
+            }
+        }
+        double Cap(double load)=>load*SpatialTireLoadSensitivity.Surface(load,1);
+        Require(SpatialTireLoadSensitivity.Factor(3000)==1&&Cap(1500)+Cap(4500)<2*Cap(3000),"Unequal axle load reduces total capacity");
+        foreach(double invalid in new[]{-1d,double.NaN,double.PositiveInfinity,RefinedUnsprungSuspension.MaxTireForce+1d})
+        {
+            bool rejected=false;
+            try{SpatialTireLoadSensitivity.Factor(invalid);}catch(ArgumentException){rejected=true;}
+            Require(rejected,"Invalid load rejected");
+        }
+        var a=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalAbs:true,experimentalTcs:true);
+        var b=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalAbs:true,experimentalTcs:true,experimentalLoadSensitivity:false);
+        var c=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalAbs:true,experimentalTcs:true,experimentalLoadSensitivity:true);
+        Require(!a.Rig.ExperimentalLoadSensitivity&&c.Rig.ExperimentalLoadSensitivity,"Opt-in contract");
+        double changed=0;
+        for(int i=0;i<60;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<42,brake:i>=42,steer:i>=24&&i<42?.5f:0);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var before=c.Rig.Momentum();var t=c.Step(input);
+            var residual=c.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+            Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Load-sensitive driving audit");
+            changed+=(t.TireImpulse-a.LastTick.TireImpulse).magnitude;
+        }
+        Require(changed>1e-6,"Load-sensitive path exercised");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE LOAD SENSITIVITY PASS | balanced={2*Cap(3000):F3} N equivalent | shifted={Cap(1500)+Cap(4500):F3} | impulse_difference={changed:R}"));
     }
 
     private static void SpatialCamberTractionChecks()
