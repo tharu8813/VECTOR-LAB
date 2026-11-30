@@ -32,6 +32,7 @@ internal static class Program
         yield return ("spatial-engine-clutch-integration",SpatialEngineClutchIntegrationChecks);
         yield return ("spatial-clutch-pedal",SpatialClutchPedalChecks);
         yield return ("spatial-engine-ignition",SpatialEngineIgnitionChecks);
+        yield return ("spatial-drivetrain-losses",SpatialDrivetrainLossChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -209,6 +210,74 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialDrivetrainLossChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/480;
+        double idle=SpatialEngineClutch.IdleOmega,I=SpatialEngineClutch.WheelInertia;
+        int cases=0;
+        foreach(int gear in new[]{-1,0,1,2,3,4,5,6})
+        foreach(double engine in new[]{0d,idle,350,800})
+        foreach(double left in new[]{-50d,0,10,50})
+        foreach(double right in new[]{-50d,0,10,50})
+        foreach(double engagement in new[]{0d,.25,1})
+        {
+            var ideal=SpatialEngineClutch.Step(engine,left,right,gear,.5,engagement,dt);
+            var lossy=SpatialEngineClutch.Step(engine,left,right,gear,.5,engagement,dt,drivetrainLosses:true);
+            double loss=lossy.GearLoss+lossy.FinalDriveLoss;
+            Require(lossy.GearLoss>=0&&lossy.FinalDriveLoss>=0&&Math.Abs(lossy.EnergyResidual)<1e-6&&
+                Math.Abs(lossy.EngineAngularResidual)<1e-8&&Math.Abs(lossy.WheelAngularResidual)<1e-8,"Loss ledger");
+            Require(ideal.ClutchImpulse==lossy.ClutchImpulse&&Math.Abs(lossy.WheelImpulse)<=Math.Abs(ideal.WheelImpulse)+1e-9&&
+                lossy.WheelImpulse*ideal.WheelImpulse>=0&&Math.Abs((lossy.LeftOmega-lossy.RightOmega)-(left-right))<1e-9,"Passive equal axle transfer");
+            Require(Math.Abs(SpatialEngineClutch.Energy(ideal.EngineOmega,ideal.LeftOmega,ideal.RightOmega)-
+                SpatialEngineClutch.Energy(lossy.EngineOmega,lossy.LeftOmega,lossy.RightOmega)-loss)<1e-6,"Actual energy loss");
+            if(gear==0||engagement==0)Require(loss==0&&ideal.EngineOmega==lossy.EngineOmega&&ideal.LeftOmega==lossy.LeftOmega&&ideal.RightOmega==lossy.RightOmega,"No disconnected loss");
+            if(ideal.ClutchImpulse>0)
+            {
+                double mean=(left+right)*.5,after=(ideal.LeftOmega+ideal.RightOmega)*.5;
+                double expected=Math.Max(0,I*(after-mean)*(after+mean))*(1-SpatialEngineClutch.GearEfficiency(gear)*SpatialEngineClutch.FinalDriveEfficiency);
+                Require(Math.Abs(loss-expected)<1e-8,"Forward receiving work fraction");
+            }
+            cases++;
+        }
+        var forward=SpatialEngineClutch.Step(idle,0,0,1,1,1,dt,drivetrainLosses:true);
+        var reverse=SpatialEngineClutch.Step(idle,0,0,-1,1,1,dt,drivetrainLosses:true);
+        var overrun=SpatialEngineClutch.Step(idle,30,30,1,0,1,dt,drivetrainLosses:true);
+        Require(forward.WheelImpulse>0&&reverse.WheelImpulse<0&&forward.GearLoss>0&&reverse.FinalDriveLoss>0&&
+            overrun.ClutchImpulse<0&&overrun.CrankMeshDragImpulse>0&&overrun.GearLoss>0&&overrun.FinalDriveLoss>0,"Both flow directions");
+        var a=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true);
+        var b=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalDrivetrainLosses:false);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.Rig.PhysicalEngineOmega==b.Rig.PhysicalEngineOmega&&b.LastTick.EngineGearLoss==0&&b.LastTick.EngineFinalDriveLoss==0,"Disabled parity");
+        }
+        foreach(float grip in new[]{1f,.15f})
+        {
+            var s=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),experimentalTcs:true,
+                experimentalAbs:true,experimentalPhysicalPowertrain:true,experimentalDrivetrainLosses:true);
+            double gear=0,final=0,work=0,drag=0,clutch=0,drive=0;int cuts=0;
+            for(int i=0;i<80;i++)
+            {
+                var before=s.Rig.Momentum();
+                var t=s.Step(new RefinedSpatialDrivingSession.Input(gas:i<64,brake:i>=64));
+                var residual=s.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse;
+                Require(residual.magnitude<.2f&&Math.Abs(t.EngineEnergyResidual)<1e-5&&
+                    t.EngineGearLoss>=0&&t.EngineFinalDriveLoss>=0&&t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6,"Integrated drivetrain loss ledger");
+                if(i>=64)Require(t.EngineGearLoss==0&&t.EngineFinalDriveLoss==0,"Service brake clutch disconnected");
+                gear+=t.EngineGearLoss;final+=t.EngineFinalDriveLoss;work+=t.EngineCombustionWork;
+                drag+=t.EngineDragLoss;clutch+=t.EngineClutchLoss;drive+=t.DriveWork;cuts+=t.TcsInterventions;
+            }
+            double delta=.5*SpatialEngineClutch.EngineInertia*(s.Rig.PhysicalEngineOmega*s.Rig.PhysicalEngineOmega-idle*idle);
+            Require(gear>0&&final>0&&Math.Abs(delta+drive-work+drag+clutch+gear+final)<1e-4,"Cumulative lossy drivetrain audit");
+            if(grip<1)Require(cuts>0,"Losses with TCS intervention");
+            Console.WriteLine("VECTOR LAB DRIVETRAIN LOSS | grip="+grip+" gear="+gear+" final="+final+" wheel="+drive+" cuts="+cuts);
+            s.Reset();Require(s.LastTick.EngineGearLoss==0&&s.LastTick.EngineFinalDriveLoss==0,"Loss reset");
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL DRIVETRAIN LOSSES PASS | cases="+cases);
     }
 
     private static void SpatialEngineIgnitionChecks()
