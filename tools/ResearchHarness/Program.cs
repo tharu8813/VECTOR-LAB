@@ -38,6 +38,7 @@ internal static class Program
         yield return ("spatial-cooling-circuit",SpatialCoolingCircuitChecks);
         yield return ("spatial-powertrain-wear",SpatialPowertrainWearChecks);
         yield return ("spatial-cooling-damage",SpatialCoolingDamageChecks);
+        yield return ("spatial-structural-powertrain",SpatialStructuralPowertrainChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -215,6 +216,80 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialStructuralPowertrainChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        RefinedSpatialDrivingSession Create(bool structural=true,bool ignition=false)=>
+            new RefinedSpatialDrivingSession(manualTransmission:true,breakable:true,experimentalPhysicalPowertrain:true,
+                experimentalStructuralPowertrain:structural,experimentalIgnition:ignition);
+        int Cut(RefinedSpatialDrivingSession s,SpatialPowertrainStructure.LinkKind kind,bool firstOnly=false)
+        {
+            int count=0;
+            for(int i=0;i<s.Rig.Model.BeamCount;i++)
+                if(SpatialPowertrainStructure.Classify(s.Rig.Model.Beam(i))==kind&&s.Rig.Solver.BreakBeam(i))
+                {count++;if(firstOnly)break;}
+            return count;
+        }
+        var a=Create(false);var b=Create();
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            var healthy=b.Rig.StructuralPowertrain.Value;
+            Require(healthy.EngineFactor==1&&healthy.TransferFactor==1&&a.Rig.PhysicalEngineOmega==b.Rig.PhysicalEngineOmega,"Intact parity");
+        }
+        var partial=Create();
+        Require(Cut(partial,SpatialPowertrainStructure.LinkKind.EngineMount,true)==1,"Partial mount fracture");
+        var status=partial.Rig.StructuralPowertrain.Value;
+        Require(status.EngineAvailable&&status.EngineFactor>0&&status.EngineFactor<1&&status.TransferFactor==1,"Partial mount derating");
+        var normal=Create();
+        var healthyTick=normal.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+        var partialTick=partial.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+        Require(partialTick.EngineCombustionWork<healthyTick.EngineCombustionWork&&Math.Abs(partialTick.EngineEnergyResidual)<1e-5,"Partial mount physical effect");
+        var disconnected=Create();
+        disconnected.Step(new RefinedSpatialDrivingSession.Input(manualGear:1,clutchPedal:1));
+        for(int i=0;i<30;i++)disconnected.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:1));
+        Require(Cut(disconnected,SpatialPowertrainStructure.LinkKind.Coupling)>0,"Coupling fracture");
+        var separated=disconnected.Rig.StructuralPowertrain.Value;
+        Require(separated.EngineAvailable&&!separated.TransmissionAvailable&&separated.TransferFactor==0,"Transmission disconnected");
+        var noDrive=disconnected.Step(new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:0));
+        Require(noDrive.RearInputAngularImpulse==0&&noDrive.DriveWork==0&&noDrive.EngineClutchLoss==0&&
+            noDrive.EngineCombustionWork>0&&Math.Abs(noDrive.EngineEnergyResidual)<1e-5,"No ghost drive after separation");
+        var failed=Create(ignition:true);
+        Require(Cut(failed,SpatialPowertrainStructure.LinkKind.EngineMount)>0,"Engine mount fracture");
+        Require(!failed.Rig.StructuralPowertrain.Value.EngineAvailable,"Engine unavailable");
+        double omega=failed.Rig.PhysicalEngineOmega;
+        var off=failed.Step(new RefinedSpatialDrivingSession.Input(gas:true,starter:true));
+        Require(!failed.StarterAllowed&&!failed.Rig.PhysicalEngineRunning&&off.EngineCombustionWork==0&&off.EngineStarterWork==0&&
+            off.RearInputAngularImpulse==0&&failed.Rig.PhysicalEngineOmega<omega&&failed.Rig.PhysicalEngineOmega>0&&
+            Math.Abs(off.EngineEnergyResidual)<1e-5,"Failed engine spin-down without energy deletion");
+        failed.Reset();Require(failed.Rig.StructuralPowertrain.Value.EngineFactor==1&&failed.Rig.StructuralPowertrain.Value.TransferFactor==1&&
+            failed.Rig.PhysicalEngineRunning,"Structural reset");
+        // Native frontal crash coupon: compare measured broken-link
+        // fractions against the solver's committed fracture flags.
+        var model=new RefinedFrontChassis(refineCabinSkin:true,drivingSupports:true);
+        var solver=model.CreateSolver(true,true);
+        var graph=new RefinedComponentGraph(model,solver);
+        var monitor=new SpatialPowertrainStructure(model,solver,graph);
+        for(int i=0;i<solver.NodeCount;i++)solver.ApplyImpulse(i,Vector3.forward*(4*model.Node(i).Mass));
+        for(int i=0;i<36;i++)solver.Step(1f/120,256,Vector3.zero);
+        var crash=monitor.Read();
+        double Expected(SpatialPowertrainStructure.LinkKind kind)
+        {
+            int count=0,intact=0;
+            for(int i=0;i<model.BeamCount;i++)if(SpatialPowertrainStructure.Classify(model.Beam(i))==kind)
+            {count++;if(!solver.IsBroken(i))intact++;}
+            return (double)intact/count;
+        }
+        Require(crash.EngineMountFraction==Expected(SpatialPowertrainStructure.LinkKind.EngineMount)&&
+            crash.TransmissionMountFraction==Expected(SpatialPowertrainStructure.LinkKind.TransmissionMount)&&
+            crash.CouplingFraction==Expected(SpatialPowertrainStructure.LinkKind.Coupling),"Native crash flags mapped");
+        Console.WriteLine("VECTOR LAB SPATIAL STRUCTURAL POWERTRAIN PASS | partial engine factor="+status.EngineFactor+
+            " detached transfer="+separated.TransferFactor+" crank after cutoff="+failed.Rig.PhysicalEngineOmega+
+            " crash mount fractions="+crash.EngineMountFraction+"/"+crash.TransmissionMountFraction+
+            " coupling="+crash.CouplingFraction);
     }
 
     private static void SpatialCoolingDamageChecks()

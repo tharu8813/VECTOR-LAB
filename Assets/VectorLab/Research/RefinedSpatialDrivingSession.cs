@@ -14,6 +14,7 @@ namespace VectorLab.Research
         public RefinedSpatialRoad Road { get; }
         public int Substeps { get; }
         public bool ExperimentalPhysicalPowertrain { get; }
+        public bool ExperimentalStructuralPowertrain { get; }
         public bool ExperimentalIgnition { get; }
         public bool ExperimentalDrivetrainLosses { get; }
         public bool ExperimentalThermal { get; }
@@ -71,8 +72,11 @@ namespace VectorLab.Research
             RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
             SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
             SpatialCoolingCircuit.State initialCoolant=default,bool experimentalPowertrainWear=false,
-            SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false)
+            SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false)
         {
+            if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
+                throw new ArgumentException("Structural powertrain requires physical engine");
+            ExperimentalStructuralPowertrain=experimentalStructuralPowertrain;
             if(experimentalCoolingDamage&&!experimentalCoolingCircuit)throw new ArgumentException("Cooling damage requires cooling circuit");
             if(!experimentalCoolingDamage&&(initialCoolant.Damage!=0||initialCoolant.LostFraction!=0))
                 throw new ArgumentException("Damaged coolant requires cooling damage model");
@@ -101,7 +105,7 @@ namespace VectorLab.Research
             // Road sessions exclude the old flat body plane. The optional
             // node terrain adapter supplies body reactions on the same road.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
-            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation);
+            Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
@@ -160,7 +164,7 @@ namespace VectorLab.Research
                     (input.ClutchPedal.HasValue?1.0-input.ClutchPedal.Value:(throttle||Math.Abs(speed)>1?1:0)):0;
                 // Explicit manual interlock: the pedal must be nearly fully
                 // pressed, not merely auto-disconnected by service braking.
-                StarterAllowed=ExperimentalIgnition&&(gear==0||
+                StarterAllowed=ExperimentalIgnition&&(Rig.StructuralPowertrain?.EngineAvailable??true)&&(gear==0||
                     (Powertrain.ManualTransmission&&input.ClutchPedal.GetValueOrDefault()>=.95f)||
                     (!Powertrain.ManualTransmission&&Math.Abs(speed)<=.35f&&braking));
                 bool starter=input.Starter&&StarterAllowed&&!Rig.PhysicalEngineRunning;
@@ -180,6 +184,7 @@ namespace VectorLab.Research
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine);
+            if(Rig.StructuralPowertrain?.EngineAvailable==false)StarterAllowed=false;
             if(engine.HasValue)Powertrain.SetPhysicalFeedback(Rig.PhysicalEngineOmega/SpatialEngineClutch.RpmToRadians,LastTick.RearInputAngularImpulse/(2*Dt));
             if(ExperimentalThermal)
             {
