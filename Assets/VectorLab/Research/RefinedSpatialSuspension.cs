@@ -22,6 +22,9 @@ namespace VectorLab.Research
         private readonly SpatialTireCondition.State[] tireCondition=new SpatialTireCondition.State[4];
         private readonly SpatialTireCondition.Result[] lastTireCondition=new SpatialTireCondition.Result[4];
         private readonly double[] tireConditionLoss=new double[4];
+        private readonly SpatialTirePressure.State[] tirePressure=new SpatialTirePressure.State[4];
+        private readonly double[] tireImpactDamage=new double[4];
+        public SpatialTirePressure.State TirePressure(RefinedSuspensionSupport.Corner c)=>tirePressure[Index(c)];
         public SpatialTireCondition.State TireCondition(RefinedSuspensionSupport.Corner c)=>tireCondition[Index(c)];
         public SpatialTireCondition.Result LastTireCondition(RefinedSuspensionSupport.Corner c)=>lastTireCondition[Index(c)];
         public SpatialTireRelaxation TireRelaxationState(RefinedSuspensionSupport.Corner c)=>tireRelaxation[Index(c)];
@@ -79,6 +82,7 @@ namespace VectorLab.Research
         public bool ExperimentalLoadSensitivity { get; }
         public bool ExperimentalTireRelaxation { get; }
         public bool ExperimentalTireCondition { get; }
+        public bool ExperimentalTirePressure { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -218,10 +222,10 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
-            ExperimentalTireCondition=experimentalTireCondition;
+            ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -294,6 +298,7 @@ namespace VectorLab.Research
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
+            Array.Clear(tirePressure,0,4);Array.Clear(tireImpactDamage,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
             BrokenGuideCount=DetachedWheelCount=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
@@ -488,7 +493,8 @@ namespace VectorLab.Research
         private double EffectiveTireSurface(int i,double load,double surface)
         {
             double effective=ExperimentalLoadSensitivity?SpatialTireLoadSensitivity.Surface(load,surface):surface;
-            return ExperimentalTireCondition?effective*tireCondition[i].GripFactor:effective;
+            if(ExperimentalTireCondition)effective*=tireCondition[i].GripFactor;
+            return ExperimentalTirePressure?effective*tirePressure[i].GripFactor:effective;
         }
         private double TcsWheelTorqueLimit(int i,Sample support,RefinedTireDrive.Command command,double requested,float h)
         {
@@ -620,6 +626,7 @@ namespace VectorLab.Research
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
             if(ExperimentalTireCondition)Array.Clear(tireConditionLoss,0,4);
+            if(ExperimentalTirePressure)Array.Clear(tireImpactDamage,0,4);
             int ccdHits=0;double ccdLoss=0;
             int absMask=0,absInterventions=0;double absReleased=0;
             int tcsMask=0,tcsInterventions=0;double tcsCut=0,tcsRejected=0;
@@ -770,6 +777,8 @@ namespace VectorLab.Research
                         hub[i]=response.Position;velocity[i]=response.Velocity;
                         var curbImpulse=(velocity[i]-before)*WheelMass;
                         roadImpulse+=curbImpulse;
+                        if(ExperimentalTirePressure)
+                            tireImpactDamage[i]=Math.Min(1,tireImpactDamage[i]+SpatialTirePressure.ImpactDamage(curbImpulse.magnitude));
                         if(samples[i].Attached&&!detached[i])
                         {
                             if(i==0)frontLeftCurb+=curbImpulse.magnitude;
@@ -820,6 +829,11 @@ namespace VectorLab.Research
                     lastTireCondition[i]=result;tireCondition[i]=result.Stored;
                 }
             }
+            // Commit pressure after the mechanical tick, so all slices used
+            // the same previous pressure. Detached and airborne tires leak too.
+            if(ExperimentalTirePressure)
+                for(int i=0;i<4;i++)
+                    tirePressure[i]=SpatialTirePressure.Step(tirePressure[i],tireImpactDamage[i],dt);
             double engineResidual=engine.HasValue?.5*SpatialEngineClutch.EngineInertia*PhysicalEngineOmega*PhysicalEngineOmega-
                 engineStart+driveWork-combustion-starterWork+engineDrag+clutchLoss+gearLoss+finalDriveLoss:0;
             if(engine.HasValue&&(!Finite(engineResidual)||Math.Abs(engineResidual)>1e-6*Math.Max(1,engineStart+combustion+starterWork)))
