@@ -19,6 +19,8 @@ namespace VectorLab.Research
         public bool ExperimentalThermal { get; }
         public bool ExperimentalThermalProtection { get; }
         public bool ExperimentalCoolingCircuit { get; }
+        public bool ExperimentalCoolingDamage { get; }
+        public double FrontPermanentCrush { get; private set; }
         public bool ExperimentalPowertrainWear { get; }
         private readonly SpatialPowertrainWear.State initialWearState;
         public SpatialPowertrainWear.State WearState { get; private set; }
@@ -69,8 +71,12 @@ namespace VectorLab.Research
             RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
             SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
             SpatialCoolingCircuit.State initialCoolant=default,bool experimentalPowertrainWear=false,
-            SpatialPowertrainWear.State initialWear=default)
+            SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false)
         {
+            if(experimentalCoolingDamage&&!experimentalCoolingCircuit)throw new ArgumentException("Cooling damage requires cooling circuit");
+            if(!experimentalCoolingDamage&&(initialCoolant.Damage!=0||initialCoolant.LostFraction!=0))
+                throw new ArgumentException("Damaged coolant requires cooling damage model");
+            ExperimentalCoolingDamage=experimentalCoolingDamage;
             if(experimentalPowertrainWear&&!experimentalThermal)throw new ArgumentException("Wear requires thermal model");
             if(!experimentalPowertrainWear&&(initialWear.EngineDamage!=0||initialWear.ClutchDamage!=0))
                 throw new ArgumentException("Initial wear requires wear model");
@@ -119,7 +125,7 @@ namespace VectorLab.Research
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
-            ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;
+            ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
             ThermalProtection=SpatialPowertrainThermal.Protection.Unrestricted;
             WearState=initialWearState;LastWearTick=default;AppliedEngineFactor=AppliedClutchFactor=1;
             Array.Clear(commands,0,4);
@@ -180,11 +186,14 @@ namespace VectorLab.Research
                 // Deposit only the committed mechanical ledger (never the
                 // rejected TCS trial). Brake/tire heat belongs elsewhere.
                 var beforeHeat=ThermalState;
+                if(ExperimentalCoolingDamage)
+                    FrontPermanentCrush=Math.Max(FrontPermanentCrush,SpatialCoolingCircuit.MeasureFrontCrush(Rig.Model,Rig.Solver));
                 LastThermalTick=SpatialPowertrainThermal.Step(ThermalState,LastTick.EngineCombustionWork,
                     LastTick.EngineDragLoss,LastTick.EngineClutchLoss,LastTick.EngineGearLoss,
                     LastTick.EngineFinalDriveLoss,LastTick.DifferentialLoss,Math.Abs(speed),Dt,
                     ExperimentalCoolingCircuit?CoolingState:(SpatialCoolingCircuit.State?)null,
-                    ExperimentalCoolingCircuit?Powertrain.EngineRpm:0);
+                    ExperimentalCoolingCircuit?Powertrain.EngineRpm:0,
+                    ExperimentalCoolingDamage?SpatialCoolingCircuit.RadiatorDamage(FrontPermanentCrush):0);
                 ThermalState=LastThermalTick.Stored;
                 if(ExperimentalCoolingCircuit)CoolingState=LastThermalTick.Cooling.Stored;
                 if(ExperimentalPowertrainWear)

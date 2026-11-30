@@ -54,7 +54,7 @@ namespace VectorLab.Research
             public readonly bool CoolingCircuitEnabled;
             public readonly SpatialCoolingCircuit.Result Cooling;
             public double TotalStored=>Stored.Total+Cooling.Stored.Total;
-            public double TotalRejected=>Cooled.Total+Cooling.RadiatorToAir;
+            public double TotalRejected=>Cooled.Total+Cooling.RadiatorToAir+Cooling.LeakedHeat;
             public Result(Heat stored,Heat input,Heat cooled,double estimated,double residual,
                 bool coolingEnabled=false,SpatialCoolingCircuit.Result cooling=default)
             {Stored=stored;Input=input;Cooled=cooled;EstimatedCombustionHeat=estimated;Residual=residual;
@@ -65,7 +65,7 @@ namespace VectorLab.Research
         // This split is first-order for continuous heat generation.
         public static Result Step(Heat previous,double combustionWork,double engineDragLoss,double clutchLoss,
             double gearLoss,double finalDriveLoss,double differentialLoss,double speed,double dt,
-            SpatialCoolingCircuit.State? cooling=null,double engineRpm=0)
+            SpatialCoolingCircuit.State? cooling=null,double engineRpm=0,double radiatorDamage=0)
         {
             if(!Nonnegative(combustionWork)||!Nonnegative(engineDragLoss)||!Nonnegative(clutchLoss)||
                 !Nonnegative(gearLoss)||!Nonnegative(finalDriveLoss)||!Nonnegative(differentialLoss)||
@@ -89,10 +89,10 @@ namespace VectorLab.Research
                 hot.Gearbox-stored.Gearbox,hot.FinalDrive-stored.FinalDrive);
             if(cooling.HasValue)
             {
-                var loop=SpatialCoolingCircuit.Step(stored.Engine,cooling.Value,engineRpm,speed,dt);
+                var loop=SpatialCoolingCircuit.Step(stored.Engine,cooling.Value,engineRpm,speed,dt,radiatorDamage);
                 stored=new Heat(loop.EngineHeat,stored.Clutch,stored.Gearbox,stored.FinalDrive);
                 double combined=stored.Total+loop.Stored.Total-previous.Total-cooling.Value.Total-input.Total+
-                    cooled.Total+loop.RadiatorToAir;
+                    cooled.Total+loop.RadiatorToAir+loop.LeakedHeat;
                 if(double.IsNaN(combined)||double.IsInfinity(combined)||
                     Math.Abs(combined)>1e-9*Math.Max(1,hot.Total+cooling.Value.Total))
                     throw new InvalidOperationException("Combined thermal circuit audit failed");
