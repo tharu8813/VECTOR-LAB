@@ -644,7 +644,8 @@ namespace VectorLab.Research
             Require(treadHeat>0,"Advanced tire runtime heat");
             Require(spatialSession.Rig.ExperimentalBrakeThermal&&spatialSession.Rig.ExperimentalBrakeWear&&
                 spatialSession.Rig.ExperimentalBrakeHydraulics&&spatialSession.Rig.ExperimentalBrakeFluid&&
-                spatialSession.Rig.ExperimentalBrakePressure&&spatialSession.Rig.ExperimentalAbsValve==spatialAbs,"Advanced brake preset");
+                spatialSession.Rig.ExperimentalBrakePressure&&spatialSession.Rig.ExperimentalAbsValve==spatialAbs&&
+                spatialSession.Rig.ExperimentalEbd==spatialAbs,"Advanced brake preset");
             for(int i=0;i<12;i++)Step(brake:true);
             double brakeHeat=0;
             for(int i=0;i<4;i++)brakeHeat+=spatialSession.Rig.BrakeThermal((RefinedSuspensionSupport.Corner)i).Heat;
@@ -680,6 +681,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
+                        experimentalEbd:advancedTires&&spatialAbs,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1000,7 +1002,7 @@ namespace VectorLab.Research
                         for(int i=0;i<4;i++)
                         {
                             var c=(RefinedSuspensionSupport.Corner)i;
-                            lines.Add(FormattableString.Invariant($"caliper={c} | pressure_fraction={spatialSession.Rig.BrakePressure(c).Fraction:R} | abs_valve={spatialSession.Rig.AbsValveMode(c)}"));
+                            lines.Add(FormattableString.Invariant($"caliper={c} | pressure_fraction={spatialSession.Rig.BrakePressure(c).Fraction:R} | abs_valve={spatialSession.Rig.AbsValveMode(c)} | ebd_cut_nm={spatialSession.Rig.LastEbdCutTorque(c):R}"));
                         }
                     }
                     if(spatialSession.ExperimentalThermal)
@@ -1483,7 +1485,10 @@ namespace VectorLab.Research
                     HudLabel(new Rect(30+(i%2)*180,267+(i/2)*22,175,22),FormattableString.Invariant(
                         $"{(i==0?"FL":i==1?"FR":i==2?"RL":"RR")}  {spatialSession.Rig.BrakePressure(c).Fraction:P1}  {spatialSession.Rig.AbsValveMode(c)}"),hudSmall,Color.white);
                 }
-                HudLabel(new Rect(30,316,360,20),"Valve control requires ABS enabled",hudSmall,muted);
+                double cut=0;
+                for(int i=0;i<4;i++)cut+=spatialSession.Rig.LastEbdCutTorque((RefinedSuspensionSupport.Corner)i);
+                HudLabel(new Rect(30,316,360,20),spatialSession.Rig.ExperimentalEbd?
+                    $"EBD peak cuts {cut:F0} Nm (sum of wheels)":"Valve / EBD require ABS enabled",hudSmall,cut>0?HudWarning:muted);
                 if(GUI.Button(new Rect(30,339,360,26),"Show brake status",hudButton))showHydraulicPanel=false;
                 return;
             }
