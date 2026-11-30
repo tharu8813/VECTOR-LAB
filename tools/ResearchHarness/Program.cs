@@ -31,6 +31,7 @@ internal static class Program
         yield return ("spatial-abs-valve",SpatialAbsValveChecks);
         yield return ("spatial-ebd",SpatialEbdChecks);
         yield return ("spatial-esc",SpatialEscChecks);
+        yield return ("spatial-rsc",SpatialRscChecks);
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -1878,6 +1879,75 @@ internal static class Program
 
     // Short matched-state diagnostics are mandatory; extended runs are opt-in.
     // The same independent body velocity/heading metric is used with ESC off.
+    private static void SpatialRscChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        SpatialRscController.Result Eval(double roll,double rate,double left=5000,double right=5000,double speed=8)=>
+            SpatialRscController.Evaluate(speed,roll,rate,left,right,10000);
+        Require(default(SpatialRscController.Result).EngineFactor==1&&Eval(0,0).EngineFactor==1&&
+            Eval(0,0,10000,0).EngineFactor==1,"RSC no static load-only cut");
+        Require(Eval(8,60).Active&&Eval(8,60).Risk==Eval(-8,-60).Risk&&
+            Eval(8,0,9900,100).Risk>Eval(8,0,100,9900).Risk,"RSC prediction and signed load transfer");
+        Require(Eval(30,0).Risk==1&&Math.Abs(Eval(30,0).EngineFactor-.1)<1e-12&&
+            Eval(30,0,speed:3).EngineFactor==1&&Eval(30,0,speed:-8).EngineFactor==1&&
+            Eval(30,0,0,0).EngineFactor==1,"RSC limits/bypass");
+        foreach(double speed in new[]{-8d,0,3,4,6,12})
+        foreach(double roll in new[]{-45d,-15,-5,0,5,15,45})
+        foreach(double rate in new[]{-200d,-60,0,60,200})
+        foreach(double load in new[]{0d,.1,.5,.9,1})
+        {
+            var a=Eval(roll,rate,10000*load,10000*(1-load),speed);
+            var b=Eval(-roll,-rate,10000*(1-load),10000*load,speed);
+            Require(a.Risk>=0&&a.Risk<=1&&a.EngineFactor>=SpatialRscController.MinimumEngineFactor-1e-12&&
+                a.EngineFactor<=1&&Math.Abs(a.Risk-b.Risk)<1e-12,"RSC bounds and symmetry");
+        }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalRsc:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"RSC dependency");
+        foreach(bool physical in new[]{false,true})
+        foreach(bool rsc in new[]{false,true})
+        {
+            var session=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalTcs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalEbd:true,
+                experimentalEsc:true,experimentalRsc:rsc,experimentalPhysicalPowertrain:physical);
+            var center=session.Center;
+            // Synthetic outward roll-rate seed on body nodes; no injected forces during the trial.
+            for(int i=0;i<session.Rig.Model.NodeCount;i++)
+            {
+                var n=session.Rig.Model.Node(i);
+                if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,n.Mass*(Vector3.forward*8+
+                    Vector3.Cross(Vector3.forward,session.Rig.Solver.Position(i)-center)*2f));
+            }
+            for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                Vector3.forward*8*RefinedSpatialSuspension.WheelMass);
+            double peak=0,min=1,cut=0;
+            for(int i=0;i<12;i++)
+            {
+                var before=session.Rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:i<8));
+                var rig=session.Rig;
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"RSC physics audit");
+                double factor=rig.LastRscAppliedEngineFactor,removed=rig.LastRscRejectedAxleAngularImpulse;
+                Require(factor>=SpatialRscController.MinimumEngineFactor-1e-12&&factor<=1&&removed>=0&&
+                    (rsc||factor==1&&removed==0&&!rig.LastRsc.Active)&&(i<8||factor==1&&removed==0),"RSC option/pedal isolation");
+                if(!physical)
+                {
+                    double raw=2*session.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt;
+                    Require(Math.Abs(raw-rig.LastEscRejectedAxleAngularImpulse-removed-tick.TcsRejectedAxleAngularImpulse-
+                        tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse)<1e-6,"RSC incremental axle accounting");
+                }
+                else Require(removed==0&&Math.Abs(tick.EngineEnergyResidual)<1e-4,"Physical throttle/energy accounting");
+                peak=Math.Max(peak,rig.LastRsc.Risk);min=Math.Min(min,factor);cut+=removed;
+            }
+            if(rsc)Require(peak>0&&min<1&&(physical||cut>0),"Actual RSC intervention "+physical);
+            session.Reset();
+            Require(!session.Rig.LastRsc.Active&&session.Rig.LastRscAppliedEngineFactor==1&&session.Rig.LastRscRejectedAxleAngularImpulse==0,"RSC reset");
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB RSC TRIAL | physical={physical} enabled={rsc} risk={peak:R} factor={min:R} cut_nms={cut:R}"));
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL RSC PASS");
+    }
+
     private static void SpatialStabilityComparison(bool extended)
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

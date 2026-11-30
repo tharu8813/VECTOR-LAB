@@ -143,6 +143,10 @@ namespace VectorLab.Research
         public bool ExperimentalAbsValve { get; }
         public bool ExperimentalEbd { get; }
         public bool ExperimentalEsc { get; }
+        public bool ExperimentalRsc { get; }
+        public SpatialRscController.Result LastRsc { get; private set; }
+        public double LastRscAppliedEngineFactor { get; private set; }=1;
+        public double LastRscRejectedAxleAngularImpulse { get; private set; }
         public SpatialEscController.Result LastEsc { get; private set; }
         private SpatialEscController.Result escSlice;
         // Minimum factor actually passed to positive propulsion this tick.
@@ -298,7 +302,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -329,6 +333,8 @@ namespace VectorLab.Research
             ExperimentalEbd=experimentalEbd;
             if(experimentalEsc&&!experimentalEbd)throw new ArgumentException("ESC requires EBD, ABS and pressure");
             ExperimentalEsc=experimentalEsc;
+            if(experimentalRsc&&!experimentalEsc)throw new ArgumentException("RSC requires ESC");
+            ExperimentalRsc=experimentalRsc;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -408,6 +414,7 @@ namespace VectorLab.Research
             brakeFluid[0]=initialFluidA;brakeFluid[1]=initialFluidB;Array.Clear(lastBrakeFluid,0,2);
             Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);Array.Clear(ebdCutTorque,0,4);
             Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;
+            LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -674,6 +681,36 @@ namespace VectorLab.Research
             double yaw=Vector3.Dot(fv-rv,right)/length;
             return SpatialEscController.Evaluate(speed,.5*(commands[0].SteerDegrees+commands[1].SteerDegrees),length,yaw,grip*.25,available,lateralSpeed);
         }
+        private SpatialRscController.Result EvaluateRsc(RefinedTireDrive.Command[] commands)
+        {
+            if(commands==null||DetachedWheelCount!=0)return default;
+            // Same connected cabin ring references used by Attitude().
+            if(!graph.IsAttached(7)||!graph.IsAttached(8)||!graph.IsAttached(14)||
+                !graph.IsAttached(15)||!graph.IsAttached(21)||!graph.IsAttached(22))return default;
+            double left=0,right=0;
+            for(int i=0;i<4;i++)
+            {
+                if(!samples[i].Attached)return default;
+                if(samples[i].GroundForce<=0)continue;
+                // World-up estimator is not qualified for banking/slopes.
+                if(samples[i].GroundNormal.y<.98f)return default;
+                if((i&1)==0)left+=samples[i].GroundForce;else right+=samples[i].GroundForce;
+            }
+            BodyAttitude attitude;
+            try{attitude=Attitude();}catch(ArgumentException){return default;}
+            var forward=attitude.Forward;forward.y=0;
+            if(forward.sqrMagnitude<.25f)return default;
+            var span=(Solver.Position(8)+Solver.Position(15)+Solver.Position(22)-
+                Solver.Position(7)-Solver.Position(14)-Solver.Position(21))/3f;
+            var deltaVelocity=(Solver.Velocity(8)+Solver.Velocity(15)+Solver.Velocity(22)-
+                Solver.Velocity(7)-Solver.Velocity(14)-Solver.Velocity(21))/3f;
+            double width=Vector3.Dot(span,attitude.Right);
+            if(!(width>=.3&&width<=3))return default;
+            double rate=Vector3.Dot(deltaVelocity,attitude.Up)/width*180/Math.PI;
+            double speed=Vector3.Dot(Solver.Momentum()/SprungMass,forward.normalized);
+            if(double.IsNaN(rate)||double.IsInfinity(rate)||double.IsNaN(speed)||double.IsInfinity(speed))return default;
+            return SpatialRscController.Evaluate(speed,attitude.RollDegrees,rate,left,right,TotalMass*G);
+        }
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse,out double rollingLoss)
         {
             absReleased=0;aligningImpulse=0;rollingLoss=0;
@@ -838,6 +875,7 @@ namespace VectorLab.Research
             if(ExperimentalBrakeHydraulics)Array.Clear(circuitImpact,0,2);
             if(ExperimentalEbd)Array.Clear(ebdCutTorque,0,4);
             if(ExperimentalEsc){Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;}
+            if(ExperimentalRsc){LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;}
             // No-command research path does not integrate tire torque at all.
             // Discard any previous pressure rather than replay it on re-entry.
             if(ExperimentalBrakePressure&&commands==null){Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);}
@@ -868,6 +906,7 @@ namespace VectorLab.Research
                     if(Guided)for(int slot=0;slot<2;slot++)guides[i,slot]=EvaluateGuide(c,slot);
                 }
                 if(ExperimentalEsc){escSlice=EvaluateEsc(commands);LastEsc=escSlice;}
+                if(ExperimentalRsc)LastRsc=EvaluateRsc(commands);
                 bool rearConnected=samples[2].Attached&&samples[3].Attached;
                 double rearRequest=differential==null?0:commands[2].DriveTorque+commands[3].DriveTorque;
                 if(ExperimentalEsc&&rearConnected&&!engine.HasValue&&rearRequest>0)
@@ -876,6 +915,14 @@ namespace VectorLab.Research
                     rearRequest*=escSlice.EngineFactor;
                     LastEscRejectedAxleAngularImpulse+=(rawRequest-rearRequest)*h;
                     LastEscAppliedEngineFactor=Math.Min(LastEscAppliedEngineFactor,escSlice.EngineFactor);
+                    // RSC is an absolute ceiling, not a second multiplicative cut.
+                    if(ExperimentalRsc&&LastRsc.EngineFactor<escSlice.EngineFactor)
+                    {
+                        double limited=rawRequest*LastRsc.EngineFactor;
+                        LastRscRejectedAxleAngularImpulse+=(rearRequest-limited)*h;
+                        rearRequest=limited;
+                        LastRscAppliedEngineFactor=Math.Min(LastRscAppliedEngineFactor,LastRsc.EngineFactor);
+                    }
                 }
                 var split=differential==null?default:differential.Distribute(rearRequest,samples[2].Attached,samples[3].Attached);
                 if(differential!=null)
@@ -893,7 +940,13 @@ namespace VectorLab.Research
                         // never scale wheel impulse or back-drive after the energy solve.
                         if(ExperimentalEsc&&rearConnected&&firing&&c.Gear>0&&throttle>0)
                         {
-                            throttle*=escSlice.EngineFactor;
+                            double factor=escSlice.EngineFactor;
+                            if(ExperimentalRsc&&LastRsc.EngineFactor<factor)
+                            {
+                                factor=LastRsc.EngineFactor;
+                                LastRscAppliedEngineFactor=Math.Min(LastRscAppliedEngineFactor,factor);
+                            }
+                            throttle*=factor;
                             LastEscAppliedEngineFactor=Math.Min(LastEscAppliedEngineFactor,escSlice.EngineFactor);
                         }
                         bool starter=available&&c.IgnitionSimulation&&!firing&&c.StarterRequested;

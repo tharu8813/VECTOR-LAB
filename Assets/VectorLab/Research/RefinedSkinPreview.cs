@@ -681,7 +681,7 @@ namespace VectorLab.Research
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
                         experimentalBrakePressure:advancedTires,experimentalAbsValve:advancedTires&&spatialAbs,
-                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,
+                        experimentalEbd:advancedTires&&spatialAbs,experimentalEsc:advancedTires&&spatialAbs,experimentalRsc:advancedTires&&spatialAbs,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -1009,6 +1009,11 @@ namespace VectorLab.Research
                     {
                         var esc=spatialSession.Rig.LastEsc;
                         lines.Add(FormattableString.Invariant($"esc_mask={esc.WheelMask} | desired_yaw_rad_s={esc.DesiredYaw:R} | actual_yaw_rad_s={esc.ActualYaw:R} | request_nm={esc.Request:R} | sideslip_rad={esc.SideslipRadians:R} | engine_factor_requested={esc.EngineFactor:R} | engine_factor_applied_min={spatialSession.Rig.LastEscAppliedEngineFactor:R} | external_axle_request_cut_nms={spatialSession.Rig.LastEscRejectedAxleAngularImpulse:R}"));
+                    }
+                    if(spatialSession.Rig.ExperimentalRsc)
+                    {
+                        var rsc=spatialSession.Rig.LastRsc;
+                        lines.Add(FormattableString.Invariant($"rsc_risk={rsc.Risk:R} | roll_deg={rsc.RollDegrees:R} | roll_rate_deg_s={rsc.RollRateDegrees:R} | load_transfer={rsc.LoadTransfer:R} | predicted_roll_deg={rsc.PredictedRollDegrees:R} | engine_factor={rsc.EngineFactor:R} | applied_factor_min={spatialSession.Rig.LastRscAppliedEngineFactor:R} | additional_axle_cut_nms={spatialSession.Rig.LastRscRejectedAxleAngularImpulse:R}"));
                     }
                     if(spatialSession.ExperimentalThermal)
                     {
@@ -1494,7 +1499,7 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)cut+=spatialSession.Rig.LastEbdCutTorque((RefinedSuspensionSupport.Corner)i);
                 var esc=spatialSession.Rig.LastEsc;
                 HudLabel(new Rect(30,316,360,20),spatialSession.Rig.ExperimentalEbd?
-                    $"EBD {cut:F0} | ESC {esc.Request:F0} Nm | slip {esc.SideslipRadians*180/Math.PI:F0}° | power {spatialSession.Rig.LastEscAppliedEngineFactor:P0}":"Valve / EBD / ESC require ABS enabled",hudSmall,cut>0||esc.Active||esc.TorqueIntervention?HudWarning:muted);
+                    $"EBD {cut:F0} | ESC {esc.Request:F0} Nm | slip {esc.SideslipRadians*180/Math.PI:F0}° | RSC {spatialSession.Rig.LastRsc.Risk:P0}":"Valve / EBD / ESC / RSC require ABS",hudSmall,cut>0||esc.Active||esc.TorqueIntervention||spatialSession.Rig.LastRsc.Active?HudWarning:muted);
                 if(GUI.Button(new Rect(30,339,360,26),"Show brake status",hudButton))showHydraulicPanel=false;
                 return;
             }
