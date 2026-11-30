@@ -37,6 +37,7 @@ internal static class Program
         yield return ("spatial-thermal-protection",SpatialThermalProtectionChecks);
         yield return ("spatial-cooling-circuit",SpatialCoolingCircuitChecks);
         yield return ("spatial-powertrain-wear",SpatialPowertrainWearChecks);
+        yield return ("spatial-cooling-damage",SpatialCoolingDamageChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -214,6 +215,69 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialCoolingDamageChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        double Engine(double c)=>(c-20)*SpatialPowertrainThermal.EngineCapacity;
+        SpatialCoolingCircuit.State Loop(double c,double r,double damage=0)=>new SpatialCoolingCircuit.State(
+            (c-20)*SpatialCoolingCircuit.CoolantCapacity,(r-20)*SpatialCoolingCircuit.RadiatorCapacity,damage:damage);
+        Require(SpatialCoolingCircuit.RadiatorDamage(.02)==0&&SpatialCoolingCircuit.RadiatorDamage(.30)==1&&
+            Math.Abs(SpatialCoolingCircuit.RadiatorDamage(.165)-.5)<1e-12,"Front crush mapping");
+        var initial=Loop(100,90);
+        var intact=SpatialCoolingCircuit.Step(Engine(110),initial,3000,0,1);
+        var hit=SpatialCoolingCircuit.Step(Engine(110),initial,3000,0,1,1);
+        Require(intact.LeakedHeat==0&&hit.Stored.Damage==1&&Math.Abs(hit.Stored.Fill-.96)<1e-12&&
+            Math.Abs(hit.LeakedHeat-initial.Coolant*.04)<1e-8&&hit.PumpFraction<intact.PumpFraction&&
+            hit.EngineToCoolant<intact.EngineToCoolant&&Math.Abs(hit.Residual)<1e-6,"Damage leak and heat");
+        double engine=hit.EngineHeat,removed=hit.LeakedHeat+hit.RadiatorToAir;
+        var loop=hit.Stored;
+        for(int i=0;i<30;i++)
+        {
+            var t=SpatialCoolingCircuit.Step(engine,loop,3000,10,1);
+            Require(t.Stored.Fill<=loop.Fill&&t.Stored.Damage==1&&t.LeakedHeat>=0&&Math.Abs(t.Residual)<1e-6,"Persistent leak");
+            engine=t.EngineHeat;loop=t.Stored;removed+=t.LeakedHeat+t.RadiatorToAir;
+        }
+        Require(loop.Fill==0&&loop.Coolant==0&&Math.Abs(engine+loop.Total-Engine(110)-initial.Total+removed)<1e-5,"Dry loop ledger");
+        var dry=SpatialCoolingCircuit.Step(engine,loop,3000,10,1);
+        Require(dry.EngineToCoolant==0&&dry.CoolantToRadiator==0&&dry.PumpFraction==0&&!dry.Stored.Fan,"Dry loop disconnected");
+        var a=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,experimentalCoolingCircuit:true);
+        var b=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,experimentalCoolingCircuit:true,experimentalCoolingDamage:true);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.TotalThermalEnergy==b.TotalThermalEnergy&&b.CoolingState.Fill==1&&b.CoolingState.Damage==0,"Uncrushed exact parity");
+        }
+        // Existing committed front-crush solver is exercised independently
+        // with a frontal wall, rather than fabricating a damage input.
+        var model=new RefinedFrontChassis(1);
+        var solver=model.CreateSolver(true,true);
+        for(int i=0;i<solver.NodeCount;i++)solver.ApplyImpulse(i,Vector3.forward*(4*model.Node(i).Mass));
+        for(int i=0;i<36;i++)solver.Step(1f/120,256,Vector3.zero);
+        double crush=SpatialCoolingCircuit.MeasureFrontCrush(model,solver);
+        Require(crush>SpatialCoolingCircuit.FrontCrushLeakStart,"Front collision permanent crush measured");
+        var mapped=SpatialCoolingCircuit.Step(Engine(110),initial,850,0,1,SpatialCoolingCircuit.RadiatorDamage(crush));
+        Require(mapped.Stored.Damage>0&&mapped.LeakedFraction>0,"Collision to coolant leak");
+        // Hot pre-damaged integrated vehicle: exercise the combined
+        // six-mass ledger and prior-tick protection without an unstable crash.
+        var heat=new SpatialPowertrainThermal.Heat(Engine(130),0,0,0);
+        var damagedLoop=Loop(105,90,1);
+        var s=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,
+            experimentalCoolingCircuit:true,experimentalCoolingDamage:true,experimentalThermalProtection:true,
+            initialHeat:heat,initialCoolant:damagedLoop);
+        double inputHeat=0,rejected=0,leaked=0;
+        for(int i=0;i<64;i++)
+        {
+            s.Step(new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48));
+            var t=s.LastThermalTick;inputHeat+=t.Input.Total;rejected+=t.TotalRejected;leaked+=t.Cooling.LeakedHeat;
+            Require(Math.Abs(t.Residual)<1e-6&&Math.Abs(s.LastTick.EngineEnergyResidual)<1e-5,"Leak integrated energy");
+        }
+        Require(s.CoolingState.Fill<1&&leaked>0&&Math.Abs(s.TotalThermalEnergy-heat.Total-damagedLoop.Total-inputHeat+rejected)<1e-5,"Integrated leak balance");
+        Console.WriteLine("VECTOR LAB SPATIAL COOLING DAMAGE PASS | front crush="+crush+" m damage="+mapped.Stored.Damage+
+            " fill="+s.CoolingState.Fill+" leaked heat="+leaked+" J");
+        s.Reset();Require(s.CoolingState.Fill==1&&s.CoolingState.Damage==1&&s.FrontPermanentCrush==0,"Damage scenario reset");
     }
 
     private static void SpatialPowertrainWearChecks()
