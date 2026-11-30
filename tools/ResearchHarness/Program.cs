@@ -35,6 +35,7 @@ internal static class Program
         yield return ("spatial-drivetrain-losses",SpatialDrivetrainLossChecks);
         yield return ("spatial-powertrain-thermal",SpatialPowertrainThermalChecks);
         yield return ("spatial-thermal-protection",SpatialThermalProtectionChecks);
+        yield return ("spatial-cooling-circuit",SpatialCoolingCircuitChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -212,6 +213,67 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialCoolingCircuitChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        double Ambient=SpatialPowertrainThermal.AmbientC,ce=SpatialPowertrainThermal.EngineCapacity;
+        double Engine(double c)=>(c-Ambient)*ce;
+        SpatialCoolingCircuit.State Loop(double c,double r,bool fan=false)=>new SpatialCoolingCircuit.State(
+            (c-Ambient)*SpatialCoolingCircuit.CoolantCapacity,(r-Ambient)*SpatialCoolingCircuit.RadiatorCapacity,fan);
+        var cold=SpatialCoolingCircuit.Step(0,default,850,0,1);
+        Require(cold.Stored.Total==0&&cold.EngineHeat==0&&cold.ThermostatOpening==0&&!cold.Stored.Fan,"Cold equilibrium");
+        var warm=SpatialCoolingCircuit.Step(Engine(60),Loop(40,20),2000,0,1);
+        Require(warm.EngineToCoolant>0&&warm.CoolantToRadiator==0&&warm.Stored.Radiator==0,"Cold thermostat bypass");
+        var back=SpatialCoolingCircuit.Step(Engine(40),Loop(60,20),2000,0,1);
+        Require(back.EngineToCoolant<0&&back.EngineHeat>Engine(40),"Passive reverse jacket exchange");
+        var idle=SpatialCoolingCircuit.Step(Engine(110),Loop(100,90),0,0,1);
+        var moving=SpatialCoolingCircuit.Step(Engine(110),Loop(100,90),3000,20,1);
+        Require(moving.EngineToCoolant>idle.EngineToCoolant&&moving.CoolantToRadiator>idle.CoolantToRadiator&&
+            moving.RadiatorToAir>idle.RadiatorToAir&&moving.ThermostatOpening==1&&moving.Stored.Fan,"Pump airflow and hot fan");
+        var hold=SpatialCoolingCircuit.Step(Engine(95),Loop(95,95,true),0,0,.01);
+        var off=SpatialCoolingCircuit.Step(Engine(95),Loop(95,95,false),0,0,.01);
+        var stop=SpatialCoolingCircuit.Step(Engine(90),Loop(90,90,true),0,0,.01);
+        Require(hold.Stored.Fan&&!off.Stored.Fan&&!stop.Stored.Fan&&hold.RadiatorToAir>off.RadiatorToAir,"Fan hysteresis");
+        var midpoint=SpatialCoolingCircuit.Step(Engine(88.5),Loop(88.5,88.5),850,0,.01);
+        Require(Math.Abs(midpoint.ThermostatOpening-.5)<1e-10,"Thermostat midpoint");
+        // Synthetic long warm-up then cooldown, independently audit all six masses.
+        var heat=default(SpatialPowertrainThermal.Heat);var loop=default(SpatialCoolingCircuit.State);
+        double deposited=0,rejected=0;bool opened=false,fanSeen=false;
+        for(int i=0;i<2400;i++)
+        {
+            var t=SpatialPowertrainThermal.Step(heat,i<1200?16000:0,0,0,0,0,0,i<1200?0:20,.5,loop,i<1200?2500:0);
+            heat=t.Stored;loop=t.Cooling.Stored;deposited+=t.Input.Total;rejected+=t.TotalRejected;
+            opened|=t.Cooling.ThermostatOpening>0;fanSeen|=loop.Fan;
+            Require(Math.Abs(t.Residual)<1e-6&&heat.EngineC>=Ambient&&loop.CoolantC>=Ambient&&loop.RadiatorC>=Ambient,"Loop ledger");
+        }
+        Require(opened&&fanSeen&&Math.Abs(heat.Total+loop.Total-deposited+rejected)<1e-4,"Warm up and cool down audit");
+        var a=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true);
+        var b=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,experimentalCoolingCircuit:false);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.ThermalState.Total==b.ThermalState.Total&&b.CoolingState.Total==0,"Disabled exact parity");
+        }
+        var initial=new SpatialPowertrainThermal.Heat(Engine(110),0,0,0);var initialLoop=Loop(100,80);
+        var c=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,
+            experimentalCoolingCircuit:true,initialHeat:initial,initialCoolant:initialLoop,experimentalThermalProtection:true);
+        deposited=rejected=0;
+        for(int i=0;i<64;i++)
+        {
+            c.Step(new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48));
+            var t=c.LastThermalTick;deposited+=t.Input.Total;rejected+=t.TotalRejected;
+            Require(t.CoolingCircuitEnabled&&Math.Abs(t.Residual)<1e-6&&Math.Abs(c.LastTick.EngineEnergyResidual)<1e-5&&
+                c.TotalThermalEnergy==t.TotalStored,"Integrated cooling/protection audit");
+        }
+        Require(c.CoolingState.Fan&&rejected>0&&Math.Abs(c.TotalThermalEnergy-initial.Total-initialLoop.Total-deposited+rejected)<1e-5,"Integrated circuit balance");
+        Console.WriteLine("VECTOR LAB SPATIAL COOLING CIRCUIT PASS | engine="+c.ThermalState.EngineC+" coolant="+
+            c.CoolingState.CoolantC+" radiator="+c.CoolingState.RadiatorC+" rejected="+rejected+" J fan="+c.CoolingState.Fan);
+        c.Reset();Require(c.TotalThermalEnergy==initial.Total+initialLoop.Total&&!c.CoolingState.Fan&&!c.LastThermalTick.CoolingCircuitEnabled,"Loop reset");
+        bool denied=false;try{new RefinedSpatialDrivingSession(experimentalCoolingCircuit:true);}catch(ArgumentException){denied=true;}
+        Require(denied,"Cooling dependency");
     }
 
     private static void SpatialThermalProtectionChecks()
