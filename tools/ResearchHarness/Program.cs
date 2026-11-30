@@ -27,6 +27,7 @@ internal static class Program
         yield return ("spatial-brake-wear",SpatialBrakeWearChecks);
         yield return ("spatial-brake-hydraulics",SpatialBrakeHydraulicsChecks);
         yield return ("spatial-brake-fluid",SpatialBrakeFluidChecks);
+        yield return ("spatial-brake-pressure",SpatialBrakePressureChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1756,6 +1757,77 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialBrakePressureChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var zero=default(SpatialBrakePressure.State);
+        var rise=SpatialBrakePressure.Step(zero,.8,1,0,.06);
+        Require(Math.Abs(rise.Stored.Fraction-.8*(1-Math.Exp(-1)))<1e-12&&
+            rise.Mean>0&&rise.Mean<rise.Stored.Fraction,"Analytic pressure build");
+        var vapor=SpatialBrakePressure.Step(zero,.8,1,1,.06);
+        Require(vapor.Stored.Fraction<rise.Stored.Fraction&&vapor.Mean<rise.Mean,"Vapor compliance delay");
+        var split=zero;double sum=0;
+        for(int i=0;i<24;i++)
+        {
+            var tick=SpatialBrakePressure.Step(split,.8,1,0,.06/24);
+            sum+=tick.Mean/24;split=tick.Stored;
+        }
+        Require(Math.Abs(split.Fraction-rise.Stored.Fraction)<1e-12&&Math.Abs(sum-rise.Mean)<1e-12,"Pressure and integrated mean subdivision");
+        var released=SpatialBrakePressure.Step(rise.Stored,0,1,0,.035);
+        Require(released.Stored.Fraction>0&&released.Stored.Fraction<released.Mean&&released.Mean<rise.Stored.Fraction,"Pressure release");
+        var ruptured=SpatialBrakePressure.Step(rise.Stored,0,0,1,.002);
+        Require(ruptured.Mean==0&&ruptured.Stored.Fraction==0,"Immediate rupture ceiling");
+        foreach(double ceiling in new[]{0,.1,.5,1})
+            foreach(double gas in new[]{0,.5,1})
+                foreach(double start in new[]{0,.1,.5,1})
+                    foreach(double target in new[]{0,ceiling*.5,ceiling})
+                    {
+                        var sample=SpatialBrakePressure.Step(new SpatialBrakePressure.State(start),target,ceiling,gas,.002);
+                        double lo=Math.Min(Math.Min(start,ceiling),target),hi=Math.Max(Math.Min(start,ceiling),target);
+                        Require(sample.Stored.Fraction>=lo-1e-12&&sample.Stored.Fraction<=hi+1e-12&&
+                            sample.Mean>=lo-1e-12&&sample.Mean<=hi+1e-12,"Bounded pressure response");
+                    }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalBrakePressure:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Hydraulics dependency");
+        var immediate=new RefinedSpatialDrivingSession(experimentalBrakeHydraulics:true);
+        var delayed=new RefinedSpatialDrivingSession(experimentalBrakeHydraulics:true,experimentalBrakePressure:true);
+        var failed=new RefinedSpatialDrivingSession(experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+            initialCircuitA:new SpatialBrakeHydraulics.State(1,0));
+        var heights=new[]{-10f,-10f,-10f,-10f};var commands=new RefinedTireDrive.Command[4];
+        for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(300);
+        foreach(var v in new[]{immediate,delayed,failed})v.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,v.Substeps,heights,commands);
+        var fl=RefinedSuspensionSupport.Corner.FrontLeft;var fr=RefinedSuspensionSupport.Corner.FrontRight;
+        for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,100);
+        var a=immediate.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,immediate.Substeps,heights,commands);
+        var b=delayed.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,delayed.Substeps,heights,commands);
+        failed.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,failed.Substeps,heights,commands);
+        Require(a.BrakeLoss>b.BrakeLoss&&b.BrakeLoss>0&&b.MaxAngularResidual<1e-6&&
+            delayed.Rig.BrakePressure(fl).Fraction>0,"Actual delayed brake application");
+        Require(failed.Rig.BrakePressure(fl).Fraction==0&&failed.Rig.BrakePressure(fr).Fraction>0,"Circuit isolation");
+        double before=delayed.Rig.BrakePressure(fl).Fraction;
+        Array.Clear(commands,0,4);
+        var release=delayed.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,delayed.Substeps,heights,commands);
+        Require(release.BrakeLoss>0&&delayed.Rig.BrakePressure(fl).Fraction<before&&release.MaxAngularResidual<1e-6,"Actual residual pressure");
+        delayed.Rig.Step(RefinedSpatialDrivingSession.Dt,delayed.Substeps,heights);
+        Require(delayed.Rig.BrakePressure(fl).Fraction==0,"No-command pressure discard");
+        var combined=new RefinedSpatialDrivingSession(experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+            experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalBrakeFluid:true,experimentalAbs:true);
+        double totalBrake=0;
+        for(int i=0;i<84;i++)
+        {
+            var momentum=combined.Rig.Momentum();
+            var tick=combined.Step(new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48&&i<72));
+            var residual=combined.Rig.Momentum()-momentum-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7,"Combined pressure audit");
+            totalBrake+=tick.BrakeLoss;
+        }
+        Require(totalBrake>0,"Combined real brake heat");
+        combined.Reset();
+        Require(combined.Rig.BrakePressure(fl).Fraction==0,"Pressure reset");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL BRAKE PRESSURE PASS | immediate_loss={a.BrakeLoss:R} | delayed_loss={b.BrakeLoss:R} | release_loss={release.BrakeLoss:R}"));
     }
 
     private static void SpatialBrakeFluidChecks()
