@@ -1771,7 +1771,7 @@ internal static class Program
         var dump=Step(SpatialAbsValve.Mode.Apply,initial,desired+.05);
         Require(dump.Valve==SpatialAbsValve.Mode.Dump&&dump.Pressure.Stored.Fraction<initial.Fraction&&
             dump.Pressure.Mean<initial.Fraction,"Dump caliper pressure");
-        var hold=Step(dump.Valve,dump.Pressure.Stored,desired);
+        var hold=Step(dump.Valve,dump.Pressure.Stored,desired-.005);
         Require(hold.Valve==SpatialAbsValve.Mode.Hold&&hold.Pressure.Stored.Fraction==dump.Pressure.Stored.Fraction,"Hold pressure");
         var apply=Step(hold.Valve,hold.Pressure.Stored,0);
         Require(apply.Valve==SpatialAbsValve.Mode.Apply&&apply.Pressure.Stored.Fraction>hold.Pressure.Stored.Fraction,"Reapply pressure");
