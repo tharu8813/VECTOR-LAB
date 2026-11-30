@@ -32,6 +32,7 @@ internal static class Program
         yield return ("spatial-ebd",SpatialEbdChecks);
         yield return ("spatial-esc",SpatialEscChecks);
         yield return ("spatial-rsc",SpatialRscChecks);
+        yield return ("spatial-rsc-brake",SpatialRscBrakeChecks);
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -1946,6 +1947,88 @@ internal static class Program
             Console.WriteLine(FormattableString.Invariant($"VECTOR LAB RSC TRIAL | physical={physical} enabled={rsc} risk={peak:R} factor={min:R} cut_nms={cut:R}"));
         }
         Console.WriteLine("VECTOR LAB SPATIAL RSC PASS");
+    }
+
+    private static void SpatialRscBrakeChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var left=SpatialRscController.Evaluate(8,24,30,9000,1000,10000);
+        var right=SpatialRscController.Evaluate(8,-24,-30,1000,9000,10000);
+        var a=SpatialRscController.SelectBrake(left,5,5);
+        var b=SpatialRscController.SelectBrake(right,10,10);
+        Require(a.Active&&a.WheelMask==1&&a.UnloadedMask==10&&b.WheelMask==2&&a.Request==b.Request,"Loaded front mirror");
+        Require(!SpatialRscController.SelectBrake(left,5,4).Active&&
+            !SpatialRscController.SelectBrake(left,10,10).Active&&
+            !SpatialRscController.SelectBrake(default,0,0).Active,"Unavailable front/no risk bypass");
+        var same=new SpatialEscController.Result(1,2,300,1);
+        var different=new SpatialEscController.Result(1,2,300,2);
+        var c=SpatialRscController.Coordinate(same,a);
+        var d=SpatialRscController.Coordinate(different,a);
+        Require(c.WheelMask==1&&Math.Abs(c.Esc+c.Rsc-Math.Max(300,a.Request))<1e-12&&
+            d.WheelMask==1&&d.Esc==0&&d.Rsc==a.Request,"Brake priority and no double stacking");
+        foreach(double roll in new[]{-30d,-15,0,15,30})
+        foreach(double rate in new[]{-100d,0,100})
+        foreach(double fraction in new[]{0d,.1,.5,.9,1})
+        for(int support=0;support<16;support++)
+        for(int available=0;available<16;available++)
+        {
+            if((available&~support)!=0)continue;
+            var state=SpatialRscController.Evaluate(8,roll,rate,10000*fraction,10000*(1-fraction),10000);
+            var result=SpatialRscController.SelectBrake(state,support,available);
+            Require((result.WheelMask&~3)==0&&(result.WheelMask&~available)==0&&
+                (result.WheelMask&(result.WheelMask-1))==0&&result.Request>=0&&
+                result.Request<=SpatialRscController.MaximumBrakeRequest&&result.UnloadedMask==(15^support),"RSC brake bounds");
+        }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalRscBrake:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"RSC brake dependency");
+        foreach(int side in new[]{-1,1})
+        foreach(bool enabled in new[]{false,true})
+        {
+            var session=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalBrakeHydraulics:true,
+                experimentalBrakePressure:true,experimentalAbsValve:true,experimentalEbd:true,experimentalEsc:true,
+                experimentalRsc:true,experimentalRscBrake:enabled,experimentalBrakeThermal:true);
+            var rig=session.Rig;
+            var center=session.Center;
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var n=rig.Model.Node(i);
+                if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*(Vector3.forward*8+
+                    Vector3.Cross(Vector3.forward,rig.Solver.Position(i)-center)*(2f*side)));
+            }
+            for(int i=0;i<4;i++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                Vector3.forward*8*RefinedSpatialSuspension.WheelMass);
+            // Controlled normal-force removal, not a claim of a physical rollover.
+            float[] heights=side>0?new[]{0f,-1f,0f,-1f}:new[]{-1f,0f,-1f,0f};
+            var commands=new RefinedTireDrive.Command[4];
+            for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,0);
+            double peak=0,loss=0;
+            for(int k=0;k<8;k++)
+            {
+                var before=rig.Momentum();
+                var tick=rig.StepDriven(RefinedSpatialDrivingSession.Dt,session.Substeps,heights,commands);
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                double heat=0;
+                for(int w=0;w<4;w++)
+                {
+                    var corner=(RefinedSuspensionSupport.Corner)w;
+                    double extra=rig.LastRscAddedTorque(corner);
+                    Require(extra>=0&&extra<=SpatialRscController.MaximumBrakeRequest&&
+                        (enabled||extra==0),"RSC brake option/torque bounds");
+                    peak=Math.Max(peak,extra);heat+=rig.LastBrakeThermal(corner).Input;
+                }
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7&&
+                    Math.Abs(heat-tick.BrakeLoss)<1e-5,"RSC brake physics/heat ledger");
+                loss+=tick.BrakeLoss;
+            }
+            Require(!enabled||peak>0,"RSC brake integration exercised");
+            rig.Step(RefinedSpatialDrivingSession.Dt,session.Substeps,heights);
+            Require(!rig.LastRscBrake.Active&&rig.LastRscAddedTorque(RefinedSuspensionSupport.Corner.FrontLeft)==0&&
+                rig.LastRscAddedTorque(RefinedSuspensionSupport.Corner.FrontRight)==0,"RSC no-command reset");
+            session.Reset();Require(!rig.LastRscBrake.Active&&!rig.LastRscSuppressedEsc,"RSC brake reset");
+            Console.WriteLine(FormattableString.Invariant($"VECTOR LAB RSC BRAKE TRIAL | side={side} enabled={enabled} peak_nm={peak:R} loss_j={loss:R}"));
+        }
+        Console.WriteLine("VECTOR LAB SPATIAL RSC BRAKE PASS");
     }
 
     private static void SpatialStabilityComparison(bool extended)

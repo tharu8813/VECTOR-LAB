@@ -144,6 +144,12 @@ namespace VectorLab.Research
         public bool ExperimentalEbd { get; }
         public bool ExperimentalEsc { get; }
         public bool ExperimentalRsc { get; }
+        public bool ExperimentalRscBrake { get; }
+        public SpatialRscController.BrakeResult LastRscBrake { get; private set; }
+        public bool LastRscSuppressedEsc { get; private set; }
+        private SpatialRscController.BrakeRequest coordinatedBrake;
+        private readonly double[] rscAddedTorque=new double[4],combinedServicePeak=new double[4];
+        public double LastRscAddedTorque(RefinedSuspensionSupport.Corner c)=>rscAddedTorque[Index(c)];
         public SpatialRscController.Result LastRsc { get; private set; }
         public double LastRscAppliedEngineFactor { get; private set; }=1;
         public double LastRscRejectedAxleAngularImpulse { get; private set; }
@@ -302,7 +308,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -335,6 +341,8 @@ namespace VectorLab.Research
             ExperimentalEsc=experimentalEsc;
             if(experimentalRsc&&!experimentalEsc)throw new ArgumentException("RSC requires ESC");
             ExperimentalRsc=experimentalRsc;
+            if(experimentalRscBrake&&!experimentalRsc)throw new ArgumentException("RSC brake requires RSC");
+            ExperimentalRscBrake=experimentalRscBrake;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -415,6 +423,7 @@ namespace VectorLab.Research
             Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);Array.Clear(ebdCutTorque,0,4);
             Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;
             LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;
+            ResetRscBrake();
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -711,6 +720,27 @@ namespace VectorLab.Research
             if(double.IsNaN(rate)||double.IsInfinity(rate)||double.IsNaN(speed)||double.IsInfinity(speed))return default;
             return SpatialRscController.Evaluate(speed,attitude.RollDegrees,rate,left,right,TotalMass*G);
         }
+        private void ResetRscBrake()
+        {
+            LastRscBrake=default;coordinatedBrake=default;LastRscSuppressedEsc=false;
+            Array.Clear(rscAddedTorque,0,4);Array.Clear(combinedServicePeak,0,4);
+        }
+        private SpatialRscController.BrakeResult EvaluateRscBrake(RefinedTireDrive.Command[] commands)
+        {
+            if(commands==null||DetachedWheelCount!=0)return default;
+            int supported=0,available=0;
+            for(int i=0;i<4;i++)
+            {
+                if(!samples[i].Attached)return default;
+                if(samples[i].GroundForce<=100)continue;
+                supported|=1<<i;
+                var c=(RefinedSuspensionSupport.Corner)i;
+                if(EffectiveBrakeFactor(c)>0&&commands[i].BrakeTorque<RefinedWheelRotation.MaximumTorque&&
+                    EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,commands[i].Surface*samples[i].SurfaceGrip))>0)
+                    available|=1<<i;
+            }
+            return SpatialRscController.SelectBrake(LastRsc,supported,available);
+        }
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse,out double rollingLoss)
         {
             absReleased=0;aligningImpulse=0;rollingLoss=0;
@@ -763,7 +793,18 @@ namespace VectorLab.Research
             w-=radius*jx/WheelInertia;
             double contacted=w;
             double serviceRequest=command.BrakeTorque;
-            if(ExperimentalEsc&&(escSlice.WheelMask&(1<<i))!=0)
+            if(ExperimentalRscBrake)
+            {
+                if((coordinatedBrake.WheelMask&(1<<i))!=0)
+                {
+                    double extra=Math.Min(coordinatedBrake.Esc,RefinedWheelRotation.MaximumTorque-serviceRequest);
+                    serviceRequest+=extra;escAddedTorque[i]=Math.Max(escAddedTorque[i],extra);
+                    double rscExtra=Math.Min(coordinatedBrake.Rsc,RefinedWheelRotation.MaximumTorque-serviceRequest);
+                    serviceRequest+=rscExtra;rscAddedTorque[i]=Math.Max(rscAddedTorque[i],rscExtra);
+                }
+                combinedServicePeak[i]=Math.Max(combinedServicePeak[i],serviceRequest);
+            }
+            else if(ExperimentalEsc&&(escSlice.WheelMask&(1<<i))!=0)
             {
                 double extra=Math.Min(escSlice.Request,RefinedWheelRotation.MaximumTorque-serviceRequest);
                 serviceRequest+=extra;escAddedTorque[i]=Math.Max(escAddedTorque[i],extra);
@@ -876,6 +917,7 @@ namespace VectorLab.Research
             if(ExperimentalEbd)Array.Clear(ebdCutTorque,0,4);
             if(ExperimentalEsc){Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;}
             if(ExperimentalRsc){LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;}
+            if(ExperimentalRscBrake)ResetRscBrake();
             // No-command research path does not integrate tire torque at all.
             // Discard any previous pressure rather than replay it on re-entry.
             if(ExperimentalBrakePressure&&commands==null){Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);}
@@ -907,6 +949,12 @@ namespace VectorLab.Research
                 }
                 if(ExperimentalEsc){escSlice=EvaluateEsc(commands);LastEsc=escSlice;}
                 if(ExperimentalRsc)LastRsc=EvaluateRsc(commands);
+                if(ExperimentalRscBrake)
+                {
+                    LastRscBrake=EvaluateRscBrake(commands);
+                    coordinatedBrake=SpatialRscController.Coordinate(escSlice,LastRscBrake);
+                    LastRscSuppressedEsc|=LastRscBrake.Active&&escSlice.Active&&escSlice.WheelMask!=LastRscBrake.WheelMask;
+                }
                 bool rearConnected=samples[2].Attached&&samples[3].Attached;
                 double rearRequest=differential==null?0:commands[2].DriveTorque+commands[3].DriveTorque;
                 if(ExperimentalEsc&&rearConnected&&!engine.HasValue&&rearRequest>0)
@@ -1165,7 +1213,7 @@ namespace VectorLab.Research
                     {
                         if(detached[i])circuitImpact[circuit]=1;
                         if(commands!=null)demand=Math.Max(demand,
-                            Math.Min(RefinedWheelRotation.MaximumTorque,commands[i].BrakeTorque+(ExperimentalEsc?escAddedTorque[i]:0))/RefinedWheelRotation.MaximumTorque);
+                            (ExperimentalRscBrake?combinedServicePeak[i]:Math.Min(RefinedWheelRotation.MaximumTorque,commands[i].BrakeTorque+(ExperimentalEsc?escAddedTorque[i]:0)))/RefinedWheelRotation.MaximumTorque);
                     }
                     brakeCircuits[circuit]=SpatialBrakeHydraulics.Step(brakeCircuits[circuit],circuitImpact[circuit],demand,dt);
                     if(ExperimentalBrakePressure)
