@@ -29,6 +29,7 @@ internal static class Program
         yield return ("spatial-brake-fluid",SpatialBrakeFluidChecks);
         yield return ("spatial-brake-pressure",SpatialBrakePressureChecks);
         yield return ("spatial-abs-valve",SpatialAbsValveChecks);
+        yield return ("spatial-ebd",SpatialEbdChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1758,6 +1759,76 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialEbdChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double r=.33;
+        double Limit(double request,double load,double grip=1,double lateral=0,double speed=8)=>
+            SpatialEbdController.Limit(request,speed,load,grip,r,lateral);
+        double cap=SpatialEbdController.Reserve*r*RefinedTireFriction.LongitudinalMu*1000;
+        Require(Math.Abs(Limit(900,1000)-cap)<1e-10,"Load torque cap");
+        Require(Limit(900,2000)>Limit(900,1000)&&Limit(900,1000,.2)<Limit(900,1000),"Load and grip sensitivity");
+        double side=RefinedTireFriction.LateralMu*1000;
+        Require(Math.Abs(Limit(900,1000,1,side*.6)-cap*.8)<1e-10&&
+            Limit(900,1000,1,side)==0,"Lateral friction reserve");
+        Require(Limit(900,0)==0&&Limit(900,1000,0)==0&&Limit(900,0,speed:1)==900&&
+            Limit(900,0,speed:2.5)==450&&Limit(900,1000,speed:-8)==Limit(900,1000),"Speed blend and reverse");
+        foreach(double load in new[]{0d,300,1000,3000,10000,20000})
+        foreach(double grip in new[]{0d,.1,.5,1,2})
+        foreach(double speed in new[]{-8d,-2.5,0,2.5,8})
+        foreach(double fraction in new[]{0d,.5,1,2})
+        foreach(double request in new[]{0d,100,900,5000})
+        {
+            double result=Limit(request,load,grip,fraction*load*grip*RefinedTireFriction.LateralMu,speed);
+            Require(result>=0&&result<=request+1e-10,"EBD never adds brake demand");
+            if(Math.Abs(speed)>=3)
+                Require(result<=SpatialEbdController.Reserve*r*load*grip*RefinedTireFriction.LongitudinalMu+1e-10,"Traction bound");
+        }
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalEbd:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"EBD dependency");
+        RefinedSpatialDrivingSession Create(bool ebd)=>new RefinedSpatialDrivingSession(
+            road:new RefinedSpatialRoad(grip:.35f),experimentalAbs:true,experimentalBrakeHydraulics:true,
+            experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeFluid:true,
+            experimentalBrakeWear:true,experimentalAbsValve:true,experimentalEbd:ebd);
+        var a=Create(false);var b=Create(true);
+        foreach(var session in new[]{a,b})
+        {
+            for(int i=0;i<session.Rig.Model.NodeCount;i++)
+            {
+                var n=session.Rig.Model.Node(i);
+                if(!n.Fixed)session.Rig.Solver.ApplyImpulse(i,Vector3.forward*(n.Mass*8));
+            }
+            for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,
+                Vector3.forward*(RefinedSpatialSuspension.WheelMass*8));
+        }
+        double maxCut=0,loss=0;
+        for(int i=0;i<60;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(brake:i<48,steer:i<48?.15f:0);
+            a.Step(input);
+            var before=b.Rig.Momentum();var tick=b.Step(input);
+            var residual=b.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+            Require(residual.magnitude<.2f&&tick.MaxAngularResidual<1e-6&&tick.BrakeLoss>=-1e-7,"Combined EBD audit");
+            double thermalInput=0;
+            for(int w=0;w<4;w++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)w;
+                double cut=b.Rig.LastEbdCutTorque(c);
+                Require(cut>=0&&cut<=1080+1e-9&&a.Rig.LastEbdCutTorque(c)==0,"EBD diagnostic bound");
+                if(i>=48)Require(cut==0,"No invented pedal demand");
+                maxCut=Math.Max(maxCut,cut);
+                thermalInput+=b.Rig.LastBrakeThermal(c).Input;
+            }
+            Require(Math.Abs(thermalInput-tick.BrakeLoss)<1e-5,"Brake heat unchanged ledger");
+            loss+=tick.BrakeLoss;
+        }
+        Require(maxCut>0&&loss>0,"Actual low-grip EBD and braking");
+        b.Reset();
+        Require(b.Rig.LastEbdCutTorque(RefinedSuspensionSupport.Corner.FrontLeft)==0,"EBD reset");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL EBD PASS | peak_cut_nm={maxCut:R} | brake_loss={loss:R}"));
     }
 
     private static void SpatialAbsValveChecks()
