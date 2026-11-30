@@ -48,6 +48,7 @@ internal static class Program
         yield return ("spatial-road-equilibrium",SpatialRoadEquilibriumChecks);
         yield return ("spatial-hill-hold",SpatialHillHoldChecks);
         yield return ("spatial-low-speed-traction",SpatialLowSpeedTractionChecks);
+        yield return ("spatial-low-speed-brake-coupling",SpatialLowSpeedBrakeCouplingChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1722,6 +1723,83 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialLowSpeedBrakeCouplingChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double h=1.0/480,mass=40,inverse=1/mass,radius=.33,inertia=1.2,rolling=inverse+radius*radius/inertia;
+        int pure=0;
+        foreach(double u in new[]{-.3,-.1,0,.1,.3})
+        foreach(double rim in new[]{-.3,-.1,0,.1,.3})
+        foreach(double v in new[]{-.1,0,.1})
+        foreach(double load in new[]{100d,3000})
+        foreach(double surface in new[]{.15,1d})
+        foreach(double budget in new[]{0d,.1,2,10})
+        foreach(double weight in new[]{.25,.5,1d})
+        {
+            double omega=rim/radius,capX=load*surface*RefinedTireFriction.LongitudinalMu*h,capY=load*surface*RefinedTireFriction.LateralMu*h;
+            var low=SpatialLowSpeedTraction.Evaluate(u,rim,v,0,0,load,surface,h,inverse,rolling);
+            var result=SpatialLowSpeedBrakeCoupling.Evaluate(u,v,omega,low.Longitudinal,low.Lateral,radius,inertia,inverse,capX,capY,budget,weight);
+            double nextU=u+result.Longitudinal*inverse,nextV=v+result.Lateral*inverse;
+            double before=.5*mass*(u*u+v*v)+.5*inertia*omega*omega;
+            double after=.5*mass*(nextU*nextU+nextV*nextV)+.5*inertia*result.Spin*result.Spin;
+            Require(result.ContactLoss>=-1e-10&&result.BrakeLoss>=-1e-10&&
+                Math.Abs(before-after-result.ContactLoss-result.BrakeLoss)<1e-9,"Coupled energy balance");
+            Require(Math.Abs(inertia*(result.Spin-omega)-result.BrakeImpulse+radius*result.Longitudinal)<1e-10,"Coupled angular balance");
+            Require(result.FrictionUsed<=1+1e-12&&result.BrakeUsed<=budget+1e-12&&
+                Math.Abs(result.BrakeImpulse)<=result.BrakeUsed+1e-12&&
+                Math.Pow(result.Longitudinal/capX,2)+Math.Pow(result.Lateral/capY,2)<=1+1e-10,"Shared impulse budgets");
+            var mirror=SpatialLowSpeedBrakeCoupling.Evaluate(-u,-v,-omega,-low.Longitudinal,-low.Lateral,radius,inertia,inverse,capX,capY,budget,weight);
+            Require(Math.Abs(mirror.Spin+result.Spin)<1e-10&&Math.Abs(mirror.Longitudinal+result.Longitudinal)<1e-10&&
+                Math.Abs(mirror.Lateral+result.Lateral)<1e-10,"Signed coupled symmetry");
+            pure++;
+        }
+        // With adequate grip and brake budget, repeated contact/brake
+        // passes reduce the residual translation of a locked slow wheel.
+        var initial=SpatialLowSpeedTraction.Evaluate(.1,0,0,0,0,10000,1,h,inverse,rolling);
+        var stopped=SpatialLowSpeedBrakeCoupling.Evaluate(.1,0,0,initial.Longitudinal,initial.Lateral,radius,inertia,inverse,
+            10000*RefinedTireFriction.LongitudinalMu*h,10000*RefinedTireFriction.LateralMu*h,20,1);
+        Require(Math.Abs(.1+stopped.Longitudinal*inverse)<Math.Abs(.1+initial.Longitudinal*inverse)&&Math.Abs(stopped.Spin)<1e-10,"Locked wheel residual reduction");
+        bool invalid=false;try{new RefinedSpatialDrivingSession(experimentalLowSpeedBrakeCoupling:true);}catch(ArgumentException){invalid=true;}
+        Require(invalid,"Coupled brake dependency");
+        int trials=0,ticks=0,contacts=0;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var summary=new StreamWriter("Logs/ResearchHarness/spatial-coupled-brake-comparison.csv");
+        summary.WriteLine("slope,grip,physical,coupled,hold_drift_m,peak_hold_speed_m_s,brake_loss_j,tire_loss_j,coupled_contacts");
+        foreach(float slope in new[]{-.1f,.1f})
+        foreach(float grip in new[]{.2f,1f})
+        foreach(bool physical in new[]{false,true})
+        foreach(bool enabled in new[]{false,true})
+        {
+            var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,slope,grip:grip,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+            var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true,settleInitialRoad:true,
+                experimentalHillHold:true,experimentalPhysicalPowertrain:physical,experimentalLowSpeedTraction:true,
+                experimentalLowSpeedBrakeCoupling:enabled,experimentalTireRelaxation:true,
+                experimentalBrakeThermal:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalTcs:true);
+            var rig=session.Rig;float start=session.Center.z,end=start;double peak=0,brake=0,tire=0;int count=0;
+            for(int k=0;k<96;k++)
+            {
+                if(k==24)start=session.Center.z;
+                if(k==72)end=session.Center.z;
+                var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(brake:k<24,parkingBrake:k>=48&&k<72,gas:k>=72));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Coupled runtime ledger");
+                double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
+                Require(Math.Abs(heat-tick.BrakeLoss)<1e-5,"Coupled brake heat");
+                Require(rig.LastCoupledBrakeContacts<=rig.LastLowSpeedContacts&&(enabled||rig.LastCoupledBrakeContacts==0),"Coupled contact telemetry");
+                if(k>=24&&k<72)peak=Math.Max(peak,Math.Abs(session.ForwardSpeed));
+                count+=rig.LastCoupledBrakeContacts;brake+=tick.BrakeLoss;tire+=tick.TireLoss;ticks++;
+            }
+            if(enabled){Require(count>0,"Coupled branch exercised");contacts+=count;}
+            summary.WriteLine(FormattableString.Invariant($"{slope:R},{grip:R},{physical},{enabled},{end-start:R},{peak:R},{brake:R},{tire:R},{count}"));
+            session.Reset();Require(rig.LastCoupledBrakeContacts==0,"Coupled telemetry reset");trials++;
+        }
+        Require(pure==3600&&trials==16&&ticks==1536&&contacts>0,"Coupled brake coverage");
+        Console.WriteLine("VECTOR LAB LOW SPEED BRAKE COUPLING PASS | "+pure+" pure | "+trials+" trials | "+ticks+" ticks");
     }
 
     private static void SpatialLowSpeedTractionChecks()
