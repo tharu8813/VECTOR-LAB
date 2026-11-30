@@ -92,7 +92,7 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -123,7 +123,7 @@ namespace VectorLab.Research
             if(alignInitialRoad&&road==null)throw new ArgumentException("Road alignment requires a road");
             if(settleInitialRoad&&!alignInitialRoad)throw new ArgumentException("Static settlement requires aligned spawn");
             Road=road;ExperimentalHillHold=experimentalHillHold;
-            Differential=new RefinedAxleDifferential(differential);
+            Differential=new RefinedAxleDifferential(differential,differentialClutchTorque,experimentalTorqueSensitiveLsd);
             // Road sessions exclude the old flat body plane. The optional
             // node terrain adapter supplies body reactions on the same road.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
