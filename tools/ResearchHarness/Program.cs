@@ -45,6 +45,7 @@ internal static class Program
         yield return ("spatial-multi-device-input",SpatialMultiDeviceInputChecks);
         yield return ("spatial-axis-calibration",SpatialAxisCalibrationChecks);
         yield return ("spatial-h-pattern",SpatialHPatternChecks);
+        yield return ("spatial-force-feedback",SpatialForceFeedbackChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -224,6 +225,31 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private static void SpatialForceFeedbackChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Near(double a,double b)=>Math.Abs(a-b)<1e-8;
+        double align=SpatialForceFeedback.AligningImpulse(10,10,0);
+        Require(align<0&&Near(align,-SpatialForceFeedback.AligningImpulse(-10,10,0))&&
+            Math.Abs(SpatialForceFeedback.AligningImpulse(10,10,10))<Math.Abs(align),"Trail sign and slip reduction");
+        var model=new SpatialForceFeedback();
+        var first=model.Step(.01,10,0,align,3000,3000,0,0);
+        Require(first.Aligning<0&&first.Filtered<0&&Math.Abs(first.Filtered)<=.2&&first.Road==0,"Filter and slew");
+        var next=model.Step(.01,10,50,0,3000,4000,0,10);
+        Require(next.Damping<0&&next.Road>0&&next.Road<=.7,"Damping and side kick");
+        Require(next.Preview(false,1)==0&&next.Preview(true,double.NaN)==0&&Near(next.Preview(true,.5),next.Filtered*.5),"Output gate and gain");
+        for(int i=0;i<100;i++)next=model.Step(.01,10,0,-1000,3000,3000,0,0);
+        Require(Math.Abs(next.Filtered)<=SpatialForceFeedback.MaximumTorque&&next.Filtered< -2.9,"Bounded saturation");
+        Require(model.Step(.01,10,0,align,0,0,0,0).Filtered==0,"Airborne reset");
+        Require(model.Step(.01,0,0,align,3000,3000,0,0).Filtered==0,"Stationary contact fade");
+        Require(model.Step(.01,10,double.NaN,align,3000,3000,0,0).Filtered==0,"Invalid input reset");
+        model.Reset();Require(model.Step(.01,10,0,0,1000,5000,0,0).Road==0,"No first-sample load spike");
+        var session=new RefinedSpatialDrivingSession();
+        for(int i=0;i<6;i++)session.Step(new RefinedSpatialDrivingSession.Input(true,false,false,.3f));
+        Require(!double.IsNaN(session.LastTick.FrontAligningImpulse)&&Math.Abs(session.LastForceFeedback.Filtered)<=SpatialForceFeedback.MaximumTorque,"Session telemetry");
+        session.Reset();Require(session.LastForceFeedback.Filtered==0&&session.LastTick.FrontAligningImpulse==0,"Session reset");
+        Console.WriteLine("VECTOR LAB SPATIAL FORCE FEEDBACK PASS");
+    }
     private static void SpatialHPatternChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}

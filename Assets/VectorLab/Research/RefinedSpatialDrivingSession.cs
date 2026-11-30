@@ -55,6 +55,9 @@ namespace VectorLab.Research
         public int Ticks { get; private set; }
         public float Steering { get; private set; }
         public RefinedSpatialSuspension.Tick LastTick { get; private set; }
+        private readonly SpatialForceFeedback forceFeedback=new SpatialForceFeedback();
+        public SpatialForceFeedback.Sample LastForceFeedback { get; private set; }
+        public void ResetForceFeedback(){forceFeedback.Reset();LastForceFeedback=default;}
         private readonly float[] ground=new float[4];
         private readonly RefinedTireDrive.Command[] commands=new RefinedTireDrive.Command[4];
         public readonly struct Input
@@ -133,7 +136,7 @@ namespace VectorLab.Research
         public Vector3 Center=>(Rig.Solver.Position(14)+Rig.Solver.Position(15))*.5f;
         public void Reset()
         {
-            Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
+            Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;ResetForceFeedback();
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
             ThermalProtection=SpatialPowertrainThermal.Protection.Unrestricted;
@@ -151,6 +154,7 @@ namespace VectorLab.Research
                 throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
+            float previousSteering=Steering;
             Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
@@ -191,6 +195,10 @@ namespace VectorLab.Research
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine);
+            LastForceFeedback=forceFeedback.Step(Dt,speed,(Steering-previousSteering)/Dt,LastTick.FrontAligningImpulse,
+                Rig.IsWheelDetached(RefinedSuspensionSupport.Corner.FrontLeft)?0:LastTick.AttachedFrontLeftLoad,
+                Rig.IsWheelDetached(RefinedSuspensionSupport.Corner.FrontRight)?0:LastTick.AttachedFrontRightLoad,
+                LastTick.FrontLeftCurbImpulse,LastTick.FrontRightCurbImpulse);
             if(Rig.StructuralPowertrain?.EngineAvailable==false)StarterAllowed=false;
             if(engine.HasValue)Powertrain.SetPhysicalFeedback(Rig.PhysicalEngineOmega/SpatialEngineClutch.RpmToRadians,LastTick.RearInputAngularImpulse/(2*Dt));
             if(ExperimentalThermal)
