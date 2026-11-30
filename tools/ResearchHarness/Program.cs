@@ -47,6 +47,7 @@ internal static class Program
         yield return ("spatial-road-spawn-camera",SpatialRoadSpawnCameraChecks);
         yield return ("spatial-road-equilibrium",SpatialRoadEquilibriumChecks);
         yield return ("spatial-hill-hold",SpatialHillHoldChecks);
+        yield return ("spatial-low-speed-traction",SpatialLowSpeedTractionChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1721,6 +1722,88 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialLowSpeedTractionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double h=1.0/480,inverse=1.0/40,radius=.33,rolling=inverse+radius*radius/1.2;
+        int pure=0,sticking=0,saturated=0;
+        foreach(double u in new[]{-.8,-.3,-.1,0,.1,.3,.8})
+        foreach(double rim in new[]{-.8,-.3,-.1,0,.1,.3,.8})
+        foreach(double v in new[]{-.5,-.1,0,.1,.5})
+        foreach(double load in new[]{0d,100,3000})
+        foreach(double grip in new[]{0d,.15,1,2})
+        {
+            var tire=RefinedTireFriction.Evaluate(u,v,rim/radius,load,radius,grip);
+            double slip=rim-u;
+            double x=Math.Sign(tire.LongitudinalForce)*Math.Min(Math.Abs(tire.LongitudinalForce*h),Math.Abs(slip)/rolling);
+            double y=Math.Sign(tire.LateralForce)*Math.Min(Math.Abs(tire.LateralForce*h),Math.Abs(v)/inverse);
+            var result=SpatialLowSpeedTraction.Evaluate(u,rim,v,x,y,load,grip,h,inverse,rolling);
+            double jx=result.Longitudinal,jy=result.Lateral;
+            double loss=jx*slip-jy*v-.5*(rolling*jx*jx+inverse*jy*jy);
+            Require(loss>=-1e-10&&result.Weight>=0&&result.Weight<=1,"Passive low speed impulse");
+            Require(Math.Abs(slip-jx*rolling)<=Math.Abs(slip)+1e-10&&Math.Abs(v+jy*inverse)<=Math.Abs(v)+1e-10,"No slip overshoot");
+            if(load==0||grip==0)Require(jx==0&&jy==0,"No unsupported traction");
+            else
+            {
+                double capX=load*grip*RefinedTireFriction.LongitudinalMu*h,capY=load*grip*RefinedTireFriction.LateralMu*h;
+                Require(jx*jx/(capX*capX)+jy*jy/(capY*capY)<=1+1e-10,"Single friction budget");
+                if(result.Weight==1&&!result.Saturated)
+                {Require(Math.Abs(slip-jx*rolling)<1e-10&&Math.Abs(v+jy*inverse)<1e-10,"Unsaturated sticking");sticking++;}
+                if(result.Weight>0&&result.Saturated)saturated++;
+            }
+            if(Math.Max(Math.Abs(v),Math.Max(Math.Abs(u),Math.Abs(rim)))>=SpatialLowSpeedTraction.ExitSpeed)
+                Require(jx==x&&jy==y&&result.Weight==0,"High speed identity");
+            var mirror=SpatialLowSpeedTraction.Evaluate(-u,-rim,-v,-x,-y,load,grip,h,inverse,rolling);
+            Require(Math.Abs(mirror.Longitudinal+jx)<1e-12&&Math.Abs(mirror.Lateral+jy)<1e-12,"Signed mirror");
+            pure++;
+        }
+        Require(pure==2940&&sticking>0&&saturated>0,"Pure low speed coverage");
+        int pairs=0,ticks=0,active=0;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var summary=new StreamWriter("Logs/ResearchHarness/spatial-low-speed-comparison.csv");
+        summary.WriteLine("grade,grip,physical,low_speed,hold_drift_m,peak_hold_speed_m_s,launch_displacement_m,low_speed_contacts,saturated_contacts,brake_loss_j,tire_loss_j");
+        foreach(float slope in new[]{-.1f,.1f})
+        foreach(float grip in new[]{.2f,1f})
+        foreach(bool physical in new[]{false,true})
+        {
+            RefinedSpatialDrivingSession Create(bool enabled)=>new RefinedSpatialDrivingSession(
+                road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,slope,grip:grip,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f),
+                alignInitialRoad:true,settleInitialRoad:true,experimentalHillHold:true,experimentalPhysicalPowertrain:physical,
+                experimentalLowSpeedTraction:enabled,experimentalTireRelaxation:true,experimentalCamberTraction:true,
+                experimentalBrakeThermal:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalTcs:true,experimentalEbd:true);
+            foreach(bool enabled in new[]{false,true})
+            {
+                var session=Create(enabled);var rig=session.Rig;
+                float holdStart=session.Center.z,launchStart=holdStart,holdEnd=holdStart;
+                double peak=0,brake=0,tire=0;int count=0,sat=0;
+                for(int k=0;k<96;k++)
+                {
+                    if(k==24)holdStart=session.Center.z;
+                    if(k==60){holdEnd=session.Center.z;launchStart=holdEnd;}
+                    var before=rig.Momentum();
+                    var tick=session.Step(new RefinedSpatialDrivingSession.Input(brake:k<24,gas:k>=60));
+                    double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                        Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Low speed physics audit");
+                    double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
+                    Require(Math.Abs(heat-tick.BrakeLoss)<1e-5,"Low speed brake heat");
+                    Require(rig.LastLowSpeedContacts>=rig.LastLowSpeedSaturated&&rig.LastLowSpeedPeakWeight>=0&&
+                        rig.LastLowSpeedPeakWeight<=1&&(enabled||rig.LastLowSpeedContacts==0),"Low speed telemetry");
+                    if(k>=24&&k<60)peak=Math.Max(peak,Math.Abs(session.ForwardSpeed));
+                    count+=rig.LastLowSpeedContacts;sat+=rig.LastLowSpeedSaturated;
+                    brake+=tick.BrakeLoss;tire+=tick.TireLoss;ticks++;
+                }
+                if(enabled){Require(count>0,"Actual low speed path");active+=count;}
+                summary.WriteLine(FormattableString.Invariant($"{slope:R},{grip:R},{physical},{enabled},{holdEnd-holdStart:R},{peak:R},{session.Center.z-launchStart:R},{count},{sat},{brake:R},{tire:R}"));
+                session.Reset();Require(rig.LastLowSpeedContacts==0&&rig.LastLowSpeedSaturated==0&&rig.LastLowSpeedPeakWeight==0,"Low speed reset");
+            }
+            pairs++;
+        }
+        Require(pairs==8&&ticks==1536&&active>0,"Low speed driving coverage");
+        Console.WriteLine("VECTOR LAB LOW SPEED TRACTION PASS | "+pure+" pure | "+pairs+" pairs | "+ticks+" ticks");
     }
 
     private static void SpatialHillHoldChecks()
