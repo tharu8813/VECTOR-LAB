@@ -176,14 +176,20 @@ namespace VectorLab.Research
             public readonly double EngineCombustionWork,EngineDragLoss,EngineClutchLoss,EngineEnergyResidual,EngineMaxSliceResidual;
             public readonly double EngineStarterWork,EngineGearLoss,EngineFinalDriveLoss;
             public readonly int EngineStalls,EngineStarts,EngineStarterSlices;
+            public readonly double FrontAligningImpulse,FrontLeftCurbImpulse,FrontRightCurbImpulse;
+            public readonly float AttachedFrontLeftLoad,AttachedFrontRightLoad;
             public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0,Vector3 bodyTerrainFrictionImpulse=default,double bodyTerrainFrictionLoss=0,
                 bool bodyTerrainEnergyAudited=false,double bodyTerrainElasticStart=0,double bodyTerrainElasticEnd=0,double bodyTerrainMaxPositiveSliceResidual=0,
                 int absWheelMask=0,int absInterventions=0,double absReleasedAngularImpulse=0,
                 int tcsWheelMask=0,int tcsInterventions=0,double tcsCutAngularImpulse=0,double tcsRejectedAxleAngularImpulse=0,
                 bool physicalPowertrain=false,double engineCombustionWork=0,double engineDragLoss=0,double engineClutchLoss=0,
                 double engineEnergyResidual=0,double engineMaxSliceResidual=0,
-                double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0,double engineGearLoss=0,double engineFinalDriveLoss=0)
-            {EngineGearLoss=engineGearLoss;EngineFinalDriveLoss=engineFinalDriveLoss;
+                double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0,double engineGearLoss=0,double engineFinalDriveLoss=0,
+                double frontAligningImpulse=0,double frontLeftCurbImpulse=0,double frontRightCurbImpulse=0,
+                float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0)
+            {FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
+                AttachedFrontLeftLoad=attachedFrontLeftLoad;AttachedFrontRightLoad=attachedFrontRightLoad;
+                EngineGearLoss=engineGearLoss;EngineFinalDriveLoss=engineFinalDriveLoss;
                 EngineStarterWork=engineStarterWork;EngineStalls=engineStalls;EngineStarts=engineStarts;EngineStarterSlices=engineStarterSlices;
                 PhysicalPowertrain=physicalPowertrain;EngineCombustionWork=engineCombustionWork;EngineDragLoss=engineDragLoss;
                 EngineClutchLoss=engineClutchLoss;EngineEnergyResidual=engineEnergyResidual;EngineMaxSliceResidual=engineMaxSliceResidual;
@@ -478,9 +484,9 @@ namespace VectorLab.Research
             return SpatialTcsController.Limit(Vector3.Dot(velocity[i],forward),spin[i],Radius,WheelInertia,
                 requested,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip),h,TcsLaunchCompensation);
         }
-        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased)
+        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse)
         {
-            absReleased=0;
+            absReleased=0;aligningImpulse=0;
             var forward=detached[i]?detachedForward[i]:RailForward(i);
             var normal=support.GroundNormal;
             forward-=normal*Vector3.Dot(forward,normal);
@@ -514,6 +520,8 @@ namespace VectorLab.Research
                 jx=experimental.Longitudinal;jy=experimental.Lateral;
             }
             var impulse=forward*(float)jx+right*(float)jy;
+            if(i<2&&support.Attached&&!detached[i]&&valid)
+                aligningImpulse=SpatialForceFeedback.AligningImpulse(jy,u,v);
             // Longitudinal force at the effective bottom contact arm produces
             // axle torque -R*jx. Lateral overturning moment is not modeled yet.
             double contactLoss=jx*slip-jy*v-.5*(rollingInverse*jx*jx+inverse*jy*jy);
@@ -596,7 +604,8 @@ namespace VectorLab.Research
             Vector3 bodyTerrain=Vector3.zero;int bodyTerrainHits=0;double bodyTerrainWork=0;
             float bodyTerrainDepth=0;
             Vector3 bodyTerrainFriction=Vector3.zero;double bodyTerrainFrictionLoss=0;
-            float fl=0,fr=0,rl=0,rr=0;
+            float fl=0,fr=0,rl=0,rr=0,attachedFl=0,attachedFr=0;
+            double frontAligning=0,frontLeftCurb=0,frontRightCurb=0;
             var contactBefore=Solver.ContactImpulse;
             bool audit=road!=null&&road.AuditBodyTerrainEnergy;
             double elasticStart=audit?SpatialBodyTerrainContact.StoredEnergy(Model,Solver,road):0;
@@ -687,6 +696,8 @@ namespace VectorLab.Research
                 }
                 fl+=samples[0].GroundForce;fr+=samples[1].GroundForce;
                 rl+=samples[2].GroundForce;rr+=samples[3].GroundForce;
+                if(samples[0].Attached&&!detached[0])attachedFl+=samples[0].GroundForce;
+                if(samples[1].Attached&&!detached[1])attachedFr+=samples[1].GroundForce;
                 for(int i=0;i<4;i++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
@@ -717,7 +728,8 @@ namespace VectorLab.Research
                     {
                         var command=commands[i];
                         if(differential!=null&&i>=2)command=new RefinedTireDrive.Command(i==2?split.Left:split.Right,command.BrakeTorque,command.Surface,command.SteerDegrees);
-                        var result=ApplyTire(i,samples[i],command,h,out double released);
+                        var result=ApplyTire(i,samples[i],command,h,out double released,out double aligning);
+                        frontAligning+=aligning;
                         if(released>0){absMask|=1<<i;absInterventions++;absReleased+=released;}
                         tireImpulse+=result.Impulse;driveWork+=result.DriveWork;
                         tireLoss+=result.ContactLoss;brakeLoss+=result.BrakeLoss;
@@ -728,7 +740,13 @@ namespace VectorLab.Research
                         var before=velocity[i];
                         var response=SpatialCurbSweep.Resolve(hub[i],before,h,WheelMass,hit);
                         hub[i]=response.Position;velocity[i]=response.Velocity;
-                        roadImpulse+=(velocity[i]-before)*WheelMass;
+                        var curbImpulse=(velocity[i]-before)*WheelMass;
+                        roadImpulse+=curbImpulse;
+                        if(samples[i].Attached&&!detached[i])
+                        {
+                            if(i==0)frontLeftCurb+=curbImpulse.magnitude;
+                            if(i==1)frontRightCurb+=curbImpulse.magnitude;
+                        }
                         ccdHits++;ccdLoss+=response.KineticLoss;
                     }
                     else hub[i]+=velocity[i]*h;
@@ -769,7 +787,8 @@ namespace VectorLab.Research
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
                 audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased,
-                tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices,gearLoss,finalDriveLoss);
+                tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices,gearLoss,finalDriveLoss,
+                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices);
         }
     }
 }

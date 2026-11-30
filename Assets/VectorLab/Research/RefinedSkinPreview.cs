@@ -115,8 +115,11 @@ namespace VectorLab.Research
         private float padThrottle,padBrake,padClutch,padSteer;
         private bool padReverse,padStarter;
         private float lastThrottle,lastBrake,lastReverse;
+        private float feedbackPreviewGain=.5f;
+        private double FeedbackPreview=>spatialSession==null?0:spatialSession.LastForceFeedback.Preview(
+            running&&gamepadEnabled&&gamepadArmed&&Application.isFocused&&!failed&&!outsideTrack&&padDraft==null,feedbackPreviewGain);
         private void ClearGamepad()
-        {gamepadArmed=false;gamepadConnected=false;padDevice=null;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;hPattern.Reset();}
+        {gamepadArmed=false;gamepadConnected=false;padDevice=null;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;hPattern.Reset();spatialSession?.ResetForceFeedback();}
         private void SampleGamepad()
         {
             if(!gamepadEnabled||!Application.isFocused){ClearGamepad();return;}
@@ -751,6 +754,8 @@ namespace VectorLab.Research
                 if(spatialSession!=null)
                 {
                     var t=spatialSession.LastTick;
+                    var feedback=spatialSession.LastForceFeedback;
+                    lines.Add(FormattableString.Invariant($"ffb_model_only=true | front_aligning_impulse_nms={t.FrontAligningImpulse:R} | ffb_aligning_nm={feedback.Aligning:R} | ffb_damping_nm={feedback.Damping:R} | ffb_road_nm={feedback.Road:R} | ffb_filtered_nm={feedback.Filtered:R} | ffb_preview_nm={FeedbackPreview:R}"));
                     lines.Add("manual="+powertrain.ManualTransmission+" | abs="+spatialSession.Rig.ExperimentalAbs+
                         " | tcs="+spatialSession.Rig.ExperimentalTcs+" | physical_engine="+spatialSession.ExperimentalPhysicalPowertrain+
                         " | pedal="+(spatialSession.LastClutchPedal?.ToString("R",System.Globalization.CultureInfo.InvariantCulture)??"auto")+
@@ -1394,6 +1399,8 @@ namespace VectorLab.Research
             if(GUI.Button(new Rect(x,y+506,300,32),"Axis calibration ("+(draft.HasCalibration?"CUSTOM":"DEFAULT")+")",hudButton))
             {padCalibrationPage=true;padCaptureChannel=-1;padCalibrationMessage="";}
             if(GUI.Button(new Rect(x+320,y+506,300,32),"H-pattern ("+(draft.HPatternEnabled?"ON":"OFF")+")",hudButton))padShifterPage=true;
+            HudLabel(new Rect(x+625,y+506,185,19),"FFB preview "+feedbackPreviewGain.ToString("P0"),hudSmall,Color.white);
+            feedbackPreviewGain=GUI.HorizontalSlider(new Rect(x+625,y+526,180,16),feedbackPreviewGain,0,1);
         }
         private void DrivingGui()
         {
@@ -1483,6 +1490,8 @@ namespace VectorLab.Research
                 HudLabel(new Rect(30,dy+76,270,20),spatialDrivingMode?$"Guides {SpatialBrokenGuides}/8  |  Wheels {SpatialDetachedWheels}/4":$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
                 HudLabel(new Rect(30,dy+100,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
                 HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F1 CFG  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
+                if(spatialSession!=null&&showDrivingDiagnostics)
+                    HudLabel(new Rect(30,dy-21,290,20),$"FFB MODEL {FeedbackPreview:+0.00;-0.00;0.00} Nm / NO DEVICE OUTPUT",hudSmall,muted);
                 HudFill(new Rect(30,dy+137,278,5),HudTrack);
                 HudFill(new Rect(168,dy+133,2,13),muted);
                 HudFill(new Rect(168+136*(float)data.SteeringFraction-3,dy+131,6,17),HudAccent);
