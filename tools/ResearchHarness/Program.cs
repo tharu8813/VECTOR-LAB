@@ -39,6 +39,7 @@ internal static class Program
         yield return ("spatial-powertrain-wear",SpatialPowertrainWearChecks);
         yield return ("spatial-cooling-damage",SpatialCoolingDamageChecks);
         yield return ("spatial-structural-powertrain",SpatialStructuralPowertrainChecks);
+        yield return ("spatial-powertrain-hud",SpatialPowertrainHudChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -216,6 +217,41 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialPowertrainHudChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var legacy=new SpatialPowertrainHudData(new RefinedSpatialDrivingSession());
+        Require(!legacy.ThermalEnabled&&!legacy.CoolingEnabled&&!legacy.WearEnabled&&!legacy.StructureEnabled&&legacy.Warnings==SpatialPowertrainHudData.Warning.None,"Legacy flags");
+        var s=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalDrivetrainLosses:true,
+            experimentalThermal:true,experimentalThermalProtection:true,experimentalCoolingCircuit:true,experimentalCoolingDamage:true,
+            experimentalPowertrainWear:true,experimentalStructuralPowertrain:true);
+        var cold=new SpatialPowertrainHudData(s);
+        Require(cold.ThermalEnabled&&cold.CoolingEnabled&&cold.WearEnabled&&cold.StructureEnabled&&cold.Fill==1&&
+            cold.EngineC==20&&cold.Warnings==SpatialPowertrainHudData.Warning.None,"Advanced cold snapshot");
+        s.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+        var warm=new SpatialPowertrainHudData(s);
+        Require(warm.EngineC>20&&s.Ticks==1&&cold.EngineC==20,"Snapshot is immutable");
+        var hot=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,
+            experimentalCoolingCircuit:true,experimentalCoolingDamage:true,experimentalPowertrainWear:true,
+            initialHeat:new SpatialPowertrainThermal.Heat(100*SpatialPowertrainThermal.EngineCapacity,250*SpatialPowertrainThermal.ClutchCapacity,0,0),
+            initialCoolant:new SpatialCoolingCircuit.State(0,0,lostFraction:.9,damage:.5),
+            initialWear:new SpatialPowertrainWear.State(.2,.3));
+        var status=new SpatialPowertrainHudData(hot);
+        Require(status.Has(SpatialPowertrainHudData.Warning.EngineHot)&&status.Has(SpatialPowertrainHudData.Warning.ClutchHot)&&
+            status.Has(SpatialPowertrainHudData.Warning.LowCoolant)&&status.Has(SpatialPowertrainHudData.Warning.Leak)&&
+            status.Has(SpatialPowertrainHudData.Warning.Wear)&&!status.Critical&&status.Summary=="ENGINE OVERHEAT","Warning priority");
+        var dry=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalThermal:true,experimentalCoolingCircuit:true,
+            experimentalCoolingDamage:true,initialCoolant:new SpatialCoolingCircuit.State(0,0,lostFraction:1,damage:1));
+        var empty=new SpatialPowertrainHudData(dry);
+        Require(empty.Critical&&empty.Summary=="COOLANT EMPTY"&&!empty.Has(SpatialPowertrainHudData.Warning.Leak),"Dry warning");
+        for(int i=0;i<s.Rig.Model.BeamCount;i++)
+            if(SpatialPowertrainStructure.Classify(s.Rig.Model.Beam(i))==SpatialPowertrainStructure.LinkKind.Coupling)s.Rig.Solver.BreakBeam(i);
+        var failed=new SpatialPowertrainHudData(s);
+        Require(failed.Critical&&failed.Summary=="DRIVETRAIN DISCONNECTED"&&failed.TransferFactor==0,"Fracture warning");
+        s.Reset();Require(new SpatialPowertrainHudData(s).Warnings==SpatialPowertrainHudData.Warning.None,"HUD reset");
+        Console.WriteLine("VECTOR LAB SPATIAL POWERTRAIN HUD PASS");
     }
 
     private static void SpatialStructuralPowertrainChecks()

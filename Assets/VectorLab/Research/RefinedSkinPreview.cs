@@ -35,7 +35,7 @@ namespace VectorLab.Research
         [SerializeField] private bool spatialDrivingMode;
         [SerializeField] private RefinedAxleDifferential.Mode spatialDifferential=RefinedAxleDifferential.Mode.Open;
         [SerializeField] private bool spatialBreakable;
-        [SerializeField] private bool spatialManualTransmission,spatialAbs,spatialTcs,spatialPhysicalPowertrain,spatialIgnition;
+        [SerializeField] private bool spatialManualTransmission,spatialAbs,spatialTcs,spatialPhysicalPowertrain,spatialIgnition,spatialAdvancedPowertrain;
         private readonly SpatialGearRequest gearRequest=new SpatialGearRequest();
         private int? scriptedGear;
         private float? scriptedClutchPedal;
@@ -276,14 +276,18 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)
                     Require((DrivingWheelPosition(i)-SpatialHubPosition(i)).sqrMagnitude<1e-10f,"Spatial hub visual mismatch "+i);
             }
-            void ResetFor(RefinedAxleDifferential.Mode mode,bool breakable=false,bool manual=false,bool abs=false,bool tcs=false,bool physical=false)
+            void ResetFor(RefinedAxleDifferential.Mode mode,bool breakable=false,bool manual=false,bool abs=false,bool tcs=false,bool physical=false,bool advanced=false)
             {
                 spatialDifferential=mode;spatialBreakable=breakable;
-                spatialManualTransmission=manual;spatialAbs=abs;spatialTcs=tcs;spatialPhysicalPowertrain=physical;spatialIgnition=false;ResetPreview();PausePreview();
+                spatialManualTransmission=manual;spatialAbs=abs;spatialTcs=tcs;spatialPhysicalPowertrain=physical;spatialIgnition=false;spatialAdvancedPowertrain=advanced;ResetPreview();PausePreview();
                 Require(Initialized&&CompletedTicks==0&&spatialSession!=null&&spatialSession.Ticks==0&&
                     spatialSession.Differential.Kind==mode&&spatialSession.Rig.Breakable==breakable&&
                     spatialSession.Powertrain.ManualTransmission==manual&&spatialSession.Rig.ExperimentalAbs==abs&&
                     spatialSession.Rig.ExperimentalTcs==tcs&&spatialSession.ExperimentalPhysicalPowertrain==physical&&
+                    spatialSession.ExperimentalThermal==advanced&&spatialSession.ExperimentalDrivetrainLosses==advanced&&
+                    spatialSession.ExperimentalThermalProtection==advanced&&spatialSession.ExperimentalCoolingCircuit==advanced&&
+                    spatialSession.ExperimentalCoolingDamage==advanced&&spatialSession.ExperimentalPowertrainWear==advanced&&
+                    spatialSession.ExperimentalStructuralPowertrain==advanced&&
                     SpatialBrokenGuides==0&&SpatialDetachedWheels==0&&Math.Abs(DrivingForwardSpeed)<.001f,"Spatial scene reset");
                 CheckVisuals();
             }
@@ -346,6 +350,18 @@ namespace VectorLab.Research
             Require(spatialSession.ClutchEngagementCommand==.5&&DrivingForwardSpeed>.01f,"Physical half clutch launch");
             Step(gas:true,clutchPedal:1);Require(powertrain.WheelTorque==0,"Physical clutch released torque");
             Debug.Log("VECTOR LAB SPATIAL CLUTCH INPUT PASS");
+            ResetFor(RefinedAxleDifferential.Mode.Open,breakable:true,physical:true,advanced:true);
+            var coldHud=new SpatialPowertrainHudData(spatialSession);
+            Require(coldHud.Warnings==SpatialPowertrainHudData.Warning.None&&coldHud.Fill==1,"Advanced HUD cold reset");
+            for(int i=0;i<12;i++)Step(gas:true);
+            var warmHud=new SpatialPowertrainHudData(spatialSession);
+            Require(warmHud.EngineC>20&&spatialSession.LastThermalTick.CoolingCircuitEnabled,"Advanced runtime heat");
+            for(int i=0;i<model.BeamCount;i++)
+                if(SpatialPowertrainStructure.Classify(model.Beam(i))==SpatialPowertrainStructure.LinkKind.Coupling)solver.BreakBeam(i);
+            Step(gas:true);
+            var failedHud=new SpatialPowertrainHudData(spatialSession);
+            Require(failedHud.Has(SpatialPowertrainHudData.Warning.TransferFailed)&&failedHud.Critical&&powertrain.WheelTorque==0,"Advanced HUD disconnected");
+            Debug.Log("VECTOR LAB SPATIAL ADVANCED HUD PASS");
             ResetFor(RefinedAxleDifferential.Mode.Open);
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
         }
@@ -363,7 +379,14 @@ namespace VectorLab.Research
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,breakable:spatialBreakable,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
-                        experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition);
+                        experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
+                        experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalThermal:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalThermalProtection:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalCoolingCircuit:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalCoolingDamage:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalPowertrainWear:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalStructuralPowertrain:spatialPhysicalPowertrain&&spatialAdvancedPowertrain);
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -464,6 +487,7 @@ namespace VectorLab.Research
                 if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F12)&&spatialPhysicalPowertrain){ToggleSpatialOption(5);return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F11)&&spatialPhysicalPowertrain){ToggleSpatialOption(4);return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F4)){ToggleSpatialOption(3);return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F7)){ToggleSpatialOption(0);return;}
@@ -608,6 +632,14 @@ namespace VectorLab.Research
                         " | clutch_command="+spatialSession.ClutchEngagementCommand.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+
                         " | shift="+displayedShiftDecision+
                         " | abs_mask="+t.AbsWheelMask+" | tcs_mask="+t.TcsWheelMask);
+                    if(spatialSession.ExperimentalThermal)
+                    {
+                        var status=new SpatialPowertrainHudData(spatialSession);var thermal=spatialSession.LastThermalTick;
+                        lines.Add(FormattableString.Invariant($"advanced=true | engine_c={status.EngineC:R} | clutch_c={status.ClutchC:R} | gearbox_c={status.GearboxC:R} | final_c={status.FinalDriveC:R}"));
+                        lines.Add(FormattableString.Invariant($"coolant_fill={status.Fill:R} | coolant_c={(status.Fill>0?status.CoolantC.ToString("R",System.Globalization.CultureInfo.InvariantCulture):"dry")} | radiator_c={status.RadiatorC:R} | radiator_damage={status.RadiatorDamage:R} | fan={status.Fan}"));
+                        lines.Add(FormattableString.Invariant($"engine_wear={status.EngineDamage:R} | clutch_wear={status.ClutchDamage:R} | structure_engine={status.EngineFactor:R} | structure_transfer={status.TransferFactor:R} | warnings={status.Warnings}"));
+                        lines.Add(FormattableString.Invariant($"thermal_residual_j={thermal.Residual:R} | leaked_heat_j={thermal.Cooling.LeakedHeat:R} | engine_residual_j={t.EngineEnergyResidual:R}"));
+                    }
                 }
                 lines.Add("broken_beams="+brokenBeams+" | detached_nodes="+DetachedNodes+" | box_hits="+DrivingBoxHits+" | chassis_ground_hits="+DrivingGroundHits);
                 lines.Add(FormattableString.Invariant($"speed_mps={DrivingForwardSpeed:R} | gear={powertrain.Gear} | rpm={powertrain.EngineRpm:R} | steer={steering:R}"));
@@ -999,8 +1031,9 @@ namespace VectorLab.Research
             else if(option==1)spatialAbs=!spatialAbs;
             else if(option==2)spatialTcs=!spatialTcs;
             else if(option==3)
-            {spatialPhysicalPowertrain=!spatialPhysicalPowertrain;if(!spatialPhysicalPowertrain)spatialIgnition=false;}
+            {spatialPhysicalPowertrain=!spatialPhysicalPowertrain;if(!spatialPhysicalPowertrain){spatialIgnition=false;spatialAdvancedPowertrain=false;}}
             else if(option==4&&spatialPhysicalPowertrain)spatialIgnition=!spatialIgnition;
+            else if(option==5&&spatialPhysicalPowertrain)spatialAdvancedPowertrain=!spatialAdvancedPowertrain;
             else throw new ArgumentOutOfRangeException(nameof(option));
             ResetPreview();
         }
@@ -1027,6 +1060,27 @@ namespace VectorLab.Research
         private static void HudLabel(Rect rect,string text,GUIStyle style,Color color)
         {
             var old=GUI.contentColor;GUI.contentColor=color;GUI.Label(rect,text,style);GUI.contentColor=old;
+        }
+        private void DrawPowertrainHud(SpatialPowertrainHudData state,Color muted)
+        {
+            HudFill(new Rect(16,170,390,226),HudPanel);
+            HudLabel(new Rect(30,176,360,22),"POWERTRAIN STATUS  /  F3 DATA",hudTitle,HudAccent);
+            HudLabel(new Rect(30,201,360,20),state.Summary,hudSmall,
+                state.Critical?HudDanger:state.Warnings!=SpatialPowertrainHudData.Warning.None?HudWarning:muted);
+            HudLabel(new Rect(30,224,360,20),$"Engine {state.EngineC:F1} C  |  Clutch {state.ClutchC:F1} C",hudText,
+                state.Has(SpatialPowertrainHudData.Warning.EngineHot|SpatialPowertrainHudData.Warning.ClutchHot)?HudWarning:Color.white);
+            HudLabel(new Rect(30,246,360,20),$"Gearbox {state.GearboxC:F1} C  |  Final drive {state.FinalDriveC:F1} C",hudSmall,muted);
+            string coolant=state.Fill>0?state.CoolantC.ToString("F1")+" C":"DRY";
+            HudLabel(new Rect(30,268,360,20),"Coolant "+coolant+$"  |  Radiator {state.RadiatorC:F1} C  |  Fan "+(state.Fan?"ON":"OFF"),hudSmall,
+                state.Has(SpatialPowertrainHudData.Warning.LowCoolant|SpatialPowertrainHudData.Warning.Leak)?HudWarning:Color.white);
+            HudLabel(new Rect(30,290,360,20),$"Coolant {state.Fill:P1}  |  Radiator damage {state.RadiatorDamage:P1}",hudSmall,
+                state.Fill==0?HudDanger:state.RadiatorDamage>0?HudWarning:muted);
+            HudFill(new Rect(30,311,360,6),HudTrack);
+            HudFill(new Rect(30,311,360*(float)state.Fill,6),state.Fill<.25?HudDanger:HudAccent);
+            HudLabel(new Rect(30,322,360,20),$"Wear: engine {state.EngineDamage:P1}  |  clutch {state.ClutchDamage:P1}",hudSmall,muted);
+            HudLabel(new Rect(30,344,360,20),$"Structure: engine {state.EngineFactor:P0}  |  transfer {state.TransferFactor:P0}",hudSmall,
+                state.Has(SpatialPowertrainHudData.Warning.Structure)?HudWarning:muted);
+            HudLabel(new Rect(30,366,360,20),$"Heat/wear limits: engine {state.AppliedEngineFactor:P0}  |  clutch {state.AppliedClutchFactor:P0}",hudSmall,muted);
         }
         private void DrivingGui()
         {
@@ -1071,7 +1125,11 @@ namespace VectorLab.Research
                         "   /   TCS "+(spatialTcs?(t.TcsInterventions>0?"ACTIVE":"READY"):"OFF"),
                         hudSmall,t.AbsInterventions>0||t.TcsInterventions>0?HudWarning:muted);
                     if(GUI.Button(new Rect(top+12,235,310,29),"F4  Engine: "+(spatialPhysicalPowertrain?"PHYSICAL":"LEGACY")+" (reset)",hudButton)){ToggleSpatialOption(3);return;}
-                    if(spatialPhysicalPowertrain&&GUI.Button(new Rect(top+12,269,310,29),"F11  Stall / starter: "+(spatialIgnition?"ON":"OFF")+" (reset)",hudButton)){ToggleSpatialOption(4);return;}
+                    if(spatialPhysicalPowertrain)
+                    {
+                        if(GUI.Button(new Rect(top+12,269,153,29),"F11 Stall "+(spatialIgnition?"ON":"OFF"),hudButton)){ToggleSpatialOption(4);return;}
+                        if(GUI.Button(new Rect(top+169,269,153,29),"F12 Advanced "+(spatialAdvancedPowertrain?"ON":"OFF"),hudButton)){ToggleSpatialOption(5);return;}
+                    }
                 }
                 for(int i=0;!spatialDrivingMode&&i<5;i++)
                 {
@@ -1094,7 +1152,9 @@ namespace VectorLab.Research
                 HudLabel(new Rect(x+231,y+6,120,20),powertrain.Shifting?"SHIFTING":powertrain.ManualTransmission?"MANUAL GEAR":"GEAR",hudSmall,powertrain.Shifting?HudWarning:muted);
                 HudLabel(new Rect(x+228,y+23,100,65),powertrain.ManualTransmission&&powertrain.Gear==0?"N":data.Gear,hudValue,HudAccent);
                 HudLabel(new Rect(x+14,y+88,220,22),$"ENGINE   {data.Rpm:N0} RPM",hudText,Color.white);
-                if(spatialSession!=null&&spatialSession.ExperimentalIgnition&&!spatialSession.Rig.PhysicalEngineRunning)
+                if(spatialSession?.Rig.StructuralPowertrain?.EngineAvailable==false)
+                    HudLabel(new Rect(x+235,y+88,130,22),"ENGINE FAILED",hudSmall,HudDanger);
+                else if(spatialSession!=null&&spatialSession.ExperimentalIgnition&&!spatialSession.Rig.PhysicalEngineRunning)
                     HudLabel(new Rect(x+235,y+88,130,22),spatialSession.StarterAllowed?"HOLD I TO START":"STALL: N / CLUTCH",hudSmall,HudWarning);
                 HudFill(new Rect(x+14,y+114,348,12),HudTrack);
                 HudFill(new Rect(x+14,y+114,348*(float)data.RpmFraction,12),data.RpmFraction>.9?HudDanger:HudAccent);
@@ -1132,6 +1192,13 @@ namespace VectorLab.Research
                 HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
+                if(spatialSession!=null&&spatialSession.ExperimentalThermal)
+                {
+                    var state=new SpatialPowertrainHudData(spatialSession);
+                    if(!showDrivingDiagnostics)DrawPowertrainHud(state,muted);
+                    else HudLabel(new Rect(30,288,360,22),state.Summary+"  |  F3 thermal",hudSmall,
+                        state.Critical?HudDanger:state.Warnings!=SpatialPowertrainHudData.Warning.None?HudWarning:muted);
+                }
                 if(showDrivingDiagnostics)
                 {
                     HudFill(new Rect(16,170,390,116),HudPanel);
