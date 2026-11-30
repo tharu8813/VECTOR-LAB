@@ -69,6 +69,7 @@ namespace VectorLab.Research
         private readonly SpatialWheelPose[] detachedVisualPose=new SpatialWheelPose[4];
         public bool Breakable { get; }
         public bool ExperimentalCamberTraction { get; }
+        public bool ExperimentalLoadSensitivity { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -208,8 +209,9 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false)
         {
+            ExperimentalLoadSensitivity=experimentalLoadSensitivity;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -472,6 +474,8 @@ namespace VectorLab.Research
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         // Axle-wide cut before distribution to preserve the equal-torque
         // shaft model. Measurements are sampled before the coupling impulses.
+        private double EffectiveTireSurface(double load,double surface)
+            =>ExperimentalLoadSensitivity?SpatialTireLoadSensitivity.Surface(load,surface):surface;
         private double TcsWheelTorqueLimit(int i,Sample support,RefinedTireDrive.Command command,double requested,float h)
         {
             var forward=RailForward(i);var normal=support.GroundNormal;
@@ -482,7 +486,7 @@ namespace VectorLab.Research
             double angle=command.SteerDegrees*Math.PI/180;
             if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
             return SpatialTcsController.Limit(Vector3.Dot(velocity[i],forward),spin[i],Radius,WheelInertia,
-                requested,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip),h,TcsLaunchCompensation);
+                requested,support.GroundForce,EffectiveTireSurface(support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip)),h,TcsLaunchCompensation);
         }
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse)
         {
@@ -503,7 +507,8 @@ namespace VectorLab.Research
             double drive=support.Attached?command.DriveTorque*h:0;
             double w=w0+drive/WheelInertia;
             double driveWork=.5*WheelInertia*(w*w-w0*w0);
-            double load=valid?support.GroundForce:0,surface=Math.Min(2,command.Surface*support.SurfaceGrip);
+            double load=valid?support.GroundForce:0;
+            double surface=EffectiveTireSurface(load,Math.Min(2,command.Surface*support.SurfaceGrip));
             var tire=RefinedTireFriction.Evaluate(u,v,w,load,Radius,surface);
             double inverse=1.0/WheelMass,slip=Radius*w-u,rollingInverse=inverse+Radius*Radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
