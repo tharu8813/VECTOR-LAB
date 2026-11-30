@@ -19,6 +19,12 @@ namespace VectorLab.Research
         private readonly Sample[] samples=new Sample[4];
         private readonly double[] spin=new double[4];
         private readonly SpatialTireRelaxation[] tireRelaxation=new SpatialTireRelaxation[4];
+        private readonly SpatialSlidingGrip[] slidingGrip=new SpatialSlidingGrip[4];
+        private readonly double[] gripFactor=new double[4];
+        public bool ExperimentalSlidingGrip { get; }
+        public double SlidingGripState(RefinedSuspensionSupport.Corner c)=>slidingGrip[Index(c)].Sliding;
+        public double SlidingGripFactor(RefinedSuspensionSupport.Corner c)=>ExperimentalSlidingGrip?gripFactor[Index(c)]:1;
+        private void ResetSlidingGrip(int i){slidingGrip[i].Reset();gripFactor[i]=1;}
         private readonly SpatialTireCondition.State[] tireCondition=new SpatialTireCondition.State[4];
         private readonly SpatialTireCondition.Result[] lastTireCondition=new SpatialTireCondition.Result[4];
         private readonly double[] tireConditionLoss=new double[4];
@@ -432,9 +438,10 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
+            ExperimentalSlidingGrip=experimentalSlidingGrip;
             ExperimentalLowSpeedTraction=experimentalLowSpeedTraction;
             if(!experimentalMechanicalParking&&(initialParkingLeft.CableDamage!=0||initialParkingRight.CableDamage!=0))throw new ArgumentException("Parking damage requires mechanical parking");
             ExperimentalMechanicalParking=experimentalMechanicalParking;this.initialParkingLeft=initialParkingLeft;this.initialParkingRight=initialParkingRight;
@@ -586,7 +593,7 @@ namespace VectorLab.Research
         public void Reset()
         {
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
-            Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);
+            Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);for(int i=0;i<4;i++)ResetSlidingGrip(i);
             LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
             Array.Clear(tirePressure,0,4);Array.Clear(tireImpactDamage,0,4);
@@ -698,7 +705,7 @@ namespace VectorLab.Research
                 // heading; do not change hub position, velocity, spin or mass.
                 detachedForward[i]=RailForward(i).normalized;
                 detachedVisualPose[i]=AttachedWheelPose(i);
-                tireRelaxation[i].Reset();detached[i]=true;DetachedWheelCount++;
+                tireRelaxation[i].Reset();ResetSlidingGrip(i);detached[i]=true;DetachedWheelCount++;
             }
         }
         public bool BreakGuide(RefinedSuspensionSupport.Corner c,int slot)
@@ -984,6 +991,15 @@ namespace VectorLab.Research
             double driveWork=.5*WheelInertia*(w*w-w0*w0);
             double load=valid?support.GroundForce:0;
             double surface=EffectiveTireSurface(i,load,Math.Min(2,command.Surface*support.SurfaceGrip));
+            if(ExperimentalSlidingGrip)
+            {
+                if(support.Attached&&!detached[i])
+                {
+                    gripFactor[i]=slidingGrip[i].Step(u,radius*w,v,load,surface,h);
+                    surface*=gripFactor[i];
+                }
+                else ResetSlidingGrip(i);
+            }
             var tire=RefinedTireFriction.Evaluate(u,v,w,load,radius,surface);
             double inverse=1.0/WheelMass,slip=radius*w-u,rollingInverse=inverse+radius*radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
@@ -1416,7 +1432,11 @@ namespace VectorLab.Research
                         if(ExperimentalBrakeThermal)brakeThermalLoss[i]+=Math.Max(0,result.BrakeLoss);
                         angular=Math.Max(angular,Math.Abs(result.AngularResidual));
                     }
-                    else if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
+                    else
+                    {
+                        if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
+                        if(ExperimentalSlidingGrip)ResetSlidingGrip(i);
+                    }
                     if(road!=null&&road.TrySweepCurb(hub[i],velocity[i]*h,TireRadius(i),out var hit))
                     {
                         var before=velocity[i];
