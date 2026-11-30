@@ -65,6 +65,10 @@ namespace VectorLab.Research
         private bool padProfileLoaded,padCalibrationPage,padShifterPage,padDiscoveryPage;
         private SpatialFfbDiscovery.Result padDiscovery;
         private int padDiscoveryIndex;
+        private SpatialFfbDiscovery.Preparation padFfbPlan;
+        private float padFfbDryCommand;
+        private static bool WindowsFfbPlatform=>
+            (Application.platform==RuntimePlatform.WindowsPlayer||Application.platform==RuntimePlatform.WindowsEditor)&&IntPtr.Size==8;
         private readonly SpatialHPattern hPattern=new SpatialHPattern();
         private bool HPatternActive=>gamepadEnabled&&padProfile.HPatternEnabled&&spatialSession!=null&&powertrain.ManualTransmission;
         private static int ReadShifterMask(SpatialGamepadProfile profile)
@@ -1381,19 +1385,20 @@ namespace VectorLab.Research
         }
         private void DrawFfbDiscovery(float w,float h)
         {
-            float x=(w-850)*.5f,y=(h-440)*.5f;
-            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,440),HudPanel);
+            float x=(w-850)*.5f,y=(h-540)*.5f;
+            HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));HudFill(new Rect(x,y,850,540),HudPanel);
             x+=20;y+=14;
             HudLabel(new Rect(x,y,810,25),"DIRECTINPUT FFB DISCOVERY / READ ONLY",hudTitle,HudAccent);
             if(GUI.Button(new Rect(x,y+38,200,30),"Scan attached devices",hudButton))
             {
-                bool windows=Application.platform==RuntimePlatform.WindowsPlayer||Application.platform==RuntimePlatform.WindowsEditor;
-                padDiscovery=SpatialFfbDiscovery.Scan(windows&&IntPtr.Size==8);padDiscoveryIndex=0;
+                padDiscovery=SpatialFfbDiscovery.Scan(WindowsFfbPlatform);padDiscoveryIndex=0;padFfbPlan=null;padFfbDryCommand=0;
             }
             HudLabel(new Rect(x+220,y+42,590,24),padDiscovery?.Status??"Press Scan. No motors are activated.",hudText,Color.white);
             if(padDiscovery!=null&&padDiscovery.Devices.Length>0)
             {
+                int previous=padDiscoveryIndex;
                 padDiscoveryIndex=DrawPadNumber(x,y+82,padDiscoveryIndex,padDiscovery.Devices.Length,1);
+                if(previous!=padDiscoveryIndex){padFfbPlan=null;padFfbDryCommand=0;}
                 var device=padDiscovery.Devices[padDiscoveryIndex];
                 HudLabel(new Rect(x+130,y+85,680,24),device.Name+" / "+device.ProductName,hudTitle,Color.white);
                 HudLabel(new Rect(x,y+125,810,24),"Instance: "+device.Instance,hudText,Color.white);
@@ -1401,9 +1406,24 @@ namespace VectorLab.Research
                 HudLabel(new Rect(x,y+185,810,24),$"Axes {device.Axes} | Buttons {device.Buttons} | Actuators {device.Actuators} | Effects {device.Effects}",hudText,Color.white);
                 HudLabel(new Rect(x,y+215,810,24),$"FFB {device.ForceFeedback} | Constant force {device.ConstantForce} | Effect flags 0x{device.EffectMask:X}",hudText,Color.white);
                 HudLabel(new Rect(x,y+245,810,24),device.Complete?"Capability queries complete":"Partial query failure; unknown capability is not unsupported.",hudSmall,device.Complete?Color.white:HudWarning);
+                float previousCommand=padFfbDryCommand;
+                padFfbDryCommand=DrawPadSlider(x,y+278,"Dry-run normalized",padFfbDryCommand,-.25f,.25f);
+                if(previousCommand!=padFfbDryCommand)padFfbPlan=null;
+                bool eligible=SpatialFfbDiscovery.TrySelect(padDiscovery,device.Instance,device.Product,out _);
+                bool enabled=GUI.enabled;GUI.enabled=enabled&&eligible&&Application.isFocused;
+                bool prepare=GUI.Button(new Rect(x,y+312,230,32),"Prepare dry run (100 ms)",hudButton);
+                GUI.enabled=enabled;
+                if(prepare)padFfbPlan=SpatialFfbDiscovery.Prepare(WindowsFfbPlatform,padDiscovery,device.Instance,device.Product,padFfbDryCommand,100);
+                HudLabel(new Rect(x+245,y+318,565,22),eligible?"One actuator / standard constant force":"Requires complete, unique GUID and one actuator",hudSmall,eligible?Color.white:HudWarning);
+                if(padFfbPlan!=null)
+                {
+                    var plan=padFfbPlan.Command;
+                    HudLabel(new Rect(x,y+358,810,22),padFfbPlan.Status,hudSmall,padFfbPlan.Success?HudAccent:HudWarning);
+                    if(padFfbPlan.Success)HudLabel(new Rect(x,y+383,810,22),$"Axis 0x{plan.AxisId:X} | magnitude {plan.Magnitude} | {plan.DurationUs} us",hudText,Color.white);
+                }
             }
-            HudLabel(new Rect(x,y+300,810,24),"GUIDs are not mapped to Unity joystick slots. No physical output in this build.",hudSmall,Color.white);
-            if(GUI.Button(new Rect(x,y+350,230,34),"Back to settings",hudButton))padDiscoveryPage=false;
+            HudLabel(new Rect(x,y+425,810,24),"GUIDs are not mapped to Unity slots. Dry run only; no hardware output.",hudSmall,Color.white);
+            if(GUI.Button(new Rect(x,y+465,230,34),"Back to settings",hudButton)){padDiscoveryPage=false;padFfbPlan=null;}
         }
         private void DrawPadSettings(float w,float h)
         {
@@ -1463,7 +1483,7 @@ namespace VectorLab.Research
             HudLabel(new Rect(x+625,y+506,185,19),"FFB preview "+feedbackPreviewGain.ToString("P0"),hudSmall,Color.white);
             feedbackPreviewGain=GUI.HorizontalSlider(new Rect(x+625,y+526,180,16),feedbackPreviewGain,0,1);
             if(GUI.Button(new Rect(x+625,y+466,185,32),"FFB device scan",hudButton))
-            {padDiscoveryPage=true;padDiscovery=null;padDiscoveryIndex=0;}
+            {padDiscoveryPage=true;padDiscovery=null;padDiscoveryIndex=0;padFfbPlan=null;padFfbDryCommand=0;}
         }
         private void DrivingGui()
         {
