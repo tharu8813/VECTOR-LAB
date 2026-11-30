@@ -47,6 +47,7 @@ internal static class Program
         yield return ("spatial-h-pattern",SpatialHPatternChecks);
         yield return ("spatial-force-feedback",SpatialForceFeedbackChecks);
         yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);
+        yield return ("spatial-ffb-discovery-abi",SpatialFfbDiscoveryChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -237,6 +238,18 @@ internal static class Program
         public bool TryWrite(double normalizedTorque,double leaseSeconds)
         {Writes++;if(ThrowWrite)throw new InvalidOperationException("write");return !RejectWrite;}
         public bool TryStop(){Stops++;return !RejectStop;}
+    }
+    private static void SpatialFfbDiscoveryChecks()
+    {
+        if(System.Runtime.InteropServices.Marshal.SizeOf(typeof(SpatialFfbDiscovery.Device))!=SpatialFfbDiscovery.RecordSize)
+            throw new InvalidOperationException("Discovery ABI size mismatch");
+        var unsupported=SpatialFfbDiscovery.Scan(false);
+        if(unsupported.Success||unsupported.Devices.Length!=0)throw new InvalidOperationException("Unsupported platform gate");
+        var device=new SpatialFfbDiscovery.Device{Flags=0x100,EffectMask=1,CapabilityResult=0,EffectResult=0,ObjectResult=-1};
+        if(!device.ForceFeedback||!device.ConstantForce||device.Complete)throw new InvalidOperationException("Partial capability flags");
+        device.EffectResult=-1;
+        if(device.ConstantForce)throw new InvalidOperationException("Failed effect query must not advertise support");
+        Console.WriteLine("VECTOR LAB SPATIAL FFB DISCOVERY ABI PASS");
     }
     private static void SpatialFeedbackOutputChecks()
     {

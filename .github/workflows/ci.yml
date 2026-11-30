@@ -87,3 +87,19 @@ jobs:
             Logs/NodeBeamChecks/
             Logs/RefinedOperatingPoint/
           if-no-files-found: warn
+
+  ffb-native-discovery:
+    name: FFB discovery (Windows x64 MSVC)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native read-only discovery
+        run: cmake -S native/ffb-discovery -B build/ffb-discovery -A x64
+      - run: cmake --build build/ffb-discovery --config Release
+      - run: ctest --test-dir build/ffb-discovery -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vector-lab-ffb-discovery-windows-x64
+          path: build/ffb-discovery/Release/VectorLabFfbDiscovery.dll
+          if-no-files-found: error
