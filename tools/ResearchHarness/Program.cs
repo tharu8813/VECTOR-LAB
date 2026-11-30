@@ -25,6 +25,7 @@ internal static class Program
         yield return ("spatial-tire-integration",SpatialTireIntegrationChecks);
         yield return ("spatial-brake-thermal",SpatialBrakeThermalChecks);
         yield return ("spatial-brake-wear",SpatialBrakeWearChecks);
+        yield return ("spatial-brake-hydraulics",SpatialBrakeHydraulicsChecks);
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1754,6 +1755,61 @@ internal static class Program
             Require(t.TireLoss>=-1e-7&&t.MaxAngularResidual<1e-6&&residual.magnitude<.2f,"Curved road driving audit");
         }
         Console.WriteLine("VECTOR LAB SPATIAL ROAD PROJECTION PASS | planes, ripple, fallback, flat parity, driving");
+    }
+
+    private static void SpatialBrakeHydraulicsChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var healthy=default(SpatialBrakeHydraulics.State);
+        Require(SpatialBrakeHydraulics.Circuit(0)==0&&SpatialBrakeHydraulics.Circuit(3)==0&&
+            SpatialBrakeHydraulics.Circuit(1)==1&&SpatialBrakeHydraulics.Circuit(2)==1,"Diagonal circuit mapping");
+        double front=2*SpatialBrakeHydraulics.RequestedTorque(0,900,healthy);
+        double rear=2*SpatialBrakeHydraulics.RequestedTorque(2,900,healthy);
+        Require(Math.Abs(front/(front+rear)-.6)<1e-12&&Math.Abs(front+rear-3600)<1e-9,"Healthy bias and total");
+        Require(SpatialBrakeHydraulics.RequestedTorque(0,5000,healthy)==5000,"Torque cap");
+        var leaky=new SpatialBrakeHydraulics.State(.5,0);
+        var whole=SpatialBrakeHydraulics.Step(leaky,0,.8,1);
+        var split=leaky;
+        for(int i=0;i<120;i++)split=SpatialBrakeHydraulics.Step(split,0,.8,1d/120);
+        Require(Math.Abs(whole.Fill-split.Fill)<1e-12&&whole.Fill<leaky.Fill&&whole.PressureFactor<leaky.PressureFactor,"Leak subdivision");
+        Require(SpatialBrakeHydraulics.Step(leaky,0,0,1).Fill<1&&
+            SpatialBrakeHydraulics.Step(leaky,0,1,1).Fill<SpatialBrakeHydraulics.Step(leaky,0,0,1).Fill,"Demand dependent leak");
+        var failed=new SpatialBrakeHydraulics.State(1,0);
+        Require(SpatialBrakeHydraulics.RequestedTorque(0,900,failed)==0,"Severed circuit");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(initialCircuitA:failed);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Initial circuit guard");
+        var a=new RefinedSpatialDrivingSession(experimentalBrakeHydraulics:true);
+        var b=new RefinedSpatialDrivingSession(experimentalBrakeHydraulics:true,initialCircuitA:failed);
+        var heights=new[]{-10f,-10f,-10f,-10f};
+        var commands=new RefinedTireDrive.Command[4];
+        for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(300);
+        a.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,a.Substeps,heights,commands);
+        b.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,b.Substeps,heights,commands);
+        var fl=RefinedSuspensionSupport.Corner.FrontLeft;var fr=RefinedSuspensionSupport.Corner.FrontRight;
+        var rl=RefinedSuspensionSupport.Corner.RearLeft;var rr=RefinedSuspensionSupport.Corner.RearRight;
+        double seed=b.Rig.AngularSpeed(fl);
+        for(int i=0;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,100);
+        var at=a.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,a.Substeps,heights,commands);
+        var bt=b.Rig.StepDriven(RefinedSpatialDrivingSession.Dt,b.Substeps,heights,commands);
+        Require(a.Rig.AngularSpeed(fl)<a.Rig.AngularSpeed(rl),"Actual front bias");
+        Require(b.Rig.AngularSpeed(fl)==seed&&b.Rig.AngularSpeed(rr)==seed&&
+            b.Rig.AngularSpeed(fr)==a.Rig.AngularSpeed(fr)&&b.Rig.AngularSpeed(rl)==a.Rig.AngularSpeed(rl)&&
+            bt.BrakeLoss>0&&bt.BrakeLoss<at.BrakeLoss&&bt.MaxAngularResidual<1e-6,"Actual isolated diagonal failure");
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float edge=probe.Rig.HubPosition(fl).z+.5f;
+        var hit=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:edge,useCurbCcd:true),
+            experimentalBrakeHydraulics:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalAbs:true);
+        hit.Rig.ApplyHubImpulse(fl,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        var before=hit.Rig.Momentum();var tick=hit.Step(default);
+        var residual=hit.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
+        Require(tick.CurbCcdHits>0&&hit.Rig.BrakeCircuit(0).Damage>0&&hit.Rig.BrakeCircuit(1).Damage==0&&
+            hit.Rig.EffectiveBrakeFactor(rr)<1&&hit.Rig.EffectiveBrakeFactor(rl)==1&&residual.magnitude<.2f,"Actual curb circuit damage");
+        var fill=hit.Rig.BrakeCircuit(0).Fill;
+        hit.Step(default);Require(hit.Rig.BrakeCircuit(0).Fill<=fill,"Persistent leak");
+        hit.Reset();b.Reset();
+        Require(hit.Rig.BrakeCircuit(0).PressureFactor==1&&b.Rig.BrakeCircuit(0).PressureFactor==0,"Configured reset");
+        Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL BRAKE HYDRAULICS PASS | healthy_loss={at.BrakeLoss:R} | diagonal_loss={bt.BrakeLoss:R}"));
     }
 
     private static void SpatialBrakeWearChecks()
