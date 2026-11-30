@@ -41,6 +41,7 @@ internal static class Program
         yield return ("spatial-assist-endurance",()=>SpatialAssistEndurance(false));
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
+        yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
         yield return ("spatial-body-terrain",SpatialBodyTerrainChecks);
@@ -1714,6 +1715,144 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialMixedGripChecks(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double d?d.ToString("R",CultureInfo.InvariantCulture):
+            x is float f?f.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        var split=new RefinedSpatialRoad(grip:1,gripLayout:RefinedSpatialRoad.GripLayout.SplitX,alternateGrip:.2f);
+        Require(split.GripAt(new Vector3(-1,0,0))==1&&Math.Abs(split.GripAt(Vector3.zero)-.2)<1e-6,"Hard split boundary");
+        var swap=new RefinedSpatialRoad(grip:1,gripLayout:RefinedSpatialRoad.GripLayout.SplitThenSwap,alternateGrip:.2f,gripBlendWidth:2);
+        Require(Math.Abs(swap.GripAt(Vector3.zero)-.6)<1e-6&&swap.GripAt(new Vector3(-2,0,-2))==1&&
+            Math.Abs(swap.GripAt(new Vector3(-2,0,2))-.2)<1e-6,"Blended swap endpoints");
+        var step=new RefinedSpatialRoad(grip:.2f,gripLayout:RefinedSpatialRoad.GripLayout.StepZ,alternateGrip:1);
+        Require(step.GripAt(new Vector3(0,0,-1))==.2f&&step.GripAt(Vector3.zero)==1,"Longitudinal step");
+        bool rejected=false;
+        try{new RefinedSpatialRoad(gripLayout:RefinedSpatialRoad.GripLayout.SplitX,alternateGrip:-1);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Grip range guard");
+        // Geometry and grip overlays are independent; projected point, not
+        // hub coordinate, determines contact grip.
+        foreach(var shape in new[]{RefinedSpatialRoad.Profile.Flat,RefinedSpatialRoad.Profile.Grade,RefinedSpatialRoad.Profile.Bank,RefinedSpatialRoad.Profile.Ripple,RefinedSpatialRoad.Profile.Curb})
+        foreach(var layout in new[]{RefinedSpatialRoad.GripLayout.Uniform,RefinedSpatialRoad.GripLayout.SplitX,RefinedSpatialRoad.GripLayout.StepZ,RefinedSpatialRoad.GripLayout.SplitThenSwap})
+        foreach(float width in new[]{0f,.4f,2f})
+        {
+            var road=new RefinedSpatialRoad(shape,shape==RefinedSpatialRoad.Profile.Flat?0:.15f,grip:1,
+                useClosestPointContact:true,gripLayout:layout,alternateGrip:.2f,gripBlendWidth:width);
+            var baseline=new RefinedSpatialRoad(shape,shape==RefinedSpatialRoad.Profile.Flat?0:.15f,grip:1,useClosestPointContact:true);
+            foreach(float x in new[]{-2f,-.1f,0,.1f,2})
+            foreach(float z in new[]{-2f,0,.1f,4})
+            {
+                var p=new Vector3(x,.7f,z);
+                var a=road.ContactAt(p);var b=baseline.ContactAt(p);
+                Require((a.Point-b.Point).sqrMagnitude==0&&(a.Normal-b.Normal).sqrMagnitude==0&&
+                    a.Grip>=0&&a.Grip<=1,"Grip overlay preserves geometry");
+                if(a.Normal.y==1||shape!=RefinedSpatialRoad.Profile.Curb)
+                    Require(a.Grip==road.GripAt(a.Point),"Contact-point grip");
+            }
+        }
+        var bank=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Bank,.3f,useClosestPointContact:true,
+            gripLayout:RefinedSpatialRoad.GripLayout.SplitX,alternateGrip:.2f);
+        var hub=new Vector3(-.05f,.7f,0);
+        Require(bank.TryClosestPoint(hub,out var projected)&&projected.Point.x>0&&bank.GripAt(hub)==1&&
+            Math.Abs(projected.Grip-.2)<1e-6,"Projected contact crosses material boundary");
+        var curb=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,gripLayout:RefinedSpatialRoad.GripLayout.SplitX,alternateGrip:.2f);
+        Require(Math.Abs(curb.ContactAt(new Vector3(1,.5f,4)).Grip-.2)<1e-6&&
+            curb.TryAdditionalCurbContact(new Vector3(1,.1f,2.9f),out var wall)&&wall.Grip==0,"Curb top material and frictionless face");
+        int horizon=extended?120:24,rows=0,mixedTicks=0,changedTicks=0,bankBypass=0;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-mixed-grip-"+(extended?"extended":"ci");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var ticks=new StreamWriter(prefix+"-ticks.csv");
+        summary.WriteLine("scenario,mirror,physical,ticks,mixed_grip_ticks,material_change_ticks,peak_abs_yaw_deg,peak_abs_roll_deg,peak_lateral_m,abs_interventions,tcs_interventions,esc_ticks,rsc_ticks,peak_momentum_residual_ns,peak_axle_residual_nms,peak_engine_residual_j");
+        ticks.WriteLine("scenario,mirror,physical,tick,grip_fl,grip_fr,grip_rl,grip_rr,forward_m_s,yaw_deg,roll_deg,lateral_m,abs_interventions,tcs_interventions,esc_mask,rsc_mask,rsc_risk,momentum_residual_ns,axle_residual_nms,engine_residual_j");
+        foreach(string scenario in new[]{"split","step","swap","bank","grade","ripple","curb"})
+        foreach(int mirror in new[]{0,1})
+        foreach(bool physical in new[]{false,true})
+        {
+            var shape=scenario=="bank"?RefinedSpatialRoad.Profile.Bank:scenario=="grade"?RefinedSpatialRoad.Profile.Grade:
+                scenario=="ripple"?RefinedSpatialRoad.Profile.Ripple:scenario=="curb"?RefinedSpatialRoad.Profile.Curb:RefinedSpatialRoad.Profile.Flat;
+            float amplitude=scenario=="bank"?(mirror==0?.3f:-.3f):scenario=="grade"?.1f:scenario=="ripple"?.05f:scenario=="curb"?.15f:0;
+            var layout=scenario=="step"?RefinedSpatialRoad.GripLayout.StepZ:scenario=="swap"?RefinedSpatialRoad.GripLayout.SplitThenSwap:RefinedSpatialRoad.GripLayout.SplitX;
+            // Set the material boundary a short distance ahead of the
+            // nominal front hub so both short and long trials encounter it.
+            var seed=new RefinedSpatialDrivingSession();
+            float boundary=seed.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft).z+.2f;
+            var road=new RefinedSpatialRoad(shape,amplitude,grip:mirror==0?1:.2f,
+                useClosestPointContact:shape!=RefinedSpatialRoad.Profile.Curb,curbStart:boundary,useCurbCcd:shape==RefinedSpatialRoad.Profile.Curb,
+                gripLayout:layout,alternateGrip:mirror==0?.2f:1,gripTransitionZ:boundary);
+            var session=new RefinedSpatialDrivingSession(road:road,experimentalAbs:true,experimentalTcs:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalAbsValve:true,
+                experimentalEbd:true,experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,
+                experimentalAssistStabilization:true,experimentalAssistFailsafe:true,experimentalPhysicalPowertrain:physical,
+                experimentalBrakeThermal:true,experimentalTirePressure:true,experimentalPressureMechanics:true);
+            var rig=session.Rig;var origin=session.Center;var v=Vector3.forward*8;
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var n=rig.Model.Node(i);
+                if(!n.Fixed)rig.Solver.ApplyImpulse(i,v*n.Mass);
+            }
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            var previous=new float[4];
+            for(int w=0;w<4;w++)previous[w]=rig.EvaluateRoad((RefinedSuspensionSupport.Corner)w,road).SurfaceGrip;
+            int mixed=0,changes=0,absCount=0,tcsCount=0,escTicks=0,rscTicks=0;
+            double peakYaw=0,peakRoll=0,peakLateral=0,peakMomentum=0,peakAxle=0,peakEngine=0;
+            for(int k=0;k<horizon;k++)
+            {
+                var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:k<horizon/2,brake:k>=horizon/2,
+                    steer:scenario=="bank"?0:(mirror==0?.25f:-.25f)));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                double axle=physical?0:Math.Abs(2*session.Powertrain.WheelTorque*RefinedSpatialDrivingSession.Dt-
+                    rig.LastEscRejectedAxleAngularImpulse-rig.LastRscRejectedAxleAngularImpulse-
+                    tick.TcsRejectedAxleAngularImpulse-tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse);
+                Require(Finite(residual)&&residual<.2&&axle<1e-6&&Math.Abs(tick.EngineEnergyResidual)<1e-4&&
+                    tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Mixed grip physics ledger");
+                var grip=new float[4];bool changed=false;float min=2,max=0;double heat=0;
+                bool steep=false,escBrake=false,rscBrake=false;
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;var contact=rig.EvaluateRoad(c,road);
+                    grip[w]=contact.SurfaceGrip;
+                    Require(grip[w]>=0&&grip[w]<=1,"Mixed grip sample bounds");
+                    min=Math.Min(min,grip[w]);max=Math.Max(max,grip[w]);changed|=grip[w]!=previous[w];previous[w]=grip[w];
+                    steep|=contact.GroundForce>0&&contact.GroundNormal.y<.98f;
+                    heat+=rig.LastBrakeThermal(c).Input;
+                    escBrake|=rig.LastEscAddedTorque(c)>0;rscBrake|=rig.LastRscAddedTorque(c)>0;
+                }
+                Require(Math.Abs(heat-tick.BrakeLoss)<1e-5,"Mixed grip heat ledger");
+                if(max-min>.5f)mixed++;
+                if(changed)changes++;
+                // Bank plane has a constant steep normal; any positive
+                // support is outside the qualified RSC estimator envelope.
+                if(scenario=="bank")
+                {
+                    Require(!rig.LastRsc.Active&&!rig.LastRscBrake.Active&&rig.RscFilteredFactor==1&&
+                        rig.LastRscRejectedAxleAngularImpulse==0&&!rscBrake,"Steep bank RSC bypass");
+                    if(steep)bankBypass++;
+                }
+                double yaw=Math.Atan2(session.Heading.x,session.Heading.z)*180/Math.PI,
+                    roll=rig.Attitude().RollDegrees,lateral=session.Center.x-origin.x;
+                Require(Finite(yaw)&&Finite(roll)&&Finite(lateral)&&Finite(session.ForwardSpeed),"Mixed grip finite motion");
+                peakYaw=Math.Max(peakYaw,Math.Abs(yaw));peakRoll=Math.Max(peakRoll,Math.Abs(roll));peakLateral=Math.Max(peakLateral,Math.Abs(lateral));
+                peakMomentum=Math.Max(peakMomentum,residual);peakAxle=Math.Max(peakAxle,axle);peakEngine=Math.Max(peakEngine,Math.Abs(tick.EngineEnergyResidual));
+                absCount+=tick.AbsInterventions;tcsCount+=tick.TcsInterventions;
+                if(escBrake||rig.LastEscAppliedEngineFactor<1)escTicks++;
+                if(rscBrake||rig.LastRscAppliedEngineFactor<1)rscTicks++;
+                ticks.WriteLine(Csv(scenario,mirror,physical?1:0,k+1,grip[0],grip[1],grip[2],grip[3],session.ForwardSpeed,yaw,roll,lateral,
+                    tick.AbsInterventions,tick.TcsInterventions,rig.LastEsc.WheelMask,rig.LastRscBrake.WheelMask,rig.LastRsc.Risk,residual,axle,tick.EngineEnergyResidual));
+            }
+            Require(mixed>0,"Mixed surface actually sampled");
+            if(scenario=="step"||scenario=="swap")Require(changes>0,"Material transition actually sampled");
+            mixedTicks+=mixed;changedTicks+=changes;rows++;
+            summary.WriteLine(Csv(scenario,mirror,physical?1:0,horizon,mixed,changes,peakYaw,peakRoll,peakLateral,absCount,tcsCount,escTicks,rscTicks,peakMomentum,peakAxle,peakEngine));
+            summary.Flush();ticks.Flush();
+        }
+        Require(rows==28&&mixedTicks>0&&changedTicks>0&&bankBypass>0,"Mixed road coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL MIXED GRIP PASS | "+rows+" trials | "+prefix+"-summary.csv");
     }
 
     private static void SpatialRoadProjectionChecks()
@@ -3878,6 +4017,11 @@ internal static class Program
             try{SpatialAssistEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-mixed-grip")
+        {
+            try{SpatialMixedGripChecks(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB MIXED GRIP FAIL | "+e);return 1;}
+        }
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -3902,7 +4046,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-mixed-grip | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
