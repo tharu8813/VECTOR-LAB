@@ -57,6 +57,7 @@ internal static class Program
         yield return ("spatial-parking-drift",SpatialParkingDriftChecks);
         yield return ("spatial-parking-recovery",()=>SpatialParkingRecoveryChecks(false));
         yield return ("spatial-adaptive-countersteer",()=>SpatialAdaptiveCountersteerChecks(false));
+        yield return ("spatial-drift-differential",SpatialDriftDifferentialChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1731,6 +1732,113 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialDriftDifferentialChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        const double inertia=RefinedWheelRotation.DefaultInertia,h=1.0/480;
+        RefinedAxleDifferential.Mode Kind(int mode)=>mode==0?RefinedAxleDifferential.Mode.Open:
+            mode==3?RefinedAxleDifferential.Mode.Locked:RefinedAxleDifferential.Mode.LimitedSlip;
+        var ramp=new RefinedAxleDifferential(RefinedAxleDifferential.Mode.LimitedSlip,200,true);
+        Require(ramp.CouplingCapacity(0)==60&&ramp.CouplingCapacity(200)==110&&
+            ramp.CouplingCapacity(-200)==110&&ramp.CouplingCapacity(1000)==200,"LSD torque ramp");
+        int pure=0;
+        foreach(int mode in new[]{0,1,2,3})
+        foreach(double left in new[]{-100d,-10,0,10,100})
+        foreach(double right in new[]{-100d,-10,0,10,100})
+        foreach(double torque in new[]{-1000d,-200,0,200,1000})
+        foreach(bool connected in new[]{false,true})
+        {
+            var diff=new RefinedAxleDifferential(Kind(mode),200,mode==2);
+            var x=diff.Couple(left,right,inertia,h,connected,torque);
+            var mirror=diff.Couple(right,left,inertia,h,connected,-torque);
+            double energy=.5*inertia*(left*left+right*right-x.LeftSpeed*x.LeftSpeed-x.RightSpeed*x.RightSpeed);
+            Require(Math.Abs(x.LeftSpeed+x.RightSpeed-left-right)<1e-10&&Math.Abs(x.Residual)<1e-10&&
+                x.Loss>=0&&Math.Abs(x.Loss-energy)<1e-8&&Math.Abs(x.LeftSpeed-x.RightSpeed)<=Math.Abs(left-right)+1e-10,
+                "Differential passivity and momentum");
+            Require(Math.Abs(x.LeftSpeed-mirror.RightSpeed)<1e-10&&Math.Abs(x.RightSpeed-mirror.LeftSpeed)<1e-10&&
+                Math.Abs(x.Loss-mirror.Loss)<1e-10,"Differential mirror");
+            if(!connected||mode==0)Require(x.LeftImpulse==0&&x.Loss==0&&x.LeftSpeed==left&&x.RightSpeed==right,"Open/disconnected isolation");
+            else if(mode==3)Require(Math.Abs(x.LeftSpeed-x.RightSpeed)<1e-10,"Locked equalization");
+            else Require(Math.Abs(x.LeftImpulse)<=diff.CouplingCapacity(torque)*h+1e-10,"LSD impulse cap");
+            pure++;
+        }
+        bool rejected=false;
+        try{new RefinedAxleDifferential(RefinedAxleDifferential.Mode.Open,200,true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"LSD option dependency");
+        const int horizon=96;
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter("Logs/ResearchHarness/spatial-drift-differential-ticks.csv");
+        using var summary=new StreamWriter("Logs/ResearchHarness/spatial-drift-differential-summary.csv");
+        csv.WriteLine("split_grip,physical,mode,tick,throttle,parking,rear_input_nms,clutch_abs_impulse_nms,clutch_budget_nms,clutch_loss_j,left_rpm,right_rpm,left_slip_m_s,right_slip_m_s,body_slip_deg,slip_valid,yaw_rad_s,drive_work_j,brake_loss_j,tire_loss_j");
+        summary.WriteLine("split_grip,physical,mode,ticks,post_peak_rpm_gap,post_rms_rpm_gap,post_peak_slip_deg,post_valid_slip_ticks,post_peak_yaw_rad_s,total_clutch_impulse_nms,total_clutch_loss_j,total_abs_axle_input_nms");
+        int trials=0,ticks=0;double rampWork=0,axleWork=0;
+        foreach(bool splitGrip in new[]{false,true})
+        foreach(bool physical in new[]{false,true})
+        foreach(int mode in new[]{0,1,2,3})
+        {
+            var road=new RefinedSpatialRoad(grip:1,gripLayout:splitGrip?RefinedSpatialRoad.GripLayout.SplitX:RefinedSpatialRoad.GripLayout.Uniform,alternateGrip:.25f);
+            var session=new RefinedSpatialDrivingSession(Kind(mode),road:road,
+                experimentalTorqueSensitiveLsd:mode==2,experimentalPhysicalPowertrain:physical,
+                experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalTireRelaxation:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true);
+            var rig=session.Rig;var velocity=Vector3.forward*8+Vector3.right*2;
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*velocity);
+            }
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,velocity*RefinedSpatialSuspension.WheelMass);
+            var previousHeading=session.Heading;
+            double peakGap=0,gapSquares=0,peakSlip=0,peakYaw=0,totalLoss=0,totalImpulse=0,totalInput=0;
+            int validTicks=0;
+            for(int k=0;k<horizon;k++)
+            {
+                bool park=k>=24&&k<48;float gas=k<24?.5f:k<48?0:k<72?.75f:0;
+                var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas,0,0,k<48?.4f:k<72?-.4f:0,parkingBrake:park));
+                var heading=session.Heading;var v=rig.Solver.Momentum()/rig.SprungMass;
+                double forward=Vector3.Dot(v,heading),side=Vector3.Dot(v,Vector3.Cross(Vector3.up,heading));
+                bool valid=forward>=SpatialEscController.MinimumSpeed;
+                double slip=valid?Math.Atan2(side,forward)*180/Math.PI:0;
+                double yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(previousHeading,heading),Vector3.up),Vector3.Dot(previousHeading,heading))/dt;
+                previousHeading=heading;
+                var l=RefinedSuspensionSupport.Corner.RearLeft;var r=RefinedSuspensionSupport.Corner.RearRight;
+                double left=rig.Rpm(l),right=rig.Rpm(r),gap=Math.Abs(left-right);
+                double leftSlip=rig.AngularSpeed(l)*rig.EffectiveTireRadius(l)-Vector3.Dot(rig.HubVelocity(l),rig.WheelHeading(l));
+                double rightSlip=rig.AngularSpeed(r)*rig.EffectiveTireRadius(r)-Vector3.Dot(rig.HubVelocity(r),rig.WheelHeading(r));
+                double impulse=rig.LastDifferentialAbsoluteImpulse,budget=rig.LastDifferentialImpulseBudget;
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
+                Require(Finite(left)&&Finite(right)&&Finite(leftSlip)&&Finite(rightSlip)&&Finite(slip)&&Finite(yaw)&&
+                    residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    tick.DifferentialLoss>=0&&tick.TireLoss>=-1e-7&&tick.BrakeLoss>=-1e-7&&Math.Abs(heat-tick.BrakeLoss)<1e-5&&
+                    rig.LastMechanicalParkingLoss<=tick.BrakeLoss+1e-8&&impulse>=0,"Drift axle energy and momentum");
+                if(mode==0)Require(impulse==0&&budget==0&&tick.DifferentialLoss==0,"Open axle isolation");
+                if(mode==1||mode==2)Require(impulse<=budget+1e-8&&budget<=200*dt+1e-6,"LSD cumulative capacity");
+                if(mode==3)Require(gap<1e-7,"Locked axle final speed parity");
+                if(physical)Require(Finite(tick.EngineEnergyResidual)&&Finite(tick.EngineMaxSliceResidual),"Physical engine audit finite");
+                if(k>=48)
+                {
+                    peakGap=Math.Max(peakGap,gap);gapSquares+=gap*gap;peakYaw=Math.Max(peakYaw,Math.Abs(yaw));
+                    if(valid){peakSlip=Math.Max(peakSlip,Math.Abs(slip));validTicks++;}
+                }
+                totalInput+=Math.Abs(tick.RearInputAngularImpulse);totalImpulse+=impulse;totalLoss+=tick.DifferentialLoss;
+                csv.WriteLine(FormattableString.Invariant($"{(splitGrip?1:0)},{(physical?1:0)},{mode},{k+1},{gas:R},{(park?1:0)},{tick.RearInputAngularImpulse:R},{impulse:R},{budget:R},{tick.DifferentialLoss:R},{left:R},{right:R},{leftSlip:R},{rightSlip:R},{slip:R},{(valid?1:0)},{yaw:R},{tick.DriveWork:R},{tick.BrakeLoss:R},{tick.TireLoss:R}"));
+                ticks++;
+            }
+            summary.WriteLine(FormattableString.Invariant($"{(splitGrip?1:0)},{(physical?1:0)},{mode},{horizon},{peakGap:R},{Math.Sqrt(gapSquares/(horizon-48)):R},{peakSlip:R},{validTicks},{peakYaw:R},{totalImpulse:R},{totalLoss:R},{totalInput:R}"));
+            if(mode==2)rampWork+=totalLoss;
+            axleWork+=totalInput;
+            session.Reset();
+            Require(rig.LastDifferentialAbsoluteImpulse==0&&rig.LastDifferentialImpulseBudget==0,"Differential telemetry reset");
+            trials++;
+        }
+        Require(pure==1000&&trials==16&&ticks==1536&&rampWork>0&&axleWork>0,"Drift differential coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT DIFFERENTIAL PASS | {pure} pure | {trials} trials | {ticks} ticks | ramp loss {rampWork:R} J | axle impulse {axleWork:R} Nms");
     }
 
     private static void SpatialAdaptiveCountersteerChecks(bool extended)
