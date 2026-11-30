@@ -13,6 +13,31 @@ namespace VectorLab.Research
         public float Amplitude { get; }
         public float Wavelength { get; }
         public float Grip { get; }
+        // Grip is sampled at the selected contact point, independent of the
+        // analytic height field. Existing uniform roads remain unchanged.
+        public enum GripLayout { Uniform, SplitX, StepZ, SplitThenSwap }
+        public GripLayout SurfaceLayout { get; }
+        public float AlternateGrip { get; }
+        public float GripSplitX { get; }
+        public float GripTransitionZ { get; }
+        public float GripBlendWidth { get; }
+        public float GripAt(Vector3 point)
+        {
+            if(!Finite(point.x)||!Finite(point.z))throw new ArgumentException("Invalid grip query");
+            if(SurfaceLayout==GripLayout.Uniform)return Grip;
+            float Blend(float coordinate,float boundary)
+            {
+                if(GripBlendWidth==0)return coordinate<boundary?0:1;
+                return Mathf.Clamp((coordinate-boundary)/GripBlendWidth+.5f,0,1);
+            }
+            float fraction=SurfaceLayout==GripLayout.StepZ?Blend(point.z,GripTransitionZ):Blend(point.x,GripSplitX);
+            if(SurfaceLayout==GripLayout.SplitThenSwap)
+            {
+                float swap=Blend(point.z,GripTransitionZ);
+                fraction=fraction*(1-swap)+(1-fraction)*swap;
+            }
+            return Mathf.Clamp(Grip+(AlternateGrip-Grip)*fraction,Math.Min(Grip,AlternateGrip),Math.Max(Grip,AlternateGrip));
+        }
         public bool UseClosestPointContact { get; }
         public float CurbStart { get; }
         public bool UseCurbCcd { get; }
@@ -27,7 +52,7 @@ namespace VectorLab.Research
             {Point=point;Normal=normal;Grip=grip;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
-        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false,float curbStart=3,bool useCurbCcd=false,bool useBodyTerrainContact=false,float bodyTerrainFriction=0,bool auditBodyTerrainEnergy=false)
+        public RefinedSpatialRoad(Profile shape=Profile.Flat,float amplitude=0,float wavelength=8,float grip=1,bool useClosestPointContact=false,float curbStart=3,bool useCurbCcd=false,bool useBodyTerrainContact=false,float bodyTerrainFriction=0,bool auditBodyTerrainEnergy=false,GripLayout gripLayout=GripLayout.Uniform,float alternateGrip=1,float gripSplitX=0,float gripTransitionZ=0,float gripBlendWidth=0)
         {
             if((int)shape<0||(int)shape>4||!Finite(amplitude)||Math.Abs(amplitude)>.5f||
                 !Finite(curbStart)||Math.Abs(curbStart)>1000||
@@ -35,9 +60,13 @@ namespace VectorLab.Research
                 (useCurbCcd&&shape!=Profile.Curb)||
                 !Finite(bodyTerrainFriction)||bodyTerrainFriction<0||bodyTerrainFriction>1||
                 (!useBodyTerrainContact&&(bodyTerrainFriction!=0||auditBodyTerrainEnergy))||
-                !Finite(wavelength)||wavelength<4||wavelength>100||!Finite(grip)||grip<0||grip>2)
+                !Finite(wavelength)||wavelength<4||wavelength>100||!Finite(grip)||grip<0||grip>2||
+                (int)gripLayout<0||(int)gripLayout>3||!Finite(alternateGrip)||alternateGrip<0||alternateGrip>2||
+                !Finite(gripSplitX)||Math.Abs(gripSplitX)>1000||!Finite(gripTransitionZ)||Math.Abs(gripTransitionZ)>1000||
+                !Finite(gripBlendWidth)||gripBlendWidth<0||gripBlendWidth>10)
                 throw new ArgumentException("Invalid spatial road");
             Shape=shape;Amplitude=amplitude;Wavelength=wavelength;Grip=grip;
+            SurfaceLayout=gripLayout;AlternateGrip=alternateGrip;GripSplitX=gripSplitX;GripTransitionZ=gripTransitionZ;GripBlendWidth=gripBlendWidth;
             UseClosestPointContact=useClosestPointContact;CurbStart=curbStart;UseCurbCcd=useCurbCcd;UseBodyTerrainContact=useBodyTerrainContact;BodyTerrainFriction=bodyTerrainFriction;AuditBodyTerrainEnergy=auditBodyTerrainEnergy;
         }
         public Sample ContactAt(Vector3 position)
@@ -152,7 +181,7 @@ namespace VectorLab.Research
             // edge on approach use the vertical face, not an infinite top.
             if(z<0||(y<0&&z < -y))
                 return new Sample(new Vector3(position.x,position.y,CurbStart),Vector3.back,0);
-            return new Sample(new Vector3(position.x,Amplitude,position.z),Vector3.up,Grip);
+            return new Sample(new Vector3(position.x,Amplitude,position.z),Vector3.up,GripAt(position));
         }
 
         public Sample At(Vector3 position)
@@ -172,7 +201,7 @@ namespace VectorLab.Research
                     break;
             }
             if(!Finite(height)||!Finite(dx)||!Finite(dz))throw new InvalidOperationException("Invalid road surface");
-            return new Sample(new Vector3(position.x,height,position.z),new Vector3(-dx,1,-dz).normalized,Grip);
+            return new Sample(new Vector3(position.x,height,position.z),new Vector3(-dx,1,-dz).normalized,GripAt(position));
         }
     }
 }
