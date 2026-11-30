@@ -38,6 +38,7 @@ internal static class Program
         yield return ("spatial-assist-failsafe",SpatialAssistFailsafeChecks);
         yield return ("spatial-assist-hud",SpatialAssistHudChecks);
         yield return ("spatial-assist-performance",()=>SpatialAssistPerformance(false));
+        yield return ("spatial-assist-endurance",()=>SpatialAssistEndurance(false));
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -2232,6 +2233,150 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST HUD PASS");
     }
 
+    // Continuous state across scripted phases. Initial heat and commanded
+    // guide damage are explicit fault injections, not measured crash/heat cycles.
+    private static void SpatialAssistEndurance(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double value)=>!double.IsNaN(value)&&!double.IsInfinity(value);
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double d?d.ToString("R",CultureInfo.InvariantCulture):
+            x is float f?f.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int phaseTicks=extended?40:8,cycles=extended?5:1,horizon=phaseTicks*6*cycles;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-assist-endurance-"+(extended?"extended":"ci");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var samples=new StreamWriter(prefix+"-ticks.csv");
+        summary.WriteLine("scenario,physical,grip,ticks,seconds,cycles,peak_forward_m_s,peak_abs_roll_deg,peak_rotor_c,peak_vapor,minimum_brake_factor,final_fill_a,final_fill_b,brake_loss_j,drive_work_j,tire_loss_j,brake_cooled_j,heat_balance_residual_j,peak_momentum_residual_ns,peak_axle_residual_nms,peak_engine_residual_j,abs_interventions,tcs_interventions,esc_ticks,rsc_ticks,fault_union");
+        samples.WriteLine("scenario,physical,tick,cycle,phase,guide_injected,forward_m_s,roll_deg,brake_loss_j,drive_work_j,tire_loss_j,total_brake_heat_j,brake_cooled_j,heat_balance_residual_j,peak_rotor_c,vapor_a,vapor_b,fill_a,fill_b,minimum_brake_factor,brake_mask,available_mask,esc_factor,rsc_factor,esc_brake_nm,rsc_brake_nm,abs_interventions,tcs_interventions,faults,final_faults,momentum_residual_ns,axle_residual_nms,engine_residual_j");
+        int rows=0,guideTrials=0,hotTrials=0,brakeTrials=0;
+        foreach(bool physical in new[]{false,true})
+        foreach(string scenario in new[]{"healthy","hot-low-grip","leaking-hot","guide-loss"})
+        {
+            bool hot=scenario=="hot-low-grip"||scenario=="leaking-hot",leaking=scenario=="leaking-hot",guide=scenario=="guide-loss";
+            float grip=hot?.25f:1f;
+            var rotor=hot?new SpatialBrakeThermal.State((720-SpatialBrakeThermal.AmbientC)*SpatialBrakeThermal.HeatCapacity):default;
+            var fluid=hot?new SpatialBrakeFluid.State(SpatialBrakeFluid.BoilEnergy+.4*SpatialBrakeFluid.LatentEnergy):default;
+            var circuit=leaking?new SpatialBrakeHydraulics.State(.65,.25):default;
+            var session=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),breakable:guide,
+                experimentalAbs:true,experimentalTcs:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                experimentalAbsValve:true,experimentalEbd:true,experimentalEsc:true,experimentalRsc:true,
+                experimentalRscBrake:true,experimentalAssistStabilization:true,experimentalAssistFailsafe:true,
+                experimentalPhysicalPowertrain:physical,experimentalBrakeThermal:true,experimentalBrakeWear:true,
+                experimentalBrakeFluid:true,experimentalLoadSensitivity:true,experimentalTireCondition:true,
+                experimentalTireRelaxation:true,experimentalTirePressure:true,experimentalPressureMechanics:true,
+                initialBrakeHeat:rotor,initialFluidA:fluid,initialFluidB:fluid,initialCircuitA:circuit);
+            var rig=session.Rig;
+            var v=Vector3.forward*8+Vector3.right*2;
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var node=rig.Model.Node(i);
+                if(!node.Fixed)rig.Solver.ApplyImpulse(i,v*node.Mass);
+            }
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            double Heat()
+            {
+                double total=rig.BrakeFluid(0).Heat+rig.BrakeFluid(1).Heat;
+                for(int w=0;w<4;w++)total+=rig.BrakeThermal((RefinedSuspensionSupport.Corner)w).Heat;
+                return total;
+            }
+            double initialHeat=Heat(),totalBrake=0,totalCooling=0,totalDrive=0,totalTire=0,
+                peakMomentum=0,peakAxle=0,peakEngine=0,peakRoll=0,peakSpeed=0,peakRotor=0,peakVapor=0,minFactor=1;
+            int absCount=0,tcsCount=0,escTicks=0,rscTicks=0;
+            var allFaults=SpatialAssistFault.None;
+            var wear=new double[4];var heatDamage=new double[4];var impactDamage=new double[4];var treadWear=new double[4];var pressureLoss=new double[4];
+            double[] fill={rig.BrakeCircuit(0).Fill,rig.BrakeCircuit(1).Fill};
+            var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+            for(int k=0;k<horizon;k++)
+            {
+                int phase=k/phaseTicks%6;
+                bool injected=guide&&k==horizon/2;
+                if(injected){Require(rig.BreakGuide(corner,0),"Commanded guide injection");}
+                bool gas=phase==0||phase==2||phase==4,brake=phase==1||phase==3;
+                float steer=phase==0?.35f:phase==2?-.35f:phase==4?.15f:0;
+                double oldHeat=Heat();
+                var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:gas,brake:brake,steer:steer));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                double axle=physical?0:Math.Abs(2*session.Powertrain.WheelTorque*dt-rig.LastEscRejectedAxleAngularImpulse-
+                    rig.LastRscRejectedAxleAngularImpulse-tick.TcsRejectedAxleAngularImpulse-tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse);
+                Require(Finite(residual)&&residual<.2&&axle<1e-6&&Math.Abs(tick.EngineEnergyResidual)<1e-4&&
+                    tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.DifferentialLoss>=-1e-7&&
+                    tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7&&tick.PressureRollingLoss>=-1e-7,"Endurance mechanical ledger");
+                double cooled=0,input=0,rotorPeak=0,factorMin=1,escRequest=0,rscRequest=0;
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;
+                    var b=rig.LastBrakeThermal(c);var condition=rig.BrakeWear(c);var tread=rig.TireCondition(c);var pressure=rig.TirePressure(c);
+                    var tc=rig.LastTireCondition(c);
+                    double factor=rig.EffectiveBrakeFactor(c),caliper=rig.BrakePressure(c).Fraction;
+                    double ceiling=rig.BrakeCircuit(SpatialBrakeHydraulics.Circuit(w)).PressureFactor*rig.BrakeFluid(SpatialBrakeHydraulics.Circuit(w)).Factor;
+                    Require(Finite(factor)&&factor>=0&&factor<=1&&caliper>=0&&caliper<=ceiling+1e-12&&
+                        Finite(b.Stored.Heat)&&b.Stored.Heat>=0&&b.Cooled>=0&&
+                        Math.Abs(tc.Residual)<1e-7*Math.Max(1,tread.Heat+tc.ContactLoss),"Endurance wheel state");
+                    Require(condition.Wear>=wear[w]&&condition.HeatDamage>=heatDamage[w]&&condition.ImpactDamage>=impactDamage[w]&&
+                        tread.Wear>=treadWear[w]&&pressure.PressureLoss>=pressureLoss[w],"Irreversible damage monotonic");
+                    wear[w]=condition.Wear;heatDamage[w]=condition.HeatDamage;impactDamage[w]=condition.ImpactDamage;
+                    treadWear[w]=tread.Wear;pressureLoss[w]=pressure.PressureLoss;
+                    cooled+=b.Cooled;input+=b.Input;rotorPeak=Math.Max(rotorPeak,b.Stored.TemperatureC);factorMin=Math.Min(factorMin,factor);
+                    escRequest=Math.Max(escRequest,rig.LastEscAddedTorque(c));rscRequest=Math.Max(rscRequest,rig.LastRscAddedTorque(c));
+                }
+                for(int c=0;c<2;c++)
+                {
+                    var f=rig.LastBrakeFluid(c);var state=rig.BrakeCircuit(c);
+                    Require(state.Fill<=fill[c]+1e-12&&state.Fill>=0&&f.Stored.VaporFraction>=0&&f.Stored.VaporFraction<=1&&
+                        f.Cooled>=0&&Finite(f.Stored.Heat),"Endurance hydraulic state");
+                    fill[c]=state.Fill;cooled+=f.Cooled;
+                }
+                double heatResidual=(Heat()-oldHeat)+cooled-tick.BrakeLoss;
+                Require(Math.Abs(input-tick.BrakeLoss)<1e-5&&Math.Abs(heatResidual)<1e-5*Math.Max(1,tick.BrakeLoss),"Combined rotor/fluid energy");
+                totalBrake+=tick.BrakeLoss;totalCooling+=cooled;totalDrive+=tick.DriveWork;totalTire+=tick.TireLoss;
+                double cumulative=(Heat()-initialHeat)+totalCooling-totalBrake;
+                Require(Math.Abs(cumulative)<1e-5*Math.Max(1,totalBrake+horizon),"Cumulative brake heat balance");
+                var status=rig.LastAssistStatus;allFaults|=rig.LastAssistFaults;
+                if(guide&&k>=horizon/2)
+                {
+                    Require((rig.LastAssistFaults&SpatialAssistFault.GuideDamaged)!=0&&!status.EscAllowed&&!status.RscAllowed&&
+                        rig.EscFilteredFactor==1&&rig.RscFilteredFactor==1&&escRequest==0&&rscRequest==0,"Post-guide fault isolation");
+                }
+                if(!gas)Require(rig.EscFilteredFactor==1&&rig.RscFilteredFactor==1&&
+                    rig.LastEscRejectedAxleAngularImpulse==0&&rig.LastRscRejectedAxleAngularImpulse==0,"Coast/brake no propulsion carryover");
+                double forward=session.ForwardSpeed,roll=rig.Attitude().RollDegrees;
+                Require(Finite(forward)&&Finite(roll)&&Finite(Heat())&&session.Ticks==k+1,"Continuous finite state");
+                peakSpeed=Math.Max(peakSpeed,forward);peakRoll=Math.Max(peakRoll,Math.Abs(roll));
+                peakRotor=Math.Max(peakRotor,rotorPeak);minFactor=Math.Min(minFactor,factorMin);
+                double vaporA=rig.BrakeFluid(0).VaporFraction,vaporB=rig.BrakeFluid(1).VaporFraction;
+                peakVapor=Math.Max(peakVapor,Math.Max(vaporA,vaporB));
+                peakMomentum=Math.Max(peakMomentum,residual);peakAxle=Math.Max(peakAxle,axle);
+                peakEngine=Math.Max(peakEngine,Math.Abs(tick.EngineEnergyResidual));
+                absCount+=tick.AbsInterventions;tcsCount+=tick.TcsInterventions;
+                if(escRequest>0||rig.LastEscAppliedEngineFactor<1)escTicks++;
+                if(rscRequest>0||rig.LastRscAppliedEngineFactor<1)rscTicks++;
+                samples.WriteLine(Csv(scenario,physical?1:0,k+1,k/(6*phaseTicks)+1,phase,injected?1:0,forward,roll,
+                    tick.BrakeLoss,tick.DriveWork,tick.TireLoss,Heat(),cooled,cumulative,rotorPeak,vaporA,vaporB,fill[0],fill[1],factorMin,
+                    status.BrakeMask,status.AvailableMask,rig.EscFilteredFactor,rig.RscFilteredFactor,escRequest,rscRequest,
+                    tick.AbsInterventions,tick.TcsInterventions,rig.LastAssistFaults,status.Faults,residual,axle,tick.EngineEnergyResidual));
+            }
+            Require(totalBrake>0,"Endurance braking exercised");brakeTrials++;
+            if(hot){Require(peakRotor>SpatialBrakeThermal.FadeStartC&&peakVapor>0&&minFactor<1,"Seeded hot/vapor coverage");hotTrials++;}
+            if(leaking)Require(fill[0]<circuit.Fill,"Leaking circuit persistent loss");
+            if(guide){Require((allFaults&SpatialAssistFault.GuideDamaged)!=0,"Guide event coverage");guideTrials++;}
+            double finalBalance=(Heat()-initialHeat)+totalCooling-totalBrake;
+            summary.WriteLine(Csv(scenario,physical?1:0,grip,horizon,horizon*(double)dt,cycles,peakSpeed,peakRoll,peakRotor,peakVapor,minFactor,
+                fill[0],fill[1],totalBrake,totalDrive,totalTire,totalCooling,finalBalance,peakMomentum,peakAxle,peakEngine,
+                absCount,tcsCount,escTicks,rscTicks,allFaults));
+            Console.WriteLine(Csv("VECTOR LAB ASSIST ENDURANCE TRIAL",scenario,physical?1:0,horizon,totalBrake,finalBalance,allFaults));
+            rows++;summary.Flush();samples.Flush();
+            session.Reset();
+            Require(session.Ticks==0&&rig.BrokenGuideCount==0&&rig.LastAssistFaults==SpatialAssistFault.None&&
+                rig.EscFilteredFactor==1&&rig.RscFilteredFactor==1&&Heat()==initialHeat&&
+                rig.BrakeCircuit(0).Equals(circuit)&&rig.BrakeCircuit(1).Equals(default(SpatialBrakeHydraulics.State)),"Endurance reset restores injected initial conditions");
+        }
+        Require(rows==8&&brakeTrials==8&&guideTrials==2&&hotTrials==4,"Endurance scenario coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL ASSIST ENDURANCE PASS | "+rows+" trials | "+prefix+"-summary.csv");
+    }
+
     private static void SpatialAssistPerformance(bool extended)
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -3728,6 +3873,11 @@ internal static class Program
             try{SpatialAssistPerformance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST PERFORMANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-assist-endurance")
+        {
+            try{SpatialAssistEndurance(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST ENDURANCE FAIL | "+e);return 1;}
+        }
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -3752,7 +3902,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
