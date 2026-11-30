@@ -83,6 +83,7 @@ namespace VectorLab.Research
         public bool ExperimentalTireRelaxation { get; }
         public bool ExperimentalTireCondition { get; }
         public bool ExperimentalTirePressure { get; }
+        public bool ExperimentalPressureMechanics { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
@@ -173,7 +174,7 @@ namespace VectorLab.Research
             public readonly double DriveWork,TireLoss,BrakeLoss,MaxAngularResidual,DifferentialLoss,RearInputAngularImpulse,RejectedAxleAngularImpulse,MaxDifferentialResidual;
             public readonly WheelLoads MeanLoads;
             public readonly int CurbCcdHits;
-            public readonly double CurbCcdLoss;
+            public readonly double CurbCcdLoss,PressureRollingLoss;
             public readonly Vector3 BodyTerrainImpulse;
             public readonly int BodyTerrainHits;
             public readonly double BodyTerrainWork;
@@ -200,9 +201,9 @@ namespace VectorLab.Research
                 double engineEnergyResidual=0,double engineMaxSliceResidual=0,
                 double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0,double engineGearLoss=0,double engineFinalDriveLoss=0,
                 double frontAligningImpulse=0,double frontLeftCurbImpulse=0,double frontRightCurbImpulse=0,
-                float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0)
+                float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0,double pressureRollingLoss=0)
             {FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
-                AttachedFrontLeftLoad=attachedFrontLeftLoad;AttachedFrontRightLoad=attachedFrontRightLoad;
+                AttachedFrontLeftLoad=attachedFrontLeftLoad;AttachedFrontRightLoad=attachedFrontRightLoad;PressureRollingLoss=pressureRollingLoss;
                 EngineGearLoss=engineGearLoss;EngineFinalDriveLoss=engineFinalDriveLoss;
                 EngineStarterWork=engineStarterWork;EngineStalls=engineStalls;EngineStarts=engineStarts;EngineStarterSlices=engineStarterSlices;
                 PhysicalPowertrain=physicalPowertrain;EngineCombustionWork=engineCombustionWork;EngineDragLoss=engineDragLoss;
@@ -222,10 +223,12 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
+            if(experimentalPressureMechanics&&!experimentalTirePressure)throw new ArgumentException("Pressure mechanics requires pressure state");
+            ExperimentalPressureMechanics=experimentalPressureMechanics;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -326,7 +329,11 @@ namespace VectorLab.Research
         private SpatialWheelPose AttachedWheelPose(int i)=>
             SpatialWheelPose.FromGeometry(RailForward(i),StrutTop(i,Solver.Position)-hub[i]);
         // Effective rolling contact arm, not a mesh collision or independent camber state.
-        public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]-Vector3.up*(float)Radius;
+        private float TireRadius(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Radius(tirePressure[i]):(float)Radius;
+        private float TireRate(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Rate(tirePressure[i]):RefinedUnsprungSuspension.TireRate;
+        private float TireDamping(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Damping(tirePressure[i]):RefinedUnsprungSuspension.TireDamping;
+        public float EffectiveTireRadius(RefinedSuspensionSupport.Corner c)=>TireRadius(Index(c));
+        public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]-Vector3.up*TireRadius(Index(c));
         public Vector3 Momentum()
         {
             var p=Solver.Momentum();
@@ -455,11 +462,11 @@ namespace VectorLab.Research
             var extra=Vector3.zero;
             if(road.TryAdditionalCurbContact(hub[i],out var curb))
             {
-                float penetration=RefinedUnsprungSuspension.Radius-Vector3.Dot(hub[i]-curb.Point,curb.Normal);
+                float penetration=TireRadius(i)-Vector3.Dot(hub[i]-curb.Point,curb.Normal);
                 if(penetration>0)
                 {
-                    float force=Mathf.Clamp(RefinedUnsprungSuspension.TireRate*penetration-
-                        RefinedUnsprungSuspension.TireDamping*Vector3.Dot(velocity[i],curb.Normal),0,RefinedUnsprungSuspension.MaxTireForce);
+                    float force=Mathf.Clamp(TireRate(i)*penetration-
+                        TireDamping(i)*Vector3.Dot(velocity[i],curb.Normal),0,RefinedUnsprungSuspension.MaxTireForce);
                     extra=curb.Normal*force;
                 }
             }
@@ -481,9 +488,9 @@ namespace VectorLab.Research
             float compressionRate=Vector3.Dot(velocity[i]-mountVelocity,axis);
             float force=attached&&raw>0?Mathf.Clamp(RefinedSuspensionSupport.SpringRate*compression+
                 RefinedSuspensionSupport.Damping*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
-            float penetration=RefinedUnsprungSuspension.Radius-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
-            float ground=penetration>0?Mathf.Clamp(RefinedUnsprungSuspension.TireRate*penetration-
-                RefinedUnsprungSuspension.TireDamping*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
+            float penetration=TireRadius(i)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
+            float ground=penetration>0?Mathf.Clamp(TireRate(i)*penetration-
+                TireDamping(i)*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
             if(!Finite(force)||!Finite(ground)||!Finite(extraGroundForce))throw new InvalidOperationException("Invalid spatial force");
             return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip,extraGroundForce);
         }
@@ -505,12 +512,13 @@ namespace VectorLab.Research
             forward=forward.normalized;
             double angle=command.SteerDegrees*Math.PI/180;
             if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
-            return SpatialTcsController.Limit(Vector3.Dot(velocity[i],forward),spin[i],Radius,WheelInertia,
+            return SpatialTcsController.Limit(Vector3.Dot(velocity[i],forward),spin[i],TireRadius(i),WheelInertia,
                 requested,support.GroundForce,EffectiveTireSurface(i,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip)),h,TcsLaunchCompensation);
         }
-        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse)
+        private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse,out double rollingLoss)
         {
-            absReleased=0;aligningImpulse=0;
+            absReleased=0;aligningImpulse=0;rollingLoss=0;
+            double radius=TireRadius(i);
             var forward=detached[i]?detachedForward[i]:RailForward(i);
             var normal=support.GroundNormal;
             forward-=normal*Vector3.Dot(forward,normal);
@@ -529,8 +537,8 @@ namespace VectorLab.Research
             double driveWork=.5*WheelInertia*(w*w-w0*w0);
             double load=valid?support.GroundForce:0;
             double surface=EffectiveTireSurface(i,load,Math.Min(2,command.Surface*support.SurfaceGrip));
-            var tire=RefinedTireFriction.Evaluate(u,v,w,load,Radius,surface);
-            double inverse=1.0/WheelMass,slip=Radius*w-u,rollingInverse=inverse+Radius*Radius/WheelInertia;
+            var tire=RefinedTireFriction.Evaluate(u,v,w,load,radius,surface);
+            double inverse=1.0/WheelMass,slip=radius*w-u,rollingInverse=inverse+radius*radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
             jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/rollingInverse);
             jy=Math.Sign(jy)*Math.Min(Math.Abs(jy),Math.Abs(v)/inverse);
@@ -546,7 +554,7 @@ namespace VectorLab.Research
             }
             if(ExperimentalTireRelaxation&&support.Attached&&!detached[i])
             {
-                var response=tireRelaxation[i].Step(jx,jy,u,Radius*w,v,load,surface,h,inverse,rollingInverse);
+                var response=tireRelaxation[i].Step(jx,jy,u,radius*w,v,load,surface,h,inverse,rollingInverse);
                 jx=response.Longitudinal;jy=response.Lateral;
             }
             else if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
@@ -556,19 +564,25 @@ namespace VectorLab.Research
             // Longitudinal force at the effective bottom contact arm produces
             // axle torque -R*jx. Lateral overturning moment is not modeled yet.
             double contactLoss=jx*slip-jy*v-.5*(rollingInverse*jx*jx+inverse*jy*jy);
-            w-=Radius*jx/WheelInertia;
+            w-=radius*jx/WheelInertia;
             double contacted=w;
             double brake=support.Attached?-Math.Sign(w)*Math.Min(command.BrakeTorque*h,Math.Abs(w)*WheelInertia):0;
             if(ExperimentalAbs&&support.Attached&&!detached[i]&&load>0&&surface>0&&brake!=0)
             {
                 // Use the post-contact velocity and spin, before the brake.
-                double limited=SpatialAbsController.Limit(u+jx*inverse,w,Radius,WheelInertia,Math.Abs(brake),surface);
+                double limited=SpatialAbsController.Limit(u+jx*inverse,w,radius,WheelInertia,Math.Abs(brake),surface);
                 absReleased=Math.Max(0,Math.Abs(brake)-limited);
                 brake=-Math.Sign(w)*limited;
             }
             w+=brake/WheelInertia;if(Math.Abs(w)<1e-12)w=0;
             double brakeLoss=.5*WheelInertia*(contacted*contacted-w*w);
-            double residual=WheelInertia*(w-w0)-drive-brake+Radius*jx;
+            double rollingImpulse=0;
+            if(ExperimentalPressureMechanics&&load>0&&surface>0)
+            {
+                var resistance=SpatialTirePressureMechanics.Apply(tirePressure[i],w,load,surface,h,WheelInertia);
+                w=resistance.Spin;rollingImpulse=resistance.AngularImpulse;rollingLoss=resistance.Loss;
+            }
+            double residual=WheelInertia*(w-w0)-drive-brake-rollingImpulse+radius*jx;
             if(!Finite(w)||Math.Abs(w)>2000||!Finite(contactLoss)||contactLoss< -1e-7||
                 !Finite(brakeLoss)||brakeLoss< -1e-7||!Finite(residual))throw new InvalidOperationException("Spatial tire audit failed");
             velocity[i]+=impulse/WheelMass;spin[i]=w;
@@ -627,7 +641,7 @@ namespace VectorLab.Research
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
             if(ExperimentalTireCondition)Array.Clear(tireConditionLoss,0,4);
             if(ExperimentalTirePressure)Array.Clear(tireImpactDamage,0,4);
-            int ccdHits=0;double ccdLoss=0;
+            int ccdHits=0;double ccdLoss=0,pressureRollingLoss=0;
             int absMask=0,absInterventions=0;double absReleased=0;
             int tcsMask=0,tcsInterventions=0;double tcsCut=0,tcsRejected=0;
             double engineStart=.5*SpatialEngineClutch.EngineInertia*PhysicalEngineOmega*PhysicalEngineOmega;
@@ -761,7 +775,8 @@ namespace VectorLab.Research
                     {
                         var command=commands[i];
                         if(differential!=null&&i>=2)command=new RefinedTireDrive.Command(i==2?split.Left:split.Right,command.BrakeTorque,command.Surface,command.SteerDegrees);
-                        var result=ApplyTire(i,samples[i],command,h,out double released,out double aligning);
+                        var result=ApplyTire(i,samples[i],command,h,out double released,out double aligning,out double rollingLoss);
+                        pressureRollingLoss+=rollingLoss;
                         frontAligning+=aligning;
                         if(released>0){absMask|=1<<i;absInterventions++;absReleased+=released;}
                         tireImpulse+=result.Impulse;driveWork+=result.DriveWork;
@@ -770,7 +785,7 @@ namespace VectorLab.Research
                         angular=Math.Max(angular,Math.Abs(result.AngularResidual));
                     }
                     else if(ExperimentalTireRelaxation)tireRelaxation[i].Reset();
-                    if(road!=null&&road.TrySweepCurb(hub[i],velocity[i]*h,(float)Radius,out var hit))
+                    if(road!=null&&road.TrySweepCurb(hub[i],velocity[i]*h,TireRadius(i),out var hit))
                     {
                         var before=velocity[i];
                         var response=SpatialCurbSweep.Resolve(hub[i],before,h,WheelMass,hit);
@@ -843,7 +858,7 @@ namespace VectorLab.Research
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
                 audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased,
                 tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices,gearLoss,finalDriveLoss,
-                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices);
+                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss);
         }
     }
 }
