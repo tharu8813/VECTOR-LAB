@@ -14,6 +14,7 @@ internal static class Program
         yield return ("spatial-benchmark-plan",SpatialBenchmarkPlanChecks);
         yield return ("fixed-tick-clock",FixedTickClockChecks);
         yield return ("spatial-render-snapshots",SpatialRenderSnapshotChecks);
+        yield return ("spatial-tire-visual",SpatialTireVisualChecks);
         yield return ("spatial-wheel-pose",SpatialWheelPoseChecks);
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("spatial-tire-load-sensitivity",SpatialTireLoadSensitivityChecks);
@@ -2216,6 +2217,48 @@ internal static class Program
             SpatialWheelPose.Blend(flat,SpatialWheelPose.FromGeometry(Vector3.back,Vector3.up),.5f)})
             Frame(p);
         Console.WriteLine("VECTOR LAB SPATIAL WHEEL POSE PASS | roll, yaw, signed camber, blend, fallback, detachment, reset");
+    }
+
+    private static void SpatialTireVisualChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
+        var geometry=RefinedDrivingVisualGeometry.CreateWheel();
+        var buffer=new Vector3[geometry.Vertices.Length];
+        RefinedDrivingVisualGeometry.DeformTire(geometry.Vertices,buffer,RefinedUnsprungSuspension.Radius);
+        for(int i=0;i<buffer.Length;i++)Require(Same(buffer[i],geometry.Vertices[i]),"Healthy visual parity");
+        float radius=SpatialTirePressureMechanics.Radius(new SpatialTirePressure.State(1,1));
+        RefinedDrivingVisualGeometry.DeformTire(geometry.Vertices,buffer,radius);
+        float max=0;
+        for(int i=0;i<buffer.Length;i++)
+        {
+            var a=geometry.Vertices[i];var b=buffer[i];
+            Require(a.x==b.x,"Axial width preserved");
+            if(i>=RefinedDrivingVisualGeometry.TireVertexCount)Require(Same(a,b),"Metal geometry unchanged");
+            else
+            {
+                float ar=(float)Math.Sqrt(a.y*a.y+a.z*a.z),br=(float)Math.Sqrt(b.y*b.y+b.z*b.z);
+                Require(br<=ar+1e-6f,"Tire radial shrink");
+                if(ar<.225001f)Require(Same(a,b)||(a-b).magnitude<1e-6f,"Bead preserved");
+                max=Math.Max(max,br);
+            }
+        }
+        Require(Math.Abs(max-radius)<1e-6,"Visual radius matches contact arm");
+        var corner=RefinedSuspensionSupport.Corner.FrontLeft;
+        var probe=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        float edge=probe.Rig.HubPosition(corner).z+.5f;
+        var session=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:edge,useCurbCcd:true),
+            experimentalTirePressure:true,experimentalPressureMechanics:true);
+        var snap=new SpatialRenderSnapshots(session.Rig.Solver.NodeCount);var spins=new float[4];
+        snap.Capture(session,spins);
+        session.Rig.ApplyHubImpulse(corner,Vector3.forward*(RefinedSpatialSuspension.WheelMass*120));
+        session.Step(default);snap.Capture(session,spins);
+        float now=session.Rig.EffectiveTireRadius(corner);
+        Require(snap.HasPair&&now<RefinedUnsprungSuspension.Radius&&snap.WheelRadius(0,0)==RefinedUnsprungSuspension.Radius&&
+            snap.WheelRadius(0,1)==now&&Math.Abs(snap.WheelRadius(0,.5f)-(now+RefinedUnsprungSuspension.Radius)*.5f)<1e-6,"Radius snapshot interpolation");
+        session.Reset();snap.Capture(session,spins);
+        Require(!snap.HasPair&&snap.WheelRadius(0,0)==RefinedUnsprungSuspension.Radius,"Radius reset snap");
+        Console.WriteLine("VECTOR LAB SPATIAL TIRE VISUAL PASS | bead, metal, radius, interpolation, reset");
     }
 
     private static void SpatialRenderSnapshotChecks()

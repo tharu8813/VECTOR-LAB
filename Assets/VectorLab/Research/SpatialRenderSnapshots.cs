@@ -12,7 +12,7 @@ namespace VectorLab.Research
             public readonly Vector3[] Nodes;
             public readonly Vector3[] Hubs=new Vector3[4];
             public readonly SpatialWheelPose[] WheelPoses=new SpatialWheelPose[4];
-            public readonly float[] Spins=new float[4],SpinSteps=new float[4];
+            public readonly float[] Spins=new float[4],SpinSteps=new float[4],Radii=new float[4];
             public Vector3 Center,Heading;
             public float Speed,Steering;
             public long Topology;
@@ -45,7 +45,7 @@ namespace VectorLab.Research
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
                 current.Hubs[i]=rig.HubPosition(c);current.WheelPoses[i]=rig.WheelPose(c);
-                current.Spins[i]=spinAngles[i];
+                current.Spins[i]=spinAngles[i];current.Radii[i]=rig.EffectiveTireRadius(c);
                 current.SpinSteps[i]=(float)(rig.AngularSpeed(c)*RefinedSpatialDrivingSession.Dt*Mathf.Rad2Deg);
                 if(rig.IsWheelDetached(c))current.DetachedMask|=1<<i;
             }
@@ -81,6 +81,7 @@ namespace VectorLab.Research
         }
         public float Speed(float alpha)=>Blend(previous.Speed,current.Speed,Alpha(alpha));
         public float Steering(float alpha)=>Blend(previous.Steering,current.Steering,Alpha(alpha));
+        public float WheelRadius(int i,float alpha)=>Blend(previous.Radii[i],current.Radii[i],Alpha(alpha));
         public float WheelSpin(int i,float alpha)
         {
             float t=Alpha(alpha);

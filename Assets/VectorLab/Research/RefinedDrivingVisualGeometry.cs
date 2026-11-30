@@ -28,6 +28,28 @@ namespace VectorLab.Research
                 z<=2.266f?2.06f+(z-1.65f)*(.206f/.616f):z;
             return new Vector3(source.x,source.y,source.z<0?-aligned:aligned);
         }
+        // Move only the first ten tire profile rings. Preserve the bead,
+        // alloy and brake geometry; this is a radial cosmetic approximation.
+        public const int TireVertexCount=10*Segments;
+        public static void DeformTire(Vector3[] source,Vector3[] destination,float radius)
+        {
+            if(source==null||destination==null||source.Length!=destination.Length||
+                source.Length<TireVertexCount||ReferenceEquals(source,destination)||
+                !(radius>=.225f&&radius<=RefinedUnsprungSuspension.Radius))
+                throw new ArgumentException("Invalid visual tire deformation");
+            Array.Copy(source,destination,source.Length);
+            if(radius==RefinedUnsprungSuspension.Radius)return;
+            const float bead=.225f;
+            float scale=(radius-bead)/(RefinedUnsprungSuspension.Radius-bead);
+            for(int i=0;i<TireVertexCount;i++)
+            {
+                var p=source[i];
+                float radial=(float)Math.Sqrt(p.y*p.y+p.z*p.z);
+                if(radial<=bead)continue;
+                float factor=(bead+(radial-bead)*scale)/radial;
+                destination[i]=new Vector3(p.x,p.y*factor,p.z*factor);
+            }
+        }
         public static WheelMesh CreateWheel()
         {
             var v=new List<Vector3>();

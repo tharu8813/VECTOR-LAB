@@ -36,6 +36,15 @@ namespace VectorLab.Research
         [SerializeField] private RefinedAxleDifferential.Mode spatialDifferential=RefinedAxleDifferential.Mode.Open;
         [SerializeField] private bool spatialBreakable;
         [SerializeField] private bool spatialManualTransmission,spatialAbs,spatialTcs,spatialPhysicalPowertrain,spatialIgnition,spatialAdvancedPowertrain;
+        // Runtime-only experiment selector: 0 legacy, 1 advanced flat,
+        // 2 advanced curb. Never silently change the shipped default.
+        private int spatialTireMode;
+        private bool showTirePanel=true;
+        private const float TireCurbStart=6f,TireCurbHeight=.15f;
+        private readonly Mesh[] individualWheelMeshes=new Mesh[4];
+        private readonly Vector3[][] individualWheelVertices=new Vector3[4][];
+        private readonly float[] renderedWheelRadius=new float[4];
+        private Vector3[] originalWheelVertices;
         private readonly SpatialGearRequest gearRequest=new SpatialGearRequest();
         private int? scriptedGear;
         private float? scriptedClutchPedal;
@@ -622,6 +631,23 @@ namespace VectorLab.Research
             Require(failedHud.Has(SpatialPowertrainHudData.Warning.TransferFailed)&&failedHud.Critical&&powertrain.WheelTorque==0,"Advanced HUD disconnected");
             Debug.Log("VECTOR LAB SPATIAL ADVANCED HUD PASS");
             ResetFor(RefinedAxleDifferential.Mode.Open);
+            // Exercise the opt-in UI preset through actual player reset and
+            // manual stepping; do not change the ordinary startup settings.
+            spatialTireMode=1;ResetPreview();PausePreview();
+            Require(Initialized&&spatialSession.Rig.ExperimentalPressureMechanics&&spatialSession.Rig.ExperimentalTireCondition,"Advanced tire preset");
+            for(int i=0;i<4;i++)
+                Require(individualWheelMeshes[i]!=null&&individualWheelMeshes[i]!=drivingWheelMesh&&
+                    individualWheelMeshes[i].vertexCount==1040,"Independent tire presentation");
+            for(int i=0;i<12;i++)Step(gas:true);
+            double treadHeat=0;
+            for(int i=0;i<4;i++)treadHeat+=spatialSession.Rig.TireCondition((RefinedSuspensionSupport.Corner)i).Heat;
+            Require(treadHeat>0,"Advanced tire runtime heat");
+            spatialTireMode=2;ResetPreview();PausePreview();
+            Require(Initialized&&spatialSession.Road!=null&&spatialSession.Road.UseCurbCcd&&
+                spatialSession.Road.UseBodyTerrainContact,"Curb experiment preset");
+            spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
+            Require(!spatialSession.Rig.ExperimentalPressureMechanics&&individualWheelMeshes[0]==null,"Legacy tire reset");
+            Debug.Log("VECTOR LAB SPATIAL TIRE UI PASS | preset, independent mesh, runtime heat, curb, legacy reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
         }
         private void Initialize()
@@ -636,7 +662,13 @@ namespace VectorLab.Research
                 if(spatialDrivingMode)
                 {
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
-                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,breakable:spatialBreakable,
+                    bool advancedTires=spatialTireMode!=0;
+                    var tireRoad=spatialTireMode==2?new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,TireCurbHeight,
+                        curbStart:TireCurbStart,useCurbCcd:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f):null;
+                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
+                        experimentalCamberTraction:advancedTires,experimentalLoadSensitivity:advancedTires,
+                        experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,
+                        experimentalTirePressure:advancedTires,experimentalPressureMechanics:advancedTires,
                         manualTransmission:spatialManualTransmission,experimentalAbs:spatialAbs,experimentalTcs:spatialTcs,
                         experimentalPhysicalPowertrain:spatialPhysicalPowertrain,experimentalIgnition:spatialPhysicalPowertrain&&spatialIgnition,
                         experimentalDrivetrainLosses:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
@@ -930,6 +962,16 @@ namespace VectorLab.Research
                         " | clutch_command="+spatialSession.ClutchEngagementCommand.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+
                         " | shift="+displayedShiftDecision+
                         " | abs_mask="+t.AbsWheelMask+" | tcs_mask="+t.TcsWheelMask);
+                    if(spatialSession.Rig.ExperimentalTireCondition)
+                    {
+                        lines.Add(FormattableString.Invariant($"tire_mode={spatialTireMode} | rolling_loss_j={t.PressureRollingLoss:R} | pressure_elastic_release_j={t.PressureElasticRelease:R}"));
+                        for(int i=0;i<4;i++)
+                        {
+                            var c=(RefinedSuspensionSupport.Corner)i;
+                            var condition=spatialSession.Rig.TireCondition(c);var pressure=spatialSession.Rig.TirePressure(c);
+                            lines.Add(FormattableString.Invariant($"tire={c} | temp_c={condition.TemperatureC:R} | wear={condition.Wear:R} | pressure_kpa={pressure.GaugeKPa:R} | damage={pressure.Damage:R} | radius_m={spatialSession.Rig.EffectiveTireRadius(c):R}"));
+                        }
+                    }
                     if(spatialSession.ExperimentalThermal)
                     {
                         var status=new SpatialPowertrainHudData(spatialSession);var thermal=spatialSession.LastThermalTick;
@@ -1175,7 +1217,17 @@ namespace VectorLab.Research
                 var obj=Primitive("Solid collision barrier "+i,PrimitiveType.Cube,(box.Min+box.Max)*.5f,box.Max-box.Min);
                 obj.transform.SetParent(trackVisualRoot.transform,false);
             }
+            if(spatialSession!=null&&spatialTireMode==2)
+            {
+                float length=RefinedDrivingTrack.MaxZ-TireCurbStart;
+                var curb=Primitive("Raised curb test surface (visual only)",PrimitiveType.Cube,
+                    new Vector3(0,TireCurbHeight*.5f,TireCurbStart+length*.5f),
+                    new Vector3(RefinedDrivingTrack.HalfWidth*2,TireCurbHeight,length));
+                curb.transform.SetParent(trackVisualRoot.transform,false);
+                curb.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            }
             var geometry=RefinedDrivingVisualGeometry.CreateWheel();
+            originalWheelVertices=geometry.Vertices;
             drivingWheelMesh=new Mesh{name="Driving shared tire and alloy wheel"};
             drivingWheelMesh.vertices=geometry.Vertices;
             drivingWheelMesh.subMeshCount=geometry.Groups.Length;
@@ -1186,7 +1238,17 @@ namespace VectorLab.Research
             {
                 wheels[i]=new GameObject("Wheel "+((RefinedSuspensionSupport.Corner)i));
                 wheels[i].transform.SetParent(transform,false);
-                wheels[i].AddComponent<MeshFilter>().sharedMesh=drivingWheelMesh;
+                var filter=wheels[i].AddComponent<MeshFilter>();
+                filter.sharedMesh=drivingWheelMesh;
+                if(spatialSession!=null&&spatialSession.Rig.ExperimentalPressureMechanics)
+                {
+                    individualWheelMeshes[i]=Instantiate(drivingWheelMesh);
+                    individualWheelMeshes[i].name="Pressure tire "+i;
+                    individualWheelMeshes[i].MarkDynamic();
+                    individualWheelVertices[i]=new Vector3[geometry.Vertices.Length];
+                    renderedWheelRadius[i]=RefinedUnsprungSuspension.Radius;
+                    filter.sharedMesh=individualWheelMeshes[i];
+                }
                 wheels[i].AddComponent<MeshRenderer>().sharedMaterials=materials;
             }
         }
@@ -1205,6 +1267,17 @@ namespace VectorLab.Research
                     var pose=spatialPoseInterpolated?spatialSnapshots.WheelPose(i,spatialRenderAlpha):rig.WheelPose(corner);
                     float spin=spatialPoseInterpolated?spatialSnapshots.WheelSpin(i,spatialRenderAlpha):wheelAngles[i];
                     wheels[i].transform.localRotation=Quaternion.LookRotation(pose.Forward,pose.Up)*Quaternion.Euler(0,steer,0)*Quaternion.Euler(spin,0,0);
+                    if(individualWheelMeshes[i]!=null)
+                    {
+                        float radius=spatialPoseInterpolated?spatialSnapshots.WheelRadius(i,spatialRenderAlpha):rig.EffectiveTireRadius(corner);
+                        if(radius!=renderedWheelRadius[i])
+                        {
+                            RefinedDrivingVisualGeometry.DeformTire(originalWheelVertices,individualWheelVertices[i],radius);
+                            individualWheelMeshes[i].vertices=individualWheelVertices[i];
+                            individualWheelMeshes[i].RecalculateNormals();individualWheelMeshes[i].RecalculateBounds();
+                            renderedWheelRadius[i]=radius;
+                        }
+                    }
                     continue;
                 }
                 var sample=drivingRig.Evaluate(corner,0);
@@ -1358,6 +1431,24 @@ namespace VectorLab.Research
         private static void HudLabel(Rect rect,string text,GUIStyle style,Color color)
         {
             var old=GUI.contentColor;GUI.contentColor=color;GUI.Label(rect,text,style);GUI.contentColor=old;
+        }
+        private void DrawTireHud(Color muted)
+        {
+            HudFill(new Rect(16,170,390,202),HudPanel);
+            HudLabel(new Rect(30,176,360,22),"TIRE STATUS  /  EXPERIMENTAL",hudTitle,HudAccent);
+            HudLabel(new Rect(30,200,360,20),"Wheel      Temp C      kPa      Wear       Damage",hudSmall,muted);
+            for(int i=0;i<4;i++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)i;
+                var condition=spatialSession.Rig.TireCondition(c);var pressure=spatialSession.Rig.TirePressure(c);
+                string label=i==0?"FL":i==1?"FR":i==2?"RL":"RR";
+                Color color=pressure.Flat||spatialSession.Rig.IsWheelDetached(c)?HudDanger:
+                    pressure.Damage>0||condition.TemperatureC>95?HudWarning:Color.white;
+                HudLabel(new Rect(30,223+i*23,360,22),FormattableString.Invariant(
+                    $"{label,-4}          {condition.TemperatureC,5:F1}      {pressure.GaugeKPa,5:F0}      {condition.Wear,6:P1}      {pressure.Damage,6:P0}"),hudSmall,color);
+            }
+            HudLabel(new Rect(30,316,360,20),$"Rolling loss {spatialSession.LastTick.PressureRollingLoss:F2} J / tick",hudSmall,muted);
+            if(spatialSession.ExperimentalThermal&&GUI.Button(new Rect(30,339,360,26),"Show powertrain status",hudButton))showTirePanel=false;
         }
         private void DrawPowertrainHud(SpatialPowertrainHudData state,Color muted)
         {
@@ -1672,10 +1763,17 @@ namespace VectorLab.Research
                 HudFill(new Rect(16,16,390,142),HudPanel);
                 HudLabel(new Rect(30,25,350,24),spatialDrivingMode?"VECTOR LAB   /   SPATIAL EXPERIMENT":"VECTOR LAB   /   DRIVING ALPHA",hudTitle,HudAccent);
                 HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode+(soundMuted?"  /  MUTED":""),hudTitle,Color.white);
-                HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
+                if(spatialDrivingMode)
+                {
+                    HudLabel(new Rect(30,78,355,39),spatialTireMode==2?"Raised 15 cm curb at Z = 6 m. Experimental road.":track==null?"":track.Instruction,hudSmall,muted);
+                    string mode=spatialTireMode==0?"LEGACY":spatialTireMode==1?"ADVANCED FLAT":"ADVANCED CURB";
+                    if(GUI.Button(new Rect(30,119,350,28),"Tires: "+mode+" (reset)",hudButton))
+                    {spatialTireMode=(spatialTireMode+1)%3;showTirePanel=true;ResetPreview();return;}
+                }
+                else HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
                 HudFill(new Rect(top,16,338,spatialDrivingMode?304:126),HudPanel);
-                HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?"SPATIAL PHYSICS   /   FLAT ONLY":"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
+                HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?(spatialTireMode==2?"SPATIAL PHYSICS   /   CURB":"SPATIAL PHYSICS   /   FLAT ONLY"):"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
                 if(spatialDrivingMode)
                 {
                     if(GUI.Button(new Rect(top+12,50,310,29),"F5  Differential: "+spatialDifferential,hudButton)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();}
@@ -1760,10 +1858,16 @@ namespace VectorLab.Research
                 HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
-                if(spatialSession!=null&&spatialSession.ExperimentalThermal)
+                bool tireStatus=spatialSession!=null&&spatialSession.Rig.ExperimentalTireCondition;
+                if(tireStatus&&!showDrivingDiagnostics&&(showTirePanel||!spatialSession.ExperimentalThermal))DrawTireHud(muted);
+                else if(spatialSession!=null&&spatialSession.ExperimentalThermal)
                 {
                     var state=new SpatialPowertrainHudData(spatialSession);
-                    if(!showDrivingDiagnostics)DrawPowertrainHud(state,muted);
+                    if(!showDrivingDiagnostics)
+                    {
+                        DrawPowertrainHud(state,muted);
+                        if(tireStatus&&GUI.Button(new Rect(255,176,135,23),"Tire status",hudButton))showTirePanel=true;
+                    }
                     else HudLabel(new Rect(30,288,360,22),state.Summary+"  |  F3 thermal",hudSmall,
                         state.Critical?HudDanger:state.Warnings!=SpatialPowertrainHudData.Warning.None?HudWarning:muted);
                 }
@@ -1896,6 +2000,12 @@ namespace VectorLab.Research
             if(wheelMaterial!=null)Destroy(wheelMaterial);wheelMaterial=null;
             if(rimMaterial!=null)Destroy(rimMaterial);rimMaterial=null;
             if(rotorMaterial!=null)Destroy(rotorMaterial);rotorMaterial=null;
+            for(int i=0;i<4;i++)
+            {
+                if(individualWheelMeshes[i]!=null)Destroy(individualWheelMeshes[i]);
+                individualWheelMeshes[i]=null;individualWheelVertices[i]=null;renderedWheelRadius[i]=0;
+            }
+            originalWheelVertices=null;
             if(drivingWheelMesh!=null)Destroy(drivingWheelMesh);drivingWheelMesh=null;
             for(int p=0;p<5;p++)
             {
