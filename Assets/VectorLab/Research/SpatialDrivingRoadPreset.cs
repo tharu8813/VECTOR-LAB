@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // Shared reset-time physics and visual configuration. No mesh collision.
+    public static class SpatialDrivingRoadPreset
+    {
+        public enum Mode { Legacy, AdvancedFlat, Curb, LowGrip, SplitGrip, GripStep, GripSwap, Grade, Bank, Ripple }
+        public const int Count=10;
+        public const float TransitionZ=6,CurbHeight=.15f,LowGrip=.2f,Cell=.5f;
+        private static readonly string[] names={"LEGACY","ADVANCED FLAT","CURB 15 cm","LOW GRIP","SPLIT GRIP","GRIP STEP","GRIP SWAP","GRADE 10%","BANK 10%","RIPPLE"};
+        private static readonly string[] instructions={"Flat test pad.","Advanced flat test pad.","Raised 15 cm curb at Z = 6 m.","Low grip 0.2 over the entire pad.","Left grip 1.0 / right 0.2.","Grip 1.0 -> 0.2 at Z = 6 m.","Left/right grip swaps at Z = 6 m.","10% uphill grade.","10% cross slope, rising to the right.","5 cm sinusoidal surface, wavelength 8 m."};
+        public static string Name(Mode mode)=>names[(int)mode];
+        public static string Instruction(Mode mode)=>instructions[(int)mode];
+        public static RefinedSpatialRoad Create(Mode mode)
+        {
+            switch(mode)
+            {
+                case Mode.Legacy:case Mode.AdvancedFlat:return null;
+                case Mode.Curb:return new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,CurbHeight,
+                    curbStart:TransitionZ,useCurbCcd:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+                case Mode.LowGrip:return Road(grip:LowGrip);
+                case Mode.SplitGrip:return Road(layout:RefinedSpatialRoad.GripLayout.SplitX);
+                case Mode.GripStep:return Road(layout:RefinedSpatialRoad.GripLayout.StepZ);
+                case Mode.GripSwap:return Road(layout:RefinedSpatialRoad.GripLayout.SplitThenSwap);
+                case Mode.Grade:return Road(RefinedSpatialRoad.Profile.Grade,.1f);
+                case Mode.Bank:return Road(RefinedSpatialRoad.Profile.Bank,.1f);
+                case Mode.Ripple:return Road(RefinedSpatialRoad.Profile.Ripple,.05f);
+                default:throw new ArgumentOutOfRangeException(nameof(mode));
+            }
+        }
+        private static RefinedSpatialRoad Road(RefinedSpatialRoad.Profile shape=RefinedSpatialRoad.Profile.Flat,float amplitude=0,
+            float grip=1,RefinedSpatialRoad.GripLayout layout=RefinedSpatialRoad.GripLayout.Uniform)=>
+            new RefinedSpatialRoad(shape,amplitude,grip:grip,useClosestPointContact:true,
+                useBodyTerrainContact:true,bodyTerrainFriction:.4f,gripLayout:layout,alternateGrip:LowGrip,gripTransitionZ:TransitionZ);
+        public sealed class SurfaceMesh
+        {
+            public readonly Vector3[] Vertices,Normals;
+            public readonly int[] High,Low;
+            internal SurfaceMesh(Vector3[] vertices,Vector3[] normals,int[] high,int[] low)
+            {Vertices=vertices;Normals=normals;High=high;Low=low;}
+        }
+        // Shared half-meter grid; preset hard material boundaries align with cells.
+        public static SurfaceMesh CreateMesh(RefinedSpatialRoad road)
+        {
+            if(road==null||road.Shape==RefinedSpatialRoad.Profile.Curb||road.GripBlendWidth!=0)
+                throw new ArgumentException("Expected continuous-height hard-material preset");
+            int nx=(int)(2*RefinedDrivingTrack.HalfWidth/Cell),nz=(int)((RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ)/Cell);
+            int stride=nx+1;
+            var vertices=new Vector3[stride*(nz+1)];var normals=new Vector3[vertices.Length];
+            var high=new List<int>();var low=new List<int>();
+            for(int z=0;z<=nz;z++)
+            for(int x=0;x<=nx;x++)
+            {
+                int index=z*stride+x;
+                var point=new Vector3(-RefinedDrivingTrack.HalfWidth+x*Cell,0,RefinedDrivingTrack.MinZ+z*Cell);
+                var sample=road.At(point);
+                vertices[index]=sample.Point;normals[index]=sample.Normal;
+                if(x==nx||z==nz)continue;
+                var group=road.GripAt(point+new Vector3(Cell*.5f,0,Cell*.5f))<.5f?low:high;
+                int b=index+1,c=index+stride,d=c+1;
+                group.Add(index);group.Add(c);group.Add(b);group.Add(b);group.Add(c);group.Add(d);
+            }
+            return new SurfaceMesh(vertices,normals,high.ToArray(),low.ToArray());
+        }
+    }
+}
