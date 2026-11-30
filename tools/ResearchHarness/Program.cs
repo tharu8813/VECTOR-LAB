@@ -48,6 +48,7 @@ internal static class Program
         yield return ("spatial-force-feedback",SpatialForceFeedbackChecks);
         yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);
         yield return ("spatial-ffb-discovery-abi",SpatialFfbDiscoveryChecks);
+        yield return ("spatial-native-virtual-profile",SpatialNativeVirtualProfileChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -238,6 +239,20 @@ internal static class Program
         public bool TryWrite(double normalizedTorque,double leaseSeconds)
         {Writes++;if(ThrowWrite)throw new InvalidOperationException("write");return !RejectWrite;}
         public bool TryStop(){Stops++;return !RejectStop;}
+    }
+    private static void SpatialNativeVirtualProfileChecks()
+    {
+        var instance=Guid.NewGuid();var product=Guid.NewGuid();
+        var profile=new SpatialFfbVirtualProfile(instance,product,true,.25);
+        if(!profile.Matches(instance,product)||profile.Matches(Guid.NewGuid(),product)||
+            !profile.TryCommand(30,out double command)||command!=-.25||
+            !profile.TryCommand(-3,out command)||command!=.25||
+            profile.TryCommand(double.NaN,out _)||new SpatialFfbVirtualProfile(instance,product,false,.26).Valid||
+            System.Runtime.InteropServices.Marshal.SizeOf(typeof(SpatialNativeVirtualFeedback.Status))!=SpatialNativeVirtualFeedback.Size)
+            throw new InvalidOperationException("Virtual profile and ABI");
+        using(var bridge=new SpatialNativeVirtualFeedback())
+            if(bridge.Open(false)||bridge.Active)throw new InvalidOperationException("Platform guard");
+        Console.WriteLine("VECTOR LAB NATIVE VIRTUAL PROFILE PASS");
     }
     private static void SpatialFfbDiscoveryChecks()
     {

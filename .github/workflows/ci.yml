@@ -98,6 +98,14 @@ jobs:
         run: cmake -S native/ffb-discovery -B build/ffb-discovery -A x64
       - run: cmake --build build/ffb-discovery --config Release
       - run: ctest --test-dir build/ffb-discovery -C Release --output-on-failure
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Managed native virtual interop smoke
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Resolve-Path build/ffb-discovery/Release);$env:PATH"
+          dotnet run --project tools/FfbInteropSmoke/FfbInteropSmoke.csproj -c Release
       - uses: actions/upload-artifact@v4
         with:
           name: vector-lab-ffb-discovery-windows-x64
