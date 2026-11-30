@@ -25,6 +25,8 @@ namespace VectorLab.Research
         public bool ExperimentalSlidingGripAssist { get; }
         public double LastAssistMinimumGripFactor { get; private set; }=1;
         public double LastTcsMinimumGripFactor { get; private set; }=1;
+        public double LastDifferentialAbsoluteImpulse { get; private set; }
+        public double LastDifferentialImpulseBudget { get; private set; }
         public double SlidingGripState(RefinedSuspensionSupport.Corner c)=>slidingGrip[Index(c)].Sliding;
         public double SlidingGripFactor(RefinedSuspensionSupport.Corner c)=>ExperimentalSlidingGrip?gripFactor[Index(c)]:1;
         private void ResetSlidingGrip(int i){slidingGrip[i].Reset();gripFactor[i]=1;}
@@ -627,6 +629,7 @@ namespace VectorLab.Research
             LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             LastAssistMinimumGripFactor=LastTcsMinimumGripFactor=1;
+            LastDifferentialAbsoluteImpulse=LastDifferentialImpulseBudget=0;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -1240,6 +1243,7 @@ namespace VectorLab.Research
             if(ExperimentalRscBrake)ResetRscBrake();
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             LastAssistMinimumGripFactor=LastTcsMinimumGripFactor=1;
+            LastDifferentialAbsoluteImpulse=LastDifferentialImpulseBudget=0;
             if(ExperimentalAssistFailsafe){LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;}
             if(ExperimentalAssistStabilization&&commands==null){escRelease.Reset();rscRelease.Reset();rscHeldMask=0;}
             // No-command research path does not integrate tire torque at all.
@@ -1495,7 +1499,11 @@ namespace VectorLab.Research
                 }
                 if(differential!=null)
                 {
-                    var coupling=differential.Couple(spin[2],spin[3],WheelInertia,h,rearConnected);
+                    double deliveredAxleTorque=split.Left+split.Right;
+                    var coupling=differential.Couple(spin[2],spin[3],WheelInertia,h,rearConnected,deliveredAxleTorque);
+                    LastDifferentialAbsoluteImpulse+=Math.Abs(coupling.LeftImpulse);
+                    if(rearConnected&&differential.Kind==RefinedAxleDifferential.Mode.LimitedSlip)
+                        LastDifferentialImpulseBudget+=differential.CouplingCapacity(deliveredAxleTorque)*h;
                     spin[2]=coupling.LeftSpeed;spin[3]=coupling.RightSpeed;
                     differentialLoss+=coupling.Loss;differentialResidual=Math.Max(differentialResidual,Math.Abs(coupling.Residual));
                 }
