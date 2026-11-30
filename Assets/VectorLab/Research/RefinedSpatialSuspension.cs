@@ -135,6 +135,20 @@ namespace VectorLab.Research
         public bool ExperimentalLowSpeedTraction { get; }
         public bool ExperimentalLowSpeedBrakeCoupling { get; }
         public int LastCoupledBrakeContacts { get; private set; }
+        public bool ExperimentalMechanicalParking { get; }
+        private readonly SpatialMechanicalParkingBrake.State initialParkingLeft,initialParkingRight;
+        private readonly SpatialMechanicalParkingBrake.State[] parkingCable=new SpatialMechanicalParkingBrake.State[4];
+        private readonly double[] parkingLoss=new double[4],parkingUsed=new double[4],parkingPeakTorque=new double[4];
+        public double LastMechanicalParkingLoss=>parkingLoss[2]+parkingLoss[3];
+        public double LastMechanicalParkingLossAt(RefinedSuspensionSupport.Corner c)=>parkingLoss[Index(c)];
+        public double LastMechanicalParkingImpulse(RefinedSuspensionSupport.Corner c)=>parkingUsed[Index(c)];
+        public double LastMechanicalParkingTorque(RefinedSuspensionSupport.Corner c)=>parkingPeakTorque[Index(c)];
+        public SpatialMechanicalParkingBrake.State ParkingCable(RefinedSuspensionSupport.Corner c)=>parkingCable[Index(c)];
+        public bool MechanicalParkingRequested { get; private set; }
+        private void ClearParkingDiagnostics()
+        {
+            Array.Clear(parkingLoss,0,4);Array.Clear(parkingUsed,0,4);Array.Clear(parkingPeakTorque,0,4);
+        }
         // Reference toggle for deterministic benchmark comparisons only.
         public bool AdaptiveLowSpeedBrakePasses { get; set; }=true;
         public int LastCoupledBrakePasses { get; private set; }
@@ -417,10 +431,13 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalLowSpeedTraction=experimentalLowSpeedTraction;
+            if(!experimentalMechanicalParking&&(initialParkingLeft.CableDamage!=0||initialParkingRight.CableDamage!=0))throw new ArgumentException("Parking damage requires mechanical parking");
+            ExperimentalMechanicalParking=experimentalMechanicalParking;this.initialParkingLeft=initialParkingLeft;this.initialParkingRight=initialParkingRight;
             if(experimentalLowSpeedBrakeCoupling&&!experimentalLowSpeedTraction)throw new ArgumentException("Coupled braking requires low speed traction");
             ExperimentalLowSpeedBrakeCoupling=experimentalLowSpeedBrakeCoupling;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -575,6 +592,8 @@ namespace VectorLab.Research
             Array.Clear(tirePressure,0,4);Array.Clear(tireImpactDamage,0,4);
             for(int i=0;i<4;i++){brakeThermal[i]=initialBrakeState;brakeWear[i]=initialBrakeWearState;}
             Array.Clear(brakeImpactDamage,0,4);
+            Array.Clear(parkingCable,0,4);parkingCable[2]=initialParkingLeft;parkingCable[3]=initialParkingRight;
+            MechanicalParkingRequested=false;ClearParkingDiagnostics();
             brakeCircuits[0]=initialCircuitA;brakeCircuits[1]=initialCircuitB;Array.Clear(circuitImpact,0,2);
             brakeFluid[0]=initialFluidA;brakeFluid[1]=initialFluidB;Array.Clear(lastBrakeFluid,0,2);
             Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);Array.Clear(ebdCutTorque,0,4);
@@ -1051,6 +1070,9 @@ namespace VectorLab.Research
                 effectiveRequest=response.Mean*RefinedWheelRotation.MaximumTorque;
             }
             double requestedBrake=ExperimentalBrakePressure?effectiveRequest*BrakeCapacity(i):hydraulicRequest*BrakeCapacity(i)*FluidFactor(i);
+            double mechanicalRequest=MechanicalParkingRequested&&i>=2?
+                SpatialMechanicalParkingBrake.AdditionalTorque(requestedBrake,parkingCable[i].Torque(BrakeCapacity(i),support.Attached&&!detached[i])):0;
+            parkingPeakTorque[i]=Math.Max(parkingPeakTorque[i],mechanicalRequest);
             double brake=support.Attached?-Math.Sign(w)*Math.Min(requestedBrake*h,Math.Abs(w)*WheelInertia):0;
             if(ExperimentalAbs&&support.Attached&&!detached[i]&&load>0&&surface>0&&brake!=0)
             {
@@ -1061,17 +1083,32 @@ namespace VectorLab.Research
             }
             w+=brake/WheelInertia;if(Math.Abs(w)<1e-12)w=0;
             double brakeLoss=.5*WheelInertia*(contacted*contacted-w*w);
+            double mechanicalLoss=0,mechanicalUsed=0;
+            if(mechanicalRequest>0)
+            {
+                var mechanical=SpatialMechanicalParkingBrake.Apply(w,WheelInertia,mechanicalRequest*h);
+                w=mechanical.Spin;brake+=mechanical.Impulse;brakeLoss+=mechanical.Loss;
+                mechanicalLoss=mechanical.Loss;mechanicalUsed=Math.Abs(mechanical.Impulse);
+            }
             // At this speed ABS is below its activation threshold. EBD and
             // pressure were sampled once using the provisional contact;
             // only the committed impulses below enter the energy ledgers.
-            if(ExperimentalLowSpeedBrakeCoupling&&lowWeight>0&&requestedBrake>0&&support.Attached&&!detached[i]&&
+            if(ExperimentalLowSpeedBrakeCoupling&&lowWeight>0&&(requestedBrake>0||mechanicalRequest>0)&&support.Attached&&!detached[i]&&
                 Math.Abs(u+jx*inverse)<=SpatialAbsController.MinimumSpeed)
             {
                 var coupled=SpatialLowSpeedBrakeCoupling.Evaluate(u,v,drivenSpin,jx,jy,radius,WheelInertia,inverse,
                     load*surface*RefinedTireFriction.LongitudinalMu*h,load*surface*RefinedTireFriction.LateralMu*h,
-                    requestedBrake*h,lowWeight,AdaptiveLowSpeedBrakePasses);
+                    (requestedBrake+mechanicalRequest)*h,lowWeight,AdaptiveLowSpeedBrakePasses);
                 jx=coupled.Longitudinal;jy=coupled.Lateral;w=coupled.Spin;brake=coupled.BrakeImpulse;
                 contactLoss=coupled.ContactLoss;brakeLoss=coupled.BrakeLoss;
+                // Shared caliper: both demands act on the same rotational DOF.
+                // In the low-speed combined solve allocate actual work and
+                // absolute impulse in proportion to the two effective budgets.
+                if(mechanicalRequest>0)
+                {
+                    double share=mechanicalRequest/(requestedBrake+mechanicalRequest);
+                    mechanicalLoss=coupled.BrakeLoss*share;mechanicalUsed=coupled.BrakeUsed*share;
+                }
                 LastCoupledBrakeContacts++;
                 LastCoupledBrakePasses+=coupled.Iterations;LastCoupledBrakeContactEvaluations+=coupled.ContactEvaluations;
                 LastCoupledBrakeEvaluations+=coupled.BrakeEvaluations;
@@ -1080,6 +1117,7 @@ namespace VectorLab.Research
                 LastCoupledBrakePeakSlip=Math.Max(LastCoupledBrakePeakSlip,Math.Max(Math.Abs(coupled.RemainingSlip),Math.Abs(coupled.RemainingLateral)));
                 if(ExperimentalTireRelaxation)tireRelaxation[i].CommitDelivered(jx,jy,load,surface,h);
             }
+            parkingLoss[i]+=mechanicalLoss;parkingUsed[i]+=mechanicalUsed;
             var impulse=forward*(float)jx+right*(float)jy;
             if(i<2&&support.Attached&&!detached[i]&&valid)
                 aligningImpulse=SpatialForceFeedback.AligningImpulse(jy,u,v);
@@ -1117,30 +1155,32 @@ namespace VectorLab.Research
         // Existing automatic powertrain commands can feed this axle adapter.
         // The sum of the two rear commands is the requested axle input torque.
         public double RearCarrierRpm=>(Rpm(RefinedSuspensionSupport.Corner.RearLeft)+Rpm(RefinedSuspensionSupport.Corner.RearRight))*.5;
-        public Tick StepRearAxle(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands,RefinedAxleDifferential differential,SpatialEngineClutch.Control? engine=null)
+        public Tick StepRearAxle(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands,RefinedAxleDifferential differential,SpatialEngineClutch.Control? engine=null,bool parking=false)
         {
             if(!Guided||differential==null||commands==null||commands.Length!=4)
                 throw new ArgumentException("Rear axle requires guided hubs and four commands");
             for(int i=0;i<4;i++)commands[i].Validate();
             if(commands[0].DriveTorque!=0||commands[1].DriveTorque!=0)throw new ArgumentException("Rear axle cannot power front wheels");
-            return Advance(dt,substeps,groundHeights,commands,null,differential,engine);
+            return Advance(dt,substeps,groundHeights,commands,null,differential,engine,parking);
         }
-        public Tick StepRearAxleOnRoad(float dt,int substeps,RefinedSpatialRoad road,RefinedTireDrive.Command[] commands,RefinedAxleDifferential differential,SpatialEngineClutch.Control? engine=null)
+        public Tick StepRearAxleOnRoad(float dt,int substeps,RefinedSpatialRoad road,RefinedTireDrive.Command[] commands,RefinedAxleDifferential differential,SpatialEngineClutch.Control? engine=null,bool parking=false)
         {
             if(road==null||GroundContact||!Guided||differential==null||commands==null||commands.Length!=4)
                 throw new ArgumentException("Terrain rear axle requires guided hubs, wheel-only ground and four commands");
             for(int i=0;i<4;i++)commands[i].Validate();
             if(commands[0].DriveTorque!=0||commands[1].DriveTorque!=0)throw new ArgumentException("Rear axle cannot power front wheels");
-            return Advance(dt,substeps,null,commands,road,differential,engine);
+            return Advance(dt,substeps,null,commands,road,differential,engine,parking);
         }
         public float SprungMass=>layout.TotalMass;
-        private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands,RefinedSpatialRoad road=null,RefinedAxleDifferential differential=null,SpatialEngineClutch.Control? engine=null)
+        private Tick Advance(float dt,int substeps,float[] groundHeights,RefinedTireDrive.Command[] commands,RefinedSpatialRoad road=null,RefinedAxleDifferential differential=null,SpatialEngineClutch.Control? engine=null,bool parking=false)
         {
             if(!Finite(dt)||dt<=0||dt>1f/120||substeps<4||substeps>1024||substeps%Slices!=0||
                 (road==null&&(groundHeights==null||groundHeights.Length!=4)))throw new ArgumentException("Invalid spatial tick");
             if(road==null)for(int i=0;i<4;i++)if(!Finite(groundHeights[i]))throw new ArgumentException("Invalid ground height");
             if(engine.HasValue&&(differential==null||commands==null||commands[2].DriveTorque!=0||commands[3].DriveTorque!=0))
                 throw new ArgumentException("Physical engine cannot be combined with external rear drive");
+            if(parking&&(!ExperimentalMechanicalParking||commands==null))throw new ArgumentException("Mechanical parking requires enabled driven rig");
+            MechanicalParkingRequested=parking;ClearParkingDiagnostics();
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
@@ -1388,6 +1428,7 @@ namespace VectorLab.Research
                             tireImpactDamage[i]=Math.Min(1,tireImpactDamage[i]+SpatialTirePressure.ImpactDamage(curbImpulse.magnitude));
                         if(ExperimentalBrakeWear)
                             brakeImpactDamage[i]=Math.Min(1,brakeImpactDamage[i]+SpatialBrakeWear.CollisionIncrement(curbImpulse.magnitude));
+                        if(ExperimentalMechanicalParking&&i>=2)parkingCable[i]=parkingCable[i].Impact(curbImpulse.magnitude);
                         if(ExperimentalBrakeHydraulics)
                         {
                             int circuit=SpatialBrakeHydraulics.Circuit(i);

@@ -91,7 +91,8 @@ namespace VectorLab.Research
             SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -128,7 +129,8 @@ namespace VectorLab.Research
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure,experimentalPressureMechanics:experimentalPressureMechanics,experimentalBrakeThermal:experimentalBrakeThermal,initialBrakeHeat:initialBrakeHeat,experimentalBrakeWear:experimentalBrakeWear,initialBrakeWear:initialBrakeWear,experimentalBrakeHydraulics:experimentalBrakeHydraulics,
                 initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB,experimentalBrakeFluid:experimentalBrakeFluid,
-                initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame,initialRoad:alignInitialRoad?road:null,settleInitialRoad:settleInitialRoad,experimentalLowSpeedTraction:experimentalLowSpeedTraction,experimentalLowSpeedBrakeCoupling:experimentalLowSpeedBrakeCoupling);
+                initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame,initialRoad:alignInitialRoad?road:null,settleInitialRoad:settleInitialRoad,experimentalLowSpeedTraction:experimentalLowSpeedTraction,experimentalLowSpeedBrakeCoupling:experimentalLowSpeedBrakeCoupling,experimentalMechanicalParking:experimentalMechanicalParking,
+                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
@@ -233,18 +235,19 @@ namespace VectorLab.Research
                 LastHillBrakeRequest=900*hillHold.Step(Dt,speed,LastRoadSlope,input.BrakePedal,drive,usable,input.ParkingBrake);
             }
             else hillHold.Reset();
-            if(LastHillBrakeRequest>0||LastParkingBrake)
+            bool mechanicalParking=LastParkingBrake&&Rig.ExperimentalMechanicalParking;
+            if(LastHillBrakeRequest>0||(LastParkingBrake&&!mechanicalParking))
             {
                 for(int i=0;i<4;i++)
                 {
                     var command=commands[i];
                     double request=Math.Max(command.BrakeTorque,LastHillBrakeRequest);
-                    if(LastParkingBrake&&i>=2)request=Math.Max(request,SpatialHillHold.ParkingTorque);
+                    if(LastParkingBrake&&!mechanicalParking&&i>=2)request=Math.Max(request,SpatialHillHold.ParkingTorque);
                     commands[i]=new RefinedTireDrive.Command(command.DriveTorque,request,command.Surface,command.SteerDegrees);
                 }
             }
-            LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
-                Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine);
+            LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine,mechanicalParking):
+                Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine,mechanicalParking);
             LastForceFeedback=forceFeedback.Step(Dt,speed,(Steering-previousSteering)/Dt,LastTick.FrontAligningImpulse,
                 Rig.IsWheelDetached(RefinedSuspensionSupport.Corner.FrontLeft)?0:LastTick.AttachedFrontLeftLoad,
                 Rig.IsWheelDetached(RefinedSuspensionSupport.Corner.FrontRight)?0:LastTick.AttachedFrontRightLoad,

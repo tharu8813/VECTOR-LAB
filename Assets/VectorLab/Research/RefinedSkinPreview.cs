@@ -704,7 +704,7 @@ namespace VectorLab.Research
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         experimentalCamberTraction:advancedTires,experimentalLoadSensitivity:advancedTires,
-                        experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,experimentalLowSpeedTraction:advancedTires,experimentalLowSpeedBrakeCoupling:advancedTires,
+                        experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,experimentalLowSpeedTraction:advancedTires,experimentalLowSpeedBrakeCoupling:advancedTires,experimentalMechanicalParking:advancedTires,
                         experimentalTirePressure:advancedTires,experimentalPressureMechanics:advancedTires,
                         experimentalBrakeThermal:advancedTires,experimentalBrakeWear:advancedTires,
                         experimentalBrakeHydraulics:advancedTires,experimentalBrakeFluid:advancedTires,
@@ -1023,6 +1023,15 @@ namespace VectorLab.Research
                         }
                     lines.Add(FormattableString.Invariant($"parking={spatialSession.LastParkingBrake} | hill_state={spatialSession.HillHoldState} | hill_remaining_s={spatialSession.HillHoldRemaining:R} | hill_brake_request_nm={spatialSession.LastHillBrakeRequest:R} | slope={spatialSession.LastRoadSlope:R}"));
                     lines.Add(FormattableString.Invariant($"low_speed_traction={spatialSession.Rig.ExperimentalLowSpeedTraction} | low_speed_contacts={spatialSession.Rig.LastLowSpeedContacts} | low_speed_saturated={spatialSession.Rig.LastLowSpeedSaturated} | low_speed_peak_weight={spatialSession.Rig.LastLowSpeedPeakWeight:R} | coupled_brake_contacts={spatialSession.Rig.LastCoupledBrakeContacts} | coupled_passes={spatialSession.Rig.LastCoupledBrakePasses} | coupled_contact_evals={spatialSession.Rig.LastCoupledBrakeContactEvaluations} | coupled_brake_evals={spatialSession.Rig.LastCoupledBrakeEvaluations} | coupled_fixed_points={spatialSession.Rig.LastCoupledBrakeFixedPoints} | coupled_budget_stops={spatialSession.Rig.LastCoupledBrakeBudgetStops} | coupled_peak_slip_m_s={spatialSession.Rig.LastCoupledBrakePeakSlip:R}"));
+                    if(spatialSession.Rig.ExperimentalMechanicalParking)
+                    {
+                        lines.Add(FormattableString.Invariant($"mechanical_parking={spatialSession.Rig.MechanicalParkingRequested} | parking_loss_j={spatialSession.Rig.LastMechanicalParkingLoss:R}"));
+                        for(int w=2;w<4;w++)
+                        {
+                            var c=(RefinedSuspensionSupport.Corner)w;var rig=spatialSession.Rig;
+                            lines.Add(FormattableString.Invariant($"parking_wheel={c} | cable_damage={rig.ParkingCable(c).CableDamage:R} | torque_nm={rig.LastMechanicalParkingTorque(c):R} | impulse_nms={rig.LastMechanicalParkingImpulse(c):R} | loss_j={rig.LastMechanicalParkingLossAt(c):R}"));
+                        }
+                    }
                     if(spatialSession.Road!=null)
                     {
                         lines.Add("road_preset="+SelectedRoad+" | road_shape="+spatialSession.Road.Shape+" | grip_layout="+spatialSession.Road.SurfaceLayout);
