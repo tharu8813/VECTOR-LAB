@@ -215,6 +215,14 @@ namespace VectorLab.Research
         private readonly double[] rscAddedTorque=new double[4],combinedServicePeak=new double[4];
         public double LastRscAddedTorque(RefinedSuspensionSupport.Corner c)=>rscAddedTorque[Index(c)];
         public SpatialRscController.Result LastRsc { get; private set; }
+        public bool ExperimentalRscRoadFrame { get; }
+        public SpatialRscRoadFrame.Result LastRscRoadFrame { get; private set; }
+        private bool rscRoadHistory;
+        private double rscPreviousBank;
+        private void ResetRscRoadFrame()
+        {
+            LastRscRoadFrame=default;rscRoadHistory=false;rscPreviousBank=0;
+        }
         public double LastRscAppliedEngineFactor { get; private set; }=1;
         public double LastRscRejectedAxleAngularImpulse { get; private set; }
         public SpatialEscController.Result LastEsc { get; private set; }
@@ -372,7 +380,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -411,6 +419,8 @@ namespace VectorLab.Research
             ExperimentalAssistStabilization=experimentalAssistStabilization;
             if(experimentalAssistFailsafe&&!experimentalEsc)throw new ArgumentException("Assist failsafe requires ESC");
             ExperimentalAssistFailsafe=experimentalAssistFailsafe;
+            if(experimentalRscRoadFrame&&!experimentalRsc)throw new ArgumentException("Road-relative frame requires RSC");
+            ExperimentalRscRoadFrame=experimentalRscRoadFrame;
             ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
@@ -498,7 +508,7 @@ namespace VectorLab.Research
             Array.Clear(brakePressure,0,4);Array.Clear(absValve,0,4);Array.Clear(ebdCutTorque,0,4);
             Array.Clear(escAddedTorque,0,4);LastEsc=escSlice=default;LastEscAppliedEngineFactor=1;LastEscRejectedAxleAngularImpulse=0;
             LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;
-            ResetRscBrake();escRelease.Reset();rscRelease.Reset();rscHeldMask=0;
+            ResetRscBrake();escRelease.Reset();rscRelease.Reset();rscHeldMask=0;ResetRscRoadFrame();
             LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
@@ -774,7 +784,7 @@ namespace VectorLab.Research
             valid=speed>SpatialEscController.MinimumSpeed;
             return SpatialEscController.Evaluate(speed,.5*(commands[0].SteerDegrees+commands[1].SteerDegrees),length,yaw,grip*.25,available,lateralSpeed);
         }
-        private SpatialRscController.Result EvaluateRsc(RefinedTireDrive.Command[] commands,out bool valid)
+        private SpatialRscController.Result EvaluateRsc(RefinedTireDrive.Command[] commands,double h,out bool valid)
         {
             valid=false;
             if(commands==null||DetachedWheelCount!=0)return default;
@@ -787,7 +797,7 @@ namespace VectorLab.Research
                 if(!samples[i].Attached)return default;
                 if(samples[i].GroundForce<=0)continue;
                 // World-up estimator is not qualified for banking/slopes.
-                if(samples[i].GroundNormal.y<.98f)return default;
+                if(!ExperimentalRscRoadFrame&&samples[i].GroundNormal.y<.98f)return default;
                 if((i&1)==0)left+=samples[i].GroundForce;else right+=samples[i].GroundForce;
             }
             BodyAttitude attitude;
@@ -804,7 +814,35 @@ namespace VectorLab.Research
             double speed=Vector3.Dot(Solver.Momentum()/SprungMass,forward.normalized);
             if(double.IsNaN(rate)||double.IsInfinity(rate)||double.IsNaN(speed)||double.IsInfinity(speed))return default;
             valid=speed>SpatialRscController.MinimumSpeed&&left+right>=.2*TotalMass*G;
-            return SpatialRscController.Evaluate(speed,attitude.RollDegrees,rate,left,right,TotalMass*G);
+            if(!ExperimentalRscRoadFrame)return SpatialRscController.Evaluate(speed,attitude.RollDegrees,rate,left,right,TotalMass*G);
+            if(!valid){ResetRscRoadFrame();return default;}
+            int mask=0;
+            for(int i=0;i<4;i++)if(samples[i].GroundForce>100)mask|=1<<i;
+            // Reject even a weak steep/curb-side contact, rather than using
+            // only the remaining normal and silently ignoring its geometry.
+            for(int i=0;i<4;i++)if(samples[i].GroundForce>0&&samples[i].GroundNormal.y<SpatialRscRoadFrame.MinimumUp)
+            {
+                ResetRscRoadFrame();LastRscRoadFrame=new SpatialRscRoadFrame.Result(SpatialRscRoadFrame.Quality.ExcessSlope);
+                valid=false;return default;
+            }
+            var quality=SpatialRscRoadFrame.TryNormal(mask,samples[0].GroundNormal,samples[1].GroundNormal,
+                samples[2].GroundNormal,samples[3].GroundNormal,out var normal);
+            if(quality!=SpatialRscRoadFrame.Quality.Ready)
+            {
+                ResetRscRoadFrame();LastRscRoadFrame=new SpatialRscRoadFrame.Result(quality);
+                valid=false;return default;
+            }
+            // Use speed along the body forward projected onto the local road.
+            var tangent=attitude.Forward-normal*Vector3.Dot(attitude.Forward,normal);
+            if(tangent.sqrMagnitude<.25f){ResetRscRoadFrame();valid=false;return default;}
+            if(normal.x!=0||normal.z!=0)speed=Vector3.Dot(Solver.Momentum()/SprungMass,tangent.normalized);
+            if(!Finite(speed)||speed<=SpatialRscController.MinimumSpeed){ResetRscRoadFrame();valid=false;return default;}
+            LastRscRoadFrame=SpatialRscRoadFrame.Estimate(attitude,normal,rate,rscRoadHistory,rscPreviousBank,h);
+            var frame=LastRscRoadFrame;
+            rscRoadHistory=frame.Valid||frame.State==SpatialRscRoadFrame.Quality.Warming||frame.State==SpatialRscRoadFrame.Quality.RapidChange;
+            rscPreviousBank=rscRoadHistory?frame.Bank:0;
+            valid=frame.Valid;
+            return valid?SpatialRscController.Evaluate(speed,frame.RelativeRoll,frame.RelativeRate,left,right,TotalMass*G):default;
         }
         private void ResetRscBrake()
         {
@@ -1048,7 +1086,17 @@ namespace VectorLab.Research
                     escSlice=!ExperimentalAssistFailsafe||LastAssistStatus.EscAllowed?EvaluateEsc(commands,out escValid):default;
                     LastEsc=escSlice;
                 }
-                if(ExperimentalRsc)LastRsc=!ExperimentalAssistFailsafe||LastAssistStatus.RscAllowed?EvaluateRsc(commands,out rscValid):default;
+                if(ExperimentalRsc)
+                {
+                    if(ExperimentalRscRoadFrame)LastRscRoadFrame=default;
+                    LastRsc=!ExperimentalAssistFailsafe||LastAssistStatus.RscAllowed?EvaluateRsc(commands,h,out rscValid):default;
+                    if(ExperimentalRscRoadFrame&&!rscValid)
+                    {
+                        if(LastRscRoadFrame.State!=SpatialRscRoadFrame.Quality.Warming&&LastRscRoadFrame.State!=SpatialRscRoadFrame.Quality.RapidChange)
+                        {rscRoadHistory=false;rscPreviousBank=0;}
+                        rscRelease.Reset();rscHeldMask=0;
+                    }
+                }
                 if(ExperimentalAssistFailsafe)
                 {
                     if(!escValid)escRelease.Reset();
@@ -1372,7 +1420,7 @@ namespace VectorLab.Research
                 }
                 LastAssistStatus=AssistStatus(commands);LastAssistFaults|=LastAssistStatus.Faults;
                 if(!LastAssistStatus.EscAllowed)escRelease.Reset();
-                if(!LastAssistStatus.RscAllowed)rscRelease.Reset();
+                if(!LastAssistStatus.RscAllowed){rscRelease.Reset();if(ExperimentalRscRoadFrame)ResetRscRoadFrame();}
                 if(!LastAssistStatus.RscAllowed||(rscHeldMask&LastAssistStatus.AvailableMask)==0)rscHeldMask=0;
             }
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,

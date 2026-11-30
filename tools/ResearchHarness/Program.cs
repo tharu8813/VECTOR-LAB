@@ -32,6 +32,7 @@ internal static class Program
         yield return ("spatial-ebd",SpatialEbdChecks);
         yield return ("spatial-esc",SpatialEscChecks);
         yield return ("spatial-rsc",SpatialRscChecks);
+        yield return ("spatial-rsc-road-frame",SpatialRscRoadFrameChecks);
         yield return ("spatial-rsc-brake",SpatialRscBrakeChecks);
         yield return ("spatial-rsc-comparison",()=>SpatialRscComparison(false));
         yield return ("spatial-assist-release",SpatialAssistReleaseChecks);
@@ -1853,6 +1854,98 @@ internal static class Program
         }
         Require(rows==28&&mixedTicks>0&&changedTicks>0&&bankBypass>0,"Mixed road coverage");
         Console.WriteLine("VECTOR LAB SPATIAL MIXED GRIP PASS | "+rows+" trials | "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialRscRoadFrameChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double h=1.0/480;
+        Vector3 Normal(double angle)=>Quaternion.AngleAxis((float)angle,Vector3.forward)*Vector3.up;
+        RefinedSpatialSuspension.BodyAttitude Attitude(double angle,double yaw)
+        {
+            var roll=Quaternion.AngleAxis((float)angle,Vector3.forward);
+            var rotation=Quaternion.AngleAxis((float)yaw,Vector3.up);
+            return RefinedSpatialSuspension.MeasureAttitude(rotation*Vector3.forward,Vector3.zero,
+                rotation*(roll*Vector3.right),Vector3.zero);
+        }
+        int cases=0;
+        foreach(double bank in new[]{-20d,-10,0,10,20})
+        foreach(double relative in new[]{-30d,-15,0,15,30})
+        foreach(double yaw in new[]{-90d,-30,0,45,150})
+        {
+            var rotation=Quaternion.AngleAxis((float)yaw,Vector3.up);
+            var normal=rotation*Normal(bank);
+            var a=Attitude(bank+relative,yaw);
+            var first=SpatialRscRoadFrame.Estimate(a,normal,0,false,0,h);
+            var result=SpatialRscRoadFrame.Estimate(a,normal,12,true,first.Bank,h);
+            Require(result.Valid&&Math.Abs(result.RelativeRoll-relative)<1e-4&&Math.Abs(result.Bank-bank)<1e-4&&
+                Math.Abs(result.RelativeRate-12)<1e-8,"Road relative signed roll and yaw invariance");
+            if(relative==0)Require(SpatialRscController.Evaluate(8,result.RelativeRoll,0,5000,5000,10000).Risk==0,"Aligned bank is not excess roll");
+            cases++;
+        }
+        var n=Normal(15);
+        Require(SpatialRscRoadFrame.TryNormal(15,n,n,n,n,out var mean)==SpatialRscRoadFrame.Quality.Ready&&
+            Vector3.Dot(mean,n)>.99999,"Coherent bank");
+        Require(SpatialRscRoadFrame.TryNormal(1,n,n,n,n,out _)==SpatialRscRoadFrame.Quality.InsufficientSupport&&
+            SpatialRscRoadFrame.TryNormal(3,n,Normal(-15),n,n,out _)==SpatialRscRoadFrame.Quality.InconsistentNormals&&
+            SpatialRscRoadFrame.TryNormal(3,Normal(35),Normal(35),n,n,out _)==SpatialRscRoadFrame.Quality.ExcessSlope,"Invalid support and normal guards");
+        var warm=SpatialRscRoadFrame.Estimate(Attitude(15,0),n,0,false,0,h);
+        Require(warm.State==SpatialRscRoadFrame.Quality.Warming,"First bank sample has no rate history");
+        var rapid=SpatialRscRoadFrame.Estimate(Attitude(15,0),n,0,true,0,h);
+        Require(rapid.State==SpatialRscRoadFrame.Quality.RapidChange,"Rapid bank discontinuity bypass");
+        var gradual=SpatialRscRoadFrame.Estimate(Attitude(15,0),n,60,true,warm.Bank-60*h,h);
+        Require(gradual.Valid&&Math.Abs(gradual.RelativeRate)<1e-8,"Subtract changing bank rate");
+        bool rejected=false;try{new RefinedSpatialDrivingSession(experimentalRscRoadFrame:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Road frame dependency");
+        int readyBank=0,flatTicks=0;
+        foreach(float slope in new[]{0f,-.3f,.3f})
+        foreach(bool physical in new[]{false,true})
+        {
+            RefinedSpatialDrivingSession Create(bool corrected)=>new RefinedSpatialDrivingSession(
+                road:new RefinedSpatialRoad(slope==0?RefinedSpatialRoad.Profile.Flat:RefinedSpatialRoad.Profile.Bank,slope,useClosestPointContact:true),
+                experimentalAbs:true,experimentalTcs:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                experimentalEbd:true,experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,
+                experimentalAssistStabilization:true,experimentalAssistFailsafe:true,experimentalRscRoadFrame:corrected,
+                experimentalPhysicalPowertrain:physical,experimentalBrakeThermal:true);
+            var reference=Create(false);var corrected=Create(true);
+            foreach(var session in new[]{reference,corrected})
+            {
+                var rig=session.Rig;var v=Vector3.forward*8;
+                for(int i=0;i<rig.Model.NodeCount;i++)
+                {
+                    var node=rig.Model.Node(i);
+                    if(!node.Fixed)rig.Solver.ApplyImpulse(i,node.Mass*v);
+                }
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            }
+            for(int k=0;k<24;k++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:k<12,brake:k>=12,steer:0);
+                reference.Step(input);
+                var rig=corrected.Rig;var before=rig.Momentum();var tick=corrected.Step(input);
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Bank physics audit");
+                var frame=rig.LastRscRoadFrame;
+                if(slope==0)
+                {
+                    SpatialBenchmarkPlan.RequireAxialParity(reference,corrected);
+                    Require(reference.LastTick.Equals(tick)&&reference.Rig.LastRsc.Equals(rig.LastRsc),"Flat road exact parity");
+                    flatTicks++;
+                }
+                else if(frame.Valid)
+                {
+                    Require(Math.Sign(frame.Bank)==Math.Sign(slope)&&Math.Abs(frame.Bank)>10&&
+                        Math.Abs(SpatialRscRoadFrame.Wrap(frame.WorldRoll-frame.RelativeRoll-frame.Bank))<1e-6&&
+                        !reference.Rig.LastRsc.Active,"Bank relative estimate and legacy bypass");
+                    readyBank++;
+                }
+                if(!frame.Valid)Require(rig.RscFilteredFactor==1&&!rig.LastRscBrake.Active,"Unqualified road frame bypass");
+            }
+            corrected.Reset();Require(corrected.Rig.LastRscRoadFrame.State==SpatialRscRoadFrame.Quality.NoSample,"Frame reset");
+        }
+        Require(cases==125&&flatTicks==48&&readyBank>0,"Road frame coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL RSC ROAD FRAME PASS | "+cases+" geometry cases | "+readyBank+" bank-ready ticks");
     }
 
     private static void SpatialRoadProjectionChecks()
