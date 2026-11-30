@@ -2,10 +2,10 @@
 // Internal C++ declarations only. No C ABI export or Unity entry point.
 #include <windows.h>
 #include <dinput.h>
-#include "zero_lifecycle.h"
+#include "torque_worker.h"
 
 namespace vlffb {
-class DirectInputZeroBackend final : public ZeroBackend {
+class DirectInputZeroBackend final : public TorqueBackend {
     GUID instance_,product_;
     HWND window_;
     IDirectInput8W* input_=nullptr;
@@ -23,6 +23,8 @@ public:
     int32_t configure() noexcept override;
     int32_t acquire() noexcept override;
     int32_t createZero() noexcept override;
+    bool permitted() noexcept override;
+    int32_t writeFinite(double normalized,uint32_t durationMs) noexcept override;
     int32_t stop() noexcept override;
     int32_t unload() noexcept override;
     void releaseEffect() noexcept override;
