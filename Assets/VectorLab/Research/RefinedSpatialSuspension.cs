@@ -69,6 +69,7 @@ namespace VectorLab.Research
         public bool ExperimentalCamberTraction { get; }
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
+        public bool TcsLaunchCompensation { get; }
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
         public bool Guided { get; }
@@ -185,9 +186,9 @@ namespace VectorLab.Research
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(RefinedSuspensionSupport.Corner c)
         {int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false)
+        public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true)
         {
-            ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;
+            ExperimentalCamberTraction=experimentalCamberTraction;ExperimentalAbs=experimentalAbs;ExperimentalTcs=experimentalTcs;TcsLaunchCompensation=tcsLaunchCompensation;
             if(breakable&&!guided)throw new ArgumentException("Breakable hubs require guide links");
             // Stiffer guides for the driving vehicle. Damping scales with the
             // square root so the link damping ratio is unchanged. Explicit
@@ -457,7 +458,7 @@ namespace VectorLab.Research
             double angle=command.SteerDegrees*Math.PI/180;
             if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
             return SpatialTcsController.Limit(Vector3.Dot(velocity[i],forward),spin[i],Radius,WheelInertia,
-                requested,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip),h);
+                requested,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip),h,TcsLaunchCompensation);
         }
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased)
         {
