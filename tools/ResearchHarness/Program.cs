@@ -44,6 +44,7 @@ internal static class Program
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-road-presets",SpatialRoadPresetChecks);
+        yield return ("spatial-road-spawn-camera",SpatialRoadSpawnCameraChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1718,6 +1719,73 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialRoadSpawnCameraChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var baseline=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad());
+        int placements=0,ticks=0,views=0;
+        foreach(var shape in new[]{RefinedSpatialRoad.Profile.Grade,RefinedSpatialRoad.Profile.Bank,RefinedSpatialRoad.Profile.Ripple})
+        foreach(float amplitude in new[]{-.1f,.1f})
+        {
+            var road=new RefinedSpatialRoad(shape,amplitude,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+            var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true);
+            var rig=session.Rig;var solver=rig.Solver;
+            var normal=road.At(Vector3.zero).Normal;
+            Require(Vector3.Dot(rig.Attitude().Up,normal)>.9999f,"Body initially follows tangent");
+            var positions=new Vector3[solver.NodeCount];var hubs=new Vector3[4];
+            for(int i=0;i<positions.Length;i++)
+            {
+                positions[i]=solver.Position(i);
+                var node=rig.Model.Node(i);var sample=road.ContactAt(positions[i]);
+                Require(Vector3.Dot(positions[i]-sample.Point,sample.Normal)>=node.Radius+.008f,"Initial body clearance");
+                Require(Math.Abs((positions[i]-solver.Position(0)).magnitude-(baseline.Rig.Solver.Position(i)-baseline.Rig.Solver.Position(0)).magnitude)<1e-5,"Rigid body geometry");
+            }
+            for(int w=0;w<4;w++)
+            {
+                var c=(RefinedSuspensionSupport.Corner)w;hubs[w]=rig.HubPosition(c);
+                var sample=road.ContactAt(hubs[w]);
+                Require(Vector3.Dot(hubs[w]-sample.Point,sample.Normal)>=baseline.Rig.HubPosition(c).y-.002f,"No added initial tire compression");
+                for(int j=0;j<w;j++)Require(Math.Abs((hubs[w]-hubs[j]).magnitude-
+                    (baseline.Rig.HubPosition(c)-baseline.Rig.HubPosition((RefinedSuspensionSupport.Corner)j)).magnitude)<1e-5,"Rigid hub geometry");
+            }
+            for(int k=0;k<8;k++)
+            {
+                var before=rig.Momentum();var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:k<4,brake:k>=4));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&tick.TireLoss>=-1e-7,"Road spawn physics audit");ticks++;
+            }
+            session.Reset();
+            for(int i=0;i<positions.Length;i++)Require((positions[i]-solver.Position(i)).sqrMagnitude==0,"Road pose reset");
+            for(int w=0;w<4;w++)Require((hubs[w]-rig.HubPosition((RefinedSuspensionSupport.Corner)w)).sqrMagnitude==0,"Road hub reset");
+            placements++;
+        }
+        foreach(var road in new[]{new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,.5f),
+            new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Bank,-.5f),
+            new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Ripple,.3f,4),
+            new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Curb,.15f,curbStart:6)})
+        foreach(var mode in new[]{RefinedDrivingHandling.CameraMode.Chase,RefinedDrivingHandling.CameraMode.Near,RefinedDrivingHandling.CameraMode.Overhead})
+        foreach(float heading in new[]{0f,90,180,270})
+        {
+            var center=road.At(new Vector3(2,0,5.9f)).Point+Vector3.up*.3f;
+            var raw=RefinedDrivingHandling.CameraTarget(center,Quaternion.AngleAxis(heading,Vector3.up)*Vector3.forward,18,mode);
+            // Deliberately emulate a below-terrain smoothed camera.
+            raw=new RefinedDrivingHandling.CameraPose(raw.Position-Vector3.up*5,raw.Look,raw.Fov);
+            var safe=RefinedDrivingHandling.ConstrainCamera(raw,road);
+            Require(safe.Position.x==raw.Position.x&&safe.Position.z==raw.Position.z&&safe.Fov==raw.Fov&&
+                safe.Position.y>=road.At(safe.Position).Point.y+RefinedDrivingHandling.CameraGroundClearance-1e-5,"Camera endpoint clearance");
+            for(int i=0;i<=RefinedDrivingHandling.CameraSamples;i++)
+            {
+                var p=safe.Look+(safe.Position-safe.Look)*(i/(float)RefinedDrivingHandling.CameraSamples);
+                Require(p.y>=road.At(p).Point.y+RefinedDrivingHandling.LookGroundClearance-1e-5,"Camera sampled line clearance");
+            }
+            views++;
+        }
+        var flatPose=RefinedDrivingHandling.CameraTarget(Vector3.zero,Vector3.forward,0,RefinedDrivingHandling.CameraMode.Chase);
+        Require(RefinedDrivingHandling.ConstrainCamera(flatPose,null).Equals(flatPose),"No-road camera identity");
+        Require(placements==6&&ticks==48&&views==48,"Road spawn/camera coverage");
+        Console.WriteLine("VECTOR LAB ROAD SPAWN CAMERA PASS | "+placements+" placements | "+ticks+" ticks | "+views+" views");
     }
 
     private static void SpatialRoadPresetChecks()

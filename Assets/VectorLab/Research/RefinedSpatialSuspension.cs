@@ -397,7 +397,7 @@ namespace VectorLab.Research
         public RefinedSpatialSuspension(bool guided=false,bool groundContact=false,float initialRollDegrees=0,float initialClearance=0,bool breakable=false,bool drivingSupports=false,float guideStiffnessScale=1,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool tcsLaunchCompensation=true,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalTireCondition=experimentalTireCondition;ExperimentalTirePressure=experimentalTirePressure;
@@ -450,6 +450,7 @@ namespace VectorLab.Research
             GuideStiffnessScale=guideStiffnessScale;
             guideStiffness=GuideStiffness*guideStiffnessScale;guideDamping=GuideDamping*(float)Math.Sqrt(guideStiffnessScale);
             Breakable=breakable;
+            if(initialRoad!=null&&groundContact)throw new ArgumentException("Road spawn cannot use flat body plane");
             if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
             Guided=guided;GroundContact=groundContact;
@@ -508,6 +509,16 @@ namespace VectorLab.Research
                 Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
                     drivingGround:true,drivingRollDegrees:initialRollDegrees,drivingLift:lift);
                 Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
+            }
+            else if(initialRoad!=null&&initialRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&initialRoad.Shape!=RefinedSpatialRoad.Profile.Curb)
+            {
+                // Rigidly align to the local tangent at the spawn origin.
+                // Keep suspension spring/guide rest geometry unchanged.
+                var pose=SpatialRoadSpawn.Create(initialRoad,model,restHub);
+                for(int i=0;i<4;i++)restHub[i]=pose.Transform(restHub[i]);
+                Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
+                    roadPose:true,drivingRollDegrees:pose.Roll,drivingPitchDegrees:pose.Pitch,drivingLift:pose.Lift);
+                Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
             graph=new RefinedComponentGraph(model,Solver);

@@ -37,6 +37,35 @@ namespace VectorLab.Research
             Vector3 anchor=center+Vector3.up*.6f;
             return new CameraPose(anchor-heading*distance+Vector3.up*height,anchor+heading*look,fov);
         }
+        // Visual-only clearance guard for the analytic surface. Sample the
+        // camera-to-look segment after smoothing; also explicitly check a curb
+        // crossing. Does not inspect collision obstacles or the car body.
+        public const float CameraGroundClearance=.5f,LookGroundClearance=.25f;
+        public const int CameraSamples=64;
+        public static CameraPose ConstrainCamera(CameraPose pose,RefinedSpatialRoad road)
+        {
+            if(road==null)return pose;
+            var look=pose.Look;var camera=pose.Position;
+            look.y=Mathf.Max(look.y,road.At(look).Point.y+LookGroundClearance);
+            camera.y=Mathf.Max(camera.y,road.At(camera).Point.y+CameraGroundClearance);
+            float raise=0;
+            void Check(float t,float minimumHeight)
+            {
+                if(t<=0||t>1)return;
+                var p=look+(camera-look)*t;
+                float required=Mathf.Max(minimumHeight,road.At(p).Point.y)+LookGroundClearance;
+                raise=Mathf.Max(raise,(required-p.y)/t);
+            }
+            for(int i=1;i<=CameraSamples;i++)Check(i/(float)CameraSamples,float.NegativeInfinity);
+            if(road.Shape==RefinedSpatialRoad.Profile.Curb&&camera.z!=look.z)
+            {
+                float crossing=(road.CurbStart-look.z)/(camera.z-look.z);
+                Check(crossing,road.Amplitude);
+                // At a boundary look point the raised height is already used.
+            }
+            camera.y+=raise;
+            return new CameraPose(camera,look,pose.Fov);
+        }
         public static float Blend(float rate,float dt)=>1-Mathf.Exp(-Mathf.Max(0,rate)*Mathf.Max(0,dt));
     }
 }

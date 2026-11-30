@@ -300,7 +300,7 @@ namespace VectorLab.Research
             }
         }
 
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false,float drivingRollDegrees=0,float drivingLift=0)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false,float drivingRollDegrees=0,float drivingLift=0,float drivingPitchDegrees=0,bool roadPose=false)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -329,11 +329,15 @@ namespace VectorLab.Research
                 throw new ArgumentException("Invalid solver optimization combination.");
             if(float.IsNaN(drivingRollDegrees)||float.IsInfinity(drivingRollDegrees)||Math.Abs(drivingRollDegrees)>180||
                 float.IsNaN(drivingLift)||float.IsInfinity(drivingLift)||drivingLift<0||drivingLift>10||
-                (!drivingGround&&(drivingRollDegrees!=0||drivingLift!=0)))throw new ArgumentException("Invalid driving initial pose");
+                float.IsNaN(drivingPitchDegrees)||float.IsInfinity(drivingPitchDegrees)||Math.Abs(drivingPitchDegrees)>30||
+                (roadPose&&(drivingGround||frontalWall||sideObstacle!=0||roofStriker||drivingBoxes!=null))||
+                (!roadPose&&drivingPitchDegrees!=0)||(!drivingGround&&!roadPose&&(drivingRollDegrees!=0||drivingLift!=0)))
+                throw new ArgumentException("Invalid driving initial pose");
             var pose=nodes;
-            if(drivingRollDegrees!=0||drivingLift!=0)
+            if(drivingRollDegrees!=0||drivingLift!=0||drivingPitchDegrees!=0)
             {
                 var rotation=Quaternion.AngleAxis(drivingRollDegrees,Vector3.forward);
+                if(drivingPitchDegrees!=0)rotation=Quaternion.AngleAxis(drivingPitchDegrees,Vector3.right)*rotation;
                 pose=new NodeBeamSolver.NodeSpec[NodeCount];
                 for(int i=0;i<NodeCount;i++)
                 {
