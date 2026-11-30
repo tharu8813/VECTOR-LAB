@@ -19,6 +19,7 @@ internal static class Program
         yield return ("spatial-camber-traction",SpatialCamberTractionChecks);
         yield return ("spatial-tire-load-sensitivity",SpatialTireLoadSensitivityChecks);
         yield return ("spatial-tire-relaxation",SpatialTireRelaxationChecks);
+        yield return ("spatial-sliding-grip",SpatialSlidingGripChecks);
         yield return ("spatial-tire-condition",SpatialTireConditionChecks);
         yield return ("spatial-tire-pressure",SpatialTirePressureChecks);
         yield return ("spatial-pressure-mechanics",SpatialPressureMechanicsChecks);
@@ -4802,6 +4803,117 @@ internal static class Program
                 c.Rig.LastTireCondition(corner).ContactLoss==0,"Reset clears condition and audit");
         }
         Console.WriteLine(FormattableString.Invariant($"VECTOR LAB SPATIAL TIRE CONDITION PASS | heat={heat:R} J | wear={wear:R} | impulse_difference={changed:R}"));
+    }
+
+    private static void SpatialSlidingGripChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/480,load=3000;
+        var state=new SpatialSlidingGrip();double last=1;
+        for(int k=0;k<240;k++)
+        {
+            double factor=state.Step(10,0,3,load,1,dt);
+            Require(factor<=last+1e-12&&factor>=SpatialSlidingGrip.MinimumFactor,"Monotonic grip loss");
+            last=factor;
+        }
+        Require(last<.721,"Converges to sliding capacity");
+        double reduced=last;
+        for(int k=0;k<480;k++)
+        {
+            double factor=state.Step(10,10,0,load,1,dt);
+            Require(factor>=last-1e-12&&factor<=1,"Monotonic grip recovery");last=factor;
+            if(k==0)Require(factor<1&&factor>reduced,"No instantaneous regrip");
+        }
+        Require(last>.998,"Recovery convergence");
+        var one=new SpatialSlidingGrip();var split=new SpatialSlidingGrip();
+        double a=one.Step(10,0,3,load,1,dt),b=1;
+        for(int k=0;k<4;k++)b=split.Step(10,0,3,load,1,dt/4);
+        Require(Math.Abs(a-b)<1e-12,"Grip loss subdivision");
+        a=one.Step(10,10,0,load,1,dt);
+        for(int k=0;k<4;k++)b=split.Step(10,10,0,load,1,dt/4);
+        Require(Math.Abs(a-b)<1e-12,"Grip recovery subdivision");
+        int pure=0;
+        foreach(double u in new[]{-20d,-5,-.1,0,.1,5,20})
+        foreach(double rim in new[]{-25d,-5,0,5,25})
+        foreach(double side in new[]{-8d,-.1,0,.1,8})
+        foreach(double fz in new[]{0d,1000,3000})
+        foreach(double grip in new[]{0d,.25,1,2})
+        {
+            var x=new SpatialSlidingGrip();var y=new SpatialSlidingGrip();
+            double factor=x.Step(u,rim,side,fz,grip,dt);
+            double mirror=y.Step(-u,-rim,-side,fz,grip,dt);
+            Require(factor>=SpatialSlidingGrip.MinimumFactor&&factor<=1&&factor==mirror,"Grip capacity and signed symmetry");
+            if(fz==0||grip==0||Math.Max(Math.Abs(u),Math.Abs(side))<=2)Require(factor==1,"No grip loss at crawl or no contact");
+            var tire=RefinedTireFriction.Evaluate(u,side,rim/.33,fz,.33,grip*factor);
+            Require(tire.ContactPower<=1e-7&&tire.Utilization>=0&&tire.Utilization<=1+1e-12,"Reduced ellipse remains passive");
+            if(fz>0&&grip>0)
+            {
+                double nx=tire.LongitudinalForce/(fz*grip*factor*RefinedTireFriction.LongitudinalMu);
+                double ny=tire.LateralForce/(fz*grip*factor*RefinedTireFriction.LateralMu);
+                Require(nx*nx+ny*ny<=1+1e-10,"Reduced shared friction ellipse");
+            }
+            pure++;
+        }
+        one.Step(10,0,3,load,1,dt);
+        Require(one.Step(10,0,3,0,1,dt)==1&&one.Sliding==0,"Airborne clears sliding state");
+        one.Step(10,0,3,load,1,dt);
+        Require(one.Step(10,0,3,load,0,dt)==1&&one.Sliding==0,"Frictionless clears sliding state");
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter("Logs/ResearchHarness/spatial-sliding-grip.csv");
+        csv.WriteLine("grip,esc,sliding_model,tick,parking,min_factor,max_state,body_slip_deg,slip_valid,brake_loss_j,tire_loss_j,momentum_residual_ns");
+        int trials=0,ticks=0;double lowest=1;
+        foreach(float grip in new[]{1f,.25f})
+        foreach(bool esc in new[]{false,true})
+        foreach(bool enabled in new[]{false,true})
+        {
+            var session=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),
+                experimentalMechanicalParking:true,experimentalTireRelaxation:true,experimentalSlidingGrip:enabled,
+                experimentalLowSpeedTraction:true,experimentalLowSpeedBrakeCoupling:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalBrakeThermal:true,
+                experimentalBrakeWear:true,experimentalEsc:esc);
+            var rig=session.Rig;var v=Vector3.forward*8+Vector3.right*2;
+            Require(rig.ExperimentalSlidingGrip==enabled,"Sliding grip opt-in");
+            for(int i=0;i<rig.Model.NodeCount;i++)
+            {
+                var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*v);
+            }
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            for(int k=0;k<72;k++)
+            {
+                bool park=k>=24&&k<48;
+                var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(steer:k<48?.4f:0,parkingBrake:park));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                double heat=0,min=1,max=0;
+                for(int w=0;w<4;w++)
+                {
+                    var corner=(RefinedSuspensionSupport.Corner)w;
+                    double factor=rig.SlidingGripFactor(corner),sliding=rig.SlidingGripState(corner);
+                    Require(factor>=SpatialSlidingGrip.MinimumFactor&&factor<=1&&sliding>=0&&sliding<=1&&
+                        (enabled||factor==1&&sliding==0),"Integrated grip capacity");
+                    min=Math.Min(min,factor);max=Math.Max(max,sliding);heat+=rig.LastBrakeThermal(corner).Input;
+                }
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7&&Math.Abs(heat-tick.BrakeLoss)<1e-5&&
+                    rig.LastMechanicalParkingLoss<=tick.BrakeLoss+1e-8,"Integrated grip energy and momentum");
+                var velocity=rig.Solver.Momentum()/rig.SprungMass;var heading=session.Heading;
+                double forward=Vector3.Dot(velocity,heading),side=Vector3.Dot(velocity,Vector3.Cross(Vector3.up,heading));
+                bool valid=forward>=SpatialEscController.MinimumSpeed;
+                double slip=valid?Math.Atan2(side,forward)*180/Math.PI:0;
+                csv.WriteLine(FormattableString.Invariant($"{grip},{(esc?1:0)},{(enabled?1:0)},{k+1},{(park?1:0)},{min:R},{max:R},{slip:R},{(valid?1:0)},{tick.BrakeLoss:R},{tick.TireLoss:R},{residual:R}"));
+                if(enabled)lowest=Math.Min(lowest,min);ticks++;
+            }
+            session.Reset();
+            for(int w=0;w<4;w++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)w;
+                Require(rig.SlidingGripFactor(corner)==1&&rig.SlidingGripState(corner)==0,"Integrated grip reset");
+            }
+            trials++;
+        }
+        Require(pure==2100&&trials==8&&ticks==576&&lowest<1,"Sliding grip coverage");
+        Console.WriteLine($"VECTOR LAB SLIDING GRIP PASS | {pure} pure | {trials} trials | {ticks} ticks | min factor {lowest:R}");
     }
 
     private static void SpatialTireRelaxationChecks()
