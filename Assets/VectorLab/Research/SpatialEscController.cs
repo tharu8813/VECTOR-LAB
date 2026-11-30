@@ -8,26 +8,37 @@ namespace VectorLab.Research
     public static class SpatialEscController
     {
         public const double MinimumSpeed=3,Deadband=.08,Gain=350,MaximumRequest=400;
+        // Synthetic torque intervention: 8 to 25 degrees, with a low-speed fade.
+        public const double SlipStart=8*Math.PI/180,SlipFull=25*Math.PI/180,MinimumEngineFactor=.25;
         public readonly struct Result
         {
             public readonly double DesiredYaw,ActualYaw,Request;
             public readonly int WheelMask;
-            public Result(double desired,double actual,double request,int mask)
-            {DesiredYaw=desired;ActualYaw=actual;Request=request;WheelMask=mask;}
+            public readonly double SideslipRadians;
+            private readonly double torqueReduction;
+            public Result(double desired,double actual,double request,int mask,double sideslip=0,double reduction=0)
+            {DesiredYaw=desired;ActualYaw=actual;Request=request;WheelMask=mask;SideslipRadians=sideslip;torqueReduction=reduction;}
             public bool Active=>WheelMask!=0&&Request>0;
+            // Default result (disabled, damage, reset) is an identity factor.
+            public double EngineFactor=>1-torqueReduction;
+            public bool TorqueIntervention=>torqueReduction>0;
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
-        public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask)
+        public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask,double lateralSpeed=0)
         {
-            if(!Finite(speed)||!Finite(steerDegrees)||Math.Abs(steerDegrees)>35||
+            if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(steerDegrees)||Math.Abs(steerDegrees)>35||
                 !(wheelbase>=.5&&wheelbase<=6)||!Finite(actualYaw)||!(grip>=0&&grip<=2)||
                 (availableMask&~15)!=0)throw new ArgumentException("Invalid ESC operating point");
             if(speed<MinimumSpeed||grip==0)return new Result(0,actualYaw,0,0);
+            double sideslip=Math.Atan2(lateralSpeed,speed);
+            double severity=Math.Max(0,Math.Min(1,(Math.Abs(sideslip)-SlipStart)/(SlipFull-SlipStart)));
+            double speedFade=Math.Max(0,Math.Min(1,(speed-MinimumSpeed)/MinimumSpeed));
+            double reduction=availableMask==0?0:(1-MinimumEngineFactor)*severity*speedFade;
             double bound=9.81*grip/speed;
             double desired=Math.Max(-bound,Math.Min(bound,speed*Math.Tan(steerDegrees*Math.PI/180)/wheelbase));
             double error=desired-actualYaw;
             double request=Math.Min(MaximumRequest,Gain*Math.Max(0,Math.Abs(error)-Deadband));
-            if(request==0)return new Result(desired,actualYaw,0,0);
+            if(request==0)return new Result(desired,actualYaw,0,0,sideslip,reduction);
             // Inner rear to help turn-in; outer front to oppose excess yaw.
             // Never substitute a wheel on the opposite side.
             bool right=error>0;
@@ -36,7 +47,7 @@ namespace VectorLab.Research
             int alternative=preferred^2;
             int mask=(availableMask&(1<<preferred))!=0?1<<preferred:
                 (availableMask&(1<<alternative))!=0?1<<alternative:0;
-            return new Result(desired,actualYaw,mask==0?0:request,mask);
+            return new Result(desired,actualYaw,mask==0?0:request,mask,sideslip,reduction);
         }
     }
 }

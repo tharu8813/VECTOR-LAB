@@ -1008,7 +1008,7 @@ namespace VectorLab.Research
                     if(spatialSession.Rig.ExperimentalEsc)
                     {
                         var esc=spatialSession.Rig.LastEsc;
-                        lines.Add(FormattableString.Invariant($"esc_mask={esc.WheelMask} | desired_yaw_rad_s={esc.DesiredYaw:R} | actual_yaw_rad_s={esc.ActualYaw:R} | request_nm={esc.Request:R}"));
+                        lines.Add(FormattableString.Invariant($"esc_mask={esc.WheelMask} | desired_yaw_rad_s={esc.DesiredYaw:R} | actual_yaw_rad_s={esc.ActualYaw:R} | request_nm={esc.Request:R} | sideslip_rad={esc.SideslipRadians:R} | engine_factor_requested={esc.EngineFactor:R} | engine_factor_applied_min={spatialSession.Rig.LastEscAppliedEngineFactor:R}"));
                     }
                     if(spatialSession.ExperimentalThermal)
                     {
@@ -1494,7 +1494,7 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)cut+=spatialSession.Rig.LastEbdCutTorque((RefinedSuspensionSupport.Corner)i);
                 var esc=spatialSession.Rig.LastEsc;
                 HudLabel(new Rect(30,316,360,20),spatialSession.Rig.ExperimentalEbd?
-                    $"EBD cut {cut:F0} Nm | ESC {(esc.Active?"ON":"ready")} {esc.Request:F0} Nm":"Valve / EBD / ESC require ABS enabled",hudSmall,cut>0||esc.Active?HudWarning:muted);
+                    $"EBD {cut:F0} | ESC {esc.Request:F0} Nm | slip {esc.SideslipRadians*180/Math.PI:F0}° | power {spatialSession.Rig.LastEscAppliedEngineFactor:P0}":"Valve / EBD / ESC require ABS enabled",hudSmall,cut>0||esc.Active||esc.TorqueIntervention?HudWarning:muted);
                 if(GUI.Button(new Rect(30,339,360,26),"Show brake status",hudButton))showHydraulicPanel=false;
                 return;
             }
