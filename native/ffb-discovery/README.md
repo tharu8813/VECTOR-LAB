@@ -37,3 +37,13 @@ Up to 16 instance/product GUID pairs with virtual gain and polarity are stored i
 ## Virtual lifecycle stress and unload hardening
 
 The virtual DLL pins its module for the process lifetime at first successful open so a forgotten session cannot execute unloaded code. Explicit close joins the worker; a later explicit open can reclaim a terminal orphan, never a live session. This intentionally prevents DLL hot replacement until Unity exits. Managed close errors retain the token for retry (no writes while close is pending); stale generation is treated as already released. Worker teardown rejects new submissions before cleanup. CTest stresses 128 open/close cycles with concurrent polling, stale tokens, 200 alternating fresh commands, duplicate rejection, expiry without submissions, and terminal orphan recovery. Windows handle counts are diagnostic, not proof of zero memory leaks. Managed smoke adds 64 close/reopen cycles. Unity focus, pause and disable paths explicitly stop output. No physical device or Unity player execution is tested.
+
+## Opt-in packaged Unity player verification
+
+On Windows with Unity 6000.3.24f1, Windows Build Support (including the selected scripting backend), active Unity license, CMake and MSVC x64 installed, close other Unity instances and run from the repository:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify-spatial-player.ps1 -FfbSmoke
+```
+
+This extends the existing spatial release build and full driving check. It builds and tests the DLL, stages it in a temporary imported asset folder for Windows x64 only, removes the temporary asset after building, checks the packaged DLL SHA-256, and starts the actual built player in batch mode with the explicit FFB check. The smoke checks analog physics ticks, bounded physical-model sample, isolated PlayerPrefs roundtrip, virtual DLL writes and expiry, repeated open, pause/reset cleanup. It does not drive a physical wheel, bypass the gameplay focus gate in normal play, or exercise visual GUI interaction. Existing installed FFB plugin causes an explicit failure rather than overwrite. Local Unity run is required; hosted CI still validates native and .NET harness only. The build's existing scripting-backend override remains available; the script uses the project default unless overridden.

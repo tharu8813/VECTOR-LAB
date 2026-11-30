@@ -279,3 +279,5 @@
 - **FFB 8차(가상 프로필 저장/검증 보고):** GUID 쌍 기준 최대 16개 virtual polarity/gain 버전형 PlayerPrefs 저장, F1 draft 복사/선택/삭제/전체 삭제/Apply & save, 잘못된 데이터 및 중복/미래 버전 전체 거부, 용량 초과 자동 삭제 없음. 재시작 후 선택 및 무장 자동 복구 없음. 장치 조회/dry-run 결과와 실측 극성·토크·만료·비상 차단·disconnect/freeze/stall·Unity 실기기 미검증 분리한 클립보드 보고서. 물리 출력 영구 차단 상태 유지, 순수 회귀 추가.
 
 - **FFB 9차(가상 통합 스트레스):** 종료 시작 시 mailbox 차단, close 실패 token 보존/재시도, terminal orphan 명시적 open 회수, DLL process-lifetime pin(실행 중 DLL 교체 불가), focus/pause/disable 정리 보강. Windows CTest 128회 open/close·동시 poll·stale token·200개 fresh command/duplicate·만료·orphan 회수, 프로세스 handle 수 진단, .NET interop 64회 반복. 실기기 및 Unity 플레이어 검증/완전한 누수 검사 아님.
+
+- **FFB 10차(Unity 플레이어 통합 검증 경로):** 기존 scripts/verify-spatial-player.ps1에 -FfbSmoke 옵션, native CMake/CTest→임시 Windows x64 plugin import→spatial release build→패키지 DLL SHA-256 일치→기존 full driving 및 별도 batch FFB check. 아날로그 실제 물리 틱 12회/FFB sample, 격리 PlayerPrefs roundtrip, native 가상 명령/만료/reopen/pause/reset 정리. 기존 설치 DLL 덮어쓰기 금지 및 임시 asset 정리. 로컬 Unity 6000.3.24f1/라이선스/빌드 모듈 필요, hosted CI에서는 실제 Unity 미실행; GUI·실기기 미검증. 물리 출력 비활성 유지.

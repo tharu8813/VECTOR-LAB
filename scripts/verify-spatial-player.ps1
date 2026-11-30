@@ -2,7 +2,8 @@ param(
     [string]$UnityEditor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe',
     [ValidateRange(60,3600)][int]$BuildTimeoutSeconds = 1200,
     [ValidateRange(60,1800)][int]$PlayerTimeoutSeconds = 300,
-    [switch]$AxialBenchmarks
+    [switch]$AxialBenchmarks,
+    [switch]$FfbSmoke
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -40,6 +41,22 @@ if ($AxialBenchmarks) {
         throw "Burst editor verification failed; see $editorLog"
     }
 }
+$ffbLog = Join-Path $logs "spatial-ffb-$stamp.log"
+$ffbDll = $null
+if ($FfbSmoke) {
+    $nativeBuild = Join-Path $root "Builds\FfbNativeSmoke\$stamp"
+    $cmake = (Get-Command cmake -CommandType Application -ErrorAction Stop).Source
+    $ctest = (Get-Command ctest -CommandType Application -ErrorAction Stop).Source
+    & $cmake -S (Join-Path $root 'native\ffb-discovery') -B $nativeBuild -A x64
+    if ($LASTEXITCODE -ne 0) { throw 'FFB native configure failed' }
+    & $cmake --build $nativeBuild --config Release
+    if ($LASTEXITCODE -ne 0) { throw 'FFB native build failed' }
+    & $ctest --test-dir $nativeBuild -C Release --output-on-failure
+    if ($LASTEXITCODE -ne 0) { throw 'FFB native CTest failed' }
+    $ffbDll = Join-Path $nativeBuild 'Release\VectorLabFfbDiscovery.dll'
+    if (-not (Test-Path -LiteralPath $ffbDll -PathType Leaf)) { throw "FFB DLL missing: $ffbDll" }
+}
+$priorFfb = [Environment]::GetEnvironmentVariable('VECTOR_LAB_FFB_SMOKE_DLL','Process')
 $prior = [Environment]::GetEnvironmentVariable('VECTOR_LAB_SPATIAL_BUILD_DIR','Process')
 $priorBackend = [Environment]::GetEnvironmentVariable('VECTOR_LAB_SCRIPTING_BACKEND','Process')
 $priorConfig = [Environment]::GetEnvironmentVariable('VECTOR_LAB_IL2CPP_CONFIG','Process')
@@ -48,10 +65,12 @@ try {
         $env:VECTOR_LAB_SCRIPTING_BACKEND = 'IL2CPP'
         $env:VECTOR_LAB_IL2CPP_CONFIG = 'Release'
     }
+    [Environment]::SetEnvironmentVariable('VECTOR_LAB_FFB_SMOKE_DLL',$ffbDll,'Process')
     $env:VECTOR_LAB_SPATIAL_BUILD_DIR = $output
     $argsText = '-batchmode -nographics -quit -buildTarget Win64 -projectPath "' + $root + '" -executeMethod VectorLab.CreateRefinedResearchScene.BuildSpatialDrivingWindows -logFile "' + $buildLog + '"'
     Invoke-CheckedProcess $UnityEditor $argsText $root $BuildTimeoutSeconds $buildLog
 } finally {
+    [Environment]::SetEnvironmentVariable('VECTOR_LAB_FFB_SMOKE_DLL',$priorFfb,'Process')
     [Environment]::SetEnvironmentVariable('VECTOR_LAB_SPATIAL_BUILD_DIR',$prior,'Process')
     [Environment]::SetEnvironmentVariable('VECTOR_LAB_SCRIPTING_BACKEND',$priorBackend,'Process')
     [Environment]::SetEnvironmentVariable('VECTOR_LAB_IL2CPP_CONFIG',$priorConfig,'Process')
@@ -75,6 +94,20 @@ if (-not (Test-Path -LiteralPath $playerLog -PathType Leaf) -or
     throw "Spatial player verification failed; see $playerLog"
 }
 Select-String -LiteralPath $playerLog -SimpleMatch 'VECTOR LAB SPATIAL FULL PASS' | ForEach-Object { Write-Host $_.Line }
+if ($FfbSmoke) {
+    $plugins = @(Get-ChildItem -LiteralPath (Join-Path $output 'VectorLab_Data') -Recurse -File -Filter 'VectorLabFfbDiscovery.dll')
+    if ($plugins.Count -ne 1 -or (Get-FileHash -LiteralPath $plugins[0].FullName -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $ffbDll -Algorithm SHA256).Hash) {
+        throw 'Missing, duplicate or mismatched packaged FFB DLL'
+    }
+    $ffbArgs = '-batchmode -nographics -vector-spatial-ffb-check -logFile "' + $ffbLog + '"'
+    Invoke-CheckedProcess $exe $ffbArgs $output $PlayerTimeoutSeconds $ffbLog
+    if (-not (Test-Path -LiteralPath $ffbLog -PathType Leaf) -or
+        -not (Select-String -LiteralPath $ffbLog -SimpleMatch 'VECTOR LAB SPATIAL FFB PLAYER PASS' -Quiet) -or
+        (Select-String -LiteralPath $ffbLog -Pattern 'VECTOR LAB SPATIAL FFB PLAYER FAIL|DllNotFoundException|EntryPointNotFoundException' -Quiet)) {
+        throw "FFB player verification failed; see $ffbLog"
+    }
+    Write-Host "FFB player log: $ffbLog"
+}
 if ($AxialBenchmarks) {
     $benchmarkDir = Join-Path $logs "spatial-axial-$stamp"
     New-Item -ItemType Directory -Path $benchmarkDir | Out-Null

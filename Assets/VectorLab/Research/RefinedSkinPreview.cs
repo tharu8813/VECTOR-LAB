@@ -376,6 +376,26 @@ namespace VectorLab.Research
                 yield return RenderCheck();
                 yield break;
             }
+            // Explicit opt-in batch-only check; no physical acquisition, no
+            // keyboard/focus bypass in normal gameplay.
+            if(drivingMode&&spatialDrivingMode&&Application.isBatchMode&&
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-spatial-ffb-check")>=0)
+            {
+                PausePreview();yield return null;
+                try
+                {
+                    RunSpatialFfbPlayerCheck();
+                    Debug.Log("VECTOR LAB SPATIAL FFB PLAYER PASS | physics sample, native DLL, expiry, reopen, pause, prefs");
+                    Application.Quit(0);
+                }
+                catch(Exception e)
+                {
+                    Debug.LogError("VECTOR LAB SPATIAL FFB PLAYER FAIL | "+e);
+                    Application.Quit(1);
+                }
+                finally{StopVirtualFeedback("FFB smoke finished");}
+                yield break;
+            }
             // Exercise the actual packaged release executable, not the development smoke scene.
             bool fullSpatial=spatialDrivingMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-spatial-full-check")>=0;
             if(!drivingMode||!Application.isBatchMode||
@@ -419,6 +439,70 @@ namespace VectorLab.Research
         }
         // Invoked only by the explicitly requested headless release check.
         // Use the same preview input/refresh path as the normal game.
+        private void RunSpatialFfbPlayerCheck()
+        {
+            void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+            Require(WindowsFfbPlatform&&Initialized&&spatialSession!=null&&!Running&&CompletedTicks==0,"Spatial FFB initialization");
+            Require(!SpatialFfbQualification.PhysicalOutputAvailable,"Physical output must remain blocked");
+            // Sample real spatial physics before arming a short-lived worker;
+            // slow headless physics must not artificially renew a lease.
+            for(int i=0;i<12;i++)
+            {
+                StepDrivingAnalogForSmoke(.5f,0,0,i<6?0:.5f);
+                Require(Initialized&&!Running&&spatialSession.Ticks==i+1&&CompletedTicks==i+1,"Analog physics tick "+i);
+            }
+            double torque=spatialSession.LastForceFeedback.Filtered;
+            Require(!double.IsNaN(torque)&&!double.IsInfinity(torque)&&Math.Abs(torque)<=SpatialForceFeedback.MaximumTorque,"Physics FFB sample");
+            var profile=new SpatialFfbVirtualProfile(Guid.NewGuid(),Guid.NewGuid(),true,.125);
+            Require(profile.TryCommand(torque,out double normalized),"Physics command mapping");
+            string key="VectorLab.FfbSmoke."+Guid.NewGuid().ToString("N");
+            try
+            {
+                var store=new SpatialFfbProfileStore();
+                Require(store.Set(profile),"Profile save");
+                PlayerPrefs.SetString(key,store.Encode());PlayerPrefs.Save();
+                Require(SpatialFfbProfileStore.TryDecode(PlayerPrefs.GetString(key,""),out var restored)&&
+                    restored.TryGet(profile.Instance,profile.Product,out var saved)&&saved.Inverted&&saved.Gain==profile.Gain,"PlayerPrefs roundtrip");
+            }
+            finally{PlayerPrefs.DeleteKey(key);PlayerPrefs.Save();}
+            // The same C# wrapper used by N in gameplay. Wait on native
+            // status only here, not in an interactive Unity frame.
+            void Ready()
+            {
+                Require(nativeVirtual.Open(WindowsFfbPlatform),"Native DLL open: "+nativeVirtual.Message);
+                double end=FeedbackNow()+2;
+                while(nativeVirtual.Poll()&&nativeVirtual.Last.State!=SpatialNativeVirtualFeedback.State.Ready&&FeedbackNow()<end)
+                    System.Threading.Thread.Sleep(1);
+                Require(nativeVirtual.Active&&nativeVirtual.Last.State==SpatialNativeVirtualFeedback.State.Ready,"Native worker ready: "+nativeVirtual.Message);
+            }
+            void Written(ulong tick,double command)
+            {
+                nativeVirtual.Update(tick,command);
+                double end=FeedbackNow()+2;
+                while(nativeVirtual.Poll()&&nativeVirtual.Last.LastWritten<tick&&FeedbackNow()<end)
+                    System.Threading.Thread.Sleep(1);
+                Require(nativeVirtual.Active&&nativeVirtual.Last.LastWritten==tick&&nativeVirtual.Last.Normalized==command,"Native command mismatch: "+nativeVirtual.Message);
+            }
+            try
+            {
+                Ready();Written((ulong)spatialSession.Ticks,normalized);
+                // Also test a known nonzero signed command independent of the
+                // physics sample, which may legitimately be zero.
+                Written((ulong)spatialSession.Ticks+1,-.125);
+                double end=FeedbackNow()+2;
+                while(nativeVirtual.Poll()&&FeedbackNow()<end)System.Threading.Thread.Sleep(1);
+                Require(!nativeVirtual.Active&&nativeVirtual.Last.State==SpatialNativeVirtualFeedback.State.Fault&&
+                    nativeVirtual.Last.Reason==4&&nativeVirtual.Last.Normalized==0,"Native expiry without frame commands");
+                Ready();Written(1,.125);
+                PausePreview();
+                Require(!nativeVirtual.Active&&!nativeVirtual.ClosePending&&!Running,"Pause did not release native worker");
+                Ready();ResetPreview();PausePreview();
+                Require(!nativeVirtual.Active&&!nativeVirtual.ClosePending&&Initialized&&CompletedTicks==0,"Reset did not release native worker");
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB FFB PLAYER SAMPLE | torque_nm={torque:R} | normalized={normalized:R}"));
+            }
+            finally{StopVirtualFeedback("FFB player check cleanup");}
+        }
+
         private void RunFullSpatialPlayerCheck()
         {
             void Require(bool ok,string message)
