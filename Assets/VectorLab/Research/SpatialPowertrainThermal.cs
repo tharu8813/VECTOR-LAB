@@ -5,7 +5,7 @@ namespace VectorLab.Research
     // Four independent lumped thermal masses above a fixed ambient.
     // Combustion waste heat is an explicitly external estimate, not part
     // of the audited mechanical work. Optional protection is evaluated by
-    // the driving session; no fluid circuit or permanent damage.
+    // the driving session. Optional lumped coolant circuit; no permanent damage.
     public static class SpatialPowertrainThermal
     {
         public const double AmbientC=20,EngineCapacity=80000,ClutchCapacity=6000,
@@ -51,14 +51,21 @@ namespace VectorLab.Research
         {
             public readonly Heat Stored,Input,Cooled;
             public readonly double EstimatedCombustionHeat,Residual;
-            public Result(Heat stored,Heat input,Heat cooled,double estimated,double residual)
-            {Stored=stored;Input=input;Cooled=cooled;EstimatedCombustionHeat=estimated;Residual=residual;}
+            public readonly bool CoolingCircuitEnabled;
+            public readonly SpatialCoolingCircuit.Result Cooling;
+            public double TotalStored=>Stored.Total+Cooling.Stored.Total;
+            public double TotalRejected=>Cooled.Total+Cooling.RadiatorToAir;
+            public Result(Heat stored,Heat input,Heat cooled,double estimated,double residual,
+                bool coolingEnabled=false,SpatialCoolingCircuit.Result cooling=default)
+            {Stored=stored;Input=input;Cooled=cooled;EstimatedCombustionHeat=estimated;Residual=residual;
+                CoolingCircuitEnabled=coolingEnabled;Cooling=cooling;}
         }
         // Inputs are tick-integrated joules, not watts. Deposit once, then
         // integrate Newton cooling exactly for the held airflow over the tick.
         // This split is first-order for continuous heat generation.
         public static Result Step(Heat previous,double combustionWork,double engineDragLoss,double clutchLoss,
-            double gearLoss,double finalDriveLoss,double differentialLoss,double speed,double dt)
+            double gearLoss,double finalDriveLoss,double differentialLoss,double speed,double dt,
+            SpatialCoolingCircuit.State? cooling=null,double engineRpm=0)
         {
             if(!Nonnegative(combustionWork)||!Nonnegative(engineDragLoss)||!Nonnegative(clutchLoss)||
                 !Nonnegative(gearLoss)||!Nonnegative(finalDriveLoss)||!Nonnegative(differentialLoss)||
@@ -69,16 +76,28 @@ namespace VectorLab.Research
             var hot=new Heat(previous.Engine+input.Engine,previous.Clutch+input.Clutch,
                 previous.Gearbox+input.Gearbox,previous.FinalDrive+input.FinalDrive);
             // Synthetic conductances in W/K: baseline still-air heat loss
-            // plus bounded speed-dependent airflow; no thermostat or fan.
+            // plus bounded speed-dependent airflow. With the explicit
+            // radiator loop retain only a smaller direct engine-air path.
             double airflow=Math.Min(30,speed);
             double Cool(double energy,double capacity,double conductance)=>
                 energy*Math.Exp(-conductance*dt/capacity);
-            var stored=new Heat(Cool(hot.Engine,EngineCapacity,100+12*airflow),
+            var stored=new Heat(Cool(hot.Engine,EngineCapacity,cooling.HasValue?20+2*airflow:100+12*airflow),
                 Cool(hot.Clutch,ClutchCapacity,12+2*airflow),
                 Cool(hot.Gearbox,GearboxCapacity,20+3*airflow),
                 Cool(hot.FinalDrive,FinalDriveCapacity,16+2*airflow));
             var cooled=new Heat(hot.Engine-stored.Engine,hot.Clutch-stored.Clutch,
                 hot.Gearbox-stored.Gearbox,hot.FinalDrive-stored.FinalDrive);
+            if(cooling.HasValue)
+            {
+                var loop=SpatialCoolingCircuit.Step(stored.Engine,cooling.Value,engineRpm,speed,dt);
+                stored=new Heat(loop.EngineHeat,stored.Clutch,stored.Gearbox,stored.FinalDrive);
+                double combined=stored.Total+loop.Stored.Total-previous.Total-cooling.Value.Total-input.Total+
+                    cooled.Total+loop.RadiatorToAir;
+                if(double.IsNaN(combined)||double.IsInfinity(combined)||
+                    Math.Abs(combined)>1e-9*Math.Max(1,hot.Total+cooling.Value.Total))
+                    throw new InvalidOperationException("Combined thermal circuit audit failed");
+                return new Result(stored,input,cooled,estimated,combined,true,loop);
+            }
             double residual=stored.Total-previous.Total-input.Total+cooled.Total;
             if(double.IsNaN(residual)||double.IsInfinity(residual)||Math.Abs(residual)>1e-9*Math.Max(1,hot.Total))
                 throw new InvalidOperationException("Powertrain thermal audit failed");

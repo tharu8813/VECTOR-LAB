@@ -18,6 +18,10 @@ namespace VectorLab.Research
         public bool ExperimentalDrivetrainLosses { get; }
         public bool ExperimentalThermal { get; }
         public bool ExperimentalThermalProtection { get; }
+        public bool ExperimentalCoolingCircuit { get; }
+        private readonly SpatialCoolingCircuit.State initialCoolingState;
+        public SpatialCoolingCircuit.State CoolingState { get; private set; }
+        public double TotalThermalEnergy=>ThermalState.Total+CoolingState.Total;
         private readonly SpatialPowertrainThermal.Heat initialThermalState;
         // Factors held over the last completed mechanical tick.
         public SpatialPowertrainThermal.Protection ThermalProtection { get; private set; }=SpatialPowertrainThermal.Protection.Unrestricted;
@@ -56,8 +60,13 @@ namespace VectorLab.Research
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
             RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
-            SpatialPowertrainThermal.Heat initialHeat=default)
+            SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
+            SpatialCoolingCircuit.State initialCoolant=default)
         {
+            if(experimentalCoolingCircuit&&!experimentalThermal)throw new ArgumentException("Cooling circuit requires thermal model");
+            if(!experimentalCoolingCircuit&&(initialCoolant.Total!=0||initialCoolant.Fan))
+                throw new ArgumentException("Initial coolant requires cooling circuit");
+            ExperimentalCoolingCircuit=experimentalCoolingCircuit;initialCoolingState=initialCoolant;CoolingState=initialCoolant;
             if(experimentalThermalProtection&&!experimentalThermal)throw new ArgumentException("Thermal protection requires thermal model");
             if(!experimentalThermal&&initialHeat.Total!=0)throw new ArgumentException("Initial heat requires thermal model");
             ExperimentalThermalProtection=experimentalThermalProtection;
@@ -98,7 +107,7 @@ namespace VectorLab.Research
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
-            ThermalState=initialThermalState;LastThermalTick=default;
+            ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;
             ThermalProtection=SpatialPowertrainThermal.Protection.Unrestricted;
             Array.Clear(commands,0,4);
         }
@@ -157,8 +166,11 @@ namespace VectorLab.Research
                 // rejected TCS trial). Brake/tire heat belongs elsewhere.
                 LastThermalTick=SpatialPowertrainThermal.Step(ThermalState,LastTick.EngineCombustionWork,
                     LastTick.EngineDragLoss,LastTick.EngineClutchLoss,LastTick.EngineGearLoss,
-                    LastTick.EngineFinalDriveLoss,LastTick.DifferentialLoss,Math.Abs(speed),Dt);
+                    LastTick.EngineFinalDriveLoss,LastTick.DifferentialLoss,Math.Abs(speed),Dt,
+                    ExperimentalCoolingCircuit?CoolingState:(SpatialCoolingCircuit.State?)null,
+                    ExperimentalCoolingCircuit?Powertrain.EngineRpm:0);
                 ThermalState=LastThermalTick.Stored;
+                if(ExperimentalCoolingCircuit)CoolingState=LastThermalTick.Cooling.Stored;
             }
             Ticks++;
             return LastTick;
