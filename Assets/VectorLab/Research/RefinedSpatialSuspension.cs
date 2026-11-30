@@ -22,6 +22,9 @@ namespace VectorLab.Research
         private readonly SpatialSlidingGrip[] slidingGrip=new SpatialSlidingGrip[4];
         private readonly double[] gripFactor=new double[4];
         public bool ExperimentalSlidingGrip { get; }
+        public bool ExperimentalSlidingGripAssist { get; }
+        public double LastAssistMinimumGripFactor { get; private set; }=1;
+        public double LastTcsMinimumGripFactor { get; private set; }=1;
         public double SlidingGripState(RefinedSuspensionSupport.Corner c)=>slidingGrip[Index(c)].Sliding;
         public double SlidingGripFactor(RefinedSuspensionSupport.Corner c)=>ExperimentalSlidingGrip?gripFactor[Index(c)]:1;
         private void ResetSlidingGrip(int i){slidingGrip[i].Reset();gripFactor[i]=1;}
@@ -198,7 +201,19 @@ namespace VectorLab.Research
         private double SampleAssistSurface(int i,RefinedTireDrive.Command command)
         {
             LastAssistSurfaceEvaluations++;
-            return EffectiveTireSurface(i,samples[i].GroundForce,Math.Min(2,command.Surface*samples[i].SurfaceGrip));
+            var support=samples[i];
+            double surface=EffectiveTireSurface(i,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip));
+            if(!ExperimentalSlidingGripAssist)return surface;
+            var forward=RailForward(i);var normal=support.GroundNormal;
+            forward-=normal*Vector3.Dot(forward,normal);
+            if(!support.Attached||detached[i]||forward.sqrMagnitude<=1e-6f)return 0;
+            forward=forward.normalized;
+            double angle=command.SteerDegrees*Math.PI/180;
+            if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
+            double factor=slidingGrip[i].CurrentFactor(Vector3.Dot(velocity[i],forward),
+                Vector3.Dot(velocity[i],Vector3.Cross(normal,forward)),support.GroundForce,surface);
+            LastAssistMinimumGripFactor=Math.Min(LastAssistMinimumGripFactor,factor);
+            return surface*factor;
         }
         // Pairwise cabin lengths detect significant deformation even if the
         // damaged reference nodes remain graph-connected.
@@ -438,10 +453,12 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalSlidingGrip=experimentalSlidingGrip;
+            if(experimentalSlidingGripAssist&&!experimentalSlidingGrip)throw new ArgumentException("Sliding grip assist requires sliding grip");
+            ExperimentalSlidingGripAssist=experimentalSlidingGripAssist;
             ExperimentalLowSpeedTraction=experimentalLowSpeedTraction;
             if(!experimentalMechanicalParking&&(initialParkingLeft.CableDamage!=0||initialParkingRight.CableDamage!=0))throw new ArgumentException("Parking damage requires mechanical parking");
             ExperimentalMechanicalParking=experimentalMechanicalParking;this.initialParkingLeft=initialParkingLeft;this.initialParkingRight=initialParkingRight;
@@ -609,6 +626,7 @@ namespace VectorLab.Research
             ResetRscBrake();escRelease.Reset();rscRelease.Reset();rscHeldMask=0;ResetRscRoadFrame();LastEscRoadFrame=default;sharedRoadQuality=default;sharedRoadNormal=Vector3.zero;
             LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
+            LastAssistMinimumGripFactor=LastTcsMinimumGripFactor=1;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -840,8 +858,17 @@ namespace VectorLab.Research
             forward=forward.normalized;
             double angle=command.SteerDegrees*Math.PI/180;
             if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
-            return SpatialTcsController.Limit(Vector3.Dot(velocity[i],forward),spin[i],TireRadius(i),WheelInertia,
-                requested,support.GroundForce,EffectiveTireSurface(i,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip)),h,TcsLaunchCompensation);
+            double speed=Vector3.Dot(velocity[i],forward);
+            double surface=EffectiveTireSurface(i,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip));
+            if(ExperimentalSlidingGripAssist)
+            {
+                double factor=slidingGrip[i].CurrentFactor(speed,Vector3.Dot(velocity[i],Vector3.Cross(normal,forward)),
+                    support.GroundForce,surface);
+                LastTcsMinimumGripFactor=Math.Min(LastTcsMinimumGripFactor,factor);
+                surface*=factor;
+            }
+            return SpatialTcsController.Limit(speed,spin[i],TireRadius(i),WheelInertia,
+                requested,support.GroundForce,surface,h,TcsLaunchCompensation);
         }
         private SpatialEscController.Result EvaluateEsc(RefinedTireDrive.Command[] commands,out bool valid)
         {
@@ -1212,6 +1239,7 @@ namespace VectorLab.Research
             if(ExperimentalRsc){LastRsc=default;LastRscAppliedEngineFactor=1;LastRscRejectedAxleAngularImpulse=0;}
             if(ExperimentalRscBrake)ResetRscBrake();
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
+            LastAssistMinimumGripFactor=LastTcsMinimumGripFactor=1;
             if(ExperimentalAssistFailsafe){LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;}
             if(ExperimentalAssistStabilization&&commands==null){escRelease.Reset();rscRelease.Reset();rscHeldMask=0;}
             // No-command research path does not integrate tire torque at all.
