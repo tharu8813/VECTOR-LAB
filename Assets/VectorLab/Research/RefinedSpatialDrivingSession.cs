@@ -84,7 +84,7 @@ namespace VectorLab.Research
             SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -112,6 +112,7 @@ namespace VectorLab.Research
             if(experimentalIgnition&&!experimentalPhysicalPowertrain)throw new ArgumentException("Ignition requires physical engine");
             ExperimentalPhysicalPowertrain=experimentalPhysicalPowertrain;ExperimentalIgnition=experimentalIgnition;
             Powertrain=new RefinedDrivingPowertrain(manualTransmission);
+            if(alignInitialRoad&&road==null)throw new ArgumentException("Road alignment requires a road");
             Road=road;
             Differential=new RefinedAxleDifferential(differential);
             // Road sessions exclude the old flat body plane. The optional
@@ -119,7 +120,7 @@ namespace VectorLab.Research
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure,experimentalPressureMechanics:experimentalPressureMechanics,experimentalBrakeThermal:experimentalBrakeThermal,initialBrakeHeat:initialBrakeHeat,experimentalBrakeWear:experimentalBrakeWear,initialBrakeWear:initialBrakeWear,experimentalBrakeHydraulics:experimentalBrakeHydraulics,
                 initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB,experimentalBrakeFluid:experimentalBrakeFluid,
-                initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame);
+                initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame,initialRoad:alignInitialRoad?road:null);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;

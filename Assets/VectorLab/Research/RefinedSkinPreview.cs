@@ -699,6 +699,7 @@ namespace VectorLab.Research
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
+                        alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         experimentalCamberTraction:advancedTires,experimentalLoadSensitivity:advancedTires,
                         experimentalTireRelaxation:advancedTires,experimentalTireCondition:advancedTires,
                         experimentalTirePressure:advancedTires,experimentalPressureMechanics:advancedTires,
@@ -1452,6 +1453,8 @@ namespace VectorLab.Research
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
+            var activeRoad=spatialSession?.Road;
+            pose=RefinedDrivingHandling.ConstrainCamera(pose,activeRoad);
             var target=transform.TransformPoint(pose.Position);
             var look=transform.TransformPoint(pose.Look);
             float dt=Time.unscaledDeltaTime;
@@ -1467,6 +1470,14 @@ namespace VectorLab.Research
                 drivingCamera.transform.position=Vector3.Lerp(drivingCamera.transform.position,target,RefinedDrivingHandling.Blend(6,dt));
                 cameraLook=Vector3.Lerp(cameraLook,look,RefinedDrivingHandling.Blend(9,dt));
                 drivingCamera.fieldOfView=Mathf.Lerp(drivingCamera.fieldOfView,pose.Fov,RefinedDrivingHandling.Blend(4,dt));
+            }
+            if(activeRoad!=null)
+            {
+                // Smoothing can cross terrain even if both target poses are valid.
+                var safe=RefinedDrivingHandling.ConstrainCamera(new RefinedDrivingHandling.CameraPose(
+                    transform.InverseTransformPoint(drivingCamera.transform.position),transform.InverseTransformPoint(cameraLook),
+                    drivingCamera.fieldOfView),activeRoad);
+                drivingCamera.transform.position=transform.TransformPoint(safe.Position);cameraLook=transform.TransformPoint(safe.Look);
             }
             if((cameraLook-drivingCamera.transform.position).sqrMagnitude>1e-6f)
                 drivingCamera.transform.LookAt(cameraLook);
