@@ -39,6 +39,7 @@ namespace VectorLab.Research
         // Runtime-only experiment selector: 0 legacy, 1 advanced flat,
         // 2 advanced curb. Never silently change the shipped default.
         private int spatialTireMode;
+        private bool spatialParkingBrake;
         private Mesh spatialRoadMesh;
         private Material spatialLowGripMaterial;
         private SpatialDrivingRoadPreset.Mode SelectedRoad=>(SpatialDrivingRoadPreset.Mode)spatialTireMode;
@@ -699,6 +700,7 @@ namespace VectorLab.Research
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
+                        experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         experimentalCamberTraction:advancedTires,experimentalLoadSensitivity:advancedTires,
@@ -859,6 +861,7 @@ namespace VectorLab.Research
                         if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0+i)))
                             gearRequest.Request(i);
                 }
+                if(spatialSession!=null&&Input.GetKeyDown(KeyCode.K))spatialParkingBrake=!spatialParkingBrake;
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
@@ -934,7 +937,7 @@ namespace VectorLab.Research
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
-                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I)||padStarter)));
+                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I)||padStarter),!scriptedDrive&&spatialParkingBrake));
                     if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                 }
@@ -1018,6 +1021,7 @@ namespace VectorLab.Research
                             var brake=spatialSession.Rig.BrakeThermal(c);var wear=spatialSession.Rig.BrakeWear(c);
                             lines.Add(FormattableString.Invariant($"brake={c} | temp_c={brake.TemperatureC:R} | pad_wear={wear.Wear:R} | heat_damage={wear.HeatDamage:R} | impact_damage={wear.ImpactDamage:R} | capacity={spatialSession.Rig.EffectiveBrakeFactor(c):R} | input_j={spatialSession.Rig.LastBrakeThermal(c).Input:R}"));
                         }
+                    lines.Add(FormattableString.Invariant($"parking={spatialSession.LastParkingBrake} | hill_state={spatialSession.HillHoldState} | hill_remaining_s={spatialSession.HillHoldRemaining:R} | hill_brake_request_nm={spatialSession.LastHillBrakeRequest:R} | slope={spatialSession.LastRoadSlope:R}"));
                     if(spatialSession.Road!=null)
                     {
                         lines.Add("road_preset="+SelectedRoad+" | road_shape="+spatialSession.Road.Shape+" | grip_layout="+spatialSession.Road.SurfaceLayout);
@@ -2079,6 +2083,8 @@ namespace VectorLab.Research
                 HudFill(new Rect(30,dy+63,278*(float)data.BrokenFraction,7),HudDanger);
                 HudLabel(new Rect(30,dy+76,270,20),spatialDrivingMode?$"Guides {SpatialBrokenGuides}/8  |  Wheels {SpatialDetachedWheels}/4":$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
                 HudLabel(new Rect(30,dy+100,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
+                if(spatialSession!=null)
+                    HudLabel(new Rect(30,dy+118,300,18),"K PARK "+(spatialParkingBrake?"ON":"OFF")+" / HILL "+spatialSession.HillHoldState,hudSmall,spatialParkingBrake?HudWarning:muted);
                 HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F1 CFG  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
                 if(spatialSession!=null&&showDrivingDiagnostics)
                     HudLabel(new Rect(30,dy-21,290,20),$"FFB | V managed {feedbackOutput.Status} / N {nativeVirtual.Message}",hudSmall,muted);
@@ -2234,7 +2240,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
-            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;
+            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
             tickClock.Reset();spatialRenderDirty=false;spatialPoseInterpolated=false;spatialSnapshots=null;

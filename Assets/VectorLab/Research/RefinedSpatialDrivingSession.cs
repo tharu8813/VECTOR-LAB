@@ -12,6 +12,13 @@ namespace VectorLab.Research
         public RefinedDrivingPowertrain Powertrain { get; }
         public RefinedAxleDifferential Differential { get; }
         public RefinedSpatialRoad Road { get; }
+        public bool ExperimentalHillHold { get; }
+        private readonly SpatialHillHold hillHold=new SpatialHillHold();
+        public SpatialHillHold.Phase HillHoldState=>hillHold.State;
+        public double HillHoldRemaining=>hillHold.Remaining;
+        public double LastHillBrakeRequest { get; private set; }
+        public bool LastParkingBrake { get; private set; }
+        public double LastRoadSlope { get; private set; }
         public int Substeps { get; }
         public bool ExperimentalPhysicalPowertrain { get; }
         public bool ExperimentalStructuralPowertrain { get; }
@@ -69,11 +76,11 @@ namespace VectorLab.Research
             public readonly float Steer;
             public readonly int? ManualGear;
             public readonly float? ClutchPedal;
-            public readonly bool Starter;
-            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false)
-                :this(gas?1f:0f,reverse?1f:0f,brake?1f:0f,steer,manualGear,clutchPedal,starter){}
-            public Input(float throttlePedal,float reversePedal,float brakePedal,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false)
-            {ThrottlePedal=throttlePedal;ReversePedal=reversePedal;BrakePedal=brakePedal;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;Starter=starter;}
+            public readonly bool Starter,ParkingBrake;
+            public Input(bool gas=false,bool reverse=false,bool brake=false,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false,bool parkingBrake=false)
+                :this(gas?1f:0f,reverse?1f:0f,brake?1f:0f,steer,manualGear,clutchPedal,starter,parkingBrake){}
+            public Input(float throttlePedal,float reversePedal,float brakePedal,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false,bool parkingBrake=false)
+            {ThrottlePedal=throttlePedal;ReversePedal=reversePedal;BrakePedal=brakePedal;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;Starter=starter;ParkingBrake=parkingBrake;}
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool ValidPedal(float x)=>Finite(x)&&x>=0&&x<=1;
@@ -84,7 +91,7 @@ namespace VectorLab.Research
             SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
-            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false)
+            bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -114,7 +121,7 @@ namespace VectorLab.Research
             Powertrain=new RefinedDrivingPowertrain(manualTransmission);
             if(alignInitialRoad&&road==null)throw new ArgumentException("Road alignment requires a road");
             if(settleInitialRoad&&!alignInitialRoad)throw new ArgumentException("Static settlement requires aligned spawn");
-            Road=road;
+            Road=road;ExperimentalHillHold=experimentalHillHold;
             Differential=new RefinedAxleDifferential(differential);
             // Road sessions exclude the old flat body plane. The optional
             // node terrain adapter supplies body reactions on the same road.
@@ -144,6 +151,7 @@ namespace VectorLab.Research
         public void Reset()
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;ResetForceFeedback();
+            hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
             ThermalProtection=SpatialPowertrainThermal.Protection.Unrestricted;
@@ -199,6 +207,41 @@ namespace VectorLab.Research
                     engagement*AppliedClutchFactor,RefinedDrivingPowertrain.MaxWheelTorque*fade,
                     ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
+            }
+            // Overlay the existing service requests after transmission arbitration.
+            // Hill release can overlap propulsion; parking uses rear wheels only.
+            LastParkingBrake=input.ParkingBrake;
+            LastHillBrakeRequest=LastRoadSlope=0;
+            if(ExperimentalHillHold&&Road!=null)
+            {
+                int support=0;bool usable=true;var normals=new Vector3[4];
+                for(int i=0;i<4;i++)
+                {
+                    var corner=(RefinedSuspensionSupport.Corner)i;
+                    var sample=Rig.EvaluateRoad(corner,Road);normals[i]=sample.GroundNormal;
+                    if(!sample.Attached||Rig.IsWheelDetached(corner))usable=false;
+                    if(sample.GroundForce>100&&sample.SurfaceGrip>0&&Rig.EffectiveBrakeFactor(corner)>.05)
+                        support|=1<<i;
+                }
+                var quality=SpatialRscRoadFrame.TryNormal(support,normals[0],normals[1],normals[2],normals[3],out var normal);
+                usable&=quality==SpatialRscRoadFrame.Quality.Ready&&Rig.BrokenGuideCount==0&&
+                    (support&3)!=0&&(support&12)!=0;
+                if(usable)LastRoadSlope=-Vector3.Dot(normal,Heading);
+                double drive=Powertrain.ManualTransmission?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
+                // A manual neutral/clutch-open or a shift cannot start release.
+                if(Powertrain.Gear==0||Powertrain.Shifting||(input.ClutchPedal.HasValue&&input.ClutchPedal.Value>=.95f))drive=0;
+                LastHillBrakeRequest=900*hillHold.Step(Dt,speed,LastRoadSlope,input.BrakePedal,drive,usable,input.ParkingBrake);
+            }
+            else hillHold.Reset();
+            if(LastHillBrakeRequest>0||LastParkingBrake)
+            {
+                for(int i=0;i<4;i++)
+                {
+                    var command=commands[i];
+                    double request=Math.Max(command.BrakeTorque,LastHillBrakeRequest);
+                    if(LastParkingBrake&&i>=2)request=Math.Max(request,SpatialHillHold.ParkingTorque);
+                    commands[i]=new RefinedTireDrive.Command(command.DriveTorque,request,command.Surface,command.SteerDegrees);
+                }
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine);
