@@ -82,7 +82,8 @@ namespace VectorLab.Research
             SpatialPowertrainThermal.Heat initialHeat=default,bool experimentalCoolingCircuit=false,
             SpatialCoolingCircuit.State initialCoolant=default,bool experimentalPowertrainWear=false,
             SpatialPowertrainWear.State initialWear=default,bool experimentalCoolingDamage=false,bool experimentalStructuralPowertrain=false,bool experimentalLoadSensitivity=false,bool experimentalTireRelaxation=false,bool experimentalTireCondition=false,bool experimentalTirePressure=false,bool experimentalPressureMechanics=false,bool experimentalBrakeThermal=false,SpatialBrakeThermal.State initialBrakeHeat=default,bool experimentalBrakeWear=false,SpatialBrakeWear.State initialBrakeWear=default,bool experimentalBrakeHydraulics=false,
-            SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default)
+            SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
+            bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -116,7 +117,8 @@ namespace VectorLab.Research
             // node terrain adapter supplies body reactions on the same road.
             // The driving vehicle adds subframe braces and upper engine mounts (RefinedFrontChassis.DrivingSupports).
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure,experimentalPressureMechanics:experimentalPressureMechanics,experimentalBrakeThermal:experimentalBrakeThermal,initialBrakeHeat:initialBrakeHeat,experimentalBrakeWear:experimentalBrakeWear,initialBrakeWear:initialBrakeWear,experimentalBrakeHydraulics:experimentalBrakeHydraulics,
-                initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB);
+                initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB,experimentalBrakeFluid:experimentalBrakeFluid,
+                initialFluidA:initialFluidA,initialFluidB:initialFluidB);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;

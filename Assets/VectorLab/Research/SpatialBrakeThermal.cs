@@ -4,7 +4,7 @@ namespace VectorLab.Research
 {
     // Lumped rotor/pad assembly, synthetic parameters. The committed service
     // brake work is the only heat source; tread slip and rolling resistance
-    // remain in their own ledgers. No heat transfer to tires or brake fluid.
+    // remain in their own ledgers. Optional fluid transfer is recorded separately.
     public static class SpatialBrakeThermal
     {
         public const double AmbientC=20,HeatCapacity=4500,FadeStartC=350,FadeEndC=750,MinimumFactor=.4;
@@ -22,9 +22,11 @@ namespace VectorLab.Research
         public readonly struct Result
         {
             public readonly State Stored;
-            public readonly double Input,Cooled,Residual,AppliedFactor;
-            public Result(State stored,double input,double cooled,double residual,double applied)
-            {Stored=stored;Input=input;Cooled=cooled;Residual=residual;AppliedFactor=applied;}
+            public readonly double Input,Cooled,Residual,AppliedFactor,FluidTransfer;
+            public Result(State stored,double input,double cooled,double residual,double applied,double fluidTransfer=0)
+            {Stored=stored;Input=input;Cooled=cooled;Residual=residual;AppliedFactor=applied;FluidTransfer=fluidTransfer;}
+            public Result WithFluidTransfer(State stored,double transfer)=>
+                new Result(stored,Input,Cooled,Residual+(stored.Heat-Stored.Heat)+transfer,AppliedFactor,FluidTransfer+transfer);
         }
         public static Result Step(State previous,double brakeLoss,double speed,double dt)
         {
