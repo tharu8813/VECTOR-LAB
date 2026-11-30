@@ -34,6 +34,7 @@ internal static class Program
         yield return ("spatial-engine-ignition",SpatialEngineIgnitionChecks);
         yield return ("spatial-drivetrain-losses",SpatialDrivetrainLossChecks);
         yield return ("spatial-powertrain-thermal",SpatialPowertrainThermalChecks);
+        yield return ("spatial-thermal-protection",SpatialThermalProtectionChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -211,6 +212,74 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialThermalProtectionChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        SpatialPowertrainThermal.Heat Heat(double engine,double clutch)=>new SpatialPowertrainThermal.Heat(
+            (engine-SpatialPowertrainThermal.AmbientC)*SpatialPowertrainThermal.EngineCapacity,
+            (clutch-SpatialPowertrainThermal.AmbientC)*SpatialPowertrainThermal.ClutchCapacity,0,0);
+        var cold=SpatialPowertrainThermal.EvaluateProtection(default);
+        Require(cold.EngineFactor==1&&cold.ClutchFactor==1,"Cold unrestricted");
+        var mid=SpatialPowertrainThermal.EvaluateProtection(Heat(122.5,265));
+        Require(Math.Abs(mid.EngineFactor-.675)<1e-10&&Math.Abs(mid.ClutchFactor-.6)<1e-10,"Linear fade midpoint");
+        double prevE=1,prevC=1;
+        for(int i=20;i<=400;i++)
+        {
+            var p=SpatialPowertrainThermal.EvaluateProtection(Heat(i,i));
+            Require(p.EngineFactor<=prevE&&p.ClutchFactor<=prevC&&
+                p.EngineFactor>=.35&&p.ClutchFactor>=.2,"Monotonic bounded protection");
+            prevE=p.EngineFactor;prevC=p.ClutchFactor;
+        }
+        Require(prevE==.35&&prevC==.2,"Hot floor");
+        var hot=Heat(140,350);var state=hot;
+        for(int i=0;i<180;i++)state=SpatialPowertrainThermal.Step(state,0,0,0,0,0,0,20,1).Stored;
+        var recovery=SpatialPowertrainThermal.EvaluateProtection(state);
+        Require(recovery.EngineFactor==1&&recovery.ClutchFactor==1,"Cooling recovery");
+        RefinedSpatialDrivingSession Create(bool protection,SpatialPowertrainThermal.Heat heat=default,bool tcs=false)=>
+            new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:tcs?.15f:1f),manualTransmission:true,
+                experimentalPhysicalPowertrain:true,experimentalThermal:true,experimentalThermalProtection:protection,
+                initialHeat:heat,experimentalDrivetrainLosses:true,experimentalTcs:tcs);
+        var a=Create(false);var b=Create(true);
+        for(int i=0;i<8;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true);
+            a.Step(input);b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.Rig.PhysicalEngineOmega==b.Rig.PhysicalEngineOmega&&a.ThermalState.Total==b.ThermalState.Total,
+                "Cold protection exact parity");
+        }
+        var hotOff=Create(false,hot);var hotOn=Create(true,hot);
+        double neutralOff=hotOff.Step(new RefinedSpatialDrivingSession.Input(gas:true)).EngineCombustionWork;
+        double neutralOn=hotOn.Step(new RefinedSpatialDrivingSession.Input(gas:true)).EngineCombustionWork;
+        Require(neutralOn<neutralOff&&hotOn.Powertrain.EngineRpm<hotOff.Powertrain.EngineRpm,"Hot engine combustion reduced");
+        // Separate clutch-only hot trial: equal mechanical initial state and
+        // fully depressed pedal through the shift so crank speeds stay equal.
+        var clutchHot=Heat(20,370);var c=Create(false,clutchHot);var d=Create(true,clutchHot);
+        for(int i=0;i<32;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:true,manualGear:i==0?1:(int?)null,clutchPedal:1);
+            c.Step(input);d.Step(input);SpatialBenchmarkPlan.RequireAxialParity(c,d);
+        }
+        var full=new RefinedSpatialDrivingSession.Input(gas:true,clutchPedal:0);
+        var t0=c.Step(full);var t1=d.Step(full);
+        Require(t1.RearInputAngularImpulse>0&&t1.RearInputAngularImpulse<t0.RearInputAngularImpulse&&
+            d.ClutchEngagementCommand==1&&d.ThermalProtection.ClutchFactor==.2,"Hot clutch reduced capacity");
+        var e=Create(true,hot,true);double heatIn=0,cooled=0;int cuts=0;
+        for(int i=0;i<64;i++)
+        {
+            var t=e.Step(new RefinedSpatialDrivingSession.Input(gas:i<56,brake:i>=56,manualGear:i==0?1:(int?)null,clutchPedal:0));
+            Require(Math.Abs(t.EngineEnergyResidual)<1e-5&&t.EngineClutchLoss>=0&&Math.Abs(e.LastThermalTick.Residual)<1e-7,
+                "Hot combined mechanical/thermal audit");
+            if(i>=56)Require(t.RearInputAngularImpulse==0,"Hot brake interlock");
+            heatIn+=e.LastThermalTick.Input.Total;cooled+=e.LastThermalTick.Cooled.Total;cuts+=t.TcsInterventions;
+        }
+        Require(Math.Abs(e.ThermalState.Total-hot.Total-heatIn+cooled)<1e-6,"Hot cumulative balance");
+        Console.WriteLine("VECTOR LAB SPATIAL THERMAL PROTECTION PASS | neutral combustion off/on="+neutralOff+"/"+neutralOn+
+            " clutch impulse off/on="+t0.RearInputAngularImpulse+"/"+t1.RearInputAngularImpulse+" TCS cuts="+cuts);
+        e.Reset();Require(e.ThermalState.Total==hot.Total&&e.LastThermalTick.Input.Total==0,"Reset restores scenario initial heat");
+        bool rejected=false;try{new RefinedSpatialDrivingSession(experimentalThermalProtection:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Protection dependency");
     }
 
     private static void SpatialPowertrainThermalChecks()

@@ -17,6 +17,10 @@ namespace VectorLab.Research
         public bool ExperimentalIgnition { get; }
         public bool ExperimentalDrivetrainLosses { get; }
         public bool ExperimentalThermal { get; }
+        public bool ExperimentalThermalProtection { get; }
+        private readonly SpatialPowertrainThermal.Heat initialThermalState;
+        // Factors held over the last completed mechanical tick.
+        public SpatialPowertrainThermal.Protection ThermalProtection { get; private set; }=SpatialPowertrainThermal.Protection.Unrestricted;
         public SpatialPowertrainThermal.Heat ThermalState { get; private set; }
         public SpatialPowertrainThermal.Result LastThermalTick { get; private set; }
         public bool StarterAllowed { get; private set; }
@@ -51,8 +55,13 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false,bool experimentalThermalProtection=false,
+            SpatialPowertrainThermal.Heat initialHeat=default)
         {
+            if(experimentalThermalProtection&&!experimentalThermal)throw new ArgumentException("Thermal protection requires thermal model");
+            if(!experimentalThermal&&initialHeat.Total!=0)throw new ArgumentException("Initial heat requires thermal model");
+            ExperimentalThermalProtection=experimentalThermalProtection;
+            initialThermalState=initialHeat;ThermalState=initialHeat;
             if(experimentalThermal&&!experimentalPhysicalPowertrain)throw new ArgumentException("Thermal model requires physical engine");
             ExperimentalThermal=experimentalThermal;
             if(experimentalDrivetrainLosses&&!experimentalPhysicalPowertrain)throw new ArgumentException("Drivetrain losses require physical engine");
@@ -89,7 +98,8 @@ namespace VectorLab.Research
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
-            ThermalState=default;LastThermalTick=default;
+            ThermalState=initialThermalState;LastThermalTick=default;
+            ThermalProtection=SpatialPowertrainThermal.Protection.Unrestricted;
             Array.Clear(commands,0,4);
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
@@ -128,7 +138,14 @@ namespace VectorLab.Research
                 bool starter=input.Starter&&StarterAllowed&&!Rig.PhysicalEngineRunning;
                 if(starter)engagement=0;
                 LastClutchPedal=input.ClutchPedal;ClutchEngagementCommand=engagement;
-                engine=new SpatialEngineClutch.Control(gear,throttle?fade:0,engagement,RefinedDrivingPowertrain.MaxWheelTorque*fade,ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
+                // Explicit one-tick lag: only committed temperatures from
+                // the preceding tick set the next combustion and friction
+                // capacity. Idle assist and starter remain independent.
+                ThermalProtection=ExperimentalThermalProtection?SpatialPowertrainThermal.EvaluateProtection(ThermalState):
+                    SpatialPowertrainThermal.Protection.Unrestricted;
+                engine=new SpatialEngineClutch.Control(gear,throttle?fade*ThermalProtection.EngineFactor:0,
+                    engagement*ThermalProtection.ClutchFactor,RefinedDrivingPowertrain.MaxWheelTorque*fade,
+                    ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
