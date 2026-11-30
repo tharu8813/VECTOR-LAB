@@ -46,6 +46,7 @@ internal static class Program
         yield return ("spatial-axis-calibration",SpatialAxisCalibrationChecks);
         yield return ("spatial-h-pattern",SpatialHPatternChecks);
         yield return ("spatial-force-feedback",SpatialForceFeedbackChecks);
+        yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -225,6 +226,50 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
     }
 
+    private sealed class FeedbackTestTransport : ISpatialFeedbackTransport
+    {
+        public string DeviceIdentity {get;set;}="wheel";
+        public bool Connected {get;set;}=true;
+        public bool SupportsIndependentLease {get;set;}=true;
+        public bool RejectWrite,ThrowWrite,RejectStop;
+        public int Writes,Stops;
+        public bool TryStart(double leaseSeconds)=>true;
+        public bool TryWrite(double normalizedTorque,double leaseSeconds)
+        {Writes++;if(ThrowWrite)throw new InvalidOperationException("write");return !RejectWrite;}
+        public bool TryStop(){Stops++;return !RejectStop;}
+    }
+    private static void SpatialFeedbackOutputChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        double now=0;var sink=new SpatialVirtualFeedbackTransport(()=>now);var output=new SpatialFeedbackOutput();
+        Require(output.Arm(sink,sink.DeviceIdentity,now,0)&&sink.Current==0,"Explicit arm starts at zero");
+        now=.01;output.Update(now,1,9,.25,true);Require(sink.Current==.25,"Clamp and low gain");
+        now=.05;output.Update(now,1,9,.25,true);Require(sink.Current==.25,"No stale refresh");
+        now=.12;Require(sink.Current==0,"Virtual lease expires without game update");
+        output.Update(now,2,1,.25,true);Require(output.Status==SpatialFeedbackOutput.State.Fault,"Watchdog fault");
+        Require(!output.Arm(sink,sink.DeviceIdentity,now,2),"Sticky fault");
+        output.AcknowledgeFault();Require(output.Arm(sink,sink.DeviceIdentity,now,2),"Explicit rearm");
+        now=.13;output.Update(now,3,-3,.25,true);Require(sink.Current==-.25,"Signed command");
+        output.Update(now,3,0,.25,false);Require(sink.Current==0&&output.Status==SpatialFeedbackOutput.State.Off,"Permission loss stops");
+        var backend=new FeedbackTestTransport{SupportsIndependentLease=false};
+        Require(!output.Arm(backend,"wheel",now,3)&&backend.Stops==1,"Reject unsafe transport");
+        output.AcknowledgeFault();backend.SupportsIndependentLease=true;
+        Require(output.Arm(backend,"wheel",now,3),"Arm test transport");
+        backend.DeviceIdentity="other";output.Update(.14,4,1,.25,true);
+        Require(output.Status==SpatialFeedbackOutput.State.Fault&&backend.Writes==0,"Identity change before write");
+        output.AcknowledgeFault();backend.DeviceIdentity="wheel";
+        Require(output.Arm(backend,"wheel",.14,4),"Rearm");backend.ThrowWrite=true;
+        output.Update(.15,5,1,.25,true);Require(output.Status==SpatialFeedbackOutput.State.Fault&&backend.Stops==3,"Exception stops");
+        output.AcknowledgeFault();backend.ThrowWrite=false;backend.RejectStop=true;
+        Require(output.Arm(backend,"wheel",.15,5),"Rearm after exception");output.Stop();
+        Require(output.Status==SpatialFeedbackOutput.State.Fault&&output.Reason=="Stop failed","Stop failure visible");
+        output.AcknowledgeFault();backend.RejectStop=false;Require(output.Arm(backend,"wheel",.16,6),"Arm again");
+        output.Update(.17,7,double.NaN,.25,true);Require(output.Status==SpatialFeedbackOutput.State.Fault,"Nonfinite command");
+        output.AcknowledgeFault();Require(output.Arm(sink,sink.DeviceIdentity,now,7),"Virtual rearm");
+        sink.Disconnect();output.Update(now,8,1,.25,true);
+        Require(sink.Current==0&&output.Status==SpatialFeedbackOutput.State.Fault,"Disconnect");
+        Console.WriteLine("VECTOR LAB SPATIAL FEEDBACK OUTPUT PASS");
+    }
     private static void SpatialForceFeedbackChecks()
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
