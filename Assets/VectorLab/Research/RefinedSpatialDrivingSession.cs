@@ -16,6 +16,9 @@ namespace VectorLab.Research
         public bool ExperimentalPhysicalPowertrain { get; }
         public bool ExperimentalIgnition { get; }
         public bool ExperimentalDrivetrainLosses { get; }
+        public bool ExperimentalThermal { get; }
+        public SpatialPowertrainThermal.Heat ThermalState { get; private set; }
+        public SpatialPowertrainThermal.Result LastThermalTick { get; private set; }
         public bool StarterAllowed { get; private set; }
         // Null denotes the original automatic clutch policy. Pedal convention:
         // zero released, one fully depressed. Engagement is the commanded
@@ -48,8 +51,10 @@ namespace VectorLab.Research
         }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
-            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false)
+            RefinedSpatialRoad road=null,bool breakable=false,bool optimizeContacts=true,bool drivingSupports=true,float guideStiffnessScale=DrivingGuideStiffnessScale,bool reusePristineAxialStrain=false,bool experimentalCamberTraction=false,bool experimentalAbs=false,bool experimentalTcs=false,bool manualTransmission=false,bool tcsLaunchCompensation=true,bool experimentalPhysicalPowertrain=false,bool experimentalIgnition=false,bool experimentalDrivetrainLosses=false,bool experimentalThermal=false)
         {
+            if(experimentalThermal&&!experimentalPhysicalPowertrain)throw new ArgumentException("Thermal model requires physical engine");
+            ExperimentalThermal=experimentalThermal;
             if(experimentalDrivetrainLosses&&!experimentalPhysicalPowertrain)throw new ArgumentException("Drivetrain losses require physical engine");
             ExperimentalDrivetrainLosses=experimentalDrivetrainLosses;
             if(experimentalIgnition&&!experimentalPhysicalPowertrain)throw new ArgumentException("Ignition requires physical engine");
@@ -84,6 +89,7 @@ namespace VectorLab.Research
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
+            ThermalState=default;LastThermalTick=default;
             Array.Clear(commands,0,4);
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
@@ -128,6 +134,15 @@ namespace VectorLab.Research
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine);
             if(engine.HasValue)Powertrain.SetPhysicalFeedback(Rig.PhysicalEngineOmega/SpatialEngineClutch.RpmToRadians,LastTick.RearInputAngularImpulse/(2*Dt));
+            if(ExperimentalThermal)
+            {
+                // Deposit only the committed mechanical ledger (never the
+                // rejected TCS trial). Brake/tire heat belongs elsewhere.
+                LastThermalTick=SpatialPowertrainThermal.Step(ThermalState,LastTick.EngineCombustionWork,
+                    LastTick.EngineDragLoss,LastTick.EngineClutchLoss,LastTick.EngineGearLoss,
+                    LastTick.EngineFinalDriveLoss,LastTick.DifferentialLoss,Math.Abs(speed),Dt);
+                ThermalState=LastThermalTick.Stored;
+            }
             Ticks++;
             return LastTick;
         }

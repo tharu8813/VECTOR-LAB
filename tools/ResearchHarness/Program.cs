@@ -33,6 +33,7 @@ internal static class Program
         yield return ("spatial-clutch-pedal",SpatialClutchPedalChecks);
         yield return ("spatial-engine-ignition",SpatialEngineIgnitionChecks);
         yield return ("spatial-drivetrain-losses",SpatialDrivetrainLossChecks);
+        yield return ("spatial-powertrain-thermal",SpatialPowertrainThermalChecks);
         yield return ("longitudinal-strict",LongitudinalPowertrainChecks.RunStrict);
         yield return ("integrated-workload-baseline",IntegratedWorkloadBaseline);
         yield return ("bounds-predicate",BoundsPredicateChecks);
@@ -210,6 +211,61 @@ internal static class Program
         }
         Require(rows==16&&absTotal>0&&tcsTotal>0,"Assist matrix and intervention coverage");
         Console.WriteLine("VECTOR LAB SPATIAL ASSIST COMPARISON PASS | "+rows+" trials; "+prefix+"-summary.csv");
+    }
+
+    private static void SpatialPowertrainThermalChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const double dt=1.0/120;
+        var cold=SpatialPowertrainThermal.Step(default,0,0,0,0,0,0,0,dt);
+        Require(cold.Stored.Total==0&&cold.Stored.EngineC==20&&cold.Cooled.Total==0,"Ambient equilibrium");
+        var heated=SpatialPowertrainThermal.Step(default,100,20,40,10,5,7,0,dt);
+        Require(heated.EstimatedCombustionHeat==150&&heated.Input.Engine==170&&heated.Input.Clutch==40&&
+            heated.Input.Gearbox==10&&heated.Input.FinalDrive==12,"Heat routing");
+        Require(heated.Stored.EngineC>20&&heated.Stored.ClutchC>20&&Math.Abs(heated.Residual)<1e-8,"Heating");
+        var initial=new SpatialPowertrainThermal.Heat(800000,60000,180000,120000);
+        var still=SpatialPowertrainThermal.Step(initial,0,0,0,0,0,0,0,1);
+        var moving=SpatialPowertrainThermal.Step(initial,0,0,0,0,0,0,20,1);
+        Require(Math.Abs(still.Stored.Engine-initial.Engine*Math.Exp(-100.0/80000))<1e-8,"Analytic cooling");
+        Require(moving.Stored.Engine<still.Stored.Engine&&moving.Stored.Clutch<still.Stored.Clutch&&
+            moving.Stored.Gearbox<still.Stored.Gearbox&&moving.Stored.FinalDrive<still.Stored.FinalDrive,"Airflow cooling");
+        var partition=initial;
+        for(int i=0;i<120;i++)partition=SpatialPowertrainThermal.Step(partition,0,0,0,0,0,0,20,dt).Stored;
+        Require(Math.Abs(partition.Total-moving.Stored.Total)<1e-6,"Cooling time partition");
+        var state=default(SpatialPowertrainThermal.Heat);double supplied=0,removed=0;
+        for(int i=0;i<7200;i++)
+        {
+            var t=SpatialPowertrainThermal.Step(state,i<3600?200*dt:0,i<3600?100*dt:0,
+                i<3600?1200*dt:0,i<3600?50*dt:0,i<3600?25*dt:0,0,i<3600?0:20,dt);
+            state=t.Stored;supplied+=t.Input.Total;removed+=t.Cooled.Total;
+            Require(state.EngineC>=20&&state.ClutchC>=20&&Math.Abs(t.Residual)<1e-7,"Long thermal audit");
+            if(i==3599)Require(state.ClutchC>25,"Sustained clutch heating");
+        }
+        Require(Math.Abs(state.Total-supplied+removed)<1e-6,"Cumulative thermal balance");
+        bool rejected=false;try{SpatialPowertrainThermal.Step(default,0,0,-1,0,0,0,0,dt);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Negative heat rejected");
+        var a=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalDrivetrainLosses:true,experimentalTcs:true,
+            road:new RefinedSpatialRoad(grip:.15f));
+        var b=new RefinedSpatialDrivingSession(experimentalPhysicalPowertrain:true,experimentalDrivetrainLosses:true,experimentalTcs:true,
+            road:new RefinedSpatialRoad(grip:.15f),experimentalThermal:true);
+        supplied=removed=0;
+        for(int i=0;i<64;i++)
+        {
+            var input=new RefinedSpatialDrivingSession.Input(gas:i<48,brake:i>=48);
+            a.Step(input);var tick=b.Step(input);SpatialBenchmarkPlan.RequireAxialParity(a,b);
+            Require(a.Rig.PhysicalEngineOmega==b.Rig.PhysicalEngineOmega&&a.ThermalState.Total==0,"Thermal observation only");
+            var t=b.LastThermalTick;
+            Require(Math.Abs(t.Input.Engine-(tick.EngineDragLoss+tick.EngineCombustionWork*SpatialPowertrainThermal.CombustionWasteHeatRatio))<1e-8&&
+                t.Input.Clutch==tick.EngineClutchLoss&&t.Input.Gearbox==tick.EngineGearLoss&&
+                t.Input.FinalDrive==tick.EngineFinalDriveLoss+tick.DifferentialLoss,"Committed ledger only");
+            supplied+=t.Input.Total;removed+=t.Cooled.Total;
+        }
+        Require(b.ThermalState.ClutchC>20&&b.ThermalState.EngineC>20&&b.ThermalState.GearboxC>20&&
+            Math.Abs(b.ThermalState.Total-supplied+removed)<1e-7,"Integrated thermal balance");
+        Console.WriteLine("VECTOR LAB SPATIAL THERMAL PASS | engine="+b.ThermalState.EngineC+" C clutch="+
+            b.ThermalState.ClutchC+" C gearbox="+b.ThermalState.GearboxC+" C final="+b.ThermalState.FinalDriveC+
+            " C input="+supplied+" J cooled="+removed+" J");
+        b.Reset();Require(b.ThermalState.Total==0&&b.LastThermalTick.Input.Total==0,"Cold reset");
     }
 
     private static void SpatialDrivetrainLossChecks()
