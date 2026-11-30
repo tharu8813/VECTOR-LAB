@@ -46,6 +46,7 @@ internal static class Program
         yield return ("spatial-road-presets",SpatialRoadPresetChecks);
         yield return ("spatial-road-spawn-camera",SpatialRoadSpawnCameraChecks);
         yield return ("spatial-road-equilibrium",SpatialRoadEquilibriumChecks);
+        yield return ("spatial-hill-hold",SpatialHillHoldChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1720,6 +1721,62 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialHillHoldChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        double dt=1.0/120;
+        var hold=new SpatialHillHold();
+        double Step(double slope=.1,double brake=0,double drive=0,double speed=0,bool usable=true,bool parking=false)=>
+            hold.Step(dt,speed,slope,brake,drive,usable,parking);
+        Require(Step(brake:.7)==0&&hold.State==SpatialHillHold.Phase.Armed,"Hill arm");
+        Require(Step()==.7&&hold.State==SpatialHillHold.Phase.Holding,"Captured driver brake");
+        double previous=Step(drive:1);
+        Require(previous>0&&previous<.7&&hold.State==SpatialHillHold.Phase.Releasing,"Launch release");
+        for(int i=0;i<48;i++){double next=Step(drive:1);Require(next<=previous+1e-12,"Monotonic launch release");previous=next;}
+        Require(hold.State==SpatialHillHold.Phase.Off&&previous==0&&Step()==0,"No automatic rearm");
+        Step(slope:-.1,brake:.5);
+        for(int i=0;i<190;i++)Step(slope:-.1);
+        Require(hold.State==SpatialHillHold.Phase.Off&&hold.Demand==0,"Hold timeout");
+        foreach(int reason in new[]{0,1,2,3})
+        {
+            Step(brake:1);Step();
+            Require(Step(slope:reason==0?0:.1,speed:reason==1?1:0,usable:reason!=2,parking:reason==3)==0&&
+                hold.State==SpatialHillHold.Phase.Off,"Hill cancel guard");
+        }
+        int scenarios=0,ticks=0,activeTicks=0,parkingTicks=0;
+        foreach(float slope in new[]{-.1f,.1f})
+        foreach(bool physical in new[]{false,true})
+        {
+            var road=new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Grade,slope,useClosestPointContact:true,useBodyTerrainContact:true,bodyTerrainFriction:.4f);
+            var session=new RefinedSpatialDrivingSession(road:road,alignInitialRoad:true,settleInitialRoad:true,
+                experimentalHillHold:true,experimentalPhysicalPowertrain:physical,experimentalBrakeThermal:true,
+                experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalAbs:true,experimentalAbsValve:true,
+                experimentalTcs:true,experimentalEbd:true,experimentalEsc:true,experimentalRsc:true,experimentalRscBrake:true,
+                experimentalEscRoadFrame:true,experimentalRscRoadFrame:true,experimentalAssistFailsafe:true);
+            bool observed=false;
+            for(int k=0;k<96;k++)
+            {
+                bool park=k>=72&&k<84;
+                var rig=session.Rig;var before=rig.Momentum();
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas:k>=36&&k<72,brake:k<24,parkingBrake:park));
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    Math.Abs(tick.EngineEnergyResidual)<1e-4&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"Hill drive ledger");
+                double heat=0;for(int i=0;i<4;i++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)i).Input;
+                Require(Math.Abs(heat-tick.BrakeLoss)<1e-5,"Hill brake heat ledger");
+                Require(session.LastParkingBrake==park&&session.LastHillBrakeRequest>=0&&session.LastHillBrakeRequest<=900,"Hold bounds");
+                if(park){Require(session.LastHillBrakeRequest==0&&session.HillHoldState==SpatialHillHold.Phase.Off,"Parking priority");parkingTicks++;}
+                if(k>=24&&k<36&&session.LastHillBrakeRequest>0){observed=true;activeTicks++;}
+                ticks++;
+            }
+            Require(observed,"Actual hill hold after pedal release");
+            session.Reset();Require(!session.LastParkingBrake&&session.LastHillBrakeRequest==0&&session.HillHoldState==SpatialHillHold.Phase.Off,"Hold reset");
+            scenarios++;
+        }
+        Require(scenarios==4&&ticks==384&&activeTicks>0&&parkingTicks==48,"Hill coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL HILL HOLD PASS | "+activeTicks+" holding ticks | "+parkingTicks+" parking ticks");
     }
 
     private static void SpatialRoadEquilibriumChecks()
