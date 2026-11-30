@@ -33,6 +33,7 @@ internal static class Program
         yield return ("spatial-esc",SpatialEscChecks);
         yield return ("spatial-rsc",SpatialRscChecks);
         yield return ("spatial-rsc-brake",SpatialRscBrakeChecks);
+        yield return ("spatial-rsc-comparison",()=>SpatialRscComparison(false));
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
@@ -2031,6 +2032,156 @@ internal static class Program
         Console.WriteLine("VECTOR LAB SPATIAL RSC BRAKE PASS");
     }
 
+    // Paired deterministic sensitivity assay, not an ISO rollover test.
+    private static void SpatialRscComparison(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double a?a.ToString("R",CultureInfo.InvariantCulture):
+            x is float b?b.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int horizon=extended?120:16;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-rsc-"+(extended?"extended":"ci");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var samples=new StreamWriter(prefix+"-ticks.csv");
+        using var pairs=new StreamWriter(prefix+"-paired.csv");
+        summary.WriteLine("grip,scenario,side,mode,ticks,seconds,peak_abs_roll_deg,rms_roll_deg,peak_abs_roll_rate_deg_s,peak_abs_transfer,valid_load_ticks,low_load_wheel_samples,gap_wheel_samples,peak_gap_m,side_lift_ticks,all_gap_ticks,peak_abs_yaw_deg,peak_lateral_m,final_forward_m_s,peak_rsc_risk,power_ticks,brake_ticks,suppressed_esc_ticks,esc_cut_nms,rsc_cut_nms,tcs_cut_nms,peak_rsc_brake_nm,drive_work_j,brake_loss_j,tire_loss_j,peak_momentum_residual_ns,peak_axle_residual_nms");
+        samples.WriteLine("grip,scenario,side,mode,tick,steer_deg,axle_request_nm,support_drop,roll_deg,roll_rate_deg_s,transfer,load_valid,low_load_mask,gap_mask,max_gap_m,yaw_deg,lateral_m,forward_m_s,rsc_risk,rsc_power_factor_min,rsc_brake_nm,esc_suppressed,esc_cut_nms,rsc_cut_nms,tcs_cut_nms,drive_work_j,brake_loss_j,tire_loss_j,momentum_residual_ns,axle_residual_nms");
+        pairs.WriteLine("grip,scenario,side,mode,delta_peak_abs_roll_deg,delta_rms_roll_deg,delta_peak_abs_roll_rate_deg_s,delta_peak_abs_transfer,delta_low_load_wheel_samples,delta_gap_wheel_samples,delta_peak_gap_m,delta_side_lift_ticks,delta_peak_abs_yaw_deg,delta_final_forward_m_s,delta_brake_loss_j");
+        int rows=0,pairRows=0,powerTotal=0,brakeTotal=0,gapTotal=0;
+        foreach(float grip in new[]{1f,.15f})
+        foreach(string scenario in new[]{"lane-reversal","powered-roll","support-drop"})
+        foreach(int side in new[]{-1,1})
+        {
+            RefinedSpatialDrivingSession Create(int mode)
+            {
+                var session=new RefinedSpatialDrivingSession(experimentalAbs:true,experimentalTcs:true,
+                    experimentalBrakeHydraulics:true,experimentalBrakePressure:true,experimentalAbsValve:true,
+                    experimentalEbd:true,experimentalEsc:true,experimentalRsc:mode>0,experimentalRscBrake:mode==2,
+                    experimentalBrakeThermal:true);
+                var center=session.Center;
+                for(int i=0;i<session.Rig.Model.NodeCount;i++)
+                {
+                    var n=session.Rig.Model.Node(i);
+                    if(!n.Fixed)
+                    {
+                        var v=Vector3.forward*8;
+                        if(scenario!="lane-reversal")v+=Vector3.Cross(Vector3.forward,session.Rig.Solver.Position(i)-center)*(2f*side);
+                        session.Rig.Solver.ApplyImpulse(i,v*n.Mass);
+                    }
+                }
+                for(int i=0;i<4;i++)session.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,Vector3.forward*8*RefinedSpatialSuspension.WheelMass);
+                return session;
+            }
+            var reference=Create(0);
+            double[] baseline=null;
+            for(int mode=0;mode<3;mode++)
+            {
+                var session=Create(mode);var rig=session.Rig;
+                SpatialBenchmarkPlan.RequireAxialParity(reference,session);
+                string name=mode==0?"off":mode==1?"power":"power-brake";
+                var origin=session.Center;
+                double lastRoll=rig.Attitude().RollDegrees;
+                double peakRoll=0,rollSquares=0,peakRate=0,peakTransfer=0,peakGap=0,peakYaw=0,peakLateral=0,peakRisk=0,
+                    escCut=0,rscCut=0,tcsCut=0,peakBrake=0,drive=0,brakeLoss=0,tireLoss=0,peakResidual=0,peakAxle=0;
+                int loadTicks=0,lowSamples=0,gapSamples=0,sideLift=0,allGap=0,powerTicks=0,brakeTicks=0,suppressedTicks=0;
+                double forward=0;
+                var heights=new float[4];
+                var commands=new RefinedTireDrive.Command[4];
+                for(int k=0;k<horizon;k++)
+                {
+                    // Prescribed identical commands, not the session's automatic powertrain or steering filter.
+                    bool drop=scenario=="support-drop"&&k<8;
+                    for(int w=0;w<4;w++)heights[w]=drop&&((w&1)==(side>0?1:0))?-1f:0;
+                    double steer=scenario=="lane-reversal"?side*(k<horizon/3?16:k<2*horizon/3?-16:0):0;
+                    double driveTorque=scenario=="powered-roll"&&k<horizon/2?400:0;
+                    for(int w=0;w<4;w++)commands[w]=new RefinedTireDrive.Command(w>=2?driveTorque:0,0,grip,w<2?steer:0);
+                    var before=rig.Momentum();
+                    var tick=rig.StepRearAxle(dt,session.Substeps,heights,commands,session.Differential);
+                    double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    double escRemoved=rig.LastEscRejectedAxleAngularImpulse,rscRemoved=rig.LastRscRejectedAxleAngularImpulse;
+                    double axle=Math.Abs(2*driveTorque*dt-escRemoved-rscRemoved-tick.TcsRejectedAxleAngularImpulse-
+                        tick.RejectedAxleAngularImpulse-tick.RearInputAngularImpulse);
+                    Require(Finite(residual)&&residual<.2&&Finite(axle)&&axle<1e-6&&tick.MaxAngularResidual<1e-6&&
+                        tick.MaxDifferentialResidual<1e-6&&tick.DifferentialLoss>=-1e-7&&tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7,"RSC comparison physics ledger");
+                    double heat=0,request=0,gap=0;
+                    int lowMask=0,gapMask=0;
+                    for(int w=0;w<4;w++)
+                    {
+                        var corner=(RefinedSuspensionSupport.Corner)w;
+                        double additional=rig.LastRscAddedTorque(corner);
+                        Require(additional>=0&&additional<=SpatialRscController.MaximumBrakeRequest&&(w<2||additional==0),"RSC wheel brake bounds");
+                        request=Math.Max(request,additional);heat+=rig.LastBrakeThermal(corner).Input;
+                        // Actual final sample, regardless of assist mode. Low load
+                        // and positive geometric gap are separate observations.
+                        var contact=rig.Evaluate(corner,heights[w]);
+                        double clearance=rig.HubPosition(corner).y-rig.EffectiveTireRadius(corner)-heights[w];
+                        Require(contact.Attached&&Finite(clearance)&&Finite(contact.GroundForce)&&contact.GroundForce>=0,"RSC contact sample");
+                        gap=Math.Max(gap,clearance);
+                        if(contact.GroundForce<=100){lowMask|=1<<w;lowSamples++;}
+                        if(clearance>.01){gapMask|=1<<w;gapSamples++;}
+                    }
+                    Require(Math.Abs(heat-tick.BrakeLoss)<1e-5,"RSC thermal ledger");
+                    double factor=rig.LastRscAppliedEngineFactor;
+                    Require(factor>=SpatialRscController.MinimumEngineFactor-1e-12&&factor<=1&&rscRemoved>=0&&
+                        escRemoved>=0&&escRemoved+rscRemoved<=2*driveTorque*dt+1e-6&&
+                        (mode!=0||rscRemoved==0&&factor==1&&!rig.LastRsc.Active)&&
+                        (mode==2||request==0&&!rig.LastRscSuppressedEsc)&&(driveTorque>0||rscRemoved==0&&factor==1),"RSC comparison option isolation");
+                    var attitude=rig.Attitude();
+                    double roll=attitude.RollDegrees,delta=roll-lastRoll;
+                    if(delta>180)delta-=360;if(delta< -180)delta+=360;
+                    double rate=delta/dt;lastRoll=roll;
+                    var loads=tick.MeanLoads;
+                    Require(Finite(loads.Left)&&Finite(loads.Right)&&loads.Left>=0&&loads.Right>=0,"RSC mean loads");
+                    bool loadValid=loads.Total>.2*rig.TotalMass*9.81;
+                    double transfer=loadValid?(loads.Left-loads.Right)/loads.Total:0;
+                    var heading=session.Heading;
+                    double yaw=Math.Atan2(heading.x,heading.z)*180/Math.PI;
+                    forward=session.ForwardSpeed;
+                    double lateral=session.Center.x-origin.x;
+                    Require(Finite(roll)&&Finite(rate)&&Finite(yaw)&&Finite(forward)&&Finite(lateral)&&Finite(transfer)&&
+                        Math.Abs(transfer)<=1.000001&&Finite(tick.DriveWork),"RSC independent motion metrics");
+                    if(loadValid){peakTransfer=Math.Max(peakTransfer,Math.Abs(transfer));loadTicks++;}
+                    peakRoll=Math.Max(peakRoll,Math.Abs(roll));rollSquares+=roll*roll;peakRate=Math.Max(peakRate,Math.Abs(rate));
+                    peakGap=Math.Max(peakGap,gap);peakYaw=Math.Max(peakYaw,Math.Abs(yaw));peakLateral=Math.Max(peakLateral,Math.Abs(lateral));
+                    if((gapMask&5)==5||(gapMask&10)==10)sideLift++;
+                    if(gapMask==15)allGap++;
+                    peakRisk=Math.Max(peakRisk,rig.LastRsc.Risk);
+                    if(factor<1)powerTicks++;if(request>0)brakeTicks++;if(rig.LastRscSuppressedEsc)suppressedTicks++;
+                    escCut+=escRemoved;rscCut+=rscRemoved;tcsCut+=tick.TcsCutAngularImpulse;
+                    peakBrake=Math.Max(peakBrake,request);drive+=tick.DriveWork;brakeLoss+=tick.BrakeLoss;tireLoss+=tick.TireLoss;
+                    peakResidual=Math.Max(peakResidual,residual);peakAxle=Math.Max(peakAxle,axle);
+                    samples.WriteLine(Csv(grip,scenario,side,name,k+1,steer,2*driveTorque,drop?1:0,roll,rate,transfer,loadValid?1:0,
+                        lowMask,gapMask,gap,yaw,lateral,forward,rig.LastRsc.Risk,factor,request,rig.LastRscSuppressedEsc?1:0,
+                        escRemoved,rscRemoved,tick.TcsCutAngularImpulse,tick.DriveWork,tick.BrakeLoss,tick.TireLoss,residual,axle));
+                }
+                double rms=Math.Sqrt(rollSquares/horizon);
+                summary.WriteLine(Csv(grip,scenario,side,name,horizon,horizon*(double)dt,peakRoll,rms,peakRate,peakTransfer,loadTicks,
+                    lowSamples,gapSamples,peakGap,sideLift,allGap,peakYaw,peakLateral,forward,peakRisk,powerTicks,brakeTicks,suppressedTicks,
+                    escCut,rscCut,tcsCut,peakBrake,drive,brakeLoss,tireLoss,peakResidual,peakAxle));
+                var metrics=new[]{peakRoll,rms,peakRate,peakTransfer,(double)lowSamples,(double)gapSamples,peakGap,(double)sideLift,peakYaw,forward,brakeLoss};
+                if(mode==0)baseline=metrics;
+                else
+                {
+                    var delta=new object[15];delta[0]=grip;delta[1]=scenario;delta[2]=side;delta[3]=name;
+                    for(int i=0;i<metrics.Length;i++)delta[4+i]=metrics[i]-baseline[i];
+                    pairs.WriteLine(Csv(delta));pairRows++;
+                }
+                Console.WriteLine(Csv("VECTOR LAB RSC COMPARISON TRIAL",grip,scenario,side,name,peakRoll,peakGap,sideLift,powerTicks,brakeTicks,peakAxle));
+                rows++;powerTotal+=powerTicks;brakeTotal+=brakeTicks;gapTotal+=gapSamples;
+                summary.Flush();samples.Flush();pairs.Flush();
+                session.Reset();
+                Require(!rig.LastRsc.Active&&!rig.LastRscBrake.Active&&rig.LastRscAppliedEngineFactor==1&&
+                    rig.LastRscRejectedAxleAngularImpulse==0&&!rig.LastRscSuppressedEsc,"RSC comparison reset");
+            }
+        }
+        // Coverage and physical accounting, not a forced favorable outcome.
+        Require(rows==36&&pairRows==24&&powerTotal>0&&brakeTotal>0&&gapTotal>0,"RSC comparison coverage");
+        Console.WriteLine("VECTOR LAB SPATIAL RSC COMPARISON PASS | "+rows+" trials | "+pairRows+" pairs | "+prefix+"-summary.csv");
+    }
+
     private static void SpatialStabilityComparison(bool extended)
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -3251,6 +3402,11 @@ internal static class Program
             try{SpatialStabilityComparison(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB STABILITY BENCHMARK FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-rsc-benchmark")
+        {
+            try{SpatialRscComparison(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB RSC BENCHMARK FAIL | "+e);return 1;}
+        }
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -3275,7 +3431,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
