@@ -18,18 +18,21 @@ namespace VectorLab.Research
         }
         // At most one loaded front wheel, and only with coherent roll/load evidence.
         // Unloaded means low sampled normal force, not confirmed geometric lift.
-        public static BrakeResult SelectBrake(Result state,int supportedMask,int availableMask)
+        public const double BrakeRiskRelease=.18;
+        public static BrakeResult SelectBrake(Result state,int supportedMask,int availableMask,bool hysteresis=false,int heldMask=0)
         {
             if((supportedMask&~15)!=0||(availableMask&~supportedMask)!=0)throw new ArgumentException("Invalid RSC support masks");
             int unloaded=15^supportedMask;
-            if(state.Risk<=BrakeRiskStart)return new BrakeResult(0,unloaded,0);
+            if(state.Risk<=(hysteresis?BrakeRiskRelease:BrakeRiskStart))return new BrakeResult(0,unloaded,0);
             double sign=Math.Sign(Math.Abs(state.PredictedRollDegrees)>Math.Abs(state.RollDegrees)?state.PredictedRollDegrees:state.RollDegrees);
             double transfer=sign*state.LoadTransfer;
             if(sign==0||transfer<MinimumSignedTransfer)return new BrakeResult(0,unloaded,0);
             int target=sign>0?1:2,opposite=sign>0?10:5;
-            if((availableMask&target)==0||(transfer<TransferStart&&(unloaded&opposite)==0))
+            if((availableMask&target)==0||(transfer<TransferStart&&(unloaded&opposite)==0)||
+                (hysteresis&&heldMask!=target&&state.Risk<=BrakeRiskStart))
                 return new BrakeResult(0,unloaded,0);
-            return new BrakeResult(target,unloaded,MaximumBrakeRequest*Clamp01((state.Risk-BrakeRiskStart)/(1-BrakeRiskStart)));
+            double start=hysteresis?BrakeRiskRelease:BrakeRiskStart;
+            return new BrakeResult(target,unloaded,MaximumBrakeRequest*Clamp01((state.Risk-start)/(1-start)));
         }
         public readonly struct BrakeRequest
         {
