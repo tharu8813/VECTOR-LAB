@@ -67,6 +67,17 @@ namespace VectorLab.Research
         {
             x=Math.Max(0,Math.Min(1,x));return x*x*(3-2*x);
         }
+        // Read-only snapshot for controllers evaluated before the tire solve.
+        // Do not advance hysteresis from speculative or cached assist queries.
+        public double CurrentFactor(double forward,double lateral,double load,double surface)
+        {
+            if(!Finite(forward)||!Finite(lateral)||Math.Abs(forward)>300||Math.Abs(lateral)>300||
+                !(load>=0&&load<=RefinedUnsprungSuspension.MaxTireForce)||!(surface>=0&&surface<=2))
+                throw new ArgumentException("Invalid sliding grip sample");
+            if(load==0||surface==0)return 1;
+            double speedWeight=Smooth((Math.Max(Math.Abs(forward),Math.Abs(lateral))-2)/3);
+            return 1-(1-MinimumFactor)*speedWeight*Sliding;
+        }
         public double Step(double forward,double rim,double lateral,double load,double surface,double dt)
         {
             if(!Finite(forward)||!Finite(rim)||!Finite(lateral)||Math.Abs(forward)>300||
