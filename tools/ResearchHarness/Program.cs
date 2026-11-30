@@ -56,6 +56,7 @@ internal static class Program
         yield return ("spatial-mechanical-parking",SpatialMechanicalParkingChecks);
         yield return ("spatial-parking-drift",SpatialParkingDriftChecks);
         yield return ("spatial-parking-recovery",()=>SpatialParkingRecoveryChecks(false));
+        yield return ("spatial-adaptive-countersteer",()=>SpatialAdaptiveCountersteerChecks(false));
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1730,6 +1731,141 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialAdaptiveCountersteerChecks(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        string Csv(params object[] values)=>string.Join(",",Array.ConvertAll(values,x=>
+            x is double a?a.ToString("R",CultureInfo.InvariantCulture):
+            x is float b?b.ToString("R",CultureInfo.InvariantCulture):Convert.ToString(x,CultureInfo.InvariantCulture)));
+        float Policy(double u,double v,double yaw,double grip,bool valid=true)=>RefinedDrivingHandling.RecoverySteer(u,v,yaw,grip,valid);
+        int pure=0;
+        foreach(double speed in new[]{-10d,0,3,3.1,4.5,6,10,20})
+        foreach(double side in new[]{-20d,-2,-.01,0,.01,2,20})
+        foreach(double yaw in new[]{-5d,-.5,0,.5,5})
+        foreach(double grip in new[]{0d,.72,1})
+        {
+            double command=Policy(speed,side,yaw,grip);
+            Require(Math.Abs(command)<=RefinedDrivingHandling.RecoveryMaximumCommand&&command==-Policy(speed,-side,-yaw,grip),
+                "Recovery policy bounds/mirror");
+            if(speed<=3)Require(command==0,"Recovery crawl/reverse neutral");
+            Require(Policy(speed,side,yaw,grip,false)==0,"Invalid measurement neutral");
+            pure++;
+        }
+        Require(Policy(8,2,0,1)>0&&Policy(8,-2,0,1)<0&&Policy(8,0,1,1)<0&&Policy(8,0,-1,1)>0&&
+            Policy(8,0,0,1)==0&&Policy(8,.01,0,1)==0,"Recovery feedback signs/deadband");
+        Require(Math.Abs(Policy(8,2,0,.72))<Math.Abs(Policy(8,2,0,1))&&
+            Policy(double.NaN,0,0,1)==0&&Policy(8,double.PositiveInfinity,0,1)==0&&Policy(8,0,21,1)==0&&
+            Policy(8,0,1,double.NaN)==0&&Policy(8,0,1,-1)==0,"Recovery authority and invalid input guard");
+        // Same slip and yaw at different speeds isolates the smooth speed fade.
+        Require(Math.Abs(Policy(4.5,1.125,0,1))<Math.Abs(Policy(6,1.5,0,1)),"Recovery speed fade");
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int horizon=extended?600:120,parkStart=extended?120:24,release=extended?240:48,straighten=extended?420:84;
+        string prefix="Logs/ResearchHarness/spatial-adaptive-countersteer-"+(extended?"extended":"ci");
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter(prefix+"-ticks.csv");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        csv.WriteLine("grip,turn_sign,esc,mode,tick,parking,command,actual_steer_deg,prior_forward_m_s,prior_lateral_m_s,prior_yaw_rad_s,prior_rear_grip,prior_valid,forward_m_s,lateral_m_s,yaw_rad_s,slip_deg,slip_valid,rear_grip,brake_loss_j,tire_loss_j,parking_work_j,momentum_residual_ns");
+        summary.WriteLine("grip,turn_sign,esc,mode,ticks,post_valid_slip_ticks,post_rms_slip_deg,post_peak_slip_deg,post_rms_yaw_rad_s,post_peak_yaw_rad_s,post_command_abs_integral_s,post_command_variation,final_speed_m_s,delta_rms_slip_deg,delta_rms_yaw_rad_s");
+        int trials=0,ticks=0,active=0;double totalParking=0;
+        foreach(float grip in new[]{1f,.25f})
+        foreach(int sign in new[]{-1,1})
+        foreach(bool esc in new[]{false,true})
+        {
+            var common=new double[release,10];
+            double neutralRms=0,neutralYaw=0;
+            foreach(int mode in new[]{0,1,2})
+            {
+                // 0 neutral, 1 fixed opposite, 2 measured feedback.
+                var session=new RefinedSpatialDrivingSession(road:new RefinedSpatialRoad(grip:grip),
+                    experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalSlidingGripAssist:esc,
+                    experimentalTireRelaxation:true,experimentalAbs:true,experimentalAbsValve:true,
+                    experimentalEbd:true,experimentalBrakeHydraulics:true,experimentalBrakePressure:true,
+                    experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalEsc:esc,
+                    experimentalAssistFailsafe:esc,experimentalEscRoadFrame:esc);
+                var rig=session.Rig;var v=Vector3.forward*8+Vector3.right*(sign*2);
+                for(int i=0;i<rig.Model.NodeCount;i++)
+                {
+                    var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*v);
+                }
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+                var previousHeading=session.Heading;
+                double priorForward=8,priorSide=sign*2,priorYaw=0,priorGrip=1;
+                bool priorValid=true;
+                double peakSlip=0,slipSquares=0,peakYaw=0,yawSquares=0,commandIntegral=0,commandVariation=0,previousCommand=0,finalSpeed=0;
+                int validTicks=0;
+                for(int k=0;k<horizon;k++)
+                {
+                    bool park=k>=parkStart&&k<release;
+                    float command=k<release?sign*.45f:k>=straighten||mode==0?0:
+                        mode==1?-sign*.45f:Policy(priorForward,priorSide,priorYaw,priorGrip,priorValid);
+                    if(mode==2&&k>=release&&k<straighten)
+                    {
+                        if(!priorValid||priorForward<=3)Require(command==0,"Recovery invalid state command");
+                        if(command!=0)active++;
+                    }
+                    double steerBefore=session.Steering;
+                    var before=rig.Momentum();
+                    var tick=session.Step(new RefinedSpatialDrivingSession.Input(steer:command,parkingBrake:park));
+                    var heading=session.Heading;var velocity=rig.Solver.Momentum()/rig.SprungMass;
+                    double forward=Vector3.Dot(velocity,heading),side=Vector3.Dot(velocity,Vector3.Cross(Vector3.up,heading));
+                    bool valid=forward>=RefinedDrivingHandling.RecoveryMinimumSpeed;
+                    double slip=valid?Math.Atan2(side,forward)*180/Math.PI:0;
+                    double yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(previousHeading,heading),Vector3.up),Vector3.Dot(previousHeading,heading))/dt;
+                    previousHeading=heading;
+                    double heat=0,rearGrip=0,escRequest=0;
+                    for(int w=0;w<4;w++)
+                    {
+                        var c=(RefinedSuspensionSupport.Corner)w;
+                        heat+=rig.LastBrakeThermal(c).Input;escRequest=Math.Max(escRequest,rig.LastEscAddedTorque(c));
+                        if(w>=2)rearGrip+=.5*rig.SlidingGripFactor(c);
+                    }
+                    double work=rig.LastMechanicalParkingLoss;
+                    double error=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    Require(Finite(forward)&&Finite(side)&&Finite(yaw)&&Finite(slip)&&rearGrip>=SpatialSlidingGrip.MinimumFactor&&rearGrip<=1&&
+                        Finite(error)&&error<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                        tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7&&work>=0&&work<=tick.BrakeLoss+1e-8&&
+                        Math.Abs(heat-tick.BrakeLoss)<1e-5&&(!esc?escRequest==0:escRequest<=SpatialEscController.MaximumRequest),
+                        "Recovery controller physics audit");
+                    Require(Math.Abs(command)<=1&&Math.Abs(session.Steering)<=RefinedDrivingHandling.MaximumSteering+1e-5&&
+                        Math.Abs(session.Steering-steerBefore)<=150*dt+1e-5&&rig.MechanicalParkingRequested==park&&
+                        (park||work==0),"Recovery actuator and parking bounds");
+                    if(k<release)
+                    {
+                        double[] measured={forward,side,yaw,rearGrip,work,tick.BrakeLoss,tick.TireLoss,escRequest,session.Steering,command};
+                        for(int j=0;j<measured.Length;j++)
+                        {
+                            if(mode==0)common[k,j]=measured[j];
+                            else Require(Math.Abs(measured[j]-common[k,j])<=1e-8,"Recovery pre-treatment parity");
+                        }
+                    }
+                    else
+                    {
+                        if(valid){validTicks++;slipSquares+=slip*slip;peakSlip=Math.Max(peakSlip,Math.Abs(slip));}
+                        yawSquares+=yaw*yaw;peakYaw=Math.Max(peakYaw,Math.Abs(yaw));
+                        commandIntegral+=Math.Abs(command)*dt;commandVariation+=Math.Abs(command-previousCommand);
+                    }
+                    totalParking+=work;finalSpeed=Math.Sqrt(forward*forward+side*side);
+                    csv.WriteLine(Csv(grip,sign,esc?1:0,mode,k+1,park?1:0,command,session.Steering,
+                        priorForward,priorSide,priorYaw,priorGrip,priorValid?1:0,forward,side,yaw,slip,valid?1:0,rearGrip,
+                        tick.BrakeLoss,tick.TireLoss,work,error));
+                    priorForward=forward;priorSide=side;priorYaw=yaw;priorGrip=rearGrip;
+                    priorValid=rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0;
+                    previousCommand=command;ticks++;
+                }
+                double rms=validTicks==0?0:Math.Sqrt(slipSquares/validTicks),yawRms=Math.Sqrt(yawSquares/(horizon-release));
+                if(mode==0){neutralRms=rms;neutralYaw=yawRms;}
+                summary.WriteLine(Csv(grip,sign,esc?1:0,mode,horizon,validTicks,rms,peakSlip,yawRms,peakYaw,commandIntegral,
+                    commandVariation,finalSpeed,rms-neutralRms,yawRms-neutralYaw));
+                session.Reset();
+                Require(session.Steering==0&&!rig.MechanicalParkingRequested&&rig.LastMechanicalParkingLoss==0,"Recovery reset");
+                trials++;
+            }
+        }
+        Require(pure==840&&trials==24&&ticks==24*horizon&&active>0&&totalParking>0,"Adaptive recovery coverage");
+        Console.WriteLine($"VECTOR LAB ADAPTIVE COUNTERSTEER PASS | {pure} pure | {trials} trials | {ticks} ticks | {active} active feedback ticks");
     }
 
     private static void SpatialParkingRecoveryChecks(bool extended)
@@ -5436,6 +5572,11 @@ internal static class Program
             try{SpatialLowSpeedEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB LOW SPEED ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-adaptive-countersteer")
+        {
+            try{SpatialAdaptiveCountersteerChecks(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB ADAPTIVE COUNTERSTEER FAIL | "+e);return 1;}
+        }
         if(args.Length==1&&args[0]=="--spatial-parking-recovery")
         {
             try{SpatialParkingRecoveryChecks(true);return 0;}
@@ -5470,7 +5611,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}

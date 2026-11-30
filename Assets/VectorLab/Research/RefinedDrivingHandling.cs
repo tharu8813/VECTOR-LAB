@@ -19,6 +19,30 @@ namespace VectorLab.Research
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
         }
+        // Experimental recovery driver, not an automatic steering override.
+        // Positive lateral velocity points right; steer toward the direction
+        // of travel and oppose measured positive yaw. The existing steering
+        // actuator remains responsible for angle and slew-rate limits.
+        public const double RecoveryMinimumSpeed=3,RecoveryFullSpeed=6,RecoveryMaximumCommand=.75;
+        public const double RecoverySlipGain=1.6,RecoveryYawGain=.35,RecoveryDeadband=.025;
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        public static float RecoverySteer(double forward,double lateral,double yawRadiansPerSecond,double rearGrip,bool valid=true)
+        {
+            // Neutral request for unavailable measurements, reverse/crawl,
+            // or out-of-envelope inputs. No persistent state or injected force.
+            if(!valid||!Finite(forward)||!Finite(lateral)||!Finite(yawRadiansPerSecond)||
+                forward<=RecoveryMinimumSpeed||forward>300||Math.Abs(lateral)>300||
+                Math.Abs(yawRadiansPerSecond)>20||!(rearGrip>=0&&rearGrip<=1))return 0;
+            double slip=Math.Atan2(lateral,forward);
+            double error=RecoverySlipGain*slip-RecoveryYawGain*yawRadiansPerSecond;
+            double magnitude=Math.Max(0,Math.Abs(error)-RecoveryDeadband);
+            double command=Math.Sign(error)*Math.Min(RecoveryMaximumCommand,magnitude);
+            double fade=Math.Min(1,(forward-RecoveryMinimumSpeed)/(RecoveryFullSpeed-RecoveryMinimumSpeed));
+            fade=fade*fade*(3-2*fade);
+            // Reduced authority during sliding; recover authority smoothly
+            // with rear capacity, not a discontinuous steering mode change.
+            return (float)(command*fade*(.5+.5*rearGrip));
+        }
         public enum CameraMode { Chase, Near, Overhead }
         public readonly struct CameraPose
         {
