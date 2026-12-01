@@ -2334,14 +2334,14 @@ internal static class Program
                         if(profile==15||profile==17||profile==18)
                             actuatorCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{input.Steer:R},{steeringSpeed:R},{priorSteering:R},{steeringTarget:R},{actualSteering:R},{steeringRate:R},{rateLimited},{leftSteer:R},{rightSteer:R},{rearLeftSteer:R},{rearRightSteer:R}"));
                         if(profile==17)steeringReference.Add(k+1,(priorSteering,input.Steer,actualSteering,steeringSpeed,side,yaw,input.ThrottlePedal));
-                        if(profile==18&&steeringReference.TryGetValue(k+1,out var reference)&&
-                            reference.Prior==priorSteering&&reference.Speed==steeringSpeed&&reference.Side==side&&reference.Yaw==yaw&&reference.Gas==input.ThrottlePedal)
+                        if(profile==18&&steeringReference.TryGetValue(k+1,out var steeringSample)&&
+                            steeringSample.Prior==priorSteering&&steeringSample.Speed==steeringSpeed&&steeringSample.Side==side&&steeringSample.Yaw==yaw&&steeringSample.Gas==input.ThrottlePedal)
                         {
                             steeringMatched++;actuatorMatchedTicks++;
-                            if(reference.Request!=input.Steer)
+                            if(steeringSample.Request!=input.Steer)
                             {
                                 steeringRequestDiff++;
-                                if(reference.Actual==actualSteering){steeringMasked++;actuatorMaskedTicks++;}
+                                if(steeringSample.Actual==actualSteering){steeringMasked++;actuatorMaskedTicks++;}
                                 else {steeringDiverged++;actuatorDivergedTicks++;}
                             }
                         }
