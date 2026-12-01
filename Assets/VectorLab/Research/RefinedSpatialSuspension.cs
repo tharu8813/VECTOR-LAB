@@ -60,8 +60,48 @@ namespace VectorLab.Research
         }
         private readonly TireYawLedger[] tireYaw=new TireYawLedger[4];
         public TireYawLedger LastTireYaw(RefinedSuspensionSupport.Corner c)=>tireYaw[Index(c)];
+        // Requested central strut and guide impulses at the same weighted
+        // anchors used for distribution to mobile chassis nodes. Their
+        // opposite hub reactions are kept separate. All yaw terms use the
+        // same fixed tick-start cabin reference as the traction ledger.
+        public readonly struct TransferLedger
+        {
+            public readonly Vector3 StrutBody,GuideBody,Hub;
+            public readonly double StrutYaw,GuideYaw,HubYaw;
+            public Vector3 Body=>StrutBody+GuideBody;
+            public double BodyYaw=>StrutYaw+GuideYaw;
+            public TransferLedger(Vector3 strut,Vector3 guide,Vector3 hub,double strutYaw,double guideYaw,double hubYaw)
+            {StrutBody=strut;GuideBody=guide;Hub=hub;StrutYaw=strutYaw;GuideYaw=guideYaw;HubYaw=hubYaw;}
+            public TransferLedger Add(Vector3 origin,Vector3 anchor,Vector3 hub,Vector3 bodyImpulse,bool guide)
+            {
+                double bodyYaw=Vector3.Cross(anchor-origin,bodyImpulse).y;
+                double hubYaw=Vector3.Cross(hub-origin,-bodyImpulse).y;
+                return new TransferLedger(StrutBody+(guide?Vector3.zero:bodyImpulse),GuideBody+(guide?bodyImpulse:Vector3.zero),
+                    Hub-bodyImpulse,StrutYaw+(guide?0:bodyYaw),GuideYaw+(guide?bodyYaw:0),HubYaw+hubYaw);
+            }
+        }
+        private readonly TransferLedger[] transferYaw=new TransferLedger[4];
+        public TransferLedger LastTransferYaw(RefinedSuspensionSupport.Corner c)=>transferYaw[Index(c)];
+        // Orbital momentum about the supplied fixed reference, not rigid
+        // body inertia times cabin yaw rate. Wheels are point hub masses.
+        public double BodyOrbitalYaw(Vector3 origin)
+        {
+            double total=0;
+            for(int i=0;i<Model.NodeCount;i++)
+            {
+                var n=Model.Node(i);
+                if(!n.Fixed)total+=Vector3.Cross(Solver.Position(i)-origin,Solver.Velocity(i)*n.Mass).y;
+            }
+            return total;
+        }
+        public double HubOrbitalYaw(Vector3 origin)
+        {
+            double total=0;
+            for(int i=0;i<4;i++)total+=Vector3.Cross(hub[i]-origin,velocity[i]*WheelMass).y;
+            return total;
+        }
         private void ClearTireYaw()
-        {Array.Clear(tireYaw,0,4);LastTireYawOrigin=LastTireYawHeading=Vector3.zero;}
+        {Array.Clear(tireYaw,0,4);Array.Clear(transferYaw,0,4);LastTireYawOrigin=LastTireYawHeading=Vector3.zero;}
         public bool ExperimentalSlidingGrip { get; }
         public bool ExperimentalSlidingGripAssist { get; }
         public double LastAssistMinimumGripFactor { get; private set; }=1;
@@ -1537,6 +1577,7 @@ namespace VectorLab.Research
                     Solver.ApplyImpulse(layout.MountNode(c,1),lowerShare);
                     Solver.ApplyImpulse(upperMounts[i,0],upperShare);
                     Solver.ApplyImpulse(upperMounts[i,1],upperShare);
+                    if(CaptureTireYawLedger&&commands!=null)transferYaw[i]=transferYaw[i].Add(LastTireYawOrigin,samples[i].Mount,hub[i],j,false);
                     // Equal and opposite central strut impulses, plus external gravity and normal support.
                     var guideHub=Vector3.zero;
                     if(Guided)for(int slot=0;slot<2;slot++)
@@ -1546,6 +1587,7 @@ namespace VectorLab.Research
                         var impulse=g.ForceOnHub*h;
                         Solver.ApplyImpulse(layout.MountNode(c,slot),-impulse*(1-InboardWeight));
                         Solver.ApplyImpulse(layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot),-impulse*InboardWeight);
+                        if(CaptureTireYawLedger&&commands!=null)transferYaw[i]=transferYaw[i].Add(LastTireYawOrigin,g.Anchor,hub[i],-impulse,true);
                         guideHub+=impulse;guide-=impulse;
                     }
                     velocity[i]+=(roadImpulse-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
