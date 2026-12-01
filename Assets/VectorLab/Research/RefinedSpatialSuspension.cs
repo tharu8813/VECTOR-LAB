@@ -100,8 +100,25 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++)total+=Vector3.Cross(hub[i]-origin,velocity[i]*WheelMass).y;
             return total;
         }
+        // A flat-road, no-body-contact orbital yaw audit. Do not report
+        // closure for an unsupported contact path, even if its net impulse
+        // happens to cancel. This is yaw about a fixed reference, not spin
+        // of the scalar wheel axles or a complete 3D angular-momentum audit.
+        public readonly struct OrbitalYawAudit
+        {
+            public readonly bool Captured,Eligible;
+            public readonly double BodyDelta,HubDelta,Traction,BodyReaction,HubReaction;
+            public double TotalDelta=>BodyDelta+HubDelta;
+            public double Residual=>TotalDelta-Traction;
+            public double BodyResidual=>BodyDelta-BodyReaction;
+            public double HubResidual=>HubDelta-HubReaction-Traction;
+            public double ReactionResidual=>BodyReaction+HubReaction;
+            public OrbitalYawAudit(bool eligible,double body,double hub,double traction,double bodyReaction,double hubReaction)
+            {Captured=true;Eligible=eligible;BodyDelta=body;HubDelta=hub;Traction=traction;BodyReaction=bodyReaction;HubReaction=hubReaction;}
+        }
+        public OrbitalYawAudit LastOrbitalYawAudit { get; private set; }
         private void ClearTireYaw()
-        {Array.Clear(tireYaw,0,4);Array.Clear(transferYaw,0,4);LastTireYawOrigin=LastTireYawHeading=Vector3.zero;}
+        {Array.Clear(tireYaw,0,4);Array.Clear(transferYaw,0,4);LastTireYawOrigin=LastTireYawHeading=Vector3.zero;LastOrbitalYawAudit=default;}
         public bool ExperimentalSlidingGrip { get; }
         public bool ExperimentalSlidingGripAssist { get; }
         public double LastAssistMinimumGripFactor { get; private set; }=1;
@@ -1360,11 +1377,19 @@ namespace VectorLab.Research
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
-            if(CaptureTireYawLedger&&commands!=null)
+            bool captureYaw=CaptureTireYawLedger&&commands!=null;
+            // Only vertical normal/gravity forces can be excluded from yaw
+            // without measuring their application points. Conservatively
+            // disallow body contact, terrain contact, breakage and nonflat road.
+            bool yawEligible=captureYaw&&!GroundContact&&!Breakable&&
+                (road==null||road.Shape==RefinedSpatialRoad.Profile.Flat&&!road.UseBodyTerrainContact);
+            double bodyYawStart=0,hubYawStart=0;
+            if(captureYaw)
             {
                 LastTireYawOrigin=(Solver.Position(14)+Solver.Position(15))*.5f;
                 var heading=Attitude().Forward;heading.y=0;
                 LastTireYawHeading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
+                bodyYawStart=BodyOrbitalYaw(LastTireYawOrigin);hubYawStart=HubOrbitalYaw(LastTireYawOrigin);
             }
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
@@ -1567,6 +1592,8 @@ namespace VectorLab.Research
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
                     var j=samples[i].ForceOnBody*h;
+                    if(yawEligible&&(!samples[i].Attached||detached[i]||samples[i].GroundNormal.x!=0||
+                        samples[i].GroundNormal.z!=0||samples[i].ExtraGroundForce.sqrMagnitude>0))yawEligible=false;
                     var roadImpulse=samples[i].GroundNormal*(samples[i].GroundForce*h);
                     // The secondary curb impulse is an external reaction,
                     // not additional tire grip. Include it in momentum audit.
@@ -1785,6 +1812,18 @@ namespace VectorLab.Research
             {
                 LastLsdCondition=SpatialLsdCondition.Step(LsdCondition,differentialLoss,Math.Min(300,(Solver.Momentum()/SprungMass).magnitude),dt);
                 LsdCondition=LastLsdCondition.Stored;
+            }
+            if(captureYaw)
+            {
+                double tractionYaw=0,bodyReactionYaw=0,hubReactionYaw=0;
+                for(int i=0;i<4;i++)
+                {
+                    tractionYaw+=tireYaw[i].Yaw;bodyReactionYaw+=transferYaw[i].BodyYaw;hubReactionYaw+=transferYaw[i].HubYaw;
+                }
+                yawEligible&=ccdHits==0&&bodyTerrainHits==0&&
+                    (Solver.ContactImpulse-contactBefore).sqrMagnitude==0;
+                LastOrbitalYawAudit=new OrbitalYawAudit(yawEligible,BodyOrbitalYaw(LastTireYawOrigin)-bodyYawStart,
+                    HubOrbitalYaw(LastTireYawOrigin)-hubYawStart,tractionYaw,bodyReactionYaw,hubReactionYaw);
             }
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,

@@ -1748,6 +1748,51 @@ internal static class Program
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         const float dt=RefinedSpatialDrivingSession.Dt;
+        // Capture must be observational: matched flat sessions with capture
+        // on/off are stepped with identical inputs, including parking.
+        int parityTicks=0;
+        RefinedSpatialDrivingSession MakeAuditSession(RefinedSpatialRoad road)=>new RefinedSpatialDrivingSession(
+            RefinedAxleDifferential.Mode.LimitedSlip,road:road,experimentalMechanicalParking:true);
+        foreach(int sign in new[]{-1,1})
+        {
+            var a=MakeAuditSession(new RefinedSpatialRoad());var b=MakeAuditSession(new RefinedSpatialRoad());
+            a.Rig.CaptureTireYawLedger=true;
+            foreach(var session in new[]{a,b})
+            {
+                var rig=session.Rig;var seed=Vector3.forward*7;
+                for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
+            }
+            for(int k=0;k<48;k++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(k<12||k>=24?.5f:0,0,0,sign*.4f,parkingBrake:k>=12&&k<24);
+                var ta=a.Step(input);var tb=b.Step(input);
+                var audit=a.Rig.LastOrbitalYawAudit;
+                Require(audit.Captured&&audit.Eligible&&Math.Abs(audit.Residual)<.25&&!b.Rig.LastOrbitalYawAudit.Captured,
+                    "Capture eligibility and flat orbital balance");
+                Require((a.Center-b.Center).sqrMagnitude==0&&(a.Heading-b.Heading).sqrMagnitude==0&&
+                    (a.Rig.Momentum()-b.Rig.Momentum()).sqrMagnitude==0&&ta.TireLoss==tb.TireLoss&&
+                    ta.BrakeLoss==tb.BrakeLoss&&ta.DifferentialLoss==tb.DifferentialLoss,"Capture physical parity");
+                for(int i=0;i<a.Rig.Model.NodeCount;i++)
+                    Require((a.Rig.Solver.Position(i)-b.Rig.Solver.Position(i)).sqrMagnitude==0&&
+                        (a.Rig.Solver.Velocity(i)-b.Rig.Solver.Velocity(i)).sqrMagnitude==0,"Capture node parity");
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;
+                    Require((a.Rig.HubPosition(c)-b.Rig.HubPosition(c)).sqrMagnitude==0&&
+                        (a.Rig.HubVelocity(c)-b.Rig.HubVelocity(c)).sqrMagnitude==0&&
+                        a.Rig.AngularSpeed(c)==b.Rig.AngularSpeed(c),"Capture wheel parity");
+                }
+                parityTicks++;
+            }
+        }
+        foreach(var road in new[]{new RefinedSpatialRoad(RefinedSpatialRoad.Profile.Bank,.05f),
+            new RefinedSpatialRoad(useBodyTerrainContact:true)})
+        {
+            var session=MakeAuditSession(road);session.Rig.CaptureTireYawLedger=true;
+            session.Step(new RefinedSpatialDrivingSession.Input());
+            Require(session.Rig.LastOrbitalYawAudit.Captured&&!session.Rig.LastOrbitalYawAudit.Eligible,"Unsupported contact audit exclusion");
+        }
         // Central reaction pairs conserve momentum and yaw about a fixed reference.
         var origin=new Vector3(3,0,5);
         var anchor=origin+new Vector3(1,0,2);var hub=anchor-Vector3.right;
@@ -1851,7 +1896,7 @@ internal static class Program
             pure+=8;
         }
         int horizon=extended?2400:360,trials=0,ticks=0,attempts=0,sustains=0,pulseTicks=0,observeTicks=0,wheelSamples=0,lowSpeedReleases=0;
-        double totalParking=0;
+        double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
         string prefix="Logs/ResearchHarness/spatial-drift-entry-tuning-"+(extended?"extended":"ci");
         using var csv=new StreamWriter(prefix+"-ticks.csv");
@@ -1860,6 +1905,10 @@ internal static class Program
         using var wheels=new StreamWriter(prefix+"-wheels.csv");
         using var yawCsv=new StreamWriter(prefix+"-yaw.csv");
         using var transferCsv=new StreamWriter(prefix+"-transfer.csv");
+        using var closureCsv=new StreamWriter(prefix+"-closure.csv");
+        using var closureSummary=new StreamWriter(prefix+"-closure-summary.csv");
+        closureCsv.WriteLine("course,fixture,profile,tick,phase,body_delta_nms,hub_delta_nms,traction_nms,body_residual_nms,hub_residual_nms,internal_reaction_residual_nms,total_residual_nms");
+        closureSummary.WriteLine("course,fixture,profile,ticks,peak_abs_residual_nms,sum_abs_residual_nms,sum_abs_traction_nms,normalized_abs_residual");
         transferCsv.WriteLine("course,fixture,profile,tick,phase,front_strut_yaw_nms,front_guide_yaw_nms,rear_strut_yaw_nms,rear_guide_yaw_nms,hub_reaction_yaw_nms,traction_yaw_nms,body_orbital_yaw_delta_nms,hub_orbital_yaw_delta_nms,body_unassigned_yaw_nms,hub_unassigned_yaw_nms,body_hub_reaction_yaw_residual_nms,reaction_impulse_residual_ns,heading_yaw_rad_s");
         yawCsv.WriteLine("course,fixture,profile,tick,phase,front_lateral_ns,rear_lateral_ns,front_longitudinal_ns,rear_longitudinal_ns,front_longitudinal_yaw_nms,front_lateral_yaw_nms,rear_longitudinal_yaw_nms,rear_lateral_yaw_nms,front_load_n,rear_load_n,traction_yaw_nms,heading_yaw_rad_s_before,heading_yaw_rad_s_after,impulse_residual_ns");
         wheels.WriteLine("course,fixture,profile,tick,phase,blockers,corner,attached,frame_valid,slice_dt,load_n,effective_surface,sliding_grip,radius_m,forward_m_s,lateral_m_s,driven_spin_rad_s,final_slice_spin_rad_s,post_tick_spin_rad_s,slip_speed_m_s,longitudinal_impulse_ns,lateral_impulse_ns,slice_parking_loss_j,tick_parking_loss_j");
@@ -1893,6 +1942,7 @@ internal static class Program
                 for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
                 var priorHeading=session.Heading;double yaw=0,parkingLoss=0,sum=0,loss=0,cooled=0;
                 int count=0,parked=0,observed=0,streak=0;
+                double peakResidual=0,sumAbsResidual=0,sumAbsTraction=0;
                 for(int k=0;k<horizon;k++)
                 {
                     var center=session.Center;var heading=session.Heading;var before=rig.Momentum();
@@ -1992,6 +2042,17 @@ internal static class Program
                     yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(priorHeading,currentHeading),Vector3.up),Vector3.Dot(priorHeading,currentHeading))/dt;
                     yawCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{Vector3.Dot(frontImpulse,bodyRight):R},{Vector3.Dot(rearImpulse,bodyRight):R},{Vector3.Dot(frontImpulse,bodyHeading):R},{Vector3.Dot(rearImpulse,bodyHeading):R},{frontLongYaw:R},{frontLatYaw:R},{rearLongYaw:R},{rearLatYaw:R},{frontLoad:R},{rearLoad:R},{frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw:R},{yawBefore:R},{yaw:R},{tireImpulseResidual:R}"));
                     double tractionYaw=frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw;
+                    var audit=rig.LastOrbitalYawAudit;
+                    Require(audit.Captured&&audit.Eligible&&Math.Abs(audit.BodyDelta-bodyYawDelta)<1e-8&&
+                        Math.Abs(audit.HubDelta-hubYawDelta)<1e-8&&Math.Abs(audit.Traction-tractionYaw)<1e-8&&
+                        Math.Abs(audit.BodyReaction-transferBodyYaw)<1e-8&&Math.Abs(audit.HubReaction-hubReactionYaw)<1e-8,
+                        "Independent orbital balance agreement");
+                    Require(Math.Abs(audit.Residual)<.25&&Math.Abs(audit.HubResidual)<.01&&
+                        Math.Abs(audit.Residual-audit.BodyResidual-audit.HubResidual-audit.ReactionResidual)<1e-8,
+                        "Scoped flat orbital yaw residual");
+                    peakResidual=Math.Max(peakResidual,Math.Abs(audit.Residual));
+                    sumAbsResidual+=Math.Abs(audit.Residual);sumAbsTraction+=Math.Abs(audit.Traction);
+                    closureCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{audit.BodyDelta:R},{audit.HubDelta:R},{audit.Traction:R},{audit.BodyResidual:R},{audit.HubResidual:R},{audit.ReactionResidual:R},{audit.Residual:R}"));
                     // Unassigned components are diagnostic only: other impulses,
                     // solver constraints and integration effects are not audited here.
                     transferCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{frontStrutYaw:R},{frontGuideYaw:R},{rearStrutYaw:R},{rearGuideYaw:R},{hubReactionYaw:R},{tractionYaw:R},{bodyYawDelta:R},{hubYawDelta:R},{bodyYawDelta-transferBodyYaw:R},{hubYawDelta-hubReactionYaw-tractionYaw:R},{reactionYawResidual:R},{reactionImpulseResidual:R},{yaw:R}"));
@@ -2005,7 +2066,14 @@ internal static class Program
                 summary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.PrepareSeconds:R},{tuning.PulseSeconds:R},{tuning.ObserveSeconds:R},{tuning.TurnBias:R},{outcome},{count},{policy.Attempts},{policy.Sustains},{policy.Recoveries},{parked},{observed},{parkingLoss:R},{result.DriftSeconds:R},{result.PeakSlip:R},{driver.Progress:R},{sum/count:R}"));
                 if(profile==0){baseQualified=result.DriftSeconds;baseSlip=result.PeakSlip;baseProgress=driver.Progress;baseParking=parkingLoss;baseSustain=policy.Sustains;}
                 else paired.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{policy.Sustains-baseSustain},{result.DriftSeconds-baseQualified:R},{result.PeakSlip-baseSlip:R},{driver.Progress-baseProgress:R},{parkingLoss-baseParking:R}"));
+                // Each tick has its own fixed origin; sum magnitudes only
+                // as a normalized error metric, never as cumulative angular momentum.
+                double normalized=sumAbsResidual/Math.Max(1,sumAbsTraction);
+                Require(normalized<.003,"Flat orbital residual aggregate budget");
+                closureSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{count},{peakResidual:R},{sumAbsResidual:R},{sumAbsTraction:R},{normalized:R}"));
+                maxYawResidual=Math.Max(maxYawResidual,peakResidual);totalAbsYawResidual+=sumAbsResidual;totalAbsTractionYaw+=sumAbsTraction;
                 session.Reset();
+                Require(!rig.LastOrbitalYawAudit.Captured&&!rig.LastOrbitalYawAudit.Eligible,"Orbital audit reset");
                 for(int w=0;w<4;w++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)w;var q=rig.LastTransferYaw(c);
@@ -2013,6 +2081,7 @@ internal static class Program
                         q.BodyYaw==0&&q.HubYaw==0,"Yaw and transfer ledger reset");
                 }
                 rig.CaptureTireYawLedger=false;session.Step(new RefinedSpatialDrivingSession.Input());
+                Require(!rig.LastOrbitalYawAudit.Captured,"Disabled orbital audit");
                 for(int w=0;w<4;w++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)w;var q=rig.LastTransferYaw(c);
@@ -2022,6 +2091,8 @@ internal static class Program
                 attempts+=policy.Attempts;sustains+=policy.Sustains;pulseTicks+=parked;observeTicks+=observed;totalParking+=parkingLoss;trials++;
             }
         }
+        Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
+        Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
         Require(trials==16&&ticks>=16&&ticks<=16*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY TUNING PASS | {pure} policy steps | {trials} trials | {ticks} ticks | {attempts} attempts | {sustains} sustain | {pulseTicks} parking ticks | {observeTicks} observation ticks | {totalParking:R} J parking | {wheelSamples} tire samples | {lowSpeedReleases} low-speed releases");
     }
