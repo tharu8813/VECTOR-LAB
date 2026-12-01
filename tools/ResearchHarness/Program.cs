@@ -59,6 +59,7 @@ internal static class Program
         yield return ("spatial-adaptive-countersteer",()=>SpatialAdaptiveCountersteerChecks(false));
         yield return ("spatial-drift-differential",SpatialDriftDifferentialChecks);
         yield return ("spatial-lsd-condition",SpatialLsdConditionChecks);
+        yield return ("spatial-lsd-endurance",()=>SpatialLsdEnduranceChecks(false));
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1733,6 +1734,143 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialLsdEnduranceChecks(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        const double h=1.0/480,I=RefinedWheelRotation.DefaultInertia;
+        string prefix="Logs/ResearchHarness/spatial-lsd-endurance-"+(extended?"extended":"ci");
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var bench=new StreamWriter(prefix+"-bench.csv");
+        bench.WriteLine("seed,cycle,phase,tick,axle_torque_nm,carrier_rad_s,imposed_gap_rad_s,loss_j,heat_j,cooled_j,temperature_c,wear,applied_factor,stored_factor");
+        using var csv=new StreamWriter(prefix+"-vehicle.csv");
+        csv.WriteLine("physical,split_grip,seed,cycle,phase,tick,throttle,steer,parking,forward_m_s,lateral_m_s,yaw_rad_s,slip_deg,slip_valid,rear_rpm_gap,axle_input_nms,clutch_impulse_nms,clutch_budget_nms,clutch_loss_j,heat_j,cooled_j,temperature_c,wear,applied_factor,brake_loss_j,tire_loss_j,combined_heat_residual_j");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        summary.WriteLine("physical,split_grip,seed,cycle,ticks,clutch_input_j,clutch_cooled_j,ending_temperature_c,peak_temperature_c,ending_wear,min_applied_factor,peak_rpm_gap,peak_abs_yaw_rad_s,valid_slip_ticks,peak_abs_slip_deg,parking_work_j,absolute_axle_input_nms");
+        var hot=new SpatialLsdCondition.State(600000,.5);
+        var differential=new RefinedAxleDifferential(RefinedAxleDifferential.Mode.LimitedSlip,200,true,true);
+        int benchTicks=0;double benchWork=0;
+        // Forced-speed clutch dynamometer, not a free vehicle trajectory.
+        // An external fixture reimposes the shaft speeds at every slice;
+        // audit the clutch loss only, never call that fixture energy vehicle work.
+        foreach(int seed in new[]{0,1})
+        {
+            var initial=seed==0?default:hot;var condition=initial;
+            double totalInput=0,totalCooled=0;
+            for(int cycle=0;cycle<3;cycle++)
+            for(int k=0;k<1200;k++)
+            {
+                int phase=k/400;
+                double carrier=cycle%2==0?20:-20,torque=phase==0?Math.Sign(carrier)*800:phase==1?-Math.Sign(carrier)*400:0;
+                double gap=phase==2?0:100,loss=0,factor=condition.Factor;
+                for(int slice=0;slice<4;slice++)
+                {
+                    double left=carrier-gap*.5,right=carrier+gap*.5;
+                    var x=differential.Couple(left,right,I,h,true,torque,carrier,factor);
+                    double budget=differential.CouplingCapacity(torque,carrier,factor)*h;
+                    Require(Math.Abs(x.LeftImpulse)<=budget+1e-10&&Math.Abs(x.Residual)<1e-10&&x.Loss>=0&&
+                        Math.Abs(x.Loss-.5*I*(left*left+right*right-x.LeftSpeed*x.LeftSpeed-x.RightSpeed*x.RightSpeed))<1e-8,
+                        "Endurance bench coupling audit");
+                    loss+=x.Loss;
+                }
+                var result=SpatialLsdCondition.Step(condition,loss,phase==2?30:5,dt);
+                Require(result.Input==loss&&Math.Abs(result.Residual)<1e-7&&result.Stored.Wear>=condition.Wear&&
+                    result.Stored.Factor>=.12-1e-12&&result.Stored.Factor<=1,"Endurance bench thermal audit");
+                if(phase==2)Require(loss==0&&result.Stored.Heat<=condition.Heat&&result.Stored.Wear==condition.Wear&&
+                    result.Stored.Factor>=condition.Factor-1e-12,"Cooling does not undo wear");
+                condition=result.Stored;totalInput+=loss;totalCooled+=result.Cooled;
+                bench.WriteLine(FormattableString.Invariant($"{seed},{cycle+1},{phase},{k+1},{torque:R},{carrier:R},{gap:R},{loss:R},{condition.Heat:R},{result.Cooled:R},{condition.TemperatureC:R},{condition.Wear:R},{factor:R},{condition.Factor:R}"));
+                benchTicks++;
+            }
+            Require(Math.Abs(condition.Heat-initial.Heat-totalInput+totalCooled)<1e-5&&condition.Wear>initial.Wear,
+                "Endurance bench cumulative balance");
+            benchWork+=totalInput;
+        }
+        int phaseTicks=extended?150:24,cycleTicks=4*phaseTicks;
+        int trials=0,ticks=0;double vehicleHeat=0,vehicleCooled=0,vehicleParking=0;
+        foreach(bool physical in new[]{false,true})
+        foreach(bool splitGrip in new[]{false,true})
+        foreach(int seed in new[]{0,1})
+        {
+            var initial=seed==0?default:hot;
+            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
+                road:new RefinedSpatialRoad(grip:1,gripLayout:splitGrip?RefinedSpatialRoad.GripLayout.SplitX:RefinedSpatialRoad.GripLayout.Uniform,alternateGrip:.25f),
+                experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:true,experimentalLsdCondition:true,initialLsdCondition:initial,
+                experimentalPhysicalPowertrain:physical,experimentalThermal:physical,experimentalDrivetrainLosses:physical,
+                experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalTireRelaxation:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+                experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true);
+            var rig=session.Rig;var v=Vector3.forward*8+Vector3.right*2;
+            for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*v);}
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+            var previousHeading=session.Heading;
+            double input=0,removed=0,otherInput=0,otherRemoved=0;
+            for(int cycle=0;cycle<2;cycle++)
+            {
+                // No reset or external velocity seed between cycles. This
+                // is a repeated command sequence, not guaranteed drift/coast.
+                int sign=cycle==0?1:-1;
+                double cycleInput=0,cycleCooled=0,peakTemp=rig.LsdCondition.TemperatureC,minFactor=1,peakGap=0,peakYaw=0,peakSlip=0,parkingWork=0,axleInput=0;
+                int validTicks=0;
+                for(int k=0;k<cycleTicks;k++)
+                {
+                    int phase=k/phaseTicks;
+                    bool park=phase==1;float gas=phase==0?.5f:phase==2?.75f:0;
+                    float steer=phase<2?sign*.4f:phase==2?-sign*.4f:0;
+                    var before=rig.Momentum();var prior=rig.LsdCondition;
+                    var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas,0,0,steer,parkingBrake:park));
+                    var t=rig.LastLsdCondition;var current=rig.LsdCondition;
+                    double momentum=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                    double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
+                    Require(Finite(momentum)&&momentum<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                        tick.DifferentialLoss>=0&&tick.TireLoss>=-1e-7&&tick.BrakeLoss>=-1e-7&&
+                        Math.Abs(heat-tick.BrakeLoss)<1e-5&&rig.LastMechanicalParkingLoss<=tick.BrakeLoss+1e-8&&
+                        (park||rig.LastMechanicalParkingLoss==0),"Endurance vehicle mechanical audit");
+                    Require(rig.LastLsdAppliedFactor==prior.Factor&&rig.LastDifferentialAbsoluteImpulse<=rig.LastDifferentialImpulseBudget+1e-8&&
+                        rig.LastDifferentialImpulseBudget<=200*dt*prior.Factor+1e-6&&
+                        current.Wear>=prior.Wear&&current.Factor>=.12-1e-12&&current.Factor<=1&&
+                        t.Input==tick.DifferentialLoss&&t.Cooled>=0&&Math.Abs(t.Residual)<1e-7,"Endurance vehicle LSD audit");
+                    if(t.Input==0)Require(current.Wear==prior.Wear&&current.Heat<=prior.Heat,"Zero-work condition isolation");
+                    input+=t.Input;removed+=t.Cooled;cycleInput+=t.Input;cycleCooled+=t.Cooled;
+                    if(physical)
+                    {
+                        var thermal=session.LastThermalTick;
+                        Require(thermal.Input.FinalDrive==tick.EngineFinalDriveLoss,"Differential heat counted once");
+                        otherInput+=thermal.Input.Total;otherRemoved+=thermal.Cooled.Total;
+                    }
+                    double combinedResidual=session.TotalThermalEnergy-initial.Heat-input-otherInput+removed+otherRemoved;
+                    Require(Finite(combinedResidual)&&Math.Abs(combinedResidual)<1e-5+1e-10*(initial.Heat+input+otherInput),
+                        "Endurance cumulative combined heat");
+                    var heading=session.Heading;var velocity=rig.Solver.Momentum()/rig.SprungMass;
+                    double forward=Vector3.Dot(velocity,heading),side=Vector3.Dot(velocity,Vector3.Cross(Vector3.up,heading));
+                    bool valid=forward>=SpatialEscController.MinimumSpeed;
+                    double slip=valid?Math.Atan2(side,forward)*180/Math.PI:0;
+                    double yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(previousHeading,heading),Vector3.up),Vector3.Dot(previousHeading,heading))/dt;
+                    previousHeading=heading;
+                    double gap=Math.Abs(rig.Rpm(RefinedSuspensionSupport.Corner.RearLeft)-rig.Rpm(RefinedSuspensionSupport.Corner.RearRight));
+                    Require(Finite(forward)&&Finite(side)&&Finite(slip)&&Finite(yaw)&&Finite(gap),"Endurance motion metrics");
+                    if(valid){validTicks++;peakSlip=Math.Max(peakSlip,Math.Abs(slip));}
+                    peakTemp=Math.Max(peakTemp,current.TemperatureC);minFactor=Math.Min(minFactor,rig.LastLsdAppliedFactor);
+                    peakGap=Math.Max(peakGap,gap);peakYaw=Math.Max(peakYaw,Math.Abs(yaw));
+                    parkingWork+=rig.LastMechanicalParkingLoss;axleInput+=Math.Abs(tick.RearInputAngularImpulse);
+                    csv.WriteLine(FormattableString.Invariant($"{(physical?1:0)},{(splitGrip?1:0)},{seed},{cycle+1},{phase},{k+1},{gas:R},{steer:R},{(park?1:0)},{forward:R},{side:R},{yaw:R},{slip:R},{(valid?1:0)},{gap:R},{tick.RearInputAngularImpulse:R},{rig.LastDifferentialAbsoluteImpulse:R},{rig.LastDifferentialImpulseBudget:R},{t.Input:R},{current.Heat:R},{t.Cooled:R},{current.TemperatureC:R},{current.Wear:R},{rig.LastLsdAppliedFactor:R},{tick.BrakeLoss:R},{tick.TireLoss:R},{combinedResidual:R}"));
+                    ticks++;
+                }
+                summary.WriteLine(FormattableString.Invariant($"{(physical?1:0)},{(splitGrip?1:0)},{seed},{cycle+1},{cycleTicks},{cycleInput:R},{cycleCooled:R},{rig.LsdCondition.TemperatureC:R},{peakTemp:R},{rig.LsdCondition.Wear:R},{minFactor:R},{peakGap:R},{peakYaw:R},{validTicks},{peakSlip:R},{parkingWork:R},{axleInput:R}"));
+                vehicleParking+=parkingWork;
+            }
+            vehicleHeat+=input;vehicleCooled+=removed;
+            session.Reset();
+            Require(rig.LsdCondition.Heat==initial.Heat&&rig.LsdCondition.Wear==initial.Wear&&rig.LastLsdCondition.Input==0&&
+                rig.LastDifferentialAbsoluteImpulse==0&&rig.LastDifferentialImpulseBudget==0,"Endurance seeded reset");
+            trials++;
+        }
+        Require(benchTicks==7200&&benchWork>0&&trials==8&&ticks==8*2*cycleTicks&&vehicleHeat>0&&vehicleCooled>0&&vehicleParking>0,
+            "Endurance coverage");
+        Console.WriteLine($"VECTOR LAB LSD ENDURANCE PASS | {benchTicks} bench ticks | {trials} vehicle trials | {ticks} vehicle ticks | bench work {benchWork:R} J | vehicle heat {vehicleHeat:R} J | cooled {vehicleCooled:R} J");
     }
 
     private static void SpatialLsdConditionChecks()
@@ -5787,6 +5925,11 @@ internal static class Program
             try{SpatialLowSpeedEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB LOW SPEED ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-lsd-endurance")
+        {
+            try{SpatialLsdEnduranceChecks(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB LSD ENDURANCE FAIL | "+e);return 1;}
+        }
         if(args.Length==1&&args[0]=="--spatial-adaptive-countersteer")
         {
             try{SpatialAdaptiveCountersteerChecks(true);return 0;}
@@ -5826,7 +5969,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
