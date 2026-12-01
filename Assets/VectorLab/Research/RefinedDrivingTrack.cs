@@ -448,13 +448,13 @@ namespace VectorLab.Research
             CooldownSeconds=.6,EntrySlipDegrees=8,StableSlipDegrees=4,StableYaw=.35;
         public readonly struct Tuning
         {
-            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias;
-            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias)
+            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed;
+            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed)
             {
                 if(!(prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
-                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35))
+                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed))
                     throw new ArgumentException("Invalid drift entry tuning");
-                PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;
+                PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;ObserveMinimumSpeed=observeMinimumSpeed;
             }
             public static Tuning Original=>new Tuning(0,EntryMaximumSeconds,0,.15);
         }
@@ -463,8 +463,12 @@ namespace VectorLab.Research
         public SpatialDriftEntry(Tuning tuning)
         {
             // Revalidate default(struct) as well as explicitly constructed values.
-            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias);
+            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed);
         }
+        [Flags]
+        public enum Blocker { None=0,Course=1,GateRecovery=2,ParkingUnavailable=4,Brake=8,LowSpeed=16,HighSpeed=32,
+            TargetSpeed=64,Curvature=128,Direction=256,Danger=512,Invalid=1024 }
+        public Blocker LastBlockers { get; private set; }
         private double elapsed;
         private int direction;
         public Phase State { get; private set; }
@@ -472,7 +476,7 @@ namespace VectorLab.Research
         public int Sustains { get; private set; }
         public int Recoveries { get; private set; }
         public double PhaseSeconds=>elapsed;
-        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;}
+        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;}
         private void Enter(Phase phase)
         {
             State=phase;elapsed=0;
@@ -492,17 +496,29 @@ namespace VectorLab.Research
                 Math.Abs(curvature)>1||Math.Abs(forward)>300||Math.Abs(lateral)>300||Math.Abs(yaw)>20||
                 !(rearGrip>=0&&rearGrip<=1))
             {
+                LastBlockers=Blocker.Invalid;
                 if(State!=Phase.Invalid)Enter(Phase.Invalid);
                 return new RefinedSpatialDrivingSession.Input(brake:true);
             }
             elapsed+=dt;
             double slip=Math.Atan2(lateral,Math.Max(.001,forward))*180/Math.PI;
             int turn=Math.Sign(curvature);
-            bool envelope=courseRunning&&!plan.GateRecovery&&parkingAvailable&&!input.Brake&&!input.Reverse&&!input.ParkingBrake&&
-                forward>=EntryMinimumSpeed&&forward<=EntryMaximumSpeed&&plan.TargetSpeed>=6&&Math.Abs(curvature)>=.025;
+            LastBlockers=Blocker.None;
+            if(!courseRunning)LastBlockers|=Blocker.Course;
+            if(plan.GateRecovery)LastBlockers|=Blocker.GateRecovery;
+            if(!parkingAvailable)LastBlockers|=Blocker.ParkingUnavailable;
+            if(input.Brake||input.Reverse||input.ParkingBrake)LastBlockers|=Blocker.Brake;
+            if(forward<EntryMinimumSpeed)LastBlockers|=Blocker.LowSpeed;
+            if(forward>EntryMaximumSpeed)LastBlockers|=Blocker.HighSpeed;
+            if(!(plan.TargetSpeed>=6))LastBlockers|=Blocker.TargetSpeed;
+            if(Math.Abs(curvature)<.025)LastBlockers|=Blocker.Curvature;
+            bool envelope=LastBlockers==Blocker.None;
+            bool observeEnvelope=(LastBlockers&~Blocker.LowSpeed)==Blocker.None&&forward>=Settings.ObserveMinimumSpeed;
             bool stable=Math.Abs(slip)<=StableSlipDegrees&&Math.Abs(yaw)<=StableYaw;
             bool danger=Math.Abs(slip)>=35||Math.Abs(yaw)>=1.5;
             bool compatible=direction*slip<0&&Math.Abs(slip)>=EntrySlipDegrees;
+            if(direction!=0&&turn!=direction)LastBlockers|=Blocker.Direction;
+            if(danger)LastBlockers|=Blocker.Danger;
             if(State==Phase.Approach&&envelope&&stable&&input.Gas)
             {direction=turn;Enter(Settings.PrepareSeconds>0?Phase.Prepare:Phase.Initiate);}
             if(State==Phase.Prepare)
@@ -514,7 +530,14 @@ namespace VectorLab.Research
             }
             if(State==Phase.Initiate)
             {
-                if(!envelope||turn!=direction||danger)Enter(Phase.Recover);
+                if(!envelope||turn!=direction||danger)
+                {
+                    // Early release only, never extend the parking pulse below
+                    // the normal entry speed. Other interlocks remain strict.
+                    if(Settings.ObserveSeconds>0&&Settings.ObserveMinimumSpeed<EntryMinimumSpeed&&
+                        !envelope&&observeEnvelope&&turn==direction&&!danger)Enter(Phase.Observe);
+                    else Enter(Phase.Recover);
+                }
                 else if(compatible)Enter(Phase.Sustain);
                 else if(elapsed+dt>Settings.PulseSeconds+1e-9)Enter(Settings.ObserveSeconds>0?Phase.Observe:Phase.Recover);
                 else return new RefinedSpatialDrivingSession.Input(0,0,0,
@@ -522,8 +545,8 @@ namespace VectorLab.Research
             }
             if(State==Phase.Observe)
             {
-                if(!envelope||turn!=direction||danger)Enter(Phase.Recover);
-                else if(compatible)Enter(Phase.Sustain);
+                if(!observeEnvelope||turn!=direction||danger)Enter(Phase.Recover);
+                else if(envelope&&compatible)Enter(Phase.Sustain);
                 else if(elapsed+dt>Settings.ObserveSeconds+1e-9)Enter(Phase.Recover);
                 else return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal*.35f,0,0,input.Steer);
             }
