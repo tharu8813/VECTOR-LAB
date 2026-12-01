@@ -448,13 +448,16 @@ namespace VectorLab.Research
             CooldownSeconds=.6,EntrySlipDegrees=8,StableSlipDegrees=4,StableYaw=.35;
         public readonly struct Tuning
         {
-            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed;
-            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed)
+            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed,ObserveThrottleScale,ObserveSteerGain;
+            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed,
+                double observeThrottleScale=.35,double observeSteerGain=0)
             {
                 if(!(prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
-                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed))
+                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed&&
+                    observeThrottleScale>=.35&&observeThrottleScale<=1&&observeSteerGain>=0&&observeSteerGain<=1.6))
                     throw new ArgumentException("Invalid drift entry tuning");
                 PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;ObserveMinimumSpeed=observeMinimumSpeed;
+                ObserveThrottleScale=observeThrottleScale;ObserveSteerGain=observeSteerGain;
             }
             public static Tuning Original=>new Tuning(0,EntryMaximumSeconds,0,.15);
         }
@@ -463,7 +466,7 @@ namespace VectorLab.Research
         public SpatialDriftEntry(Tuning tuning)
         {
             // Revalidate default(struct) as well as explicitly constructed values.
-            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed);
+            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed,tuning.ObserveThrottleScale,tuning.ObserveSteerGain);
         }
         [Flags]
         public enum Blocker { None=0,Course=1,GateRecovery=2,ParkingUnavailable=4,Brake=8,LowSpeed=16,HighSpeed=32,
@@ -476,7 +479,9 @@ namespace VectorLab.Research
         public int Sustains { get; private set; }
         public int Recoveries { get; private set; }
         public double PhaseSeconds=>elapsed;
-        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;}
+        public const double MaximumObserveSteerCorrection=.20;
+        public double LastObserveSteerCorrection { get; private set; }
+        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;LastObserveSteerCorrection=0;}
         private void Enter(Phase phase)
         {
             State=phase;elapsed=0;
@@ -491,6 +496,7 @@ namespace VectorLab.Research
         {
             if(!(dt>0&&dt<=.05))throw new ArgumentException("Invalid drift entry timestep");
             var input=plan.Input;
+            LastObserveSteerCorrection=0;
             if(!enabled){Reset();return input;}
             if(State==Phase.Invalid||!healthy||!Finite(curvature)||!Finite(forward)||!Finite(lateral)||!Finite(yaw)||
                 Math.Abs(curvature)>1||Math.Abs(forward)>300||Math.Abs(lateral)>300||Math.Abs(yaw)>20||
@@ -548,7 +554,24 @@ namespace VectorLab.Research
                 if(!observeEnvelope||turn!=direction||danger)Enter(Phase.Recover);
                 else if(envelope&&compatible)Enter(Phase.Sustain);
                 else if(elapsed+dt>Settings.ObserveSeconds+1e-9)Enter(Phase.Recover);
-                else return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal*.35f,0,0,input.Steer);
+                else
+                {
+                    // Compare restoration of the existing speed-governed drive
+                    // request and a bounded slip/yaw correction. Never increase
+                    // throttle above the baseline request or keep parking on.
+                    double targetSlip=-direction*SpatialDriftFeedback.TargetSlipDegrees*Math.PI/180;
+                    double targetYaw=Clamp(forward*curvature,-.8,.8);
+                    double correction=Settings.ObserveSteerGain==0?0:
+                        Clamp((Settings.ObserveSteerGain*(slip*Math.PI/180-targetSlip)-.35*(yaw-targetYaw))*
+                            (.5+.5*rearGrip),-MaximumObserveSteerCorrection,MaximumObserveSteerCorrection);
+                    // Fade extra steer as the path approaches its gate recovery
+                    // boundary. Existing gate and service-brake interlocks win.
+                    if(Settings.ObserveSteerGain>0)
+                        correction*=Clamp(1-plan.CrossTrack/(SpatialCourseDriver.GateRadius*.65),0,1);
+                    float steer=(float)Clamp(input.Steer+correction,-1,1);
+                    LastObserveSteerCorrection=(double)steer-input.Steer;
+                    return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal*(float)Settings.ObserveThrottleScale,0,0,steer);
+                }
             }
             if(State==Phase.Sustain)
             {
