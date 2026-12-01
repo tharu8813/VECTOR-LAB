@@ -29,6 +29,7 @@ namespace VectorLab.Research
         public int CoursePointCount=>path.Length;
         public Vector3 CoursePoint(int i)=>path[i];
         public const float CourseHalfWidth=3;
+        public const float SlalomAmplitude=4,SlalomWavelength=32;
         public RefinedDrivingTrack(Mode mode,DriftCourse course=DriftCourse.None)
         {
             if((int)course<0||(int)course>3||course!=DriftCourse.None&&mode!=Mode.Free)throw new ArgumentException("Invalid drift course");
@@ -98,9 +99,9 @@ namespace VectorLab.Research
                     for(int i=0;i<=48;i++)
                     {
                         float z=8+2*i;
-                        points.Add(new Vector3(4*(float)Math.Sin((z-8)*Math.PI/12),0,z));
+                        points.Add(new Vector3(SlalomAmplitude*(float)Math.Sin((z-8)*2*Math.PI/SlalomWavelength),0,z));
                     }
-                    for(int i=0;i<8;i++)Line(0,14+12*i,1,1,MarkKind.Orange);
+                    for(int i=0;i<6;i++)Line(0,16+16*i,1,1,MarkKind.Orange);
                     break;
             }
             path=points.ToArray();
@@ -194,7 +195,8 @@ namespace VectorLab.Research
         public enum Status { Approach, Running, Complete, Invalid }
         public const float StartRadius=1.5f,GateRadius=.75f,MaximumSampleSpeed=60;
         private readonly Vector3[] route;
-        private readonly double[] lengths;
+        private readonly double[] lengths,curvature;
+        public const double NominalWheelbase=2.6,MaximumLateralAcceleration=4.0;
         private Vector3 previous;
         private bool hasPrevious;
         private int next;
@@ -213,8 +215,16 @@ namespace VectorLab.Research
                 var p=track.CoursePoint(i);
                 if(points.Count==0||(p-points[points.Count-1]).sqrMagnitude>1e-6f)points.Add(p);
             }
-            route=points.ToArray();lengths=new double[route.Length];
+            route=points.ToArray();lengths=new double[route.Length];curvature=new double[route.Length];
             for(int i=1;i<route.Length;i++)lengths[i]=lengths[i-1]+(route[i]-route[i-1]).magnitude;
+            for(int i=1;i<route.Length-1;i++)
+            {
+                var a=route[i]-route[i-1];var b=route[i+1]-route[i];
+                // Discrete circumcircle curvature from three consecutive points.
+                double denominator=(double)a.magnitude*b.magnitude*(a+b).magnitude;
+                curvature[i]=denominator>1e-8?2*Math.Abs(Vector3.Cross(a,b).y)/denominator:0;
+            }
+            curvature[0]=curvature[1];curvature[route.Length-1]=curvature[route.Length-2];
             Reset();
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
@@ -287,6 +297,77 @@ namespace VectorLab.Research
             float gas=(float)Clamp((speedTarget-forward)*.3,0,1);
             float brake=(float)Clamp((forward-speedTarget-.4)*.4,0,1);
             return new RefinedSpatialDrivingSession.Input(gas,0,brake,steer);
+        }
+
+        public double RouteCurvature(int point)=>curvature[point];
+        public readonly struct Plan
+        {
+            public readonly RefinedSpatialDrivingSession.Input Input;
+            public readonly Vector3 Target;
+            public readonly double TargetSpeed,Lookahead,Curvature,CrossTrack;
+            public readonly bool GateRecovery;
+            public Plan(RefinedSpatialDrivingSession.Input input,Vector3 target,double speed,double lookahead,double curvature,double crossTrack,bool recovery)
+            {Input=input;Target=target;TargetSpeed=speed;Lookahead=lookahead;Curvature=curvature;CrossTrack=crossTrack;GateRecovery=recovery;}
+        }
+        private Vector3 AtDistance(double distance,int from)
+        {
+            int i=from;
+            while(i<route.Length-1&&lengths[i]<distance)i++;
+            return route[i-1]+(route[i]-route[i-1])*(float)Clamp((distance-lengths[i-1])/(lengths[i]-lengths[i-1]),0,1);
+        }
+        // An alternative read-only policy. Local projection is deliberately
+        // independent of the monotone progress ledger, which cannot roll back.
+        public Plan AdaptiveCommand(Vector3 center,Vector3 heading,double forward)
+        {
+            if(State==Status.Complete||State==Status.Invalid||!Finite(center)||!Finite(heading)||
+                !Finite(forward)||forward< -1||forward>MaximumSampleSpeed)
+                return new Plan(new RefinedSpatialDrivingSession.Input(brake:true),Vector3.zero,0,0,0,0,false);
+            center.y=heading.y=0;
+            if(heading.sqrMagnitude<1e-6f)
+                return new Plan(new RefinedSpatialDrivingSession.Input(brake:true),Vector3.zero,0,0,0,0,false);
+            heading=heading.normalized;
+            var target=route[0];
+            double speed=7.5,lookahead=0,bend=0,cross=0;
+            bool recovery=false;
+            if(State==Status.Approach)
+            {
+                double remaining=(target-center).magnitude;
+                // Brake toward the entry envelope, while permitting a faster
+                // straight approach than the original constant 5.5 m/s.
+                speed=Math.Min(8.5,Math.Sqrt(6.5*6.5+2*2.0*remaining));
+            }
+            else
+            {
+                var a=route[next-1];var b=route[next];var d=b-a;
+                double length=d.magnitude;var tangent=d/(float)length;
+                double along=Vector3.Dot(center-a,tangent);
+                cross=(center-a-tangent*(float)along).magnitude;
+                double local=lengths[next-1]+Clamp(along,0,length);
+                // Preview upcoming curvature to reduce speed before a bend.
+                for(int i=Math.Max(0,next-1);i<route.Length&&lengths[i]<=local+10;i++)
+                    bend=Math.Max(bend,curvature[i]);
+                bend=Math.Max(bend,curvature[next]);
+                speed=Math.Min(8.5,Math.Sqrt(MaximumLateralAcceleration/Math.Max(.001,bend)));
+                speed=Math.Min(speed,Math.Sqrt(2*2.0*Math.Max(0,Length-local)+4));
+                lookahead=Clamp((2.0+Math.Max(0,forward)*.32)/(1+4*bend),1.5,4.5);
+                recovery=along>length+GateRadius*.25||cross>GateRadius*.65;
+                if(recovery)
+                {
+                    // Reacquire the active gate, never target a later loop.
+                    // Braking/steering remain subject to normal actuators.
+                    target=b;speed=Math.Min(speed,2.5);
+                    lookahead=(target-center).magnitude;
+                }
+                else target=AtDistance(Math.Min(Length,local+lookahead),next);
+            }
+            var offset=target-center;
+            double ahead=Vector3.Dot(offset,heading),side=Vector3.Dot(offset,Vector3.Cross(Vector3.up,heading));
+            double angle=Math.Atan2(2*NominalWheelbase*side,Math.Max(.25,offset.sqrMagnitude))*180/Math.PI;
+            if(ahead<0){angle=side>=0?26:-26;speed=Math.Min(speed,2);}
+            float steer=(float)Clamp(angle/RefinedDrivingHandling.SteeringLimit((float)forward),-1,1);
+            float gas=(float)Clamp((speed-forward)*.4,0,1);
+            float brake=(float)Clamp((forward-speed-.25)*.5,0,1);
+            return new Plan(new RefinedSpatialDrivingSession.Input(gas,0,brake,steer),target,speed,lookahead,bend,cross,recovery);
         }
     }
 }
