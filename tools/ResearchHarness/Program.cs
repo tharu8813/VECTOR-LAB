@@ -2089,6 +2089,11 @@ internal static class Program
             Require(rejected,"Reject cap outside experimental range");capChecks++;
         }
         Require(SpatialDriftEntry.Tuning.Original.ObserveCorrectionCap==.20,"Legacy cap retained");capChecks++;
+        for(int profile=0;profile<settings.Length;profile++)
+        {
+            double expectedCap=profile==17?.30:profile==18?.35:SpatialDriftEntry.MaximumObserveSteerCorrection;
+            Require(settings[profile].ObserveCorrectionCap==expectedCap,"Exact per-profile observation cap");
+        }
         // Duration changes the timeout only; the longer window must never bypass interlocks.
         int durationChecks=0;
         foreach(int sign in new[]{-1,1})
@@ -2370,8 +2375,10 @@ internal static class Program
                     if(policy.State==SpatialDriftEntry.Phase.Observe)
                     {
                         Require(!input.ParkingBrake&&!input.Brake&&input.ThrottlePedal<=plan.Input.ThrottlePedal+1e-7&&
-                            Math.Abs(policy.LastObserveSteerCorrection)<=SpatialDriftEntry.MaximumObserveSteerCorrection+1e-7,
-                            "Release control keeps original actuator interlocks");
+                            Math.Abs(input.Steer)<=1&&Math.Abs(policy.LastObserveSteerCorrection)<=tuning.ObserveCorrectionCap+1e-7&&
+                            Math.Abs(policy.LastObserveSteerCorrection)<=SpatialDriftEntry.MaximumExperimentalObserveSteerCorrection+1e-7&&
+                            (profile>=17||Math.Abs(policy.LastObserveSteerCorrection)<=SpatialDriftEntry.MaximumObserveSteerCorrection+1e-7),
+                            "Release control keeps actuator interlocks and the profile-specific correction cap");
                         double postForward=Vector3.Dot(currentV,currentHeading),postSide=Vector3.Dot(currentV,Vector3.Cross(Vector3.up,currentHeading));
                         double postOutward=-turn*Math.Atan2(postSide,Math.Max(.001,postForward))*180/Math.PI;
                         Require(turn!=0&&!double.IsNaN(postOutward)&&!double.IsInfinity(postOutward),"Finite matched post-step slip");
