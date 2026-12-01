@@ -6,6 +6,7 @@
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Deterministic>true</Deterministic>
+    <DefineConstants>$(DefineConstants);VECTOR_LAB_RESEARCH_HARNESS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="UnityMathShim.cs" />

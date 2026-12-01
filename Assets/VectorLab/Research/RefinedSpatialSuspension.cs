@@ -203,6 +203,23 @@ namespace VectorLab.Research
             return guardMinimum;
         }
         private const double WheelInertia=RefinedWheelRotation.DefaultInertia,Radius=RefinedUnsprungSuspension.Radius;
+#if VECTOR_LAB_RESEARCH_HARNESS
+        private bool researchSeedClosed;
+        // Initial condition only: no torque injection during a simulated tick.
+        internal double SeedResearchRollingSpin()
+        {
+            if(researchSeedClosed||DetachedWheelCount!=0||BrokenGuideCount!=0)throw new InvalidOperationException("Rolling spin seed requires a fresh rig");
+            var values=new double[4];double energy=0;
+            for(int i=0;i<4;i++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)i;
+                double speed=Vector3.Dot(velocity[i],WheelHeading(corner));
+                if(!(speed>=0&&speed<=12)||spin[i]!=0)throw new InvalidOperationException("Invalid initial rolling spin state");
+                values[i]=speed/TireRadius(i);energy+=.5*WheelInertia*values[i]*values[i];
+            }
+            Array.Copy(values,spin,4);researchSeedClosed=true;return energy;
+        }
+#endif
         public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
         public float GuideStiffnessScale { get; }
         private readonly float guideStiffness,guideDamping;
@@ -740,6 +757,9 @@ namespace VectorLab.Research
         public void Reset()
         {
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
+#if VECTOR_LAB_RESEARCH_HARNESS
+            researchSeedClosed=false;
+#endif
             DriftModeActive=initialDriftMode;
             LsdCondition=initialLsdCondition;LastLsdCondition=default;LastLsdAppliedFactor=1;
             Array.Clear(tireDiagnostics,0,4);ClearTireYaw();
@@ -1377,6 +1397,9 @@ namespace VectorLab.Research
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
+#if VECTOR_LAB_RESEARCH_HARNESS
+            researchSeedClosed=true;
+#endif
             bool captureYaw=CaptureTireYawLedger&&commands!=null;
             // Only vertical normal/gravity forces can be excluded from yaw
             // without measuring their application points. Conservatively
