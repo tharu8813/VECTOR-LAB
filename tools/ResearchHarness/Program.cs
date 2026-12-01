@@ -60,6 +60,7 @@ internal static class Program
         yield return ("spatial-drift-differential",SpatialDriftDifferentialChecks);
         yield return ("spatial-lsd-condition",SpatialLsdConditionChecks);
         yield return ("spatial-lsd-endurance",()=>SpatialLsdEnduranceChecks(false));
+        yield return ("spatial-drift-mode",SpatialDriftModeChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1734,6 +1735,143 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialDriftModeChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        const double h=1.0/480,I=RefinedWheelRotation.DefaultInertia,radius=.32;
+        int pure=0;
+        foreach(double speed in new[]{-8d,0,6,8,10,18,301})
+        foreach(double angle in new[]{-50d,-30,-10,0,10,30,50})
+        foreach(double yaw in new[]{-2d,-.6,0,.6,2})
+        foreach(double surface in new[]{0d,.25,1,2})
+        {
+            double lateral=Math.Abs(speed)*Math.Tan(angle*Math.PI/180);
+            double allowance=SpatialEscController.DriftAllowance(speed,lateral,yaw);
+            Require(allowance>=0&&allowance<=1&&
+                allowance==SpatialEscController.DriftAllowance(speed,-lateral,-yaw),"Drift allowance bounds and symmetry");
+            if(speed<=6||speed>300||Math.Abs(angle)>=50||Math.Abs(yaw)>=2)
+                Require(allowance==0,"Drift relaxation outside envelope");
+            if(speed>=6&&speed<=300)
+            {
+                var normal=SpatialEscController.Evaluate(speed,12,2.6,yaw,surface,15,lateral);
+                var drift=SpatialEscController.Evaluate(speed,12,2.6,yaw,surface,15,lateral,driftAllowance:allowance);
+                Require(drift.DesiredYaw==normal.DesiredYaw&&drift.Request<=normal.Request+1e-10&&
+                    drift.EngineFactor>=normal.EngineFactor-1e-10&&drift.EngineFactor<=1&&
+                    drift.Request<=SpatialEscController.MaximumRequest&&
+                    (drift.WheelMask==0||drift.WheelMask==normal.WheelMask),"Drift ESC bounded relaxation");
+                if(allowance==0)Require(drift.Request==normal.Request&&drift.EngineFactor==normal.EngineFactor&&
+                    drift.WheelMask==normal.WheelMask,"Normal ESC identity");
+            }
+            double target=SpatialTcsController.TargetSlip(surface,allowance);
+            Require(target>=SpatialTcsController.TargetSlip(surface)&&target<=.30+1e-12,"Drift TCS target bounds");
+            double normalTorque=SpatialTcsController.Limit(speed,speed/radius,radius,I,1000,3000,surface,h);
+            double driftTorque=SpatialTcsController.Limit(speed,speed/radius,radius,I,1000,3000,surface,h,driftAllowance:allowance);
+            Require(driftTorque>=normalTorque&&driftTorque<=1000&&(surface!=0||driftTorque==0),"Drift TCS passive torque ceiling");
+            double reverseNormal=SpatialTcsController.Limit(-10,-10/radius,radius,I,-1000,3000,surface,h);
+            double reverseDrift=SpatialTcsController.Limit(-10,-10/radius,radius,I,-1000,3000,surface,h,driftAllowance:allowance);
+            Require(reverseDrift==reverseNormal,"Reverse TCS identity");
+            pure++;
+        }
+        double omega=10/(radius*.85);
+        Require(SpatialEscController.DriftAllowance(10,2,0)> .99&&SpatialEscController.DriftAllowance(double.NaN,0,0)==0&&
+            SpatialTcsController.Limit(10,omega,radius,I,1000,3000,1,h)==0&&
+            SpatialTcsController.Limit(10,omega,radius,I,1000,3000,1,h,driftAllowance:1)>0&&
+            SpatialTcsController.Limit(10,omega,radius,I,1000,0,1,h,driftAllowance:1)==0,"Active relaxation and no-contact isolation");
+        bool rejected=false;
+        try{new RefinedSpatialDrivingSession(experimentalDriftMode:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Drift preset LSD dependency");
+        rejected=false;
+        try{new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,experimentalDriftMode:true);}catch(ArgumentException){rejected=true;}
+        Require(rejected,"Drift preset assist dependency");
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter("Logs/ResearchHarness/spatial-drift-mode.csv");
+        using var summary=new StreamWriter("Logs/ResearchHarness/spatial-drift-mode-summary.csv");
+        csv.WriteLine("physical,split_grip,hot,mode,tick,gas,brake,parking,allowance,forward_m_s,lateral_m_s,slip_deg,slip_valid,yaw_rad_s,esc_factor,esc_brake_nm,tcs_cut_nms,axle_input_nms,lsd_loss_j,lsd_factor,lsd_heat_j,lsd_wear,parking_loss_j,brake_loss_j,tire_loss_j");
+        summary.WriteLine("physical,split_grip,hot,mode,active_ticks,max_allowance,valid_slip_ticks,peak_slip_deg,peak_abs_yaw_rad_s,total_abs_axle_input_nms,total_tcs_cut_nms,total_lsd_loss_j,ending_lsd_temperature_c,ending_lsd_wear");
+        const int horizon=96;
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int trials=0,ticks=0,totalActive=0;double totalCut=0,totalLsd=0;
+        foreach(bool physical in new[]{false,true})
+        foreach(bool split in new[]{false,true})
+        foreach(bool hot in new[]{false,true})
+        foreach(bool drift in new[]{false,true})
+        {
+            var initial=hot?new SpatialLsdCondition.State(600000,.5):default;
+            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
+                road:new RefinedSpatialRoad(grip:1,gripLayout:split?RefinedSpatialRoad.GripLayout.SplitX:RefinedSpatialRoad.GripLayout.Uniform,alternateGrip:.25f),
+                experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:true,experimentalLsdCondition:true,initialLsdCondition:initial,
+                experimentalPhysicalPowertrain:physical,experimentalThermal:physical,experimentalDrivetrainLosses:physical,
+                experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalSlidingGripAssist:true,experimentalTireRelaxation:true,
+                experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+                experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,
+                experimentalEsc:true,experimentalTcs:true,experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,
+                experimentalDriftMode:drift);
+            var rig=session.Rig;var seed=Vector3.forward*10+Vector3.right*2;
+            for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
+            var previousHeading=session.Heading;
+            int active=0,validTicks=0;
+            double maxAllowance=0,peakSlip=0,peakYaw=0,axle=0,cut=0,loss=0,cooled=0,otherInput=0,otherCooled=0;
+            for(int k=0;k<horizon;k++)
+            {
+                bool park=k>=24&&k<48,brake=k>=84;
+                float gas=k<24?.75f:k<48?0:k<84?.75f:0;
+                float steer=k<48?.4f:k<72?-.4f:0;
+                var before=rig.Momentum();var prior=rig.LsdCondition;
+                var tick=session.Step(new RefinedSpatialDrivingSession.Input(gas,0,brake?1:0,steer,parkingBrake:park));
+                double allowance=rig.LastDriftAllowance;
+                Require(allowance>=0&&allowance<=1&&((drift&&!park&&!brake)||allowance==0),"Drift mode gating");
+                if(allowance>0)active++;
+                maxAllowance=Math.Max(maxAllowance,allowance);
+                var heading=session.Heading;var velocity=rig.Solver.Momentum()/rig.SprungMass;
+                double forward=Vector3.Dot(velocity,heading),side=Vector3.Dot(velocity,Vector3.Cross(Vector3.up,heading));
+                bool valid=forward>=SpatialEscController.MinimumSpeed;
+                double slip=valid?Math.Atan2(side,forward)*180/Math.PI:0;
+                double yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(previousHeading,heading),Vector3.up),Vector3.Dot(previousHeading,heading))/dt;
+                previousHeading=heading;
+                double heat=0,escBrake=0;
+                for(int w=0;w<4;w++)
+                {
+                    var corner=(RefinedSuspensionSupport.Corner)w;
+                    heat+=rig.LastBrakeThermal(corner).Input;escBrake=Math.Max(escBrake,rig.LastEscAddedTorque(corner));
+                }
+                double residual=(rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse).magnitude;
+                Require(Finite(residual)&&residual<.2&&tick.MaxAngularResidual<1e-6&&tick.MaxDifferentialResidual<1e-6&&
+                    tick.BrakeLoss>=-1e-7&&tick.TireLoss>=-1e-7&&tick.DifferentialLoss>=0&&Math.Abs(heat-tick.BrakeLoss)<1e-5&&
+                    rig.LastMechanicalParkingLoss<=tick.BrakeLoss+1e-8&&(park||rig.LastMechanicalParkingLoss==0),"Drift combined mechanical ledger");
+                Require(escBrake>=0&&escBrake<=SpatialEscController.MaximumRequest&&tick.TcsCutAngularImpulse>=0&&
+                    rig.LastEscAppliedEngineFactor>=SpatialEscController.MinimumEngineFactor-1e-12&&rig.LastEscAppliedEngineFactor<=1,
+                    "Drift assist actuator limits");
+                var condition=rig.LastLsdCondition;
+                Require(rig.LastLsdAppliedFactor==prior.Factor&&rig.LastDifferentialAbsoluteImpulse<=rig.LastDifferentialImpulseBudget+1e-8&&
+                    rig.LastDifferentialImpulseBudget<=200*dt*prior.Factor+1e-6&&condition.Input==tick.DifferentialLoss&&
+                    rig.LsdCondition.Wear>=prior.Wear&&Math.Abs(condition.Residual)<1e-7,"Drift combined clutch ledger");
+                loss+=condition.Input;cooled+=condition.Cooled;
+                if(physical)
+                {
+                    var thermal=session.LastThermalTick;
+                    Require(thermal.Input.FinalDrive==tick.EngineFinalDriveLoss,"Drift duplicate heat guard");
+                    otherInput+=thermal.Input.Total;otherCooled+=thermal.Cooled.Total;
+                }
+                Require(Math.Abs(session.TotalThermalEnergy-initial.Heat-loss-otherInput+cooled+otherCooled)<1e-5+1e-10*(initial.Heat+loss+otherInput),
+                    "Drift cumulative thermal balance");
+                Require(Finite(forward)&&Finite(side)&&Finite(slip)&&Finite(yaw),"Drift motion metrics");
+                if(valid){validTicks++;peakSlip=Math.Max(peakSlip,Math.Abs(slip));}
+                peakYaw=Math.Max(peakYaw,Math.Abs(yaw));axle+=Math.Abs(tick.RearInputAngularImpulse);cut+=tick.TcsCutAngularImpulse;
+                csv.WriteLine(FormattableString.Invariant($"{(physical?1:0)},{(split?1:0)},{(hot?1:0)},{(drift?1:0)},{k+1},{gas:R},{(brake?1:0)},{(park?1:0)},{allowance:R},{forward:R},{side:R},{slip:R},{(valid?1:0)},{yaw:R},{rig.LastEscAppliedEngineFactor:R},{escBrake:R},{tick.TcsCutAngularImpulse:R},{tick.RearInputAngularImpulse:R},{condition.Input:R},{rig.LastLsdAppliedFactor:R},{rig.LsdCondition.Heat:R},{rig.LsdCondition.Wear:R},{rig.LastMechanicalParkingLoss:R},{tick.BrakeLoss:R},{tick.TireLoss:R}"));
+                ticks++;
+            }
+            summary.WriteLine(FormattableString.Invariant($"{(physical?1:0)},{(split?1:0)},{(hot?1:0)},{(drift?1:0)},{active},{maxAllowance:R},{validTicks},{peakSlip:R},{peakYaw:R},{axle:R},{cut:R},{loss:R},{rig.LsdCondition.TemperatureC:R},{rig.LsdCondition.Wear:R}"));
+            totalActive+=active;totalCut+=cut;totalLsd+=loss;
+            session.Reset();
+            Require(rig.LastDriftAllowance==0&&rig.LsdCondition.Heat==initial.Heat&&rig.LsdCondition.Wear==initial.Wear,"Drift reset");
+            trials++;
+        }
+        Require(pure==980&&trials==16&&ticks==1536&&totalActive>0&&totalCut>0&&totalLsd>0,"Drift mode coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT MODE PASS | {pure} pure | {trials} trials | {ticks} ticks | {totalActive} active | TCS cut {totalCut:R} Nms | LSD loss {totalLsd:R} J");
     }
 
     private static void SpatialLsdEnduranceChecks(bool extended)
