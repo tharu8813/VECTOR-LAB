@@ -186,4 +186,107 @@ namespace VectorLab.Research
             LastSlip=0;LastValid=LastQualified=false;LastDistance=double.PositiveInfinity;
         }
     }
+
+    // Ordered route observer and research driver; inputs go through the
+    // ordinary session controls. Never changes position, velocity or forces.
+    public sealed class SpatialCourseDriver
+    {
+        public enum Status { Approach, Running, Complete, Invalid }
+        public const float StartRadius=1.5f,GateRadius=.75f,MaximumSampleSpeed=60;
+        private readonly Vector3[] route;
+        private readonly double[] lengths;
+        private Vector3 previous;
+        private bool hasPrevious;
+        private int next;
+        public int GateCount=>route.Length;
+        public int PassedGates=>next;
+        public double Length=>lengths[lengths.Length-1];
+        public double Progress { get; private set; }
+        public double ElapsedSeconds { get; private set; }
+        public Status State { get; private set; }
+        public SpatialCourseDriver(RefinedDrivingTrack track)
+        {
+            if(track==null||track.CoursePointCount<2)throw new ArgumentException("Course required");
+            var points=new List<Vector3>();
+            for(int i=0;i<track.CoursePointCount;i++)
+            {
+                var p=track.CoursePoint(i);
+                if(points.Count==0||(p-points[points.Count-1]).sqrMagnitude>1e-6f)points.Add(p);
+            }
+            route=points.ToArray();lengths=new double[route.Length];
+            for(int i=1;i<route.Length;i++)lengths[i]=lengths[i-1]+(route[i]-route[i-1]).magnitude;
+            Reset();
+        }
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static bool Finite(Vector3 p)=>Finite(p.x)&&Finite(p.y)&&Finite(p.z);
+        private static double Clamp(double x,double min,double max)=>Math.Max(min,Math.Min(max,x));
+        public void Reset()
+        {State=Status.Approach;next=0;Progress=ElapsedSeconds=0;hasPrevious=false;previous=Vector3.zero;}
+        public void Sample(Vector3 point,double dt,bool healthy)
+        {
+            if(!(dt>0&&dt<=1))throw new ArgumentException("Invalid course timestep");
+            if(State==Status.Complete||State==Status.Invalid)return;
+            if(!healthy||!Finite(point)||Math.Abs(point.x)>RefinedDrivingTrack.HalfWidth||
+                point.z<RefinedDrivingTrack.MinZ||point.z>RefinedDrivingTrack.MaxZ)
+            {State=Status.Invalid;return;}
+            point.y=0;
+            var delta=hasPrevious?point-previous:Vector3.zero;
+            if(hasPrevious&&delta.magnitude>MaximumSampleSpeed*dt+1e-4)
+            {State=Status.Invalid;return;}
+            previous=point;
+            bool observed=hasPrevious;hasPrevious=true;
+            if(State==Status.Approach)
+            {
+                if((point-route[0]).magnitude<=StartRadius)
+                {next=1;State=Status.Running;}
+                return;
+            }
+            ElapsedSeconds+=dt;
+            var a=route[next-1];var b=route[next];var segment=b-a;
+            float distance=segment.magnitude;var tangent=segment/distance;
+            double along=Vector3.Dot(point-a,tangent);
+            double across=(point-a-tangent*(float)along).magnitude;
+            // Only the next ordered gate can advance, with forward movement
+            // along its segment. Crossing another loop is not lap credit.
+            if(observed&&Vector3.Dot(delta,tangent)>1e-5f&&along>=distance-GateRadius&&
+                across<=GateRadius&&(point-b).magnitude<=GateRadius)
+            {
+                Progress=lengths[next];next++;
+                if(next==route.Length){State=Status.Complete;return;}
+            }
+            else if(observed&&Vector3.Dot(delta,tangent)>0&&across<=RefinedDrivingTrack.CourseHalfWidth)
+                Progress=Math.Max(Progress,lengths[next-1]+Clamp(along,0,Math.Max(0,distance-GateRadius)));
+        }
+        // Pure pursuit with a bounded speed target; no automatic handbrake,
+        // countersteer or claim of sustained drifting.
+        public RefinedSpatialDrivingSession.Input Command(Vector3 center,Vector3 heading,double forward)
+        {
+            if(State==Status.Complete||State==Status.Invalid||!Finite(center)||!Finite(heading)||
+                !Finite(forward)||forward< -1||forward>MaximumSampleSpeed)
+                return new RefinedSpatialDrivingSession.Input(brake:true);
+            center.y=heading.y=0;
+            if(heading.sqrMagnitude<1e-6f)return new RefinedSpatialDrivingSession.Input(brake:true);
+            heading=heading.normalized;
+            var target=route[0];
+            double speedTarget=5.5;
+            if(State==Status.Running)
+            {
+                double lookahead=Clamp(3+Math.Max(0,forward)*.45,3,7);
+                double targetDistance=Math.Min(Length,Math.Max(lengths[next-1],Progress)+lookahead);
+                int i=next;
+                while(i<route.Length-1&&lengths[i]<targetDistance)i++;
+                target=route[i-1]+(route[i]-route[i-1])*(float)Clamp(
+                    (targetDistance-lengths[i-1])/(lengths[i]-lengths[i-1]),0,1);
+                speedTarget=Clamp(Length-Progress,2,7.5);
+            }
+            var offset=target-center;var right=Vector3.Cross(Vector3.up,heading);
+            double ahead=Vector3.Dot(offset,heading),side=Vector3.Dot(offset,right);
+            double angle=Math.Atan2(2*2.6*side,Math.Max(1,offset.sqrMagnitude))*180/Math.PI;
+            if(ahead<0){angle=side>=0?26:-26;speedTarget=Math.Min(speedTarget,2);}
+            float steer=(float)Clamp(angle/RefinedDrivingHandling.SteeringLimit((float)forward),-1,1);
+            float gas=(float)Clamp((speedTarget-forward)*.3,0,1);
+            float brake=(float)Clamp((forward-speedTarget-.4)*.4,0,1);
+            return new RefinedSpatialDrivingSession.Input(gas,0,brake,steer);
+        }
+    }
 }

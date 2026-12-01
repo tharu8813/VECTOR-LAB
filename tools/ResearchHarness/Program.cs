@@ -63,6 +63,7 @@ internal static class Program
         yield return ("spatial-drift-mode",SpatialDriftModeChecks);
         yield return ("spatial-drift-switch",SpatialDriftSwitchChecks);
         yield return ("spatial-drift-course",SpatialDriftCourseChecks);
+        yield return ("spatial-course-driver",()=>SpatialCourseDriverChecks(false));
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1737,6 +1738,130 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialCourseDriverChecks(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int routeCompletions=0,scriptSamples=0,trials=0,ticks=0,completed=0;
+        int horizon=extended?5400:240;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-course-driver-"+(extended?"extended":"ci");
+        using var csv=new StreamWriter(prefix+"-ticks.csv");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        csv.WriteLine("course,drift,tick,state,gates,total_gates,progress_m,length_m,course_distance_m,forward_m_s,side_m_s,steer_command,steer_deg,throttle,brake,qualified,lsd_loss_j,tcs_cut_nms");
+        summary.WriteLine("course,drift,state,ticks,passed_gates,total_gates,progress_m,length_m,elapsed_s,completion_s,qualified_s,peak_slip_deg,peak_distance_m,lsd_loss_j");
+        foreach(var course in new[]{RefinedDrivingTrack.DriftCourse.Skidpad,RefinedDrivingTrack.DriftCourse.FigureEight,RefinedDrivingTrack.DriftCourse.Slalom})
+        {
+            var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free,course);
+            var driver=new SpatialCourseDriver(track);
+            var start=track.CoursePoint(0);
+            Require(driver.GateCount==(course==RefinedDrivingTrack.DriftCourse.FigureEight?97:49)&&driver.Length>90&&
+                driver.State==SpatialCourseDriver.Status.Approach,"Ordered route geometry");
+            // An artificial traversal checks the observer, not the vehicle.
+            driver.Sample(start,.05,true);
+            Require(driver.PassedGates==1&&driver.State==SpatialCourseDriver.Status.Running&&driver.ElapsedSeconds==0,"Start gate");
+            for(int i=1;i<track.CoursePointCount;i++)
+            {
+                var a=track.CoursePoint(i-1);var b=track.CoursePoint(i);
+                int pieces=Math.Max(1,(int)Math.Ceiling((b-a).magnitude/.25));
+                for(int j=1;j<=pieces;j++)
+                {
+                    double prior=driver.Progress;int before=driver.PassedGates;
+                    driver.Sample(a+(b-a)*(j/(float)pieces),.05,true);
+                    Require(driver.Progress>=prior&&driver.Progress<=driver.Length&&driver.PassedGates>=before&&
+                        driver.PassedGates<=before+1,"Monotone ordered progress");
+                    scriptSamples++;
+                }
+            }
+            Require(driver.State==SpatialCourseDriver.Status.Complete&&driver.PassedGates==driver.GateCount&&
+                driver.Progress==driver.Length&&driver.ElapsedSeconds>0,"Ordered synthetic full route");
+            var stop=driver.Command(start,Vector3.forward,7);
+            Require(stop.Brake&&stop.ThrottlePedal==0&&stop.Steer==0,"Completion stops driver");
+            double finishedTime=driver.ElapsedSeconds;
+            driver.Sample(start,.05,true);Require(driver.ElapsedSeconds==finishedTime,"Terminal result frozen");
+            routeCompletions++;
+            driver.Reset();driver.Sample(start,.05,true);
+            for(int i=0;i<20;i++)driver.Sample(start,.05,true);
+            Require(driver.PassedGates==1&&driver.Progress==0,"Stationary start cannot complete a loop");
+            driver.Sample(track.CoursePoint(2),.001,true);
+            Require(driver.State==SpatialCourseDriver.Status.Invalid&&driver.PassedGates==1,"Teleport guard");
+            driver.Reset();driver.Sample(start,.05,true);
+            var first=track.CoursePoint(1)-start;
+            driver.Sample(start-first.normalized*.25f,.05,true);
+            Require(driver.PassedGates==1&&driver.Progress==0,"Wrong-direction motion no credit");
+            driver.Sample(start,.05,false);
+            Require(driver.State==SpatialCourseDriver.Status.Invalid&&driver.Command(start,Vector3.forward,0).Brake,"Damage invalidates trial");
+            driver.Reset();
+            Require(driver.Progress==0&&driver.ElapsedSeconds==0&&driver.PassedGates==0&&driver.State==SpatialCourseDriver.Status.Approach,"Observer reset");
+            Require(driver.Command(start,Vector3.zero,0).Brake&&driver.Command(start,Vector3.forward,double.NaN).Brake&&
+                driver.Command(start,Vector3.forward,-2).Brake,"Invalid feedback fails closed");
+            var approach=driver.Command(start-Vector3.forward*5,Vector3.forward,0);
+            Require(approach.ThrottlePedal>0&&!approach.Brake&&Math.Abs(approach.Steer)<1e-6,"Straight approach");
+            var left=driver.Command(start+Vector3.right*2-Vector3.forward*5,Vector3.forward,4);
+            var right=driver.Command(start-Vector3.right*2-Vector3.forward*5,Vector3.forward,4);
+            Require(left.Steer<0&&right.Steer>0&&Math.Abs(left.Steer+right.Steer)<1e-6,"Pursuit sign symmetry");
+            var overspeed=driver.Command(start-Vector3.forward*5,Vector3.forward,12);
+            Require(overspeed.Brake&&!overspeed.Gas,"Speed governor");
+
+            foreach(bool drift in new[]{false,true})
+            {
+                driver.Reset();var metrics=new SpatialDriftMetrics();
+                var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedSpatialRoad(),
+                    experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:true,experimentalLsdCondition:true,
+                    experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalSlidingGripAssist:true,experimentalTireRelaxation:true,
+                    experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+                    experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalEsc:true,experimentalTcs:true,
+                    experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,experimentalDriftMode:true,startInDriftMode:drift);
+                var rig=session.Rig;
+                // A single matched launch seed; no teleport or velocity
+                // correction during the measured traversal.
+                var seed=Vector3.forward*5;
+                for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
+                driver.Sample(session.Center,dt,true);
+                double peakDistance=0,loss=0,cooled=0;
+                int count=0;
+                for(int k=0;k<horizon;k++)
+                {
+                    var before=rig.Momentum();var center=session.Center;
+                    double progress=driver.Progress;
+                    var command=driver.Command(center,session.Heading,session.ForwardSpeed);
+                    Require(command.ThrottlePedal>=0&&command.ThrottlePedal<=1&&command.BrakePedal>=0&&command.BrakePedal<=1&&
+                        command.Steer>=-1&&command.Steer<=1&&command.ReversePedal==0&&!command.ParkingBrake&&
+                        !(command.Gas&&command.Brake)&&(rig.Momentum()-before).sqrMagnitude==0&&
+                        (session.Center-center).sqrMagnitude==0,"Bounded observational driver command");
+                    var t=session.Step(command);
+                    bool healthy=rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(session.Center);
+                    driver.Sample(session.Center,dt,healthy);
+                    var heading=session.Heading;var v=rig.Solver.Momentum()/rig.SprungMass;
+                    double forward=Vector3.Dot(v,heading),side=Vector3.Dot(v,Vector3.Cross(Vector3.up,heading));
+                    double distance=track.CourseDistance(session.Center);
+                    metrics.Sample(dt,drift,forward,side,distance,healthy);
+                    double residual=(rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                    loss+=rig.LastLsdCondition.Input;cooled+=rig.LastLsdCondition.Cooled;
+                    Require(Finite(forward)&&Finite(side)&&Finite(distance)&&Finite(residual)&&residual<.2&&
+                        t.MaxAngularResidual<1e-6&&t.MaxDifferentialResidual<1e-6&&t.DifferentialLoss>=0&&
+                        rig.LastLsdCondition.Input==t.DifferentialLoss&&Math.Abs(rig.LsdCondition.Heat-loss+cooled)<1e-5&&
+                        driver.Progress>=progress&&driver.Progress<=driver.Length,"Course driver physics and progress audit");
+                    peakDistance=Math.Max(peakDistance,distance);ticks++;count++;
+                    csv.WriteLine(FormattableString.Invariant($"{course},{(drift?1:0)},{k+1},{driver.State},{driver.PassedGates},{driver.GateCount},{driver.Progress:R},{driver.Length:R},{distance:R},{forward:R},{side:R},{command.Steer:R},{session.Steering:R},{command.ThrottlePedal:R},{command.BrakePedal:R},{(metrics.LastQualified?1:0)},{t.DifferentialLoss:R},{t.TcsCutAngularImpulse:R}"));
+                    if(driver.State==SpatialCourseDriver.Status.Complete||driver.State==SpatialCourseDriver.Status.Invalid)break;
+                }
+                var result=drift?metrics.Drift:metrics.Normal;
+                bool complete=driver.State==SpatialCourseDriver.Status.Complete;
+                if(complete){completed++;Require(driver.PassedGates==driver.GateCount&&driver.Progress==driver.Length,"Vehicle completion evidence");}
+                Require(count>0&&result.Ticks==count&&driver.ElapsedSeconds<=count*(double)dt+1e-8,"Course trial accounting");
+                string outcome=complete?"complete":driver.State==SpatialCourseDriver.Status.Invalid?"invalid":"timeout";
+                string completion=complete?driver.ElapsedSeconds.ToString("R",System.Globalization.CultureInfo.InvariantCulture):"";
+                summary.WriteLine(FormattableString.Invariant($"{course},{(drift?1:0)},{outcome},{count},{driver.PassedGates},{driver.GateCount},{driver.Progress:R},{driver.Length:R},{driver.ElapsedSeconds:R},{completion},{result.DriftSeconds:R},{result.PeakSlip:R},{peakDistance:R},{loss:R}"));
+                trials++;
+            }
+        }
+        Require(routeCompletions==3&&scriptSamples>1000&&trials==6&&ticks>=6&&ticks<=6*horizon,"Course driver coverage");
+        Console.WriteLine($"VECTOR LAB COURSE DRIVER PASS | {routeCompletions} synthetic routes | {scriptSamples} samples | {trials} vehicle trials | {ticks} ticks | {completed} vehicle completions");
     }
 
     private static void SpatialDriftCourseChecks()
@@ -6234,6 +6359,11 @@ internal static class Program
             try{SpatialLowSpeedEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB LOW SPEED ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-course-driver")
+        {
+            try{SpatialCourseDriverChecks(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB COURSE DRIVER FAIL | "+e);return 1;}
+        }
         if(args.Length==1&&args[0]=="--spatial-lsd-endurance")
         {
             try{SpatialLsdEnduranceChecks(true);return 0;}
@@ -6278,7 +6408,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --spatial-course-driver | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
