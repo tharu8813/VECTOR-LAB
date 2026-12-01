@@ -436,4 +436,89 @@ namespace VectorLab.Research
                 slip,target,targetYaw,steerCorrection,gasFactor);
         }
     }
+
+    // Stateful research driver, with a one-shot mechanical parking pulse.
+    // Caller supplies only committed measurements once per physics tick.
+    // Never modifies the solver, route observer or player controls.
+    public sealed class SpatialDriftEntry
+    {
+        public enum Phase { Approach, Initiate, Sustain, Recover, Cooldown, Invalid }
+        public const double EntryMinimumSpeed=6,EntryMaximumSpeed=12,EntryMaximumSeconds=.16,
+            SustainMaximumSeconds=1.5,RecoveryMinimumSeconds=.2,RecoveryMaximumSeconds=1,
+            CooldownSeconds=.6,EntrySlipDegrees=8,StableSlipDegrees=4,StableYaw=.35;
+        private double elapsed;
+        private int direction;
+        public Phase State { get; private set; }
+        public int Attempts { get; private set; }
+        public int Sustains { get; private set; }
+        public int Recoveries { get; private set; }
+        public double PhaseSeconds=>elapsed;
+        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;}
+        private void Enter(Phase phase)
+        {
+            State=phase;elapsed=0;
+            if(phase==Phase.Initiate)Attempts++;
+            if(phase==Phase.Sustain)Sustains++;
+            if(phase==Phase.Recover)Recoveries++;
+        }
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static double Clamp(double x,double min,double max)=>Math.Max(min,Math.Min(max,x));
+        public RefinedSpatialDrivingSession.Input Step(double dt,SpatialCourseDriver.Plan plan,double curvature,
+            double forward,double lateral,double yaw,double rearGrip,bool enabled,bool healthy,bool courseRunning,bool parkingAvailable)
+        {
+            if(!(dt>0&&dt<=.05))throw new ArgumentException("Invalid drift entry timestep");
+            var input=plan.Input;
+            if(!enabled){Reset();return input;}
+            if(State==Phase.Invalid||!healthy||!Finite(curvature)||!Finite(forward)||!Finite(lateral)||!Finite(yaw)||
+                Math.Abs(curvature)>1||Math.Abs(forward)>300||Math.Abs(lateral)>300||Math.Abs(yaw)>20||
+                !(rearGrip>=0&&rearGrip<=1))
+            {
+                if(State!=Phase.Invalid)Enter(Phase.Invalid);
+                return new RefinedSpatialDrivingSession.Input(brake:true);
+            }
+            elapsed+=dt;
+            double slip=Math.Atan2(lateral,Math.Max(.001,forward))*180/Math.PI;
+            int turn=Math.Sign(curvature);
+            bool envelope=courseRunning&&!plan.GateRecovery&&parkingAvailable&&!input.Brake&&!input.Reverse&&!input.ParkingBrake&&
+                forward>=EntryMinimumSpeed&&forward<=EntryMaximumSpeed&&plan.TargetSpeed>=6&&Math.Abs(curvature)>=.025;
+            bool stable=Math.Abs(slip)<=StableSlipDegrees&&Math.Abs(yaw)<=StableYaw;
+            bool danger=Math.Abs(slip)>=35||Math.Abs(yaw)>=1.5;
+            bool compatible=direction*slip<0&&Math.Abs(slip)>=EntrySlipDegrees;
+            if(State==Phase.Approach&&envelope&&stable&&input.Gas)
+            {direction=turn;Enter(Phase.Initiate);}
+            if(State==Phase.Initiate)
+            {
+                if(!envelope||turn!=direction||danger)Enter(Phase.Recover);
+                else if(compatible)Enter(Phase.Sustain);
+                else if(elapsed+dt>EntryMaximumSeconds+1e-9)Enter(Phase.Recover);
+                else return new RefinedSpatialDrivingSession.Input(0,0,0,
+                    (float)Clamp(input.Steer+direction*.15,-1,1),parkingBrake:true);
+            }
+            if(State==Phase.Sustain)
+            {
+                if(!envelope||turn!=direction||danger||!compatible||elapsed>=SustainMaximumSeconds)
+                    Enter(Phase.Recover);
+                else
+                {
+                    var feedback=SpatialDriftFeedback.Evaluate(input,curvature,forward,lateral,yaw,rearGrip,true,true,true);
+                    if(feedback.State==SpatialDriftFeedback.Phase.Tracking)return feedback.Input;
+                    Enter(Phase.Recover);
+                }
+            }
+            if(State==Phase.Recover)
+            {
+                if(elapsed>=RecoveryMaximumSeconds||(elapsed>=RecoveryMinimumSeconds&&stable))Enter(Phase.Cooldown);
+                else
+                {
+                    // Route recovery or driver service braking takes priority.
+                    if(!courseRunning||plan.GateRecovery||input.Brake||input.Reverse||input.ParkingBrake)return input;
+                    double recovery=RefinedDrivingHandling.RecoverySteer(forward,lateral,yaw,rearGrip);
+                    double steer=Clamp(input.Steer+Clamp(recovery-input.Steer,-.45,.45),-1,1);
+                    return new RefinedSpatialDrivingSession.Input(0,0,0,(float)steer);
+                }
+            }
+            if(State==Phase.Cooldown&&elapsed>=CooldownSeconds)Enter(Phase.Approach);
+            return input;
+        }
+    }
 }
