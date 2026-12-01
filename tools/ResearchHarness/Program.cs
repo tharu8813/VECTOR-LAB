@@ -1907,7 +1907,9 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,.10),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,.15)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,.15),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.10),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.15)};
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -2236,6 +2238,49 @@ internal static class Program
             Require(rejected,"Reject invalid taper start");taperChecks++;
         }
         Require(SpatialDriftEntry.Tuning.Original.ObserveTaperStartSeconds==0,"Legacy taper disabled");taperChecks++;
+        // Match a frozen Observe sequence before and after the bounded gain switch.
+        int lateGainChecks=0;
+        foreach(int gainSign in new[]{-1,1})
+        foreach(double gainStart in new[]{.10,.15})
+        {
+            var ordinaryGain=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35));
+            var lateGain=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,gainStart));
+            var gainPlan=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(.5f,0,0,gainSign*.3f),Vector3.forward,8,3,.07,0,false);
+            Require(ordinaryGain.Step(dt,gainPlan,gainSign*.07,7,0,0,1,true,true,true,true).ParkingBrake&&
+                lateGain.Step(dt,gainPlan,gainSign*.07,7,0,0,1,true,true,true,true).ParkingBrake,"Late gain matched pulse");lateGainChecks++;
+            int gainPrefix=0,gainBoosted=0;
+            for(int k=0;k<60;k++)
+            {
+                var normalCommand=ordinaryGain.Step(dt,gainPlan,gainSign*.07,6.2,gainSign*.3,0,1,true,true,true,true);
+                var lateCommand=lateGain.Step(dt,gainPlan,gainSign*.07,6.2,gainSign*.3,0,1,true,true,true,true);
+                Require(ordinaryGain.State==lateGain.State,"Late gain phase timing");
+                if(lateGain.State!=SpatialDriftEntry.Phase.Observe)break;
+                double expectedGain=lateGain.PhaseSeconds>=gainStart?1.6:1.2;
+                double expectedRaw=ordinaryGain.LastObserveRawCorrection*(expectedGain/1.2);
+                Require(lateGain.LastObserveEffectiveGain==expectedGain&&Math.Abs(lateGain.LastObserveRawCorrection-expectedRaw)<1e-12&&
+                    Math.Abs(lateGain.LastObserveCappedCorrection)<=.35&&normalCommand.ThrottlePedal==lateCommand.ThrottlePedal&&
+                    !lateCommand.ParkingBrake&&!lateCommand.Brake,"Bounded late gain formula and interlocks");
+                if(expectedGain==1.2){Require(normalCommand.Steer==lateCommand.Steer,"Exact gain prefix");gainPrefix++;}
+                else gainBoosted++;
+            }
+            Require(gainPrefix>0&&gainBoosted>0&&lateGain.State==SpatialDriftEntry.Phase.Recover&&
+                lateGain.LastObserveEffectiveGain==0,"Gain switch and timeout coverage");lateGainChecks++;
+            lateGain.Reset();lateGain.Step(dt,gainPlan,gainSign*.07,7,0,0,1,true,true,true,true);
+            for(int k=0;k<24;k++)lateGain.Step(dt,gainPlan,gainSign*.07,6.2,gainSign*.3,0,1,true,true,true,true);
+            Require(lateGain.State==SpatialDriftEntry.Phase.Observe&&lateGain.LastObserveEffectiveGain==1.6,"Late gain brake fixture");lateGainChecks++;
+            var gainBrake=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(0,0,.7f,gainSign*.3f),gainPlan.Target,8,3,.07,0,false);
+            var gainBlocked=lateGain.Step(dt,gainBrake,gainSign*.07,6.2,gainSign*.3,0,1,true,true,true,true);
+            Require(gainBlocked.BrakePedal==.7f&&!gainBlocked.Gas&&!gainBlocked.ParkingBrake&&
+                lateGain.State==SpatialDriftEntry.Phase.Recover&&lateGain.LastObserveEffectiveGain==0,"Brake priority with late gain");lateGainChecks++;
+        }
+        foreach(double badGainStart in new[]{-.01,.01,.25,.26,double.NaN,double.PositiveInfinity})
+        {
+            bool gainRejected=false;
+            try{new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,badGainStart);}
+            catch(ArgumentException){gainRejected=true;}
+            Require(gainRejected,"Reject invalid late gain start");lateGainChecks++;
+        }
+        Require(SpatialDriftEntry.Tuning.Original.ObserveLateGainStartSeconds==0,"Legacy late gain disabled");lateGainChecks++;
         // Duration changes the timeout only; the longer window must never bypass interlocks.
         int durationChecks=0;
         foreach(int sign in new[]{-1,1})
@@ -2327,6 +2372,7 @@ internal static class Program
         int actuatorAuditTicks=0,actuatorLimitedTicks=0,actuatorMatchedTicks=0,actuatorMaskedTicks=0,actuatorDivergedTicks=0;
         int rateMatched=0,rateOverrideTicks=0,rateChangedAngleTicks=0;
         int taperMatched=0,taperPrefixTotal=0,taperActualTicks=0;
+        int gainMatched=0,gainPrefixTotal=0,gainActualTicks=0;
         int motionAuditTicks=0,motionExcludedTicks=0,motionFullWindows=0,motionReferenceWindows=0;
         double maxMotionClosure=0;
         int travelAuditedTicks=0,travelExcludedTicks=0,travelCompleteWindows=0,travelReferenceWindows=0;
@@ -2355,6 +2401,8 @@ internal static class Program
         using var actuatorSummary=new StreamWriter(prefix+"-steering-actuator-summary.csv");
         using var rateCsv=new StreamWriter(prefix+"-observe-steering-rate.csv");
         using var taperCsv=new StreamWriter(prefix+"-observe-taper.csv");
+        using var gainCsv=new StreamWriter(prefix+"-observe-late-gain.csv");
+        gainCsv.WriteLine("course,fixture,profile,gain_start_s,observe_ticks,prefix_ticks,boosted_ticks,saturated_ticks,peak_tick,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,late_front_deg,late_rear_deg,late_travel_deg,sustains,qualified_s,progress_m");
         using var motionCsv=new StreamWriter(prefix+"-observe-slip-motion.csv");
         using var motionSummary=new StreamWriter(prefix+"-observe-slip-motion-summary.csv");
         using var travelCsv=new StreamWriter(prefix+"-observe-travel-impulse.csv");
@@ -2422,7 +2470,8 @@ internal static class Program
                 double steeringErrorSum=0,steeringErrorMax=0;
                 int overrideTicks=0,changedAngleTicks=0;
                 float observationRate=profile==19?150f:profile>=20?200f:100f;
-                int taperPrefixCount=0,taperedTicks=0;
+                int taperPrefixCount=0,taperedTicks=0,gainPrefixCount=0,gainBoostedTicks=0;
+                double gainLateFront=0,gainLateRear=0,gainLateTravel=0;bool gainTravelComplete=false;
                 (int Tick,float Prior,float Request,float Speed,float Gas)? rateFirst=null;
                 var firstWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
                 bool firstWindowClosed=false;
@@ -2645,7 +2694,13 @@ internal static class Program
                                 motionCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{turn},{forward:R},{postForward:R},{outward:R},{postOutward:R},{motionBody:R},{motionTravel:R},{motionChange:R},{motionResidual:R},{actualSteering:R},{tractionYaw:R}"));
                             }
                             else {motionWindowExcluded++;motionExcludedTicks++;travelWindowExcluded++;travelExcludedTicks++;}
-                            if(profile>=21)
+                            if(profile>=23)
+                            {
+                                Require(policy.LastObserveEffectiveGain==1.2||policy.LastObserveEffectiveGain==1.6,"Actual late gain bound");
+                                if(policy.LastObserveEffectiveGain==1.2){Require(gainBoostedTicks==0,"Gain switch cannot revert in first window");gainPrefixCount++;}
+                                else gainBoostedTicks++;
+                            }
+                            if(profile==21||profile==22)
                             {
                                 Require(policy.LastObserveTaperFactor>=0&&policy.LastObserveTaperFactor<=1,"Actual taper factor bound");
                                 if(policy.LastObserveTaperFactor==1)
@@ -2731,7 +2786,7 @@ internal static class Program
                     if(profile==17||profile==18){Require(firstObserve.HasValue,"Cap comparison reached observation");capMatched++;}
                     if(profile==18)rateReference=rateFirst;
                     if(profile==19||profile==20){Require(rateFirst.HasValue&&Nullable.Equals(rateFirst,rateReference),"Identical first observation actuator state");rateMatched++;}
-                    if(profile>=21)Require(rateFirst.HasValue&&Nullable.Equals(rateFirst,rateReference),"Taper matched first actuator state");
+                    if(profile>=21)Require(rateFirst.HasValue&&Nullable.Equals(rateFirst,rateReference),"Time-variant matched first actuator state");
                 }
                 if(profile==15||profile==17||profile==18)
                 {
@@ -2783,6 +2838,7 @@ internal static class Program
                                 Math.Abs(earlyFront+earlyRear+earlyOther-earlyTravelTotal)<1e-6&&
                                 Math.Abs(lateFront+lateRear+lateOther-lateTravelTotal)<1e-6,"Peak split travel attribution closure");
                             travelCompleteWindows++;
+                            gainLateFront=lateFront;gainLateRear=lateRear;gainLateTravel=lateTravelTotal;gainTravelComplete=true;
                             if(profile==20)travelReferenceWindows++;
                             travelSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{travelWindow.Count},0,{motionPeakIndex+1},{earlyFront:R},{earlyRear:R},{earlyOther:R},{earlyTravelTotal:R},{lateFront:R},{lateRear:R},{lateOther:R},{lateTravelTotal:R},{lateFrontTire:R},{lateRearTire:R},{otherImpulseMax:R},{travelClosureMax:R}"));
                             Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE TRAVEL IMPULSE | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={travelWindow.Count} peakTick={motionPeakIndex+1} earlyFront={earlyFront:R} earlyRear={earlyRear:R} earlyOther={earlyOther:R} earlyTravel={earlyTravelTotal:R} lateFront={lateFront:R} lateRear={lateRear:R} lateOther={lateOther:R} lateTravel={lateTravelTotal:R} lateFrontTireNs={lateFrontTire:R} lateRearTireNs={lateRearTire:R} maxOtherNs={otherImpulseMax:R} closure={travelClosureMax:R}"));
@@ -2803,7 +2859,7 @@ internal static class Program
                     travelSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{travelWindow.Count},{travelWindowExcluded},,,,,,,,,,,,,"));
                     Console.WriteLine($"DRIFT OBSERVE TRAVEL IMPULSE EXCLUDED | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={firstWindow.Count} excluded={travelWindowExcluded}");
                 }
-                if(profile>=20)
+                if(profile>=20&&profile<=22)
                 {
                     if(profile==20)taperReference=firstWindow;
                     else
@@ -2823,6 +2879,26 @@ internal static class Program
                     double taperLast=firstWindow[firstWindow.Count-1].PostOutward,taperMean=taperSum/firstWindow.Count;
                     taperCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveTaperStartSeconds:R},{firstWindow.Count},{taperPrefixCount},{taperedTicks},{taperPeakTick},{taperPeak:R},{taperLast:R},{taperMean:R},{taperPeak-taperLast:R},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
                     Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE TAPER | {course} fixture={(rollingApproach?1:0)} profile={profile} start={tuning.ObserveTaperStartSeconds:R} observe={firstWindow.Count} prefix={taperPrefixCount} tapered={taperedTicks} peakTick={taperPeakTick} peakPost={taperPeak:R} lastOutward={taperLast:R} meanPost={taperMean:R} peakToLastLoss={taperPeak-taperLast:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
+                }
+                if(profile==20||profile>=23)
+                {
+                    Require(firstWindow.Count>0&&gainTravelComplete,"Late gain complete observation and travel attribution");
+                    if(profile>=23)
+                    {
+                        Require(gainPrefixCount>0&&gainBoostedTicks>0&&gainPrefixCount+gainBoostedTicks==firstWindow.Count&&
+                            gainPrefixCount<=taperReference.Count,"Late gain matched prefix and switch coverage");
+                        for(int i=0;i<gainPrefixCount;i++)Require(firstWindow[i].Equals(taperReference[i]),"Exact pre-gain-switch physical parity");
+                        gainMatched++;gainPrefixTotal+=gainPrefixCount;gainActualTicks+=gainBoostedTicks;
+                    }
+                    double gainPeak=double.NegativeInfinity,gainSum=0;int gainPeakTick=0;
+                    foreach(var gainSample in firstWindow)
+                    {
+                        if(gainSample.PostOutward>gainPeak){gainPeak=gainSample.PostOutward;gainPeakTick=gainSample.Tick-firstWindow[0].Tick+1;}
+                        gainSum+=gainSample.PostOutward;
+                    }
+                    double gainLast=firstWindow[firstWindow.Count-1].PostOutward,gainMean=gainSum/firstWindow.Count;
+                    gainCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveLateGainStartSeconds:R},{firstWindow.Count},{gainPrefixCount},{gainBoostedTicks},{saturatedTicks},{gainPeakTick},{gainPeak:R},{gainLast:R},{gainMean:R},{gainLateFront:R},{gainLateRear:R},{gainLateTravel:R},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE LATE GAIN | {course} fixture={(rollingApproach?1:0)} profile={profile} start={tuning.ObserveLateGainStartSeconds:R} observe={firstWindow.Count} prefix={gainPrefixCount} boosted={gainBoostedTicks} saturated={saturatedTicks} peakTick={gainPeakTick} peakPost={gainPeak:R} lastOutward={gainLast:R} meanPost={gainMean:R} lateFront={gainLateFront:R} lateRear={gainLateRear:R} lateTravel={gainLateTravel:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                 }
                 if(profile>=18&&profile<=20)
                 {
@@ -2892,11 +2968,11 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==92&&ticks>=92&&ticks<=92*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==100&&ticks>=100&&ticks<=100*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==51&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
-        Require(polarityChecks==17&&polarityMatched==48&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
+        Require(splitSteerChecks==55&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(polarityChecks==17&&polarityMatched==56&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
         Require(capChecks==35&&capMatched==8&&legacySaturatedTicks>0&&experimentalCapTicks>0,"Cap checks and actual matched coverage");
@@ -2907,6 +2983,8 @@ internal static class Program
         Require(travelChecks==8&&travelAuditedTicks+travelExcludedTicks==motionAuditTicks+motionExcludedTicks&&travelAuditedTicks>0&&travelCompleteWindows>0&&travelReferenceWindows==4,"Travel attribution actual coverage");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TRAVEL IMPULSE PASS | {travelChecks} checks | {travelAuditedTicks} audited ticks | {travelExcludedTicks} excluded ticks | {travelCompleteWindows} complete windows | {travelReferenceWindows} reference windows | max closure {travelMaxClosure:R} deg | max unassigned horizontal impulse {travelMaxOtherImpulse:R} Ns");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE SLIP MOTION PASS | {motionChecks} checks | {motionAuditTicks} audited ticks | {motionExcludedTicks} excluded ticks | {motionFullWindows} complete windows | {motionReferenceWindows} reference windows | max closure {maxMotionClosure:R} deg");
+        Require(lateGainChecks==23&&gainMatched==8&&gainPrefixTotal>0&&gainActualTicks>0,"Late gain checks and actual matched switch coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT OBSERVE LATE GAIN PASS | {lateGainChecks} checks | {gainMatched} matched pairs | {gainPrefixTotal} exact prefix ticks | {gainActualTicks} boosted ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TAPER PASS | {taperChecks} checks | {taperMatched} matched pairs | {taperPrefixTotal} exact prefix ticks | {taperActualTicks} tapered ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE STEERING RATE PASS | {rateChecks} checks | {rateMatched} matched first actuator states | {rateOverrideTicks} override ticks | {rateChangedAngleTicks} changed angle ticks");
         Console.WriteLine($"VECTOR LAB DRIFT STEERING ACTUATOR PASS | {actuatorAuditTicks} audited ticks | {actuatorLimitedTicks} rate-limited observation ticks | {actuatorMatchedTicks} matched ticks | {actuatorMaskedTicks} different requests with same actual angle | {actuatorDivergedTicks} different actual angles");
