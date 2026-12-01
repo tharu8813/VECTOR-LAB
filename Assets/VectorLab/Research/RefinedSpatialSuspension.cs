@@ -21,6 +21,20 @@ namespace VectorLab.Research
         private readonly SpatialTireRelaxation[] tireRelaxation=new SpatialTireRelaxation[4];
         private readonly SpatialSlidingGrip[] slidingGrip=new SpatialSlidingGrip[4];
         private readonly double[] gripFactor=new double[4];
+        // Last completed traction slice, before the subsequent axle coupling.
+        // Sampled values are not tick averages or post-coupling wheel RPM.
+        public readonly struct TireSliceDiagnostic
+        {
+            public readonly bool Sampled,FrameValid,Attached;
+            public readonly double Dt,Load,Surface,Grip,Radius,Forward,Lateral,DrivenSpin,FinalSpin,LongitudinalImpulse,LateralImpulse,ParkingLoss;
+            public double LongitudinalSlipSpeed=>Radius*DrivenSpin-Forward;
+            public TireSliceDiagnostic(bool valid,bool attached,double dt,double load,double surface,double grip,double radius,
+                double forward,double lateral,double drivenSpin,double finalSpin,double jx,double jy,double parkingLoss)
+            {Sampled=true;FrameValid=valid;Attached=attached;Dt=dt;Load=load;Surface=surface;Grip=grip;Radius=radius;Forward=forward;
+                Lateral=lateral;DrivenSpin=drivenSpin;FinalSpin=finalSpin;LongitudinalImpulse=jx;LateralImpulse=jy;ParkingLoss=parkingLoss;}
+        }
+        private readonly TireSliceDiagnostic[] tireDiagnostics=new TireSliceDiagnostic[4];
+        public TireSliceDiagnostic LastTireSlice(RefinedSuspensionSupport.Corner c)=>tireDiagnostics[Index(c)];
         public bool ExperimentalSlidingGrip { get; }
         public bool ExperimentalSlidingGripAssist { get; }
         public double LastAssistMinimumGripFactor { get; private set; }=1;
@@ -644,6 +658,7 @@ namespace VectorLab.Research
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
             DriftModeActive=initialDriftMode;
             LsdCondition=initialLsdCondition;LastLsdCondition=default;LastLsdAppliedFactor=1;
+            Array.Clear(tireDiagnostics,0,4);
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);for(int i=0;i<4;i++)ResetSlidingGrip(i);
             LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
@@ -1215,6 +1230,8 @@ namespace VectorLab.Research
             double residual=WheelInertia*(w-w0)-drive-brake-rollingImpulse+radius*jx;
             if(!Finite(w)||Math.Abs(w)>2000||!Finite(contactLoss)||contactLoss< -1e-7||
                 !Finite(brakeLoss)||brakeLoss< -1e-7||!Finite(residual))throw new InvalidOperationException("Spatial tire audit failed");
+            tireDiagnostics[i]=new TireSliceDiagnostic(valid,support.Attached&&!detached[i],h,load,surface,
+                ExperimentalSlidingGrip?gripFactor[i]:1,radius,u,v,drivenSpin,w,jx,jy,mechanicalLoss);
             velocity[i]+=impulse/WheelMass;spin[i]=w;
             return new RefinedTireDrive.Result(impulse,driveWork,contactLoss,brakeLoss,residual);
         }
@@ -1270,7 +1287,7 @@ namespace VectorLab.Research
             if(ExperimentalLsdCondition&&differential!=null&&differential.Kind!=RefinedAxleDifferential.Mode.LimitedSlip)
                 throw new ArgumentException("LSD condition requires limited-slip axle");
             LastLsdAppliedFactor=ExperimentalLsdCondition?LsdCondition.Factor:1;LastLsdCondition=default;
-            MechanicalParkingRequested=parking;ClearParkingDiagnostics();
+            MechanicalParkingRequested=parking;ClearParkingDiagnostics();Array.Clear(tireDiagnostics,0,4);
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
