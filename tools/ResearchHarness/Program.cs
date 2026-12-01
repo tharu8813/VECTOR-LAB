@@ -1917,7 +1917,11 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.075,.24,.25,0,5.5,1,1.2,6.15,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.075,.24,.25,0,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.15,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6,.15,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.15,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -2384,6 +2388,7 @@ internal static class Program
         int earlyGainMatched=0,earlyGainPrefixTotal=0,earlyGainBoostedTotal=0,gainTimingWindows=0;
         int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int releaseMatrixPairs=0,releaseMatrixPrefixTicks=0,releaseMatrixObserved=0,releaseMatrixPulseRestored=0,releaseMatrixReferenceCount=0;
+        int stageSteerPairs=0,stageSteerPulsePairs=0,stageSteerPreparationPairs=0,stageSteerPrefixTicks=0,stageSteerReferenceCount=0,stageSteerObserved=0,stageSteerCommandTicks=0;
         int motionAuditTicks=0,motionExcludedTicks=0,motionFullWindows=0,motionReferenceWindows=0;
         double maxMotionClosure=0;
         int travelAuditedTicks=0,travelExcludedTicks=0,travelCompleteWindows=0,travelReferenceWindows=0;
@@ -2416,6 +2421,8 @@ internal static class Program
         using var gainTimingCsv=new StreamWriter(prefix+"-observe-gain-timing.csv");
         using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
         using var releaseMatrixCsv=new StreamWriter(prefix+"-preparation-release-matrix.csv");
+        using var stageSteerCsv=new StreamWriter(prefix+"-entry-steer-stage.csv");
+        stageSteerCsv.WriteLine("course,fixture,profile,prepare_bias,pulse_bias,matched_preparation_ticks,first_prepare_tick,prepare_command_ticks,pulse_command_ticks,initiate_tick,initiate_forward_m_s,initiate_yaw_rad_s,initiate_outward_deg,observe_tick,observe_forward_m_s,observe_yaw_rad_s,observe_outward_deg,parking_ticks,parking_loss_j,first_observe_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         releaseMatrixCsv.WriteLine("course,fixture,profile,reference_profile,prepare_s,release_threshold_m_s,prepare_ticks,matched_prepare_ticks,initiate_tick,initiate_forward_m_s,initiate_yaw_rad_s,initiate_outward_deg,observe_tick,observe_forward_m_s,observe_yaw_rad_s,observe_outward_deg,proactive_releases,pulse_starts,zero_pulse_observations,parking_ticks,parking_loss_j,reference_parking_ticks,reference_parking_loss_j,first_window_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         preparationCsv.WriteLine("course,fixture,profile,prepare_budget_s,prepare_ticks,matched_prefix_ticks,prepare_start_tick,prepare_start_forward_m_s,prepare_start_side_m_s,prepare_start_yaw_rad_s,initiate_tick,initiate_forward_m_s,initiate_side_m_s,initiate_yaw_rad_s,initiate_outward_deg,first_observe_tick,first_observe_forward_m_s,first_observe_side_m_s,first_observe_yaw_rad_s,first_observe_outward_deg,parking_ticks,parking_loss_j,first_observe_window_ticks,positive_post_ticks,entry_threshold_post_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         gainTimingCsv.WriteLine("course,fixture,profile,gain_start_s,first_window_ticks,prefix_ticks,boosted_ticks,boosted_saturated_ticks,positive_post_ticks,longest_positive_streak_ticks,first_positive_tick,entry_threshold_post_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,first_window_peak_to_last_loss_deg,sustains,qualified_s,progress_m");
@@ -2461,6 +2468,9 @@ internal static class Program
             var releasePreparationReferences=new System.Collections.Generic.Dictionary<int,System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>>();
             var releaseInitiateReferences=new System.Collections.Generic.Dictionary<int,(int Tick,double Forward,double Side,double Yaw,double Outward)?>();
             var releaseParkingReferences=new System.Collections.Generic.Dictionary<int,(int Ticks,double Loss)>();
+            var stageSteerReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
+            (int Tick,double Forward,double Side,double Yaw,double Outward)? stageSteerInitiateReference=null;
+            (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? stageSteerStartReference=null;
             var taperReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
             for(int profile=0;profile<settings.Length;profile++)
             {
@@ -2500,6 +2510,8 @@ internal static class Program
                 bool preparationWindowClosed=false;
                 (int Tick,double Forward,double Side,double Yaw,double Outward)? preparationInitiate=null;
                 double? preparationObserveOutward=null;
+                (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? stageSteerStart=null;
+                int stagePrepareCommands=0,stagePulseCommands=0;
                 var motionWindow=new System.Collections.Generic.List<(int Tick,double Body,double Travel,double Change,double Closure,double Post)>();
                 int motionWindowExcluded=0;
                 var travelWindow=new System.Collections.Generic.List<(int Tick,double Front,double Rear,double Other,double Travel,double Closure,double OtherImpulse,double FrontTire,double RearTire)>();
@@ -2528,6 +2540,22 @@ internal static class Program
                         if(!preparationInitiate.HasValue)preparationInitiate=(k+1,forward,side,yaw,-entryTurn*Math.Atan2(side,Math.Max(.001,forward))*180/Math.PI);
                     }
                     if(preparationWindow.Count>0&&policy.State!=SpatialDriftEntry.Phase.Prepare)preparationWindowClosed=true;
+                    if(profile>=32)
+                    {
+                        if(policy.State==SpatialDriftEntry.Phase.Prepare)
+                        {
+                            if(!stageSteerStart.HasValue)stageSteerStart=(k+1,forward,side,yaw,session.Steering,heading,v);
+                            double expectedStageSteer=Math.Max(-1,Math.Min(1,plan.Input.Steer+entryTurn*tuning.TurnBias));
+                            Require(Math.Abs(input.Steer-expectedStageSteer)<1e-7&&!input.ParkingBrake&&!input.Brake,"Stage steer preparation command isolation");
+                            if(input.Steer!=plan.Input.Steer)stagePrepareCommands++;
+                        }
+                        if(input.ParkingBrake)
+                        {
+                            double expectedStageSteer=Math.Max(-1,Math.Min(1,plan.Input.Steer+entryTurn*tuning.PulseTurnBias));
+                            Require(Math.Abs(input.Steer-expectedStageSteer)<1e-7&&!input.Gas&&!input.Brake&&forward>=SpatialDriftEntry.EntryMinimumSpeed,"Stage steer parking command isolation");
+                            if(input.Steer!=plan.Input.Steer)stagePulseCommands++;
+                        }
+                    }
                     if(input.ParkingBrake)
                     {
                         if(!attemptHadParking){pulseStarts++;attemptHadParking=true;}
@@ -2990,7 +3018,7 @@ internal static class Program
                     }
                     int matrixReferenceProfile=profile<=30?27:25;
                     int matrixPrefix=0;
-                    if(profile>=29)
+                    if(profile>=29&&profile<=32)
                     {
                         var matrixReference=releasePreparationReferences[matrixReferenceProfile];
                         Require(preparationWindow.Count>0&&preparationWindow.Count==matrixReference.Count&&
@@ -3024,12 +3052,48 @@ internal static class Program
                     string prepMeanValue=PrepNumber(firstWindow.Count>0?prepSum/firstWindow.Count:(double?)null);
                     if(profile<=28)preparationCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.PrepareSeconds:R},{preparationWindow.Count},{prepPrefix},{prepStartFields},{initiateFields},{observeFields},{parked},{parkingLoss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
                     if(profile<=28)Console.WriteLine(FormattableString.Invariant($"DRIFT PREPARATION DURATION | {course} fixture={(rollingApproach?1:0)} profile={profile} budget={tuning.PrepareSeconds:R} prepare={preparationWindow.Count} prefix={prepPrefix} initiateTick={preparationInitiate?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} initiateYaw={PrepNumber(preparationInitiate?.Yaw)} initiateOutward={PrepNumber(preparationInitiate?.Outward)} observeTick={firstObserve?.Tick??0} observeForward={PrepNumber(firstObserve?.Forward)} observeYaw={PrepNumber(firstObserve?.Yaw)} observeOutward={PrepNumber(preparationObserveOutward)} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
-                    if(profile==25||profile==27||profile>=29)
+                    if(profile==25||profile==27||(profile>=29&&profile<=32))
                     {
                         int matrixBase=profile>=29?matrixReferenceProfile:profile;
                         var matrixParking=releaseParkingReferences[matrixBase];
                         releaseMatrixCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{matrixBase},{tuning.PrepareSeconds:R},{tuning.ProactiveReleaseSpeed:R},{preparationWindow.Count},{matrixPrefix},{preparationInitiate?.Tick??0},{PrepNumber(preparationInitiate?.Forward)},{PrepNumber(preparationInitiate?.Yaw)},{PrepNumber(preparationInitiate?.Outward)},{firstObserve?.Tick??0},{PrepNumber(firstObserve?.Forward)},{PrepNumber(firstObserve?.Yaw)},{PrepNumber(preparationObserveOutward)},{proactive},{pulseStarts},{zeroPulse},{parked},{parkingLoss:R},{matrixParking.Ticks},{matrixParking.Loss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
                         Console.WriteLine(FormattableString.Invariant($"DRIFT PREPARATION RELEASE MATRIX | {course} fixture={(rollingApproach?1:0)} profile={profile} reference={matrixBase} prepare={tuning.PrepareSeconds:R} release={tuning.ProactiveReleaseSpeed:R} prefix={matrixPrefix} initiateTick={preparationInitiate?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} initiateYaw={PrepNumber(preparationInitiate?.Yaw)} observeTick={firstObserve?.Tick??0} observeForward={PrepNumber(firstObserve?.Forward)} observeYaw={PrepNumber(firstObserve?.Yaw)} observeOutward={PrepNumber(preparationObserveOutward)} proactive={proactive} pulseStarts={pulseStarts} zeroPulse={zeroPulse} parking={parked} referenceParking={matrixParking.Ticks} parkingJ={parkingLoss:R} referenceParkingJ={matrixParking.Loss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
+                    }
+                    if(profile>=32)
+                    {
+                        int stagePrefix=0;
+                        Require(stageSteerStart.HasValue&&preparationWindow.Count>0,"Stage steer first preparation coverage");
+                        if(profile==32)
+                        {
+                            Require(preparationInitiate.HasValue,"Stage steer reference initiation");
+                            stageSteerReference=preparationWindow;
+                            stageSteerInitiateReference=preparationInitiate;
+                            stageSteerStartReference=stageSteerStart;
+                            stageSteerReferenceCount++;
+                        }
+                        else
+                        {
+                            Require(Nullable.Equals(stageSteerStart,stageSteerStartReference),"Stage steer matched initial preparation pre-state");
+                            if(profile<=34)
+                            {
+                                Require(preparationWindow.Count==stageSteerReference.Count&&
+                                    Nullable.Equals(preparationInitiate,stageSteerInitiateReference),"Pulse-only steer matched initiation pre-state");
+                                stagePrefix=stageSteerReference.Count;
+                                for(int i=0;i<stagePrefix;i++)Require(preparationWindow[i].Equals(stageSteerReference[i]),"Pulse-only exact preparation trajectory");
+                                Require(stagePrepareCommands==0,"Pulse-only no additional preparation steer");
+                                stageSteerPulsePairs++;
+                            }
+                            else
+                            {
+                                Require(stagePulseCommands==0,"Preparation-only no additional pulse steer");
+                                stageSteerPreparationPairs++;
+                            }
+                            stageSteerPairs++;stageSteerPrefixTicks+=stagePrefix;
+                            stageSteerCommandTicks+=stagePrepareCommands+stagePulseCommands;
+                            if(firstObserve.HasValue)stageSteerObserved++;
+                        }
+                        stageSteerCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.TurnBias:R},{tuning.PulseTurnBias:R},{stagePrefix},{stageSteerStart?.Tick??0},{stagePrepareCommands},{stagePulseCommands},{preparationInitiate?.Tick??0},{PrepNumber(preparationInitiate?.Forward)},{PrepNumber(preparationInitiate?.Yaw)},{PrepNumber(preparationInitiate?.Outward)},{firstObserve?.Tick??0},{PrepNumber(firstObserve?.Forward)},{PrepNumber(firstObserve?.Yaw)},{PrepNumber(preparationObserveOutward)},{parked},{parkingLoss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
+                        Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY STEER STAGE | {course} fixture={(rollingApproach?1:0)} profile={profile} prepareBias={tuning.TurnBias:R} pulseBias={tuning.PulseTurnBias:R} prefix={stagePrefix} prepareCommands={stagePrepareCommands} pulseCommands={stagePulseCommands} initiateTick={preparationInitiate?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} initiateYaw={PrepNumber(preparationInitiate?.Yaw)} initiateOutward={PrepNumber(preparationInitiate?.Outward)} observeTick={firstObserve?.Tick??0} observeForward={PrepNumber(firstObserve?.Forward)} observeYaw={PrepNumber(firstObserve?.Yaw)} observeOutward={PrepNumber(preparationObserveOutward)} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                     }
                 }
                 if(profile>=18&&profile<=20)
@@ -3100,10 +3164,10 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==132&&ticks>=132&&ticks<=132*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==148&&ticks>=148&&ticks<=148*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==71&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(splitSteerChecks==79&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
         Require(polarityChecks==17&&polarityMatched==64&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
@@ -3119,6 +3183,8 @@ internal static class Program
         Require(earlyGainMatched==8&&earlyGainPrefixTotal>0&&earlyGainBoostedTotal>0&&gainTimingWindows==20,"Earlier gain timing and sign diagnostic coverage");
         Require(preparationComparisons==8&&preparationReferenceWindows==4&&preparationPrefixTicks>0&&preparationActualTicks>0,"Preparation duration matched coverage");
         Require(releaseMatrixPairs==16&&releaseMatrixReferenceCount==8&&releaseMatrixPrefixTicks>0,"Preparation/release matrix matched coverage");
+        Require(stageSteerPairs==16&&stageSteerPulsePairs==8&&stageSteerPreparationPairs==8&&stageSteerReferenceCount==4&&stageSteerPrefixTicks>0&&stageSteerCommandTicks>0,"Entry steer stage matched coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ENTRY STEER STAGE PASS | {stageSteerPairs} matched initial pairs | {stageSteerPulsePairs} pulse-only pairs | {stageSteerPreparationPairs} preparation-only pairs | {stageSteerPrefixTicks} exact preparation ticks | {stageSteerCommandTicks} additional steer command ticks | {stageSteerObserved} variants reached observation");
         Console.WriteLine($"VECTOR LAB DRIFT PREPARATION RELEASE MATRIX PASS | {releaseMatrixPairs} matched initiation pairs | {releaseMatrixPrefixTicks} exact preparation ticks | {releaseMatrixObserved} variants reached observation | {releaseMatrixPulseRestored} variants restored a parking pulse relative to their reference");
         Console.WriteLine($"VECTOR LAB DRIFT PREPARATION DURATION PASS | {preparationComparisons} matched pairs | {preparationPrefixTicks} exact preparation prefix ticks | {preparationActualTicks} variant preparation ticks | {preparationObservedVariants} variants reached observation");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE GAIN TIMING PASS | {earlyGainMatched} additional matched pairs | {earlyGainPrefixTotal} exact prefix ticks | {earlyGainBoostedTotal} boosted ticks | {gainTimingWindows} sign diagnostic windows");
