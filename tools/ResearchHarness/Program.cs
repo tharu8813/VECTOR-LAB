@@ -1823,7 +1823,9 @@ internal static class Program
         var settings=new[]{SpatialDriftEntry.Tuning.Original,
             new SpatialDriftEntry.Tuning(0,.28,.25,.25),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.25),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1,1.2)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1,1.2),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1,1.2,6.3),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1,1.2,6.6)};
         int pure=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -1926,7 +1928,46 @@ internal static class Program
             bool rejected=false;try{new SpatialDriftEntry.Tuning(0,.24,.25,.25,5.5,bad[0],bad[1]);}catch(ArgumentException){rejected=true;}
             Require(rejected,"Reject release tuning outside bounds");releaseChecks++;
         }
+        // Proactive release must not relax the ordinary sustain or brake/gate guards.
+        int marginChecks=0;
+        foreach(int sign in new[]{-1,1})
+        {
+            var plan=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(.5f,0,0,sign*.3f),
+                Vector3.forward,8,3,.07,0,false);
+            var margin=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,.25,5.5,1,1.2,6.3));
+            var control=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,.25,5.5,1,1.2));
+            RefinedSpatialDrivingSession.Input Step(SpatialDriftEntry p,double speed,double slip=0,bool gate=false,bool brake=false)
+            {
+                var command=new SpatialCourseDriver.Plan(brake?new RefinedSpatialDrivingSession.Input(0,0,.5f,sign*.3f):plan.Input,
+                    plan.Target,8,3,.07,0,gate);
+                return p.Step(dt,command,sign*.07,speed,speed*Math.Tan(slip*Math.PI/180),0,1,true,true,true,true);
+            }
+            Require(Step(margin,7).ParkingBrake&&Step(control,7).ParkingBrake,"Margin matched entry");
+            Require(Step(margin,6.31).ParkingBrake&&!margin.LastProactiveRelease&&Step(control,6.31).ParkingBrake,"Above release threshold");
+            var released=Step(margin,6.3);
+            Require(!released.ParkingBrake&&margin.LastProactiveRelease&&margin.State==SpatialDriftEntry.Phase.Observe&&
+                Step(control,6.3).ParkingBrake&&!control.LastProactiveRelease,"Early release versus matched control");
+            Require(!Step(margin,5.9,-sign*12).ParkingBrake&&!margin.LastProactiveRelease&&margin.Sustains==0,"No sustain below original floor");
+            Require(!Step(margin,6.1,-sign*12).ParkingBrake&&margin.Sustains==1,"Original sustain threshold retained");
+            margin.Reset();Step(margin,7);
+            Require(!Step(margin,6.3,gate:true).ParkingBrake&&!margin.LastProactiveRelease&&margin.State==SpatialDriftEntry.Phase.Recover,"Gate wins over proactive release");
+            margin.Reset();Step(margin,7);
+            Require(Step(margin,6.3,brake:true).Brake&&!margin.LastProactiveRelease&&margin.State==SpatialDriftEntry.Phase.Recover,"Service brake wins over proactive release");
+            margin.Reset();Step(margin,7);
+            Require(!Step(margin,6.3,-sign*12).ParkingBrake&&!margin.LastProactiveRelease&&margin.Sustains==1,"Compatible slip wins over proactive release");
+            margin.Reset();Require(!margin.LastProactiveRelease,"Margin reset");
+            marginChecks+=9;
+        }
+        foreach(double bad in new[]{5.99,7.01,double.NaN,double.PositiveInfinity})
+        {
+            bool rejected=false;try{new SpatialDriftEntry.Tuning(0,.24,.25,.25,5.5,1,1.2,bad);}catch(ArgumentException){rejected=true;}
+            Require(rejected,"Reject invalid proactive release threshold");marginChecks++;
+        }
+        bool rejectedNoObserve=false;
+        try{new SpatialDriftEntry.Tuning(0,.24,0,.25,5.5,1,1.2,6.3);}catch(ArgumentException){rejectedNoObserve=true;}
+        Require(rejectedNoObserve,"Proactive release requires observation phase");marginChecks++;
         int horizon=extended?2400:360,trials=0,ticks=0,attempts=0,sustains=0,pulseTicks=0,observeTicks=0,wheelSamples=0,lowSpeedReleases=0;
+        int proactiveReleases=0;
         int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
@@ -1941,6 +1982,8 @@ internal static class Program
         using var closureSummary=new StreamWriter(prefix+"-closure-summary.csv");
         using var releaseCsv=new StreamWriter(prefix+"-release.csv");
         using var releaseSummary=new StreamWriter(prefix+"-release-summary.csv");
+        using var marginCsv=new StreamWriter(prefix+"-margin.csv");
+        marginCsv.WriteLine("course,fixture,profile,release_speed_m_s,proactive_releases,parking_ticks,observe_ticks,sustains,qualified_s,progress_m");
         releaseCsv.WriteLine("course,fixture,profile,tick,phase,turn,forward_m_s,outward_slip_deg,yaw_rad_s,baseline_steer,actual_steer,correction,baseline_gas,actual_gas,parking,traction_yaw_nms");
         releaseSummary.WriteLine("course,fixture,profile,throttle_scale,steer_gain,observe_ticks,corrected_ticks,mean_outward_slip_deg,peak_outward_slip_deg,mean_signed_traction_yaw_nms,mean_forward_m_s,sustains,qualified_s");
         closureCsv.WriteLine("course,fixture,profile,tick,phase,body_delta_nms,hub_delta_nms,traction_nms,body_residual_nms,hub_residual_nms,internal_reaction_residual_nms,total_residual_nms");
@@ -1977,7 +2020,7 @@ internal static class Program
                 for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
                 for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
                 var priorHeading=session.Heading;double yaw=0,parkingLoss=0,sum=0,loss=0,cooled=0;
-                int count=0,parked=0,observed=0,streak=0;
+                int count=0,parked=0,observed=0,streak=0,proactive=0;
                 double peakResidual=0,sumAbsResidual=0,sumAbsTraction=0;
                 int corrected=0;double outwardSum=0,outwardPeak=double.NegativeInfinity,observeYaw=0,observeForward=0;
                 for(int k=0;k<horizon;k++)
@@ -2004,6 +2047,13 @@ internal static class Program
                     }
                     else streak=0;
                     if(policy.State==SpatialDriftEntry.Phase.Observe)observed++;
+                    if(policy.LastProactiveRelease)
+                    {
+                        Require(profile>=6&&policy.State==SpatialDriftEntry.Phase.Observe&&!input.ParkingBrake&&!input.Brake&&
+                            policy.LastBlockers==SpatialDriftEntry.Blocker.None&&forward>=SpatialDriftEntry.EntryMinimumSpeed&&
+                            forward<=tuning.ProactiveReleaseSpeed,"Actual proactive release guard");
+                        proactive++;proactiveReleases++;
+                    }
                     if(priorPhase==SpatialDriftEntry.Phase.Initiate&&policy.State==SpatialDriftEntry.Phase.Observe&&
                         (policy.LastBlockers&SpatialDriftEntry.Blocker.LowSpeed)!=0)
                     {
@@ -2118,6 +2168,8 @@ internal static class Program
                 else paired.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{policy.Sustains-baseSustain},{result.DriftSeconds-baseQualified:R},{result.PeakSlip-baseSlip:R},{driver.Progress-baseProgress:R},{parkingLoss-baseParking:R}"));
                 string ObserveValue(double value)=>observed>0?value.ToString("R",System.Globalization.CultureInfo.InvariantCulture):"";
                 releaseSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveThrottleScale:R},{tuning.ObserveSteerGain:R},{observed},{corrected},{ObserveValue(outwardSum/Math.Max(1,observed))},{ObserveValue(outwardPeak)},{ObserveValue(observeYaw/Math.Max(1,observed))},{ObserveValue(observeForward/Math.Max(1,observed))},{policy.Sustains},{result.DriftSeconds:R}"));
+                marginCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ProactiveReleaseSpeed:R},{proactive},{parked},{observed},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
+                if(profile>=5)Console.WriteLine(FormattableString.Invariant($"DRIFT MARGIN | {course} fixture={(rollingApproach?1:0)} profile={profile} threshold={tuning.ProactiveReleaseSpeed:R} releases={proactive} parking={parked} observe={observed} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outwardMean={ObserveValue(outwardSum/Math.Max(1,observed))} forwardMean={ObserveValue(observeForward/Math.Max(1,observed))}"));
                 // Each tick has its own fixed origin; sum magnitudes only
                 // as a normalized error metric, never as cumulative angular momentum.
                 double normalized=sumAbsResidual/Math.Max(1,sumAbsTraction);
@@ -2145,8 +2197,10 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==24&&ticks>=24&&ticks<=24*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==32&&ticks>=32&&ticks<=32*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
+        Require(marginChecks==23,"Proactive release policy coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT MARGIN PASS | {marginChecks} checks | {proactiveReleases} actual proactive releases (diagnostic only)");
         Console.WriteLine($"VECTOR LAB DRIFT RELEASE PASS | {releaseChecks} checks | {enhancedObserveTicks} enhanced observation ticks | {correctedObserveTicks} corrected ticks");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY TUNING PASS | {pure} policy steps | {trials} trials | {ticks} ticks | {attempts} attempts | {sustains} sustain | {pulseTicks} parking ticks | {observeTicks} observation ticks | {totalParking:R} J parking | {wheelSamples} tire samples | {lowSpeedReleases} low-speed releases");
     }
