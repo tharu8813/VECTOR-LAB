@@ -62,6 +62,7 @@ internal static class Program
         yield return ("spatial-lsd-endurance",()=>SpatialLsdEnduranceChecks(false));
         yield return ("spatial-drift-mode",SpatialDriftModeChecks);
         yield return ("spatial-drift-switch",SpatialDriftSwitchChecks);
+        yield return ("spatial-drift-course",SpatialDriftCourseChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1736,6 +1737,85 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialDriftCourseChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var free=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free);
+        Require(free.CoursePointCount==0&&float.IsPositiveInfinity(free.CourseDistance(Vector3.zero)),"Default free pad unchanged");
+        bool rejected=false;
+        try{new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Frontal,RefinedDrivingTrack.DriftCourse.Skidpad);}
+        catch(ArgumentException){rejected=true;}
+        Require(rejected,"Course cannot replace collision scenario");
+        var metrics=new SpatialDriftMetrics();
+        metrics.Sample(.25,false,10,3,0,true);
+        metrics.Sample(.25,false,10,-3,3,true);
+        Require(metrics.Normal.QualifiedTicks==2&&metrics.Normal.LongestDriftSeconds==.5,"Signed slip and boundary");
+        metrics.Sample(.5,true,10,3,0,true);
+        metrics.Sample(.25,false,10,3,0,true);
+        metrics.Sample(.25,false,10,3,3.01,true);
+        metrics.Sample(.25,false,5,3,0,true);
+        metrics.Sample(.25,false,10,3,0,false);
+        metrics.Sample(.25,false,10,20,0,true);
+        metrics.Sample(.25,false,10,double.NaN,0,true);
+        Require(metrics.Normal.Ticks==8&&metrics.Normal.ValidTicks==5&&metrics.Normal.QualifiedTicks==3&&
+            metrics.Normal.DriftSeconds==.75&&metrics.Normal.LongestDriftSeconds==.5&&
+            metrics.Normal.OnCourseSeconds==1.75&&metrics.Drift.QualifiedTicks==1&&metrics.Drift.DriftSeconds==.5&&
+            !metrics.LastValid&&!metrics.LastQualified,"Qualified slide and mode-separated streak");
+        metrics.Reset();
+        Require(metrics.Normal.Ticks==0&&metrics.Drift.Ticks==0&&!metrics.LastValid&&float.IsPositiveInfinity((float)metrics.LastDistance),"Metrics reset");
+        const int horizon=48;
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        int points=0,trials=0,ticks=0;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter("Logs/ResearchHarness/spatial-drift-course.csv");
+        csv.WriteLine("course,mode,ticks,valid_ticks,qualified_ticks,time_s,on_course_s,qualified_s,longest_s,peak_slip_deg,mean_abs_slip_deg");
+        foreach(var course in new[]{RefinedDrivingTrack.DriftCourse.Skidpad,RefinedDrivingTrack.DriftCourse.FigureEight,RefinedDrivingTrack.DriftCourse.Slalom})
+        {
+            var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free,course);
+            Require(track.Obstacles.Length==0&&track.CoursePointCount==(course==RefinedDrivingTrack.DriftCourse.FigureEight?98:49)&&
+                track.CourseDistance(new Vector3(39,0,120))>RefinedDrivingTrack.CourseHalfWidth,"Course geometry and non-solid boundary");
+            for(int i=0;i<track.CoursePointCount;i++)
+            {
+                var p=track.CoursePoint(i);
+                Require(track.Contains(p)&&track.CourseDistance(p)<1e-4f&&track.CourseDistance(p+Vector3.up*5)<1e-4f,"Course point projection");
+                if(i>0)Require((p-track.CoursePoint(i-1)).magnitude<4,"Course segment continuity");
+                points++;
+            }
+            foreach(bool drift in new[]{false,true})
+            {
+                var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedSpatialRoad(),
+                    experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:true,experimentalLsdCondition:true,
+                    experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalSlidingGripAssist:true,experimentalTireRelaxation:true,
+                    experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+                    experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalEsc:true,experimentalTcs:true,
+                    experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,experimentalDriftMode:true,startInDriftMode:drift);
+                var rig=session.Rig;var seed=Vector3.forward*10+Vector3.right*2;
+                for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
+                metrics.Reset();
+                for(int k=0;k<horizon;k++)
+                {
+                    var t=session.Step(new RefinedSpatialDrivingSession.Input(gas:k<24,steer:k<24?.4f:-.4f));
+                    var momentum=rig.Momentum();var center=session.Center;var heading=session.Heading;
+                    var v=rig.Solver.Momentum()/rig.SprungMass;
+                    metrics.Sample(dt,session.DriftModeActive,Vector3.Dot(v,heading),Vector3.Dot(v,Vector3.Cross(Vector3.up,heading)),
+                        track.CourseDistance(center),rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(center));
+                    Require((rig.Momentum()-momentum).sqrMagnitude==0&&(session.Center-center).sqrMagnitude==0&&
+                        t.MaxAngularResidual<1e-6&&t.MaxDifferentialResidual<1e-6,"Observational course metrics");
+                    ticks++;
+                }
+                var result=drift?metrics.Drift:metrics.Normal;
+                Require(result.Ticks==horizon&&(drift?metrics.Normal:metrics.Drift).Ticks==0&&
+                    result.QualifiedTicks<=result.ValidTicks&&result.ValidTicks<=horizon&&result.LongestDriftSeconds<=result.DriftSeconds&&
+                    result.DriftSeconds<=result.OnCourseSeconds&&result.OnCourseSeconds<=result.Seconds,"Course metrics accounting");
+                csv.WriteLine(FormattableString.Invariant($"{course},{(drift?1:0)},{result.Ticks},{result.ValidTicks},{result.QualifiedTicks},{result.Seconds:R},{result.OnCourseSeconds:R},{result.DriftSeconds:R},{result.LongestDriftSeconds:R},{result.PeakSlip:R},{result.MeanAbsSlip:R}"));
+                trials++;
+            }
+        }
+        Require(points==196&&trials==6&&ticks==288,"Course coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT COURSE PASS | {points} path points | {trials} trials | {ticks} ticks");
     }
 
     private static void SpatialDriftSwitchChecks()
