@@ -1249,6 +1249,8 @@ namespace VectorLab.Research
             if(engine.HasValue&&(differential==null||commands==null||commands[2].DriveTorque!=0||commands[3].DriveTorque!=0))
                 throw new ArgumentException("Physical engine cannot be combined with external rear drive");
             if(parking&&(!ExperimentalMechanicalParking||commands==null))throw new ArgumentException("Mechanical parking requires enabled driven rig");
+            if(ExperimentalDriftMode&&differential!=null&&differential.Kind!=RefinedAxleDifferential.Mode.LimitedSlip)
+                throw new ArgumentException("Drift mode requires limited-slip axle");
             if(ExperimentalLsdCondition&&differential!=null&&differential.Kind!=RefinedAxleDifferential.Mode.LimitedSlip)
                 throw new ArgumentException("LSD condition requires limited-slip axle");
             LastLsdAppliedFactor=ExperimentalLsdCondition?LsdCondition.Factor:1;LastLsdCondition=default;
