@@ -1838,7 +1838,9 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.30),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,.10),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,.15)};
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -2121,6 +2123,52 @@ internal static class Program
         try{inactiveRateSession.StepWithResearchSteeringRate(new RefinedSpatialDrivingSession.Input(gas:true,steer:1),150);}
         catch(ArgumentException){inactiveRejected=true;}
         Require(inactiveRejected&&inactiveRateSession.Ticks==0&&inactiveRateSession.Steering==0,"Override unavailable to ordinary session");rateChecks++;
+        // Compare a time taper against the unchanged capped controller on frozen states.
+        int taperChecks=0;
+        foreach(int sign in new[]{-1,1})
+        foreach(double taperStart in new[]{.10,.15})
+        {
+            var untapered=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35));
+            var tapered=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,taperStart));
+            var plan=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(.5f,0,0,sign*.3f),
+                Vector3.forward,8,3,.07,0,false);
+            Require(untapered.Step(dt,plan,sign*.07,7,0,0,1,true,true,true,true).ParkingBrake&&
+                tapered.Step(dt,plan,sign*.07,7,0,0,1,true,true,true,true).ParkingBrake,"Taper matched parking pulse");taperChecks++;
+            int sameTicks=0,fadeTicks=0;double priorFactor=1;
+            for(int k=0;k<60;k++)
+            {
+                var plain=untapered.Step(dt,plan,sign*.07,6.2,sign*.3,0,1,true,true,true,true);
+                var faded=tapered.Step(dt,plan,sign*.07,6.2,sign*.3,0,1,true,true,true,true);
+                Require(untapered.State==tapered.State,"Taper retains phase timing");
+                if(tapered.State!=SpatialDriftEntry.Phase.Observe)break;
+                double factor=tapered.LastObserveTaperFactor;
+                double expected=Math.Max(0,Math.Min(1,(.25-tapered.PhaseSeconds)/(.25-taperStart)));
+                Require(Math.Abs(factor-expected)<1e-12&&factor<=priorFactor&&factor>=0&&
+                    plain.ThrottlePedal==faded.ThrottlePedal&&!faded.ParkingBrake&&!faded.Brake&&
+                    Math.Abs(tapered.LastObserveSteerCorrection-untapered.LastObserveSteerCorrection*factor)<1e-7,
+                    "Monotonic bounded taper formula and command isolation");
+                if(factor==1){Require(plain.Steer==faded.Steer,"Taper exact prefix command");sameTicks++;}
+                else fadeTicks++;
+                priorFactor=factor;
+            }
+            Require(sameTicks>0&&fadeTicks>0&&tapered.State==SpatialDriftEntry.Phase.Recover&&
+                tapered.LastObserveTaperFactor==0,"Taper prefix, actual fade and timeout coverage");taperChecks++;
+            tapered.Reset();tapered.Step(dt,plan,sign*.07,7,0,0,1,true,true,true,true);
+            for(int k=0;k<24;k++)tapered.Step(dt,plan,sign*.07,6.2,sign*.3,0,1,true,true,true,true);
+            Require(tapered.State==SpatialDriftEntry.Phase.Observe&&tapered.LastObserveTaperFactor<1,"Guard fixture during taper");taperChecks++;
+            var brake=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(0,0,.7f,sign*.3f),plan.Target,8,3,.07,0,false);
+            var blocked=tapered.Step(dt,brake,sign*.07,6.2,sign*.3,0,1,true,true,true,true);
+            Require(blocked.BrakePedal==.7f&&!blocked.Gas&&!blocked.ParkingBrake&&
+                tapered.State==SpatialDriftEntry.Phase.Recover&&tapered.LastObserveTaperFactor==0,"Brake priority during taper");taperChecks++;
+        }
+        foreach(double invalidTaper in new[]{-.01,.01,.25,.26,double.NaN,double.PositiveInfinity})
+        {
+            bool rejected=false;
+            try{new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,invalidTaper);}
+            catch(ArgumentException){rejected=true;}
+            Require(rejected,"Reject invalid taper start");taperChecks++;
+        }
+        Require(SpatialDriftEntry.Tuning.Original.ObserveTaperStartSeconds==0,"Legacy taper disabled");taperChecks++;
         // Duration changes the timeout only; the longer window must never bypass interlocks.
         int durationChecks=0;
         foreach(int sign in new[]{-1,1})
@@ -2211,6 +2259,7 @@ internal static class Program
         int capMatched=0,legacySaturatedTicks=0,experimentalCapTicks=0;
         int actuatorAuditTicks=0,actuatorLimitedTicks=0,actuatorMatchedTicks=0,actuatorMaskedTicks=0,actuatorDivergedTicks=0;
         int rateMatched=0,rateOverrideTicks=0,rateChangedAngleTicks=0;
+        int taperMatched=0,taperPrefixTotal=0,taperActualTicks=0;
         int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
@@ -2234,6 +2283,8 @@ internal static class Program
         using var actuatorCsv=new StreamWriter(prefix+"-steering-actuator.csv");
         using var actuatorSummary=new StreamWriter(prefix+"-steering-actuator-summary.csv");
         using var rateCsv=new StreamWriter(prefix+"-observe-steering-rate.csv");
+        using var taperCsv=new StreamWriter(prefix+"-observe-taper.csv");
+        taperCsv.WriteLine("course,fixture,profile,taper_start_s,observe_ticks,matched_prefix_ticks,tapered_ticks,peak_tick,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,peak_to_last_loss_deg,sustains,qualified_s,progress_m");
         rateCsv.WriteLine("course,fixture,profile,non_neutral_rate_deg_s,observe_ticks,override_ticks,changed_angle_ticks,rate_limited_ticks,mean_abs_target_error_deg,max_abs_target_error_deg,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         actuatorCsv.WriteLine("course,fixture,profile,tick,phase,command,forward_m_s,prior_deg,target_deg,actual_deg,rate_deg_s,rate_limited,front_left_command_deg,front_right_command_deg,rear_left_command_deg,rear_right_command_deg");
         actuatorSummary.WriteLine("course,fixture,profile,observe_ticks,rate_limited_ticks,mean_abs_target_error_deg,max_abs_target_error_deg,matched_prestate_ticks,different_request_ticks,same_actual_different_request_ticks,different_actual_different_request_ticks");
@@ -2262,6 +2313,7 @@ internal static class Program
             var durationReferences=new System.Collections.Generic.Dictionary<int,System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>>();
             var steeringReference=new System.Collections.Generic.Dictionary<int,(float Prior,float Request,float Actual,float Speed,double Side,double Yaw,float Gas)>();
             (int Tick,float Prior,float Request,float Speed,float Gas)? rateReference=null;
+            var taperReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
             for(int profile=0;profile<settings.Length;profile++)
             {
                 var tuning=settings[profile];var policy=new SpatialDriftEntry(tuning);
@@ -2290,7 +2342,8 @@ internal static class Program
                 int saturatedTicks=0,steeringLimited=0,steeringMatched=0,steeringRequestDiff=0,steeringMasked=0,steeringDiverged=0;
                 double steeringErrorSum=0,steeringErrorMax=0;
                 int overrideTicks=0,changedAngleTicks=0;
-                float observationRate=profile==19?150f:profile==20?200f:100f;
+                float observationRate=profile==19?150f:profile>=20?200f:100f;
+                int taperPrefixCount=0,taperedTicks=0;
                 (int Tick,float Prior,float Request,float Speed,float Gas)? rateFirst=null;
                 var firstWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
                 bool firstWindowClosed=false;
@@ -2470,7 +2523,20 @@ internal static class Program
                         double postOutward=-turn*Math.Atan2(postSide,Math.Max(.001,postForward))*180/Math.PI;
                         Require(turn!=0&&!double.IsNaN(postOutward)&&!double.IsInfinity(postOutward),"Finite matched post-step slip");
                         postOutwardSum+=postOutward;
-                        if(profile>=11&&!firstWindowClosed)firstWindow.Add((k+1,forward,side,yawBefore,input.Steer,input.ThrottlePedal,postForward,postSide,yaw,outward,postOutward));
+                        if(profile>=11&&!firstWindowClosed)
+                        {
+                            firstWindow.Add((k+1,forward,side,yawBefore,input.Steer,input.ThrottlePedal,postForward,postSide,yaw,outward,postOutward));
+                            if(profile>=21)
+                            {
+                                Require(policy.LastObserveTaperFactor>=0&&policy.LastObserveTaperFactor<=1,"Actual taper factor bound");
+                                if(policy.LastObserveTaperFactor==1)
+                                {
+                                    Require(taperedTicks==0,"Taper cannot return to full strength in first window");
+                                    taperPrefixCount++;
+                                }
+                                else taperedTicks++;
+                            }
+                        }
                         signedCorrectionSum+=turn*policy.LastObserveSteerCorrection;
                         double rawAbs=Math.Abs(policy.LastObserveRawCorrection),cappedAbs=Math.Abs(policy.LastObserveCappedCorrection),appliedAbs=Math.Abs(policy.LastObserveSteerCorrection);
                         Require(!double.IsNaN(rawAbs)&&!double.IsInfinity(rawAbs)&&cappedAbs<=tuning.ObserveCorrectionCap+1e-7&&
@@ -2545,7 +2611,8 @@ internal static class Program
                     if(profile==15||profile==16){Require(firstObserve.HasValue,"Component comparison reached observation");componentMatched++;}
                     if(profile==17||profile==18){Require(firstObserve.HasValue,"Cap comparison reached observation");capMatched++;}
                     if(profile==18)rateReference=rateFirst;
-                    if(profile>=19){Require(rateFirst.HasValue&&Nullable.Equals(rateFirst,rateReference),"Identical first observation actuator state");rateMatched++;}
+                    if(profile==19||profile==20){Require(rateFirst.HasValue&&Nullable.Equals(rateFirst,rateReference),"Identical first observation actuator state");rateMatched++;}
+                    if(profile>=21)Require(rateFirst.HasValue&&Nullable.Equals(rateFirst,rateReference),"Taper matched first actuator state");
                 }
                 if(profile==15||profile==17||profile==18)
                 {
@@ -2554,7 +2621,28 @@ internal static class Program
                     actuatorSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{observed},{steeringLimited},{ObserveValue(steeringErrorSum/Math.Max(1,observed))},{ObserveValue(steeringErrorMax)},{steeringMatched},{steeringRequestDiff},{steeringMasked},{steeringDiverged}"));
                     Console.WriteLine(FormattableString.Invariant($"DRIFT STEERING ACTUATOR | {course} fixture={(rollingApproach?1:0)} profile={profile} observe={observed} rateLimited={steeringLimited} meanError={ObserveValue(steeringErrorSum/Math.Max(1,observed))} maxError={ObserveValue(steeringErrorMax)} matched={steeringMatched} requestDiff={steeringRequestDiff} masked={steeringMasked} diverged={steeringDiverged}"));
                 }
-                if(profile>=18)
+                if(profile>=20)
+                {
+                    if(profile==20)taperReference=firstWindow;
+                    else
+                    {
+                        Require(taperPrefixCount>0&&taperedTicks>0&&taperPrefixCount<=taperReference.Count&&
+                            taperPrefixCount+taperedTicks==firstWindow.Count,"Matched taper prefix and fade coverage");
+                        for(int i=0;i<taperPrefixCount;i++)Require(firstWindow[i].Equals(taperReference[i]),"Exact pre-taper physical parity");
+                        taperMatched++;taperPrefixTotal+=taperPrefixCount;taperActualTicks+=taperedTicks;
+                    }
+                    double taperPeak=double.NegativeInfinity,taperSum=0;int taperPeakTick=0;
+                    foreach(var sample in firstWindow)
+                    {
+                        if(sample.PostOutward>taperPeak){taperPeak=sample.PostOutward;taperPeakTick=sample.Tick-firstWindow[0].Tick+1;}
+                        taperSum+=sample.PostOutward;
+                    }
+                    Require(firstWindow.Count>0,"Taper comparison observation coverage");
+                    double taperLast=firstWindow[firstWindow.Count-1].PostOutward,taperMean=taperSum/firstWindow.Count;
+                    taperCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveTaperStartSeconds:R},{firstWindow.Count},{taperPrefixCount},{taperedTicks},{taperPeakTick},{taperPeak:R},{taperLast:R},{taperMean:R},{taperPeak-taperLast:R},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE TAPER | {course} fixture={(rollingApproach?1:0)} profile={profile} start={tuning.ObserveTaperStartSeconds:R} observe={firstWindow.Count} prefix={taperPrefixCount} tapered={taperedTicks} peakTick={taperPeakTick} peakPost={taperPeak:R} lastOutward={taperLast:R} meanPost={taperMean:R} peakToLastLoss={taperPeak-taperLast:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
+                }
+                if(profile>=18&&profile<=20)
                 {
                     Require(overrideTicks<=observed&&changedAngleTicks<=overrideTicks&&(profile==18?overrideTicks==0:overrideTicks>0),"Research slew observation accounting");
                     double peak=double.NegativeInfinity;
@@ -2622,16 +2710,18 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==84&&ticks>=84&&ticks<=84*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==92&&ticks>=92&&ticks<=92*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==47&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
-        Require(polarityChecks==17&&polarityMatched==40&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
+        Require(splitSteerChecks==51&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(polarityChecks==17&&polarityMatched==48&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
         Require(capChecks==35&&capMatched==8&&legacySaturatedTicks>0&&experimentalCapTicks>0,"Cap checks and actual matched coverage");
         Require(actuatorAuditTicks==ticks&&actuatorLimitedTicks>0&&actuatorMatchedTicks>0,"Steering actuator actual coverage");
         Require(rateChecks==23&&rateMatched==8&&rateOverrideTicks>0&&rateChangedAngleTicks>0,"Research steering rate checks and matched actual coverage");
+        Require(taperChecks==23&&taperMatched==8&&taperPrefixTotal>0&&taperActualTicks>0,"Taper checks and actual matched fade coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TAPER PASS | {taperChecks} checks | {taperMatched} matched pairs | {taperPrefixTotal} exact prefix ticks | {taperActualTicks} tapered ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE STEERING RATE PASS | {rateChecks} checks | {rateMatched} matched first actuator states | {rateOverrideTicks} override ticks | {rateChangedAngleTicks} changed angle ticks");
         Console.WriteLine($"VECTOR LAB DRIFT STEERING ACTUATOR PASS | {actuatorAuditTicks} audited ticks | {actuatorLimitedTicks} rate-limited observation ticks | {actuatorMatchedTicks} matched ticks | {actuatorMaskedTicks} different requests with same actual angle | {actuatorDivergedTicks} different actual angles");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE CAP PASS | {capChecks} checks | {capMatched} matched observations | {legacySaturatedTicks} legacy saturated ticks | {experimentalCapTicks} experimental observation ticks");
