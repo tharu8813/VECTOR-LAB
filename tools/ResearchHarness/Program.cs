@@ -1776,6 +1776,45 @@ internal static class Program
                 "Heading wrap across 180 degrees");motionChecks++;
             Require(Math.Abs(MotionWrap(motionSign*358)+motionSign*2)<1e-9,"Slip change wrap");motionChecks++;
         }
+        // Allocate the measured travel-heading change along the straight
+        // segment in horizontal velocity space. Each contribution is
+        // linear in its velocity increment; the remainder is explicit.
+        // This is an order-independent attribution convention, not the
+        // temporal order of forces during coupling slices.
+        (double Front,double Rear,double Other,double Residual,double OtherImpulse) TravelAttribution(
+            Vector3 initial,Vector3 final,Vector3 frontTransfer,Vector3 rearTransfer,double mass,int turn)
+        {
+            double x=initial.x,z=initial.z,fx=final.x,fz=final.z;
+            double cross=z*fx-x*fz,dot=x*fx+z*fz;
+            Require(dot>0&&mass>0&&Math.Abs(turn)==1,"Travel attribution domain");
+            double angle=Math.Atan2(cross,dot);
+            double scale=-turn*180/Math.PI*(Math.Abs(cross)>1e-12?angle/cross:1/dot);
+            double frontX=frontTransfer.x/mass,frontZ=frontTransfer.z/mass;
+            double rearX=rearTransfer.x/mass,rearZ=rearTransfer.z/mass;
+            double otherX=fx-x-frontX-rearX,otherZ=fz-z-frontZ-rearZ;
+            double front=scale*(z*frontX-x*frontZ),rear=scale*(z*rearX-x*rearZ),other=scale*(z*otherX-x*otherZ);
+            return (front,rear,other,-turn*angle*180/Math.PI-front-rear-other,
+                mass*Math.Sqrt(otherX*otherX+otherZ*otherZ));
+        }
+        int travelChecks=0;
+        foreach(int travelSign in new[]{-1,1})
+        {
+            var initial=new Vector3(0,0,6);
+            var final=new Vector3(travelSign,0,6);
+            var split=TravelAttribution(initial,final,new Vector3(travelSign*3,0,0),new Vector3(travelSign,0,0),4,travelSign);
+            double expected=-Math.Atan2(1,6)*180/Math.PI;
+            Require(Math.Abs(split.Front-.75*expected)<1e-10&&Math.Abs(split.Rear-.25*expected)<1e-10&&
+                Math.Abs(split.Other)<1e-10&&Math.Abs(split.Residual)<1e-10&&split.OtherImpulse==0,"Travel split proportionality");travelChecks++;
+            var unassigned=TravelAttribution(initial,final,new Vector3(travelSign,0,0),new Vector3(travelSign,0,0),4,travelSign);
+            Require(Math.Abs(unassigned.Other-.5*expected)<1e-10&&Math.Abs(unassigned.OtherImpulse-2)<1e-10&&
+                Math.Abs(unassigned.Residual)<1e-10,"Travel unassigned increment remains explicit");travelChecks++;
+            var cancellation=TravelAttribution(initial,initial,new Vector3(travelSign,0,0),new Vector3(-travelSign,0,0),4,travelSign);
+            Require(cancellation.Front<0&&cancellation.Rear>0&&Math.Abs(cancellation.Front+cancellation.Rear)<1e-10&&
+                cancellation.OtherImpulse==0&&Math.Abs(cancellation.Residual)<1e-10,"Zero net heading with opposing contributions");travelChecks++;
+            var longitudinalOnly=TravelAttribution(initial,new Vector3(0,0,7),new Vector3(0,0,4),Vector3.zero,4,travelSign);
+            Require(longitudinalOnly.Front==0&&longitudinalOnly.Rear==0&&longitudinalOnly.Other==0&&
+                longitudinalOnly.OtherImpulse==0,"Longitudinal-only travel attribution");travelChecks++;
+        }
         // Capture must be observational: matched flat sessions with capture
         // on/off are stepped with identical inputs, including parking.
         int parityTicks=0;
@@ -2290,6 +2329,8 @@ internal static class Program
         int taperMatched=0,taperPrefixTotal=0,taperActualTicks=0;
         int motionAuditTicks=0,motionExcludedTicks=0,motionFullWindows=0,motionReferenceWindows=0;
         double maxMotionClosure=0;
+        int travelAuditedTicks=0,travelExcludedTicks=0,travelCompleteWindows=0,travelReferenceWindows=0;
+        double travelMaxClosure=0,travelMaxOtherImpulse=0;
         int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
@@ -2316,6 +2357,10 @@ internal static class Program
         using var taperCsv=new StreamWriter(prefix+"-observe-taper.csv");
         using var motionCsv=new StreamWriter(prefix+"-observe-slip-motion.csv");
         using var motionSummary=new StreamWriter(prefix+"-observe-slip-motion-summary.csv");
+        using var travelCsv=new StreamWriter(prefix+"-observe-travel-impulse.csv");
+        using var travelSummary=new StreamWriter(prefix+"-observe-travel-impulse-summary.csv");
+        travelCsv.WriteLine("course,fixture,profile,tick,front_deg,rear_deg,unassigned_deg,travel_deg,closure_deg,unassigned_horizontal_impulse_ns,front_tire_lateral_ns,rear_tire_lateral_ns");
+        travelSummary.WriteLine("course,fixture,profile,ticks,audited,excluded,peak_tick,early_front_deg,early_rear_deg,early_unassigned_deg,early_travel_deg,late_front_deg,late_rear_deg,late_unassigned_deg,late_travel_deg,late_front_tire_lateral_ns,late_rear_tire_lateral_ns,max_unassigned_impulse_ns,max_closure_deg");
         motionCsv.WriteLine("course,fixture,profile,tick,turn,pre_forward_m_s,post_forward_m_s,pre_outward_deg,post_outward_deg,body_contribution_deg,travel_contribution_deg,slip_change_deg,closure_deg,steer_deg,traction_yaw_nms");
         motionSummary.WriteLine("course,fixture,profile,first_window_ticks,audited_ticks,excluded_ticks,peak_tick,pre_peak_body_deg,pre_peak_travel_deg,pre_peak_change_deg,after_peak_body_deg,after_peak_travel_deg,after_peak_change_deg,max_closure_deg");
         taperCsv.WriteLine("course,fixture,profile,taper_start_s,observe_ticks,matched_prefix_ticks,tapered_ticks,peak_tick,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,peak_to_last_loss_deg,sustains,qualified_s,progress_m");
@@ -2383,6 +2428,8 @@ internal static class Program
                 bool firstWindowClosed=false;
                 var motionWindow=new System.Collections.Generic.List<(int Tick,double Body,double Travel,double Change,double Closure,double Post)>();
                 int motionWindowExcluded=0;
+                var travelWindow=new System.Collections.Generic.List<(int Tick,double Front,double Rear,double Other,double Travel,double Closure,double OtherImpulse,double FrontTire,double RearTire)>();
+                int travelWindowExcluded=0;
                 double peakResidual=0,sumAbsResidual=0,sumAbsTraction=0;
                 int corrected=0;double outwardSum=0,outwardPeak=double.NegativeInfinity,observeYaw=0,observeForward=0,postOutwardSum=0;
                 for(int k=0;k<horizon;k++)
@@ -2480,13 +2527,14 @@ internal static class Program
                     }
                     double frontStrutYaw=0,frontGuideYaw=0,rearStrutYaw=0,rearGuideYaw=0,hubReactionYaw=0;
                     var strutBody=Vector3.zero;var guideBody=Vector3.zero;var hubReaction=Vector3.zero;
+                    var frontBodyTransfer=Vector3.zero;var rearBodyTransfer=Vector3.zero;
                     for(int w=0;w<4;w++)
                     {
                         var q=rig.LastTransferYaw((RefinedSuspensionSupport.Corner)w);
                         strutBody+=q.StrutBody;guideBody+=q.GuideBody;hubReaction+=q.Hub;
                         hubReactionYaw+=q.HubYaw;
-                        if(w<2){frontStrutYaw+=q.StrutYaw;frontGuideYaw+=q.GuideYaw;}
-                        else {rearStrutYaw+=q.StrutYaw;rearGuideYaw+=q.GuideYaw;}
+                        if(w<2){frontStrutYaw+=q.StrutYaw;frontGuideYaw+=q.GuideYaw;frontBodyTransfer+=q.Body;}
+                        else {rearStrutYaw+=q.StrutYaw;rearGuideYaw+=q.GuideYaw;rearBodyTransfer+=q.Body;}
                     }
                     double transferBodyYaw=frontStrutYaw+frontGuideYaw+rearStrutYaw+rearGuideYaw;
                     double reactionYawResidual=transferBodyYaw+hubReactionYaw;
@@ -2495,6 +2543,7 @@ internal static class Program
                     Require((strutBody-t.SpringImpulse).magnitude<1e-3&&
                         (guideBody-t.GuideImpulseOnBody).magnitude<1e-3&&reactionImpulseResidual<1e-3&&
                         Math.Abs(reactionYawResidual)<.01&&
+                        (frontBodyTransfer+rearBodyTransfer-strutBody-guideBody).magnitude<1e-3&&
                         !double.IsNaN(bodyYawDelta)&&!double.IsInfinity(bodyYawDelta)&&
                         !double.IsNaN(hubYawDelta)&&!double.IsInfinity(hubYawDelta),"Suspension reaction ledger and finite orbital response");
                     var bodyHeading=rig.LastTireYawHeading;var bodyRight=Vector3.Cross(Vector3.up,bodyHeading);
@@ -2575,9 +2624,27 @@ internal static class Program
                                     Math.Abs(motionResidual)<.001,"Horizontal signed slip change closure");
                                 motionWindow.Add((k+1,motionBody,motionTravel,motionChange,motionResidual,postOutward));
                                 motionAuditTicks++;maxMotionClosure=Math.Max(maxMotionClosure,Math.Abs(motionResidual));
+                                double travelDot=(double)v.x*currentV.x+(double)v.z*currentV.z;
+                                if(travelDot>0)
+                                {
+                                    var attributed=TravelAttribution(v,currentV,frontBodyTransfer,rearBodyTransfer,rig.SprungMass,turn);
+                                    double travelResidual=attributed.Front+attributed.Rear+attributed.Other-motionTravel;
+                                    double horizontalSpeed=Math.Sqrt((double)v.x*v.x+(double)v.z*v.z);
+                                    // External tire lateral impulse is reported separately;
+                                    // it acts first on the hubs, not directly on sprung mass.
+                                    double signedFrontTire=turn*((double)v.z*frontImpulse.x-(double)v.x*frontImpulse.z)/horizontalSpeed;
+                                    double signedRearTire=turn*((double)v.z*rearImpulse.x-(double)v.x*rearImpulse.z)/horizontalSpeed;
+                                    Require(!double.IsNaN(travelResidual)&&!double.IsInfinity(attributed.OtherImpulse)&&
+                                        Math.Abs(travelResidual)<1e-8&&Math.Abs(attributed.Residual)<1e-8,"Travel impulse attribution closure");
+                                    travelWindow.Add((k+1,attributed.Front,attributed.Rear,attributed.Other,motionTravel,travelResidual,attributed.OtherImpulse,signedFrontTire,signedRearTire));
+                                    travelAuditedTicks++;travelMaxClosure=Math.Max(travelMaxClosure,Math.Abs(travelResidual));
+                                    travelMaxOtherImpulse=Math.Max(travelMaxOtherImpulse,attributed.OtherImpulse);
+                                    travelCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{attributed.Front:R},{attributed.Rear:R},{attributed.Other:R},{motionTravel:R},{travelResidual:R},{attributed.OtherImpulse:R},{signedFrontTire:R},{signedRearTire:R}"));
+                                }
+                                else {travelWindowExcluded++;travelExcludedTicks++;}
                                 motionCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{turn},{forward:R},{postForward:R},{outward:R},{postOutward:R},{motionBody:R},{motionTravel:R},{motionChange:R},{motionResidual:R},{actualSteering:R},{tractionYaw:R}"));
                             }
-                            else {motionWindowExcluded++;motionExcludedTicks++;}
+                            else {motionWindowExcluded++;motionExcludedTicks++;travelWindowExcluded++;travelExcludedTicks++;}
                             if(profile>=21)
                             {
                                 Require(policy.LastObserveTaperFactor>=0&&policy.LastObserveTaperFactor<=1,"Actual taper factor bound");
@@ -2676,6 +2743,7 @@ internal static class Program
                 if(profile>=11)
                 {
                     Require(motionWindow.Count+motionWindowExcluded==firstWindow.Count,"First-window motion audit accounting");
+                    Require(travelWindow.Count+travelWindowExcluded==firstWindow.Count,"First-window travel impulse accounting");
                     // Only complete windows support the peak split. The
                     // peak tick belongs to the initial segment; later ticks
                     // describe loss or gain after the maximum outward slip.
@@ -2698,6 +2766,27 @@ internal static class Program
                             Math.Abs(earlyChange-earlyBody-earlyTravel)<.001*motionWindow.Count&&
                             Math.Abs(lateChange-lateBody-lateTravel)<.001*motionWindow.Count,
                             "Peak split signed slip closure");
+                        if(travelWindowExcluded==0)
+                        {
+                            double earlyFront=0,earlyRear=0,earlyOther=0,earlyTravelTotal=0;
+                            double lateFront=0,lateRear=0,lateOther=0,lateTravelTotal=0,lateFrontTire=0,lateRearTire=0,otherImpulseMax=0,travelClosureMax=0;
+                            for(int i=0;i<travelWindow.Count;i++)
+                            {
+                                var travelSample=travelWindow[i];
+                                Require(travelSample.Tick==motionWindow[i].Tick,"Travel and motion sample alignment");
+                                if(i<=motionPeakIndex){earlyFront+=travelSample.Front;earlyRear+=travelSample.Rear;earlyOther+=travelSample.Other;earlyTravelTotal+=travelSample.Travel;}
+                                else {lateFront+=travelSample.Front;lateRear+=travelSample.Rear;lateOther+=travelSample.Other;lateTravelTotal+=travelSample.Travel;lateFrontTire+=travelSample.FrontTire;lateRearTire+=travelSample.RearTire;}
+                                otherImpulseMax=Math.Max(otherImpulseMax,travelSample.OtherImpulse);
+                                travelClosureMax=Math.Max(travelClosureMax,Math.Abs(travelSample.Closure));
+                            }
+                            Require(Math.Abs(earlyTravelTotal-earlyTravel)<1e-8&&Math.Abs(lateTravelTotal-lateTravel)<1e-8&&
+                                Math.Abs(earlyFront+earlyRear+earlyOther-earlyTravelTotal)<1e-6&&
+                                Math.Abs(lateFront+lateRear+lateOther-lateTravelTotal)<1e-6,"Peak split travel attribution closure");
+                            travelCompleteWindows++;
+                            if(profile==20)travelReferenceWindows++;
+                            travelSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{travelWindow.Count},0,{motionPeakIndex+1},{earlyFront:R},{earlyRear:R},{earlyOther:R},{earlyTravelTotal:R},{lateFront:R},{lateRear:R},{lateOther:R},{lateTravelTotal:R},{lateFrontTire:R},{lateRearTire:R},{otherImpulseMax:R},{travelClosureMax:R}"));
+                            Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE TRAVEL IMPULSE | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={travelWindow.Count} peakTick={motionPeakIndex+1} earlyFront={earlyFront:R} earlyRear={earlyRear:R} earlyOther={earlyOther:R} earlyTravel={earlyTravelTotal:R} lateFront={lateFront:R} lateRear={lateRear:R} lateOther={lateOther:R} lateTravel={lateTravelTotal:R} lateFrontTireNs={lateFrontTire:R} lateRearTireNs={lateRearTire:R} maxOtherNs={otherImpulseMax:R} closure={travelClosureMax:R}"));
+                        }
                         motionFullWindows++;
                         if(profile==20)motionReferenceWindows++;
                         motionSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{motionWindow.Count},0,{motionPeakIndex+1},{earlyBody:R},{earlyTravel:R},{earlyChange:R},{lateBody:R},{lateTravel:R},{lateChange:R},{windowClosure:R}"));
@@ -2708,6 +2797,11 @@ internal static class Program
                         motionSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{motionWindow.Count},{motionWindowExcluded},,,,,,,,"));
                         Console.WriteLine($"DRIFT OBSERVE SLIP MOTION EXCLUDED | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={firstWindow.Count} excluded={motionWindowExcluded}");
                     }
+                }
+                if(profile>=11&&(firstWindow.Count==0||travelWindowExcluded>0))
+                {
+                    travelSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{travelWindow.Count},{travelWindowExcluded},,,,,,,,,,,,,"));
+                    Console.WriteLine($"DRIFT OBSERVE TRAVEL IMPULSE EXCLUDED | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={firstWindow.Count} excluded={travelWindowExcluded}");
                 }
                 if(profile>=20)
                 {
@@ -2810,6 +2904,8 @@ internal static class Program
         Require(rateChecks==23&&rateMatched==8&&rateOverrideTicks>0&&rateChangedAngleTicks>0,"Research steering rate checks and matched actual coverage");
         Require(taperChecks==23&&taperMatched==8&&taperPrefixTotal>0&&taperActualTicks>0,"Taper checks and actual matched fade coverage");
         Require(motionChecks==12&&motionAuditTicks>0&&motionFullWindows>0&&motionReferenceWindows==4,"Signed slip motion diagnostic coverage");
+        Require(travelChecks==8&&travelAuditedTicks+travelExcludedTicks==motionAuditTicks+motionExcludedTicks&&travelAuditedTicks>0&&travelCompleteWindows>0&&travelReferenceWindows==4,"Travel attribution actual coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TRAVEL IMPULSE PASS | {travelChecks} checks | {travelAuditedTicks} audited ticks | {travelExcludedTicks} excluded ticks | {travelCompleteWindows} complete windows | {travelReferenceWindows} reference windows | max closure {travelMaxClosure:R} deg | max unassigned horizontal impulse {travelMaxOtherImpulse:R} Ns");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE SLIP MOTION PASS | {motionChecks} checks | {motionAuditTicks} audited ticks | {motionExcludedTicks} excluded ticks | {motionFullWindows} complete windows | {motionReferenceWindows} reference windows | max closure {maxMotionClosure:R} deg");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TAPER PASS | {taperChecks} checks | {taperMatched} matched pairs | {taperPrefixTotal} exact prefix ticks | {taperActualTicks} tapered ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE STEERING RATE PASS | {rateChecks} checks | {rateMatched} matched first actuator states | {rateOverrideTicks} override ticks | {rateChangedAngleTicks} changed angle ticks");
