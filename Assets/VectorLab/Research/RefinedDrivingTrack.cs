@@ -448,18 +448,19 @@ namespace VectorLab.Research
             CooldownSeconds=.6,EntrySlipDegrees=8,StableSlipDegrees=4,StableYaw=.35;
         public readonly struct Tuning
         {
-            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed,ObserveThrottleScale,ObserveSteerGain,ProactiveReleaseSpeed;
+            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed,ObserveThrottleScale,ObserveSteerGain,ProactiveReleaseSpeed,PulseTurnBias;
             public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed,
-                double observeThrottleScale=.35,double observeSteerGain=0,double proactiveReleaseSpeed=EntryMinimumSpeed)
+                double observeThrottleScale=.35,double observeSteerGain=0,double proactiveReleaseSpeed=EntryMinimumSpeed,double? pulseTurnBias=null)
             {
-                if(!(prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
+                double pulseBias=pulseTurnBias??turnBias;
+                if(!(pulseBias>=0&&pulseBias<=.35&&prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
                     observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed&&
                     observeThrottleScale>=.35&&observeThrottleScale<=1&&observeSteerGain>=0&&observeSteerGain<=1.6&&
                     proactiveReleaseSpeed>=EntryMinimumSpeed&&proactiveReleaseSpeed<=7&&
                     (proactiveReleaseSpeed==EntryMinimumSpeed||observeSeconds>0)))
                     throw new ArgumentException("Invalid drift entry tuning");
                 PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;ObserveMinimumSpeed=observeMinimumSpeed;
-                ObserveThrottleScale=observeThrottleScale;ObserveSteerGain=observeSteerGain;ProactiveReleaseSpeed=proactiveReleaseSpeed;
+                ObserveThrottleScale=observeThrottleScale;ObserveSteerGain=observeSteerGain;ProactiveReleaseSpeed=proactiveReleaseSpeed;PulseTurnBias=pulseBias;
             }
             public static Tuning Original=>new Tuning(0,EntryMaximumSeconds,0,.15);
         }
@@ -468,7 +469,7 @@ namespace VectorLab.Research
         public SpatialDriftEntry(Tuning tuning)
         {
             // Revalidate default(struct) as well as explicitly constructed values.
-            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed,tuning.ObserveThrottleScale,tuning.ObserveSteerGain,tuning.ProactiveReleaseSpeed);
+            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed,tuning.ObserveThrottleScale,tuning.ObserveSteerGain,tuning.ProactiveReleaseSpeed,tuning.PulseTurnBias);
         }
         [Flags]
         public enum Blocker { None=0,Course=1,GateRecovery=2,ParkingUnavailable=4,Brake=8,LowSpeed=16,HighSpeed=32,
@@ -554,7 +555,7 @@ namespace VectorLab.Research
                 {LastProactiveRelease=true;Enter(Phase.Observe);}
                 else if(elapsed+dt>Settings.PulseSeconds+1e-9)Enter(Settings.ObserveSeconds>0?Phase.Observe:Phase.Recover);
                 else return new RefinedSpatialDrivingSession.Input(0,0,0,
-                    (float)Clamp(input.Steer+direction*Settings.TurnBias,-1,1),parkingBrake:true);
+                    (float)Clamp(input.Steer+direction*Settings.PulseTurnBias,-1,1),parkingBrake:true);
             }
             if(State==Phase.Observe)
             {
