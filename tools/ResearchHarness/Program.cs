@@ -1748,6 +1748,34 @@ internal static class Program
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         const float dt=RefinedSpatialDrivingSession.Dt;
+        // Heading differences are computed directly in the horizontal plane
+        // (positive yaw rotates forward toward right). These are kinematic
+        // measurements, not a decomposition of the forces on the car.
+        double MotionHeadingDelta(Vector3 from,Vector3 to)=>Math.Atan2(
+            (double)from.z*to.x-(double)from.x*to.z,
+            (double)from.x*to.x+(double)from.z*to.z)*180/Math.PI;
+        double MotionWrap(double degrees)=>Math.Atan2(Math.Sin(degrees*Math.PI/180),Math.Cos(degrees*Math.PI/180))*180/Math.PI;
+        Vector3 MotionDirection(double degrees)=>new Vector3((float)Math.Sin(degrees*Math.PI/180),0,(float)Math.Cos(degrees*Math.PI/180));
+        int motionChecks=0;
+        foreach(int motionSign in new[]{-1,1})
+        {
+            var initialBody=MotionDirection(motionSign*20);
+            var initialTravel=MotionDirection(motionSign*24);
+            foreach(var fixture in new[]{(Body:5d,Travel:0d),(Body:0d,Travel:5d),(Body:5d,Travel:5d),(Body:-3d,Travel:4d)})
+            {
+                var finalBody=MotionDirection(motionSign*(20+fixture.Body));
+                var finalTravel=MotionDirection(motionSign*(24+fixture.Travel));
+                double bodyContribution=motionSign*MotionHeadingDelta(initialBody,finalBody);
+                double travelContribution=-motionSign*MotionHeadingDelta(initialTravel,finalTravel);
+                double measuredChange=-motionSign*MotionWrap(MotionHeadingDelta(finalBody,finalTravel)-MotionHeadingDelta(initialBody,initialTravel));
+                Require(Math.Abs(bodyContribution-fixture.Body)<1e-5&&Math.Abs(travelContribution+fixture.Travel)<1e-5&&
+                    Math.Abs(measuredChange-bodyContribution-travelContribution)<1e-5,"Synthetic signed slip kinematics");
+                motionChecks++;
+            }
+            Require(Math.Abs(MotionHeadingDelta(MotionDirection(motionSign*179),MotionDirection(-motionSign*179))-motionSign*2)<1e-5,
+                "Heading wrap across 180 degrees");motionChecks++;
+            Require(Math.Abs(MotionWrap(motionSign*358)+motionSign*2)<1e-9,"Slip change wrap");motionChecks++;
+        }
         // Capture must be observational: matched flat sessions with capture
         // on/off are stepped with identical inputs, including parking.
         int parityTicks=0;
@@ -2260,6 +2288,8 @@ internal static class Program
         int actuatorAuditTicks=0,actuatorLimitedTicks=0,actuatorMatchedTicks=0,actuatorMaskedTicks=0,actuatorDivergedTicks=0;
         int rateMatched=0,rateOverrideTicks=0,rateChangedAngleTicks=0;
         int taperMatched=0,taperPrefixTotal=0,taperActualTicks=0;
+        int motionAuditTicks=0,motionExcludedTicks=0,motionFullWindows=0,motionReferenceWindows=0;
+        double maxMotionClosure=0;
         int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
@@ -2284,6 +2314,10 @@ internal static class Program
         using var actuatorSummary=new StreamWriter(prefix+"-steering-actuator-summary.csv");
         using var rateCsv=new StreamWriter(prefix+"-observe-steering-rate.csv");
         using var taperCsv=new StreamWriter(prefix+"-observe-taper.csv");
+        using var motionCsv=new StreamWriter(prefix+"-observe-slip-motion.csv");
+        using var motionSummary=new StreamWriter(prefix+"-observe-slip-motion-summary.csv");
+        motionCsv.WriteLine("course,fixture,profile,tick,turn,pre_forward_m_s,post_forward_m_s,pre_outward_deg,post_outward_deg,body_contribution_deg,travel_contribution_deg,slip_change_deg,closure_deg,steer_deg,traction_yaw_nms");
+        motionSummary.WriteLine("course,fixture,profile,first_window_ticks,audited_ticks,excluded_ticks,peak_tick,pre_peak_body_deg,pre_peak_travel_deg,pre_peak_change_deg,after_peak_body_deg,after_peak_travel_deg,after_peak_change_deg,max_closure_deg");
         taperCsv.WriteLine("course,fixture,profile,taper_start_s,observe_ticks,matched_prefix_ticks,tapered_ticks,peak_tick,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,peak_to_last_loss_deg,sustains,qualified_s,progress_m");
         rateCsv.WriteLine("course,fixture,profile,non_neutral_rate_deg_s,observe_ticks,override_ticks,changed_angle_ticks,rate_limited_ticks,mean_abs_target_error_deg,max_abs_target_error_deg,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         actuatorCsv.WriteLine("course,fixture,profile,tick,phase,command,forward_m_s,prior_deg,target_deg,actual_deg,rate_deg_s,rate_limited,front_left_command_deg,front_right_command_deg,rear_left_command_deg,rear_right_command_deg");
@@ -2347,6 +2381,8 @@ internal static class Program
                 (int Tick,float Prior,float Request,float Speed,float Gas)? rateFirst=null;
                 var firstWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
                 bool firstWindowClosed=false;
+                var motionWindow=new System.Collections.Generic.List<(int Tick,double Body,double Travel,double Change,double Closure,double Post)>();
+                int motionWindowExcluded=0;
                 double peakResidual=0,sumAbsResidual=0,sumAbsTraction=0;
                 int corrected=0;double outwardSum=0,outwardPeak=double.NegativeInfinity,observeYaw=0,observeForward=0,postOutwardSum=0;
                 for(int k=0;k<horizon;k++)
@@ -2526,6 +2562,22 @@ internal static class Program
                         if(profile>=11&&!firstWindowClosed)
                         {
                             firstWindow.Add((k+1,forward,side,yawBefore,input.Steer,input.ThrottlePedal,postForward,postSide,yaw,outward,postOutward));
+                            // The recorded slip uses a positive-forward floor.
+                            // Exclude any tick where that floor changes the
+                            // geometric definition rather than force closure.
+                            if(forward>.001&&postForward>.001)
+                            {
+                                double motionBody=turn*MotionHeadingDelta(heading,currentHeading);
+                                double motionTravel=-turn*MotionHeadingDelta(v,currentV);
+                                double motionChange=postOutward-outward;
+                                double motionResidual=MotionWrap(motionChange-motionBody-motionTravel);
+                                Require(!double.IsNaN(motionResidual)&&!double.IsInfinity(motionResidual)&&
+                                    Math.Abs(motionResidual)<.001,"Horizontal signed slip change closure");
+                                motionWindow.Add((k+1,motionBody,motionTravel,motionChange,motionResidual,postOutward));
+                                motionAuditTicks++;maxMotionClosure=Math.Max(maxMotionClosure,Math.Abs(motionResidual));
+                                motionCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{turn},{forward:R},{postForward:R},{outward:R},{postOutward:R},{motionBody:R},{motionTravel:R},{motionChange:R},{motionResidual:R},{actualSteering:R},{tractionYaw:R}"));
+                            }
+                            else {motionWindowExcluded++;motionExcludedTicks++;}
                             if(profile>=21)
                             {
                                 Require(policy.LastObserveTaperFactor>=0&&policy.LastObserveTaperFactor<=1,"Actual taper factor bound");
@@ -2620,6 +2672,42 @@ internal static class Program
                         steeringRequestDiff<=steeringMatched,"Steering comparison accounting");
                     actuatorSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{observed},{steeringLimited},{ObserveValue(steeringErrorSum/Math.Max(1,observed))},{ObserveValue(steeringErrorMax)},{steeringMatched},{steeringRequestDiff},{steeringMasked},{steeringDiverged}"));
                     Console.WriteLine(FormattableString.Invariant($"DRIFT STEERING ACTUATOR | {course} fixture={(rollingApproach?1:0)} profile={profile} observe={observed} rateLimited={steeringLimited} meanError={ObserveValue(steeringErrorSum/Math.Max(1,observed))} maxError={ObserveValue(steeringErrorMax)} matched={steeringMatched} requestDiff={steeringRequestDiff} masked={steeringMasked} diverged={steeringDiverged}"));
+                }
+                if(profile>=11)
+                {
+                    Require(motionWindow.Count+motionWindowExcluded==firstWindow.Count,"First-window motion audit accounting");
+                    // Only complete windows support the peak split. The
+                    // peak tick belongs to the initial segment; later ticks
+                    // describe loss or gain after the maximum outward slip.
+                    if(firstWindow.Count>0&&motionWindowExcluded==0)
+                    {
+                        int motionPeakIndex=0;
+                        for(int i=1;i<motionWindow.Count;i++)
+                            if(motionWindow[i].Post>motionWindow[motionPeakIndex].Post)motionPeakIndex=i;
+                        double earlyBody=0,earlyTravel=0,earlyChange=0,lateBody=0,lateTravel=0,lateChange=0,windowClosure=0;
+                        for(int i=0;i<motionWindow.Count;i++)
+                        {
+                            var sample=motionWindow[i];
+                            if(i<=motionPeakIndex){earlyBody+=sample.Body;earlyTravel+=sample.Travel;earlyChange+=sample.Change;}
+                            else {lateBody+=sample.Body;lateTravel+=sample.Travel;lateChange+=sample.Change;}
+                            windowClosure=Math.Max(windowClosure,Math.Abs(sample.Closure));
+                        }
+                        double peakOutward=motionWindow[motionPeakIndex].Post;
+                        Require(Math.Abs(earlyChange-(peakOutward-firstWindow[0].Outward))<.001&&
+                            Math.Abs(lateChange-(firstWindow[firstWindow.Count-1].PostOutward-peakOutward))<.001&&
+                            Math.Abs(earlyChange-earlyBody-earlyTravel)<.001*motionWindow.Count&&
+                            Math.Abs(lateChange-lateBody-lateTravel)<.001*motionWindow.Count,
+                            "Peak split signed slip closure");
+                        motionFullWindows++;
+                        if(profile==20)motionReferenceWindows++;
+                        motionSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{motionWindow.Count},0,{motionPeakIndex+1},{earlyBody:R},{earlyTravel:R},{earlyChange:R},{lateBody:R},{lateTravel:R},{lateChange:R},{windowClosure:R}"));
+                        Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE SLIP MOTION | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={motionWindow.Count} peakTick={motionPeakIndex+1} earlyBody={earlyBody:R} earlyTravel={earlyTravel:R} earlyChange={earlyChange:R} lateBody={lateBody:R} lateTravel={lateTravel:R} lateChange={lateChange:R} closure={windowClosure:R}"));
+                    }
+                    else
+                    {
+                        motionSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{firstWindow.Count},{motionWindow.Count},{motionWindowExcluded},,,,,,,,"));
+                        Console.WriteLine($"DRIFT OBSERVE SLIP MOTION EXCLUDED | {course} fixture={(rollingApproach?1:0)} profile={profile} ticks={firstWindow.Count} excluded={motionWindowExcluded}");
+                    }
                 }
                 if(profile>=20)
                 {
@@ -2721,6 +2809,8 @@ internal static class Program
         Require(actuatorAuditTicks==ticks&&actuatorLimitedTicks>0&&actuatorMatchedTicks>0,"Steering actuator actual coverage");
         Require(rateChecks==23&&rateMatched==8&&rateOverrideTicks>0&&rateChangedAngleTicks>0,"Research steering rate checks and matched actual coverage");
         Require(taperChecks==23&&taperMatched==8&&taperPrefixTotal>0&&taperActualTicks>0,"Taper checks and actual matched fade coverage");
+        Require(motionChecks==12&&motionAuditTicks>0&&motionFullWindows>0&&motionReferenceWindows==4,"Signed slip motion diagnostic coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT OBSERVE SLIP MOTION PASS | {motionChecks} checks | {motionAuditTicks} audited ticks | {motionExcludedTicks} excluded ticks | {motionFullWindows} complete windows | {motionReferenceWindows} reference windows | max closure {maxMotionClosure:R} deg");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TAPER PASS | {taperChecks} checks | {taperMatched} matched pairs | {taperPrefixTotal} exact prefix ticks | {taperActualTicks} tapered ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE STEERING RATE PASS | {rateChecks} checks | {rateMatched} matched first actuator states | {rateOverrideTicks} override ticks | {rateChangedAngleTicks} changed angle ticks");
         Console.WriteLine($"VECTOR LAB DRIFT STEERING ACTUATOR PASS | {actuatorAuditTicks} audited ticks | {actuatorLimitedTicks} rate-limited observation ticks | {actuatorMatchedTicks} matched ticks | {actuatorMaskedTicks} different requests with same actual angle | {actuatorDivergedTicks} different actual angles");
