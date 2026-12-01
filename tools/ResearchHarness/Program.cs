@@ -1822,7 +1822,8 @@ internal static class Program
             (accumulated.Impulse-front.Impulse-rear.Impulse).sqrMagnitude==0,"Yaw accumulation");
         var settings=new[]{SpatialDriftEntry.Tuning.Original,
             new SpatialDriftEntry.Tuning(0,.28,.25,.25),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,.25),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.25),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5,1,1.2)};
         int pure=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -1841,7 +1842,7 @@ internal static class Program
                 var input=Step();
                 if(p.State==SpatialDriftEntry.Phase.Prepare){prepare++;Require(!input.ParkingBrake&&input.Gas,"Prepare uses ordinary drive");}
                 if(input.ParkingBrake){pulse++;Require(!input.Gas&&!input.Brake&&p.State==SpatialDriftEntry.Phase.Initiate,"Exclusive pulse");}
-                if(p.State==SpatialDriftEntry.Phase.Observe){observe++;Require(!input.ParkingBrake&&input.ThrottlePedal<=.175f+1e-7f,"Observe releases brake");}
+                if(p.State==SpatialDriftEntry.Phase.Observe){observe++;Require(!input.ParkingBrake&&input.ThrottlePedal<=.5*tuning.ObserveThrottleScale+1e-7,"Observe releases brake");}
                 if(p.State==SpatialDriftEntry.Phase.Recover)break;
             }
             Require(prepare*dt<=tuning.PrepareSeconds+1e-7&&pulse>0&&pulse*dt<=tuning.PulseSeconds+1e-7&&
@@ -1895,7 +1896,38 @@ internal static class Program
                 (policy.LastBlockers&SpatialDriftEntry.Blocker.GateRecovery)!=0,"Gate guard remains strict");
             pure+=8;
         }
+        // Same entry pulse; isolate the new observe command and its mirror,
+        // speed floor, path-error fade, throttle cap, and brake priority.
+        int releaseChecks=0;
+        foreach(int sign in new[]{-1,1})
+        {
+            var plan=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(.5f,0,0,sign*.3f),
+                Vector3.forward,8,3,.07,0,false);
+            var policy=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,.25,5.5,1,1.2));
+            Require(policy.Step(dt,plan,sign*.07,7,0,0,1,true,true,true,true).ParkingBrake,"Release fixture");
+            var release=policy.Step(dt,plan,sign*.07,5.9,sign*.3,sign*.3,1,true,true,true,true);
+            Require(policy.State==SpatialDriftEntry.Phase.Observe&&!release.ParkingBrake&&release.ThrottlePedal==.5f&&
+                sign*policy.LastObserveSteerCorrection>0&&Math.Abs(policy.LastObserveSteerCorrection)<=SpatialDriftEntry.MaximumObserveSteerCorrection+1e-7,"Signed release correction");
+            var edge=new SpatialCourseDriver.Plan(plan.Input,plan.Target,8,3,.07,SpatialCourseDriver.GateRadius*.65,false);
+            var faded=policy.Step(dt,edge,sign*.07,5.9,sign*.3,sign*.3,1,true,true,true,true);
+            Require(faded.Steer==plan.Input.Steer&&policy.LastObserveSteerCorrection==0,"Gate boundary fade");
+            var coast=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(0,0,0,sign*.3f),
+                plan.Target,8,3,.07,0,false);
+            Require(!policy.Step(dt,coast,sign*.07,5.9,sign*.3,sign*.3,1,true,true,true,true).Gas,"No new throttle from coast");
+            var braking=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(0,0,.7f,sign*.3f),
+                plan.Target,8,3,.07,0,false);
+            var brake=policy.Step(dt,braking,sign*.07,5.9,sign*.3,sign*.3,1,true,true,true,true);
+            Require(brake.BrakePedal==.7f&&!brake.Gas&&!brake.ParkingBrake&&policy.State==SpatialDriftEntry.Phase.Recover&&
+                policy.LastObserveSteerCorrection==0,"Service brake priority");
+            releaseChecks+=5;
+        }
+        foreach(var bad in new[]{new[]{.34,0d},new[]{1.01,0d},new[]{.35,-.1},new[]{.35,1.61},new[]{double.NaN,0d},new[]{1d,double.NaN}})
+        {
+            bool rejected=false;try{new SpatialDriftEntry.Tuning(0,.24,.25,.25,5.5,bad[0],bad[1]);}catch(ArgumentException){rejected=true;}
+            Require(rejected,"Reject release tuning outside bounds");releaseChecks++;
+        }
         int horizon=extended?2400:360,trials=0,ticks=0,attempts=0,sustains=0,pulseTicks=0,observeTicks=0,wheelSamples=0,lowSpeedReleases=0;
+        int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
         string prefix="Logs/ResearchHarness/spatial-drift-entry-tuning-"+(extended?"extended":"ci");
@@ -1907,6 +1939,10 @@ internal static class Program
         using var transferCsv=new StreamWriter(prefix+"-transfer.csv");
         using var closureCsv=new StreamWriter(prefix+"-closure.csv");
         using var closureSummary=new StreamWriter(prefix+"-closure-summary.csv");
+        using var releaseCsv=new StreamWriter(prefix+"-release.csv");
+        using var releaseSummary=new StreamWriter(prefix+"-release-summary.csv");
+        releaseCsv.WriteLine("course,fixture,profile,tick,phase,turn,forward_m_s,outward_slip_deg,yaw_rad_s,baseline_steer,actual_steer,correction,baseline_gas,actual_gas,parking,traction_yaw_nms");
+        releaseSummary.WriteLine("course,fixture,profile,throttle_scale,steer_gain,observe_ticks,corrected_ticks,mean_outward_slip_deg,peak_outward_slip_deg,mean_signed_traction_yaw_nms,mean_forward_m_s,sustains,qualified_s");
         closureCsv.WriteLine("course,fixture,profile,tick,phase,body_delta_nms,hub_delta_nms,traction_nms,body_residual_nms,hub_residual_nms,internal_reaction_residual_nms,total_residual_nms");
         closureSummary.WriteLine("course,fixture,profile,ticks,peak_abs_residual_nms,sum_abs_residual_nms,sum_abs_traction_nms,normalized_abs_residual");
         transferCsv.WriteLine("course,fixture,profile,tick,phase,front_strut_yaw_nms,front_guide_yaw_nms,rear_strut_yaw_nms,rear_guide_yaw_nms,hub_reaction_yaw_nms,traction_yaw_nms,body_orbital_yaw_delta_nms,hub_orbital_yaw_delta_nms,body_unassigned_yaw_nms,hub_unassigned_yaw_nms,body_hub_reaction_yaw_residual_nms,reaction_impulse_residual_ns,heading_yaw_rad_s");
@@ -1943,6 +1979,7 @@ internal static class Program
                 var priorHeading=session.Heading;double yaw=0,parkingLoss=0,sum=0,loss=0,cooled=0;
                 int count=0,parked=0,observed=0,streak=0;
                 double peakResidual=0,sumAbsResidual=0,sumAbsTraction=0;
+                int corrected=0;double outwardSum=0,outwardPeak=double.NegativeInfinity,observeYaw=0,observeForward=0;
                 for(int k=0;k<horizon;k++)
                 {
                     var center=session.Center;var heading=session.Heading;var before=rig.Momentum();
@@ -1953,7 +1990,8 @@ internal static class Program
                     double progress=driver.Progress;
                     var plan=driver.AdaptiveCommand(center+offset,heading,forward);
                     var priorPhase=policy.State;
-                    var input=policy.Step(dt,plan,driver.ActiveSignedCurvature,forward,side,yaw,rearGrip,true,healthy,
+                    double entryCurvature=driver.ActiveSignedCurvature;int entryTurn=Math.Sign(entryCurvature);
+                    var input=policy.Step(dt,plan,entryCurvature,forward,side,yaw,rearGrip,true,healthy,
                         driver.State==SpatialCourseDriver.Status.Running,true);
                     Require((rig.Momentum()-before).sqrMagnitude==0&&driver.Progress==progress&&
                         input.ThrottlePedal>=0&&input.ThrottlePedal<=1&&input.BrakePedal>=0&&input.BrakePedal<=1&&
@@ -1969,7 +2007,7 @@ internal static class Program
                     if(priorPhase==SpatialDriftEntry.Phase.Initiate&&policy.State==SpatialDriftEntry.Phase.Observe&&
                         (policy.LastBlockers&SpatialDriftEntry.Blocker.LowSpeed)!=0)
                     {
-                        Require(profile==3&&!input.ParkingBrake&&forward>=5.5&&forward<6,"Only experimental low-speed release");
+                        Require(profile>=3&&!input.ParkingBrake&&forward>=5.5&&forward<6,"Only experimental low-speed release");
                         lowSpeedReleases++;
                     }
                     double bodyYawStart=rig.BodyOrbitalYaw(center),hubYawStart=rig.HubOrbitalYaw(center);
@@ -2042,6 +2080,18 @@ internal static class Program
                     yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(priorHeading,currentHeading),Vector3.up),Vector3.Dot(priorHeading,currentHeading))/dt;
                     yawCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{Vector3.Dot(frontImpulse,bodyRight):R},{Vector3.Dot(rearImpulse,bodyRight):R},{Vector3.Dot(frontImpulse,bodyHeading):R},{Vector3.Dot(rearImpulse,bodyHeading):R},{frontLongYaw:R},{frontLatYaw:R},{rearLongYaw:R},{rearLatYaw:R},{frontLoad:R},{rearLoad:R},{frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw:R},{yawBefore:R},{yaw:R},{tireImpulseResidual:R}"));
                     double tractionYaw=frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw;
+                    int turn=entryTurn;
+                    double outward=-turn*Math.Atan2(side,Math.Max(.001,forward))*180/Math.PI;
+                    if(policy.State==SpatialDriftEntry.Phase.Observe)
+                    {
+                        Require(!input.ParkingBrake&&!input.Brake&&input.ThrottlePedal<=plan.Input.ThrottlePedal+1e-7&&
+                            Math.Abs(policy.LastObserveSteerCorrection)<=SpatialDriftEntry.MaximumObserveSteerCorrection+1e-7,
+                            "Release control keeps original actuator interlocks");
+                        outwardSum+=outward;outwardPeak=Math.Max(outwardPeak,outward);observeYaw+=turn*tractionYaw;observeForward+=forward;
+                        if(profile>=4)enhancedObserveTicks++;
+                        if(Math.Abs(policy.LastObserveSteerCorrection)>1e-6){corrected++;correctedObserveTicks++;}
+                        releaseCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{turn},{forward:R},{outward:R},{yawBefore:R},{plan.Input.Steer:R},{input.Steer:R},{policy.LastObserveSteerCorrection:R},{plan.Input.ThrottlePedal:R},{input.ThrottlePedal:R},{(input.ParkingBrake?1:0)},{tractionYaw:R}"));
+                    }
                     var audit=rig.LastOrbitalYawAudit;
                     Require(audit.Captured&&audit.Eligible&&Math.Abs(audit.BodyDelta-bodyYawDelta)<1e-8&&
                         Math.Abs(audit.HubDelta-hubYawDelta)<1e-8&&Math.Abs(audit.Traction-tractionYaw)<1e-8&&
@@ -2066,6 +2116,8 @@ internal static class Program
                 summary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.PrepareSeconds:R},{tuning.PulseSeconds:R},{tuning.ObserveSeconds:R},{tuning.TurnBias:R},{outcome},{count},{policy.Attempts},{policy.Sustains},{policy.Recoveries},{parked},{observed},{parkingLoss:R},{result.DriftSeconds:R},{result.PeakSlip:R},{driver.Progress:R},{sum/count:R}"));
                 if(profile==0){baseQualified=result.DriftSeconds;baseSlip=result.PeakSlip;baseProgress=driver.Progress;baseParking=parkingLoss;baseSustain=policy.Sustains;}
                 else paired.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{policy.Sustains-baseSustain},{result.DriftSeconds-baseQualified:R},{result.PeakSlip-baseSlip:R},{driver.Progress-baseProgress:R},{parkingLoss-baseParking:R}"));
+                string ObserveValue(double value)=>observed>0?value.ToString("R",System.Globalization.CultureInfo.InvariantCulture):"";
+                releaseSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveThrottleScale:R},{tuning.ObserveSteerGain:R},{observed},{corrected},{ObserveValue(outwardSum/Math.Max(1,observed))},{ObserveValue(outwardPeak)},{ObserveValue(observeYaw/Math.Max(1,observed))},{ObserveValue(observeForward/Math.Max(1,observed))},{policy.Sustains},{result.DriftSeconds:R}"));
                 // Each tick has its own fixed origin; sum magnitudes only
                 // as a normalized error metric, never as cumulative angular momentum.
                 double normalized=sumAbsResidual/Math.Max(1,sumAbsTraction);
@@ -2093,7 +2145,9 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==16&&ticks>=16&&ticks<=16*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==24&&ticks>=24&&ticks<=24*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT RELEASE PASS | {releaseChecks} checks | {enhancedObserveTicks} enhanced observation ticks | {correctedObserveTicks} corrected ticks");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY TUNING PASS | {pure} policy steps | {trials} trials | {ticks} ticks | {attempts} attempts | {sustains} sustain | {pulseTicks} parking ticks | {observeTicks} observation ticks | {totalParking:R} J parking | {wheelSamples} tire samples | {lowSpeedReleases} low-speed releases");
     }
 
