@@ -195,7 +195,7 @@ namespace VectorLab.Research
         public enum Status { Approach, Running, Complete, Invalid }
         public const float StartRadius=1.5f,GateRadius=.75f,MaximumSampleSpeed=60;
         private readonly Vector3[] route;
-        private readonly double[] lengths,curvature;
+        private readonly double[] lengths,curvature,signedCurvature;
         public const double NominalWheelbase=2.6,MaximumLateralAcceleration=4.0;
         private Vector3 previous;
         private bool hasPrevious;
@@ -215,16 +215,18 @@ namespace VectorLab.Research
                 var p=track.CoursePoint(i);
                 if(points.Count==0||(p-points[points.Count-1]).sqrMagnitude>1e-6f)points.Add(p);
             }
-            route=points.ToArray();lengths=new double[route.Length];curvature=new double[route.Length];
+            route=points.ToArray();lengths=new double[route.Length];curvature=new double[route.Length];signedCurvature=new double[route.Length];
             for(int i=1;i<route.Length;i++)lengths[i]=lengths[i-1]+(route[i]-route[i-1]).magnitude;
             for(int i=1;i<route.Length-1;i++)
             {
                 var a=route[i]-route[i-1];var b=route[i+1]-route[i];
                 // Discrete circumcircle curvature from three consecutive points.
                 double denominator=(double)a.magnitude*b.magnitude*(a+b).magnitude;
-                curvature[i]=denominator>1e-8?2*Math.Abs(Vector3.Cross(a,b).y)/denominator:0;
+                signedCurvature[i]=denominator>1e-8?2*Vector3.Cross(a,b).y/denominator:0;
+                curvature[i]=Math.Abs(signedCurvature[i]);
             }
             curvature[0]=curvature[1];curvature[route.Length-1]=curvature[route.Length-2];
+            signedCurvature[0]=signedCurvature[1];signedCurvature[route.Length-1]=signedCurvature[route.Length-2];
             Reset();
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
@@ -300,6 +302,7 @@ namespace VectorLab.Research
         }
 
         public double RouteCurvature(int point)=>curvature[point];
+        public double ActiveSignedCurvature=>State==Status.Running?signedCurvature[next]:0;
         public readonly struct Plan
         {
             public readonly RefinedSpatialDrivingSession.Input Input;
@@ -368,6 +371,69 @@ namespace VectorLab.Research
             float gas=(float)Clamp((speed-forward)*.4,0,1);
             float brake=(float)Clamp((forward-speed-.25)*.5,0,1);
             return new Plan(new RefinedSpatialDrivingSession.Input(gas,0,brake,steer),target,speed,lookahead,bend,cross,recovery);
+        }
+
+        public SpatialDriftFeedback.Result DriftFeedbackCommand(Vector3 center,Vector3 heading,double forward,
+            double lateral,double yaw,double rearGrip,bool enabled,bool healthy)
+        {
+            var plan=AdaptiveCommand(center,heading,forward);
+            return SpatialDriftFeedback.Evaluate(plan.Input,ActiveSignedCurvature,forward,lateral,yaw,rearGrip,
+                enabled,healthy,State==Status.Running&&!plan.GateRecovery&&plan.TargetSpeed>=6);
+        }
+    }
+
+    // Research driver policy, not a production stability controller.
+    // Positive yaw/curvature turns right; an outward drift then has negative
+    // body lateral velocity. No steering or force is applied outside Input.
+    public static class SpatialDriftFeedback
+    {
+        public enum Phase { Base, Tracking, Recovery, Invalid }
+        public const double TargetSlipDegrees=12,MinimumSpeed=6,MaximumSpeed=18,MinimumSlipDegrees=4;
+        public const double MaximumCorrection=.45,MaximumTrackingSlipDegrees=35,MaximumTrackingYaw=1.5;
+        public readonly struct Result
+        {
+            public readonly RefinedSpatialDrivingSession.Input Input;
+            public readonly Phase State;
+            public readonly double Slip,TargetSlip,TargetYaw,Correction,ThrottleFactor;
+            public Result(RefinedSpatialDrivingSession.Input input,Phase state=Phase.Base,double slip=0,double targetSlip=0,
+                double targetYaw=0,double correction=0,double throttleFactor=1)
+            {Input=input;State=state;Slip=slip;TargetSlip=targetSlip;TargetYaw=targetYaw;Correction=correction;ThrottleFactor=throttleFactor;}
+        }
+        private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
+        private static double Clamp(double x,double min,double max)=>Math.Max(min,Math.Min(max,x));
+        public static Result Evaluate(RefinedSpatialDrivingSession.Input baseline,double signedCurvature,double forward,
+            double lateral,double yaw,double rearGrip,bool enabled,bool healthy,bool trackingAllowed)
+        {
+            if(!enabled)return new Result(baseline);
+            if(!healthy||!Finite(forward)||!Finite(lateral)||!Finite(yaw)||!Finite(signedCurvature)||
+                Math.Abs(forward)>300||Math.Abs(lateral)>300||Math.Abs(yaw)>20||Math.Abs(signedCurvature)>1||
+                !(rearGrip>=0&&rearGrip<=1))
+                return new Result(new RefinedSpatialDrivingSession.Input(brake:true),Phase.Invalid,throttleFactor:0);
+            if(!trackingAllowed||baseline.Brake||baseline.Reverse||baseline.ParkingBrake||
+                forward<MinimumSpeed||forward>MaximumSpeed||Math.Abs(signedCurvature)<.015)
+                return new Result(baseline);
+            double slip=Math.Atan2(lateral,forward),abs=Math.Abs(slip)*180/Math.PI;
+            double turn=Math.Sign(signedCurvature);
+            double target=-turn*TargetSlipDegrees*Math.PI/180;
+            double targetYaw=Clamp(forward*signedCurvature,-.8,.8);
+            // Excessive or wrong-way slide falls back to a bounded recovery
+            // steer with no drive request. No automatic handbrake.
+            if(abs>=MaximumTrackingSlipDegrees||Math.Abs(yaw)>=MaximumTrackingYaw||(abs>=10&&slip*turn>0))
+            {
+                double recover=RefinedDrivingHandling.RecoverySteer(forward,lateral,yaw,rearGrip);
+                double correction=Clamp(recover-baseline.Steer,-MaximumCorrection,MaximumCorrection);
+                return new Result(new RefinedSpatialDrivingSession.Input(0,0,baseline.BrakePedal,
+                    (float)Clamp(baseline.Steer+correction,-1,1)),Phase.Recovery,slip,0,0,correction,0);
+            }
+            if(abs<MinimumSlipDegrees||slip*turn>=0)return new Result(baseline,slip:slip);
+            double blend=Clamp((forward-MinimumSpeed)/2,0,1)*Clamp((abs-MinimumSlipDegrees)/4,0,1)*(.5+.5*rearGrip);
+            double steerCorrection=Clamp((1.6*(slip-target)-.35*(yaw-targetYaw))*blend,-MaximumCorrection,MaximumCorrection);
+            // Correct slip magnitude only within existing speed governor.
+            // Zero baseline throttle remains zero, and no extra brake request.
+            double gasFactor=Clamp(1+blend*(.45*(TargetSlipDegrees-abs)/TargetSlipDegrees-.25*Math.Abs(yaw-targetYaw)),.25,1.2);
+            return new Result(new RefinedSpatialDrivingSession.Input((float)Clamp(baseline.ThrottlePedal*gasFactor,0,1),
+                0,baseline.BrakePedal,(float)Clamp(baseline.Steer+steerCorrection,-1,1)),Phase.Tracking,
+                slip,target,targetYaw,steerCorrection,gasFactor);
         }
     }
 }
