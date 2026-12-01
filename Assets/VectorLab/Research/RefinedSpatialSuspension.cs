@@ -192,6 +192,9 @@ namespace VectorLab.Research
         public bool ExperimentalAbsValve { get; }
         public bool ExperimentalEbd { get; }
         public bool ExperimentalEsc { get; }
+        public bool ExperimentalDriftMode { get; }
+        public double LastDriftAllowance { get; private set; }
+        private double driftSliceAllowance;
         public bool ExperimentalRsc { get; }
         public bool ExperimentalRscBrake { get; }
         public bool ExperimentalAssistStabilization { get; }
@@ -460,7 +463,7 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false)
         {
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalSlidingGrip=experimentalSlidingGrip;
@@ -469,6 +472,10 @@ namespace VectorLab.Research
             ExperimentalLsdCondition=experimentalLsdCondition;this.initialLsdCondition=initialLsdCondition;LsdCondition=initialLsdCondition;
             if(experimentalSlidingGripAssist&&!experimentalSlidingGrip)throw new ArgumentException("Sliding grip assist requires sliding grip");
             ExperimentalSlidingGripAssist=experimentalSlidingGripAssist;
+            if(experimentalDriftMode&&(!experimentalEsc||!experimentalTcs||!experimentalAssistFailsafe||
+                !experimentalEscRoadFrame||!experimentalSlidingGripAssist))
+                throw new ArgumentException("Drift mode requires ESC, TCS, road frame, failsafe and grip-aware assist");
+            ExperimentalDriftMode=experimentalDriftMode;
             ExperimentalLowSpeedTraction=experimentalLowSpeedTraction;
             if(!experimentalMechanicalParking&&(initialParkingLeft.CableDamage!=0||initialParkingRight.CableDamage!=0))throw new ArgumentException("Parking damage requires mechanical parking");
             ExperimentalMechanicalParking=experimentalMechanicalParking;this.initialParkingLeft=initialParkingLeft;this.initialParkingRight=initialParkingRight;
@@ -639,6 +646,7 @@ namespace VectorLab.Research
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             LastAssistMinimumGripFactor=LastTcsMinimumGripFactor=1;
             LastDifferentialAbsoluteImpulse=LastDifferentialImpulseBudget=0;
+            LastDriftAllowance=driftSliceAllowance=0;
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
@@ -880,7 +888,7 @@ namespace VectorLab.Research
                 surface*=factor;
             }
             return SpatialTcsController.Limit(speed,spin[i],TireRadius(i),WheelInertia,
-                requested,support.GroundForce,surface,h,TcsLaunchCompensation);
+                requested,support.GroundForce,surface,h,TcsLaunchCompensation,driftSliceAllowance);
         }
         private SpatialEscController.Result EvaluateEsc(RefinedTireDrive.Command[] commands,out bool valid)
         {
@@ -918,8 +926,14 @@ namespace VectorLab.Research
                 var frame=LastEscRoadFrame;
                 if(!frame.Valid)return default;
                 valid=frame.Speed>SpatialEscController.MinimumSpeed;
+                if(ExperimentalDriftMode&&valid&&!MechanicalParkingRequested&&available==15&&BrokenGuideCount==0&&
+                    commands[0].BrakeTorque==0&&commands[1].BrakeTorque==0&&commands[2].BrakeTorque==0&&commands[3].BrakeTorque==0)
+                {
+                    driftSliceAllowance=SpatialEscController.DriftAllowance(frame.Speed,frame.LateralSpeed,frame.Yaw);
+                    LastDriftAllowance=Math.Max(LastDriftAllowance,driftSliceAllowance);
+                }
                 return SpatialEscController.Evaluate(frame.Speed,.5*(commands[0].SteerDegrees+commands[1].SteerDegrees),
-                    frame.Wheelbase,frame.Yaw,grip*.25,available,frame.LateralSpeed,frame.LateralGravity,frame.NormalGravity);
+                    frame.Wheelbase,frame.Yaw,grip*.25,available,frame.LateralSpeed,frame.LateralGravity,frame.NormalGravity,driftSliceAllowance);
             }
             Vector3 axis=front-rear;axis.y=0;
             double length=axis.magnitude;
@@ -1235,6 +1249,8 @@ namespace VectorLab.Research
             if(engine.HasValue&&(differential==null||commands==null||commands[2].DriveTorque!=0||commands[3].DriveTorque!=0))
                 throw new ArgumentException("Physical engine cannot be combined with external rear drive");
             if(parking&&(!ExperimentalMechanicalParking||commands==null))throw new ArgumentException("Mechanical parking requires enabled driven rig");
+            if(ExperimentalDriftMode&&differential!=null&&differential.Kind!=RefinedAxleDifferential.Mode.LimitedSlip)
+                throw new ArgumentException("Drift mode requires limited-slip axle");
             if(ExperimentalLsdCondition&&differential!=null&&differential.Kind!=RefinedAxleDifferential.Mode.LimitedSlip)
                 throw new ArgumentException("LSD condition requires limited-slip axle");
             LastLsdAppliedFactor=ExperimentalLsdCondition?LsdCondition.Factor:1;LastLsdCondition=default;
@@ -1256,6 +1272,7 @@ namespace VectorLab.Research
             LastAssistSurfaceEvaluations=LastAssistNominalEvaluations=0;
             LastAssistMinimumGripFactor=LastTcsMinimumGripFactor=1;
             LastDifferentialAbsoluteImpulse=LastDifferentialImpulseBudget=0;
+            LastDriftAllowance=driftSliceAllowance=0;
             if(ExperimentalAssistFailsafe){LastAssistStatus=default;LastAssistFaults=SpatialAssistFault.None;}
             if(ExperimentalAssistStabilization&&commands==null){escRelease.Reset();rscRelease.Reset();rscHeldMask=0;}
             // No-command research path does not integrate tire torque at all.
@@ -1290,6 +1307,7 @@ namespace VectorLab.Research
                 if(ExperimentalAssistFailsafe){LastAssistStatus=AssistStatus(commands);LastAssistFaults|=LastAssistStatus.Faults;}
                 if(ExperimentalEscRoadFrame||ExperimentalRscRoadFrame)SampleAssistRoadNormal();
                 bool escValid=false,rscValid=false;
+                driftSliceAllowance=0;
                 if(ExperimentalEsc)
                 {
                     if(ExperimentalEscRoadFrame)LastEscRoadFrame=default;

@@ -24,15 +24,28 @@ namespace VectorLab.Research
             public bool TorqueIntervention=>torqueReduction>0;
         }
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
-        public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask,double lateralSpeed=0,double lateralGravity=0,double normalGravity=9.81)
+        // Research-only relaxation, fades out at excessive slip or yaw.
+        // No relaxation on invalid measurements or at crawling/reverse speed.
+        public static double DriftAllowance(double speed,double lateralSpeed,double yaw)
+        {
+            if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(yaw)||speed<=6||speed>300||Math.Abs(lateralSpeed)>300)return 0;
+            double slip=Math.Abs(Math.Atan2(lateralSpeed,speed))*180/Math.PI;
+            double speedFade=Math.Max(0,Math.Min(1,(speed-6)/4));
+            double slipFade=Math.Max(0,Math.Min(1,(40-slip)/15));
+            double yawFade=Math.Max(0,Math.Min(1,(1.5-Math.Abs(yaw))/.7));
+            return speedFade*slipFade*yawFade;
+        }
+        public static Result Evaluate(double speed,double steerDegrees,double wheelbase,double actualYaw,double grip,int availableMask,double lateralSpeed=0,double lateralGravity=0,double normalGravity=9.81,double driftAllowance=0)
         {
             if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(steerDegrees)||Math.Abs(steerDegrees)>35||
                 !(wheelbase>=.5&&wheelbase<=6)||!Finite(actualYaw)||!(grip>=0&&grip<=2)||
                 (availableMask&~15)!=0||!Finite(lateralGravity)||Math.Abs(lateralGravity)>9.81||
-                !Finite(normalGravity)||normalGravity<=0||normalGravity>9.81)throw new ArgumentException("Invalid ESC operating point");
+                !Finite(normalGravity)||normalGravity<=0||normalGravity>9.81||!(driftAllowance>=0&&driftAllowance<=1))throw new ArgumentException("Invalid ESC operating point");
             if(speed<MinimumSpeed||grip==0)return new Result(0,actualYaw,0,0);
             double sideslip=Math.Atan2(lateralSpeed,speed);
-            double severity=Math.Max(0,Math.Min(1,(Math.Abs(sideslip)-SlipStart)/(SlipFull-SlipStart)));
+            double start=SlipStart+driftAllowance*12*Math.PI/180;
+            double full=SlipFull+driftAllowance*10*Math.PI/180;
+            double severity=Math.Max(0,Math.Min(1,(Math.Abs(sideslip)-start)/(full-start)));
             double speedFade=Math.Max(0,Math.Min(1,(speed-MinimumSpeed)/MinimumSpeed));
             double reduction=availableMask==0?0:(1-MinimumEngineFactor)*severity*speedFade;
             // Lateral tire acceleration is bounded around the downhill
@@ -43,7 +56,7 @@ namespace VectorLab.Research
             double negative=Math.Max(0,bound-lateralGravity/speed);
             double desired=Math.Max(-negative,Math.Min(positive,speed*Math.Tan(steerDegrees*Math.PI/180)/wheelbase));
             double error=desired-actualYaw;
-            double request=Math.Min(MaximumRequest,Gain*Math.Max(0,Math.Abs(error)-Deadband));
+            double request=Math.Min(MaximumRequest,Gain*Math.Max(0,Math.Abs(error)-(Deadband+.12*driftAllowance)));
             if(request==0)return new Result(desired,actualYaw,0,0,sideslip,reduction);
             // Inner rear to help turn-in; outer front to oppose excess yaw.
             // Never substitute a wheel on the opposite side.
