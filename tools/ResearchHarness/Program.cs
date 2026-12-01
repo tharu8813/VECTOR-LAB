@@ -2037,7 +2037,7 @@ internal static class Program
                 Require(longPolicy.State==SpatialDriftEntry.Phase.Observe,"Extended-only guard fixture");
                 var blocked=Step(longPolicy,hazard==0?5.4:6.2,yaw:hazard==1?1.6:0,healthy:hazard!=2,gate:hazard==3);
                 Require(!blocked.ParkingBrake&&longPolicy.State!=SpatialDriftEntry.Phase.Observe&&
-                    longPolicy.State!=SpatialDriftEntry.Phase.Sustain),"Extended observation never overrides guards");durationChecks++;
+                    longPolicy.State!=SpatialDriftEntry.Phase.Sustain,"Extended observation never overrides guards");durationChecks++;
             }
             longPolicy.Reset();Step(longPolicy,7);
             for(int k=0;k<shortTicks+1;k++)Step(longPolicy);
