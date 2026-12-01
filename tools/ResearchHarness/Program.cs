@@ -2389,6 +2389,7 @@ internal static class Program
         int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int releaseMatrixPairs=0,releaseMatrixPrefixTicks=0,releaseMatrixObserved=0,releaseMatrixPulseRestored=0,releaseMatrixReferenceCount=0;
         int stageSteerPairs=0,stageSteerPulsePairs=0,stageSteerPreparationPairs=0,stageSteerPrefixTicks=0,stageSteerReferenceCount=0,stageSteerObserved=0,stageSteerCommandTicks=0;
+        int entryActuatorRows=0,entryActuatorChanged=0,entryActuatorMasked=0,entryActuatorEffective=0,entryActuatorSummaries=0;
         int motionAuditTicks=0,motionExcludedTicks=0,motionFullWindows=0,motionReferenceWindows=0;
         double maxMotionClosure=0;
         int travelAuditedTicks=0,travelExcludedTicks=0,travelCompleteWindows=0,travelReferenceWindows=0;
@@ -2422,6 +2423,10 @@ internal static class Program
         using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
         using var releaseMatrixCsv=new StreamWriter(prefix+"-preparation-release-matrix.csv");
         using var stageSteerCsv=new StreamWriter(prefix+"-entry-steer-stage.csv");
+        using var entryActuatorCsv=new StreamWriter(prefix+"-entry-actuator.csv");
+        using var entryActuatorSummary=new StreamWriter(prefix+"-entry-actuator-summary.csv");
+        entryActuatorCsv.WriteLine("course,fixture,profile,tick,phase,baseline_request,request,speed_m_s,prior_deg,baseline_target_deg,target_deg,baseline_same_state_deg,actual_deg,rate_deg_s,rate_limited,changed_request,masked_request,effective_request,target_error_deg");
+        entryActuatorSummary.WriteLine("course,fixture,profile,phase,ticks,rate_limited_ticks,changed_requests,masked_requests,effective_requests,mean_abs_target_error_deg,max_abs_target_error_deg,max_same_state_angle_delta_deg");
         stageSteerCsv.WriteLine("course,fixture,profile,prepare_bias,pulse_bias,matched_preparation_ticks,first_prepare_tick,prepare_command_ticks,pulse_command_ticks,initiate_tick,initiate_forward_m_s,initiate_yaw_rad_s,initiate_outward_deg,observe_tick,observe_forward_m_s,observe_yaw_rad_s,observe_outward_deg,parking_ticks,parking_loss_j,first_observe_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         releaseMatrixCsv.WriteLine("course,fixture,profile,reference_profile,prepare_s,release_threshold_m_s,prepare_ticks,matched_prepare_ticks,initiate_tick,initiate_forward_m_s,initiate_yaw_rad_s,initiate_outward_deg,observe_tick,observe_forward_m_s,observe_yaw_rad_s,observe_outward_deg,proactive_releases,pulse_starts,zero_pulse_observations,parking_ticks,parking_loss_j,reference_parking_ticks,reference_parking_loss_j,first_window_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         preparationCsv.WriteLine("course,fixture,profile,prepare_budget_s,prepare_ticks,matched_prefix_ticks,prepare_start_tick,prepare_start_forward_m_s,prepare_start_side_m_s,prepare_start_yaw_rad_s,initiate_tick,initiate_forward_m_s,initiate_side_m_s,initiate_yaw_rad_s,initiate_outward_deg,first_observe_tick,first_observe_forward_m_s,first_observe_side_m_s,first_observe_yaw_rad_s,first_observe_outward_deg,parking_ticks,parking_loss_j,first_observe_window_ticks,positive_post_ticks,entry_threshold_post_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
@@ -2512,6 +2517,10 @@ internal static class Program
                 double? preparationObserveOutward=null;
                 (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? stageSteerStart=null;
                 int stagePrepareCommands=0,stagePulseCommands=0;
+                // Index 0: preparation; index 1: actual parking pulse.
+                var entryRows=new int[2];var entryLimited=new int[2];var entryChanged=new int[2];
+                var entryMasked=new int[2];var entryEffective=new int[2];
+                var entryError=new double[2];var entryMaxError=new double[2];var entryMaxDelta=new double[2];
                 var motionWindow=new System.Collections.Generic.List<(int Tick,double Body,double Travel,double Change,double Closure,double Post)>();
                 int motionWindowExcluded=0;
                 var travelWindow=new System.Collections.Generic.List<(int Tick,double Front,double Rear,double Other,double Travel,double Closure,double OtherImpulse,double FrontTire,double RearTire)>();
@@ -2616,6 +2625,30 @@ internal static class Program
                         leftSteer==actualSteering&&rightSteer==actualSteering&&rearLeftSteer==0&&rearRightSteer==0,
                         "Steering slew and final tire command parity");
                     actuatorAuditTicks++;
+                    if(profile>=32&&(policy.State==SpatialDriftEntry.Phase.Prepare||input.ParkingBrake))
+                    {
+                        int stage=input.ParkingBrake?1:0;
+                        // Local counterfactual only: evaluate the ordinary course request
+                        // at exactly the same prior actuator angle and speed. No second
+                        // physical step, no claim of a matched trajectory after divergence.
+                        float baselineTarget=plan.Input.Steer*RefinedDrivingHandling.SteeringLimit(steeringSpeed);
+                        float baselineAngle=RefinedDrivingHandling.SteeringStep(priorSteering,plan.Input.Steer,steeringSpeed,dt);
+                        double angleDelta=Math.Abs(actualSteering-baselineAngle);
+                        double targetError=Math.Abs(steeringTarget-actualSteering);
+                        bool changed=input.Steer!=plan.Input.Steer;
+                        bool masked=changed&&angleDelta<=1e-5;
+                        bool effective=changed&&!masked;
+                        Require(!useResearchRate&&!float.IsNaN(baselineAngle)&&!float.IsInfinity(baselineAngle)&&
+                            (!changed?angleDelta<=1e-5:true),"Entry actuator same-state baseline parity");
+                        entryRows[stage]++;entryActuatorRows++;
+                        if(rateLimited)entryLimited[stage]++;
+                        if(changed){entryChanged[stage]++;entryActuatorChanged++;}
+                        if(masked){entryMasked[stage]++;entryActuatorMasked++;}
+                        if(effective){entryEffective[stage]++;entryActuatorEffective++;}
+                        entryError[stage]+=targetError;entryMaxError[stage]=Math.Max(entryMaxError[stage],targetError);
+                        entryMaxDelta[stage]=Math.Max(entryMaxDelta[stage],angleDelta);
+                        entryActuatorCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{plan.Input.Steer:R},{input.Steer:R},{steeringSpeed:R},{priorSteering:R},{baselineTarget:R},{steeringTarget:R},{baselineAngle:R},{actualSteering:R},{steeringRate:R},{rateLimited},{changed},{masked},{effective},{targetError:R}"));
+                    }
                     if(policy.State==SpatialDriftEntry.Phase.Observe)
                     {
                         double targetError=Math.Abs(steeringTarget-actualSteering);
@@ -3061,6 +3094,20 @@ internal static class Program
                     }
                     if(profile>=32)
                     {
+                        for(int stage=0;stage<2;stage++)
+                        {
+                            Require(entryRows[stage]>=entryChanged[stage]&&entryRows[stage]>=entryLimited[stage]&&
+                                entryChanged[stage]==entryMasked[stage]+entryEffective[stage]&&
+                                entryChanged[stage]==(stage==0?stagePrepareCommands:stagePulseCommands),"Entry actuator stage accounting");
+                            if(stage==1)Require(entryRows[stage]==parked,"Entry actuator parking tick coverage");
+                            string phase=stage==0?"Prepare":"Initiate";
+                            string mean=PrepNumber(entryRows[stage]>0?entryError[stage]/entryRows[stage]:(double?)null);
+                            string maxError=PrepNumber(entryRows[stage]>0?entryMaxError[stage]:(double?)null);
+                            string maxDelta=PrepNumber(entryRows[stage]>0?entryMaxDelta[stage]:(double?)null);
+                            entryActuatorSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{phase},{entryRows[stage]},{entryLimited[stage]},{entryChanged[stage]},{entryMasked[stage]},{entryEffective[stage]},{mean},{maxError},{maxDelta}"));
+                            Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY ACTUATOR | {course} fixture={(rollingApproach?1:0)} profile={profile} phase={phase} ticks={entryRows[stage]} limited={entryLimited[stage]} changed={entryChanged[stage]} masked={entryMasked[stage]} effective={entryEffective[stage]} meanError={mean} maxError={maxError} maxDelta={maxDelta}"));
+                            entryActuatorSummaries++;
+                        }
                         int stagePrefix=0;
                         Require(stageSteerStart.HasValue&&preparationWindow.Count>0,"Stage steer first preparation coverage");
                         if(profile==32)
@@ -3184,6 +3231,8 @@ internal static class Program
         Require(preparationComparisons==8&&preparationReferenceWindows==4&&preparationPrefixTicks>0&&preparationActualTicks>0,"Preparation duration matched coverage");
         Require(releaseMatrixPairs==16&&releaseMatrixReferenceCount==8&&releaseMatrixPrefixTicks>0,"Preparation/release matrix matched coverage");
         Require(stageSteerPairs==16&&stageSteerPulsePairs==8&&stageSteerPreparationPairs==8&&stageSteerReferenceCount==4&&stageSteerPrefixTicks>0&&stageSteerCommandTicks>0,"Entry steer stage matched coverage");
+        Require(entryActuatorSummaries==40&&entryActuatorRows>0&&entryActuatorChanged==stageSteerCommandTicks&&entryActuatorChanged==entryActuatorMasked+entryActuatorEffective,"Entry actuator aggregate coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ENTRY ACTUATOR PASS | {entryActuatorRows} ticks | {entryActuatorSummaries} phase summaries | {entryActuatorChanged} changed requests | {entryActuatorMasked} masked | {entryActuatorEffective} effective");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY STEER STAGE PASS | {stageSteerPairs} matched initial pairs | {stageSteerPulsePairs} pulse-only pairs | {stageSteerPreparationPairs} preparation-only pairs | {stageSteerPrefixTicks} exact preparation ticks | {stageSteerCommandTicks} additional steer command ticks | {stageSteerObserved} variants reached observation");
         Console.WriteLine($"VECTOR LAB DRIFT PREPARATION RELEASE MATRIX PASS | {releaseMatrixPairs} matched initiation pairs | {releaseMatrixPrefixTicks} exact preparation ticks | {releaseMatrixObserved} variants reached observation | {releaseMatrixPulseRestored} variants restored a parking pulse relative to their reference");
         Console.WriteLine($"VECTOR LAB DRIFT PREPARATION DURATION PASS | {preparationComparisons} matched pairs | {preparationPrefixTicks} exact preparation prefix ticks | {preparationActualTicks} variant preparation ticks | {preparationObservedVariants} variants reached observation");
