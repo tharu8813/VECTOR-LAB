@@ -2182,6 +2182,7 @@ internal static class Program
         int durationMatched=0,durationPrefixTicks=0,durationExtendedTicks=0;
         int slipOnlyTicks=0,yawOnlyTicks=0,componentMatched=0;
         int capMatched=0,legacySaturatedTicks=0,experimentalCapTicks=0;
+        int actuatorAuditTicks=0,actuatorLimitedTicks=0,actuatorMatchedTicks=0,actuatorMaskedTicks=0,actuatorDivergedTicks=0;
         int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
@@ -2202,6 +2203,10 @@ internal static class Program
         using var durationCsv=new StreamWriter(prefix+"-observe-duration.csv");
         using var componentCsv=new StreamWriter(prefix+"-observe-components.csv");
         using var capCsv=new StreamWriter(prefix+"-observe-cap.csv");
+        using var actuatorCsv=new StreamWriter(prefix+"-steering-actuator.csv");
+        using var actuatorSummary=new StreamWriter(prefix+"-steering-actuator-summary.csv");
+        actuatorCsv.WriteLine("course,fixture,profile,tick,phase,command,forward_m_s,prior_deg,target_deg,actual_deg,rate_deg_s,rate_limited,front_left_command_deg,front_right_command_deg,rear_left_command_deg,rear_right_command_deg");
+        actuatorSummary.WriteLine("course,fixture,profile,observe_ticks,rate_limited_ticks,mean_abs_target_error_deg,max_abs_target_error_deg,matched_prestate_ticks,different_request_ticks,same_actual_different_request_ticks,different_actual_different_request_ticks");
         capCsv.WriteLine("course,fixture,profile,cap,observe_ticks,saturated_ticks,mean_abs_raw,mean_abs_capped,mean_abs_applied,peak_raw,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         componentCsv.WriteLine("course,fixture,profile,components,reverse,observed_ticks,corrected_ticks,mean_signed_correction,mean_pre_outward_deg,mean_post_outward_deg,first_outward_deg,last_outward_deg,peak_post_outward_deg,mean_forward_m_s,mean_signed_traction_yaw_nms,sustains,qualified_s,progress_m");
         durationCsv.WriteLine("course,fixture,profile,observe_budget_s,reverse_correction,first_observe_ticks,matched_prefix_ticks,extension_ticks,first_outward_deg,last_outward_deg,peak_post_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
@@ -2225,6 +2230,7 @@ internal static class Program
             int baseSustain=0;
             (int Tick,double Forward,double Side,double Yaw,float Steer,int Parking)? referenceObserve=null;
             var durationReferences=new System.Collections.Generic.Dictionary<int,System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>>();
+            var steeringReference=new System.Collections.Generic.Dictionary<int,(float Prior,float Request,float Actual,float Speed,double Side,double Yaw,float Gas)>();
             for(int profile=0;profile<settings.Length;profile++)
             {
                 var tuning=settings[profile];var policy=new SpatialDriftEntry(tuning);
@@ -2250,7 +2256,8 @@ internal static class Program
                 bool attemptHadParking=false;
                 (int Tick,double Forward,double Side,double Yaw,float Steer,int Parking)? firstObserve=null;
                 double signedCorrectionSum=0,rawAbsSum=0,cappedAbsSum=0,appliedAbsSum=0,peakRaw=0;
-                int saturatedTicks=0;
+                int saturatedTicks=0,steeringLimited=0,steeringMatched=0,steeringRequestDiff=0,steeringMasked=0,steeringDiverged=0;
+                double steeringErrorSum=0,steeringErrorMax=0;
                 var firstWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
                 bool firstWindowClosed=false;
                 double peakResidual=0,sumAbsResidual=0,sumAbsTraction=0;
@@ -2301,7 +2308,44 @@ internal static class Program
                         lowSpeedReleases++;
                     }
                     double bodyYawStart=rig.BodyOrbitalYaw(center),hubYawStart=rig.HubOrbitalYaw(center);
+                    float priorSteering=session.Steering,steeringSpeed=session.ForwardSpeed;
+                    float steeringTarget=input.Steer*RefinedDrivingHandling.SteeringLimit(steeringSpeed);
+                    float steeringRate=Math.Abs(input.Steer)<.001f?150f:100f;
+                    float steeringDelta=steeringTarget-priorSteering,steeringBudget=steeringRate*dt;
+                    bool rateLimited=Math.Abs(steeringDelta)>steeringBudget;
+                    float expectedSteering=priorSteering+Math.Max(-steeringBudget,Math.Min(steeringBudget,steeringDelta));
                     var t=session.Step(input);
+                    float actualSteering=session.Steering;
+                    double leftSteer=session.LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner.FrontLeft),
+                        rightSteer=session.LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner.FrontRight),
+                        rearLeftSteer=session.LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner.RearLeft),
+                        rearRightSteer=session.LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner.RearRight);
+                    Require(Math.Abs(actualSteering-expectedSteering)<1e-5&&
+                        Math.Abs(actualSteering-priorSteering)<=steeringBudget+1e-5&&
+                        Math.Abs(actualSteering)<=RefinedDrivingHandling.MaximumSteering+1e-5&&
+                        leftSteer==actualSteering&&rightSteer==actualSteering&&rearLeftSteer==0&&rearRightSteer==0,
+                        "Steering slew and final tire command parity");
+                    actuatorAuditTicks++;
+                    if(policy.State==SpatialDriftEntry.Phase.Observe)
+                    {
+                        double targetError=Math.Abs(steeringTarget-actualSteering);
+                        steeringErrorSum+=targetError;steeringErrorMax=Math.Max(steeringErrorMax,targetError);
+                        if(rateLimited){steeringLimited++;actuatorLimitedTicks++;}
+                        if(profile==15||profile==17||profile==18)
+                            actuatorCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{input.Steer:R},{steeringSpeed:R},{priorSteering:R},{steeringTarget:R},{actualSteering:R},{steeringRate:R},{rateLimited},{leftSteer:R},{rightSteer:R},{rearLeftSteer:R},{rearRightSteer:R}"));
+                        if(profile==17)steeringReference.Add(k+1,(priorSteering,input.Steer,actualSteering,steeringSpeed,side,yaw,input.ThrottlePedal));
+                        if(profile==18&&steeringReference.TryGetValue(k+1,out var steeringSample)&&
+                            steeringSample.Prior==priorSteering&&steeringSample.Speed==steeringSpeed&&steeringSample.Side==side&&steeringSample.Yaw==yaw&&steeringSample.Gas==input.ThrottlePedal)
+                        {
+                            steeringMatched++;actuatorMatchedTicks++;
+                            if(steeringSample.Request!=input.Steer)
+                            {
+                                steeringRequestDiff++;
+                                if(steeringSample.Actual==actualSteering){steeringMasked++;actuatorMaskedTicks++;}
+                                else {steeringDiverged++;actuatorDivergedTicks++;}
+                            }
+                        }
+                    }
                     double frontStrutYaw=0,frontGuideYaw=0,rearStrutYaw=0,rearGuideYaw=0,hubReactionYaw=0;
                     var strutBody=Vector3.zero;var guideBody=Vector3.zero;var hubReaction=Vector3.zero;
                     for(int w=0;w<4;w++)
@@ -2458,6 +2502,13 @@ internal static class Program
                     if(profile==15||profile==16){Require(firstObserve.HasValue,"Component comparison reached observation");componentMatched++;}
                     if(profile>=17){Require(firstObserve.HasValue,"Cap comparison reached observation");capMatched++;}
                 }
+                if(profile==15||profile==17||profile==18)
+                {
+                    Require(steeringLimited<=observed&&steeringMatched<=observed&&steeringRequestDiff==steeringMasked+steeringDiverged&&
+                        steeringRequestDiff<=steeringMatched,"Steering comparison accounting");
+                    actuatorSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{observed},{steeringLimited},{ObserveValue(steeringErrorSum/Math.Max(1,observed))},{ObserveValue(steeringErrorMax)},{steeringMatched},{steeringRequestDiff},{steeringMasked},{steeringDiverged}"));
+                    Console.WriteLine(FormattableString.Invariant($"DRIFT STEERING ACTUATOR | {course} fixture={(rollingApproach?1:0)} profile={profile} observe={observed} rateLimited={steeringLimited} meanError={ObserveValue(steeringErrorSum/Math.Max(1,observed))} maxError={ObserveValue(steeringErrorMax)} matched={steeringMatched} requestDiff={steeringRequestDiff} masked={steeringMasked} diverged={steeringDiverged}"));
+                }
                 if(profile==12||profile==15||profile>=17)
                 {
                     if(profile==15)legacySaturatedTicks+=saturatedTicks;
@@ -2496,6 +2547,8 @@ internal static class Program
                 maxYawResidual=Math.Max(maxYawResidual,peakResidual);totalAbsYawResidual+=sumAbsResidual;totalAbsTractionYaw+=sumAbsTraction;
                 session.Reset();
                 Require(!rig.LastOrbitalYawAudit.Captured&&!rig.LastOrbitalYawAudit.Eligible,"Orbital audit reset");
+                Require(session.Steering==0,"Steering reset");
+                for(int w=0;w<4;w++)Require(session.LastWheelSteerCommandDegrees((RefinedSuspensionSupport.Corner)w)==0,"Wheel command reset");
                 for(int w=0;w<4;w++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)w;var q=rig.LastTransferYaw(c);
@@ -2523,6 +2576,8 @@ internal static class Program
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
         Require(capChecks==35&&capMatched==8&&legacySaturatedTicks>0&&experimentalCapTicks>0,"Cap checks and actual matched coverage");
+        Require(actuatorAuditTicks==ticks&&actuatorLimitedTicks>0&&actuatorMatchedTicks>0,"Steering actuator actual coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT STEERING ACTUATOR PASS | {actuatorAuditTicks} audited ticks | {actuatorLimitedTicks} rate-limited observation ticks | {actuatorMatchedTicks} matched ticks | {actuatorMaskedTicks} different requests with same actual angle | {actuatorDivergedTicks} different actual angles");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE CAP PASS | {capChecks} checks | {capMatched} matched observations | {legacySaturatedTicks} legacy saturated ticks | {experimentalCapTicks} experimental observation ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE COMPONENTS PASS | {componentChecks} checks | {componentMatched} matched observations | {slipOnlyTicks} slip-only corrected ticks | {yawOnlyTicks} yaw-only corrected ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE DURATION PASS | {durationChecks} checks | {durationMatched} matched pairs | {durationPrefixTicks} exact prefix ticks | {durationExtendedTicks} extension ticks");
