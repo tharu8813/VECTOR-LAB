@@ -35,6 +35,33 @@ namespace VectorLab.Research
         }
         private readonly TireSliceDiagnostic[] tireDiagnostics=new TireSliceDiagnostic[4];
         public TireSliceDiagnostic LastTireSlice(RefinedSuspensionSupport.Corner c)=>tireDiagnostics[Index(c)];
+        // Optional diagnostic ledger, independent of the mechanical solver.
+        // Fixed tick-start reference (cabin midpoint, NOT mass center) and
+        // horizontal body heading. Moments are hub-applied traction only.
+        public bool CaptureTireYawLedger { get; set; }
+        public Vector3 LastTireYawOrigin { get; private set; }
+        public Vector3 LastTireYawHeading { get; private set; }
+        public readonly struct TireYawLedger
+        {
+            public readonly int Slices;
+            public readonly Vector3 LongitudinalImpulse,LateralImpulse;
+            public readonly double LongitudinalYaw,LateralYaw,LoadImpulse;
+            public Vector3 Impulse=>LongitudinalImpulse+LateralImpulse;
+            public double Yaw=>LongitudinalYaw+LateralYaw;
+            public TireYawLedger(int slices,Vector3 longitudinal,Vector3 lateral,double longitudinalYaw,double lateralYaw,double loadImpulse)
+            {Slices=slices;LongitudinalImpulse=longitudinal;LateralImpulse=lateral;
+                LongitudinalYaw=longitudinalYaw;LateralYaw=lateralYaw;LoadImpulse=loadImpulse;}
+            public TireYawLedger Add(Vector3 origin,Vector3 hub,Vector3 longitudinal,Vector3 lateral,double loadImpulse)
+            {
+                var arm=hub-origin;
+                return new TireYawLedger(Slices+1,LongitudinalImpulse+longitudinal,LateralImpulse+lateral,
+                    LongitudinalYaw+Vector3.Cross(arm,longitudinal).y,LateralYaw+Vector3.Cross(arm,lateral).y,LoadImpulse+loadImpulse);
+            }
+        }
+        private readonly TireYawLedger[] tireYaw=new TireYawLedger[4];
+        public TireYawLedger LastTireYaw(RefinedSuspensionSupport.Corner c)=>tireYaw[Index(c)];
+        private void ClearTireYaw()
+        {Array.Clear(tireYaw,0,4);LastTireYawOrigin=LastTireYawHeading=Vector3.zero;}
         public bool ExperimentalSlidingGrip { get; }
         public bool ExperimentalSlidingGripAssist { get; }
         public double LastAssistMinimumGripFactor { get; private set; }=1;
@@ -658,7 +685,7 @@ namespace VectorLab.Research
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
             DriftModeActive=initialDriftMode;
             LsdCondition=initialLsdCondition;LastLsdCondition=default;LastLsdAppliedFactor=1;
-            Array.Clear(tireDiagnostics,0,4);
+            Array.Clear(tireDiagnostics,0,4);ClearTireYaw();
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);for(int i=0;i<4;i++)ResetSlidingGrip(i);
             LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
@@ -1232,6 +1259,8 @@ namespace VectorLab.Research
                 !Finite(brakeLoss)||brakeLoss< -1e-7||!Finite(residual))throw new InvalidOperationException("Spatial tire audit failed");
             tireDiagnostics[i]=new TireSliceDiagnostic(valid,support.Attached&&!detached[i],h,load,surface,
                 ExperimentalSlidingGrip?gripFactor[i]:1,radius,u,v,drivenSpin,w,jx,jy,mechanicalLoss);
+            if(CaptureTireYawLedger)tireYaw[i]=tireYaw[i].Add(LastTireYawOrigin,hub[i],
+                forward*(float)jx,right*(float)jy,load*h);
             velocity[i]+=impulse/WheelMass;spin[i]=w;
             return new RefinedTireDrive.Result(impulse,driveWork,contactLoss,brakeLoss,residual);
         }
@@ -1287,10 +1316,16 @@ namespace VectorLab.Research
             if(ExperimentalLsdCondition&&differential!=null&&differential.Kind!=RefinedAxleDifferential.Mode.LimitedSlip)
                 throw new ArgumentException("LSD condition requires limited-slip axle");
             LastLsdAppliedFactor=ExperimentalLsdCondition?LsdCondition.Factor:1;LastLsdCondition=default;
-            MechanicalParkingRequested=parking;ClearParkingDiagnostics();Array.Clear(tireDiagnostics,0,4);
+            MechanicalParkingRequested=parking;ClearParkingDiagnostics();Array.Clear(tireDiagnostics,0,4);ClearTireYaw();
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
+            if(CaptureTireYawLedger&&commands!=null)
+            {
+                LastTireYawOrigin=(Solver.Position(14)+Solver.Position(15))*.5f;
+                var heading=Attitude().Forward;heading.y=0;
+                LastTireYawHeading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
+            }
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
             LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
