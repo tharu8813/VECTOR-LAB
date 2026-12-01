@@ -67,6 +67,7 @@ internal static class Program
         yield return ("spatial-course-adaptive",()=>SpatialAdaptiveCourseChecks(false));
         yield return ("spatial-drift-feedback",()=>SpatialDriftFeedbackChecks(false));
         yield return ("spatial-drift-entry",()=>SpatialDriftEntryChecks(false));
+        yield return ("spatial-drift-entry-tuning",()=>SpatialDriftEntryTuningChecks(false));
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1741,6 +1742,152 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialDriftEntryTuningChecks(bool extended)
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        const float dt=RefinedSpatialDrivingSession.Dt;
+        var settings=new[]{SpatialDriftEntry.Tuning.Original,
+            new SpatialDriftEntry.Tuning(0,.28,.25,.25),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.25)};
+        int pure=0;
+        foreach(var tuning in settings)
+        foreach(int sign in new[]{-1,1})
+        {
+            var p=new SpatialDriftEntry(tuning);
+            var plan=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(.5f,0,0,sign*.3f),
+                Vector3.forward,8,3,.07,0,false);
+            RefinedSpatialDrivingSession.Input Step(double slip=0,bool healthy=true)
+            {
+                pure++;
+                return p.Step(dt,plan,sign*.07,7,7*Math.Tan(slip*Math.PI/180),0,1,true,healthy,true,true);
+            }
+            int prepare=0,pulse=0,observe=0;
+            for(int k=0;k<120;k++)
+            {
+                var input=Step();
+                if(p.State==SpatialDriftEntry.Phase.Prepare){prepare++;Require(!input.ParkingBrake&&input.Gas,"Prepare uses ordinary drive");}
+                if(input.ParkingBrake){pulse++;Require(!input.Gas&&!input.Brake&&p.State==SpatialDriftEntry.Phase.Initiate,"Exclusive pulse");}
+                if(p.State==SpatialDriftEntry.Phase.Observe){observe++;Require(!input.ParkingBrake&&input.ThrottlePedal<=.175f+1e-7f,"Observe releases brake");}
+                if(p.State==SpatialDriftEntry.Phase.Recover)break;
+            }
+            Require(prepare*dt<=tuning.PrepareSeconds+1e-7&&pulse>0&&pulse*dt<=tuning.PulseSeconds+1e-7&&
+                observe*dt<=tuning.ObserveSeconds+1e-7&&p.Attempts==1&&p.Recoveries==1,"Tuning phase budgets");
+            Require((prepare>0)==(tuning.PrepareSeconds>0)&&(observe>0)==(tuning.ObserveSeconds>0),"Optional phase coverage");
+            if(tuning.ObserveSeconds>0)
+            {
+                p.Reset();
+                for(int k=0;k<120&&p.State!=SpatialDriftEntry.Phase.Observe;k++)Step();
+                Require(p.State==SpatialDriftEntry.Phase.Observe,"Release observation reached");
+                var sustain=Step(-sign*12);
+                Require(p.State==SpatialDriftEntry.Phase.Sustain&&p.Sustains==1&&!sustain.ParkingBrake,"Delayed slip accepted");
+                Require(Step(healthy:false).Brake&&p.State==SpatialDriftEntry.Phase.Invalid,"Damage invalidates sustain");
+            }
+            p.Reset();Step();
+            Require(Step(healthy:false).Brake&&p.State==SpatialDriftEntry.Phase.Invalid,"Damage aborts preparation or pulse");
+        }
+        foreach(var invalid in new[]{new[]{0d,0,.1,.1},new[]{.31,.2,0,.1},new[]{0d,.33,0,.1},
+            new[]{0d,.2,.36,.1},new[]{0d,.2,0,.36},new[]{0d,double.NaN,0,.1}})
+        {
+            bool rejected=false;
+            try{new SpatialDriftEntry.Tuning(invalid[0],invalid[1],invalid[2],invalid[3]);}
+            catch(ArgumentException){rejected=true;}
+            Require(rejected,"Tuning range rejection");
+        }
+        bool rejectedDefault=false;
+        try{new SpatialDriftEntry(default(SpatialDriftEntry.Tuning));}catch(ArgumentException){rejectedDefault=true;}
+        Require(rejectedDefault,"Reject uninitialized tuning");
+        int horizon=extended?2400:360,trials=0,ticks=0,attempts=0,sustains=0,pulseTicks=0,observeTicks=0;
+        double totalParking=0;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        string prefix="Logs/ResearchHarness/spatial-drift-entry-tuning-"+(extended?"extended":"ci");
+        using var csv=new StreamWriter(prefix+"-ticks.csv");
+        using var summary=new StreamWriter(prefix+"-summary.csv");
+        using var paired=new StreamWriter(prefix+"-paired.csv");
+        csv.WriteLine("course,fixture,profile,tick,phase,forward_m_s,slip_deg,yaw_rad_s,steer,gas,parking,parking_loss_j,progress_m,qualified");
+        summary.WriteLine("course,fixture,profile,prepare_s,pulse_s,observe_s,bias,outcome,ticks,attempts,sustains,recoveries,parking_ticks,observe_ticks,parking_loss_j,qualified_s,peak_slip_deg,progress_m,mean_distance_m");
+        paired.WriteLine("course,fixture,profile,sustain_delta,qualified_delta_s,peak_slip_delta_deg,progress_delta_m,parking_loss_delta_j");
+        foreach(var course in new[]{RefinedDrivingTrack.DriftCourse.Skidpad,RefinedDrivingTrack.DriftCourse.FigureEight})
+        foreach(bool rollingApproach in new[]{false,true})
+        {
+            double baseQualified=0,baseSlip=0,baseProgress=0,baseParking=0;
+            int baseSustain=0;
+            for(int profile=0;profile<settings.Length;profile++)
+            {
+                var tuning=settings[profile];var policy=new SpatialDriftEntry(tuning);
+                var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free,course);
+                var driver=new SpatialCourseDriver(track);var metrics=new SpatialDriftMetrics();
+                var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedSpatialRoad(),
+                    experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:true,experimentalLsdCondition:true,
+                    experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalSlidingGripAssist:true,experimentalTireRelaxation:true,
+                    experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+                    experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalEsc:true,experimentalTcs:true,
+                    experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,experimentalDriftMode:true);
+                var rig=session.Rig;
+                // Identical observer-only translation and forward seed within each pair.
+                // Rolling approach allows the wheels to acquire spin naturally.
+                var offset=track.CoursePoint(0)-session.Center-(rollingApproach?Vector3.forward*5:Vector3.zero);offset.y=0;
+                driver.Sample(session.Center+offset,dt,true);
+                var seed=Vector3.forward*(rollingApproach?5:7);
+                for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
+                for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,seed*RefinedSpatialSuspension.WheelMass);
+                var priorHeading=session.Heading;double yaw=0,parkingLoss=0,sum=0,loss=0,cooled=0;
+                int count=0,parked=0,observed=0,streak=0;
+                for(int k=0;k<horizon;k++)
+                {
+                    var center=session.Center;var heading=session.Heading;var before=rig.Momentum();
+                    var v=rig.Solver.Momentum()/rig.SprungMass;
+                    double forward=Vector3.Dot(v,heading),side=Vector3.Dot(v,Vector3.Cross(Vector3.up,heading));
+                    double rearGrip=.5*(rig.SlidingGripFactor(RefinedSuspensionSupport.Corner.RearLeft)+rig.SlidingGripFactor(RefinedSuspensionSupport.Corner.RearRight));
+                    bool healthy=rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(center+offset);
+                    double progress=driver.Progress;
+                    var plan=driver.AdaptiveCommand(center+offset,heading,forward);
+                    var input=policy.Step(dt,plan,driver.ActiveSignedCurvature,forward,side,yaw,rearGrip,true,healthy,
+                        driver.State==SpatialCourseDriver.Status.Running,true);
+                    Require((rig.Momentum()-before).sqrMagnitude==0&&driver.Progress==progress&&
+                        input.ThrottlePedal>=0&&input.ThrottlePedal<=1&&input.BrakePedal>=0&&input.BrakePedal<=1&&
+                        input.Steer>=-1&&input.Steer<=1&&!input.Reverse&&!(input.Gas&&input.Brake),"Tuned input bounds");
+                    if(input.ParkingBrake)
+                    {
+                        parked++;streak++;
+                        Require(!input.Gas&&!input.Brake&&streak*dt<=tuning.PulseSeconds+1e-7&&
+                            policy.State==SpatialDriftEntry.Phase.Initiate,"Tuned actual pulse budget");
+                    }
+                    else streak=0;
+                    if(policy.State==SpatialDriftEntry.Phase.Observe)observed++;
+                    var t=session.Step(input);
+                    bool postHealthy=rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(session.Center+offset);
+                    driver.Sample(session.Center+offset,dt,postHealthy);
+                    var currentHeading=session.Heading;var currentV=rig.Solver.Momentum()/rig.SprungMass;
+                    double distance=track.CourseDistance(session.Center+offset);
+                    metrics.Sample(dt,true,Vector3.Dot(currentV,currentHeading),Vector3.Dot(currentV,Vector3.Cross(Vector3.up,currentHeading)),distance,postHealthy);
+                    double residual=(rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                    double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
+                    double park=rig.LastMechanicalParkingLoss;parkingLoss+=park;sum+=distance;
+                    loss+=rig.LastLsdCondition.Input;cooled+=rig.LastLsdCondition.Cooled;
+                    Require(!double.IsNaN(residual)&&residual<.2&&!double.IsNaN(distance)&&!double.IsInfinity(distance)&&
+                        t.MaxAngularResidual<1e-6&&t.MaxDifferentialResidual<1e-6&&t.DifferentialLoss>=0&&
+                        rig.LastLsdCondition.Input==t.DifferentialLoss&&Math.Abs(rig.LsdCondition.Heat-loss+cooled)<1e-5&&
+                        park>=0&&park<=t.BrakeLoss+1e-8&&(input.ParkingBrake||park==0)&&Math.Abs(heat-t.BrakeLoss)<1e-5&&
+                        driver.Progress>=progress&&driver.Progress<=driver.Length,"Tuned mechanical and thermal ledger");
+                    csv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{forward:R},{Math.Atan2(side,forward)*180/Math.PI:R},{yaw:R},{input.Steer:R},{input.ThrottlePedal:R},{(input.ParkingBrake?1:0)},{park:R},{driver.Progress:R},{(metrics.LastQualified?1:0)}"));
+                    yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(priorHeading,currentHeading),Vector3.up),Vector3.Dot(priorHeading,currentHeading))/dt;
+                    priorHeading=currentHeading;Require(!double.IsNaN(yaw)&&!double.IsInfinity(yaw),"Finite yaw");
+                    count++;ticks++;
+                    if(driver.State==SpatialCourseDriver.Status.Complete||driver.State==SpatialCourseDriver.Status.Invalid)break;
+                }
+                var result=metrics.Drift;
+                string outcome=driver.State==SpatialCourseDriver.Status.Complete?"complete":driver.State==SpatialCourseDriver.Status.Invalid?"invalid":"timeout";
+                Require(count>0&&result.Ticks==count&&policy.Sustains<=policy.Attempts&&policy.Recoveries<=policy.Attempts,"Tuning accounting");
+                summary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.PrepareSeconds:R},{tuning.PulseSeconds:R},{tuning.ObserveSeconds:R},{tuning.TurnBias:R},{outcome},{count},{policy.Attempts},{policy.Sustains},{policy.Recoveries},{parked},{observed},{parkingLoss:R},{result.DriftSeconds:R},{result.PeakSlip:R},{driver.Progress:R},{sum/count:R}"));
+                if(profile==0){baseQualified=result.DriftSeconds;baseSlip=result.PeakSlip;baseProgress=driver.Progress;baseParking=parkingLoss;baseSustain=policy.Sustains;}
+                else paired.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{policy.Sustains-baseSustain},{result.DriftSeconds-baseQualified:R},{result.PeakSlip-baseSlip:R},{driver.Progress-baseProgress:R},{parkingLoss-baseParking:R}"));
+                attempts+=policy.Attempts;sustains+=policy.Sustains;pulseTicks+=parked;observeTicks+=observed;totalParking+=parkingLoss;trials++;
+            }
+        }
+        Require(trials==12&&ticks>=12&&ticks<=12*horizon&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ENTRY TUNING PASS | {pure} policy steps | {trials} trials | {ticks} ticks | {attempts} attempts | {sustains} sustain | {pulseTicks} parking ticks | {observeTicks} observation ticks | {totalParking:R} J parking");
     }
 
     private static void SpatialDriftEntryChecks(bool extended)
@@ -6768,6 +6915,11 @@ internal static class Program
             try{SpatialLowSpeedEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB LOW SPEED ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-drift-entry-tuning")
+        {
+            try{SpatialDriftEntryTuningChecks(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB DRIFT ENTRY TUNING FAIL | "+e);return 1;}
+        }
         if(args.Length==1&&args[0]=="--spatial-drift-entry")
         {
             try{SpatialDriftEntryChecks(true);return 0;}
@@ -6832,7 +6984,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --spatial-course-driver | --spatial-course-adaptive | --spatial-drift-feedback | --spatial-drift-entry | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --spatial-course-driver | --spatial-course-adaptive | --spatial-drift-feedback | --spatial-drift-entry | --spatial-drift-entry-tuning | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}

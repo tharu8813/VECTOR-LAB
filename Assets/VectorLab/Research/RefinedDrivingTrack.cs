@@ -442,10 +442,29 @@ namespace VectorLab.Research
     // Never modifies the solver, route observer or player controls.
     public sealed class SpatialDriftEntry
     {
-        public enum Phase { Approach, Initiate, Sustain, Recover, Cooldown, Invalid }
+        public enum Phase { Approach, Initiate, Sustain, Recover, Cooldown, Invalid, Prepare, Observe }
         public const double EntryMinimumSpeed=6,EntryMaximumSpeed=12,EntryMaximumSeconds=.16,
             SustainMaximumSeconds=1.5,RecoveryMinimumSeconds=.2,RecoveryMaximumSeconds=1,
             CooldownSeconds=.6,EntrySlipDegrees=8,StableSlipDegrees=4,StableYaw=.35;
+        public readonly struct Tuning
+        {
+            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias;
+            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias)
+            {
+                if(!(prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
+                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35))
+                    throw new ArgumentException("Invalid drift entry tuning");
+                PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;
+            }
+            public static Tuning Original=>new Tuning(0,EntryMaximumSeconds,0,.15);
+        }
+        public Tuning Settings { get; }
+        public SpatialDriftEntry():this(Tuning.Original){}
+        public SpatialDriftEntry(Tuning tuning)
+        {
+            // Revalidate default(struct) as well as explicitly constructed values.
+            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias);
+        }
         private double elapsed;
         private int direction;
         public Phase State { get; private set; }
@@ -485,14 +504,28 @@ namespace VectorLab.Research
             bool danger=Math.Abs(slip)>=35||Math.Abs(yaw)>=1.5;
             bool compatible=direction*slip<0&&Math.Abs(slip)>=EntrySlipDegrees;
             if(State==Phase.Approach&&envelope&&stable&&input.Gas)
-            {direction=turn;Enter(Phase.Initiate);}
+            {direction=turn;Enter(Settings.PrepareSeconds>0?Phase.Prepare:Phase.Initiate);}
+            if(State==Phase.Prepare)
+            {
+                if(!envelope||turn!=direction||danger)Enter(Phase.Cooldown);
+                else if(elapsed+dt>Settings.PrepareSeconds+1e-9)Enter(Phase.Initiate);
+                else return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal,0,0,
+                    (float)Clamp(input.Steer+direction*Settings.TurnBias,-1,1));
+            }
             if(State==Phase.Initiate)
             {
                 if(!envelope||turn!=direction||danger)Enter(Phase.Recover);
                 else if(compatible)Enter(Phase.Sustain);
-                else if(elapsed+dt>EntryMaximumSeconds+1e-9)Enter(Phase.Recover);
+                else if(elapsed+dt>Settings.PulseSeconds+1e-9)Enter(Settings.ObserveSeconds>0?Phase.Observe:Phase.Recover);
                 else return new RefinedSpatialDrivingSession.Input(0,0,0,
-                    (float)Clamp(input.Steer+direction*.15,-1,1),parkingBrake:true);
+                    (float)Clamp(input.Steer+direction*Settings.TurnBias,-1,1),parkingBrake:true);
+            }
+            if(State==Phase.Observe)
+            {
+                if(!envelope||turn!=direction||danger)Enter(Phase.Recover);
+                else if(compatible)Enter(Phase.Sustain);
+                else if(elapsed+dt>Settings.ObserveSeconds+1e-9)Enter(Phase.Recover);
+                else return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal*.35f,0,0,input.Steer);
             }
             if(State==Phase.Sustain)
             {
