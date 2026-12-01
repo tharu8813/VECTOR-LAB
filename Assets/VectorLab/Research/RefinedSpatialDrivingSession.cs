@@ -167,7 +167,19 @@ namespace VectorLab.Research
             WearState=initialWearState;LastWearTick=default;AppliedEngineFactor=AppliedClutchFactor=1;
             Array.Clear(commands,0,4);
         }
-        public RefinedSpatialSuspension.Tick Step(Input input)
+        public RefinedSpatialSuspension.Tick Step(Input input)=>StepCore(input,RefinedDrivingHandling.DefaultSteeringRate);
+        // Explicit research-only entry point. Caller must select it only while
+        // observing a released drift entry. No persistent or player override.
+        public RefinedSpatialSuspension.Tick StepWithResearchSteeringRate(Input input,float nonNeutralRate)
+        {
+            if(!(nonNeutralRate>=RefinedDrivingHandling.DefaultSteeringRate&&nonNeutralRate<=RefinedDrivingHandling.MaximumResearchSteeringRate)||
+                !DriftModeActive||input.Brake||input.Reverse||input.ParkingBrake||!input.Gas||
+                Rig.DetachedWheelCount!=0||Rig.BrokenGuideCount!=0||
+                !(ForwardSpeed>=5.5f&&ForwardSpeed<=12f))
+                throw new ArgumentException("Research steering override outside drift observation envelope");
+            return StepCore(input,nonNeutralRate);
+        }
+        private RefinedSpatialSuspension.Tick StepCore(Input input,float nonNeutralRate)
         {
             if(!ValidPedal(input.ThrottlePedal)||!ValidPedal(input.ReversePedal)||!ValidPedal(input.BrakePedal)||
                 !Finite(input.Steer)||Math.Abs(input.Steer)>1||
@@ -179,7 +191,7 @@ namespace VectorLab.Research
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
             float previousSteering=Steering;
-            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt);
+            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,nonNeutralRate);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),

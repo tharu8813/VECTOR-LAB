@@ -6,16 +6,20 @@ namespace VectorLab.Research
     // Input shaping and camera presentation only. Never modifies solver state.
     public static class RefinedDrivingHandling
     {
-        public const float MaximumSteering=26f;
+        public const float MaximumSteering=26f,DefaultSteeringRate=100f,NeutralSteeringRate=150f,MaximumResearchSteeringRate=200f;
         public static float SteeringLimit(float speed)
         {
             float t=Mathf.Clamp01((Mathf.Abs(speed)-4f)/14f);
             return MaximumSteering+(11f-MaximumSteering)*t*t*(3-2*t);
         }
-        public static float SteeringStep(float current,float input,float speed,float dt)
+        public static float SteeringStep(float current,float input,float speed,float dt)=>SteeringStep(current,input,speed,dt,DefaultSteeringRate);
+        // Explicit bounded research override of non-neutral slew only.
+        public static float SteeringStep(float current,float input,float speed,float dt,float nonNeutralRate)
         {
+            if(!(nonNeutralRate>=DefaultSteeringRate&&nonNeutralRate<=MaximumResearchSteeringRate))
+                throw new ArgumentException("Invalid research steering rate");
             float target=Mathf.Clamp(input,-1,1)*SteeringLimit(speed);
-            float rate=Mathf.Abs(input)<.001f?150f:100f;
+            float rate=Mathf.Abs(input)<.001f?NeutralSteeringRate:nonNeutralRate;
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
         }
