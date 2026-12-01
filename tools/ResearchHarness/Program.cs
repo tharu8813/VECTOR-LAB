@@ -2393,6 +2393,10 @@ internal static class Program
         int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int releaseMatrixPairs=0,releaseMatrixPrefixTicks=0,releaseMatrixObserved=0,releaseMatrixPulseRestored=0,releaseMatrixReferenceCount=0;
         int stageSteerPairs=0,stageSteerPulsePairs=0,stageSteerPreparationPairs=0,stageSteerPrefixTicks=0,stageSteerReferenceCount=0,stageSteerObserved=0,stageSteerCommandTicks=0;
+        int approachAuditTrials=0,approachAuditTicks=0,approachAuditEligible=0,approachAuditNeverPrepared=0;
+        // Controller envelope flags plus the separate stable/gas prerequisites.
+        const int approachSlipUnstable=2048,approachYawUnstable=4096,approachNoGas=8192;
+        int[] approachReasons={1,2,4,8,16,32,64,128,1024,approachSlipUnstable,approachYawUnstable,approachNoGas};
         int seedSpeedReferences=0,seedSpeedVariants=0,seedSpeedPrepared=0,seedSpeedInitiated=0,seedSpeedObserved=0;
         int prepRatePairs=0,prepRateReferences=0,prepRateOverrideTotal=0,prepRateChangedTotal=0,prepRateObserved=0;
         int entryActuatorRows=0,entryActuatorChanged=0,entryActuatorMasked=0,entryActuatorEffective=0,entryActuatorSummaries=0;
@@ -2429,6 +2433,12 @@ internal static class Program
         using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
         using var releaseMatrixCsv=new StreamWriter(prefix+"-preparation-release-matrix.csv");
         using var stageSteerCsv=new StreamWriter(prefix+"-entry-steer-stage.csv");
+        using var approachCsv=new StreamWriter(prefix+"-entry-approach-gates.csv");
+        using var approachSummary=new StreamWriter(prefix+"-entry-approach-gate-summary.csv");
+        using var approachMasks=new StreamWriter(prefix+"-entry-approach-gate-masks.csv");
+        approachCsv.WriteLine("course,fixture,profile,tick,mask,controller_blockers,eligible,prepared,forward_m_s,target_m_s,curvature,slip_deg,yaw_rad_s,gas,brake,reverse,gate_recovery,cross_track_m,course_running,healthy");
+        approachSummary.WriteLine("course,fixture,profile,seed_m_s,approach_ticks,eligible_ticks,prepared_transitions,first_eligible_tick,course_ticks,gate_recovery_ticks,parking_unavailable_ticks,brake_ticks,low_speed_ticks,high_speed_ticks,target_speed_ticks,curvature_ticks,invalid_ticks,unstable_slip_ticks,unstable_yaw_ticks,no_gas_ticks,never_prepared");
+        approachMasks.WriteLine("course,fixture,profile,mask,ticks");
         using var seedSpeedCsv=new StreamWriter(prefix+"-entry-seed-speed.csv");
         seedSpeedCsv.WriteLine("course,fixture,profile,seed_forward_m_s,actual_seed_forward_m_s,prepare_tick,prepare_forward_m_s,prepare_ticks,prepare_rate_overrides,initiate_tick,initiate_forward_m_s,initiate_yaw_rad_s,initiate_outward_deg,observe_tick,observe_forward_m_s,observe_outward_deg,parking_ticks,parking_loss_j,first_observe_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,attempts,sustains,qualified_s,progress_m,outcome");
         using var prepRateCsv=new StreamWriter(prefix+"-preparation-steering-rate.csv");
@@ -2535,6 +2545,9 @@ internal static class Program
                 double? preparationObserveOutward=null;
                 (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? stageSteerStart=null;
                 int stagePrepareCommands=0,stagePulseCommands=0;
+                int approachTicks=0,approachEligible=0,approachEntered=0,approachFirstEligible=0;
+                var approachCounts=new int[approachReasons.Length];
+                var approachHistogram=new System.Collections.Generic.SortedDictionary<int,int>();
                 // Index 0: preparation; index 1: actual parking pulse.
                 var entryRows=new int[2];var entryLimited=new int[2];var entryChanged=new int[2];
                 var entryMasked=new int[2];var entryEffective=new int[2];
@@ -2556,8 +2569,46 @@ internal static class Program
                     var plan=driver.AdaptiveCommand(center+offset,heading,forward);
                     var priorPhase=policy.State;int priorAttempts=policy.Attempts;
                     double entryCurvature=driver.ActiveSignedCurvature;int entryTurn=Math.Sign(entryCurvature);
-                    var input=policy.Step(dt,plan,entryCurvature,forward,side,yaw,rearGrip,true,healthy,
-                        driver.State==SpatialCourseDriver.Status.Running,true);
+                    bool courseRunning=driver.State==SpatialCourseDriver.Status.Running;
+                    var input=policy.Step(dt,plan,entryCurvature,forward,side,yaw,rearGrip,true,healthy,courseRunning,true);
+                    if(profile>=38&&priorPhase==SpatialDriftEntry.Phase.Approach)
+                    {
+                        double slip=Math.Atan2(side,Math.Max(.001,forward))*180/Math.PI;
+                        bool invalid=!healthy||double.IsNaN(entryCurvature)||double.IsInfinity(entryCurvature)||
+                            double.IsNaN(forward)||double.IsInfinity(forward)||double.IsNaN(side)||double.IsInfinity(side)||
+                            double.IsNaN(yaw)||double.IsInfinity(yaw)||Math.Abs(entryCurvature)>1||Math.Abs(forward)>300||
+                            Math.Abs(side)>300||Math.Abs(yaw)>20||!(rearGrip>=0&&rearGrip<=1);
+                        int envelope=0;
+                        if(invalid)envelope=(int)SpatialDriftEntry.Blocker.Invalid;
+                        else
+                        {
+                            if(!courseRunning)envelope|=(int)SpatialDriftEntry.Blocker.Course;
+                            if(plan.GateRecovery)envelope|=(int)SpatialDriftEntry.Blocker.GateRecovery;
+                            // Parking availability is true in this fixture.
+                            if(plan.Input.Brake||plan.Input.Reverse||plan.Input.ParkingBrake)envelope|=(int)SpatialDriftEntry.Blocker.Brake;
+                            if(forward<SpatialDriftEntry.EntryMinimumSpeed)envelope|=(int)SpatialDriftEntry.Blocker.LowSpeed;
+                            if(forward>SpatialDriftEntry.EntryMaximumSpeed)envelope|=(int)SpatialDriftEntry.Blocker.HighSpeed;
+                            if(!(plan.TargetSpeed>=6))envelope|=(int)SpatialDriftEntry.Blocker.TargetSpeed;
+                            if(Math.Abs(entryCurvature)<.025)envelope|=(int)SpatialDriftEntry.Blocker.Curvature;
+                        }
+                        int mask=envelope;
+                        if(!invalid)
+                        {
+                            if(Math.Abs(slip)>SpatialDriftEntry.StableSlipDegrees)mask|=approachSlipUnstable;
+                            if(Math.Abs(yaw)>SpatialDriftEntry.StableYaw)mask|=approachYawUnstable;
+                            if(!plan.Input.Gas)mask|=approachNoGas;
+                        }
+                        // Direction and danger are phase-dependent, not extra Approach
+                        // prerequisites; stable slip/yaw already excludes danger.
+                        Require(((int)policy.LastBlockers&(255|1024))==envelope,"Approach envelope independent parity");
+                        bool eligible=mask==0,entered=policy.State==SpatialDriftEntry.Phase.Prepare;
+                        Require(eligible==entered,"Approach gate predicts preparation transition");
+                        approachTicks++;if(eligible){approachEligible++;if(approachFirstEligible==0)approachFirstEligible=k+1;}
+                        if(entered)approachEntered++;
+                        for(int reason=0;reason<approachReasons.Length;reason++)if((mask&approachReasons[reason])!=0)approachCounts[reason]++;
+                        approachHistogram.TryGetValue(mask,out int maskCount);approachHistogram[mask]=maskCount+1;
+                        approachCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{mask},{(int)policy.LastBlockers},{eligible},{entered},{forward:R},{plan.TargetSpeed:R},{entryCurvature:R},{slip:R},{yaw:R},{plan.Input.ThrottlePedal:R},{plan.Input.BrakePedal:R},{plan.Input.Reverse},{plan.GateRecovery},{plan.CrossTrack:R},{courseRunning},{healthy}"));
+                    }
                     Require((rig.Momentum()-before).sqrMagnitude==0&&driver.Progress==progress&&
                         input.ThrottlePedal>=0&&input.ThrottlePedal<=1&&input.BrakePedal>=0&&input.BrakePedal<=1&&
                         input.Steer>=-1&&input.Steer<=1&&!input.Reverse&&!(input.Gas&&input.Brake),"Tuned input bounds");
@@ -3124,6 +3175,26 @@ internal static class Program
                     }
                     if(profile>=38)
                     {
+                        int histogramTicks=0;foreach(var pair in approachHistogram)
+                        {
+                            histogramTicks+=pair.Value;
+                            approachMasks.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{pair.Key},{pair.Value}"));
+                        }
+                        approachHistogram.TryGetValue(0,out int clearTicks);
+                        bool neverPrepared=!stageSteerStart.HasValue;
+                        Require(approachTicks>0&&histogramTicks==approachTicks&&clearTicks==approachEligible&&approachEligible==approachEntered&&
+                            (approachEntered==0)==neverPrepared&&(approachFirstEligible==0)==neverPrepared&&
+                            (neverPrepared||approachFirstEligible==stageSteerStart.Value.Tick),"Approach gate summary and transition coverage");
+                        for(int reason=0;reason<approachReasons.Length;reason++)
+                        {
+                            int expected=0;foreach(var pair in approachHistogram)if((pair.Key&approachReasons[reason])!=0)expected+=pair.Value;
+                            Require(expected==approachCounts[reason],"Approach reason histogram reconciliation");
+                        }
+                        approachAuditTrials++;approachAuditTicks+=approachTicks;approachAuditEligible+=approachEligible;
+                        if(neverPrepared)approachAuditNeverPrepared++;
+                        string reasonCounts=string.Join(",",Array.ConvertAll(approachCounts,x=>x.ToString(CultureInfo.InvariantCulture)));
+                        approachSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{seedSpeed:R},{approachTicks},{approachEligible},{approachEntered},{approachFirstEligible},{reasonCounts},{neverPrepared}"));
+                        Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY APPROACH GATES | {course} fixture={(rollingApproach?1:0)} profile={profile} seed={seedSpeed:R} approach={approachTicks} eligible={approachEligible} firstEligible={approachFirstEligible} course={approachCounts[0]} gate={approachCounts[1]} parkingUnavailable={approachCounts[2]} brake={approachCounts[3]} lowSpeed={approachCounts[4]} highSpeed={approachCounts[5]} targetSpeed={approachCounts[6]} curvature={approachCounts[7]} invalid={approachCounts[8]} unstableSlip={approachCounts[9]} unstableYaw={approachCounts[10]} noGas={approachCounts[11]} neverPrepared={neverPrepared}"));
                         Require(prepRateChanged<=prepRateOverrides&&prepRateOverrides<=prepRateTicks&&stagePulseCommands==0,
                             "Seed speed phase accounting and pulse isolation");
                         if(profile==38)seedSpeedReferences++;
@@ -3298,6 +3369,8 @@ internal static class Program
         Require(entryActuatorSummaries==40&&entryActuatorRows>0&&entryActuatorChanged==stageSteerCommandTicks&&entryActuatorChanged==entryActuatorMasked+entryActuatorEffective,"Entry actuator aggregate coverage");
         Require(prepRatePairs==8&&prepRateReferences==4&&prepRateOverrideTotal>0&&prepRateChangedTotal>0,"Preparation steering rate matched coverage");
         Require(seedSpeedReferences==4&&seedSpeedVariants==8&&seedSpeedPrepared<=seedSpeedVariants&&seedSpeedInitiated<=seedSpeedVariants&&seedSpeedObserved<=seedSpeedVariants,"Seed speed comparison coverage");
+        Require(approachAuditTrials==12&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==seedSpeedReferences+seedSpeedVariants-(4+seedSpeedPrepared),"Approach gate audit coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ENTRY APPROACH GATES PASS | {approachAuditTrials} trials | {approachAuditTicks} approach ticks | {approachAuditEligible} eligible transitions | {approachAuditNeverPrepared} never prepared");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY SEED SPEED PASS | {seedSpeedReferences} references | {seedSpeedVariants} variants | {seedSpeedPrepared} prepared | {seedSpeedInitiated} initiated | {seedSpeedObserved} observed");
         Console.WriteLine($"VECTOR LAB DRIFT PREPARATION STEERING RATE PASS | {prepRatePairs} matched initial pairs | {prepRateOverrideTotal} override ticks | {prepRateChangedTotal} changed angle ticks | {prepRateObserved} variants reached observation");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY ACTUATOR PASS | {entryActuatorRows} ticks | {entryActuatorSummaries} phase summaries | {entryActuatorChanged} changed requests | {entryActuatorMasked} masked | {entryActuatorEffective} effective");
