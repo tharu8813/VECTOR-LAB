@@ -1748,6 +1748,18 @@ internal static class Program
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         const float dt=RefinedSpatialDrivingSession.Dt;
+        // Central reaction pairs conserve momentum and yaw about a fixed reference.
+        var origin=new Vector3(3,0,5);
+        var anchor=origin+new Vector3(1,0,2);var hub=anchor-Vector3.right;
+        var transfer=default(RefinedSpatialSuspension.TransferLedger).Add(origin,anchor,hub,Vector3.right*3,true);
+        Require(transfer.GuideYaw==6&&transfer.HubYaw==-6&&transfer.StrutYaw==0&&
+            (transfer.Body+transfer.Hub).sqrMagnitude==0,"Central guide reaction");
+        var strut=transfer.Add(origin,anchor,anchor-Vector3.up,Vector3.up*4,false);
+        Require(strut.BodyYaw==6&&strut.HubYaw==-6&&strut.StrutBody.y==4&&
+            (strut.Body+strut.Hub).sqrMagnitude==0,"Central strut reaction");
+        var reflected=default(RefinedSpatialSuspension.TransferLedger).Add(origin,origin+new Vector3(-1,0,2),
+            origin+new Vector3(0,0,2),-Vector3.right*3,true);
+        Require(reflected.BodyYaw==-transfer.BodyYaw&&reflected.HubYaw==-transfer.HubYaw,"Transfer mirror");
         // Rightward impulse at the front contributes positive yaw; the
         // same impulse at the rear contributes negative yaw.
         var reference=new Vector3(3,2,5);
@@ -1847,6 +1859,8 @@ internal static class Program
         using var paired=new StreamWriter(prefix+"-paired.csv");
         using var wheels=new StreamWriter(prefix+"-wheels.csv");
         using var yawCsv=new StreamWriter(prefix+"-yaw.csv");
+        using var transferCsv=new StreamWriter(prefix+"-transfer.csv");
+        transferCsv.WriteLine("course,fixture,profile,tick,phase,front_strut_yaw_nms,front_guide_yaw_nms,rear_strut_yaw_nms,rear_guide_yaw_nms,hub_reaction_yaw_nms,traction_yaw_nms,body_orbital_yaw_delta_nms,hub_orbital_yaw_delta_nms,body_unassigned_yaw_nms,hub_unassigned_yaw_nms,body_hub_reaction_yaw_residual_nms,reaction_impulse_residual_ns,heading_yaw_rad_s");
         yawCsv.WriteLine("course,fixture,profile,tick,phase,front_lateral_ns,rear_lateral_ns,front_longitudinal_ns,rear_longitudinal_ns,front_longitudinal_yaw_nms,front_lateral_yaw_nms,rear_longitudinal_yaw_nms,rear_lateral_yaw_nms,front_load_n,rear_load_n,traction_yaw_nms,heading_yaw_rad_s_before,heading_yaw_rad_s_after,impulse_residual_ns");
         wheels.WriteLine("course,fixture,profile,tick,phase,blockers,corner,attached,frame_valid,slice_dt,load_n,effective_surface,sliding_grip,radius_m,forward_m_s,lateral_m_s,driven_spin_rad_s,final_slice_spin_rad_s,post_tick_spin_rad_s,slip_speed_m_s,longitudinal_impulse_ns,lateral_impulse_ns,slice_parking_loss_j,tick_parking_loss_j");
         csv.WriteLine("course,fixture,profile,tick,phase,forward_m_s,slip_deg,yaw_rad_s,steer,gas,parking,parking_loss_j,progress_m,qualified,blockers");
@@ -1908,7 +1922,27 @@ internal static class Program
                         Require(profile==3&&!input.ParkingBrake&&forward>=5.5&&forward<6,"Only experimental low-speed release");
                         lowSpeedReleases++;
                     }
+                    double bodyYawStart=rig.BodyOrbitalYaw(center),hubYawStart=rig.HubOrbitalYaw(center);
                     var t=session.Step(input);
+                    double frontStrutYaw=0,frontGuideYaw=0,rearStrutYaw=0,rearGuideYaw=0,hubReactionYaw=0;
+                    var strutBody=Vector3.zero;var guideBody=Vector3.zero;var hubReaction=Vector3.zero;
+                    for(int w=0;w<4;w++)
+                    {
+                        var q=rig.LastTransferYaw((RefinedSuspensionSupport.Corner)w);
+                        strutBody+=q.StrutBody;guideBody+=q.GuideBody;hubReaction+=q.Hub;
+                        hubReactionYaw+=q.HubYaw;
+                        if(w<2){frontStrutYaw+=q.StrutYaw;frontGuideYaw+=q.GuideYaw;}
+                        else {rearStrutYaw+=q.StrutYaw;rearGuideYaw+=q.GuideYaw;}
+                    }
+                    double transferBodyYaw=frontStrutYaw+frontGuideYaw+rearStrutYaw+rearGuideYaw;
+                    double reactionYawResidual=transferBodyYaw+hubReactionYaw;
+                    double reactionImpulseResidual=(strutBody+guideBody+hubReaction).magnitude;
+                    double bodyYawDelta=rig.BodyOrbitalYaw(center)-bodyYawStart,hubYawDelta=rig.HubOrbitalYaw(center)-hubYawStart;
+                    Require((strutBody-t.SpringImpulse).magnitude<1e-3&&
+                        (guideBody-t.GuideImpulseOnBody).magnitude<1e-3&&reactionImpulseResidual<1e-3&&
+                        Math.Abs(reactionYawResidual)<.01&&
+                        !double.IsNaN(bodyYawDelta)&&!double.IsInfinity(bodyYawDelta)&&
+                        !double.IsNaN(hubYawDelta)&&!double.IsInfinity(hubYawDelta),"Suspension reaction ledger and finite orbital response");
                     var bodyHeading=rig.LastTireYawHeading;var bodyRight=Vector3.Cross(Vector3.up,bodyHeading);
                     var frontImpulse=Vector3.zero;var rearImpulse=Vector3.zero;
                     double frontLongYaw=0,frontLatYaw=0,rearLongYaw=0,rearLatYaw=0,frontLoad=0,rearLoad=0;
@@ -1957,6 +1991,10 @@ internal static class Program
                     double yawBefore=yaw;
                     yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(priorHeading,currentHeading),Vector3.up),Vector3.Dot(priorHeading,currentHeading))/dt;
                     yawCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{Vector3.Dot(frontImpulse,bodyRight):R},{Vector3.Dot(rearImpulse,bodyRight):R},{Vector3.Dot(frontImpulse,bodyHeading):R},{Vector3.Dot(rearImpulse,bodyHeading):R},{frontLongYaw:R},{frontLatYaw:R},{rearLongYaw:R},{rearLatYaw:R},{frontLoad:R},{rearLoad:R},{frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw:R},{yawBefore:R},{yaw:R},{tireImpulseResidual:R}"));
+                    double tractionYaw=frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw;
+                    // Unassigned components are diagnostic only: other impulses,
+                    // solver constraints and integration effects are not audited here.
+                    transferCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{frontStrutYaw:R},{frontGuideYaw:R},{rearStrutYaw:R},{rearGuideYaw:R},{hubReactionYaw:R},{tractionYaw:R},{bodyYawDelta:R},{hubYawDelta:R},{bodyYawDelta-transferBodyYaw:R},{hubYawDelta-hubReactionYaw-tractionYaw:R},{reactionYawResidual:R},{reactionImpulseResidual:R},{yaw:R}"));
                     priorHeading=currentHeading;Require(!double.IsNaN(yaw)&&!double.IsInfinity(yaw),"Finite yaw");
                     count++;ticks++;
                     if(driver.State==SpatialCourseDriver.Status.Complete||driver.State==SpatialCourseDriver.Status.Invalid)break;
@@ -1968,9 +2006,19 @@ internal static class Program
                 if(profile==0){baseQualified=result.DriftSeconds;baseSlip=result.PeakSlip;baseProgress=driver.Progress;baseParking=parkingLoss;baseSustain=policy.Sustains;}
                 else paired.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{policy.Sustains-baseSustain},{result.DriftSeconds-baseQualified:R},{result.PeakSlip-baseSlip:R},{driver.Progress-baseProgress:R},{parkingLoss-baseParking:R}"));
                 session.Reset();
-                for(int w=0;w<4;w++)Require(rig.LastTireYaw((RefinedSuspensionSupport.Corner)w).Slices==0,"Yaw ledger reset");
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;var q=rig.LastTransferYaw(c);
+                    Require(rig.LastTireYaw(c).Slices==0&&q.Body.sqrMagnitude==0&&q.Hub.sqrMagnitude==0&&
+                        q.BodyYaw==0&&q.HubYaw==0,"Yaw and transfer ledger reset");
+                }
                 rig.CaptureTireYawLedger=false;session.Step(new RefinedSpatialDrivingSession.Input());
-                for(int w=0;w<4;w++)Require(rig.LastTireYaw((RefinedSuspensionSupport.Corner)w).Slices==0,"Disabled yaw capture");
+                for(int w=0;w<4;w++)
+                {
+                    var c=(RefinedSuspensionSupport.Corner)w;var q=rig.LastTransferYaw(c);
+                    Require(rig.LastTireYaw(c).Slices==0&&q.Body.sqrMagnitude==0&&q.Hub.sqrMagnitude==0&&
+                        q.BodyYaw==0&&q.HubYaw==0,"Disabled yaw and transfer capture");
+                }
                 attempts+=policy.Attempts;sustains+=policy.Sustains;pulseTicks+=parked;observeTicks+=observed;totalParking+=parkingLoss;trials++;
             }
         }
