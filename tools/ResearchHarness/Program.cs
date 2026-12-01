@@ -1832,7 +1832,9 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,0,6.3,0),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true),
             new SpatialDriftEntry.Tuning(.15,.24,.35,0,5.5,1,0,6.3,0),
-            new SpatialDriftEntry.Tuning(.15,.24,.35,0,5.5,1,1.2,6.3,0,true)};
+            new SpatialDriftEntry.Tuning(.15,.24,.35,0,5.5,1,1.2,6.3,0,true),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.YawOnly)};
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -2000,6 +2002,54 @@ internal static class Program
                 "Compatible slip enters unchanged sustain policy");polarityChecks++;
         }
         Require(!SpatialDriftEntry.Tuning.Original.ReverseObserveCorrection,"Legacy polarity default");polarityChecks++;
+        // Isolate slip and yaw terms before the common cap and path fade.
+        int componentChecks=0;
+        foreach(int sign in new[]{-1,1})
+        foreach(var mode in new[]{SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,SpatialDriftEntry.ObserveFeedbackComponents.YawOnly})
+        {
+            var p=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(0,.24,.25,0,5.5,1,1.2,6.3,0,true,mode));
+            var plan=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(.5f,0,0,sign*.3f),
+                Vector3.forward,8,3,.07,0,false);
+            Require(p.Step(dt,plan,sign*.07,7,0,0,1,true,true,true,true).ParkingBrake,"Component fixture starts parking pulse");
+            var released=p.Step(dt,plan,sign*.07,6.2,sign*.3,sign*.3,1,true,true,true,true);
+            double slipError=sign*(Math.Atan2(.3,6.2)+SpatialDriftFeedback.TargetSlipDegrees*Math.PI/180);
+            double yawError=sign*(.3-6.2*.07);
+            double raw=mode==SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly?1.2*slipError:-.35*yawError;
+            double expected=-Math.Max(-SpatialDriftEntry.MaximumObserveSteerCorrection,Math.Min(SpatialDriftEntry.MaximumObserveSteerCorrection,raw));
+            Require(p.State==SpatialDriftEntry.Phase.Observe&&!released.ParkingBrake&&released.ThrottlePedal==.5f&&
+                Math.Abs(p.LastObserveSteerCorrection-expected)<1e-7,"Component isolated correction formula");componentChecks++;
+            double prior=p.LastObserveSteerCorrection;
+            p.Step(dt,plan,sign*.07,6.2,mode==SpatialDriftEntry.ObserveFeedbackComponents.YawOnly?sign*.8:sign*.3,
+                mode==SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly?sign*.8:sign*.3,1,true,true,true,true);
+            Require(Math.Abs(p.LastObserveSteerCorrection-prior)<1e-7,"Inactive component cannot influence command");componentChecks++;
+            if(mode==SpatialDriftEntry.ObserveFeedbackComponents.YawOnly)
+            {
+                p.Step(dt,plan,sign*.07,6.2,0,sign*6.2*.07,1,true,true,true,true);
+                Require(Math.Abs(p.LastObserveSteerCorrection)<1e-7,"Zero yaw error yields no yaw-only correction");
+            }
+            else
+            {
+                p.Step(dt,plan,sign*.07,5.9,-sign*5.9*Math.Tan(SpatialDriftFeedback.TargetSlipDegrees*Math.PI/180),0,1,true,true,true,true);
+                Require(p.State==SpatialDriftEntry.Phase.Observe&&Math.Abs(p.LastObserveSteerCorrection)<1e-7,"Zero slip error yields no slip-only correction");
+            }
+            componentChecks++;
+            var edge=new SpatialCourseDriver.Plan(plan.Input,plan.Target,8,3,.07,SpatialCourseDriver.GateRadius*.65,false);
+            Require(p.Step(dt,edge,sign*.07,6.2,sign*.3,sign*.3,1,true,true,true,true).Steer==plan.Input.Steer&&
+                p.LastObserveSteerCorrection==0,"Component gate fade retained");componentChecks++;
+            var brake=new SpatialCourseDriver.Plan(new RefinedSpatialDrivingSession.Input(0,0,.7f,sign*.3f),plan.Target,8,3,.07,0,false);
+            var blocked=p.Step(dt,brake,sign*.07,6.2,sign*.3,sign*.3,1,true,true,true,true);
+            Require(blocked.BrakePedal==.7f&&!blocked.ParkingBrake&&!blocked.Gas&&p.State==SpatialDriftEntry.Phase.Recover&&
+                p.LastObserveSteerCorrection==0,"Component service brake priority");componentChecks++;
+        }
+        foreach(var bad in new[]{(Mode:(SpatialDriftEntry.ObserveFeedbackComponents)99,Gain:1.2,Seconds:.25),
+            (Mode:SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,Gain:0d,Seconds:.25),
+            (Mode:SpatialDriftEntry.ObserveFeedbackComponents.YawOnly,Gain:1.2,Seconds:0d)})
+        {
+            bool rejected=false;
+            try{new SpatialDriftEntry.Tuning(0,.24,bad.Seconds,0,5.5,1,bad.Gain,6,0,true,bad.Mode);}catch(ArgumentException){rejected=true;}
+            Require(rejected,"Reject invalid component settings");componentChecks++;
+        }
+        Require(SpatialDriftEntry.Tuning.Original.ObserveComponents==SpatialDriftEntry.ObserveFeedbackComponents.Both,"Legacy component default");componentChecks++;
         // Duration changes the timeout only; the longer window must never bypass interlocks.
         int durationChecks=0;
         foreach(int sign in new[]{-1,1})
@@ -2086,6 +2136,7 @@ internal static class Program
         int proactiveReleases=0,actualPulseStarts=0,zeroPulseObservations=0;
         int polarityMatched=0,polarityObserved=0,reverseCorrectedTicks=0;
         int durationMatched=0,durationPrefixTicks=0,durationExtendedTicks=0;
+        int slipOnlyTicks=0,yawOnlyTicks=0,componentMatched=0;
         int enhancedObserveTicks=0,correctedObserveTicks=0;
         double totalParking=0,maxYawResidual=0,totalAbsYawResidual=0,totalAbsTractionYaw=0;
         Directory.CreateDirectory("Logs/ResearchHarness");
@@ -2104,6 +2155,8 @@ internal static class Program
         using var splitCsv=new StreamWriter(prefix+"-split-steer.csv");
         using var polarityCsv=new StreamWriter(prefix+"-observe-polarity.csv");
         using var durationCsv=new StreamWriter(prefix+"-observe-duration.csv");
+        using var componentCsv=new StreamWriter(prefix+"-observe-components.csv");
+        componentCsv.WriteLine("course,fixture,profile,components,reverse,observed_ticks,corrected_ticks,mean_signed_correction,mean_pre_outward_deg,mean_post_outward_deg,first_outward_deg,last_outward_deg,peak_post_outward_deg,mean_forward_m_s,mean_signed_traction_yaw_nms,sustains,qualified_s,progress_m");
         durationCsv.WriteLine("course,fixture,profile,observe_budget_s,reverse_correction,first_observe_ticks,matched_prefix_ticks,extension_ticks,first_outward_deg,last_outward_deg,peak_post_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         polarityCsv.WriteLine("course,fixture,profile,steer_gain,reverse_correction,first_observe_tick,observe_ticks,corrected_ticks,mean_signed_correction,mean_pre_outward_deg,mean_post_outward_deg,peak_outward_deg,mean_forward_m_s,mean_signed_traction_yaw_nms,sustains,qualified_s,progress_m");
         splitCsv.WriteLine("course,fixture,profile,prepare_bias,pulse_bias,attempts,actual_pulse_starts,zero_pulse_observations,parking_ticks,parking_loss_j,observe_ticks,mean_pre_outward_deg,mean_post_outward_deg,mean_delta_outward_deg,mean_forward_m_s,sustains,qualified_s,progress_m");
@@ -2284,6 +2337,8 @@ internal static class Program
                         signedCorrectionSum+=turn*policy.LastObserveSteerCorrection;
                         if(profile==11||profile==13)Require(policy.LastObserveSteerCorrection==0,"Disabled observation correction identity");
                         if((profile==12||profile==14)&&Math.Abs(policy.LastObserveSteerCorrection)>1e-6)reverseCorrectedTicks++;
+                        if(profile==15&&Math.Abs(policy.LastObserveSteerCorrection)>1e-6)slipOnlyTicks++;
+                        if(profile==16&&Math.Abs(policy.LastObserveSteerCorrection)>1e-6)yawOnlyTicks++;
                         outwardSum+=outward;outwardPeak=Math.Max(outwardPeak,outward);observeYaw+=turn*tractionYaw;observeForward+=forward;
                         if(profile>=4)enhancedObserveTicks++;
                         if(Math.Abs(policy.LastObserveSteerCorrection)>1e-6){corrected++;correctedObserveTicks++;}
@@ -2320,7 +2375,7 @@ internal static class Program
                 if(profile==10)referenceObserve=firstObserve;
                 if(profile==11||profile==12)durationReferences.Add(profile,firstWindow);
                 int matchedPrefix=0,extension=0;
-                if(profile>=13)
+                if(profile==13||profile==14)
                 {
                     var shorter=durationReferences[profile-2];
                     Require(firstWindow.Count>=shorter.Count,"Longer observation cannot truncate the matched prefix");
@@ -2344,6 +2399,16 @@ internal static class Program
                     Require(Nullable.Equals(firstObserve,referenceObserve),"Polarity variants have identical first observation pre-state");
                     polarityMatched++;
                     if(firstObserve.HasValue)polarityObserved++;
+                    if(profile>=15){Require(firstObserve.HasValue,"Component comparison reached observation");componentMatched++;}
+                }
+                if(profile==11||profile==12||profile>=15)
+                {
+                    string ComponentValue(double value)=>firstWindow.Count>0?value.ToString("R",CultureInfo.InvariantCulture):"";
+                    double first=firstWindow.Count>0?firstWindow[0].Outward:0,last=firstWindow.Count>0?firstWindow[firstWindow.Count-1].PostOutward:0;
+                    double peak=double.NegativeInfinity;
+                    foreach(var sample in firstWindow)peak=Math.Max(peak,sample.PostOutward);
+                    componentCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveComponents},{tuning.ReverseObserveCorrection},{observed},{corrected},{ObserveValue(signedCorrectionSum/Math.Max(1,observed))},{ObserveValue(outwardSum/Math.Max(1,observed))},{ObserveValue(postOutwardSum/Math.Max(1,observed))},{ComponentValue(first)},{ComponentValue(last)},{ComponentValue(peak)},{ObserveValue(observeForward/Math.Max(1,observed))},{ObserveValue(observeYaw/Math.Max(1,observed))},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE COMPONENTS | {course} fixture={(rollingApproach?1:0)} profile={profile} components={tuning.ObserveComponents} reverse={tuning.ReverseObserveCorrection} observe={observed} corrected={corrected} signedCorrection={ObserveValue(signedCorrectionSum/Math.Max(1,observed))} firstOutward={ComponentValue(first)} lastOutward={ComponentValue(last)} peakPost={ComponentValue(peak)} meanPost={ObserveValue(postOutwardSum/Math.Max(1,observed))} speed={ObserveValue(observeForward/Math.Max(1,observed))} signedYaw={ObserveValue(observeYaw/Math.Max(1,observed))} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                 }
                 if(profile>=10)
                 {
@@ -2383,12 +2448,14 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==60&&ticks>=60&&ticks<=60*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==68&&ticks>=68&&ticks<=68*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==35&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
-        Require(polarityChecks==17&&polarityMatched==16&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
+        Require(splitSteerChecks==39&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(polarityChecks==17&&polarityMatched==24&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
+        Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT OBSERVE COMPONENTS PASS | {componentChecks} checks | {componentMatched} matched observations | {slipOnlyTicks} slip-only corrected ticks | {yawOnlyTicks} yaw-only corrected ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE DURATION PASS | {durationChecks} checks | {durationMatched} matched pairs | {durationPrefixTicks} exact prefix ticks | {durationExtendedTicks} extension ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE POLARITY PASS | {polarityChecks} checks | {polarityMatched} matched first-observe states | {polarityObserved} observed comparisons | {reverseCorrectedTicks} reversed correction ticks");
         Console.WriteLine($"VECTOR LAB DRIFT SPLIT STEER PASS | {splitSteerChecks} checks | {actualPulseStarts} commanded pulse starts | {zeroPulseObservations} zero-pulse observations");
