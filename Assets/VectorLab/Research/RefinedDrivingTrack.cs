@@ -452,11 +452,13 @@ namespace VectorLab.Research
             public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed,ObserveThrottleScale,ObserveSteerGain,ProactiveReleaseSpeed,PulseTurnBias;
             public readonly bool ReverseObserveCorrection;
             public readonly ObserveFeedbackComponents ObserveComponents;
+            public readonly double ObserveCorrectionCap;
             public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed,
-                double observeThrottleScale=.35,double observeSteerGain=0,double proactiveReleaseSpeed=EntryMinimumSpeed,double? pulseTurnBias=null,bool reverseObserveCorrection=false,ObserveFeedbackComponents observeComponents=ObserveFeedbackComponents.Both)
+                double observeThrottleScale=.35,double observeSteerGain=0,double proactiveReleaseSpeed=EntryMinimumSpeed,double? pulseTurnBias=null,bool reverseObserveCorrection=false,ObserveFeedbackComponents observeComponents=ObserveFeedbackComponents.Both,double observeCorrectionCap=MaximumObserveSteerCorrection)
             {
                 double pulseBias=pulseTurnBias??turnBias;
-                if(!(pulseBias>=0&&pulseBias<=.35&&prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
+                if(!(observeCorrectionCap>=MaximumObserveSteerCorrection&&observeCorrectionCap<=MaximumExperimentalObserveSteerCorrection&&
+                    (observeCorrectionCap==MaximumObserveSteerCorrection||(observeSeconds>0&&observeSteerGain>0))&&pulseBias>=0&&pulseBias<=.35&&prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
                     observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed&&
                     observeThrottleScale>=.35&&observeThrottleScale<=1&&observeSteerGain>=0&&observeSteerGain<=1.6&&
                     proactiveReleaseSpeed>=EntryMinimumSpeed&&proactiveReleaseSpeed<=7&&
@@ -465,7 +467,7 @@ namespace VectorLab.Research
                      ((observeComponents==ObserveFeedbackComponents.SlipOnly||observeComponents==ObserveFeedbackComponents.YawOnly)&&observeSteerGain>0&&observeSeconds>0))))
                     throw new ArgumentException("Invalid drift entry tuning");
                 PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;ObserveMinimumSpeed=observeMinimumSpeed;
-                ObserveThrottleScale=observeThrottleScale;ObserveSteerGain=observeSteerGain;ProactiveReleaseSpeed=proactiveReleaseSpeed;PulseTurnBias=pulseBias;ReverseObserveCorrection=reverseObserveCorrection;ObserveComponents=observeComponents;
+                ObserveThrottleScale=observeThrottleScale;ObserveSteerGain=observeSteerGain;ProactiveReleaseSpeed=proactiveReleaseSpeed;PulseTurnBias=pulseBias;ReverseObserveCorrection=reverseObserveCorrection;ObserveComponents=observeComponents;ObserveCorrectionCap=observeCorrectionCap;
             }
             public static Tuning Original=>new Tuning(0,EntryMaximumSeconds,0,.15);
         }
@@ -474,7 +476,7 @@ namespace VectorLab.Research
         public SpatialDriftEntry(Tuning tuning)
         {
             // Revalidate default(struct) as well as explicitly constructed values.
-            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed,tuning.ObserveThrottleScale,tuning.ObserveSteerGain,tuning.ProactiveReleaseSpeed,tuning.PulseTurnBias,tuning.ReverseObserveCorrection,tuning.ObserveComponents);
+            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed,tuning.ObserveThrottleScale,tuning.ObserveSteerGain,tuning.ProactiveReleaseSpeed,tuning.PulseTurnBias,tuning.ReverseObserveCorrection,tuning.ObserveComponents,tuning.ObserveCorrectionCap);
         }
         [Flags]
         public enum Blocker { None=0,Course=1,GateRecovery=2,ParkingUnavailable=4,Brake=8,LowSpeed=16,HighSpeed=32,
@@ -487,10 +489,13 @@ namespace VectorLab.Research
         public int Sustains { get; private set; }
         public int Recoveries { get; private set; }
         public double PhaseSeconds=>elapsed;
-        public const double MaximumObserveSteerCorrection=.20;
+        public const double MaximumObserveSteerCorrection=.20,MaximumExperimentalObserveSteerCorrection=.35;
+        public double LastObserveRawCorrection { get; private set; }
+        public double LastObserveCappedCorrection { get; private set; }
+        public bool LastObserveCapLimited { get; private set; }
         public double LastObserveSteerCorrection { get; private set; }
         public bool LastProactiveRelease { get; private set; }
-        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;LastObserveSteerCorrection=0;LastProactiveRelease=false;}
+        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;LastObserveSteerCorrection=LastObserveRawCorrection=LastObserveCappedCorrection=0;LastObserveCapLimited=false;LastProactiveRelease=false;}
         private void Enter(Phase phase)
         {
             State=phase;elapsed=0;
@@ -505,7 +510,7 @@ namespace VectorLab.Research
         {
             if(!(dt>0&&dt<=.05))throw new ArgumentException("Invalid drift entry timestep");
             var input=plan.Input;
-            LastObserveSteerCorrection=0;LastProactiveRelease=false;
+            LastObserveSteerCorrection=LastObserveRawCorrection=LastObserveCappedCorrection=0;LastObserveCapLimited=false;LastProactiveRelease=false;
             if(!enabled){Reset();return input;}
             if(State==Phase.Invalid||!healthy||!Finite(curvature)||!Finite(forward)||!Finite(lateral)||!Finite(yaw)||
                 Math.Abs(curvature)>1||Math.Abs(forward)>300||Math.Abs(lateral)>300||Math.Abs(yaw)>20||
@@ -576,12 +581,13 @@ namespace VectorLab.Research
                     double targetYaw=Clamp(forward*curvature,-.8,.8);
                     double slipTerm=Settings.ObserveComponents==ObserveFeedbackComponents.YawOnly?0:Settings.ObserveSteerGain*(slip*Math.PI/180-targetSlip);
                     double yawTerm=Settings.ObserveComponents==ObserveFeedbackComponents.SlipOnly?0:.35*(yaw-targetYaw);
-                    double correction=Settings.ObserveSteerGain==0?0:
-                        Clamp((slipTerm-yawTerm)*
-                            (.5+.5*rearGrip),-MaximumObserveSteerCorrection,MaximumObserveSteerCorrection);
+                    double raw=Settings.ObserveSteerGain==0?0:(slipTerm-yawTerm)*(.5+.5*rearGrip);
+                    double correction=Clamp(raw,-Settings.ObserveCorrectionCap,Settings.ObserveCorrectionCap);
+                    LastObserveCapLimited=Math.Abs(raw)>Settings.ObserveCorrectionCap;
                     // Research-only polarity comparison: invert the complete bounded
                     // slip/yaw correction, not the baseline steering or physical forces.
-                    if(Settings.ReverseObserveCorrection)correction=-correction;
+                    if(Settings.ReverseObserveCorrection){correction=-correction;raw=-raw;}
+                    LastObserveRawCorrection=raw;LastObserveCappedCorrection=correction;
                     // Fade extra steer as the path approaches its gate recovery
                     // boundary. Existing gate and service-brake interlocks win.
                     if(Settings.ObserveSteerGain>0)
