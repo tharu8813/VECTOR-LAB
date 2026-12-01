@@ -92,7 +92,7 @@ namespace VectorLab.Research
                     Ring(16,12,16,1);break;
                 case DriftCourse.FigureEight:
                     Name="Drift figure eight";Instruction="Alternate the two tangent circles at their shared crossing.";
-                    Ring(14,14,14,1);Ring(-14,14,14,-1);break;
+                    Ring(14,14,14,1);Ring(-14,14,14,1);break;
                 case DriftCourse.Slalom:
                     Name="Drift slalom";Instruction="Follow the blue weaving line between orange markers.";
                     for(int i=0;i<=48;i++)
