@@ -1928,6 +1928,9 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
@@ -2396,6 +2399,7 @@ internal static class Program
         int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int releaseMatrixPairs=0,releaseMatrixPrefixTicks=0,releaseMatrixObserved=0,releaseMatrixPulseRestored=0,releaseMatrixReferenceCount=0;
         int stageSteerPairs=0,stageSteerPulsePairs=0,stageSteerPreparationPairs=0,stageSteerPrefixTicks=0,stageSteerReferenceCount=0,stageSteerObserved=0,stageSteerCommandTicks=0;
+        int stabilizeReferences=0,stabilizeVariants=0,stabilizePrepared=0,stabilizeObserved=0,stabilizeChanges=0;
         int spinSeedReferences=0,spinSeedVariants=0,spinSeedPrepared=0,spinSeedObserved=0;
         double spinSeedEnergyTotal=0;
         int approachAuditTrials=0,approachAuditTicks=0,approachAuditEligible=0,approachAuditNeverPrepared=0;
@@ -2438,6 +2442,10 @@ internal static class Program
         using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
         using var releaseMatrixCsv=new StreamWriter(prefix+"-preparation-release-matrix.csv");
         using var stageSteerCsv=new StreamWriter(prefix+"-entry-steer-stage.csv");
+        using var stabilizeCsv=new StreamWriter(prefix+"-entry-approach-stabilization.csv");
+        using var stabilizeTicksCsv=new StreamWriter(prefix+"-entry-approach-stabilization-ticks.csv");
+        stabilizeCsv.WriteLine("course,fixture,profile,reference_profile,seed_m_s,approach_ticks,unstable_slip_ticks,unstable_yaw_ticks,eligible_intervention_ticks,changed_commands,max_delta,first_prepare_tick,initiate_forward_m_s,observe_tick,parking_ticks,parking_loss_j,first_observe_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m,outcome");
+        stabilizeTicksCsv.WriteLine("course,fixture,profile,tick,mask,forward_m_s,slip_deg,yaw_rad_s,baseline_steer,recovery_steer,actual_request,gas,brake");
         using var spinSeedCsv=new StreamWriter(prefix+"-entry-rolling-spin-seed.csv");
         spinSeedCsv.WriteLine("course,fixture,profile,reference_profile,seed_m_s,seeded_spin,initial_max_abs_rim_error_m_s,initial_rotational_energy_j,approach_ticks,unstable_slip_ticks,unstable_yaw_ticks,first_prepare_tick,initiate_forward_m_s,observe_tick,parking_ticks,parking_loss_j,first_observe_ticks,positive_ticks,threshold_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m,outcome");
         using var approachCsv=new StreamWriter(prefix+"-entry-approach-gates.csv");
@@ -2501,6 +2509,7 @@ internal static class Program
             var releaseInitiateReferences=new System.Collections.Generic.Dictionary<int,(int Tick,double Forward,double Side,double Yaw,double Outward)?>();
             var releaseParkingReferences=new System.Collections.Generic.Dictionary<int,(int Ticks,double Loss)>();
             (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? prepRateReference=null;
+            var stabilizationSeeds=new System.Collections.Generic.Dictionary<int,(double Forward,double Energy,Vector3 Momentum,Vector3 Heading)>();
             var stageSteerReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             (int Tick,double Forward,double Side,double Yaw,double Outward)? stageSteerInitiateReference=null;
             (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? stageSteerStartReference=null;
@@ -2523,7 +2532,7 @@ internal static class Program
                 // Rolling approach allows the wheels to acquire spin naturally.
                 var offset=track.CoursePoint(0)-session.Center-(rollingApproach?Vector3.forward*5:Vector3.zero);offset.y=0;
                 driver.Sample(session.Center+offset,dt,true);
-                int seedReference=profile>=41?profile-3:profile;
+                int seedReference=profile>=44?profile-6:profile>=41?profile-3:profile;
                 float seedSpeed=(rollingApproach?5f:7f)+(seedReference>=39?seedReference-38:0);
                 var seed=Vector3.forward*seedSpeed;
                 for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*seed);}
@@ -2551,6 +2560,13 @@ internal static class Program
                         Require(rejected,"Repeated spin seed rejected");
                     }
                 }
+                if(profile>=41)
+                {
+                    var seedState=(actualSeedForward,initialSpinEnergy,rig.Momentum(),session.Heading);
+                    if(profile<=43)stabilizationSeeds.Add(profile,seedState);
+                    else Require(seedState.Equals(stabilizationSeeds[profile-3]),"Stabilization matched initial rolling state");
+                }
+                int stabilizeEligible=0,stabilizeChanged=0;double stabilizeMaxDelta=0;
                 var priorHeading=session.Heading;double yaw=0,parkingLoss=0,sum=0,loss=0,cooled=0;
                 int count=0,parked=0,observed=0,streak=0,proactive=0,pulseStarts=0,zeroPulse=0;
                 bool attemptHadParking=false;
@@ -2637,6 +2653,29 @@ internal static class Program
                         for(int reason=0;reason<approachReasons.Length;reason++)if((mask&approachReasons[reason])!=0)approachCounts[reason]++;
                         approachHistogram.TryGetValue(mask,out int maskCount);approachHistogram[mask]=maskCount+1;
                         approachCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{mask},{(int)policy.LastBlockers},{eligible},{entered},{forward:R},{plan.TargetSpeed:R},{entryCurvature:R},{slip:R},{yaw:R},{plan.Input.ThrottlePedal:R},{plan.Input.BrakePedal:R},{plan.Input.Reverse},{plan.GateRecovery},{plan.CrossTrack:R},{courseRunning},{healthy}"));
+                        // Keep the entry policy and its eligibility audit unchanged. Only
+                        // alter ordinary steer while still in Approach, before the first
+                        // preparation, inside the original envelope and below danger.
+                        if(profile>=41&&!stageSteerStart.HasValue&&policy.State==SpatialDriftEntry.Phase.Approach&&
+                            envelope==0&&(mask&(approachSlipUnstable|approachYawUnstable))!=0&&Math.Abs(slip)<35&&Math.Abs(yaw)<1.5)
+                        {
+                            Require(!input.Brake&&!input.Reverse&&!input.ParkingBrake&&input.Steer==plan.Input.Steer,"Approach stabilization baseline interlocks");
+                            stabilizeEligible++;
+                            float baseline=input.Steer;
+                            float recovery=RefinedDrivingHandling.RecoverySteer(forward,side,yaw,rearGrip);
+                            if(profile>=44)
+                            {
+                                float steer=(float)Math.Max(-1,Math.Min(1,baseline+Math.Max(-.45,Math.Min(.45,(double)recovery-baseline))));
+                                var stabilized=new RefinedSpatialDrivingSession.Input(input.ThrottlePedal,input.ReversePedal,input.BrakePedal,steer);
+                                double delta=Math.Abs((double)stabilized.Steer-baseline);
+                                Require(delta<=.4500001&&Math.Abs(stabilized.Steer-recovery)<=Math.Abs(baseline-recovery)+1e-7&&
+                                    stabilized.ThrottlePedal==input.ThrottlePedal&&stabilized.ReversePedal==input.ReversePedal&&
+                                    stabilized.BrakePedal==input.BrakePedal&&!stabilized.ParkingBrake,"Approach steering-only bounded recovery blend");
+                                if(delta>1e-5)stabilizeChanged++;
+                                stabilizeMaxDelta=Math.Max(stabilizeMaxDelta,delta);input=stabilized;
+                            }
+                            stabilizeTicksCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{mask},{forward:R},{slip:R},{yaw:R},{baseline:R},{recovery:R},{input.Steer:R},{input.ThrottlePedal:R},{input.BrakePedal:R}"));
+                        }
                     }
                     Require((rig.Momentum()-before).sqrMagnitude==0&&driver.Progress==progress&&
                         input.ThrottlePedal>=0&&input.ThrottlePedal<=1&&input.BrakePedal>=0&&input.BrakePedal<=1&&
@@ -3237,7 +3276,7 @@ internal static class Program
                         if(profile<=40)seedSpeedCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{seedSpeed:R},{actualSeedForward:R},{stageSteerStart?.Tick??0},{PrepNumber(stageSteerStart?.Forward)},{prepRateTicks},{prepRateOverrides},{preparationInitiate?.Tick??0},{PrepNumber(preparationInitiate?.Forward)},{PrepNumber(preparationInitiate?.Yaw)},{PrepNumber(preparationInitiate?.Outward)},{firstObserve?.Tick??0},{PrepNumber(firstObserve?.Forward)},{PrepNumber(preparationObserveOutward)},{parked},{parkingLoss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Attempts},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R},{outcome}"));
                         if(profile<=40)Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY SEED SPEED | {course} fixture={(rollingApproach?1:0)} profile={profile} seed={seedSpeed:R} actualSeed={actualSeedForward:R} prepareTick={stageSteerStart?.Tick??0} prepareForward={PrepNumber(stageSteerStart?.Forward)} prepare={prepRateTicks} override={prepRateOverrides} initiateTick={preparationInitiate?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} initiateYaw={PrepNumber(preparationInitiate?.Yaw)} initiateOutward={PrepNumber(preparationInitiate?.Outward)} observeTick={firstObserve?.Tick??0} observeForward={PrepNumber(firstObserve?.Forward)} observeOutward={PrepNumber(preparationObserveOutward)} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} attempts={policy.Attempts} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outcome={outcome}"));
                     }
-                    if(profile>=38)
+                    if(profile>=38&&profile<=43)
                     {
                         if(profile<=40)spinSeedReferences++;
                         else
@@ -3248,6 +3287,20 @@ internal static class Program
                         }
                         spinSeedCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{seedReference},{seedSpeed:R},{profile>=41},{initialRimError:R},{initialSpinEnergy:R},{approachTicks},{approachCounts[9]},{approachCounts[10]},{stageSteerStart?.Tick??0},{PrepNumber(preparationInitiate?.Forward)},{firstObserve?.Tick??0},{parked},{parkingLoss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R},{outcome}"));
                         Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY ROLLING SPIN | {course} fixture={(rollingApproach?1:0)} profile={profile} reference={seedReference} seed={seedSpeed:R} seeded={profile>=41} rimError={initialRimError:R} seedEnergy={initialSpinEnergy:R} approach={approachTicks} unstableSlip={approachCounts[9]} unstableYaw={approachCounts[10]} prepareTick={stageSteerStart?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} observeTick={firstObserve?.Tick??0} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outcome={outcome}"));
+                    }
+                    if(profile>=41)
+                    {
+                        Require(stabilizeChanged<=stabilizeEligible&&stabilizeEligible<=approachTicks,"Approach stabilization tick coverage");
+                        if(profile<=43){stabilizeReferences++;Require(stabilizeChanged==0&&stabilizeMaxDelta==0,"Unmodified rolling reference");}
+                        else
+                        {
+                            stabilizeVariants++;stabilizeChanges+=stabilizeChanged;
+                            if(stageSteerStart.HasValue)stabilizePrepared++;
+                            if(firstObserve.HasValue)stabilizeObserved++;
+                        }
+                        int stabilizeReference=profile>=44?profile-3:profile;
+                        stabilizeCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{stabilizeReference},{seedSpeed:R},{approachTicks},{approachCounts[9]},{approachCounts[10]},{stabilizeEligible},{stabilizeChanged},{stabilizeMaxDelta:R},{stageSteerStart?.Tick??0},{PrepNumber(preparationInitiate?.Forward)},{firstObserve?.Tick??0},{parked},{parkingLoss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R},{outcome}"));
+                        Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY APPROACH STABILIZATION | {course} fixture={(rollingApproach?1:0)} profile={profile} reference={stabilizeReference} seed={seedSpeed:R} approach={approachTicks} unstableSlip={approachCounts[9]} unstableYaw={approachCounts[10]} eligible={stabilizeEligible} changed={stabilizeChanged} maxDelta={stabilizeMaxDelta:R} prepareTick={stageSteerStart?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} observeTick={firstObserve?.Tick??0} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outcome={outcome}"));
                     }
                     if(profile>=36&&profile<=38)
                     {
@@ -3392,10 +3445,10 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==176&&ticks>=176&&ticks<=176*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==188&&ticks>=188&&ticks<=188*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==93&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(splitSteerChecks==99&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
         Require(polarityChecks==17&&polarityMatched==64&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
@@ -3415,8 +3468,10 @@ internal static class Program
         Require(entryActuatorSummaries==40&&entryActuatorRows>0&&entryActuatorChanged==stageSteerCommandTicks&&entryActuatorChanged==entryActuatorMasked+entryActuatorEffective,"Entry actuator aggregate coverage");
         Require(prepRatePairs==8&&prepRateReferences==4&&prepRateOverrideTotal>0&&prepRateChangedTotal>0,"Preparation steering rate matched coverage");
         Require(seedSpeedReferences==4&&seedSpeedVariants==8&&seedSpeedPrepared<=seedSpeedVariants&&seedSpeedInitiated<=seedSpeedVariants&&seedSpeedObserved<=seedSpeedVariants,"Seed speed comparison coverage");
-        Require(approachAuditTrials==24&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==24-(4+seedSpeedPrepared+spinSeedPrepared),"Approach gate audit coverage");
+        Require(approachAuditTrials==36&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==36-(4+seedSpeedPrepared+spinSeedPrepared+stabilizePrepared),"Approach gate audit coverage");
         Require(spinSeedReferences==12&&spinSeedVariants==12&&spinSeedPrepared<=spinSeedVariants&&spinSeedObserved<=spinSeedVariants&&spinSeedEnergyTotal>0,"Rolling spin seed comparison coverage");
+        Require(stabilizeReferences==12&&stabilizeVariants==12&&stabilizePrepared<=stabilizeVariants&&stabilizeObserved<=stabilizeVariants&&stabilizeChanges>0,"Approach stabilization actual comparison coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ENTRY APPROACH STABILIZATION PASS | {stabilizeReferences} references | {stabilizeVariants} variants | {stabilizeChanges} changed commands | {stabilizePrepared} prepared | {stabilizeObserved} observed");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY ROLLING SPIN PASS | {spinSeedReferences} references | {spinSeedVariants} variants | {spinSeedPrepared} prepared | {spinSeedObserved} observed | {spinSeedEnergyTotal:R} J initial rotational energy");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY APPROACH GATES PASS | {approachAuditTrials} trials | {approachAuditTicks} approach ticks | {approachAuditEligible} eligible transitions | {approachAuditNeverPrepared} never prepared");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY SEED SPEED PASS | {seedSpeedReferences} references | {seedSpeedVariants} variants | {seedSpeedPrepared} prepared | {seedSpeedInitiated} initiated | {seedSpeedObserved} observed");
