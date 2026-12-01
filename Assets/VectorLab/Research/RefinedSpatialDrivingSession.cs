@@ -168,8 +168,9 @@ namespace VectorLab.Research
             Array.Clear(commands,0,4);
         }
         public RefinedSpatialSuspension.Tick Step(Input input)=>StepCore(input,RefinedDrivingHandling.DefaultSteeringRate);
-        // Explicit research-only entry point. Caller must select it only while
-        // observing a released drift entry. No persistent or player override.
+        // Explicit research-only entry point. Caller must select it only during
+        // drift preparation or released observation, never during parking.
+        // No persistent or player override; the same runtime interlocks apply.
         public RefinedSpatialSuspension.Tick StepWithResearchSteeringRate(Input input,float nonNeutralRate)
         {
             if(!(nonNeutralRate>=RefinedDrivingHandling.DefaultSteeringRate&&nonNeutralRate<=RefinedDrivingHandling.MaximumResearchSteeringRate)||
