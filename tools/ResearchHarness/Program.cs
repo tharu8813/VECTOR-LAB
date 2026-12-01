@@ -61,6 +61,7 @@ internal static class Program
         yield return ("spatial-lsd-condition",SpatialLsdConditionChecks);
         yield return ("spatial-lsd-endurance",()=>SpatialLsdEnduranceChecks(false));
         yield return ("spatial-drift-mode",SpatialDriftModeChecks);
+        yield return ("spatial-drift-switch",SpatialDriftSwitchChecks);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
@@ -1735,6 +1736,96 @@ internal static class Program
         }
         Require(hit,"Curb reaction reached driving ledger");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CONTACT PASS | floor, face, edge, top, embedded, flat parity, impulse audit");
+    }
+
+    private static void SpatialDriftSwitchChecks()
+    {
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        var unsupported=new RefinedSpatialDrivingSession();
+        Require(!unsupported.DriftModeAvailable&&!unsupported.DriftModeActive&&!unsupported.SetDriftMode(true)&&
+            unsupported.SetDriftMode(false),"Unavailable drift selection");
+        var initial=new SpatialLsdCondition.State(600000,.5);
+        RefinedSpatialDrivingSession Make(bool capable,bool start=false,bool physical=false)=>new RefinedSpatialDrivingSession(
+            RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedSpatialRoad(grip:1),
+            experimentalTorqueSensitiveLsd:true,experimentalAsymmetricLsd:true,experimentalLsdCondition:true,initialLsdCondition:initial,
+            experimentalPhysicalPowertrain:physical,experimentalThermal:physical,experimentalDrivetrainLosses:physical,
+            experimentalMechanicalParking:true,experimentalSlidingGrip:true,experimentalSlidingGripAssist:true,experimentalTireRelaxation:true,
+            experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
+            experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,
+            experimentalEsc:true,experimentalTcs:true,experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,
+            experimentalDriftMode:capable,startInDriftMode:start);
+        var old=Make(true,true);
+        Require(old.DriftModeActive&&old.SetDriftMode(false),"Explicit initial drift compatibility");
+        old.Reset();Require(old.DriftModeActive,"Explicit initial drift restored");
+        void Seed(RefinedSpatialDrivingSession session)
+        {
+            var rig=session.Rig;var v=Vector3.forward*10+Vector3.right*2;
+            for(int i=0;i<rig.Model.NodeCount;i++){var n=rig.Model.Node(i);if(!n.Fixed)rig.Solver.ApplyImpulse(i,n.Mass*v);}
+            for(int w=0;w<4;w++)rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)w,v*RefinedSpatialSuspension.WheelMass);
+        }
+        int ticks=0,active=0,transitions=0;
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        using var csv=new StreamWriter("Logs/ResearchHarness/spatial-drift-switch.csv");
+        csv.WriteLine("physical,tick,selected,allowance,parking,brake,heat_j,wear,lsd_factor,esc_factor,tcs_cut_nms");
+        foreach(bool physical in new[]{false,true})
+        {
+            var control=Make(false,physical:physical);
+            var session=Make(true,physical:physical);
+            var twin=Make(true,physical:physical);
+            Require(session.DriftModeAvailable&&!session.DriftModeActive,"Switch starts normal");
+            Seed(control);Seed(session);Seed(twin);
+            var rig=session.Rig;
+            for(int k=0;k<96;k++)
+            {
+                bool selected=(k>=24&&k<60)||k>=72;
+                if(session.DriftModeActive!=selected)
+                {
+                    var solver=rig.Solver;var momentum=rig.Momentum();var heat=rig.LsdCondition;
+                    var center=session.Center;var steering=session.Steering;var elapsed=session.Ticks;
+                    double omega=rig.PhysicalEngineOmega,thermal=session.TotalThermalEnergy;
+                    double[] rim={rig.Rpm(RefinedSuspensionSupport.Corner.RearLeft),rig.Rpm(RefinedSuspensionSupport.Corner.RearRight)};
+                    double brakePressure=rig.BrakePressure(RefinedSuspensionSupport.Corner.FrontLeft).Fraction;
+                    Require(session.SetDriftMode(selected)&&twin.SetDriftMode(selected)&&session.DriftModeActive==selected&&
+                        rig.LastDriftAllowance==0&&session.Rig==rig&&rig.Solver==solver&&session.Ticks==elapsed&&
+                        (rig.Momentum()-momentum).sqrMagnitude==0&&(session.Center-center).sqrMagnitude==0&&
+                        session.Steering==steering&&rig.LsdCondition.Heat==heat.Heat&&rig.LsdCondition.Wear==heat.Wear&&
+                        rig.PhysicalEngineOmega==omega&&session.TotalThermalEnergy==thermal&&
+                        rig.Rpm(RefinedSuspensionSupport.Corner.RearLeft)==rim[0]&&rig.Rpm(RefinedSuspensionSupport.Corner.RearRight)==rim[1]&&
+                        rig.BrakePressure(RefinedSuspensionSupport.Corner.FrontLeft).Fraction==brakePressure,"Live switch must preserve committed physics");
+                    transitions++;
+                }
+                bool park=k>=36&&k<48,brake=k>=84;
+                var input=new RefinedSpatialDrivingSession.Input(gas:!park&&!brake,brake:brake,steer:k<48?.4f:-.4f,parkingBrake:park);
+                var before=rig.Momentum();
+                var t=session.Step(input);var u=twin.Step(input);
+                SpatialBenchmarkPlan.RequireAxialParity(session,twin);
+                Require(t.DifferentialLoss==u.DifferentialLoss&&t.TcsCutAngularImpulse==u.TcsCutAngularImpulse&&
+                    rig.LastDriftAllowance==twin.Rig.LastDriftAllowance&&rig.LsdCondition.Heat==twin.Rig.LsdCondition.Heat&&
+                    rig.LsdCondition.Wear==twin.Rig.LsdCondition.Wear,"Deterministic mode sequence");
+                if(k<24)
+                {
+                    var c=control.Step(input);SpatialBenchmarkPlan.RequireAxialParity(control,session);
+                    Require(c.DifferentialLoss==t.DifferentialLoss&&c.TcsCutAngularImpulse==t.TcsCutAngularImpulse&&
+                        control.Rig.LsdCondition.Heat==rig.LsdCondition.Heat,"Inactive capable normal-mode parity");
+                }
+                Require(rig.LastDriftAllowance>=0&&rig.LastDriftAllowance<=1&&
+                    ((selected&&!park&&!brake)||rig.LastDriftAllowance==0),"Live selection and braking gate");
+                double allowance=rig.LastDriftAllowance;
+                Require(session.SetDriftMode(selected)&&rig.LastDriftAllowance==allowance,"Idempotent mode selection");
+                if(allowance>0)active++;
+                double error=(rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                Require(error<.2&&t.MaxAngularResidual<1e-6&&t.MaxDifferentialResidual<1e-6&&t.DifferentialLoss>=0&&
+                    rig.LastLsdCondition.Input==t.DifferentialLoss&&Math.Abs(rig.LastLsdCondition.Residual)<1e-7&&
+                    rig.LastDifferentialAbsoluteImpulse<=rig.LastDifferentialImpulseBudget+1e-8,"Live switch conservation");
+                csv.WriteLine(FormattableString.Invariant($"{(physical?1:0)},{k+1},{(selected?1:0)},{allowance:R},{(park?1:0)},{(brake?1:0)},{rig.LsdCondition.Heat:R},{rig.LsdCondition.Wear:R},{rig.LastLsdAppliedFactor:R},{rig.LastEscAppliedEngineFactor:R},{t.TcsCutAngularImpulse:R}"));
+                ticks++;
+            }
+            session.Reset();
+            Require(!session.DriftModeActive&&session.DriftModeAvailable&&session.Ticks==0&&rig.LastDriftAllowance==0&&
+                rig.LsdCondition.Heat==initial.Heat&&rig.LsdCondition.Wear==initial.Wear,"Normal-start reset");
+        }
+        Require(ticks==192&&transitions==6&&active>0,"Live switch coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT SWITCH PASS | {ticks} paired ticks | {transitions} transitions | {active} active");
     }
 
     private static void SpatialDriftModeChecks()
