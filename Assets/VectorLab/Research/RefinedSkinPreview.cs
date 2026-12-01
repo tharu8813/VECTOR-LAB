@@ -2069,7 +2069,7 @@ namespace VectorLab.Research
                 }
                 else HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
-                HudFill(new Rect(top,16,338,spatialDrivingMode?((showRoadChoices||showAssistPanel)?304:414):126),HudPanel);
+                HudFill(new Rect(top,16,338,spatialDrivingMode?((showRoadChoices||showAssistPanel)?304:390):126),HudPanel);
                 HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?"SPATIAL PHYSICS / "+SpatialDrivingRoadPreset.Name(SelectedRoad):"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
                 if(spatialDrivingMode&&showRoadChoices)
                 {
