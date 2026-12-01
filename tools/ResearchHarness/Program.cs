@@ -1911,7 +1911,9 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.10),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.15),
             new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.075)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.075),
+            new SpatialDriftEntry.Tuning(.075,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.225,.24,.25,0,5.5,1,1.2,6.3,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
@@ -2376,6 +2378,7 @@ internal static class Program
         int taperMatched=0,taperPrefixTotal=0,taperActualTicks=0;
         int gainMatched=0,gainPrefixTotal=0,gainActualTicks=0;
         int earlyGainMatched=0,earlyGainPrefixTotal=0,earlyGainBoostedTotal=0,gainTimingWindows=0;
+        int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int motionAuditTicks=0,motionExcludedTicks=0,motionFullWindows=0,motionReferenceWindows=0;
         double maxMotionClosure=0;
         int travelAuditedTicks=0,travelExcludedTicks=0,travelCompleteWindows=0,travelReferenceWindows=0;
@@ -2406,6 +2409,8 @@ internal static class Program
         using var taperCsv=new StreamWriter(prefix+"-observe-taper.csv");
         using var gainCsv=new StreamWriter(prefix+"-observe-late-gain.csv");
         using var gainTimingCsv=new StreamWriter(prefix+"-observe-gain-timing.csv");
+        using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
+        preparationCsv.WriteLine("course,fixture,profile,prepare_budget_s,prepare_ticks,matched_prefix_ticks,prepare_start_tick,prepare_start_forward_m_s,prepare_start_side_m_s,prepare_start_yaw_rad_s,initiate_tick,initiate_forward_m_s,initiate_side_m_s,initiate_yaw_rad_s,initiate_outward_deg,first_observe_tick,first_observe_forward_m_s,first_observe_side_m_s,first_observe_yaw_rad_s,first_observe_outward_deg,parking_ticks,parking_loss_j,first_observe_window_ticks,positive_post_ticks,entry_threshold_post_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,sustains,qualified_s,progress_m");
         gainTimingCsv.WriteLine("course,fixture,profile,gain_start_s,first_window_ticks,prefix_ticks,boosted_ticks,boosted_saturated_ticks,positive_post_ticks,longest_positive_streak_ticks,first_positive_tick,entry_threshold_post_ticks,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,first_window_peak_to_last_loss_deg,sustains,qualified_s,progress_m");
         gainCsv.WriteLine("course,fixture,profile,gain_start_s,observe_ticks,prefix_ticks,boosted_ticks,saturated_ticks,peak_tick,peak_post_outward_deg,last_outward_deg,mean_post_outward_deg,late_front_deg,late_rear_deg,late_travel_deg,sustains,qualified_s,progress_m");
         using var motionCsv=new StreamWriter(prefix+"-observe-slip-motion.csv");
@@ -2445,6 +2450,7 @@ internal static class Program
             var durationReferences=new System.Collections.Generic.Dictionary<int,System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>>();
             var steeringReference=new System.Collections.Generic.Dictionary<int,(float Prior,float Request,float Actual,float Speed,double Side,double Yaw,float Gas)>();
             (int Tick,float Prior,float Request,float Speed,float Gas)? rateReference=null;
+            var preparationReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             var taperReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
             for(int profile=0;profile<settings.Length;profile++)
             {
@@ -2480,6 +2486,10 @@ internal static class Program
                 (int Tick,float Prior,float Request,float Speed,float Gas)? rateFirst=null;
                 var firstWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
                 bool firstWindowClosed=false;
+                var preparationWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
+                bool preparationWindowClosed=false;
+                (int Tick,double Forward,double Side,double Yaw,double Outward)? preparationInitiate=null;
+                double? preparationObserveOutward=null;
                 var motionWindow=new System.Collections.Generic.List<(int Tick,double Body,double Travel,double Change,double Closure,double Post)>();
                 int motionWindowExcluded=0;
                 var travelWindow=new System.Collections.Generic.List<(int Tick,double Front,double Rear,double Other,double Travel,double Closure,double OtherImpulse,double FrontTire,double RearTire)>();
@@ -2502,7 +2512,12 @@ internal static class Program
                     Require((rig.Momentum()-before).sqrMagnitude==0&&driver.Progress==progress&&
                         input.ThrottlePedal>=0&&input.ThrottlePedal<=1&&input.BrakePedal>=0&&input.BrakePedal<=1&&
                         input.Steer>=-1&&input.Steer<=1&&!input.Reverse&&!(input.Gas&&input.Brake),"Tuned input bounds");
-                    if(policy.Attempts>priorAttempts)attemptHadParking=false;
+                    if(policy.Attempts>priorAttempts)
+                    {
+                        attemptHadParking=false;
+                        if(!preparationInitiate.HasValue)preparationInitiate=(k+1,forward,side,yaw,-entryTurn*Math.Atan2(side,Math.Max(.001,forward))*180/Math.PI);
+                    }
+                    if(preparationWindow.Count>0&&policy.State!=SpatialDriftEntry.Phase.Prepare)preparationWindowClosed=true;
                     if(input.ParkingBrake)
                     {
                         if(!attemptHadParking){pulseStarts++;attemptHadParking=true;}
@@ -2515,7 +2530,11 @@ internal static class Program
                     if(policy.State==SpatialDriftEntry.Phase.Observe)
                     {
                         observed++;
-                        if(!firstObserve.HasValue)firstObserve=(k+1,forward,side,yaw,plan.Input.Steer,parked);
+                        if(!firstObserve.HasValue)
+                        {
+                            firstObserve=(k+1,forward,side,yaw,plan.Input.Steer,parked);
+                            preparationObserveOutward=-entryTurn*Math.Atan2(side,Math.Max(.001,forward))*180/Math.PI;
+                        }
                         if(priorPhase!=SpatialDriftEntry.Phase.Observe&&!attemptHadParking)zeroPulse++;
                     }
                     if(policy.LastProactiveRelease)
@@ -2633,6 +2652,8 @@ internal static class Program
                     bool postHealthy=rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(session.Center+offset);
                     driver.Sample(session.Center+offset,dt,postHealthy);
                     var currentHeading=session.Heading;var currentV=rig.Solver.Momentum()/rig.SprungMass;
+                    if((profile==25||profile>=27)&&policy.State==SpatialDriftEntry.Phase.Prepare&&!preparationWindowClosed)
+                        preparationWindow.Add((k+1,forward,side,yaw,input.Steer,input.ThrottlePedal,currentHeading,currentV));
                     double distance=track.CourseDistance(session.Center+offset);
                     metrics.Sample(dt,true,Vector3.Dot(currentV,currentHeading),Vector3.Dot(currentV,Vector3.Cross(Vector3.up,currentHeading)),distance,postHealthy);
                     double residual=(rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
@@ -2782,7 +2803,7 @@ internal static class Program
                     durationCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveSeconds:R},{tuning.ReverseObserveCorrection},{firstWindow.Count},{matchedPrefix},{extension},{WindowValue(first)},{WindowValue(last)},{WindowValue(peak)},{WindowValue(mean)},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
                     Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE DURATION | {course} fixture={(rollingApproach?1:0)} profile={profile} budget={tuning.ObserveSeconds:R} reverse={tuning.ReverseObserveCorrection} firstTicks={firstWindow.Count} prefix={matchedPrefix} extension={extension} firstOutward={WindowValue(first)} lastOutward={WindowValue(last)} peakPost={WindowValue(peak)} meanPost={WindowValue(mean)} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                 }
-                if(profile>=11)
+                if(profile>=11&&profile<=26)
                 {
                     Require(Nullable.Equals(firstObserve,referenceObserve),"Polarity variants have identical first observation pre-state");
                     polarityMatched++;
@@ -2885,7 +2906,7 @@ internal static class Program
                     taperCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveTaperStartSeconds:R},{firstWindow.Count},{taperPrefixCount},{taperedTicks},{taperPeakTick},{taperPeak:R},{taperLast:R},{taperMean:R},{taperPeak-taperLast:R},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
                     Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE TAPER | {course} fixture={(rollingApproach?1:0)} profile={profile} start={tuning.ObserveTaperStartSeconds:R} observe={firstWindow.Count} prefix={taperPrefixCount} tapered={taperedTicks} peakTick={taperPeakTick} peakPost={taperPeak:R} lastOutward={taperLast:R} meanPost={taperMean:R} peakToLastLoss={taperPeak-taperLast:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                 }
-                if(profile==20||profile>=23)
+                if(profile==20||(profile>=23&&profile<=26))
                 {
                     Require(firstWindow.Count>0&&gainTravelComplete,"Late gain complete observation and travel attribution");
                     if(profile>=23)
@@ -2927,6 +2948,47 @@ internal static class Program
                     Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE GAIN TIMING | {course} fixture={(rollingApproach?1:0)} profile={profile} start={tuning.ObserveLateGainStartSeconds:R} observe={firstWindow.Count} prefix={gainPrefixCount} boosted={gainBoostedTicks} boostedSaturated={gainBoostedSaturatedTicks} positive={positivePostTicks} longestPositive={longestPositiveStreak} firstPositive={firstPositiveTick} threshold={thresholdPostTicks} peakPost={gainPeak:R} lastOutward={gainLast:R} meanPost={gainMean:R} peakToLastLoss={gainPeak-gainLast:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                     gainCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.ObserveLateGainStartSeconds:R},{firstWindow.Count},{gainPrefixCount},{gainBoostedTicks},{saturatedTicks},{gainPeakTick},{gainPeak:R},{gainLast:R},{gainMean:R},{gainLateFront:R},{gainLateRear:R},{gainLateTravel:R},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
                     Console.WriteLine(FormattableString.Invariant($"DRIFT OBSERVE LATE GAIN | {course} fixture={(rollingApproach?1:0)} profile={profile} start={tuning.ObserveLateGainStartSeconds:R} observe={firstWindow.Count} prefix={gainPrefixCount} boosted={gainBoostedTicks} saturated={saturatedTicks} peakTick={gainPeakTick} peakPost={gainPeak:R} lastOutward={gainLast:R} meanPost={gainMean:R} lateFront={gainLateFront:R} lateRear={gainLateRear:R} lateTravel={gainLateTravel:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
+                }
+                if(profile==25||profile>=27)
+                {
+                    // Preparation duration is the independent variable. These
+                    // variants must not be forced to share release/observe
+                    // states: the changed entry state is the measured outcome.
+                    int prepPrefix=0;
+                    Require(preparationWindow.Count*dt<=tuning.PrepareSeconds+1e-7,"First preparation duration budget");
+                    if(profile==25)
+                    {
+                        Require(preparationWindow.Count>0,"Reference preparation window");
+                        preparationReference=preparationWindow;preparationReferenceWindows++;
+                    }
+                    else
+                    {
+                        prepPrefix=Math.Min(preparationReference.Count,preparationWindow.Count);
+                        Require(prepPrefix>0,"Preparation comparison common prefix");
+                        for(int i=0;i<prepPrefix;i++)
+                            Require(preparationReference[i].Equals(preparationWindow[i]),"Exact preparation prefix physical parity");
+                        preparationComparisons++;preparationPrefixTicks+=prepPrefix;preparationActualTicks+=preparationWindow.Count;
+                        if(firstObserve.HasValue)preparationObservedVariants++;
+                    }
+                    int prepPositive=0,prepThreshold=0;
+                    double prepPeak=double.NegativeInfinity,prepSum=0;
+                    foreach(var prepSample in firstWindow)
+                    {
+                        prepPeak=Math.Max(prepPeak,prepSample.PostOutward);prepSum+=prepSample.PostOutward;
+                        if(prepSample.PostOutward>0)prepPositive++;
+                        if(prepSample.PostOutward>=SpatialDriftEntry.EntrySlipDegrees)prepThreshold++;
+                    }
+                    Require(prepThreshold<=prepPositive&&prepPositive<=firstWindow.Count,"Preparation slip sign accounting");
+                    string PrepNumber(double? value)=>value.HasValue?value.Value.ToString("R",CultureInfo.InvariantCulture):"";
+                    var prepStart=preparationWindow.Count>0?preparationWindow[0]:default;
+                    string prepStartFields=preparationWindow.Count>0?FormattableString.Invariant($"{prepStart.Tick},{prepStart.Forward:R},{prepStart.Side:R},{prepStart.Yaw:R}"):",,,";
+                    string initiateFields=preparationInitiate.HasValue?FormattableString.Invariant($"{preparationInitiate.Value.Tick},{preparationInitiate.Value.Forward:R},{preparationInitiate.Value.Side:R},{preparationInitiate.Value.Yaw:R},{preparationInitiate.Value.Outward:R}"):",,,,";
+                    string observeFields=firstObserve.HasValue?FormattableString.Invariant($"{firstObserve.Value.Tick},{firstObserve.Value.Forward:R},{firstObserve.Value.Side:R},{firstObserve.Value.Yaw:R},{PrepNumber(preparationObserveOutward)}"):",,,,";
+                    string prepPeakValue=PrepNumber(firstWindow.Count>0?prepPeak:(double?)null);
+                    string prepLastValue=PrepNumber(firstWindow.Count>0?firstWindow[firstWindow.Count-1].PostOutward:(double?)null);
+                    string prepMeanValue=PrepNumber(firstWindow.Count>0?prepSum/firstWindow.Count:(double?)null);
+                    preparationCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.PrepareSeconds:R},{preparationWindow.Count},{prepPrefix},{prepStartFields},{initiateFields},{observeFields},{parked},{parkingLoss:R},{firstWindow.Count},{prepPositive},{prepThreshold},{prepPeakValue},{prepLastValue},{prepMeanValue},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R}"));
+                    Console.WriteLine(FormattableString.Invariant($"DRIFT PREPARATION DURATION | {course} fixture={(rollingApproach?1:0)} profile={profile} budget={tuning.PrepareSeconds:R} prepare={preparationWindow.Count} prefix={prepPrefix} initiateTick={preparationInitiate?.Tick??0} initiateForward={PrepNumber(preparationInitiate?.Forward)} initiateYaw={PrepNumber(preparationInitiate?.Yaw)} initiateOutward={PrepNumber(preparationInitiate?.Outward)} observeTick={firstObserve?.Tick??0} observeForward={PrepNumber(firstObserve?.Forward)} observeYaw={PrepNumber(firstObserve?.Yaw)} observeOutward={PrepNumber(preparationObserveOutward)} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} positive={prepPositive} threshold={prepThreshold} peakPost={prepPeakValue} lastOutward={prepLastValue} meanPost={prepMeanValue} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R}"));
                 }
                 if(profile>=18&&profile<=20)
                 {
@@ -2996,10 +3058,10 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==108&&ticks>=108&&ticks<=108*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==116&&ticks>=116&&ticks<=116*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==59&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(splitSteerChecks==63&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
         Require(polarityChecks==17&&polarityMatched==64&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
@@ -3013,6 +3075,8 @@ internal static class Program
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE SLIP MOTION PASS | {motionChecks} checks | {motionAuditTicks} audited ticks | {motionExcludedTicks} excluded ticks | {motionFullWindows} complete windows | {motionReferenceWindows} reference windows | max closure {maxMotionClosure:R} deg");
         Require(lateGainChecks==39&&gainMatched==8&&gainPrefixTotal>0&&gainActualTicks>0,"Late gain checks and actual matched switch coverage");
         Require(earlyGainMatched==8&&earlyGainPrefixTotal>0&&earlyGainBoostedTotal>0&&gainTimingWindows==20,"Earlier gain timing and sign diagnostic coverage");
+        Require(preparationComparisons==8&&preparationReferenceWindows==4&&preparationPrefixTicks>0&&preparationActualTicks>0,"Preparation duration matched coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT PREPARATION DURATION PASS | {preparationComparisons} matched pairs | {preparationPrefixTicks} exact preparation prefix ticks | {preparationActualTicks} variant preparation ticks | {preparationObservedVariants} variants reached observation");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE GAIN TIMING PASS | {earlyGainMatched} additional matched pairs | {earlyGainPrefixTotal} exact prefix ticks | {earlyGainBoostedTotal} boosted ticks | {gainTimingWindows} sign diagnostic windows");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE LATE GAIN PASS | {lateGainChecks} checks | {gainMatched} matched pairs | {gainPrefixTotal} exact prefix ticks | {gainActualTicks} boosted ticks");
         Console.WriteLine($"VECTOR LAB DRIFT OBSERVE TAPER PASS | {taperChecks} checks | {taperMatched} matched pairs | {taperPrefixTotal} exact prefix ticks | {taperActualTicks} tapered ticks");
