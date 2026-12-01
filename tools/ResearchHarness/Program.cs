@@ -1748,6 +1748,21 @@ internal static class Program
     {
         void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         const float dt=RefinedSpatialDrivingSession.Dt;
+        // Rightward impulse at the front contributes positive yaw; the
+        // same impulse at the rear contributes negative yaw.
+        var reference=new Vector3(3,2,5);
+        var longitudinal=Vector3.forward*2;var lateral=Vector3.right*4;
+        var front=default(RefinedSpatialSuspension.TireYawLedger).Add(reference,reference+new Vector3(1,0,2),longitudinal,lateral,3);
+        var rear=default(RefinedSpatialSuspension.TireYawLedger).Add(reference,reference+new Vector3(1,0,-2),longitudinal,lateral,3);
+        Require(front.LongitudinalYaw==-2&&front.LateralYaw==8&&rear.LateralYaw==-8&&
+            front.Yaw==6&&rear.Yaw==-10&&front.Slices==1&&front.LoadImpulse==3,"Signed front/rear yaw convention");
+        var mirror=default(RefinedSpatialSuspension.TireYawLedger).Add(reference,reference+new Vector3(-1,0,2),longitudinal,-lateral,3);
+        Require(mirror.Yaw==-front.Yaw&&mirror.LongitudinalYaw==-front.LongitudinalYaw&&mirror.LateralYaw==-front.LateralYaw,"Yaw mirror");
+        var translated=default(RefinedSpatialSuspension.TireYawLedger).Add(Vector3.zero,new Vector3(1,0,2),longitudinal,lateral,3);
+        Require(translated.Yaw==front.Yaw,"Reference translation");
+        var accumulated=front.Add(reference,reference+new Vector3(1,0,-2),longitudinal,lateral,3);
+        Require(accumulated.Slices==2&&accumulated.Yaw==front.Yaw+rear.Yaw&&accumulated.LoadImpulse==6&&
+            (accumulated.Impulse-front.Impulse-rear.Impulse).sqrMagnitude==0,"Yaw accumulation");
         var settings=new[]{SpatialDriftEntry.Tuning.Original,
             new SpatialDriftEntry.Tuning(0,.28,.25,.25),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.25),new SpatialDriftEntry.Tuning(.15,.24,.25,.25,5.5)};
@@ -1831,6 +1846,8 @@ internal static class Program
         using var summary=new StreamWriter(prefix+"-summary.csv");
         using var paired=new StreamWriter(prefix+"-paired.csv");
         using var wheels=new StreamWriter(prefix+"-wheels.csv");
+        using var yawCsv=new StreamWriter(prefix+"-yaw.csv");
+        yawCsv.WriteLine("course,fixture,profile,tick,phase,front_lateral_ns,rear_lateral_ns,front_longitudinal_ns,rear_longitudinal_ns,front_longitudinal_yaw_nms,front_lateral_yaw_nms,rear_longitudinal_yaw_nms,rear_lateral_yaw_nms,front_load_n,rear_load_n,traction_yaw_nms,heading_yaw_rad_s_before,heading_yaw_rad_s_after,impulse_residual_ns");
         wheels.WriteLine("course,fixture,profile,tick,phase,blockers,corner,attached,frame_valid,slice_dt,load_n,effective_surface,sliding_grip,radius_m,forward_m_s,lateral_m_s,driven_spin_rad_s,final_slice_spin_rad_s,post_tick_spin_rad_s,slip_speed_m_s,longitudinal_impulse_ns,lateral_impulse_ns,slice_parking_loss_j,tick_parking_loss_j");
         csv.WriteLine("course,fixture,profile,tick,phase,forward_m_s,slip_deg,yaw_rad_s,steer,gas,parking,parking_loss_j,progress_m,qualified,blockers");
         summary.WriteLine("course,fixture,profile,prepare_s,pulse_s,observe_s,bias,outcome,ticks,attempts,sustains,recoveries,parking_ticks,observe_ticks,parking_loss_j,qualified_s,peak_slip_deg,progress_m,mean_distance_m");
@@ -1851,7 +1868,7 @@ internal static class Program
                     experimentalAbs:true,experimentalAbsValve:true,experimentalEbd:true,experimentalBrakeHydraulics:true,
                     experimentalBrakePressure:true,experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalEsc:true,experimentalTcs:true,
                     experimentalAssistFailsafe:true,experimentalEscRoadFrame:true,experimentalDriftMode:true);
-                var rig=session.Rig;
+                var rig=session.Rig;rig.CaptureTireYawLedger=true;
                 for(int w=0;w<4;w++)Require(!rig.LastTireSlice((RefinedSuspensionSupport.Corner)w).Sampled,"Fresh diagnostic state");
                 // Identical observer-only translation and forward seed within each pair.
                 // Rolling approach allows the wheels to acquire spin naturally.
@@ -1892,6 +1909,22 @@ internal static class Program
                         lowSpeedReleases++;
                     }
                     var t=session.Step(input);
+                    var bodyHeading=rig.LastTireYawHeading;var bodyRight=Vector3.Cross(Vector3.up,bodyHeading);
+                    var frontImpulse=Vector3.zero;var rearImpulse=Vector3.zero;
+                    double frontLongYaw=0,frontLatYaw=0,rearLongYaw=0,rearLatYaw=0,frontLoad=0,rearLoad=0;
+                    Require((rig.LastTireYawOrigin-center).magnitude<1e-5f&&
+                        (bodyHeading-heading).magnitude<1e-5f,"Fixed pre-tick yaw frame");
+                    for(int w=0;w<4;w++)
+                    {
+                        var q=rig.LastTireYaw((RefinedSuspensionSupport.Corner)w);
+                        Require(q.Slices==RefinedUnsprungSuspension.CouplingSlices&&q.LoadImpulse>=0&&
+                            !double.IsNaN(q.Yaw)&&!double.IsInfinity(q.Yaw),"Full-tick yaw samples");
+                        if(w<2){frontImpulse+=q.Impulse;frontLongYaw+=q.LongitudinalYaw;frontLatYaw+=q.LateralYaw;frontLoad+=q.LoadImpulse/dt;}
+                        else {rearImpulse+=q.Impulse;rearLongYaw+=q.LongitudinalYaw;rearLatYaw+=q.LateralYaw;rearLoad+=q.LoadImpulse/dt;}
+                    }
+                    double tireImpulseResidual=(frontImpulse+rearImpulse-t.TireImpulse).magnitude;
+                    Require(tireImpulseResidual<1e-3&&Math.Abs(frontLoad-t.MeanLoads.Front)<.02&&
+                        Math.Abs(rearLoad-t.MeanLoads.Rear)<.02,"Traction ledger matches tick impulse and normal loads");
                     for(int w=0;w<4;w++)
                     {
                         var c=(RefinedSuspensionSupport.Corner)w;var sample=rig.LastTireSlice(c);
@@ -1921,7 +1954,9 @@ internal static class Program
                         park>=0&&park<=t.BrakeLoss+1e-8&&(input.ParkingBrake||park==0)&&Math.Abs(heat-t.BrakeLoss)<1e-5&&
                         driver.Progress>=progress&&driver.Progress<=driver.Length,"Tuned mechanical and thermal ledger");
                     csv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{forward:R},{Math.Atan2(side,forward)*180/Math.PI:R},{yaw:R},{input.Steer:R},{input.ThrottlePedal:R},{(input.ParkingBrake?1:0)},{park:R},{driver.Progress:R},{(metrics.LastQualified?1:0)},{(int)policy.LastBlockers}"));
+                    double yawBefore=yaw;
                     yaw=Math.Atan2(Vector3.Dot(Vector3.Cross(priorHeading,currentHeading),Vector3.up),Vector3.Dot(priorHeading,currentHeading))/dt;
+                    yawCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{k+1},{policy.State},{Vector3.Dot(frontImpulse,bodyRight):R},{Vector3.Dot(rearImpulse,bodyRight):R},{Vector3.Dot(frontImpulse,bodyHeading):R},{Vector3.Dot(rearImpulse,bodyHeading):R},{frontLongYaw:R},{frontLatYaw:R},{rearLongYaw:R},{rearLatYaw:R},{frontLoad:R},{rearLoad:R},{frontLongYaw+frontLatYaw+rearLongYaw+rearLatYaw:R},{yawBefore:R},{yaw:R},{tireImpulseResidual:R}"));
                     priorHeading=currentHeading;Require(!double.IsNaN(yaw)&&!double.IsInfinity(yaw),"Finite yaw");
                     count++;ticks++;
                     if(driver.State==SpatialCourseDriver.Status.Complete||driver.State==SpatialCourseDriver.Status.Invalid)break;
@@ -1932,6 +1967,10 @@ internal static class Program
                 summary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{tuning.PrepareSeconds:R},{tuning.PulseSeconds:R},{tuning.ObserveSeconds:R},{tuning.TurnBias:R},{outcome},{count},{policy.Attempts},{policy.Sustains},{policy.Recoveries},{parked},{observed},{parkingLoss:R},{result.DriftSeconds:R},{result.PeakSlip:R},{driver.Progress:R},{sum/count:R}"));
                 if(profile==0){baseQualified=result.DriftSeconds;baseSlip=result.PeakSlip;baseProgress=driver.Progress;baseParking=parkingLoss;baseSustain=policy.Sustains;}
                 else paired.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{policy.Sustains-baseSustain},{result.DriftSeconds-baseQualified:R},{result.PeakSlip-baseSlip:R},{driver.Progress-baseProgress:R},{parkingLoss-baseParking:R}"));
+                session.Reset();
+                for(int w=0;w<4;w++)Require(rig.LastTireYaw((RefinedSuspensionSupport.Corner)w).Slices==0,"Yaw ledger reset");
+                rig.CaptureTireYawLedger=false;session.Step(new RefinedSpatialDrivingSession.Input());
+                for(int w=0;w<4;w++)Require(rig.LastTireYaw((RefinedSuspensionSupport.Corner)w).Slices==0,"Disabled yaw capture");
                 attempts+=policy.Attempts;sustains+=policy.Sustains;pulseTicks+=parked;observeTicks+=observed;totalParking+=parkingLoss;trials++;
             }
         }
