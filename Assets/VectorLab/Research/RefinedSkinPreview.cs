@@ -40,6 +40,8 @@ namespace VectorLab.Research
         // 2 advanced curb. Never silently change the shipped default.
         private int spatialTireMode;
         private bool spatialParkingBrake;
+        // Explicit reset-time opt-in; J changes only the live assist policy.
+        private bool spatialDriftLab;
         private Mesh spatialRoadMesh;
         private Material spatialLowGripMaterial;
         private SpatialDrivingRoadPreset.Mode SelectedRoad=>(SpatialDrivingRoadPreset.Mode)spatialTireMode;
@@ -678,7 +680,21 @@ namespace VectorLab.Research
                 Require((vertices[0]-spatialSession.Road.At(vertices[0]).Point).sqrMagnitude<1e-10f,"Road mesh height");
                 Step(gas:true);
             }
+            spatialTireMode=1;spatialDriftLab=true;spatialAssistOptions=SpatialAssistOptions.All;
+            ResetFor(RefinedAxleDifferential.Mode.LimitedSlip,abs:true,tcs:true);
+            Require(spatialSession.DriftModeAvailable&&!spatialSession.DriftModeActive,"Drift lab starts normal");
+            Step(gas:true);
+            var savedSession=spatialSession;var savedSolver=solver;int savedTicks=CompletedTicks;
+            double savedHeat=spatialSession.Rig.LsdCondition.Heat;
+            Require(ToggleDriftMode()&&spatialSession.DriftModeActive&&spatialSession==savedSession&&solver==savedSolver&&
+                CompletedTicks==savedTicks&&spatialSession.Rig.LsdCondition.Heat==savedHeat,"Drift live toggle retains vehicle");
+            Step(gas:true);
+            Require(ToggleDriftMode()&&!spatialSession.DriftModeActive,"Drift normal return");
+            ResetPreview();PausePreview();
+            Require(spatialSession.DriftModeAvailable&&!spatialSession.DriftModeActive,"Drift lab reset starts normal");
+            spatialDriftLab=false;
             spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
+            Require(!spatialSession.DriftModeAvailable&&!ToggleDriftMode(),"Legacy rejects drift toggle");
             Require(spatialRoadMesh==null&&spatialLowGripMaterial==null&&spatialSession.Road==null,"Road visual legacy reset");
             Require(!spatialSession.Rig.ExperimentalPressureMechanics&&individualWheelMeshes[0]==null,"Legacy tire reset");
             Debug.Log("VECTOR LAB SPATIAL TIRE UI PASS | preset, independent mesh, runtime heat, curb, legacy reset");
@@ -698,6 +714,8 @@ namespace VectorLab.Research
                     drivingScenario=RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
+                    bool driftReady=spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
+                        spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
                         experimentalHillHold:advancedTires,
@@ -718,7 +736,10 @@ namespace VectorLab.Research
                         experimentalCoolingCircuit:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
                         experimentalCoolingDamage:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
                         experimentalPowertrainWear:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
-                        experimentalStructuralPowertrain:spatialPhysicalPowertrain&&spatialAdvancedPowertrain);
+                        experimentalStructuralPowertrain:spatialPhysicalPowertrain&&spatialAdvancedPowertrain,
+                        experimentalSlidingGrip:driftReady,experimentalSlidingGripAssist:driftReady,
+                        experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
+                        experimentalDriftMode:driftReady,startInDriftMode:false);
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -862,6 +883,7 @@ namespace VectorLab.Research
                             gearRequest.Request(i);
                 }
                 if(spatialSession!=null&&Input.GetKeyDown(KeyCode.K))spatialParkingBrake=!spatialParkingBrake;
+                if(Input.GetKeyDown(KeyCode.J))ToggleDriftMode();
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
@@ -1021,6 +1043,7 @@ namespace VectorLab.Research
                             var brake=spatialSession.Rig.BrakeThermal(c);var wear=spatialSession.Rig.BrakeWear(c);
                             lines.Add(FormattableString.Invariant($"brake={c} | temp_c={brake.TemperatureC:R} | pad_wear={wear.Wear:R} | heat_damage={wear.HeatDamage:R} | impact_damage={wear.ImpactDamage:R} | capacity={spatialSession.Rig.EffectiveBrakeFactor(c):R} | input_j={spatialSession.Rig.LastBrakeThermal(c).Input:R}"));
                         }
+                    lines.Add(FormattableString.Invariant($"drift_lab={spatialDriftLab} | drift_available={spatialSession.DriftModeAvailable} | drift_active={spatialSession.DriftModeActive} | drift_allowance={spatialSession.Rig.LastDriftAllowance:R} | lsd_temp_c={spatialSession.Rig.LsdCondition.TemperatureC:R} | lsd_wear={spatialSession.Rig.LsdCondition.Wear:R}"));
                     lines.Add(FormattableString.Invariant($"parking={spatialSession.LastParkingBrake} | hill_state={spatialSession.HillHoldState} | hill_remaining_s={spatialSession.HillHoldRemaining:R} | hill_brake_request_nm={spatialSession.LastHillBrakeRequest:R} | slope={spatialSession.LastRoadSlope:R}"));
                     lines.Add(FormattableString.Invariant($"low_speed_traction={spatialSession.Rig.ExperimentalLowSpeedTraction} | low_speed_contacts={spatialSession.Rig.LastLowSpeedContacts} | low_speed_saturated={spatialSession.Rig.LastLowSpeedSaturated} | low_speed_peak_weight={spatialSession.Rig.LastLowSpeedPeakWeight:R} | coupled_brake_contacts={spatialSession.Rig.LastCoupledBrakeContacts} | coupled_passes={spatialSession.Rig.LastCoupledBrakePasses} | coupled_contact_evals={spatialSession.Rig.LastCoupledBrakeContactEvaluations} | coupled_brake_evals={spatialSession.Rig.LastCoupledBrakeEvaluations} | coupled_fixed_points={spatialSession.Rig.LastCoupledBrakeFixedPoints} | coupled_budget_stops={spatialSession.Rig.LastCoupledBrakeBudgetStops} | coupled_peak_slip_m_s={spatialSession.Rig.LastCoupledBrakePeakSlip:R}"));
                     if(spatialSession.Rig.ExperimentalMechanicalParking)
@@ -1539,6 +1562,11 @@ namespace VectorLab.Research
             if(failed||outsideTrack||solver==null)return;
             if(running)PausePreview();else RunPreview();
         }
+        private bool ToggleDriftMode()
+        {
+            if(spatialSession==null||failed||outsideTrack||padDraft!=null||!spatialSession.DriftModeAvailable)return false;
+            return spatialSession.SetDriftMode(!spatialSession.DriftModeActive);
+        }
         private void ToggleSpatialOption(int option)
         {
             if(!IsSpatialDrivingMode)return;
@@ -2008,7 +2036,7 @@ namespace VectorLab.Research
                 }
                 else HudLabel(new Rect(30,78,355,66),track==null?"":track.Instruction,hudText,muted);
                 float top=w-354;
-                HudFill(new Rect(top,16,338,spatialDrivingMode?304:126),HudPanel);
+                HudFill(new Rect(top,16,338,spatialDrivingMode?((showRoadChoices||showAssistPanel)?304:368):126),HudPanel);
                 HudLabel(new Rect(top+12,23,310,22),spatialDrivingMode?"SPATIAL PHYSICS / "+SpatialDrivingRoadPreset.Name(SelectedRoad):"TEST FACILITY   /   SELECT MODE",hudTitle,muted);
                 if(spatialDrivingMode&&showRoadChoices)
                 {
@@ -2055,6 +2083,14 @@ namespace VectorLab.Research
                         if(GUI.Button(new Rect(top+12,269,153,29),"F11 Stall "+(spatialIgnition?"ON":"OFF"),hudButton)){ToggleSpatialOption(4);return;}
                         if(GUI.Button(new Rect(top+169,269,153,29),"F12 Advanced "+(spatialAdvancedPowertrain?"ON":"OFF"),hudButton)){ToggleSpatialOption(5);return;}
                     }
+                    if(GUI.Button(new Rect(top+12,302,153,26),"Drift lab "+(spatialDriftLab?"ON":"OFF")+" (reset)",hudButton))
+                    {spatialDriftLab=!spatialDriftLab;ResetPreview();return;}
+                    bool ready=spatialSession!=null&&spatialSession.DriftModeAvailable;
+                    bool active=ready&&spatialSession.DriftModeActive;
+                    var enabled=GUI.enabled;GUI.enabled=enabled&&ready&&!failed&&!outsideTrack;
+                    if(GUI.Button(new Rect(top+169,302,153,26),"J "+(active?"DRIFT":"NORMAL"),hudButton))ToggleDriftMode();
+                    GUI.enabled=enabled;
+                    HudLabel(new Rect(top+12,331,310,20),ready?$"Relaxation {spatialSession.Rig.LastDriftAllowance:P0} | LSD {spatialSession.Rig.LsdCondition.TemperatureC:F0} C":spatialDriftLab?"Requires advanced road, LSD, ABS/ESC and TCS":"Drift lab disabled (experimental)",hudSmall,active?HudAccent:muted);
                 }
                 for(int i=0;!spatialDrivingMode&&i<5;i++)
                 {

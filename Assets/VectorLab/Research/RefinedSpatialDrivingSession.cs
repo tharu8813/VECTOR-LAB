@@ -92,7 +92,7 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200,bool experimentalAsymmetricLsd=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200,bool experimentalAsymmetricLsd=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true)
         {
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -132,7 +132,7 @@ namespace VectorLab.Research
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure,experimentalPressureMechanics:experimentalPressureMechanics,experimentalBrakeThermal:experimentalBrakeThermal,initialBrakeHeat:initialBrakeHeat,experimentalBrakeWear:experimentalBrakeWear,initialBrakeWear:initialBrakeWear,experimentalBrakeHydraulics:experimentalBrakeHydraulics,
                 initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB,experimentalBrakeFluid:experimentalBrakeFluid,
                 initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame,initialRoad:alignInitialRoad?road:null,settleInitialRoad:settleInitialRoad,experimentalLowSpeedTraction:experimentalLowSpeedTraction,experimentalLowSpeedBrakeCoupling:experimentalLowSpeedBrakeCoupling,experimentalMechanicalParking:experimentalMechanicalParking,
-                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist,experimentalLsdCondition:experimentalLsdCondition,initialLsdCondition:initialLsdCondition,experimentalDriftMode:experimentalDriftMode);
+                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist,experimentalLsdCondition:experimentalLsdCondition,initialLsdCondition:initialLsdCondition,experimentalDriftMode:experimentalDriftMode,startInDriftMode:startInDriftMode);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
@@ -152,6 +152,9 @@ namespace VectorLab.Research
         // Do not let the momentum of a separated wheel drive the vehicle speedometer.
         public float ForwardSpeed=>Vector3.Dot(Rig.Solver.Momentum()/Rig.SprungMass,Heading);
         public Vector3 Center=>(Rig.Solver.Position(14)+Rig.Solver.Position(15))*.5f;
+        public bool DriftModeAvailable=>Rig.ExperimentalDriftMode;
+        public bool DriftModeActive=>Rig.DriftModeActive;
+        public bool SetDriftMode(bool active)=>Rig.SetDriftMode(active);
         public void Reset()
         {
             Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;ResetForceFeedback();
