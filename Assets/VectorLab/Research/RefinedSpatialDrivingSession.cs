@@ -67,6 +67,8 @@ namespace VectorLab.Research
         public void ResetForceFeedback(){forceFeedback.Reset();LastForceFeedback=default;}
         private readonly float[] ground=new float[4];
         private readonly RefinedTireDrive.Command[] commands=new RefinedTireDrive.Command[4];
+        // Read-only final command sent to the tire adapter, not measured wheel orientation.
+        public double LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner corner)=>commands[(int)corner].SteerDegrees;
         public readonly struct Input
         {
             public readonly float ThrottlePedal,ReversePedal,BrakePedal;
