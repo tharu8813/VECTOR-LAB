@@ -28,7 +28,7 @@ namespace VectorLab.Research
         // No relaxation on invalid measurements or at crawling/reverse speed.
         public static double DriftAllowance(double speed,double lateralSpeed,double yaw)
         {
-            if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(yaw)||speed<=6)return 0;
+            if(!Finite(speed)||!Finite(lateralSpeed)||!Finite(yaw)||speed<=6||speed>300||Math.Abs(lateralSpeed)>300)return 0;
             double slip=Math.Abs(Math.Atan2(lateralSpeed,speed))*180/Math.PI;
             double speedFade=Math.Max(0,Math.Min(1,(speed-6)/4));
             double slipFade=Math.Max(0,Math.Min(1,(40-slip)/15));
