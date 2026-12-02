@@ -1938,7 +1938,24 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.5,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.25,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
+        // The original tuning guard permits observation throttle scales .35–1.
+        // Keep the experimental profiles inside that range and exercise both endpoints.
+        int throttleScaleChecks=0;
+        foreach(double scale in new[]{.35,.5,1d})
+        {
+            var accepted=new SpatialDriftEntry(new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,scale,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05));
+            Require(accepted.Settings.ObserveThrottleScale==scale,"Accepted observation throttle scale retained");throttleScaleChecks++;
+        }
+        foreach(double scale in new[]{0d,.25,.349,1.001,double.NaN,double.PositiveInfinity})
+        {
+            bool rejected=false;
+            try{new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,scale,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05);}
+            catch(ArgumentException){rejected=true;}
+            Require(rejected,"Reject observation throttle scale outside existing guard");throttleScaleChecks++;
+        }
+        Require(throttleScaleChecks==9&&settings[41].ObserveThrottleScale==1&&settings[52].ObserveThrottleScale==.5&&settings[53].ObserveThrottleScale==.35,"Exact rolling observation throttle profile contract");
+        Console.WriteLine($"VECTOR LAB DRIFT OBSERVE THROTTLE RANGE PASS | {throttleScaleChecks} checks");
         int pure=0,splitSteerChecks=0;
         foreach(var tuning in settings)
         foreach(int sign in new[]{-1,1})
