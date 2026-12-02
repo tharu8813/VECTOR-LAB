@@ -3423,8 +3423,17 @@ internal static class Program
                         string reasonCounts=string.Join(",",Array.ConvertAll(approachCounts,x=>x.ToString(CultureInfo.InvariantCulture)));
                         approachSummary.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},{seedSpeed:R},{approachTicks},{approachEligible},{approachEntered},{approachFirstEligible},{reasonCounts},{neverPrepared}"));
                         Console.WriteLine(FormattableString.Invariant($"DRIFT ENTRY APPROACH GATES | {course} fixture={(rollingApproach?1:0)} profile={profile} seed={seedSpeed:R} approach={approachTicks} eligible={approachEligible} firstEligible={approachFirstEligible} course={approachCounts[0]} gate={approachCounts[1]} parkingUnavailable={approachCounts[2]} brake={approachCounts[3]} lowSpeed={approachCounts[4]} highSpeed={approachCounts[5]} targetSpeed={approachCounts[6]} curvature={approachCounts[7]} invalid={approachCounts[8]} unstableSlip={approachCounts[9]} unstableYaw={approachCounts[10]} noGas={approachCounts[11]} neverPrepared={neverPrepared}"));
-                        Require(prepRateChanged<=prepRateOverrides&&prepRateOverrides<=prepRateTicks&&stagePulseCommands==0,
-                            "Seed speed phase accounting and pulse isolation");
+                        Require(prepRateChanged<=prepRateOverrides&&prepRateOverrides<=prepRateTicks,
+                            "Seed speed preparation rate accounting");
+                        // Profiles 38–60 vary other inputs but intentionally retain zero pulse bias.
+                        // Profiles 61/62 isolate a nonzero pulse bias with the same preparation.
+                        Require(stagePulseCommands<=parked,"Parking steering command accounting");
+                        if(profile<=60)
+                            Require(tuning.PulseTurnBias==0&&stagePulseCommands==0,"Original seed speed and rolling profile pulse isolation");
+                        else
+                            Require(rollingPulseFocus&&tuning.PulseTurnBias==(profile==61?.15:.30)&&
+                                rollingPulseChanged<=stagePulseCommands&&rollingPulseTicks<=parked,
+                                "Explicit rolling pulse variant command accounting");
                         if(profile==38)seedSpeedReferences++;
                         else if(profile<=40)
                         {
@@ -3576,6 +3585,8 @@ internal static class Program
                         else
                         {
                             Require(tuning.PulseTurnBias==(profile==61?.15:.30)&&Nullable.Equals(rollingPulseStart,rollingPulseReference)&&Nullable.Equals(preparationInitiate,rollingPulseInitiate)&&preparationWindow.Count==rollingPulsePrep.Count,"Rolling pulse identical first parking pre-state");
+                            Require(rollingPulseAngles<=rollingPulseChanged&&rollingPulseChanged<=stagePulseCommands&&rollingPulseTicks<=parked,
+                                "Rolling pulse first-window command and effective-angle accounting");
                             for(int i=0;i<preparationWindow.Count;i++)Require(preparationWindow[i].Equals(rollingPulsePrep[i]),"Rolling pulse exact preparation parity");
                             rollingPulsePairs++;rollingPulsePrepared++;rollingPulseMatched+=preparationWindow.Count;rollingPulseCommands+=rollingPulseChanged;rollingPulseEffective+=rollingPulseAngles;
                         }
