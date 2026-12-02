@@ -1938,7 +1938,10 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,1,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.5,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.2,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,.05),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.6,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly,.35,0,0),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.6,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0),
+            new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.6,6,0,true,SpatialDriftEntry.ObserveFeedbackComponents.YawOnly,.35,0,0)};
         // The original tuning guard permits observation throttle scales .35–1.
         // Keep the experimental profiles inside that range and exercise both endpoints.
         int throttleScaleChecks=0;
@@ -2423,6 +2426,7 @@ internal static class Program
         int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int releaseMatrixPairs=0,releaseMatrixPrefixTicks=0,releaseMatrixObserved=0,releaseMatrixPulseRestored=0,releaseMatrixReferenceCount=0;
         int stageSteerPairs=0,stageSteerPulsePairs=0,stageSteerPreparationPairs=0,stageSteerPrefixTicks=0,stageSteerReferenceCount=0,stageSteerObserved=0,stageSteerCommandTicks=0;
+        int rollingComponentReferences=0,rollingComponentPairs=0,rollingComponentPrepared=0,rollingComponentPrefix=0,rollingComponentTicks=0;
         int rollingObserveReferences=0,rollingObservePairs=0,rollingObserveMatchedTicks=0,rollingObserveChanged=0,rollingObservePrepared=0;
         int approachBrakeReferences=0,approachBrakeVariants=0,approachBrakePrepared=0,approachBrakeObserved=0,approachBrakeApplied=0;
         double approachBrakeLossTotal=0;
@@ -2470,6 +2474,8 @@ internal static class Program
         using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
         using var releaseMatrixCsv=new StreamWriter(prefix+"-preparation-release-matrix.csv");
         using var stageSteerCsv=new StreamWriter(prefix+"-entry-steer-stage.csv");
+        using var rollingComponentCsv=new StreamWriter(prefix+"-rolling-observe-components.csv");
+        rollingComponentCsv.WriteLine("course,profile,reference_profile,components,base_gain,late_gain_start_s,throttle_scale,observe_tick,matched_prepare_ticks,observe_ticks,peak_post_outward_deg,mean_post_outward_deg,last_outward_deg,positive_ticks,threshold_ticks,mean_abs_correction,saturated_ticks,body_rotation_deg,travel_contribution_deg,parking_loss_j,sustains,qualified_s,progress_m,outcome");
         using var rollingObserveCsv=new StreamWriter(prefix+"-rolling-observe-throttle.csv");
         rollingObserveCsv.WriteLine("course,fixture,profile,reference_profile,throttle_scale,first_observe_tick,matched_prepare_ticks,parking_ticks,parking_loss_j,observe_ticks,changed_gas_ticks,sum_gas_request,peak_post_outward_deg,mean_post_outward_deg,last_outward_deg,positive_ticks,threshold_ticks,sustains,qualified_s,progress_m,outcome");
         using var approachBrakeCsv=new StreamWriter(prefix+"-entry-approach-brake.csv");
@@ -2551,6 +2557,9 @@ internal static class Program
             var rollingObservePrep=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             (int Tick,double Forward,double Side,double Yaw,double Outward)? rollingObserveInitiate=null;
             int rollingObserveParking=0;
+            (int Tick,double Forward,double Side,double Yaw,float Steer,int Parking)? rollingComponentReference=null;
+            (int Tick,double Forward,double Side,double Yaw,double Outward)? rollingComponentInitiate=null;
+            var rollingComponentPrep=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             var stabilizationSeeds=new System.Collections.Generic.Dictionary<int,(double Forward,double Energy,Vector3 Momentum,Vector3 Heading)>();
             var stageSteerReference=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             (int Tick,double Forward,double Side,double Yaw,double Outward)? stageSteerInitiateReference=null;
@@ -2562,8 +2571,9 @@ internal static class Program
                 bool brakeFocus=!rollingApproach&&(profile==49||profile==51||
                     (course==RefinedDrivingTrack.DriftCourse.FigureEight&&(profile==48||profile==50)));
                 if(profile>=50&&profile<=51&&!brakeFocus)continue;
-                bool rollingObserveFocus=rollingApproach&&(profile==41||profile>=52);
-                if(profile>=52&&!rollingObserveFocus)continue;
+                bool rollingObserveFocus=rollingApproach&&(profile==41||profile==52||profile==53);
+                bool rollingComponentFocus=rollingApproach&&profile>=53;
+                if(profile>=52&&!rollingObserveFocus&&!rollingComponentFocus)continue;
                 var tuning=settings[profile];var policy=new SpatialDriftEntry(tuning);
                 var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free,course);
                 var driver=new SpatialCourseDriver(track);var metrics=new SpatialDriftMetrics();
@@ -3438,6 +3448,30 @@ internal static class Program
                         rollingObserveCsv.WriteLine(FormattableString.Invariant($"{course},{(rollingApproach?1:0)},{profile},41,{tuning.ObserveThrottleScale:R},{firstObserve.Value.Tick},{matchedPrep},{parked},{parkingLoss:R},{firstWindow.Count},{rollingObserveChangedTicks},{rollingObserveGasSum:R},{prepPeakValue},{prepMeanValue},{prepLastValue},{prepPositive},{prepThreshold},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R},{outcome}"));
                         Console.WriteLine(FormattableString.Invariant($"DRIFT ROLLING OBSERVE THROTTLE | {course} profile={profile} reference=41 scale={tuning.ObserveThrottleScale:R} observeTick={firstObserve.Value.Tick} matchedPrep={matchedPrep} parking={parked} parkingJ={parkingLoss:R} observe={firstWindow.Count} changed={rollingObserveChangedTicks} gasSum={rollingObserveGasSum:R} peakPost={prepPeakValue} meanPost={prepMeanValue} lastOutward={prepLastValue} positive={prepPositive} threshold={prepThreshold} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outcome={outcome}"));
                     }
+                    if(rollingComponentFocus)
+                    {
+                        Require(tuning.ObserveThrottleScale==.35&&firstObserve.HasValue&&preparationInitiate.HasValue&&preparationWindow.Count>0&&firstWindow.Count>0,"Rolling component matched stage coverage");
+                        int matchedPrep=0;
+                        if(profile==53)
+                        {
+                            rollingComponentReferences++;rollingComponentReference=firstObserve;rollingComponentInitiate=preparationInitiate;rollingComponentPrep=preparationWindow;
+                        }
+                        else
+                        {
+                            var expected=profile==54?SpatialDriftEntry.ObserveFeedbackComponents.SlipOnly:profile==55?SpatialDriftEntry.ObserveFeedbackComponents.Both:SpatialDriftEntry.ObserveFeedbackComponents.YawOnly;
+                            Require(tuning.ObserveComponents==expected&&tuning.ObserveSteerGain==1.6&&tuning.ObserveLateGainStartSeconds==0&&tuning.ReverseObserveCorrection,"Fixed gain component isolation");
+                            Require(Nullable.Equals(firstObserve,rollingComponentReference)&&Nullable.Equals(preparationInitiate,rollingComponentInitiate)&&preparationWindow.Count==rollingComponentPrep.Count,"Rolling component matched first release state");
+                            for(int i=0;i<preparationWindow.Count;i++)Require(preparationWindow[i].Equals(rollingComponentPrep[i]),"Rolling component exact preparation prefix");
+                            matchedPrep=preparationWindow.Count;rollingComponentPrefix+=matchedPrep;
+                            rollingComponentPairs++;rollingComponentPrepared++;rollingComponentTicks+=firstWindow.Count;
+                        }
+                        double bodyRotation=0,travelContribution=0;
+                        foreach(var motion in motionWindow){bodyRotation+=motion.Body;travelContribution+=motion.Travel;}
+                        string bodyValue=PrepNumber(motionWindowExcluded==0?bodyRotation:(double?)null),travelValue=PrepNumber(motionWindowExcluded==0?travelContribution:(double?)null);
+                        int componentReference=profile>=55?54:53;
+                        rollingComponentCsv.WriteLine(FormattableString.Invariant($"{course},{profile},{componentReference},{tuning.ObserveComponents},{tuning.ObserveSteerGain:R},{tuning.ObserveLateGainStartSeconds:R},{tuning.ObserveThrottleScale:R},{firstObserve.Value.Tick},{matchedPrep},{firstWindow.Count},{prepPeakValue},{prepMeanValue},{prepLastValue},{prepPositive},{prepThreshold},{appliedAbsSum/Math.Max(1,observed):R},{saturatedTicks},{bodyValue},{travelValue},{parkingLoss:R},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R},{outcome}"));
+                        Console.WriteLine(FormattableString.Invariant($"DRIFT ROLLING OBSERVE COMPONENTS | {course} profile={profile} reference={componentReference} components={tuning.ObserveComponents} gain={tuning.ObserveSteerGain:R} lateStart={tuning.ObserveLateGainStartSeconds:R} scale={tuning.ObserveThrottleScale:R} observeTick={firstObserve.Value.Tick} matchedPrep={matchedPrep} observe={firstWindow.Count} peakPost={prepPeakValue} meanPost={prepMeanValue} lastOutward={prepLastValue} positive={prepPositive} threshold={prepThreshold} meanAbsCorrection={appliedAbsSum/Math.Max(1,observed):R} saturated={saturatedTicks} body={bodyValue} travel={travelValue} parkingJ={parkingLoss:R} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outcome={outcome}"));
+                    }
                     if(brakeFocus)
                     {
                         Require(approachBrakeTicks<=approachBrakeEligible&&approachBrakeEligible<=throttleEligible&&approachBrakePeak<=.15000001&&approachBrakeLoss>=0,
@@ -3596,10 +3630,10 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==207&&ticks>=207&&ticks<=207*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==213&&ticks>=213&&ticks<=213*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==113&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(splitSteerChecks==119&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
         Require(polarityChecks==17&&polarityMatched==64&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
@@ -3619,12 +3653,14 @@ internal static class Program
         Require(entryActuatorSummaries==40&&entryActuatorRows>0&&entryActuatorChanged==stageSteerCommandTicks&&entryActuatorChanged==entryActuatorMasked+entryActuatorEffective,"Entry actuator aggregate coverage");
         Require(prepRatePairs==8&&prepRateReferences==4&&prepRateOverrideTotal>0&&prepRateChangedTotal>0,"Preparation steering rate matched coverage");
         Require(seedSpeedReferences==4&&seedSpeedVariants==8&&seedSpeedPrepared<=seedSpeedVariants&&seedSpeedInitiated<=seedSpeedVariants&&seedSpeedObserved<=seedSpeedVariants,"Seed speed comparison coverage");
-        Require(approachAuditTrials==55&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==55-(4+seedSpeedPrepared+spinSeedPrepared+stabilizePrepared+throttlePrepared+approachBrakePrepared+rollingObservePrepared),"Approach gate audit coverage");
+        Require(approachAuditTrials==61&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==61-(4+seedSpeedPrepared+spinSeedPrepared+stabilizePrepared+throttlePrepared+approachBrakePrepared+rollingObservePrepared+rollingComponentPrepared),"Approach gate audit coverage");
         Require(spinSeedReferences==12&&spinSeedVariants==12&&spinSeedPrepared<=spinSeedVariants&&spinSeedObserved<=spinSeedVariants&&spinSeedEnergyTotal>0,"Rolling spin seed comparison coverage");
         Require(stabilizeReferences==12&&stabilizeVariants==12&&stabilizePrepared<=stabilizeVariants&&stabilizeObserved<=stabilizeVariants&&stabilizeChanges>0,"Approach stabilization actual comparison coverage");
         Require(throttleReferences==12&&throttleVariants==12&&throttlePrepared<=throttleVariants&&throttleObserved<=throttleVariants&&throttleCuts>0,"Approach throttle actual comparison coverage");
         Require(approachBrakeReferences==3&&approachBrakeVariants==3&&approachBrakePrepared<=3&&approachBrakeObserved<=3&&approachBrakeApplied>0&&approachBrakeLossTotal>0,"Approach brake actual comparison coverage");
         Require(rollingObserveReferences==2&&rollingObservePairs==4&&rollingObserveMatchedTicks>0&&rollingObserveChanged>0,"Rolling observation throttle matched coverage");
+        Require(rollingComponentReferences==2&&rollingComponentPairs==6&&rollingComponentPrefix>0&&rollingComponentTicks>0,"Rolling observation component matched coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ROLLING OBSERVE COMPONENTS PASS | {rollingComponentReferences} references | {rollingComponentPairs} matched pairs | {rollingComponentPrefix} exact preparation ticks | {rollingComponentTicks} observation ticks");
         Console.WriteLine($"VECTOR LAB DRIFT ROLLING OBSERVE THROTTLE PASS | {rollingObserveReferences} references | {rollingObservePairs} matched pairs | {rollingObserveMatchedTicks} exact preparation ticks | {rollingObserveChanged} changed pedal ticks");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY APPROACH BRAKE PASS | {approachBrakeReferences} references | {approachBrakeVariants} variants | {approachBrakeApplied} brake ticks | {approachBrakeLossTotal:R} J total brake loss on intervention ticks | {approachBrakePrepared} prepared | {approachBrakeObserved} observed");
         Console.WriteLine($"VECTOR LAB DRIFT ENTRY APPROACH THROTTLE PASS | {throttleReferences} references | {throttleVariants} variants | {throttleCuts} throttle cut ticks | {throttlePrepared} prepared | {throttleObserved} observed");
