@@ -1949,7 +1949,9 @@ internal static class Program
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.6,6,.15,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.30,5.5,.35,1.6,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0),
             new SpatialDriftEntry.Tuning(.15,.24,.25,.15,5.5,.35,1.6,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0),
-            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,.35,1.6,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0)};
+            new SpatialDriftEntry.Tuning(.15,.24,.25,0,5.5,.35,1.6,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0),
+            new SpatialDriftEntry.Tuning(.15,.08,.25,.30,5.5,.35,1.6,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0),
+            new SpatialDriftEntry.Tuning(.15,.10,.25,.30,5.5,.35,1.6,6,.30,true,SpatialDriftEntry.ObserveFeedbackComponents.Both,.35,0,0)};
         // The original tuning guard permits observation throttle scales .35–1.
         // Keep the experimental profiles inside that range and exercise both endpoints.
         int throttleScaleChecks=0;
@@ -2434,6 +2436,7 @@ internal static class Program
         int preparationComparisons=0,preparationPrefixTicks=0,preparationActualTicks=0,preparationReferenceWindows=0,preparationObservedVariants=0;
         int releaseMatrixPairs=0,releaseMatrixPrefixTicks=0,releaseMatrixObserved=0,releaseMatrixPulseRestored=0,releaseMatrixReferenceCount=0;
         int stageSteerPairs=0,stageSteerPulsePairs=0,stageSteerPreparationPairs=0,stageSteerPrefixTicks=0,stageSteerReferenceCount=0,stageSteerObserved=0,stageSteerCommandTicks=0;
+        int pulseBudgetReferences=0,pulseBudgetPairs=0,pulseBudgetPrepared=0,pulseBudgetPrefix=0,pulseBudgetShorter=0;
         int rollingPrepareReferences=0,rollingPreparePairs=0,rollingPreparePrepared=0,rollingPrepareTicksTotal=0,rollingPrepareChangedTotal=0,rollingPrepareEffectiveTotal=0;
         int rollingPulseReferences=0,rollingPulsePairs=0,rollingPulsePrepared=0,rollingPulseMatched=0,rollingPulseCommands=0,rollingPulseEffective=0;
         int rollingDurationReferences=0,rollingDurationPairs=0,rollingDurationPrepared=0,rollingDurationPrefix=0,rollingDurationExtra=0;
@@ -2486,6 +2489,8 @@ internal static class Program
         using var preparationCsv=new StreamWriter(prefix+"-preparation-duration.csv");
         using var releaseMatrixCsv=new StreamWriter(prefix+"-preparation-release-matrix.csv");
         using var stageSteerCsv=new StreamWriter(prefix+"-entry-steer-stage.csv");
+        using var pulseBudgetCsv=new StreamWriter(prefix+"-rolling-pulse-duration.csv");
+        pulseBudgetCsv.WriteLine("course,profile,reference_profile,pulse_budget_s,prepare_ticks,matched_pulse_ticks,first_pulse_ticks,reference_pulse_ticks,first_pulse_loss_j,observe_tick,release_forward_m_s,release_yaw_rad_s,release_outward_deg,observe_ticks,peak_post_outward_deg,mean_post_outward_deg,last_outward_deg,threshold_ticks,sustains,qualified_s,outcome");
         using var rollingPrepareCsv=new StreamWriter(prefix+"-rolling-entry-preparation.csv");
         rollingPrepareCsv.WriteLine("course,profile,reference_profile,prepare_bias,pulse_bias,prepare_tick,prepare_ticks,changed_requests,effective_angle_ticks,max_local_angle_delta_deg,initiate_tick,initiate_forward_m_s,initiate_yaw_rad_s,initiate_outward_deg,parking_ticks,parking_loss_j,observe_tick,release_forward_m_s,release_yaw_rad_s,release_outward_deg,observe_ticks,peak_post_outward_deg,mean_post_outward_deg,last_outward_deg,threshold_ticks,sustains,qualified_s,progress_m,outcome");
         using var rollingPulseCsv=new StreamWriter(prefix+"-rolling-entry-pulse.csv");
@@ -2580,6 +2585,8 @@ internal static class Program
             (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? rollingPrepareReference=null;
             (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? rollingPulseReference=null;
             (int Tick,double Forward,double Side,double Yaw,double Outward)? rollingPulseInitiate=null;
+            var pulseBudgetReference=new System.Collections.Generic.List<(int Tick,float Command,float PriorSteer,float ActualSteer,double Forward,double Side,double Yaw,Vector3 PostHeading,Vector3 PostVelocity,double Loss)>();
+            var pulseBudgetPrep=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             var rollingPulsePrep=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,Vector3 PostHeading,Vector3 PostVelocity)>();
             (int Tick,double Forward,double Side,double Yaw,float Steer,int Parking)? rollingTaperReference=null;
             var rollingTaperWindow=new System.Collections.Generic.List<(int Tick,double Forward,double Side,double Yaw,float Steer,float Gas,double PostForward,double PostSide,double PostYaw,double Outward,double PostOutward)>();
@@ -2602,8 +2609,9 @@ internal static class Program
                 bool rollingTaperFocus=rollingApproach&&(profile==55||profile==57||profile==58);
                 bool rollingDurationFocus=rollingApproach&&(profile==55||profile==59||profile==60);
                 bool rollingPulseFocus=rollingApproach&&(profile==55||profile==61||profile==62);
-                bool rollingPrepareFocus=rollingApproach&&profile>=62;
-                if(profile>=52&&!rollingObserveFocus&&!rollingComponentFocus&&!rollingTaperFocus&&!rollingDurationFocus&&!rollingPulseFocus&&!rollingPrepareFocus)continue;
+                bool rollingPrepareFocus=rollingApproach&&profile>=62&&profile<=64;
+                bool pulseBudgetFocus=rollingApproach&&(profile==62||profile==65||profile==66);
+                if(profile>=52&&!rollingObserveFocus&&!rollingComponentFocus&&!rollingTaperFocus&&!rollingDurationFocus&&!rollingPulseFocus&&!rollingPrepareFocus&&!pulseBudgetFocus)continue;
                 var tuning=settings[profile];var policy=new SpatialDriftEntry(tuning);
                 var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Free,course);
                 var driver=new SpatialCourseDriver(track);var metrics=new SpatialDriftMetrics();
@@ -2662,6 +2670,8 @@ internal static class Program
                 int throttleEligible=0,throttleCutTicks=0;double throttleReduction=0;
                 (int Tick,double Forward,double Side,double Yaw,float Steer,Vector3 Heading,Vector3 Velocity)? rollingPulseStart=null;
                 int rollingPulseTicks=0,rollingPulseChanged=0,rollingPulseAngles=0;double rollingPulseMaxDelta=0;
+                var pulseBudgetWindow=new System.Collections.Generic.List<(int Tick,float Command,float PriorSteer,float ActualSteer,double Forward,double Side,double Yaw,Vector3 PostHeading,Vector3 PostVelocity,double Loss)>();
+                double pulseBudgetLoss=0;
                 int rollingPrepareTicks=0,rollingPrepareChanged=0,rollingPrepareAngles=0;double rollingPrepareMaxDelta=0;
                 string rollingDurationExit="";int rollingDurationBlockers=0;double? rollingDurationExitForward=null;
                 int rollingTaperFull=0,rollingTaperReducedTicks=0;double rollingTaperPrevious=1;
@@ -3043,6 +3053,12 @@ internal static class Program
                     double residual=(rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
                     double heat=0;for(int w=0;w<4;w++)heat+=rig.LastBrakeThermal((RefinedSuspensionSupport.Corner)w).Input;
                     double park=rig.LastMechanicalParkingLoss;parkingLoss+=park;sum+=distance;
+                    if(pulseBudgetFocus&&input.ParkingBrake&&!firstObserve.HasValue)
+                    {
+                        Require(!input.Gas&&!input.Brake&&!useResearchRate&&!usePreparationRate,"Pulse duration parking interlocks");
+                        pulseBudgetWindow.Add((k+1,input.Steer,priorSteering,actualSteering,forward,side,yaw,currentHeading,currentV,park));
+                        pulseBudgetLoss+=park;
+                    }
                     loss+=rig.LastLsdCondition.Input;cooled+=rig.LastLsdCondition.Cooled;
                     Require(!double.IsNaN(residual)&&residual<.2&&!double.IsNaN(distance)&&!double.IsInfinity(distance)&&
                         t.MaxAngularResidual<1e-6&&t.MaxDifferentialResidual<1e-6&&t.DifferentialLoss>=0&&
@@ -3452,9 +3468,11 @@ internal static class Program
                             Require(rollingPulseFocus&&tuning.PulseTurnBias==(profile==61?.15:.30)&&
                                 rollingPulseChanged<=stagePulseCommands&&rollingPulseTicks<=parked,
                                 "Explicit rolling pulse variant command accounting");
-                        else
+                        else if(profile<=64)
                             Require(rollingPrepareFocus&&tuning.PulseTurnBias==.30&&tuning.TurnBias==(profile==63?.15:0),
                                 "Explicit matched rolling preparation variant contract");
+                        else
+                            Require(pulseBudgetFocus&&tuning.PulseTurnBias==.30&&tuning.TurnBias==.30&&tuning.PulseSeconds==(profile==65?.08:.10),"Explicit rolling pulse duration variant contract");
                         if(profile==38)seedSpeedReferences++;
                         else if(profile<=40)
                         {
@@ -3613,6 +3631,24 @@ internal static class Program
                         }
                         rollingPulseCsv.WriteLine(FormattableString.Invariant($"{course},{profile},55,{tuning.PulseTurnBias:R},{preparationWindow.Count},{rollingPulseStart.Value.Tick},{rollingPulseTicks},{rollingPulseChanged},{rollingPulseAngles},{rollingPulseMaxDelta:R},{PrepNumber(preparationInitiate?.Forward)},{firstObserve?.Tick??0},{PrepNumber(firstObserve?.Forward)},{PrepNumber(firstObserve?.Yaw)},{PrepNumber(preparationObserveOutward)},{parkingLoss:R},{firstWindow.Count},{prepPeakValue},{prepMeanValue},{prepLastValue},{prepThreshold},{policy.Sustains},{result.DriftSeconds:R},{driver.Progress:R},{outcome}"));
                         Console.WriteLine(FormattableString.Invariant($"DRIFT ROLLING ENTRY PULSE | {course} profile={profile} reference=55 bias={tuning.PulseTurnBias:R} prepare={preparationWindow.Count} pulseStart={rollingPulseStart.Value.Tick} pulse={rollingPulseTicks} changed={rollingPulseChanged} effective={rollingPulseAngles} maxLocalDelta={rollingPulseMaxDelta:R} initiateForward={PrepNumber(preparationInitiate?.Forward)} observeTick={firstObserve?.Tick??0} releaseForward={PrepNumber(firstObserve?.Forward)} releaseYaw={PrepNumber(firstObserve?.Yaw)} releaseOutward={PrepNumber(preparationObserveOutward)} parkingJ={parkingLoss:R} observe={firstWindow.Count} peakPost={prepPeakValue} meanPost={prepMeanValue} lastOutward={prepLastValue} threshold={prepThreshold} sustain={policy.Sustains} qualified={result.DriftSeconds:R} progress={driver.Progress:R} outcome={outcome}"));
+                    }
+                    if(pulseBudgetFocus)
+                    {
+                        Require(tuning.PrepareSeconds==.15&&tuning.TurnBias==.30&&tuning.PulseTurnBias==.30&&tuning.ProactiveReleaseSpeed==6&&tuning.ObserveSeconds==.25&&tuning.ObserveThrottleScale==.35&&tuning.ObserveSteerGain==1.6&&tuning.ObserveComponents==SpatialDriftEntry.ObserveFeedbackComponents.Both&&tuning.ObserveCorrectionCap==.35&&tuning.ReverseObserveCorrection,"Matched pulse duration settings");
+                        Require(preparationWindow.Count>0&&pulseBudgetWindow.Count>0&&pulseBudgetWindow.Count*dt<=tuning.PulseSeconds+1e-7&&pulseBudgetLoss>=0&&pulseBudgetLoss<=parkingLoss,"Pulse duration first-window accounting");
+                        int matched=0;
+                        if(profile==62){Require(tuning.PulseSeconds==.24,"Pulse duration reference budget");pulseBudgetReferences++;pulseBudgetReference=pulseBudgetWindow;pulseBudgetPrep=preparationWindow;}
+                        else
+                        {
+                            Require(preparationWindow.Count==pulseBudgetPrep.Count&&pulseBudgetWindow.Count<=pulseBudgetReference.Count,"Pulse duration shared entry window");
+                            for(int i=0;i<preparationWindow.Count;i++)Require(preparationWindow[i].Equals(pulseBudgetPrep[i]),"Pulse duration exact preparation parity");
+                            matched=pulseBudgetWindow.Count;
+                            for(int i=0;i<matched;i++)Require(pulseBudgetWindow[i].Equals(pulseBudgetReference[i]),"Pulse duration exact shared parking state and loss");
+                            pulseBudgetPairs++;pulseBudgetPrepared++;pulseBudgetPrefix+=matched;
+                            if(matched<pulseBudgetReference.Count)pulseBudgetShorter++;
+                        }
+                        pulseBudgetCsv.WriteLine(FormattableString.Invariant($"{course},{profile},62,{tuning.PulseSeconds:R},{preparationWindow.Count},{matched},{pulseBudgetWindow.Count},{pulseBudgetReference.Count},{pulseBudgetLoss:R},{firstObserve?.Tick??0},{PrepNumber(firstObserve?.Forward)},{PrepNumber(firstObserve?.Yaw)},{PrepNumber(preparationObserveOutward)},{firstWindow.Count},{prepPeakValue},{prepMeanValue},{prepLastValue},{prepThreshold},{policy.Sustains},{result.DriftSeconds:R},{outcome}"));
+                        Console.WriteLine(FormattableString.Invariant($"DRIFT ROLLING PULSE DURATION | {course} profile={profile} reference=62 budget={tuning.PulseSeconds:R} matched={matched} pulse={pulseBudgetWindow.Count} referencePulse={pulseBudgetReference.Count} firstPulseJ={pulseBudgetLoss:R} observeTick={firstObserve?.Tick??0} releaseForward={PrepNumber(firstObserve?.Forward)} releaseYaw={PrepNumber(firstObserve?.Yaw)} releaseOutward={PrepNumber(preparationObserveOutward)} observe={firstWindow.Count} peakPost={prepPeakValue} meanPost={prepMeanValue} lastOutward={prepLastValue} threshold={prepThreshold} sustain={policy.Sustains} qualified={result.DriftSeconds:R} outcome={outcome}"));
                     }
                     if(rollingPrepareFocus)
                     {
@@ -3785,10 +3821,10 @@ internal static class Program
         }
         Require(parityTicks==96&&totalAbsTractionYaw>0,"Orbital yaw audit coverage");
         Console.WriteLine($"VECTOR LAB ORBITAL YAW PASS | {parityTicks} parity ticks | {ticks} flat audit ticks | max residual {maxYawResidual:R} Nms | normalized {totalAbsYawResidual/totalAbsTractionYaw:R}");
-        Require(trials==229&&ticks>=229&&ticks<=229*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
+        Require(trials==233&&ticks>=233&&ticks<=233*horizon&&wheelSamples==4*ticks&&attempts>0&&pulseTicks>0&&totalParking>0,"Tuning actual vehicle coverage");
         Require(releaseChecks==16&&enhancedObserveTicks>0&&correctedObserveTicks>0,"Actual enhanced observation coverage");
         Require(marginChecks==23,"Proactive release policy coverage");
-        Require(splitSteerChecks==135&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
+        Require(splitSteerChecks==139&&actualPulseStarts>0&&actualPulseStarts+zeroPulseObservations<=attempts,"Split steer policy and actual pulse accounting");
         Require(polarityChecks==17&&polarityMatched==64&&polarityObserved>0&&reverseCorrectedTicks>0,"Observation polarity policy and actual matched coverage");
         Require(durationChecks==24&&durationMatched==8&&durationPrefixTicks>0&&durationExtendedTicks>0,"Observation duration checks and actual matched extension coverage");
         Require(componentChecks==24&&componentMatched==8&&slipOnlyTicks>0&&yawOnlyTicks>0,"Component isolation and actual matched coverage");
@@ -3808,7 +3844,7 @@ internal static class Program
         Require(entryActuatorSummaries==40&&entryActuatorRows>0&&entryActuatorChanged==stageSteerCommandTicks&&entryActuatorChanged==entryActuatorMasked+entryActuatorEffective,"Entry actuator aggregate coverage");
         Require(prepRatePairs==8&&prepRateReferences==4&&prepRateOverrideTotal>0&&prepRateChangedTotal>0,"Preparation steering rate matched coverage");
         Require(seedSpeedReferences==4&&seedSpeedVariants==8&&seedSpeedPrepared<=seedSpeedVariants&&seedSpeedInitiated<=seedSpeedVariants&&seedSpeedObserved<=seedSpeedVariants,"Seed speed comparison coverage");
-        Require(approachAuditTrials==77&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==77-(4+seedSpeedPrepared+spinSeedPrepared+stabilizePrepared+throttlePrepared+approachBrakePrepared+rollingObservePrepared+rollingComponentPrepared+rollingTaperPrepared+rollingDurationPrepared+rollingPulsePrepared+rollingPreparePrepared),"Approach gate audit coverage");
+        Require(approachAuditTrials==81&&approachAuditTicks>0&&approachAuditEligible>0&&approachAuditNeverPrepared==81-(4+seedSpeedPrepared+spinSeedPrepared+stabilizePrepared+throttlePrepared+approachBrakePrepared+rollingObservePrepared+rollingComponentPrepared+rollingTaperPrepared+rollingDurationPrepared+rollingPulsePrepared+rollingPreparePrepared+pulseBudgetPrepared),"Approach gate audit coverage");
         Require(spinSeedReferences==12&&spinSeedVariants==12&&spinSeedPrepared<=spinSeedVariants&&spinSeedObserved<=spinSeedVariants&&spinSeedEnergyTotal>0,"Rolling spin seed comparison coverage");
         Require(stabilizeReferences==12&&stabilizeVariants==12&&stabilizePrepared<=stabilizeVariants&&stabilizeObserved<=stabilizeVariants&&stabilizeChanges>0,"Approach stabilization actual comparison coverage");
         Require(throttleReferences==12&&throttleVariants==12&&throttlePrepared<=throttleVariants&&throttleObserved<=throttleVariants&&throttleCuts>0,"Approach throttle actual comparison coverage");
@@ -3818,6 +3854,8 @@ internal static class Program
         Require(rollingTaperReferences==2&&rollingTaperPairs==4&&rollingTaperPrefix>0&&rollingTaperReduced>0,"Rolling observation taper matched coverage");
         Require(rollingDurationReferences==2&&rollingDurationPairs==4&&rollingDurationPrefix>0,"Rolling observation duration matched coverage");
         Require(rollingPulseReferences==2&&rollingPulsePairs==4&&rollingPulseMatched>0&&rollingPulseCommands>0,"Rolling entry pulse matched comparison coverage");
+        Require(pulseBudgetReferences==2&&pulseBudgetPairs==4&&pulseBudgetPrefix>0&&pulseBudgetShorter>0,"Rolling pulse duration matched and shortened coverage");
+        Console.WriteLine($"VECTOR LAB DRIFT ROLLING PULSE DURATION PASS | {pulseBudgetReferences} references | {pulseBudgetPairs} matched pairs | {pulseBudgetPrefix} exact shared parking ticks | {pulseBudgetShorter} shortened windows");
         Require(rollingPrepareReferences==2&&rollingPreparePairs==4&&rollingPrepareTicksTotal>0&&rollingPrepareChangedTotal>0,"Rolling entry preparation matched comparison coverage");
         Console.WriteLine($"VECTOR LAB DRIFT ROLLING ENTRY PREPARATION PASS | {rollingPrepareReferences} references | {rollingPreparePairs} matched pairs | {rollingPrepareTicksTotal} preparation ticks | {rollingPrepareChangedTotal} changed requests | {rollingPrepareEffectiveTotal} locally effective angles");
         Console.WriteLine($"VECTOR LAB DRIFT ROLLING ENTRY PULSE PASS | {rollingPulseReferences} references | {rollingPulsePairs} matched pairs | {rollingPulseMatched} exact preparation ticks | {rollingPulseCommands} changed requests | {rollingPulseEffective} locally effective angles");
