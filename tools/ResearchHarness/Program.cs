@@ -43,6 +43,7 @@ internal static class Program
         yield return ("spatial-assist-hud",SpatialAssistHudChecks);
         yield return ("spatial-assist-performance",()=>SpatialAssistPerformance(false));
         yield return ("spatial-assist-endurance",()=>SpatialAssistEndurance(false));
+        yield return ("spatial-endurance-drive",()=>SpatialEnduranceDriveChecks.Run(false));
         yield return ("spatial-stability-comparison",()=>SpatialStabilityComparison(false));
         yield return ("spatial-road-projection",SpatialRoadProjectionChecks);
         yield return ("spatial-road-presets",SpatialRoadPresetChecks);
@@ -7133,6 +7134,11 @@ internal static class Program
             try{SpatialAssistEndurance(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB ASSIST ENDURANCE FAIL | "+e);return 1;}
         }
+        if(args.Length==1&&args[0]=="--spatial-endurance-drive")
+        {
+            try{SpatialEnduranceDriveChecks.Run(true);return 0;}
+            catch(Exception e){Console.Error.WriteLine("VECTOR LAB ENDURANCE DRIVE FAIL | "+e);return 1;}
+        }
         if(args.Length==1&&args[0]=="--spatial-low-speed-endurance")
         {
             try{SpatialLowSpeedEndurance(true);return 0;}
@@ -7207,7 +7213,7 @@ internal static class Program
             else if(args[0]=="--check")
                 for(int i=1;i<args.Length;i++)selected.Add(args[i]);
             var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --spatial-course-driver | --spatial-course-adaptive | --spatial-drift-feedback | --spatial-drift-entry | --spatial-drift-entry-tuning | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
+            if(selected.Count==0){Console.Error.WriteLine("Usage: ResearchHarness [--list-checks | --check NAME [NAME ...] | --spatial-assist-benchmark | --spatial-stability-benchmark | --spatial-rsc-benchmark | --spatial-assist-performance | --spatial-assist-endurance | --spatial-endurance-drive | --spatial-low-speed-endurance | --spatial-mixed-grip | --spatial-parking-recovery | --spatial-adaptive-countersteer | --spatial-lsd-endurance | --spatial-course-driver | --spatial-course-adaptive | --spatial-drift-feedback | --spatial-drift-entry | --spatial-drift-entry-tuning | --refined-workload-only | --refined-roof-only | --refined-combined-roof-only]");return 2;}
             foreach(string name in selected)
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
