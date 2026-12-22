@@ -258,21 +258,22 @@ namespace VectorLab
             }
         }
         // Culling pairs may only save time: a pole, a wall and a road session
-        // crash bit for bit like the full node/box test.
+        // crash bit for bit like the full test of every node.
         private static void CullParity()
         {
             var area=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles;
-            Parallel.For(0,3,k=>
+            Parallel.For(0,4,k=>
             {
+                // The last trial has no obstacles: slam the body onto the floor.
                 var kind=k==0?Obstacle.Front:k==1?Obstacle.LeftPole:Obstacle.RightWall;
                 var boxes=new List<StaticBoxContact>(area){Box(kind,.1f)};
                 // The area's own wall and poles stay out of the way of these launches.
                 RefinedSpatialDrivingSession Make(bool cull)
                 {
-                    var s=Create(boxes.ToArray(),road:k==2?new RefinedSpatialRoad(useBodyTerrainContact:true):null);
-                    Require(s.Rig.Solver.CullStaticBoxPairs,"Culling is the default with obstacles");
-                    s.Rig.Solver.CullStaticBoxPairs=cull;
-                    Launch(s,(k==0?Vector3.forward:k==1?Vector3.left:Vector3.right)*8);
+                    var s=Create(k==3?null:boxes.ToArray(),road:k==2?new RefinedSpatialRoad(useBodyTerrainContact:true):null);
+                    Require(s.Rig.Solver.CullStaticPairs,"Culling is the default");
+                    s.Rig.Solver.CullStaticPairs=cull;
+                    Launch(s,(k==0?Vector3.forward:k==1?Vector3.left:k==2?Vector3.right:Vector3.down)*8);
                     return s;
                 }
                 var fast=Make(true);var full=Make(false);
@@ -283,9 +284,12 @@ namespace VectorLab
                     SpatialBenchmarkPlan.RequireAxialParity(fast,full);
                 }
                 var a=fast.Rig.Solver;var b=full.Rig.Solver;
-                Require(a.BoxContactImpulseCount>0&&a.BoxContactImpulseCount==b.BoxContactImpulseCount&&
+                Require(k==3?a.PlaneContactImpulseCount>0:a.BoxContactImpulseCount>0,"Parity trial makes contact");
+                Require(a.BoxContactImpulseCount==b.BoxContactImpulseCount&&a.PlaneContactImpulseCount==b.PlaneContactImpulseCount&&
+                    a.PlaneContactImpulse.Equals(b.PlaneContactImpulse)&&a.StaticPlaneExactQueries==b.StaticPlaneExactQueries&&
                     a.BoxContactImpulse.Equals(b.BoxContactImpulse)&&a.StaticConstraintImpulse.Equals(b.StaticConstraintImpulse)&&
-                    a.StaticBoxExactQueries==b.StaticBoxExactQueries&&a.StaticBoxBoundsRejected*20<b.StaticBoxBoundsRejected,"Culled contact is identical and cheaper");
+                    a.StaticBoxExactQueries==b.StaticBoxExactQueries&&(k==3?a.StaticPlaneSeparatedRejected<b.StaticPlaneSeparatedRejected:a.StaticBoxBoundsRejected*20<b.StaticBoxBoundsRejected)&&
+                    a.StaticPairBuilds>0&&a.StaticPairBuilds*5<60*fast.Substeps,"Culled contact is identical and cheaper");
             });
         }
         private static void Guards()
