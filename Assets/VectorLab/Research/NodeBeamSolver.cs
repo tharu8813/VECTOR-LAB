@@ -406,6 +406,13 @@ namespace VectorLab.Research
         public bool SkipUnchangedContactSweeps { get; set; }
         public long UnchangedContactSweepsSkipped { get; private set; }
         public bool RejectSeparatedStaticBoxes { get; set; }
+        // Node/box pairs that can touch during one substep. Far boxes would
+        // otherwise be tested against every node in every contact sweep.
+        public bool CullStaticBoxPairs { get; set; }
+        private const float BoxPairMargin=.25f;
+        private int[] boxPairNodes=Array.Empty<int>(),boxPairBoxes=Array.Empty<int>(),nearBoxes=Array.Empty<int>();
+        private int boxPairCount;
+        public long StaticBoxPairsBuilt { get; private set; }
         public bool RejectSeparatedStaticPlanes { get; set; }
         public long StaticPlaneSeparatedRejected { get; private set; }
         public long StaticPlaneExactQueries { get; private set; }
@@ -994,7 +1001,7 @@ namespace VectorLab.Research
         {
             Array.Clear(profileTicks,0,profileTicks.Length);
             UnchangedContactSweepsSkipped=0;
-            StaticBoxBoundsRejected=StaticBoxExactQueries=0;
+            StaticBoxBoundsRejected=StaticBoxExactQueries=StaticBoxPairsBuilt=0;
             StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
@@ -1246,6 +1253,7 @@ namespace VectorLab.Research
             if(auditDiscreteStages)ConstitutiveStageResidual+=stageMaterial-stageStart;
             ProfileMark(ref materialProfile,ProfileStage.MaterialAudit);
             ProfileMark(ref profile,ProfileStage.Material);
+            if(CullStaticBoxPairs)BuildBoxPairs();
             if(velocityRestingContact)
             {
                 BuildRestingRows(.02f);
@@ -1526,20 +1534,66 @@ namespace VectorLab.Research
         private void ApplyBoxRestingConstraints(float h)
         {
             if(trackEnergy) Array.Clear(constraintReactions,0,constraintReactions.Length);
+            if(CullStaticBoxPairs)
+            {
+                for(int k=0;k<boxPairCount;k++)ConstrainBoxNode(boxPairNodes[k],boxes[boxPairBoxes[k]],h);
+                return;
+            }
             for(int i=0;i<nodes.Length;i++)
             {
                 if(nodes[i].Fixed) continue;
-                var p=positions[i];
-                float tolerance=1e-6f+2.4e-7f*Mathf.Max(Mathf.Abs(p.x),Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.z)));
-                float reach=nodes[i].Radius+tolerance;
-                foreach(var box in boxes)
+                foreach(var box in boxes)ConstrainBoxNode(i,box,h);
+            }
+        }
+        private void ConstrainBoxNode(int i,StaticBoxContact box,float h)
+        {
+            var p=positions[i];
+            float tolerance=1e-6f+2.4e-7f*Mathf.Max(Mathf.Abs(p.x),Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.z)));
+            float reach=nodes[i].Radius+tolerance;
+            if(box.Min.x-p.x>reach||p.x-box.Max.x>reach||box.Min.y-p.y>reach||p.y-box.Max.y>reach||
+                box.Min.z-p.z>reach||p.z-box.Max.z>reach)return;
+            if(!box.TryRestingFace(p,nodes[i].Radius,tolerance,out var normal))return;
+            ConstrainRestingNode(i,normal,h,1e-6f);
+        }
+        // Built once per substep from its start positions. The margin is far
+        // beyond one substep of travel or projection. Comparisons are written so
+        // that a NaN keeps the pair and reaches the original validation.
+        private void BuildBoxPairs()
+        {
+            boxPairCount=0;
+            if(boxes.Length==0)return;
+            if(nearBoxes.Length==0)
+            {
+                nearBoxes=new int[boxes.Length];
+                boxPairNodes=new int[nodes.Length*boxes.Length];boxPairBoxes=new int[nodes.Length*boxes.Length];
+            }
+            float ax=float.PositiveInfinity,ay=ax,az=ax,bx=float.NegativeInfinity,by=bx,bz=bx;
+            for(int i=0;i<positions.Length;i++)
+            {
+                var p=positions[i];float r=nodes[i].Radius+BoxPairMargin;
+                ax=Math.Min(ax,p.x-r);ay=Math.Min(ay,p.y-r);az=Math.Min(az,p.z-r);
+                bx=Math.Max(bx,p.x+r);by=Math.Max(by,p.y+r);bz=Math.Max(bz,p.z+r);
+            }
+            int near=0;
+            for(int b=0;b<boxes.Length;b++)
+            {
+                var lo=boxes[b].Min;var hi=boxes[b].Max;
+                if(lo.x>bx||hi.x<ax||lo.y>by||hi.y<ay||lo.z>bz||hi.z<az)continue;
+                nearBoxes[near++]=b;
+            }
+            if(near==0)return;
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(nodes[i].Fixed)continue;
+                var p=positions[i];float r=nodes[i].Radius+BoxPairMargin;
+                for(int k=0;k<near;k++)
                 {
-                    if(box.Min.x-p.x>reach||p.x-box.Max.x>reach||box.Min.y-p.y>reach||p.y-box.Max.y>reach||
-                        box.Min.z-p.z>reach||p.z-box.Max.z>reach)continue;
-                    if(!box.TryRestingFace(p,nodes[i].Radius,tolerance,out var normal))continue;
-                    ConstrainRestingNode(i,normal,h,1e-6f);
+                    var lo=boxes[nearBoxes[k]].Min;var hi=boxes[nearBoxes[k]].Max;
+                    if(lo.x-p.x>r||p.x-hi.x>r||lo.y-p.y>r||p.y-hi.y>r||lo.z-p.z>r||p.z-hi.z>r)continue;
+                    boxPairNodes[boxPairCount]=i;boxPairBoxes[boxPairCount++]=nearBoxes[k];
                 }
             }
+            StaticBoxPairsBuilt+=boxPairCount;
         }
         private void ConstrainRestingNode(int i,Vector3 normal,float h,float speedTolerance)
         {
@@ -1822,7 +1876,8 @@ namespace VectorLab.Research
         private bool ResolveStaticSweep(bool allowRestitution)
         {
             long profile=ProfileStart();bool changed=false;
-            if(SkipUnchangedContactSweeps&&planes.Length==0&&boxes.Length==0)return false;
+            if(SkipUnchangedContactSweeps&&planes.Length==0&&(boxes.Length==0||CullStaticBoxPairs&&boxPairCount==0))return false;
+            int pair=0;
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
@@ -1837,20 +1892,26 @@ namespace VectorLab.Research
                             result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z;
                     RecordStaticContact(i,result,false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
                 }
-                foreach (var box in boxes)
-                {
-                    if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
-                        nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
-                    {StaticBoxBoundsRejected++;continue;}
-                    StaticBoxExactQueries++;
-                    var result=box.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
-                    if(SkipUnchangedContactSweeps)
-                        changed|=result.Correction!=0||result.Impulse.sqrMagnitude!=0||
-                            result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z;
-                    RecordStaticContact(i,result,true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
-                }
+                // Pairs are sorted by node, so the contact order is unchanged.
+                if(CullStaticBoxPairs)
+                    for(;pair<boxPairCount&&boxPairNodes[pair]==i;pair++)
+                        changed|=ResolveStaticBox(i,boxes[boxPairBoxes[pair]],allowRestitution);
+                else foreach (var box in boxes)
+                    changed|=ResolveStaticBox(i,box,allowRestitution);
             }
             ProfileMark(ref profile,ProfileStage.StaticSweep);
+            return changed;
+        }
+        private bool ResolveStaticBox(int i,StaticBoxContact box,bool allowRestitution)
+        {
+            if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
+                nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
+            {StaticBoxBoundsRejected++;return false;}
+            StaticBoxExactQueries++;
+            var result=box.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
+            bool changed=SkipUnchangedContactSweeps&&(result.Correction!=0||result.Impulse.sqrMagnitude!=0||
+                result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z);
+            RecordStaticContact(i,result,true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
             return changed;
         }
 

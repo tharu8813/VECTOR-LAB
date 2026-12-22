@@ -181,7 +181,7 @@ namespace VectorLab
 
         internal static void Run()
         {
-            WheelContact();Parity();Guards();
+            WheelContact();Parity();CullParity();Guards();
             var cases=new List<(Obstacle Kind,float Speed,bool Physical,bool Moderate)>
             {
                 (Obstacle.Front,5,false,true),(Obstacle.Front,8,false,true),(Obstacle.Front,11,false,true),
@@ -256,6 +256,37 @@ namespace VectorLab
                 off.Step(input);empty.Step(input);far.Step(input);
                 SpatialBenchmarkPlan.RequireAxialParity(off,empty);SpatialBenchmarkPlan.RequireAxialParity(off,far);
             }
+        }
+        // Culling pairs may only save time: a pole, a wall and a road session
+        // crash bit for bit like the full node/box test.
+        private static void CullParity()
+        {
+            var area=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles;
+            Parallel.For(0,3,k=>
+            {
+                var kind=k==0?Obstacle.Front:k==1?Obstacle.LeftPole:Obstacle.RightWall;
+                var boxes=new List<StaticBoxContact>(area){Box(kind,.1f)};
+                // The area's own wall and poles stay out of the way of these launches.
+                RefinedSpatialDrivingSession Make(bool cull)
+                {
+                    var s=Create(boxes.ToArray(),road:k==2?new RefinedSpatialRoad(useBodyTerrainContact:true):null);
+                    Require(s.Rig.Solver.CullStaticBoxPairs,"Culling is the default with obstacles");
+                    s.Rig.Solver.CullStaticBoxPairs=cull;
+                    Launch(s,(k==0?Vector3.forward:k==1?Vector3.left:Vector3.right)*8);
+                    return s;
+                }
+                var fast=Make(true);var full=Make(false);
+                for(int i=0;i<60;i++)
+                {
+                    var input=new RefinedSpatialDrivingSession.Input(gas:i<30,brake:i>=30);
+                    fast.Step(input);full.Step(input);
+                    SpatialBenchmarkPlan.RequireAxialParity(fast,full);
+                }
+                var a=fast.Rig.Solver;var b=full.Rig.Solver;
+                Require(a.BoxContactImpulseCount>0&&a.BoxContactImpulseCount==b.BoxContactImpulseCount&&
+                    a.BoxContactImpulse.Equals(b.BoxContactImpulse)&&a.StaticConstraintImpulse.Equals(b.StaticConstraintImpulse)&&
+                    a.StaticBoxExactQueries==b.StaticBoxExactQueries&&a.StaticBoxBoundsRejected*20<b.StaticBoxBoundsRejected,"Culled contact is identical and cheaper");
+            });
         }
         private static void Guards()
         {
