@@ -15,6 +15,22 @@ namespace VectorLab.Research
             public Phase(string name,int ticks,RefinedSpatialDrivingSession.Input input)
             {Name=name;Ticks=ticks;Input=input;}
         }
+        // Everything the spatial player can switch on at once: advanced tires,
+        // brakes and assists plus the full physical powertrain. Mirrors the
+        // session built by RefinedSkinPreview with the drift lab off.
+        public static RefinedSpatialDrivingSession CreateAdvancedSession()=>new RefinedSpatialDrivingSession(
+            RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,experimentalHillHold:true,
+            experimentalCamberTraction:true,experimentalLoadSensitivity:true,experimentalTireRelaxation:true,
+            experimentalTireCondition:true,experimentalTirePressure:true,experimentalPressureMechanics:true,
+            experimentalLowSpeedTraction:true,experimentalLowSpeedBrakeCoupling:true,experimentalMechanicalParking:true,
+            experimentalBrakeThermal:true,experimentalBrakeWear:true,experimentalBrakeHydraulics:true,
+            experimentalBrakeFluid:true,experimentalBrakePressure:true,experimentalAbs:true,experimentalAbsValve:true,
+            experimentalTcs:true,experimentalEbd:true,experimentalEsc:true,experimentalEscRoadFrame:true,
+            experimentalRsc:true,experimentalRscBrake:true,experimentalRscRoadFrame:true,
+            experimentalAssistStabilization:true,experimentalAssistFailsafe:true,
+            experimentalPhysicalPowertrain:true,experimentalDrivetrainLosses:true,experimentalThermal:true,
+            experimentalThermalProtection:true,experimentalCoolingCircuit:true,experimentalCoolingDamage:true,
+            experimentalPowertrainWear:true,experimentalStructuralPowertrain:true);
         public static Phase[] CreatePhases()=>new[]{
             new Phase("launch",360,new RefinedSpatialDrivingSession.Input(gas:true)),
             new Phase("steer",240,new RefinedSpatialDrivingSession.Input(gas:true,steer:.6f)),

@@ -17,6 +17,9 @@ namespace VectorLab.Game.Diagnostics
     {
         public const double BudgetMs=3.0;
         private const string Flag="-vector-spatial-benchmark";
+        // Times every optional player system together instead of the bare preset.
+        private const string AdvancedFlag="-vector-spatial-advanced";
+        private static bool advanced;
         private const string AxialAbFlag="-vector-spatial-axial-ab";
         private const string BurstAxialAbFlag="-vector-spatial-burst-axial-ab";
 
@@ -41,6 +44,9 @@ namespace VectorLab.Game.Diagnostics
                 Debug.Log("VECTOR LAB SPATIAL BENCHMARK PARITY | "+Parity());
                 bool burstAxial=Array.IndexOf(args,BurstAxialAbFlag)>=0;
                 bool pristineAxial=Array.IndexOf(args,AxialAbFlag)>=0;
+                advanced=Array.IndexOf(args,AdvancedFlag)>=0;
+                Debug.Log("VECTOR LAB SPATIAL BENCHMARK PRESET | "+(advanced?"advanced":"default"));
+                if(advanced&&(burstAxial||pristineAxial))throw new ArgumentException("Axial comparison uses the default preset");
                 if(burstAxial&&pristineAxial)throw new ArgumentException("Choose one axial comparison mode");
                 if(burstAxial||pristineAxial)
                 {
@@ -159,7 +165,8 @@ namespace VectorLab.Game.Diagnostics
 
         private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false,IAxialGeometryKernel kernel=null)
         {
-            var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
+            var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession():
+                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
                 reusePristineAxialStrain:reusePristineAxialStrain);
             session.Rig.Solver.AxialGeometryKernel=kernel;
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);

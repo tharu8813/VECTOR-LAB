@@ -37,7 +37,7 @@ function Save-Evidence {
     $evidence | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $evidenceFile -Encoding UTF8
 }
 try {
-    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($git) {
         $revision = & $git.Source -C $root rev-parse HEAD
         if ($LASTEXITCODE -eq 0) { $evidence.commit = "$revision".Trim() }
@@ -60,7 +60,7 @@ function Invoke-CheckedProcess([string]$File, [string]$Arguments, [string]$Worki
 
 if ($AxialBenchmarks -and $Backend -eq 'Mono') { throw 'Axial benchmarks require IL2CPP' }
 if ($AxialBenchmarks) {
-    $node = (Get-Command node -CommandType Application -ErrorAction Stop).Source
+    $node = (Get-Command node -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $editorLog = Join-Path $logs "spatial-burst-editor-$stamp.log"
     $editorArgs = '-batchmode -nographics -quit -projectPath "' + $root + '" -executeMethod VectorLab.BurstAxialGeometryVerification.Run -logFile "' + $editorLog + '"'
     Invoke-CheckedProcess $UnityEditor $editorArgs $root $BuildTimeoutSeconds $editorLog
@@ -73,8 +73,8 @@ $ffbLog = Join-Path $logs "spatial-ffb-$stamp.log"
 $ffbDll = $null
 if ($FfbSmoke) {
     $nativeBuild = Join-Path $root "Builds\FfbNativeSmoke\$stamp"
-    $cmake = (Get-Command cmake -CommandType Application -ErrorAction Stop).Source
-    $ctest = (Get-Command ctest -CommandType Application -ErrorAction Stop).Source
+    $cmake = (Get-Command cmake -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $ctest = (Get-Command ctest -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     & $cmake -S (Join-Path $root 'native\ffb-discovery') -B $nativeBuild -A x64
     if ($LASTEXITCODE -ne 0) { throw 'FFB native configure failed' }
     & $cmake --build $nativeBuild --config Release

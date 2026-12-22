@@ -538,7 +538,10 @@ namespace VectorLab.Research
                     {
                         wheelCount++;
                         Require(filter.sharedMesh.vertexCount==1040&&filter.sharedMesh.subMeshCount==3,"Spatial wheel mesh dimensions");
-                        if(shared==null)shared=filter.sharedMesh;else Require(shared==filter.sharedMesh,"Spatial wheel mesh not shared");
+                        // Pressure mechanics deforms each tire, so those wheels own a mesh.
+                        if(spatialSession.Rig.ExperimentalPressureMechanics)
+                            Require(filter.sharedMesh!=drivingWheelMesh&&Array.IndexOf(individualWheelMeshes,filter.sharedMesh)==Array.IndexOf(wheels,filter.gameObject),"Pressure tire mesh not owned by its wheel");
+                        else if(shared==null)shared=filter.sharedMesh;else Require(shared==filter.sharedMesh,"Spatial wheel mesh not shared");
                     }
                     if(filter.name=="Sedan cosmetic body")
                     {bodyCount++;Require(filter.sharedMesh.vertexCount==2008&&filter.sharedMesh.subMeshCount==8,"Spatial sedan mesh dimensions");}
@@ -766,8 +769,9 @@ namespace VectorLab.Research
                     drivingSubsteps=Math.Max(112,minimum);
                 }
                 drivingLayout=new RefinedSuspensionSupport(model);
-                var course=spatialSession!=null&&spatialSession.DriftModeAvailable&&spatialSession.Road!=null&&
-                    spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat?spatialDriftCourse:RefinedDrivingTrack.DriftCourse.None;
+                // The legacy and advanced flat presets have no road object.
+                var course=spatialSession!=null&&spatialSession.DriftModeAvailable&&
+                    (spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat)?spatialDriftCourse:RefinedDrivingTrack.DriftCourse.None;
                 track=new RefinedDrivingTrack(drivingScenario,course);
                 driftMetrics=course!=RefinedDrivingTrack.DriftCourse.None?new SpatialDriftMetrics():null;
                 outsideTrack=false;
@@ -2124,7 +2128,7 @@ namespace VectorLab.Research
                     if(GUI.Button(new Rect(top+169,302,153,26),"J "+(active?"DRIFT":"NORMAL"),hudButton))ToggleDriftMode();
                     GUI.enabled=enabled;
                     HudLabel(new Rect(top+12,331,310,20),ready?$"Relaxation {spatialSession.Rig.LastDriftAllowance:P0} | LSD {spatialSession.Rig.LsdCondition.TemperatureC:F0} C":spatialDriftLab?"Requires advanced road, LSD, ABS/ESC and TCS":"Drift lab disabled (experimental)",hudSmall,active?HudAccent:muted);
-                    GUI.enabled=enabled&&ready&&spatialSession.Road!=null&&spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat;
+                    GUI.enabled=enabled&&ready&&(spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat);
                     bool courseClick=GUI.Button(new Rect(top+12,353,310,26),"Course: "+(track==null?RefinedDrivingTrack.DriftCourse.None:track.Course)+" (reset)",hudButton);
                     GUI.enabled=enabled;
                     if(courseClick){spatialDriftCourse=(RefinedDrivingTrack.DriftCourse)(((int)spatialDriftCourse+1)%4);ResetPreview();return;}
