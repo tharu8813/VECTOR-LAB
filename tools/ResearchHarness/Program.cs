@@ -68,6 +68,7 @@ internal static class Program
         yield return ("spatial-drift-feedback",()=>SpatialDriftFeedbackChecks(false));
         yield return ("spatial-drift-entry",()=>SpatialDriftEntryChecks(false));
         yield return ("spatial-drift-entry-tuning",()=>SpatialDriftEntryTuningChecks(false));
+        yield return ("spatial-power-drift",SpatialPowerDriftChecks.Run);
         yield return ("spatial-mixed-grip",()=>SpatialMixedGripChecks(false));
         yield return ("spatial-curb-contact",SpatialCurbContactChecks);
         yield return ("spatial-curb-ccd",SpatialCurbCcdChecks);
