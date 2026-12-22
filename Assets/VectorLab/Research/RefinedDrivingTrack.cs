@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // The same box definitions are consumed by the solver and renderer.
     public sealed class RefinedDrivingTrack
     {
-        public enum Mode { Free, Braking, Slalom, Frontal, Offset }
+        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea }
         public enum MarkKind { White, Yellow, Orange, Blue }
         public enum DriftCourse { None, Skidpad, FigureEight, Slalom }
         public readonly struct Mark
@@ -73,6 +73,15 @@ namespace VectorLab.Research
                     Lane(5);
                     boxes.Add(new StaticBoxContact(new Vector3(0,0,38),new Vector3(2.5f,2,39)));
                     Line(1.25f,36,2.5f,.3f,MarkKind.Yellow);
+                    break;
+                case Mode.CrashArea:
+                    Name="Crash test area";Instruction="Wall ahead at 38 m, poles and a long wall on the left, narrow barrier far right.";
+                    boxes.Add(new StaticBoxContact(new Vector3(-5,0,38),new Vector3(5,2,39)));
+                    for(int i=0;i<3;i++)boxes.Add(new StaticBoxContact(new Vector3(-12.22f,0,20+15*i),new Vector3(-11.78f,2,20.44f+15*i)));
+                    boxes.Add(new StaticBoxContact(new Vector3(-23,0,10),new Vector3(-22,2,60)));
+                    boxes.Add(new StaticBoxContact(new Vector3(10,0,75),new Vector3(12.5f,2,76)));
+                    Line(0,36,10,.3f,MarkKind.Yellow);Line(11.25f,73,2.5f,.3f,MarkKind.Yellow);
+                    for(int z=0;z<=30;z+=10)Line(0,z,.12f,3);
                     break;
                 default:throw new ArgumentOutOfRangeException(nameof(mode));
             }

@@ -42,6 +42,11 @@ namespace VectorLab.Research
         private bool spatialParkingBrake;
         // Explicit reset-time opt-in; J changes only the live assist policy.
         private bool spatialDriftLab;
+        // Solid obstacles on a flat pad. Guides must be able to fail there.
+        private bool spatialCrashArea;
+        private bool SpatialFlatRoad=>SelectedRoad==SpatialDrivingRoadPreset.Mode.Legacy||SelectedRoad==SpatialDrivingRoadPreset.Mode.AdvancedFlat;
+        private bool CrashAreaActive=>spatialCrashArea&&SpatialFlatRoad;
+        private void ToggleCrashArea(){if(!SpatialFlatRoad)return;spatialCrashArea=!spatialCrashArea;ResetPreview();}
         private RefinedDrivingTrack.DriftCourse spatialDriftCourse;
         private SpatialDriftMetrics driftMetrics;
         private Mesh spatialRoadMesh;
@@ -734,6 +739,43 @@ namespace VectorLab.Research
             Require(!spatialSession.DriftModeAvailable&&!ToggleDriftMode(),"Legacy rejects drift toggle");
             Require(spatialRoadMesh==null&&spatialLowGripMaterial==null&&spatialSession.Road==null,"Road visual legacy reset");
             Require(!spatialSession.Rig.ExperimentalPressureMechanics&&individualWheelMeshes[0]==null,"Legacy tire reset");
+            // Crash area through the player's own reset, input and drawing:
+            // hit the wall, back off, steer away and drive on.
+            foreach(int tires in new[]{0,1})
+            {
+                spatialTireMode=tires;spatialCrashArea=true;
+                spatialDifferential=RefinedAxleDifferential.Mode.LimitedSlip;spatialBreakable=false;ResetPreview();PausePreview();
+                Require(track.Scenario==RefinedDrivingTrack.Mode.CrashArea&&DrivingObstacleCount==track.Obstacles.Length&&
+                    DrivingObstacleCount==6&&spatialSession.Rig.ObstacleCount==6&&spatialSession.Rig.Breakable&&driftMetrics==null,"Crash area setup");
+                float impact=0;int guard=0;Vector3 struck=Vector3.zero;
+                while(struck.sqrMagnitude==0&&guard++<1800)
+                {
+                    impact=DrivingForwardSpeed;Step(gas:impact<8);
+                    struck=spatialSession.LastTick.ObstacleBodyImpulse+spatialSession.LastTick.ObstacleHubImpulse;
+                }
+                Require(struck.z<0&&impact>7,"Crash area wall reached");
+                for(int i=0;i<120;i++)Step(brake:i>=60);
+                Refresh();CheckVisuals();
+                int broken=0;for(int i=0;i<solver.BeamCount;i++)if(solver.IsBroken(i))broken++;
+                Require(broken>0,"Crash leaves damage");
+                var origin=DrivingCenter;
+                for(int i=0;i<480&&(DrivingCenter-origin).magnitude<7;i++)Step(reverse:true);
+                for(int i=0;i<120&&Mathf.Abs(DrivingForwardSpeed)>.2f;i++)Step(brake:true);
+                Require((DrivingCenter-origin).magnitude>5,"Back away from the wall");
+                float distance=0,regained=0;var last=DrivingCenter;
+                for(int i=0;i<900&&distance<24;i++)
+                {
+                    var heading=DrivingHeading;
+                    float error=Mathf.Atan2(heading.z,heading.x);
+                    Step(gas:true,steer:Mathf.Clamp(2.5f*error,-1,1));
+                    regained=Mathf.Max(regained,DrivingForwardSpeed);distance+=(DrivingCenter-last).magnitude;last=DrivingCenter;
+                }
+                Refresh();CheckVisuals();
+                Require(distance>=20&&regained>=5&&SpatialDetachedWheels==0,"Drive on after the crash "+distance+" "+regained);
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL CRASH AREA PASS | tires {tires} | impact {impact:F2} m/s | broken beams {broken} | regained {regained:F2} m/s | distance {distance:F1} m"));
+            }
+            spatialCrashArea=false;spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
+            Require(DrivingObstacleCount==0&&track.Scenario==RefinedDrivingTrack.Mode.Free,"Crash area off");
             Debug.Log("VECTOR LAB SPATIAL TIRE UI PASS | preset, independent mesh, runtime heat, curb, legacy reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
         }
@@ -748,13 +790,14 @@ namespace VectorLab.Research
             {
                 if(spatialDrivingMode)
                 {
-                    drivingScenario=RefinedDrivingTrack.Mode.Free;
+                    drivingScenario=CrashAreaActive?RefinedDrivingTrack.Mode.CrashArea:RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
                     bool driftReady=spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
                         spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
-                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable,
+                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable||CrashAreaActive,
+                        obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -792,7 +835,7 @@ namespace VectorLab.Research
                 }
                 drivingLayout=new RefinedSuspensionSupport(model);
                 // The legacy and advanced flat presets have no road object.
-                var course=spatialSession!=null&&spatialSession.DriftModeAvailable&&
+                var course=spatialSession!=null&&spatialSession.DriftModeAvailable&&!CrashAreaActive&&
                     (spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat)?spatialDriftCourse:RefinedDrivingTrack.DriftCourse.None;
                 track=new RefinedDrivingTrack(drivingScenario,course);
                 driftMetrics=course!=RefinedDrivingTrack.DriftCourse.None?new SpatialDriftMetrics():null;
@@ -925,6 +968,7 @@ namespace VectorLab.Research
                 }
                 if(spatialSession!=null&&Input.GetKeyDown(KeyCode.K))spatialParkingBrake=!spatialParkingBrake;
                 if(Input.GetKeyDown(KeyCode.J))ToggleDriftMode();
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.T)){ToggleCrashArea();return;}
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
@@ -985,6 +1029,7 @@ namespace VectorLab.Research
                 long previousHits=solver.BoxContactImpulseCount;
                 Vector3 previousImpulse=solver.BoxContactImpulse;
                 Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
+                float wheelHit=0;
                 double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
                 if(spatialSession!=null)
                 {
@@ -1003,7 +1048,7 @@ namespace VectorLab.Research
                         spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I)||padStarter),!scriptedDrive&&spatialParkingBrake));
                     if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
-                    frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
+                    wheelHit=tick.ObstacleHubImpulse.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
                     curbImpulse=tick.FrontLeftCurbImpulse+tick.FrontRightCurbImpulse;absActive=tick.AbsWheelMask!=0;
                     if(driftMetrics!=null)
                     {
@@ -1028,14 +1073,14 @@ namespace VectorLab.Research
                 {
                     double boxHit=(solver.BoxContactImpulse-previousImpulse).magnitude,groundHit=(solver.PlaneContactImpulse-previousGroundImpulse).magnitude;
                     // Same resting-support threshold as the impact sound.
-                    rumble.Step(Dt,new SpatialGamepadRumble.Input(signed,tireSoundGain,Math.Max(boxHit,groundHit>180?groundHit:0),
+                    rumble.Step(Dt,new SpatialGamepadRumble.Input(signed,tireSoundGain,Math.Max(boxHit+wheelHit,groundHit>180?groundHit:0),
                         frontLoad,rearLoad,curbImpulse,absActive));
                 }
                 if(drivingAudio!=null&&!soundMuted&&!scriptedDrive)
                 {
                     pendingShift|=previousGear!=powertrain.Gear;
-                    if(solver.BoxContactImpulseCount>previousHits)
-                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.BoxContactImpulse-previousImpulse).magnitude));
+                    if(solver.BoxContactImpulseCount>previousHits||wheelHit>0)
+                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.BoxContactImpulse-previousImpulse).magnitude+wheelHit));
                     var groundDelta=solver.PlaneContactImpulse-previousGroundImpulse;
                     // Ignore ordinary small resting support impulses.
                     if(groundDelta.magnitude>180f)pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(groundDelta.magnitude)*.6f);
@@ -2100,7 +2145,7 @@ namespace VectorLab.Research
                 HudLabel(new Rect(30,51,350,23),track==null?"Track unavailable":track.Name+"  /  "+cameraMode+(soundMuted?"  /  MUTED":""),hudTitle,Color.white);
                 if(spatialDrivingMode)
                 {
-                    HudLabel(new Rect(30,78,355,39),SpatialDrivingRoadPreset.Instruction(SelectedRoad),hudSmall,muted);
+                    HudLabel(new Rect(30,78,355,39),CrashAreaActive&&track!=null?track.Instruction:SpatialDrivingRoadPreset.Instruction(SelectedRoad),hudSmall,muted);
                     if(GUI.Button(new Rect(30,119,350,28),"Road / tires: "+SpatialDrivingRoadPreset.Name(SelectedRoad),hudButton))
                         showRoadChoices=!showRoadChoices;
                 }
@@ -2136,7 +2181,7 @@ namespace VectorLab.Research
                 else if(spatialDrivingMode)
                 {
                     if(GUI.Button(new Rect(top+12,50,310,29),"F5  Differential: "+spatialDifferential,hudButton)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();}
-                    if(GUI.Button(new Rect(top+12,84,310,29),"F6  Guide failure: "+(spatialBreakable?"ON":"OFF"),hudButton)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
+                    if(GUI.Button(new Rect(top+12,84,310,29),"F6  Guide failure: "+(CrashAreaActive?"ON (crash area)":spatialBreakable?"ON":"OFF"),hudButton)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
                     if(GUI.Button(new Rect(top+12,118,310,29),"F7  Transmission: "+(spatialManualTransmission?"MANUAL":"AUTO")+" (reset)",hudButton)){ToggleSpatialOption(0);return;}
                     if(GUI.Button(new Rect(top+12,152,153,29),"F8 ABS "+(spatialAbs?"ON":"OFF"),hudButton)){ToggleSpatialOption(1);return;}
                     if(GUI.Button(new Rect(top+169,152,153,29),"F10 TCS "+(spatialTcs?"ON":"OFF"),hudButton)){ToggleSpatialOption(2);return;}
@@ -2161,8 +2206,12 @@ namespace VectorLab.Research
                     if(GUI.Button(new Rect(top+169,302,153,26),"J "+(active?"DRIFT":"NORMAL"),hudButton))ToggleDriftMode();
                     GUI.enabled=enabled;
                     HudLabel(new Rect(top+12,331,310,20),ready?$"Relaxation {spatialSession.Rig.LastDriftAllowance:P0} | LSD {spatialSession.Rig.LsdCondition.TemperatureC:F0} C":spatialDriftLab?"Requires advanced road, LSD, ABS/ESC and TCS":"Drift lab disabled (experimental)",hudSmall,active?HudAccent:muted);
-                    GUI.enabled=enabled&&ready&&(spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat);
-                    bool courseClick=GUI.Button(new Rect(top+12,353,310,26),"Course: "+(track==null?RefinedDrivingTrack.DriftCourse.None:track.Course)+" (reset)",hudButton);
+                    GUI.enabled=enabled&&SpatialFlatRoad;
+                    bool crashClick=GUI.Button(new Rect(top+12,353,153,26),"T  Crash area "+(CrashAreaActive?"ON":"OFF"),hudButton);
+                    GUI.enabled=enabled;
+                    if(crashClick){ToggleCrashArea();return;}
+                    GUI.enabled=enabled&&ready&&!CrashAreaActive&&(spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat);
+                    bool courseClick=GUI.Button(new Rect(top+169,353,153,26),"Course "+(track==null?RefinedDrivingTrack.DriftCourse.None:track.Course),hudButton);
                     GUI.enabled=enabled;
                     if(courseClick){spatialDriftCourse=(RefinedDrivingTrack.DriftCourse)(((int)spatialDriftCourse+1)%4);ResetPreview();return;}
                     if(driftMetrics!=null)

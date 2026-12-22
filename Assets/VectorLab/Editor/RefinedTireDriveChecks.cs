@@ -140,7 +140,17 @@ namespace VectorLab
                 var tick=rig.StepDriven(Dt,steps,new float[4],c);
                 Require(Finite(tick.GroundImpulse)&&rig.Solver.ElapsedTime>0,"Track solver integration tick");
             }
-            Debug.Log("VECTOR LAB DRIVING TRACK PASS | five scenario layouts | bounds | exact obstacles | solver integration");
+            // Several obstacles are supported only by the spatial vehicle.
+            var area=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea);
+            foreach(var mark in area.Markings)
+                Require(mark.Size.x>0&&mark.Size.z>0&&area.Contains(mark.Center),"Crash area paint within pad");
+            foreach(var box in area.Obstacles)
+                Require(area.Contains(box.Min)&&area.Contains(box.Max)&&box.Min.y==0&&box.StaticFriction==0,"Crash area obstacle within pad");
+            var session=new RefinedSpatialDrivingSession(breakable:true,obstacles:area.Obstacles);
+            session.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+            Require(area.Obstacles.Length==6&&session.Rig.ObstacleCount==6&&session.LastTick.ObstacleHubHits==0&&
+                session.LastTick.ObstacleBodyImpulse.sqrMagnitude==0,"Crash area starts clear");
+            Debug.Log("VECTOR LAB DRIVING TRACK PASS | five scenario layouts and crash area | bounds | exact obstacles | solver integration");
         }
         private static void CheckDrivingHud()
         {

@@ -20,6 +20,9 @@ namespace VectorLab.Game.Diagnostics
         // Times every optional player system together instead of the bare preset.
         private const string AdvancedFlag="-vector-spatial-advanced";
         private static bool advanced;
+        // Crash-area boxes around the same drive; combines with the preset flag.
+        private const string ObstaclesFlag="-vector-spatial-obstacles";
+        private static bool obstacles;
         private const string AxialAbFlag="-vector-spatial-axial-ab";
         private const string BurstAxialAbFlag="-vector-spatial-burst-axial-ab";
 
@@ -45,8 +48,9 @@ namespace VectorLab.Game.Diagnostics
                 bool burstAxial=Array.IndexOf(args,BurstAxialAbFlag)>=0;
                 bool pristineAxial=Array.IndexOf(args,AxialAbFlag)>=0;
                 advanced=Array.IndexOf(args,AdvancedFlag)>=0;
-                Debug.Log("VECTOR LAB SPATIAL BENCHMARK PRESET | "+(advanced?"advanced":"default"));
-                if(advanced&&(burstAxial||pristineAxial))throw new ArgumentException("Axial comparison uses the default preset");
+                obstacles=Array.IndexOf(args,ObstaclesFlag)>=0;
+                Debug.Log("VECTOR LAB SPATIAL BENCHMARK PRESET | "+(advanced?"advanced":"default")+(obstacles?" | crash area":""));
+                if((advanced||obstacles)&&(burstAxial||pristineAxial))throw new ArgumentException("Axial comparison uses the default preset");
                 if(burstAxial&&pristineAxial)throw new ArgumentException("Choose one axial comparison mode");
                 if(burstAxial||pristineAxial)
                 {
@@ -165,9 +169,10 @@ namespace VectorLab.Game.Diagnostics
 
         private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false,IAxialGeometryKernel kernel=null)
         {
-            var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession():
-                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,
-                reusePristineAxialStrain:reusePristineAxialStrain);
+            var boxes=obstacles?new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles:null;
+            var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession(boxes):
+                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:obstacles,
+                reusePristineAxialStrain:reusePristineAxialStrain,obstacles:boxes);
             session.Rig.Solver.AxialGeometryKernel=kernel;
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);
             for(int i=0;i<SpatialBenchmarkPlan.WarmupTicks;i++)session.Step(gas);
