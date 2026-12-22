@@ -137,10 +137,12 @@ namespace VectorLab.Research
             if(padProfileLoaded)return;
             padProfileLoaded=true;
             SpatialGamepadProfile.TryDecode(PlayerPrefs.GetString(PadProfileKey,""),out padProfile);
+            float strength=PlayerPrefs.GetFloat(RumbleStrengthKey,(float)SpatialGamepadRumble.DefaultStrength);
+            rumbleStrength=strength>=0&&strength<=1?strength:(float)SpatialGamepadRumble.DefaultStrength;
         }
         private void OpenPadSettings()
         {
-            LoadPadProfile();LoadFfbProfiles();PausePreview();padDraft=padProfile.Copy();
+            LoadPadProfile();LoadFfbProfiles();PausePreview();padDraft=padProfile.Copy();rumbleStrengthDraft=rumbleStrength;
             ffbProfilesDraft=ffbProfiles.Copy();virtualProfileDraft=virtualProfile;padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;padCalibrationMessage="";
         }
         private void ClosePadSettings(bool apply)
@@ -154,6 +156,7 @@ namespace VectorLab.Research
                     ffbProfiles=ffbProfilesDraft.Copy();virtualProfile=virtualProfileDraft;
                     PlayerPrefs.SetString(FfbProfileKey,ffbProfiles.Encode());
                 }
+                rumbleStrength=rumbleStrengthDraft;PlayerPrefs.SetFloat(RumbleStrengthKey,rumbleStrength);
                 PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();
             }
             ffbProfilesDraft=null;virtualProfileDraft=default;
@@ -169,8 +172,23 @@ namespace VectorLab.Research
         private bool virtualFeedbackRequested;
         private static double FeedbackNow()=>System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
         private bool FeedbackPermitted=>spatialSession!=null&&running&&gamepadEnabled&&gamepadArmed&&Application.isFocused&&!failed&&!outsideTrack&&padDraft==null;
+        // Gamepad motors. Same permission as steering feedback, but also valid
+        // for the legacy driving model.
+        private const string RumbleStrengthKey="VectorLab.GamepadRumble.v1";
+        private float rumbleStrength=(float)SpatialGamepadRumble.DefaultStrength,rumbleStrengthDraft;
+        private readonly SpatialGamepadRumble rumble=new SpatialGamepadRumble();
+        private readonly XInputRumbleDevice rumbleDevice=new XInputRumbleDevice();
+        private SpatialGamepadRumbleOutput rumbleOutput;
+        private bool RumblePermitted=>drivingMode&&running&&gamepadEnabled&&gamepadArmed&&!scriptedDrive&&Application.isFocused&&!failed&&!outsideTrack&&padDraft==null;
+        private void UpdateRumble()
+        {
+            if(rumbleOutput==null)rumbleOutput=new SpatialGamepadRumbleOutput(rumbleDevice);
+            rumbleOutput.Update(FeedbackNow(),rumble.Current,rumbleStrength,RumblePermitted);
+        }
+        private void StopRumble(){rumble.Reset();rumbleOutput?.Stop();}
         private void StopVirtualFeedback(string reason)
         {
+            StopRumble();
             feedbackOutput.Stop(reason);virtualFeedbackRequested=false;
             nativeVirtualRequested=false;if(nativeVirtual.Active)nativeVirtual.Close(reason);
         }
@@ -632,6 +650,10 @@ namespace VectorLab.Research
             StepDrivingAnalogForSmoke(.8f,0,.25f,.4f);
             Require(CompletedTicks==1&&powertrain.BrakeTorque==225&&powertrain.WheelTorque==0&&DrivingSteering>0,"Spatial analog runtime brake priority");
             Debug.Log("VECTOR LAB SPATIAL ANALOG INPUT PASS");
+            // Reads pad state through the player's native binding; starts no motor.
+            int pads=XInputRumbleDevice.ConnectedCount(out _);
+            Require(pads>=0&&(rumbleOutput==null||!rumbleOutput.Active),"XInput binding");
+            Debug.Log("VECTOR LAB GAMEPAD RUMBLE BINDING PASS | connected="+pads);
             ResetFor(RefinedAxleDifferential.Mode.Open,breakable:true,physical:true,advanced:true);
             var coldHud=new SpatialPowertrainHudData(spatialSession);
             Require(coldHud.Warnings==SpatialPowertrainHudData.Warning.None&&coldHud.Fill==1,"Advanced HUD cold reset");
@@ -936,7 +958,7 @@ namespace VectorLab.Research
                 }
                 CheckDrivingBoundary();
                 if(completed>=limit)PausePreview();
-                UpdateVirtualFeedback();UpdateNativeVirtualFeedback();
+                UpdateVirtualFeedback();UpdateNativeVirtualFeedback();UpdateRumble();
             }
             catch(Exception e){StopOnError(e);}
         }
@@ -963,7 +985,7 @@ namespace VectorLab.Research
                 long previousHits=solver.BoxContactImpulseCount;
                 Vector3 previousImpulse=solver.BoxContactImpulse;
                 Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
-                double tireLoss;
+                double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
                 if(spatialSession!=null)
                 {
                     if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
@@ -981,6 +1003,8 @@ namespace VectorLab.Research
                         spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I)||padStarter),!scriptedDrive&&spatialParkingBrake));
                     if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
+                    frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
+                    curbImpulse=tick.FrontLeftCurbImpulse+tick.FrontRightCurbImpulse;absActive=tick.AbsWheelMask!=0;
                     if(driftMetrics!=null)
                     {
                         var rig=spatialSession.Rig;var heading=spatialSession.Heading;
@@ -1000,6 +1024,13 @@ namespace VectorLab.Research
                     tireLoss=drivingRig.StepDriven(Dt,drivingSubsteps,drivingRoad,drivingCommands).TireLoss;
                 }
                 tireSoundGain=RefinedDrivingSound.TireGain(tireLoss,Dt,signed);
+                if(RumblePermitted)
+                {
+                    double boxHit=(solver.BoxContactImpulse-previousImpulse).magnitude,groundHit=(solver.PlaneContactImpulse-previousGroundImpulse).magnitude;
+                    // Same resting-support threshold as the impact sound.
+                    rumble.Step(Dt,new SpatialGamepadRumble.Input(signed,tireSoundGain,Math.Max(boxHit,groundHit>180?groundHit:0),
+                        frontLoad,rearLoad,curbImpulse,absActive));
+                }
                 if(drivingAudio!=null&&!soundMuted&&!scriptedDrive)
                 {
                     pendingShift|=previousGear!=powertrain.Gear;
@@ -2023,9 +2054,11 @@ namespace VectorLab.Research
             draft.SteerDeadzone=DrawPadSlider(x,y+352,"Steering deadzone",draft.SteerDeadzone,0,.4f);
             draft.SteerExponent=DrawPadSlider(x,y+380,"Steer response exponent",draft.SteerExponent,.5f,3f);
             HudLabel(new Rect(x,y+410,610,22),draft.Valid?(draft.DeviceIdentity(names)!=null?"Release all controls before driving. P resumes.":"Selected devices missing; input will remain disabled."):"Duplicate device/axis pairs or invalid buttons.",hudSmall,draft.Valid?Color.white:HudWarning);
+            HudLabel(new Rect(x+625,y+376,185,19),"Vibration "+rumbleStrengthDraft.ToString("P0")+" | "+rumbleDevice.Status,hudSmall,Color.white);
+            rumbleStrengthDraft=GUI.HorizontalSlider(new Rect(x+625,y+396,180,16),rumbleStrengthDraft,0,1);
             string identity=draft.DeviceIdentity(names);
             HudLabel(new Rect(x,y+433,810,22),draft.CalibrationMatches(identity)?"Slots follow Unity device order. Verify live values after reconnect. F2 enables input.":"Calibration device mismatch. Recalibrate or clear before driving.",hudSmall,draft.CalibrationMatches(identity)?Color.white:HudWarning);
-            if(GUI.Button(new Rect(x,y+466,180,32),"Defaults",hudButton))padDraft=new SpatialGamepadProfile();
+            if(GUI.Button(new Rect(x,y+466,180,32),"Defaults",hudButton)){padDraft=new SpatialGamepadProfile();rumbleStrengthDraft=(float)SpatialGamepadRumble.DefaultStrength;}
             if(GUI.Button(new Rect(x+215,y+466,180,32),"Cancel / F1",hudButton)){ClosePadSettings(false);return;}
             bool enabled=GUI.enabled;GUI.enabled=enabled&&draft.Valid;
             bool apply=GUI.Button(new Rect(x+430,y+466,180,32),"Apply & save",hudButton);

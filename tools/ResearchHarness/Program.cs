@@ -99,6 +99,7 @@ internal static class Program
         yield return ("spatial-axis-calibration",SpatialAxisCalibrationChecks);
         yield return ("spatial-h-pattern",SpatialHPatternChecks);
         yield return ("spatial-force-feedback",SpatialForceFeedbackChecks);
+        yield return ("spatial-gamepad-rumble",SpatialGamepadRumbleChecks.Run);
         yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);
         yield return ("spatial-ffb-discovery-abi",SpatialFfbDiscoveryChecks);
         yield return ("spatial-native-virtual-profile",SpatialNativeVirtualProfileChecks);
@@ -1694,6 +1695,19 @@ internal static class Program
         var residual=integrated.Rig.Momentum()-before-tick.GroundImpulse-tick.GravityImpulse-tick.TireImpulse-tick.BodyContactImpulse;
         Require(tick.CurbCcdHits>0&&tick.CurbCcdLoss>0&&tick.GroundImpulse.z<0&&residual.magnitude<.2f,"Integrated CCD ledger");
         Require(tick.TireLoss>=-1e-7&&tick.MaxAngularResidual<1e-6,"Integrated tire audit");
+        // Once on the raised top, the tires must carry the car and stop it.
+        var climb=new RefinedSpatialDrivingSession(road:SpatialDrivingRoadPreset.Create(SpatialDrivingRoadPreset.Mode.Curb));
+        for(int i=0;i<900&&climb.Center.z<SpatialDrivingRoadPreset.TransitionZ+4;i++)climb.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+        Require(climb.Center.z>=SpatialDrivingRoadPreset.TransitionZ+4,"Climb curb");
+        float topSpeed=climb.ForwardSpeed;double load=0;
+        for(int i=0;i<240;i++)
+        {
+            var t=climb.Step(new RefinedSpatialDrivingSession.Input(brake:true));
+            if(i>=180)load+=(t.MeanLoads.Front+t.MeanLoads.Rear)/60;
+        }
+        double carWeight=(climb.Rig.SprungMass+4*RefinedUnsprungSuspension.WheelMass)*9.81;
+        Console.WriteLine(FormattableString.Invariant($"curb top | speed {topSpeed:F2} -> {climb.ForwardSpeed:F3} m/s | load {load:F0} / weight {carWeight:F0} N"));
+        Require(topSpeed>1&&Math.Abs(climb.ForwardSpeed)<.15f&&Math.Abs(load/carWeight-1)<.1,"Brake on curb top");
         Console.WriteLine("VECTOR LAB SPATIAL CURB CCD PASS | face, edge, top, miss, overlap, passive response, momentum");
     }
 

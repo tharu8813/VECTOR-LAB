@@ -166,7 +166,12 @@ namespace VectorLab.Research
         public bool TrySweepCurb(Vector3 start,Vector3 displacement,float radius,out SpatialCurbSweep.Hit hit)
         {
             hit=default;
-            return UseCurbCcd&&SpatialCurbSweep.TryHit(start,displacement,radius,CurbStart,Amplitude,out hit);
+            if(!UseCurbCcd||!SpatialCurbSweep.TryHit(start,displacement,radius,CurbStart,Amplitude,out hit))return false;
+            // The top is ordinary ground. Stopping the tire exactly at its
+            // surface leaves no penetration, hence no load and no grip, so let
+            // the compliant contact carry it unless this step would sink deep.
+            if(hit.Normal.y==1&&start.y+displacement.y-Amplitude>radius*.5f){hit=default;return false;}
+            return true;
         }
         private Sample CurbBoundary(Vector3 position)
         {
