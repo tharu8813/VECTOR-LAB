@@ -539,6 +539,11 @@ namespace VectorLab.Research
             public readonly int EngineStalls,EngineStarts,EngineStarterSlices;
             public readonly double FrontAligningImpulse,FrontLeftCurbImpulse,FrontRightCurbImpulse;
             public readonly float AttachedFrontLeftLoad,AttachedFrontRightLoad;
+            // Hub share is already inside GroundImpulse (like curb reactions),
+            // body share inside BodyContactImpulse. Do not add them again.
+            public readonly Vector3 ObstacleHubImpulse,ObstacleBodyImpulse;
+            public readonly int ObstacleHubHits;
+            public readonly double ObstacleHubLoss;
             public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0,Vector3 bodyTerrainFrictionImpulse=default,double bodyTerrainFrictionLoss=0,
                 bool bodyTerrainEnergyAudited=false,double bodyTerrainElasticStart=0,double bodyTerrainElasticEnd=0,double bodyTerrainMaxPositiveSliceResidual=0,
                 int absWheelMask=0,int absInterventions=0,double absReleasedAngularImpulse=0,
@@ -548,8 +553,10 @@ namespace VectorLab.Research
                 double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0,double engineGearLoss=0,double engineFinalDriveLoss=0,
                 double frontAligningImpulse=0,double frontLeftCurbImpulse=0,double frontRightCurbImpulse=0,
                 float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0,double pressureRollingLoss=0,
-                double pressureElasticBefore=0,double pressureElasticAfter=0)
-            {FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
+                double pressureElasticBefore=0,double pressureElasticAfter=0,
+                Vector3 obstacleHubImpulse=default,int obstacleHubHits=0,double obstacleHubLoss=0,Vector3 obstacleBodyImpulse=default)
+            {ObstacleHubImpulse=obstacleHubImpulse;ObstacleHubHits=obstacleHubHits;ObstacleHubLoss=obstacleHubLoss;ObstacleBodyImpulse=obstacleBodyImpulse;
+                FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
                 AttachedFrontLeftLoad=attachedFrontLeftLoad;AttachedFrontRightLoad=attachedFrontRightLoad;PressureRollingLoss=pressureRollingLoss;
                 PressureElasticBefore=pressureElasticBefore;PressureElasticAfter=pressureElasticAfter;
                 EngineGearLoss=engineGearLoss;EngineFinalDriveLoss=engineFinalDriveLoss;
@@ -575,8 +582,13 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
+            StaticBoxContact[] obstacles=null)
         {
+            // Null or empty keeps the original solver construction and hub path.
+            this.obstacles=obstacles==null?Array.Empty<StaticBoxContact>():(StaticBoxContact[])obstacles.Clone();
+            foreach(var box in this.obstacles)if(box==null)throw new ArgumentException("Null obstacle");
+            var solverBoxes=this.obstacles.Length>0?this.obstacles:null;
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalSlidingGrip=experimentalSlidingGrip;
             if(!experimentalLsdCondition&&(initialLsdCondition.Heat!=0||initialLsdCondition.Wear!=0))
@@ -703,7 +715,8 @@ namespace VectorLab.Research
                     for(int i=0;i<4;i++)restHub[i]=rotation*restHub[i]+Vector3.up*lift;
                 }
                 Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
-                    drivingGround:true,drivingRollDegrees:initialRollDegrees,drivingLift:lift);
+                    drivingGround:true,drivingRollDegrees:initialRollDegrees,drivingLift:lift,drivingBoxes:solverBoxes,constrainDrivingBoxes:solverBoxes!=null);
+                if(solverBoxes!=null)Solver.RejectSeparatedStaticBoxes=true;
                 Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else if(initialRoad!=null&&initialRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&initialRoad.Shape!=RefinedSpatialRoad.Profile.Curb)
@@ -729,13 +742,32 @@ namespace VectorLab.Research
                 }
                 else for(int i=0;i<4;i++)restHub[i]=pose.Transform(restHub[i]);
                 Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
-                    roadPose:true,drivingRollDegrees:pose.Roll,drivingPitchDegrees:pose.Pitch,drivingLift:pose.Lift);
+                    roadPose:true,drivingRollDegrees:pose.Roll,drivingPitchDegrees:pose.Pitch,drivingLift:pose.Lift,drivingBoxes:solverBoxes,constrainDrivingBoxes:solverBoxes!=null);
+                Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
+            }
+            else if(solverBoxes!=null)
+            {
+                // Same options as the preset below plus the obstacle boxes.
+                Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,roadPose:true,drivingBoxes:solverBoxes,constrainDrivingBoxes:solverBoxes!=null);
                 Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
             graph=new RefinedComponentGraph(model,Solver);
             if(experimentalStructuralPowertrain)powertrainStructure=new SpatialPowertrainStructure(model,Solver,graph);
             Reset();
+            for(int i=0;i<4;i++)foreach(var box in this.obstacles)
+                if(SpatialWheelObstacleContact.Clearance(box,hub[i],WheelAxis(i),(float)Radius)<-1e-6f)
+                    throw new ArgumentException("Initial wheel overlaps an obstacle");
+        }
+        private readonly StaticBoxContact[] obstacles;
+        public int ObstacleCount=>obstacles.Length;
+        // Axle direction of the unsteered wheel. Detached wheels keep the last
+        // attached heading, like the visual pose.
+        private Vector3 WheelAxis(int i)
+        {
+            var forward=detached[i]?detachedForward[i]:RailForward(i);
+            var axis=Vector3.Cross(Vector3.up,forward);
+            return axis.sqrMagnitude>1e-8f?axis.normalized:Vector3.right;
         }
         public void Reset()
         {
@@ -1425,6 +1457,8 @@ namespace VectorLab.Research
             float fl=0,fr=0,rl=0,rr=0,attachedFl=0,attachedFr=0;
             double frontAligning=0,frontLeftCurb=0,frontRightCurb=0;
             var contactBefore=Solver.ContactImpulse;
+            var boxBefore=Solver.BoxContactImpulse;var constraintBefore=Solver.StaticConstraintImpulse;
+            Vector3 obstacleHub=Vector3.zero;int obstacleHubHits=0;double obstacleHubLoss=0;
             bool audit=road!=null&&road.AuditBodyTerrainEnergy;
             double elasticStart=audit?SpatialBodyTerrainContact.StoredEnergy(Model,Solver,road):0;
             double elasticPrevious=elasticStart,maxPositiveSliceResidual=0;
@@ -1662,6 +1696,21 @@ namespace VectorLab.Research
                         ccdHits++;ccdLoss+=response.KineticLoss;
                     }
                     else hub[i]+=velocity[i]*h;
+                    if(obstacles.Length>0)
+                    {
+                        // Frictionless, inelastic endpoint contact. The hub is
+                        // pushed to the face; the guides and strut carry the
+                        // reaction into the body on the next slices.
+                        var axis=WheelAxis(i);
+                        foreach(var box in obstacles)
+                        {
+                            var contact=SpatialWheelObstacleContact.Resolve(box,hub[i],velocity[i],WheelMass,axis,TireRadius(i));
+                            if(contact.Correction==0&&contact.Impulse.sqrMagnitude==0)continue;
+                            hub[i]=contact.Position;velocity[i]=contact.Velocity;
+                            roadImpulse+=contact.Impulse;
+                            obstacleHub+=contact.Impulse;obstacleHubHits++;obstacleHubLoss+=contact.KineticLoss;
+                        }
+                    }
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=roadImpulse;
                 }
@@ -1820,17 +1869,26 @@ namespace VectorLab.Research
                 {
                     tractionYaw+=tireYaw[i].Yaw;bodyReactionYaw+=transferYaw[i].BodyYaw;hubReactionYaw+=transferYaw[i].HubYaw;
                 }
-                yawEligible&=ccdHits==0&&bodyTerrainHits==0&&
-                    (Solver.ContactImpulse-contactBefore).sqrMagnitude==0;
+                yawEligible&=ccdHits==0&&bodyTerrainHits==0&&obstacleHubHits==0&&
+                    (Solver.ContactImpulse-contactBefore).sqrMagnitude==0&&
+                    (Solver.StaticConstraintImpulse-constraintBefore).sqrMagnitude==0;
                 LastOrbitalYawAudit=new OrbitalYawAudit(yawEligible,BodyOrbitalYaw(LastTireYawOrigin)-bodyYawStart,
                     HubOrbitalYaw(LastTireYawOrigin)-hubYawStart,tractionYaw,bodyReactionYaw,hubReactionYaw);
             }
+            var bodyContact=Solver.ContactImpulse-contactBefore+bodyTerrain;var obstacleBody=Vector3.zero;
+            if(obstacles.Length>0)
+            {
+                // Sustained box pressure is a constraint force, not an impact.
+                var held=Solver.StaticConstraintImpulse-constraintBefore;
+                bodyContact+=held;obstacleBody=Solver.BoxContactImpulse-boxBefore+held;
+            }
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
-                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
+                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),bodyContact,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
                 audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased,
                 tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices,gearLoss,finalDriveLoss,
-                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss,pressureElasticBefore,pressureElasticAfter);
+                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss,pressureElasticBefore,pressureElasticAfter,
+                obstacleHub,obstacleHubHits,obstacleHubLoss,obstacleBody);
         }
     }
 }

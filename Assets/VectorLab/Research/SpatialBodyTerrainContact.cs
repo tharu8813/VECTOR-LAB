@@ -74,10 +74,12 @@ namespace VectorLab.Research
             return mass*(x<=capDepth?.5*k*x*x:
                 .5*k*capDepth*capDepth+MaxAcceleration*(x-capDepth));
         }
+        // Obstacle boxes are separate solids resolved inside the solver, so they
+        // do not duplicate the road reaction. A solver plane would.
         public static double StoredEnergy(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road)
         {
             if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
-                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0||solver.BoxCount!=0)
+                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0)
                 throw new ArgumentException("Body terrain requires a matching road-only solver");
             double total=0;
             for(int i=0;i<model.NodeCount;i++)
@@ -95,7 +97,7 @@ namespace VectorLab.Research
         public static Result Apply(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road,float dt)
         {
             if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
-                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0||solver.BoxCount!=0)
+                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0)
                 throw new ArgumentException("Body terrain requires a matching road-only solver");
             Vector3 total=Vector3.zero,friction=Vector3.zero;
             int hits=0;double work=0,loss=0;float depth=0;
