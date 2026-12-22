@@ -300,7 +300,7 @@ namespace VectorLab.Research
             }
         }
 
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false,float drivingRollDegrees=0,float drivingLift=0,float drivingPitchDegrees=0,bool roadPose=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false,float drivingRollDegrees=0,float drivingLift=0,float drivingPitchDegrees=0,bool roadPose=false,bool constrainDrivingBoxes=false)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -314,6 +314,7 @@ namespace VectorLab.Research
             if(drivingBoxes!=null&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Choose one obstacle mode.");
             if(drivingGround&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Driving ground is not a research impact mode.");
             if(drivingGround)planes=new[]{new StaticPlaneContact(Vector3.up,0,.05f,.5f,staticFriction:.55f,kineticFriction:.4f)};
+            if(constrainDrivingBoxes&&(drivingBoxes==null||!(drivingGround||roadPose)))throw new ArgumentException("Box constraint requires a driving pose with boxes");
             StaticBoxContact[] boxes=drivingBoxes;
             if(sideObstacle!=0)
             {
@@ -330,7 +331,7 @@ namespace VectorLab.Research
             if(float.IsNaN(drivingRollDegrees)||float.IsInfinity(drivingRollDegrees)||Math.Abs(drivingRollDegrees)>180||
                 float.IsNaN(drivingLift)||float.IsInfinity(drivingLift)||drivingLift<(roadPose?-2:0)||drivingLift>10||
                 float.IsNaN(drivingPitchDegrees)||float.IsInfinity(drivingPitchDegrees)||Math.Abs(drivingPitchDegrees)>30||
-                (roadPose&&(drivingGround||frontalWall||sideObstacle!=0||roofStriker||drivingBoxes!=null))||
+                (roadPose&&(drivingGround||frontalWall||sideObstacle!=0||roofStriker))||
                 (!roadPose&&drivingPitchDegrees!=0)||(!drivingGround&&!roadPose&&(drivingRollDegrees!=0||drivingLift!=0)))
                 throw new ArgumentException("Invalid driving initial pose");
             var pose=nodes;
@@ -367,10 +368,14 @@ namespace VectorLab.Research
                 }
             }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:!drivingGround&&(frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0)),
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,
+                // The coupon constraint supports exactly one static contact. Driving
+                // poses use the box-only variant next to the road plane.
+                constrainRestingContact:!drivingGround&&!roadPose&&(frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0)),
                 rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
                 localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
-                axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation);
+                axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation,
+                constrainBoxRestingContact:constrainDrivingBoxes);
         }
     }
 }

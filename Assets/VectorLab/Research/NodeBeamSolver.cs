@@ -217,6 +217,8 @@ namespace VectorLab.Research
         public Vector3 FaceContactSupportImpulse { get; private set; }
         public double FaceContactCorrectionDistance { get; private set; }
         private readonly bool constrainRestingContact;
+        // Any number of frictionless boxes, next to an unconstrained plane.
+        private readonly bool constrainBoxRestingContact;
         private readonly bool coupledRestingContact;
         private readonly bool velocityRestingContact,auditDiscreteStages,predictiveRestingContact;
         public double VelocityConstraintKineticLoss { get; private set; }
@@ -513,7 +515,7 @@ namespace VectorLab.Research
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false, bool directPatchValidation = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false, bool directPatchValidation = false, bool constrainBoxRestingContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -526,7 +528,10 @@ namespace VectorLab.Research
             this.directPatchValidation=directPatchValidation;
             if(cachePatchBounds&&(!cacheFaceBounds||continuousFaceContact))throw new ArgumentException("Patch bounds require discrete triangle bounds cache.");
             if(groupFaceTravel&&(!cacheFaceTravel||continuousFaceContact))throw new ArgumentException("Grouped travel requires discrete travel cache.");
-            this.constrainRestingContact=constrainRestingContact;
+            if(constrainBoxRestingContact&&(constrainRestingContact||coupledRestingContact||continuousStaticContact))
+                throw new ArgumentException("Box resting constraint is a separate discrete contact mode.");
+            this.constrainBoxRestingContact=constrainBoxRestingContact;
+            this.constrainRestingContact=constrainRestingContact||constrainBoxRestingContact;
             this.coupledRestingContact=coupledRestingContact;
             this.velocityRestingContact=velocityRestingContact;
             this.auditDiscreteStages=auditDiscreteStages;
@@ -541,7 +546,7 @@ namespace VectorLab.Research
                 continuousSelfContact||continuousFaceContact||surfaceContacts==null||surfaceContacts.Length==0))
                 throw new ArgumentException("Coupled resting constraints require discrete static and face contacts.");
             faceReactions=coupledRestingContact?new Vector3[nodeSpecs.Length]:null;
-            constraintReactions=constrainRestingContact&&trackEnergy?new Vector3[nodeSpecs.Length]:null;
+            constraintReactions=this.constrainRestingContact&&trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartPositions=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartVelocities=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyContactSeen=trackEnergy?new bool[nodeSpecs.Length]:null;
@@ -731,6 +736,9 @@ namespace VectorLab.Research
                     if (box.Clearance(node.Position, node.Radius) < -1e-6f)
                         throw new ArgumentException("Initial node overlaps a contact box.");
             }
+            if(constrainBoxRestingContact)
+                foreach(var box in boxes)
+                    if(box.StaticFriction!=0)throw new ArgumentException("Box resting constraint requires frictionless boxes.");
             if(constrainRestingContact)
             {
                 if(planes.Length+boxes.Length!=1 ||
@@ -1245,6 +1253,7 @@ namespace VectorLab.Research
                 Array.Clear(constraintReactions,0,constraintReactions.Length);
             }
             else if(coupledRestingContact) ApplyCoupledRestingConstraints(h);
+            else if(constrainBoxRestingContact) ApplyBoxRestingConstraints(h);
             else if(constrainRestingContact) ApplyRestingForceConstraints(h);
             ProfileMark(ref profile,ProfileStage.Resting);
             if(!continuousFaceContact) GuardFaceTravel(h);
@@ -1507,19 +1516,45 @@ namespace VectorLab.Research
                     normal=planes[0].Normal;
                 }
                 else if(!boxes[0].TryRestingFace(positions[i],nodes[i].Radius,contactTolerance,out normal)) continue;
-                if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance) continue;
-                float inward=Vector3.Dot(forces[i],normal);
-                if(inward>=0) continue;
-                Vector3 reaction=-inward*normal;
-                // Use the actual rounded force increment for the impulse ledger.
-                Vector3 previous=forces[i];
-                forces[i]+=reaction;
-                reaction=forces[i]-previous;
-                StaticConstraintImpulse+=reaction*h;
-                nodeConstraintImpulses[i]+=reaction*h;
-                StaticConstraintCount++;
-                if(trackEnergy) constraintReactions[i]=reaction;
+                ConstrainRestingNode(i,normal,h,speedTolerance);
             }
+        }
+        // Same reaction for every box face, but without the single-obstacle
+        // restriction: a driving scene also has a frictional road plane.
+        // Driving coordinates reach tens of meters, where a float position
+        // cannot hold the 1e-6 coupon tolerance, so scale it by coordinate.
+        private void ApplyBoxRestingConstraints(float h)
+        {
+            if(trackEnergy) Array.Clear(constraintReactions,0,constraintReactions.Length);
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(nodes[i].Fixed) continue;
+                var p=positions[i];
+                float tolerance=1e-6f+2.4e-7f*Mathf.Max(Mathf.Abs(p.x),Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.z)));
+                float reach=nodes[i].Radius+tolerance;
+                foreach(var box in boxes)
+                {
+                    if(box.Min.x-p.x>reach||p.x-box.Max.x>reach||box.Min.y-p.y>reach||p.y-box.Max.y>reach||
+                        box.Min.z-p.z>reach||p.z-box.Max.z>reach)continue;
+                    if(!box.TryRestingFace(p,nodes[i].Radius,tolerance,out var normal))continue;
+                    ConstrainRestingNode(i,normal,h,1e-6f);
+                }
+            }
+        }
+        private void ConstrainRestingNode(int i,Vector3 normal,float h,float speedTolerance)
+        {
+            if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance) return;
+            float inward=Vector3.Dot(forces[i],normal);
+            if(inward>=0) return;
+            Vector3 reaction=-inward*normal;
+            // Use the actual rounded force increment for the impulse ledger.
+            Vector3 previous=forces[i];
+            forces[i]+=reaction;
+            reaction=forces[i]-previous;
+            StaticConstraintImpulse+=reaction*h;
+            nodeConstraintImpulses[i]+=reaction*h;
+            StaticConstraintCount++;
+            if(trackEnergy) constraintReactions[i]+=reaction;
         }
 
         private void RecordSelfContact(int a,int b,SpherePairContact.Result result)
