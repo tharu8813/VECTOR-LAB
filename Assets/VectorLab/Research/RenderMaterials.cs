@@ -48,6 +48,12 @@ namespace VectorLab.Research
             if(material.HasProperty("_UnlitColor"))material.SetColor("_UnlitColor",color);
             if(material.HasProperty("_Color"))material.SetColor("_Color",color);
         }
+        // Glow in screen brightness: 1 is white at any exposure. HDRP only.
+        public static void SetGlow(Material material,Color color)
+        {
+            if(material==null||!material.HasProperty("_EmissiveExposureWeight"))return;
+            material.SetFloat("_EmissiveExposureWeight",0);material.SetColor("_EmissiveColor",color);
+        }
         public static Material Create(Shader shader,string name,Color color)
         {
             var material=new Material(shader){name=name};

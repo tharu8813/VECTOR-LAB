@@ -824,7 +824,10 @@ namespace VectorLab.Research
             Require(TimeOfDay==SpatialDaytime.Time.Night&&HeadlightsOn&&headlights[0].enabled&&
                 headlights[1].transform.localPosition.x-headlights[0].transform.localPosition.x>1&&
                 headlights[0].transform.localPosition.z>DrivingCenter.z+2,"Night headlights");
-            SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));Require(TimeOfDay==SpatialDaytime.Time.Day&&!headlights[0].enabled,"Back to day");
+            // Materials have no glow without a graphics device; the render capture checks those.
+            UpdateLamps();float tail=TailGlow;lastBrake=1;UpdateLamps();float braking=TailGlow;lastBrake=0;
+            Require(tail>0&&braking>tail*2,"Tail and brake lamps");
+            SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));Require(TailGlow==0,"Lamps off by day");Require(TimeOfDay==SpatialDaytime.Time.Day&&!headlights[0].enabled,"Back to day");
             spatialMap=SpatialMap.Pad;spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
             Require(!spatialSession.RoadHandling&&spatialSession.Powertrain.ForwardSpeedLimit==RefinedDrivingPowertrain.PadSpeedLimit,"Pad keeps its limits");
             Require(DrivingObstacleCount==0&&track.Scenario==RefinedDrivingTrack.Mode.Free,"Crash area off");
@@ -1568,6 +1571,7 @@ namespace VectorLab.Research
                 foreach(SpatialRunwayScenery.Part part in Enum.GetValues(typeof(SpatialRunwayScenery.Part)))
                 {
                     var material=MakeMaterial("Airport "+part,colors[(int)part],part>=SpatialRunwayScenery.Part.WhiteLight);
+                    if(part==SpatialRunwayScenery.Part.Glass)windowMaterial=material;
                     mapMaterials.Add(material);Piece(part.ToString(),SpatialRunwayScenery.CreateMesh(part),material);
                 }
             }
@@ -1737,6 +1741,21 @@ namespace VectorLab.Research
                 if(headlights[i]!=null)headlights[i].enabled=on;
             }
         }
+        // Material groups of the source sedan.
+        private const int TailLampPanel=5,HeadLampPanel=6;
+        private Material windowMaterial;
+        private float TailGlow=>lastBrake>.02f?2.5f:HeadlightsOn?.45f:0;
+        private void UpdateLamps()
+        {
+            if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
+            {
+                float tail=TailGlow;
+                RenderMaterials.SetGlow(sedanMaterials[TailLampPanel],new Color(tail,tail*.05f,tail*.03f));
+                float head=HeadlightsOn?2:0;
+                RenderMaterials.SetGlow(sedanMaterials[HeadLampPanel],new Color(head,head*.95f,head*.86f));
+            }
+            RenderMaterials.SetGlow(windowMaterial,TimeOfDay==SpatialDaytime.Time.Day?Color.black:new Color(.62f,.44f,.22f));
+        }
         private void PlaceHeadlights(Vector3 center,Vector3 heading)
         {
             if(!HeadlightsOn||spatialSession==null)return;
@@ -1766,7 +1785,7 @@ namespace VectorLab.Research
             if(solver==null||drivingCamera==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
-            PlaceHeadlights(center,heading);
+            PlaceHeadlights(center,heading);UpdateLamps();
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             var activeRoad=spatialSession?.Road;
@@ -1827,6 +1846,7 @@ namespace VectorLab.Research
             {spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();}
             int time=Array.IndexOf(args,"-vector-render-time");
             if(time>=0)SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),args[time+1],true));
+            if(Array.IndexOf(args,"-vector-render-brake")>=0){scriptedDrive=true;scriptedBrake=1;}
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;
             yield return new WaitForEndOfFrame();
@@ -1839,6 +1859,8 @@ namespace VectorLab.Research
                 frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
                 var result=RenderCapture.Save(frame,path);
+                if(RenderMaterials.IsHdrp&&Mathf.Abs(sedanMaterials[TailLampPanel].GetColor("_EmissiveColor").r-TailGlow)>.01f)
+                    throw new InvalidOperationException("Tail lamp material does not glow");
                 string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
                 string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline}");
                 if(!result.Plausible)throw new InvalidOperationException("Rendered frame implausible: "+summary);
