@@ -122,6 +122,7 @@ namespace VectorLab.Research
                     Name="Runway";Instruction="3 km straight, yellow line every 500 m. Brake from top speed at the orange line (2,700 m).";
                     strips.Add(new Strip(-halfWidth,halfWidth,minZ,maxZ,grass:true));
                     strips.Add(new Strip(-RunwayHalfWidth,RunwayHalfWidth,-30,RunwayLength+30));
+                    strips.Add(new Strip(SpatialRunwayScenery.ApronMinX,-RunwayHalfWidth,SpatialRunwayScenery.ApronMinZ,SpatialRunwayScenery.ApronMaxZ));
                     // Parallel taxiway with four links to drive back on.
                     strips.Add(new Strip(60,78,-30,RunwayLength+30));
                     Line(69,RunwayLength*.5f,.3f,RunwayLength+40,MarkKind.Yellow);

@@ -141,7 +141,7 @@ namespace VectorLab
                 Require(Finite(tick.GroundImpulse)&&rig.Solver.ElapsedTime>0,"Track solver integration tick");
             }
             var runway=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway);
-            Require(runway.Obstacles.Length==0&&runway.Strips.Length==7&&runway.Contains(new Vector3(0,0,3000))&&
+            Require(runway.Obstacles.Length==0&&runway.Strips.Length==8&&runway.Contains(new Vector3(0,0,3000))&&
                 !runway.Contains(new Vector3(0,0,3061))&&!runway.Contains(new Vector3(101,0,0)),"Runway bounds");
             foreach(var strip in runway.Strips)
                 Require(runway.Contains(strip.Center-strip.Size*.5f)&&runway.Contains(strip.Center+strip.Size*.5f)&&

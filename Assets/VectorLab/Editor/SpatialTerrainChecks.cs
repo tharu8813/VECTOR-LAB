@@ -53,7 +53,7 @@ namespace VectorLab
             }
             var runway=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad();
             Require(runway.GripAt(new Vector3(0,0,1500))==1&&runway.GripAt(new Vector3(69,0,1500))==1&&runway.GripAt(new Vector3(45,0,1000))==1&&
-                runway.GripAt(new Vector3(45,0,1500))==SpatialTerrain.GrassGrip&&runway.GripAt(new Vector3(-40,0,20))==SpatialTerrain.GrassGrip,"Runway grip areas");
+                runway.GripAt(new Vector3(45,0,1500))==SpatialTerrain.GrassGrip&&runway.GripAt(new Vector3(-40,0,-20))==SpatialTerrain.GrassGrip&&runway.GripAt(new Vector3(-40,0,100))==1,"Runway grip areas");
         }
         private struct Ride{public float Peak,Air,Speed,Side,EndZ;public int AirTicks;public double Residual;}
         // Drive straight at a held speed over the ramp, then stop.

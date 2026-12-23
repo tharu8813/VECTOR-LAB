@@ -788,7 +788,7 @@ namespace VectorLab.Research
             // Runway: past the pad's speed limit and through an origin shift.
             spatialMap=SpatialMap.Runway;spatialTireMode=0;
             ResetFor(RefinedAxleDifferential.Mode.LimitedSlip,abs:true,tcs:true);
-            Require(track.Scenario==RefinedDrivingTrack.Mode.Runway&&DrivingObstacleCount==0&&spatialSession.RoadHandling&&
+            Require(track.Scenario==RefinedDrivingTrack.Mode.Runway&&spatialSession.ObstacleField!=null&&mapMeshes.Count==8&&spatialSession.RoadHandling&&
                 (drivingCamera==null||drivingCamera.farClipPlane==RunwayFarClip),"Runway setup");
             for(int i=0;i<2400&&DrivingCenter.z<260;i++)Step(gas:true);
             Refresh();CheckVisuals();
@@ -844,7 +844,7 @@ namespace VectorLab.Research
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
-                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():null,
+                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():null,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -1500,6 +1500,15 @@ namespace VectorLab.Research
                 if(padFarClip<=0)padFarClip=drivingCamera.farClipPlane;
                 drivingCamera.farClipPlane=RunwayActive?RunwayFarClip:MeadowActive?MeadowFarClip:padFarClip;
             }
+            // One mesh of the map under the current road object.
+            void Piece(string name,SpatialDrivingRoadPreset.SurfaceMesh data,Material material)
+            {
+                var mesh=new Mesh{name=name};
+                mesh.vertices=data.Vertices;mesh.normals=data.Normals;mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
+                mapMeshes.Add(mesh);
+                var piece=new GameObject(name);piece.transform.SetParent(roadObject.transform,false);
+                piece.AddComponent<MeshFilter>().sharedMesh=mesh;piece.AddComponent<MeshRenderer>().sharedMaterial=material;
+            }
             var road=spatialSession?.Road;
             bool custom=road!=null&&road.Shape!=RefinedSpatialRoad.Profile.Curb&&road.Shape!=RefinedSpatialRoad.Profile.Terrain;
             if(custom)
@@ -1522,14 +1531,6 @@ namespace VectorLab.Research
                 roadObject.transform.SetParent(transform,false);
                 spatialLowGripMaterial=MakeMaterial("Meadow grass",new Color(.23f,.33f,.13f));
                 RenderMaterials.SetColor(roadMaterial,new Color(.42f,.33f,.22f));
-                void Piece(string name,SpatialDrivingRoadPreset.SurfaceMesh data,Material material)
-                {
-                    var mesh=new Mesh{name=name};
-                    mesh.vertices=data.Vertices;mesh.normals=data.Normals;mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
-                    mapMeshes.Add(mesh);
-                    var piece=new GameObject(name);piece.transform.SetParent(roadObject.transform,false);
-                    piece.AddComponent<MeshFilter>().sharedMesh=mesh;piece.AddComponent<MeshRenderer>().sharedMaterial=material;
-                }
                 for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
                     Piece("Grass tile",SpatialDrivingRoadPreset.CreateMeadowTile(x,z),spatialLowGripMaterial);
                 var trunk=MakeMaterial("Tree trunks",new Color(.36f,.26f,.18f));var leaves=MakeMaterial("Leaves",new Color(.17f,.34f,.14f));
@@ -1552,6 +1553,13 @@ namespace VectorLab.Research
                     var piece=Primitive(strip.Grass?"Grass":"Asphalt",PrimitiveType.Cube,strip.Center,strip.Size);
                     piece.transform.SetParent(roadObject.transform,false);
                     piece.GetComponent<Renderer>().sharedMaterial=strip.Grass?spatialLowGripMaterial:roadMaterial;
+                }
+                Color[] colors={new Color(.62f,.63f,.62f),new Color(.24f,.29f,.34f),new Color(.09f,.16f,.21f),new Color(.36f,.42f,.47f),
+                    new Color(.52f,.51f,.48f),new Color(1,.95f,.8f),new Color(.1f,1,.3f),new Color(1,.1f,.08f)};
+                foreach(SpatialRunwayScenery.Part part in Enum.GetValues(typeof(SpatialRunwayScenery.Part)))
+                {
+                    var material=MakeMaterial("Airport "+part,colors[(int)part],part>=SpatialRunwayScenery.Part.WhiteLight);
+                    mapMaterials.Add(material);Piece(part.ToString(),SpatialRunwayScenery.CreateMesh(part),material);
                 }
             }
             else
@@ -1751,12 +1759,21 @@ namespace VectorLab.Research
         private System.Collections.IEnumerator RenderCheck()
         {
             var args=Environment.GetCommandLineArgs();
+            // Without focus the player pauses and the frame never comes.
+            Application.runInBackground=true;
             int index=Array.IndexOf(args,"-vector-render-png");
             string path=index+1<args.Length?args[index+1]:null;
             if(Array.IndexOf(args,"-vector-render-runway")>=0)
             {
                 spatialMap=SpatialMap.Runway;ResetPreview();PausePreview();
                 for(int i=0;i<1500;i++)StepDrivingForSmoke(true,false,false,0,null,null);
+                cameraSnap=true;RunPreview();
+            }
+            // Just after the start, with the airport buildings ahead.
+            if(Array.IndexOf(args,"-vector-render-airport")>=0)
+            {
+                spatialMap=SpatialMap.Runway;showDrivingHud=false;ResetPreview();PausePreview();
+                for(int i=0;i<300;i++)StepDrivingForSmoke(true,false,false,0,null,null);
                 cameraSnap=true;RunPreview();
             }
             if(Array.IndexOf(args,"-vector-render-meadow")>=0)
