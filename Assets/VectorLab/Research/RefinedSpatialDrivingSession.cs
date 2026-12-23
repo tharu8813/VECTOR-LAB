@@ -152,7 +152,20 @@ namespace VectorLab.Research
         }
         // Do not let the momentum of a separated wheel drive the vehicle speedometer.
         public float ForwardSpeed=>Vector3.Dot(Rig.Solver.Momentum()/Rig.SprungMass,Heading);
-        public Vector3 Center=>(Rig.Solver.Position(14)+Rig.Solver.Position(15))*.5f;
+        private Vector3 LocalCenter=>(Rig.Solver.LocalPosition(14)+Rig.Solver.LocalPosition(15))*.5f;
+        public Vector3 Center=>LocalCenter+Rig.Solver.Origin;
+        // Keep the numbers small on long drives. Whole steps of 128 m subtract
+        // exactly, and nothing changes on the 130 m test pad around the start.
+        public const float OriginStep=128;
+        private void FollowOrigin()
+        {
+            if(Road!=null||!RecenterOrigin)return;
+            var c=LocalCenter;
+            if(!(Math.Abs(c.x)>OriginStep||Math.Abs(c.z)>OriginStep))return;
+            Rig.ShiftOrigin(new Vector3((float)Math.Round(c.x/OriginStep)*OriginStep,0,(float)Math.Round(c.z/OriginStep)*OriginStep));
+        }
+        // Off only to reproduce the rounding problem in checks.
+        public bool RecenterOrigin { get; set; }=true;
         public bool DriftModeAvailable=>Rig.ExperimentalDriftMode;
         public bool DriftModeActive=>Rig.DriftModeActive;
         public bool SetDriftMode(bool active)=>Rig.SetDriftMode(active);
@@ -177,6 +190,7 @@ namespace VectorLab.Research
                 throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
+            FollowOrigin();
             float previousSteering=Steering;
             Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt);
             var left=RefinedSuspensionSupport.Corner.RearLeft;

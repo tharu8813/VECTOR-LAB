@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using UnityEngine;
 using VectorLab.Research;
 
@@ -45,13 +46,17 @@ namespace VectorLab
                 "VECTOR LAB FAR BOUNDS PASS | {0} m | rejected {1} | near {2} | smallest clearance {3:F3} mm",
                 NodeFaceContact.CoordinateLimit,rejected,near,closest*1000));
         }
-        public static void Run()
+        private static RefinedSpatialDrivingSession Create(bool recenter=true,StaticBoxContact[] boxes=null)=>
+            new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,
+                experimentalAbs:true,experimentalTcs:true,obstacles:boxes){RecenterOrigin=recenter};
+        // Full throttle with the wheel released. Without re-centring, float
+        // rounding shakes the drivetrain and pushes the car tens of metres
+        // off its line; the contact shortcuts are checked in that state too.
+        private static string Straight(bool recenter)
         {
-            Bounds();
-            var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,
-                experimentalAbs:true,experimentalTcs:true);
+            var s=Create(recenter);
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);var solver=s.Rig.Solver;
-            long queries=0;double residual=0;int ticks=0,far=0;
+            long queries=0;double residual=0;int ticks=0,far=0;float side=0,jump=0;var last=s.Center;
             while(s.Center.z<1060)
             {
                 Require(ticks++<120*70,"Reach 1060 m");
@@ -60,15 +65,61 @@ namespace VectorLab
                 var x=s.Step(gas);
                 residual=Math.Max(residual,(s.Rig.Momentum()-before-x.GroundImpulse-x.GravityImpulse-x.TireImpulse-x.BodyContactImpulse).magnitude);
                 Require(s.Center.y>.2f&&s.Center.y<1,"Body height "+s.Center.y);
+                side=Math.Max(side,Math.Abs(s.Center.x));jump=Math.Max(jump,(s.Center-last).magnitude);last=s.Center;
                 if(beyond){far++;queries+=solver.DiscreteFaceGeometryQueries-count;}
             }
             // Parts that really are close still need the exact test (a few
             // thousand per tick); without the shortcuts it is 280,000.
             Require(far>200&&queries<20000L*far,"Exact face tests beyond 1 km: "+queries+" in "+far+" ticks");
             Require(residual<.2&&s.ForwardSpeed>17&&s.Rig.BrokenGuideCount==0,"Drives normally beyond 1 km "+residual);
+            Require(jump<.2f,"World position stays continuous "+jump);
+            if(recenter)
+            {
+                Require(solver.Origin.z>=896&&Math.Abs(solver.LocalPosition(14).z)<200,"Origin follows the car");
+                Require(side<1,"Straight line with the wheel released "+side);
+                s.Reset();
+                Require(solver.Origin==Vector3.zero&&Math.Abs(s.Center.z)<1&&
+                    s.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft).z<3,"Reset returns to the start");
+            }
+            else Require(side>5&&solver.Origin==Vector3.zero,"The scenario still provokes the drift "+side);
+            return string.Format(CultureInfo.InvariantCulture,"{0} {1:F2} m aside, residual {2:F4} Ns",
+                recenter?"re-centred":"fixed origin",side,residual);
+        }
+        // The start area must not change at all.
+        private static void PadParity()
+        {
+            var a=Create(true);var b=Create(false);
+            for(int t=0;t<1200;t++)
+            {
+                var input=new RefinedSpatialDrivingSession.Input(gas:t%400<300,brake:t%400>=300,steer:t%200<100?.5f:-.5f);
+                a.Step(input);b.Step(input);
+                Require(a.Center.Equals(b.Center)&&a.Rig.Momentum().Equals(b.Rig.Momentum()),"Start area parity at tick "+t);
+            }
+            Require(a.Rig.Solver.Origin==Vector3.zero,"Start area keeps its origin");
+        }
+        // An obstacle far away must be hit where it stands.
+        private static float FarWall()
+        {
+            var wall=new StaticBoxContact(new Vector3(-4,0,320),new Vector3(4,2,321));
+            var s=Create(true,new[]{wall});float front=0;int ticks=0,hits=0;
+            while(hits<60)
+            {
+                Require(ticks++<120*60,"Reach the far wall");
+                s.Step(new RefinedSpatialDrivingSession.Input(gas:s.ForwardSpeed<8));
+                for(int i=0;i<s.Rig.Model.NodeCount;i++)front=Math.Max(front,s.Rig.Solver.Position(i).z);
+                if(s.Rig.Solver.BoxContactImpulseCount>0)hits++;
+                else Require(front<320.01f,"The wall stops the car from its first contact");
+            }
+            Require(s.Rig.Solver.Origin.z>=256&&s.Rig.Solver.BoxGeometry(0).Min.Equals(wall.Min),"World obstacle geometry");
+            Require(front>319.8f&&front<320.05f&&s.ForwardSpeed<4,"Far wall position "+front+" "+s.ForwardSpeed);
+            return front;
+        }
+        public static void Run()
+        {
+            string on=null,off=null;float wall=0;
+            Parallel.Invoke(Bounds,()=>on=Straight(true),()=>off=Straight(false),PadParity,()=>wall=FarWall());
             Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                "VECTOR LAB SPATIAL FAR DRIVE PASS | {0:F0} m | exact face tests {1} in {2} far ticks | residual {3:F4} Ns",
-                s.Center.z,queries,far,residual));
+                "VECTOR LAB SPATIAL FAR DRIVE PASS | 1060 m | {0} | {1} | wall at 320 m stops the front at {2:F3} m | start area identical",on,off,wall));
         }
     }
 }

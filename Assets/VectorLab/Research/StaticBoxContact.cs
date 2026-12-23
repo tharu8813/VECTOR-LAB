@@ -29,6 +29,9 @@ namespace VectorLab.Research
             StaticFriction = staticFriction; KineticFriction = kineticFriction;
         }
 
+        public StaticBoxContact Relative(Vector3 origin)=>
+            new StaticBoxContact(Min-origin,Max-origin,Restitution,BounceThreshold,StaticFriction,KineticFriction);
+
         // Restrict the shortcut to ordinary bounded coordinates. Extreme
         // or invalid inputs must follow Geometry's original validation path.
         private static bool Bounded(Vector3 p) =>

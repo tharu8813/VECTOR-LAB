@@ -298,7 +298,7 @@ namespace VectorLab.Research
         }
 
         private readonly StaticPlaneContact[] planes;
-        private readonly StaticBoxContact[] boxes;
+        private readonly StaticBoxContact[] boxes,worldBoxes;
         private readonly bool continuousStaticContact;
         private readonly bool continuousSelfContact;
         private readonly long[] sweptSelfPairs;
@@ -314,7 +314,7 @@ namespace VectorLab.Research
         // Immutable contact geometry for read-only visualization/debugging.
         public int PlaneCount => planes.Length;
         public StaticPlaneContact PlaneGeometry(int i)=>planes[i];
-        public StaticBoxContact BoxGeometry(int i)=>boxes[i];
+        public StaticBoxContact BoxGeometry(int i)=>worldBoxes[i];
         public long BoxContactImpulseCount { get; private set; }
         public long PlaneContactImpulseCount { get; private set; }
         public Vector3 BoxContactImpulse { get; private set; }
@@ -472,7 +472,20 @@ namespace VectorLab.Research
             return sum;
         }
         public bool BendActive(int i) => !broken[bends[i].Spec.LeftBeam] && !broken[bends[i].Spec.RightBeam];
-        public Vector3 Position(int i) => positions[i];
+        public Vector3 Position(int i) => positions[i]+Origin;
+        // Floats get coarser away from zero, and the stiff engine casings turn
+        // that rounding into shaking. Internal positions are relative to this
+        // point; Position and BoxGeometry stay in world coordinates.
+        public Vector3 Origin { get; private set; }
+        public Vector3 LocalPosition(int i) => positions[i];
+        internal void ShiftOrigin(Vector3 delta)
+        {
+            foreach(var plane in planes)
+                if(Vector3.Dot(plane.Normal,delta)!=0)throw new ArgumentException("Origin can only move along the contact planes");
+            Origin+=delta;
+            for(int i=0;i<positions.Length;i++)positions[i]-=delta;
+            for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
+        }
         public Vector3 Velocity(int i) => velocities[i];
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
@@ -731,6 +744,7 @@ namespace VectorLab.Research
                         throw new ArgumentException("Initial node overlaps a contact plane.");
             }
             boxes = contactBoxes == null ? Array.Empty<StaticBoxContact>() : (StaticBoxContact[])contactBoxes.Clone();
+            worldBoxes=(StaticBoxContact[])boxes.Clone();
             this.continuousStaticContact = continuousStaticContact;
             if (continuousStaticContact && boxes.Length > 0)
                 foreach (var node in nodes)
@@ -1004,6 +1018,7 @@ namespace VectorLab.Research
             UnchangedContactSweepsSkipped=0;
             StaticBoxBoundsRejected=StaticBoxExactQueries=StaticPairBuilds=0;staticPairAge=0;staticPairLife=-1;
             StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
+            Origin=Vector3.zero;Array.Copy(worldBoxes,boxes,boxes.Length);
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
