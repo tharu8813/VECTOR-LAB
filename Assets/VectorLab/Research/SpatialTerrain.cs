@@ -78,8 +78,22 @@ namespace VectorLab.Research
                         throw new ArgumentException("Overlapping ramps");
             }
         }
+        public bool Hills { get; }
+        private SpatialTerrain(bool hills):this(){Hills=hills;}
+        public static SpatialTerrain CreateMeadow()=>new SpatialTerrain(true);
+        // Height, slope and a curvature bound that hold within reach of a
+        // point. False near a ramp, whose corners are too sharp to bound.
+        public bool TryLocalPlane(double x,double z,double reach,out double y,out double dx,out double dz,out double curvature)
+        {
+            y=dx=dz=curvature=0;
+            foreach(var ramp in ramps)
+                if(x+reach>ramp.MinX&&x-reach<ramp.MaxX&&z+reach>ramp.MinZ&&z-reach<ramp.MaxZ)return false;
+            if(Hills){y=SpatialMeadow.Height(x,z,out dx,out dz);curvature=SpatialMeadow.MaxCurvature;}
+            return true;
+        }
         public double Height(double x,double z,out double dx,out double dz)
         {
+            if(Hills)return SpatialMeadow.Height(x,z,out dx,out dz);
             foreach(var ramp in ramps)
             {
                 double y=ramp.At(x,z,out dx,out dz);
@@ -89,6 +103,7 @@ namespace VectorLab.Research
         }
         public float Grip(double x,double z)
         {
+            if(Hills)return SpatialMeadow.Grip(x,z);
             if(paved.Length==0)return 1;
             foreach(var area in paved)if(area.Contains(x,z))return 1;
             return offGrip;

@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // The same box definitions are consumed by the solver and renderer.
     public sealed class RefinedDrivingTrack
     {
-        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway }
+        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway, Meadow }
         public enum MarkKind { White, Yellow, Orange, Blue }
         public enum DriftCourse { None, Skidpad, FigureEight, Slalom }
         public readonly struct Mark
@@ -54,6 +54,7 @@ namespace VectorLab.Research
             if((int)course<0||(int)course>3||course!=DriftCourse.None&&mode!=Mode.Free)throw new ArgumentException("Invalid drift course");
             Scenario=mode;Course=course;
             if(mode==Mode.Runway){BoundHalfWidth=100;BoundMinZ=-60;BoundMaxZ=RunwayLength+60;}
+            if(mode==Mode.Meadow){BoundHalfWidth=SpatialMeadow.HalfSize-5;BoundMinZ=-BoundHalfWidth;BoundMaxZ=BoundHalfWidth;}
             float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
             var strips=new List<Strip>();
             var marks=new List<Mark>();
@@ -61,10 +62,14 @@ namespace VectorLab.Research
             void Line(float x,float z,float width,float length,MarkKind kind=MarkKind.White)
                 =>marks.Add(new Mark(x,z,width,length,kind));
             // Continuous painted safety boundary, not a physical barrier.
+            // Flat paint would cut through the meadow's hills.
+            if(mode!=Mode.Meadow)
+            {
             Line(-halfWidth+.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
             Line(halfWidth-.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
             Line(0,minZ+.3f,2*halfWidth,.16f,MarkKind.Yellow);
             Line(0,maxZ-.3f,2*halfWidth,.16f,MarkKind.Yellow);
+            }
             switch(mode)
             {
                 case Mode.Free:
@@ -108,6 +113,10 @@ namespace VectorLab.Research
                         new SpatialTerrain.Ramp(20,2.5,40,1.2,10,2,2),      // jump
                         new SpatialTerrain.Ramp(31,2.5,40,1.2,12,10,12),    // bridge
                         new SpatialTerrain.Ramp(-31,.6,40,.8,8,4,8)});      // one side only
+                    break;
+                case Mode.Meadow:
+                    Name="Meadow";Instruction="1 km of hills. Follow the dirt road or cut across the slippery grass.";
+                    Terrain=SpatialTerrain.CreateMeadow();
                     break;
                 case Mode.Runway:
                     Name="Runway";Instruction="3 km straight, yellow line every 500 m. Brake from top speed at the orange line (2,700 m).";

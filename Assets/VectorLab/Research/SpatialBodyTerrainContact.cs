@@ -101,11 +101,23 @@ namespace VectorLab.Research
                 throw new ArgumentException("Body terrain requires a matching road-only solver");
             Vector3 total=Vector3.zero,friction=Vector3.zero;
             int hits=0;double work=0,loss=0;float depth=0;
+            // Most of the body is well above the ground. One tangent plane
+            // under the car with a curvature margin rules those parts out.
+            const double reach=4;
+            var center=solver.LocalPosition(14);double groundY=0,slopeX=0,slopeZ=0,curvature=0;
+            bool bounded=road.Terrain!=null&&road.Terrain.TryLocalPlane((double)center.x+solver.Origin.x,(double)center.z+solver.Origin.z,
+                reach,out groundY,out slopeX,out slopeZ,out curvature);
             for(int i=0;i<model.NodeCount;i++)
             {
                 var node=model.Node(i);
                 if(node.Fixed)continue;
-                var position=solver.LocalPosition(i);var velocity=solver.Velocity(i);
+                var position=solver.LocalPosition(i);
+                if(bounded)
+                {
+                    double ox=position.x-center.x,oz=position.z-center.z,away=Math.Sqrt(ox*ox+oz*oz)+node.Radius;
+                    if(away<reach&&position.y-node.Radius*1.1-.005>groundY+slopeX*ox+slopeZ*oz+.5*curvature*away*away)continue;
+                }
+                var velocity=solver.Velocity(i);
                 var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position,solver.Origin),dt,road.BodyTerrainFriction);
                 if(primary.Hits>0)solver.ApplyImpulse(i,primary.Impulse);
                 total+=primary.Impulse;hits+=primary.Hits;work+=primary.Work;

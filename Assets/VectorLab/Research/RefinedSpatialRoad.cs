@@ -98,10 +98,13 @@ namespace VectorLab.Research
             var sample=TerrainAt(position.x,position.z,origin);
             float height=position.y-sample.Point.y;
             // Only tires and body parts near the surface need it; fade it out.
-            float weight=.5f*Mathf.Clamp(2-Math.Abs(height),0,1);
+            // Hills are gentle: full steps settle at once. Ramp corners need
+            // the shorter ones.
+            bool hills=Terrain.Hills;
+            float weight=(hills?1:.5f)*Mathf.Clamp(2-Math.Abs(height),0,1);
             if(sample.Normal.y==1||weight==0)return sample;
             float x=position.x,z=position.z;
-            for(int i=0;i<6;i++)
+            for(int i=0;i<(hills?2:6);i++)
             {
                 var foot=position-sample.Normal*Vector3.Dot(position-sample.Point,sample.Normal);
                 x+=(foot.x-x)*weight;z+=(foot.z-z)*weight;

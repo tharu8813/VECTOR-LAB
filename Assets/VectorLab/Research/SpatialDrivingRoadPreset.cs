@@ -42,6 +42,41 @@ namespace VectorLab.Research
             internal SurfaceMesh(Vector3[] vertices,Vector3[] normals,int[] high,int[] low)
             {Vertices=vertices;Normals=normals;High=high;Low=low;}
         }
+        // One square of the meadow. Edges are shared, so tiles meet exactly.
+        public const int MeadowTile=100;
+        public static SurfaceMesh CreateMeadowTile(int tileX,int tileZ)
+        {
+            const int cells=50;
+            var vertices=new Vector3[(cells+1)*(cells+1)];var normals=new Vector3[vertices.Length];var triangles=new List<int>(cells*cells*6);
+            for(int z=0;z<=cells;z++)
+            for(int x=0;x<=cells;x++)
+            {
+                int index=z*(cells+1)+x,b=index+1,c=index+cells+1,d=c+1;
+                MeadowPoint(tileX*MeadowTile+2.0*x,tileZ*MeadowTile+2.0*z,0,out vertices[index],out normals[index]);
+                if(x<cells&&z<cells)triangles.AddRange(new[]{index,c,b,b,c,d});
+            }
+            return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>());
+        }
+        // Dirt road ribbon, lifted above the coarser grass mesh.
+        public static SurfaceMesh CreateMeadowRoad()
+        {
+            const int across=5;int rows=(int)(2*SpatialMeadow.HalfSize)+1;
+            var vertices=new Vector3[across*rows];var normals=new Vector3[vertices.Length];var triangles=new List<int>();
+            for(int z=0;z<rows;z++)
+            for(int x=0;x<across;x++)
+            {
+                double wz=z-SpatialMeadow.HalfSize,wx=SpatialMeadow.RoadX(wz,out _)+SpatialMeadow.RoadHalfWidth*(x*2.0/(across-1)-1);
+                int index=z*across+x,b=index+1,c=index+across,d=c+1;
+                MeadowPoint(wx,wz,.012,out vertices[index],out normals[index]);
+                if(x<across-1&&z<rows-1)triangles.AddRange(new[]{index,c,b,b,c,d});
+            }
+            return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>());
+        }
+        private static void MeadowPoint(double x,double z,double lift,out Vector3 point,out Vector3 normal)
+        {
+            double y=SpatialMeadow.Height(x,z,out double dx,out double dz);
+            point=new Vector3((float)x,(float)(y+lift),(float)z);normal=new Vector3((float)-dx,1,(float)-dz).normalized;
+        }
         // Ramps only, lifted 3 mm so their edges do not flicker on the pad.
         public static SurfaceMesh CreateRampMesh(RefinedSpatialRoad road)
         {
