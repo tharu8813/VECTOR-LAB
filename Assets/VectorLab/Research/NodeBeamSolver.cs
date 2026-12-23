@@ -1034,6 +1034,7 @@ namespace VectorLab.Research
             StaticBoxBoundsRejected=StaticBoxExactQueries=StaticPairBuilds=0;staticPairAge=0;staticPairLife=-1;
             StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
             Origin=Vector3.zero;Array.Copy(worldBoxes,boxes,boxes.Length);
+            travelSplit=1;travelSplitHold=0;TravelSplitSubsteps=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
@@ -1135,7 +1136,7 @@ namespace VectorLab.Research
             // Conservative explicit-integration guard, not a proof of nonlinear stability.
             if (!PassesMaterialStepGuard(h))
                 throw new ArgumentException("Substep too large for configured stiffness/damping.");
-            for (int s = 0; s < substeps; s++) { Integrate(h, gravity); ElapsedTime+=h; }
+            for (int s = 0; s < substeps; s++) { IntegrateSplit(h, gravity); ElapsedTime+=h; }
         }
 
         private void PrepareAxialGeometryChunk(int chunk)
@@ -1988,8 +1989,8 @@ namespace VectorLab.Research
                 foreach(var pair in faceTravelPairs)
                 {
                     FaceTravelPairChecks++;
-                    if((facePredictedVelocities[pair.Node]-facePredictedVelocities[pair.Vertex]).magnitude*h>.25f*nodes[pair.Node].Radius)
-                        throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                    float travel=(facePredictedVelocities[pair.Node]-facePredictedVelocities[pair.Vertex]).magnitude*h;
+                    if(travel>.25f*nodes[pair.Node].Radius)ExcessTravel(travel/(.25f*nodes[pair.Node].Radius));
                 }
                 return;
             }
@@ -1997,8 +1998,7 @@ namespace VectorLab.Research
             {
                 Vector3 v=PredictedVelocity(face.Node,h);FaceTravelVelocityEvaluations++;
                 float bound=.25f*nodes[face.Node].Radius;
-                if(ExceedsFaceTravel(v,face.A,h,bound)||ExceedsFaceTravel(v,face.B,h,bound)||ExceedsFaceTravel(v,face.C,h,bound))
-                    throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                CheckFaceTravel(v,face.A,h,bound);CheckFaceTravel(v,face.B,h,bound);CheckFaceTravel(v,face.C,h,bound);
             }
         }
 
@@ -2035,16 +2035,42 @@ namespace VectorLab.Research
                 foreach(int vertex in vertices)
                 {
                     FaceTravelPairChecks++;
-                    if((v-facePredictedVelocities[vertex]).magnitude*h>.25f*radius)
-                        throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                    float travel=(v-facePredictedVelocities[vertex]).magnitude*h;
+                    if(travel>.25f*radius)ExcessTravel(travel/(.25f*radius));
                 }
             }
         }
 
-        private bool ExceedsFaceTravel(Vector3 v,int vertex,float h,float bound)
+        private void CheckFaceTravel(Vector3 v,int vertex,float h,float bound)
         {
             FaceTravelPairChecks++;FaceTravelVelocityEvaluations++;
-            return (v-PredictedVelocity(vertex,h)).magnitude*h>bound;
+            float travel=(v-PredictedVelocity(vertex,h)).magnitude*h;
+            if(travel>bound)ExcessTravel(travel/bound);
+        }
+        // Parts crushed at very high speed can outrun the contact bound. In
+        // severe-damage mode the next substeps are split instead of stopping.
+        // Runs that never exceed the bound are untouched.
+        private const int MaxTravelSplit=8,TravelSplitHold=32;
+        private float excessTravel;
+        private int travelSplit=1,travelSplitHold;
+        public long TravelSplitSubsteps { get; private set; }
+        private void ExcessTravel(float ratio)
+        {
+            if(!ContinueThroughSevereDamage)
+                throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+            excessTravel=Math.Max(excessTravel,ratio);
+        }
+        private void IntegrateSplit(float h,Vector3 gravity)
+        {
+            int parts=travelSplit;float worst=0;
+            for(int p=0;p<parts;p++){excessTravel=0;Integrate(h/parts,gravity);worst=Math.Max(worst,excessTravel);}
+            if(parts>1)TravelSplitSubsteps++;
+            if(worst>0)
+            {
+                travelSplit=(int)Math.Min(MaxTravelSplit,Math.Ceiling(Math.Min(MaxTravelSplit,1.25*worst*parts)));
+                travelSplitHold=TravelSplitHold;
+            }
+            else if(parts>1&&--travelSplitHold<=0)travelSplit=1;
         }
 
         private float InverseMass(int i)=>nodes[i].Fixed?0:1f/nodes[i].Mass;
@@ -2099,7 +2125,11 @@ namespace VectorLab.Research
                 float depth=nodes[i].Radius-g.Distance;
                 if(depth<0)continue;
                 if(g.Distance<=1e-7f)
+                {
+                    // Exactly on the face there is no side to push to; the next substep has one.
+                    if(ContinueThroughSevereDamage)continue;
                     throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
+                }
                 if(prefiltered)
                 {
                     // The response moves only these four nodes.

@@ -33,6 +33,19 @@ namespace VectorLab
             for(int t=0;t<60;t++){s.Step(default);rebound=Math.Min(rebound,Along());}
             return -rebound/impact;
         }
+        // Thrown at a pole faster than the car drives. The elastic structure
+        // sheds faster parts and used to stop on the contact travel bound.
+        private static long Extreme(float speed,float pole,bool yielding)
+        {
+            var s=Session(new StaticBoxContact(new Vector3(pole-.2f,-.6f,20),new Vector3(pole+.2f,3,20.4f)),null,yielding);var solver=s.Rig.Solver;
+            for(int t=0;t<60;t++)s.Step(default);
+            for(int i=0;i<solver.NodeCount;i++)solver.ApplyImpulse(i,Vector3.forward*speed*s.Rig.Model.Node(i).Mass);
+            for(int i=0;i<4;i++)s.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,Vector3.forward*speed*RefinedSpatialSuspension.WheelMass);
+            for(int t=0;t<150;t++)s.Step(default);
+            Require(s.Rig.Momentum().z/s.Rig.TotalMass<.5f*speed,"Extreme crash is stopped");
+            long splits=solver.TravelSplitSubsteps;s.Reset();
+            Require(solver.TravelSplitSubsteps==0,"Reset clears the split");return splits;
+        }
         // Launch, ramps, hard steering and braking must not bend the structure.
         private static string Drive()
         {
@@ -71,12 +84,13 @@ namespace VectorLab
             // At 30 m/s and more a centered pole used to stop it on an overlong rail crush.
             // The poles at -.1 m used to stop the simulation on a crushed panel.
             var cases=new (float Speed,float? Pole)[]{(5,null),(8,null),(12,null),(16,null),(8,.05f),(12,.05f),(12,-.1f),(17,-.1f),(20,-.1f),(14,.5f),(30,.05f),(35,.05f)};
-            var r=new float[cases.Length];float old=0;string drive=null;
-            Parallel.For(0,cases.Length+2,i=>
+            var r=new float[cases.Length];float old=0;string drive=null;var split=new long[3];
+            Parallel.For(0,cases.Length+5,i=>
             {
                 if(i<cases.Length)r[i]=Crash(cases[i].Speed,cases[i].Pole);
                 else if(i==cases.Length)old=Crash(12,.05f,false);
-                else drive=Drive();
+                else if(i==cases.Length+1)drive=Drive();
+                else split[i-cases.Length-2]=i==cases.Length+2?Extreme(45,.2f,false):i==cases.Length+3?Extreme(45,.2f,true):Extreme(60,-.35f,true);
             });
             var text="";
             for(int i=0;i<r.Length;i++)
@@ -84,8 +98,9 @@ namespace VectorLab
                 string name=(cases[i].Pole.HasValue?F($"pole {cases[i].Pole.Value} m"):"wall")+F($" {cases[i].Speed} m/s {r[i]:P0}");
                 Require(r[i]>=0&&r[i]<.2f,name);text+=" | "+name;
             }
+            Require(split[0]>0,"Substeps split at the travel bound");
             Require(old>r[5]*2,"Yielding structure absorbs the crash "+old);
-            Debug.Log("VECTOR LAB CRASH REBOUND PASS | "+Collapsed()+" | "+drive+F($" | elastic structure {old:P0}")+text);
+            Debug.Log("VECTOR LAB CRASH REBOUND PASS | "+Collapsed()+" | "+drive+F($" | elastic structure {old:P0} | 45 and 60 m/s survive, split substeps {split[0]}/{split[1]}/{split[2]}")+text);
         }
     }
 }
