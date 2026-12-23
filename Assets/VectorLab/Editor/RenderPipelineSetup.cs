@@ -22,7 +22,7 @@ namespace VectorLab
         public const string VolumePath=Folder+"/DaylightVolume.asset";
         // Clear midday sun and the matching fixed camera exposure (EV100),
         // so batch renders and players do not depend on auto-exposure history.
-        public const float SunLux=100000f,DaylightExposure=14.5f;
+        public const float SunLux=100000f,DaylightExposure=13.5f;
 
         [MenuItem("Vector Lab/Render/Configure HDRP")]
         public static void ConfigureHdrp()

@@ -482,6 +482,13 @@ namespace VectorLab.Research
         // point; Position and BoxGeometry stay in world coordinates.
         public Vector3 Origin { get; private set; }
         public Vector3 LocalPosition(int i) => positions[i];
+        // Between ticks only; box count and contact settings stay as built.
+        internal void ReplaceBox(int i,StaticBoxContact world)
+        {
+            if(world==null||world.StaticFriction!=boxes[i].StaticFriction||world.KineticFriction!=boxes[i].KineticFriction||world.Restitution!=boxes[i].Restitution)
+                throw new ArgumentException("Replacement box needs the same material");
+            worldBoxes[i]=world;boxes[i]=world.Relative(Origin);
+        }
         internal void ShiftOrigin(Vector3 delta)
         {
             foreach(var plane in planes)

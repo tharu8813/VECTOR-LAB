@@ -799,7 +799,7 @@ namespace VectorLab.Research
             spatialMap=SpatialMap.Meadow;
             ResetFor(RefinedAxleDifferential.Mode.LimitedSlip,abs:true,tcs:true);
             Require(track.Scenario==RefinedDrivingTrack.Mode.Meadow&&spatialSession.Road?.Terrain!=null&&spatialSession.Road.Terrain.Hills&&
-                spatialSession.RoadHandling&&mapMeshes.Count==101,"Meadow setup");
+                spatialSession.RoadHandling&&mapMeshes.Count>150&&spatialSession.ObstacleField?.Count==SpatialMeadowScenery.Items.Count,"Meadow setup");
             for(int i=0;i<2400&&DrivingCenter.z<160;i++)
             {
                 float ahead=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;
@@ -844,6 +844,7 @@ namespace VectorLab.Research
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
+                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():null,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -1481,6 +1482,7 @@ namespace VectorLab.Research
             return driveHeading;
         }
         private const float RunwayFarClip=3500,MeadowFarClip=1500;
+        private readonly System.Collections.Generic.List<Material> mapMaterials=new System.Collections.Generic.List<Material>();
         private readonly System.Collections.Generic.List<Mesh> mapMeshes=new System.Collections.Generic.List<Mesh>();
         private const double RunwaySpeedLimit=70;
         private float padFarClip;
@@ -1530,6 +1532,14 @@ namespace VectorLab.Research
                 }
                 for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
                     Piece("Grass tile",SpatialDrivingRoadPreset.CreateMeadowTile(x,z),spatialLowGripMaterial);
+                var trunk=MakeMaterial("Tree trunks",new Color(.36f,.26f,.18f));var leaves=MakeMaterial("Leaves",new Color(.17f,.34f,.14f));
+                var rock=MakeMaterial("Rocks",new Color(.50f,.49f,.46f));mapMaterials.AddRange(new[]{trunk,leaves,rock});
+                for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
+                    foreach(SpatialMeadowScenery.Part part in Enum.GetValues(typeof(SpatialMeadowScenery.Part)))
+                    {
+                        var data=SpatialMeadowScenery.CreateTile(x,z,part);
+                        if(data.High.Length>0)Piece(part.ToString(),data,part==SpatialMeadowScenery.Part.Trunk?trunk:part==SpatialMeadowScenery.Part.Leaves?leaves:rock);
+                    }
                 Piece("Dirt road",SpatialDrivingRoadPreset.CreateMeadowRoad(),roadMaterial);
             }
             else if(track.Strips.Length>0)
@@ -1580,7 +1590,8 @@ namespace VectorLab.Research
                 obj.transform.localRotation=Quaternion.Euler(0,mark.Yaw,0);
                 obj.GetComponent<Renderer>().sharedMaterial=trackMarkMaterials[(int)mark.Kind];
             }
-            for(int i=0;i<solver.BoxCount;i++)
+            // Map scenery draws its own solids.
+            for(int i=0;i<(spatialSession?.ObstacleField!=null?0:solver.BoxCount);i++)
             {
                 var box=solver.BoxGeometry(i);
                 var obj=Primitive("Solid collision barrier "+i,PrimitiveType.Cube,(box.Min+box.Max)*.5f,box.Max-box.Min);
@@ -2535,6 +2546,7 @@ namespace VectorLab.Research
             trackMarkMaterials=null;track=null;driftMetrics=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
             foreach(var mesh in mapMeshes)if(mesh!=null)Destroy(mesh);mapMeshes.Clear();
+            foreach(var material in mapMaterials)if(material!=null)Destroy(material);mapMaterials.Clear();
             if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;
             if(spatialLowGripMaterial!=null)Destroy(spatialLowGripMaterial);spatialLowGripMaterial=null;
             if(roadMaterial!=null)Destroy(roadMaterial);roadMaterial=null;

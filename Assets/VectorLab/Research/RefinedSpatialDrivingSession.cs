@@ -94,8 +94,14 @@ namespace VectorLab.Research
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
             SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200,bool experimentalAsymmetricLsd=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
-            StaticBoxContact[] obstacles=null)
+            StaticBoxContact[] obstacles=null,SpatialObstacleField obstacleField=null)
         {
+            if(obstacleField!=null)
+            {
+                if(obstacles!=null)throw new ArgumentException("Use either fixed obstacles or an obstacle field");
+                ObstacleField=obstacleField;obstacles=new StaticBoxContact[SpatialObstacleField.Slots];
+                for(int i=0;i<obstacles.Length;i++){obstacles[i]=SpatialObstacleField.Parked(i);slotIds[i]=-1;}
+            }
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
             ExperimentalStructuralPowertrain=experimentalStructuralPowertrain;
@@ -189,6 +195,30 @@ namespace VectorLab.Research
             for(int i=0;i<frame;i++)solver.ApplyImpulse(i,impulse*(Rig.Model.Node(i).Mass/mass));
             return impulse;
         }
+        // Large maps: the nearest solids take turns in a few solver slots.
+        public SpatialObstacleField ObstacleField { get; }
+        private readonly int[] slotIds=new int[SpatialObstacleField.Slots],nearIds=new int[SpatialObstacleField.Slots];
+        public int NearObstacleCount { get; private set; }
+        private void FollowObstacles()
+        {
+            if(ObstacleField==null)return;
+            var c=Center;int count=ObstacleField.Select(c.x,c.z,SpatialObstacleField.Reach,nearIds);
+            NearObstacleCount=count;
+            for(int s=0;s<slotIds.Length;s++)
+                if(slotIds[s]>=0&&Array.IndexOf(nearIds,slotIds[s],0,count)<0)
+                {slotIds[s]=-1;Rig.ReplaceObstacle(s,SpatialObstacleField.Parked(s));}
+            for(int k=0;k<count;k++)
+            {
+                if(Array.IndexOf(slotIds,nearIds[k])>=0)continue;
+                int free=Array.IndexOf(slotIds,-1);
+                slotIds[free]=nearIds[k];Rig.ReplaceObstacle(free,ObstacleField.Box(nearIds[k]));
+            }
+        }
+        private void ClearObstacleSlots()
+        {
+            NearObstacleCount=0;if(ObstacleField==null)return;
+            for(int s=0;s<slotIds.Length;s++){slotIds[s]=-1;Rig.ReplaceObstacle(s,SpatialObstacleField.Parked(s));}
+        }
         // Off only to reproduce the rounding problem in checks.
         public bool RecenterOrigin { get; set; }=true;
         public bool DriftModeAvailable=>Rig.ExperimentalDriftMode;
@@ -196,7 +226,7 @@ namespace VectorLab.Research
         public bool SetDriftMode(bool active)=>Rig.SetDriftMode(active);
         public void Reset()
         {
-            Rig.Reset();Powertrain.Reset();Steering=0;LastAirImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
+            Rig.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;LastAirImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
             hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
@@ -215,7 +245,7 @@ namespace VectorLab.Research
                 throw new ArgumentException("Invalid spatial driving input");
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
-            FollowOrigin();
+            FollowOrigin();FollowObstacles();
             LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
             Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling);

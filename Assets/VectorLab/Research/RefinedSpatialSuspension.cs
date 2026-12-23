@@ -766,6 +766,11 @@ namespace VectorLab.Research
         }
         private readonly StaticBoxContact[] obstacles,worldObstacles;
         public int ObstacleCount=>obstacles.Length;
+        internal void ReplaceObstacle(int i,StaticBoxContact world)
+        {
+            Solver.ReplaceBox(i,world);
+            worldObstacles[i]=world;obstacles[i]=world.Relative(Solver.Origin);
+        }
         // Axle direction of the unsteered wheel. Detached wheels keep the last
         // attached heading, like the visual pose.
         private Vector3 WheelAxis(int i)
