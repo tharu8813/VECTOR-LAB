@@ -605,7 +605,7 @@ namespace VectorLab.Research
                 StepDrivingForSmoke(gas,reverse,brake,steer,manualGear,clutchPedal);
                 Require(Initialized&&!Running&&!DrivingOutsideTrack&&CompletedTicks==expected&&spatialSession.Ticks==expected,"Spatial runtime tick "+expected);
                 var t=spatialSession.LastTick;
-                double residual=(spatialSession.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse).magnitude;
+                double residual=(spatialSession.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse-spatialSession.LastAirImpulse).magnitude;
                 Require(!double.IsNaN(residual)&&!double.IsInfinity(residual)&&residual<2,"Spatial runtime momentum balance");
                 maxResidual=Math.Max(maxResidual,residual);
                 for(int i=0;i<4;i++)

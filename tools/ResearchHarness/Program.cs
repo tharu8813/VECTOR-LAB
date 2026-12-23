@@ -96,6 +96,7 @@ internal static class Program
         yield return ("spatial-crash-drive",VectorLab.SpatialCrashDriveChecks.Run);
         yield return ("spatial-cornering",VectorLab.SpatialCorneringChecks.Run);
         yield return ("spatial-far-drive",VectorLab.SpatialFarDriveChecks.Run);
+        yield return ("spatial-high-speed",VectorLab.SpatialHighSpeedChecks.Run);
         yield return ("spatial-powertrain-hud",SpatialPowertrainHudChecks);
         yield return ("spatial-analog-input",SpatialAnalogInputChecks);
         yield return ("spatial-gamepad-profile",SpatialGamepadProfileChecks);

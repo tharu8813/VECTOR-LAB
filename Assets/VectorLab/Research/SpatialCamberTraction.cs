@@ -18,7 +18,7 @@ namespace VectorLab.Research
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         private static double Clamp(double x,double lo,double hi)=>Math.Max(lo,Math.Min(hi,x));
         public static Impulses Evaluate(double forward,double lateral,double slip,RefinedTireFriction.Sample baseline,
-            double load,double surface,double lean,double dt,double inverseMass,double rollingInverse)
+            double load,double surface,double lean,double dt,double inverseMass,double rollingInverse,double lateralStiffness=1)
         {
             if(!Finite(forward)||!Finite(lateral)||!Finite(slip)||!Finite(load)||!Finite(surface)||!Finite(lean)||
                 !Finite(dt)||!Finite(inverseMass)||!Finite(rollingInverse)||load<0||
@@ -32,7 +32,7 @@ namespace VectorLab.Research
                     Math.Sign(jy)*Math.Min(Math.Abs(jy),Math.Abs(lateral)/inverseMass));
             // Rebuild the combined demand before clipping to a single ellipse.
             double x=RefinedTireFriction.LongitudinalGain*baseline.LongitudinalSlip/RefinedTireFriction.LongitudinalMu;
-            double y=(-RefinedTireFriction.LateralGain*baseline.LateralSlip+
+            double y=(-RefinedTireFriction.LateralGain*lateralStiffness*baseline.LateralSlip+
                 LeanGain*Clamp(lean,-1,1)*Math.Min(1,Math.Abs(forward)/RollingSpeedScale))/RefinedTireFriction.LateralMu;
             double norm=Math.Sqrt(x*x+y*y);
             double scale=norm>surface?surface/norm:1;

@@ -164,6 +164,29 @@ namespace VectorLab.Research
             if(!(Math.Abs(c.x)>OriginStep||Math.Abs(c.z)>OriginStep))return;
             Rig.ShiftOrigin(new Vector3((float)Math.Round(c.x/OriginStep)*OriginStep,0,(float)Math.Round(c.z/OriginStep)*OriginStep));
         }
+        // Quadratic drag of a sedan (drag area .66 m2) on the cabin and frame
+        // nodes, so debris is not dragged along. It is external to the rig
+        // tick; momentum audits add LastAirImpulse.
+        public const double AirDragCoefficient=.5*1.2*.66;
+        // Road car behaviour: mild understeer, air drag and steering that stays
+        // within grip. Off for drifting and for the original research vehicle.
+        public bool RoadHandling
+        {
+            get=>roadHandling;
+            set{roadHandling=value;Rig.FrontLateralStiffness=value?RefinedDrivingHandling.RoadFrontStiffness:1;}
+        }
+        private bool roadHandling;
+        public Vector3 LastAirImpulse { get; private set; }
+        private Vector3 ApplyAirDrag()
+        {
+            const int frame=43;
+            var solver=Rig.Solver;Vector3 momentum=Vector3.zero;float mass=0;
+            for(int i=0;i<frame;i++){float m=Rig.Model.Node(i).Mass;mass+=m;momentum+=solver.Velocity(i)*m;}
+            var velocity=momentum/mass;
+            var impulse=velocity*(float)(-AirDragCoefficient*velocity.magnitude*Dt);
+            for(int i=0;i<frame;i++)solver.ApplyImpulse(i,impulse*(Rig.Model.Node(i).Mass/mass));
+            return impulse;
+        }
         // Off only to reproduce the rounding problem in checks.
         public bool RecenterOrigin { get; set; }=true;
         public bool DriftModeAvailable=>Rig.ExperimentalDriftMode;
@@ -171,7 +194,7 @@ namespace VectorLab.Research
         public bool SetDriftMode(bool active)=>Rig.SetDriftMode(active);
         public void Reset()
         {
-            Rig.Reset();Powertrain.Reset();Steering=0;Ticks=0;LastTick=default;ResetForceFeedback();
+            Rig.Reset();Powertrain.Reset();Steering=0;LastAirImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
             hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
@@ -191,8 +214,9 @@ namespace VectorLab.Research
             float speed=ForwardSpeed;
             if(!Finite(speed)||Math.Abs(speed)>300)throw new InvalidOperationException("Spatial speed outside research range");
             FollowOrigin();
+            LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
-            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt);
+            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
@@ -206,7 +230,7 @@ namespace VectorLab.Research
                 bool braking=Powertrain.BrakeTorque>0;
                 double throttle=braking?0:Powertrain.ManualTransmission?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
                 bool aligned=gear!=0&&speed*Math.Sign(gear)>=-.35f;
-                double fade=Math.Max(0,Math.Min(1,((gear<0?3:18)-Math.Abs(speed))/1.5));
+                double fade=Powertrain.SpeedFade(speed);
                 bool clutchAllowed=!braking&&!Powertrain.Shifting&&aligned;
                 double engagement=clutchAllowed?
                     (input.ClutchPedal.HasValue?1.0-input.ClutchPedal.Value:(throttle>0||Math.Abs(speed)>1?1:0)):0;

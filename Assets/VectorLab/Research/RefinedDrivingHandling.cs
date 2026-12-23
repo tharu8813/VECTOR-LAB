@@ -12,9 +12,19 @@ namespace VectorLab.Research
             float t=Mathf.Clamp01((Mathf.Abs(speed)-4f)/14f);
             return MaximumSteering+(11f-MaximumSteering)*t*t*(3-2*t);
         }
-        public static float SteeringStep(float current,float input,float speed,float dt)
+        // A keyboard always asks for full lock. On the road full input means
+        // a .5 g request (about .6 g measured, spins start near .8): the turn geometry for the 3.3 m wheelbase plus the
+        // understeer of RoadFrontStiffness. The pad limit still applies.
+        public const double RoadFrontStiffness=.65,RoadLateralG=.5;
+        public static float RoadSteeringLimit(float speed)
         {
-            float target=Mathf.Clamp(input,-1,1)*SteeringLimit(speed);
+            double v=Math.Max(1,Math.Abs(speed));
+            return Math.Min(SteeringLimit(speed),(float)(RoadLateralG*(3.3*9.81/(v*v)+
+                (1/RoadFrontStiffness-1)/RefinedTireFriction.LateralGain)*180/Math.PI));
+        }
+        public static float SteeringStep(float current,float input,float speed,float dt,bool road=false)
+        {
+            float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed):SteeringLimit(speed));
             float rate=Mathf.Abs(input)<.001f?150f:100f;
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);

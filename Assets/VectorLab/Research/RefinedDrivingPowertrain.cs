@@ -11,6 +11,22 @@ namespace VectorLab.Research
         public const double IdleRpm=850,RedlineRpm=6500,FinalDrive=3.7,Efficiency=.88;
         public const double ShiftDuration=.22,MaxWheelTorque=750;
         public enum ShiftDecision { None, Accepted, Busy, DirectionInterlock, OverRev }
+        // The small test pad keeps the car within a low-speed envelope. Larger
+        // maps raise the forward limit; reverse stays at walking pace.
+        public const double PadSpeedLimit=18,ReverseSpeedLimit=3;
+        private double forwardSpeedLimit=PadSpeedLimit;
+        public double ForwardSpeedLimit
+        {
+            get=>forwardSpeedLimit;
+            set
+            {
+                if(!(value>=PadSpeedLimit&&value<=100))throw new ArgumentOutOfRangeException(nameof(value));
+                forwardSpeedLimit=value;
+            }
+        }
+        // Full drive until 1.5 m/s below the limit, then none at the limit.
+        internal double SpeedFade(double signedSpeed)=>
+            Clamp(((Gear<0?ReverseSpeedLimit:forwardSpeedLimit)-Math.Abs(signedSpeed))/1.5,0,1);
         public bool ManualTransmission { get; }
         public ShiftDecision LastShiftDecision { get; private set; }
         public int Gear { get; private set; }=1; // -1 reverse, 0 neutral (manual), 1..6 forward
@@ -82,9 +98,7 @@ namespace VectorLab.Research
             EngineRpm+= (target-EngineRpm)*(1-Math.Exp(-dt*12));
             double engineTorque=180*Clamp(1-.45*Math.Abs(EngineRpm-3500)/3500,.45,1);
             double limiter=Clamp((RedlineRpm-linked)/500,0,1);
-            // Keep the first playable arena within a low-speed envelope.
-            double speedLimit=Gear<0?3:18;
-            double speedFade=Clamp((speedLimit-Math.Abs(signedSpeed))/1.5,0,1);
+            double speedFade=SpeedFade(signedSpeed);
             WheelTorque=!Shifting&&requested==Math.Sign(Gear)?
                 Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade:0;
             BrakeTorque=900*(interlock?1:brakePedal);
@@ -129,8 +143,7 @@ namespace VectorLab.Research
             {
                 double engineTorque=180*Clamp(1-.45*Math.Abs(EngineRpm-3500)/3500,.45,1);
                 double limiter=Clamp((RedlineRpm-linked)/500,0,1);
-                double speedLimit=Gear<0?3:18;
-                double speedFade=Clamp((speedLimit-Math.Abs(signedSpeed))/1.5,0,1);
+                double speedFade=SpeedFade(signedSpeed);
                 WheelTorque=Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade;
             }
             BrakeTorque=900*(interlock?1:brake);

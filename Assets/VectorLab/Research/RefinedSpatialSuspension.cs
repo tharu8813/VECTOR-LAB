@@ -1184,6 +1184,20 @@ namespace VectorLab.Research
             }
             return SpatialRscController.SelectBrake(LastRsc,supported,available,ExperimentalAssistStabilization,rscHeldMask);
         }
+        // Tire force scales with load, so equal front and rear tires make a
+        // neutral car that stops straightening itself above about 30 m/s. A
+        // softer front response gives road-car understeer (about 3.9 deg/g at
+        // .65) without changing the grip limit. 1 keeps the research tires.
+        private double frontLateralStiffness=1;
+        public double FrontLateralStiffness
+        {
+            get=>frontLateralStiffness;
+            set
+            {
+                if(!(value>=.5&&value<=1))throw new ArgumentOutOfRangeException(nameof(value));
+                frontLateralStiffness=value;
+            }
+        }
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse,out double rollingLoss)
         {
             absReleased=0;aligningImpulse=0;rollingLoss=0;
@@ -1215,7 +1229,8 @@ namespace VectorLab.Research
                 }
                 else ResetSlidingGrip(i);
             }
-            var tire=RefinedTireFriction.Evaluate(u,v,w,load,radius,surface);
+            double lateralStiffness=i<2?FrontLateralStiffness:1;
+            var tire=RefinedTireFriction.Evaluate(u,v,w,load,radius,surface,lateralStiffness);
             double inverse=1.0/WheelMass,slip=radius*w-u,rollingInverse=inverse+radius*radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
             jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/rollingInverse);
@@ -1227,7 +1242,7 @@ namespace VectorLab.Research
                 var pose=AttachedWheelPose(i);
                 var axle=pose.Right*(float)Math.Cos(angle)-pose.Forward*(float)Math.Sin(angle);
                 double lean=-Vector3.Dot(axle,normal);
-                var experimental=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,h,inverse,rollingInverse);
+                var experimental=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,h,inverse,rollingInverse,lateralStiffness);
                 jx=experimental.Longitudinal;jy=experimental.Lateral;
             }
             if(ExperimentalTireRelaxation&&support.Attached&&!detached[i])
