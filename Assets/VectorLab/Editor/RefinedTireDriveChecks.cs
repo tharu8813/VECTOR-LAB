@@ -140,6 +140,14 @@ namespace VectorLab
                 var tick=rig.StepDriven(Dt,steps,new float[4],c);
                 Require(Finite(tick.GroundImpulse)&&rig.Solver.ElapsedTime>0,"Track solver integration tick");
             }
+            var runway=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway);
+            Require(runway.Obstacles.Length==0&&runway.Strips.Length==7&&runway.Contains(new Vector3(0,0,3000))&&
+                !runway.Contains(new Vector3(0,0,3061))&&!runway.Contains(new Vector3(101,0,0)),"Runway bounds");
+            foreach(var strip in runway.Strips)
+                Require(runway.Contains(strip.Center-strip.Size*.5f)&&runway.Contains(strip.Center+strip.Size*.5f)&&
+                    strip.Center.y+strip.Size.y*.5f<=1e-6f,"Runway surface within bounds");
+            foreach(var mark in runway.Markings)
+                Require(runway.Contains(mark.Center-mark.Size*.5f)&&runway.Contains(mark.Center+mark.Size*.5f),"Runway paint within bounds");
             // Several obstacles are supported only by the spatial vehicle.
             var area=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea);
             foreach(var mark in area.Markings)

@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // The same box definitions are consumed by the solver and renderer.
     public sealed class RefinedDrivingTrack
     {
-        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea }
+        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway }
         public enum MarkKind { White, Yellow, Orange, Blue }
         public enum DriftCourse { None, Skidpad, FigureEight, Slalom }
         public readonly struct Mark
@@ -19,7 +19,23 @@ namespace VectorLab.Research
             public Mark(float x,float z,float width,float length,MarkKind kind,float yaw=0)
             {Center=new Vector3(x,.008f,z);Size=new Vector3(width,.012f,length);Kind=kind;Yaw=yaw;}
         }
+        // Visual ground pieces. The tires feel one flat plane everywhere.
+        public readonly struct Strip
+        {
+            public readonly Vector3 Center,Size;
+            public readonly bool Grass;
+            public Strip(float minX,float maxX,float minZ,float maxZ,bool grass=false)
+            {
+                const float depth=.16f;
+                Center=new Vector3((minX+maxX)*.5f,(grass?-.02f:0)-depth*.5f,(minZ+maxZ)*.5f);
+                Size=new Vector3(maxX-minX,depth,maxZ-minZ);Grass=grass;
+            }
+        }
         public const float HalfWidth=40,MinZ=-35,MaxZ=125;
+        public const float RunwayLength=3000,RunwayHalfWidth=22.5f,RunwayBrakeZ=2700;
+        // Area this track may be driven in; the pad constants unless it is larger.
+        public readonly float BoundHalfWidth=HalfWidth,BoundMinZ=MinZ,BoundMaxZ=MaxZ;
+        public readonly Strip[] Strips;
         public readonly Mode Scenario;
         public readonly string Name,Instruction;
         public readonly StaticBoxContact[] Obstacles;
@@ -34,15 +50,18 @@ namespace VectorLab.Research
         {
             if((int)course<0||(int)course>3||course!=DriftCourse.None&&mode!=Mode.Free)throw new ArgumentException("Invalid drift course");
             Scenario=mode;Course=course;
+            if(mode==Mode.Runway){BoundHalfWidth=100;BoundMinZ=-60;BoundMaxZ=RunwayLength+60;}
+            float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
+            var strips=new List<Strip>();
             var marks=new List<Mark>();
             var boxes=new List<StaticBoxContact>();
             void Line(float x,float z,float width,float length,MarkKind kind=MarkKind.White)
                 =>marks.Add(new Mark(x,z,width,length,kind));
             // Continuous painted safety boundary, not a physical barrier.
-            Line(-HalfWidth+.3f,(MinZ+MaxZ)*.5f,.16f,MaxZ-MinZ,MarkKind.Yellow);
-            Line(HalfWidth-.3f,(MinZ+MaxZ)*.5f,.16f,MaxZ-MinZ,MarkKind.Yellow);
-            Line(0,MinZ+.3f,2*HalfWidth,.16f,MarkKind.Yellow);
-            Line(0,MaxZ-.3f,2*HalfWidth,.16f,MarkKind.Yellow);
+            Line(-halfWidth+.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
+            Line(halfWidth-.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
+            Line(0,minZ+.3f,2*halfWidth,.16f,MarkKind.Yellow);
+            Line(0,maxZ-.3f,2*halfWidth,.16f,MarkKind.Yellow);
             switch(mode)
             {
                 case Mode.Free:
@@ -82,6 +101,25 @@ namespace VectorLab.Research
                     boxes.Add(new StaticBoxContact(new Vector3(10,0,75),new Vector3(12.5f,2,76)));
                     Line(0,36,10,.3f,MarkKind.Yellow);Line(11.25f,73,2.5f,.3f,MarkKind.Yellow);
                     for(int z=0;z<=30;z+=10)Line(0,z,.12f,3);
+                    break;
+                case Mode.Runway:
+                    Name="Runway";Instruction="3 km straight, yellow line every 500 m. Brake from top speed at the orange line (2,700 m).";
+                    strips.Add(new Strip(-halfWidth,halfWidth,minZ,maxZ,grass:true));
+                    strips.Add(new Strip(-RunwayHalfWidth,RunwayHalfWidth,-30,RunwayLength+30));
+                    // Parallel taxiway with four links to drive back on.
+                    strips.Add(new Strip(60,78,-30,RunwayLength+30));
+                    Line(69,RunwayLength*.5f,.3f,RunwayLength+40,MarkKind.Yellow);
+                    foreach(float z in new[]{0f,1000f,2000f,RunwayLength})
+                    {strips.Add(new Strip(RunwayHalfWidth,60,z-12,z+12));Line(45,z,48,.3f,MarkKind.Yellow);}
+                    foreach(int side in new[]{-1,1})
+                    {
+                        Line(side*(RunwayHalfWidth-1),RunwayLength*.5f,.9f,RunwayLength);
+                        for(int i=0;i<4;i++)foreach(float z in new[]{25f,RunwayLength-25})
+                            Line(side*(4+4*i),z,1.8f,30);
+                    }
+                    for(int z=75;z<RunwayLength-60;z+=60)Line(0,z,.9f,30);
+                    for(int z=500;z<RunwayLength;z+=500)Line(0,z,2*RunwayHalfWidth-3,.6f,MarkKind.Yellow);
+                    Line(0,RunwayBrakeZ,2*RunwayHalfWidth-3,1.5f,MarkKind.Orange);
                     break;
                 default:throw new ArgumentOutOfRangeException(nameof(mode));
             }
@@ -123,7 +161,7 @@ namespace VectorLab.Research
                     (float)(Math.Atan2(d.x,d.z)*180/Math.PI)));
             }
             Line(0,4,3,.18f,MarkKind.Blue);
-            Obstacles=boxes.ToArray();Markings=marks.ToArray();
+            Obstacles=boxes.ToArray();Markings=marks.ToArray();Strips=strips.ToArray();
             void Lane(float half)
             {
                 Line(-half,52,.15f,112);Line(half,52,.15f,112);
@@ -144,7 +182,7 @@ namespace VectorLab.Research
             }
             return (float)Math.Sqrt(best);
         }
-        public bool Contains(Vector3 point)=>Math.Abs(point.x)<=HalfWidth&&point.z>=MinZ&&point.z<=MaxZ;
+        public bool Contains(Vector3 point)=>Math.Abs(point.x)<=BoundHalfWidth&&point.z>=BoundMinZ&&point.z<=BoundMaxZ;
     }
 
     // Observational telemetry: no forces, rewards, lap counting or steering.
