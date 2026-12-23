@@ -150,7 +150,10 @@ namespace VectorLab.Research
                 (double)p.z-max.z>pad||min.z-(double)p.z>pad;
         }
 
-        private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=1000&&Math.Abs(v.y)<=1000&&Math.Abs(v.z)<=1000;
+        // Coordinates are floats, so the closest point is off by up to about
+        // 1.1 mm at 4 km, still inside the 2 mm margin of the bounds above.
+        internal const float CoordinateLimit=4096;
+        private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=CoordinateLimit&&Math.Abs(v.y)<=CoordinateLimit&&Math.Abs(v.z)<=CoordinateLimit;
         private static bool Separated(float p,float a,float b,float c,double pad)=>
             (double)p-Math.Max(a,Math.Max(b,c))>pad||Math.Min(a,Math.Min(b,c))-(double)p>pad;
 

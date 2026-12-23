@@ -242,7 +242,7 @@ namespace VectorLab
             // Fixed triangle, plus a far triangle in the same patch first.
             // Test interior, edge, vertex, both face sides, and large-world
             // fallback. The old path remains the numerical oracle.
-            foreach(Vector3 origin in new[]{Vector3.zero,new Vector3(1001,0,0)})
+            foreach(Vector3 origin in new[]{Vector3.zero,new Vector3(1001,0,0),new Vector3(4097,0,0)})
             foreach(Vector3 start in new[]{new Vector3(1,1,.25f),new Vector3(-.12f,1,.25f),
                 new Vector3(-.12f,-.12f,.25f),new Vector3(1,1,-.25f)})
             {
@@ -270,7 +270,7 @@ namespace VectorLab
                 Require(b.FaceImpulseCount(0)==0&&b.FaceImpulseCount(1)>0,"Bounds feature engagement");
                 Require(a.DiscreteFaceGeometryQueries==b.DiscreteFaceGeometryQueries+b.DiscreteFaceBoundsRejected,
                     "Bounds candidate accounting");
-                if(origin.x==0)Require(b.DiscreteFaceBoundsRejected>0,"Far triangle rejection");
+                if(origin.x<4096)Require(b.DiscreteFaceBoundsRejected>0,"Far triangle rejection");
                 else Require(b.DiscreteFaceBoundsRejected==0,"Large-coordinate fallback");
                 b.Reset();Require(b.DiscreteFaceBoundsRejected==0&&b.DiscreteFaceGeometryQueries==0,"Bounds reset");
             }

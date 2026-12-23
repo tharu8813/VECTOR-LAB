@@ -68,8 +68,8 @@ namespace VectorLab.Research
     public sealed class ManagedFaceSweepPrefilter:IFaceSweepPrefilter
     {
         public static readonly ManagedFaceSweepPrefilter Instance=new ManagedFaceSweepPrefilter();
-        // Same bounds as NodeFaceContact: coordinates beyond 1 km fall back to exact geometry.
-        public const float CoordinateLimit=1000f;
+        // Same bounds as NodeFaceContact: coordinates beyond 4 km fall back to exact geometry.
+        public const float CoordinateLimit=NodeFaceContact.CoordinateLimit;
         // Margin over NodeFaceContact.ValidateSeparatedTriangle's thresholds
         // (1e-16 absolute, 1e-10 relative) so float rounding differences in
         // another compiler cannot turn a degenerate face into a skipped one.
