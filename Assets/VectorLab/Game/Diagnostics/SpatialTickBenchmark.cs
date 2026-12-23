@@ -185,6 +185,8 @@ namespace VectorLab.Game.Diagnostics
         // four samples eliminate machine load or thermal variation.
         private static void RunAxialComparison(string path,IAxialGeometryKernel kernel)
         {
+            // These experiments replace parts of the loop the kernel now runs.
+            RefinedSpatialDrivingSession.DefaultAxialForceKernel=null;
             var reference=CreateWarmedSession(false);
             var candidate=CreateWarmedSession(kernel==null,kernel);
             string experiment=kernel==null?"axial":"burst-axial";

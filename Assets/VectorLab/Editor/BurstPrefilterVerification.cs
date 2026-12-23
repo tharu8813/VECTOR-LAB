@@ -15,6 +15,7 @@ namespace VectorLab
         public static void Run()
         {
             RefinedTireDriveChecks.CheckFaceSweepPrefilter(BurstFaceSweepPrefilter.Instance,"burst");
+            AxialForceChecks.Run(BurstAxialForceKernel.Instance,"burst");
             int states=0,mismatches=0;
             var session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
             for(int t=0;t<240;t++)

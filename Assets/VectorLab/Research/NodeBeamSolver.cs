@@ -369,6 +369,10 @@ namespace VectorLab.Research
                 axialGeometryKernel=value;
             }
         }
+        // Whole axial force pass. Ignored while another axial experiment is
+        // active, because those need the full loop.
+        public IAxialForceKernel AxialForceKernel { get; set; }
+        public long AxialForceKernelPasses { get; private set; }
         private readonly System.Threading.Tasks.ParallelOptions axialParallelOptions;
         private readonly Action<int> axialGeometryChunk;
         public int AxialGeometryWorkers { get; }
@@ -1162,8 +1166,26 @@ namespace VectorLab.Research
                 System.Threading.Tasks.Parallel.For(0,AxialGeometryWorkers,axialParallelOptions,axialGeometryChunk);
                 AxialGeometryBatches++;
             }
+            var forceKernel=axialGeometryKernel!=null||axialGeometryChunk!=null?null:AxialForceKernel;
+            AxialForceArrays kernelData=default;
+            if(forceKernel!=null)
+            {
+                kernelData=new AxialForceArrays
+                {
+                    Beams=beams,Positions=positions,Velocities=velocities,Initial=initialDirections,Forces=forces,
+                    Original=originalLengths,Rest=restLengths,Broken=broken,CacheBend=reuseBendGeometry,TrackEnergy=trackEnergy,Step=h,
+                    BendLengths=bendCachedLengths,BendAxes=bendCachedAxes
+                };
+                AxialForceKernelPasses++;
+            }
             for (int i = 0; i < beams.Length; i++)
             {
+                if(forceKernel!=null)
+                {
+                    double loss=AxialDampingLoss;
+                    i=forceKernel.Run(i,in kernelData,ref loss);AxialDampingLoss=loss;
+                    if(i>=beams.Length)break;
+                }
                 if (broken[i]) continue;
                 var b = beams[i];
                 float length;Vector3 axis;

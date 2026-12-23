@@ -816,6 +816,8 @@ namespace VectorLab.Research
                 // Average of the drawn wheels, in the same space as the track.
                 Vector3 sum=Vector3.zero;for(int i=0;i<4;i++)sum+=DrivingWheelPosition(i);return sum/4;
             }
+            Require(RefinedSpatialDrivingSession.DefaultAxialForceKernel!=null&&solver.AxialForceKernelPasses>0,"Axial force kernel installed");
+            AxialForceChecks.Run(RefinedSpatialDrivingSession.DefaultAxialForceKernel,RefinedSpatialDrivingSession.DefaultAxialForceKernel.GetType().Name);
             spatialMap=SpatialMap.Pad;spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
             Require(!spatialSession.RoadHandling&&spatialSession.Powertrain.ForwardSpeedLimit==RefinedDrivingPowertrain.PadSpeedLimit,"Pad keeps its limits");
             Require(DrivingObstacleCount==0&&track.Scenario==RefinedDrivingTrack.Mode.Free,"Crash area off");
