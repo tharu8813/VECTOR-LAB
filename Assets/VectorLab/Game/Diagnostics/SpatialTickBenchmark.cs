@@ -171,7 +171,7 @@ namespace VectorLab.Game.Diagnostics
         {
             var boxes=obstacles?new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles:null;
             var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession(boxes):
-                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:obstacles,
+                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:obstacles,experimentalAbs:true,experimentalTcs:true,
                 reusePristineAxialStrain:reusePristineAxialStrain,obstacles:boxes);
             session.Rig.Solver.AxialGeometryKernel=kernel;
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);

@@ -41,7 +41,7 @@ namespace VectorLab.Game.Diagnostics
         private static void Run(bool advanced)
         {
             var s=advanced?SpatialBenchmarkPlan.CreateAdvancedSession():
-                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true);
+                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,experimentalAbs:true,experimentalTcs:true);
             string preset=advanced?"advanced":"default";
             double maxResidual=0,distance=0;float maxSpeed=0,stoppedHeight=0;var last=s.Center;
             var times=new List<double>(MinuteTicks);

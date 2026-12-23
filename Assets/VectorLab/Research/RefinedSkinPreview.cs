@@ -327,6 +327,9 @@ namespace VectorLab.Research
         public void ConfigureSpatialDriving(Camera camera)
         {
             ConfigureDriving(camera);spatialDrivingMode=true;drivingScenario=RefinedDrivingTrack.Mode.Free;
+            // Holding the throttle through a fast corner spins the rear-drive car
+            // without TCS. F8 and F10 still switch both off for drifting.
+            spatialAbs=spatialTcs=true;
         }
         public Vector3 DrivingWheelPosition(int i)
         {
@@ -460,6 +463,8 @@ namespace VectorLab.Research
                 }
                 if(wheelCount!=4||bodyCount!=1||GetComponentsInChildren<Collider>(true).Length!=0)
                     throw new InvalidOperationException("Release mesh hierarchy invalid");
+                if(spatialDrivingMode&&!(spatialSession.Rig.ExperimentalAbs&&spatialSession.Rig.ExperimentalTcs))
+                    throw new InvalidOperationException("Driving assists are not on by default");
                 int ticks=spatialDrivingMode?72:12;
                 for(int i=0;i<ticks;i++)
                 {
