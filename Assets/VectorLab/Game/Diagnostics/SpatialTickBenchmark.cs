@@ -169,10 +169,11 @@ namespace VectorLab.Game.Diagnostics
 
         private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false,IAxialGeometryKernel kernel=null)
         {
-            var boxes=obstacles?new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles:null;
-            var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession(boxes):
+            var area=obstacles?new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea):null;
+            var boxes=area?.Obstacles;var road=area?.CreateRoad();
+            var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession(boxes,road):
                 new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:obstacles,experimentalAbs:true,experimentalTcs:true,
-                reusePristineAxialStrain:reusePristineAxialStrain,obstacles:boxes);
+                reusePristineAxialStrain:reusePristineAxialStrain,obstacles:boxes,road:road);
             session.Rig.Solver.AxialGeometryKernel=kernel;
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);
             for(int i=0;i<SpatialBenchmarkPlan.WarmupTicks;i++)session.Step(gas);

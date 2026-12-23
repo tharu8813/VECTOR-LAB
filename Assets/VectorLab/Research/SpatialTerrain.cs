@@ -1,0 +1,97 @@
+using System;
+
+namespace VectorLab.Research
+{
+    // Ground of a map: a smooth height field plus grip per area, in world
+    // coordinates and double precision so it stays exact far from the start.
+    // A height field has no overhangs; walls and poles stay solid boxes.
+    public sealed class SpatialTerrain
+    {
+        // Straight ramp along +Z: up, level top, down, with rounded corners
+        // and sloped sides. Slopes stay below 1 so a tire can touch every face.
+        public sealed class Ramp
+        {
+            public readonly double CenterX,HalfWidth,StartZ,Height,UpLength,TopLength,DownLength;
+            public const double Skirt=1.6;
+            private readonly double upRound,downRound;
+            public double EndZ=>StartZ+UpLength+TopLength+DownLength;
+            public double MinX=>CenterX-HalfWidth-Skirt;
+            public double MaxX=>CenterX+HalfWidth+Skirt;
+            public double MinZ=>StartZ-upRound*.5;
+            public double MaxZ=>EndZ+downRound*.5;
+            public Ramp(double centerX,double halfWidth,double startZ,double height,double upLength,double topLength,double downLength)
+            {
+                if(!(halfWidth>=.3&&halfWidth<=50&&height>0&&height<=3&&topLength>=.5&&height/upLength<=.8&&height/downLength<=.8&&
+                    height*1.5/Skirt<=1.6&&Math.Abs(centerX)<=10000&&Math.Abs(startZ)<=10000&&upLength<=1000&&topLength<=1000&&downLength<=1000))
+                    throw new ArgumentException("Invalid ramp");
+                CenterX=centerX;HalfWidth=halfWidth;StartZ=startZ;Height=height;UpLength=upLength;TopLength=topLength;DownLength=downLength;
+                // Rounded corners must not overlap.
+                upRound=Math.Min(2,Math.Min(upLength,topLength));downRound=Math.Min(2,Math.Min(downLength,topLength));
+            }
+            // Integral of a slope that grows from 0 to 1 across the rounding.
+            private static double Rise(double u,double round,out double slope)
+            {
+                double half=round*.5;
+                if(u<=-half){slope=0;return 0;}
+                if(u>=half){slope=1;return u;}
+                slope=(u+half)/round;return (u+half)*(u+half)/(2*round);
+            }
+            internal double At(double x,double z,out double dx,out double dz)
+            {
+                dx=dz=0;
+                if(x<=MinX||x>=MaxX||z<=MinZ||z>=MaxZ)return 0;
+                double up=Height/UpLength,down=Height/DownLength,topZ=StartZ+UpLength,fallZ=topZ+TopLength;
+                double y=up*(Rise(z-StartZ,upRound,out double a)-Rise(z-topZ,upRound,out double b))-
+                    down*(Rise(z-fallZ,downRound,out double c)-Rise(z-EndZ,downRound,out double d));
+                double slope=up*(a-b)-down*(c-d);
+                double side=Math.Abs(x-CenterX)-HalfWidth;
+                if(side<=0){dz=slope;return y;}
+                double t=1-side/Skirt,weight=t*t*(3-2*t);
+                dx=-Math.Sign(x-CenterX)*y*6*t*(1-t)/Skirt;dz=slope*weight;
+                return y*weight;
+            }
+        }
+        public readonly struct Area
+        {
+            public readonly double MinX,MaxX,MinZ,MaxZ;
+            public Area(double minX,double maxX,double minZ,double maxZ){MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;}
+            public bool Contains(double x,double z)=>x>=MinX&&x<=MaxX&&z>=MinZ&&z<=MaxZ;
+        }
+        public const float GrassGrip=.5f;
+        private readonly Ramp[] ramps;
+        private readonly Area[] paved;
+        private readonly float offGrip;
+        public int RampCount=>ramps.Length;
+        public Ramp RampAt(int i)=>ramps[i];
+        // Without paved areas everything has full grip.
+        public SpatialTerrain(Ramp[] ramps=null,Area[] paved=null,float offPavementGrip=GrassGrip)
+        {
+            if(!(offPavementGrip>=0&&offPavementGrip<=2))throw new ArgumentException("Invalid terrain grip");
+            this.ramps=ramps==null?Array.Empty<Ramp>():(Ramp[])ramps.Clone();
+            this.paved=paved==null?Array.Empty<Area>():(Area[])paved.Clone();offGrip=offPavementGrip;
+            for(int i=0;i<this.ramps.Length;i++)
+            {
+                if(this.ramps[i]==null)throw new ArgumentException("Null ramp");
+                for(int j=0;j<i;j++)
+                    if(this.ramps[i].MinX<this.ramps[j].MaxX&&this.ramps[j].MinX<this.ramps[i].MaxX&&
+                        this.ramps[i].MinZ<this.ramps[j].MaxZ&&this.ramps[j].MinZ<this.ramps[i].MaxZ)
+                        throw new ArgumentException("Overlapping ramps");
+            }
+        }
+        public double Height(double x,double z,out double dx,out double dz)
+        {
+            foreach(var ramp in ramps)
+            {
+                double y=ramp.At(x,z,out dx,out dz);
+                if(y!=0||dx!=0||dz!=0)return y;
+            }
+            dx=dz=0;return 0;
+        }
+        public float Grip(double x,double z)
+        {
+            if(paved.Length==0)return 1;
+            foreach(var area in paved)if(area.Contains(x,z))return 1;
+            return offGrip;
+        }
+    }
+}

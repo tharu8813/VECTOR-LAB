@@ -42,6 +42,28 @@ namespace VectorLab.Research
             internal SurfaceMesh(Vector3[] vertices,Vector3[] normals,int[] high,int[] low)
             {Vertices=vertices;Normals=normals;High=high;Low=low;}
         }
+        // Ramps only, lifted 3 mm so their edges do not flicker on the pad.
+        public static SurfaceMesh CreateRampMesh(RefinedSpatialRoad road)
+        {
+            if(road?.Terrain==null)throw new ArgumentException("Expected terrain");
+            var vertices=new List<Vector3>();var normals=new List<Vector3>();var triangles=new List<int>();
+            for(int r=0;r<road.Terrain.RampCount;r++)
+            {
+                var ramp=road.Terrain.RampAt(r);
+                int nx=(int)Math.Ceiling((ramp.MaxX-ramp.MinX)/.2),nz=(int)Math.Ceiling((ramp.MaxZ-ramp.MinZ)/.25),first=vertices.Count,stride=nx+1;
+                for(int z=0;z<=nz;z++)
+                for(int x=0;x<=nx;x++)
+                {
+                    int index=first+z*stride+x;
+                    var sample=road.At(new Vector3((float)(ramp.MinX+(ramp.MaxX-ramp.MinX)*x/nx),0,(float)(ramp.MinZ+(ramp.MaxZ-ramp.MinZ)*z/nz)));
+                    vertices.Add(sample.Point+Vector3.up*.003f);normals.Add(sample.Normal);
+                    if(x==nx||z==nz)continue;
+                    int b=index+1,c=index+stride,d=c+1;
+                    triangles.AddRange(new[]{index,c,b,b,c,d});
+                }
+            }
+            return new SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>());
+        }
         // Shared half-meter grid; preset hard material boundaries align with cells.
         public static SurfaceMesh CreateMesh(RefinedSpatialRoad road)
         {

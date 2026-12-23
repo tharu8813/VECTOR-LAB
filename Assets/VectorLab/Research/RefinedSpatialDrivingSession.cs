@@ -159,7 +159,7 @@ namespace VectorLab.Research
         public const float OriginStep=128;
         private void FollowOrigin()
         {
-            if(Road!=null||!RecenterOrigin)return;
+            if(Road!=null&&Road.Shape!=RefinedSpatialRoad.Profile.Terrain||!RecenterOrigin)return;
             var c=LocalCenter;
             if(!(Math.Abs(c.x)>OriginStep||Math.Abs(c.z)>OriginStep))return;
             Rig.ShiftOrigin(new Vector3((float)Math.Round(c.x/OriginStep)*OriginStep,0,(float)Math.Round(c.z/OriginStep)*OriginStep));

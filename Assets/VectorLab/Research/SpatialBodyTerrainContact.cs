@@ -85,7 +85,7 @@ namespace VectorLab.Research
             for(int i=0;i<model.NodeCount;i++)
             {
                 var node=model.Node(i);if(node.Fixed)continue;
-                var p=solver.Position(i);var primary=road.ContactAt(p);
+                var p=solver.LocalPosition(i);var primary=road.ContactAt(p,solver.Origin);
                 total+=ElasticEnergy(node.Mass,node.Radius-Vector3.Dot(p-primary.Point,primary.Normal));
                 if(road.TryAdditionalCurbContact(p,out var extra))
                     total+=ElasticEnergy(node.Mass,node.Radius-Vector3.Dot(p-extra.Point,extra.Normal));
@@ -105,8 +105,8 @@ namespace VectorLab.Research
             {
                 var node=model.Node(i);
                 if(node.Fixed)continue;
-                var position=solver.Position(i);var velocity=solver.Velocity(i);
-                var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position),dt,road.BodyTerrainFriction);
+                var position=solver.LocalPosition(i);var velocity=solver.Velocity(i);
+                var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position,solver.Origin),dt,road.BodyTerrainFriction);
                 if(primary.Hits>0)solver.ApplyImpulse(i,primary.Impulse);
                 total+=primary.Impulse;hits+=primary.Hits;work+=primary.Work;
                 friction+=primary.FrictionImpulse;loss+=primary.FrictionLoss;

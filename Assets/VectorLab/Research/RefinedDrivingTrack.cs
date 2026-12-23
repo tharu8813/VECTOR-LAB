@@ -19,7 +19,7 @@ namespace VectorLab.Research
             public Mark(float x,float z,float width,float length,MarkKind kind,float yaw=0)
             {Center=new Vector3(x,.008f,z);Size=new Vector3(width,.012f,length);Kind=kind;Yaw=yaw;}
         }
-        // Visual ground pieces. The tires feel one flat plane everywhere.
+        // Visual ground pieces; asphalt pieces are also the full-grip area.
         public readonly struct Strip
         {
             public readonly Vector3 Center,Size;
@@ -36,6 +36,9 @@ namespace VectorLab.Research
         // Area this track may be driven in; the pad constants unless it is larger.
         public readonly float BoundHalfWidth=HalfWidth,BoundMinZ=MinZ,BoundMaxZ=MaxZ;
         public readonly Strip[] Strips;
+        // Null means the plain flat pad.
+        public readonly SpatialTerrain Terrain;
+        public RefinedSpatialRoad CreateRoad()=>Terrain==null?null:new RefinedSpatialRoad(Terrain);
         public readonly Mode Scenario;
         public readonly string Name,Instruction;
         public readonly StaticBoxContact[] Obstacles;
@@ -94,13 +97,17 @@ namespace VectorLab.Research
                     Line(1.25f,36,2.5f,.3f,MarkKind.Yellow);
                     break;
                 case Mode.CrashArea:
-                    Name="Crash test area";Instruction="Wall ahead at 38 m, poles and a long wall on the left, narrow barrier far right.";
+                    Name="Crash test area";Instruction="Wall ahead at 38 m, poles left, narrow barrier right, jump and bridge ramps far right, tilt ramp far left.";
                     boxes.Add(new StaticBoxContact(new Vector3(-5,0,38),new Vector3(5,2,39)));
                     for(int i=0;i<3;i++)boxes.Add(new StaticBoxContact(new Vector3(-12.22f,0,20+15*i),new Vector3(-11.78f,2,20.44f+15*i)));
                     boxes.Add(new StaticBoxContact(new Vector3(-23,0,10),new Vector3(-22,2,60)));
                     boxes.Add(new StaticBoxContact(new Vector3(10,0,75),new Vector3(12.5f,2,76)));
                     Line(0,36,10,.3f,MarkKind.Yellow);Line(11.25f,73,2.5f,.3f,MarkKind.Yellow);
                     for(int z=0;z<=30;z+=10)Line(0,z,.12f,3);
+                    Terrain=new SpatialTerrain(new[]{
+                        new SpatialTerrain.Ramp(20,2.5,40,1.2,10,2,2),      // jump
+                        new SpatialTerrain.Ramp(31,2.5,40,1.2,12,10,12),    // bridge
+                        new SpatialTerrain.Ramp(-31,.6,40,.8,8,4,8)});      // one side only
                     break;
                 case Mode.Runway:
                     Name="Runway";Instruction="3 km straight, yellow line every 500 m. Brake from top speed at the orange line (2,700 m).";
@@ -161,6 +168,13 @@ namespace VectorLab.Research
                     (float)(Math.Atan2(d.x,d.z)*180/Math.PI)));
             }
             Line(0,4,3,.18f,MarkKind.Blue);
+            if(mode==Mode.Runway)
+            {
+                var paved=new List<SpatialTerrain.Area>();
+                foreach(var s in strips)
+                    if(!s.Grass)paved.Add(new SpatialTerrain.Area(s.Center.x-s.Size.x*.5,s.Center.x+s.Size.x*.5,s.Center.z-s.Size.z*.5,s.Center.z+s.Size.z*.5));
+                Terrain=new SpatialTerrain(paved:paved.ToArray());
+            }
             Obstacles=boxes.ToArray();Markings=marks.ToArray();Strips=strips.ToArray();
             void Lane(float half)
             {

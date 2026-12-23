@@ -821,7 +821,7 @@ namespace VectorLab.Research
                     bool driftReady=!RunwayActive&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
                         spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
-                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad,breakable:spatialBreakable||CrashAreaActive,
+                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -1477,7 +1477,7 @@ namespace VectorLab.Research
                 drivingCamera.farClipPlane=RunwayActive?RunwayFarClip:padFarClip;
             }
             var road=spatialSession?.Road;
-            bool custom=road!=null&&road.Shape!=RefinedSpatialRoad.Profile.Curb;
+            bool custom=road!=null&&road.Shape!=RefinedSpatialRoad.Profile.Curb&&road.Shape!=RefinedSpatialRoad.Profile.Terrain;
             if(custom)
             {
                 var geometryRoad=SpatialDrivingRoadPreset.CreateMesh(road);
@@ -1510,6 +1510,19 @@ namespace VectorLab.Research
                     new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
                     new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ));
                 roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+            }
+            if(road?.Terrain!=null&&road.Terrain.RampCount>0)
+            {
+                var geometryRamps=SpatialDrivingRoadPreset.CreateRampMesh(road);
+                spatialRoadMesh=new Mesh{name="Ramps (visual only)"};
+                spatialRoadMesh.vertices=geometryRamps.Vertices;spatialRoadMesh.normals=geometryRamps.Normals;
+                spatialRoadMesh.SetTriangles(geometryRamps.High,0);spatialRoadMesh.RecalculateBounds();
+                spatialLowGripMaterial=MakeMaterial("Ramp concrete",new Color(.55f,.50f,.42f));
+                var ramps=new GameObject("Ramps (visual only)");
+                // The pad object is a scaled cube; undo that for the mesh.
+                ramps.transform.SetParent(transform,false);ramps.transform.SetParent(roadObject.transform,true);
+                ramps.AddComponent<MeshFilter>().sharedMesh=spatialRoadMesh;
+                ramps.AddComponent<MeshRenderer>().sharedMaterial=spatialLowGripMaterial;
             }
             trackVisualRoot=new GameObject("Driving track visual geometry");
             trackVisualRoot.transform.SetParent(transform,false);
@@ -1695,6 +1708,8 @@ namespace VectorLab.Research
                 for(int i=0;i<1500;i++)StepDrivingForSmoke(true,false,false,0,null,null);
                 cameraSnap=true;RunPreview();
             }
+            if(Array.IndexOf(args,"-vector-render-crash-area")>=0)
+            {spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();}
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;
             yield return new WaitForEndOfFrame();
@@ -2309,10 +2324,10 @@ namespace VectorLab.Research
                 HudFill(new Rect(30,dy+63,278,7),HudTrack);
                 HudFill(new Rect(30,dy+63,278*(float)data.BrokenFraction,7),HudDanger);
                 HudLabel(new Rect(30,dy+76,270,20),spatialDrivingMode?$"Guides {SpatialBrokenGuides}/8  |  Wheels {SpatialDetachedWheels}/4":$"Detached nodes  {data.Detached}",hudText,data.Detached>0?HudDanger:muted);
-                HudLabel(new Rect(30,dy+100,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
+                HudLabel(new Rect(30,dy+93,270,18),$"GAS {lastThrottle:P0}  REV {lastReverse:P0}  BRAKE {lastBrake:P0}",hudSmall,muted);
                 if(spatialSession!=null)
-                    HudLabel(new Rect(30,dy+118,300,18),"K PARK "+(spatialParkingBrake?"ON":"OFF")+" / HILL "+spatialSession.HillHoldState,hudSmall,spatialParkingBrake?HudWarning:muted);
-                HudLabel(new Rect(30,dy+116,270,18),$"STEER {steering:+0;-0;0} deg  |  F1 CFG  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
+                    HudLabel(new Rect(30,dy+117,300,18),"K PARK "+(spatialParkingBrake?"ON":"OFF")+" / HILL "+spatialSession.HillHoldState,hudSmall,spatialParkingBrake?HudWarning:muted);
+                HudLabel(new Rect(30,dy+105,270,18),$"STEER {steering:+0;-0;0} deg  |  F1 CFG  F2 PAD "+(!gamepadEnabled?"OFF":gamepadArmed?"ON":gamepadConnected?"NEUTRAL":"CONNECT"),hudSmall,muted);
                 if(spatialSession!=null&&showDrivingDiagnostics)
                     HudLabel(new Rect(30,dy-21,290,20),$"FFB | V managed {feedbackOutput.Status} / N {nativeVirtual.Message}",hudSmall,muted);
                 HudFill(new Rect(30,dy+137,278,5),HudTrack);

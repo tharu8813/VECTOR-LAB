@@ -808,7 +808,7 @@ namespace VectorLab.Research
         }
         public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]+Solver.Origin;
         // Hubs, guides and obstacles follow the solver's origin. Flat ground
-        // only: road profiles are evaluated in world coordinates.
+        // and terrain only: the analytic test roads reject a moved origin.
         internal void ShiftOrigin(Vector3 delta)
         {
             if(delta.y!=0)throw new ArgumentException("Horizontal origin shift only");
@@ -966,7 +966,7 @@ namespace VectorLab.Research
         {
             if(road==null)throw new ArgumentNullException(nameof(road));
             int i=Index(c);
-            var surface=road.ContactAt(hub[i]);
+            var surface=road.ContactAt(hub[i],Solver.Origin);
             var extra=Vector3.zero;
             if(road.TryAdditionalCurbContact(hub[i],out var curb))
             {
@@ -987,7 +987,7 @@ namespace VectorLab.Research
         {
             var position=hub[i];
             var primary=road==null?new RefinedSpatialRoad.Sample(new Vector3(position.x,groundHeights[i],position.z),Vector3.up,1):
-                road.ContactAt(position);
+                road.ContactAt(position,Solver.Origin);
             double distance=Vector3.Dot(position-primary.Point,primary.Normal);
             before=SpatialTirePressureMechanics.ElasticEnergy(previous,distance);
             after=SpatialTirePressureMechanics.ElasticEnergy(next,distance);

@@ -14,8 +14,8 @@ namespace VectorLab
         private static string Drive(bool advanced,RefinedAxleDifferential.Mode axle=RefinedAxleDifferential.Mode.LimitedSlip)
         {
             var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway);
-            var s=advanced?SpatialBenchmarkPlan.CreateAdvancedSession():
-                new RefinedSpatialDrivingSession(axle,breakable:true,
+            var s=advanced?SpatialBenchmarkPlan.CreateAdvancedSession(road:track.CreateRoad()):
+                new RefinedSpatialDrivingSession(axle,road:track.CreateRoad(),breakable:true,
                     experimentalAbs:true,experimentalTcs:true);
             s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;
             float top=0,side=0;int ticks=0;

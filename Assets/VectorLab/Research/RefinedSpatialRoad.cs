@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // Not a triangle mesh, global closest-point search or body collision.
     public sealed class RefinedSpatialRoad
     {
-        public enum Profile { Flat, Grade, Bank, Ripple, Curb }
+        public enum Profile { Flat, Grade, Bank, Ripple, Curb, Terrain }
         public Profile Shape { get; }
         public float Amplitude { get; }
         public float Wavelength { get; }
@@ -24,6 +24,7 @@ namespace VectorLab.Research
         public float GripAt(Vector3 point)
         {
             if(!Finite(point.x)||!Finite(point.z))throw new ArgumentException("Invalid grip query");
+            if(Terrain!=null)return Terrain.Grip(point.x,point.z);
             if(SurfaceLayout==GripLayout.Uniform)return Grip;
             float Blend(float coordinate,float boundary)
             {
@@ -69,8 +70,48 @@ namespace VectorLab.Research
             SurfaceLayout=gripLayout;AlternateGrip=alternateGrip;GripSplitX=gripSplitX;GripTransitionZ=gripTransitionZ;GripBlendWidth=gripBlendWidth;
             UseClosestPointContact=useClosestPointContact;CurbStart=curbStart;UseCurbCcd=useCurbCcd;UseBodyTerrainContact=useBodyTerrainContact;BodyTerrainFriction=bodyTerrainFriction;AuditBodyTerrainEnergy=auditBodyTerrainEnergy;
         }
+        public SpatialTerrain Terrain { get; }
+        public RefinedSpatialRoad(SpatialTerrain terrain,float bodyFriction=.4f):
+            this(Profile.Flat,useBodyTerrainContact:true,bodyTerrainFriction:bodyFriction)
+        {
+            Terrain=terrain??throw new ArgumentNullException(nameof(terrain));Shape=Profile.Terrain;
+        }
+        // Query relative to a moved origin. Only terrain supports that.
+        public Sample ContactAt(Vector3 local,Vector3 origin)
+        {
+            if(Shape==Profile.Terrain)return TerrainContact(local,origin);
+            if(origin!=Vector3.zero)throw new InvalidOperationException("This road cannot follow a moved origin");
+            return ContactAt(local);
+        }
+        private Sample TerrainAt(double x,double z,Vector3 origin)
+        {
+            double wx=x+origin.x,wz=z+origin.z,y=Terrain.Height(wx,wz,out double dx,out double dz)-origin.y;
+            var normal=dx==0&&dz==0?Vector3.up:new Vector3((float)-dx,1,(float)-dz).normalized;
+            return new Sample(new Vector3((float)x,(float)y,(float)z),normal,Terrain.Grip(wx,wz));
+        }
+        // Start below the point and walk halfway to the foot of each tangent
+        // plane. A fixed number of steps without an accept test keeps the
+        // result continuous: rounding must not switch between two answers.
+        private Sample TerrainContact(Vector3 position,Vector3 origin)
+        {
+            if(!Finite(position.x)||!Finite(position.y)||!Finite(position.z))throw new ArgumentException("Invalid road query");
+            var sample=TerrainAt(position.x,position.z,origin);
+            float height=position.y-sample.Point.y;
+            // Only tires and body parts near the surface need it; fade it out.
+            float weight=.5f*Mathf.Clamp(2-Math.Abs(height),0,1);
+            if(sample.Normal.y==1||weight==0)return sample;
+            float x=position.x,z=position.z;
+            for(int i=0;i<6;i++)
+            {
+                var foot=position-sample.Normal*Vector3.Dot(position-sample.Point,sample.Normal);
+                x+=(foot.x-x)*weight;z+=(foot.z-z)*weight;
+                sample=TerrainAt(x,z,origin);
+            }
+            return sample;
+        }
         public Sample ContactAt(Vector3 position)
         {
+            if(Shape==Profile.Terrain)return TerrainContact(position,Vector3.zero);
             if(Shape==Profile.Curb)
             {
                 var floor=At(position);
@@ -87,7 +128,7 @@ namespace VectorLab.Research
         public bool TryClosestPoint(Vector3 position,out Sample sample)
         {
             sample=At(position);
-            if(Shape==Profile.Curb){sample=ContactAt(position);return false;}
+            if(Shape==Profile.Curb||Shape==Profile.Terrain){sample=ContactAt(position);return false;}
             if(Shape==Profile.Flat||Amplitude==0)return true;
             if(Shape==Profile.Grade||Shape==Profile.Bank)
             {
@@ -192,6 +233,7 @@ namespace VectorLab.Research
         public Sample At(Vector3 position)
         {
             if(!Finite(position.x)||!Finite(position.y)||!Finite(position.z))throw new ArgumentException("Invalid road query");
+            if(Shape==Profile.Terrain)return TerrainAt(position.x,position.z,Vector3.zero);
             float height=0,dx=0,dz=0;
             switch(Shape)
             {
