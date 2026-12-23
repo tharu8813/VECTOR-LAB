@@ -818,6 +818,13 @@ namespace VectorLab.Research
             }
             Require(RefinedSpatialDrivingSession.DefaultAxialForceKernel!=null&&solver.AxialForceKernelPasses>0,"Axial force kernel installed");
             AxialForceChecks.Run(RefinedSpatialDrivingSession.DefaultAxialForceKernel,RefinedSpatialDrivingSession.DefaultAxialForceKernel.GetType().Name);
+            // Time of day survives a reset and gives the daylight back.
+            Require(DaytimeRenderer!=null,"Time of day renderer installed");
+            SetTimeOfDay(SpatialDaytime.Time.Night);ResetFor(RefinedAxleDifferential.Mode.Open);PlaceHeadlights(DrivingCenter,DrivingHeading);
+            Require(TimeOfDay==SpatialDaytime.Time.Night&&HeadlightsOn&&headlights[0].enabled&&
+                headlights[1].transform.localPosition.x-headlights[0].transform.localPosition.x>1&&
+                headlights[0].transform.localPosition.z>DrivingCenter.z+2,"Night headlights");
+            SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));Require(TimeOfDay==SpatialDaytime.Time.Day&&!headlights[0].enabled,"Back to day");
             spatialMap=SpatialMap.Pad;spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
             Require(!spatialSession.RoadHandling&&spatialSession.Powertrain.ForwardSpeedLimit==RefinedDrivingPowertrain.PadSpeedLimit,"Pad keeps its limits");
             Require(DrivingObstacleCount==0&&track.Scenario==RefinedDrivingTrack.Mode.Free,"Crash area off");
@@ -1017,6 +1024,8 @@ namespace VectorLab.Research
                 if(spatialSession!=null&&Input.GetKeyDown(KeyCode.K))spatialParkingBrake=!spatialParkingBrake;
                 if(Input.GetKeyDown(KeyCode.J))ToggleDriftMode();
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.T)){NextMap();return;}
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.Y))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
+                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.L))SetHeadlights(!HeadlightsOn);
                 if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
                 if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
@@ -1707,6 +1716,41 @@ namespace VectorLab.Research
         {
             cameraMode=(RefinedDrivingHandling.CameraMode)(((int)cameraMode+1)%3);
         }
+        // Set by the pipeline's own assembly; without one there is only day.
+        public static IDaytimeRenderer DaytimeRenderer { get; set; }
+        public SpatialDaytime.Time TimeOfDay { get; private set; }
+        private readonly Light[] headlights=new Light[4];
+        public bool HeadlightsOn { get; private set; }
+        private void SetTimeOfDay(SpatialDaytime.Time time)
+        {
+            if(DaytimeRenderer==null)return;
+            TimeOfDay=time;DaytimeRenderer.Apply(time);SetHeadlights(SpatialDaytime.For(time).Headlights);
+        }
+        private void SetHeadlights(bool on)
+        {
+            if(DaytimeRenderer==null)return;
+            HeadlightsOn=on;
+            // Left and right, first the two near lights and then the far beams.
+            for(int i=0;i<4;i++)
+            {
+                if(on&&headlights[i]==null)headlights[i]=DaytimeRenderer.CreateHeadlight(transform,i%2==0?"Left headlight":"Right headlight",i>=2);
+                if(headlights[i]!=null)headlights[i].enabled=on;
+            }
+        }
+        private void PlaceHeadlights(Vector3 center,Vector3 heading)
+        {
+            if(!HeadlightsOn||spatialSession==null)return;
+            Vector3 up=Vector3.up,forward=heading;
+            try{var pose=spatialSession.Rig.Attitude();up=pose.Up;forward=pose.Forward;}catch(ArgumentException){}
+            var right=Vector3.Cross(up,forward).normalized;
+            for(int i=0;i<4;i++)
+            {
+                if(headlights[i]==null)continue;
+                headlights[i].transform.localPosition=center+forward*2.25f+up*.3f+right*(i%2==0?-.62f:.62f);
+                headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.2f:.01f),up);
+            }
+        }
+        private void OnDestroy(){DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             if(!drivingMode)return;
@@ -1722,6 +1766,7 @@ namespace VectorLab.Research
             if(solver==null||drivingCamera==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
+            PlaceHeadlights(center,heading);
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             var activeRoad=spatialSession?.Road;
@@ -1780,6 +1825,8 @@ namespace VectorLab.Research
             {spatialMap=SpatialMap.Meadow;showDrivingHud=false;ResetPreview();}
             if(Array.IndexOf(args,"-vector-render-crash-area")>=0)
             {spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();}
+            int time=Array.IndexOf(args,"-vector-render-time");
+            if(time>=0)SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),args[time+1],true));
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;
             yield return new WaitForEndOfFrame();
@@ -2421,7 +2468,7 @@ namespace VectorLab.Research
                     }
                 }
                 HudFill(new Rect(16,h-32,w-32,24),HudPanel);
-                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD",hudSmall,muted);
+                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD   Y TIME   L LIGHTS",hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
                 bool tireStatus=spatialSession!=null&&spatialSession.Rig.ExperimentalTireCondition;
