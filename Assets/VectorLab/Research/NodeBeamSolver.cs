@@ -410,7 +410,7 @@ namespace VectorLab.Research
         private readonly long[] profileTicks=new long[15];
         public bool StageProfilingEnabled { get; set; }
         // Only skip discrete face/static sweeps after an unchanged complete
-        // non-restitution pass. Never shorten active contact or self sweeps.
+        // pass. Never shorten active contact or self sweeps.
         public bool SkipUnchangedContactSweeps { get; set; }
         public long UnchangedContactSweepsSkipped { get; private set; }
         public bool RejectSeparatedStaticBoxes { get; set; }
@@ -2262,11 +2262,12 @@ namespace VectorLab.Research
                     if(selfContact!=null) ResolveSelfContactSweep(!continuousFaceContact&&i==0);
                     bool faceChanged=ResolveFaceSweep(!continuousFaceContact&&i==0);
                     bool staticChanged=ResolveStaticSweep(false);
-                    // After a complete non-restitution pass with no projection
-                    // or impulse, further identical passes see identical state.
+                    // After a complete pass with no projection or impulse, further
+                    // passes see identical state. That holds for the restitution
+                    // pass too: restitution only acts through an impulse.
                     // Keep the original iteration budget whenever contact is active.
                     if(SkipUnchangedContactSweeps&&!continuousFaceContact&&!continuousSelfContact&&selfContact==null&&
-                        i>=1&&!faceChanged&&!staticChanged)
+                        !faceChanged&&!staticChanged)
                     {
                         UnchangedContactSweepsSkipped+=iterations-i-1;
                         break;

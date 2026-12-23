@@ -1075,8 +1075,8 @@ namespace VectorLab
             var isolated=new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),surfaceContacts:faces);
             isolated.SkipUnchangedContactSweeps=true;
             isolated.Step(Dt,1,Vector3.zero);
-            Require(isolated.UnchangedContactSweepsSkipped==2&&isolated.DiscreteFaceGeometryQueries==2,
-                "Separated face skips exactly two redundant passes");
+            Require(isolated.UnchangedContactSweepsSkipped==3&&isolated.DiscreteFaceGeometryQueries==1,
+                "Separated face skips exactly three redundant passes");
             bool rejected=false;
             try{clear.Step(Dt*.5f,4,road);}catch(ArgumentException){rejected=true;}
             Require(rejected&&clear.MaterialGuardEvaluations==2,"Changed duration rechecks material guard");
