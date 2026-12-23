@@ -64,14 +64,21 @@ namespace VectorLab
         {double peak=0;for(int i=0;i<solver.CrushCount;i++)peak=Math.Max(peak,solver.CrushPermanentCompression(i));return peak;}
         // Largest change of distance between any two body nodes still on the
         // car. Independent of pose; includes the small elastic sag at rest.
-        private static double Deformation(RefinedSpatialDrivingSession s)
+        // Averaged over the samples: loose panels still shake by centimeters
+        // here, so a single instant depends on their phase.
+        private static void AddDistances(RefinedSpatialDrivingSession s,double[,] sum)
+        {
+            int n=s.Rig.Model.NodeCount;var solver=s.Rig.Solver;
+            for(int a=0;a<n;a++)for(int b=a+1;b<n;b++)sum[a,b]+=(solver.Position(a)-solver.Position(b)).magnitude;
+        }
+        private static double Deformation(RefinedSpatialDrivingSession s,double[,] sum,int samples)
         {
             var solver=s.Rig.Solver;var model=s.Rig.Model;var graph=new RefinedComponentGraph(model,solver);double peak=0;
             for(int a=0;a<model.NodeCount;a++)
             {
                 if(!graph.IsAttached(a))continue;
                 for(int b=a+1;b<model.NodeCount;b++)
-                    if(graph.IsAttached(b))peak=Math.Max(peak,Math.Abs((solver.Position(a)-solver.Position(b)).magnitude-
+                    if(graph.IsAttached(b))peak=Math.Max(peak,Math.Abs(sum[a,b]/samples-
                         (model.Node(a).Position-model.Node(b).Position).magnitude));
             }
             return peak;
@@ -125,11 +132,12 @@ namespace VectorLab
                 result.ImpactEnergy=.5*s.Rig.TotalMass*result.ImpactSpeed*result.ImpactSpeed;
                 double projection=solver.ContactProjectionEnergy;
                 for(int i=0;i<60;i++){Step(coast);result.ReboundSpeed=Math.Min(result.ReboundSpeed,Along());}
-                for(int i=0;i<60;i++)Step(brake);
+                const int samples=30;var distances=new double[s.Rig.Model.NodeCount,s.Rig.Model.NodeCount];
+                for(int i=0;i<60;i++){Step(brake);if(i>=60-samples)AddDistances(s,distances);}
                 Require(Vector3.Dot(body+hub,direction)<0,"Obstacle pushes the car back");
                 result.EnergyResidual=solver.EnergyBalanceResidual()-baseline;
                 result.EnergyRaw=result.EnergyResidual+solver.ContactProjectionEnergy-projection;
-                result.Deformation=Deformation(s);
+                result.Deformation=Deformation(s,distances,samples);
 
                 // Get away: back off from the wall, or steer off the side.
                 var crashed=s.Center;

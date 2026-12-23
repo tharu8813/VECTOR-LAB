@@ -74,8 +74,16 @@ namespace VectorLab.Research
         private static readonly int[,] drivingSupportBeams=
             {{88,32},{88,41},{89,33},{89,42},{92,30},{93,31},{96,41},{97,42},
              {100,16},{101,17},{104,30},{105,31}};
-        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false)
+        public bool YieldingStructure { get; }
+        // The engine casings, subframe and mounts were purely elastic up to
+        // fracture and gave up to 40% of a crash back as rebound. The yield
+        // strains sit above the peaks of hard driving and jumps (.17% in the
+        // casings, 1.6% elsewhere), so only crashes bend them. Tuned to the
+        // rebound of real cars, not to measured material data.
+        public const float CasingStiffness=1e6f,CasingYield=.005f,StructureYield=.02f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
+        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
+            YieldingStructure=yieldingStructure;
             DrivingSupports=drivingSupports;
             if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
                 throw new ArgumentOutOfRangeException(nameof(frontBendScale));
@@ -257,6 +265,14 @@ namespace VectorLab.Research
                         t.PlasticRate,t.MaxPlasticStrain,t.TensionOnly));
                 }
             }
+            if(yieldingStructure)
+                for(int i=0;i<bs.Count;i++)
+                {
+                    var b=bs[i];
+                    if(b.PlasticRate>0||b.MaxPlasticStrain>0||b.TensionOnly)continue;
+                    bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,b.Damping,b.Stiffness>=CasingStiffness?CasingYield:StructureYield,
+                        b.BreakStrain,StructurePlasticRate,StructureMaxPlasticStrain);
+                }
             nodes=ns.ToArray();beams=bs.ToArray();bends=js.ToArray();faces=fs.ToArray();
             if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=baseBeams+(DrivingSupports?DrivingSupportCount:0)||
                 BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))

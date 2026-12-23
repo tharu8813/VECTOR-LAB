@@ -23,6 +23,9 @@ namespace VectorLab.Game.Diagnostics
         // Crash-area boxes around the same drive; combines with the preset flag.
         private const string ObstaclesFlag="-vector-spatial-obstacles";
         private static bool obstacles;
+        // The same inputs on the meadow, with its trees and rocks.
+        private const string MeadowFlag="-vector-spatial-meadow";
+        private static bool meadow;
         private const string AxialAbFlag="-vector-spatial-axial-ab";
         private const string BurstAxialAbFlag="-vector-spatial-burst-axial-ab";
 
@@ -48,8 +51,9 @@ namespace VectorLab.Game.Diagnostics
                 bool burstAxial=Array.IndexOf(args,BurstAxialAbFlag)>=0;
                 bool pristineAxial=Array.IndexOf(args,AxialAbFlag)>=0;
                 advanced=Array.IndexOf(args,AdvancedFlag)>=0;
-                obstacles=Array.IndexOf(args,ObstaclesFlag)>=0;
-                Debug.Log("VECTOR LAB SPATIAL BENCHMARK PRESET | "+(advanced?"advanced":"default")+(obstacles?" | crash area":""));
+                obstacles=Array.IndexOf(args,ObstaclesFlag)>=0;meadow=Array.IndexOf(args,MeadowFlag)>=0;
+                if(meadow&&(advanced||obstacles||burstAxial||pristineAxial))throw new ArgumentException("The meadow run uses the default preset alone");
+                Debug.Log("VECTOR LAB SPATIAL BENCHMARK PRESET | "+(advanced?"advanced":"default")+(obstacles?" | crash area":meadow?" | meadow":""));
                 if((advanced||obstacles)&&(burstAxial||pristineAxial))throw new ArgumentException("Axial comparison uses the default preset");
                 if(burstAxial&&pristineAxial)throw new ArgumentException("Choose one axial comparison mode");
                 if(burstAxial||pristineAxial)
@@ -170,10 +174,11 @@ namespace VectorLab.Game.Diagnostics
         private static RefinedSpatialDrivingSession CreateWarmedSession(bool reusePristineAxialStrain=false,IAxialGeometryKernel kernel=null)
         {
             var area=obstacles?new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea):null;
-            var boxes=area?.Obstacles;var road=area?.CreateRoad();
+            var boxes=area?.Obstacles;var road=meadow?new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Meadow).CreateRoad():area?.CreateRoad();
             var session=advanced?SpatialBenchmarkPlan.CreateAdvancedSession(boxes,road):
-                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:obstacles,experimentalAbs:true,experimentalTcs:true,
-                reusePristineAxialStrain:reusePristineAxialStrain,obstacles:boxes,road:road);
+                new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:obstacles||meadow,experimentalAbs:true,experimentalTcs:true,
+                reusePristineAxialStrain:reusePristineAxialStrain,obstacles:boxes,road:road,
+                obstacleField:meadow?SpatialMeadowScenery.CreateField():null);
             session.Rig.Solver.AxialGeometryKernel=kernel;
             var gas=new RefinedSpatialDrivingSession.Input(gas:true);
             for(int i=0;i<SpatialBenchmarkPlan.WarmupTicks;i++)session.Step(gas);

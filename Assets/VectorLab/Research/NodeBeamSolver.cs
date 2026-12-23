@@ -372,6 +372,10 @@ namespace VectorLab.Research
         // Whole axial force pass. Ignored while another axial experiment is
         // active, because those need the full loop.
         public IAxialForceKernel AxialForceKernel { get; set; }
+        // Hard crashes can crush a panel triangle to zero area or a rail past
+        // its validated stroke. Off keeps the strict research behavior, which
+        // stops and asks for a reset.
+        public bool ContinueThroughSevereDamage { get; set; }
         public long AxialForceKernelPasses { get; private set; }
         private readonly System.Threading.Tasks.ParallelOptions axialParallelOptions;
         private readonly Action<int> axialGeometryChunk;
@@ -995,7 +999,7 @@ namespace VectorLab.Research
             }
             foreach(var face in faceContacts)
             {
-                var g=NodeFaceContact.ClosestGeometry(positions[face.Node],positions[face.A],positions[face.B],positions[face.C]);
+                var g=NodeFaceContact.ClosestGeometry(positions[face.Node],positions[face.A],positions[face.B],positions[face.C],ContinueThroughSevereDamage);
                 maximum=Mathf.Max(maximum,nodes[face.Node].Radius-g.Distance);
             }
             return maximum;
@@ -1360,7 +1364,7 @@ namespace VectorLab.Research
             {
                 var spec = crushSpecs[i];
                 double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
-                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
+                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length),ContinueThroughSevereDamage);
             }
             if(auditDiscreteStages)CrushStageResidual+=StageEnergy()-stageContact;
             ProfileMark(ref profile,ProfileStage.Ledger);
@@ -1401,7 +1405,7 @@ namespace VectorLab.Research
                 foreach(int index in group)
                 {
                     var f=faceContacts[index];
-                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
+                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C],ContinueThroughSevereDamage);
                     if(selected<0||g.Distance<closest.Distance){selected=index;closest=g;}
                 }
                 var face=faceContacts[selected];
@@ -1789,7 +1793,7 @@ namespace VectorLab.Research
                 else if(faceIndex>=0)
                 {
                     var f=faceContacts[faceIndex];
-                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
+                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C],ContinueThroughSevereDamage);
                     if(g.Distance>nodes[f.Node].Radius+4e-6f||g.Distance<=1e-7f||
                         !ApplyFaceResponse(faceIndex,g,Mathf.Max(0,nodes[f.Node].Radius-g.Distance),true))
                         FailFaceDrift(remaining*(float)(1-earliest),"Candidate response ambiguous");
@@ -2085,7 +2089,7 @@ namespace VectorLab.Research
                     if(rejectDiscreteFaceBounds&&RejectFaceBounds(index,p,a0,b0,c0,nodes[candidate.Node].Radius))
                     {DiscreteFaceBoundsRejected++;continue;}
                     DiscreteFaceGeometryQueries++;
-                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0);
+                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0,ContinueThroughSevereDamage);
                     if(selected<0||q.Distance<g.Distance)
                     {selected=index;g=q;}
                 }
@@ -2146,10 +2150,10 @@ namespace VectorLab.Research
                         // The bounded finite union contains every vertex.
                         // Union separation already implies member separation;
                         // do not repeat the member AABB calculation.
-                        NodeFaceContact.ValidateSeparatedTriangle(positions[f.A],positions[f.B],positions[f.C]);
+                        NodeFaceContact.ValidateSeparatedTriangle(positions[f.A],positions[f.B],positions[f.C],ContinueThroughSevereDamage);
                         PatchDirectValidationFaces++;
                     }
-                    else if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius))
+                    else if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius,ContinueThroughSevereDamage))
                         return false;
                 }
                 patchValidated[id]=true;
@@ -2159,12 +2163,12 @@ namespace VectorLab.Research
 
         private bool RejectFaceBounds(int index,Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
         {
-            if(faceBoundsCache==null)return NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius);
+            if(faceBoundsCache==null)return NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius,ContinueThroughSevereDamage);
             int id=faceBoundsIds[index];
             if(!faceBoundsValid[id])
             {faceBoundsCache[id]=new NodeFaceContact.DiscreteBounds(a,b,c);faceBoundsValid[id]=true;FaceBoundsBuilds++;}
             else FaceBoundsReuses++;
-            return faceBoundsCache[id].Reject(p,a,b,c,radius);
+            return faceBoundsCache[id].Reject(p,a,b,c,radius,ContinueThroughSevereDamage);
         }
         private void InvalidateFaceBounds(int node)
         {

@@ -116,9 +116,7 @@ namespace VectorLab
             }
             // The whole trunk stays outside the cabin and the car ends up on the side it came from.
             double line=Math.Sqrt(target.X*target.X+target.Z*target.Z),passed=(s.Center.x*target.X+s.Center.z*target.Z)/line-line;
-            // The body springs back too much (about .35 to .45 of the impact speed, also on a
-            // fixed pole); .5 only keeps that from getting worse.
-            Require(hit>0&&speed>8&&closest>.8&&passed<-.8&&-rebound<.5f*speed,F($"Tree stops the car: tick {hit}, from {speed}, rebound {rebound}, closest {closest} m, past it {passed} m"));
+            Require(hit>0&&speed>8&&closest>.8&&passed<-.8&&-rebound<.25f*speed,F($"Tree stops the car: tick {hit}, from {speed}, rebound {rebound}, closest {closest} m, past it {passed} m"));
             return F($"tree at {target.X:F0},{target.Z:F0} hit from {speed:F1} m/s, closest {closest:F1} m, rebound {-rebound:F1} m/s");
         }
         public static void Run()

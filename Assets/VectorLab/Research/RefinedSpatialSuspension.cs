@@ -586,7 +586,7 @@ namespace VectorLab.Research
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
             SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
-            StaticBoxContact[] obstacles=null)
+            StaticBoxContact[] obstacles=null,bool yieldingStructure=false)
         {
             // Null or empty keeps the original solver construction and hub path.
             this.obstacles=obstacles==null?Array.Empty<StaticBoxContact>():(StaticBoxContact[])obstacles.Clone();
@@ -666,7 +666,7 @@ namespace VectorLab.Research
             if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
             Guided=guided;GroundContact=groundContact;
-            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale,drivingSupports:drivingSupports);
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale,drivingSupports:drivingSupports,yieldingStructure:yieldingStructure);
             Model=model;
             if(ExperimentalAssistFailsafe)
             {
@@ -756,7 +756,7 @@ namespace VectorLab.Research
                 Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
-            Solver.CullStaticPairs=true;
+            Solver.CullStaticPairs=true;Solver.ContinueThroughSevereDamage=true;
             graph=new RefinedComponentGraph(model,Solver);
             if(experimentalStructuralPowertrain)powertrainStructure=new SpatialPowertrainStructure(model,Solver,graph);
             Reset();

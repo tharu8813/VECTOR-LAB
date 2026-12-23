@@ -101,6 +101,7 @@ internal static class Program
         yield return ("spatial-terrain",VectorLab.SpatialTerrainChecks.Run);
         yield return ("spatial-meadow",VectorLab.SpatialMeadowChecks.Run);
         yield return ("spatial-obstacle-field",VectorLab.SpatialObstacleFieldChecks.Run);
+        yield return ("spatial-crash-rebound",VectorLab.SpatialCrashReboundChecks.Run);
         yield return ("axial-force-kernel",()=>VectorLab.Research.AxialForceChecks.Run(VectorLab.Research.ManagedAxialForceKernel.Instance,"managed"));
         yield return ("spatial-powertrain-hud",SpatialPowertrainHudChecks);
         yield return ("spatial-analog-input",SpatialAnalogInputChecks);
