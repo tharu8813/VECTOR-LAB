@@ -811,6 +811,8 @@ namespace VectorLab.Research
             Require(DrivingCenter.z>=160&&Mathf.Abs(DrivingCenter.y-ground-.35f)<.3f&&(drawnCenter()-DrivingCenter).magnitude<2&&
                 SpatialDetachedWheels==0,"Meadow drive "+DrivingCenter+" ground "+ground);
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL MEADOW PASS | {DrivingForwardSpeed:F1} m/s at {DrivingCenter} | ground {ground:F2} m"));
+            Require(meadowGrass!=null&&meadowGrass.Follow(DrivingCenter,false)>0&&meadowGrass.Follow(DrivingCenter,true)==0&&
+                meadowGrass.Follow(DrivingCenter,false)==0,"Grass around the car");
             Vector3 drawnCenter()
             {
                 // Average of the drawn wheels, in the same space as the track.
@@ -1496,6 +1498,7 @@ namespace VectorLab.Research
         private const float RunwayFarClip=3500,MeadowFarClip=1500;
         private readonly System.Collections.Generic.List<Material> mapMaterials=new System.Collections.Generic.List<Material>();
         private readonly System.Collections.Generic.List<Mesh> mapMeshes=new System.Collections.Generic.List<Mesh>();
+        private SpatialMeadowGrassView meadowGrass;
         private const double RunwaySpeedLimit=70;
         private float padFarClip;
         private void CreateDrivingVisuals()
@@ -1554,6 +1557,8 @@ namespace VectorLab.Research
                         if(data.High.Length>0)Piece(part.ToString(),data,part==SpatialMeadowScenery.Part.Trunk?trunk:part==SpatialMeadowScenery.Part.Leaves?leaves:rock);
                     }
                 Piece("Dirt road",SpatialDrivingRoadPreset.CreateMeadowRoad(),roadMaterial);
+                var blades=MakeMaterial("Grass blades",new Color(.27f,.38f,.14f));mapMaterials.Add(blades);
+                meadowGrass=new SpatialMeadowGrassView(roadObject.transform,blades);
             }
             else if(track.Strips.Length>0)
             {
@@ -1786,6 +1791,7 @@ namespace VectorLab.Research
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
+            meadowGrass?.Follow(center,cameraSnap);
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             var activeRoad=spatialSession?.Road;
@@ -2631,6 +2637,7 @@ namespace VectorLab.Research
             if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
             trackMarkMaterials=null;track=null;driftMetrics=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
+            meadowGrass?.Release();meadowGrass=null;
             foreach(var mesh in mapMeshes)if(mesh!=null)Destroy(mesh);mapMeshes.Clear();
             foreach(var material in mapMaterials)if(material!=null)Destroy(material);mapMaterials.Clear();
             if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;
