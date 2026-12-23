@@ -879,6 +879,10 @@ namespace VectorLab
             var solver=rig.Solver;
             float subframeSag=0;
             foreach(int node in new[]{88,89})subframeSag=Math.Max(subframeSag,rig.Model.Node(node).Position.y-solver.Position(node).y);
+            float bodyDrop=0,transmissionDrop=0;
+            foreach(int node in new[]{14,15,28,29})bodyDrop+=(rig.Model.Node(node).Position.y-solver.Position(node).y)/4;
+            for(int node=98;node<106;node++)transmissionDrop+=(rig.Model.Node(node).Position.y-solver.Position(node).y)/8;
+            Require(Math.Abs(transmissionDrop-bodyDrop)<.02f,"Driving supports hold the transmission at idle: "+(transmissionDrop-bodyDrop));
             long idleFaceImpulses=0;
             for(int i=0;i<solver.FaceContactCount;i++)idleFaceImpulses+=solver.FaceImpulseCount(i);
             Require(rig.Model.DrivingSupports&&subframeSag<.02f&&idleFaceImpulses==0,
