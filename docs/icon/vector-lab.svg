@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">VECTOR LAB</title>
+  <!-- A crash test marker folding against a wall. -->
+  <defs>
+    <clipPath id="marker"><path d="M372 135 L332 196 L372 256 L332 316 L372 377 A176 176 0 1 1 372 135 Z"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="#12161C"/>
+  <g clip-path="url(#marker)">
+    <rect width="512" height="512" fill="#FFC72C"/>
+    <path d="M244 0H512V256H244Z M0 256H244V512H0Z" fill="#12161C"/>
+  </g>
+  <path d="M372 135 L332 196 L372 256 L332 316 L372 377 A176 176 0 1 1 372 135 Z" fill="none" stroke="#FFC72C" stroke-width="28" stroke-linejoin="round"/>
+  <rect x="402" y="76" width="46" height="360" rx="8" fill="#F2F0EA"/>
+</svg>

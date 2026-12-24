@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Manual=true,Abs=false,Tcs=false,
-                Volume=.35f,SteeringSensitivity=.8f,LastMap="Meadow",LastTime="Night",LastCar="Sedan"};
+                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastCar="Sedan"};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
@@ -26,7 +26,8 @@ namespace VectorLab
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
-                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f,"Read values");
+                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f&&read.CameraSpeed==1.5f&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
+            Require(GameSettings.Decode(changed.Replace("\"uiScale\": 1.1","\"uiScale\": 1.15"),out read)==GameSettings.Source.Repaired&&read.UiScale==1,"Unknown size of the texts");
             Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
             Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
             foreach(string broken in new[]{null,"","{","[]","null","hello","{\"volume\":}","{\"volume\":1} x","{\"a\":\"\\q\"}","{\"version\":1,}",new string('[',5000),
@@ -160,6 +161,7 @@ namespace VectorLab
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
+            public GraphicsPreset Advised=>GraphicsPreset.Medium;
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
             public void StartDriving(){Calls.Add("start");Menu.Close();}
@@ -223,16 +225,22 @@ namespace VectorLab
             Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Meadow","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
-            Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Settings,"Settings open");
-            foreach(string id in new[]{"Language","OpenPicture","Volume","Units","Sensitivity","Gears","Abs","Tcs","OpenKeys","OpenPad","Back"})Go(menu,id);
+            Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Driving&&menu.Rows[menu.Focus].Enabled,"Settings open");
+            foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","CameraSpeed","InvertCamera"})Go(menu,id);
+            menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");
+            foreach(var tab in new[]{MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
+            Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");
+            menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume"})Go(menu,id);
+            Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.2f,"Largest texts");
             Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
             menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
+            Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");menu.Show(MenuPage.Driving);
             Go(menu,"Sensitivity");for(int i=0;i<30;i++)menu.Adjust(1);Require(s.SteeringSensitivity==1.5f,"Most sensitive");
             for(int i=0;i<10;i++)menu.Adjust(-1);Require(s.SteeringSensitivity==1,"Back to exactly the default");
-            Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");
             Go(menu,"Gears");menu.Adjust(1);Require(s.Manual&&menu.Note.Contains("1–6"),"Manual gears are explained");Go(menu,"Tcs");menu.Submit();Require(!s.Tcs&&s.Abs,"Traction control off");
-            Go(menu,"OpenPicture");menu.Submit();Require(menu.Page==MenuPage.Picture,"Picture page");
-            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom","VSync","ShowFps","Back"})Go(menu,id);
+            menu.Turn(1);Require(menu.Page==MenuPage.Picture,"Picture page");
+            Go(menu,"Advise");Require(menu.Note.Contains("Medium"),"Names the advice");menu.Submit();Require(s.Graphics==GraphicsPreset.Medium,"Recommended");s.SetGraphics(GraphicsPreset.High);menu.Refresh();
+            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom","VSync","ShowFps"})Go(menu,id);
             Go(menu,"Graphics");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Lowest&&s.Picture.Grass==DetailLevel.Off&&s.Picture.Scale==.6f,"Presets go round and fill in the parts");
             Go(menu,"Scale");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Custom&&s.Picture.Scale==.65f&&s.Picture.Grass==DetailLevel.Off,"A changed part keeps the others: "+s.Picture.Scale);
             for(int i=0;i<20;i++)menu.Adjust(-1);Require(s.Picture.Scale==GraphicsOptions.MinScale,"Smallest scale");menu.Drag(1);Require(s.Picture.Scale==1,"Full scale by mouse");
@@ -245,20 +253,18 @@ namespace VectorLab
             Go(menu,"Resolution");Require(s.Width==0,"Automatic size");menu.Adjust(-1);Require(s.Width==1920,"Sizes go round");menu.Adjust(1);menu.Adjust(1);Require(s.Width==1280,"Smallest after automatic");
             Require(!host.Calls.Contains("display"),"Display waits to be applied");
             Go(menu,"ApplyDisplay");menu.Submit();Require(host.Calls.Contains("display")&&menu.Rows[menu.Focus].Enabled,"Applied, focus on a usable row");
-            menu.Cancel();Require(menu.Page==MenuPage.Settings&&menu.Rows[menu.Focus].Id=="OpenPicture","Back from the picture page");
-            Go(menu,"OpenKeys");menu.Submit();Go(menu,"Key.Reverse");menu.Submit();
+            menu.Show(MenuPage.Keys);Go(menu,"Key.Reverse");menu.Submit();
             Require(menu.Capture==GameMenu.CaptureKind.Key,"Waiting for a key");
-            int focus=menu.Focus;menu.Move(1);menu.Adjust(1);menu.Submit();menu.Point(0);Require(menu.Focus==focus,"Focus stays while waiting");
+            int focus=menu.Focus;menu.Move(1);menu.Adjust(1);menu.Turn(1);menu.Submit();menu.Point(0);Require(menu.Focus==focus,"Focus stays while waiting");
             menu.CaptureKey("F5");Require(menu.Rejected&&menu.Note!=""&&s.Key(DriveKey.Reverse)=="S","Refused key is explained");
             menu.Submit();menu.CaptureKey("X");Require(!menu.Rejected&&s.Key(DriveKey.Reverse)=="X"&&menu.Rows[menu.Focus].Value.StartsWith("X"),"New key shown");
             menu.Submit();menu.Cancel();Require(menu.Page==MenuPage.Keys&&menu.Capture==GameMenu.CaptureKind.None,"Cancel leaves the waiting only");
-            menu.Cancel();Require(menu.Page==MenuPage.Settings&&menu.Rows[menu.Focus].Id=="OpenKeys","Back to the same row");
-            Go(menu,"OpenPad");menu.Submit();Go(menu,"Action.Camera");menu.Submit();menu.CaptureButton(1);
+            menu.Turn(1);Go(menu,"Action.Camera");menu.Submit();menu.CaptureButton(1);
             Require(s.PadButton(PadAction.Camera)==1&&s.Profile("").ReverseButton==2,"Buttons change places across both lists");
             Go(menu,"Axis.1");menu.Submit();menu.CaptureAxis(PadAxisCapture.None);Require(menu.Capture==GameMenu.CaptureKind.Axis,"Still waiting");
             menu.CaptureAxis(new PadAxisCapture.Result(8,SpatialGamepadProfile.PedalMode.Positive));
             Require(s.Profile("").ThrottleAxis==8&&s.Profile("").BrakeAxis==9,"Axes change places");
-            menu.Cancel();menu.Cancel();Require(menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Settings","Back at the main menu");
+            menu.Cancel();Require(menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Settings","Back at the main menu");
             Go(menu,"Start");menu.Submit();Require(!menu.Open&&host.Calls.Contains("start"),"Driving");
 
             menu.Show(MenuPage.Pause);Require(menu.Rows[menu.Focus].Id=="Resume","Pause begins at resume");
@@ -271,6 +277,30 @@ namespace VectorLab
             Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
             Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");
             Console.WriteLine("Menu navigation: every page by up, down, select and back");
+        }
+        // The view turned by hand: round the car at its distance, never over the top or under the road, and back by itself.
+        public static void Camera()
+        {
+            var center=new Vector3(3,1,-2);var heading=new Vector3(1,0,0);
+            foreach(RefinedDrivingHandling.CameraMode mode in Enum.GetValues(typeof(RefinedDrivingHandling.CameraMode)))
+            {
+                var usual=RefinedDrivingHandling.CameraTarget(center,heading,0,mode);var pivot=center+Vector3.up*.6f;var o=new CameraOrbit();
+                Require(o.Apply(usual,center).Position==usual.Position,"Untouched view");
+                float arm=(usual.Position-pivot).magnitude;
+                o.Turn(180,0);var front=o.Apply(usual,center);
+                Require((front.Position-pivot).x>0&&Math.Abs((front.Position-pivot).magnitude-arm)<1e-3f&&Math.Abs(front.Position.y-usual.Position.y)<1e-3f&&(front.Look-pivot).magnitude<1e-3f,"From the front "+mode);
+                o.Center();o.Turn(90,0);Require(Math.Abs((o.Apply(usual,center).Position-pivot).x)<1e-3f,"From the side");
+                o.Center();o.Turn(0,500);Require(o.Apply(usual,center).Position.y>pivot.y+arm*.95f&&o.Apply(usual,center).Position.y<pivot.y+arm,"Almost above");
+                o.Turn(0,-10);float down=o.Pitch;var before=o.Apply(usual,center).Position.y;Require(before<pivot.y+arm*.995f&&o.Pitch==down,"Comes down at once");
+                o.Turn(0,-500);Require(o.Apply(usual,center).Position.y>=pivot.y,"Stays above the road");
+                for(int i=0;i<99;i++)o.Magnify(1);Require(o.Zoom==CameraOrbit.MinZoom,"Nearest");for(int i=0;i<99;i++)o.Magnify(-1);Require(o.Zoom==CameraOrbit.MaxZoom,"Farthest");
+            }
+            var orbit=new CameraOrbit();orbit.Turn(200,20);Require(Math.Abs(orbit.Yaw+160)<1e-3f,"The short way round");
+            for(int i=0;i<1200;i++)orbit.Step(1/60f,0);Require(!orbit.Idle,"Stays while the car stands");
+            orbit.Turn(1,0);for(int i=0;i<90;i++)orbit.Step(1/60f,20);Require(Math.Abs(orbit.Yaw)>150,"Waits after a turn");
+            for(int i=0;i<300;i++)orbit.Step(1/60f,20);Require(orbit.Idle,"Back behind a driving car: "+orbit.Yaw);
+            orbit.Turn(float.NaN,1);Require(orbit.Idle,"Refuses nonsense");
+            Console.WriteLine("Camera turned by hand: round the car, limits, zoom, return");
         }
         public static void Notices()
         {
@@ -308,9 +338,11 @@ namespace VectorLab
                     menu.Show(page);
                     foreach(var row in menu.Rows)
                     {
-                        Require(!string.IsNullOrWhiteSpace(row.Label)&&(row.Kind==GameMenu.RowKind.Button||row.Value!=""),"Text of "+row.Id);
+                        Require(!string.IsNullOrWhiteSpace(row.Label)&&(row.Kind==GameMenu.RowKind.Button||row.Kind==GameMenu.RowKind.Heading||row.Value!=""),"Text of "+row.Id);
                         bool hangul=false;foreach(char c in row.Label)hangul|=c>='가'&&c<='힣';
                         Require(hangul==korean,"Language of "+row.Id+": "+row.Label);
+                        while(menu.Rows[menu.Focus].Id!=row.Id&&row.Enabled)menu.Move(1);
+                        Require(!row.Enabled||menu.Note!=""||page==MenuPage.Pause,"Explanation of "+row.Id);
                     }
                     Require(menu.Text(page.ToString())!=page.ToString()||!korean,"Title of "+page);
                 }

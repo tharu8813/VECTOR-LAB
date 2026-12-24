@@ -323,7 +323,8 @@ namespace VectorLab.Research
         private readonly float[] wheelAngles=new float[4];
         private Vector3 driveHeading=Vector3.forward;
         private RefinedDrivingHandling.CameraMode cameraMode;
-        private Vector3 cameraLook;
+        // Followed place and aim, before the player's own turn of the view.
+        private Vector3 cameraLook,cameraPlace;
         private bool cameraSnap=true;
         private RefinedDrivingAudio drivingAudio;
         private bool soundMuted;
@@ -1897,7 +1898,7 @@ namespace VectorLab.Research
             float dt=Time.unscaledDeltaTime;
             if(cameraSnap)
             {
-                drivingCamera.transform.position=target;
+                cameraPlace=target;
                 cameraLook=look;
                 drivingCamera.fieldOfView=pose.Fov;
                 cameraSnap=false;
@@ -1906,21 +1907,19 @@ namespace VectorLab.Research
             {
                 // The smoothing trails by speed/6. Hold that at its 18 m/s value.
                 var carry=transform.TransformVector(heading*(Mathf.Max(0,speed-18)*dt));
-                drivingCamera.transform.position+=carry;cameraLook+=carry;
-                drivingCamera.transform.position=Vector3.Lerp(drivingCamera.transform.position,target,RefinedDrivingHandling.Blend(6,dt));
+                cameraPlace+=carry;cameraLook+=carry;
+                cameraPlace=Vector3.Lerp(cameraPlace,target,RefinedDrivingHandling.Blend(6,dt));
                 cameraLook=Vector3.Lerp(cameraLook,look,RefinedDrivingHandling.Blend(9,dt));
                 drivingCamera.fieldOfView=Mathf.Lerp(drivingCamera.fieldOfView,pose.Fov,RefinedDrivingHandling.Blend(4,dt));
             }
-            if(activeRoad!=null)
-            {
-                // Smoothing can cross terrain even if both target poses are valid.
-                var safe=RefinedDrivingHandling.ConstrainCamera(new RefinedDrivingHandling.CameraPose(
-                    transform.InverseTransformPoint(drivingCamera.transform.position),transform.InverseTransformPoint(cameraLook),
-                    drivingCamera.fieldOfView),activeRoad);
-                drivingCamera.transform.position=transform.TransformPoint(safe.Position);cameraLook=transform.TransformPoint(safe.Look);
-            }
-            if((cameraLook-drivingCamera.transform.position).sqrMagnitude>1e-6f)
-                drivingCamera.transform.LookAt(cameraLook);
+            cameraOrbit.Step(dt,speed);
+            var view=cameraOrbit.Apply(new RefinedDrivingHandling.CameraPose(transform.InverseTransformPoint(cameraPlace),
+                transform.InverseTransformPoint(cameraLook),drivingCamera.fieldOfView),center);
+            // Smoothing and turning can cross terrain even if both target poses are valid.
+            if(activeRoad!=null)view=RefinedDrivingHandling.ConstrainCamera(view,activeRoad);
+            var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
+            drivingCamera.transform.position=eye;
+            if((aim-eye).sqrMagnitude>1e-6f)drivingCamera.transform.LookAt(aim);
         }
         // Real frames of an ordinary drive, without the display's limit.
         // The car follows the meadow road, or goes straight elsewhere.

@@ -91,7 +91,7 @@ namespace VectorLab.Research
                 if(Time.frameCount>menuLoadFrame+1){var load=menuLoad;menuLoad=null;load();}
                 return true;
             }
-            if(padDraft!=null)return false;
+            if(padDraft!=null){HoldMouse(false);return false;}
             if(!menu.Open)
             {
                 RememberDriving();
@@ -99,7 +99,7 @@ namespace VectorLab.Research
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {OpenMenu(MenuPage.Pause);return true;}
-                PadDrivingActions();
+                PadDrivingActions();ReadLook();
                 return false;
             }
             if(!menuCheck)ReadMenuInput();
@@ -185,18 +185,19 @@ namespace VectorLab.Research
             }
         }
         public string StoredPadProfile=>PlayerPrefs.GetString(PadProfileKey,"");
+        public GraphicsPreset Advised=>AdvisedPreset();
         public bool SystemKorean=>Application.systemLanguage==SystemLanguage.Korean;
         public bool CanResume=>solver!=null&&!failed&&!outsideTrack;
         private void OpenMenu(MenuPage page)
         {
-            PausePreview();menu.Show(page);
+            PausePreview();HoldMouse(false);menu.Show(page);
             // Particles and wind stop with the car. The physics has its own clock.
             Time.timeScale=page==MenuPage.Pause?0:1;
             foreach(var repeat in new[]{menuUp,menuSide,menuPadUp,menuPadSide,menuStickUp,menuStickSide})repeat.Reset();
         }
         private void CloseMenu()
         {
-            menu.Close();Time.timeScale=1;cameraSnap=true;steeringInput.Reset();
+            menu.Close();Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
             if(menuDirty)SaveMenuSettings();
         }
         // Gears and driving aids are part of the car since its last reset.
@@ -208,11 +209,11 @@ namespace VectorLab.Research
             var map=(SpatialMap)Enum.Parse(typeof(SpatialMap),GameMenu.Known(MapNames,gameSettings.LastMap));
             // The map behind the main menu is ready to drive.
             bool ready=map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume&&OptionsBuilt;
-            CloseMenu();
+            CloseMenu();cameraOrbit.Center();
             if(ready)RunPreview();else{spatialMap=map;carName=gameSettings.LastCar;ResetPreview();}
         });
         public void Resume(){if(!CanResume)return;CloseMenu();cameraSnap=false;RunPreview();}
-        public void ResetCar()=>LoadThen(()=>{CloseMenu();ResetPreview();});
+        public void ResetCar()=>LoadThen(()=>{CloseMenu();cameraOrbit.Center();ResetPreview();});
         public void ToMainMenu()=>LoadThen(()=>{ResetPreview();OpenMenu(MenuPage.Main);});
         public void Quit(){if(menuDirty)SaveMenuSettings();StopVirtualFeedback("Quit");Application.Quit();}
         public void SettingsChanged()
@@ -266,6 +267,9 @@ namespace VectorLab.Research
             int padSide=menuPadSide.Step(PadAxis(0,5),dt)+menuStickSide.Step(upright?0:stickX,dt);
             if(padDown!=0||padSide!=0||pressed>=0)menuPadUsed=true;
             else if(Input.anyKeyDown)menuPadUsed=false;
+            // Q and E, or the shoulder buttons, go to the next settings page.
+            int turn=(Input.GetKeyDown(KeyCode.E)||pressed==5?1:0)-(Input.GetKeyDown(KeyCode.Q)||pressed==4?1:0);
+            if(turn!=0)menu.Turn(turn);
             if(down+padDown!=0)menu.Move(down+padDown);
             if(side+padSide!=0)menu.Adjust(side+padSide);
             if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pressed==confirm)MenuSubmit();
@@ -292,6 +296,44 @@ namespace VectorLab.Research
             foreach(var key in KeyboardKeys)if(Input.GetKeyDown(key)){menu.CaptureKey(key.ToString());return;}
         }
 
+        // ---- Looking around ----
+
+        private const int LookX=3,LookY=4,LookCenter=9;
+        private readonly CameraOrbit cameraOrbit=new CameraOrbit();
+        private int lookWait;
+        private bool mouseHeld;
+        // The hidden mouse stays in the window while driving; menus and the test panel give it back.
+        private void HoldMouse(bool hold)
+        {
+            if(hold==mouseHeld)return;
+            mouseHeld=hold;Cursor.lockState=hold?CursorLockMode.Locked:CursorLockMode.None;Cursor.visible=!hold;lookWait=3;
+        }
+        private float LookAxis(int axis)
+        {
+            // Wheels and pedals may use these axes for driving.
+            if(padProfile.ExplicitDevices||axis==padProfile.SteerAxis||axis==padProfile.ThrottleAxis||axis==padProfile.BrakeAxis||
+                axis==padProfile.ClutchAxis&&spatialManualTransmission)return 0;
+            float value=PadAxis(0,axis),size=Mathf.InverseLerp(.18f,1,Mathf.Abs(value));
+            return Mathf.Sign(value)*size*size;
+        }
+        private void ReadLook()
+        {
+            if(menuCheck)return;
+            HoldMouse(PlayerInstruments&&Application.isFocused);
+            float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
+            float x=LookAxis(LookX),y=LookAxis(LookY);
+            // Stick up is negative; up looks up, which takes the camera down.
+            cameraOrbit.Turn(x*170*speed*dt,y*110*speed*dt*over);
+            bool free=true;
+            for(int i=0;i<GameSettings.PadActionCount;i++)free&=gameSettings.PadButton((PadAction)i)!=LookCenter;
+            for(int i=0;i<4;i++)free&=GameSettings.Button(padProfile,(GameSettings.ProfileButton)i)!=LookCenter;
+            if(free&&Application.isFocused&&Input.GetKeyDown(PadButton(0,LookCenter)))cameraOrbit.Center();
+            // The first movements after catching the mouse are jumps, not the player's.
+            if(!mouseHeld||lookWait-->0)return;
+            cameraOrbit.Turn(Input.GetAxisRaw("Mouse X")*2.4f*speed,-Input.GetAxisRaw("Mouse Y")*1.8f*speed*over);
+            cameraOrbit.Magnify(Mathf.Clamp(Input.mouseScrollDelta.y,-3,3));
+        }
+
         // ---- Picture ----
 
         // The parked car from the front, beside the main menu.
@@ -312,126 +354,11 @@ namespace VectorLab.Research
         // Main menu, and its settings; the pause menu keeps the driving view.
         private bool MenuOverScene=>Time.timeScale!=0;
 
-        private Font menuFont;
-        private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall;
-        private float menuScale;
-        private int menuFirstRow;
-        private Vector2 menuMouse=new Vector2(float.NaN,float.NaN);
-        private bool menuDragging;
-        private static readonly Color MenuInk=new Color(.03f,.06f,.08f),MenuShade=new Color(.03f,.045f,.06f,.86f),MenuLine=new Color(1,1,1,.07f),MenuMuted=new Color(.86f,.9f,.93f);
-        private Rect Scaled(float x,float y,float w,float h)=>new Rect(Mathf.Round(x*menuScale),Mathf.Round(y*menuScale),Mathf.Round(w*menuScale),Mathf.Round(h*menuScale));
-        private void PrepareMenuStyles()
-        {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
-            if(menuTitle!=null&&scale==menuScale)return;
-            menuScale=scale;
-            // The system's Korean face; Unity's own font falls back to it elsewhere.
-            if(menuFont==null)menuFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Segoe UI","Arial"},20);
-            GUIStyle Style(int size,FontStyle face,TextAnchor anchor)
-            {
-                var style=new GUIStyle(GUI.skin.label){font=menuFont,fontSize=Mathf.Max(8,Mathf.RoundToInt(size*menuScale)),fontStyle=face,alignment=anchor,wordWrap=false,clipping=TextClipping.Overflow,padding=new RectOffset()};
-                style.normal.textColor=style.hover.textColor=Color.white;return style;
-            }
-            menuTitle=Style(40,FontStyle.Bold,TextAnchor.MiddleLeft);menuHeading=Style(20,FontStyle.Normal,TextAnchor.MiddleLeft);
-            menuLabel=Style(19,FontStyle.Normal,TextAnchor.MiddleLeft);menuValue=Style(18,FontStyle.Normal,TextAnchor.MiddleCenter);
-            menuSmall=Style(15,FontStyle.Normal,TextAnchor.MiddleLeft);menuSmall.wordWrap=true;
-        }
-        // True when the menu has drawn the screen instead of the instruments.
-        private bool DrawMenu()
-        {
-            if(menu==null||padDraft!=null||!menu.Open&&menuLoad==null)return false;
-            var matrix=GUI.matrix;var color=GUI.color;var content=GUI.contentColor;
-            try
-            {
-                GUI.matrix=Matrix4x4.identity;GUI.color=Color.white;GUI.contentColor=Color.white;
-                PrepareMenuStyles();
-                if(!MenuOverScene)HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,.45f));
-                float bottom=Screen.height/menuScale;const float left=64,width=520;
-                HudFill(new Rect(0,0,Scaled(0,0,left+width+40,0).width,Screen.height),MenuShade);
-                HudFill(new Rect(Scaled(left+width+40,0,0,0).x,0,Mathf.Max(1,Mathf.Round(2*menuScale)),Screen.height),HudAccent);
-                HudLabel(Scaled(left,34,width,50),"VECTOR LAB",menuTitle,Color.white);
-                if(menu.Page==MenuPage.Main)HudLabel(Scaled(left+280,46,240,30),Application.version+" "+menu.Text("Alpha"),menuSmall,MenuMuted);
-                string title=menu.Page==MenuPage.Pause&&failed?"PauseFailed":menu.Page==MenuPage.Pause&&outsideTrack?"PauseOutside":menu.Page.ToString();
-                HudLabel(Scaled(left,84,width,30),menuLoad!=null?menu.Text("Loading"):menu.Text(title),menuHeading,HudAccent);
-                if(menuLoad==null)DrawMenuRows(left,132,width,bottom);
-                return true;
-            }
-            finally{GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
-        }
-        private void DrawMenuRows(float left,float top,float width,float bottom)
-        {
-            var rows=menu.Rows;
-            const float pitch=42,height=38,footer=104;
-            int visible=Mathf.Max(3,Mathf.FloorToInt((bottom-top-footer)/pitch));
-            // Scroll so the focus and one row around it are in sight.
-            int last=Mathf.Max(0,rows.Count-visible);
-            if(menu.Focus-1<menuFirstRow)menuFirstRow=menu.Focus-1;
-            if(menu.Focus+1>=menuFirstRow+visible)menuFirstRow=menu.Focus+2-visible;
-            menuFirstRow=Mathf.Clamp(menuFirstRow,0,last);
-            var current=Event.current;var mouse=current.mousePosition;
-            bool moved=current.type==EventType.Repaint&&(mouse-menuMouse).sqrMagnitude>1;
-            if(current.type==EventType.Repaint)menuMouse=mouse;
-            if(current.rawType==EventType.MouseUp)menuDragging=false;
-            if(current.type==EventType.ScrollWheel&&current.delta.y!=0){menu.Move(current.delta.y>0?1:-1);current.Use();return;}
-            if(current.type==EventType.MouseDown&&current.button==0&&menu.Capture!=GameMenu.CaptureKind.None){menu.Cancel();current.Use();return;}
-            for(int i=menuFirstRow;i<Mathf.Min(rows.Count,menuFirstRow+visible);i++)
-            {
-                var row=rows[i];float y=top+(i-menuFirstRow)*pitch;
-                var area=Scaled(left,y,width,height);
-                bool wide=row.Kind==GameMenu.RowKind.Binding;
-                float valueX=wide?left+210:left+240,valueWidth=wide?width-218:width-248;
-                var valueArea=Scaled(valueX,y,valueWidth,height);
-                var bar=Scaled(valueX+16,y+height*.5f-3,valueWidth-100,6);
-                if(area.Contains(mouse)&&row.Enabled&&!menuCheck)
-                {
-                    if(moved&&!menuDragging){menu.Point(i);menuPadUsed=false;}
-                    if(current.type==EventType.MouseDown&&current.button==0)
-                    {
-                        menu.Point(i);current.Use();menuPadUsed=false;
-                        if(row.Kind==GameMenu.RowKind.Slider){if(valueArea.Contains(mouse)){menuDragging=true;menu.Drag((mouse.x-bar.x)/bar.width);}}
-                        else if(row.Kind==GameMenu.RowKind.Choice)menu.Adjust(valueArea.Contains(mouse)&&mouse.x<valueArea.center.x?-1:1);
-                        else MenuSubmit();
-                        return;
-                    }
-                }
-                bool focus=i==menu.Focus;
-                if(focus&&menuDragging&&current.type==EventType.MouseDrag&&row.Kind==GameMenu.RowKind.Slider)
-                {menu.Drag((mouse.x-bar.x)/bar.width);current.Use();return;}
-                if(current.type!=EventType.Repaint)continue;
-                HudFill(area,focus?HudAccent:MenuLine);
-                // Not by colour alone: the focused row also sticks out to the left.
-                if(focus)HudFill(Scaled(left-14,y,8,height),Color.white);
-                var ink=focus?MenuInk:row.Enabled?Color.white:new Color(1,1,1,.32f);
-                HudLabel(Scaled(left+16,y,width-32,height),row.Label,menuLabel,ink);
-                if(row.Kind==GameMenu.RowKind.Button)continue;
-                if(row.Kind==GameMenu.RowKind.Slider)
-                {
-                    HudFill(bar,focus?new Color(MenuInk.r,MenuInk.g,MenuInk.b,.35f):HudTrack);
-                    HudFill(new Rect(bar.x,bar.y,bar.width*row.Fraction,bar.height),focus?MenuInk:HudAccent);
-                    HudFill(new Rect(bar.x+bar.width*row.Fraction-4*menuScale,bar.center.y-9*menuScale,8*menuScale,18*menuScale),ink);
-                    HudLabel(Scaled(valueX+valueWidth-76,y,70,height),row.Value,menuValue,ink);continue;
-                }
-                bool waiting=focus&&menu.Capture!=GameMenu.CaptureKind.None;
-                if(waiting)HudFill(valueArea,HudWarning);
-                HudLabel(valueArea,row.Value,menuValue,ink);
-                if(row.Kind==GameMenu.RowKind.Choice)
-                {
-                    HudLabel(Scaled(valueX+4,y,24,height),"◀",menuValue,focus?ink:MenuMuted);
-                    HudLabel(Scaled(valueX+valueWidth-28,y,24,height),"▶",menuValue,focus?ink:MenuMuted);
-                }
-            }
-            if(current.type!=EventType.Repaint)return;
-            if(menuFirstRow>0)HudLabel(Scaled(left+width*.5f-20,top-22,40,20),"▲",menuValue,HudAccent);
-            if(menuFirstRow<last)HudLabel(Scaled(left+width*.5f-20,top+visible*pitch-3,40,20),"▼",menuValue,HudAccent);
-            HudLabel(Scaled(left,bottom-84,width,40),menu.Note,menuSmall,menu.Rejected?HudWarning:MenuMuted);
-            HudLabel(Scaled(left,bottom-42,width,24),menu.Text(menu.Capture!=GameMenu.CaptureKind.None?"HintCapture":menuPadUsed?"HintPad":"HintKeys"),menuSmall,Color.white);
-        }
         private void ReleaseMenu()
         {
             if(menuDirty)SaveMenuSettings();
             if(menu!=null)Time.timeScale=1;
-            menuTitle=speedStyle=null;
-            if(menuFont!=null)Destroy(menuFont);menuFont=null;
+            HoldMouse(false);ReleaseUi();
         }
     }
 }

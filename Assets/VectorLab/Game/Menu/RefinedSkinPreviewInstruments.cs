@@ -5,17 +5,24 @@ using VectorLab.Game.Menu;
 
 namespace VectorLab.Research
 {
-    // The instruments the player sees while driving. The development panel
-    // with its test switches stays behind F3.
+    // What the player sees while driving: the car's instrument cluster at the
+    // foot of the screen, warnings, and short answers to pressed keys. The
+    // development panel with its test switches stays behind F3.
     public sealed partial class RefinedSkinPreview
     {
         private const int HintTicks=8*120;
+        private const float ToastSeconds=1.8f;
         private bool showDevelopmentHud;
         // Test keys reset the car or change the physics, so a stray press must not reach them.
         private bool DevelopmentKeys=>menu==null||showDevelopmentHud;
         private bool PlayerInstruments=>spatialDrivingMode&&!showDevelopmentHud&&padDraft==null;
-        private GUIStyle speedStyle,gearStyle,chipStyle;
         private readonly List<DrivingNotices.Notice> notices=new List<DrivingNotices.Notice>();
+        private Texture2D speedDial,revDial;
+        private float dialSize,shownSpeed,shownRevs;
+        private bool dialMph;
+        private string toastText="";private UiIcon toastIcon;private float toastUntil;
+        private (RefinedDrivingHandling.CameraMode Camera,bool Lights,bool Parking,bool Silent,SpatialDaytime.Time Time,bool Drift) told;
+        private bool toldReady;
         private void CycleDevelopmentHud()
         {
             if(!spatialDrivingMode||showDevelopmentHud&&!showDrivingDiagnostics)showDrivingDiagnostics=!showDrivingDiagnostics;
@@ -23,13 +30,6 @@ namespace VectorLab.Research
         }
         private bool PlayerKorean=>menu!=null?menu.Korean:SystemKorean;
         private string PlayerText(string id)=>MenuText.Get(id,PlayerKorean);
-        private void PrepareInstrumentStyles()
-        {
-            float before=menuScale;PrepareMenuStyles();
-            if(speedStyle!=null&&before==menuScale)return;
-            GUIStyle Sized(int size,TextAnchor anchor)=>new GUIStyle(menuTitle){fontSize=Mathf.Max(8,Mathf.RoundToInt(size*menuScale)),alignment=anchor};
-            speedStyle=Sized(66,TextAnchor.MiddleRight);gearStyle=Sized(44,TextAnchor.MiddleCenter);chipStyle=Sized(14,TextAnchor.MiddleCenter);
-        }
         private void DrawInstruments()
         {
             if(Event.current.type!=EventType.Repaint)return;
@@ -37,82 +37,227 @@ namespace VectorLab.Research
             try
             {
                 GUI.matrix=Matrix4x4.identity;GUI.color=Color.white;GUI.contentColor=Color.white;
-                PrepareInstrumentStyles();
-                float w=Screen.width/menuScale,h=Screen.height/menuScale;
+                PrepareUiPictures();PrepareMenuStyles();
+                float w=UiWidth,h=UiHeight;
                 // Without the menu, as in the editor, nothing else says why the car stands.
                 if(menu==null&&(failed||outsideTrack||!running)&&showDrivingHud)
                 {
-                    HudFill(Scaled(w*.5f-200,h*.4f,400,54),MenuShade);
-                    HudLabel(Scaled(w*.5f-200,h*.4f,400,54),PlayerText(failed?"PauseFailed":outsideTrack?"PauseOutside":"Pause"),menuValue,HudWarning);
+                    UiBox(w*.5f-200,h*.4f,400,54,UiPanel);
+                    UiLabel(Scaled(w*.5f-200,h*.4f,400,54),PlayerText(failed?"PauseFailed":outsideTrack?"PauseOutside":"Pause"),menuValue,UiCaution);
                 }
-                if(!showDrivingHud||solver==null||failed)return;
-                DrawGauges(w-344,h-150);
-                DrawNotices(w*.5f,28);
-                if(completed<HintTicks)DrawHint(28,h-54);
+                if(solver==null||failed)return;
+                NoteChanges();
+                if(!showDrivingHud)return;
+                DrawCluster(w*.5f,h);
+                DrawNotices(w*.5f,24);
+                DrawToast(w*.5f,h-ClusterHeight-52);
+                DrawDamage(28,h-150);
+                if(completed<HintTicks&&menu!=null)DrawHint(28,h-46);
             }
             finally{GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
         }
-        private void DrawGauges(float x,float y)
+
+        // ---- Cluster ----
+
+        private const float ClusterHeight=164,DialRadius=72,Sweep=125,MaxRevs=8000;
+        private float DialMost=>gameSettings.Mph?160:260;
+        // Faces with their marks are painted once for a window size; only numbers and needles are drawn each frame.
+        private void PrepareDials()
         {
-            const float width=316,height=122;
+            float size=Mathf.Ceil(DialRadius*2*menuScale);
+            if(speedDial!=null&&size==dialSize&&dialMph==gameSettings.Mph)return;
+            if(speedDial!=null)Destroy(speedDial);if(revDial!=null)Destroy(revDial);if(uiNeedle!=null)Destroy(uiNeedle);
+            dialSize=size;dialMph=gameSettings.Mph;
+            speedDial=PaintDial((int)size,gameSettings.Mph?32:26,2,2);revDial=PaintDial((int)size,32,4,(float)(RefinedDrivingPowertrain.RedlineRpm/MaxRevs));
+            const int length=128,wide=16;
+            uiNeedle=new Texture2D(wide,length,TextureFormat.RGBA32,false){name="Needle",wrapMode=TextureWrapMode.Clamp};
+            var pixels=new Color[wide*length];
+            for(int y=0;y<length;y++)for(int x=0;x<wide;x++)
+            {
+                // Slim towards the tip, which is at the top.
+                float half=Mathf.Lerp(5.5f,2f,y/(length-1f));
+                pixels[y*wide+x]=new Color(1,1,1,Mathf.Clamp01(half-Mathf.Abs(x-7.5f)+.5f)*Mathf.Clamp01(length-1-y));
+            }
+            uiNeedle.SetPixels(pixels);uiNeedle.Apply();
+        }
+        private static Texture2D PaintDial(int size,int marks,int major,float red)
+        {
+            var dial=new Texture2D(size,size,TextureFormat.RGBA32,false){name="Dial",wrapMode=TextureWrapMode.Clamp};
+            var pixels=new Color[size*size];float r=size*.5f,unit=r/DialRadius;
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                float dx=x+.5f-r,dy=y+.5f-r,d=Mathf.Sqrt(dx*dx+dy*dy);
+                float cover=Mathf.Clamp01(r-d);
+                if(cover<=0){pixels[y*size+x]=Color.clear;continue;}
+                // Metal ring, then a face a little lighter at the top.
+                float rim=Mathf.Clamp01(d-(r-3.2f*unit)+.5f),top=dy/r*.5f+.5f;
+                var color=Color.Lerp(Color.Lerp(new Color(.035f,.042f,.055f),new Color(.095f,.11f,.135f),top*top),Color.Lerp(new Color(.2f,.21f,.23f),new Color(.74f,.76f,.79f),top),rim);
+                float angle=Mathf.Atan2(dx,dy)*Mathf.Rad2Deg,at=(angle+Sweep)/(2*Sweep);
+                if(rim<=0&&at>-.03f&&at<1.03f)
+                {
+                    int mark=Mathf.Clamp(Mathf.RoundToInt(at*marks),0,marks);bool big=mark%major==0;
+                    float off=Mathf.Abs(at-(float)mark/marks)*2*Sweep*Mathf.Deg2Rad*d,outer=r-6*unit,inner=outer-(big?9:5)*unit;
+                    float line=Mathf.Clamp01((big?1.1f:.6f)*unit-off+.5f)*Mathf.Clamp01(outer-d+.5f)*Mathf.Clamp01(d-inner+.5f);
+                    bool high=(float)mark/marks>=red-1e-3f;
+                    // A band along the edge where the engine must not go.
+                    float band=at>=red&&at<=1?Mathf.Clamp01(outer-d+.5f)*Mathf.Clamp01(d-(outer-3*unit)+.5f):0;
+                    color=Color.Lerp(color,new Color(.9f,.22f,.18f),band);
+                    color=Color.Lerp(color,high?new Color(1,.33f,.27f):big?new Color(.95f,.94f,.92f):new Color(.62f,.65f,.69f),line);
+                }
+                color.a=cover;pixels[y*size+x]=color;
+            }
+            dial.SetPixels(pixels);dial.Apply(false,true);return dial;
+        }
+        private void DrawDial(Texture2D face,float cx,float cy,float value,float most,float step,float shown,Color? red)
+        {
+            GUI.DrawTexture(Scaled(cx-DialRadius,cy-DialRadius,DialRadius*2,DialRadius*2),face);
+            for(float n=0;n<=most+.01f;n+=step)
+            {
+                float a=(n/most*2-1)*Sweep*Mathf.Deg2Rad,r=DialRadius-25;
+                UiLabel(Scaled(cx+Mathf.Sin(a)*r-20,cy-Mathf.Cos(a)*r-9,40,18),((int)n).ToString(),dialStyle,red.HasValue&&n>=6.5f?red.Value:UiText);
+            }
+            var matrix=GUI.matrix;var pivot=new Vector2(cx,cy)*menuScale;
+            GUIUtility.RotateAroundPivot((Mathf.Clamp01(shown/most)*2-1)*Sweep,pivot);
+            var old=GUI.color;GUI.color=UiMark;
+            GUI.DrawTexture(new Rect(pivot.x-2.6f*menuScale,pivot.y-(DialRadius-11)*menuScale,5.2f*menuScale,(DialRadius-1)*menuScale),uiNeedle);
+            GUI.color=old;GUI.matrix=matrix;
+            UiBox(cx-9,cy-9,18,18,new Color(.16f,.17f,.2f),9);UiBox(cx-5,cy-5,10,10,new Color(.05f,.06f,.07f),5);
+        }
+        private void DrawCluster(float middle,float bottom)
+        {
+            PrepareDials();
+            const float width=560;float left=middle-width*.5f,top=bottom-ClusterHeight,cy=top+12+DialRadius;
             var v=solver.Momentum()/SprungMass;double speed=new Vector3(v.x,0,v.z).magnitude;
             var data=new RefinedDrivingHudData(speed,powertrain.EngineRpm,powertrain.Gear,0,0,0,steering,1);
-            HudFill(Scaled(x,y,width,height),MenuShade);
-            HudLabel(Scaled(x+8,y+4,146,72),ShownSpeed(speed,data.SpeedKmh).ToString(),speedStyle,Color.white);
-            HudLabel(Scaled(x+162,y+40,60,26),SpeedUnit,menuSmall,MenuMuted);
+            int digits=ShownSpeed(speed,data.SpeedKmh);
+            float exact=(float)speed*(gameSettings.Mph?2.2369363f:3.6f),blend=1-Mathf.Exp(-14*Time.unscaledDeltaTime);
+            shownSpeed=Mathf.Lerp(shownSpeed,exact,blend);shownRevs=Mathf.Lerp(shownRevs,(float)powertrain.EngineRpm,blend);
+            // The hood around both dials.
+            UiBox(left,top,width,ClusterHeight+30,new Color(.05f,.06f,.075f,.94f),40);UiOutline(left,top,width,ClusterHeight+30,new Color(1,1,1,.12f),40);
+            DrawDial(revDial,left+14+DialRadius,cy,0,8,1,shownRevs/1000,UiSerious);
+            DrawDial(speedDial,left+width-14-DialRadius,cy,0,DialMost,gameSettings.Mph?20:40,shownSpeed,null);
+            UiLabel(Scaled(left+14+DialRadius-50,cy+26,100,18),"×1000 rpm",unitStyle,UiMuted);
+            UiLabel(Scaled(left+width-14-DialRadius-50,cy+26,100,18),SpeedUnit,unitStyle,UiMuted);
+            // Display between the dials: speed in figures, gear, pedals and temperature.
+            UiLabel(Scaled(middle-60,top+28,120,48),digits.ToString(),speedStyle,UiText);
+            UiLabel(Scaled(middle-60,top+70,120,16),SpeedUnit,unitStyle,UiMuted);
             string gear=powertrain.ManualTransmission&&powertrain.Gear==0?"N":data.Gear;
-            HudLabel(Scaled(x+214,y+4,62,72),gear,gearStyle,powertrain.Shifting?HudWarning:HudAccent);
-            // Upright bars of the brake and the throttle.
-            Pedal(x+280,y+14,lastBrake,HudDanger);Pedal(x+294,y+14,Mathf.Max(lastThrottle,lastReverse),HudAccent);
-            const int parts=26;float part=(width-28)/parts;
-            for(int i=0;i<parts;i++)
-            {
-                bool lit=(i+.5f)/parts<data.RpmFraction,high=i>=parts*.88f;
-                HudFill(Scaled(x+14+i*part,y+82,part-2,9),lit?(high?HudDanger:HudAccent):high?new Color(.42f,.17f,.17f):HudTrack);
-            }
-            DrawLamps(x+14,y+97);
+            UiLabel(Scaled(middle-24,top+88,48,34),gear,gearStyle,powertrain.Shifting?UiCaution:UiMark);
+            Pedal(middle-62,top+92,lastBrake,UiSerious);Pedal(middle+54,top+92,Mathf.Max(lastThrottle,lastReverse),UiGood);
+            DrawTemperature(middle-62,top+130,124);
+            DrawLamps(middle,top+8);
         }
         private void Pedal(float x,float y,float pressed,Color color)
         {
-            const float height=54;float filled=height*Mathf.Clamp01(pressed);
-            HudFill(Scaled(x,y,9,height),HudTrack);HudFill(Scaled(x,y+height-filled,9,filled),color);
+            const float height=30;float filled=height*Mathf.Clamp01(pressed);
+            UiBox(x,y,8,height,UiLine,2);if(filled>.5f)UiBox(x,y+height-filled,8,filled,color,2);
         }
-        private void DrawLamps(float x,float y)
+        private void DrawTemperature(float x,float y,float width)
         {
             if(spatialSession==null)return;
-            var assists=new SpatialAssistHudData(spatialSession);
-            void Chip(string text,float width,bool on,Color color)
-            {
-                HudLabel(Scaled(x,y,width,19),text,chipStyle,on?color:new Color(1,1,1,.22f));x+=width+4;
-            }
-            void Assist(string name,SpatialAssistHudData.Lamp lamp)=>
-                Chip(name,38,lamp==SpatialAssistHudData.Lamp.Active||lamp==SpatialAssistHudData.Lamp.Fault,lamp==SpatialAssistHudData.Lamp.Fault?HudDanger:HudWarning);
-            Assist("ABS",assists.Abs);Assist("TCS",assists.Tcs);Assist("ESC",assists.Esc);
-            Chip(PlayerText("Lamp.Lights"),58,HeadlightsOn,HudAccent);
-            Chip("P",18,spatialParkingBrake,HudDanger);
-            if(spatialSession.DriftModeAvailable)Chip(PlayerText("Lamp.Drift"),62,spatialSession.DriftModeActive,HudWarning);
+            var heat=new SpatialPowertrainHudData(spatialSession);
+            if(!heat.ThermalEnabled)return;
+            float at=Mathf.Clamp01((float)(heat.EngineC-20)/(float)(SpatialPowertrainThermal.EngineFadeStartC-20)*.85f);
+            bool hot=heat.Has(SpatialPowertrainHudData.Warning.EngineHot);
+            UiPicture(UiIcon.Heat,x-2,y-4,15,hot?UiSerious:UiMuted);
+            UiBox(x+18,y+2,width-18,4,UiLine,2);UiBox(x+18+(width-18)*.85f,y+2,(width-18)*.15f,4,new Color(1,.33f,.27f,.5f),2);
+            UiBox(x+16+(width-18)*at,y-1,4,10,hot?UiSerious:UiText,2);
         }
+        // Every lamp keeps its place and is dark while there is nothing to say, as in a car.
+        private void DrawLamps(float middle,float y)
+        {
+            if(spatialSession==null)return;
+            var assists=new SpatialAssistHudData(spatialSession);var power=new SpatialPowertrainHudData(spatialSession);
+            const float size=17,pitch=20;bool drift=spatialSession.DriftModeAvailable;
+            float x=middle-(drift?7:6)*pitch*.5f+1.5f;
+            void Lamp(UiIcon icon,bool on,Color color){UiPicture(icon,x,y,size,on?color:new Color(1,1,1,.1f));x+=pitch;}
+            void Assist(UiIcon icon,SpatialAssistHudData.Lamp lamp)=>
+                Lamp(icon,lamp==SpatialAssistHudData.Lamp.Active||lamp==SpatialAssistHudData.Lamp.Fault,lamp==SpatialAssistHudData.Lamp.Fault?UiSerious:UiCaution);
+            Lamp(UiIcon.Lights,HeadlightsOn,UiLight);Lamp(UiIcon.Parking,spatialParkingBrake||assists.BrakeFailed,UiSerious);
+            Assist(UiIcon.Abs,assists.Abs);Assist(UiIcon.Traction,assists.Tcs);Assist(UiIcon.Stability,assists.Esc);
+            Lamp(UiIcon.Engine,power.Has(SpatialPowertrainHudData.Warning.EngineFailed|SpatialPowertrainHudData.Warning.Structure|SpatialPowertrainHudData.Warning.EngineHot|SpatialPowertrainHudData.Warning.DryCoolant),
+                power.Critical?UiSerious:UiCaution);
+            if(drift)Lamp(UiIcon.Drift,spatialSession.DriftModeActive,UiCaution);
+        }
+
+        // ---- Around it ----
+
         private void DrawNotices(float middle,float y)
         {
             DrivingNotices.Collect(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),displayedShiftDecision,notices);
             foreach(var notice in notices)
             {
-                var color=DrivingNotices.Serious(notice)?HudDanger:HudWarning;
-                HudFill(Scaled(middle-190,y,380,34),MenuShade);HudFill(Scaled(middle-190,y,5,34),color);
-                HudLabel(Scaled(middle-180,y,360,34),string.Format(PlayerText("Notice."+notice),MenuText.KeyLabel(gameSettings.Key(DriveKey.Starter),PlayerKorean)),menuValue,Color.white);
-                y+=40;
+                var color=DrivingNotices.Serious(notice)?UiSerious:UiCaution;string text=NoticeText(notice);
+                float width=Mathf.Max(260,menuLabel.CalcSize(new GUIContent(text)).x/menuScale+66);
+                UiBox(middle-width*.5f,y,width,38,UiPanel,8);UiPicture(NoticeIcon(notice),middle-width*.5f+12,y+8,22,color);
+                UiLabel(Scaled(middle-width*.5f+44,y,width-56,37),text,menuLabel,UiText);
+                y+=44;
+            }
+        }
+        private string NoticeText(DrivingNotices.Notice notice)=>string.Format(PlayerText("Notice."+notice),MenuText.KeyLabel(gameSettings.Key(DriveKey.Starter),PlayerKorean));
+        private static UiIcon NoticeIcon(DrivingNotices.Notice notice)
+        {
+            switch(notice)
+            {
+                case DrivingNotices.Notice.EngineFailed:case DrivingNotices.Notice.Stalled:case DrivingNotices.Notice.TransferFailed:return UiIcon.Engine;
+                case DrivingNotices.Notice.BrakesFailed:case DrivingNotices.Notice.BrakesWeak:return UiIcon.Brakes;
+                case DrivingNotices.Notice.ParkingBrake:return UiIcon.Parking;
+                case DrivingNotices.Notice.WheelLost:case DrivingNotices.Notice.SuspensionBroken:return UiIcon.Wheel;
+                case DrivingNotices.Notice.CoolantEmpty:case DrivingNotices.Notice.EngineHot:case DrivingNotices.Notice.ClutchHot:case DrivingNotices.Notice.CoolantLeak:return UiIcon.Heat;
+                default:return UiIcon.Warning;
+            }
+        }
+        // A key that changes something without a trace on the screen gets a short answer.
+        private void NoteChanges()
+        {
+            var now=(cameraMode,HeadlightsOn,spatialParkingBrake,soundMuted,TimeOfDay,spatialSession!=null&&spatialSession.DriftModeActive);
+            if(!toldReady||completed<2){told=now;toldReady=true;return;}
+            void Say(UiIcon icon,string text){toastIcon=icon;toastText=text;toastUntil=Time.unscaledTime+ToastSeconds;}
+            if(now.cameraMode!=told.Camera)Say(UiIcon.Camera,PlayerText("Camera."+now.cameraMode));
+            else if(now.HeadlightsOn!=told.Lights)Say(UiIcon.Lights,PlayerText("Key.Lights")+"  "+PlayerText(now.HeadlightsOn?"On":"Off"));
+            else if(now.spatialParkingBrake!=told.Parking)Say(UiIcon.Parking,PlayerText("Key.ParkingBrake")+"  "+PlayerText(now.spatialParkingBrake?"On":"Off"));
+            else if(now.soundMuted!=told.Silent)Say(now.soundMuted?UiIcon.Silent:UiIcon.Sound,PlayerText("Sound")+"  "+PlayerText(now.soundMuted?"Off":"On"));
+            else if(now.TimeOfDay!=told.Time)Say(UiIcon.Sun,PlayerText("Time."+now.TimeOfDay));
+            else if(now.Item6!=told.Drift)Say(UiIcon.Drift,PlayerText("Key.Drift")+"  "+PlayerText(now.Item6?"On":"Off"));
+            told=now;
+        }
+        private void DrawToast(float middle,float y)
+        {
+            float left=toastUntil-Time.unscaledTime;
+            if(left<=0||toastText=="")return;
+            float alpha=Mathf.Clamp01(left*4),width=menuLabel.CalcSize(new GUIContent(toastText)).x/menuScale+62;
+            var panel=UiPanel;panel.a*=alpha;UiBox(middle-width*.5f,y,width,36,panel,18);
+            UiPicture(toastIcon,middle-width*.5f+14,y+8,20,new Color(UiMark.r,UiMark.g,UiMark.b,alpha));
+            UiLabel(Scaled(middle-width*.5f+42,y,width-50,35),toastText,menuLabel,new Color(UiText.r,UiText.g,UiText.b,alpha));
+        }
+        // The car from above, once something is broken: lost wheels and a failed engine in red.
+        private void DrawDamage(float x,float y)
+        {
+            if(spatialSession==null)return;
+            var rig=spatialSession.Rig;var power=new SpatialPowertrainHudData(spatialSession);
+            bool engine=power.Has(SpatialPowertrainHudData.Warning.EngineFailed),worn=power.Has(SpatialPowertrainHudData.Warning.Structure|SpatialPowertrainHudData.Warning.Leak);
+            if(rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&!engine&&!worn)return;
+            float w=46,h=96;
+            UiBox(x-14,y-10,w+28,h+20,UiPanel,10);UiOutline(x+7,y,w-14,h,UiMuted,10,2);
+            UiBox(x+13,y+6,w-26,20,engine?UiSerious:worn?UiCaution:UiFaint,4);UiBox(x+13,y+34,w-26,34,UiLine,4);
+            for(int i=0;i<4;i++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)i;
+                bool front=corner==RefinedSuspensionSupport.Corner.FrontLeft||corner==RefinedSuspensionSupport.Corner.FrontRight,
+                    left=corner==RefinedSuspensionSupport.Corner.FrontLeft||corner==RefinedSuspensionSupport.Corner.RearLeft,lost=rig.IsWheelDetached(corner);
+                float wx=left?x-2:x+w-8,wy=front?y+13:y+h-31;
+                if(lost)UiOutline(wx,wy,10,20,UiSerious,3,2);else UiBox(wx,wy,10,20,UiText,3);
             }
         }
         // The first seconds after a start or reset, with the player's own keys.
         private void DrawHint(float x,float y)
         {
             bool pad=menuPadUsed;
-            string Name(DriveKey key,PadAction action)=>(pad?MenuText.PadButton(gameSettings.PadButton(action),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean))+"  "+PlayerText("Key."+key);
-            string text=Name(DriveKey.Reset,PadAction.Reset)+"      "+Name(DriveKey.Camera,PadAction.Camera)+"      "+
-                (pad?Name(DriveKey.Pause,PadAction.Pause):"Esc  "+PlayerText("Key.Pause"));
-            if(powertrain.ManualTransmission&&!pad)text=PlayerText("GearHint")+"\n"+text;
-            float height=powertrain.ManualTransmission&&!pad?52:30;
-            HudFill(Scaled(x,y+30-height,560,height),MenuShade);HudLabel(Scaled(x+14,y+30-height,540,height),text,menuSmall,MenuMuted);
+            float Key(float at,DriveKey key,PadAction action)=>
+                UiKey(at,y,pad?MenuText.PadButton(gameSettings.PadButton(action),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean),PlayerText("Key."+key));
+            if(powertrain.ManualTransmission&&!pad){UiKey(x,y-64,"1–6",PlayerText("GearHint"));}
+            UiKey(x,y-32,pad?PlayerText("RightStick"):PlayerText("Mouse"),PlayerText("LookAround"));
+            Key(Key(x,DriveKey.Reset,PadAction.Reset),DriveKey.Camera,PadAction.Camera);
         }
     }
 }

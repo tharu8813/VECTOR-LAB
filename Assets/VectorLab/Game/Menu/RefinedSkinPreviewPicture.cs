@@ -77,7 +77,7 @@ namespace VectorLab.Research
             if(!gameSettings.ShowFps||Event.current.type!=EventType.Repaint)return;
             PrepareMenuStyles();
             var area=Scaled(Screen.width/menuScale-284,12,272,28);
-            HudFill(area,MenuShade);HudLabel(area,fpsText,menuValue,Color.white);
+            UiRound(area,UiPanel,6*menuScale);UiLabel(area,fpsText,menuKey,UiText);
         }
     }
 }
