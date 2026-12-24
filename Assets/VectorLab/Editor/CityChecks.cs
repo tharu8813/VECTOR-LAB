@@ -76,6 +76,13 @@ namespace VectorLab
             Require(signs==posts&&shops>200,"Signals and shops: "+signs+" "+posts+" "+shops);
             for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(SpatialCity.CrossingAt(SpatialCity.AvenueX,SpatialCity.AvenueZ).Id,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");
             Covered(pieces);
+            // People in the shops stand in houses, apart from each other.
+            var inside=SpatialCityScenery.Guests;Require(inside.Count>300,"People in shops: "+inside.Count);
+            for(int k=0;k<inside.Count;k++)
+            {
+                var at=inside[k].Position;bool housed=false;foreach(var h in SpatialCityScenery.Buildings)if(h.Shops!=0&&at.x>h.X0+.5f&&at.x<h.X1-.5f&&at.z>h.Z0+.5f&&at.z<h.Z1-.5f)housed=true;Require(housed,"Somebody stands outside a shop: "+at);
+                for(int q=k+1;q<inside.Count;q++)Require((inside[q].Position-at).magnitude>.6f,"Two in one place: "+at);
+            }
             Debug.Log(F($"VECTOR LAB TOWN MAP PASS | {SpatialCity.Length/1000:F1} km of road, {SpatialCity.RingLength/1000:F1} km of it the ring, {SpatialCityScenery.Buildings.Count} houses, {shops} with shops, {SpatialCityScenery.Trees.Count} trees, {SpatialCityScenery.Lanterns.Count} lamps, {pieces.Count} meshes, {triangles} triangles, kerb slope {steep:F2}"));
         }
         // The town before had 4.25 km of road. Every lane leads to every other one.

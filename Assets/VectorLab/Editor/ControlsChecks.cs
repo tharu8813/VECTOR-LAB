@@ -108,6 +108,55 @@ namespace VectorLab
             foreach(var v in hands.Vertices)Require((v-CarModel.SteeringMiddle).magnitude<.22f,"Nothing else turns with it");
             Debug.Log("VECTOR LAB WIPERS ON THE CAR PASS | "+all);
         }
+        // The view leans and trembles with the car, little in an ordinary drive and hard in a crash, and comes to rest.
+        public static void Shake()
+        {
+            var log=new string[2];
+            System.Threading.Tasks.Parallel.For(0,2,part=>
+            {
+                var s=part==0?Car():new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad(),breakable:true,obstacleField:new SpatialObstacleField(new[]{new StaticBoxContact(new Vector3(-6,-1,70),new Vector3(6,3,74))}),car:CarSpec.Gourami);
+                s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;var shake=new CameraShake();
+                // Mean lean, spread round it and farthest over some seconds.
+                (Vector3 Mean,float Spread,float Most) Drive(double seconds,float gas,float brake=0,float steer=0,Func<bool> until=null)
+                {
+                    var sum=Vector3.zero;float square=0,most=0;int n=0;
+                    for(int i=0;i<seconds*120&&(until==null||!until());i++)
+                    {
+                        s.Step(new RefinedSpatialDrivingSession.Input(gas,0,brake,steer));var b=s.Rig.Solver;shake.Step((b.Velocity(14)+b.Velocity(15))*.5f,s.Heading,1/120f);
+                        var p=shake.At(1,1).Shift;sum+=p;square+=p.sqrMagnitude;most=Math.Max(most,p.magnitude);n++;
+                    }
+                    n=Math.Max(1,n);var mean=sum*(1f/n);return(mean,(float)Math.Sqrt(Math.Max(0,square/n-mean.sqrMagnitude)),most);
+                }
+                if(part==0)
+                {
+                    Drive(2,0);var rest=Drive(1,0);Require(rest.Most<.0008f,F($"Still when standing: {rest.Most*1000:F2} mm"));
+                    var start=Drive(1.5,1);Require(start.Mean.z<-.004f,F($"Pressed into the seat: {start.Mean.z*1000:F1} mm"));Drive(9,1);
+                    Drive(3,.25f);float speed=s.ForwardSpeed;var cruise=Drive(2,.25f);Require(cruise.Spread>.0001f&&cruise.Most<.012f,F($"A fine tremble at {speed:F0} m/s: {cruise.Spread*1000:F2} mm, {cruise.Most*1000:F1} at most"));
+                    var bend=Drive(1.5,.2f,0,.25f);Require(Math.Abs(bend.Mean.x)>.003f&&bend.Most<CameraShake.Reach+.03f&&bend.Mean.x<0,F($"Leaning out of a bend to the right: {bend.Mean.x*1000:F1} mm"));
+                    Drive(2,0);var stop=Drive(1,0,1);Require(shake.Behind(1,1).Shift.magnitude>shake.At(1,1).Shift.magnitude*3,"Seen from behind too");Require(stop.Mean.z>.010f&&stop.Most<.06f,F($"Forward under the brakes: {stop.Mean.z*1000:F1} mm"));
+                    Drive(8,0,1);var after=Drive(1,0,1);Require(after.Most<.001f&&shake.Behind(1,1).Shift.magnitude<.004f&&shake.Behind(1,0).Turn.magnitude==0&&shake.At(1,0).Shift.magnitude==0&&shake.Jolt<.01f,F($"Still again: {after.Most*1000:F2} mm"));
+                    log[0]=F($"start {start.Mean.z*1000:F0} mm, bend {bend.Mean.x*1000:F0}, brakes {stop.Mean.z*1000:F0}, tremble {cruise.Spread*1000:F2} mm at {speed:F0} m/s");
+                }
+                else
+                {
+                    Drive(12,1,0,0,()=>s.Center.z>66);float speed=s.ForwardSpeed;float jolt=0,far=0;for(int i=0;i<60;i++){far=Math.Max(far,Drive(1/120.0,0).Most);jolt=Math.Max(jolt,shake.Jolt);}
+                    Require(jolt>.35f&&far<.14f,F($"A crash at {speed:F1} m/s: jolt {jolt:F2}, {far*1000:F0} mm"));Drive(4,0,1);var after=Drive(1,0,1);Require(after.Most<.004f,F($"Calm after the crash: {after.Most*1000:F2} mm"));
+                    log[1]=F($"crash at {speed:F0} m/s: jolt {jolt:F2}, {far*1000:F0} mm");
+                }
+            });
+            Debug.Log("VECTOR LAB CAMERA SHAKE PASS | "+log[0]+" | "+log[1]);
+        }
+        // Behind the car the camera keeps its place at every speed and turns with the car at once.
+        public static void Follow()
+        {
+            foreach(RefinedDrivingHandling.CameraMode mode in Enum.GetValues(typeof(RefinedDrivingHandling.CameraMode)))for(int i=0;i<24;i++)
+            {
+                double a=i*Math.PI/12;var way=new Vector3((float)Math.Sin(a),0,(float)Math.Cos(a));var at=new Vector3(i*7,1,-i);var p=RefinedDrivingHandling.CameraTarget(at,way,i*2.5f,mode);var q=RefinedDrivingHandling.CameraTarget(at,way,0,mode);
+                Require((p.Position-q.Position).magnitude<1e-4f&&(p.Look-q.Look).magnitude<1e-4f&&p.Fov>=q.Fov&&p.Fov-q.Fov<6,"The camera stays at its distance: "+mode);
+                var arm=p.Position-at;Require(Math.Abs(Vector3.Dot(arm,new Vector3(way.z,0,-way.x)))<1e-4f&&Vector3.Dot(arm,way)<0,"Straight behind the car: "+mode);
+            }
+            Debug.Log("VECTOR LAB CAMERA FOLLOW PASS");
+        }
         // What is added to the cabin lies on its surfaces and leaves the view and the screens free.
         public static void Cabin()
         {

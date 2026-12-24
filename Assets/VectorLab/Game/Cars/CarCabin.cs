@@ -9,7 +9,7 @@ namespace VectorLab.Research
     // Everything is laid on the surfaces of the car as it was made.
     public static class CarCabin
     {
-        public const string Pleats="Seat pleats",Leather="Seat",Soft="Dash",Lining="Lining",Black="Cabin black",Gloss="Cabin gloss",Metal="Cabin metal",Mark="Cabin mark",Red="Cabin red",Thread="Cabin thread";
+        public const string Pleats="Seat pleats",Leather="Seat",Soft="Dash",Lining="Lining",Black="Cabin black",Gloss="Cabin gloss",Metal="Cabin metal",Mark="Cabin mark",Red="Cabin red",Thread="Cabin thread",Lens="Cabin lens",Glow="Cabin glow";
         // Where the gear lever stands in Drive, and how far it moves from one place to the next.
         public static readonly Vector3 LeverFoot=new Vector3(0,.553f,.26f);
         public const float LeverStep=.022f;
@@ -102,7 +102,7 @@ namespace VectorLab.Research
                     var indices=new int[mesh.High.Length];for(int i=0;i<indices.Length;i++)indices[i]=mesh.High[i]+first;
                     var (r,g,b,metal,smooth)=pair.Key switch
                     {
-                        Gloss=>(.008f,.008f,.009f,0f,.88f),Metal=>(.55f,.56f,.58f,1f,.72f),Mark=>(.34f,.34f,.33f,0f,.3f),Red=>(.50f,.02f,.015f,0f,.5f),
+                        Gloss=>(.008f,.008f,.009f,0f,.88f),Metal=>(.55f,.56f,.58f,1f,.72f),Mark=>(.34f,.34f,.33f,0f,.3f),Lens=>(.34f,.34f,.33f,0f,.6f),Glow=>(.10f,.095f,.09f,0f,.6f),Red=>(.50f,.02f,.015f,0f,.5f),
                         Thread=>(.40f,.27f,.17f,0f,.2f),Soft=>(.02f,.02f,.02f,0f,.3f),Leather=>(.16f,.09f,.05f,0f,.4f),Lining=>(.04f,.03f,.03f,0f,.2f),_=>(.014f,.014f,.015f,0f,.42f)
                     };
                     groups.Add(new CarModel.Group{Name=pair.Key,Texture="",R=r,G=g,B=b,Metallic=metal,Smoothness=smooth,Role=CarModel.Role.Plain,Indices=indices});
@@ -146,7 +146,7 @@ namespace VectorLab.Research
             {float z=Face(.05f,.728f);Block(kit[Gloss],.036f,.064f,.712f,.744f,z-.006f,z+.02f);kit[Red].Quad(new Vector3(.041f,.720f,z-.0065f),new Vector3(.050f,.737f,z-.0065f),new Vector3(.050f,.737f,z-.0065f),new Vector3(.059f,.720f,z-.0065f),Vector3.back);}
             // A strip of metal in front of the passenger and stitches along the edge above it.
             for(float x=.250f;x<.535f;x+=.055f)
-            {float a=x,b=x+.055f,za=Face(a,.728f),zb=Face(b,.728f);kit[Metal].Quad(new Vector3(a,.725f,za-.004f),new Vector3(a,.732f,za-.004f),new Vector3(b,.732f,zb-.004f),new Vector3(b,.725f,zb-.004f),Vector3.back);
+            {float a=x,b=x+.055f,za=Face(a,.728f),zb=Face(b,.728f);kit[Glow].Quad(new Vector3(a,.7215f,za-.0035f),new Vector3(a,.7245f,za-.0035f),new Vector3(b,.7245f,zb-.0035f),new Vector3(b,.7215f,zb-.0035f),Vector3.back);kit[Metal].Quad(new Vector3(a,.725f,za-.004f),new Vector3(a,.732f,za-.004f),new Vector3(b,.732f,zb-.004f),new Vector3(b,.725f,zb-.004f),Vector3.back);
              kit[Black].Quad(new Vector3(a,.732f,za-.004f),new Vector3(a,.733f,za+.004f),new Vector3(b,.733f,zb+.004f),new Vector3(b,.732f,zb-.004f),Vector3.up);}
             void Stitches(float x0,float x1,float y){for(float x=x0;x<x1;x+=.009f){float z=Face(x,y);kit[Thread].Rod(new Vector3(x,y,z-.0006f),new Vector3(x+.0055f,y+.0006f,z-.0006f),.0009f,.0009f,4,false);}}
             Stitches(.23f,.70f,.795f);Stitches(-.70f,-.57f,.795f);
@@ -195,7 +195,7 @@ namespace VectorLab.Research
                     on.Quad(P(x0,z0,a),P(x0,z1,a),P(x0,z1,b),P(x0,z0,b),Vector3.left*s);on.Quad(P(x1,z0,a),P(x1,z1,a),P(x1,z1,b),P(x1,z0,b),Vector3.right*s);
                     kit[Black].Rod(P(x0-.02f,z0,.014f),P(x1,z0,.014f),.004f,.004f,8);
                 }
-                float r=Roof(0,.02f);Block(kit[Lining],-.075f,.075f,r-.018f,r+.01f,-.045f,.085f);foreach(int s in new[]{-1,1}){Block(kit[Mark],s*.040f-.024f,s*.040f+.024f,r-.0205f,r,-.01f,.045f);Block(kit[Black],s*.040f-.008f,s*.040f+.008f,r-.0215f,r,-.033f,-.020f);}
+                float r=Roof(0,.02f);Block(kit[Lining],-.075f,.075f,r-.018f,r+.01f,-.045f,.085f);foreach(int s in new[]{-1,1}){Block(kit[Lens],s*.040f-.024f,s*.040f+.024f,r-.0205f,r,-.01f,.045f);Block(kit[Black],s*.040f-.008f,s*.040f+.008f,r-.0215f,r,-.033f,-.020f);}
             }
             // Closes the gaps between dashboard, floor and door, where one saw the road.
             foreach(int s in new[]{-1,1})
@@ -216,7 +216,7 @@ namespace VectorLab.Research
             void Box(string name,float x0,float x1,float y0,float y1,float z0,float z1)=>Block(kit[name],Math.Min(s*x0,s*x1),Math.Max(s*x0,s*x1),y0,y1,z0,z1);
             // The arm rest is held by the door, and the door is lined in leather above it.
             Box(Soft,.795f,wall+.01f,.585f,.622f,back-.01f,back+.52f);
-            Box(Metal,wall-.0045f,wall+.01f,.668f,.6745f,back,back+.62f);Box(Leather,wall-.009f,wall+.01f,.682f,.725f,back,back+.62f);
+            Box(Metal,wall-.0045f,wall+.01f,.668f,.6745f,back,back+.62f);Box(Glow,wall-.0035f,wall+.01f,.6655f,.668f,back,back+.62f);Box(Leather,wall-.009f,wall+.01f,.682f,.725f,back,back+.62f);
             for(float z=back+.01f;z<back+.60f;z+=.009f)kit[Thread].Rod(new Vector3(s*(wall-.0096f),.6875f,z),new Vector3(s*(wall-.0096f),.6875f,z+.0055f),.0009f,.0009f,4,false);
             // Handle in its dish.
             float at=back+.47f;Box(Gloss,wall-.0035f,wall+.01f,.630f,.664f,at-.055f,at+.055f);

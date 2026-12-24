@@ -23,7 +23,7 @@ namespace VectorLab.Research
                 float k;
                 switch(pair.Key)
                 {
-                    case SpatialCityScenery.Part.Shop:k=Between(.34f,.8f,.95f);break;
+                    case SpatialCityScenery.Part.Shop:k=Between(.34f,.8f,.95f);LightGuests(k);break;
                     case SpatialCityScenery.Part.Sign:case SpatialCityScenery.Part.Banner:k=Between(0,.7f,.8f);break;
                     case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
                     case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=Between(0,.5f,.75f);break;

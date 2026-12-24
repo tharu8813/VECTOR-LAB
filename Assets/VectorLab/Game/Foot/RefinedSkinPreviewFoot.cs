@@ -154,7 +154,7 @@ namespace VectorLab.Research
             if(foot==null)return;
             double a=spatialPoseInterpolated?spatialRenderAlpha:1;var p=foot.Before+(foot.Position-foot.Before)*a;
             double heading=foot.HeadingBefore+Math.IEEERemainder(foot.Heading-foot.HeadingBefore,2*Math.PI)*a,stride=foot.StrideBefore+(foot.Stride-foot.StrideBefore)*a,speed=foot.SpeedBefore+(foot.Speed-foot.SpeedBefore)*a,lying=foot.LyingBefore+(foot.Lying-foot.LyingBefore)*a;
-            float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye);
+            float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,Raining&&weather.Rain>.04f);
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);
             footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround);
         }

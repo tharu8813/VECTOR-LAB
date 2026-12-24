@@ -91,6 +91,7 @@ namespace VectorLab
             // People take their own pictures while the game runs; these carry the shader variants.
             Texture2D Look(string name){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(People+name);if(t==null)throw new InvalidOperationException("Missing picture "+name);return t;}
             var person=Make("Person","Paint",0,.26f);person.SetTexture("_BaseColorMap",Look("Male_Adult_01_body_color.jpg"));person.SetTexture("_NormalMap",Look("Male_Adult_01_body_normal.jpg"));
+            var inside=Make("PersonLit","Paint",0,.26f);inside.SetTexture("_BaseColorMap",Look("Male_Adult_01_body_color.jpg"));inside.SetTexture("_NormalMap",Look("Male_Adult_01_body_normal.jpg"));inside.SetTexture("_EmissiveColorMap",Look("Male_Adult_01_body_color.jpg"));inside.SetColor("_EmissiveColor",Color.black);
             var hair=Make("PersonHair","Paint",0,.30f);hair.SetTexture("_BaseColorMap",Look("Male_Adult_01_opacity_color.png"));Cut(hair,true);hair.SetFloat("_AlphaCutoff",.35f);
             foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{Folder.TrimEnd('/')}))
             {

@@ -212,6 +212,8 @@ internal static class Program
         yield return ("car-mirrors",VectorLab.ControlsChecks.Mirrors);
         yield return ("car-glass-drops",VectorLab.ControlsChecks.Drops);
         yield return ("car-cabin",VectorLab.ControlsChecks.Cabin);
+        yield return ("camera-follow",VectorLab.ControlsChecks.Follow);
+        yield return ("camera-shake",VectorLab.ControlsChecks.Shake);
         yield return ("control-settings",VectorLab.ControlsChecks.Settings);
         yield return ("rain-traffic",VectorLab.WeatherChecks.Traffic);
         yield return ("traffic-network",VectorLab.TrafficChecks.Network);

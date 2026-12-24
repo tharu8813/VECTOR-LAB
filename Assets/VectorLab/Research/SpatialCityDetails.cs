@@ -12,6 +12,12 @@ namespace VectorLab.Research
         // Push that a litter bin and a hydrant stand, Ns.
         public const float BinLimit=350,HydrantLimit=2600;
 
+        // Somebody in a shop, who sells or looks at the shelves. Known once the town is drawn.
+        public readonly struct Guest
+        {public readonly Vector3 Position;public readonly double Heading;public readonly int Look;public Guest(Vector3 position,double heading,int look){Position=position;Heading=heading;Look=look;}}
+        private static readonly List<Guest> guests=new List<Guest>();
+        public static IReadOnlyList<Guest> Guests=>guests;
+
         // A room behind the window between l and r. "from" and "to" tell where the next side of the house has rooms too.
         private static void ShopRoom(int side,float inner,float l,float r,int kind,bool from,bool to,Dice dice,MapBuilder shop,MapBuilder dark,MapBuilder metal,MapBuilder wood,MapBuilder glass,MapBuilder poster)
         {
@@ -67,6 +73,16 @@ namespace VectorLab.Research
             float grip=doorLeft?d1a-.16f:d0a+.16f;metal.Rod(V(-.075f,grip,Base+.85f),V(-.075f,grip,Base+1.35f),.013f,.013f,6);
             foreach(float y in new[]{.9f,1.3f})metal.Rod(V(-.075f,grip,Base+y),V(0,grip,Base+y),.008f,.008f,5,false);
             glass.Quad(V(-.005f,l,low),V(-.005f,l,high),V(-.005f,r,high),V(-.005f,r,low),front);
+            {
+                // Behind the tables or in the aisle between stand and shelves.
+                bool tables=kind==1||kind==3;float deep=tables?2.06f:1.78f,low0=al+.45f,high0=ar-.45f;double street=Math.Atan2(front.z,front.x);
+                if(high0-low0>1.2f)
+                {
+                    float first=dice.Range(low0,high0);if(dice.Next()<.6f)guests.Add(new Guest(V(deep,first,low),street+dice.Range(-.35f,.35f),dice.Index(997)));
+                    float second=first+(first<(low0+high0)*.5f?1:-1)*dice.Range(.75f,1.3f);
+                    if(!tables&&dice.Next()<.45f)guests.Add(new Guest(V(deep-.05f,Math.Max(low0,Math.Min(high0,second)),low),street+Math.PI+dice.Range(-.5f,.5f),dice.Index(997)));
+                }
+            }
             if(dice.Next()<.55f)
             {
                 int pick=dice.Index(BannerKinds);float bu=pick%8/8f,bv=pick/8*.5f,a=dice.Range(g0+.3f,Math.Max(g0+.31f,g1-.3f)),y=Base+dice.Range(1.0f,1.3f);

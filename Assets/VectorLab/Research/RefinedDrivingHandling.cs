@@ -73,8 +73,9 @@ namespace VectorLab.Research
             heading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
             float t=Mathf.Clamp01(Mathf.Abs(speed)/18f);
             // Low and a little back, so the instruments at the foot of the screen leave the car in sight.
-            float distance=7.8f+1.8f*t,height=2.5f+.5f*t,look=1.5f+1.5f*t,fov=48+10*t;
-            if(mode==CameraMode.Near){distance=4.5f+t;height=2.2f;look=1.8f+1.5f*t;fov=55+8*t;}
+            // Always as far away; only the view gets a little wider with speed.
+            float distance=8.4f,height=2.7f,look=2.2f,fov=50+5*t;
+            if(mode==CameraMode.Near){distance=4.9f;height=2.2f;look=2.4f;fov=57+4*t;}
             else if(mode==CameraMode.Overhead){distance=4;height=11;look=1;fov=55;}
             Vector3 anchor=center+Vector3.up*.6f;
             return new CameraPose(anchor-heading*distance+Vector3.up*height,anchor+heading*look,fov);

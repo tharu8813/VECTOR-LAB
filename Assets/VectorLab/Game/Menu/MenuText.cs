@@ -86,6 +86,8 @@ namespace VectorLab.Game.Menu
             {"Head.Axes",new[]{"스틱과 페달","Sticks and pedals"}},
             {"Head.Buttons",new[]{"버튼","Buttons"}},
             {"CameraSpeed",new[]{"화면 회전 속도","Look speed"}},
+            {"CameraShake",new[]{"화면 흔들림","Camera shake"}},
+            {"CameraShakeHint",new[]{"가속, 커브, 노면과 충돌에 따라 화면이 흔들리는 정도입니다. 멀미가 나면 낮추세요","How much speed, bends, the road and crashes move the view. Lower it if you feel sick"}},
             {"CameraSpeedHint",new[]{"마우스와 오른쪽 스틱으로 화면을 돌리는 빠르기입니다","How fast the mouse and the right stick turn the view"}},
             {"InvertCamera",new[]{"위아래 반대로","Invert up and down"}},
             {"InvertCameraHint",new[]{"마우스나 스틱을 올리면 화면이 아래를 봅니다","Moving the mouse or stick up looks down"}},

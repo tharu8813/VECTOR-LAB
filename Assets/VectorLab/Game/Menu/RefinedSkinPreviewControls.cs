@@ -121,15 +121,15 @@ namespace VectorLab.Research
         {
             // Lamps, wipers and the rain on the glass outlast a new car.
             var lamps=controls.Lamps;var wiping=controls.Wiping;controls.Reset();controls.Lamps=lamps;controls.Wiping=wiping;
-            carView?.DryGlass();dropsReady=false;dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
+            carView?.DryGlass();cameraShake.Reset();dropsReady=false;dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
         }
 
         // ---- Driver's seat ----
 
         private float outsideNear=-1;
         private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed&&!OnFoot;
-        // Follows the exposure, so the cabin keeps its share of the picture by day. At night it stays dark, and the grey sky of a rainy day is bright enough.
-        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f*(1-weather.Cover),.6f,0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
+        // Follows the exposure, so the cabin keeps its share of the picture by day. At night only the lit keys and lines give a little, and the grey sky of a rainy day is bright enough.
+        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f*(1-weather.Cover),.6f,HeadlightsOn?.035f:0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
         // No more pictures for the mirrors once the eye is elsewhere.
         private void LeaveSeat()
         {if(outsideNear>0)drivingCamera.nearClipPlane=outsideNear;carView?.Mirrors(drivingCamera,false,false,false,null,null,0);}
@@ -141,7 +141,7 @@ namespace VectorLab.Research
             drivingCamera.nearClipPlane=.05f;
             cameraOrbit.Step(Time.unscaledDeltaTime,speed);
             carView.Cabin(out var origin,out var turn);
-            var eye=origin+turn*CarView.DriverEye;var look=turn*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);
+            var shake=ShakeNow(false);var eye=origin+turn*(CarView.DriverEye+shake.Shift);var look=turn*Quaternion.Euler(shake.Turn)*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
             drivingCamera.fieldOfView=60;cameraSnap=true;
             carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.EngineOn,controls.EngineOn||controls.Cranking?clusterPicture:null,controls.EngineOn?middlePicture:null,CabinCandela);return true;
@@ -157,7 +157,7 @@ namespace VectorLab.Research
                 T Named<T>()where T:struct=>(T)Enum.Parse(typeof(T),value,true);
                 switch(pair[0])
                 {
-                    case "view":cameraMode=Named<RefinedDrivingHandling.CameraMode>();break;
+                    case "view":cityFixed=false;cameraMode=Named<RefinedDrivingHandling.CameraMode>();break;
                     case "wipers":controls.Wiping=Named<CarControls.Wipers>();break;
                     case "signal":controls.Indicate(Named<CarControls.Signal>());break;
                     case "beam":SetHeadlights(true);controls.Lamps=Named<CarControls.Beam>();break;

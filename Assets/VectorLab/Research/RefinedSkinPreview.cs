@@ -331,8 +331,9 @@ namespace VectorLab.Research
         private Vector3 driveHeading=Vector3.forward;
         private RefinedDrivingHandling.CameraMode cameraMode;
         // Followed place and aim, before the player's own turn of the view.
-        private Vector3 cameraLook,cameraPlace;
         private bool cameraSnap=true;
+        private readonly CameraShake cameraShake=new CameraShake();
+        private float shakeMost;
         private RefinedDrivingAudio drivingAudio;
         private bool soundMuted;
         private float pendingImpact,tireSoundGain;
@@ -1197,7 +1198,7 @@ namespace VectorLab.Research
                     double angular=spatialSession!=null?spatialSession.Rig.AngularSpeed(c):drivingRig.Drive.AngularSpeed(c);
                     wheelAngles[i]=(wheelAngles[i]+(float)(angular*Dt*Mathf.Rad2Deg))%360f;
                 }
-                if(spatialSession!=null)spatialSnapshots.Capture(spatialSession,wheelAngles);
+                if(spatialSession!=null){spatialSnapshots.Capture(spatialSession,wheelAngles);cameraShake.Step((solver.Velocity(14)+solver.Velocity(15))*.5f,DriveForward(),Dt);}
                 DrivingEffectsSlot.Current?.Step();
                 if(carPanels!=null){carPanels.Step(components);if(carPanels.Knock>0)pendingImpact=Mathf.Max(pendingImpact,carPanels.Knock*.6f);}
             }
@@ -1911,7 +1912,7 @@ namespace VectorLab.Research
         private float TailGlow=>lastBrake>.02f||powertrain.BrakeTorque>1?2.5f:HeadlightsOn?.45f:0;
         private void UpdateLamps()
         {
-            carView?.Lamps(TailGlow,HeadlightGlow);
+            carView?.Lamps(TailGlow,HeadlightGlow);carView?.Backlight(HeadlightsOn?1:0);
             if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
             {
                 float tail=TailGlow;
@@ -1980,29 +1981,10 @@ namespace VectorLab.Research
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             var activeRoad=spatialSession?.Road;
             pose=RefinedDrivingHandling.ConstrainCamera(pose,activeRoad);
-            var target=transform.TransformPoint(pose.Position);
-            var look=transform.TransformPoint(pose.Look);
-            float dt=Time.unscaledDeltaTime;
-            if(cameraSnap)
-            {
-                cameraPlace=target;
-                cameraLook=look;
-                drivingCamera.fieldOfView=pose.Fov;
-                cameraSnap=false;
-            }
-            else
-            {
-                // The smoothing trails by speed/6. Hold that at its 18 m/s value.
-                var carry=transform.TransformVector(heading*(Mathf.Max(0,speed-18)*dt));
-                cameraPlace+=carry;cameraLook+=carry;
-                cameraPlace=Vector3.Lerp(cameraPlace,target,RefinedDrivingHandling.Blend(6,dt));
-                cameraLook=Vector3.Lerp(cameraLook,look,RefinedDrivingHandling.Blend(9,dt));
-                drivingCamera.fieldOfView=Mathf.Lerp(drivingCamera.fieldOfView,pose.Fov,RefinedDrivingHandling.Blend(4,dt));
-            }
-            cameraOrbit.Step(dt,speed);
-            var view=cameraOrbit.Apply(new RefinedDrivingHandling.CameraPose(transform.InverseTransformPoint(cameraPlace),
-                transform.InverseTransformPoint(cameraLook),drivingCamera.fieldOfView),center);
-            // Smoothing and turning can cross terrain even if both target poses are valid.
+            // Fixed to the car: nothing trails behind it or catches up.
+            cameraSnap=false;cameraOrbit.Step(Time.unscaledDeltaTime,speed);drivingCamera.fieldOfView=pose.Fov;
+            var view=cameraOrbit.Apply(pose,center);
+            // Turning can cross terrain even if both target poses are valid.
             if(activeRoad!=null)view=RefinedDrivingHandling.ConstrainCamera(view,activeRoad);
             // Houses stop the camera, so that no wall comes between it and the car.
             if(cityLife!=null)
@@ -2013,6 +1995,11 @@ namespace VectorLab.Research
             var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
             drivingCamera.transform.position=eye;
             if((aim-eye).sqrMagnitude>1e-6f)drivingCamera.transform.LookAt(aim);
+            var shake=ShakeNow(true);drivingCamera.transform.position+=drivingCamera.transform.rotation*shake.Shift;drivingCamera.transform.rotation*=Quaternion.Euler(shake.Turn);
+        }
+        private CameraShake.Pose ShakeNow(bool behind)
+        {
+            float share=spatialPoseInterpolated?spatialRenderAlpha:1,strength=gameSettings?.CameraShake??1;var p=behind?cameraShake.Behind(share,strength):cameraShake.At(share,strength);shakeMost=Mathf.Max(shakeMost,p.Shift.magnitude);return p;
         }
         // Real frames of an ordinary drive, without the display's limit.
         // The car follows the meadow road, or goes straight elsewhere.
@@ -2066,7 +2053,7 @@ namespace VectorLab.Research
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, shake {shakeMost*1000:F0} mm, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
         }
         // Pictures of a frontal crash from the side, a fixed number of ticks
         // apart, to see how the car folds and whether it keeps its shape.

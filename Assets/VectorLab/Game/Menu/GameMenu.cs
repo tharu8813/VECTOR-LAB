@@ -110,6 +110,7 @@ namespace VectorLab.Game.Menu
         {
             if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraSpeed")Settings.CameraSpeed=(float)Math.Round((GameSettings.MinCameraSpeed+fraction*(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed))*20)/20;
+            else if(id=="CameraShake")Settings.CameraShake=(float)Math.Round(fraction*GameSettings.MaxCameraShake*20)/20;
             else if(id=="Scale")Settings.OwnPicture().Scale=(float)Math.Round((GraphicsOptions.MinScale+fraction*(1-GraphicsOptions.MinScale))*20)/20;
             else Settings.SteeringSensitivity=(float)Math.Round((GameSettings.MinSensitivity+fraction*(GameSettings.MaxSensitivity-GameSettings.MinSensitivity))*20)/20;
             Changed();
@@ -290,6 +291,7 @@ namespace VectorLab.Game.Menu
                     Heading("Head.Camera");
                     Add("CameraSpeed",Text("CameraSpeed"),RowKind.Slider,Percent(Settings.CameraSpeed),
                         fraction:(Settings.CameraSpeed-GameSettings.MinCameraSpeed)/(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed));
+                    Add("CameraShake",Text("CameraShake"),RowKind.Slider,Settings.CameraShake==0?Text("Off"):Percent(Settings.CameraShake),fraction:Settings.CameraShake/GameSettings.MaxCameraShake);
                     Toggle("InvertCamera",Settings.InvertCamera);break;
                 case MenuPage.Picture:
                     var own=Settings.Picture;string Level(DetailLevel level)=>level==DetailLevel.Off?Text("Off"):Text("Level."+level);

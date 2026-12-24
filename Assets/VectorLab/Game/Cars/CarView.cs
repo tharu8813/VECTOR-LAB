@@ -324,6 +324,12 @@ namespace VectorLab.Research
             for(int i=0;i<2;i++)RenderMaterials.SetGlow(signals[i],(i==0?left:right)?new Color(4.2f,1.45f,.05f):Color.black);
             RenderMaterials.SetGlow(backLamp,back?new Color(2.6f,2.5f,2.3f):Color.black);
         }
+        // Keys, marks and the thin lines on doors and dashboard shine with the lamps of the car.
+        public void Backlight(float k)
+        {
+            void Shine(string name,Color color){if(made.TryGetValue(name,out var m))RenderMaterials.SetGlow(m,color*k);}
+            Shine(CarCabin.Mark,new Color(.50f,.47f,.41f));Shine(CarCabin.Red,new Color(.55f,.05f,.03f));Shine(CarCabin.Glow,new Color(.62f,.36f,.15f));
+        }
         public void Lamps(float tail,float head)
         {
             foreach(var lamp in tailLamps)RenderMaterials.SetGlow(lamp,new Color(tail,tail*.05f,tail*.03f));

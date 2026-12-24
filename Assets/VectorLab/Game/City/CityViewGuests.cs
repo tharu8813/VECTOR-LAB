@@ -1,0 +1,54 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // People in the shops: they only stand there, and exist only near the eye.
+    public sealed partial class CityView
+    {
+        private const float FarGuest=40,DropGuest=70;
+        private readonly Dictionary<int,DrawnPerson> guests=new Dictionary<int,DrawnPerson>();
+        private readonly Dictionary<int,Material[]> indoors=new Dictionary<int,Material[]>();
+        private float shopGlow;
+        // They stand in the light of the shop, which is not cast by any lamp.
+        private Material[] Indoors(DrawnPerson d)
+        {
+            int number=d.Person.Look*7%figures.People.Length;if(indoors.TryGetValue(number,out var known))return known;
+            var list=(Material[])d.Renderer.sharedMaterials.Clone();var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;
+            if(saved!=null)for(int i=0;i<2;i++)
+            {
+                var from=list[i];var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(m);var picture=from.GetTexture("_BaseColorMap");
+                m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));Light(m);
+            }
+            indoors.Add(number,list);return list;
+        }
+        private void Light(Material m){float k=shopGlow*.62f;RenderMaterials.SetGlow(m,new Color(k,k*.97f,k*.92f));}
+        private void LightGuests(float glow)
+        {shopGlow=glow;foreach(var list in indoors.Values)for(int i=0;i<2;i++)Light(list[i]);}
+        private void DrawGuests(Vector3 eye,bool jump)
+        {
+            if(figures==null)return;
+            var all=SpatialCityScenery.Guests;int room=jump?200:1;
+            for(int i=0;i<all.Count;i++)
+            {
+                var g=all[i];float dx=g.Position.x-eye.x,dz=g.Position.z-eye.z,away=(float)Math.Sqrt(dx*dx+dz*dz);bool there=guests.TryGetValue(i,out var d);
+                if(!there)
+                {
+                    if(away>FarGuest||room--<=0)continue;
+                    d=Show(new CityLife.Person{Look=g.Look});d.Renderer.sharedMaterials=Indoors(d);d.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;d.Root.name="Guest";d.Root.transform.localPosition=g.Position;
+                    d.Root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(g.Heading),0,(float)Math.Sin(g.Heading)));guests.Add(i,d);
+                }
+                if(away>DropGuest){UnityEngine.Object.Destroy(d.Root);guests.Remove(i);continue;}
+                bool seen=away<FarGuest+5;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)continue;
+                int level=away<7?0:away<16?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
+                // Behind walls and behind the eye nobody needs to breathe.
+                if(there&&!d.Renderer.isVisible)continue;
+                figures.Pose(d.Look,0,0,clock+g.Look*2.9,0,turns,out var pelvis);
+                d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+            }
+        }
+    }
+}
+#endif

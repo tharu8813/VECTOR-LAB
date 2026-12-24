@@ -202,7 +202,7 @@ namespace VectorLab
             var top=RefinedDrivingHandling.CameraTarget(center,Vector3.forward,0,RefinedDrivingHandling.CameraMode.Overhead);
             var turn=RefinedDrivingHandling.CameraTarget(center,Vector3.right,0,RefinedDrivingHandling.CameraMode.Chase);
             var fallback=RefinedDrivingHandling.CameraTarget(center,Vector3.zero,0,RefinedDrivingHandling.CameraMode.Chase);
-            Require(fast.Position.z<slow.Position.z&&fast.Fov>slow.Fov&&fast.Look.z>slow.Look.z,"Speed-dependent chase framing");
+            Require((fast.Position-slow.Position).magnitude<1e-5f&&(fast.Look-slow.Look).magnitude<1e-5f&&fast.Fov>slow.Fov,"The chase camera keeps its distance and only widens with speed");
             Require(near.Position.z>slow.Position.z&&top.Position.y>slow.Position.y,"Distinct camera modes");
             Require(turn.Position.x<center.x&&turn.Look.x>center.x&&Math.Abs(turn.Position.z-center.z)<1e-6f&&
                 fallback.Position.Equals(slow.Position),"Heading-relative and fallback camera");
