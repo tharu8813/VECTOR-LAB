@@ -17,9 +17,19 @@ namespace VectorLab.Research
         // 0 whole, 1 cracked, 2 broken; u and v tell where it was struck.
         int WindowState(int pane,out float u,out float v);
         void Draw(SpatialDaytime.Time time);
+        // What there is to hear of the wheels, the body and the windows.
+        void Listen(ref DrivingSoundScene scene);
         void End();
         // Pictures of each effect. Pick selects a map by name, assists off.
         IEnumerator Film(string prefix,Camera camera,RefinedSkinPreview preview,Action<string> pick);
+    }
+    public struct DrivingSoundScene
+    {
+        // Strongest slide of a tyre and the share of wheels on the ground, 0 to 1.
+        public float Slide,Contact;
+        // 0 asphalt, 1 dirt, 2 grass.
+        public int Surface,CrackedWindows,BrokenWindows;
+        public long Sparks;
     }
     public static class DrivingEffectsSlot
     {

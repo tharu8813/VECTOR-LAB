@@ -31,6 +31,11 @@ namespace VectorLab.Game
         private int ticks,sparksLeft;
         private float sparkDue;
         public float SlideLevel(int wheel)=>levels[wheel];
+        private readonly bool[] touching=new bool[4];
+        private readonly DrivingSurface[] under=new DrivingSurface[4];
+        // Wheels on the ground, and what is under them; the last known when in the air.
+        public int Touching { get{int n=0;foreach(bool t in touching)if(t)n++;return n;} }
+        public DrivingSurface Under { get; private set; }
         public DrivingEffects(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan,CarModel car=null)
         {
             this.session=session??throw new ArgumentNullException(nameof(session));
@@ -40,7 +45,7 @@ namespace VectorLab.Game
         }
         public void Clear()
         {
-            Marks.Clear();Particles.Clear();Array.Clear(levels,0,4);Array.Clear(due,0,4);
+            Marks.Clear();Particles.Clear();Array.Clear(levels,0,4);Array.Clear(touching,0,4);Under=DrivingSurface.Asphalt;Array.Clear(due,0,4);
             sparkDue=0;SparkCount=0;Now=0;Glass.Clear(session.Rig.Solver);Follow();
         }
         private void Follow()
@@ -98,13 +103,17 @@ namespace VectorLab.Game
             var ground=Ground(session.Road,hub.x,hub.z,out var normal);
             float reach=rig.EffectiveTireRadius(c)+.03f;
             if(rig.IsWheelDetached(c)||!slice.Sampled||!slice.Attached||slice.Load<200||Vector3.Dot(hub-ground,normal)>reach)
-            {levels[i]=0;Marks.Lift(i);return;}
+            {levels[i]=0;touching[i]=false;Marks.Lift(i);return;}
             if(normal.y<.99999f)
                 ground=Ground(session.Road,hub.x-normal.x*reach,hub.z-normal.z*reach,out normal);
             double rim=slice.Radius*slice.DrivenSpin;
             // Short average: ABS lets go and grabs several times a second.
             levels[i]+=(Slide(slice.Forward,slice.Lateral,rim)-levels[i])*.25f;
             float level=levels[i];var surface=SurfaceAt(session.Road,ground.x,ground.z);
+            touching[i]=true;under[i]=surface;
+            // The loudest ground wins as soon as two wheels are on it.
+            if(i==3){int dirt=0,grass=0;for(int k=0;k<4;k++)if(touching[k]){if(under[k]==DrivingSurface.Dirt)dirt++;else if(under[k]==DrivingSurface.Grass)grass++;}
+                Under=dirt>1&&dirt>=grass?DrivingSurface.Dirt:grass>1?DrivingSurface.Grass:DrivingSurface.Asphalt;}
             var speed=rig.HubVelocity(c);var travel=speed-normal*Vector3.Dot(speed,normal);
             if(level>.05f&&travel.sqrMagnitude>.04f)Marks.Add(i,ground,normal,travel,level,surface,Now);else Marks.Lift(i);
             float slip=(float)Math.Sqrt((rim-slice.Forward)*(rim-slice.Forward)+slice.Lateral*slice.Lateral);

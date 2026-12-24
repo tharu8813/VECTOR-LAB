@@ -1,0 +1,79 @@
+using System;
+using UnityEditor;
+using UnityEngine;
+
+namespace VectorLab
+{
+    // Import settings and materials for the pictures of tools/SurfaceMaps.
+    // Materials are saved assets, so the build keeps the shader variants they use.
+    //   -executeMethod VectorLab.MapMaterialSetup.Create
+    public sealed class MapMaterialSetup:AssetPostprocessor
+    {
+        public const string Folder="Assets/VectorLab/Game/Hdrp/Resources/Surfaces/";
+        private void OnPreprocessTexture()
+        {
+            if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
+            var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
+            bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal),
+                cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad";
+            importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
+            importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=2048;importer.mipmapEnabled=true;importer.anisoLevel=cut?4:12;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            // Keeps leaves from thinning out far away.
+            importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
+            importer.textureCompression=TextureImporterCompression.CompressedHQ;
+        }
+        [MenuItem("Vector Lab/Render/Create Map Materials")]
+        public static void Create()
+        {
+            AssetDatabase.Refresh();int made=0;
+            Texture2D Picture(string name)
+            {
+                var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+name+".png");
+                if(texture==null)throw new InvalidOperationException("Missing picture "+name);
+                return texture;
+            }
+            // Metres are the size of one picture; zero means the mesh brings its own coordinates.
+            Material Make(string name,string picture,float metres,float smoothness,string detail=null,float detailMetres=1,string normal=null,float metallic=0)
+            {
+                string path=Folder+name+".mat";var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(material==null){material=new Material(Shader.Find("HDRP/Lit"));AssetDatabase.CreateAsset(material,path);}
+                material.SetColor("_BaseColor",Color.white);material.SetTexture("_BaseColorMap",Picture(picture));
+                var scale=metres>0?new Vector2(1/metres,1/metres):Vector2.one;material.SetTextureScale("_BaseColorMap",scale);
+                material.SetFloat("_Smoothness",smoothness);material.SetFloat("_Metallic",metallic);
+                if(normal!=null)material.SetTexture("_NormalMap",Picture(normal));
+                if(detail!=null)
+                {
+                    material.SetTexture("_DetailMap",Picture(detail));material.SetFloat("_LinkDetailsWithBase",0);
+                    material.SetTextureScale("_DetailMap",new Vector2(1/detailMetres,1/detailMetres));
+                    material.SetFloat("_DetailAlbedoScale",1);material.SetFloat("_DetailNormalScale",1);material.SetFloat("_DetailSmoothnessScale",1);
+                }
+                made++;return material;
+            }
+            void Cut(Material material,bool twoSided)
+            {
+                material.SetFloat("_AlphaCutoffEnable",1);material.SetFloat("_AlphaCutoff",.5f);
+                // Both sides take the light of the crown, not of the single leaf card.
+                if(twoSided){material.SetFloat("_DoubleSidedEnable",1);material.SetFloat("_DoubleSidedNormalMode",2);}
+            }
+            Make("Asphalt","Asphalt",24,.30f,"AsphaltDetail",1.5f);
+            Make("Concrete","Concrete",12,.28f,"ConcreteDetail",1.5f);
+            Make("Grass","Grass",48,.14f,"GrassDetail",2.5f).SetFloat("_DetailAlbedoScale",1.5f);
+            var road=Make("DirtRoad","DirtRoad",0,.14f,"GravelDetail");road.SetTextureScale("_DetailMap",new Vector2(4.6f,9.2f));Cut(road,false);
+            Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
+            Make("Bark","Bark",1.2f,.12f);Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
+            Make("Paint","Paint",4,.34f,"AsphaltDetail",1.5f);
+            Cut(Make("FirBranch","FirBranch",0,.18f),true);Cut(Make("LeafClump","LeafClump",0,.22f),true);Cut(Make("TreeLine","TreeLine",0,.05f),true);
+            Make("Blade","Blade",0,.16f);
+            var rubber=Make("Rubber","Rubber",0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);
+            foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{Folder.TrimEnd('/')}))
+            {
+                var material=AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                RenderPipelineSetup.ResetKeywords(material);EditorUtility.SetDirty(material);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("VECTOR LAB MAP MATERIALS PASS | "+made+" materials");
+        }
+    }
+}

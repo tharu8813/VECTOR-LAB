@@ -39,8 +39,10 @@ namespace VectorLab.Research
         {
             public readonly Vector3[] Vertices,Normals;
             public readonly int[] High,Low;
-            internal SurfaceMesh(Vector3[] vertices,Vector3[] normals,int[] high,int[] low)
-            {Vertices=vertices;Normals=normals;High=high;Low=low;}
+            // Null: laid over the shape in metres, see MapMesh.
+            public readonly Vector3[] Uv;
+            internal SurfaceMesh(Vector3[] vertices,Vector3[] normals,int[] high,int[] low,Vector3[] uv=null)
+            {Vertices=vertices;Normals=normals;High=high;Low=low;Uv=uv;}
         }
         // One square of the meadow. Edges are shared, so tiles meet exactly.
         public const int MeadowTile=100;
@@ -57,20 +59,22 @@ namespace VectorLab.Research
             }
             return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>());
         }
-        // Dirt road ribbon, lifted above the coarser grass mesh.
+        // Dirt road ribbon, lifted above the coarser grass mesh. It is wider than
+        // the road, because its picture ends in a ragged edge.
+        public const float RoadPictureWidth=9.2f,RoadPictureLength=18.4f;
         public static SurfaceMesh CreateMeadowRoad()
         {
             const int across=5;int rows=(int)(2*SpatialMeadow.HalfSize)+1;
-            var vertices=new Vector3[across*rows];var normals=new Vector3[vertices.Length];var triangles=new List<int>();
+            var vertices=new Vector3[across*rows];var normals=new Vector3[vertices.Length];var uv=new Vector3[vertices.Length];var triangles=new List<int>();
             for(int z=0;z<rows;z++)
             for(int x=0;x<across;x++)
             {
-                double wz=z-SpatialMeadow.HalfSize,wx=SpatialMeadow.RoadX(wz,out _)+SpatialMeadow.RoadHalfWidth*(x*2.0/(across-1)-1);
+                double wz=z-SpatialMeadow.HalfSize,wx=SpatialMeadow.RoadX(wz,out _)+RoadPictureWidth*(x/(across-1.0)-.5);
                 int index=z*across+x,b=index+1,c=index+across,d=c+1;
-                MeadowPoint(wx,wz,.012,out vertices[index],out normals[index]);
+                MeadowPoint(wx,wz,.018,out vertices[index],out normals[index]);uv[index]=new Vector3(x/(across-1f),z/RoadPictureLength,0);
                 if(x<across-1&&z<rows-1)triangles.AddRange(new[]{index,c,b,b,c,d});
             }
-            return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>());
+            return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>(),uv);
         }
         private static void MeadowPoint(double x,double z,double lift,out Vector3 point,out Vector3 normal)
         {

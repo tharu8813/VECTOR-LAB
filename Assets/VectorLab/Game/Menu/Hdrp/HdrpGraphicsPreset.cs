@@ -19,8 +19,12 @@ namespace VectorLab.Game
 
         public void Apply(GraphicsPreset preset,Camera camera)
         {
-            if(camera==null||(preset==GraphicsPreset.High&&volume==null))return;
+            if(camera==null)return;
             if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
+            // Not the temporal kind: the bending of the body has no motion vectors, so it would smear.
+            data.antialiasing=preset==GraphicsPreset.Low?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.SMAAQuality=HDAdditionalCameraData.SMAAQualityLevel.High;
+            if(preset==GraphicsPreset.High&&volume==null)return;
             data.customRenderingSettings=preset!=GraphicsPreset.High;
             void Off(FrameSettingsField field,bool off)
             {

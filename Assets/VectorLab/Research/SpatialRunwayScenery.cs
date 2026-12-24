@@ -54,6 +54,18 @@ namespace VectorLab.Research
             foreach(var lamp in FloodLights)Detail(lamp.Position.x-.2f,lamp.Position.x+.2f,lamp.Position.y,lamp.Position.y+.25f,lamp.Position.z-.8f,lamp.Position.z+.8f,Part.FloodLight);
             return list.ToArray();
         }
+        // Rubber sheets around both touchdown zones, clear of the lines' height.
+        public static IEnumerable<MapMesh.Box> Rubber
+        {
+            get
+            {
+                for(int end=0;end<2;end++)for(int i=0;i<12;i++)
+                {
+                    float z=190+38*i,x=i%2==0?-3.6f:3.4f;
+                    yield return new MapMesh.Box(new Vector3(x+(i%3-1)*.9f,.017f+.0008f*(i%4),end==0?z:RefinedDrivingTrack.RunwayLength-z),new Vector3(9,0,70),end==0?0:180);
+                }
+            }
+        }
         // Lamps on the fronts of the buildings, shining down and away from the wall.
         public readonly struct FloodLight
         {

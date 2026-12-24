@@ -4,15 +4,21 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // Main-thread clip playback, independent of the physics solver.
+    // Plays the running sounds of DrivingSynth and the single hits on top.
     internal sealed class RefinedDrivingAudio : IDisposable
     {
         private GameObject root;
-        private AudioSource engine,tire,events;
-        private readonly AudioClip[] clips=new AudioClip[4];
-        private float impactCooldown;
-        public RefinedDrivingAudio(Transform parent)
+        private DrivingSynthVoice voice;
+        private AudioSource running,events;
+        private readonly AudioClip[] clips=new AudioClip[Enum.GetValues(typeof(RefinedDrivingSound.Kind)).Length];
+        private readonly int cylinders;
+        private float impactCooldown,scrape;
+        private long sparks=-1;
+        private int cracked,broken;
+        private uint turn=1;
+        public RefinedDrivingAudio(Transform parent,int cylinders)
         {
+            this.cylinders=cylinders;
             try
             {
                 root=new GameObject("Driving procedural audio");
@@ -24,37 +30,51 @@ namespace VectorLab.Research
                     clips[i]=AudioClip.Create(kind.ToString(),pcm.Length,1,RefinedDrivingSound.SampleRate,false);
                     if(clips[i]==null||!clips[i].SetData(pcm,0))throw new InvalidOperationException("Could not create "+kind+" clip");
                 }
-                engine=Source(true,clips[0]);tire=Source(true,clips[1]);events=Source(false,null);
+                events=Source(root);
+                var item=new GameObject("Running sounds");item.transform.SetParent(root.transform,false);
+                running=Source(item);voice=item.AddComponent<DrivingSynthVoice>();
             }
             catch{Dispose();throw;}
         }
-        private AudioSource Source(bool loop,AudioClip clip)
+        private static AudioSource Source(GameObject item)
         {
-            var source=root.AddComponent<AudioSource>();
-            source.playOnAwake=false;source.loop=loop;source.clip=clip;
-            source.spatialBlend=0;source.dopplerLevel=0;source.volume=0;
+            var source=item.AddComponent<AudioSource>();
+            source.playOnAwake=false;source.spatialBlend=0;source.dopplerLevel=0;source.volume=1;
             return source;
         }
-        public void Update(bool active,double rpm,double torque,bool shifting,float tireGain,float impactGain,bool shifted,float dt)
+        private void Play(RefinedDrivingSound.Kind kind,float gain,float vary=.08f)
+        {
+            // Never quite the same twice; the pitch belongs to the whole source.
+            turn=unchecked(turn*1664525u+1013904223u);events.pitch=1+vary*((turn>>8)/8388607.5f-1);
+            events.PlayOneShot(clips[(int)kind],gain);
+        }
+        public void Update(bool active,double rpm,double load,double speed,float impactGain,bool shifted,float dt)
         {
             if(!active){Stop();return;}
             impactCooldown=Mathf.Max(0,impactCooldown-dt);
-            engine.pitch=RefinedDrivingSound.EnginePitch(rpm);
-            engine.volume=Mathf.Lerp(engine.volume,RefinedDrivingSound.EngineGain(torque,shifting),RefinedDrivingHandling.Blend(12,dt));
-            tire.volume=Mathf.Lerp(tire.volume,tireGain,RefinedDrivingHandling.Blend(10,dt));
-            if(!engine.isPlaying)engine.Play();
-            if(!tire.isPlaying)tire.Play();
-            events.volume=1;
+            var heard=default(DrivingSoundScene);heard.Contact=1;DrivingEffectsSlot.Current?.Listen(ref heard);
+            // Sparks per second tell how hard metal rubs along a wall or the road.
+            float rubbing=sparks<0||heard.Sparks<sparks||dt<=0?0:Mathf.Clamp01((heard.Sparks-sparks)/dt/1400);sparks=heard.Sparks;
+            scrape=Mathf.Lerp(scrape,rubbing,RefinedDrivingHandling.Blend(rubbing>scrape?22:7,dt));
+            voice.Synth?.Set(new DrivingSynth.State{Active=true,Rpm=rpm,Load=load,Speed=speed,Slide=heard.Slide,Contact=heard.Contact,
+                Surface=heard.Surface,Scrape=scrape,Cylinders=cylinders});
+            if(!running.isPlaying)running.Play();
             if(impactGain>0&&impactCooldown<=0)
-            {events.PlayOneShot(clips[2],impactGain);impactCooldown=.22f;}
-            if(shifted)events.PlayOneShot(clips[3],.20f);
+            {
+                bool wreck=impactGain>=RefinedDrivingSound.CrashGain;
+                Play(!wreck?RefinedDrivingSound.Kind.Knock:(turn&256)==0?RefinedDrivingSound.Kind.Crash:RefinedDrivingSound.Kind.Crush,Mathf.Clamp01(impactGain*1.2f));
+                impactCooldown=wreck?.3f:.16f;
+            }
+            if(heard.BrokenWindows>broken)Play(RefinedDrivingSound.Kind.GlassBreak,Mathf.Min(1,.45f+.15f*(heard.BrokenWindows-broken)),.12f);
+            else if(heard.CrackedWindows+heard.BrokenWindows>cracked+broken)Play(RefinedDrivingSound.Kind.GlassCrack,.45f,.12f);
+            cracked=heard.CrackedWindows;broken=heard.BrokenWindows;
+            if(shifted)Play(RefinedDrivingSound.Kind.Shift,.16f);
         }
         public void Stop()
         {
-            if(engine!=null){engine.Stop();engine.volume=0;}
-            if(tire!=null){tire.Stop();tire.volume=0;}
+            voice?.Synth?.Set(default);
             if(events!=null)events.Stop();
-            impactCooldown=0;
+            impactCooldown=0;scrape=0;sparks=-1;
         }
         public void Dispose()
         {
@@ -62,7 +82,7 @@ namespace VectorLab.Research
             if(root!=null){root.SetActive(false);UnityEngine.Object.Destroy(root);root=null;}
             for(int i=0;i<clips.Length;i++)
             {if(clips[i]!=null)UnityEngine.Object.Destroy(clips[i]);clips[i]=null;}
-            engine=tire=events=null;
+            running=events=null;voice=null;
         }
     }
 }

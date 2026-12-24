@@ -8,13 +8,13 @@ namespace VectorLab.Research
     // same blades, so patches can come and go around the car.
     public static class SpatialMeadowGrass
     {
-        public const int PatchSize=8,Tufts=260,Blades=3;
+        public const int PatchSize=8,Tufts=620,Blades=5;
         // Bare strip beside the dirt road, and the tallest blade.
-        public const float RoadMargin=.3f,MaxHeight=.3f;
+        public const float RoadMargin=.3f,MaxHeight=.27f;
         public static int PatchOf(double v)=>(int)Math.Floor(v/PatchSize);
-        public static void Fill(int patchX,int patchZ,List<Vector3> vertices,List<Vector3> normals,List<int> triangles)
+        public static void Fill(int patchX,int patchZ,List<Vector3> vertices,List<Vector3> normals,List<int> triangles,List<Vector3> uv=null)
         {
-            vertices.Clear();normals.Clear();triangles.Clear();
+            vertices.Clear();normals.Clear();triangles.Clear();uv?.Clear();
             uint state=unchecked((uint)patchX*73856093u^(uint)patchZ*19349663u^20261224u);
             float Next(){state=unchecked(state*1664525u+1013904223u);return (state>>8)/16777216f;}
             for(int i=0;i<12;i++)Next();
@@ -30,13 +30,15 @@ namespace VectorLab.Research
                 var normal=new Vector3((float)-dx,1,(float)-dz).normalized;
                 for(int b=0;b<Blades;b++)
                 {
-                    float a=turn+b*2.0943951f,c=(float)Math.Cos(a),s=(float)Math.Sin(a);
-                    var root=new Vector3(x+c*.05f,y-.06f,z+s*.05f);var side=new Vector3(-s*.028f,0,c*.028f);
+                    float a=turn+b*(6.2831853f/Blades),c=(float)Math.Cos(a),s=(float)Math.Sin(a);
+                    var root=new Vector3(x+c*.05f,y-.06f,z+s*.05f);var side=new Vector3(-s*.011f,0,c*.011f);
                     int first=vertices.Count;
                     vertices.Add(root-side);vertices.Add(root+side);
                     vertices.Add(new Vector3(x+c*(.05f+height*.4f),y+height*(1-.12f*b),z+s*(.05f+height*.4f)));
                     // Lit like the ground, so a meadow of blades does not flicker.
                     normals.Add(normal);normals.Add(normal);normals.Add(normal);
+                    // Dry and fresh tufts, dark at the root.
+                    if(uv!=null){float dry=(size*7.3f+b*.13f)%1;uv.Add(new Vector3(dry,0,0));uv.Add(new Vector3(dry,0,0));uv.Add(new Vector3(dry,1,0));}
                     // Visible from both sides.
                     triangles.Add(first);triangles.Add(first+1);triangles.Add(first+2);
                     triangles.Add(first);triangles.Add(first+2);triangles.Add(first+1);
@@ -53,7 +55,7 @@ namespace VectorLab.Research
         private readonly Mesh[] meshes=new Mesh[Side*Side];
         private readonly Vector2Int[] patches=new Vector2Int[Side*Side];
         private readonly bool[] filled=new bool[Side*Side];
-        private readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>();
+        private readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>(),uv=new List<Vector3>();
         private readonly List<int> triangles=new List<int>();
         public SpatialMeadowGrassView(Transform parent,Material material)
         {
@@ -80,9 +82,9 @@ namespace VectorLab.Research
                 var patch=new Vector2Int(px+x,pz+z);int slot=Slot(patch.y)*Side+Slot(patch.x);
                 if(filled[slot]&&patches[slot]==patch)continue;
                 if(left--<=0){missing++;continue;}
-                SpatialMeadowGrass.Fill(patch.x,patch.y,vertices,normals,triangles);
+                SpatialMeadowGrass.Fill(patch.x,patch.y,vertices,normals,triangles,uv);
                 var mesh=meshes[slot];mesh.Clear();
-                mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetTriangles(triangles,0);
+                mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);
                 patches[slot]=patch;filled[slot]=true;
             }
             return missing;

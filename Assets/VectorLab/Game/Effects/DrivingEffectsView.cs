@@ -68,6 +68,14 @@ namespace VectorLab.Game
             u=effects.Glass.CrackU(pane);v=effects.Glass.CrackV(pane);return (int)effects.Glass[pane];
         }
         public DrivingEffects Effects=>effects;
+        public void Listen(ref DrivingSoundScene scene)
+        {
+            if(effects==null)return;
+            scene.Slide=0;for(int i=0;i<4;i++)scene.Slide=Mathf.Max(scene.Slide,effects.SlideLevel(i));
+            scene.Contact=effects.Touching*.25f;scene.Surface=(int)effects.Under;scene.Sparks=effects.SparkCount;
+            for(int i=0;i<effects.Glass.Count;i++)
+            {if(effects.Glass[i]==WindowGlass.State.Cracked)scene.CrackedWindows++;else if(effects.Glass[i]==WindowGlass.State.Broken)scene.BrokenWindows++;}
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()

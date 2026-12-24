@@ -32,6 +32,8 @@ namespace VectorLab.Game
                 foreach(var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if(light.type==LightType.Directional){sun=light;break;}
                 if(sun==null)return;
+                // Short shadows under small things that the shadow map misses.
+                if(sun.TryGetComponent<HDAdditionalLightData>(out var data)){data.useContactShadow.useOverride=true;data.useContactShadow.@override=true;}
                 dayRotation=sun.transform.rotation;dayIntensity=sun.intensity;dayColor=sun.color;
             }
             ShowClouds(time);
@@ -73,6 +75,12 @@ namespace VectorLab.Game
                 layer.altitude.Override(2500);layer.lighting.Override(true);layer.thickness.Override(.45f);
                 layer.distortionMode.Override(CloudDistortionMode.Procedural);
                 layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
+                // Haze over the far hills, deeper corners and a little more contrast.
+                var haze=cloudProfile.Add<Fog>();
+                haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.meanFreePath.Override(3200);
+                haze.baseHeight.Override(0);haze.maximumHeight.Override(320);haze.maxFogDistance.Override(8000);haze.enableVolumetricFog.Override(false);
+                cloudProfile.Add<ScreenSpaceAmbientOcclusion>().intensity.Override(1.1f);
+                var grade=cloudProfile.Add<ColorAdjustments>();grade.contrast.Override(6);grade.saturation.Override(4);
                 cloudVolume=new GameObject("Clouds").AddComponent<Volume>();
                 cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
             }

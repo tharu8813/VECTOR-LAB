@@ -795,8 +795,8 @@ namespace VectorLab.Research
             // Runway: past the pad's speed limit and through an origin shift.
             spatialMap=SpatialMap.Runway;spatialTireMode=0;
             ResetFor(RefinedAxleDifferential.Mode.LimitedSlip,abs:true,tcs:true);
-            Require(track.Scenario==RefinedDrivingTrack.Mode.Runway&&spatialSession.ObstacleField!=null&&mapMeshes.Count==Enum.GetValues(typeof(SpatialRunwayScenery.Part)).Length&&spatialSession.RoadHandling&&
-                (drivingCamera==null||drivingCamera.farClipPlane==RunwayFarClip),"Runway setup");
+            Require(track.Scenario==RefinedDrivingTrack.Mode.Runway&&spatialSession.ObstacleField!=null&&mapMeshes.Count>=Enum.GetValues(typeof(SpatialRunwayScenery.Part)).Length+track.Strips.Length&&spatialSession.RoadHandling&&
+                (drivingCamera==null||drivingCamera.farClipPlane==OpenFarClip),"Runway setup");
             for(int i=0;i<2400&&DrivingCenter.z<260;i++)Step(gas:true);
             Refresh();CheckVisuals();
             Require(DrivingForwardSpeed>25&&Mathf.Abs(DrivingCenter.x)<1&&solver.Origin.z>=128&&
@@ -1155,7 +1155,7 @@ namespace VectorLab.Research
                     rumble.Step(Dt,new SpatialGamepadRumble.Input(signed,tireSoundGain,Math.Max(boxHit+wheelHit,groundHit>180?groundHit:0),
                         frontLoad,rearLoad,curbImpulse,absActive));
                 }
-                if(drivingAudio!=null&&!soundMuted&&!scriptedDrive)
+                if(drivingAudio!=null&&!soundMuted&&(!scriptedDrive||soundRecorder!=null))
                 {
                     pendingShift|=previousGear!=powertrain.Gear;
                     if(solver.BoxContactImpulseCount>previousHits||wheelHit>0)
@@ -1475,6 +1475,15 @@ namespace VectorLab.Research
             if(shader==null)throw new InvalidOperationException("Research visualization shader unavailable");
             return RenderMaterials.Create(shader,name,color);
         }
+        // A pictured surface where the game assembly brings one, else a plain colour.
+        private Material MapMaterial(string surface,string name,Color plain,Color? tint=null)
+        {
+            var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+surface):null;
+            if(saved==null)return MakeMaterial(name,plain);
+            var material=new Material(saved){name=name};
+            if(tint.HasValue)RenderMaterials.SetColor(material,tint.Value);
+            return material;
+        }
         private GameObject Primitive(string name,PrimitiveType type,Vector3 center,Vector3 size)
         {
             var obj=GameObject.CreatePrimitive(type);obj.name=name;obj.transform.SetParent(transform,false);
@@ -1515,7 +1524,7 @@ namespace VectorLab.Research
             if(heading.sqrMagnitude>.0001f)driveHeading=heading.normalized;
             return driveHeading;
         }
-        private const float RunwayFarClip=3500,MeadowFarClip=1500;
+        private const float OpenFarClip=6000;
         private readonly System.Collections.Generic.List<Material> mapMaterials=new System.Collections.Generic.List<Material>();
         private readonly System.Collections.Generic.List<Mesh> mapMeshes=new System.Collections.Generic.List<Mesh>();
         private SpatialMeadowGrassView meadowGrass;
@@ -1523,7 +1532,7 @@ namespace VectorLab.Research
         private float padFarClip;
         private void CreateDrivingVisuals()
         {
-            roadMaterial=MakeMaterial("Driving asphalt",new Color(.19f,.21f,.23f));
+            roadMaterial=MapMaterial("Asphalt","Driving asphalt",new Color(.19f,.21f,.23f));
             wheelMaterial=MakeMaterial("Driving tires",new Color(.055f,.055f,.06f));
             rimMaterial=MakeMaterial("Driving alloy rims",new Color(.62f,.66f,.70f));
             rotorMaterial=MakeMaterial("Driving brake rotors",new Color(.22f,.23f,.25f));
@@ -1533,16 +1542,18 @@ namespace VectorLab.Research
             if(drivingCamera!=null)
             {
                 if(padFarClip<=0)padFarClip=drivingCamera.farClipPlane;
-                drivingCamera.farClipPlane=RunwayActive?RunwayFarClip:MeadowActive?MeadowFarClip:padFarClip;
+                drivingCamera.farClipPlane=drivingMode?OpenFarClip:padFarClip;
             }
             // One mesh of the map under the current road object.
-            void Piece(string name,SpatialDrivingRoadPreset.SurfaceMesh data,Material material)
+            Renderer Piece(string name,SpatialDrivingRoadPreset.SurfaceMesh data,Material material,Transform under=null)
             {
                 var mesh=new Mesh{name=name};
-                mesh.vertices=data.Vertices;mesh.normals=data.Normals;mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
+                mesh.vertices=data.Vertices;mesh.normals=data.Normals;MapMesh.Dress(mesh,data.Vertices,data.Normals,data.Uv);
+                mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
                 mapMeshes.Add(mesh);
-                var piece=new GameObject(name);piece.transform.SetParent(roadObject.transform,false);
-                piece.AddComponent<MeshFilter>().sharedMesh=mesh;piece.AddComponent<MeshRenderer>().sharedMaterial=material;
+                var piece=new GameObject(name);piece.transform.SetParent(under!=null?under:roadObject.transform,false);
+                piece.AddComponent<MeshFilter>().sharedMesh=mesh;var renderer=piece.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
+                return renderer;
             }
             var road=spatialSession?.Road;
             bool custom=road!=null&&road.Shape!=RefinedSpatialRoad.Profile.Curb&&road.Shape!=RefinedSpatialRoad.Profile.Terrain;
@@ -1550,7 +1561,7 @@ namespace VectorLab.Research
             {
                 var geometryRoad=SpatialDrivingRoadPreset.CreateMesh(road);
                 spatialRoadMesh=new Mesh{name="Analytic road surface (visual only)"};
-                spatialRoadMesh.vertices=geometryRoad.Vertices;spatialRoadMesh.normals=geometryRoad.Normals;
+                spatialRoadMesh.vertices=geometryRoad.Vertices;spatialRoadMesh.normals=geometryRoad.Normals;MapMesh.Dress(spatialRoadMesh,geometryRoad.Vertices,geometryRoad.Normals);
                 spatialRoadMesh.subMeshCount=2;
                 spatialRoadMesh.SetTriangles(geometryRoad.High,0);spatialRoadMesh.SetTriangles(geometryRoad.Low,1);
                 spatialRoadMesh.RecalculateBounds();
@@ -1564,38 +1575,43 @@ namespace VectorLab.Research
             {
                 roadObject=new GameObject("Meadow (visual only)");
                 roadObject.transform.SetParent(transform,false);
-                spatialLowGripMaterial=MakeMaterial("Meadow grass",new Color(.23f,.33f,.13f));
-                RenderMaterials.SetColor(roadMaterial,new Color(.42f,.33f,.22f));
+                spatialLowGripMaterial=MapMaterial("Grass","Meadow grass",new Color(.23f,.33f,.13f));
+                Destroy(roadMaterial);roadMaterial=MapMaterial("DirtRoad","Dirt road",new Color(.42f,.33f,.22f));
                 for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
                     Piece("Grass tile",SpatialDrivingRoadPreset.CreateMeadowTile(x,z),spatialLowGripMaterial);
-                var trunk=MakeMaterial("Tree trunks",new Color(.36f,.26f,.18f));var leaves=MakeMaterial("Leaves",new Color(.17f,.34f,.14f));
-                var rock=MakeMaterial("Rocks",new Color(.50f,.49f,.46f));mapMaterials.AddRange(new[]{trunk,leaves,rock});
+                // In the order of SpatialMeadowScenery.Part.
+                var scenery=new[]{MapMaterial("Bark","Tree trunks",new Color(.36f,.26f,.18f)),MapMaterial("FirBranch","Needles",new Color(.13f,.26f,.12f)),
+                    MapMaterial("LeafClump","Leaves",new Color(.17f,.34f,.14f)),MapMaterial("Rock","Rocks",new Color(.50f,.49f,.46f))};
+                mapMaterials.AddRange(scenery);
                 for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
                     foreach(SpatialMeadowScenery.Part part in Enum.GetValues(typeof(SpatialMeadowScenery.Part)))
                     {
                         var data=SpatialMeadowScenery.CreateTile(x,z,part);
-                        if(data.High.Length>0)Piece(part.ToString(),data,part==SpatialMeadowScenery.Part.Trunk?trunk:part==SpatialMeadowScenery.Part.Leaves?leaves:rock);
+                        if(data.High.Length>0)Piece(part.ToString(),data,scenery[(int)part]);
                     }
                 Piece("Dirt road",SpatialDrivingRoadPreset.CreateMeadowRoad(),roadMaterial);
-                var blades=MakeMaterial("Grass blades",new Color(.27f,.38f,.14f));mapMaterials.Add(blades);
+                var blades=MapMaterial("Blade","Grass blades",new Color(.27f,.38f,.14f));mapMaterials.Add(blades);
                 meadowGrass=new SpatialMeadowGrassView(roadObject.transform,blades);
             }
             else if(track.Strips.Length>0)
             {
                 roadObject=new GameObject("Runway surfaces (visual only)");
                 roadObject.transform.SetParent(transform,false);
-                spatialLowGripMaterial=MakeMaterial("Airfield grass",new Color(.20f,.29f,.13f));
+                spatialLowGripMaterial=MapMaterial("Grass","Airfield grass",new Color(.20f,.29f,.13f));
                 foreach(var strip in track.Strips)
-                {
-                    var piece=Primitive(strip.Grass?"Grass":"Asphalt",PrimitiveType.Cube,strip.Center,strip.Size);
-                    piece.transform.SetParent(roadObject.transform,false);
-                    piece.GetComponent<Renderer>().sharedMaterial=strip.Grass?spatialLowGripMaterial:roadMaterial;
-                }
+                    Piece(strip.Grass?"Grass":"Asphalt",MapMesh.Boxes(new[]{new MapMesh.Box(strip.Center,strip.Size)}),strip.Grass?spatialLowGripMaterial:roadMaterial);
+                // Tyre rubber where aircraft touch down, from both ends.
+                var rubber=MapMaterial("Rubber","Tyre rubber",new Color(.16f,.17f,.18f));mapMaterials.Add(rubber);
+                if(rubber.HasProperty("_BaseColorMap")&&rubber.GetTexture("_BaseColorMap")!=null)
+                    Piece("Tyre rubber",MapMesh.Sheets(SpatialRunwayScenery.Rubber),rubber).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 Color[] colors={new Color(.62f,.63f,.62f),new Color(.24f,.29f,.34f),new Color(.09f,.16f,.21f),new Color(.36f,.42f,.47f),
                     new Color(.52f,.51f,.48f),new Color(1,.95f,.8f),new Color(.1f,1,.3f),new Color(1,.1f,.08f),new Color(1,.88f,.66f)};
                 foreach(SpatialRunwayScenery.Part part in Enum.GetValues(typeof(SpatialRunwayScenery.Part)))
                 {
-                    var material=MakeMaterial("Airport "+part,colors[(int)part],part>=SpatialRunwayScenery.Part.WhiteLight);
+                    var plain=colors[(int)part];string surface=part==SpatialRunwayScenery.Part.Concrete?"Concrete":
+                        part==SpatialRunwayScenery.Part.Wall||part==SpatialRunwayScenery.Part.Roof||part==SpatialRunwayScenery.Part.Door?"Cladding":null;
+                    var material=surface!=null?MapMaterial(surface,"Airport "+part,plain,part==SpatialRunwayScenery.Part.Concrete?Color.white:new Color(plain.r*1.2f,plain.g*1.2f,plain.b*1.2f)):
+                        MakeMaterial("Airport "+part,plain,part>=SpatialRunwayScenery.Part.WhiteLight);
                     if(part==SpatialRunwayScenery.Part.Glass)windowMaterial=material;
                     mapMaterials.Add(material);Piece(part.ToString(),SpatialRunwayScenery.CreateMesh(part),material);
                 }
@@ -1603,46 +1619,56 @@ namespace VectorLab.Research
             }
             else
             {
-                roadObject=Primitive("Flat driving surface (visual only)",PrimitiveType.Cube,
-                    new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
-                    new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ));
-                roadObject.GetComponent<Renderer>().sharedMaterial=roadMaterial;
+                roadObject=new GameObject("Flat driving surface (visual only)");
+                roadObject.transform.SetParent(transform,false);
+                Piece("Asphalt",MapMesh.Boxes(new[]{new MapMesh.Box(new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
+                    new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ))}),roadMaterial);
+            }
+            if(drivingMode)
+            {
+                // Hills and forest out to the horizon.
+                var horizon=MapHorizon.For(track);
+                var land=MapMaterial("Grass","Far land",new Color(.21f,.30f,.13f));var forest=MapMaterial("TreeLine","Far forest",new Color(.12f,.19f,.09f));
+                mapMaterials.Add(land);mapMaterials.Add(forest);
+                Piece("Far land",horizon.CreateGround(),land).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                Piece("Far forest",horizon.CreateForest(),forest).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             if(road?.Terrain!=null&&road.Terrain.RampCount>0)
             {
                 var geometryRamps=SpatialDrivingRoadPreset.CreateRampMesh(road);
                 spatialRoadMesh=new Mesh{name="Ramps (visual only)"};
-                spatialRoadMesh.vertices=geometryRamps.Vertices;spatialRoadMesh.normals=geometryRamps.Normals;
+                spatialRoadMesh.vertices=geometryRamps.Vertices;spatialRoadMesh.normals=geometryRamps.Normals;MapMesh.Dress(spatialRoadMesh,geometryRamps.Vertices,geometryRamps.Normals);
                 spatialRoadMesh.SetTriangles(geometryRamps.High,0);spatialRoadMesh.RecalculateBounds();
-                spatialLowGripMaterial=MakeMaterial("Ramp concrete",new Color(.55f,.50f,.42f));
+                spatialLowGripMaterial=MapMaterial("Concrete","Ramp concrete",new Color(.55f,.50f,.42f));
                 var ramps=new GameObject("Ramps (visual only)");
-                // The pad object is a scaled cube; undo that for the mesh.
-                ramps.transform.SetParent(transform,false);ramps.transform.SetParent(roadObject.transform,true);
+                ramps.transform.SetParent(roadObject.transform,false);
                 ramps.AddComponent<MeshFilter>().sharedMesh=spatialRoadMesh;
                 ramps.AddComponent<MeshRenderer>().sharedMaterial=spatialLowGripMaterial;
             }
             trackVisualRoot=new GameObject("Driving track visual geometry");
             trackVisualRoot.transform.SetParent(transform,false);
             trackMarkMaterials=new[]{
-                MakeMaterial("White markings",new Color(.87f,.89f,.9f)),
-                MakeMaterial("Yellow markings",new Color(.95f,.76f,.12f)),
-                MakeMaterial("Orange markings",new Color(.98f,.35f,.06f)),
-                MakeMaterial("Blue start marker",new Color(.18f,.55f,.92f))};
+                Paint("White markings",new Color(.87f,.89f,.9f)),
+                Paint("Yellow markings",new Color(.95f,.76f,.12f)),
+                Paint("Orange markings",new Color(.98f,.35f,.06f)),
+                Paint("Blue start marker",new Color(.18f,.55f,.92f))};
+            Material Paint(string name,Color color)=>MapMaterial("Paint",name,color,color);
             // Avoid floating flat markings on nonflat analytic roads.
             if(!custom||road.Shape==RefinedSpatialRoad.Profile.Flat)
-            foreach(var mark in track.Markings)
+            for(int kind=0;kind<trackMarkMaterials.Length;kind++)
             {
-                var obj=Primitive("Painted "+mark.Kind,PrimitiveType.Cube,mark.Center,mark.Size);
-                obj.transform.SetParent(trackVisualRoot.transform,false);
-                obj.transform.localRotation=Quaternion.Euler(0,mark.Yaw,0);
-                obj.GetComponent<Renderer>().sharedMaterial=trackMarkMaterials[(int)mark.Kind];
+                var paint=new System.Collections.Generic.List<MapMesh.Box>();
+                foreach(var mark in track.Markings)if((int)mark.Kind==kind)paint.Add(new MapMesh.Box(mark.Center,mark.Size,mark.Yaw));
+                if(paint.Count>0)Piece("Painted "+(RefinedDrivingTrack.MarkKind)kind,MapMesh.Boxes(paint),trackMarkMaterials[kind],trackVisualRoot.transform).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             // Map scenery draws its own solids.
+            var solids=new System.Collections.Generic.List<MapMesh.Box>();
             for(int i=0;i<(spatialSession?.ObstacleField!=null?0:solver.BoxCount);i++)
+            {var box=solver.BoxGeometry(i);solids.Add(new MapMesh.Box((box.Min+box.Max)*.5f,box.Max-box.Min));}
+            if(solids.Count>0)
             {
-                var box=solver.BoxGeometry(i);
-                var obj=Primitive("Solid collision barrier "+i,PrimitiveType.Cube,(box.Min+box.Max)*.5f,box.Max-box.Min);
-                obj.transform.SetParent(trackVisualRoot.transform,false);
+                var barrier=Paint("Painted barriers",new Color(.82f,.42f,.12f));mapMaterials.Add(barrier);
+                Piece("Solid collision barriers",MapMesh.Boxes(solids),barrier,trackVisualRoot.transform);
             }
             if(spatialSession!=null&&spatialTireMode==2)
             {
@@ -1727,6 +1753,14 @@ namespace VectorLab.Research
                 wheels[i].transform.localRotation=Quaternion.LookRotation(rail)*Quaternion.Euler(0,i<2?steering:0,0)*Quaternion.Euler(wheelAngles[i],0,0);
             }
         }
+        // Only while a check records the sound.
+        private DrivingSoundRecorder soundRecorder;
+        private void SaveSound(string path)
+        {
+            if(soundRecorder==null||soundRecorder.Samples==0)throw new InvalidOperationException("No sound reached the listener");
+            soundRecorder.Save(path);
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SOUND | {path} | {soundRecorder.Samples/soundRecorder.Channels/(float)soundRecorder.Rate:F1} s at {soundRecorder.Rate} Hz | peak {soundRecorder.Peak():F2}"));
+        }
         private void CreateDrivingAudio()
         {
             // Headless checks deliberately do not require an audio device.
@@ -1735,7 +1769,8 @@ namespace VectorLab.Research
             {
                 if(drivingCamera.GetComponent<AudioListener>()==null&&UnityEngine.Object.FindFirstObjectByType<AudioListener>()==null)
                     drivingCamera.gameObject.AddComponent<AudioListener>();
-                drivingAudio=new RefinedDrivingAudio(transform);
+                // The saloon has a six cylinder engine, the plain sedan a four.
+                drivingAudio=new RefinedDrivingAudio(transform,carView!=null?6:4);
             }
             catch(Exception e){Debug.LogWarning("Driving audio unavailable: "+e.Message,this);}
         }
@@ -1743,7 +1778,7 @@ namespace VectorLab.Research
         {
             if(drivingAudio==null)return;
             drivingAudio.Update(running&&!failed&&!soundMuted&&solver!=null,powertrain.EngineRpm,
-                powertrain.WheelTorque,powertrain.Shifting,tireSoundGain,pendingImpact,pendingShift,Time.unscaledDeltaTime);
+                powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),DrivingForwardSpeed,pendingImpact,pendingShift,Time.unscaledDeltaTime);
             pendingImpact=0;pendingShift=false;
         }
         private void CycleDrivingCamera()
@@ -1894,6 +1929,12 @@ namespace VectorLab.Research
             int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
             var frames=new System.Collections.Generic.List<float>();double physics=0,mesh=0;float time=0,top=0;
             scriptedDrive=true;scriptedBrake=0;scriptedReverse=0;
+            var arguments=Environment.GetCommandLineArgs();int wave=Array.IndexOf(arguments,"-vector-sound-wav");
+            if(wave>=0&&wave+1<arguments.Length)
+            {
+                var ears=UnityEngine.Object.FindFirstObjectByType<AudioListener>();if(ears==null)throw new InvalidOperationException("No listener to record");
+                soundRecorder=ears.gameObject.AddComponent<DrivingSoundRecorder>();soundRecorder.Begin(seconds+2);
+            }
             yield return null;
             int pauses=0,collections=GC.CollectionCount(0);var slow=new System.Text.StringBuilder();int slowCount=0;
             // The game thread's own time tells our work from waiting on the display or other programs.
@@ -1902,7 +1943,9 @@ namespace VectorLab.Research
             {
                 // Losing window focus pauses the game.
                 if(!running){pauses++;RunPreview();}
-                scriptedThrottle=DrivingForwardSpeed<14?1:0;
+                // A recording also wants high revs and a hard stop at the end.
+                bool full=soundRecorder!=null&&RunwayActive;
+                scriptedThrottle=full?(time<seconds-3?1:0):DrivingForwardSpeed<14?1:0;scriptedBrake=full&&time>=seconds-2.5f?1:0;
                 if(MeadowActive)
                 {
                     float ahead=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;
@@ -1919,7 +1962,8 @@ namespace VectorLab.Research
                 }
                 collections=now;frames.Add(dt*1000);physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
             }
-            scriptedThrottle=scriptedSteer=0;QualitySettings.vSyncCount=vsync;
+            scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
+            if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
