@@ -423,7 +423,8 @@ namespace VectorLab.Research
         {
             // Windowed render check through the normal player loop (needs a real
             // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
-            if(drivingMode&&!Application.isBatchMode&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0)
+            if(drivingMode&&!Application.isBatchMode&&(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0||
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-crash-film")>=0))
             {
                 yield return RenderCheck();
                 yield break;
@@ -1826,9 +1827,85 @@ namespace VectorLab.Research
             if((cameraLook-drivingCamera.transform.position).sqrMagnitude>1e-6f)
                 drivingCamera.transform.LookAt(cameraLook);
         }
+        // Real frames of an ordinary drive, without the display's limit.
+        // The car follows the meadow road, or goes straight elsewhere.
+        private System.Collections.IEnumerator MeasureFrames(float seconds)
+        {
+            int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
+            var frames=new System.Collections.Generic.List<float>();double physics=0,mesh=0;float time=0,top=0;
+            scriptedDrive=true;scriptedBrake=0;scriptedReverse=0;
+            yield return null;
+            int pauses=0,collections=GC.CollectionCount(0);var slow=new System.Text.StringBuilder();int slowCount=0;
+            // The game thread's own time tells our work from waiting on the display or other programs.
+            var watch=new System.Diagnostics.Stopwatch();double updateMs=0;
+            while(time<seconds&&!failed&&!outsideTrack)
+            {
+                // Losing window focus pauses the game.
+                if(!running){pauses++;RunPreview();}
+                scriptedThrottle=DrivingForwardSpeed<14?1:0;
+                if(MeadowActive)
+                {
+                    float ahead=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;
+                    scriptedSteer=Mathf.Clamp(6*(Mathf.Atan2(ahead,8)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
+                }
+                double ticks=framePhysicsMs;watch.Restart();yield return new WaitForEndOfFrame();updateMs=watch.Elapsed.TotalMilliseconds;
+                yield return null;
+                float dt=Time.unscaledDeltaTime;time+=dt;
+                int now=GC.CollectionCount(0);
+                if(dt>.015f&&slowCount<8)
+                {
+                    slowCount++;
+                    slow.Append(FormattableString.Invariant($" [{time:F2} s: {dt*1000:F1} ms, script and render submit {updateMs:F1}, physics {ticks:F1}, mesh {lastRefreshMs:F1}, GC {now-collections}, focus {Application.isFocused}]"));
+                }
+                collections=now;frames.Add(dt*1000);physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
+            }
+            scriptedThrottle=scriptedSteer=0;QualitySettings.vSyncCount=vsync;
+            if(frames.Count==0)yield break;
+            float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
+            frames.Sort();
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} | {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
+        }
+        // Pictures of a frontal crash from the side, a fixed number of ticks
+        // apart, to see how the car folds and whether it keeps its shape.
+        private System.Collections.IEnumerator CrashFilm(string prefix,float speed)
+        {
+            spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();PausePreview();
+            var camera=drivingCamera;drivingCamera=null;float before=0;int ticks=0;
+            while(ticks++<2400&&before-DrivingForwardSpeed<.4f)
+            {before=DrivingForwardSpeed;StepDrivingForSmoke(before<speed,false,false,0,null,null);}
+            var center=transform.TransformPoint(DrivingCenter);
+            // From the near side of the wall, which would hide the front.
+            camera.transform.position=center+new Vector3(4.6f,1.7f,.9f);camera.transform.LookAt(center+new Vector3(0,.1f,1.1f));camera.fieldOfView=50;
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB CRASH FILM | hit at {before:F1} m/s, tick {ticks}"));
+            int now=0;Refresh();
+            for(int i=0;i<120;i++)yield return null;
+            // The last picture shows the front after backing away from the wall.
+            foreach(int tick in new[]{0,3,6,9,12,18,24,36,60,120,480})
+            {
+                bool back=tick==480;
+                for(;now<tick;now++)StepDrivingForSmoke(false,back,false,0,null,null);
+                if(back)
+                {
+                    center=transform.TransformPoint(DrivingCenter);
+                    camera.transform.position=center+new Vector3(3.2f,1.7f,4.4f);camera.transform.LookAt(center+new Vector3(0,0,.8f));
+                }
+                Refresh();for(int i=0;i<4;i++)yield return null;
+                yield return new WaitForEndOfFrame();
+                var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
+                RenderCapture.Save(frame,prefix+"-"+tick.ToString("000")+".png");Destroy(frame);
+            }
+            drivingCamera=camera;Application.Quit(0);
+        }
         private System.Collections.IEnumerator RenderCheck()
         {
             var args=Environment.GetCommandLineArgs();
+            int film=Array.IndexOf(args,"-vector-render-crash-film");
+            if(film>=0)
+            {
+                Application.runInBackground=true;yield return null;
+                yield return CrashFilm(args[film+1],float.Parse(args[film+2],System.Globalization.CultureInfo.InvariantCulture));yield break;
+            }
             // Without focus the player pauses and the frame never comes.
             Application.runInBackground=true;
             int index=Array.IndexOf(args,"-vector-render-png");
@@ -1855,6 +1932,8 @@ namespace VectorLab.Research
             if(Array.IndexOf(args,"-vector-render-brake")>=0){scriptedDrive=true;scriptedBrake=1;}
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;
+            int frames=Array.IndexOf(args,"-vector-render-frames");
+            if(frames>=0)yield return MeasureFrames(float.Parse(args[frames+1],System.Globalization.CultureInfo.InvariantCulture));
             yield return new WaitForEndOfFrame();
             Texture2D frame=null;
             try
@@ -1869,7 +1948,8 @@ namespace VectorLab.Research
                     throw new InvalidOperationException("Tail lamp material does not glow");
                 string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
                 string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline}");
-                if(!result.Plausible)throw new InvalidOperationException("Rendered frame implausible: "+summary);
+                // Away from the lights a night is darker than any good day picture.
+                if(!result.Plausible&&!(TimeOfDay==SpatialDaytime.Time.Night&&result.SceneLuminance>=15&&result.SceneLuminance<25&&result.ErrorPixels<=result.Pixels/200))throw new InvalidOperationException("Rendered frame implausible: "+summary);
                 Debug.Log("VECTOR LAB RENDER CAPTURE PASS | "+summary);
                 Application.Quit(0);
             }
