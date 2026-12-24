@@ -13,6 +13,8 @@ namespace VectorLab.Research
             public double Rpm,Load,Speed,Slide,Contact,Scrape,Rain,Horn;
             // Water on the road; never less than what is falling.
             public double Wet;
+            // 0 in the car, towards 1 for a listener who walks away from it. Rain stays.
+            public double Away;
             public int Surface,Cylinders;
             public bool Active;
         }
@@ -26,7 +28,7 @@ namespace VectorLab.Research
         private readonly object gate=new object();
         private State target;
         private uint seed=0x2f6e2b1;
-        private double level,rpm=850,load,speed,slide,contact,scrape,dirt,grass,rain,water,horn,hornA,hornB,wetL,wetR,fineL,fineR;
+        private double level,rpm=850,load,speed,slide,contact,scrape,dirt,grass,rain,water,horn,away,hornA,hornB,wetL,wetR,fineL,fineR;
         private Filter dropL,dropR;
         private double cycle,fire=1,grip,skidA,skidB,wander,wanderTo,chatter,chatterTo,gust,gustTo;
         private int cylinder=-1,slow;
@@ -41,7 +43,7 @@ namespace VectorLab.Research
         public void Set(State state)
         {
             state.Rpm=Range(state.Rpm,0,9000);state.Load=Unit(state.Load);state.Speed=Range(Math.Abs(state.Speed),0,120);
-            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Wet=Math.Max(Unit(state.Wet),state.Rain);state.Horn=Unit(state.Horn);
+            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Wet=Math.Max(Unit(state.Wet),state.Rain);state.Horn=Unit(state.Horn);state.Away=Unit(state.Away);
             state.Cylinders=state.Cylinders<3?4:Math.Min(8,state.Cylinders);
             lock(gate)target=state;
         }
@@ -115,24 +117,25 @@ namespace VectorLab.Research
                 // Wind grows with the square of the speed.
                 double air=Math.Min(2.2,speed*speed/2600)*(1+.35*gust);
                 windL.Step(white,windCut,.9);windR.Step(other,windCut,.9);left+=windL.Low*air*.13;right+=windR.Low*air*.13;
+                away+=(to.Away-away)*easy;double near=1-away;left*=near;right*=near;
                 if(to.Wet>0||water>1e-4)
                 {
                     rain+=(to.Rain-rain)*easy*.3;water+=(to.Wet-water)*easy*.3;double a1=Noise(),a2=Noise();
                     // A soft wash all around, single drops on the roof and water under the tyres.
                     wetL+=(a1-wetL)*.22;wetR+=(a2-wetR)*.22;fineL+=(wetL-fineL)*.04;fineR+=(wetR-fineR)*.04;
-                    double wash=rain*(.085+.02*gust),tyre=water*roll*(.42*onRoad+.12);
+                    double wash=rain*(.085+.02*gust),tyre=near*water*roll*(.42*onRoad+.12);
                     left+=(wetL-fineL)*(wash+tyre);right+=(wetR-fineR)*(wash+tyre);
                     double chance=240*rain/rate;
                     dropL.Step(.5+.5*a1<chance?.5+.5*a2:0,stone1*.62,.16);dropR.Step(.5+.5*a2<chance?.5+.5*a1:0,stone1*.8,.16);
-                    left+=dropL.Band*.55+dropR.Band*.2;right+=dropR.Band*.55+dropL.Band*.2;
+                    left+=(dropL.Band*.55+dropR.Band*.2)*near;right+=(dropR.Band*.55+dropL.Band*.2)*near;
                 }
                 if(scrape>.002)
                 {
                     double grind=white*scrape*(.25+1.5*chatter*chatter);
                     metalA.Step(grind,m1,.13);metalB.Step(grind,m2,.11);metalC.Step(grind,m3,.10);metalD.Step(grind,m4,.12);
-                    double metal=metalA.Band*.30+metalB.Band*.26+metalC.Band*.20+metalD.Band*.14+grind*.10;left+=metal;right+=metal*.9;
+                    double metal=metalA.Band*.30+metalB.Band*.26+metalC.Band*.20+metalD.Band*.14+grind*.10;left+=metal*near;right+=metal*.9*near;
                 }
-                left+=engine;right+=engine;
+                left+=engine*near;right+=engine*near;
                 if(to.Horn>0||horn>1e-4)
                 {
                     // Two steel discs a third apart, driven hard.
@@ -140,7 +143,7 @@ namespace VectorLab.Research
                     hornA+=415/rate;if(hornA>=1)hornA-=1;hornB+=518/rate;if(hornB>=1)hornB-=1;
                     double p=2*Math.PI*hornA,q=2*Math.PI*hornB;
                     double blare=Math.Tanh(1.7*Math.Sin(p)+.9*Math.Sin(3*p+.6)+.35*Math.Sin(6*p))+Math.Tanh(1.7*Math.Sin(q)+.9*Math.Sin(3*q+.9)+.35*Math.Sin(6*q));
-                    blare*=.17*horn;left+=blare;right+=blare;
+                    blare*=.17*horn;left+=blare*near;right+=blare*near;
                 }
                 // No standing offset, and never louder than full scale.
                 blockL=left-lastL+.9975*blockL;lastL=left;blockR=right-lastR+.9975*blockR;lastR=right;

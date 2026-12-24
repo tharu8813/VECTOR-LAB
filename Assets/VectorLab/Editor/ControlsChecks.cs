@@ -169,6 +169,10 @@ namespace VectorLab
             var seen=new System.Collections.Generic.HashSet<string>();for(int i=0;i<GameSettings.KeyCount;i++)Require(seen.Add(s.Key((DriveKey)i))&&!GameSettings.Reserved(s.Key((DriveKey)i)),"Key twice or reserved: "+(DriveKey)i);
             Require(s.Manual&&s.Key(DriveKey.Forward)=="E"&&s.Key(DriveKey.ParkingBrake)=="Q"&&s.Key(DriveKey.Camera)=="X"&&s.Key(DriveKey.LeverBack)=="Z","The player's keys stay");
             var buttons=new System.Collections.Generic.HashSet<int>();for(int i=0;i<GameSettings.PadActionCount;i++)Require(buttons.Add(s.PadButton((PadAction)i)),"Button twice");Require(s.PadButton(PadAction.Camera)==9,"The player's button stays");
+            // A file from before one could get out: untouched buttons are the present ones, F may already be taken.
+            var fresh=new GameSettings();string older=fresh.Encode().Replace("    \"Foot\": \"F\",\n","").Replace(",\n    \"Foot\": 6","").Replace("\"Reset\": 10","\"Reset\": 6").Replace("\"Hud\": \"H\"","\"Hud\": \"F\"");
+            Require(!older.Contains("Foot")&&GameSettings.Decode(older,out var walker)==GameSettings.Source.Current&&walker.Key(DriveKey.Hud)=="F"&&walker.Key(DriveKey.Foot)!="F"&&walker.Key(DriveKey.Foot)!=""&&walker.PadButton(PadAction.Foot)==6&&walker.PadButton(PadAction.Reset)==10,"Getting out with an older file");
+            Require(GameSettings.Decode(older.Replace("\"Camera\": 2","\"Camera\": 9").Replace("\"Horn\": 9","\"Horn\": 2"),out walker)==GameSettings.Source.Current&&walker.PadButton(PadAction.Reset)==6&&walker.PadButton(PadAction.Camera)==9&&walker.PadButton(PadAction.Horn)==2&&walker.PadButton(PadAction.Foot)>9,"Buttons of one's own stay");
             s.Gears=GearMode.Lever;Require(GameSettings.Decode(s.Encode(),out var again)==GameSettings.Source.Current&&again.Gears==GearMode.Lever&&again.Key(DriveKey.GearUp)==s.Key(DriveKey.GearUp),"Written and read");
             foreach(DriveKey key in Enum.GetValues(typeof(DriveKey)))Require(MenuText.Has("Key."+key),"Text of "+key);
             foreach(GearMode mode in Enum.GetValues(typeof(GearMode)))Require(MenuText.Has("Gears."+mode),"Text of "+mode);

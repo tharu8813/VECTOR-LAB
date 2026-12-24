@@ -7,7 +7,7 @@ namespace VectorLab.Research
 {
     // Traffic, signals and people of the town. Fixed steps from one seed, so the
     // same drive meets the same town. The player's car takes part as one more car.
-    public sealed class CityLife
+    public sealed partial class CityLife
     {
         public const double Dt=.025;
         // Ticks of the car's own simulation for one step here.
@@ -343,12 +343,12 @@ namespace VectorLab.Research
                 if(car.Owned)
                 {
                     // Somebody has it mended and parks it again.
-                    if(!car.Parked&&car.Rest>12&&(car.Body.Position-Player.Position).Length>90&&(car.Home-Player.Position).Length>90&&Free(car))
+                    if(!car.Parked&&car.Rest>12&&Unseen(car.Body.Position,90)&&Unseen(car.Home,90)&&Free(car))
                     {car.Body.Position=Away(60);car.Body.Speed=car.Body.YawRate=0;Park(car);}
                     continue;
                 }
                 // Towed away once the player has left.
-                if(car.Rest>12&&(car.Body.Position-Player.Position).Length>90&&FarPlace(car.Body,110))
+                if(car.Rest>12&&Unseen(car.Body.Position,90)&&FarPlace(car.Body,110))
                 {car.Loose=false;car.Dents.Clear();car.Spin=0;car.Velocity=default;car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
             }
         }
@@ -359,7 +359,7 @@ namespace VectorLab.Research
             for(int tries=0;tries<60;tries++)
             {
                 var lane=World.Network.Lanes[random.Index(World.Network.Lanes.Count)];if(lane.IsConnector||lane.Length<45)continue;
-                double s=random.Range(8,lane.Length-25);var p=lane.PointAt(s);if((p-Player.Position).Length<far)continue;
+                double s=random.Range(8,lane.Length-25);var p=lane.PointAt(s);if(!Unseen(p,far))continue;
                 bool free=true;foreach(var other in World.Vehicles)if(other!=car&&(other.Position-p).Length<14)free=false;
                 if(!free)continue;
                 World.Return(car,lane.Id,s);return true;
@@ -482,6 +482,7 @@ namespace VectorLab.Research
                 // Two who meet head on both give way to their right.
                 if(TrafficVector.Dot(gap,wish)<0)wish+=wish.Normalized.Left*(-.7*(1.3-d));
             }
+            GiveWay(p,ref wish);
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
             if(goal.OnRoad||p.Doing==Doing.Dodge){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)

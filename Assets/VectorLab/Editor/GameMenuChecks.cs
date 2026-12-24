@@ -35,7 +35,7 @@ namespace VectorLab
                 Require(GameSettings.Decode(broken,out read)==GameSettings.Source.Broken&&read.Encode()==defaults,"Broken text gives defaults: "+broken);
             foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"vsync\":1","\"frameLimit\":77","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
                 "\"mph\":1","\"abs\":0","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
-                "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":6}","\"lastMap\":2","\"fullscreen\":null"})
+                "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":8}","\"lastMap\":2","\"fullscreen\":null"})
             {
                 Require(GameSettings.Decode("{\"version\":1,"+bad+"}",out read)==GameSettings.Source.Repaired&&read.Encode()==defaults,"Unusable value gives its default: "+bad);
                 Require(GameSettings.Decode("{\"version\":1,"+bad+",\"lastTime\":\"Night\"}",out read)==GameSettings.Source.Repaired&&read.LastTime=="Night","Other values stay: "+bad);

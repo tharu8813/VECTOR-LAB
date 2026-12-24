@@ -78,6 +78,11 @@ namespace VectorLab.Research
         private Vector3 seenFrom=new Vector3(1e6f,0,0);
         private const float FarCar=420,FarParked=300,FarPerson=170,FarSignal=380;
 
+        internal static TownPeople Figures()
+        {
+            if(loaded==null){var file=Resources.Load<TextAsset>("People/People");if(file!=null){loaded=TownPeople.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("People file missing");}
+            return loaded;
+        }
         public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery,Vector3[] sedan,int[][] sedanGroups)
         {
             this.life=life;this.make=make;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
@@ -90,8 +95,7 @@ namespace VectorLab.Research
             for(int i=0;i<3;i++)tails[i]=Make("Town tail lamp "+i,new Color(.45f,.03f,.03f),0,.85f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
             RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));
-            if(loaded==null){var file=Resources.Load<TextAsset>("People/People");if(file!=null){loaded=TownPeople.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("People file missing");}
-            figures=loaded;
+            figures=Figures();
 
             var bodies=new Dictionary<CityLife.Kind,Body>();
             var saloon=CarView.Load("Gourami");

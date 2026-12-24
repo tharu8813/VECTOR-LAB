@@ -65,7 +65,7 @@ namespace VectorLab.Research
         private bool PadHeld(PadAction action)=>gamepadEnabled&&Application.isFocused&&Input.GetKey(PadButton(0,gameSettings.PadButton(action)));
         private void ReadControls()
         {
-            if(spatialSession==null||!running)return;
+            if(spatialSession==null||!running||OnFoot)return;
             if(KeyPressed(DriveKey.GearUp))ShiftGear(1);
             if(KeyPressed(DriveKey.GearDown))ShiftGear(-1);
             if(KeyPressed(DriveKey.LeverOn))MoveLever(1);
@@ -114,15 +114,18 @@ namespace VectorLab.Research
         // ---- Driver's seat ----
 
         private float outsideNear=-1;
-        private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed;
+        private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed&&!OnFoot;
         // Follows the exposure, so the cabin keeps its share of the picture by day. At night it stays dark, and a grey sky is bright enough.
         private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f,.6f,0))*(1-weather.Cover)*Mathf.Pow(2,skyLook.Exposure);
+        // No more pictures for the mirrors once the eye is elsewhere.
+        private void LeaveSeat()
+        {if(outsideNear>0)drivingCamera.nearClipPlane=outsideNear;carView?.Mirrors(drivingCamera,false,false,false,null,null,0);}
         private bool DriverCamera(float speed)
         {
             bool inside=InDriverSeat;
+            if(!inside){LeaveSeat();return false;}
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
-            drivingCamera.nearClipPlane=inside?.05f:outsideNear;
-            if(!inside){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return false;}
+            drivingCamera.nearClipPlane=.05f;
             cameraOrbit.Step(Time.unscaledDeltaTime,speed);
             carView.Cabin(out var origin,out var turn);
             var eye=origin+turn*CarView.DriverEye;var look=turn*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);

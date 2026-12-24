@@ -127,12 +127,12 @@ namespace VectorLab.Research
             MenuCheckRequire(!OptionsBuilt,"Gears wait for a reset");menu.Cancel();MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
             MenuCheckRequire(OptionsBuilt&&powertrain.ManualTransmission&&!spatialSession.Rig.ExperimentalTcs,"Manual gears without traction control");
-            yield return MenuCheckPicture(folder,"09-manual");
+            yield return MenuCheckPicture(folder,"09-manual");yield return FootCheck(folder);
             outsideTrack=true;PausePreview();yield return null;yield return null;
             MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="ResetCar","The edge of the map opens the pause menu");
             yield return MenuCheckPicture(folder,"10-outside");
             MenuCheckPick("ToMain");yield return null;yield return MenuCheckLoaded();
-            MenuCheckRequire(menu.Page==MenuPage.Main&&completed==0&&!running,"Main menu with a fresh car");
+            MenuCheckRequire(menu.Page==MenuPage.Main&&completed==0&&!running&&!OnFoot,"Main menu with a fresh car");
             MenuCheckRequire(hour==SpatialSkyClock.EveningHour||DaytimeRenderer==null,"A standing clock shows its named time");
             MenuCheckPick("Settings");menu.Show(MenuPage.Picture);gameSettings.ShowFps=true;ApplyMenuSettings();menu.Refresh();
             for(int i=0;i<60;i++)yield return null;

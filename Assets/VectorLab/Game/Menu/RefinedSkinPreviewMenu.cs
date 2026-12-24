@@ -248,6 +248,7 @@ namespace VectorLab.Research
         {
             if(PadPressed(PadAction.Reset))ResetPreview();
             if(PadPressed(PadAction.Camera))CycleDrivingCamera();
+            if(OnFoot)return;
             if(PadPressed(PadAction.Lights))SwitchLights();
             if(PadPressed(PadAction.ParkingBrake)&&spatialSession!=null)spatialParkingBrake=!spatialParkingBrake;
         }
@@ -328,15 +329,16 @@ namespace VectorLab.Research
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
             float x=LookAxis(LookX),y=LookAxis(LookY);
             // Stick up is negative; up looks up, which takes the camera down.
-            cameraOrbit.Turn(x*170*speed*dt,y*110*speed*dt*over);
+            void Look(float yaw,float pitch){if(OnFoot)footCamera.Turn(yaw,pitch);else cameraOrbit.Turn(yaw,pitch);}
+            Look(x*170*speed*dt,y*110*speed*dt*over);
             bool free=true;
             for(int i=0;i<GameSettings.PadActionCount;i++)free&=gameSettings.PadButton((PadAction)i)!=LookCenter;
             for(int i=0;i<4;i++)free&=GameSettings.Button(padProfile,(GameSettings.ProfileButton)i)!=LookCenter;
-            if(free&&Application.isFocused&&Input.GetKeyDown(PadButton(0,LookCenter)))cameraOrbit.Center();
+            if(free&&Application.isFocused&&Input.GetKeyDown(PadButton(0,LookCenter))){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Center();}
             // The first movements after catching the mouse are jumps, not the player's.
             if(!mouseHeld||lookWait-->0)return;
-            cameraOrbit.Turn(Input.GetAxisRaw("Mouse X")*2.4f*speed,-Input.GetAxisRaw("Mouse Y")*1.8f*speed*over);
-            cameraOrbit.Magnify(Mathf.Clamp(Input.mouseScrollDelta.y,-3,3));
+            Look(Input.GetAxisRaw("Mouse X")*2.4f*speed,-Input.GetAxisRaw("Mouse Y")*1.8f*speed*over);
+            float wheel=Mathf.Clamp(Input.mouseScrollDelta.y,-3,3);if(OnFoot)footCamera.Magnify(wheel);else cameraOrbit.Magnify(wheel);
         }
 
         // ---- Picture ----
