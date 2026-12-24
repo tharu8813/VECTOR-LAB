@@ -8,6 +8,8 @@ namespace VectorLab.Game.Traffic
     // while the shared area is still in use, whatever the cars estimate or do.
     public sealed class IntersectionArbiter
     {
+        // After standing this long at the line a car is let in by those who can still stop easily.
+        private const double CourtesyAfter=40;
         private readonly TrafficWorld world;
         private readonly List<TrafficVehicle> yielding=new List<TrafficVehicle>();
         public IntersectionArbiter(TrafficWorld world){this.world=world;}
@@ -45,7 +47,7 @@ namespace VectorLab.Game.Traffic
             // A left turn that found no gap all through green may clear at yellow, when the other side stops.
             if(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2))return WaitReason.Signal;
             yielding.Clear();
-            bool granted=car.GrantUntil>world.Time;
+            bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
             double toLine=lanes[car.Lane].Length-car.LaneDistance;
             foreach(var other in world.Vehicles)
             {
@@ -62,7 +64,7 @@ namespace VectorLab.Game.Traffic
                     // front of it is long enough and it can still stop without effort.
                     double toGo=-Progress(other)-other.Length*.5-1;
                     if(other.Speed>1&&toGo>other.Speed*other.Speed/4+other.Speed*.7&&
-                        Clears(car,toLine+held.End,acceleration,turnSpeed)+gapMargin<=Arrives(other,held.OtherStart-Progress(other)))
+                        (courtesy||Clears(car,toLine+held.End,acceleration,turnSpeed)+gapMargin<=Arrives(other,held.OtherStart-Progress(other))))
                     {yielding.Add(other);continue;}
                     blocker=other.Id;return WaitReason.Occupied;
                 }
@@ -73,7 +75,7 @@ namespace VectorLab.Game.Traffic
                     if(other.NextConnector>=0&&other.NextConnector!=next||!Conflict(c,next,out var shared))continue;
                     if(!GoesFirst(lanes[next],c,signal)||signal&&Color(next)!=SignalColor.Green)continue;
                     // A grant lets one car pass others that are standing and waiting too.
-                    if(granted&&other.Speed<.5)continue;
+                    if(granted&&other.Speed<.5||courtesy)continue;
                     if(Clears(car,toLine+shared.End,acceleration,turnSpeed)+gapMargin>Arrives(other,approach.Length-other.LaneDistance+shared.OtherStart)){blocker=other.Id;return WaitReason.Priority;}
                 }
             }

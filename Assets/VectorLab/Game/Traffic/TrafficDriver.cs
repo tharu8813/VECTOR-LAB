@@ -21,7 +21,7 @@ namespace VectorLab.Game.Traffic
         private bool changing;
         private double changeStart,changeLength,changeOffset;
         private int wantedSide;
-        private double wantedSince,nextChangeTime,nextThought;
+        private double nextDetour,wantedSince,nextChangeTime,nextThought;
         private readonly double[] followDelay;
         private int followCursor;
         private double dangerTime,speedTarget,speedIntegral;
@@ -320,6 +320,8 @@ namespace VectorLab.Game.Traffic
             var refusal=world.Arbiter.Evaluate(Car,connector,margin,Personality.Acceleration*.7,slowest,out int blocker);
             if(refusal==WaitReason.None){Car.Claim=connector;clearing=world.Arbiter.Color(connector)==SignalColor.Yellow;return double.PositiveInfinity;}
             Car.Wait=refusal;Car.WaitFor=blocker;
+            // The road ahead stays full: go round it.
+            if(refusal==WaitReason.ExitFull&&Car.StoppedTime>20&&world.Time>nextDetour){nextDetour=world.Time+10;TryOtherExit();}
             return stop;
         }
         // Everybody ahead in this lane already has the right to go.
@@ -330,7 +332,7 @@ namespace VectorLab.Game.Traffic
             return true;
         }
 
-        // A grant could not help because the exit is full: leave by another road.
+        // The exit is full: leave by another road.
         internal bool TryOtherExit()
         {
             if(CurrentLane.IsConnector||Car.NextConnector<0||Car.Claim>=0)return false;

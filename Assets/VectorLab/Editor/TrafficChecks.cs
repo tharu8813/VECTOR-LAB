@@ -143,7 +143,7 @@ namespace VectorLab
         public static void Dense()
         {
             using(var csv=Csv("traffic-dense",RunHeader))
-                for(int seed=11;seed<=13;seed++)Accept(Simulate(seed,60,10,csv));
+                for(int seed=11;seed<=15;seed++)Accept(Simulate(seed,60,10,csv));
         }
 
         // ---- single situations ----
