@@ -157,7 +157,7 @@ namespace VectorLab.Research
         }
         private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,
             DriveKey.GearUp,DriveKey.GearDown,DriveKey.LeverBack,DriveKey.LeverOn,DriveKey.Starter,DriveKey.Horn,DriveKey.Lights,DriveKey.HighBeam,DriveKey.SignalLeft,DriveKey.SignalRight,
-            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map};
+            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
         private void DrawPauseSide(float x,float y,float width)
         {
             DrivingNotices.Collect(spatialSession,false,0,RefinedDrivingPowertrain.ShiftDecision.None,notices);
@@ -170,7 +170,7 @@ namespace VectorLab.Research
                 UiPicture(NoticeIcon(notice),x+18,at+2,20,DrivingNotices.Serious(notice)?UiSerious:UiCaution);
                 UiLabel(Scaled(x+46,at,width-60,24),NoticeText(notice),menuLabel,UiText);at+=30;
             }
-            int lines=menuPadUsed?9:ShownKeys.Length/2+1;const float line=28;
+            int lines=menuPadUsed?9:(ShownKeys.Length+1)/2+1;const float line=28;
             y+=height+12;height=54+lines*line;
             UiBox(x,y,width,height,UiPanel,10);UiLabel(Scaled(x+20,y+10,300,26),menu.Text("Controls"),menuLabel,UiMark);
             y+=44;

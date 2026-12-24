@@ -191,6 +191,13 @@ internal static class Program
         yield return ("town-crash",VectorLab.CityChecks.Crash);
         yield return ("town-poles",VectorLab.CityChecks.Poles);
         yield return ("town-parking",VectorLab.CityChecks.Parking);
+        yield return ("foot-walk",VectorLab.FootChecks.Walk);
+        yield return ("foot-body",VectorLab.FootChecks.Body);
+        yield return ("foot-doors",VectorLab.FootChecks.Doors);
+        yield return ("foot-town",VectorLab.FootChecks.Town);
+        yield return ("foot-traffic",VectorLab.FootChecks.Traffic);
+        yield return ("foot-parking",VectorLab.FootChecks.Parking);
+        yield return ("foot-hill",VectorLab.FootChecks.Hill);
         yield return ("rain-road",VectorLab.WeatherChecks.Road);
         yield return ("rain-sound",VectorLab.WeatherChecks.Sound);
         yield return ("gear-lever",VectorLab.ControlsChecks.Lever);

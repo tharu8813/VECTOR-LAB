@@ -192,7 +192,7 @@ namespace VectorLab.Research
         private readonly SpatialGamepadRumble rumble=new SpatialGamepadRumble();
         private readonly XInputRumbleDevice rumbleDevice=new XInputRumbleDevice();
         private SpatialGamepadRumbleOutput rumbleOutput;
-        private bool RumblePermitted=>drivingMode&&running&&gamepadEnabled&&gamepadArmed&&!scriptedDrive&&Application.isFocused&&!failed&&!outsideTrack&&padDraft==null;
+        private bool RumblePermitted=>drivingMode&&running&&!OnFoot&&gamepadEnabled&&gamepadArmed&&!scriptedDrive&&Application.isFocused&&!failed&&!outsideTrack&&padDraft==null;
         private void UpdateRumble()
         {
             if(rumbleOutput==null)rumbleOutput=new SpatialGamepadRumbleOutput(rumbleDevice);
@@ -1050,16 +1050,16 @@ namespace VectorLab.Research
                 if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F7)){ToggleSpatialOption(0);return;}
                 if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F8)){ToggleSpatialOption(1);return;}
                 if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F10)){ToggleSpatialOption(2);return;}
-                if(running&&spatialSession!=null&&powertrain.ManualTransmission&&!HPatternActive)
+                if(running&&!OnFoot&&spatialSession!=null&&powertrain.ManualTransmission&&!HPatternActive)
                 {
                     if(Input.GetKeyDown(KeyCode.Minus)||Input.GetKeyDown(KeyCode.KeypadMinus))gearRequest.Request(-1);
                     for(int i=0;i<=6;i++)
                         if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0+i)))
                             gearRequest.Request(i);
                 }
-                if(spatialSession!=null&&KeyPressed(DriveKey.ParkingBrake))spatialParkingBrake=!spatialParkingBrake;
-                ReadControls();
-                if(KeyPressed(DriveKey.Drift))ToggleDriftMode();
+                if(spatialSession!=null&&!OnFoot&&KeyPressed(DriveKey.ParkingBrake))spatialParkingBrake=!spatialParkingBrake;
+                ReadControls();UpdateFoot();
+                if(!OnFoot&&KeyPressed(DriveKey.Drift))ToggleDriftMode();
                 if(spatialDrivingMode&&KeyPressed(DriveKey.Map)){NextMap();return;}
                 if(spatialDrivingMode&&KeyPressed(DriveKey.TimeOfDay))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
                 if(KeyPressed(DriveKey.Hud))showDrivingHud=!showDrivingHud;
@@ -1101,7 +1101,7 @@ namespace VectorLab.Research
         }
         private void CheckDrivingBoundary()
         {
-            if(drivingMode&&track!=null&&!track.Contains(DrivingCenter))
+            if(drivingMode&&!OnFoot&&track!=null&&!track.Contains(DrivingCenter))
             {outsideTrack=true;PausePreview();}
         }
         private void Tick()
@@ -1118,6 +1118,7 @@ namespace VectorLab.Research
                 if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
                 float signed=DrivingForwardSpeed;
                 float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,padBrake);
+                if(OnFoot)gas=reverse=brake=desired=0;
                 lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
                 powertrain.EngineOn=controls.EngineOn;powertrain.Cranking=controls.Cranking;
@@ -1134,7 +1135,7 @@ namespace VectorLab.Research
                         (gamepadArmed?hPattern.Take(powertrain.Gear,powertrain.Shifting):null):gearRequest.Consume();
                     if(!scriptedDrive&&HPatternActive)gearRequest.Clear();
                     float? pedal=scriptedDrive?scriptedClutchPedal:null;
-                    if(!scriptedDrive&&spatialSession.ExperimentalPhysicalPowertrain&&powertrain.ManualTransmission)
+                    if(!scriptedDrive&&!OnFoot&&spatialSession.ExperimentalPhysicalPowertrain&&powertrain.ManualTransmission)
                     {
                         // Keyboard clutch takes precedence only by greater pressure.
                         pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
@@ -1142,8 +1143,8 @@ namespace VectorLab.Research
                     }
                     cityLife?.Before(spatialSession);
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
-                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    cityLife?.After(spatialSession);
+                        spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
+                    cityLife?.After(spatialSession);StepFoot();
                     if(gear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     wheelHit=tick.ObstacleHubImpulse.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -1809,12 +1810,14 @@ namespace VectorLab.Research
         private void UpdateDrivingAudio()
         {
             if(drivingAudio==null)return;
+            drivingAudio.Distance=CarDistance;
             drivingAudio.Update(running&&!failed&&!soundMuted&&solver!=null,powertrain.EngineRpm,
                 powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),DrivingForwardSpeed,pendingImpact,pendingShift,Time.unscaledDeltaTime,Raining,controls,powertrain.Lever,spatialParkingBrake);
             pendingImpact=0;pendingShift=false;
         }
         private void CycleDrivingCamera()
         {
+            if(OnFoot){footCamera.Next();return;}
             // Only a car with an inside has a driver's seat.
             cameraMode=(RefinedDrivingHandling.CameraMode)(((int)cameraMode+1)%(carView!=null?4:3));
             cameraOrbit.Center();cameraSnap=true;
@@ -1974,7 +1977,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){ReleaseMenu();DaytimeRenderer?.Release();}
+        private void OnDestroy(){ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             if(!drivingMode)return;
@@ -1995,9 +1998,9 @@ namespace VectorLab.Research
             PlaceHeadlights(center,heading);UpdateLamps();
             cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,TimeOfDay,Time.timeScale>0&&running?Time.deltaTime:0,Raining);
             if(drivingCamera==null)return;
-            meadowGrass?.Follow(center,cameraSnap);
+            DrawFootFigures();meadowGrass?.Follow(FootPlace(center),cameraSnap&&!OnFoot);
             if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
-            if(MenuCamera(center,heading))return;
+            if(MenuCamera(center,heading)||PlaceFootCamera())return;
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             if(DriverCamera(speed))return;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
@@ -2236,7 +2239,7 @@ namespace VectorLab.Research
             int time=Array.IndexOf(args,"-vector-render-time");
             if(time>=0)SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),args[time+1],true));
             if(Array.IndexOf(args,"-vector-render-rain")>=0)SetRain(true);
-            ControlsFromCommandLine(args);
+            ControlsFromCommandLine(args);FootFromCommandLine(args);
             if(Array.IndexOf(args,"-vector-render-brake")>=0){scriptedDrive=true;scriptedBrake=1;}
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;
@@ -3015,7 +3018,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
-            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();
+            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();
             DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;

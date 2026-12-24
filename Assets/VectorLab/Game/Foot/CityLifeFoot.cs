@@ -1,0 +1,29 @@
+using System;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // The player on foot as part of the town: drivers stop for them, people walk
+    // around them, and nothing is put down or taken away in front of them.
+    public sealed partial class CityLife
+    {
+        private TrafficVehicle foot;
+        private bool footOut;
+        private TrafficVector footAt;
+        public void OnFoot(TrafficVector at,TrafficVector velocity)
+        {
+            if(foot==null){foot=new TrafficVehicle{Walker=true,Length=.6,Width=.6};World.Join(foot);}
+            footOut=true;footAt=at;
+            // Like the others, they concern drivers only on the road.
+            if(SpatialCity.Curb(at.X,at.Z,out _,out _)<-.3){foot.Position=Away(80);foot.Speed=0;return;}
+            foot.Position=at;foot.Speed=velocity.Length;if(foot.Speed>.1)foot.Heading=velocity.Angle;
+        }
+        public void OffFoot(){footOut=false;if(foot!=null){foot.Position=Away(80);foot.Speed=0;}}
+        private bool Unseen(TrafficVector p,double far)=>(p-Player.Position).Length>far&&(!footOut||(p-footAt).Length>far);
+        private void GiveWay(Person p,ref TrafficVector wish)
+        {
+            if(!footOut)return;var gap=p.Position-footAt;double d=gap.Length;if(d>1.3||d<1e-3)return;
+            wish+=gap*((1.3-d)*1.1/d);if(TrafficVector.Dot(gap,wish)<0)wish+=wish.Normalized.Left*(-.7*(1.3-d));
+        }
+    }
+}

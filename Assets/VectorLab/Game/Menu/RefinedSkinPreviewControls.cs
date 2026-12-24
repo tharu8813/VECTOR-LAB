@@ -65,7 +65,7 @@ namespace VectorLab.Research
         private bool PadHeld(PadAction action)=>gamepadEnabled&&Application.isFocused&&Input.GetKey(PadButton(0,gameSettings.PadButton(action)));
         private void ReadControls()
         {
-            if(spatialSession==null||!running)return;
+            if(spatialSession==null||!running||OnFoot)return;
             if(KeyPressed(DriveKey.GearUp))ShiftGear(1);
             if(KeyPressed(DriveKey.GearDown))ShiftGear(-1);
             if(KeyPressed(DriveKey.LeverOn))MoveLever(1);
@@ -114,7 +114,7 @@ namespace VectorLab.Research
 
         private static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.20f);
         private float outsideNear=-1;
-        private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed;
+        private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed&&!OnFoot;
         private bool DriverCamera(float speed)
         {
             bool inside=InDriverSeat;

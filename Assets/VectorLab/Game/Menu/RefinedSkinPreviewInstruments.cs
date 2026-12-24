@@ -46,8 +46,9 @@ namespace VectorLab.Research
                     UiLabel(Scaled(w*.5f-200,h*.4f,400,54),PlayerText(failed?"PauseFailed":outsideTrack?"PauseOutside":"Pause"),menuValue,UiCaution);
                 }
                 if(solver==null||failed)return;
-                NoteChanges();
+                NoteChanges();DrawFootFade();
                 if(!showDrivingHud)return;
+                if(OnFoot){DrawFoot(w,h);return;}
                 DrawCluster(w*.5f,h);
                 DrawNotices(w*.5f,24);
                 DrawToast(w*.5f,h-ClusterHeight-52);
@@ -280,7 +281,9 @@ namespace VectorLab.Research
                 UiKey(UiKey(x,y-64,Two(DriveKey.LeverBack,DriveKey.LeverOn),PlayerText("LeverHint")),y-64,Two(DriveKey.GearDown,DriveKey.GearUp),PlayerText("ShiftHint"));
             }
             UiKey(x,y-32,pad?PlayerText("RightStick"):PlayerText("Mouse"),PlayerText("LookAround"));
-            Key(Key(x,DriveKey.Reset,PadAction.Reset),DriveKey.Camera,PadAction.Camera);
+            // A pad has no button to spare for the reset; it is in the pause menu.
+            float next=pad?x:Key(x,DriveKey.Reset,PadAction.Reset);
+            Key(Key(next,DriveKey.Camera,PadAction.Camera),DriveKey.Foot,PadAction.Foot);
         }
     }
 }

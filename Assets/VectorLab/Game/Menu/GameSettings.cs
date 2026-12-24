@@ -9,9 +9,9 @@ namespace VectorLab.Game.Menu
     public enum DriveKey
     {
         Forward, Reverse, Left, Right, Brake, ParkingBrake, GearUp, GearDown, LeverBack, LeverOn, Starter,
-        Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
+        Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
     }
-    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn }
+    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
     public enum GearMode { Automatic, Lever, Manual }
     public enum MenuLanguage { Auto, Korean, English }
@@ -25,8 +25,8 @@ namespace VectorLab.Game.Menu
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
-            "L","U","Comma","Period","Slash","O","G","R","C","Y","T","J","H","M","P"};
-        private static readonly int[] DefaultPad={7,6,2,0,8,9};
+            "L","U","Comma","Period","Slash","O","G","F","R","C","Y","T","J","H","M","P"};
+        private static readonly int[] DefaultPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;
         // High is the look the game had before there were presets.
@@ -79,7 +79,7 @@ namespace VectorLab.Game.Menu
                 if(key.Length>prefix.Length&&key.StartsWith(prefix,StringComparison.Ordinal)&&char.IsDigit(key[prefix.Length]))return true;
             return false;
         }
-        private static bool Added(DriveKey key)=>key>=DriveKey.GearUp&&key<=DriveKey.LeverOn||key>=DriveKey.HighBeam&&key<=DriveKey.Horn;
+        private static bool Added(DriveKey key)=>key>=DriveKey.GearUp&&key<=DriveKey.LeverOn||key>=DriveKey.HighBeam&&key<=DriveKey.Foot;
         private static string Spare(string[] used)
         {
             foreach(string key in new[]{"F","LeftBracket","RightBracket","Semicolon","Quote","Backslash","Equals","BackQuote","Insert","Delete","Home","End","PageUp","PageDown","Tab","CapsLock"})
@@ -292,12 +292,19 @@ namespace VectorLab.Game.Menu
                 if(item is Dictionary<string,object> map)
                 {
                     var read=(int[])settings.pad.Clone();var used=new HashSet<int>();bool distinct=true;
-                    // Older files have no button for the horn; it takes a free one.
-                    if(!map.ContainsKey(nameof(PadAction.Horn)))
+                    // Buttons nobody had changed move to the present ones: getting out took that of the reset.
+                    bool own=map.ContainsKey(nameof(PadAction.Foot));
+                    for(int i=0;i<FirstPad.Length&&!own;i++)own=map.TryGetValue(((PadAction)i).ToString(),out var value)&&!(Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at)&&at==FirstPad[i]);
+                    for(int k=0;k<4&&!own;k++)own=Array.IndexOf(DefaultPad,Button(settings.Profile(""),(ProfileButton)k))>=0;
+                    if(!own){settings.pad=read;map=new Dictionary<string,object>();}
+                    // In other older files, new tasks take a free one.
+                    foreach(var added in new[]{PadAction.Horn,PadAction.Foot})
                     {
+                        if(!own||map.ContainsKey(added.ToString()))continue;
                         var taken=new HashSet<int>();foreach(var value in map.Values)if(Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at))taken.Add(at);
                         for(int k=0;k<4;k++)taken.Add(Button(settings.Profile(""),(ProfileButton)k));
-                        for(int k=SpatialGamepadProfile.ButtonCount-1;k>=0&&taken.Contains(read[(int)PadAction.Horn]);k--)if(!taken.Contains(k))read[(int)PadAction.Horn]=k;
+                        if(added==PadAction.Foot)taken.Add(read[(int)PadAction.Horn]);
+                        for(int k=SpatialGamepadProfile.ButtonCount-1;k>=0&&taken.Contains(read[(int)added]);k--)if(!taken.Contains(k))read[(int)added]=k;
                     }
                     for(int i=0;i<PadActionCount;i++)
                     {
