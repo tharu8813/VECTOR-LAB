@@ -39,6 +39,18 @@ namespace VectorLab.Research
             public readonly Vector3 Center,Way;
             public Head(int i,int j,bool along,bool walkers,Vector3 center,Vector3 way){I=i;J=j;Along=along;Walkers=walkers;Center=center;Way=way;}
         }
+        // A pole that can break off: its solid, what it carries, and the push it stands.
+        public sealed class Stand
+        {
+            public Vector3 Foot;
+            public int Solid,Lantern=-1;
+            // Ns within a few hundredths of a second.
+            public float Limit;
+            public readonly List<(Vector3 A,Vector3 B,float Ra,float Rb)> Rods=new List<(Vector3,Vector3,float,float)>();
+            public readonly List<Head> Heads=new List<Head>();
+        }
+        // Corners of a mesh that belong to one of them.
+        public readonly struct Share{public readonly int Stand,First,Count;public Share(int stand,int first,int count){Stand=stand;First=first;Count=count;}}
         public readonly struct Tree
         {
             public readonly Vector3 Foot;public readonly float Height,Half;
@@ -54,11 +66,14 @@ namespace VectorLab.Research
         private static List<Head> heads;
         private static List<Tree> trees;
         private static List<StaticBoxContact> poles;
-        private static List<(Vector3 A,Vector3 B,float Ra,float Rb)> rods;
+        private static List<Stand> stands;
+        private static Dictionary<int,int> standOf;
         private static List<(Vector3 Center,Vector3 Size,Part Part)> bits;
         public static IReadOnlyList<Building> Buildings{get{Lay();return buildings;}}
         public static IReadOnlyList<Lantern> Lanterns{get{Lay();return lanterns;}}
         public static IReadOnlyList<Head> Heads{get{Lay();return heads;}}
+        public static IReadOnlyList<Stand> Stands{get{Lay();return stands;}}
+        public static int StandOf(int solid)=>standOf.TryGetValue(solid,out int k)?k:-1;
         public static IReadOnlyList<Tree> Trees{get{Lay();return trees;}}
         public static bool IsPark(int i,int j)=>i==1&&j==2;
         public static bool IsEstate(int i,int j)=>i==3&&j==3||i==0&&j==0;
@@ -74,7 +89,7 @@ namespace VectorLab.Research
         {
             if(buildings!=null)return;
             var houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
-            rods=new List<(Vector3,Vector3,float,float)>();bits=new List<(Vector3,Vector3,Part)>();
+            stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();
             var dice=new Dice(20261224);
             void House(float x0,float x1,float z0,float z1,int floors,Style style,int shops,int blind)=>
                 houses.Add(new Building{X0=x0,X1=x1,Z0=z0,Z1=z1,Floors=floors,Style=style,Shops=shops,Blind=blind,Seed=dice.Index(1000000)});
@@ -173,14 +188,19 @@ namespace VectorLab.Research
                     var foot=alongZ?new Vector3(across,Base,along):new Vector3(along,Base,across);
                     if((n+(side>0?1:0))%3==0)
                     {
-                        lanterns.Add(new Lantern(foot,alongZ?new Vector3(-side,0,0):new Vector3(0,0,-side)));Pole(foot,.09f);
-                        rods.Add((foot,foot+Vector3.up*7.2f,.095f,.06f));var arm=lanterns[lanterns.Count-1];
-                        rods.Add((foot+Vector3.up*7.1f,arm.Head+Vector3.up*.06f,.05f,.04f));
+                        lanterns.Add(new Lantern(foot,alongZ?new Vector3(-side,0,0):new Vector3(0,0,-side)));var lamp=Pole(foot,.09f,LampLimit);lamp.Lantern=lanterns.Count-1;
+                        lamp.Rods.Add((foot,foot+Vector3.up*7.2f,.095f,.06f));var arm=lanterns[lanterns.Count-1];
+                        lamp.Rods.Add((foot+Vector3.up*7.1f,arm.Head+Vector3.up*.06f,.05f,.04f));
                     }
                     else Plant(foot.x,foot.z,dice.Range(5.2f,7.2f));
                 }
             }
-            void Pole(Vector3 foot,float r)=>poles.Add(new StaticBoxContact(new Vector3(foot.x-r,-.5f,foot.z-r),new Vector3(foot.x+r,3,foot.z+r)));
+            Stand Pole(Vector3 foot,float r,float limit)
+            {
+                var stand=new Stand{Foot=foot,Solid=poles.Count,Limit=limit};standOf.Add(poles.Count,stands.Count);stands.Add(stand);
+                // A speed too small to matter: it makes the solver keep account of the push.
+                poles.Add(new StaticBoxContact(new Vector3(foot.x-r,-.5f,foot.z-r),new Vector3(foot.x+r,3,foot.z+r)).Moving(new Vector3(0,0,1e-4f)));return stand;
+            }
             void Signals(int i,int j)
             {
                 float cx=(float)SpatialCity.RoadX[i],cz=(float)SpatialCity.RoadZ[j],hx=(float)SpatialCity.Half(i),hz=(float)SpatialCity.Half(j),stop=(float)SpatialCity.StopRadius(i,j);
@@ -189,27 +209,28 @@ namespace VectorLab.Research
                     // Drivers going "way" look at the far side of the crossing, on their right.
                     float side=along?way:-way,half=along?hx:hz;int lanes=SpatialCity.LanesEachWay(along?i:j);
                     Vector3 P(float across,float forward,float y)=>along?new Vector3(cx+across,y,cz+forward):new Vector3(cx+forward,y,cz+across);
-                    float mast=side*(half+.7f),beyond=way*(stop+.6f);var foot=P(mast,beyond,Base);Pole(foot,.13f);
-                    rods.Add((foot,foot+Vector3.up*6.2f,.13f,.09f));
+                    float mast=side*(half+.7f),beyond=way*(stop+.6f);var foot=P(mast,beyond,Base);var pole=Pole(foot,.13f,SignalLimit);
+                    pole.Rods.Add((foot,foot+Vector3.up*6.2f,.13f,.09f));
                     float reach=side*(half-lanes*(float)SpatialCity.LaneWidth-(float)SpatialCity.Gutter+1.0f);
-                    rods.Add((P(mast,beyond,5.95f),P(reach,beyond,6.1f),.07f,.05f));
+                    pole.Rods.Add((P(mast,beyond,5.95f),P(reach,beyond,6.1f),.07f,.05f));
                     var back=along?new Vector3(0,0,-way):new Vector3(-way,0,0);
                     for(int l=0;l<lanes;l++)
                     {
                         float at=side*(float)SpatialCity.LaneWidth*(l+.5f);
-                        heads.Add(new Head(i,j,along,false,P(at,beyond-way*.2f,5.75f),back));
+                        heads.Add(new Head(i,j,along,false,P(at,beyond-way*.2f,5.75f),back));pole.Heads.Add(heads[heads.Count-1]);
                     }
                     // People cross the other street on both sides of this one, looking along it.
                     float middle=(float)SpatialCity.CrosswalkMiddle(i,j);
                     foreach(int s in new[]{-1,1})
                     {
-                        float other=along?hz:hx;var post=P(s*(middle+2.5f),way*(other+.6f),Base);Pole(post,.06f);
-                        rods.Add((post,post+Vector3.up*3.1f,.06f,.05f));
-                        heads.Add(new Head(i,j,along,true,post+Vector3.up*2.75f+back*.16f,back));
+                        float other=along?hz:hx;var post=P(s*(middle+2.5f),way*(other+.6f),Base);var thin=Pole(post,.06f,WalkerLimit);
+                        thin.Rods.Add((post,post+Vector3.up*3.1f,.06f,.05f));
+                        heads.Add(new Head(i,j,along,true,post+Vector3.up*2.75f+back*.16f,back));thin.Heads.Add(heads[heads.Count-1]);
                     }
                 }
             }
         }
+        public const float WalkerLimit=1500,LampLimit=4200,SignalLimit=6000;
         // How far a look from one point to another gets before a house, 0 to 1.
         public static float Sight(Vector3 from,Vector3 to,float room=.35f)
         {
@@ -230,12 +251,12 @@ namespace VectorLab.Research
 
         public sealed class Piece
         {
-            public Part Part;public SpatialDrivingRoadPreset.SurfaceMesh Mesh;public bool Far;
+            public Part Part;public SpatialDrivingRoadPreset.SurfaceMesh Mesh;public bool Far;public List<Share> Shares;
         }
         // One mesh per material and block, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();var made=new Dictionary<int,MapBuilder>();
+            Lay();var made=new Dictionary<int,MapBuilder>();var owned=new Dictionary<MapBuilder,List<Share>>();
             MapBuilder On(Part part,float x,float z)
             {
                 int i=0,j=0;while(i<SpatialCity.Roads&&x>=SpatialCity.RoadX[i])i++;while(j<SpatialCity.Roads&&z>=SpatialCity.RoadZ[j])j++;
@@ -244,14 +265,12 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            foreach(var r in rods)On(Part.Metal,r.A.x,r.A.z).Rod(r.A,r.B,r.Ra,r.Rb);
-            foreach(var b in bits)On(b.Part,b.Center.x,b.Center.z).Box(b.Center.x-b.Size.x*.5f,b.Center.x+b.Size.x*.5f,b.Center.y-b.Size.y*.5f,b.Center.y+b.Size.y*.5f,b.Center.z-b.Size.z*.5f,b.Center.z+b.Size.z*.5f,true);
-            foreach(var l in lanterns)
+            for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
-                var h=l.Head;float x=Math.Abs(l.Way.x)>.5f?.38f:.13f,z=Math.Abs(l.Way.x)>.5f?.13f:.38f;
-                On(Part.Metal,h.x,h.z).Box(h.x-x,h.x+x,h.y,h.y+.09f,h.z-z,h.z+z,true);
-                On(Part.Lamp,h.x,h.z).Box(h.x-x+.03f,h.x+x-.03f,h.y-.02f,h.y,h.z-z+.03f,h.z+z-.03f,true);
+                var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
+                if(!owned.TryGetValue(b,out var shares))owned.Add(b,shares=new List<Share>());shares.Add(new Share(k,first,b.Corners-first));
             }
+            foreach(var b in bits)On(b.Part,b.Center.x,b.Center.z).Box(b.Center.x-b.Size.x*.5f,b.Center.x+b.Size.x*.5f,b.Center.y-b.Size.y*.5f,b.Center.y+b.Size.y*.5f,b.Center.z-b.Size.z*.5f,b.Center.z+b.Size.z*.5f,true);
             foreach(var t in trees)
             {
                 var dice=new Dice((int)(t.Foot.x*100)*7919^(int)(t.Foot.z*100));float h=t.Height;
@@ -261,24 +280,42 @@ namespace VectorLab.Research
                 // Iron grate around the foot of a street tree.
                 On(Part.Dark,t.Foot.x,t.Foot.z).Box(t.Foot.x-.55f,t.Foot.x+.55f,Base,Base+.012f,t.Foot.z-.55f,t.Foot.z+.55f);
             }
-            foreach(var h in heads)
+            var list=new List<Piece>();foreach(var pair in made)list.Add(new Piece{Part=(Part)(pair.Key%100),Mesh=pair.Value.ToMesh(),Far=pair.Key/100>=200,Shares=owned.TryGetValue(pair.Value,out var mine)?mine:null});
+            return list;
+        }
+        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox};
+        // What a pole has of one material, moved by "shift".
+        private static void DrawStand(Stand s,Part part,MapBuilder b,Vector3 shift)
+        {
+            if(part==Part.Metal)foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
+            if(part!=Part.SignalBox&&s.Lantern>=0)
             {
-                var b=On(Part.SignalBox,h.Center.x,h.Center.z);var across=Vector3.Cross(Vector3.up,h.Way);
-                float wide=h.Walkers?.19f:.62f,high=h.Walkers?.36f:.2f;Vector3 c=h.Center-h.Way*.12f;
+                var l=lanterns[s.Lantern];var h=l.Head+shift;float x=Math.Abs(l.Way.x)>.5f?.38f:.13f,z=Math.Abs(l.Way.x)>.5f?.13f:.38f;
+                if(part==Part.Metal)b.Box(h.x-x,h.x+x,h.y,h.y+.09f,h.z-z,h.z+z,true);else b.Box(h.x-x+.03f,h.x+x-.03f,h.y-.02f,h.y,h.z-z+.03f,h.z+z-.03f,true);
+            }
+            if(part==Part.SignalBox)foreach(var h in s.Heads)
+            {
+                var across=Vector3.Cross(Vector3.up,h.Way);
+                float wide=h.Walkers?.19f:.62f,high=h.Walkers?.36f:.2f;Vector3 c=h.Center-h.Way*.12f+shift;
                 float ex=Math.Abs(across.x)*wide+Math.Abs(h.Way.x)*.1f,ez=Math.Abs(across.z)*wide+Math.Abs(h.Way.z)*.1f;
                 b.Box(c.x-ex,c.x+ex,c.y-high,c.y+high,c.z-ez,c.z+ez,true);
             }
-            var list=new List<Piece>();foreach(var pair in made)list.Add(new Piece{Part=(Part)(pair.Key%100),Mesh=pair.Value.ToMesh(),Far=pair.Key/100>=200});
-            return list;
         }
+        // One pole alone with its foot at zero; null when it has nothing of that material.
+        public static SpatialDrivingRoadPreset.SurfaceMesh CreateStand(int k,Part part)
+        {Lay();var b=new MapBuilder();DrawStand(stands[k],part,b,-stands[k].Foot);return b.Corners>0?b.ToMesh():null;}
+        // The stub that stays in the ground.
+        public static SpatialDrivingRoadPreset.SurfaceMesh CreateStub(int k)
+        {Lay();var r=stands[k].Rods[0];var b=new MapBuilder();b.Rod(Vector3.zero,Vector3.up*.06f,r.Ra*1.05f,r.Ra*.95f);b.Box(-r.Ra*1.7f,r.Ra*1.7f,-.02f,.02f,-r.Ra*1.7f,r.Ra*1.7f);return b.ToMesh();}
         private static bool Raised(Vector3 p)=>SpatialCity.Curb(p.x,p.z,out _,out _)>-1.2;
         // Lamps of one colour of one signal: 0 red, 1 yellow, 2 green for cars, 0 and 2 for people.
-        public static SpatialDrivingRoadPreset.SurfaceMesh CreateLamps(int i,int j,bool along,bool walkers,int color)
+        public static SpatialDrivingRoadPreset.SurfaceMesh CreateLamps(int i,int j,bool along,bool walkers,int color,List<Share> shares=null)
         {
             Lay();var b=new MapBuilder();
-            foreach(var h in heads)
+            for(int k=0;k<stands.Count;k++)foreach(var h in stands[k].Heads)
             {
                 if(h.I!=i||h.J!=j||h.Along!=along||h.Walkers!=walkers)continue;
+                int first=b.Corners;
                 // Red is on the left for the one who looks at it, and on top for people.
                 var right=-Vector3.Cross(Vector3.up,h.Way);
                 if(walkers)
@@ -286,6 +323,7 @@ namespace VectorLab.Research
                     var c=h.Center+Vector3.up*(color==0?.17f:-.17f);Person(b,c,h.Way,right,color==2);
                 }
                 else b.Disc(h.Center+right*((color-1)*.4f),h.Way,.155f);
+                shares?.Add(new Share(k,first,b.Corners-first));
             }
             return b.ToMesh();
         }

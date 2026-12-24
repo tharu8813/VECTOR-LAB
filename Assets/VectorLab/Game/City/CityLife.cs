@@ -55,6 +55,9 @@ namespace VectorLab.Research
         private readonly TrafficVehicle[] walkers=new TrafficVehicle[40];
         private readonly SpatialObstacleField solids;
         private readonly int[] hits=new int[4];
+        public TownPoles Poles{get;private set;}
+        // The field the player's car meets, so that broken poles leave it too.
+        private SpatialObstacleField met;
         private int tick;
         public int Knocks { get; private set; }
         public int Fallen { get; private set; }
@@ -80,7 +83,7 @@ namespace VectorLab.Research
         }
         public CityLife(int cars=34,int people=110,int seed=7)
         {
-            World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();
+            World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
             int first=World.Vehicles.Count;World.Populate(cars);
@@ -196,6 +199,15 @@ namespace VectorLab.Research
                 Dent(car,new Vector3((float)-left,.6f,(float)ahead),new Vector3((float)-TrafficVector.Dot(j,f.Left),0,(float)TrafficVector.Dot(j,f)));
             }
             double angle=Math.Atan2(session.Heading.z,session.Heading.x);
+            met=session.ObstacleField;
+            if(met!=null)for(int s=0;s<SpatialObstacleField.Slots;s++)if(session.SolidIn(s)>=0&&!met.Removed(session.SolidIn(s)))Poles.Push(session.SolidIn(s),session.SolidReceived(s),1/120.0,met);
+            Poles.ClearCars();
+            if(Poles.Fallen.Count>0)
+            {
+                var here=session.Center;var pace=session.Rig.Solver.Momentum()/session.Rig.SprungMass;Poles.Car(new TrafficVector(here.x,here.z),angle,new TrafficVector(pace.x,pace.z),Player.YawRate);
+                foreach(var car in Cars){Pose(car,Alpha,out var at,out double way,out var speed);double dx=at.X-here.x,dz=at.Z-here.z;if(dx*dx+dz*dz<90000)Poles.Car(at,way,speed,car.Loose?car.Spin:car.Body.YawRate);}
+            }
+            Poles.Step();
             foreach(var car in Cars)if(car.Loose)Slide(car,1/120.0);
             if(++tick<TicksPerStep)return;
             tick=0;var c=session.Center;double turned=Math.IEEERemainder(angle-Player.Heading,2*Math.PI);
@@ -232,7 +244,14 @@ namespace VectorLab.Research
                 foreach(int a in Ends)foreach(int s in Ends)
                 {
                     var corner=b.Position+f*(a*b.Length*.5)+f.Left*(s*b.Width*.5);
-                    if(solids.Select(corner.X,corner.Z,.01f,hits)==0)continue;
+                    int met=solids.Select(corner.X,corner.Z,.01f,hits);if(met==0)continue;
+                    int stand=SpatialCityScenery.StandOf(hits[0]);
+                    if(stand>=0&&v*CarMass>SpatialCityScenery.Stands[stand].Limit*1.5)
+                    {
+                        // Through it, at the price of the blow it took.
+                        double loss=SpatialCityScenery.Stands[stand].Limit/CarMass;Dent(car,new Vector3(-s*(float)b.Width*.45f,.6f,a*(float)b.Length*.45f),new Vector3(0,0,-a*(float)loss*900));
+                        Poles.Break(stand,new Vector3((float)car.Velocity.X,0,(float)car.Velocity.Z)*(float)(CarMass*.1),this.met);car.Velocity=car.Velocity*Math.Max(0,1-loss/v);break;
+                    }
                     if(v>2)Dent(car,new Vector3(-s*(float)b.Width*.45f,.6f,a*(float)b.Length*.45f),new Vector3(s*(float)v*300,0,-a*(float)v*600));
                     b.Position=was;car.Velocity=car.Velocity*-.12;car.Spin*=.3;break;
                 }
@@ -415,6 +434,8 @@ namespace VectorLab.Research
         }
         private bool Struck(Person p)
         {
+            if(Poles.Fallen.Count>0&&Poles.Hits(p.Position,out var blow))
+            {p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=blow;if(blow.Length>.3)p.Heading=blow.Angle;Register(p,true);return true;}
             TrafficVehicle by=null;if(Touches(Player,p))by=Player;else foreach(var car in Cars)if(car.Loose&&Touches(car.Body,p)){by=car.Body;break;}
             if(by==null)return false;
             var f=by.Forward;double side=TrafficVector.Cross(f,p.Position-by.Position);

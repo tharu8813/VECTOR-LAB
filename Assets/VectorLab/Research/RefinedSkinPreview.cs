@@ -1170,6 +1170,12 @@ namespace VectorLab.Research
                         pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.BoxContactImpulse-previousImpulse).magnitude+wheelHit));
                     var groundDelta=solver.PlaneContactImpulse-previousGroundImpulse;
                     // Ignore ordinary small resting support impulses.
+                    // A pole that comes down rings, fainter from further away.
+                    if(cityLife!=null&&cityLife.Poles.Clang>0)
+                    {
+                        float away=(cityLife.Poles.ClangAt-spatialSession.Center).magnitude,blow=cityLife.Poles.TakeClang();
+                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(blow*2)*Mathf.Clamp01(8/(8+away)));
+                    }
                     if(groundDelta.magnitude>180f)pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(groundDelta.magnitude)*.6f);
                 }
                 for(int i=0;i<4;i++)
@@ -1833,9 +1839,11 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));
             Add(SpatialCityScenery.Part.Metal,null,new Color(.40f,.42f,.43f),null,.5f,.6f);Add(SpatialCityScenery.Part.Lamp,null,new Color(.9f,.88f,.8f));Add(SpatialCityScenery.Part.Bark,"Bark",new Color(.36f,.26f,.18f));Add(SpatialCityScenery.Part.Leaves,"LeafClump",new Color(.17f,.34f,.14f));
             Add(SpatialCityScenery.Part.Awning,"Awning",new Color(.5f,.12f,.1f));Add(SpatialCityScenery.Part.SignalBox,null,new Color(.035f,.04f,.04f),null,.35f);
+            var owned=new System.Collections.Generic.List<(Renderer Drawn,System.Collections.Generic.List<SpatialCityScenery.Share> Shares)>();
             foreach(var p in SpatialCityScenery.CreateMeshes())
             {
                 var drawn=piece("Town "+p.Part,p.Mesh,p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part],null);
+                if(p.Shares!=null)owned.Add((drawn,p.Shares));
                 // Flat things and the far skyline cast nothing anybody could see.
                 if(p.Far||p.Part<=SpatialCityScenery.Part.Tactile||p.Part==SpatialCityScenery.Part.Lamp)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -1846,6 +1854,7 @@ namespace VectorLab.Research
                 groups=new int[plain.panels.Length][];for(int i=0;i<groups.Length;i++)groups[i]=plain.panels[i].indices;
             }
             cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look,body,groups);
+            foreach(var o in owned)cityView.Own(o.Drawn,o.Shares);
         }
         private void CreateMapLights(Color[] colors)
         {
@@ -2145,6 +2154,33 @@ namespace VectorLab.Research
                         p.Doing=i<4?CityLife.Doing.Down:CityLife.Doing.Rise;p.Lying=i<4?(i+1)/4.0:1-(i-3)/5.0;
                     }
                     Refresh();
+                }
+                // The poles around a point pushed over, as they are so many seconds later: x z seconds
+                int poles=Array.IndexOf(args,"-vector-render-city-poles");
+                if(poles>=0)
+                {
+                    float At(int i)=>float.Parse(args[poles+i],System.Globalization.CultureInfo.InvariantCulture);
+                    var stands=SpatialCityScenery.Stands;for(int i=0;i<stands.Count;i++)
+                    {
+                        var foot=stands[i].Foot;if((foot-new Vector3(At(1),foot.y,At(2))).magnitude<14)cityLife.Poles.Break(i,new Vector3(i%2==0?-300:120,0,i%3==0?-400:260),spatialSession.ObstacleField);
+                    }
+                    for(int i=0;i<At(3)*120;i++)StepDrivingForSmoke(false,false,true,0,null,null);
+                    Refresh();falls=true;
+                }
+                // Drives into one pole and brakes, seen so many seconds after the blow: number speed seconds
+                int ram=Array.IndexOf(args,"-vector-render-city-ram");
+                if(ram>=0)
+                {
+                    float At(int i)=>float.Parse(args[ram+i],System.Globalization.CultureInfo.InvariantCulture);
+                    int number=(int)At(1);var foot=SpatialCityScenery.Stands[number].Foot;var gate=new Vector3(foot.x-Mathf.Sign(foot.x)*3.5f,0,foot.z-34);
+                    for(int i=0;i<120*40&&!cityLife.Poles.IsBroken(number);i++)
+                    {
+                        var to=(gate-DrivingCenter).z>1?gate-DrivingCenter:foot-DrivingCenter;var h=spatialSession.Heading;to.y=h.y=0;
+                        StepDrivingForSmoke(DrivingForwardSpeed<At(2),false,false,Mathf.Clamp(Vector3.SignedAngle(h,to,Vector3.up)*Mathf.Deg2Rad*2.2f,-1,1),null,null);
+                    }
+                    for(int i=0;i<At(3)*120;i++)StepDrivingForSmoke(false,false,true,0,null,null);
+                    Refresh();cameraSnap=true;falls=true;
+                    cityEye=new Vector3(foot.x-Mathf.Sign(foot.x)*7.5f,2.2f,foot.z-5);cityAim=new Vector3(foot.x,1,foot.z+2.5f);cityFixed=true;
                 }
                 cameraSnap=true;if(!falls)RunPreview();
                 if(said(1)&&said(2)&&said(7))

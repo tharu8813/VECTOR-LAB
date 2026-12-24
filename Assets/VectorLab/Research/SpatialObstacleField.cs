@@ -17,9 +17,13 @@ namespace VectorLab.Research
             new StaticBoxContact(new Vector3(4*slot,-1002,0),new Vector3(4*slot+1,-1001,1));
         private const float Cell=16;
         private readonly StaticBoxContact[] boxes;
+        private bool[] gone;
         private readonly Dictionary<long,List<int>> cells=new Dictionary<long,List<int>>();
         public int Count=>boxes.Length;
         public StaticBoxContact Box(int i)=>boxes[i];
+        // Something that broke off is no longer in the way.
+        public void Remove(int i){gone??=new bool[boxes.Length];gone[i]=true;}
+        public bool Removed(int i)=>gone!=null&&gone[i];
         private static int Index(double v)=>(int)Math.Floor(v/Cell);
         private static long Key(int x,int z)=>((long)x<<32)|(uint)z;
         public SpatialObstacleField(StaticBoxContact[] boxes)
@@ -52,6 +56,7 @@ namespace VectorLab.Research
                 if(!cells.TryGetValue(Key(cx,cz),out var list))continue;
                 foreach(int id in list)
                 {
+                    if(gone!=null&&gone[id])continue;
                     double distance=DistanceSquared(id,x,z);
                     if(distance>(double)reach*reach||Array.IndexOf(ids,id,0,count)>=0)continue;
                     int at=count;

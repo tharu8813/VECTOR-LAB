@@ -43,6 +43,7 @@ namespace VectorLab.Research
             public float Scale;
             public int Level=-1;
         }
+        private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public int I,J,Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
 
         private readonly CityLife life;
@@ -53,6 +54,10 @@ namespace VectorLab.Research
         private readonly List<DrawnCar> cars=new List<DrawnCar>();
         private readonly List<DrawnPerson> people=new List<DrawnPerson>();
         private readonly List<Lamp> lamps=new List<Lamp>();
+        private readonly List<FallenPole> fallen=new List<FallenPole>();
+        // Where every pole sits in the meshes of the standing town.
+        private readonly Dictionary<int,List<(MeshRenderer Renderer,int First,int Count)>> parts=new Dictionary<int,List<(MeshRenderer,int,int)>>();
+        private readonly Material deadLamp;
         private readonly Material[] paints=new Material[10];
         private readonly Material glass,dark,metal,tire,cargo,taxiSign;
         // Off or on; tail lamps also bright for braking.
@@ -77,6 +82,7 @@ namespace VectorLab.Research
             for(int i=0;i<paints.Length;i++)paints[i]=Make("Town paint "+i,colours[i],i==2||i==3||i==4?.45f:.1f,.80f);
             glass=Make("Town car glass",new Color(.035f,.045f,.05f),0,.95f);dark=Make("Town car trim",new Color(.045f,.045f,.05f),0,.35f);metal=Make("Town car metal",new Color(.62f,.64f,.66f),.85f,.68f);
             tire=Make("Town tire",new Color(.05f,.05f,.052f),0,.18f);cargo=Make("Cartons",new Color(.62f,.47f,.31f),0,.15f);taxiSign=Make("Taxi sign",new Color(.95f,.86f,.55f),0,.5f);
+            deadLamp=Make("Dead lamp",new Color(.10f,.10f,.095f),0,.7f);
             for(int i=0;i<3;i++)tails[i]=Make("Town tail lamp "+i,new Color(.45f,.03f,.03f),0,.85f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
             RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));
@@ -107,7 +113,8 @@ namespace VectorLab.Research
             for(int j=1;j<SpatialCity.Roads-1;j++)for(int i=1;i<SpatialCity.Roads-1;i++)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<3;c++)
             {
                 if(walkers&&c==1)continue;
-                var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(i,j,along,walkers,c)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;
+                var shares=new List<SpatialCityScenery.Share>();
+                var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(i,j,along,walkers,c,shares)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;Own(item,shares);
                 lamps.Add(new Lamp{I=i,J=j,Along=along,Walkers=walkers,Colour=c,Renderer=item});
             }
             var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
@@ -115,6 +122,34 @@ namespace VectorLab.Research
             for(int i=0;i<street.Length;i++)
             {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=2600;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
+        }
+        public void Own(Renderer renderer,List<SpatialCityScenery.Share> shares)
+        {
+            if(shares==null)return;
+            foreach(var s in shares)
+            {
+                if(!parts.TryGetValue(s.Stand,out var list))parts.Add(s.Stand,list=new List<(MeshRenderer,int,int)>());
+                list.Add(((MeshRenderer)renderer,s.First,s.Count));
+            }
+        }
+        // Takes a pole out of the standing town and shows it as a body of its own.
+        private void Fell(TownPoles.Pole pole)
+        {
+            if(parts.TryGetValue(pole.Number,out var list))foreach(var part in list)
+            {
+                var mesh=part.Renderer.GetComponent<MeshFilter>().sharedMesh;var vertices=mesh.vertices;
+                for(int i=0;i<part.Count;i++)vertices[part.First+i]=vertices[part.First];
+                mesh.vertices=vertices;part.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;
+            }
+            var go=new GameObject("Fallen pole");go.transform.SetParent(root.transform,false);
+            foreach(var part in SpatialCityScenery.StandParts)
+            {
+                var data=SpatialCityScenery.CreateStand(pole.Number,part);if(data==null)continue;
+                var item=Item(part.ToString(),go.transform,Build(data),new[]{part==SpatialCityScenery.Part.Lamp?deadLamp:scenery[part]});
+                item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
+            }
+            var stub=Item("Stub",root.transform,Build(SpatialCityScenery.CreateStub(pole.Number)),new[]{scenery[SpatialCityScenery.Part.Metal]});stub.transform.localPosition=pole.Stand.Foot;
+            fallen.Add(new FallenPole{Pole=pole,Root=go.transform});
         }
         private Material Make(string name,Color color,float metallic,float smooth)
         {
@@ -227,6 +262,11 @@ namespace VectorLab.Research
             bool lit=time!=SpatialDaytime.Time.Day;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
             foreach(var d in cars)Draw(d,alpha,share,eye,lit);
             foreach(var d in people)Draw(d,alpha,eye);
+            while(fallen.Count<life.Poles.Fallen.Count)Fell(life.Poles.Fallen[fallen.Count]);
+            foreach(var f in fallen)
+            {
+                var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
+            }
             foreach(var lamp in lamps)
             {
                 bool on;
@@ -236,7 +276,8 @@ namespace VectorLab.Research
             }
             for(int i=0;i<street.Length;i++)if(street[i].enabled!=lit)street[i].enabled=lit;
             if(!lit){foreach(var b in beams)if(b.enabled)b.enabled=false;return;}
-            var all=SpatialCityScenery.Lanterns;for(int i=0;i<far.Length;i++){var h=all[i].Head;far[i]=(h.x-eye.x)*(h.x-eye.x)+(h.z-eye.z)*(h.z-eye.z);order[i]=i;}
+            var gone=fallen;bool dark(int lantern){foreach(var f in gone)if(f.Pole.Stand.Lantern==lantern)return true;return false;}
+            var all=SpatialCityScenery.Lanterns;for(int i=0;i<far.Length;i++){var h=all[i].Head;far[i]=dark(i)?float.MaxValue:(h.x-eye.x)*(h.x-eye.x)+(h.z-eye.z)*(h.z-eye.z);order[i]=i;}
             Array.Sort((float[])far.Clone(),order);
             for(int i=0;i<street.Length&&i<order.Length;i++)
             {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);}

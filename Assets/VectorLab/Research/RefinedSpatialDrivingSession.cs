@@ -214,11 +214,20 @@ namespace VectorLab.Research
                 {slotIds[s]=-1;Rig.ReplaceObstacle(s,SpatialObstacleField.Parked(s));}
             for(int k=0;k<count;k++)
             {
-                if(Array.IndexOf(slotIds,nearIds[k])>=0)continue;
+                int held=Array.IndexOf(slotIds,nearIds[k]);
+                if(held>=0)
+                {
+                    // Boxes with a speed keep account of what they receive in each tick.
+                    var box=ObstacleField.Box(nearIds[k]);if(box.Velocity!=Vector3.zero)Rig.ReplaceObstacle(held,box);
+                    continue;
+                }
                 int free=Array.IndexOf(slotIds,-1);
                 slotIds[free]=nearIds[k];Rig.ReplaceObstacle(free,ObstacleField.Box(nearIds[k]));
             }
         }
+        // The solid of the field in a slot, -1 for none, and the push on it in the last tick if it can break, Ns.
+        public int SolidIn(int slot)=>slotIds[slot];
+        public Vector3 SolidReceived(int slot)=>Rig.ObstacleReceived(slot);
         // Other cars: placed anew before every tick, null for none. The solid slots come first.
         public int MovingSlots { get; }
         public void PlaceMoving(int slot,StaticBoxContact box)

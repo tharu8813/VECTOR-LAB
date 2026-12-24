@@ -10,6 +10,7 @@ namespace VectorLab.Research
         private readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>(),uv=new List<Vector3>();
         private readonly List<int> triangles=new List<int>();
         public int Triangles=>triangles.Count/3;
+        public int Corners=>vertices.Count;
         public SpatialDrivingRoadPreset.SurfaceMesh ToMesh()=>
             new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
         // Corners in order around the face; turned over when they face away from "outward".

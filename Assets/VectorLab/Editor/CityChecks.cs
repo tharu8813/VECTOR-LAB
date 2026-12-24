@@ -173,6 +173,57 @@ namespace VectorLab
             Debug.Log("VECTOR LAB TOWN TRAFFIC PASS | "+all);
         }
         // Into the back of a car standing on the avenue, and at people in the way.
+        // Where the car leaves its lane for the pole.
+        private static Vector3 Gate(SpatialCityScenery.Stand s)
+        =>new Vector3(s.Foot.x-Mathf.Sign(s.Foot.x)*3.5f,0,s.Foot.z-34);
+        // Drives from the start to a pole and holds the speed until the blow.
+        private static string Ram(int stand,double speed,out bool broken,out double before,out double after,out CityLife life,out float dent)
+        {
+            life=new CityLife(0,0);var s=Drive(life);var pole=SpatialCityScenery.Stands[stand];before=after=0;
+            // Only this pole and the houses: trees and other poles are out of the way.
+            for(int i=0;i<s.ObstacleField.Count;i++)if(i!=pole.Solid&&s.ObstacleField.Box(i).Max.y<=3)s.ObstacleField.Remove(i);
+            int since=0;
+            for(int t=0;t<120*45&&since<120*16&&(since<120*4||!life.Poles.Fallen.TrueForAll(p=>p.Asleep));t++)
+            {
+                var c=s.Center;var to=pole.Foot-c;var gate=Gate(pole)-c;if(gate.z>1&&since==0)to=gate;to.y=0;var h=s.Heading;h.y=0;h=h.normalized;double v=s.ForwardSpeed,off=Math.Atan2(Vector3.Dot(to,Vector3.Cross(Vector3.up,h)),Vector3.Dot(to,h));
+                double want=(pole.Foot-c).magnitude>16?Math.Max(8,speed):speed;bool struck=since>0||(pole.Foot-c).magnitude<4&&v<before-.25;if(!struck)before=(pole.Foot-c).magnitude<6?Math.Max(before,v):v;else since++;
+                if(since==60)after=v;
+                life.Before(s);s.Step(struck?new RefinedSpatialDrivingSession.Input(0f,0f,since>60?1f:0f,0f):new RefinedSpatialDrivingSession.Input(v<want?Mathf.Clamp01((float)(want-v)):0f,0f,v>want+.3?.4f:0f,Mathf.Clamp((float)off*2.2f,-1,1)));
+                life.After(s);
+            }
+            broken=life.Poles.IsBroken(stand);dent=0;var node=s.Rig.Solver;var model=s.Rig.Model;
+            for(int i=0;i<43;i++)for(int j=0;j<i;j++)dent=Math.Max(dent,Math.Abs((node.Position(i)-node.Position(j)).magnitude-(model.Node(i).Position-model.Node(j).Position).magnitude));
+            string down="";foreach(var p in life.Poles.Fallen){float top=0,low=9;foreach(var q in p.Points){float y=p.At(q).y;top=Math.Max(top,y);low=Math.Min(low,y);}down+=F($" [{p.Number} mass {p.Mass:F0} foot went {(p.Foot-p.Stand.Foot).magnitude:F1} m, lies {low:F2}..{top:F2}, asleep {p.Asleep} ({p.Velocity.magnitude:F2} m/s, {p.Spin.magnitude:F2}/s) after {p.Age:F1} s]");}
+            return F($"\n  limit {pole.Limit} at {before:F1} m/s -> {after:F1}, broken {broken}, dent {dent*100:F0} cm, left {(s.Center-pole.Foot).magnitude:F1} m{down}");
+        }
+        public static void Poles()
+        {
+            var stands=SpatialCityScenery.Stands;var pick=new[]{-1,-1,-1};double[] best={1e9,1e9,1e9};var kinds=new int[3];
+            for(int k=0;k<stands.Count;k++)
+            {
+                var s=stands[k];int kind=s.Lantern>=0?1:s.Heads[0].Walkers?0:2;kinds[kind]++;
+                if(s.Foot.z<80||Math.Abs(s.Foot.x)>14)continue;double d=s.Foot.z;if(d>=best[kind])continue;
+                best[kind]=d;pick[kind]=k;
+            }
+            Require(kinds[0]>0&&kinds[1]==SpatialCityScenery.Lanterns.Count&&kinds[2]>0&&Array.IndexOf(pick,-1)<0,"Lamps and both kinds of signals can be reached: "+string.Join(" ",pick));
+            var runs=new[]{(0,1.5),(0,7),(1,3),(1,11),(2,6),(2,15)};var text=new string[runs.Length];var broken=new bool[runs.Length];var before=new double[runs.Length];var after=new double[runs.Length];var lives=new CityLife[runs.Length];
+            System.Threading.Tasks.Parallel.For(0,runs.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=4},n=>text[n]=Ram(pick[runs[n].Item1],runs[n].Item2,out broken[n],out before[n],out after[n],out lives[n],out _));
+            string all=stands.Count+" poles"+string.Concat(text);
+            for(int n=0;n<runs.Length;n++)
+            {
+                Require(Math.Abs(before[n]-runs[n].Item2)<1.5,"Speed at the blow, run "+n+": "+all);Require(broken[n]==(n%2==1),"Only a real blow breaks a pole, run "+n+": "+all);
+                if(!broken[n]){Require(after[n]<before[n]*.75,"A pole that stands holds the car: "+all);continue;}
+                Require(after[n]<before[n]-.3&&(n==5||after[n]>before[n]*.4),"Breaking it costs speed: "+all);
+                foreach(var p in lives[n].Poles.Fallen)
+                {
+                    float low=9;for(int q=0;q<p.Points.Length;q++){var at=p.At(p.Points[q]);low=Math.Min(low,at.y-(float)SpatialCity.Height(at.x,at.z,out _,out _));}
+                    bool onCar=TrafficVector.Dot(lives[n].Player.Position-new TrafficVector(p.Position.x,p.Position.z),lives[n].Player.Position-new TrafficVector(p.Position.x,p.Position.z))<49;
+                    Require(low>0&&low<(onCar?1.5f:.4f)&&p.Asleep&&(p.Turned*Vector3.up).y<.75f&&(p.Foot-p.Stand.Foot).magnitude<30,"It ends lying on the ground: "+all);
+                    Require(lives[n].Poles.IsBroken(p.Number),"It is marked broken");
+                }
+            }
+            Debug.Log("VECTOR LAB TOWN POLES PASS | "+all);
+        }
         public static void Crash()
         {
             var life=new CityLife(6,0);var s=Drive(life);var target=life.Cars[0];

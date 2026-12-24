@@ -189,6 +189,7 @@ internal static class Program
         yield return ("town-kerb",VectorLab.CityChecks.Kerb);
         yield return ("town-traffic",VectorLab.CityChecks.Traffic);
         yield return ("town-crash",VectorLab.CityChecks.Crash);
+        yield return ("town-poles",VectorLab.CityChecks.Poles);
         yield return ("traffic-network",VectorLab.TrafficChecks.Network);
         yield return ("traffic-route",VectorLab.TrafficChecks.Route);
         yield return ("traffic-spatial-hash",VectorLab.TrafficChecks.SpatialHash);
