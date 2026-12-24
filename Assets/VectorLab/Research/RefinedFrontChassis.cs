@@ -80,7 +80,7 @@ namespace VectorLab.Research
         // strains sit above the peaks of hard driving and jumps (.17% in the
         // casings, 1.6% elsewhere), so only crashes bend them. Tuned to the
         // rebound of real cars, not to measured material data.
-        public const float CasingStiffness=1e6f,CasingYield=.005f,StructureYield=.02f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
+        public const float CasingStiffness=1e6f,CasingYield=.0125f,StructureYield=.04f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
         // Sheet metal keeps a fold and does not flap. The elastic skin and weakly
         // damped frame kept swinging for seconds after a crash, like jelly.
         // Folds past these angles (radians) stay; bending stiffness is in
@@ -93,6 +93,10 @@ namespace VectorLab.Research
         // Rate per second at which a damaged car's rattling dies away, once
         // the obstacle pushes less than the impulse per tick (about 1 g).
         public const float SettleRate=20,SettleImpulse=100;
+        // Crush rails of the driven car against those of the test chassis. A wall
+        // at 50 km/h dents the front by about 45 cm and one at 30 km/h by about 25.
+        // Their stiffness keeps the stronger rails from storing the hit like springs.
+        public const float RailStrength=3.5f,RailHardening=3,RailStiffness=3;
         public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
             YieldingStructure=yieldingStructure;
@@ -131,7 +135,12 @@ namespace VectorLab.Research
                 js.Add(new NodeBeamSolver.BendSpec(oldToNew[j.LeftBeam],oldToNew[j.RightBeam],j.Stiffness));
             }
             crush=new NodeBeamSolver.CrushSpec[original.CrushCount];
-            for(int i=0;i<crush.Length;i++)crush[i]=original.Crush(i);
+            for(int i=0;i<crush.Length;i++)
+            {
+                var q=original.Crush(i);
+                crush[i]=yieldingStructure?new NodeBeamSolver.CrushSpec(q.A,q.B,q.Elastic*RailStiffness,q.Yield*RailStrength,q.Hardening*RailHardening,
+                    q.DenseStart,q.DenseHardening*RailStrength,q.Stroke,q.TensionStiffness):q;
+            }
             // Retain all coarse exterior nodes and their original mounts.
             // New nodes only fill in the intervening grid points.
             for(int k=0;k<(RefineCabinSkin?5:2);k++)

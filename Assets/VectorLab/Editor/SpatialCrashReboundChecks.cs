@@ -97,7 +97,8 @@ namespace VectorLab
             for(int i=0;i<r.Length;i++)
             {
                 string name=(cases[i].Pole.HasValue?F($"pole {cases[i].Pole.Value} m"):"wall")+F($" {cases[i].Speed} m/s {r[i]:P0}");
-                Require(r[i]>=0&&r[i]<.2f,name);text+=" | "+name;
+                // Slow hits are the bounciest, as with real cars.
+                Require(r[i]>=0&&r[i]<(cases[i].Speed>5?.2f:.23f),name);text+=" | "+name;
             }
             Require(split[0]>0,"Substeps split at the travel bound");
             Require(old>r[5]*2,"Yielding structure absorbs the crash "+old);

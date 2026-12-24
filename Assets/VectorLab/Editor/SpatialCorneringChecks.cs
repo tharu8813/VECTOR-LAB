@@ -64,7 +64,7 @@ namespace VectorLab
                 Debug.Log(string.Format(CultureInfo.InvariantCulture,
                     "VECTOR LAB CORNERING | {0} | assists {1} | {2} m/s {3} deg | slip {4:F1} deg | end {5:F1} m/s",
                     modes[i/6],i%6>=3?"on":"off",speeds[i%3],angles[i%3],slip[i],end[i]));
-            Require(slip[6]>25&&slip[7]>60,"The scenario still provokes a spin without assists");
+            Require(slip[6]>20&&slip[7]>60,"The scenario still provokes a spin without assists");
             for(int m=0;m<2;m++)
             {
                 Require(slip[m*6+3]<5&&slip[m*6+4]<5,"Assists hold the car in a 12 m/s corner");

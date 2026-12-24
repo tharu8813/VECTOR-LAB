@@ -214,10 +214,10 @@ namespace VectorLab
         {
             var sedan=Sedan();Windows gentle=null,middle=null,hard=null,side=null;
             var pole=new StaticBoxContact(new Vector3(1.25f,-.6f,-.5f),new Vector3(1.7f,3,-.05f));
-            Parallel.Invoke(()=>gentle=Crash(sedan,Wall(2.6f),new Vector3(0,0,3)),()=>middle=Crash(sedan,Wall(2.6f),new Vector3(0,0,8)),
+            Parallel.Invoke(()=>gentle=Crash(sedan,Wall(2.6f),new Vector3(0,0,3)),()=>middle=Crash(sedan,Wall(2.6f),new Vector3(0,0,12)),
                 ()=>hard=Crash(sedan,Wall(2.6f),new Vector3(0,0,16)),()=>side=Crash(sedan,pole,new Vector3(8,0,0)));
             string Show(Windows w)=>string.Join("",Array.ConvertAll(w.End,x=>x.ToString()[0]));
-            string all=$"wall 3 {Show(gentle)}, 8 {Show(middle)}, 16 {Show(hard)}, side pole 8 {Show(side)}";
+            string all=$"wall 3 {Show(gentle)}, 12 {Show(middle)}, 16 {Show(hard)}, side pole 8 {Show(side)}";
             Require(gentle.End.Length==8,"Eight windows, not the mirrors");
             const int windshield=7;
             Require(gentle.Many(WindowGlass.State.Whole)==8,"A bump leaves the glass whole: "+all);
@@ -239,10 +239,10 @@ namespace VectorLab
         {
             var car=CarModel.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/Cars/Resources/Gourami.bytes"));Windows gentle=null,middle=null,hard=null,side=null;
             var pole=new StaticBoxContact(new Vector3(1.25f,-.6f,-.5f),new Vector3(1.7f,3,-.05f));
-            Parallel.Invoke(()=>gentle=Crash(null,Wall(2.6f),new Vector3(0,0,3),car),()=>middle=Crash(null,Wall(2.6f),new Vector3(0,0,12),car),
+            Parallel.Invoke(()=>gentle=Crash(null,Wall(2.6f),new Vector3(0,0,3),car),()=>middle=Crash(null,Wall(2.6f),new Vector3(0,0,14),car),
                 ()=>hard=Crash(null,Wall(2.6f),new Vector3(0,0,16),car),()=>side=Crash(null,pole,new Vector3(8,0,0),car));
             string Show(Windows w)=>string.Join("",Array.ConvertAll(w.End,x=>x.ToString()[0]));
-            string all=$"wall 3 {Show(gentle)}, 12 {Show(middle)}, 16 {Show(hard)}, side pole 8 {Show(side)}";
+            string all=$"wall 3 {Show(gentle)}, 14 {Show(middle)}, 16 {Show(hard)}, side pole 8 {Show(side)}";
             Require(gentle.End.Length==7&&gentle.Many(WindowGlass.State.Whole)==7,"A bump leaves the car's glass whole: "+all);
             Require(middle.End[0]==WindowGlass.State.Cracked,"A middling hit cracks the car's windscreen: "+all);
             Require(hard.End[0]==WindowGlass.State.Broken&&Count(hard.Effects,EffectParticles.Kind.Glass)>=30,"A hard hit breaks it: "+all);

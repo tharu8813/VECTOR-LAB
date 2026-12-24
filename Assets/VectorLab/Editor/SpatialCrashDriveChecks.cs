@@ -231,7 +231,8 @@ namespace VectorLab
             for(int i=5;i<8;i++)
                 Require(Math.Abs(results[i].Deformation-results[i+3].Deformation)<.02&&results[i].Broken==results[i+3].Broken&&
                     Math.Abs(results[i].RegainedSpeed-results[i+3].RegainedSpeed)<.5,"Left and right side impacts mirror");
-            Require(results[1].HubImpulse>0&&results[12].HubImpulse>0,"Wheels meet the obstacle");
+            // The nose keeps a moderate hit away from the wheels; a harder one reaches them.
+            Require(results[2].HubImpulse>0&&results[12].HubImpulse>0,"Wheels meet the obstacle");
             Require(results[3].EngineFactor>0&&results[3].TransferFactor>0,"Physical powertrain survives a moderate frontal");
             StepConvergence();ResetAndRoad();
             Debug.Log("VECTOR LAB SPATIAL CRASH DRIVE PASS | frontal 5/8/11 m/s, pole 3/5/8 m/s left and right, side wall 11 m/s drive on | severe 15 m/s frontal and 11 m/s pole recorded | momentum, energy, convergence, reset");
@@ -342,10 +343,17 @@ namespace VectorLab
         {
             var s=Create(new[]{Box(Obstacle.LeftPole,.15f)});
             var fresh=Create(new[]{Box(Obstacle.LeftPole,.15f)});
+            double Bent()
+            {
+                double most=0;var m=s.Rig.Model;
+                for(int i=0;i<s.Rig.Solver.BeamCount;i++)
+                    most=Math.Max(most,Math.Abs(s.Rig.Solver.RestLength(i)-(m.Node(m.Beam(i).A).Position-m.Node(m.Beam(i).B).Position).magnitude));
+                return most;
+            }
             Launch(s,Vector3.left*8);for(int i=0;i<36;i++)s.Step(default);
-            Require(BrokenBeams(s.Rig.Solver)>0&&PeakCrush(s.Rig.Solver)>.1,"Reset fixture is damaged");
+            Require(BrokenBeams(s.Rig.Solver)>0&&Bent()>.01,"Reset fixture is damaged");
             s.Reset();
-            Require(BrokenBeams(s.Rig.Solver)==0&&PeakCrush(s.Rig.Solver)==0&&s.Rig.BrokenGuideCount==0,"Reset repairs the car");
+            Require(BrokenBeams(s.Rig.Solver)==0&&PeakCrush(s.Rig.Solver)==0&&Bent()<1e-5&&s.Rig.BrokenGuideCount==0,"Reset repairs the car");
             Launch(s,Vector3.left*8);Launch(fresh,Vector3.left*8);
             for(int i=0;i<24;i++){s.Step(default);fresh.Step(default);SpatialBenchmarkPlan.RequireAxialParity(s,fresh);}
             // Road sessions have no floor plane; the terrain adapter carries
