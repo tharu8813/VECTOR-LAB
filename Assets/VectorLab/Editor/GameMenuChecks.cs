@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using VectorLab.Game.Menu;
+using VectorLab.Research;
+
+namespace VectorLab
+{
+    public static class GameMenuChecks
+    {
+        private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        private static GameSettings Changed()
+        {
+            var s=new GameSettings{Language=MenuLanguage.English,Graphics=GraphicsPreset.Low,Width=1920,Height=1080,Fullscreen=true,Mph=true,
+                Volume=.35f,SteeringSensitivity=.8f,LastMap="Meadow",LastTime="Night"};
+            Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
+                s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
+            return s;
+        }
+        public static void Format()
+        {
+            string defaults=new GameSettings().Encode();
+            Require(GameSettings.Decode(defaults,out var read)==GameSettings.Source.Current&&read.Encode()==defaults,"Defaults survive");
+            string changed=Changed().Encode();
+            Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
+            Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&
+                read.Graphics==GraphicsPreset.Low&&read.Mph&&read.Fullscreen&&read.Volume==.35f,"Read values");
+            Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
+            Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
+            foreach(string broken in new[]{null,"","{","[]","null","hello","{\"volume\":}","{\"volume\":1} x","{\"a\":\"\\q\"}","{\"version\":1,}",new string('[',5000),
+                "{\"a\":1e999}",changed.Substring(0,changed.Length/2)})
+                Require(GameSettings.Decode(broken,out read)==GameSettings.Source.Broken&&read.Encode()==defaults,"Broken text gives defaults: "+broken);
+            foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
+                "\"mph\":1","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
+                "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":6}","\"lastMap\":2","\"fullscreen\":null"})
+            {
+                Require(GameSettings.Decode("{\"version\":1,"+bad+"}",out read)==GameSettings.Source.Repaired&&read.Encode()==defaults,"Unusable value gives its default: "+bad);
+                Require(GameSettings.Decode("{\"version\":1,"+bad+",\"lastTime\":\"Night\"}",out read)==GameSettings.Source.Repaired&&read.LastTime=="Night","Other values stay: "+bad);
+            }
+            var odd=new GameSettings{LastMap="a\"\\\n가"};
+            Require(GameSettings.Decode(odd.Encode(),out read)==GameSettings.Source.Current&&read.LastMap==odd.LastMap,"Quoted text");
+            // Cutting or changing any one character must never throw.
+            var random=new Random(5);
+            for(int i=0;i<4000;i++)
+            {
+                var text=changed.ToCharArray();text[random.Next(text.Length)]=(char)random.Next(1,300);
+                GameSettings.Decode(new string(text),out read);
+                Require(GameSettings.Decode(read.Encode(),out _)==GameSettings.Source.Current,"Whatever was read can be saved");
+            }
+            Console.WriteLine("Menu settings: format, defaults, repair and 4000 damaged files");
+        }
+        public static void Files()
+        {
+            string folder=Path.Combine(Path.GetTempPath(),"vector-lab-menu-"+Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store=new GameSettingsStore(folder);string defaults=new GameSettings().Encode();
+                Require(store.Load().Encode()==defaults&&store.Message==null&&!Directory.Exists(folder),"Missing file is quiet and creates nothing");
+                Require(store.Save(Changed())&&new GameSettingsStore(folder).Load().Encode()==Changed().Encode(),"Saved and loaded");
+                Require(store.Save(new GameSettings())&&File.ReadAllText(store.FilePath)==defaults&&Directory.GetFiles(folder).Length==1,"Replaced, nothing left over");
+                foreach(string damaged in new[]{"{ broken","","{\"version\":9,\"mph\":true}","{\"version\":1,\"volume\":99}"})
+                {
+                    File.WriteAllText(store.FilePath,damaged);
+                    var before=new HashSet<string>(Directory.GetFiles(folder));
+                    var next=new GameSettingsStore(folder);var loaded=next.Load();
+                    Require(next.Message!=null&&next.BackupPath!=null&&!before.Contains(next.BackupPath)&&File.ReadAllText(next.BackupPath)==damaged,"Kept aside: "+damaged);
+                    Require(next.Save(loaded)&&File.ReadAllText(next.BackupPath)==damaged,"Backup outlives saving");
+                    var after=new GameSettingsStore(folder);after.Load();
+                    Require(after.Message==null&&after.BackupPath==null,"Only one backup per damaged file");
+                }
+                // In use by another program at the start: defaults now, kept aside before saving.
+                string mine=Changed().Encode();File.WriteAllText(store.FilePath,mine);
+                var busy=new GameSettingsStore(folder);
+                using(new FileStream(store.FilePath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                {
+                    if(Path.DirectorySeparatorChar=='\\')
+                    {
+                        Require(busy.Load().Encode()==defaults&&busy.Message!=null,"Locked file gives defaults");
+                        Require(!busy.Save(new GameSettings()),"Locked file is not replaced");
+                    }
+                }
+                if(Path.DirectorySeparatorChar=='\\')
+                    Require(busy.Save(new GameSettings())&&File.ReadAllText(busy.BackupPath)==mine,"Unread file kept before it is replaced");
+                Require(!new GameSettingsStore(Path.Combine(store.FilePath,"below")).Save(new GameSettings()),"Impossible folder reports failure");
+            }
+            finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
+            Console.WriteLine("Menu settings files: missing, saved, damaged, newer, locked");
+        }
+        public static void Bindings()
+        {
+            var s=new GameSettings();
+            for(int i=0;i<GameSettings.KeyCount;i++)Require(!GameSettings.Reserved(s.Key((DriveKey)i)),"Default keys are allowed");
+            foreach(string key in new[]{"Escape","F1","F12","Alpha3","Keypad0","Minus","LeftShift","RightControl","Mouse0","JoystickButton0","B","None","",null})
+                Require(!s.SetKey(DriveKey.Forward,key)&&s.Key(DriveKey.Forward)=="W","Refused key "+key);
+            Require(s.SetKey(DriveKey.Forward,"F")&&s.SetKey(DriveKey.Forward,"S")&&s.Key(DriveKey.Reverse)=="F","Used key changes places");
+            Require(s.SecondKey(DriveKey.Left)=="LeftArrow"&&s.SecondKey(DriveKey.Camera)==null,"Arrows drive too");
+            Require(s.SetKey(DriveKey.Camera,"LeftArrow")&&s.SecondKey(DriveKey.Left)==null,"An arrow with another task no longer steers");
+            s.ResetKeys();Require(s.Encode()==new GameSettings().Encode(),"Keys back to defaults");
+
+            // Any sequence of changes leaves every button with one task.
+            var random=new Random(11);string stored=new SpatialGamepadProfile{InvertSteer=true}.Encode();
+            Require(s.Profile(stored).InvertSteer&&!s.Profile("nonsense").InvertSteer,"Earlier profile is used until changed");
+            for(int i=0;i<3000;i++)
+            {
+                var profile=s.Profile(stored);
+                int button=random.Next(-1,SpatialGamepadProfile.ButtonCount+1);
+                if(random.Next(3)==0)s.SetProfileAxis(random.Next(4),new PadAxisCapture.Result(random.Next(SpatialGamepadProfile.AxisCount),(SpatialGamepadProfile.PedalMode)random.Next(4)),profile);
+                else if(random.Next(2)==0)s.SetPadAction((PadAction)random.Next(GameSettings.PadActionCount),button,profile);
+                else s.SetProfileButton((GameSettings.ProfileButton)random.Next(4),button,profile);
+                var used=new HashSet<int>();profile=s.Profile(stored);
+                for(int b=0;b<4;b++)Require(used.Add(GameSettings.Button(profile,(GameSettings.ProfileButton)b)),"Driving button has two tasks");
+                for(int b=0;b<GameSettings.PadActionCount;b++)Require(used.Add(s.PadButton((PadAction)b)),"Action button has two tasks");
+                Require(profile.Valid&&GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"Profile can be used and saved");
+            }
+            Require(s.Profile(stored).InvertSteer!=new SpatialGamepadProfile().InvertSteer||s.PadProfile!="","Changed profile is stored");
+            s.ResetPad();Require(!s.Profile(stored).InvertSteer,"Gamepad back to defaults");
+            var several=new SpatialGamepadProfile();several.SetExplicitDevices(true);
+            Require(!s.SetProfileAxis(0,new PadAxisCapture.Result(3,SpatialGamepadProfile.PedalMode.Positive),several),"Several devices are left to the expert page");
+
+            var rest=new float[16];var now=new float[16];
+            Require(!PadAxisCapture.Detect(rest,now).Found,"Nothing moved");
+            now[9]=.9f;now[2]=.3f;var found=PadAxisCapture.Detect(rest,now);
+            Require(found.Axis==9&&found.Mode==SpatialGamepadProfile.PedalMode.Positive,"Trigger");
+            now[9]=-.9f;Require(PadAxisCapture.Detect(rest,now).Mode==SpatialGamepadProfile.PedalMode.Negative,"Other way");
+            rest[4]=-1;now[4]=1;found=PadAxisCapture.Detect(rest,now);
+            Require(found.Axis==4&&found.Mode==SpatialGamepadProfile.PedalMode.SignedPositive,"Pedal resting at one end");
+            Console.WriteLine("Menu bindings: keys, 3000 gamepad changes, axis detection");
+        }
+        public static void Input()
+        {
+            var repeat=new MenuRepeat();int moves=0;
+            for(int i=0;i<200;i++)moves+=Math.Abs(repeat.Step(-1,.01f));
+            Require(moves==0,"A pedal at rest at one end does not move the menu");
+            repeat.Step(0,.01f);
+            for(int i=0;i<100;i++)moves+=repeat.Step(1,.01f);
+            Require(moves>=6&&moves<=8,"First step, then repeats in one second: "+moves);
+            Require(repeat.Step(.5f,.01f)==0&&repeat.Step(-1,.01f)==-1,"Turning round moves at once");
+            var steer=new SteeringInput();
+            foreach(float x in new[]{-1f,-.37f,0,.2f,1})
+                foreach(bool key in new[]{false,true})Require(steer.Step(x,key,1,1/120f)==x,"Default passes input unchanged");
+            Require(steer.Step(.5f,false,1.5f,1/120f)>.5f&&steer.Step(.5f,false,.5f,1/120f)<.5f&&steer.Step(-1,false,.5f,1/120f)==-1,"Stick curve keeps its end");
+            steer.Reset();float value=0;int ticks=0;
+            while(value<1&&ticks<1000){float next=steer.Step(1,true,.5f,1/120f);Require(next>value,"Key turns in steadily");value=next;ticks++;}
+            Require(ticks>=59&&ticks<=61&&steer.Step(0,true,.5f,1/120f)==0&&steer.Step(1,true,1.4f,1/120f)==1,"Key turn-in time "+ticks);
+            Require(steer.Step(1,true,.5f,1/120f)>0&&steer.Step(-1,true,.5f,1/120f)<0,"Other key at once the other way");
+            DisplayChoice.Resolve(new GameSettings(),2560,1440,out int w,out int h);Require(w==1280&&h==720,"Window as before");
+            DisplayChoice.Resolve(new GameSettings{Fullscreen=true},2560,1440,out w,out h);Require(w==2560&&h==1440,"Full screen is the desktop");
+            DisplayChoice.Resolve(new GameSettings{Fullscreen=true,Width=1920,Height=1080},2560,1440,out w,out h);Require(w==1920&&h==1080,"Chosen size");
+            Console.WriteLine("Menu input: repeat, sensitivity, display size");
+        }
+        private sealed class Host:IMenuHost
+        {
+            public readonly List<string> Calls=new List<string>();
+            public GameMenu Menu;
+            public bool Resumable=true;
+            public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow"};
+            public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
+            public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
+            public string StoredPadProfile=>"";
+            public bool SystemKorean { get; set; }
+            public bool CanResume=>Resumable;
+            public void StartDriving(){Calls.Add("start");Menu.Close();}
+            public void Resume(){Calls.Add("resume");Menu.Close();}
+            public void ResetCar(){Calls.Add("reset");Menu.Close();}
+            public void ToMainMenu(){Calls.Add("main");Menu.Show(MenuPage.Main);}
+            public void Quit()=>Calls.Add("quit");
+            public void SettingsChanged()=>Calls.Add("changed");
+            public void ApplyDisplay()=>Calls.Add("display");
+        }
+        // Reaches a row the way a player with only a d-pad does.
+        private static void Go(GameMenu menu,string id)
+        {
+            for(int i=0;i<menu.Rows.Count&&menu.Rows[menu.Focus].Id!=id;i++)menu.Move(1);
+            Require(menu.Rows[menu.Focus].Id==id&&menu.Rows[menu.Focus].Enabled,"Reach "+id+" on "+menu.Page);
+        }
+        public static void Navigation()
+        {
+            var host=new Host();var menu=new GameMenu(new GameSettings(),host);host.Menu=menu;var s=menu.Settings;
+            menu.Show(MenuPage.Main);
+            Require(menu.Rows[menu.Focus].Id=="Start","Start has the focus at first");
+            Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Meadow","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
+            Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
+            menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
+            Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Settings,"Settings open");
+            foreach(string id in new[]{"Language","Graphics","Resolution","Fullscreen","Volume","Units","Sensitivity","OpenKeys","OpenPad","Back"})Go(menu,id);
+            Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
+            menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
+            Go(menu,"Sensitivity");for(int i=0;i<30;i++)menu.Adjust(1);Require(s.SteeringSensitivity==1.5f,"Most sensitive");
+            for(int i=0;i<10;i++)menu.Adjust(-1);Require(s.SteeringSensitivity==1,"Back to exactly the default");
+            Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");
+            Go(menu,"Resolution");Require(s.Width==0,"Automatic size");menu.Adjust(-1);Require(s.Width==1920,"Sizes go round");menu.Adjust(1);menu.Adjust(1);Require(s.Width==1280,"Smallest after automatic");
+            Require(!host.Calls.Contains("display"),"Display waits to be applied");
+            Go(menu,"ApplyDisplay");menu.Submit();Require(host.Calls.Contains("display")&&menu.Rows[menu.Focus].Enabled,"Applied, focus on a usable row");
+            Go(menu,"OpenKeys");menu.Submit();Go(menu,"Key.Reverse");menu.Submit();
+            Require(menu.Capture==GameMenu.CaptureKind.Key,"Waiting for a key");
+            int focus=menu.Focus;menu.Move(1);menu.Adjust(1);menu.Submit();menu.Point(0);Require(menu.Focus==focus,"Focus stays while waiting");
+            menu.CaptureKey("F5");Require(menu.Rejected&&menu.Note!=""&&s.Key(DriveKey.Reverse)=="S","Refused key is explained");
+            menu.Submit();menu.CaptureKey("X");Require(!menu.Rejected&&s.Key(DriveKey.Reverse)=="X"&&menu.Rows[menu.Focus].Value.StartsWith("X"),"New key shown");
+            menu.Submit();menu.Cancel();Require(menu.Page==MenuPage.Keys&&menu.Capture==GameMenu.CaptureKind.None,"Cancel leaves the waiting only");
+            menu.Cancel();Require(menu.Page==MenuPage.Settings&&menu.Rows[menu.Focus].Id=="OpenKeys","Back to the same row");
+            Go(menu,"OpenPad");menu.Submit();Go(menu,"Action.Camera");menu.Submit();menu.CaptureButton(1);
+            Require(s.PadButton(PadAction.Camera)==1&&s.Profile("").ReverseButton==2,"Buttons change places across both lists");
+            Go(menu,"Axis.1");menu.Submit();menu.CaptureAxis(PadAxisCapture.None);Require(menu.Capture==GameMenu.CaptureKind.Axis,"Still waiting");
+            menu.CaptureAxis(new PadAxisCapture.Result(8,SpatialGamepadProfile.PedalMode.Positive));
+            Require(s.Profile("").ThrottleAxis==8&&s.Profile("").BrakeAxis==9,"Axes change places");
+            menu.Cancel();menu.Cancel();Require(menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Settings","Back at the main menu");
+            Go(menu,"Start");menu.Submit();Require(!menu.Open&&host.Calls.Contains("start"),"Driving");
+
+            menu.Show(MenuPage.Pause);Require(menu.Rows[menu.Focus].Id=="Resume","Pause begins at resume");
+            Go(menu,"Settings");menu.Submit();menu.Cancel();Require(menu.Page==MenuPage.Pause,"Settings return to the pause menu");
+            menu.Cancel();Require(!menu.Open&&host.Calls.Contains("resume"),"Back resumes");
+            host.Resumable=false;host.Calls.Clear();menu.Show(MenuPage.Pause);
+            Require(menu.Rows[menu.Focus].Id=="ResetCar","Outside the map, reset comes first");
+            menu.Cancel();Require(menu.Open&&!host.Calls.Contains("resume"),"No resume outside the map");
+            Go(menu,"ToMain");menu.Submit();Require(menu.Page==MenuPage.Main,"Main menu");
+            Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
+            Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");
+            Console.WriteLine("Menu navigation: every page by up, down, select and back");
+        }
+        public static void Text()
+        {
+            foreach(var entry in MenuText.All)
+                Require(entry.Value.Length==2&&!string.IsNullOrWhiteSpace(entry.Value[0])&&!string.IsNullOrWhiteSpace(entry.Value[1]),"Both languages: "+entry.Key);
+            foreach(bool korean in new[]{true,false})
+            {
+                var host=new Host{SystemKorean=korean};var menu=new GameMenu(new GameSettings(),host);host.Menu=menu;
+                Require(menu.Korean==korean,"Language of the system");
+                foreach(MenuPage page in Enum.GetValues(typeof(MenuPage)))
+                {
+                    if(page==MenuPage.Closed)continue;
+                    menu.Show(page);
+                    foreach(var row in menu.Rows)
+                    {
+                        Require(!string.IsNullOrWhiteSpace(row.Label)&&(row.Kind==GameMenu.RowKind.Button||row.Value!=""),"Text of "+row.Id);
+                        bool hangul=false;foreach(char c in row.Label)hangul|=c>='가'&&c<='힣';
+                        Require(hangul==korean,"Language of "+row.Id+": "+row.Label);
+                    }
+                    Require(menu.Text(page.ToString())!=page.ToString()||!korean,"Title of "+page);
+                }
+            }
+            foreach(string map in new Host().Maps)Require(MenuText.Has("Map."+map)&&MenuText.About(map,true)!="","Map text "+map);
+            Require(MenuText.Get("Map.City",true)=="City"&&MenuText.About("City",true)=="","A map without text shows its name");
+            Console.WriteLine("Menu text: Korean and English for every row");
+        }
+    }
+}

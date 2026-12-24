@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using VectorLab.Research;
+
+namespace VectorLab.Game.Menu
+{
+    public enum MenuPage { Closed, Main, Pause, Settings, Keys, Pad }
+    // What the menu asks the game to do.
+    public interface IMenuHost
+    {
+        IReadOnlyList<string> Maps { get; }
+        IReadOnlyList<string> Times { get; }
+        // Offered sizes, smallest first.
+        IReadOnlyList<(int Width,int Height)> Resolutions { get; }
+        string StoredPadProfile { get; }
+        bool SystemKorean { get; }
+        bool CanResume { get; }
+        void StartDriving();
+        void Resume();
+        void ResetCar();
+        void ToMainMenu();
+        void Quit();
+        // Everything except the display takes effect at once.
+        void SettingsChanged();
+        void ApplyDisplay();
+    }
+    // Pages, rows and focus, without drawing. Keyboard, mouse and gamepad all
+    // end in the same few calls: Move, Adjust, Submit, Cancel and Point.
+    public sealed class GameMenu
+    {
+        public enum RowKind { Button, Choice, Slider, Binding }
+        public enum CaptureKind { None, Key, Button, Axis }
+        public readonly struct Row
+        {
+            public readonly string Id,Label,Value;
+            public readonly RowKind Kind;
+            public readonly bool Enabled;
+            public readonly float Fraction;
+            public Row(string id,string label,RowKind kind,string value,bool enabled,float fraction)
+            {Id=id;Label=label;Kind=kind;Value=value;Enabled=enabled;Fraction=fraction;}
+        }
+        private readonly IMenuHost host;
+        public readonly GameSettings Settings;
+        private readonly List<Row> rows=new List<Row>();
+        private readonly Dictionary<MenuPage,string> remembered=new Dictionary<MenuPage,string>();
+        private MenuPage settingsFrom=MenuPage.Main;
+        private bool displayPending;
+        public MenuPage Page { get; private set; }
+        public int Focus { get; private set; }
+        public IReadOnlyList<Row> Rows=>rows;
+        public CaptureKind Capture { get; private set; }
+        public bool Rejected { get; private set; }
+        public bool Open=>Page!=MenuPage.Closed;
+        public bool Korean=>Settings.Language==MenuLanguage.Korean||Settings.Language==MenuLanguage.Auto&&host.SystemKorean;
+        public GameMenu(GameSettings settings,IMenuHost host){Settings=settings;this.host=host;}
+        public string Text(string id)=>MenuText.Get(id,Korean);
+
+        public void Show(MenuPage page)
+        {
+            if(Open&&Focus<rows.Count)remembered[Page]=rows[Focus].Id;
+            // Main and pause begin at the top; coming back from a page below keeps the place.
+            bool returning=page==MenuPage.Settings&&(Page==MenuPage.Keys||Page==MenuPage.Pad)||
+                (page==MenuPage.Main||page==MenuPage.Pause)&&Page==MenuPage.Settings;
+            if(page==MenuPage.Settings&&!returning){settingsFrom=Page==MenuPage.Pause?MenuPage.Pause:MenuPage.Main;displayPending=false;}
+            Page=page;Capture=CaptureKind.None;Rejected=false;Focus=0;
+            Refresh();
+            if(returning&&remembered.TryGetValue(page,out string id))
+                for(int i=0;i<rows.Count;i++)if(rows[i].Id==id&&rows[i].Enabled)Focus=i;
+            if(rows.Count>0&&!rows[Focus].Enabled)Move(1);
+        }
+        public void Close(){Page=MenuPage.Closed;Capture=CaptureKind.None;rows.Clear();Focus=0;}
+
+        public void Move(int direction)
+        {
+            if(Capture!=CaptureKind.None||rows.Count==0||direction==0)return;
+            Rejected=false;
+            for(int i=0,at=Focus;i<rows.Count;i++)
+            {
+                at=(at+Math.Sign(direction)+rows.Count)%rows.Count;
+                if(rows[at].Enabled){Focus=at;return;}
+            }
+        }
+        public void Point(int row)
+        {
+            if(Capture!=CaptureKind.None||row<0||row>=rows.Count||!rows[row].Enabled||row==Focus)return;
+            Rejected=false;Focus=row;
+        }
+        // 0..1 along the bar of a slider under the mouse.
+        public void Drag(float fraction)
+        {
+            if(Capture!=CaptureKind.None||Focus>=rows.Count||rows[Focus].Kind!=RowKind.Slider)return;
+            Slide(rows[Focus].Id,Math.Max(0,Math.Min(1,fraction)));
+        }
+        private void Slide(string id,float fraction)
+        {
+            if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
+            else Settings.SteeringSensitivity=(float)Math.Round((GameSettings.MinSensitivity+fraction*(GameSettings.MaxSensitivity-GameSettings.MinSensitivity))*20)/20;
+            Changed();
+        }
+        public void Adjust(int direction)
+        {
+            if(Capture!=CaptureKind.None||Focus>=rows.Count||direction==0)return;
+            var row=rows[Focus];direction=Math.Sign(direction);
+            if(!row.Enabled)return;
+            if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*.05f)));return;}
+            if(row.Kind!=RowKind.Choice)return;
+            switch(row.Id)
+            {
+                case "Map":Settings.LastMap=Step(host.Maps,Settings.LastMap,direction);break;
+                case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
+                case "Language":Settings.Language=(MenuLanguage)(((int)Settings.Language+direction+3)%3);break;
+                case "Graphics":Settings.Graphics=(GraphicsPreset)(((int)Settings.Graphics+direction+3)%3);break;
+                case "Units":Settings.Mph=!Settings.Mph;break;
+                case "Fullscreen":Settings.Fullscreen=!Settings.Fullscreen;displayPending=true;break;
+                case "Resolution":
+                    var sizes=host.Resolutions;int at=-1;
+                    for(int i=0;i<sizes.Count;i++)if(sizes[i].Width==Settings.Width&&sizes[i].Height==Settings.Height)at=i;
+                    // Automatic comes before the smallest size.
+                    at=(at+1+direction+sizes.Count+1)%(sizes.Count+1)-1;
+                    Settings.Width=at<0?0:sizes[at].Width;Settings.Height=at<0?0:sizes[at].Height;displayPending=true;break;
+            }
+            Changed();
+        }
+        public static string Known(IReadOnlyList<string> names,string name)
+        {
+            for(int i=0;i<names.Count;i++)if(names[i]==name)return name;
+            return names.Count==0?"":names[0];
+        }
+        private static string Step(IReadOnlyList<string> names,string name,int direction)
+        {
+            name=Known(names,name);
+            for(int i=0;i<names.Count;i++)if(names[i]==name)return names[(i+direction+names.Count)%names.Count];
+            return name;
+        }
+        public void Submit()
+        {
+            if(Capture!=CaptureKind.None||Focus>=rows.Count||!rows[Focus].Enabled)return;
+            Rejected=false;
+            var row=rows[Focus];
+            if(row.Kind==RowKind.Choice){Adjust(1);return;}
+            if(row.Kind==RowKind.Slider)return;
+            if(row.Kind==RowKind.Binding)
+            {
+                Capture=Page==MenuPage.Keys?CaptureKind.Key:row.Id.StartsWith("Axis.",StringComparison.Ordinal)?CaptureKind.Axis:CaptureKind.Button;
+                Refresh();return;
+            }
+            switch(row.Id)
+            {
+                case "Start":host.StartDriving();break;
+                case "Resume":host.Resume();break;
+                case "ResetCar":host.ResetCar();break;
+                case "ToMain":host.ToMainMenu();break;
+                case "Quit":host.Quit();break;
+                case "Settings":Show(MenuPage.Settings);break;
+                case "OpenKeys":Show(MenuPage.Keys);break;
+                case "OpenPad":Show(MenuPage.Pad);break;
+                case "ApplyDisplay":displayPending=false;host.ApplyDisplay();Focus--;Refresh();break;
+                case "ResetKeys":Settings.ResetKeys();Changed();break;
+                case "ResetPad":Settings.ResetPad();Changed();break;
+                case "Back":Cancel();break;
+            }
+        }
+        public void Cancel()
+        {
+            if(Capture!=CaptureKind.None){StopCapture(false);return;}
+            if(Page==MenuPage.Keys||Page==MenuPage.Pad)Show(MenuPage.Settings);
+            else if(Page==MenuPage.Settings)Show(settingsFrom);
+            else if(Page==MenuPage.Pause&&host.CanResume)host.Resume();
+        }
+        private void StopCapture(bool rejected){Capture=CaptureKind.None;Rejected=rejected;Refresh();}
+        public void CaptureKey(string key)
+        {
+            if(Capture!=CaptureKind.Key)return;
+            Finish(Settings.SetKey((DriveKey)Enum.Parse(typeof(DriveKey),Tail(rows[Focus].Id)),key));
+        }
+        public void CaptureButton(int button)
+        {
+            if(Capture!=CaptureKind.Button)return;
+            string id=rows[Focus].Id;var profile=Settings.Profile(host.StoredPadProfile);
+            Finish(id.StartsWith("Profile.",StringComparison.Ordinal)?
+                Settings.SetProfileButton((GameSettings.ProfileButton)Enum.Parse(typeof(GameSettings.ProfileButton),Tail(id)),button,profile):
+                Settings.SetPadAction((PadAction)Enum.Parse(typeof(PadAction),Tail(id)),button,profile));
+        }
+        public void CaptureAxis(PadAxisCapture.Result axis)
+        {
+            if(Capture!=CaptureKind.Axis||!axis.Found)return;
+            Finish(Settings.SetProfileAxis(int.Parse(Tail(rows[Focus].Id)),axis,Settings.Profile(host.StoredPadProfile)));
+        }
+        private void Finish(bool accepted){StopCapture(!accepted);if(accepted)host.SettingsChanged();}
+        private static string Tail(string id)=>id.Substring(id.IndexOf('.')+1);
+        private void Changed(){Refresh();host.SettingsChanged();}
+        // Line under the rows: about the focused row, or what went wrong.
+        public string Note
+        {
+            get
+            {
+                if(Rejected)return Text("Rejected");
+                if(Focus>=rows.Count)return "";
+                string id=rows[Focus].Id;
+                if(Page==MenuPage.Main&&(id=="Map"||id=="Start"))return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
+                if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
+                if(id=="Sensitivity")return Text("SensitivityHint");
+                if(Page==MenuPage.Pad&&Settings.Profile(host.StoredPadProfile).ExplicitDevices)return Text("ExplicitPad");
+                return "";
+            }
+        }
+        public void Refresh()
+        {
+            rows.Clear();
+            void Add(string id,string label,RowKind kind=RowKind.Button,string value="",bool enabled=true,float fraction=0)=>
+                rows.Add(new Row(id,label,kind,value,enabled,fraction));
+            string Bound(string value,string ask)=>Capture!=CaptureKind.None&&rows.Count==Focus?Text(ask):value;
+            string Switch(bool on)=>Text(on?"On":"Off");
+            switch(Page)
+            {
+                case MenuPage.Main:
+                    Add("Start",Text("Start"));
+                    Add("Map",Text("Map"),RowKind.Choice,Text("Map."+Known(host.Maps,Settings.LastMap)));
+                    Add("Time",Text("Time"),RowKind.Choice,Text("Time."+Known(host.Times,Settings.LastTime)));
+                    Add("Settings",Text("Settings"));Add("Quit",Text("Quit"));break;
+                case MenuPage.Pause:
+                    Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));
+                    Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
+                case MenuPage.Settings:
+                    Add("Language",Text("Language"),RowKind.Choice,Text(Settings.Language==MenuLanguage.Auto?"Automatic":Settings.Language.ToString()));
+                    Add("Graphics",Text("Graphics"),RowKind.Choice,Text("Graphics."+Settings.Graphics));
+                    Add("Resolution",Text("Resolution"),RowKind.Choice,Settings.Width==0?Text("Automatic"):Settings.Width+" × "+Settings.Height);
+                    Add("Fullscreen",Text("Fullscreen"),RowKind.Choice,Switch(Settings.Fullscreen));
+                    Add("ApplyDisplay",Text("ApplyDisplay"),enabled:displayPending);
+                    Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);
+                    Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
+                    Add("Sensitivity",Text("Sensitivity"),RowKind.Slider,Percent(Settings.SteeringSensitivity),
+                        fraction:(Settings.SteeringSensitivity-GameSettings.MinSensitivity)/(GameSettings.MaxSensitivity-GameSettings.MinSensitivity));
+                    Add("OpenKeys",Text("OpenKeys"));Add("OpenPad",Text("OpenPad"));Add("Back",Text("Back"));break;
+                case MenuPage.Keys:
+                    for(int i=0;i<GameSettings.KeyCount;i++)
+                    {
+                        var key=(DriveKey)i;string second=Settings.SecondKey(key);
+                        Add("Key."+key,Text("Key."+key),RowKind.Binding,Bound(MenuText.KeyLabel(Settings.Key(key),Korean)+
+                            (second==null?"":"  /  "+MenuText.KeyLabel(second,Korean)),"PressKey"));
+                    }
+                    Add("ResetKeys",Text("ResetKeys"));Add("Back",Text("Back"));break;
+                case MenuPage.Pad:
+                    var profile=Settings.Profile(host.StoredPadProfile);bool single=!profile.ExplicitDevices;
+                    for(int i=0;i<4;i++)
+                        Add("Axis."+i,Text("Axis."+i),RowKind.Binding,Bound(MenuText.PadAxis(GameSettings.AxisOf(profile,i),Korean),i==0?"SteerRight":"MoveAxis"),single);
+                    for(int i=0;i<4;i++)
+                    {
+                        var button=(GameSettings.ProfileButton)i;
+                        Add("Profile."+button,Text("Profile."+button),RowKind.Binding,Bound(MenuText.PadButton(GameSettings.Button(profile,button),Korean),"PressButton"),single);
+                    }
+                    for(int i=0;i<GameSettings.PadActionCount;i++)
+                    {
+                        var action=(PadAction)i;
+                        Add("Action."+action,Text("Key."+action),RowKind.Binding,Bound(MenuText.PadButton(Settings.PadButton(action),Korean),"PressButton"));
+                    }
+                    Add("ResetPad",Text("ResetPad"));Add("Back",Text("Back"));break;
+            }
+            if(Focus>=rows.Count)Focus=Math.Max(0,rows.Count-1);
+        }
+        private static string Percent(float value)=>((int)Math.Round(value*100)).ToString(System.Globalization.CultureInfo.InvariantCulture)+"%";
+    }
+}

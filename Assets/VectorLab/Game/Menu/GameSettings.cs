@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using VectorLab.Research;
+
+namespace VectorLab.Game.Menu
+{
+    public enum DriveKey { Forward, Reverse, Left, Right, Brake, ParkingBrake, Reset, Camera, Lights, TimeOfDay, Map, Drift, Starter, Hud, Mute, Pause }
+    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights }
+    public enum GraphicsPreset { Low, Medium, High }
+    public enum MenuLanguage { Auto, Korean, English }
+
+    // Everything the player can choose. Independent of Unity: keys are Unity
+    // KeyCode names, maps and times of day the names of their enums.
+    public sealed class GameSettings
+    {
+        public const int CurrentVersion=1;
+        public const float MinSensitivity=.5f,MaxSensitivity=1.5f;
+        public const int NoButton=-1;
+        public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
+        private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","R","C","L","Y","T","J","I","H","M","P"};
+        private static readonly int[] DefaultPad={7,6,2,0,8};
+
+        public MenuLanguage Language;
+        // High is the look the game had before there were presets.
+        public GraphicsPreset Graphics=GraphicsPreset.High;
+        // 0 x 0 leaves the size to the game.
+        public int Width,Height;
+        public bool Fullscreen,Mph;
+        public float Volume=1,SteeringSensitivity=1;
+        public string LastMap="",LastTime="";
+        private string[] keys=(string[])DefaultKeys.Clone();
+        private int[] pad=(int[])DefaultPad.Clone();
+        // Axes and buttons for driving in the game's existing profile format.
+        // Empty until the player changes one; the profile stored before is used then.
+        public string PadProfile="";
+
+        public string Key(DriveKey key)=>keys[(int)key];
+        public int PadButton(PadAction action)=>pad[(int)action];
+        // Arrow keys always drive too, unless the player gave one another task.
+        public static string Arrow(DriveKey key)=>key==DriveKey.Forward?"UpArrow":key==DriveKey.Reverse?"DownArrow":
+            key==DriveKey.Left?"LeftArrow":key==DriveKey.Right?"RightArrow":null;
+        public string SecondKey(DriveKey key)
+        {
+            string arrow=Arrow(key);
+            return arrow!=null&&Array.IndexOf(keys,arrow)<0?arrow:null;
+        }
+        // Keys with a fixed task: menu, gears, clutch and the test functions.
+        public static bool Reserved(string key)
+        {
+            if(string.IsNullOrEmpty(key)||key=="None"||key=="Escape"||key=="Minus"||key=="KeypadMinus"||key=="B"||key=="N"||key=="V"||
+                key.EndsWith("Shift",StringComparison.Ordinal)||key.EndsWith("Control",StringComparison.Ordinal)||
+                key.StartsWith("Mouse",StringComparison.Ordinal)||key.StartsWith("Joystick",StringComparison.Ordinal))return true;
+            foreach(string prefix in new[]{"F","Alpha","Keypad"})
+                if(key.Length>prefix.Length&&key.StartsWith(prefix,StringComparison.Ordinal)&&char.IsDigit(key[prefix.Length]))return true;
+            return false;
+        }
+        private static bool KeyName(string key)
+        {
+            if(Reserved(key)||key.Length>32||!char.IsLetter(key[0]))return false;
+            foreach(char c in key)if(!(c>='0'&&c<='9'||c>='A'&&c<='Z'||c>='a'&&c<='z'))return false;
+            return true;
+        }
+        // A key already in use changes places, so no task is left without one.
+        public bool SetKey(DriveKey key,string name)
+        {
+            if(!KeyName(name))return false;
+            int other=Array.IndexOf(keys,name);
+            if(other>=0)keys[other]=keys[(int)key];
+            keys[(int)key]=name;return true;
+        }
+        public SpatialGamepadProfile Profile(string stored)
+        {
+            if(PadProfile!=""&&SpatialGamepadProfile.TryDecode(PadProfile,out var profile))return profile;
+            SpatialGamepadProfile.TryDecode(stored,out profile);return profile;
+        }
+        // Buttons of the driving profile and of the game's own actions share one pad.
+        public bool SetPadAction(PadAction action,int button,SpatialGamepadProfile profile)
+        {
+            int before=pad[(int)action];
+            if(button<0||button>=SpatialGamepadProfile.ButtonCount)return false;
+            if(button==before)return true;
+            int other=Array.IndexOf(pad,button);
+            if(other>=0)pad[other]=before;
+            else
+            {
+                var changed=profile.Copy();
+                if(ReplaceButton(changed,button,before))
+                {
+                    if(!changed.Valid)return false;
+                    PadProfile=changed.Encode();
+                }
+            }
+            pad[(int)action]=button;return true;
+        }
+        public enum ProfileButton { Reverse, Starter, GearUp, GearDown }
+        public static int Button(SpatialGamepadProfile profile,ProfileButton which)=>which==ProfileButton.Reverse?profile.ReverseButton:
+            which==ProfileButton.Starter?profile.StarterButton:which==ProfileButton.GearUp?profile.UpButton:profile.DownButton;
+        private static void SetButton(SpatialGamepadProfile profile,ProfileButton which,int button)
+        {
+            if(which==ProfileButton.Reverse)profile.ReverseButton=button;
+            else if(which==ProfileButton.Starter)profile.StarterButton=button;
+            else if(which==ProfileButton.GearUp)profile.UpButton=button;
+            else profile.DownButton=button;
+        }
+        private static bool ReplaceButton(SpatialGamepadProfile profile,int from,int to)
+        {
+            for(int i=0;i<4;i++)
+                if(Button(profile,(ProfileButton)i)==from){SetButton(profile,(ProfileButton)i,to);return true;}
+            return false;
+        }
+        public bool SetProfileButton(ProfileButton which,int button,SpatialGamepadProfile profile)
+        {
+            if(button<0||button>=SpatialGamepadProfile.ButtonCount)return false;
+            int before=Button(profile,which);
+            if(button==before)return true;
+            var changed=profile.Copy();
+            int action=Array.IndexOf(pad,button);
+            if(action<0)ReplaceButton(changed,button,before);
+            SetButton(changed,which,button);
+            if(!changed.Valid)return false;
+            if(action>=0)pad[action]=before;
+            PadProfile=changed.Encode();return true;
+        }
+        // 0 steering, 1 throttle, 2 brake, 3 clutch, as in the calibration.
+        public bool SetProfileAxis(int channel,PadAxisCapture.Result axis,SpatialGamepadProfile profile)
+        {
+            if(channel<0||channel>3||axis.Axis<0||axis.Axis>=SpatialGamepadProfile.AxisCount||profile.ExplicitDevices)return false;
+            var changed=profile.Copy();changed.ClearCalibrations();
+            int before=AxisOf(changed,channel);
+            // Steering needs the full travel, so a pedal at rest at one end cannot serve.
+            if(channel==0&&axis.Mode>=SpatialGamepadProfile.PedalMode.SignedPositive)return false;
+            for(int other=0;other<4;other++)
+                if(other!=channel&&AxisOf(changed,other)==axis.Axis)SetAxis(changed,other,before);
+            SetAxis(changed,channel,axis.Axis);
+            if(channel==0)changed.InvertSteer=axis.Mode==SpatialGamepadProfile.PedalMode.Negative;
+            else if(channel==1)changed.ThrottleMode=axis.Mode;
+            else if(channel==2)changed.BrakeMode=axis.Mode;
+            else changed.ClutchMode=axis.Mode;
+            if(!changed.Valid)return false;
+            PadProfile=changed.Encode();return true;
+        }
+        public static int AxisOf(SpatialGamepadProfile profile,int channel)=>channel==0?profile.SteerAxis:channel==1?profile.ThrottleAxis:channel==2?profile.BrakeAxis:profile.ClutchAxis;
+        private static void SetAxis(SpatialGamepadProfile profile,int channel,int axis)
+        {
+            if(channel==0)profile.SteerAxis=axis;else if(channel==1)profile.ThrottleAxis=axis;
+            else if(channel==2)profile.BrakeAxis=axis;else profile.ClutchAxis=axis;
+        }
+        public void ResetKeys(){keys=(string[])DefaultKeys.Clone();}
+        public void ResetPad(){pad=(int[])DefaultPad.Clone();PadProfile=new SpatialGamepadProfile().Encode();}
+
+        public string Encode()
+        {
+            var text=new StringBuilder("{\n");
+            void Line(string name,string value,bool last=false)=>text.Append("  ").Append(MenuJson.Quote(name)).Append(": ").Append(value).Append(last?"\n":",\n");
+            string Number(float value)=>value.ToString("R",CultureInfo.InvariantCulture);
+            string Flag(bool value)=>value?"true":"false";
+            Line("version",CurrentVersion.ToString(CultureInfo.InvariantCulture));
+            Line("language",MenuJson.Quote(Language.ToString()));
+            Line("graphics",MenuJson.Quote(Graphics.ToString()));
+            Line("width",Width.ToString(CultureInfo.InvariantCulture));
+            Line("height",Height.ToString(CultureInfo.InvariantCulture));
+            Line("fullscreen",Flag(Fullscreen));
+            Line("volume",Number(Volume));
+            Line("mph",Flag(Mph));
+            Line("steeringSensitivity",Number(SteeringSensitivity));
+            Line("lastMap",MenuJson.Quote(LastMap));
+            Line("lastTime",MenuJson.Quote(LastTime));
+            var list=new List<string>();
+            for(int i=0;i<KeyCount;i++)list.Add("\n    "+MenuJson.Quote(((DriveKey)i).ToString())+": "+MenuJson.Quote(keys[i]));
+            Line("keys","{"+string.Join(",",list)+"\n  }");
+            list.Clear();
+            for(int i=0;i<PadActionCount;i++)list.Add("\n    "+MenuJson.Quote(((PadAction)i).ToString())+": "+pad[i].ToString(CultureInfo.InvariantCulture));
+            Line("gamepadButtons","{"+string.Join(",",list)+"\n  }");
+            Line("gamepadProfile",MenuJson.Quote(PadProfile),true);
+            return text.Append("}\n").ToString();
+        }
+
+        public enum Source { Current, Older, Newer, Repaired, Broken }
+        // Never throws. Each value that cannot be used is replaced by its default.
+        public static Source Decode(string text,out GameSettings settings)
+        {
+            settings=new GameSettings();
+            if(!MenuJson.TryParse(text,out var root))return Source.Broken;
+            bool bad=false;int version=0;
+            if(root.TryGetValue("version",out var stated)&&!Whole(stated,0,int.MaxValue,out version)){bad=true;version=0;}
+            bool Has(string name,out object value)=>root.TryGetValue(name,out value);
+            object item;
+            if(Has("language",out item))bad|=!Named(item,ref settings.Language);
+            if(Has("graphics",out item))bad|=!Named(item,ref settings.Graphics);
+            if(Has("width",out item)|Has("height",out var second))
+            {
+                if(Whole(item,0,16384,out int w)&&Whole(second,0,16384,out int h)&&(w==0&&h==0||w>=640&&h>=360)){settings.Width=w;settings.Height=h;}
+                else bad=true;
+            }
+            if(Has("fullscreen",out item))bad|=!Flagged(item,ref settings.Fullscreen);
+            if(Has("volume",out item))bad|=!Ranged(item,0,1,ref settings.Volume);
+            if(Has("mph",out item))bad|=!Flagged(item,ref settings.Mph);
+            if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);
+            if(Has("lastMap",out item))bad|=!Name(item,ref settings.LastMap);
+            if(Has("lastTime",out item))bad|=!Name(item,ref settings.LastTime);
+            if(Has("keys",out item))
+            {
+                if(item is Dictionary<string,object> map)
+                {
+                    var read=(string[])settings.keys.Clone();
+                    for(int i=0;i<KeyCount;i++)
+                        if(map.TryGetValue(((DriveKey)i).ToString(),out var key))
+                        {if(key is string name&&KeyName(name))read[i]=name;else bad=true;}
+                    if(new HashSet<string>(read,StringComparer.Ordinal).Count==KeyCount)settings.keys=read;else bad=true;
+                }
+                else bad=true;
+            }
+            if(Has("gamepadProfile",out item))
+            {
+                if(item is string encoded&&(encoded==""||SpatialGamepadProfile.TryDecode(encoded,out _)))settings.PadProfile=encoded;
+                else bad=true;
+            }
+            if(Has("gamepadButtons",out item))
+            {
+                if(item is Dictionary<string,object> map)
+                {
+                    var read=(int[])settings.pad.Clone();var used=new HashSet<int>();bool distinct=true;
+                    for(int i=0;i<PadActionCount;i++)
+                    {
+                        if(map.TryGetValue(((PadAction)i).ToString(),out var button))
+                        {if(Whole(button,0,SpatialGamepadProfile.ButtonCount-1,out int index))read[i]=index;else bad=true;}
+                        distinct&=used.Add(read[i]);
+                    }
+                    if(distinct)settings.pad=read;else bad=true;
+                }
+                else bad=true;
+            }
+            return version>CurrentVersion?Source.Newer:bad?Source.Repaired:version<CurrentVersion?Source.Older:Source.Current;
+        }
+        private static bool Whole(object value,int min,int max,out int whole)
+        {
+            whole=0;
+            if(!(value is double number)||number!=Math.Floor(number)||number<min||number>max)return false;
+            whole=(int)number;return true;
+        }
+        private static bool Ranged(object value,float min,float max,ref float target)
+        {
+            if(!(value is double number)||number<min||number>max)return false;
+            target=(float)number;return true;
+        }
+        private static bool Flagged(object value,ref bool target)
+        {
+            if(!(value is bool flag))return false;
+            target=flag;return true;
+        }
+        private static bool Named<T>(object value,ref T target) where T:struct
+        {
+            if(!(value is string name)||Array.IndexOf(Enum.GetNames(typeof(T)),name)<0)return false;
+            target=(T)Enum.Parse(typeof(T),name);return true;
+        }
+        // Maps may be added or removed later; the game checks the name when it is used.
+        private static bool Name(object value,ref string target)
+        {
+            if(!(value is string name)||name.Length>64)return false;
+            target=name;return true;
+        }
+    }
+}
