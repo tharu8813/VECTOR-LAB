@@ -439,6 +439,11 @@ namespace VectorLab.Research
         private double lowEngineSpeedSeconds;
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
+        // Slices in which a tire pressed on the cabin since the last reset.
+        public int WheelCabinHits { get; private set; }
+        public double WheelCabinImpulse { get; private set; }
+        public float WheelCabinClearance(RefinedSuspensionSupport.Corner c)
+        {int i=Index(c);return SpatialWheelCabinContact.Clearance(Solver,hub[i],WheelAxis(i),TireRadius(i));}
         public bool Guided { get; }
         public bool GroundContact { get; }
         public NodeBeamSolver Solver { get; }
@@ -808,7 +813,7 @@ namespace VectorLab.Research
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
-            BrokenGuideCount=DetachedWheelCount=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
+            BrokenGuideCount=DetachedWheelCount=WheelCabinHits=0;WheelCabinImpulse=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
             PhysicalEngineRunning=true;lowEngineSpeedSeconds=0;
         }
         public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]+Solver.Origin;
@@ -1745,6 +1750,12 @@ namespace VectorLab.Research
                             roadImpulse+=contact.Impulse;
                             obstacleHub+=contact.Impulse;obstacleHubHits++;obstacleHubLoss+=contact.KineticLoss;
                         }
+                    }
+                    if(Model.YieldingStructure)
+                    {
+                        var cabin=SpatialWheelCabinContact.Resolve(Solver,hub[i],velocity[i],WheelMass,WheelAxis(i),TireRadius(i),h);
+                        if(cabin.Clearance<0)
+                        {hub[i]=cabin.Position;velocity[i]=cabin.Velocity;WheelCabinHits++;WheelCabinImpulse+=cabin.Impulse.magnitude;}
                     }
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=roadImpulse;

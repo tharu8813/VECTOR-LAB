@@ -531,6 +531,7 @@ namespace VectorLab.Research
             for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
         }
         public Vector3 Velocity(int i) => velocities[i];
+        public float InverseNodeMass(int i) => InverseMass(i);
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
         // Permanent fold of a joint in radians; zero is straight.
