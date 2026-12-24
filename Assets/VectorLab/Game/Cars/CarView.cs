@@ -273,10 +273,10 @@ namespace VectorLab.Research
         public bool HasCluster=>mirrors.HasCluster;
         // The picture settings are copied to the cameras of the mirrors when they change.
         public void RenewMirrors()=>mirrorsReady=false;
-        public void Mirrors(Camera eye,bool inside,bool on,bool reversing,Texture cluster,Texture middle,SpatialDaytime.Time time,bool rain)
+        public void Mirrors(Camera eye,bool inside,bool on,bool reversing,Texture cluster,Texture middle,float cabinCandela)
         {
             if(inside&&!mirrorsReady){mirrorsReady=true;mirrors.Prepare(camera=>RefinedSkinPreview.GraphicsRenderer?.ApplyMirror(camera,eye));}
-            mirrors.Lit(inside,light=>RefinedSkinPreview.GraphicsRenderer?.CabinLight(light,time,rain));
+            mirrors.Lit(inside,light=>RefinedSkinPreview.GraphicsRenderer?.CabinLight(light,cabinCandela));
             mirrors.Draw(eye,inside,on,reversing,cluster,middle);
         }
         public void Signals(bool left,bool right,bool back)

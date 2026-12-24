@@ -24,9 +24,9 @@ namespace VectorLab.Game
         private float Chance()=>(float)dice.NextDouble();
         private void EndRain(){drops?.Release();rings?.Release();drops=rings=null;rainShader=null;rainParent=null;}
         private static float Wrapped(double x){x-=Math.Floor(x);return (float)x;}
-        private void DrawRain(bool rain,Camera camera,Color light)
+        private void DrawRain(float rain,Camera camera,Color light)
         {
-            if(!rain||camera==null){drops?.Show(0);rings?.Show(0);return;}
+            if(rain<=0||camera==null){drops?.Show(0);rings?.Show(0);return;}
             if(drops==null)
             {
                 if(rainShader==null)return;
@@ -47,10 +47,11 @@ namespace VectorLab.Game
             drops.Material.SetVector(BoxId,Box);drops.Material.SetColor(LightId,light);
             drops.Material.SetVector(OffsetId,new Vector4(Wrapped((fellX-eye.x)/Box.x),Wrapped((fellY-eye.y)/Box.y),Wrapped((fellZ-eye.z)/Box.z),0));
             drops.Material.SetVector(StreakId,(Fall-pass)*.016f);
-            drops.Show(Drops*6);
+            // Weak rain has fewer drops, each as strong as ever.
+            drops.Show(Mathf.CeilToInt(Drops*rain)*6);int shown=Mathf.CeilToInt(Rings*rain);
             var road=effects.Road;var local=rainParent.InverseTransformPoint(eye);var ahead=rainParent.InverseTransformDirection(camera.transform.forward);
             var flat=new Vector2(ahead.x,ahead.z).normalized*8;
-            for(int i=0;i<Rings;i++)
+            for(int i=0;i<shown;i++)
             {
                 var r=ringAt[i];r.w+=dt;
                 if(r.w>=RingLife)
@@ -61,7 +62,7 @@ namespace VectorLab.Game
                 ringAt[i]=r;float t=Mathf.Clamp01(r.w/RingLife);
                 for(int k=0;k<4;k++)rings.Vertices[4*i+k]=new Vertex{Position=r,Color=new Vector4(.80f,.84f,.88f,.24f*(1-t)),Data=new Vector4(k<2?-1:1,(k&1)*2-1,.010f+.055f*t,t)};
             }
-            rings.Upload(0,Rings*4);rings.Material.SetColor(LightId,light);rings.Show(Rings*6);
+            rings.Upload(0,shown*4);rings.Material.SetColor(LightId,light);rings.Show(shown*6);
         }
     }
 }

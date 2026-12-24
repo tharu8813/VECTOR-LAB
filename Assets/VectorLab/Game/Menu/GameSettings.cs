@@ -53,6 +53,8 @@ namespace VectorLab.Game.Menu
         public float CameraSpeed=1,UiScale=1;
         public bool InvertCamera;
         public string LastMap="",LastTime="",LastWeather="",LastCar="";
+        // How fast the clock runs; files from before there was one keep the chosen time.
+        public TimeFlow Flow;
         private string[] keys=(string[])DefaultKeys.Clone();
         private int[] pad=(int[])DefaultPad.Clone();
         // Axes and buttons for driving in the game's existing profile format.
@@ -210,6 +212,7 @@ namespace VectorLab.Game.Menu
             Line("lastMap",MenuJson.Quote(LastMap));
             Line("lastTime",MenuJson.Quote(LastTime));
             Line("lastWeather",MenuJson.Quote(LastWeather));
+            Line("timeFlow",MenuJson.Quote(Flow.ToString()));
             Line("lastCar",MenuJson.Quote(LastCar));
             var list=new List<string>();
             for(int i=0;i<KeyCount;i++)list.Add("\n    "+MenuJson.Quote(((DriveKey)i).ToString())+": "+MenuJson.Quote(keys[i]));
@@ -263,6 +266,7 @@ namespace VectorLab.Game.Menu
             if(Has("lastMap",out item))bad|=!Name(item,ref settings.LastMap);
             if(Has("lastTime",out item))bad|=!Name(item,ref settings.LastTime);
             if(Has("lastWeather",out item))bad|=!Name(item,ref settings.LastWeather);
+            if(Has("timeFlow",out item))bad|=!Named(item,ref settings.Flow);
             if(Has("lastCar",out item))bad|=!Name(item,ref settings.LastCar);
             if(Has("keys",out item))
             {

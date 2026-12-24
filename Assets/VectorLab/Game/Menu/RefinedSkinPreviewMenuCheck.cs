@@ -14,7 +14,7 @@ namespace VectorLab.Research
     {
         private const string MenuCheckFlag="-vector-menu-check";
         private string menuCheckError;
-        private void MenuCheckRequire(bool ok,string what){if(!ok&&menuCheckError==null)menuCheckError=what;}
+        private void MenuCheckRequire(bool ok,string what){if(!ok)menuCheckError=menuCheckError==null?what:menuCheckError+"; "+what;}
         private void MenuCheckGo(string id)
         {
             for(int i=0;i<menu.Rows.Count&&menu.Rows[menu.Focus].Id!=id;i++)menu.Move(1);
@@ -54,9 +54,11 @@ namespace VectorLab.Research
             MenuCheckGo("Weather");menu.Adjust(1);
             MenuCheckRequire(Raining&&spatialSession.Road.Terrain.Wet&&headlights[0]!=null&&headlights[0].enabled,"Rain follows the menu");
             for(int i=0;i<40;i++)yield return null;yield return MenuCheckPicture(folder,"02-main-rain");menu.Adjust(1);
+            MenuCheckRequire(weather.Mode==Weather.Changing&&!Raining,"Changing weather begins dry");yield return MenuCheckPicture(folder,"02-main-changing");menu.Adjust(1);
             MenuCheckRequire(!Raining&&!spatialSession.Road.Terrain.Wet,"And stops again");
             MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
+            MenuCheckGo("Flow");menu.Adjust(-1);MenuCheckRequire(gameSettings.Flow==TimeFlow.HalfHour&&hour==SpatialSkyClock.EveningHour,"The clock waits for the drive");yield return MenuCheckPicture(folder,"03-settings-flow");
             MenuCheckGo("CameraSpeed");menu.Drag(1);menu.Show(MenuPage.General);
             MenuCheckGo("Volume");menu.Drag(.4f);MenuCheckRequire(Mathf.Abs(AudioListener.volume-.4f)<.001f,"Volume");
             MenuCheckGo("Units");menu.Adjust(1);yield return MenuCheckPicture(folder,"03-general");
@@ -75,6 +77,7 @@ namespace VectorLab.Research
             scriptedDrive=true;scriptedThrottle=1;
             float until=Time.unscaledTime+4;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
+            MenuCheckRequire(hour>SpatialSkyClock.EveningHour+.03&&TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time passes at the wheel");gameSettings.Flow=TimeFlow.Still;
             yield return MenuCheckPicture(folder,"07-driving-mph");
             spatialParkingBrake=true;yield return MenuCheckPicture(folder,"07-driving-notice");spatialParkingBrake=false;
             // Switches and levers in the running game.
@@ -130,6 +133,7 @@ namespace VectorLab.Research
             yield return MenuCheckPicture(folder,"10-outside");
             MenuCheckPick("ToMain");yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(menu.Page==MenuPage.Main&&completed==0&&!running,"Main menu with a fresh car");
+            MenuCheckRequire(hour==SpatialSkyClock.EveningHour||DaytimeRenderer==null,"A standing clock shows its named time");
             MenuCheckPick("Settings");menu.Show(MenuPage.Picture);gameSettings.ShowFps=true;ApplyMenuSettings();menu.Refresh();
             for(int i=0;i<60;i++)yield return null;
             yield return MenuCheckPicture(folder,"10-picture");MenuCheckGo("ShowFps");yield return MenuCheckPicture(folder,"10-picture-end");

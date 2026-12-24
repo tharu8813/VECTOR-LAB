@@ -114,14 +114,15 @@ namespace VectorLab.Game
             // The loudest ground wins as soon as two wheels are on it.
             if(i==3){int dirt=0,grass=0;for(int k=0;k<4;k++)if(touching[k]){if(under[k]==DrivingSurface.Dirt)dirt++;else if(under[k]==DrivingSurface.Grass)grass++;}
                 Under=dirt>1&&dirt>=grass?DrivingSurface.Dirt:grass>1?DrivingSurface.Grass:DrivingSurface.Asphalt;}
-            var speed=rig.HubVelocity(c);var travel=speed-normal*Vector3.Dot(speed,normal);
-            if(level>.05f&&travel.sqrMagnitude>.04f)Marks.Add(i,ground,normal,travel,Wet?level*.3f:level,surface,Now);else Marks.Lift(i);
+            float water=Water;var speed=rig.HubVelocity(c);var travel=speed-normal*Vector3.Dot(speed,normal);
+            if(level>.05f&&travel.sqrMagnitude>.04f)Marks.Add(i,ground,normal,travel,level*(1-.7f*water),surface,Now);else Marks.Lift(i);
             float slip=(float)Math.Sqrt((rim-slice.Forward)*(rim-slice.Forward)+slice.Lateral*slice.Lateral);
-            if(Wet){Spray(i,c,ground,normal,travel,level);return;}
+            if(water>SprayFrom){Spray(i,c,ground,normal,travel,level,(water-SprayFrom)/(1-SprayFrom));return;}
             float rate=surface==DrivingSurface.Asphalt?(level>.1f?34*level*Mathf.Clamp01(slip/7):0):
                 surface==DrivingSurface.Dirt?10*Mathf.Clamp01((travel.magnitude-4)/12)+26*level*Mathf.Clamp01(slip/4):
                 16*level*Mathf.Clamp01(slip/4);
-            due[i]+=rate*Dt;if(due[i]<1)return;
+            // Damp ground neither smokes nor dusts.
+            due[i]+=rate*(1-water/SprayFrom)*Dt;if(due[i]<1)return;
             due[i]-=1;
             bool smoke=surface==DrivingSurface.Asphalt;
             // Thrown along with the tread, then left behind by the car.
@@ -132,16 +133,17 @@ namespace VectorLab.Game
                 smoke?.12f+.34f*level:surface==DrivingSurface.Dirt?.16f+.3f*level:.1f+.16f*level,ground.y);
         }
         public RefinedSpatialRoad Road=>session.Road;
-        // Rain on the ground.
-        public bool Wet=>session.Road?.Terrain?.Wet??false;
+        // Water on the ground, 0 to 1; from here on the tyres throw it up.
+        public float Water=>session.Road?.Terrain?.Wetness??0;
+        private const float SprayFrom=.25f;
         // Water torn off the road: mist that hangs behind the wheels, more of it with speed.
-        private void Spray(int i,RefinedSuspensionSupport.Corner c,Vector3 ground,Vector3 normal,Vector3 travel,float level)
+        private void Spray(int i,RefinedSuspensionSupport.Corner c,Vector3 ground,Vector3 normal,Vector3 travel,float level,float water)
         {
             float pace=Mathf.Clamp01((travel.magnitude-3)/22);
-            due[i]+=(26*pace+14*level)*Dt;if(due[i]<1)return;due[i]-=1;
+            due[i]+=(26*pace+14*level)*water*Dt;if(due[i]<1)return;due[i]-=1;
             var axis=session.Rig.WheelHeading(c);
             Particles.Emit(EffectParticles.Kind.Spray,ground+normal*.12f-axis*.2f+Particles.Scatter()*.08f,travel*(.35f+.2f*Particles.Next())+Vector3.up*(.7f+1.3f*pace)+Particles.Scatter()*(.3f+.5f*pace),
-                .45f+.55f*Particles.Next(),.14f,1.1f+.9f*pace,.05f+.17f*pace+.08f*level,ground.y);
+                .45f+.55f*Particles.Next(),.14f,1.1f+.9f*pace,(.05f+.17f*pace+.08f*level)*(.4f+.6f*water),ground.y);
         }
         private void Body()
         {

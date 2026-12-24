@@ -64,7 +64,9 @@ namespace VectorLab.Research
         public void Crank(){if(!EngineOn&&crank<=0)crank=CrankSeconds;}
 
         // Steering of the front wheels, degrees to the right.
-        public void Step(double dt,double steering,bool rain)
+        public void Step(double dt,double steering,bool rain)=>Step(dt,steering,rain?1:0);
+        // Rain from 0 to 1: a drizzle covers the glass slowly.
+        public void Step(double dt,double steering,double rain)
         {
             if(!(dt>0)||dt>1)return;
             if(crank>0&&(crank-=dt)<=0){crank=0;EngineOn=true;}
@@ -75,7 +77,7 @@ namespace VectorLab.Research
             }
             if(Blinks)blink=(blink+dt/BlinkSeconds)%1;
             if(Lit!=wasLit){wasLit=Lit;Clicks+=(Clicks%2==1)==Lit?2:1;}
-            double fill=rain?dt/WetSeconds:-dt/DrySeconds;
+            double fill=rain>0?dt*Math.Max(.12,Math.Min(1,rain))/WetSeconds:-dt/DrySeconds;
             Wet=(float)Math.Max(0,Math.Min(1,Wet+fill));
             for(int i=0;i<Strips;i++)Fan[i]=(float)Math.Max(0,Math.Min(1,Fan[i]+fill));
             Wipe(dt);

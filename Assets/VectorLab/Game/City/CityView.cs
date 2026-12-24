@@ -8,7 +8,7 @@ using VectorLab.Game.Traffic;
 namespace VectorLab.Research
 {
     // Draws the traffic, the people and the lamps of the town. Only reads CityLife.
-    public sealed class CityView
+    public sealed partial class CityView
     {
         private sealed class Body
         {
@@ -74,7 +74,6 @@ namespace VectorLab.Research
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly int[] order;
         private readonly float[] far;
-        private SpatialDaytime.Time shown=(SpatialDaytime.Time)(-1);
         private float clock;
         private Vector3 seenFrom=new Vector3(1e6f,0,0);
         private const float FarCar=420,FarParked=300,FarPerson=170,FarSignal=380;
@@ -125,7 +124,7 @@ namespace VectorLab.Research
             var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
             street=new Light[lights!=null?14:0];beams=new Light[lights!=null?4:0];
             for(int i=0;i<street.Length;i++)
-            {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=2600;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
+            {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
         public void Limit(Renderer renderer,Vector3 center,float reach){if(!float.IsInfinity(reach))small.Add((renderer,center,reach));}
@@ -262,11 +261,11 @@ namespace VectorLab.Research
         }
 
         // Share runs over the last tick of the drive, like the pose of the player's car.
-        public void Draw(float share,Vector3 eye,SpatialDaytime.Time time,float seconds,bool rain=false)
+        public void Draw(float share,Vector3 eye,in SpatialSkyClock.Look look,float seconds,float rain=0)
         {
-            clock+=seconds;if(time!=shown)Glow(time);
-            bool lit=time!=SpatialDaytime.Time.Day;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
-            foreach(var d in cars)Draw(d,alpha,share,eye,lit||rain);
+            clock+=seconds;Glow(look);
+            bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
+            for(int i=0;i<cars.Count;i++)Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));
             foreach(var d in people)Draw(d,alpha,eye);
             while(fallen.Count<life.Poles.Fallen.Count)Fell(life.Poles.Fallen[fallen.Count]);
             foreach(var f in fallen)
@@ -287,7 +286,7 @@ namespace VectorLab.Research
                 else on=(int)life.Signal(lamp.At,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
                 if(lamp.Renderer.enabled!=on)lamp.Renderer.enabled=on;
             }
-            for(int i=0;i<street.Length;i++)if(street[i].enabled!=lit)street[i].enabled=lit;
+            for(int i=0;i<street.Length;i++){if(street[i].enabled!=lit)street[i].enabled=lit;if(lit)street[i].intensity=StreetLamp*look.Lamps;}
             if(!lit){foreach(var b in beams)if(b.enabled)b.enabled=false;return;}
             var gone=fallen;bool dark(int lantern){foreach(var f in gone)if(f.Pole.Stand.Lantern==lantern)return true;return false;}
             var all=SpatialCityScenery.Lanterns;for(int i=0;i<far.Length;i++){var h=all[i].Head;far[i]=dark(i)?float.MaxValue:(h.x-eye.x)*(h.x-eye.x)+(h.z-eye.z)*(h.z-eye.z);order[i]=i;}
@@ -297,7 +296,7 @@ namespace VectorLab.Research
             // Headlights of the nearest cars that are moving.
             int used=0;for(float ring=30;ring<=90&&used<beams.Length;ring+=30)foreach(var d in cars)
             {
-                if(used>=beams.Length)break;var p=d.Root.transform.localPosition;float away=(p-eye).magnitude;if(d.Car.Loose||away>ring||away<=ring-30)continue;
+                if(used>=beams.Length)break;var p=d.Root.transform.localPosition;float away=(p-eye).magnitude;if(d.Car.Loose||d.Lit%2!=1||away>ring||away<=ring-30)continue;
                 beams[used].enabled=true;beams[used].transform.localPosition=p+d.Root.transform.localRotation*new Vector3(0,.65f,2.35f);beams[used].transform.localRotation=d.Root.transform.localRotation*Quaternion.Euler(8,0,0);used++;
             }
             for(;used<beams.Length;used++)beams[used].enabled=false;
@@ -353,26 +352,6 @@ namespace VectorLab.Research
             float lie=(float)(q.Lying*q.Lying*(3-2*q.Lying));
             d.Root.transform.localPosition=place+Vector3.up*(.13f*lie);d.Root.transform.localRotation=facing*Quaternion.Euler(86*lie,0,0);
             d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
-        }
-        // Windows, shops and signs come alive after sunset.
-        private void Glow(SpatialDaytime.Time time)
-        {
-            shown=time;bool day=time==SpatialDaytime.Time.Day,night=time==SpatialDaytime.Time.Night;
-            foreach(var pair in scenery)
-            {
-                float k;
-                switch(pair.Key)
-                {
-                    case SpatialCityScenery.Part.Shop:k=day?.34f:night?.95f:.8f;break;
-                    case SpatialCityScenery.Part.Sign:case SpatialCityScenery.Part.Banner:k=day?0:night?.8f:.7f;break;
-                    case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
-                    case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=day?0:night?.75f:.5f;break;
-                    case SpatialCityScenery.Part.Lamp:k=day?0:3;break;
-                    default:continue;
-                }
-                RenderMaterials.SetGlow(pair.Value,pair.Key==SpatialCityScenery.Part.Lamp?new Color(k,k*.86f,k*.62f):new Color(k,k,k));
-            }
-            RenderMaterials.SetGlow(taxiSign,day?Color.black:new Color(1.1f,.95f,.45f));
         }
         public void Release()
         {

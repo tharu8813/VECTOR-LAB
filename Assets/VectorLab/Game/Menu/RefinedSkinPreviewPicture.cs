@@ -9,12 +9,14 @@ namespace VectorLab.Research
     public interface IGraphicsPresetRenderer
     {
         void Apply(GraphicsOptions picture,Camera camera,bool rain);
+        // How far the reflections of a wet road have come in, 0 to 1.
+        void Mirror(float share);
         // Rendered width and height against the window.
         void SetScale(float scale);
         // A camera for a mirror, like the game's own but simpler.
         void ApplyMirror(Camera mirror,Camera camera);
         // Daylight thrown around in the cabin.
-        void CabinLight(Light light,SpatialDaytime.Time time,bool rain);
+        void CabinLight(Light light,float candela);
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
     }
@@ -55,7 +57,7 @@ namespace VectorLab.Research
             pictureApplied=true;
             var picture=gameSettings.Picture;
             autoScale.Reset(picture.Scale);
-            GraphicsRenderer?.SetScale(picture.Scale);GraphicsRenderer?.Apply(picture,drivingCamera,Raining);carView?.RenewMirrors();
+            GraphicsRenderer?.SetScale(picture.Scale);GraphicsRenderer?.Apply(picture,drivingCamera,RoadWet);carView?.RenewMirrors();
             QualitySettings.globalTextureMipmapLimit=picture.Textures==DetailLevel.High?0:picture.Textures==DetailLevel.Medium?1:2;
             QualitySettings.vSyncCount=gameSettings.VSync?1:0;
             Application.targetFrameRate=gameSettings.VSync||gameSettings.FrameLimit==0?-1:gameSettings.FrameLimit;

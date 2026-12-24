@@ -108,8 +108,12 @@ namespace VectorLab.Research
         }
         // Rain takes a good quarter of the grip away, on the road as well as beside it.
         public const float WetShare=.70f;
-        public bool Wet { get; set; }
-        public float Grip(double x,double z)=>Wet?DryGrip(x,z)*WetShare:DryGrip(x,z);
+        // Water on the ground, 0 dry to 1 soaked. The first thin film already costs the most.
+        private float wetness;
+        public float Wetness{get=>wetness;set=>wetness=value>0?Math.Min(1,value):0;}
+        public bool Wet{get=>wetness>0;set=>wetness=value?1:0;}
+        public static float GripShare(float wetness)=>wetness<=0?1:wetness>=1?WetShare:1-(1-WetShare)*wetness*(2-wetness);
+        public float Grip(double x,double z)=>wetness>0?DryGrip(x,z)*GripShare(wetness):DryGrip(x,z);
         public float DryGrip(double x,double z)
         {
             if(Hills)return SpatialMeadow.Grip(x,z);

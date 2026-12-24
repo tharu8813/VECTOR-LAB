@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
-                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan"};
+                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
@@ -158,7 +158,7 @@ namespace VectorLab
             public bool Resumable=true;
             public IReadOnlyList<string> Cars=>new[]{"Gourami","Sedan"};
             public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow","City"};
-            public IReadOnlyList<string> Weathers=>new[]{"Clear","Rain"};
+            public IReadOnlyList<string> Weathers=>Enum.GetNames(typeof(Weather));
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
@@ -226,10 +226,11 @@ namespace VectorLab
             Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");menu.Adjust(1);Require(s.LastCar=="Sedan","Cars");menu.Submit();Require(s.LastCar=="Gourami","Cars go round");
             Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="City","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
-            Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
+            Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Changing","Changing");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
             Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Driving&&menu.Rows[menu.Focus].Enabled,"Settings open");
-            foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","CameraSpeed","InvertCamera"})Go(menu,id);
+            foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","Flow","CameraSpeed","InvertCamera"})Go(menu,id);
+            Go(menu,"Flow");Require(s.Flow==TimeFlow.Still&&menu.Note!="","The clock stands still at first");menu.Adjust(-1);Require(s.Flow==TimeFlow.HalfHour,"Fastest clock");menu.Adjust(1);menu.Adjust(1);Require(s.Flow==TimeFlow.Real,"Real time");Go(menu,"InvertCamera");
             menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");
             foreach(var tab in new[]{MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
             Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");

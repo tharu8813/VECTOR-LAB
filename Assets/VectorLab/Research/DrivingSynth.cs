@@ -11,6 +11,8 @@ namespace VectorLab.Research
         {
             // Load is the pedal, 0 to 1. Surface: 0 asphalt, 1 dirt, 2 grass.
             public double Rpm,Load,Speed,Slide,Contact,Scrape,Rain,Horn;
+            // Water on the road; never less than what is falling.
+            public double Wet;
             public int Surface,Cylinders;
             public bool Active;
         }
@@ -24,7 +26,7 @@ namespace VectorLab.Research
         private readonly object gate=new object();
         private State target;
         private uint seed=0x2f6e2b1;
-        private double level,rpm=850,load,speed,slide,contact,scrape,dirt,grass,rain,horn,hornA,hornB,wetL,wetR,fineL,fineR;
+        private double level,rpm=850,load,speed,slide,contact,scrape,dirt,grass,rain,water,horn,hornA,hornB,wetL,wetR,fineL,fineR;
         private Filter dropL,dropR;
         private double cycle,fire=1,grip,skidA,skidB,wander,wanderTo,chatter,chatterTo,gust,gustTo;
         private int cylinder=-1,slow;
@@ -39,7 +41,7 @@ namespace VectorLab.Research
         public void Set(State state)
         {
             state.Rpm=Range(state.Rpm,0,9000);state.Load=Unit(state.Load);state.Speed=Range(Math.Abs(state.Speed),0,120);
-            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Horn=Unit(state.Horn);
+            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Wet=Math.Max(Unit(state.Wet),state.Rain);state.Horn=Unit(state.Horn);
             state.Cylinders=state.Cylinders<3?4:Math.Min(8,state.Cylinders);
             lock(gate)target=state;
         }
@@ -105,7 +107,7 @@ namespace VectorLab.Research
                 rough+=(white-rough)*.02;double f=skidF*(1+1.4*rough);
                 skidA+=f/rate;if(skidA>=1)skidA-=1;skidB+=f*1.127/rate;if(skidB>=1)skidB-=1;
                 double sA=Math.Sin(2*Math.PI*skidA),sB=Math.Sin(2*Math.PI*skidB);
-                grip=slide*Math.Min(1,speed/3.5)*onRoad*(1-.65*rain)*(.85+.3*wander);
+                grip=slide*Math.Min(1,speed/3.5)*onRoad*(1-.65*water)*(.85+.3*wander);
                 squealL.Step(white,squeal,.5);squealR.Step(other,squeal,.5);
                 double howlA=sA*(.6+.55*sA*sA)+.25*Math.Sin(4*Math.PI*skidA),howlB=sB*(.6+.55*sB*sB)+.25*Math.Sin(4*Math.PI*skidB);
                 left+=grip*(howlA*.20+howlB*.08+squealL.Band*.16);right+=grip*(howlB*.20+howlA*.08+squealR.Band*.16);
@@ -113,12 +115,12 @@ namespace VectorLab.Research
                 // Wind grows with the square of the speed.
                 double air=Math.Min(2.2,speed*speed/2600)*(1+.35*gust);
                 windL.Step(white,windCut,.9);windR.Step(other,windCut,.9);left+=windL.Low*air*.13;right+=windR.Low*air*.13;
-                if(to.Rain>0||rain>1e-4)
+                if(to.Wet>0||water>1e-4)
                 {
-                    rain+=(to.Rain-rain)*easy*.3;double a1=Noise(),a2=Noise();
+                    rain+=(to.Rain-rain)*easy*.3;water+=(to.Wet-water)*easy*.3;double a1=Noise(),a2=Noise();
                     // A soft wash all around, single drops on the roof and water under the tyres.
                     wetL+=(a1-wetL)*.22;wetR+=(a2-wetR)*.22;fineL+=(wetL-fineL)*.04;fineR+=(wetR-fineR)*.04;
-                    double wash=rain*(.085+.02*gust),tyre=rain*roll*(.42*onRoad+.12);
+                    double wash=rain*(.085+.02*gust),tyre=water*roll*(.42*onRoad+.12);
                     left+=(wetL-fineL)*(wash+tyre);right+=(wetR-fineR)*(wash+tyre);
                     double chance=240*rain/rate;
                     dropL.Step(.5+.5*a1<chance?.5+.5*a2:0,stone1*.62,.16);dropR.Step(.5+.5*a2<chance?.5+.5*a1:0,stone1*.8,.16);

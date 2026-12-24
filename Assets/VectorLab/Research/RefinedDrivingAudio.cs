@@ -50,7 +50,7 @@ namespace VectorLab.Research
             turn=unchecked(turn*1664525u+1013904223u);events.pitch=1+vary*((turn>>8)/8388607.5f-1);
             events.PlayOneShot(clips[(int)kind],gain);
         }
-        public void Update(bool active,double rpm,double load,double speed,float impactGain,bool shifted,float dt,bool rain=false,CarControls controls=null,RefinedDrivingPowertrain.GearLever? gearLever=null,bool parkingBrake=false)
+        public void Update(bool active,double rpm,double load,double speed,float impactGain,bool shifted,float dt,float rain=0,float wet=0,CarControls controls=null,RefinedDrivingPowertrain.GearLever? gearLever=null,bool parkingBrake=false)
         {
             if(!active){Stop();return;}
             impactCooldown=Mathf.Max(0,impactCooldown-dt);
@@ -59,7 +59,7 @@ namespace VectorLab.Research
             float rubbing=sparks<0||heard.Sparks<sparks||dt<=0?0:Mathf.Clamp01((heard.Sparks-sparks)/dt/1400);sparks=heard.Sparks;
             scrape=Mathf.Lerp(scrape,rubbing,RefinedDrivingHandling.Blend(rubbing>scrape?22:7,dt));
             voice.Synth?.Set(new DrivingSynth.State{Active=true,Rpm=rpm,Load=load,Speed=speed,Slide=heard.Slide,Contact=heard.Contact,
-                Surface=heard.Surface,Scrape=scrape,Cylinders=cylinders,Rain=rain?1:0,Horn=controls!=null&&controls.Horn?1:0});
+                Surface=heard.Surface,Scrape=scrape,Cylinders=cylinders,Rain=rain,Wet=wet,Horn=controls!=null&&controls.Horn?1:0});
             if(!running.isPlaying)running.Play();
             if(impactGain>0&&impactCooldown<=0)
             {
@@ -73,7 +73,7 @@ namespace VectorLab.Research
             if(shifted)Play(RefinedDrivingSound.Kind.Shift,.16f);
             if(controls==null)return;
             if(clicks>=0&&controls.Clicks!=clicks)Play(controls.Clicks%2==1?RefinedDrivingSound.Kind.RelayOn:RefinedDrivingSound.Kind.RelayOff,.14f,.01f);
-            if(strokes>=0&&controls.Strokes!=strokes)Play(RefinedDrivingSound.Kind.Wiper,rain?.10f:.15f,.05f);
+            if(strokes>=0&&controls.Strokes!=strokes)Play(RefinedDrivingSound.Kind.Wiper,Mathf.Lerp(.15f,.10f,rain),.05f);
             if(controls.Cranking&&!cranking)Play(RefinedDrivingSound.Kind.Starter,.55f,.02f);
             if(clicks>=0&&gearLever!=lever)Play(RefinedDrivingSound.Kind.Lever,.3f,.04f);
             if(clicks>=0&&parkingBrake!=braked)Play(parkingBrake?RefinedDrivingSound.Kind.Ratchet:RefinedDrivingSound.Kind.Lever,.3f,.03f);

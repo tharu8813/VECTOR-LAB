@@ -24,7 +24,7 @@ namespace VectorLab.Research
         private readonly MenuRepeat menuUp=new MenuRepeat(),menuSide=new MenuRepeat(),menuPadUp=new MenuRepeat(),menuPadSide=new MenuRepeat(),menuStickUp=new MenuRepeat(),menuStickSide=new MenuRepeat();
         private readonly SteeringInput steeringInput=new SteeringInput();
         private readonly float[] menuAxisRest=new float[SpatialGamepadProfile.AxisCount],menuAxisNow=new float[SpatialGamepadProfile.AxisCount];
-        private static readonly string[] MapNames=Enum.GetNames(typeof(SpatialMap)),TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time)),WeatherNames={"Clear","Rain"};
+        private static readonly string[] MapNames=Enum.GetNames(typeof(SpatialMap)),TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time)),WeatherNames=Enum.GetNames(typeof(Weather));
         private static readonly KeyCode[] KeyboardKeys=FindKeyboardKeys();
         private static KeyCode[] FindKeyboardKeys()
         {
@@ -82,7 +82,7 @@ namespace VectorLab.Research
                 foreach(string arg in Environment.GetCommandLineArgs())sized|=arg.StartsWith("-screen-",StringComparison.Ordinal);
                 if(!sized&&(gameSettings.Width>0||gameSettings.Fullscreen))ApplyDisplay();
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
-                SetRain(gameSettings.LastWeather=="Rain");
+                SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);
                 if(menuCheck)StartCoroutine(MenuCheck());
             }
@@ -218,13 +218,13 @@ namespace VectorLab.Research
         });
         public void Resume(){if(!CanResume)return;CloseMenu();cameraSnap=false;RunPreview();}
         public void ResetCar()=>LoadThen(()=>{CloseMenu();cameraOrbit.Center();ResetPreview();});
-        public void ToMainMenu()=>LoadThen(()=>{ResetPreview();OpenMenu(MenuPage.Main);});
+        public void ToMainMenu()=>LoadThen(()=>{ResetPreview();SettleClock();OpenMenu(MenuPage.Main);});
         public void Quit(){if(menuDirty)SaveMenuSettings();StopVirtualFeedback("Quit");Application.Quit();}
         public void SettingsChanged()
         {
             ApplyMenuSettings();MarkMenuDirty();
             // The light behind the main menu follows the choice.
-            if(menu.Page==MenuPage.Main&&Raining!=(gameSettings.LastWeather=="Rain"))SetRain(!Raining);
+            if(menu.Page==MenuPage.Main&&WeatherNames[(int)weather.Mode]!=gameSettings.LastWeather)SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
             if(menu.Page==MenuPage.Main&&TimeNames[(int)TimeOfDay]!=gameSettings.LastTime)
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
         }

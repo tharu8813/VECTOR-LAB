@@ -194,6 +194,10 @@ internal static class Program
         yield return ("town-parking",VectorLab.CityChecks.Parking);
         yield return ("rain-road",VectorLab.WeatherChecks.Road);
         yield return ("rain-sound",VectorLab.WeatherChecks.Sound);
+        yield return ("sky-clock",VectorLab.SkyChecks.Clock);
+        yield return ("sky-weather",VectorLab.SkyChecks.Front);
+        yield return ("sky-grip",VectorLab.SkyChecks.Grip);
+        yield return ("sky-settings",VectorLab.SkyChecks.Settings);
         yield return ("gear-lever",VectorLab.ControlsChecks.Lever);
         yield return ("car-switches",VectorLab.ControlsChecks.Switches);
         yield return ("car-wipers",VectorLab.ControlsChecks.Blades);

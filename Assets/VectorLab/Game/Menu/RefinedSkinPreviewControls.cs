@@ -96,7 +96,7 @@ namespace VectorLab.Research
         private void WorkControls()
         {
             bool cranking=controls.Cranking;
-            if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,Raining);
+            if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,Raining?weather.Rain:0);
             if(cranking&&controls.EngineOn)Toast(UiIcon.Ignition,PlayerText("EngineStarted"));
             bool inside=InDriverSeat;
             Shader.SetGlobalFloat(RainNearId,inside?1.7f:.7f);
@@ -115,18 +115,20 @@ namespace VectorLab.Research
 
         private float outsideNear=-1;
         private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed;
+        // Follows the exposure, so the cabin keeps its share of the picture by day. At night it stays dark, and a grey sky is bright enough.
+        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f,.6f,0))*(1-weather.Cover)*Mathf.Pow(2,skyLook.Exposure);
         private bool DriverCamera(float speed)
         {
             bool inside=InDriverSeat;
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
             drivingCamera.nearClipPlane=inside?.05f:outsideNear;
-            if(!inside){carView?.Mirrors(drivingCamera,false,false,false,null,null,TimeOfDay,Raining);return false;}
+            if(!inside){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return false;}
             cameraOrbit.Step(Time.unscaledDeltaTime,speed);
             carView.Cabin(out var origin,out var turn);
             var eye=origin+turn*CarView.DriverEye;var look=turn*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
             drivingCamera.fieldOfView=60;cameraSnap=true;
-            carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.EngineOn,controls.EngineOn||controls.Cranking?clusterPicture:null,controls.EngineOn?middlePicture:null,TimeOfDay,Raining);return true;
+            carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.EngineOn,controls.EngineOn||controls.Cranking?clusterPicture:null,controls.EngineOn?middlePicture:null,CabinCandela);return true;
         }
 
         // For pictures: -vector-controls view=driver,wipers=slow,signal=left,beam=high,lever=drive,hazards=on,engine=off,after=6,yaw=150,hud=on
@@ -149,7 +151,7 @@ namespace VectorLab.Research
                     case "hud":showDrivingHud=true;break;
                     case "yaw":cameraOrbit.Turn(float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),0);break;
                     // Rain and wipers have worked for so many seconds.
-                    case "after":for(float t=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);t>0;t-=1/60f)controls.Step(1/60f,0,Raining);break;
+                    case "after":for(float t=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);t>0;t-=1/60f)controls.Step(1/60f,0,Raining?weather.Rain:0);break;
                     case "parking":spatialParkingBrake=true;break;
                     default:throw new ArgumentException("Unknown control "+part);
                 }
