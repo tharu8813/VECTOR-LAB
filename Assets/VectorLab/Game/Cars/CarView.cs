@@ -64,10 +64,11 @@ namespace VectorLab.Research
         private static readonly int BlownId=Shader.PropertyToID("_Blown"),LeftId=Shader.PropertyToID("_Left");
         private readonly CarMirrors mirrors=new CarMirrors(DriverEye);
         // Where the driver looks from, in the car as it was made.
-        public static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.20f);
+        public static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.12f);
         private bool mirrorsReady;
         private Transform steeringWheel;
         private GameObject cowl;
+        private Transform gearLever;
         // Turns of the hands for one of the front wheels.
         private const float SteeringRatio=13;
         private readonly Vector4[] wipe=new Vector4[2];
@@ -106,7 +107,13 @@ namespace VectorLab.Research
                 if(glassMaterial!=null&&(group.Role==CarModel.Role.Glass||group.Role==CarModel.Role.Cover))return glassMaterial;
                 if(made.TryGetValue(group.Name,out var known))return known;
                 // The colours in the file are linear.
-                var material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);materials.Add(material);
+                string cloth=group.Name==CarCabin.Pleats?"SeatPleats":group.Name==CarCabin.Leather||group.Name==CarCabin.Soft||group.Name==CarCabin.Lining?"Leather":null;
+                var saved=cloth!=null&&RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+cloth):null;
+                Material material;
+                // The pictures reflect a third of the light.
+                if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,new Color(group.R*3,group.G*3,group.B*3).gamma);}
+                else material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);
+                materials.Add(material);
                 foreach(var pair in new[]{("_Metallic",group.Metallic),("_Smoothness",group.Smoothness),("_Glossiness",group.Smoothness)})
                     if(material.HasProperty(pair.Item1))material.SetFloat(pair.Item1,pair.Item2);
                 if(group.Texture!="")
@@ -148,11 +155,18 @@ namespace VectorLab.Research
                 string at=panel<0?"":" "+panel;var part=CarModel.Only(car.Body,panel<0?255:panel);
                 CarModel.Part steering=null;
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
+                CarModel.Part cabin=null;
+                if(part!=null){var trim=panel<0?CarCabin.Inside(part):CarCabin.Door(part,panel);cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);}
                 if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
+                if(cabin!=null){var piece=Bent("Car cabin"+at,cabin,panel);SetUv(piece.Mesh,cabin);piece.Mesh.RecalculateTangents();}
                 if(steering!=null)
                 {
+                    steering=CarCabin.Unwrap(steering);
                     for(int i=0;i<steering.Vertices.Length;i++)steering.Vertices[i]-=CarModel.SteeringMiddle;
-                    steeringWheel=Show("Steering wheel",body.Object.transform,Build("Steering wheel",steering),Materials(steering)).transform;steeringWheel.localPosition=CarModel.SteeringMiddle;
+                    steering=CarCabin.Join(steering,CarCabin.Wheel());var hands=Build("Steering wheel",steering);SetUv(hands,steering);hands.RecalculateTangents();
+                    steeringWheel=Show("Steering wheel",body.Object.transform,hands,Materials(steering)).transform;steeringWheel.localPosition=CarModel.SteeringMiddle;
+                    var stem=CarCabin.Lever();var lever=Build("Gear lever",stem);SetUv(lever,stem);lever.RecalculateTangents();
+                    gearLever=Show("Gear lever",body.Object.transform,lever,Materials(stem)).transform;gearLever.localPosition=CarCabin.LeverFoot;
                     // Closes the gap in front of the dashboard, seen only from the driver's seat.
                     var under=new Mesh{name="Cowl"};meshes.Add(under);
                     under.vertices=new[]{new Vector3(-.80f,.872f,.76f),new Vector3(.80f,.872f,.76f),new Vector3(-.80f,.885f,1.26f),new Vector3(.80f,.885f,1.26f)};
@@ -270,8 +284,10 @@ namespace VectorLab.Research
         // The cabin as drawn, for a camera inside.
         public void Cabin(out Vector3 origin,out Quaternion turn){var at=body.Object.transform;origin=at.localPosition;turn=at.localRotation;}
         // Water on the glass, the wipers, and whether the eye is in the car.
-        public void Work(CarControls controls,bool raining,bool inside,float steering)
+        public void Work(CarControls controls,bool raining,bool inside,float steering,float gate=3)
         {
+            // Park is in front, Drive nearest to the arm rest.
+            if(gearLever!=null){var to=CarCabin.LeverFoot+Vector3.forward*((1.5f-gate)*CarCabin.LeverStep);gearLever.localPosition=Vector3.MoveTowards(gearLever.localPosition,to,Time.deltaTime*.35f);}
             if(steeringWheel!=null)steeringWheel.localRotation=Quaternion.AngleAxis(-steering*SteeringRatio,CarModel.SteeringColumn);
             if(cowl!=null&&cowl.activeSelf!=inside)cowl.SetActive(inside);
             wipers?.Pose(controls.Sweep);

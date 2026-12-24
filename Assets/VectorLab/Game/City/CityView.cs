@@ -43,6 +43,7 @@ namespace VectorLab.Research
             public TownPeople.Person Look;
             public float Scale;
             public int Level=-1;
+            public Transform Umbrella;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
@@ -270,7 +271,7 @@ namespace VectorLab.Research
             clock+=seconds;Glow(look);
             bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
             for(int i=0;i<cars.Count;i++)Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));
-            foreach(var d in people)Draw(d,alpha,eye);
+            foreach(var d in people)Draw(d,alpha,eye,rain);
             while(fallen.Count<life.Poles.Fallen.Count)Fell(life.Poles.Fallen[fallen.Count]);
             foreach(var f in fallen)
             {
@@ -343,19 +344,43 @@ namespace VectorLab.Research
             // Shade the folds: facets turn with the pushed skin.
             d.Bent.vertices=vertices;d.Bent.RecalculateNormals();d.Bent.RecalculateBounds();
         }
-        private void Draw(DrawnPerson d,double alpha,Vector3 eye)
+        private void Draw(DrawnPerson d,double alpha,Vector3 eye,float rain)
         {
             var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
             var place=new Vector3((float)x,(float)SpatialCity.Height(x,z,out _,out _),(float)z);float away=(place-eye).magnitude;bool seen=away<FarPerson;
-            if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)return;
+            if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;bool open=seen&&rain>CityUmbrellas.Opens(q.Look);
+            if(open&&d.Umbrella==null)d.Umbrella=NewUmbrella(d);if(d.Umbrella!=null&&d.Umbrella.gameObject.activeSelf!=open)d.Umbrella.gameObject.SetActive(open);if(!seen)return;
             int level=away<16?0:away<45?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
             double heading=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha,stride=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha;
             var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
             figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis);
             float lie=(float)(q.Lying*q.Lying*(3-2*q.Lying));
+            if(open)
+            {
+                if(q.Lying<=0){CityUmbrellas.Hold(d.Look,turns,pelvis,out var palm,out var way);d.Umbrella.SetParent(d.Root.transform,false);d.Umbrella.localPosition=palm;d.Umbrella.localRotation=Quaternion.FromToRotation(Vector3.up,way);}
+                // Dropped beside somebody who fell.
+                else if(d.Umbrella.parent!=root.transform){d.Umbrella.SetParent(root.transform,false);d.Umbrella.localPosition=place+facing*new Vector3(.95f,.45f,.3f);d.Umbrella.localRotation=facing*Quaternion.Euler(18,40,122);}
+            }
             d.Root.transform.localPosition=place+Vector3.up*(.13f*lie);d.Root.transform.localRotation=facing*Quaternion.Euler(86*lie,0,0);
             d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+        }
+        private Mesh canopy,stick;
+        private Material stickLook;
+        private readonly Material[] cloths=new Material[CityUmbrellas.Kinds];
+        private Transform NewUmbrella(DrawnPerson d)
+        {
+            if(canopy==null)
+            {
+                Mesh Of(string name,SpatialDrivingRoadPreset.SurfaceMesh s){var m=new Mesh{name=name,vertices=s.Vertices,normals=s.Normals,triangles=s.High};m.RecalculateBounds();meshes.Add(m);return m;}
+                canopy=Of("Umbrella",CityUmbrellas.Canopy());stick=Of("Umbrella frame",CityUmbrellas.Frame());stickLook=Make("Umbrella frame",new Color(.12f,.12f,.125f),.5f,.6f);
+                var colours=new[]{new Color(.05f,.05f,.055f),new Color(.07f,.10f,.20f),new Color(.45f,.06f,.07f),new Color(.80f,.80f,.78f),new Color(.09f,.24f,.19f),new Color(.72f,.55f,.18f)};
+                for(int i=0;i<cloths.Length;i++)cloths[i]=Make("Umbrella cloth "+i,colours[i],0,.42f);
+            }
+            var item=new GameObject("Umbrella").transform;item.SetParent(d.Root.transform,false);
+            foreach(var (mesh,look) in new[]{(canopy,cloths[CityUmbrellas.Kind(d.Person.Look)]),(stick,stickLook)})
+            {var part=new GameObject(mesh.name);part.transform.SetParent(item,false);part.AddComponent<MeshFilter>().sharedMesh=mesh;part.AddComponent<MeshRenderer>().sharedMaterial=look;}
+            return item;
         }
         public void Release()
         {

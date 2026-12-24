@@ -173,7 +173,7 @@ namespace VectorLab.Research
             return Like(rest.ToArray());
         }
         // Without the vertices that no triangle uses.
-        private static Part Compact(Part part)
+        internal static Part Compact(Part part)
         {
             var at=new int[part.Vertices.Length];for(int i=0;i<at.Length;i++)at[i]=-1;int n=0;
             foreach(var g in part.Groups)foreach(int i in g.Indices)if(at[i]<0)at[i]=n++;

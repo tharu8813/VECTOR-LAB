@@ -101,7 +101,7 @@ namespace VectorLab.Research
             bool inside=InDriverSeat;
             Shader.SetGlobalFloat(RainNearId,inside?1.7f:.7f);
             if(running&&Time.timeScale>0)BlowDrops(Mathf.Min(Time.deltaTime,.1f));
-            carView?.Work(controls,Raining,inside,steering);
+            carView?.Work(controls,Raining,inside,steering,powertrain.Lever.HasValue?(int)powertrain.Lever.Value:powertrain.Gear<0?1:powertrain.Gear==0?2:3);
             if(running){tripMetres+=Mathf.Abs(DrivingForwardSpeed)*Time.deltaTime;tripSeconds+=Time.deltaTime;}
             carView?.Signals(controls.LeftLit,controls.RightLit,powertrain.Gear<0&&controls.EngineOn);
         }
@@ -165,6 +165,7 @@ namespace VectorLab.Research
                     case "hazards":controls.ToggleHazards();break;
                     case "engine":controls.SwitchOff();break;
                     case "hud":showDrivingHud=true;break;
+                    case "pitch":cameraOrbit.Turn(0,float.Parse(value,System.Globalization.CultureInfo.InvariantCulture));break;
                     case "yaw":cameraOrbit.Turn(float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),0);break;
                     // Rain and wipers have worked for so many seconds.
                     case "after":for(float t=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);t>0;t-=1/60f)controls.Step(1/60f,0,Raining?weather.Rain:0);break;

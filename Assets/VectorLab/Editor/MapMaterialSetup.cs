@@ -85,6 +85,7 @@ namespace VectorLab
             foreach(var lit in new[]{("Shop",.88f),("Sign",.45f),("Banner",.45f)})
             {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
             Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");
+            Make("Leather","Leather",.25f,.42f,normal:"LeatherNormal");Make("SeatPleats","SeatPleats",1,.42f,normal:"SeatPleatsNormal");
             Make("Sand","Sand",24,.08f,"ConcreteDetail",1.3f);Make("RoadSign","RoadSign",0,.5f);Make("Forest","Forest",64,.06f,normal:"ForestNormal");
             var cloth=Make("Awning","Awning",0,.12f);cloth.SetFloat("_DoubleSidedEnable",1);
             // People take their own pictures while the game runs; these carry the shader variants.

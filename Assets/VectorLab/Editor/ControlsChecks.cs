@@ -108,10 +108,38 @@ namespace VectorLab
             foreach(var v in hands.Vertices)Require((v-CarModel.SteeringMiddle).magnitude<.22f,"Nothing else turns with it");
             Debug.Log("VECTOR LAB WIPERS ON THE CAR PASS | "+all);
         }
+        // What is added to the cabin lies on its surfaces and leaves the view and the screens free.
+        public static void Cabin()
+        {
+            var car=CarModel.Parse(System.IO.File.ReadAllBytes(CarModelChecks.File));var body=CarModel.TakeSteering(CarModel.Only(car.Body,255),out var wheel);var eye=new Vector3(-.36f,1.11f,-.12f);
+            int Count(CarModel.Part p){int n=0;foreach(var g in p.Groups)n+=g.Indices.Length/3;return n;}
+            int all=Count(body);var trim=CarCabin.Inside(body);var cabin=CarCabin.Take(body,out var rest);Require(Count(cabin)+Count(rest)==all,"No face is lost");
+            int pleats=0;foreach(var g in cabin.Groups)if(g.Name==CarCabin.Pleats)pleats=g.Indices.Length/3;Require(pleats>200,"Seats have pleats: "+pleats);
+            foreach(var v in trim.Vertices)Require(v.y>.28f&&v.y<1.35f&&Math.Abs(v.x)<.85f&&v.z>-.5f&&v.z<1.01f,"Trim is in the cabin: "+v);
+            foreach(var v in cabin.Vertices)Require(!float.IsNaN(v.x),"Finite");for(int i=0;i<cabin.U.Length;i++)Require(Math.Abs(cabin.U[i])<3&&Math.Abs(cabin.V[i])<3,"Marks in metres");
+            // Rays to the road, the instruments and the middle screen.
+            int free=0;for(int i=0;i<=20;i++)for(int k=0;k<=8;k++){var way=new Vector3(-.5f+i*.055f,-.12f+k*.03f,1).normalized;Require(float.IsInfinity(CarCabin.Hit(trim,eye,way)),"The road is free at "+way);free++;}
+            foreach(bool driver in new[]{true,false})
+            {
+                var face=CarFace.Display(rest,driver);Require(face!=null,"Screen found");
+                foreach(int i in face.Indices){var d=rest.Vertices[i]-eye;Require(CarCabin.Hit(trim,eye,d.normalized)>d.magnitude-.01f,"Nothing hides the screen");}
+            }
+            // Every loose piece touches or nearly touches the car as it was.
+            int doors=0;for(int panel=0;panel<car.Panels.Length;panel++)
+            {
+                var part=CarModel.Only(car.Body,panel);if(part==null)continue;var inside=CarCabin.Door(part,panel);if(panel<2){Require(inside==null,"Lids stay bare");continue;}
+                doors++;Require(inside!=null&&Count(inside)>100,"Door "+panel);foreach(var v in inside.Vertices)Require(Math.Abs(v.x)>.68f&&Math.Abs(v.x)<.88f&&v.y>.3f&&v.y<.8f,"Handles are on the door: "+v);
+                var both=CarCabin.Join(CarCabin.Take(part,out _),inside);foreach(var g in both.Groups)foreach(int i in g.Indices)Require(i>=0&&i<both.Vertices.Length,"Joined");
+            }
+            Require(doors==4,"Four doors");
+            var hands=CarCabin.Wheel();foreach(var v in hands.Vertices)Require(v.magnitude<.13f,"Keys on the spokes: "+v);
+            foreach(var v in CarCabin.Lever().Vertices)Require(v.y>-.03f&&v.y<.12f,"Lever "+v);
+            Debug.Log(F($"VECTOR LAB CABIN PASS | {Count(trim)} triangles in front, {pleats} with pleats, {free} views to the road, {Count(CarCabin.Unwrap(wheel))+Count(hands)} on the wheel"));
+        }
         // The camera behind the glass shows what a ray thrown back by the mirror meets.
         public static void Mirrors()
         {
-            var car=CarModel.Parse(System.IO.File.ReadAllBytes(CarModelChecks.File));var eye=new Vector3(-.36f,1.11f,-.20f);int found=0;double worst=0;
+            var car=CarModel.Parse(System.IO.File.ReadAllBytes(CarModelChecks.File));var eye=new Vector3(-.36f,1.11f,-.12f);int found=0;double worst=0;
             for(int panel=0;panel<car.Panels.Length;panel++)
             {
                 var part=CarModel.Only(car.Body,panel);if(part==null)continue;

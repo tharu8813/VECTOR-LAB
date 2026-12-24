@@ -175,7 +175,7 @@ namespace VectorLab
         private static void People(System.Text.StringBuilder log)
         {
             var all=TownPeople.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/People/People.bytes"));var turns=new TownPeople.Turn[TownPeople.Bones];
-            Require(all.People.Length==16,"Sixteen people");double lowest=9,highest=-9,slide=0;int fine=0,far=0;
+            Require(all.People.Length==16,"Sixteen people");int dry=0;for(int i=0;i<200;i++)if(CityUmbrellas.Opens(i)<.5f)dry++;Require(dry>130&&dry<180,"Umbrellas "+dry);double lowest=9,highest=-9,slide=0;int fine=0,far=0;
             foreach(var p in all.People)
             {
                 foreach(var shape in p.Shapes)
@@ -200,6 +200,12 @@ namespace VectorLab
                     // The foot on the ground stays where it is while the body moves on.
                     var after=Toe((i+1)/64.0,speed,l.y<r.y?TownPeople.Bone.LeftToe:TownPeople.Bone.RightToe);double back=(l.y<r.y?l:r).z-after.z;
                     slide+=(back*64/TownPeople.Cycle(speed)-1)/(64*2*all.People.Length);
+                }
+                foreach(double speed in new[]{0,1.4})for(int i=0;i<16;i++)
+                {
+                    all.Pose(p,i/16.0,speed,1,0,turns,out var middle);CityUmbrellas.Hold(p,turns,middle,out var palm,out var way);var hand=TownPeople.Reach(p,turns,middle,TownPeople.Bone.RightHand,out _);var elbow=TownPeople.Reach(p,turns,middle,TownPeople.Bone.RightForearm,out _);var head=TownPeople.Reach(p,turns,middle,TownPeople.Bone.Head,out _);
+                    var rim=palm+way*(CityUmbrellas.Stick-CityUmbrellas.Drop)-head;var top=palm+way*CityUmbrellas.Stick-head;
+                    Require(Math.Abs((palm-hand).magnitude-.075f)<.004f&&hand.z>elbow.z&&elbow.y<hand.y+.12f&&rim.y>.16f&&Math.Abs(top.x)<.12f&&Math.Abs(top.z)<.2f,F($"{p.Name} is dry: palm {palm} hand {hand} elbow {elbow} head {head} rim {rim}"));
                 }
                 all.Pose(p,0,0,0,1,turns,out var hip);Require(TownPeople.Reach(p,turns,hip,TownPeople.Bone.Head,out _).y>1.3f,"Lying is only turned by the drawing");
             }
@@ -328,7 +334,7 @@ namespace VectorLab
             var stands=SpatialCityScenery.Stands;var pick=new[]{-1,-1,-1};double[] best={1e9,1e9,1e9};var kinds=new int[3];
             for(int k=0;k<stands.Count;k++)
             {
-                var s=stands[k];if(s.Boards.Count>0)continue;int kind=s.Lantern>=0?1:s.Heads[0].Walkers?0:2;kinds[kind]++;
+                var s=stands[k];if(s.Boards.Count>0||s.Lantern<0&&s.Heads.Count==0)continue;int kind=s.Lantern>=0?1:s.Heads[0].Walkers?0:2;kinds[kind]++;
                 if(s.Foot.z<80||Math.Abs(s.Foot.x)>14)continue;double d=s.Foot.z;if(d>=best[kind])continue;
                 best[kind]=d;pick[kind]=k;
             }

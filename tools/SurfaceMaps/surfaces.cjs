@@ -252,6 +252,24 @@ const all={
     }
     relief("Pavers",n,n,2,2,m);
   },
+  // Leather, 25 cm of it: pebbles with creases between.
+  Leather(){
+    const n=1024,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=(x+.5)/n,v=(y+.5)/n,c=cells(u,v,180,180,41),e=smooth(.02,.30,c[1]-c[0]),f=fbm(u,v,6,6,4,43),g=(.86+.14*e)*(.94+.12*f);m.set([g*.66,g*.66,g*.66,.00007*e+.00008*f,.4],(y*n+x)*5);}
+    relief("Leather",n,n,.25,.25,m);},
+  // A metre of a seat, from the middle of the car outwards: pleats between two sewn seams.
+  SeatPleats(){
+    const n=2048,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,c=cells(u,v,640,640,41),e=smooth(.02,.30,c[1]-c[0]),f=fbm(u,v,20,20,4,43);let h=.00007*e+.0002*f,g=(.86+.14*e)*(.94+.12*f),k=[g,g,g];
+      const a=.245,b=.455,wide=.035;
+      if(u>a&&u<b){const t=((u-a)/wide)%1,d=Math.min(t,1-t)*wide;h+=.0032*(1-Math.pow(1-clamp(d/(wide*.5)),2.4));const crease=1-smooth(.0005,.004,d);k=k.map(q=>q*(1-.38*crease));
+        // Small holes in the middle of each pleat.
+        const hx=((u-a)/.0056)%1-.5,hy=(v/.0056)%1-.5,hole=1-smooth(.12,.24,Math.hypot(hx,hy));if(d>.006){h-=.0008*hole;k=k.map(q=>q*(1-.55*hole));}}
+      for(const [at,side] of [[a,-1],[b,1]]){const d=Math.abs(u-at);h-=.0022*(1-smooth(.0008,.0030,d));k=k.map(q=>q*(1-.5*(1-smooth(.0004,.0022,d))));
+        const w=(u-at)*side-.0065;if(Math.abs(w)<.0013&&(v/.0078)%1<.66){const r=1-Math.abs(w)/.0013;h+=.0007*r;k=[1.5,1.45,1.3].map(q=>q*(.8+.2*r));}}
+      m.set([k[0]*.66,k[1]*.66,k[2]*.66,h,.4],(y*n+x)*5);}
+    relief("SeatPleats",n,n,1,1,m);},
   // Striped cloth, four colours above each other.
   Awning(){const c=[[.62,.10,.09],[.08,.32,.18],[.10,.20,.42],[.55,.32,.06]];color("Awning",256,256,(u,v)=>{const k=c[Math.min(3,Math.floor(v*4))],w=.92+.12*noise(u,v,64,64,3);return (u*2%1<.5?k:[.86,.84,.78]).map(x=>x*w);});},
   // Eight rooms seen through a shop window, 5 by 3 m each.
@@ -280,11 +298,8 @@ const all={
     ];
     rooms.forEach((draw,k)=>{
       ox=(k%4)*512;oy=Math.floor(k/4)*512;draw();
-      // Corners get darker, then the metal frame, the door and a few stickers on the glass.
-      for(let y=0;y<512;y++)for(let x=0;x<512;x++){const u=x/512,v=y/512,d=.55+.45*smooth(0,.25,Math.min(u,1-u))*smooth(-.1,.3,v);const i=((oy+y)*W+ox+x)*4;for(let c=0;c<3;c++)p[i+c]*=d;}
-      const f=[.09,.095,.10],door=k%2?.70:.06;for(const x of [0,.335,.66,.988])box(x,0,x+.012,1,f);box(0,.80,1,.815,f);box(0,.985,1,1,f);
-      box(door,0,door+.24,.80,[.5,.6,.6],.06);box(door,0,door+.012,.80,f);box(door+.228,0,door+.24,.80,f);box(door,.785,door+.24,.80,f);box(door,0,door+.24,.03,f);box(door+.195,.30,door+.205,.50,[.75,.75,.75]);
-      const s=k%2?.10:.76;box(s,.42,s+.10,.56,bright(),.85);box(s+.015,.45,s+.085,.462,[.95,.95,.9]);box(s+.015,.485,s+.07,.497,[.95,.95,.9]);
+      // Corners get darker, the frame and the door stand before them in the town.
+      for(let y=0;y<512;y++)for(let x=0;x<512;x++){const u=x/512,v=y/512,d=.72+.28*smooth(0,.2,Math.min(u,1-u))*smooth(-.1,.3,v);const i=((oy+y)*W+ox+x)*4;for(let c=0;c<3;c++)p[i+c]*=d;}
     });
     save("Shop",W,H,p);
   },

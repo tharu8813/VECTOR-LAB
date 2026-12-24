@@ -13,7 +13,8 @@ namespace VectorLab.Research
             // The same fronts in other colours.
             OfficeTwo, BrickTwo, TileTwo, GlassTwo, ApartmentTwo,
             // Homes, parks and the ring road.
-            RoofGreen, RoofTile, RoofRed, Sand, Water, Cable, RoadSign, Panel, LineWhite, LineYellow, Forest, TreeLine }
+            RoofGreen, RoofTile, RoofRed, Sand, Water, Cable, RoadSign, Panel, LineWhite, LineYellow, Forest, TreeLine,
+            ShopGlass, Red, Wood }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -51,6 +52,7 @@ namespace VectorLab.Research
         {
             public Vector3 Foot;
             public int Solid,Lantern=-1;
+            public bool Red;
             // Ns within a few hundredths of a second.
             public float Limit;
             public readonly List<(Vector3 A,Vector3 B,float Ra,float Rb)> Rods=new List<(Vector3,Vector3,float,float)>();
@@ -120,6 +122,7 @@ namespace VectorLab.Research
             foreach(var b in SpatialCity.Blocks)Fill(b);
             Surroundings();
             foreach(var l in SpatialCity.Links)Furnish(l);
+            foreach(var l in SpatialCity.Links)FurnishKerb(l);
             FurnishRing();
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,-1,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
@@ -161,7 +164,7 @@ namespace VectorLab.Research
         private static void Bench(float x,float z,float s,bool alongZ=true)
         {
             void Piece(float across,float along,float y,Vector3 size,Part part)=>bits.Add((alongZ?new Vector3(x+across,Base+y,z+along):new Vector3(x+along,Base+y,z+across),alongZ?size:new Vector3(size.z,size.y,size.x),part));
-            Piece(0,0,.44f,new Vector3(.45f,.06f,1.7f),Part.Bark);Piece(s*.24f,0,.72f,new Vector3(.05f,.36f,1.7f),Part.Bark);
+            Piece(0,0,.44f,new Vector3(.45f,.06f,1.7f),Part.Wood);Piece(s*.24f,0,.72f,new Vector3(.05f,.36f,1.7f),Part.Wood);
             foreach(float e in new[]{-.7f,.7f})Piece(0,e,.2f,new Vector3(.4f,.42f,.07f),Part.Metal);
             float hx=alongZ?.27f:.85f,hz=alongZ?.85f:.27f;poles.Add(new StaticBoxContact(new Vector3(x-hx,-.5f,z-hz),new Vector3(x+hx,Base+.9f,z+hz)));
         }
@@ -264,7 +267,7 @@ namespace VectorLab.Research
         {
             switch(part)
             {
-                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;
+                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:return 200;case Part.ShopGlass:return 160;
                 case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:return 480;
             }
             return float.PositiveInfinity;
@@ -305,11 +308,11 @@ namespace VectorLab.Research
             }
             return list;
         }
-        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign};
+        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Red};
         // What a pole has of one material, moved by "shift".
         private static void DrawStand(Stand s,Part part,MapBuilder b,Vector3 shift)
         {
-            if(part==Part.Metal)foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
+            if(part==(s.Red?Part.Red:Part.Metal))foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
             if(part==Part.RoadSign||part==Part.Metal)foreach(var sign in s.Boards)DrawBoard(b,sign,shift,part==Part.Metal);
             if((part==Part.Metal||part==Part.Lamp)&&s.Lantern>=0)
             {
@@ -395,10 +398,8 @@ namespace VectorLab.Research
                 for(int s=0;s<count;s++)
                 {
                     int sign=dice.Index(ShopKinds),inside=interior[sign];float l=a0+s*w+.24f,r=a0+(s+1)*w-.24f;
-                    float iu=(inside%4)/4f,iv=inside/4*.5f;const float pad=.002f;
-                    B(Part.Shop).Picture(side,inner,l,r,Base+.02f,Base+3.03f,iu+pad,iu+.25f-pad,iv+pad,iv+.5f-pad);
-                    // Low sill, frame and door posts stand in front of the glass.
-                    B(Part.Dark).Ledge(side,inner,l,r,0,Base+.16f,0,.07f,false);
+                    bool corner(int other)=>(h.Shops>>other&1)!=0;
+                    ShopRoom(side,inner,l,r,inside,s==0&&corner(side<2?2:0),s==count-1&&corner(side<2?3:1),new Dice(h.Seed*37+side*101+s),B(Part.Shop),B(Part.Dark),B(Part.Metal),B(Part.Wood),B(Part.ShopGlass),B(Part.Banner));
                     float wide=Math.Min(r-l-.1f,6),high=wide/8,mid=(l+r)*.5f,sy=Base+3.55f;
                     B(Part.Dark).Ledge(side,plane,mid-wide*.5f-.05f,mid+wide*.5f+.05f,sy-high*.5f-.05f,sy+high*.5f+.05f,0,.2f);
                     float su=sign%2*.5f,sv=sign/2/16f;float face=plane+(side%2==0?-.205f:.205f);
