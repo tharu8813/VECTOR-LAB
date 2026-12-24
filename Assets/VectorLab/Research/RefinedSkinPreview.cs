@@ -2581,7 +2581,7 @@ namespace VectorLab.Research
                     }
                 }
                 HudFill(new Rect(16,h-32,w-32,24),HudPanel);
-                HudLabel(new Rect(26,h-30,w-220,22),"WASD DRIVE   SPACE BRAKE   R RESET   P PAUSE   C CAMERA   M SOUND   B BEAMS   F3 DATA   F9 REPORT   H HUD   Y TIME   L LIGHTS",hudSmall,muted);
+                HudLabel(new Rect(26,h-30,w-220,22),DrivingHelp(),hudSmall,muted);
                 if(GUI.Button(new Rect(w-178,h-31,74,22),running?"Pause":"Resume",hudButton))ToggleDrivingPause();
                 if(GUI.Button(new Rect(w-98,h-31,79,22),"Reset",hudButton))ResetPreview();
                 bool tireStatus=spatialSession!=null&&spatialSession.Rig.ExperimentalTireCondition;

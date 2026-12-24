@@ -43,8 +43,10 @@ namespace VectorLab.Research
             MenuCheckGo("Map");while(gameSettings.LastMap!="Meadow")menu.Adjust(1);
             MenuCheckGo("Time");menu.Adjust(1);
             MenuCheckRequire(TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time of day follows the menu");
-            for(int i=0;i<60;i++)yield return null;
+            float wait=Time.unscaledTime+1;while(Time.unscaledTime<wait)yield return null;
+            MenuCheckRequire(spatialMap==SpatialMap.Meadow&&completed==0&&!running,"The scene follows the chosen map and stands still");
             yield return MenuCheckPicture(folder,"02-main-evening");
+            MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
             MenuCheckGo("Volume");menu.Drag(.4f);MenuCheckRequire(Mathf.Abs(AudioListener.volume-.4f)<.001f,"Volume");
             MenuCheckGo("Units");menu.Adjust(1);

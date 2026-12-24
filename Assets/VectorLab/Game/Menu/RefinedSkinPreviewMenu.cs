@@ -24,7 +24,7 @@ namespace VectorLab.Research
         private GameSettings gameSettings=new GameSettings();
         private readonly KeyCode[] keyCodes=new KeyCode[GameSettings.KeyCount],secondKeyCodes=new KeyCode[GameSettings.KeyCount];
         private bool keyCodesReady,menuReady,menuDirty,menuPadUsed,menuCheck;
-        private float menuSaveIn,menuCaptureUntil,menuOrbit;
+        private float menuSaveIn,menuCaptureUntil,menuOrbit,menuMapIn;
         private Action menuLoad;
         private int menuLoadFrame;
         private readonly MenuRepeat menuUp=new MenuRepeat(),menuSide=new MenuRepeat(),menuPadUp=new MenuRepeat(),menuPadSide=new MenuRepeat(),menuStickUp=new MenuRepeat(),menuStickSide=new MenuRepeat();
@@ -96,6 +96,10 @@ namespace VectorLab.Research
                 return false;
             }
             if(!menuCheck)ReadMenuInput();
+            // The scene behind the main menu becomes the chosen map, once the choice rests.
+            if(menu.Page!=MenuPage.Main||menuLoad!=null||MapNames[(int)spatialMap]==gameSettings.LastMap)menuMapIn=.3f;
+            else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
+            {spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);ResetPreview();PausePreview();}
             return true;
         }
         private bool KeyHeld(DriveKey key){ReadyKeys();return Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]);}
@@ -109,6 +113,15 @@ namespace VectorLab.Research
         private void MenuPadProfile(){if(menu!=null)padProfile=gameSettings.Profile(PlayerPrefs.GetString(PadProfileKey,""));}
         private string SpeedUnit=>gameSettings.Mph?"mph":"km/h";
         private int ShownSpeed(double metresPerSecond,int kmh)=>gameSettings.Mph?(int)Math.Round(Math.Min(999,Math.Abs(metresPerSecond)*2.2369363)):kmh;
+
+        // The help line of the instruments, with the player's own keys.
+        private string DrivingHelp()
+        {
+            string Name(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),false).ToUpperInvariant();
+            return Name(DriveKey.Forward)+Name(DriveKey.Left)+Name(DriveKey.Reverse)+Name(DriveKey.Right)+" DRIVE   "+Name(DriveKey.Brake)+" BRAKE   "+
+                Name(DriveKey.Reset)+" RESET   "+Name(DriveKey.Pause)+" PAUSE   "+Name(DriveKey.Camera)+" CAMERA   "+Name(DriveKey.Mute)+" SOUND   B BEAMS   F3 DATA   F9 REPORT   "+
+                Name(DriveKey.Hud)+" HUD   "+Name(DriveKey.TimeOfDay)+" TIME   "+Name(DriveKey.Lights)+" LIGHTS";
+        }
 
         // ---- Settings ----
 
@@ -276,9 +289,9 @@ namespace VectorLab.Research
             menuOrbit+=Time.unscaledDeltaTime*4;
             heading.y=0;heading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
             var from=Quaternion.Euler(0,35+18*Mathf.Sin(menuOrbit*Mathf.Deg2Rad*2),0)*heading;
-            var look=center+Vector3.up*.35f;var position=center+from*6.4f+Vector3.up*1.35f;
+            var look=center+Vector3.up*.35f;var position=center+from*8f+Vector3.up*1.6f;
             // Aim left of the car on the screen, where the menu is.
-            look-=Vector3.Cross(Vector3.up,(look-position).normalized)*1.75f;
+            look-=Vector3.Cross(Vector3.up,(look-position).normalized)*2.35f;
             var pose=RefinedDrivingHandling.ConstrainCamera(new RefinedDrivingHandling.CameraPose(position,look,42),spatialSession.Road);
             drivingCamera.transform.position=transform.TransformPoint(pose.Position);
             drivingCamera.transform.LookAt(transform.TransformPoint(pose.Look));drivingCamera.fieldOfView=pose.Fov;
@@ -293,7 +306,7 @@ namespace VectorLab.Research
         private int menuFirstRow;
         private Vector2 menuMouse=new Vector2(float.NaN,float.NaN);
         private bool menuDragging;
-        private static readonly Color MenuInk=new Color(.03f,.06f,.08f),MenuShade=new Color(.03f,.045f,.06f,.86f),MenuLine=new Color(1,1,1,.07f),MenuMuted=new Color(.67f,.75f,.81f);
+        private static readonly Color MenuInk=new Color(.03f,.06f,.08f),MenuShade=new Color(.03f,.045f,.06f,.86f),MenuLine=new Color(1,1,1,.07f),MenuMuted=new Color(.86f,.9f,.93f);
         private Rect Scaled(float x,float y,float w,float h)=>new Rect(Mathf.Round(x*menuScale),Mathf.Round(y*menuScale),Mathf.Round(w*menuScale),Mathf.Round(h*menuScale));
         private void PrepareMenuStyles()
         {
