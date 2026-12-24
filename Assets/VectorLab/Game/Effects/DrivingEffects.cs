@@ -31,10 +31,10 @@ namespace VectorLab.Game
         private int ticks,sparksLeft;
         private float sparkDue;
         public float SlideLevel(int wheel)=>levels[wheel];
-        public DrivingEffects(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan)
+        public DrivingEffects(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan,CarModel car=null)
         {
             this.session=session??throw new ArgumentNullException(nameof(session));
-            Glass=new WindowGlass(sedan,session.Rig.Model);
+            Glass=car!=null?new WindowGlass(car,session.Rig.Model):new WindowGlass(sedan,session.Rig.Model);
             impulses=new Vector3[session.Rig.Solver.NodeCount];speeds=new Vector3[impulses.Length];
             Clear();
         }

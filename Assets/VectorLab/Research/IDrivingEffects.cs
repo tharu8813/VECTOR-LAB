@@ -9,11 +9,13 @@ namespace VectorLab.Research
     // game assembly, which this one cannot see. Reads the session, never changes it.
     public interface IDrivingEffects
     {
-        void Begin(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan,Transform parent);
+        void Begin(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan,CarModel car,Transform parent);
         // After every physics tick.
         void Step();
         // The drawn sedan of this frame. Folds broken windows away.
         void Body(Vector3[] vertices);
+        // 0 whole, 1 cracked, 2 broken; u and v tell where it was struck.
+        int WindowState(int pane,out float u,out float v);
         void Draw(SpatialDaytime.Time time);
         void End();
         // Pictures of each effect. Pick selects a map by name, assists off.

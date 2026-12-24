@@ -102,6 +102,9 @@ internal static class Program
         yield return ("spatial-meadow-grass",VectorLab.SpatialMeadowGrassChecks.Run);
         yield return ("spatial-crash-settle",VectorLab.SpatialCrashSettleChecks.Run);
         yield return ("spatial-crash-cost",VectorLab.SpatialCrashCostChecks.Run);
+        yield return ("car-model-file",VectorLab.CarModelChecks.RunFile);
+        yield return ("car-model-skin",VectorLab.CarModelChecks.RunSkin);
+        yield return ("car-model-glass",VectorLab.DrivingEffectsChecks.CarGlass);
         yield return ("spatial-wheel-cabin",VectorLab.SpatialWheelCabinChecks.Run);
         yield return ("effects-marks",VectorLab.DrivingEffectsChecks.Marks);
         yield return ("effects-sparks",VectorLab.DrivingEffectsChecks.Sparks);

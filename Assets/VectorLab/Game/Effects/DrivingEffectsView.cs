@@ -60,6 +60,13 @@ namespace VectorLab.Game
         private Layer marks,windows,particles;
         private int glassRevision=-1;
         private bool failed;
+        // An imported car draws its windows itself.
+        private bool ownWindows;
+        public int WindowState(int pane,out float u,out float v)
+        {
+            u=v=.5f;if(effects==null||pane>=effects.Glass.Count)return 0;
+            u=effects.Glass.CrackU(pane);v=effects.Glass.CrackV(pane);return (int)effects.Glass[pane];
+        }
         public DrivingEffects Effects=>effects;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -68,10 +75,10 @@ namespace VectorLab.Game
             if(RenderMaterials.IsHdrp&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-effects-off")<0)
                 DrivingEffectsSlot.Current=new DrivingEffectsView();
         }
-        public void Begin(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan,Transform parent)
+        public void Begin(RefinedSpatialDrivingSession session,RefinedSedanAsset sedan,CarModel car,Transform parent)
         {
-            End();if(session==null)return;
-            effects=new DrivingEffects(session,sedan){Stress=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-effects-stress")>=0};
+            End();if(session==null)return;ownWindows=car!=null;
+            effects=new DrivingEffects(session,sedan,car){Stress=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-effects-stress")>=0};
             var shader=Resources.Load<Shader>("VectorLabDrivingEffects");
             // Without a graphics device the logic still runs in the player check.
             if(shader==null||!shader.isSupported)
@@ -91,7 +98,7 @@ namespace VectorLab.Game
         public void Step()=>effects?.Step();
         public void Body(Vector3[] vertices)
         {
-            if(effects==null)return;
+            if(effects==null||ownWindows)return;
             var glass=effects.Glass;
             for(int p=0;p<glass.Count&&p<8;p++)
             {
@@ -117,7 +124,7 @@ namespace VectorLab.Game
         {
             if(effects==null||marks==null)return;
             var light=Light(time);
-            DrawMarks(light);DrawParticles(light);DrawWindows(light);
+            DrawMarks(light);DrawParticles(light);if(!ownWindows)DrawWindows(light);
         }
         private static readonly Vector4[] MarkColors={new Vector4(.004f,.004f,.0045f,.95f),new Vector4(.062f,.036f,.018f,.82f),new Vector4(.045f,.032f,.016f,.82f)};
         private void DrawMarks(Color light)

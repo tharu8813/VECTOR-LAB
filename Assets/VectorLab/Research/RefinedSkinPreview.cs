@@ -364,6 +364,10 @@ namespace VectorLab.Research
         private GameObject sedanObject;
         private Material[] sedanMaterials;
         private RefinedSedanBinding sedanBinding;
+        // An imported car in place of the sedan; null for the sedan.
+        private CarView carView;
+        private string carName=CarView.Sedan;
+        private Material TailLampMaterial=>carView!=null?carView.TailLamp:sedanMaterials[TailLampPanel];
         private Vector3[] sedanVertices;
         private RefinedSedanAsset sedanAsset;
         private int[][] sedanIndexBuffers;
@@ -468,7 +472,7 @@ namespace VectorLab.Research
                     if(!filter.gameObject.activeInHierarchy)continue;
                     if(filter.sharedMesh==null)throw new InvalidOperationException("Missing active mesh");
                     if(filter.name.StartsWith("Wheel ",StringComparison.Ordinal))wheelCount++;
-                    if(filter.name=="Sedan cosmetic body")bodyCount++;
+                    if(filter.name==(carView!=null?"Car body":"Sedan cosmetic body"))bodyCount++;
                 }
                 if(wheelCount!=4||bodyCount!=1||GetComponentsInChildren<Collider>(true).Length!=0)
                     throw new InvalidOperationException("Release mesh hierarchy invalid");
@@ -935,13 +939,19 @@ namespace VectorLab.Research
                 child.AddComponent<MeshRenderer>().sharedMaterial=material;
             }
             CreateResearchVisuals();
-            if(sedanSource!=null)CreateSedan();
+            var car=spatialSession!=null?CarView.Load(carName):null;
+            if(car!=null)
+            {
+                carView=new CarView(car,model,transform,(name,color)=>MakeMaterial(name,color));
+                foreach(var panel in panels)panel.SetActive(false);
+            }
+            else if(sedanSource!=null)CreateSedan();
             if(drivingMode)
             {
                 CreateDrivingVisuals();
                 CreateDrivingAudio();
             }
-            DrivingEffectsSlot.Current?.Begin(spatialSession,sedanAsset,transform);
+            DrivingEffectsSlot.Current?.Begin(spatialSession,sedanAsset,carView?.Model,transform);
             limit=drivingMode?int.MaxValue:roof?30:24;completed=0;tickClock.Reset();spatialRenderDirty=false;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(drivingMode)running=true;
             else if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
@@ -1361,7 +1371,8 @@ namespace VectorLab.Research
                     }
                 }
             }
-            for(int p=0;p<5;p++)
+            carView?.Pose(pose,components);
+            for(int p=0;p<5&&carView==null;p++)
             {
                 var panel=(RefinedSkinBinding.Panel)p;
                 var mesh=meshes[p];
@@ -1653,6 +1664,7 @@ namespace VectorLab.Research
             {
                 wheels[i]=new GameObject("Wheel "+((RefinedSuspensionSupport.Corner)i));
                 wheels[i].transform.SetParent(transform,false);
+                if(carView!=null){wheels[i].name="Hub "+i;carView.AddWheel(i,wheels[i]);continue;}
                 var filter=wheels[i].AddComponent<MeshFilter>();
                 filter.sharedMesh=drivingWheelMesh;
                 if(spatialSession!=null&&spatialSession.Rig.ExperimentalPressureMechanics)
@@ -1681,7 +1693,10 @@ namespace VectorLab.Research
                     float steer=i<2&&!rig.IsWheelDetached(corner)?(spatialPoseInterpolated?spatialSnapshots.Steering(spatialRenderAlpha):steering):0;
                     var pose=spatialPoseInterpolated?spatialSnapshots.WheelPose(i,spatialRenderAlpha):rig.WheelPose(corner);
                     float spin=spatialPoseInterpolated?spatialSnapshots.WheelSpin(i,spatialRenderAlpha):wheelAngles[i];
-                    wheels[i].transform.localRotation=Quaternion.LookRotation(pose.Forward,pose.Up)*Quaternion.Euler(0,steer,0)*Quaternion.Euler(spin,0,0);
+                    var steered=Quaternion.LookRotation(pose.Forward,pose.Up)*Quaternion.Euler(0,steer,0);
+                    wheels[i].transform.localRotation=steered*Quaternion.Euler(spin,0,0);
+                    carView?.PoseWheel(i,wheels[i].transform.localPosition,steered,!rig.IsWheelDetached(corner),
+                        !rig.ExperimentalPressureMechanics?RefinedUnsprungSuspension.Radius:spatialPoseInterpolated?spatialSnapshots.WheelRadius(i,spatialRenderAlpha):rig.EffectiveTireRadius(corner));
                     if(individualWheelMeshes[i]!=null)
                     {
                         float radius=spatialPoseInterpolated?spatialSnapshots.WheelRadius(i,spatialRenderAlpha):rig.EffectiveTireRadius(corner);
@@ -1761,6 +1776,7 @@ namespace VectorLab.Research
         private float TailGlow=>lastBrake>.02f?2.5f:HeadlightsOn?.45f:0;
         private void UpdateLamps()
         {
+            carView?.Lamps(TailGlow,HeadlightsOn?2:0);
             if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
             {
                 float tail=TailGlow;
@@ -1797,6 +1813,7 @@ namespace VectorLab.Research
             }
             UpdateDrivingAudio();
             DrivingEffectsSlot.Current?.Draw(TimeOfDay);
+            carView?.Glass(DrivingEffectsSlot.Current,TimeOfDay);
             if(solver==null||drivingCamera==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
@@ -1881,6 +1898,15 @@ namespace VectorLab.Research
         {
             spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();PausePreview();
             var camera=drivingCamera;drivingCamera=null;float before=0;int ticks=0;
+            // The run up is too short for high speeds. A push helps, too gentle
+            // each tick for the glass to take it for a knock.
+            while(ticks++<240&&DrivingForwardSpeed<speed)
+            {
+                var push=DriveForward()*Mathf.Min(.25f,speed-DrivingForwardSpeed);
+                for(int i=0;i<model.NodeCount;i++)solver.ApplyImpulse(i,push*model.Node(i).Mass);
+                for(int i=0;i<4;i++)spatialSession.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,push*RefinedSpatialSuspension.WheelMass);
+                StepDrivingForSmoke(true,false,false,0,null,null);
+            }
             while(ticks++<2400&&before-DrivingForwardSpeed<.4f)
             {before=DrivingForwardSpeed;StepDrivingForSmoke(before<speed,false,false,0,null,null);}
             var center=transform.TransformPoint(DrivingCenter);
@@ -1966,7 +1992,7 @@ namespace VectorLab.Research
                 frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
                 var result=RenderCapture.Save(frame,path);
-                if(RenderMaterials.IsHdrp&&Mathf.Abs(sedanMaterials[TailLampPanel].GetColor("_EmissiveColor").r-TailGlow)>.01f)
+                if(RenderMaterials.IsHdrp&&Mathf.Abs(TailLampMaterial.GetColor("_EmissiveColor").r-TailGlow)>.01f)
                     throw new InvalidOperationException("Tail lamp material does not glow");
                 string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
                 string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline}");
@@ -2770,6 +2796,7 @@ namespace VectorLab.Research
             if(obstacleMaterial!=null)Destroy(obstacleMaterial);obstacleMaterial=null;
             if(beamMaterial!=null)Destroy(beamMaterial);beamMaterial=null;
             beamVertices=null;beamIndices=null;
+            carView?.Release();carView=null;
             if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
             if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
             if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);

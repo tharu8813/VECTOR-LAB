@@ -40,11 +40,15 @@ namespace VectorLab.Research
             int still=completed;
             yield return MenuCheckPicture(folder,"01-main");
             MenuCheckRequire(completed==still&&still==0&&!running,"Main menu stands still");
+            MenuCheckRequire(carView!=null&&carName=="Gourami","A new player gets the first car");
+            MenuCheckGo("Car");menu.Adjust(1);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest)yield return null;
+            MenuCheckRequire(carView==null&&sedanObject!=null&&!running,"The sedan replaces it behind the menu");
+            yield return MenuCheckPicture(folder,"01-main-sedan");menu.Adjust(1);
             MenuCheckGo("Map");while(gameSettings.LastMap!="Meadow")menu.Adjust(1);
             MenuCheckGo("Time");menu.Adjust(1);
             MenuCheckRequire(TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time of day follows the menu");
             float wait=Time.unscaledTime+1;while(Time.unscaledTime<wait)yield return null;
-            MenuCheckRequire(spatialMap==SpatialMap.Meadow&&completed==0&&!running,"The scene follows the chosen map and stands still");
+            MenuCheckRequire(spatialMap==SpatialMap.Meadow&&carView!=null&&completed==0&&!running,"The scene follows the chosen map and stands still");
             yield return MenuCheckPicture(folder,"02-main-evening");
             MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");

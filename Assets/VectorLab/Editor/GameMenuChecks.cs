@@ -12,7 +12,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,Graphics=GraphicsPreset.Low,Width=1920,Height=1080,Fullscreen=true,Mph=true,
-                Volume=.35f,SteeringSensitivity=.8f,LastMap="Meadow",LastTime="Night"};
+                Volume=.35f,SteeringSensitivity=.8f,LastMap="Meadow",LastTime="Night",LastCar="Sedan"};
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
             return s;
@@ -23,7 +23,7 @@ namespace VectorLab
             Require(GameSettings.Decode(defaults,out var read)==GameSettings.Source.Current&&read.Encode()==defaults,"Defaults survive");
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
-            Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&
+            Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
                 read.Graphics==GraphicsPreset.Low&&read.Mph&&read.Fullscreen&&read.Volume==.35f,"Read values");
             Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
             Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
@@ -153,6 +153,7 @@ namespace VectorLab
             public readonly List<string> Calls=new List<string>();
             public GameMenu Menu;
             public bool Resumable=true;
+            public IReadOnlyList<string> Cars=>new[]{"Gourami","Sedan"};
             public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow"};
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
@@ -178,6 +179,7 @@ namespace VectorLab
             var host=new Host();var menu=new GameMenu(new GameSettings(),host);host.Menu=menu;var s=menu.Settings;
             menu.Show(MenuPage.Main);
             Require(menu.Rows[menu.Focus].Id=="Start","Start has the focus at first");
+            Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");menu.Adjust(1);Require(s.LastCar=="Sedan","Cars");menu.Submit();Require(s.LastCar=="Gourami","Cars go round");
             Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Meadow","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
@@ -239,6 +241,7 @@ namespace VectorLab
                 }
             }
             foreach(string map in new Host().Maps)Require(MenuText.Has("Map."+map)&&MenuText.About(map,true)!="","Map text "+map);
+            foreach(string car in new Host().Cars)foreach(bool korean in new[]{true,false})Require(MenuText.Has("Car."+car)&&MenuText.About(car,korean)!="","Car text "+car);
             Require(MenuText.Get("Map.City",true)=="City"&&MenuText.About("City",true)=="","A map without text shows its name");
             Console.WriteLine("Menu text: Korean and English for every row");
         }

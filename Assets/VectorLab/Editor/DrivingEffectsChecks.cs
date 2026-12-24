@@ -169,9 +169,9 @@ namespace VectorLab
             public WindowGlass.State[] End;public int[] Cracked,Broken;public DrivingEffects Effects;public RefinedSpatialDrivingSession Car;
             public int Many(WindowGlass.State state){int n=0;foreach(var x in End)if(x==state)n++;return n;}
         }
-        private static Windows Crash(RefinedSedanAsset sedan,StaticBoxContact box,Vector3 speed)
+        private static Windows Crash(RefinedSedanAsset sedan,StaticBoxContact box,Vector3 speed,CarModel car=null)
         {
-            var s=Car(null,new[]{box});var e=new DrivingEffects(s,sedan);var w=new Windows{Effects=e,Car=s};
+            var s=Car(null,new[]{box});var e=new DrivingEffects(s,sedan,car);var w=new Windows{Effects=e,Car=s};
             // Launching is no knock on the glass.
             s.Step(default);e.Step();Launch(s,speed);e.Glass.Follow(s.Rig.Solver);
             int n=e.Glass.Count;w.Cracked=new int[n];w.Broken=new int[n];w.End=new WindowGlass.State[n];
@@ -209,6 +209,22 @@ namespace VectorLab
             for(int i=0;i<60;i++){hard.Car.Step(new Input(gas:true));hard.Effects.Step();}
             for(int p=0;p<8;p++)Require(hard.Effects.Glass[p]==WindowGlass.State.Whole,"Glass stays whole after a reset");
             Debug.Log("VECTOR LAB EFFECTS GLASS PASS | "+all);
+        }
+
+        // The same hits with the seven windows of the imported car.
+        public static void CarGlass()
+        {
+            var car=CarModel.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/Cars/Resources/Gourami.bytes"));Windows gentle=null,middle=null,hard=null,side=null;
+            var pole=new StaticBoxContact(new Vector3(1.25f,-.6f,-.5f),new Vector3(1.7f,3,-.05f));
+            Parallel.Invoke(()=>gentle=Crash(null,Wall(2.6f),new Vector3(0,0,3),car),()=>middle=Crash(null,Wall(2.6f),new Vector3(0,0,12),car),
+                ()=>hard=Crash(null,Wall(2.6f),new Vector3(0,0,16),car),()=>side=Crash(null,pole,new Vector3(8,0,0),car));
+            string Show(Windows w)=>string.Join("",Array.ConvertAll(w.End,x=>x.ToString()[0]));
+            string all=$"wall 3 {Show(gentle)}, 12 {Show(middle)}, 16 {Show(hard)}, side pole 8 {Show(side)}";
+            Require(gentle.End.Length==7&&gentle.Many(WindowGlass.State.Whole)==7,"A bump leaves the car's glass whole: "+all);
+            Require(middle.End[0]==WindowGlass.State.Cracked,"A middling hit cracks the car's windscreen: "+all);
+            Require(hard.End[0]==WindowGlass.State.Broken&&Count(hard.Effects,EffectParticles.Kind.Glass)>=30,"A hard hit breaks it: "+all);
+            Require((int)side.End[5]+(int)side.End[6]>(int)side.End[3]+(int)side.End[4],"The struck side of the car suffers more: "+all);
+            Debug.Log("VECTOR LAB CAR GLASS PASS | "+all);
         }
 
         private static ulong Hash(RefinedSpatialDrivingSession s)

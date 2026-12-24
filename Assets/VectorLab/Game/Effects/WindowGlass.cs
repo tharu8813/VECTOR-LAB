@@ -14,6 +14,8 @@ namespace VectorLab.Game
         // corners. Hard braking and cornering reach .1 m/s and 1%, a 14 km/h
         // wall hit .8 m/s and 8%, a 40 km/h one 3 m/s and 25%.
         public const float CrackShock=2,BreakShock=3.8f,CrackBend=.10f,BreakBend=.24f;
+        // Corners of a small window can hang on nearly the same nodes, m.
+        public const float Shortest=.45f;
         // The pattern shows for a moment before the pieces fall.
         public const int CrackTicks=8;
         // The glass material group of the source sedan, which also holds two mirrors.
@@ -39,7 +41,16 @@ namespace VectorLab.Game
         public float LastBend(int pane)=>bends[pane];
         private readonly float[] shocks,bends;
         // The sedan as it is drawn, with its body already fitted to the wheels.
-        public WindowGlass(RefinedSedanAsset sedan,RefinedFrontChassis model)
+        public WindowGlass(RefinedSedanAsset sedan,RefinedFrontChassis model):this(Quads(sedan),model){}
+        public WindowGlass(CarModel car,RefinedFrontChassis model):this(Quads(car),model){}
+        private static (int[][],Vector3[][]) Quads(CarModel car)
+        {
+            var ids=new int[car.Windows.Length][];var rest=new Vector3[ids.Length][];
+            // The car keeps its own window meshes.
+            for(int i=0;i<ids.Length;i++){ids[i]=new[]{-1,-1,-1,-1};rest[i]=car.Windows[i].Corners;}
+            return (ids,rest);
+        }
+        private static (int[][],Vector3[][]) Quads(RefinedSedanAsset sedan)
         {
             var paneIds=new List<int[]>();var paneRest=new List<Vector3[]>();
             if(sedan!=null&&sedan.panels.Length>Panel)
@@ -56,7 +67,11 @@ namespace VectorLab.Game
                     paneIds.Add(four.ToArray());paneRest.Add(at);
                 }
             }
-            ids=paneIds.ToArray();rest=paneRest.ToArray();states=new State[Count];crackedFor=new int[Count];crackU=new float[Count];crackV=new float[Count];
+            return (paneIds.ToArray(),paneRest.ToArray());
+        }
+        private WindowGlass((int[][] Ids,Vector3[][] Places) quads,RefinedFrontChassis model)
+        {
+            ids=quads.Ids;rest=quads.Places;states=new State[Count];crackedFor=new int[Count];crackU=new float[Count];crackV=new float[Count];
             shocks=new float[Count];bends=new float[Count];
             anchors=new int[Count*4*Near];lengths=new float[Count*6];speeds=new Vector3[anchors.Length];
             for(int p=0;p<Count;p++)
@@ -91,7 +106,7 @@ namespace VectorLab.Game
             for(int a=0;a<4;a++)for(int b=a+1;b<4;b++,at++)
             {
                 float length=(corner[a]-corner[b]).magnitude;
-                if(store)lengths[at]=length;else worst=Mathf.Max(worst,Mathf.Abs(length/lengths[at]-1));
+                if(store)lengths[at]=length;else worst=Mathf.Max(worst,Mathf.Abs(length-lengths[at])/Mathf.Max(lengths[at],Shortest));
             }
             return worst;
         }

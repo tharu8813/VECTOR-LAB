@@ -8,6 +8,7 @@ namespace VectorLab.Game.Menu
     // What the menu asks the game to do.
     public interface IMenuHost
     {
+        IReadOnlyList<string> Cars { get; }
         IReadOnlyList<string> Maps { get; }
         IReadOnlyList<string> Times { get; }
         // Offered sizes, smallest first.
@@ -106,6 +107,7 @@ namespace VectorLab.Game.Menu
             if(row.Kind!=RowKind.Choice)return;
             switch(row.Id)
             {
+                case "Car":Settings.LastCar=Step(host.Cars,Settings.LastCar,direction);break;
                 case "Map":Settings.LastMap=Step(host.Maps,Settings.LastMap,direction);break;
                 case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
                 case "Language":Settings.Language=(MenuLanguage)(((int)Settings.Language+direction+3)%3);break;
@@ -198,6 +200,8 @@ namespace VectorLab.Game.Menu
                 if(Focus>=rows.Count)return "";
                 string id=rows[Focus].Id;
                 if(Page==MenuPage.Main&&(id=="Map"||id=="Start"))return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
+                // Also names who made the car.
+                if(id=="Car")return MenuText.About(Known(host.Cars,Settings.LastCar),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
                 if(id=="Sensitivity")return Text("SensitivityHint");
                 if(Page==MenuPage.Pad&&Settings.Profile(host.StoredPadProfile).ExplicitDevices)return Text("ExplicitPad");
@@ -215,6 +219,7 @@ namespace VectorLab.Game.Menu
             {
                 case MenuPage.Main:
                     Add("Start",Text("Start"));
+                    Add("Car",Text("Car"),RowKind.Choice,Text("Car."+Known(host.Cars,Settings.LastCar)));
                     Add("Map",Text("Map"),RowKind.Choice,Text("Map."+Known(host.Maps,Settings.LastMap)));
                     Add("Time",Text("Time"),RowKind.Choice,Text("Time."+Known(host.Times,Settings.LastTime)));
                     Add("Settings",Text("Settings"));Add("Quit",Text("Quit"));break;

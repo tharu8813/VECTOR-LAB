@@ -29,7 +29,7 @@ namespace VectorLab.Game.Menu
         public int Width,Height;
         public bool Fullscreen,Mph;
         public float Volume=1,SteeringSensitivity=1;
-        public string LastMap="",LastTime="";
+        public string LastMap="",LastTime="",LastCar="";
         private string[] keys=(string[])DefaultKeys.Clone();
         private int[] pad=(int[])DefaultPad.Clone();
         // Axes and buttons for driving in the game's existing profile format.
@@ -167,6 +167,7 @@ namespace VectorLab.Game.Menu
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("lastMap",MenuJson.Quote(LastMap));
             Line("lastTime",MenuJson.Quote(LastTime));
+            Line("lastCar",MenuJson.Quote(LastCar));
             var list=new List<string>();
             for(int i=0;i<KeyCount;i++)list.Add("\n    "+MenuJson.Quote(((DriveKey)i).ToString())+": "+MenuJson.Quote(keys[i]));
             Line("keys","{"+string.Join(",",list)+"\n  }");
@@ -200,6 +201,7 @@ namespace VectorLab.Game.Menu
             if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);
             if(Has("lastMap",out item))bad|=!Name(item,ref settings.LastMap);
             if(Has("lastTime",out item))bad|=!Name(item,ref settings.LastTime);
+            if(Has("lastCar",out item))bad|=!Name(item,ref settings.LastCar);
             if(Has("keys",out item))
             {
                 if(item is Dictionary<string,object> map)

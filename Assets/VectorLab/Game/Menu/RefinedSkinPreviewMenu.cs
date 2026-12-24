@@ -45,9 +45,13 @@ namespace VectorLab.Research
         // Before the first map is built, so the last one is loaded only once.
         private void PrepareMenu()
         {
-            if(menu!=null||!drivingMode||!spatialDrivingMode||Application.isBatchMode)return;
-            string folder=Application.persistentDataPath;
+            if(menu!=null||!drivingMode||!spatialDrivingMode)return;
             var args=Environment.GetCommandLineArgs();
+            // Checks and pictures use the sedan unless a car is named.
+            int car=Array.IndexOf(args,"-vector-car");
+            if(car>=0&&car+1<args.Length)carName=GameMenu.Known(CarView.Names,args[car+1]);
+            if(Application.isBatchMode)return;
+            string folder=Application.persistentDataPath;
             int check=Array.IndexOf(args,MenuCheckFlag);
             menuCheck=check>=0&&check+1<args.Length;
             if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
@@ -58,6 +62,7 @@ namespace VectorLab.Research
             keyCodesReady=false;
             gameSettings.LastMap=GameMenu.Known(MapNames,gameSettings.LastMap);
             gameSettings.LastTime=GameMenu.Known(TimeNames,gameSettings.LastTime);
+            gameSettings.LastCar=carName=GameMenu.Known(CarView.Names,gameSettings.LastCar);
             spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);
             menu=new GameMenu(gameSettings,this);
         }
@@ -97,9 +102,9 @@ namespace VectorLab.Research
             }
             if(!menuCheck)ReadMenuInput();
             // The scene behind the main menu becomes the chosen map, once the choice rests.
-            if(menu.Page!=MenuPage.Main||menuLoad!=null||MapNames[(int)spatialMap]==gameSettings.LastMap)menuMapIn=.3f;
+            if(menu.Page!=MenuPage.Main||menuLoad!=null||MapNames[(int)spatialMap]==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.3f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
-            {spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);ResetPreview();PausePreview();}
+            {spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);carName=gameSettings.LastCar;ResetPreview();PausePreview();}
             return true;
         }
         private bool KeyHeld(DriveKey key){ReadyKeys();return Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]);}
@@ -161,6 +166,7 @@ namespace VectorLab.Research
 
         // ---- What the menu asks for ----
 
+        public IReadOnlyList<string> Cars=>CarView.Names;
         public IReadOnlyList<string> Maps=>MapNames;
         public IReadOnlyList<string> Times=>TimeNames;
         private List<(int Width,int Height)> menuSizes;
@@ -195,9 +201,9 @@ namespace VectorLab.Research
         {
             var map=(SpatialMap)Enum.Parse(typeof(SpatialMap),GameMenu.Known(MapNames,gameSettings.LastMap));
             // The map behind the main menu is ready to drive.
-            bool ready=map==spatialMap&&completed==0&&CanResume;
+            bool ready=map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume;
             CloseMenu();
-            if(ready)RunPreview();else{spatialMap=map;ResetPreview();}
+            if(ready)RunPreview();else{spatialMap=map;carName=gameSettings.LastCar;ResetPreview();}
         });
         public void Resume(){if(!CanResume)return;CloseMenu();cameraSnap=false;RunPreview();}
         public void ResetCar()=>LoadThen(()=>{CloseMenu();ResetPreview();});
