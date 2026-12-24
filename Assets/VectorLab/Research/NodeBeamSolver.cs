@@ -36,8 +36,12 @@ namespace VectorLab.Research
         {
             public readonly int LeftBeam, RightBeam;
             public readonly float Stiffness;
-            public BendSpec(int leftBeam, int rightBeam, float stiffness)
-            { LeftBeam = leftBeam; RightBeam = rightBeam; Stiffness = stiffness; }
+            // Optional: angle in radians a fold may spring back by, rate at
+            // which anything beyond it becomes permanent, and N*m*s/rad.
+            public readonly float YieldAngle, PlasticRate, Damping;
+            public bool Folds => PlasticRate > 0 || Damping > 0;
+            public BendSpec(int leftBeam, int rightBeam, float stiffness, float yieldAngle = 0, float plasticRate = 0, float damping = 0)
+            { LeftBeam = leftBeam; RightBeam = rightBeam; Stiffness = stiffness; YieldAngle = yieldAngle; PlasticRate = plasticRate; Damping = damping; }
         }
 
         private readonly struct BendJoint
@@ -231,7 +235,7 @@ namespace VectorLab.Research
         public double CrushStageResidual { get; private set; }
         public double StageResidualSum=>ConstitutiveStageResidual+DriftStageResidual+ContactStageResidual+CrushStageResidual;
         private double StageEnergy()=>FrozenPotential()+CrushAbsorbedWork()+TotalContactKineticLoss+
-            AxialDampingLoss+AxialPlasticLoss+FractureEnergyLoss-ContactProjectionEnergy+PreciseKineticEnergy();
+            AxialDampingLoss+AxialPlasticLoss+BendDampingLoss+BendPlasticLoss+FractureEnergyLoss-ContactProjectionEnergy+PreciseKineticEnergy();
         private double PreciseKineticEnergy()
         {
             double total=0;
@@ -293,7 +297,7 @@ namespace VectorLab.Research
         {
             if(!trackEnergy) throw new InvalidOperationException("Energy tracking is disabled.");
             return MechanicalEnergy()+CrushAbsorbedWork()+TotalContactKineticLoss+
-                AxialDampingLoss+AxialPlasticLoss+FractureEnergyLoss-
+                AxialDampingLoss+AxialPlasticLoss+BendDampingLoss+BendPlasticLoss+FractureEnergyLoss-
                 AppliedImpulseWork-AppliedLoadWork-GravityWork-ContactProjectionEnergy-initialTrackedEnergy;
         }
 
@@ -334,6 +338,35 @@ namespace VectorLab.Research
         public long SelfContactImpulseCount { get; private set; }
 
         public Vector3 ContactImpulse { get; private set; }
+        // A crash adds thousands of tiny impulses to a large float sum; the
+        // carry keeps what each addition would round away.
+        private Vector3 contactImpulseCarry,staticConstraintCarry,boxImpulseCarry,planeImpulseCarry;
+        // The same for motion. A slow sideways creep is smaller than the last
+        // digit of a position and was dropped every substep; a vibrating car
+        // hid that, a well damped one slowly left its line.
+        private Vector3[] positionCarry,velocityCarry;
+        public bool CarryMotionRounding
+        {
+            get=>positionCarry!=null;
+            set
+            {
+                if(value==CarryMotionRounding)return;
+                positionCarry=value?new Vector3[nodes.Length]:null;velocityCarry=value?new Vector3[nodes.Length]:null;
+            }
+        }
+        private void Move(int i,Vector3 change)
+        {
+            if(positionCarry!=null)positions[i]=AddCarried(positions[i],change,ref positionCarry[i]);
+            else positions[i]+=change;
+        }
+        private static Vector3 AddCarried(Vector3 sum,Vector3 value,ref Vector3 carry)
+        {
+            // By component: this runs for every node and substep.
+            float x=value.x-carry.x,y=value.y-carry.y,z=value.z-carry.z;
+            float nx=sum.x+x,ny=sum.y+y,nz=sum.z+z;
+            carry.x=(nx-sum.x)-x;carry.y=(ny-sum.y)-y;carry.z=(nz-sum.z)-z;
+            sum.x=nx;sum.y=ny;sum.z=nz;return sum;
+        }
         public double ContactKineticLoss { get; private set; }
         public Vector3 ContactFrictionImpulse { get; private set; }
         public double ContactFrictionLoss { get; private set; }
@@ -504,6 +537,124 @@ namespace VectorLab.Research
         public Vector3 Velocity(int i) => velocities[i];
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
+        // Permanent fold of a joint in radians; zero is straight.
+        private float[] foldAngles;
+        // |u+v|^2 at the yield angle: below it a straight joint cannot fold.
+        private float[] foldLimits;
+        public float FoldAngle(int i) => foldAngles[i];
+        public double BendPlasticLoss { get; private set; }
+        public double BendDampingLoss { get; private set; }
+        private bool damaged;
+        // Any broken beam or folded joint since the last reset.
+        public bool Damaged => damaged;
+        private int[] settleParent;
+        private bool[] settleAttached;
+        private long settleRevision = -1;
+        private int settleRoot = -1;
+        // Torn joints and folded sheets rub where the model has free hinges.
+        // Takes that part of the motion of everything still attached to the
+        // root node away which is not motion of the whole: the rigid velocity
+        // and spin, and so both momenta, stay the same.
+        public void SettleDamage(int root, float rate, float dt)
+        {
+            if (root < 0 || root >= nodes.Length || !Finite(rate) || rate < 0 || !Finite(dt) || dt < 0) throw new ArgumentException("Invalid settling");
+            if (!damaged || rate == 0 || dt == 0) return;
+            if (settleParent == null) { settleParent = new int[nodes.Length]; settleAttached = new bool[nodes.Length]; }
+            if (settleRevision != TopologyRevision || settleRoot != root)
+            {
+                for (int i = 0; i < nodes.Length; i++) settleParent[i] = i;
+                for (int i = 0; i < beams.Length; i++) if (!broken[i]) settleParent[SettleRoot(beams[i].A)] = SettleRoot(beams[i].B);
+                for (int i = 0; i < nodes.Length; i++) settleAttached[i] = !nodes[i].Fixed && SettleRoot(i) == SettleRoot(root);
+                settleRevision = TopologyRevision; settleRoot = root;
+            }
+            double mass = 0, cx = 0, cy = 0, cz = 0, vx = 0, vy = 0, vz = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!settleAttached[i]) continue;
+                double m = nodes[i].Mass; var p = positions[i]; var v = velocities[i]; mass += m;
+                cx += m * p.x; cy += m * p.y; cz += m * p.z; vx += m * v.x; vy += m * v.y; vz += m * v.z;
+            }
+            if (mass <= 0) return;
+            cx /= mass; cy /= mass; cz /= mass; vx /= mass; vy /= mass; vz /= mass;
+            double lx = 0, ly = 0, lz = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!settleAttached[i]) continue;
+                double m = nodes[i].Mass, x = positions[i].x - cx, y = positions[i].y - cy, z = positions[i].z - cz;
+                double u = velocities[i].x - vx, v = velocities[i].y - vy, w = velocities[i].z - vz;
+                lx += m * (y * w - z * v); ly += m * (z * u - x * w); lz += m * (x * v - y * u);
+                xx += m * (y * y + z * z); yy += m * (x * x + z * z); zz += m * (x * x + y * y);
+                xy -= m * x * y; xz -= m * x * z; yz -= m * y * z;
+            }
+            double a = yy * zz - yz * yz, b = xz * yz - xy * zz, c = xy * yz - xz * yy, determinant = xx * a + xy * b + xz * c;
+            // A few nodes in a line have no defined spin.
+            if (!(determinant > 1e-9 * xx * yy * zz)) return;
+            double wx = (a * lx + b * ly + c * lz) / determinant;
+            double wy = (b * lx + (xx * zz - xz * xz) * ly + (xy * xz - xx * yz) * lz) / determinant;
+            double wz = (c * lx + (xy * xz - xx * yz) * ly + (xx * yy - xy * xy) * lz) / determinant;
+            double keep = Math.Exp(-(double)rate * dt), loss = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!settleAttached[i]) continue;
+                double x = positions[i].x - cx, y = positions[i].y - cy, z = positions[i].z - cz;
+                double rx = vx + wy * z - wz * y, ry = vy + wz * x - wx * z, rz = vz + wx * y - wy * x;
+                double u = velocities[i].x - rx, v = velocities[i].y - ry, w = velocities[i].z - rz;
+                double before = trackEnergy ? NodeKineticEnergy(i) : 0;
+                velocities[i] = new Vector3((float)(rx + keep * u), (float)(ry + keep * v), (float)(rz + keep * w));
+                if (trackEnergy) loss += before - NodeKineticEnergy(i);
+            }
+            BendDampingLoss += loss;
+        }
+        private int SettleRoot(int i) { while (settleParent[i] != i) i = settleParent[i] = settleParent[settleParent[i]]; return i; }
+        private static double BendAngle(Vector3 u, Vector3 v) => 2 * Math.Asin(Math.Min(1, .5 * Math.Sqrt((u + v).sqrMagnitude)));
+        // k(1 - cos(angle - fold)); the straight form is more accurate near rest.
+        private double BendPotential(int i, Vector3 u, Vector3 v)
+        {
+            var spec = bends[i].Spec;
+            if (foldAngles[i] == 0) return .5 * spec.Stiffness * (u + v).sqrMagnitude;
+            double s = Math.Sin(.5 * (BendAngle(u, v) - foldAngles[i]));
+            return 2 * spec.Stiffness * s * s;
+        }
+        private void FoldForces(int i, float la, float lc, Vector3 u, Vector3 v, float h, out Vector3 fa, out Vector3 fc)
+        {
+            ref readonly BendJoint joint = ref bends[i]; ref readonly BendSpec spec = ref joint.Spec;
+            if (foldAngles[i] == 0)
+            {
+                // Never folded and not about to: the same forces without any
+                // trigonometry. This is every joint of an undamaged car.
+                // Written by component because it runs 165 times per substep.
+                float ox = u.x + v.x, oy = u.y + v.y, oz = u.z + v.z, open = ox * ox + oy * oy + oz * oz;
+                if (open <= foldLimits[i])
+                {
+                    float c = u.x * v.x + u.y * v.y + u.z * v.z; if (c < -1f) c = -1f; else if (c > 1f) c = 1f;
+                    float px = (v.x - c * u.x) / la, py = (v.y - c * u.y) / la, pz = (v.z - c * u.z) / la;
+                    float qx = (u.x - c * v.x) / lc, qy = (u.y - c * v.y) / lc, qz = (u.z - c * v.z) / lc;
+                    ref readonly Vector3 va = ref velocities[joint.A]; ref readonly Vector3 vb = ref velocities[joint.B]; ref readonly Vector3 vc = ref velocities[joint.C];
+                    float turn = px * (va.x - vb.x) + py * (va.y - vb.y) + pz * (va.z - vb.z) + (qx * (vc.x - vb.x) + qy * (vc.y - vb.y) + qz * (vc.z - vb.z));
+                    float sine2 = .5f * open * (2 - .5f * open), drag = spec.Damping * turn / (sine2 > 4e-6f ? sine2 : 4e-6f);
+                    if (trackEnergy) BendDampingLoss += (double)drag * turn * h;
+                    float k = -(spec.Stiffness + drag);
+                    fa.x = k * px; fa.y = k * py; fa.z = k * pz; fc.x = k * qx; fc.y = k * qy; fc.z = k * qz;
+                    return;
+                }
+            }
+            double angle = BendAngle(u, v), bent = angle - foldAngles[i], excess = Math.Abs(bent) - spec.YieldAngle;
+            if (excess > 0 && spec.PlasticRate > 0)
+            {
+                double before = trackEnergy ? BendPotential(i, u, v) : 0;
+                foldAngles[i] = (float)Math.Max(0, foldAngles[i] + Math.Sign(bent) * excess * (1 - Math.Exp(-spec.PlasticRate * h)));
+                bent = angle - foldAngles[i];damaged = true;
+                if (trackEnergy) BendPlasticLoss += Math.Max(0, before - BendPotential(i, u, v));
+            }
+            // Gradient of the angle. Its direction fades out where the joint
+            // is straight and has none.
+            float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f), sine = Mathf.Max((float)Math.Sin(angle), .002f);
+            Vector3 ga = (v - cosine * u) / (la * sine), gc = (u - cosine * v) / (lc * sine);
+            float rate = Vector3.Dot(ga, velocities[joint.A] - velocities[joint.B]) + Vector3.Dot(gc, velocities[joint.C] - velocities[joint.B]);
+            if (trackEnergy) BendDampingLoss += (double)spec.Damping * rate * rate * h;
+            float moment = spec.Stiffness * (float)Math.Sin(bent) + spec.Damping * rate;
+            fa = -moment * ga; fc = -moment * gc;
+        }
         public bool IsBroken(int i) => broken[i];
         // Monotonic invalidation token, including reset even at equal broken counts.
         public long TopologyRevision { get; private set; }
@@ -544,7 +695,7 @@ namespace VectorLab.Research
             float strain=(length-originalLengths[i])/originalLengths[i];
             float force=BeamAxialForce(i);
             double before=trackEnergy?AxialEnergy(i,length)+BendingEnergy()+TwistEnergy():0;
-            broken[i]=true;TopologyRevision++;
+            broken[i]=true;damaged=true;TopologyRevision++;
             double loss=trackEnergy?Math.Max(0,before-BendingEnergy()-TwistEnergy()):0;
             if(trackEnergy) FractureEnergyLoss+=loss;
             failures[i]=new BeamFailure(cause,ElapsedTime,strain,force,loss);
@@ -823,13 +974,15 @@ namespace VectorLab.Research
                 stiffnessSum[spec.A] += Mathf.Max(spec.Elastic,spec.TensionStiffness); stiffnessSum[spec.B] += Mathf.Max(spec.Elastic,spec.TensionStiffness);
             }
             bends = new BendJoint[bendSpecs?.Length ?? 0];
+            foldAngles = new float[bends.Length];foldLimits = new float[bends.Length];
             var bendPairs = new System.Collections.Generic.HashSet<long>();
             for (int i = 0; i < bends.Length; i++)
             {
                 var spec = bendSpecs[i];
                 int l = spec.LeftBeam, r = spec.RightBeam;
                 if (l < 0 || l >= beams.Length || r < 0 || r >= beams.Length || l == r ||
-                    !Finite(spec.Stiffness) || spec.Stiffness <= 0f)
+                    !Finite(spec.Stiffness) || spec.Stiffness <= 0f || !Finite(spec.YieldAngle) || spec.YieldAngle < 0f ||
+                    !Finite(spec.PlasticRate) || spec.PlasticRate < 0f || !Finite(spec.Damping) || spec.Damping < 0f)
                     throw new ArgumentException("Invalid bending joint.");
                 long key = ((long)Math.Min(l, r) << 32) | (uint)Math.Max(l, r);
                 if (!bendPairs.Add(key)) throw new ArgumentException("Duplicate bending joint.");
@@ -842,6 +995,8 @@ namespace VectorLab.Research
                 if (a == c || (u + v).sqrMagnitude > 1e-8f)
                     throw new ArgumentException("Only initially straight bending joints are supported.");
                 bends[i] = new BendJoint(spec, a, b, c);
+                double limit = 2 * Math.Sin(.5 * Math.Min(spec.YieldAngle, Math.PI));
+                foldLimits[i] = spec.PlasticRate > 0 ? (float)(limit * limit) : float.PositiveInfinity;
                 // Conservative initial rate estimate; active joints also check
                 // current lengths before applying forces. Not a stability proof.
                 float minLength = Mathf.Min(originalLengths[l], originalLengths[r]);
@@ -1042,11 +1197,13 @@ namespace VectorLab.Research
             Array.Clear(broken, 0, broken.Length);TopologyRevision++;
             Array.Clear(failures,0,failures.Length);ElapsedTime=0;
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
+            Array.Clear(foldAngles, 0, foldAngles.Length);BendPlasticLoss=BendDampingLoss=0;
             foreach (var element in crush) element.Reset();
             Array.Clear(nodeStaticImpulses,0,nodeStaticImpulses.Length);
             Array.Clear(nodeConstraintImpulses,0,nodeConstraintImpulses.Length);
             Array.Clear(nodeStaticHits,0,nodeStaticHits.Length);
-            ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
+            if(positionCarry!=null){Array.Clear(positionCarry,0,positionCarry.Length);Array.Clear(velocityCarry,0,velocityCarry.Length);}
+            ContactImpulse = contactImpulseCarry = staticConstraintCarry = boxImpulseCarry = planeImpulseCarry = Vector3.zero;damaged=false; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0; PlaneContactImpulseCount = 0;
             BoxContactImpulse=PlaneContactImpulse=Vector3.zero;
@@ -1165,7 +1322,7 @@ namespace VectorLab.Research
                 Array.Clear(energyContactSeen,0,energyContactSeen.Length);
             }
             double stageStart=auditDiscreteStages?StageEnergy():0;
-            double dampingStart=AxialDampingLoss;
+            double dampingStart=AxialDampingLoss+BendDampingLoss;
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             ProfileMark(ref materialProfile,ProfileStage.MaterialSetup);
             if(axialGeometryKernel!=null&&beams.Length>0)
@@ -1282,8 +1439,13 @@ namespace VectorLab.Research
                 float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f);
                 // U = k(1 + u dot v); F = -gradient(U). No singular acos
                 // derivative at the straight rest configuration.
-                Vector3 fa = -joint.Spec.Stiffness / la * (v - cosine * u);
-                Vector3 fc = -joint.Spec.Stiffness / lc * (u - cosine * v);
+                Vector3 fa,fc;
+                if(joint.Spec.Folds)FoldForces(i,la,lc,u,v,h,out fa,out fc);
+                else
+                {
+                    fa = -joint.Spec.Stiffness / la * (v - cosine * u);
+                    fc = -joint.Spec.Stiffness / lc * (u - cosine * v);
+                }
                 forces[joint.A] += fa; forces[joint.C] += fc;
                 forces[joint.B] -= fa + fc;
             }
@@ -1299,7 +1461,7 @@ namespace VectorLab.Research
             ProfileMark(ref materialProfile,ProfileStage.TwistForces);
             // Damping is accumulated during force assembly but belongs to
             // the subsequent kick/drift stage, not the material update.
-            double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss-dampingStart):0;
+            double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss+BendDampingLoss-dampingStart):0;
             if(auditDiscreteStages)ConstitutiveStageResidual+=stageMaterial-stageStart;
             ProfileMark(ref materialProfile,ProfileStage.MaterialAudit);
             ProfileMark(ref profile,ProfileStage.Material);
@@ -1319,14 +1481,15 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
-                velocities[i] += forces[i] * (h / nodes[i].Mass);
+                if (velocityCarry != null) velocities[i] = AddCarried(velocities[i], forces[i] * (h / nodes[i].Mass), ref velocityCarry[i]);
+                else velocities[i] += forces[i] * (h / nodes[i].Mass);
                 if (!continuousSelfContact && selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
                 if (!continuousSelfContact&&!continuousFaceContact&&!velocityRestingContact)
                 {
                     if (continuousStaticContact) DriftWithStaticSweep(i, h);
-                    else positions[i] += velocities[i] * h;
+                    else Move(i, velocities[i] * h);
                 }
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
@@ -1473,7 +1636,7 @@ namespace VectorLab.Research
                 Vector3 reaction=row.Normal*(float)row.Lambda;
                 if(row.A<0)
                 {
-                    StaticConstraintImpulse+=reaction*h;nodeConstraintImpulses[row.I]+=reaction*h;
+                    StaticConstraintImpulse=AddCarried(StaticConstraintImpulse,reaction*h,ref staticConstraintCarry);nodeConstraintImpulses[row.I]+=reaction*h;
                     StaticConstraintCount++;
                     if(trackEnergy)constraintReactions[row.I]+=reaction;
                 }
@@ -1665,7 +1828,7 @@ namespace VectorLab.Research
             Vector3 previous=forces[i];
             forces[i]+=reaction;
             reaction=forces[i]-previous;
-            StaticConstraintImpulse+=reaction*h;
+            StaticConstraintImpulse=AddCarried(StaticConstraintImpulse,reaction*h,ref staticConstraintCarry);
             nodeConstraintImpulses[i]+=reaction*h;
             StaticConstraintCount++;
             if(trackEnergy) constraintReactions[i]+=reaction;
@@ -1697,7 +1860,7 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
                 if (!nodes[i].Fixed)
                 {
-                    positions[i] += velocities[i] * seconds;
+                    Move(i,velocities[i]*seconds);
                     if (!Finite(positions[i])) throw new InvalidOperationException("Nonfinite swept drift; reset required.");
                 }
         }
@@ -1886,7 +2049,7 @@ namespace VectorLab.Research
             {
                 if(!FindStaticHit(i,remaining,out var hit))
                 {
-                    positions[i]+=velocities[i]*remaining;
+                    Move(i,velocities[i]*remaining);
                     return;
                 }
                 positions[i]+=velocities[i]*(remaining*(float)hit.Time);
@@ -1918,7 +2081,7 @@ namespace VectorLab.Research
                 }
                 if(projected||result.Impulse.sqrMagnitude>0) energyContactSeen[i]=true;
             }
-            ContactImpulse += result.Impulse;
+            ContactImpulse = AddCarried(ContactImpulse,result.Impulse,ref contactImpulseCarry);
             nodeStaticImpulses[i]+=result.Impulse;
             ContactKineticLoss += result.KineticLoss;
             ContactFrictionImpulse += result.FrictionImpulse;
@@ -1928,8 +2091,8 @@ namespace VectorLab.Research
             {
                 ContactImpulseCount++;
                 nodeStaticHits[i]++;
-                if (box){BoxContactImpulseCount++;BoxContactImpulse+=result.Impulse;}
-                else{PlaneContactImpulseCount++;PlaneContactImpulse+=result.Impulse;}
+                if (box){BoxContactImpulseCount++;BoxContactImpulse=AddCarried(BoxContactImpulse,result.Impulse,ref boxImpulseCarry);}
+                else{PlaneContactImpulseCount++;PlaneContactImpulse=AddCarried(PlaneContactImpulse,result.Impulse,ref planeImpulseCarry);}
             }
         }
 
@@ -2297,9 +2460,10 @@ namespace VectorLab.Research
 
         public Vector3 Momentum()
         {
-            Vector3 sum = Vector3.zero;
-            for (int i = 0; i < nodes.Length; i++) sum += nodes[i].Mass * velocities[i];
-            return sum;
+            double x = 0, y = 0, z = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {double m = nodes[i].Mass; var v = velocities[i]; x += m * v.x; y += m * v.y; z += m * v.z;}
+            return new Vector3((float)x, (float)y, (float)z);
         }
 
         public Vector3 AngularMomentum(Vector3 origin)
@@ -2319,8 +2483,7 @@ namespace VectorLab.Research
                 var j = bends[i];
                 Vector3 u = (positions[j.A] - positions[j.B]).normalized;
                 Vector3 v = (positions[j.C] - positions[j.B]).normalized;
-                // Equivalent to k(1 + cos(theta)), more accurate near straight.
-                sum += .5 * j.Spec.Stiffness * (u + v).sqrMagnitude;
+                sum += BendPotential(i, u, v);
             }
             return sum;
         }
@@ -2430,7 +2593,7 @@ namespace VectorLab.Research
                 {
                     int i=id-bendStart;if(!BendActive(i))continue;var j=bends[i];
                     Vector3 u=(positions[j.A]-positions[j.B]).normalized,v=(positions[j.C]-positions[j.B]).normalized;
-                    bend+=.5*j.Spec.Stiffness*(u+v).sqrMagnitude;
+                    bend+=BendPotential(i,u,v);
                 }
                 else
                 {

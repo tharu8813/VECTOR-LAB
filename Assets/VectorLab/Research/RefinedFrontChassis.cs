@@ -81,6 +81,18 @@ namespace VectorLab.Research
         // casings, 1.6% elsewhere), so only crashes bend them. Tuned to the
         // rebound of real cars, not to measured material data.
         public const float CasingStiffness=1e6f,CasingYield=.005f,StructureYield=.02f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
+        // Sheet metal keeps a fold and does not flap. The elastic skin and weakly
+        // damped frame kept swinging for seconds after a crash, like jelly.
+        // Folds past these angles (radians) stay; bending stiffness is in
+        // N*m/rad, damping relative to critical. Tuned by eye and settling time.
+        public const float SkinBend=1000,SkinFold=.06f,FrameBendScale=20,FrameFold=.05f,FoldDamping=.4f,BeamDamping=.4f,MountDampingScale=8;
+        // Highest damping rate per second a node may get: what 110 of the
+        // session's 112 substeps per tick can integrate. More would cost
+        // extra substeps for the whole car (1.8 to 6.5 ms per tick, measured).
+        public const float DampingRateLimit=3300;
+        // Rate per second at which a damaged car's rattling dies away, once
+        // the obstacle pushes less than the impulse per tick (about 1 g).
+        public const float SettleRate=20,SettleImpulse=100;
         public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
             YieldingStructure=yieldingStructure;
@@ -266,12 +278,41 @@ namespace VectorLab.Research
                 }
             }
             if(yieldingStructure)
+            {
+                var added=new float[bs.Count];var own=new float[ns.Count];var extra=new float[ns.Count];
+                for(int i=0;i<bs.Count;i++)
+                {
+                    var b=bs[i];own[b.A]+=b.Damping;own[b.B]+=b.Damping;
+                    if(b.TensionOnly)continue;
+                    float ma=ns[b.A].Mass,mb=ns[b.B].Mass;
+                    float damping=Math.Max(b.Damping,2*BeamDamping*(float)Math.Sqrt(b.Stiffness*ma*mb/(ma+mb)));
+                    bool Powertrain(int n)=>n>=IntegratedPowertrainChassis.EngineStart&&n<IntegratedPowertrainChassis.EngineStart+16;
+                    if(Powertrain(b.A)!=Powertrain(b.B))damping*=MountDampingScale;
+                    added[i]=damping-b.Damping;extra[b.A]+=added[i];extra[b.B]+=added[i];
+                }
+                // Share of the wish each node can take.
+                float Share(int n)=>extra[n]<=0?1:Mathf.Clamp((.5f*DampingRateLimit*ns[n].Mass-own[n])/extra[n],0,1);
                 for(int i=0;i<bs.Count;i++)
                 {
                     var b=bs[i];
-                    if(b.PlasticRate>0||b.MaxPlasticStrain>0||b.TensionOnly)continue;
-                    bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,b.Damping,b.Stiffness>=CasingStiffness?CasingYield:StructureYield,
+                    if(b.TensionOnly)continue;
+                    float damping=b.Damping+added[i]*Math.Min(Share(b.A),Share(b.B));
+                    if(b.PlasticRate>0)bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.YieldStrain,b.BreakStrain,StructurePlasticRate,b.MaxPlasticStrain);
+                    else bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.Stiffness>=CasingStiffness?CasingYield:StructureYield,
                         b.BreakStrain,StructurePlasticRate,StructureMaxPlasticStrain);
+                }
+            }
+            if(yieldingStructure)
+                for(int i=0;i<js.Count;i++)
+                {
+                    var j=js[i];var l=bs[j.LeftBeam];var r=bs[j.RightBeam];
+                    int middle=l.A==r.A||l.A==r.B?l.A:l.B,a=l.A==middle?l.B:l.A,c=r.A==middle?r.B:r.A;
+                    bool skin=j.Stiffness<100;float k=skin?SkinBend:j.Stiffness*FrameBendScale;
+                    double la=(ns[a].Position-ns[middle].Position).magnitude,lc=(ns[c].Position-ns[middle].Position).magnitude;
+                    // Inertia of the fold: both ends against the middle.
+                    double inverse=1/(ns[a].Mass*la*la)+1/(ns[c].Mass*lc*lc)+(1/la+1/lc)*(1/la+1/lc)/ns[middle].Mass;
+                    js[i]=new NodeBeamSolver.BendSpec(j.LeftBeam,j.RightBeam,k,skin?SkinFold:FrameFold,StructurePlasticRate,
+                        (float)(2*FoldDamping*Math.Sqrt(k/inverse)));
                 }
             nodes=ns.ToArray();beams=bs.ToArray();bends=js.ToArray();faces=fs.ToArray();
             if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=baseBeams+(DrivingSupports?DrivingSupportCount:0)||

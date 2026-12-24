@@ -49,9 +49,9 @@ namespace VectorLab
         private static RefinedSpatialDrivingSession Create(bool recenter=true,StaticBoxContact[] boxes=null)=>
             new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,
                 experimentalAbs:true,experimentalTcs:true,obstacles:boxes){RecenterOrigin=recenter};
-        // Full throttle with the wheel released. Without re-centring, float
-        // rounding shakes the drivetrain and pushes the car tens of metres
-        // off its line; the contact shortcuts are checked in that state too.
+        // Full throttle with the wheel released. The car keeps its
+        // line and the contact shortcuts work, also with a fixed origin where
+        // coordinates are large.
         private static string Straight(bool recenter)
         {
             var s=Create(recenter);
@@ -73,17 +73,29 @@ namespace VectorLab
             Require(far>200&&queries<20000L*far,"Exact face tests beyond 1 km: "+queries+" in "+far+" ticks");
             Require(residual<.2&&s.ForwardSpeed>17&&s.Rig.BrokenGuideCount==0,"Drives normally beyond 1 km "+residual);
             Require(jump<.2f,"World position stays continuous "+jump);
+            Require(side<1,"Straight line with the wheel released "+side);
             if(recenter)
             {
                 Require(solver.Origin.z>=896&&Math.Abs(solver.LocalPosition(14).z)<200,"Origin follows the car");
-                Require(side<1,"Straight line with the wheel released "+side);
                 s.Reset();
                 Require(solver.Origin==Vector3.zero&&Math.Abs(s.Center.z)<1&&
                     s.Rig.HubPosition(RefinedSuspensionSupport.Corner.FrontLeft).z<3,"Reset returns to the start");
             }
-            else Require(side>5&&solver.Origin==Vector3.zero,"The scenario still provokes the drift "+side);
+            else Require(solver.Origin==Vector3.zero,"Fixed origin");
             return string.Format(CultureInfo.InvariantCulture,"{0} {1:F2} m aside, residual {2:F4} Ns",
                 recenter?"re-centred":"fixed origin",side,residual);
+        }
+        // Without both cures, re-centring and the rounding carry, the car must
+        // still leave its line; otherwise the runs above prove nothing.
+        private static float Uncured()
+        {
+            var s=Create(false);s.Rig.Solver.CarryMotionRounding=false;int ticks=0;
+            while(Math.Abs(s.Center.x)<=5)
+            {
+                Require(ticks++<120*70&&s.Center.z<1060,"The scenario still provokes the drift "+s.Center.x);
+                s.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+            }
+            return s.Center.z;
         }
         // The start area must not change at all.
         private static void PadParity()
@@ -116,10 +128,10 @@ namespace VectorLab
         }
         public static void Run()
         {
-            string on=null,off=null;float wall=0;
-            Parallel.Invoke(Bounds,()=>on=Straight(true),()=>off=Straight(false),PadParity,()=>wall=FarWall());
+            string on=null,off=null;float wall=0,uncured=0;
+            Parallel.Invoke(Bounds,()=>on=Straight(true),()=>off=Straight(false),()=>uncured=Uncured(),PadParity,()=>wall=FarWall());
             Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                "VECTOR LAB SPATIAL FAR DRIVE PASS | 1060 m | {0} | {1} | wall at 320 m stops the front at {2:F3} m | start area identical",on,off,wall));
+                "VECTOR LAB SPATIAL FAR DRIVE PASS | 1060 m | {0} | {1} | without either cure 5 m aside after {3:F0} m | wall at 320 m stops the front at {2:F3} m | start area identical",on,off,wall,uncured));
         }
     }
 }

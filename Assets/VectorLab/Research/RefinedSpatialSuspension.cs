@@ -756,7 +756,7 @@ namespace VectorLab.Research
                 Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
-            Solver.CullStaticPairs=true;Solver.ContinueThroughSevereDamage=true;
+            Solver.CullStaticPairs=true;Solver.ContinueThroughSevereDamage=true;Solver.CarryMotionRounding=true;
             graph=new RefinedComponentGraph(model,Solver);
             if(experimentalStructuralPowertrain)powertrainStructure=new SpatialPowertrainStructure(model,Solver,graph);
             Reset();
@@ -1917,6 +1917,8 @@ namespace VectorLab.Research
                 var held=Solver.StaticConstraintImpulse-constraintBefore;
                 bodyContact+=held;obstacleBody=Solver.BoxContactImpulse-boxBefore+held;
             }
+            if(Model.YieldingStructure&&obstacleBody.magnitude<RefinedFrontChassis.SettleImpulse)
+                Solver.SettleDamage(14,RefinedFrontChassis.SettleRate,dt);
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
                 new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),bodyContact,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,

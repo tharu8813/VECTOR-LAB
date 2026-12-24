@@ -59,6 +59,7 @@ namespace VectorLab
                 watched++;Require(!solver.IsBroken(i)&&solver.RestLength(i)==rest[i],"Driving bent beam "+i);
             }
             Require(watched>50,"Structure beams "+watched);
+            for(int i=0;i<s.Rig.Model.BendCount;i++)Require(solver.FoldAngle(i)==0,"Driving folded joint "+i);
             return watched+" structure beams stay straight while driving";
         }
         private static string Collapsed()
