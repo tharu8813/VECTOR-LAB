@@ -292,10 +292,14 @@ namespace VectorLab.Research
         public double FractureEnergyLoss { get; private set; }
         // Signed change in frozen-state structural potential during contact projection.
         public double ContactProjectionEnergy { get; private set; }
+        // The only energy term whose cost grows with contacts. Nothing in the
+        // motion depends on it, so the game leaves it out; the balance is then unavailable.
+        public bool TrackProjectionEnergy { get; set; }=true;
         public double ContactNormalLoss => TotalContactKineticLoss-ContactFrictionLoss;
         public double EnergyBalanceResidual()
         {
             if(!trackEnergy) throw new InvalidOperationException("Energy tracking is disabled.");
+            if(!TrackProjectionEnergy) throw new InvalidOperationException("Projection energy is not tracked.");
             return MechanicalEnergy()+CrushAbsorbedWork()+TotalContactKineticLoss+
                 AxialDampingLoss+AxialPlasticLoss+BendDampingLoss+BendPlasticLoss+FractureEnergyLoss-
                 AppliedImpulseWork-AppliedLoadWork-GravityWork-ContactProjectionEnergy-initialTrackedEnergy;
@@ -2055,9 +2059,10 @@ namespace VectorLab.Research
         private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box,float startClearance)
         {
             bool projected=trackEnergy&&(positions[i].x!=result.Position.x||positions[i].y!=result.Position.y||positions[i].z!=result.Position.z);
-            double before=projected?StaticProjectionPotential(i):0;
+            bool measured=projected&&TrackProjectionEnergy;
+            double before=measured?StaticProjectionPotential(i):0;
             positions[i] = result.Position;
-            if(projected) ContactProjectionEnergy+=StaticProjectionPotential(i)-before;
+            if(measured) ContactProjectionEnergy+=StaticProjectionPotential(i)-before;
             velocities[i] = result.Velocity;
             if(trackEnergy)
             {
@@ -2235,8 +2240,98 @@ namespace VectorLab.Research
             if(nodes[i].Fixed) FaceContactSupportImpulse-=impulse;
             else velocities[i]+=impulse*InverseMass(i);
         }
+        // Faces near enough to touch their node. The list holds until parts have
+        // moved NearFaceTravel against each other, whatever moved them, so far
+        // faces are skipped without changing a single contact.
+        public bool CullFaceContacts { get; set; }
+        public long NearFaceBuilds { get; private set; }
+        public int NearFaceCount { get; private set; }
+        private const float NearFaceTravel=.05f;
+        // Rounding of the travel itself, on top of the bounds' own margin.
+        private const float NearFaceMargin=NearFaceTravel+.001f;
+        private int[] faceNodes,nearGroups,nearStarts,nearFaces;
+        private Vector3[] nearOrigins;
+        private Vector3 nearLow,nearHigh;
+        private int nearGroupCount=-1;
+        private void BuildNearFaces()
+        {
+            if(faceNodes==null)
+            {
+                var used=new System.Collections.Generic.SortedSet<int>();
+                foreach(var f in faceContacts){used.Add(f.Node);used.Add(f.A);used.Add(f.B);used.Add(f.C);}
+                faceNodes=new int[used.Count];used.CopyTo(faceNodes);
+                nearOrigins=new Vector3[nodes.Length];
+                nearGroups=new int[faceGroups.Length];nearStarts=new int[faceGroups.Length+1];nearFaces=new int[faceContacts.Length];
+            }
+            foreach(int i in faceNodes)nearOrigins[i]=positions[i];
+            nearLow=nearHigh=Vector3.zero;nearGroupCount=0;int count=0;
+            for(int g=0;g<faceGroups.Length;g++)
+            {
+                int first=count;
+                foreach(int index in faceGroups[g])
+                {
+                    var f=faceContacts[index];
+                    if(!NodeFaceContact.Apart(positions[f.Node],positions[f.A],positions[f.B],positions[f.C],nodes[f.Node].Radius+NearFaceMargin))
+                        nearFaces[count++]=index;
+                }
+                if(count==first)continue;
+                nearGroups[nearGroupCount]=g;nearStarts[nearGroupCount++]=first;
+            }
+            nearStarts[nearGroupCount]=NearFaceCount=count;NearFaceBuilds++;
+        }
+        private void AddNearTravel(int i)
+        {
+            Vector3 p=positions[i],o=nearOrigins[i];float x=p.x-o.x,y=p.y-o.y,z=p.z-o.z;
+            // Math.Min and Max keep a nonfinite value, which then forces a new list.
+            nearLow.x=Math.Min(nearLow.x,x);nearLow.y=Math.Min(nearLow.y,y);nearLow.z=Math.Min(nearLow.z,z);
+            nearHigh.x=Math.Max(nearHigh.x,x);nearHigh.y=Math.Max(nearHigh.y,y);nearHigh.z=Math.Max(nearHigh.z,z);
+        }
+        private bool NearFacesHold=>nearHigh.x-nearLow.x<=NearFaceTravel&&nearHigh.y-nearLow.y<=NearFaceTravel&&nearHigh.z-nearLow.z<=NearFaceTravel;
+        private void UpdateNearFaces()
+        {
+            if(nearGroupCount<0){BuildNearFaces();return;}
+            nearLow=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);nearHigh=-nearLow;
+            foreach(int i in faceNodes)AddNearTravel(i);
+            if(!NearFacesHold)BuildNearFaces();
+        }
+        private bool ResolveNearFaceSweep(bool allowRestitution)
+        {
+            long profile=ProfileStart();bool changed=false;
+            UpdateNearFaces();
+            for(int n=0;n<nearGroupCount;n++)
+            {
+                int selected=-1;
+                NodeFaceContact.Closest g=default;
+                for(int k=nearStarts[n];k<nearStarts[n+1];k++)
+                {
+                    int index=nearFaces[k];var candidate=faceContacts[index];float radius=nodes[candidate.Node].Radius;
+                    Vector3 p=positions[candidate.Node],a0=positions[candidate.A],b0=positions[candidate.B],c0=positions[candidate.C];
+                    if(NodeFaceContact.Apart(p,a0,b0,c0,radius)||NodeFaceContact.OffPlane(p,a0,b0,c0,radius)){DiscreteFaceBoundsRejected++;continue;}
+                    DiscreteFaceGeometryQueries++;
+                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0,true);
+                    if(selected<0||q.Distance<g.Distance){selected=index;g=q;}
+                }
+                if(selected<0)continue;
+                var f=faceContacts[selected];
+                float depth=nodes[f.Node].Radius-g.Distance;
+                // Exactly on the face there is no side to push to; the next substep has one.
+                if(depth<0||g.Distance<=1e-7f)continue;
+                bool impulse=ApplyFaceResponse(selected,g,depth,allowRestitution);
+                changed|=depth>0||impulse;
+                if(depth<=0)continue;
+                AddNearTravel(f.Node);AddNearTravel(f.A);AddNearTravel(f.B);AddNearTravel(f.C);
+                if(NearFacesHold)continue;
+                // Go on after this group in the new list.
+                int done=nearGroups[n];BuildNearFaces();
+                n=-1;while(n+1<nearGroupCount&&nearGroups[n+1]<=done)n++;
+            }
+            ProfileMark(ref profile,ProfileStage.FaceSweep);
+            return changed;
+        }
         private bool ResolveFaceSweep(bool allowRestitution)
         {
+            if(CullFaceContacts&&ContinueThroughSevereDamage&&rejectDiscreteFaceBounds&&!continuousFaceContact)
+                return ResolveNearFaceSweep(allowRestitution);
             long profile=ProfileStart();bool changed=false;
             // Static/self contact and drift can move vertices between sweeps.
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
@@ -2375,13 +2470,14 @@ namespace VectorLab.Research
             double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;
             if(depth>0)
             {
-                double before=trackEnergy?FaceProjectionPotential(faceIndex):0;
+                bool measured=trackEnergy&&TrackProjectionEnergy;
+                double before=measured?FaceProjectionPotential(faceIndex):0;
                 Vector3 correction=n*(float)(depth/effective);
                 positions[i]+=correction*wi;
                 positions[a]-=correction*(wa*w.x);
                 positions[b]-=correction*(wb*w.y);
                 positions[c]-=correction*(wc*w.z);
-                if(trackEnergy) ContactProjectionEnergy+=FaceProjectionPotential(faceIndex)-before;
+                if(measured) ContactProjectionEnergy+=FaceProjectionPotential(faceIndex)-before;
                 FaceContactCorrectionDistance+=depth;
             }
             float vn=Vector3.Dot(velocities[i]-(velocities[a]*w.x+velocities[b]*w.y+velocities[c]*w.z),n);

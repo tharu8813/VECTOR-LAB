@@ -101,6 +101,7 @@ internal static class Program
         yield return ("spatial-runway-scenery",VectorLab.SpatialRunwaySceneryChecks.Run);
         yield return ("spatial-meadow-grass",VectorLab.SpatialMeadowGrassChecks.Run);
         yield return ("spatial-crash-settle",VectorLab.SpatialCrashSettleChecks.Run);
+        yield return ("spatial-crash-cost",VectorLab.SpatialCrashCostChecks.Run);
         yield return ("spatial-wheel-cabin",VectorLab.SpatialWheelCabinChecks.Run);
         yield return ("effects-marks",VectorLab.DrivingEffectsChecks.Marks);
         yield return ("effects-sparks",VectorLab.DrivingEffectsChecks.Sparks);

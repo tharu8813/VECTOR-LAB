@@ -882,6 +882,7 @@ namespace VectorLab.Research
                         experimentalSlidingGrip:driftReady,experimentalSlidingGripAssist:driftReady,
                         experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
                         experimentalDriftMode:driftReady,startInDriftMode:false);
+                    spatialSession.Rig.Solver.TrackProjectionEnergy=false;
                     if(OpenMapActive){spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);

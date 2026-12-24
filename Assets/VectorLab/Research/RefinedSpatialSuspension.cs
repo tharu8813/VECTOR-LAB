@@ -761,7 +761,7 @@ namespace VectorLab.Research
                 Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
-            Solver.CullStaticPairs=true;Solver.ContinueThroughSevereDamage=true;Solver.CarryMotionRounding=true;
+            Solver.CullStaticPairs=true;Solver.CullFaceContacts=true;Solver.ContinueThroughSevereDamage=true;Solver.CarryMotionRounding=true;
             graph=new RefinedComponentGraph(model,Solver);
             if(experimentalStructuralPowertrain)powertrainStructure=new SpatialPowertrainStructure(model,Solver,graph);
             Reset();

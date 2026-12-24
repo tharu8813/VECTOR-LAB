@@ -106,6 +106,23 @@ namespace VectorLab.Research
             return true;
         }
 
+        // The same bounds test alone, for contacts that go on with collapsed faces.
+        internal static bool Apart(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+        {
+            double pad=(double)radius+.002;
+            return (Separated(p.x,a.x,b.x,c.x,pad)||Separated(p.y,a.y,b.y,c.y,pad)||Separated(p.z,a.z,b.z,c.z,pad))&&
+                Bounded(p)&&Bounded(a)&&Bounded(b)&&Bounded(c);
+        }
+
+        // Farther from the triangle's plane than the sphere reaches. False when unsure.
+        internal static bool OffPlane(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+        {
+            double abx=(double)b.x-a.x,aby=(double)b.y-a.y,abz=(double)b.z-a.z,acx=(double)c.x-a.x,acy=(double)c.y-a.y,acz=(double)c.z-a.z;
+            double x=aby*acz-abz*acy,y=abz*acx-abx*acz,z=abx*acy-aby*acx,area=x*x+y*y+z*z;
+            double h=((double)p.x-a.x)*x+((double)p.y-a.y)*y+((double)p.z-a.z)*z,reach=(double)radius+.002;
+            return area>1e-10&&h*h>reach*reach*area&&Bounded(p)&&Bounded(a)&&Bounded(b)&&Bounded(c);
+        }
+
         // Call only after finite bounded geometry and separation have
         // been established by a conservative triangle/union bound.
         internal static void ValidateSeparatedTriangle(Vector3 a,Vector3 b,Vector3 c,bool allowCollapsed=false)

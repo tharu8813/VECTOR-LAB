@@ -783,7 +783,8 @@ namespace VectorLab
             // 1. Integrated driving: launch, steering and braking.
             var plain=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
             var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
-            fast.Rig.Solver.FaceSweepPrefilter=prefilter;
+            // The near-face list replaces the prefilter; plain keeps it, so both are compared.
+            fast.Rig.Solver.CullFaceContacts=false;fast.Rig.Solver.FaceSweepPrefilter=prefilter;
             for(int t=0;t<180;t++)
             {
                 var input=t<90?new RefinedSpatialDrivingSession.Input(gas:true):

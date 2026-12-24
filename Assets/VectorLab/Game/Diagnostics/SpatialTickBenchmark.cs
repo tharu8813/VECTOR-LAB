@@ -111,6 +111,8 @@ namespace VectorLab.Game.Diagnostics
             if(prefilter==null)return "no runtime prefilter installed";
             var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
             var reference=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,optimizeContacts:true);
+            // The near-face list would otherwise stand in for both prefilters.
+            fast.Rig.Solver.CullFaceContacts=reference.Rig.Solver.CullFaceContacts=false;
             reference.Rig.Solver.FaceSweepPrefilter=ManagedFaceSweepPrefilter.Instance;
             int flagMismatches=0;
             for(int t=0;t<180;t++)
