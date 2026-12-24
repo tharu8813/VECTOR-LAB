@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+
+namespace VectorLab.Game.Traffic
+{
+    // One civilian driver. Reads the world, writes TrafficVehicle.Control and nothing
+    // else of the car's motion.
+    public sealed class TrafficDriver
+    {
+        private const double StopBeforeLine=1,SideMargin=.3,EmergencyNeed=4;
+        private struct PathPoint{public TrafficVector P;public double S,Cap;}
+
+        public readonly TrafficVehicle Car;
+        public readonly DriverPersonality Personality;
+        private readonly TrafficWorld world;
+        private readonly TrafficRandom random;
+        private readonly List<int> route=new List<int>(),scratch=new List<int>(),near=new List<int>();
+        private int routeIndex;
+        private readonly List<PathPoint> path=new List<PathPoint>();
+        // Lane change: the path starts at the old lane and blends into the new one.
+        private bool changing;
+        private double changeStart,changeLength,changeOffset;
+        private int wantedSide;
+        private double nextDetour,wantedSince,nextChangeTime,nextThought;
+        private readonly double[] followDelay;
+        private int followCursor;
+        private double dangerTime,speedTarget,speedIntegral;
+        private bool danger;
+        private bool clearing; // turning left on yellow after waiting through green
+
+        public int Destination{get;private set;}=-1;
+        public int Arrivals{get;private set;}
+        public int LaneChanges{get;private set;}
+        public int EmergencyStops{get;private set;}
+        public bool Changing=>changing;
+        public bool Emergency=>danger;
+        // Set to keep a driver on its way instead of picking random destinations.
+        public int FixedDestination=-1;
+
+        public TrafficDriver(TrafficWorld world,TrafficVehicle car,DriverPersonality personality,int seed)
+        {
+            this.world=world;Car=car;Personality=personality;random=new TrafficRandom(seed);
+            followDelay=new double[Math.Max(1,(int)Math.Round(personality.Reaction/world.Dt))];
+            for(int i=0;i<followDelay.Length;i++)followDelay[i]=personality.Acceleration;
+            nextThought=random.Next()*.2;speedTarget=car.Speed;
+        }
+
+        private RoadLane CurrentLane=>world.Network.Lanes[Car.Lane];
+        private double Remaining=>CurrentLane.Length-Car.LaneDistance;
+        private double ChangeDistance=>Math.Max(15,3.2*Car.Speed);
+        // Where the choice between stopping at the line and going has to be made.
+        private double DecisionDistance=>Car.Speed*Car.Speed/(2*Personality.Braking*.6)+Car.Speed*.5+4;
+
+        // ---- route ----
+
+        public void Plan(bool mayChangeFirst)
+        {
+            if(Destination<0||Destination==Car.Lane)PickDestination();
+            for(int attempt=0;attempt<20;attempt++)
+            {
+                if(world.Router.Find(Car.Lane,Destination,route,mayChangeFirst)<double.PositiveInfinity){routeIndex=0;PublishNext();return;}
+                PickDestination();
+            }
+            throw new InvalidOperationException($"No route from lane {Car.Lane}.");
+        }
+        private void PickDestination()
+        {
+            var lanes=world.Network.Lanes;
+            if(FixedDestination>=0&&FixedDestination!=Car.Lane){Destination=FixedDestination;return;}
+            do Destination=random.Index(lanes.Count);
+            while(lanes[Destination].IsConnector||Destination==Car.Lane||Destination==CurrentLane.Left||Destination==CurrentLane.Right);
+        }
+        private int NextLane=>routeIndex+1<route.Count?route[routeIndex+1]:-1;
+        private bool NextIsNeighbour=>NextLane>=0&&(NextLane==CurrentLane.Left||NextLane==CurrentLane.Right);
+        private void PublishNext()=>Car.NextConnector=!CurrentLane.IsConnector&&NextLane>=0&&!NextIsNeighbour?NextLane:-1;
+
+        // Called by the world when the car's centre passes the end of its lane.
+        internal int Advance()
+        {
+            if(NextLane<0||NextIsNeighbour)Plan(false);
+            routeIndex++;int lane=route[routeIndex];Car.Lane=lane;changing=false;
+            if(lane==Destination){Arrivals++;Plan(true);}
+            PublishNext();return lane;
+        }
+
+        // ---- one decision ----
+
+        public void Step()
+        {
+            Car.Wait=WaitReason.None;Car.WaitFor=-1;
+            world.Near(Car.Position,Horizon+15,near);
+            ThinkAboutLanes();
+            BuildPath();
+            double stop=ManageClaim();
+            double wish=FollowPath(stop),follow=FollowCars(stop,out double need);
+            followDelay[followCursor]=follow;followCursor=(followCursor+1)%followDelay.Length;
+            double acceleration=Math.Min(wish,followDelay[followCursor]);
+            // Emergency braking has its own, shorter reaction time.
+            dangerTime=need>EmergencyNeed?dangerTime+world.Dt:0;
+            if(!danger&&dangerTime>=Personality.EmergencyReaction){danger=true;EmergencyStops++;}
+            else if(danger&&(need<1.5||Car.Speed<.05))danger=false;
+            Car.Control=Pedals(danger?-20:acceleration);
+            Car.Control.Steer=Steer();
+        }
+
+        private double Horizon=>Math.Max(40,Car.Speed*Car.Speed/(2*Personality.Braking*.6)+Car.Speed+25);
+
+        // ---- lanes ----
+
+        private void ThinkAboutLanes()
+        {
+            if(changing&&Car.LaneDistance>=changeStart+changeLength)changing=false;
+            Car.Indicator=changing?Car.Indicator:wantedSide;
+            RoadLane lane=CurrentLane;
+            if(!changing&&!lane.IsConnector&&NextLane>=0&&!NextIsNeighbour&&wantedSide==0&&Remaining<45)
+            {
+                TurnKind turn=world.Network.Lanes[NextLane].Turn;
+                Car.Indicator=turn==TurnKind.Left?1:turn==TurnKind.Right?-1:0;
+            }
+            if(lane.IsConnector||changing){wantedSide=0;return;}
+            bool must=NextIsNeighbour;double latest=ChangeDistance+DecisionDistance+8;
+            // Too late for the planned lane: take whatever this lane offers and plan again.
+            if(must&&Remaining<latest){wantedSide=0;Plan(false);return;}
+            if(world.Time<nextThought)return;
+            nextThought=world.Time+.2;
+            int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:PreferredSide(lane);
+            if(side==0){wantedSide=0;return;}
+            if(side!=wantedSide){wantedSide=side;wantedSince=world.Time;return;}
+            // Indicate for a second before moving.
+            if(world.Time-wantedSince<1)return;
+            RoadLane target=world.Network.Lanes[side>0?lane.Left:lane.Right];
+            if(IsSafe(target,must))BeginChange(target,side);
+        }
+
+        private void BeginChange(RoadLane target,int side)
+        {
+            double s=target.Project(Car.Position,out double lateral);
+            Car.Claim=-1;Car.Lane=target.Id;Car.LaneDistance=s;Car.LaneOffset=lateral;
+            changing=true;changeStart=s;changeLength=ChangeDistance;changeOffset=lateral;
+            Car.Indicator=side;wantedSide=0;nextChangeTime=world.Time+8;LaneChanges++;
+            if(NextLane==target.Id){routeIndex++;if(target.Id==Destination){Arrivals++;Plan(true);}PublishNext();}
+            else Plan(true);
+        }
+
+        // MOBIL with a keep-right habit. Returns 1 left, -1 right, 0 stay.
+        private int PreferredSide(RoadLane lane)
+        {
+            if(world.Time<nextChangeTime||Car.Speed<3||lane.Left<0&&lane.Right<0)return 0;
+            double here=LaneAcceleration(lane,Car.LaneDistance,Car,out var behindHere);
+            int best=0;double bestGain=0;
+            for(int side=1;side>=-1;side-=2)
+            {
+                int id=side>0?lane.Left:lane.Right;if(id<0)continue;
+                RoadLane target=world.Network.Lanes[id];
+                if(!KeepsRoute(target))continue;
+                double s=target.Project(Car.Position,out _),there=LaneAcceleration(target,s,Car,out var behindThere);
+                double others=0;
+                if(behindThere!=null)
+                {
+                    double gap=s-behindThere.LaneDistance-(Car.Length+behindThere.Length)*.5;
+                    others+=Math.Min(0,Follow(behindThere,gap,Car.Speed)-LaneAcceleration(target,behindThere.LaneDistance,behindThere,out _));
+                }
+                if(behindHere!=null)
+                {
+                    double gap=Car.LaneDistance-behindHere.LaneDistance-(Car.Length+behindHere.Length)*.5;
+                    others+=Math.Max(0,LaneAcceleration(lane,Car.LaneDistance,behindHere,out _,Car)-Follow(behindHere,gap,Car.Speed));
+                }
+                double gain=there-here+Personality.Politeness*others-(side>0?.35:-.12);
+                if(gain>bestGain&&IsSafe(target,false)){best=side;bestGain=gain;}
+            }
+            return best;
+        }
+
+        // A voluntary change may not cost the turn that is coming up.
+        private bool KeepsRoute(RoadLane target)
+        {
+            if(NextLane<0)return true;
+            TurnKind turn=world.Network.Lanes[NextLane].Turn;
+            foreach(int next in target.Successors)if(world.Network.Lanes[next].Turn==turn)return true;
+            return Remaining>2*ChangeDistance+DecisionDistance+8+3*Car.Speed;
+        }
+
+        // IDM acceleration car would have at distance s on a lane, ignoring one other car.
+        private double LaneAcceleration(RoadLane lane,double s,TrafficVehicle car,out TrafficVehicle behind,TrafficVehicle ignore=null)
+        {
+            TrafficVehicle ahead=null;behind=null;double front=double.PositiveInfinity,back=double.NegativeInfinity;
+            foreach(var other in world.Vehicles)
+            {
+                if(other==car||other==Car||other==ignore||other.Lane<0)continue;
+                double d;
+                if(other.Lane==lane.Id)d=other.LaneDistance-s;
+                else if(lane.Successors.Contains(other.Lane))d=lane.Length+other.LaneDistance-s;
+                else continue;
+                if(d>=0&&d<front){front=d;ahead=other;}
+                else if(d<0&&d>back){back=d;behind=other;}
+            }
+            return ahead==null||front>120?Follow(car,double.PositiveInfinity,0):Follow(car,front-(car.Length+ahead.Length)*.5,ahead.Speed);
+        }
+        private double Follow(TrafficVehicle car,double gap,double leaderSpeed)
+        {
+            var who=car.Driver!=null?car.Driver.Personality:Personality;
+            double limit=car.Lane>=0?world.Network.Lanes[car.Lane].SpeedLimit:CurrentLane.SpeedLimit;
+            return IntelligentDriver(who,car.Speed,limit*who.SpeedFactor,gap,leaderSpeed);
+        }
+
+        private bool IsSafe(RoadLane target,bool must)
+        {
+            double brake=must?3:2,s=target.Project(Car.Position,out _);
+            foreach(int id in near)
+            {
+                var other=world.Vehicles[id];if(other==Car)continue;
+                double at=target.Project(other.Position,out double lateral);
+                TrafficVector direction=target.DirectionAt(at);
+                other.HalfExtents(direction,out double along,out double across);
+                bool inLane=Math.Abs(lateral)-across<Car.Width*.5+.4&&at>-20&&at<target.Length+20||other.Lane==target.Id;
+                // Cars about to enter the lane from a connector.
+                int entering=other.Claim>=0?other.Claim:other.Lane;
+                if(!inLane&&entering>=0&&target.Predecessors.Contains(entering))
+                {
+                    RoadLane c=world.Network.Lanes[entering];
+                    at=other.Lane==entering?other.LaneDistance-c.Length:other.LaneDistance-world.Network.Lanes[other.Lane].Length-c.Length;
+                    inLane=true;
+                }
+                if(!inLane)continue;
+                double d=at-s,gap=Math.Abs(d)-along-Car.Length*.5;
+                double speed=TrafficVector.Dot(other.Velocity,direction);
+                if(gap<2)return false;
+                if(d>0)
+                {
+                    if(Follow(Car,gap,speed)<-brake)return false;
+                }
+                else if(Follow(other,gap,Car.Speed)<-brake||gap<(speed-Car.Speed)*2+2)return false;
+            }
+            return true;
+        }
+
+        // ---- path ----
+
+        private void BuildPath()
+        {
+            path.Clear();double horizon=Horizon,offset=0;int index=routeIndex;double from=Car.LaneDistance;
+            for(int lane=Car.Lane;;)
+            {
+                RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane;
+                for(int i=l.SegmentAt(from);i<l.Points.Length-1;i++)
+                {
+                    double cap=Math.Min(l.SpeedLimit*Personality.SpeedFactor,Math.Sqrt(Personality.LateralAcceleration/Math.Max(l.SegmentCurvature[i],1e-6)));
+                    double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];
+                    AddPoint(l,a,offset+a-from,cap,blend);
+                    if(blend)for(double s=a+2.5;s<b-.1&&s<changeStart+changeLength+2.5;s+=2.5)AddPoint(l,s,offset+s-from,cap,true);
+                }
+                offset+=l.Length-from;from=0;
+                int next=index+1<route.Count?route[index+1]:-1;
+                bool ends=next<0||next==l.Left||next==l.Right||offset>horizon;
+                if(ends){AddPoint(l,l.Length,offset,double.PositiveInfinity,blend);return;}
+                index++;lane=next;
+            }
+        }
+        private void AddPoint(RoadLane l,double s,double at,double cap,bool blend)
+        {
+            TrafficVector p=l.PointAt(s);
+            if(blend)
+            {
+                double t=TrafficMath.Clamp((s-changeStart)/changeLength,0,1);
+                p+=l.DirectionAt(s).Left*(changeOffset*(1-t*t*t*(10+t*(6*t-15))));
+            }
+            path.Add(new PathPoint{P=p,S=at,Cap=cap});
+        }
+
+        // Nearest place on the path; false when the point is behind the start or too far to the side.
+        private bool ProjectOnPath(TrafficVector p,out double s,out double lateral,out TrafficVector direction)
+        {
+            double best=15*15;s=0;lateral=0;direction=default;bool found=false;
+            for(int i=0;i<path.Count-1;i++)
+            {
+                TrafficVector d=path[i+1].P-path[i].P,r=p-path[i].P;double length=d.Length;if(length<1e-6)continue;
+                d*=1/length;double along=TrafficVector.Dot(r,d);
+                if(along<0&&i==0){if((r).SquareLength<best){best=r.SquareLength;found=false;}continue;}
+                double clamped=TrafficMath.Clamp(along,0,length),distance=(r-d*clamped).SquareLength;
+                if(distance<best){best=distance;s=path[i].S+along;lateral=TrafficVector.Cross(d,r);direction=d;found=true;}
+            }
+            return found;
+        }
+
+        // ---- intersections ----
+
+        // Returns the distance from the front bumper to where the car must stop, or infinity.
+        private double ManageClaim()
+        {
+            RoadLane lane=CurrentLane;
+            if(lane.IsConnector)
+            {
+                // Look past this junction to the next line.
+                double ahead=Remaining;
+                for(int i=routeIndex+1;i<route.Count&&ahead<Horizon;i++)
+                {
+                    RoadLane l=world.Network.Lanes[route[i]];
+                    if(l.IsConnector&&world.Arbiter.NeedsClaim(l.Id))return ahead-Car.Length*.5-StopBeforeLine;
+                    ahead+=l.Length;
+                }
+                return double.PositiveInfinity;
+            }
+            double stop=Remaining-Car.Length*.5-StopBeforeLine;
+            int connector=Car.NextConnector;
+            if(connector<0)return stop;
+            if(!world.Arbiter.NeedsClaim(connector))return double.PositiveInfinity;
+            if(Car.Claim==connector)
+            {
+                bool canStop=Car.Speed*Car.Speed/5+Car.Speed*.15<stop;
+                var color=world.Arbiter.Color(connector);
+                bool open=color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
+                if(!canStop||open&&IsFirst())return double.PositiveInfinity;
+                Car.Claim=-1;
+            }
+            if(stop>DecisionDistance||Car.Claim>=0||changing||!IsFirst())return stop;
+            RoadLane c=world.Network.Lanes[connector];double slowest=c.SpeedLimit*Personality.SpeedFactor;
+            foreach(double k in c.SegmentCurvature)slowest=Math.Min(slowest,Math.Sqrt(Personality.LateralAcceleration/Math.Max(k,1e-6)));
+            // Long waits make drivers accept smaller gaps, never less than .6 s.
+            double margin=Math.Max(.6,Personality.CrossingMargin-.04*Car.StoppedTime);
+            var refusal=world.Arbiter.Evaluate(Car,connector,margin,Personality.Acceleration*.7,slowest,out int blocker);
+            if(refusal==WaitReason.None){Car.Claim=connector;clearing=world.Arbiter.Color(connector)==SignalColor.Yellow;return double.PositiveInfinity;}
+            Car.Wait=refusal;Car.WaitFor=blocker;
+            // The road ahead stays full: go round it.
+            if(refusal==WaitReason.ExitFull&&Car.StoppedTime>20&&world.Time>nextDetour){nextDetour=world.Time+10;TryOtherExit();}
+            return stop;
+        }
+        // Everybody ahead in this lane already has the right to go.
+        private bool IsFirst()
+        {
+            foreach(var other in world.Vehicles)
+                if(other!=Car&&other.Lane==Car.Lane&&other.LaneDistance>Car.LaneDistance&&other.Claim<0)return false;
+            return true;
+        }
+
+        // The exit is full: leave by another road.
+        internal bool TryOtherExit()
+        {
+            if(CurrentLane.IsConnector||Car.NextConnector<0||Car.Claim>=0)return false;
+            var options=CurrentLane.Successors;if(options.Count<2)return false;
+            int at=options.IndexOf(Car.NextConnector),pick=options[(at+1)%options.Count];
+            int exit=world.Network.Lanes[pick].Successors[0];
+            if(exit==Destination)PickDestination();
+            if(exit==Destination||world.Router.Find(exit,Destination,scratch)==double.PositiveInfinity)return false;
+            route.Clear();route.Add(Car.Lane);route.Add(pick);route.AddRange(scratch);routeIndex=0;PublishNext();return true;
+        }
+
+        // ---- speed ----
+
+        // Fastest acceleration that still meets speed target at distance d with comfortable braking.
+        private double Approach(double d,double target)
+        {
+            double v=Car.Speed,b=Personality.Braking;
+            if(v<=target)return double.PositiveInfinity;
+            if(d<.3)return target<=0?-Math.Max(b,v*v/.6):-Math.Max(b*.5,(v-target)*2);
+            double need=(v*v-target*target)/(2*d),r=need/b;
+            if(r<.6)return double.PositiveInfinity;
+            return r<1?Personality.Acceleration+(r-.6)/.4*(-need-Personality.Acceleration):-need-(r-1)*b;
+        }
+
+        private double FollowPath(double stop)
+        {
+            double v=Car.Speed,cap=path[0].Cap;
+            double result=v<=cap?Personality.Acceleration*(1-Math.Pow(v/cap,4)):-Math.Min(Personality.Braking,2*(v-cap));
+            foreach(var p in path)if(p.S>0)result=Math.Min(result,Approach(p.S,p.Cap));
+            if(stop<double.PositiveInfinity)
+            {
+                result=Math.Min(result,Approach(stop,0));
+                if(stop<.4)result=Math.Min(result,-1);
+            }
+            return result;
+        }
+
+        public static double IntelligentDriver(DriverPersonality who,double v,double wanted,double gap,double leaderSpeed)
+        {
+            double free=1-Math.Pow(v/Math.Max(wanted,.1),4);
+            if(double.IsPositiveInfinity(gap))return who.Acceleration*Math.Max(free,-2);
+            if(gap<.1)return -8;
+            double desired=who.StandstillGap+Math.Max(0,v*who.TimeGap+v*(v-leaderSpeed)/(2*Math.Sqrt(who.Acceleration*who.Braking)));
+            return Math.Max(-8,who.Acceleration*(Math.Max(free,-2)-desired*desired/(gap*gap)));
+        }
+
+        // need is the braking that avoids the most urgent car, for the emergency decision.
+        private double FollowCars(double stop,out double need)
+        {
+            double result=Personality.Acceleration;need=0;
+            bool granted=Car.GrantUntil>world.Time;double margin=granted?.05:SideMargin,closest=double.PositiveInfinity;
+            double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor,line=stop+StopBeforeLine+Car.Length*.5;
+            foreach(int id in near)
+            {
+                var other=world.Vehicles[id];if(other==Car)continue;
+                bool ahead=ProjectOnPath(other.Position,out double s,out double lateral,out TrafficVector direction);
+                double gap=0,speed=0;bool relevant=false;
+                if(ahead)
+                {
+                    other.HalfExtents(direction,out double along,out double across);
+                    gap=s-along-Car.Length*.5;speed=TrafficVector.Dot(other.Velocity,direction);
+                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+margin;
+                    // A car that signals into my lane is my leader before it arrives.
+                    bool merging=other.Driver!=null&&other.Driver.Changing&&other.Lane==Car.Lane&&gap>-1;
+                    relevant=(overlaps||merging)&&s-along<line;
+                }
+                if(!relevant&&other.External&&WillCutIn(other,out s,out double extent,out speed)){gap=s-extent-Car.Length*.5;relevant=s>0;}
+                if(!relevant)continue;
+                speed=Math.Max(0,speed);
+                double a=IntelligentDriver(Personality,Car.Speed,wanted,gap,speed);
+                result=Math.Min(result,a);need=Math.Max(need,NeededBraking(gap,speed,Math.Max(0,-other.Acceleration)));
+                if(Car.Speed<.5&&gap<Personality.StandstillGap+3&&gap<closest&&gap<stop+Personality.StandstillGap)
+                {closest=gap;Car.Wait=WaitReason.Leader;Car.WaitFor=other.Id;}
+            }
+            return result;
+        }
+
+        private double NeededBraking(double gap,double speed,double leaderBraking)
+        {
+            double v=Car.Speed,room=Math.Max(.05,gap-.7),need=v>speed?(v-speed)*(v-speed)/(2*room):0;
+            // Time to collision below .7 s is an emergency at any speed difference that matters.
+            if(v-speed>1&&room/(v-speed)<.7)need=Math.Max(need,EmergencyNeed+1);
+            if(leaderBraking>1)need=Math.Max(need,v*v/(2*(room+speed*speed/(2*leaderBraking))));
+            return need;
+        }
+
+        // Follows the other car's present speed and turn rate for a while and checks
+        // whether it would touch the strip this car is about to drive through.
+        private bool WillCutIn(TrafficVehicle other,out double s,out double extent,out double speed)
+        {
+            s=0;extent=0;speed=0;
+            if(!ProjectOnPath(other.Position,out double now,out _,out TrafficVector direction))return false;
+            for(double t=.1;t<=2.5;t+=.1)
+            {
+                TrafficVector p=TrafficWorld.Predict(other,t);
+                if(!ProjectOnPath(p,out double then,out double lateral,out TrafficVector d))return false;
+                other.HalfExtents(d,out double along,out double across);
+                if(Math.Abs(lateral)-across>=Car.Width*.5+.2)continue;
+                double reach=then-Car.Speed*t;
+                // Clear ahead of us, or we have passed before it arrives.
+                if(reach-along-Car.Length*.5>Car.Speed*.4+2||reach<-along-Car.Length*.5)continue;
+                s=now;extent=along;speed=TrafficVector.Dot(other.Velocity,direction);return true;
+            }
+            return false;
+        }
+
+        // PID on speed. The wanted speed is the wanted acceleration, integrated.
+        private TrafficControl Pedals(double acceleration)
+        {
+            if(acceleration<-8)
+            {speedTarget=Car.Speed;speedIntegral=0;return new TrafficControl(0,0,1);}
+            if(Car.Speed<.05&&acceleration<=0)
+            {speedTarget=0;speedIntegral=0;return new TrafficControl(0,0,.4);}
+            speedTarget=TrafficMath.Clamp(speedTarget+acceleration*world.Dt,Math.Max(0,Car.Speed-.5),Car.Speed+.5);
+            double error=speedTarget-Car.Speed;
+            speedIntegral=TrafficMath.Clamp(speedIntegral+error*world.Dt,-.5,.5);
+            double u=acceleration+2*error+.6*speedIntegral+.1*(acceleration-Car.Acceleration)+BicycleModel.Resistance(Car.Speed);
+            return u>=0?new TrafficControl(0,Math.Min(1,u/BicycleModel.DriveLimit(Car.Speed)),0):new TrafficControl(0,0,Math.Min(1,-u/BicycleModel.MaxBrake));
+        }
+
+        // ---- steering ----
+
+        private double Steer()
+        {
+            TrafficVector rear=Car.Position-Car.Forward*(Car.Wheelbase*.5);
+            double look=TrafficMath.Clamp(2.2+.45*Car.Speed,3.8,14);
+            TrafficVector target=path[path.Count-1].P;bool found=false;
+            for(int i=0;i<path.Count-1&&!found;i++)
+            {
+                TrafficVector b=path[i+1].P;if((b-rear).Length<look)continue;
+                // Where the segment leaves the circle of radius look around the rear axle.
+                TrafficVector a=path[i].P,d=b-a,r=a-rear;
+                double qa=d.SquareLength,qb=TrafficVector.Dot(r,d),qc=r.SquareLength-look*look,q=qb*qb-qa*qc;
+                if(qa<1e-9)continue;
+                target=q>=0?a+d*TrafficMath.Clamp((-qb+Math.Sqrt(q))/qa,0,1):a;found=true;
+            }
+            if(!found)target+=(path[path.Count-1].P-path[Math.Max(0,path.Count-2)].P).Normalized*look;
+            TrafficVector to=target-rear;double distance=Math.Max(1,to.Length);
+            double sine=TrafficVector.Cross(Car.Forward,to)/distance;
+            return TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*sine/distance)/BicycleModel.MaxSteer,-1,1);
+        }
+    }
+}

@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+
+namespace VectorLab.Game.Traffic
+{
+    // Right of way. A car holds a claim on its connector from the moment it decides
+    // to go until its tail has left. Claims on conflicting connectors never coexist
+    // while the shared area is still in use, whatever the cars estimate or do.
+    public sealed class IntersectionArbiter
+    {
+        // After standing this long at the line a car is let in by those who can still stop easily.
+        private const double CourtesyAfter=40;
+        private readonly TrafficWorld world;
+        private readonly List<TrafficVehicle> yielding=new List<TrafficVehicle>();
+        public IntersectionArbiter(TrafficWorld world){this.world=world;}
+
+        public bool NeedsClaim(int connector)
+        {
+            RoadLane c=world.Network.Lanes[connector];
+            return c.Conflicts.Count>0||world.Network.Intersections[c.Intersection].Control==IntersectionControl.Signal;
+        }
+        public SignalColor Color(int connector)
+            =>world.Network.Intersections[world.Network.Lanes[connector].Intersection].ColorAt(connector,world.Time);
+
+        // Distance of the car's centre past the start of the connector it claims.
+        private double Progress(TrafficVehicle car)
+        {
+            RoadLane c=world.Network.Lanes[car.Claim];
+            if(car.Lane==car.Claim)return car.LaneDistance;
+            if(car.Lane==c.Predecessors[0])return car.LaneDistance-world.Network.Lanes[car.Lane].Length;
+            return c.Length+car.LaneDistance;
+        }
+
+        public void ReleaseCleared()
+        {
+            foreach(var car in world.Vehicles)
+                if(car.Claim>=0&&Progress(car)-car.Length*.5>world.Network.Lanes[car.Claim].Length+.5)car.Claim=-1;
+        }
+
+        // Decides whether car may enter; when it may, the caller must take the claim. On refusal says why and who is in the way.
+        public WaitReason Evaluate(TrafficVehicle car,int connector,double gapMargin,double acceleration,double turnSpeed,out int blocker)
+        {
+            blocker=-1;
+            var lanes=world.Network.Lanes;RoadLane c=lanes[connector];
+            var x=world.Network.Intersections[c.Intersection];bool signal=x.Control==IntersectionControl.Signal;
+            var color=Color(connector);
+            // A left turn that found no gap all through green may clear at yellow, when the other side stops.
+            if(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2))return WaitReason.Signal;
+            yielding.Clear();
+            bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
+            double toLine=lanes[car.Lane].Length-car.LaneDistance;
+            foreach(var other in world.Vehicles)
+            {
+                if(other==car)continue;
+                if(other.External)
+                {
+                    if(ExternalInWay(car,other,c,toLine,gapMargin,acceleration,turnSpeed)){blocker=other.Id;return WaitReason.Occupied;}
+                    continue;
+                }
+                if(other.Claim>=0)
+                {
+                    if(!Conflict(c,other.Claim,out var held)||Progress(other)>=held.OtherEnd+other.Length*.5+.5)continue;
+                    // A claim of a car that is far away may be taken over when the gap in
+                    // front of it is long enough and it can still stop without effort.
+                    double toGo=-Progress(other)-other.Length*.5-1;
+                    if(other.Speed>1&&toGo>other.Speed*other.Speed/4+other.Speed*.7&&
+                        (courtesy||Clears(car,toLine+held.End,acceleration,turnSpeed)+gapMargin<=Arrives(other,held.OtherStart-Progress(other))))
+                    {yielding.Add(other);continue;}
+                    blocker=other.Id;return WaitReason.Occupied;
+                }
+                RoadLane approach=lanes[other.Lane];
+                if(approach.IsConnector)continue;
+                foreach(int next in approach.Successors)
+                {
+                    if(other.NextConnector>=0&&other.NextConnector!=next||!Conflict(c,next,out var shared))continue;
+                    if(!GoesFirst(lanes[next],c,signal)||signal&&Color(next)!=SignalColor.Green)continue;
+                    // A grant lets one car pass others that are standing and waiting too.
+                    if(granted&&other.Speed<.5||courtesy)continue;
+                    if(Clears(car,toLine+shared.End,acceleration,turnSpeed)+gapMargin>Arrives(other,approach.Length-other.LaneDistance+shared.OtherStart)){blocker=other.Id;return WaitReason.Priority;}
+                }
+            }
+            blocker=ExitBlocker(car,c);
+            if(blocker>=0)return WaitReason.ExitFull;
+            foreach(var other in yielding)other.Claim=-1;
+            return WaitReason.None;
+        }
+        private double Arrives(TrafficVehicle other,double distance)
+            =>TrafficMath.TravelTime(distance-other.Length*.5,other.Speed,2.3,Math.Max(other.Speed,world.Network.Lanes[other.Lane].SpeedLimit*1.12));
+        private static double Clears(TrafficVehicle car,double distance,double acceleration,double turnSpeed)
+            =>TrafficMath.TravelTime(distance+car.Length*.5+.5,car.Speed,acceleration,Math.Max(car.Speed,turnSpeed));
+
+        // Does traffic on first go before traffic on second?
+        private static bool GoesFirst(RoadLane first,RoadLane second,bool signal)
+        {
+            if(!signal&&first.RoadPriority!=second.RoadPriority)return first.RoadPriority>second.RoadPriority;
+            TrafficVector mine=second.StartDirection,theirs=first.StartDirection;
+            double facing=TrafficVector.Dot(mine,theirs);
+            if(Math.Abs(facing)>.7)
+                return first.Turn!=second.Turn?first.Turn<second.Turn:first.Id<second.Id;
+            // Yield to the car that comes from the right, so that drives to my left.
+            return TrafficVector.Cross(mine,theirs)>0;
+        }
+
+        private static bool Conflict(RoadLane c,int other,out LaneConflict found)
+        {
+            foreach(var k in c.Conflicts)if(k.Other==other){found=k;return true;}
+            found=default;return false;
+        }
+
+        // The box must stay free, so there has to be room behind the last slow car.
+        private int ExitBlocker(TrafficVehicle car,RoadLane c)
+        {
+            RoadLane exit=world.Network.Lanes[c.Successors[0]];
+            double room=exit.Length,waiting=0;int last=-1;
+            foreach(var other in world.Vehicles)
+            {
+                if(other==car)continue;
+                if(other.Lane==exit.Id)
+                {
+                    double tail=other.LaneDistance-other.Length*.5;
+                    if(other.Speed<4&&tail<room){room=tail;last=other.Id;}
+                }
+                else if(other.Claim>=0&&world.Network.Lanes[other.Claim].Successors[0]==exit.Id)
+                    waiting+=other.Length+3;
+            }
+            return last>=0&&room-waiting<car.Length+3?last:-1;
+        }
+
+        // A player follows no plan, so look at where the car is heading.
+        private static bool ExternalInWay(TrafficVehicle car,TrafficVehicle other,RoadLane c,double toLine,double margin,double acceleration,double turnSpeed)
+        {
+            TrafficVector offset=other.Position-car.Position;
+            if(TrafficVector.Dot(offset,car.Forward)<0&&TrafficVector.Dot(other.Forward,car.Forward)>.7)return false;
+            double horizon=TrafficMath.TravelTime(toLine+c.Length+car.Length,car.Speed,acceleration,Math.Max(car.Speed,turnSpeed))+margin;
+            for(double t=0;t<=horizon;t+=.25)
+            {
+                TrafficVector p=TrafficWorld.Predict(other,t);
+                for(double s=0;s<=c.Length;s+=1.5)
+                    if((c.PointAt(s)-p).SquareLength<10)return true;
+                if(other.Speed<.3)break;
+            }
+            return false;
+        }
+    }
+}

@@ -161,6 +161,14 @@ internal static class Program
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
         yield return ("grouped-travel-guards",GroupedTravelGuards);
+        yield return ("traffic-network",VectorLab.TrafficChecks.Network);
+        yield return ("traffic-route",VectorLab.TrafficChecks.Route);
+        yield return ("traffic-spatial-hash",VectorLab.TrafficChecks.SpatialHash);
+        yield return ("traffic-overtake",VectorLab.TrafficChecks.Overtake);
+        yield return ("traffic-deadlock",VectorLab.TrafficChecks.Deadlock);
+        yield return ("traffic-cut-in",VectorLab.TrafficChecks.CutIns);
+        yield return ("traffic-simulation",VectorLab.TrafficChecks.TenMinutes);
+        yield return ("traffic-dense",VectorLab.TrafficChecks.Dense);
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }

@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+
+namespace VectorLab.Game.Traffic
+{
+    // What a driver may do to a car. Steer is -1 (right) to 1 (left).
+    public struct TrafficControl
+    {
+        public double Steer,Throttle,Brake;
+        public TrafficControl(double steer,double throttle,double brake){Steer=steer;Throttle=throttle;Brake=brake;}
+    }
+
+    public enum WaitReason { None, Leader, Occupied, Priority, ExitFull, Signal }
+
+    // Body state plus the lane bookkeeping other drivers read. In the game the body
+    // state comes from the rigid body instead of BicycleModel.
+    public sealed class TrafficVehicle
+    {
+        public int Id;
+        public double Length=4.6,Width=1.85,Wheelbase=2.7;
+        public TrafficVector Position; // body centre
+        public double Heading,Speed,Acceleration,YawRate,SteerAngle;
+        public TrafficControl Control;
+        // External cars (the player) move by themselves and have no route.
+        public bool External;
+        public TrafficDriver Driver;
+        public TrafficVector Forward=>TrafficVector.FromAngle(Heading);
+        public TrafficVector Velocity=>Forward*Speed;
+
+        // Lane the car is on or is moving into, and the distance of its centre along it.
+        public int Lane=-1;
+        public double LaneDistance,LaneOffset;
+        public int Indicator; // 1 left, -1 right
+        // Connector this car may use now, -1 when it must stop at the line.
+        public int Claim=-1;
+        public int NextConnector=-1;
+
+        public double StoppedTime;
+        public int WaitFor=-1;
+        public WaitReason Wait;
+        // Until this time the car may go first among cars that all wait for each other.
+        public double GrantUntil=-1;
+
+        public void HalfExtents(TrafficVector direction,out double along,out double across)
+        {
+            TrafficVector f=Forward;
+            double c=Math.Abs(TrafficVector.Dot(f,direction)),s=Math.Abs(TrafficVector.Cross(f,direction));
+            along=(Length*c+Width*s)*.5;across=(Width*c+Length*s)*.5;
+        }
+
+        // Separating axis test on the two rectangles.
+        public static bool Overlap(TrafficVehicle a,TrafficVehicle b)
+        {
+            TrafficVector d=b.Position-a.Position;
+            double reach=(a.Length+a.Width+b.Length+b.Width)*.5;if(d.SquareLength>reach*reach)return false;
+            return !Separated(a,b,d,a.Forward)&&!Separated(a,b,d,a.Forward.Left)&&!Separated(a,b,d,b.Forward)&&!Separated(a,b,d,b.Forward.Left);
+        }
+        private static bool Separated(TrafficVehicle a,TrafficVehicle b,TrafficVector d,TrafficVector axis)
+        {
+            a.HalfExtents(axis,out double x,out _);b.HalfExtents(axis,out double y,out _);
+            return Math.Abs(TrafficVector.Dot(d,axis))>x+y;
+        }
+    }
+
+    // Light test car: a kinematic bicycle with a tyre grip limit, a power limit,
+    // a steering rate and brake build-up time.
+    public static class BicycleModel
+    {
+        public const double MaxSteer=.62,SteerRate=1.1,Grip=.9*9.81,MaxBrake=8.5,MaxDrive=4.5,PowerPerMass=75;
+        private const double PedalLag=.08,Rolling=.12,Drag=.0004;
+
+        public static double DriveLimit(double speed)=>Math.Min(MaxDrive,PowerPerMass/Math.Max(speed,1));
+        public static double Resistance(double speed)=>speed>.01?Rolling+Drag*speed*speed:0;
+
+        public static void Step(TrafficVehicle car,double dt)
+        {
+            var u=car.Control;
+            double steer=TrafficMath.Clamp(u.Steer,-1,1)*MaxSteer;
+            car.SteerAngle+=TrafficMath.Clamp(steer-car.SteerAngle,-SteerRate*dt,SteerRate*dt);
+            double v=car.Speed,curvature=Math.Tan(car.SteerAngle)/car.Wheelbase;
+            // The body centre is midway between the axles.
+            double slip=Math.Atan(.5*car.Wheelbase*curvature);
+            double lateral=TrafficMath.Clamp(v*v*curvature,-Grip,Grip);
+            double yaw=v>.01?lateral/v:0;
+            double wanted=TrafficMath.Clamp(u.Throttle,0,1)*DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*MaxBrake-Resistance(v);
+            double limit=Math.Sqrt(Math.Max(0,Grip*Grip-lateral*lateral));
+            wanted=TrafficMath.Clamp(wanted,-limit,limit);
+            car.Acceleration+=(wanted-car.Acceleration)*Math.Min(1,dt/PedalLag);
+            double next=Math.Max(0,v+car.Acceleration*dt);
+            if(next<=0&&car.Acceleration<0)car.Acceleration=0;
+            double mean=(v+next)*.5;
+            // Heading is the body's; the centre travels at heading + slip.
+            double middle=car.Heading+yaw*dt*.5+(v>.01?slip:0);
+            car.Position+=TrafficVector.FromAngle(middle)*(mean*dt);
+            car.Heading=Math.IEEERemainder(car.Heading+yaw*dt,2*Math.PI);
+            car.YawRate=yaw;car.Speed=next;
+        }
+    }
+}
