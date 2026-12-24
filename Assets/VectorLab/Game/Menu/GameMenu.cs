@@ -24,6 +24,8 @@ namespace VectorLab.Game.Menu
         void StartDriving();
         void Resume();
         void ResetCar();
+        // Back to the drive with the test panel.
+        void OpenLab();
         void ToMainMenu();
         void Quit();
         // Everything except the display takes effect at once.
@@ -110,6 +112,7 @@ namespace VectorLab.Game.Menu
         {
             if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraSpeed")Settings.CameraSpeed=(float)Math.Round((GameSettings.MinCameraSpeed+fraction*(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed))*20)/20;
+            else if(id=="SpeedView")Settings.SpeedView=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraShake")Settings.CameraShake=(float)Math.Round(fraction*GameSettings.MaxCameraShake*20)/20;
             else if(id=="Scale")Settings.OwnPicture().Scale=(float)Math.Round((GraphicsOptions.MinScale+fraction*(1-GraphicsOptions.MinScale))*20)/20;
             else Settings.SteeringSensitivity=(float)Math.Round((GameSettings.MinSensitivity+fraction*(GameSettings.MaxSensitivity-GameSettings.MinSensitivity))*20)/20;
@@ -154,6 +157,8 @@ namespace VectorLab.Game.Menu
                 case "Abs":Settings.Abs=!Settings.Abs;break;
                 case "Tcs":Settings.Tcs=!Settings.Tcs;break;
                 case "InvertCamera":Settings.InvertCamera=!Settings.InvertCamera;break;
+                case "SlideView":Settings.SlideView=!Settings.SlideView;break;
+                case "Instruments":Settings.Instruments=Settings.Instruments==InstrumentStyle.Compact?InstrumentStyle.Cluster:InstrumentStyle.Compact;break;
                 case "UiScale":
                     int most=GameSettings.UiScales.Length-1;
                     Settings.UiScale=GameSettings.UiScales[Math.Max(0,Math.Min(most,Array.IndexOf(GameSettings.UiScales,Settings.UiScale)+direction))];break;
@@ -196,6 +201,7 @@ namespace VectorLab.Game.Menu
                 case "Start":host.StartDriving();break;
                 case "Resume":host.Resume();break;
                 case "ResetCar":host.ResetCar();break;
+                case "Lab":host.OpenLab();break;
                 case "ToMain":host.ToMainMenu();break;
                 case "Quit":host.Quit();break;
                 case "Settings":Show(MenuPage.Driving);break;
@@ -271,10 +277,11 @@ namespace VectorLab.Game.Menu
                     Add("Start",Text("Start"));Add("Settings",Text("Settings"));Add("Quit",Text("Quit"));break;
                 case MenuPage.Pause:
                     Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));
-                    Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
+                    Add("Lab",Text("Lab"),enabled:host.CanResume);Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
                 case MenuPage.General:
                     Heading("Head.Screen");
                     Add("Language",Text("Language"),RowKind.Choice,Text(Settings.Language==MenuLanguage.Auto?"Automatic":Settings.Language.ToString()));
+                    Add("Instruments",Text("Instruments"),RowKind.Choice,Text("Instruments."+Settings.Instruments));
                     Add("UiScale",Text("UiScale"),RowKind.Choice,Percent(Settings.UiScale));
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
                     Heading("Head.Sound");
@@ -292,7 +299,8 @@ namespace VectorLab.Game.Menu
                     Add("CameraSpeed",Text("CameraSpeed"),RowKind.Slider,Percent(Settings.CameraSpeed),
                         fraction:(Settings.CameraSpeed-GameSettings.MinCameraSpeed)/(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed));
                     Add("CameraShake",Text("CameraShake"),RowKind.Slider,Settings.CameraShake==0?Text("Off"):Percent(Settings.CameraShake),fraction:Settings.CameraShake/GameSettings.MaxCameraShake);
-                    Toggle("InvertCamera",Settings.InvertCamera);break;
+                    Add("SpeedView",Text("SpeedView"),RowKind.Slider,Settings.SpeedView==0?Text("Off"):Percent(Settings.SpeedView),fraction:Settings.SpeedView);
+                    Toggle("SlideView",Settings.SlideView);Toggle("InvertCamera",Settings.InvertCamera);break;
                 case MenuPage.Picture:
                     var own=Settings.Picture;string Level(DetailLevel level)=>level==DetailLevel.Off?Text("Off"):Text("Level."+level);
                     Add("Advise",Text("Advise"));

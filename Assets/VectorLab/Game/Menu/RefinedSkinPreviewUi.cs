@@ -17,7 +17,7 @@ namespace VectorLab.Research
             Wipers, HighBeam, Horn, Hazards, Ignition, Lever, SignalLeft, SignalRight }
         private const int IconColumns=4,IconRows=6;
         private Font menuFont,numberFont;
-        private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall,menuCard,menuRight,menuKey,speedStyle,gearStyle,dialStyle,unitStyle;
+        private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall,menuCard,menuRight,menuKey,speedStyle,bigStyle,stateStyle,gearStyle,dialStyle,unitStyle;
         private float menuScale;
         private Texture2D uiIcons,uiFade,uiRise,uiNeedle;
         private Rect Scaled(float x,float y,float w,float h)=>new Rect(Mathf.Round(x*menuScale),Mathf.Round(y*menuScale),Mathf.Round(w*menuScale),Mathf.Round(h*menuScale));
@@ -41,7 +41,7 @@ namespace VectorLab.Research
             menuTitle=Style(38,TextAnchor.MiddleLeft,FontStyle.Bold,true);menuHeading=Style(26,TextAnchor.MiddleLeft,FontStyle.Bold);
             menuCard=Style(22,TextAnchor.MiddleLeft,FontStyle.Bold);menuLabel=Style(17,TextAnchor.MiddleLeft);menuValue=Style(17,TextAnchor.MiddleCenter);
             menuSmall=Style(15,TextAnchor.UpperLeft);menuSmall.wordWrap=true;menuRight=Style(17,TextAnchor.MiddleRight);menuKey=Style(13,TextAnchor.MiddleCenter);
-            speedStyle=Style(46,TextAnchor.MiddleCenter,FontStyle.Normal,true);gearStyle=Style(30,TextAnchor.MiddleCenter,FontStyle.Bold,true);
+            bigStyle=Style(66,TextAnchor.MiddleRight,FontStyle.Normal,true);stateStyle=Style(13,TextAnchor.MiddleCenter);speedStyle=Style(46,TextAnchor.MiddleCenter,FontStyle.Normal,true);gearStyle=Style(30,TextAnchor.MiddleCenter,FontStyle.Bold,true);
             dialStyle=Style(13,TextAnchor.MiddleCenter,FontStyle.Normal,true);unitStyle=Style(12,TextAnchor.MiddleCenter);
             PrepareDials();
         }

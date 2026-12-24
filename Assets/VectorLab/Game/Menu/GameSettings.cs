@@ -14,6 +14,8 @@ namespace VectorLab.Game.Menu
     public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
     public enum GearMode { Automatic, Lever, Manual }
+    // Figures at the lower right, or the round dials of a car in the middle.
+    public enum InstrumentStyle { Compact, Cluster }
     public enum MenuLanguage { Auto, Korean, English }
 
     // Everything the player can choose. Independent of Unity: keys are Unity
@@ -50,7 +52,10 @@ namespace VectorLab.Game.Menu
         // Turning the view with the mouse or the right stick, and the size of texts and instruments.
         public const float MinCameraSpeed=.25f,MaxCameraSpeed=2,MaxCameraShake=1.5f;
         public static readonly float[] UiScales={.8f,.9f,1,1.1f,1.2f};
-        public float CameraSpeed=1,CameraShake=1,UiScale=1;
+        public float CameraSpeed=1,CameraShake=1,SpeedView=1,UiScale=1;
+        // Whether the camera looks a little where the car slides to.
+        public bool SlideView=true;
+        public InstrumentStyle Instruments;
         public bool InvertCamera;
         public string LastMap="",LastTime="",LastWeather="",LastCar="";
         // How fast the clock runs; files from before there was one keep the chosen time.
@@ -205,7 +210,7 @@ namespace VectorLab.Game.Menu
             Line("volume",Number(Volume));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
-            Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
+            Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
             Line("gears",MenuJson.Quote(Gears.ToString()));
             Line("abs",Flag(Abs));
             Line("tcs",Flag(Tcs));
@@ -255,6 +260,9 @@ namespace VectorLab.Game.Menu
             if(Has("volume",out item))bad|=!Ranged(item,0,1,ref settings.Volume);
             if(Has("mph",out item))bad|=!Flagged(item,ref settings.Mph);
             if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);
+            if(Has("speedView",out item))bad|=!Ranged(item,0,1,ref settings.SpeedView);
+            if(Has("slideView",out item))bad|=!Flagged(item,ref settings.SlideView);
+            if(Has("instruments",out item))bad|=!Named(item,ref settings.Instruments);
             if(Has("cameraShake",out item))bad|=!Ranged(item,0,MaxCameraShake,ref settings.CameraShake);
             if(Has("cameraSpeed",out item))bad|=!Ranged(item,MinCameraSpeed,MaxCameraSpeed,ref settings.CameraSpeed);
             if(Has("invertCamera",out item))bad|=!Flagged(item,ref settings.InvertCamera);

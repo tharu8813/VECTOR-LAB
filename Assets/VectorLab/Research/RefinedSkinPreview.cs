@@ -333,6 +333,7 @@ namespace VectorLab.Research
         // Followed place and aim, before the player's own turn of the view.
         private bool cameraSnap=true;
         private readonly CameraShake cameraShake=new CameraShake();
+        private readonly CameraLead cameraLead=new CameraLead();
         private float shakeMost;
         private RefinedDrivingAudio drivingAudio;
         private bool soundMuted;
@@ -919,6 +920,7 @@ namespace VectorLab.Research
                     (spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat)?spatialDriftCourse:RefinedDrivingTrack.DriftCourse.None;
                 track=new RefinedDrivingTrack(drivingScenario,course);
                 driftMetrics=course!=RefinedDrivingTrack.DriftCourse.None?new SpatialDriftMetrics():null;
+                driftPractice.Restart();drivingAlerts.Clear();cameraLead.Reset();departed=false;
                 outsideTrack=false;
                 powertrain.Reset();steering=0;driveHeading=Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
             }
@@ -1158,6 +1160,7 @@ namespace VectorLab.Research
                         driftMetrics.Sample(Dt,spatialSession.DriftModeActive,Vector3.Dot(v,heading),
                             Vector3.Dot(v,Vector3.Cross(Vector3.up,heading)),track.CourseDistance(spatialSession.Center),
                             rig.DetachedWheelCount==0&&rig.BrokenGuideCount==0&&track.Contains(spatialSession.Center));
+                        driftPractice.Sample(Dt,track.Course,spatialSession.DriftModeActive,driftMetrics.LastQualified);
                     }
                 }
                 else
@@ -1198,7 +1201,8 @@ namespace VectorLab.Research
                     double angular=spatialSession!=null?spatialSession.Rig.AngularSpeed(c):drivingRig.Drive.AngularSpeed(c);
                     wheelAngles[i]=(wheelAngles[i]+(float)(angular*Dt*Mathf.Rad2Deg))%360f;
                 }
-                if(spatialSession!=null){spatialSnapshots.Capture(spatialSession,wheelAngles);cameraShake.Step((solver.Velocity(14)+solver.Velocity(15))*.5f,DriveForward(),Dt);}
+                if(spatialSession!=null){spatialSnapshots.Capture(spatialSession,wheelAngles);var going=(solver.Velocity(14)+solver.Velocity(15))*.5f;var ahead=DriveForward();cameraShake.Step(going,ahead,Dt);
+                    cameraLead.Step(Vector3.Dot(going,ahead),Vector3.Dot(going,Vector3.Cross(Vector3.up,ahead)),Dt);}
                 DrivingEffectsSlot.Current?.Step();
                 if(carPanels!=null){carPanels.Step(components);if(carPanels.Knock>0)pendingImpact=Mathf.Max(pendingImpact,carPanels.Knock*.6f);}
             }
@@ -1595,7 +1599,7 @@ namespace VectorLab.Research
                 spatialRoadMesh.subMeshCount=2;
                 spatialRoadMesh.SetTriangles(geometryRoad.High,0);spatialRoadMesh.SetTriangles(geometryRoad.Low,1);
                 spatialRoadMesh.RecalculateBounds();
-                spatialLowGripMaterial=MakeMaterial("Low grip road",new Color(.35f,.56f,.69f));
+                spatialLowGripMaterial=MapMaterial("Concrete","Low grip road",new Color(.35f,.56f,.69f),new Color(.80f,.95f,1f));
                 roadObject=new GameObject("Analytic road surface (visual only)");
                 roadObject.transform.SetParent(transform,false);
                 roadObject.AddComponent<MeshFilter>().sharedMesh=spatialRoadMesh;
@@ -1690,6 +1694,7 @@ namespace VectorLab.Research
             Material Paint(string name,Color color)=>MapMaterial("Paint",name,color,color);
             // Avoid floating flat markings on nonflat analytic roads.
             if(!custom||road.Shape==RefinedSpatialRoad.Profile.Flat)
+            CreateSigns(Piece);
             for(int kind=0;kind<trackMarkMaterials.Length;kind++)
             {
                 var paint=new System.Collections.Generic.List<MapMesh.Box>();
@@ -1978,7 +1983,12 @@ namespace VectorLab.Research
             if(PlaceFootCamera()){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return;}
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             if(DriverCamera(speed))return;
+            // Where the car slides to, a little; exactly behind it as long as it does not.
+            if((gameSettings==null||gameSettings.SlideView)&&cameraMode!=RefinedDrivingHandling.CameraMode.Overhead)
+                heading=Quaternion.AngleAxis(cameraLead.At(spatialPoseInterpolated?spatialRenderAlpha:1),Vector3.up)*heading;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
+            float calm=RefinedDrivingHandling.CameraTarget(center,heading,0,cameraMode).Fov;
+            pose=new RefinedDrivingHandling.CameraPose(pose.Position,pose.Look,calm+(pose.Fov-calm)*(gameSettings?.SpeedView??1));
             var activeRoad=spatialSession?.Road;
             pose=RefinedDrivingHandling.ConstrainCamera(pose,activeRoad);
             // Fixed to the car: nothing trails behind it or catches up.
@@ -2015,7 +2025,7 @@ namespace VectorLab.Research
                 soundRecorder=ears.gameObject.AddComponent<DrivingSoundRecorder>();soundRecorder.Begin(seconds+2);
             }
             yield return null;
-            int pauses=0,collections=GC.CollectionCount(0);var slow=new System.Text.StringBuilder();int slowCount=0;
+            int pauses=0,collections=GC.CollectionCount(0);int firstCollections=collections;long heap=GC.GetTotalMemory(false);double allocated=0;var slow=new System.Text.StringBuilder();int slowCount=0;
             // The game thread's own time tells our work from waiting on the display or other programs.
             var watch=new System.Diagnostics.Stopwatch();double updateMs=0;
             while(time<seconds&&!failed&&!outsideTrack)
@@ -2046,14 +2056,14 @@ namespace VectorLab.Research
                     slowCount++;
                     slow.Append(FormattableString.Invariant($" [{time:F2} s: {dt*1000:F1} ms, script and render submit {updateMs:F1}, physics {ticks:F1}, mesh {lastRefreshMs:F1}, GC {now-collections}, focus {Application.isFocused}]"));
                 }
-                collections=now;frames.Add(dt*1000);if(gpuMs>0){gpu+=gpuMs;gpuFrames++;}physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
+                collections=now;{long held=GC.GetTotalMemory(false);if(held>heap)allocated+=held-heap;heap=held;}frames.Add(dt*1000);if(gpuMs>0){gpu+=gpuMs;gpuFrames++;}physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, shake {shakeMost*1000:F0} mm, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, shake {shakeMost*1000:F0} mm, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} alloc KB {allocated/1024/frames.Count:F2} collections {collections-firstCollections} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
         }
         // Pictures of a frontal crash from the side, a fixed number of ticks
         // apart, to see how the car folds and whether it keeps its shape.
@@ -2119,6 +2129,7 @@ namespace VectorLab.Research
             }
             // Without focus the player pauses and the frame never comes.
             Application.runInBackground=true;
+            LabFromCommandLine(args);
             int index=Array.IndexOf(args,"-vector-render-png");
             string path=index+1<args.Length?args[index+1]:null;
             if(Array.IndexOf(args,"-vector-render-runway")>=0)
@@ -2771,7 +2782,7 @@ namespace VectorLab.Research
                     var enabled=GUI.enabled;GUI.enabled=enabled&&ready&&!failed&&!outsideTrack;
                     if(GUI.Button(new Rect(top+169,302,153,26),"J "+(active?"DRIFT":"NORMAL"),hudButton))ToggleDriftMode();
                     GUI.enabled=enabled;
-                    HudLabel(new Rect(top+12,331,310,20),ready?$"Relaxation {spatialSession.Rig.LastDriftAllowance:P0} | LSD {spatialSession.Rig.LsdCondition.TemperatureC:F0} C":spatialDriftLab?"Requires advanced road, LSD, ABS/ESC and TCS":"Drift lab disabled (experimental)",hudSmall,active?HudAccent:muted);
+                    HudLabel(new Rect(top+12,331,310,20),ready?$"Relaxation {spatialSession.Rig.LastDriftAllowance:P0} | LSD {spatialSession.Rig.LsdCondition.TemperatureC:F0} C":spatialDriftLab?"Missing: "+PracticeLacks():"Drift lab disabled (experimental)",hudSmall,active?HudAccent:muted);
                     GUI.enabled=enabled&&SpatialFlatRoad;
                     bool crashClick=GUI.Button(new Rect(top+12,353,153,26),"T  Map: "+(CrashAreaActive?"crash area":RunwayActive?"runway":MeadowActive?"meadow":"test pad"),hudButton);
                     GUI.enabled=enabled;

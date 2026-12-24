@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
-                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour};
+                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
@@ -26,7 +26,7 @@ namespace VectorLab
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
-                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
+                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.SpeedView==.5f&&!read.SlideView&&read.Instruments==InstrumentStyle.Cluster&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
             Require(GameSettings.Decode(changed.Replace("\"uiScale\": 1.1","\"uiScale\": 1.15"),out read)==GameSettings.Source.Repaired&&read.UiScale==1,"Unknown size of the texts");
             Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
             Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
@@ -169,6 +169,7 @@ namespace VectorLab
             public void StartDriving(){Calls.Add("start");Menu.Close();}
             public void Resume(){Calls.Add("resume");Menu.Close();}
             public void ResetCar(){Calls.Add("reset");Menu.Close();}
+            public void OpenLab(){Calls.Add("lab");}
             public void ToMainMenu(){Calls.Add("main");Menu.Show(MenuPage.Main);}
             public void Quit()=>Calls.Add("quit");
             public void SettingsChanged()=>Calls.Add("changed");
@@ -229,7 +230,7 @@ namespace VectorLab
             Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Changing","Changing");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
             Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Driving&&menu.Rows[menu.Focus].Enabled,"Settings open");
-            foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","Flow","CameraSpeed","CameraShake","InvertCamera"})Go(menu,id);
+            foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","Flow","CameraSpeed","CameraShake","SpeedView","SlideView","InvertCamera"})Go(menu,id);
             Go(menu,"Flow");Require(s.Flow==TimeFlow.Still&&menu.Note!="","The clock stands still at first");menu.Adjust(-1);Require(s.Flow==TimeFlow.HalfHour,"Fastest clock");menu.Adjust(1);menu.Adjust(1);Require(s.Flow==TimeFlow.Real,"Real time");Go(menu,"InvertCamera");
             menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");Go(menu,"CameraShake");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraShake==0,"A still camera");for(int i=0;i<20;i++)menu.Adjust(1);Go(menu,"CameraSpeed");
             foreach(var tab in new[]{MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
@@ -281,6 +282,7 @@ namespace VectorLab
             host.Resumable=false;host.Calls.Clear();menu.Show(MenuPage.Pause);
             Require(menu.Rows[menu.Focus].Id=="ResetCar","Outside the map, reset comes first");
             menu.Cancel();Require(menu.Open&&!host.Calls.Contains("resume"),"No resume outside the map");
+            int lab=0;for(int i=0;i<menu.Rows.Count;i++)if(menu.Rows[i].Id=="Lab")lab=i;Require(!menu.Rows[lab].Enabled,"No test lab without a car to drive");
             Go(menu,"ToMain");menu.Submit();Require(menu.Page==MenuPage.Main,"Main menu");
             Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
             Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");

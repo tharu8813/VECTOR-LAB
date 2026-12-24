@@ -73,12 +73,13 @@ namespace VectorLab.Research
             MenuCheckPick("Start");yield return null;yield return MenuCheckLoaded();
             double load=watch.Elapsed.TotalSeconds;
             MenuCheckRequire(!menu.Open&&spatialMap==SpatialMap.Meadow&&running&&Time.timeScale==1,"Driving on the chosen map");
+            MenuCheckRequire(!departed,"Keys are shown before the first metre");yield return MenuCheckPicture(folder,"07-start");menuPadUsed=true;yield return MenuCheckPicture(folder,"07-start-pad");menuPadUsed=false;
             // The real driving loop, with the throttle held by the check.
             scriptedDrive=true;scriptedThrottle=1;
             float until=Time.unscaledTime+4;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
             MenuCheckRequire(hour>SpatialSkyClock.EveningHour+.03&&TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time passes at the wheel");gameSettings.Flow=TimeFlow.Still;
-            yield return MenuCheckPicture(folder,"07-driving-mph");
+            MenuCheckRequire(departed,"And are gone while driving");yield return MenuCheckPicture(folder,"07-driving-mph");yield return UxCheck(folder);
             spatialParkingBrake=true;yield return MenuCheckPicture(folder,"07-driving-notice");spatialParkingBrake=false;
             // Switches and levers in the running game.
             // In the game's own time: a busy computer runs slower than the clock.
@@ -110,6 +111,7 @@ namespace VectorLab.Research
             MenuCheckRequire(Vector3.Dot(ahead,DriveForward())>3,"The view turns to the front of the car");
             until=Time.unscaledTime+CameraOrbit.HoldSeconds+3;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(cameraOrbit.Yaw==0&&cameraOrbit.Pitch==0,"The view comes back while driving");
+            gameSettings.Instruments=InstrumentStyle.Cluster;yield return MenuCheckPicture(folder,"07-cluster");gameSettings.Instruments=InstrumentStyle.Compact;
             CycleDevelopmentHud();yield return MenuCheckPicture(folder,"07-development");CycleDevelopmentHud();CycleDevelopmentHud();
             MenuCheckRequire(PlayerInstruments,"F3 leads back to the instruments");
             OpenMenu(MenuPage.Pause);
@@ -131,6 +133,7 @@ namespace VectorLab.Research
             outsideTrack=true;PausePreview();yield return null;yield return null;
             MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="ResetCar","The edge of the map opens the pause menu");
             yield return MenuCheckPicture(folder,"10-outside");
+            menu.Close();yield return PracticeCheck(folder);OpenMenu(MenuPage.Pause);
             MenuCheckPick("ToMain");yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(menu.Page==MenuPage.Main&&completed==0&&!running&&!OnFoot,"Main menu with a fresh car");
             MenuCheckRequire(hour==SpatialSkyClock.EveningHour||DaytimeRenderer==null,"A standing clock shows its named time");

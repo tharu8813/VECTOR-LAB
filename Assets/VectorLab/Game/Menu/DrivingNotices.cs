@@ -11,12 +11,14 @@ namespace VectorLab.Game.Menu
         public enum Notice { EngineFailed, TransferFailed, BrakesFailed, WheelLost, Stalled, EngineOff, BrakesWeak, SuspensionBroken, CoolantEmpty, EngineHot, ClutchHot, CoolantLeak, ParkingBrake, LeverFree, OverRev, StopFirst }
         public const int Most=3;
         public static bool Serious(Notice notice)=>notice<=Notice.WheelLost;
-        public static void Collect(RefinedSpatialDrivingSession session,bool parkingBrake,float throttle,RefinedDrivingPowertrain.ShiftDecision shift,List<Notice> into)
+        // Something of the car is broken or failing, as against something the driver left on.
+        public static bool Damage(Notice notice)=>notice<=Notice.WheelLost||notice>=Notice.BrakesWeak&&notice<=Notice.CoolantLeak;
+        public static void Collect(RefinedSpatialDrivingSession session,bool parkingBrake,float throttle,RefinedDrivingPowertrain.ShiftDecision shift,List<Notice> into,int most=Most)
         {
             into.Clear();
             if(session==null)return;
             var rig=session.Rig;var assists=new SpatialAssistHudData(session);var power=new SpatialPowertrainHudData(session);
-            void Add(bool on,Notice notice){if(on&&into.Count<Most)into.Add(notice);}
+            void Add(bool on,Notice notice){if(on&&into.Count<most)into.Add(notice);}
             bool failed=power.Has(SpatialPowertrainHudData.Warning.EngineFailed),lost=rig.DetachedWheelCount>0;
             Add(failed,Notice.EngineFailed);
             Add(power.Has(SpatialPowertrainHudData.Warning.TransferFailed),Notice.TransferFailed);

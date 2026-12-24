@@ -10,7 +10,6 @@ namespace VectorLab.Research
     // development panel with its test switches stays behind F3.
     public sealed partial class RefinedSkinPreview
     {
-        private const int HintTicks=8*120;
         private const float ToastSeconds=1.8f;
         private bool showDevelopmentHud;
         // Test keys reset the car or change the physics, so a stray press must not reach them.
@@ -48,13 +47,15 @@ namespace VectorLab.Research
                 if(solver==null||failed)return;
                 NoteChanges();DrawFootFade();
                 bool dashboard=DrawDashboard();
-                if(!showDrivingHud)return;
+                if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
+                if(!showDrivingHud){if(!OnFoot&&DrivingAlerts.Vital(drivingAlerts.Now))DrawHelp(w*.5f,24);return;}
                 if(OnFoot){DrawFoot(w,h);return;}
-                if(!dashboard)DrawCluster(w*.5f,h);
-                DrawNotices(w*.5f,24);
-                DrawToast(w*.5f,h-ClusterHeight-52);
-                DrawDamage(28,h-150);
-                if(completed<HintTicks&&menu!=null)DrawHint(28,h-46);
+                bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
+                if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);
+                float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));
+                DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));
+                DrawDamage(28,h-(departed||menu==null?120:170));
+                if(!departed&&menu!=null)DrawHint(28,h-46);
             }
             finally{GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
         }
@@ -234,18 +235,6 @@ namespace VectorLab.Research
 
         // ---- Around it ----
 
-        private void DrawNotices(float middle,float y)
-        {
-            DrivingNotices.Collect(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None,notices);
-            foreach(var notice in notices)
-            {
-                var color=DrivingNotices.Serious(notice)?UiSerious:UiCaution;string text=NoticeText(notice);
-                float width=Mathf.Max(260,menuLabel.CalcSize(new GUIContent(text)).x/menuScale+66);
-                UiBox(middle-width*.5f,y,width,38,UiPanel,8);UiPicture(NoticeIcon(notice),middle-width*.5f+12,y+8,22,color);
-                UiLabel(Scaled(middle-width*.5f+44,y,width-56,37),text,menuLabel,UiText);
-                y+=44;
-            }
-        }
         private string NoticeText(DrivingNotices.Notice notice)=>string.Format(PlayerText("Notice."+notice),MenuText.KeyLabel(gameSettings.Key(DriveKey.Starter),PlayerKorean),MenuText.KeyLabel(gameSettings.Key(DriveKey.LeverOn),PlayerKorean));
         private static UiIcon NoticeIcon(DrivingNotices.Notice notice)
         {
@@ -302,23 +291,6 @@ namespace VectorLab.Research
                 float wx=left?x-2:x+w-8,wy=front?y+13:y+h-31;
                 if(lost)UiOutline(wx,wy,10,20,UiSerious,3,2);else UiBox(wx,wy,10,20,UiText,3);
             }
-        }
-        // The first seconds after a start or reset, with the player's own keys.
-        private void DrawHint(float x,float y)
-        {
-            bool pad=menuPadUsed;
-            float Key(float at,DriveKey key,PadAction action)=>
-                UiKey(at,y,pad?MenuText.PadButton(gameSettings.PadButton(action),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean),PlayerText("Key."+key));
-            if(powertrain.ManualTransmission&&!pad){UiKey(x,y-64,"1–6",PlayerText("GearHint"));}
-            if(powertrain.Lever.HasValue&&!pad)
-            {
-                string Two(DriveKey a,DriveKey b)=>MenuText.KeyLabel(gameSettings.Key(a),PlayerKorean)+"  "+MenuText.KeyLabel(gameSettings.Key(b),PlayerKorean);
-                UiKey(UiKey(x,y-64,Two(DriveKey.LeverBack,DriveKey.LeverOn),PlayerText("LeverHint")),y-64,Two(DriveKey.GearDown,DriveKey.GearUp),PlayerText("ShiftHint"));
-            }
-            UiKey(x,y-32,pad?PlayerText("RightStick"):PlayerText("Mouse"),PlayerText("LookAround"));
-            // A pad has no button to spare for the reset; it is in the pause menu.
-            float next=pad?x:Key(x,DriveKey.Reset,PadAction.Reset);
-            Key(Key(next,DriveKey.Camera,PadAction.Camera),DriveKey.Foot,PadAction.Foot);
         }
     }
 }
