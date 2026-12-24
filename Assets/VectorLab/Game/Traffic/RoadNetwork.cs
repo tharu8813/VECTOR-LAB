@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+
+namespace VectorLab.Game.Traffic
+{
+    public enum TurnKind { Straight, Right, Left }
+    public enum IntersectionControl { None, Signal, Priority, Equal }
+    public enum SignalColor { Green, Yellow, Red }
+
+    // One driving lane or one path through an intersection (a connector).
+    public sealed class RoadLane
+    {
+        public int Id;
+        public TrafficVector[] Points;
+        public double[] Distances;
+        // Curvature (1/m) of the segment that starts at each point.
+        public double[] SegmentCurvature;
+        public double Length,Width=3.5,SpeedLimit;
+        public readonly List<int> Successors=new List<int>();
+        public readonly List<int> Predecessors=new List<int>();
+        // Same-direction neighbours, -1 when there is none.
+        public int Left=-1,Right=-1;
+        // Connectors only.
+        public int Intersection=-1;
+        public TurnKind Turn;
+        public int RoadPriority;
+        public readonly List<LaneConflict> Conflicts=new List<LaneConflict>();
+        public bool IsConnector=>Intersection>=0;
+        public TrafficVector Start=>Points[0];
+        public TrafficVector End=>Points[Points.Length-1];
+        public TrafficVector StartDirection=>(Points[1]-Points[0]).Normalized;
+        public TrafficVector EndDirection=>(Points[Points.Length-1]-Points[Points.Length-2]).Normalized;
+
+        internal void Measure()
+        {
+            int n=Points.Length;Distances=new double[n];SegmentCurvature=new double[n];
+            for(int i=1;i<n;i++)Distances[i]=Distances[i-1]+(Points[i]-Points[i-1]).Length;
+            Length=Distances[n-1];
+            var vertex=new double[n];
+            for(int i=1;i<n-1;i++)
+            {
+                TrafficVector a=Points[i]-Points[i-1],b=Points[i+1]-Points[i];
+                double angle=Math.Abs(Math.Atan2(TrafficVector.Cross(a,b),TrafficVector.Dot(a,b)));
+                vertex[i]=angle/Math.Max(.1,(a.Length+b.Length)*.5);
+            }
+            for(int i=0;i<n-1;i++)SegmentCurvature[i]=Math.Max(vertex[i],vertex[i+1]);
+        }
+
+        public int SegmentAt(double s)
+        {
+            int low=0,high=Points.Length-2;
+            while(low<high){int mid=(low+high+1)/2;if(Distances[mid]<=s)low=mid;else high=mid-1;}
+            return low;
+        }
+
+        // Positions beyond either end continue in a straight line.
+        public TrafficVector PointAt(double s)
+        {
+            int i=SegmentAt(s);
+            return Points[i]+(Points[i+1]-Points[i]).Normalized*(s-Distances[i]);
+        }
+        public TrafficVector DirectionAt(double s){int i=SegmentAt(s);return (Points[i+1]-Points[i]).Normalized;}
+
+        // Nearest place on the lane. lateral is positive to the left.
+        public double Project(TrafficVector p,out double lateral)=>Project(p,0,double.PositiveInfinity,out lateral);
+
+        // Same, but only looks within window metres of a known place. A lane that turns
+        // back on itself would otherwise make a car jump between its two arms.
+        public double Project(TrafficVector p,double near,double window,out double lateral)
+        {
+            double best=double.PositiveInfinity,result=0;lateral=0;
+            for(int i=0;i<Points.Length-1;i++)
+            {
+                double segment=Distances[i+1]-Distances[i];if(segment<1e-9||Distances[i]>near+window&&i>0||Distances[i+1]<near-window&&i<Points.Length-2)continue;
+                TrafficVector d=(Points[i+1]-Points[i])*(1/segment),r=p-Points[i];
+                double along=TrafficVector.Dot(r,d);
+                double low=i==0?double.NegativeInfinity:0,high=i==Points.Length-2?double.PositiveInfinity:segment;
+                double clamped=TrafficMath.Clamp(along,low,high),side=TrafficVector.Cross(d,r);
+                double distance=(r-d*clamped).SquareLength;
+                if(distance<best-1e-12){best=distance;result=Distances[i]+clamped;lateral=side;}
+            }
+            return result;
+        }
+    }
+
+    // Two connectors whose car-wide paths touch, as intervals of centre distance on each.
+    public readonly struct LaneConflict
+    {
+        public readonly int Other;
+        public readonly double Start,End,OtherStart,OtherEnd;
+        public LaneConflict(int other,double start,double end,double otherStart,double otherEnd)
+        {Other=other;Start=start;End=end;OtherStart=otherStart;OtherEnd=otherEnd;}
+    }
+
+    public sealed class SignalPhase
+    {
+        public double Green=20,Yellow=3,AllRed=2;
+        public readonly HashSet<int> Connectors=new HashSet<int>();
+        public double Duration=>Green+Yellow+AllRed;
+    }
+
+    public sealed class RoadIntersection
+    {
+        public int Id;
+        public TrafficVector Center;
+        public double Radius,SignalOffset;
+        public IntersectionControl Control;
+        public readonly List<int> Connectors=new List<int>();
+        public readonly List<SignalPhase> Phases=new List<SignalPhase>();
+
+        public SignalColor ColorAt(int connector,double time)
+        {
+            if(Control!=IntersectionControl.Signal||Phases.Count==0)return SignalColor.Green;
+            double cycle=0;foreach(var p in Phases)cycle+=p.Duration;
+            double t=(time+SignalOffset)%cycle;if(t<0)t+=cycle;
+            foreach(var p in Phases)
+            {
+                if(t<p.Duration)
+                    return !p.Connectors.Contains(connector)?SignalColor.Red:t<p.Green?SignalColor.Green:t<p.Green+p.Yellow?SignalColor.Yellow:SignalColor.Red;
+                t-=p.Duration;
+            }
+            return SignalColor.Red;
+        }
+    }
+
+    // Plain data. Any map can fill it: add lanes, link them, group connectors
+    // into intersections, then call Complete once.
+    public sealed class RoadNetwork
+    {
+        // Centre lines closer than this cannot be used by two cars side by side.
+        public const double ConflictWidth=2.7;
+        public readonly List<RoadLane> Lanes=new List<RoadLane>();
+        public readonly List<RoadIntersection> Intersections=new List<RoadIntersection>();
+        public double TopSpeedLimit{get;private set;}
+
+        public RoadLane AddLane(double speedLimit,params TrafficVector[] points)
+        {
+            if(points==null||points.Length<2)throw new ArgumentException("A lane needs two points or more.");
+            var lane=new RoadLane{Id=Lanes.Count,Points=points,SpeedLimit=speedLimit};
+            lane.Measure();Lanes.Add(lane);return lane;
+        }
+        public RoadIntersection AddIntersection(TrafficVector center,double radius,IntersectionControl control)
+        {
+            var x=new RoadIntersection{Id=Intersections.Count,Center=center,Radius=radius,Control=control};
+            Intersections.Add(x);return x;
+        }
+        public void Link(RoadLane from,RoadLane to){from.Successors.Add(to.Id);to.Predecessors.Add(from.Id);}
+
+        public void Complete()
+        {
+            foreach(var lane in Lanes){lane.Conflicts.Clear();TopSpeedLimit=Math.Max(TopSpeedLimit,lane.SpeedLimit);}
+            foreach(var x in Intersections)
+                for(int i=0;i<x.Connectors.Count;i++)for(int j=i+1;j<x.Connectors.Count;j++)
+                    FindConflict(Lanes[x.Connectors[i]],Lanes[x.Connectors[j]]);
+            Validate();
+        }
+
+        private static void FindConflict(RoadLane a,RoadLane b)
+        {
+            // Cars from one lane follow each other, so that is no conflict.
+            if(a.Predecessors.Count>0&&b.Predecessors.Count>0&&a.Predecessors[0]==b.Predecessors[0])return;
+            const double step=.5;
+            double a0=double.PositiveInfinity,a1=-1,b0=double.PositiveInfinity,b1=-1;
+            for(double s=0;s<=a.Length+step*.5;s+=step)
+            {
+                TrafficVector p=a.PointAt(Math.Min(s,a.Length));
+                for(double t=0;t<=b.Length+step*.5;t+=step)
+                    if((b.PointAt(Math.Min(t,b.Length))-p).SquareLength<ConflictWidth*ConflictWidth)
+                    {a0=Math.Min(a0,s);a1=Math.Max(a1,s);b0=Math.Min(b0,t);b1=Math.Max(b1,t);}
+            }
+            if(a1<0)return;
+            a.Conflicts.Add(new LaneConflict(b.Id,a0,a1,b0,b1));
+            b.Conflicts.Add(new LaneConflict(a.Id,b0,b1,a0,a1));
+        }
+
+        private void Validate()
+        {
+            foreach(var lane in Lanes)
+            {
+                if(lane.Successors.Count==0)throw new InvalidOperationException($"Lane {lane.Id} is a dead end.");
+                if(!(lane.SpeedLimit>0)||!(lane.Length>1))throw new InvalidOperationException($"Lane {lane.Id} has no length or speed limit.");
+                foreach(int next in lane.Successors)
+                {
+                    if((Lanes[next].Start-lane.End).Length>.3||TrafficVector.Dot(Lanes[next].StartDirection,lane.EndDirection)<.9)
+                        throw new InvalidOperationException($"Lane {lane.Id} does not join lane {next}.");
+                    if(!lane.IsConnector&&Lanes[next].IsConnector&&Lanes[next].Predecessors.Count!=1)
+                        throw new InvalidOperationException($"Connector {next} needs exactly one entry lane.");
+                }
+                if(lane.IsConnector&&lane.Successors.Count!=1)throw new InvalidOperationException($"Connector {lane.Id} needs exactly one exit lane.");
+                if(lane.Left>=0&&Lanes[lane.Left].Right!=lane.Id||lane.Right>=0&&Lanes[lane.Right].Left!=lane.Id)
+                    throw new InvalidOperationException($"Neighbours of lane {lane.Id} do not agree.");
+            }
+        }
+    }
+}

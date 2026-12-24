@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+
+namespace VectorLab.Game.Traffic
+{
+    // All cars on one network. Same seed and same calls give the same result.
+    public sealed class TrafficWorld
+    {
+        private const double UnresolvedAfter=20,CycleConfirm=1.5,GrantTime=8;
+        private sealed class Standoff{public int Key;public double Since,LastSeen;public bool Counted,Failed;public int Grants;}
+
+        public readonly RoadNetwork Network;
+        public readonly LaneRouter Router;
+        public readonly IntersectionArbiter Arbiter;
+        public readonly List<TrafficVehicle> Vehicles=new List<TrafficVehicle>();
+        public readonly double Dt;
+        public double Time=>tick*Dt;
+        private readonly TrafficSpatialHash hash=new TrafficSpatialHash();
+        private readonly TrafficRandom random;
+        private readonly List<Standoff> standoffs=new List<Standoff>();
+        private readonly HashSet<long> touching=new HashSet<long>();
+        private readonly List<int> pairs=new List<int>(),chain=new List<int>();
+        private long tick;
+
+        public int Collisions{get;private set;}
+        public string FirstCollision{get;private set;}
+        public int DeadlocksFound{get;private set;}
+        public int DeadlocksUnresolved{get;private set;}
+        public double LongestStop{get;private set;}
+        public string LongestStopDetail{get;private set;}
+        public double WorstLaneError{get;private set;}
+        public string WorstLaneDetail{get;private set;}
+        public double DistanceDriven{get;private set;}
+        public double CarSeconds{get;private set;}
+        public double MeanSpeed=>CarSeconds>0?DistanceDriven/CarSeconds:0;
+
+        public TrafficWorld(RoadNetwork network,int seed,double dt=.02)
+        {
+            if(!(dt>0)||dt>.05)throw new ArgumentOutOfRangeException(nameof(dt));
+            Network=network;Dt=dt;random=new TrafficRandom(seed);
+            Router=new LaneRouter(network);Arbiter=new IntersectionArbiter(this);
+        }
+
+        public TrafficVehicle AddCar(int lane,double distance,double speed,DriverPersonality personality,int destination=-1)
+        {
+            RoadLane l=Network.Lanes[lane];
+            if(l.IsConnector)throw new ArgumentException("Cars start on a road, not inside an intersection.");
+            var car=new TrafficVehicle{Id=Vehicles.Count,Position=l.PointAt(distance),Heading=l.DirectionAt(distance).Angle,Speed=speed,Lane=lane,LaneDistance=distance};
+            car.Driver=new TrafficDriver(this,car,personality,unchecked((int)random.NextBits())){FixedDestination=destination};
+            Vehicles.Add(car);car.Driver.Plan(true);return car;
+        }
+
+        // A car somebody else moves. Set its Position, Heading, Speed, YawRate and Acceleration before each Step.
+        public TrafficVehicle AddExternal(TrafficVector position,double heading,double speed)
+        {
+            var car=new TrafficVehicle{Id=Vehicles.Count,External=true,Position=position,Heading=heading,Speed=speed};
+            Vehicles.Add(car);return car;
+        }
+
+        public void Populate(int count)
+        {
+            var roads=new List<int>();foreach(var l in Network.Lanes)if(!l.IsConnector&&l.Length>40)roads.Add(l.Id);
+            for(int attempts=0;count>0;attempts++)
+            {
+                if(attempts>20000)throw new InvalidOperationException("Not enough road for that many cars.");
+                RoadLane l=Network.Lanes[roads[random.Index(roads.Count)]];double s=random.Range(6,l.Length-25);
+                TrafficVector p=l.PointAt(s);bool free=true;
+                foreach(var other in Vehicles)if(other.Lane==l.Id&&(other.Position-p).Length<14)free=false;
+                if(!free)continue;
+                AddCar(l.Id,s,random.Range(0,5),DriverPersonality.Random(random));count--;
+            }
+        }
+
+        internal void Near(TrafficVector center,double radius,List<int> result)=>hash.Query(center,radius,result);
+
+        // Position after t seconds at the present speed and turn rate.
+        public static TrafficVector Predict(TrafficVehicle car,double t)
+            =>car.Position+TrafficVector.FromAngle(car.Heading+car.YawRate*t*.5)*(car.Speed*t);
+
+        public void Step()
+        {
+            hash.Clear();
+            foreach(var car in Vehicles){if(car.External)LocateExternal(car);hash.Add(car.Position);}
+            Arbiter.ReleaseCleared();
+            // Bodies stand still while everybody decides, so only claims and lanes depend
+            // on the order. Start with another car each tick to favour nobody.
+            int count=Vehicles.Count,first=(int)(tick%Math.Max(1,count));
+            for(int i=0;i<count;i++){var car=Vehicles[(first+i)%count];if(!car.External)car.Driver.Step();}
+            foreach(var car in Vehicles)
+            {
+                if(car.External)continue;
+                BicycleModel.Step(car,Dt);Track(car);
+                DistanceDriven+=car.Speed*Dt;CarSeconds+=Dt;
+                car.StoppedTime=car.Speed<.3?car.StoppedTime+Dt:0;
+                if(car.StoppedTime>LongestStop&&car.Wait!=WaitReason.None)
+                {LongestStop=car.StoppedTime;LongestStopDetail=FormattableString.Invariant($"car {car.Id} lane {car.Lane} at {car.LaneDistance:F1} m, {car.Wait} {car.WaitFor}, t={Time:F1}");}
+            }
+            tick++;
+            FindCollisions();
+            if(tick%(long)Math.Round(.5/Dt)==0)WatchStandoffs();
+        }
+
+        private void Track(TrafficVehicle car)
+        {
+            RoadLane lane=Network.Lanes[car.Lane];
+            car.LaneDistance=lane.Project(car.Position,car.LaneDistance,6,out car.LaneOffset);
+            while(car.LaneDistance>=lane.Length)
+            {
+                double over=car.LaneDistance-lane.Length;lane=Network.Lanes[car.Driver.Advance()];
+                car.LaneDistance=lane.Project(car.Position,over,6,out car.LaneOffset);
+                if(car.LaneDistance<0)car.LaneDistance=0;
+            }
+            if(!car.Driver.Changing&&Math.Abs(car.LaneOffset)>WorstLaneError)
+            {
+                WorstLaneError=Math.Abs(car.LaneOffset);
+                WorstLaneDetail=FormattableString.Invariant($"car {car.Id} lane {car.Lane} at {car.LaneDistance:F1} m, {car.Speed:F1} m/s, t={Time:F1}");
+            }
+        }
+
+        private void LocateExternal(TrafficVehicle car)
+        {
+            car.Lane=-1;double best=2.2;
+            foreach(var lane in Network.Lanes)
+            {
+                double s=lane.Project(car.Position,out double lateral);
+                if(s<0||s>lane.Length||Math.Abs(lateral)>=best||TrafficVector.Dot(lane.DirectionAt(s),car.Forward)<.7)continue;
+                best=Math.Abs(lateral);car.Lane=lane.Id;car.LaneDistance=s;car.LaneOffset=lateral;
+            }
+        }
+
+        private void FindCollisions()
+        {
+            hash.Clear();foreach(var car in Vehicles)hash.Add(car.Position);
+            foreach(var a in Vehicles)
+            {
+                hash.Query(a.Position,8,pairs);
+                foreach(int id in pairs)
+                {
+                    if(id<=a.Id)continue;
+                    var b=Vehicles[id];long key=((long)a.Id<<32)|(uint)id;
+                    if(!TrafficVehicle.Overlap(a,b)){touching.Remove(key);continue;}
+                    if(!touching.Add(key))continue;
+                    Collisions++;
+                    if(FirstCollision==null)FirstCollision=FormattableString.Invariant(
+                        $"t={Time:F2} cars {a.Id}/{b.Id} lanes {a.Lane}/{b.Lane} at {a.LaneDistance:F1}/{b.LaneDistance:F1} m, speeds {a.Speed:F1}/{b.Speed:F1}, claims {a.Claim}/{b.Claim}");
+                }
+            }
+        }
+
+        // ---- deadlocks ----
+
+        // Every standing car names the one it waits for. A closed ring of such cars can
+        // never move by itself, so one of them gets permission to go first.
+        private void WatchStandoffs()
+        {
+            foreach(var start in Vehicles)
+            {
+                chain.Clear();var car=start;
+                while(car!=null&&!car.External&&car.StoppedTime>1&&car.WaitFor>=0&&!chain.Contains(car.Id))
+                {chain.Add(car.Id);car=Vehicles[car.WaitFor];}
+                if(car!=start||chain.Count<2)continue;
+                int key=int.MaxValue;foreach(int id in chain)key=Math.Min(key,id);
+                if(key!=start.Id)continue;
+                var found=standoffs.Find(x=>x.Key==key);
+                if(found==null){found=new Standoff{Key=key,Since=Time};standoffs.Add(found);}
+                found.LastSeen=Time;
+                if(Time-found.Since<CycleConfirm)continue;
+                if(!found.Counted){found.Counted=true;DeadlocksFound++;}
+                if(Time-found.Since>UnresolvedAfter&&!found.Failed){found.Failed=true;DeadlocksUnresolved++;}
+                Release(found);
+            }
+            standoffs.RemoveAll(x=>Time-x.LastSeen>2);
+        }
+
+        private void Release(Standoff standoff)
+        {
+            foreach(int id in chain)if(Vehicles[id].GrantUntil>Time)return;
+            // Longest wait first; later attempts go round the ring.
+            chain.Sort((a,b)=>
+            {
+                int order=Rank(Vehicles[a]).CompareTo(Rank(Vehicles[b]));
+                if(order==0)order=Vehicles[b].StoppedTime.CompareTo(Vehicles[a].StoppedTime);
+                return order!=0?order:a.CompareTo(b);
+            });
+            var chosen=Vehicles[chain[standoff.Grants++%chain.Count]];
+            chosen.GrantUntil=Time+GrantTime;
+            if(chosen.Wait==WaitReason.ExitFull)chosen.Driver.TryOtherExit();
+        }
+        private static int Rank(TrafficVehicle car)=>car.Wait==WaitReason.Priority?0:car.Wait==WaitReason.ExitFull?1:2;
+    }
+}
