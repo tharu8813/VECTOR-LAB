@@ -1574,7 +1574,7 @@ namespace VectorLab.Research
             // One mesh of the map under the current road object.
             Renderer Piece(string name,SpatialDrivingRoadPreset.SurfaceMesh data,Material material,Transform under=null)
             {
-                var mesh=new Mesh{name=name};
+                var mesh=new Mesh{name=name,indexFormat=data.Vertices.Length>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
                 mesh.vertices=data.Vertices;mesh.normals=data.Normals;MapMesh.Dress(mesh,data.Vertices,data.Normals,data.Uv);
                 mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
                 mapMeshes.Add(mesh);
@@ -1852,13 +1852,17 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));
             Add(SpatialCityScenery.Part.Metal,null,new Color(.40f,.42f,.43f),null,.5f,.6f);Add(SpatialCityScenery.Part.Lamp,null,new Color(.9f,.88f,.8f));Add(SpatialCityScenery.Part.Bark,"Bark",new Color(.36f,.26f,.18f));Add(SpatialCityScenery.Part.Leaves,"LeafClump",new Color(.17f,.34f,.14f));
             Add(SpatialCityScenery.Part.Awning,"Awning",new Color(.5f,.12f,.1f));Add(SpatialCityScenery.Part.SignalBox,null,new Color(.035f,.04f,.04f),null,.35f);
-            var owned=new System.Collections.Generic.List<(Renderer Drawn,System.Collections.Generic.List<SpatialCityScenery.Share> Shares)>();
+            Add(SpatialCityScenery.Part.RoofGreen,"Concrete",new Color(.13f,.33f,.22f),new Color(.24f,.56f,.38f));Add(SpatialCityScenery.Part.RoofTile,"Cladding",new Color(.17f,.19f,.22f),new Color(.22f,.25f,.30f));Add(SpatialCityScenery.Part.RoofRed,"Cladding",new Color(.40f,.17f,.12f),new Color(.52f,.22f,.15f));
+            Add(SpatialCityScenery.Part.Sand,"Sand",new Color(.55f,.44f,.31f));Add(SpatialCityScenery.Part.Water,null,new Color(.045f,.08f,.085f),null,.95f);Add(SpatialCityScenery.Part.Cable,null,new Color(.03f,.03f,.032f),null,.3f);
+            Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.87f,.89f,.9f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.95f,.76f,.12f));
+            Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
+            var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
             foreach(var p in SpatialCityScenery.CreateMeshes())
             {
                 var drawn=piece("Town "+p.Part,p.Mesh,p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part],null);
-                if(p.Shares!=null)owned.Add((drawn,p.Shares));
+                owned.Add((drawn,p));
                 // Flat things and the far skyline cast nothing anybody could see.
-                if(p.Far||p.Part<=SpatialCityScenery.Part.Tactile||p.Part==SpatialCityScenery.Part.Lamp)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             Vector3[] body=null;int[][] groups=null;
             if(sedanSource!=null)
@@ -1867,7 +1871,7 @@ namespace VectorLab.Research
                 groups=new int[plain.panels.Length][];for(int i=0;i<groups.Length;i++)groups[i]=plain.panels[i].indices;
             }
             cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look,body,groups);
-            foreach(var o in owned)cityView.Own(o.Drawn,o.Shares);
+            foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,o.Piece.Reach);}
         }
         private void CreateMapLights(Color[] colors)
         {

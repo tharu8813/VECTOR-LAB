@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // What lies on the ground: asphalt, kerbs, paving, grass, the ring road with its
+    // lines and rails, and the hills behind.
+    public static partial class SpatialCityScenery
+    {
+        private const float Stone=.16f;
+        private static void Flat(MapBuilder b,float x0,float x1,float z0,float z1,float y)=>
+            b.Quad(new Vector3(x0,y,z0),new Vector3(x0,y,z1),new Vector3(x1,y,z1),new Vector3(x1,y,z0),Vector3.up);
+        private static void Ground(Func<Part,float,float,MapBuilder> on)
+        {
+            // Asphalt under everything up to the far side of the ring.
+            const float cell=40;double ring=SpatialCity.Half(SpatialCity.Road.Ring);
+            for(float z=(float)SpatialCity.EdgeMinZ-20;z<SpatialCity.EdgeMaxZ+20;z+=cell)for(float x=(float)SpatialCity.EdgeMinX-20;x<SpatialCity.EdgeMaxX+20;x+=cell)
+            {
+                float mx=x+cell*.5f,mz=z+cell*.5f;if(SpatialCity.RingAt(mx,mz,out _,out _,out _)>ring+cell*.71||SpatialCity.Curb(mx,mz,out _,out _)<-cell*.72)continue;
+                Flat(on(Part.Road,mx,mz),x,x+cell,z,z+cell,0);
+            }
+            foreach(var b in SpatialCity.Blocks)
+            {
+                float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;
+                Rim(b,on);bool green=b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.Estate||b.Use==SpatialCity.District.School;
+                Flat(on(green?Part.Grass:Part.Yard,(x0+x1)*.5f,(z0+z1)*.5f),x0,x1,z0,z1,Base);
+            }
+            Outside(on);Turf(on);Hills(on);
+        }
+        // Kerb stone and paving around a block with round corners.
+        private static void Rim(SpatialCity.Block b,Func<Part,float,float,MapBuilder> on)
+        {
+            float x0=(float)b.X0,x1=(float)b.X1,z0=(float)b.Z0,z1=(float)b.Z1,r=(float)SpatialCity.Corner,walk=(float)b.Walk;
+            var around=new List<(float X,float Z,float Nx,float Nz)>();const int arc=6;
+            for(int q=0;q<4;q++)
+            {
+                float cx=q==0||q==3?x1-r:x0+r,cz=q<2?z1-r:z0+r;
+                for(int k=0;k<=arc;k++){double t=Math.PI*.5*(q+k/(double)arc);around.Add((cx,cz,(float)Math.Cos(t),(float)Math.Sin(t)));}
+            }
+            Vector3 At((float X,float Z,float Nx,float Nz) p,float inset,float y)
+            {
+                float left=r-inset;if(left>=0)return new Vector3(p.X+p.Nx*left,y,p.Z+p.Nz*left);
+                return new Vector3(p.X+Math.Sign(p.X-(x0+x1)*.5f)*left,y,p.Z+Math.Sign(p.Z-(z0+z1)*.5f)*left);
+            }
+            for(int k=0;k<around.Count;k++)
+            {
+                var p=around[k];var q=around[(k+1)%around.Count];Band(on,(i,y)=>At(p,i,y),(i,y)=>At(q,i,y),new Vector3(p.Nx+q.Nx,0,p.Nz+q.Nz),walk,Part.Pavement);
+            }
+        }
+        // One stretch of kerb with what lies behind it. Long ones are cut, so that every part belongs to its own tile.
+        private static void Band(Func<Part,float,float,MapBuilder> on,Func<float,float,Vector3> p,Func<float,float,Vector3> q,Vector3 street,float wide,Part behind)
+        {
+            float length=(p(0,0)-q(0,0)).magnitude;int cuts=Math.Max(1,(int)(length/40));
+            for(int c=0;c<cuts;c++)
+            {
+                float t0=c/(float)cuts,t1=(c+1)/(float)cuts;Vector3 L(float inset,float y,float t){var u=p(inset,y);return u+(q(inset,y)-u)*t;}
+                void Lay(Part part,float a,float b,float y){var m=L(a,y,(t0+t1)*.5f);on(part,m.x,m.z).Quad(L(a,y,t0),L(b,y,t0),L(b,y,t1),L(a,y,t1),Vector3.up);}
+                Lay(Part.Curb,0,Stone,Base+.004f);Lay(behind,Stone,wide,Base);if(behind==Part.Pavement&&wide>3)Lay(Part.Tactile,2.05f,2.35f,Base+.006f);
+                var middle=L(0,0,(t0+t1)*.5f);on(Part.Curb,middle.x,middle.z).Quad(L(0,0,t0),L(0,Base+.004f,t0),L(0,Base+.004f,t1),L(0,0,t1),street);
+            }
+        }
+        // Kerbs of the land between the town and the ring, and beyond the ring.
+        private static void Outside(Func<Part,float,float,MapBuilder> on)
+        {
+            // As wide as the round corners allow; straight parts reach up to the houses.
+            const float walk=(float)SpatialCity.Corner;double ring=SpatialCity.Half(SpatialCity.Road.Ring),r=SpatialCity.Corner,far=SpatialCity.OuterCorner;
+            void Line(List<(double X,double Z,double Nx,double Nz)> line,float wide,Part behind)
+            {
+                for(int k=0;k+1<line.Count;k++)
+                {
+                    var p=line[k];var q=line[k+1];
+                    Band(on,(i,y)=>new Vector3((float)(p.X+p.Nx*i),y,(float)(p.Z+p.Nz*i)),(i,y)=>new Vector3((float)(q.X+q.Nx*i),y,(float)(q.Z+q.Nz*i)),new Vector3((float)-(p.Nx+q.Nx),0,(float)-(p.Nz+q.Nz)),wide,behind);
+                    if(behind!=Part.Pavement||p.Nx*q.Nx+p.Nz*q.Nz<.9999)continue;
+                    Vector3 V((double X,double Z,double Nx,double Nz) c,double i)=>new Vector3((float)(c.X+c.Nx*i),Base,(float)(c.Z+c.Nz*i));
+                    on(behind,(float)(p.X+q.X)*.5f,(float)(p.Z+q.Z)*.5f).Quad(V(p,wide),V(p,wide+.25),V(q,wide+.25),V(q,wide),Vector3.up);
+                }
+            }
+            void Along(List<(double,double,double,double)> line,double from,double to,double lat,int land)
+            {
+                for(double s=from;;)
+                {
+                    SpatialCity.RingPoint(s,lat,out double x,out double z,out double dx,out double dz);line.Add((x,z,dz*land,-dx*land));if(s>=to)break;
+                    s=Math.Min(to,s+(SpatialCity.RingCurvature(s+.01)==0&&SpatialCity.RingCurvature(s+12)==0?12:3));
+                }
+            }
+            // Gates against the clock, from the east.
+            var gates=new List<SpatialCity.Gate>(SpatialCity.Gates);double Turn(SpatialCity.Gate g)=>(Math.Atan2(g.Out.Z-55,g.Out.X)+2*Math.PI)%(2*Math.PI);gates.Sort((a,b)=>Turn(a).CompareTo(Turn(b)));
+            for(int k=0;k<gates.Count;k++)
+            {
+                var g=gates[k];var h=gates[(k+1)%gates.Count];var line=new List<(double,double,double,double)>();
+                // The side of a street from the ring to the town, on the left when leaving it (one) or on the right.
+                List<(double,double,double,double)> Side(SpatialCity.Gate t,int hand)
+                {
+                    var list=new List<(double,double,double,double)>();bool z=t.Side%2==1;int up=t.Side<2?1:-1;
+                    // Out of town, and across towards this land.
+                    double ox=z?0:up,oz=z?up:0,ax=-oz*hand,az=ox*hand,rim=z?up>0?SpatialCity.MaxZ:SpatialCity.MinZ:up>0?SpatialCity.MaxX:SpatialCity.MinX,line_=z?t.Out.Z:t.Out.X;
+                    double end=Math.Abs(line_-rim)-ring;
+                    void Put(double a,double o,double na,double no)=>list.Add(((z?t.At:rim)+ax*a+ox*o,(z?rim:t.At)+az*a+oz*o,ax*na+ox*no,az*na+oz*no));
+                    for(int i=0;i<=6;i++){double q=Math.PI*.5*i/6;Put(t.Half+r-r*Math.Sin(q),end-r+r*Math.Cos(q),Math.Sin(q),-Math.Cos(q));}
+                    for(int i=0;i<=6;i++){double q=Math.PI*.5*i/6;Put(t.Half+r-r*Math.Cos(q),r-r*Math.Sin(q),Math.Cos(q),Math.Sin(q));}
+                    return list;
+                }
+                line.AddRange(Side(g,1));
+                // Corners of the last streets between the two.
+                for(int c=0;c<4;c++)
+                {
+                    double cx=c==0||c==3?SpatialCity.MaxX-far:SpatialCity.MinX+far,cz=c<2?SpatialCity.MaxZ-far:SpatialCity.MinZ+far,at=(Math.Atan2(cz-55,cx)+2*Math.PI)%(2*Math.PI),a=Turn(g),b=Turn(h);
+                    if(b<=a){b+=2*Math.PI;}if(at<a)at+=2*Math.PI;if(at>b)continue;
+                    for(int i=0;i<=10;i++){double q=Math.PI*.5*(c+i/10.0);line.Add((cx+far*Math.Cos(q),cz+far*Math.Sin(q),Math.Cos(q),Math.Sin(q)));}
+                }
+                var back=Side(h,-1);back.Reverse();line.AddRange(back);Line(line,walk,Part.Pavement);
+                var inner=new List<(double,double,double,double)>();SpatialCity.RingAt(g.Out.X,g.Out.Z,out double s0,out _,out _);SpatialCity.RingAt(h.Out.X,h.Out.Z,out double s1,out _,out _);if(s1<s0)s1+=SpatialCity.RingLength;
+                Along(inner,s0+g.Half+r,s1-h.Half-r,-ring,-1);Line(inner,3,Part.Grass);
+            }
+            var outer=new List<(double,double,double,double)>();Along(outer,0,SpatialCity.RingLength,ring,1);Line(outer,3,Part.Grass);
+        }
+        // Grass on all land outside the town, in squares that get smaller towards the kerbs.
+        private static void Turf(Func<Part,float,float,MapBuilder> on)
+        {
+            const float y=Base-.02f;
+            void Lay(float x,float z,float size)
+            {
+                float half=size*.5f,mx=x+half,mz=z+half,reach=half*1.4143f;
+                if(x>=SpatialCity.MinX&&x+size<=SpatialCity.MaxX&&z>=SpatialCity.MinZ&&z+size<=SpatialCity.MaxZ)return;
+                double d=SpatialCity.Curb(mx,mz,out _,out _);if(d>reach)return;
+                if(d>-1&&size<2)return;
+                if(SpatialCity.RingAt(mx,mz,out _,out _,out _)>62+reach)return;
+                bool mixed=x<SpatialCity.MaxX&&x+size>SpatialCity.MinX&&z<SpatialCity.MaxZ&&z+size>SpatialCity.MinZ;
+                if(d<-reach-.1&&!mixed){Flat(on(Part.Grass,mx,mz),x,x+size,z,z+size,y);return;}
+                if(size<2){if(d<-reach-.1)Flat(on(Part.Grass,mx,mz),x,x+size,z,z+size,y);return;}
+                foreach(float a in new[]{0,half})foreach(float b in new[]{0,half})Lay(x+a,z+b,half);
+            }
+            for(float z=(float)SpatialCity.EdgeMinZ-80;z<SpatialCity.EdgeMaxZ+80;z+=40)for(float x=(float)SpatialCity.EdgeMinX-80;x<SpatialCity.EdgeMaxX+80;x+=40)Lay(x,z,40);
+        }
+        // Wooded hills: high in the west and the south, low where the town goes on.
+        public static float Hill(double x,double z)
+        {
+            double lat=SpatialCity.RingAt(x,z,out _,out _,out _);if(lat<44)return Base-.5f;
+            double Smooth(double t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
+            double town=Smooth((x+140)/260)*Smooth((z+150)/200),rise=Smooth((lat-40)/330),high=(120*(1-town)+16*town)*rise;
+            return (float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+high*(.62+.24*Math.Sin(x*.0071+z*.0043+1)+.16*Math.Sin(x*.0163-z*.0127)+.10*Math.Sin(z*.031+x*.017)));
+        }
+        private static void Hills(Func<Part,float,float,MapBuilder> on)
+        {
+            const float cell=36,beyond=620;int nx=(int)((SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+2*beyond)/cell)+1,nz=(int)((SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+2*beyond)/cell)+1;
+            float ox=(float)SpatialCity.EdgeMinX-beyond,oz=(float)SpatialCity.EdgeMinZ-beyond;var at=new Vector3[nx+1,nz+1];var up=new Vector3[nx+1,nz+1];
+            for(int j=0;j<=nz;j++)for(int i=0;i<=nx;i++)
+            {
+                float x=ox+i*cell,z=oz+j*cell;at[i,j]=new Vector3(x,Hill(x,z),z);up[i,j]=new Vector3((Hill(x-8,z)-Hill(x+8,z))/16,1,(Hill(x,z-8)-Hill(x,z+8))/16).normalized;
+            }
+            for(int j=0;j<nz;j++)for(int i=0;i<nx;i++)
+            {
+                float x=ox+(i+.5f)*cell,z=oz+(j+.5f)*cell;if(SpatialCity.RingAt(x,z,out _,out _,out _)<44-cell*.71f)continue;
+                on(Part.Forest,x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
+            }
+            // Edges of the wood along the slopes, so that the hills do not look shaved.
+            var dice=new Dice(77);
+            for(int strip=0;strip<420;strip++)
+            {
+                double s=dice.Next()*SpatialCity.RingLength,far=52+430*Math.Pow(dice.Next(),1.5);SpatialCity.RingPoint(s,far,out double x,out double z,out double dx,out double dz);
+                double heading=Math.Atan2(dz,dx)+(dice.Next()-.5)*1.1,curve=(dice.Next()-.5)*.12;float u=dice.Next(),tall=11+7*dice.Next();int steps=5+dice.Index(12);bool joined=false;Vector3 last=default;
+                for(int k=0;k<=steps;k++)
+                {
+                    bool keep=SpatialCity.RingAt(x,z,out _,out _,out _)>50&&!(x>-60&&z>-60);var foot=new Vector3((float)x,Hill(x,z)-1.2f,(float)z);
+                    if(keep&&joined)on(Part.TreeLine,(foot.x+last.x)*.5f,(foot.z+last.z)*.5f).Card(last,foot,tall,tall,u+(k-1)*.25f,u+k*.25f);
+                    joined=keep;last=foot;heading+=curve;x+=Math.Cos(heading)*15;z+=Math.Sin(heading)*15;
+                }
+            }
+        }
+
+        // ---- on top of the ground ----
+
+        private static void DrawExtras(Func<Part,float,float,MapBuilder> on)
+        {
+            foreach(var b in bars)on(b.Part,(b.A.x+b.B.x)*.5f,(b.A.z+b.B.z)*.5f).Rod(b.A,b.B,b.Ra,b.Rb,b.Sides,b.Part!=Part.Cable);
+            foreach(var h in hips)Hip(on(h.Part,(h.X0+h.X1)*.5f,(h.Z0+h.Z1)*.5f),h.X0,h.X1,h.Z0,h.Z1,h.Y,h.Rise);
+            foreach(var s in sheets)Flat(on(s.Part,(s.X0+s.X1)*.5f,(s.Z0+s.Z1)*.5f),s.X0,s.X1,s.Z0,s.Z1,s.Y);
+            foreach(var b in bushes){var dice=new Dice((int)(b.Center.x*90)*7919^(int)(b.Center.z*90));on(Part.Leaves,b.Center.x,b.Center.z).Crown(b.Center,b.R*.8f,b.R*.7f,b.R>.45f?9:7,b.R*1.15f,dice.Next);}
+            foreach(var p in pools)
+            {
+                int sides=Math.Max(20,(int)(p.R*4));var c=new Vector3(p.X,Base,p.Z);on(Part.Curb,p.X,p.Z).Rod(c-Vector3.up*.1f,c+Vector3.up*.45f,p.R,p.R-.05f,sides);
+                on(Part.Water,p.X,p.Z).Rod(c+Vector3.up*.45f,c+Vector3.up*.46f,p.R-.4f,p.R-.4f,sides);
+                if(p.R<6){on(Part.Curb,p.X,p.Z).Rod(c+Vector3.up*.3f,c+Vector3.up*1.7f,.45f,.25f,14);on(Part.Curb,p.X,p.Z).Rod(c+Vector3.up*1.45f,c+Vector3.up*1.7f,.3f,1.1f,18);}
+            }
+            RingLines(on);RingRails(on);
+        }
+        // A strip along the ring, bent with it.
+        private static void Strip(Func<Part,float,float,MapBuilder> on,Part part,double from,double to,double across,double width,float y)
+        {
+            for(double s=from;s<to-1e-6;)
+            {
+                double e=Math.Min(to,s+(SpatialCity.RingCurvature(s+.01)==0&&SpatialCity.RingCurvature(s+24)==0?24:3));
+                Vector3 P(double t,double a){SpatialCity.RingPoint(t,a,out double x,out double z,out _,out _);return new Vector3((float)x,y,(float)z);}
+                var m=P((s+e)*.5,across);on(part,m.x,m.z).Quad(P(s,across-width*.5),P(s,across+width*.5),P(e,across+width*.5),P(e,across-width*.5),Vector3.up);s=e;
+            }
+        }
+        private static void RingLines(Func<Part,float,float,MapBuilder> on)
+        {
+            const float y=.006f;double wide=SpatialCity.LaneWidth,edge=SpatialCity.Half(SpatialCity.Road.Ring)-.32;
+            foreach(var b in SpatialCity.Bends)
+            {
+                double from=b.From+b.A.Stop,to=b.To-b.B.Stop;
+                foreach(int s in new[]{-1,1})
+                {
+                    Strip(on,Part.LineYellow,from,to,s*.12,.12,y);
+                    Strip(on,Part.LineWhite,from,to,s*edge,.13,y);for(double a=from+2;a+5<to;a+=12)Strip(on,Part.LineWhite,a,a+5,s*wide,.13,y);
+                }
+                // The outer edge goes on past the street that ends there.
+                Strip(on,Part.LineWhite,b.To-b.B.Stop,b.To+b.B.Stop,edge,.13,y);
+            }
+        }
+        // Steel rail with posts, or a wall with panels against the noise.
+        private static void RingRails(Func<Part,float,float,MapBuilder> on)
+        {
+            double half=SpatialCity.Half(SpatialCity.Road.Ring);const double step=4;int n=(int)Math.Round(SpatialCity.RingLength/step);double each=SpatialCity.RingLength/n;
+            foreach(int side in new[]{1,-1})for(int k=0;k<n;k++)
+            {
+                double s=k*each,m=s+each*.5;if(side<0&&!Railed(m))continue;
+                double lat=side*(half+Barrier);
+                Vector3 P(double t,double across,float y){SpatialCity.RingPoint(t,across,out double x,out double z,out _,out _);return new Vector3((float)x,Base+y,(float)z);}
+                var c=P(m,lat,0);var a=P(s,lat,0);
+                // Upright faces towards the road and away from it, and the top between them.
+                void Bar(Part part,double depth,double back,float y0,float y1)
+                {
+                    double f=lat-side*depth,g=lat+side*back;var way=P(m,lat-side,0)-c;var b=on(part,c.x,c.z);
+                    b.Quad(P(s,f,y0),P(s,f,y1),P(s+each,f,y1),P(s+each,f,y0),way);b.Quad(P(s,g,y0),P(s,g,y1),P(s+each,g,y1),P(s+each,g,y0),-way);
+                    b.Quad(P(s,f,y1),P(s,g,y1),P(s+each,g,y1),P(s+each,f,y1),Vector3.up);
+                }
+                if(side>0&&Screened(m))
+                {
+                    Bar(Part.Wall,.14,.16,-.14f,1);Bar(Part.Panel,.05,.05,1,3.9f);Bar(Part.Metal,.08,.08,3.9f,4);
+                    on(Part.Metal,c.x,c.z).Rod(a,a+Vector3.up*4.1f,.09f,.09f,6);
+                }
+                else
+                {
+                    // Two waves of the steel band.
+                    Bar(Part.Trim,.14,-.07,.42f,.55f);Bar(Part.Trim,.10,-.07,.55f,.63f);Bar(Part.Trim,.14,-.07,.63f,.76f);
+                    on(Part.Metal,c.x,c.z).Rod(a-Vector3.up*.1f,a+Vector3.up*.78f,.06f,.06f,6);
+                }
+            }
+        }
+    }
+}

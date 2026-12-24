@@ -55,7 +55,7 @@ namespace VectorLab.Research
             Scenario=mode;Course=course;
             if(mode==Mode.Runway){BoundHalfWidth=100;BoundMinZ=-60;BoundMaxZ=RunwayLength+60;}
             if(mode==Mode.Meadow){BoundHalfWidth=SpatialMeadow.HalfSize-5;BoundMinZ=-BoundHalfWidth;BoundMaxZ=BoundHalfWidth;}
-            if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.MinX,SpatialCity.MaxX)+15;BoundMinZ=(float)SpatialCity.MinZ-15;BoundMaxZ=(float)SpatialCity.MaxZ+15;}
+            if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.EdgeMinX,SpatialCity.EdgeMaxX)+15;BoundMinZ=(float)SpatialCity.EdgeMinZ-15;BoundMaxZ=(float)SpatialCity.EdgeMaxZ+15;}
             float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
             var strips=new List<Strip>();
             var marks=new List<Mark>();

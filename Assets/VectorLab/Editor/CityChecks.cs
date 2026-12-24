@@ -23,7 +23,9 @@ namespace VectorLab
             var terrain=SpatialTerrain.CreateCity();var random=new System.Random(4);double steep=0;int level=0;
             for(int i=0;i<40000;i++)
             {
-                double x=SpatialCity.MinX-15+random.NextDouble()*(SpatialCity.MaxX-SpatialCity.MinX+30),z=SpatialCity.MinZ-15+random.NextDouble()*(SpatialCity.MaxZ-SpatialCity.MinZ+30);
+                // Half of them near a crossing, where kerbs of several kinds meet.
+                double x=SpatialCity.EdgeMinX-15+random.NextDouble()*(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+30),z=SpatialCity.EdgeMinZ-15+random.NextDouble()*(SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+30);
+                if(i%2==0){var c=SpatialCity.Crossings[random.Next(SpatialCity.Crossings.Length)];x=c.X+(random.NextDouble()-.5)*50;z=c.Z+(random.NextDouble()-.5)*50;}
                 double y=terrain.Height(x,z,out double dx,out double dz);const double e=1e-5;
                 double nx=(terrain.Height(x+e,z,out _,out _)-terrain.Height(x-e,z,out _,out _))/(2*e),nz=(terrain.Height(x,z+e,out _,out _)-terrain.Height(x,z-e,out _,out _))/(2*e);
                 Require(y>=0&&y<=SpatialCity.CurbHeight&&Math.Abs(nx-dx)<.01&&Math.Abs(nz-dz)<.01,F($"Slope at {x} {z}: {dx} {dz} / {nx} {nz}"));
@@ -36,15 +38,27 @@ namespace VectorLab
             Require(terrain.Height(0,0,out _,out _)==0&&SpatialCity.Curb(0,0,out _,out _)>1.5,"The start is on the road");
             // Nothing solid on the road, and nobody can leave between the houses.
             foreach(var h in SpatialCityScenery.Buildings)
-                if(h.Solid)foreach(double x in new[]{h.X0,h.X1})foreach(double z in new[]{h.Z0,h.Z1})Require(SpatialCity.Curb(x,z,out _,out _)<-4,"House clear of the road at "+x+" "+z);
-            foreach(var t in SpatialCityScenery.Trees)Require(SpatialCity.Curb(t.Foot.x,t.Foot.z,out _,out _)<-.5,"Tree on the pavement at "+t.Foot);
-            foreach(var l in SpatialCityScenery.Lanterns)Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-.5&&SpatialCity.Curb(l.Head.x,l.Head.z,out _,out _)>.2,"Lamp reaches over the road at "+l.Foot);
+                if(h.Solid)foreach(double x in new[]{h.X0,h.X1})foreach(double z in new[]{h.Z0,h.Z1})Require(SpatialCity.Curb(x,z,out _,out _)<(SpatialCity.BlockAt(x,z)?.Walk<3?-1.4:-4),"House clear of the road at "+x+" "+z);
+            foreach(var t in SpatialCityScenery.Trees)Require(SpatialCity.Curb(t.Foot.x,t.Foot.z,out _,out _)<-.35,"Tree on the pavement at "+t.Foot);
+            foreach(var l in SpatialCityScenery.Lanterns)if(l.Tall==SpatialCityScenery.PathLamp)Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-3,"Lamp in the park at "+l.Foot);else Require(SpatialCity.Curb(l.Foot.x,l.Foot.z,out _,out _)<-.35&&SpatialCity.Curb(l.Head.x,l.Head.z,out _,out _)>.2,"Lamp reaches over the road at "+l.Foot);
             var field=SpatialCityScenery.CreateField();var ids=new int[SpatialObstacleField.Slots];
-            for(int k=0;k<4000;k++)
+            // The rail outside the ring has no gap all the way round.
+            for(double s=0;s<SpatialCity.RingLength;s+=.1)
             {
-                double t=k/4000.0;bool side=k%2==0,low=k%4<2;double x=side?(low?SpatialCity.MinX-7:SpatialCity.MaxX+7):SpatialCity.MinX+t*(SpatialCity.MaxX-SpatialCity.MinX),z=side?SpatialCity.MinZ+t*(SpatialCity.MaxZ-SpatialCity.MinZ):low?SpatialCity.MinZ-7:SpatialCity.MaxZ+7;
-                Require(field.Select(x,z,.9f,ids)>0,F($"The town is closed at {x} {z}"));
+                SpatialCity.RingPoint(s,SpatialCity.Half(SpatialCity.Road.Ring)+SpatialCityScenery.Barrier,out double x,out double z,out _,out _);bool shut=false;int n=field.Select(x,z,.5f,ids);
+                for(int k=0;k<n;k++){var b=field.Box(ids[k]);shut|=x>b.Min.x&&x<b.Max.x&&z>b.Min.z&&z<b.Max.z&&b.Max.y>.8f;}
+                Require(shut,F($"The rail is closed at {x} {z}"));
             }
+            for(int k=0;k<field.Count;k++)
+            {
+                var b=field.Box(k);int nx=(int)((b.Max.x-b.Min.x)/2)+1,nz=(int)((b.Max.z-b.Min.z)/2)+1;
+                for(int i=0;i<=nx;i++)for(int j=0;j<=nz;j++)
+                {
+                    if(i>0&&i<nx&&j>0&&j<nz)continue;double x=b.Min.x+(b.Max.x-b.Min.x)*i/nx,z=b.Min.z+(b.Max.z-b.Min.z)*j/nz;
+                    Require(SpatialCity.Curb(x,z,out _,out _)<-.05,F($"Nothing solid on the road at {x} {z}, {b.Min} to {b.Max}"));
+                }
+            }
+            Roads();
             int shops=0,signs=0;foreach(var h in SpatialCityScenery.Buildings)if(h.Shops!=0)shops++;foreach(var h in SpatialCityScenery.Heads)signs+=h.Walkers?1:0;
             var pieces=SpatialCityScenery.CreateMeshes();int triangles=0;var parts=new HashSet<SpatialCityScenery.Part>();
             foreach(var p in pieces)
@@ -54,13 +68,78 @@ namespace VectorLab
                 for(int k=0;k<p.Mesh.High.Length;k+=3)
                 {
                     Vector3 a=p.Mesh.Vertices[p.Mesh.High[k]],b=p.Mesh.Vertices[p.Mesh.High[k+1]],c=p.Mesh.Vertices[p.Mesh.High[k+2]];
-                    if(p.Part!=SpatialCityScenery.Part.Leaves)Require(Vector3.Dot(Vector3.Cross(b-a,c-a),p.Mesh.Normals[p.Mesh.High[k]])>=-1e-4f,"Faces point outward: "+p.Part+" at "+a);
+                    if(p.Part!=SpatialCityScenery.Part.Leaves&&p.Part!=SpatialCityScenery.Part.TreeLine)Require(Vector3.Dot(Vector3.Cross(b-a,c-a),p.Mesh.Normals[p.Mesh.High[k]])>=-1e-4f,"Faces point outward: "+p.Part+" at "+a);
                 }
             }
-            Require(parts.Count==Enum.GetValues(typeof(SpatialCityScenery.Part)).Length-0,"Every material is used: "+parts.Count);
-            Require(signs==72&&shops>60,"Signals and shops: "+signs+" "+shops);
-            for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(2,2,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");
-            Debug.Log(F($"VECTOR LAB TOWN MAP PASS | {SpatialCityScenery.Buildings.Count} houses, {shops} with shops, {SpatialCityScenery.Trees.Count} trees, {SpatialCityScenery.Lanterns.Count} lamps, {pieces.Count} meshes, {triangles} triangles, kerb slope {steep:F2}"));
+            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part),"Every material is used: "+part);
+            int posts=0;foreach(var c in SpatialCity.Crossings)if(c.Walkers)posts+=2*c.Arms;
+            Require(signs==posts&&shops>200,"Signals and shops: "+signs+" "+posts+" "+shops);
+            for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(SpatialCity.CrossingAt(SpatialCity.AvenueX,SpatialCity.AvenueZ).Id,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");
+            Covered(pieces);
+            Debug.Log(F($"VECTOR LAB TOWN MAP PASS | {SpatialCity.Length/1000:F1} km of road, {SpatialCity.RingLength/1000:F1} km of it the ring, {SpatialCityScenery.Buildings.Count} houses, {shops} with shops, {SpatialCityScenery.Trees.Count} trees, {SpatialCityScenery.Lanterns.Count} lamps, {pieces.Count} meshes, {triangles} triangles, kerb slope {steep:F2}"));
+        }
+        // The town before had 4.25 km of road. Every lane leads to every other one.
+        private static void Roads()
+        {
+            Require(SpatialCity.Length>3*4250,"Road length "+SpatialCity.Length);
+            foreach(SpatialCity.District d in Enum.GetValues(typeof(SpatialCity.District)))Require(Array.Exists(SpatialCity.Blocks,b=>b.Use==d),"District "+d);
+            double bend=0;for(double s=0;s<SpatialCity.RingLength;s+=5)
+            {
+                bend=Math.Max(bend,Math.Abs(SpatialCity.RingCurvature(s)));
+                foreach(double across in new[]{-9.0,-3,0,5,9})
+                {
+                    SpatialCity.RingPoint(s,across,out double x,out double z,out double dx,out double dz);double back=SpatialCity.RingAt(x,z,out double at,out double nx,out double nz);double off=Math.Abs(at-s);
+                    Require(Math.Abs(back-across)<1e-6&&Math.Min(off,SpatialCity.RingLength-off)<1e-6&&Math.Abs(nx-dz)<1e-6&&Math.Abs(nz+dx)<1e-6,F($"The ring at {s} {across}: {at} {back}"));
+                }
+            }
+            // At its limit nobody is pushed aside harder than 3 m/s2.
+            double limit=SpatialCity.Limit(SpatialCity.Road.Ring);Require(bend*limit*limit<3,"Bends of the ring are gentle: "+bend*limit*limit);
+            var net=new CityLife(0,0,parked:false).World.Network;
+            foreach(bool forward in new[]{true,false})
+            {
+                var seen=new HashSet<int>{0};var next=new Queue<int>();next.Enqueue(0);
+                while(next.Count>0){var lane=net.Lanes[next.Dequeue()];foreach(int n in forward?lane.Successors:lane.Predecessors)if(seen.Add(n))next.Enqueue(n);
+                    foreach(int n in new[]{lane.Left,lane.Right})if(n>=0&&seen.Add(n))next.Enqueue(n);}
+                Require(seen.Count==net.Lanes.Count,"Every street can be reached "+(forward?"from":"back to")+" the start: "+seen.Count+" of "+net.Lanes.Count);
+            }
+            // Traffic keeps to the drawn road.
+            double tight=9;string worst="";foreach(var lane in net.Lanes)
+            {
+                double least=9;for(double s=0;s<lane.Length;s+=.5){var p=lane.PointAt(s);least=Math.Min(least,SpatialCity.Curb(p.X,p.Z,out _,out _));}
+                if(least<1.3&&worst.Length<1500)worst+=F($" {lane.Turn} at {(lane.IsConnector?net.Intersections[lane.Intersection].Center.X:0):F0} {(lane.IsConnector?net.Intersections[lane.Intersection].Center.Z:0):F0}: {least:F2};");tight=Math.Min(tight,least);
+            }
+            Require(tight>1.15,"Lanes keep clear of the kerbs: "+tight+worst);
+        }
+        // The drawn ground lies where the wheels feel it, everywhere up to the rail.
+        private static void Covered(List<SpatialCityScenery.Piece> pieces)
+        {
+            const float cell=8;var at=new Dictionary<(int,int),List<(Vector3,Vector3,Vector3)>>();
+            foreach(var p in pieces)
+            {
+                if(p.Part==SpatialCityScenery.Part.Leaves||p.Part>=SpatialCityScenery.Part.Forest)continue;var v=p.Mesh.Vertices;var t=p.Mesh.High;
+                for(int k=0;k<t.Length;k+=3)
+                {
+                    Vector3 a=v[t[k]],b=v[t[k+1]],c=v[t[k+2]];if(Math.Max(a.y,Math.Max(b.y,c.y))>.2f||p.Mesh.Normals[t[k]].y<.9f)continue;
+                    int x0=(int)Math.Floor(Math.Min(a.x,Math.Min(b.x,c.x))/cell),x1=(int)Math.Floor(Math.Max(a.x,Math.Max(b.x,c.x))/cell),z0=(int)Math.Floor(Math.Min(a.z,Math.Min(b.z,c.z))/cell),z1=(int)Math.Floor(Math.Max(a.z,Math.Max(b.z,c.z))/cell);
+                    for(int i=x0;i<=x1;i++)for(int j=z0;j<=z1;j++){if(!at.TryGetValue((i,j),out var list))at.Add((i,j),list=new List<(Vector3,Vector3,Vector3)>());list.Add((a,b,c));}
+                }
+            }
+            var random=new System.Random(8);int bad=0;string where="";
+            for(int n=0;n<60000;n++)
+            {
+                double x=SpatialCity.EdgeMinX-10+random.NextDouble()*(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+20),z=SpatialCity.EdgeMinZ-10+random.NextDouble()*(SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+20);
+                if(n%2==0){var c=SpatialCity.Crossings[random.Next(SpatialCity.Crossings.Length)];x=c.X+(random.NextDouble()-.5)*50;z=c.Z+(random.NextDouble()-.5)*50;}
+                if(SpatialCity.RingAt(x,z,out _,out _,out _)>40||Math.Abs(SpatialCity.Curb(x,z,out _,out _))<.21)continue;
+                double want=SpatialCity.Height(x,z,out _,out _);float top=-9;
+                if(at.TryGetValue(((int)Math.Floor(x/cell),(int)Math.Floor(z/cell)),out var near))foreach(var (a,b,c) in near)
+                {
+                    double area=(b.x-a.x)*(double)(c.z-a.z)-(c.x-a.x)*(double)(b.z-a.z);if(Math.Abs(area)<1e-9)continue;
+                    double u=((x-a.x)*(c.z-a.z)-(c.x-a.x)*(z-a.z))/area,w=((b.x-a.x)*(z-a.z)-(x-a.x)*(b.z-a.z))/area;if(u<-1e-6||w<-1e-6||u+w>1+1e-6)continue;
+                    top=Math.Max(top,(float)(a.y+u*(b.y-a.y)+w*(c.y-a.y)));
+                }
+                if(Math.Abs(top-want)>.045){bad++;if(bad<7)where+=F($" {x:F1} {z:F1} drawn {top:F2} felt {want:F2};");}
+            }
+            Require(bad==0,"The ground is drawn everywhere, "+bad+" gaps:"+where);
         }
         // Light car bodies, people and the camera between houses.
         public static void Shapes()
@@ -141,6 +220,31 @@ namespace VectorLab
             var again=Drive();for(int i=0;i<600;i++)again.Step(default);
             Require(again.Center.magnitude<1.5f&&Math.Abs(again.ForwardSpeed)<.02f,"Stands still at the start "+again.Center);
             Debug.Log(F($"VECTOR LAB TOWN KERB PASS | body {lowest:F2} to {highest:F2} m, ends at {s.Center}"));
+        }
+        // The real car out of town and along the ring, then against the rail in a bend.
+        public static void Ring()
+        {
+            var s=Drive();var gate=Array.Find(SpatialCity.Gates,g=>g.Side==1&&g.At>-10);double worst=0,along=0,top=0,out_=-99,kerb=9;bool there=false;int t=0,since=0;double start=0;string trace="";
+            for(;t<120*110&&since<120*7;t++)
+            {
+                var c=s.Center;double v=s.ForwardSpeed,lat=SpatialCity.RingAt(c.x,c.z,out double at,out _,out _);var to=new Vector3(0,0,c.z+12);double want=14;
+                if(!there&&c.z>gate.Out.Z-19){there=true;start=at;}
+                if(there)
+                {
+                    along=at-start;if(along<-9)along+=SpatialCity.RingLength;SpatialCity.RingPoint(at+6+v*.5,5.25,out double x,out double z,out _,out _);to=new Vector3((float)x,0,(float)z);want=along<30?6:18;
+                    if(along>60&&since==0){worst=Math.Max(worst,Math.Abs(lat-5.25));top=Math.Max(top,v);kerb=Math.Min(kerb,SpatialCity.Curb(c.x,c.z,out _,out _));}
+                    // In the sharpest bend it leaves the road.
+                    if(along>560&&Math.Abs(SpatialCity.RingCurvature(at))>.007)since++;
+                }
+                else if(c.z>gate.Out.Z-60)want=6;
+                if(since>0)out_=Math.Max(out_,lat);if(since>0&&since%60==0)trace+=F($" {v*3.6:F0}@{lat:F1}");
+                var h=s.Heading;to-=c;double off=Math.Atan2(Vector3.Dot(to,Vector3.Cross(Vector3.up,h)),Vector3.Dot(to,h));
+                s.Step(since>0?new RefinedSpatialDrivingSession.Input(.5f,0f,0f,.12f):new RefinedSpatialDrivingSession.Input(v<want?Mathf.Clamp01((float)(want-v)):0f,0f,v>want+.5?.5f:0f,Mathf.Clamp((float)off*2.2f,-1,1)));
+            }
+            double limit=SpatialCity.Half(SpatialCity.Road.Ring)+SpatialCityScenery.Barrier;string all=F($"{along:F0} m at up to {top*3.6:F0} km/h, {worst:F2} m off its lane, {kerb:F1} m from the kerb, then {out_:F1} m out of {limit:F1} at the rail, km/h and place every half second{trace}");
+            Require(s.ForwardSpeed>9,"It slides along the rail and drives on: "+all);
+            Require(since>=120*7&&top>15&&worst<1.6&&kerb>.7,"The car follows the ring: "+all);Require(out_>6.5&&out_<limit+.3,"The rail holds it: "+all);
+            Debug.Log("VECTOR LAB TOWN RING PASS | "+all);
         }
         private static bool RedBefore(CityLife life,int lane)
         {foreach(var x in life.World.Network.Intersections)if(x.Connectors.Contains(lane))return x.ColorAt(lane,life.World.Time-2.5)==SignalColor.Red;return false;}
@@ -224,7 +328,7 @@ namespace VectorLab
             var stands=SpatialCityScenery.Stands;var pick=new[]{-1,-1,-1};double[] best={1e9,1e9,1e9};var kinds=new int[3];
             for(int k=0;k<stands.Count;k++)
             {
-                var s=stands[k];int kind=s.Lantern>=0?1:s.Heads[0].Walkers?0:2;kinds[kind]++;
+                var s=stands[k];if(s.Boards.Count>0)continue;int kind=s.Lantern>=0?1:s.Heads[0].Walkers?0:2;kinds[kind]++;
                 if(s.Foot.z<80||Math.Abs(s.Foot.x)>14)continue;double d=s.Foot.z;if(d>=best[kind])continue;
                 best[kind]=d;pick[kind]=k;
             }

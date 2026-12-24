@@ -3,12 +3,12 @@ using System.Collections.Generic;
 
 namespace VectorLab.Game.Traffic
 {
-    // Makes lanes and connectors from junction points and straight two-way roads.
+    // Makes lanes and connectors from junction points and two-way roads, straight or bent.
     // Traffic keeps to the right.
     public sealed class RoadNetworkBuilder
     {
         private const double LaneWidth=3.5,CornerSpace=6;
-        private sealed class Road{public int A,B,LanesEachWay,Priority;public double Limit,Side;public RoadLane[] FromA,FromB;}
+        private sealed class Road{public int A,B,LanesEachWay,Priority;public double Limit,Side,Width;public TrafficVector[] Middle;public RoadLane[] FromA,FromB;}
         private readonly List<TrafficVector> nodes=new List<TrafficVector>();
         private readonly List<IntersectionControl> controls=new List<IntersectionControl>();
         private readonly List<double> offsets=new List<double>();
@@ -16,8 +16,10 @@ namespace VectorLab.Game.Traffic
 
         public int Node(double x,double z,IntersectionControl control=IntersectionControl.None,double signalOffset=0)
         {nodes.Add(new TrafficVector(x,z));controls.Add(control);offsets.Add(signalOffset);return nodes.Count-1;}
-        public void Connect(int a,int b,double speedLimit,int lanesEachWay=1,int priority=0,double side=0)
-            =>roads.Add(new Road{A=a,B=b,Limit=speedLimit,LanesEachWay=lanesEachWay,Priority=priority,Side=side});
+        // The middle holds the points of a bent road between both ends. The road has to be
+        // straight up to the first and after the last of them.
+        public void Connect(int a,int b,double speedLimit,int lanesEachWay=1,int priority=0,double side=0,double width=LaneWidth,TrafficVector[] middle=null)
+            =>roads.Add(new Road{A=a,B=b,Limit=speedLimit,LanesEachWay=lanesEachWay,Priority=priority,Side=side,Width=width,Middle=middle});
 
         public RoadNetwork Build()
         {
@@ -25,7 +27,7 @@ namespace VectorLab.Game.Traffic
             var wide=new double[nodes.Count];foreach(var r in roads){wide[r.A]=Math.Max(wide[r.A],r.Side);wide[r.B]=Math.Max(wide[r.B],r.Side);}
             foreach(var r in roads)
             {
-                double half=r.LanesEachWay*LaneWidth+CornerSpace;
+                double half=r.LanesEachWay*r.Width+CornerSpace;
                 radius[r.A]=Math.Max(radius[r.A],half);radius[r.B]=Math.Max(radius[r.B],half);
             }
             // Room beside the lanes, for parked cars, moves the stop lines back as well.
@@ -68,13 +70,23 @@ namespace VectorLab.Game.Traffic
 
         private RoadLane[] MakeLanes(RoadNetwork network,Road r,int from,int to,double[] radius)
         {
-            TrafficVector d=(nodes[to]-nodes[from]).Normalized,right=d.Left*-1;
+            var middle=new List<TrafficVector>{nodes[from]};
+            if(r.Middle!=null){middle.AddRange(r.Middle);if(from!=r.A)middle.Reverse(1,r.Middle.Length);}
+            middle.Add(nodes[to]);int last=middle.Count-1;
+            TrafficVector first=(middle[1]-middle[0]).Normalized,end=(middle[last]-middle[last-1]).Normalized;
+            if(last>1&&((middle[1]-middle[0]).Length<radius[from]+5||(middle[last]-middle[last-1]).Length<radius[to]+5))throw new InvalidOperationException("A bend too close to a junction.");
+            middle[0]+=first*radius[from];middle[last]-=end*radius[to];
             var lanes=new RoadLane[r.LanesEachWay];
             for(int i=0;i<lanes.Length;i++)
             {
-                TrafficVector side=right*(LaneWidth*(i+.5));
-                lanes[i]=network.AddLane(r.Limit,nodes[from]+d*radius[from]+side,nodes[to]-d*radius[to]+side);
-                lanes[i].RoadPriority=r.Priority;lanes[i].Width=LaneWidth;
+                var points=new TrafficVector[last+1];
+                for(int k=0;k<=last;k++)
+                {
+                    TrafficVector before=k==0?first:(middle[k]-middle[k-1]).Normalized,after=k==last?end:(middle[k+1]-middle[k]).Normalized,way=(before+after).Normalized;
+                    points[k]=middle[k]+way.Left*(-r.Width*(i+.5)/TrafficVector.Dot(way,after));
+                }
+                lanes[i]=network.AddLane(r.Limit,points);
+                lanes[i].RoadPriority=r.Priority;lanes[i].Width=r.Width;
                 if(i>0){lanes[i].Left=lanes[i-1].Id;lanes[i-1].Right=lanes[i].Id;}
             }
             return lanes;
@@ -88,8 +100,9 @@ namespace VectorLab.Game.Traffic
             else
             {
                 // Handle lengths that make a cubic curve follow a circle on a square corner.
-                TrafficVector gap=b-a;
-                double la=Math.Max(3,Math.Abs(TrafficVector.Dot(gap,da)))*.5523,lb=Math.Max(3,Math.Abs(TrafficVector.Dot(gap,db)))*.5523;
+                // To the right it swings out a little, or the rear wheels would climb the kerb.
+                TrafficVector gap=b-a;double handle=turn==TurnKind.Right?.74:.5523;
+                double la=Math.Max(3,Math.Abs(TrafficVector.Dot(gap,da)))*handle,lb=Math.Max(3,Math.Abs(TrafficVector.Dot(gap,db)))*handle;
                 points=Curve(a,a+da*la,b-db*lb,b,16);
             }
             AddConnector(network,x,from,to,points,turn,priority);
@@ -134,6 +147,8 @@ namespace VectorLab.Game.Traffic
         {
             TrafficVector axis=network.Lanes[x.Connectors[0]].StartDirection;
             var along=new SignalPhase();var across=new SignalPhase();
+            // Fast roads need a longer yellow.
+            double fast=0;foreach(int id in x.Connectors)fast=Math.Max(fast,network.Lanes[network.Lanes[id].Predecessors[0]].SpeedLimit);if(fast>17)along.Yellow=across.Yellow=4;
             foreach(int c in x.Connectors)
                 (Math.Abs(TrafficVector.Dot(axis,network.Lanes[c].StartDirection))>.7?along:across).Connectors.Add(c);
             x.Phases.Add(along);if(across.Connectors.Count>0)x.Phases.Add(across);

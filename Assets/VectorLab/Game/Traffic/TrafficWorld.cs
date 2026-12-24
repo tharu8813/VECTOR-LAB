@@ -137,7 +137,7 @@ namespace VectorLab.Game.Traffic
             car.Lane=-1;double best=2.2;
             foreach(var lane in Network.Lanes)
             {
-                double s=lane.Project(car.Position,out double lateral);
+                if(!lane.Near(car.Position,best))continue;double s=lane.Project(car.Position,out double lateral);
                 if(s<0||s>lane.Length||Math.Abs(lateral)>=best||TrafficVector.Dot(lane.DirectionAt(s),car.Forward)<.7)continue;
                 best=Math.Abs(lateral);car.Lane=lane.Id;car.LaneDistance=s;car.LaneOffset=lateral;
             }

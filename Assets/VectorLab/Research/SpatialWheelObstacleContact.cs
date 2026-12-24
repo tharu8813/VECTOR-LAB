@@ -24,6 +24,7 @@ namespace VectorLab.Research
         {
             if(box==null||!Finite(p)||!Finite(axis)||Math.Abs(axis.sqrMagnitude-1)>1e-3f||!Finite(radius)||radius<=0)
                 throw new ArgumentException("Invalid wheel obstacle geometry");
+            if(box.Own!=null){float own=Geometry(box.Own,box.Place(p),box.Into(axis),radius,out normal);normal=box.Back(normal);return own;}
             var nearest=new Vector3(Mathf.Clamp(p.x,box.Min.x,box.Max.x),
                 Mathf.Clamp(p.y,box.Min.y,box.Max.y),Mathf.Clamp(p.z,box.Min.z,box.Max.z));
             var delta=p-nearest;float distance=delta.magnitude;

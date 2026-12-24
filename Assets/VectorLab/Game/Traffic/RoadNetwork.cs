@@ -46,6 +46,13 @@ namespace VectorLab.Game.Traffic
             for(int i=0;i<n-1;i++)SegmentCurvature[i]=Math.Max(vertex[i],vertex[i+1]);
         }
 
+        private double x0=double.NaN,x1,z0,z1;
+        // Could it lie on this lane, give or take some metres?
+        public bool Near(TrafficVector p,double room)
+        {
+            if(double.IsNaN(x0)){x0=x1=Points[0].X;z0=z1=Points[0].Z;foreach(var q in Points){x0=Math.Min(x0,q.X);x1=Math.Max(x1,q.X);z0=Math.Min(z0,q.Z);z1=Math.Max(z1,q.Z);}}
+            return p.X>x0-room&&p.X<x1+room&&p.Z>z0-room&&p.Z<z1+room;
+        }
         public int SegmentAt(double s)
         {
             int low=0,high=Points.Length-2;
