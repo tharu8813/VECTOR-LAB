@@ -108,6 +108,39 @@ namespace VectorLab
             foreach(var v in hands.Vertices)Require((v-CarModel.SteeringMiddle).magnitude<.22f,"Nothing else turns with it");
             Debug.Log("VECTOR LAB WIPERS ON THE CAR PASS | "+all);
         }
+        // The camera behind the glass shows what a ray thrown back by the mirror meets.
+        public static void Mirrors()
+        {
+            var car=CarModel.Parse(System.IO.File.ReadAllBytes(CarModelChecks.File));var eye=new Vector3(-.36f,1.11f,-.20f);int found=0;double worst=0;
+            for(int panel=0;panel<car.Panels.Length;panel++)
+            {
+                var part=CarModel.Only(car.Body,panel);if(part==null)continue;
+                foreach(bool left in new[]{true,false})
+                {
+                    var face=CarFace.Mirror(part,left);if(face==null)continue;
+                    found++;Require(face.HalfWidth>.06f&&face.HalfWidth<.12f&&face.HalfHeight>.04f&&face.HalfHeight<.08f&&face.Normal.z<-.9f&&face.Centre.x<0==left,F($"Mirror {face.HalfWidth:F3} x {face.HalfHeight:F3} at {face.Centre.x:F2}"));
+                    var way=new Vector3(left?-.07f:.07f,-.035f,-1);var normal=MirrorView.Facing(face.Centre,eye,way);
+                    Require(Vector3.Dot(normal,face.Normal)>.95f,F($"Glass turns {Math.Acos(Vector3.Dot(normal,face.Normal))*57.3:F1} degrees at most in its housing"));
+                    foreach(float wide in new[]{1f,1.9f})
+                    {
+                        Require(MirrorView.Through(eye,face.Centre,normal,face.HalfWidth,face.HalfHeight,wide,out var view),"The driver sees the glass");
+                        Require(view.See(face.Centre+way.normalized*30,out float u,out float v)&&Math.Abs(u-.5f)<.02f&&Math.Abs(v-.5f)<.02f,F($"Its middle shows the road behind: {u:F2} {v:F2}"));
+                        if(wide>1)continue;
+                        for(int i=0;i<5;i++)for(int k=0;k<5;k++)
+                        {
+                            float a=(i-2)*.45f,b=(k-2)*.45f;var on=face.Centre+view.Right*(a*face.HalfWidth)+view.Up*(b*face.HalfHeight);
+                            var ray=(on-eye).normalized;ray-=normal*(2*Vector3.Dot(ray,normal));
+                            foreach(float far in new[]{.5f,8f,90f}){Require(view.See(on+ray*far,out u,out v),"In front of the glass");worst=Math.Max(worst,Math.Max(Math.Abs(u-(.5f+.5f*a)),Math.Abs(v-(.5f+.5f*b))));}
+                        }
+                    }
+                }
+            }
+            Require(found==2&&worst<1e-3,F($"Two mirrors, {found} found; off by {worst:F5}"));
+            var body=CarModel.Only(car.Body,255);CarFace driver=CarFace.Display(body,true),middle=CarFace.Display(body,false);
+            Require(driver!=null&&middle!=null&&driver.HalfWidth>.14f&&driver.HalfWidth<.17f&&driver.HalfHeight>.03f&&middle.HalfHeight>.06f&&middle.HalfHeight<.08f,"Screens of the dashboard");
+            driver.Mark(driver.Centre+new Vector3(.1f,0,0),out float right,out _);driver.Mark(driver.Centre+new Vector3(0,.02f,0),out _,out float high);Require(right>.75f&&high>.6f,"The picture stands upright, left at the left");
+            Debug.Log(F($"VECTOR LAB CAR MIRRORS PASS | off by {worst:F5}, screens {driver.HalfWidth*200:F0} x {driver.HalfHeight*200:F0} and {middle.HalfWidth*200:F0} x {middle.HalfHeight*200:F0} cm"));
+        }
         public static void Horn()
         {
             double Loud(double horn){var synth=new DrivingSynth(48000);var data=new float[9600];double sum=0;

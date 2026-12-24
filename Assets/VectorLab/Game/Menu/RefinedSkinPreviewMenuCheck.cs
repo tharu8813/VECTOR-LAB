@@ -78,23 +78,27 @@ namespace VectorLab.Research
             yield return MenuCheckPicture(folder,"07-driving-mph");
             spatialParkingBrake=true;yield return MenuCheckPicture(folder,"07-driving-notice");spatialParkingBrake=false;
             // Switches and levers in the running game.
-            TurnKey();until=Time.unscaledTime+1;while(Time.unscaledTime<until)yield return null;
+            // In the game's own time: a busy computer runs slower than the clock.
+            IEnumerator Ticks(int count){int end=completed+count;float late=Time.unscaledTime+30;while(completed<end&&Time.unscaledTime<late)yield return null;}
+            TurnKey();yield return Ticks(180);
             MenuCheckRequire(!controls.EngineOn&&powertrain.EngineRpm<100&&powertrain.WheelTorque==0,"The key stops the engine");
             yield return MenuCheckPicture(folder,"07-engine-off");
-            TurnKey();until=Time.unscaledTime+1.4f;while(Time.unscaledTime<until)yield return null;
+            TurnKey();yield return Ticks(180);
             MenuCheckRequire(controls.EngineOn&&powertrain.EngineRpm>700,"And starts it again");
             MoveLever(-1);yield return null;yield return null;yield return null;
             MenuCheckRequire(powertrain.Lever==RefinedDrivingPowertrain.GearLever.Neutral&&powertrain.WheelTorque==0,"Lever in N");
             MoveLever(-1);MoveLever(-1);MenuCheckRequire(powertrain.Lever==RefinedDrivingPowertrain.GearLever.Neutral,"No way into R while driving");
             yield return MenuCheckPicture(folder,"07-lever-neutral");
-            MoveLever(1);until=Time.unscaledTime+1.5f;while(Time.unscaledTime<until)yield return null;
+            MoveLever(1);yield return Ticks(180);
             int gearNow=powertrain.Gear;scriptedThrottle=.2f;ShiftGear(1);yield return null;
             MenuCheckRequire(powertrain.Holding&&powertrain.Gear==gearNow+1,"One gear up by hand");scriptedThrottle=1;
             controls.Indicate(CarControls.Signal.Right);SetHeadlights(true);SwitchHighBeam();SwitchWipers();SwitchWipers();SwitchWipers();
             until=Time.unscaledTime+.2f;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(controls.RightLit&&!controls.LeftLit&&controls.Moving&&controls.Shining==CarControls.Beam.High&&headlights[2].enabled,"Signals, wipers and high beam");
             yield return MenuCheckPicture(folder,"07-switches");
-            if(carView!=null){cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return MenuCheckPicture(folder,"07-seat");cameraMode=RefinedDrivingHandling.CameraMode.Chase;cameraSnap=true;}
+            if(carView!=null){cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return MenuCheckPicture(folder,"07-seat");
+                int showing=0;foreach(var item in GetComponentsInChildren<MeshRenderer>())if(item.name.StartsWith("Mirror ")&&item.gameObject.layer==30||item.name.EndsWith(" display"))showing++;
+                MenuCheckRequire(showing==4,"Two mirrors and two screens in sight: "+showing);cameraMode=RefinedDrivingHandling.CameraMode.Chase;cameraSnap=true;}
             controls.Indicate(CarControls.Signal.Right);SwitchLights();SwitchWipers();MoveLever(1);
             MenuCheckRequire(controls.Wiping==CarControls.Wipers.Off&&!HeadlightsOn&&!powertrain.Holding,"All off again");
             // The player's own view: from the front left, then back behind the car by itself.

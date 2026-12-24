@@ -98,8 +98,8 @@ namespace VectorLab.Research
         private void ReleaseUi()
         {
             menuTitle=null;
-            foreach(var item in new UnityEngine.Object[]{menuFont,numberFont,uiIcons,uiFade,uiRise,uiNeedle,speedDial,revDial})if(item!=null)Destroy(item);
-            menuFont=numberFont=null;uiIcons=uiFade=uiRise=uiNeedle=speedDial=revDial=null;
+            foreach(var item in new UnityEngine.Object[]{menuFont,numberFont,uiIcons,uiFade,uiRise,uiNeedle,speedDial,revDial,clusterPicture,middlePicture})if(item!=null)Destroy(item);
+            menuFont=numberFont=null;uiIcons=uiFade=uiRise=uiNeedle=speedDial=revDial=null;clusterPicture=middlePicture=null;
         }
     }
 }

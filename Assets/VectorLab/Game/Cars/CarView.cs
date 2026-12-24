@@ -58,6 +58,10 @@ namespace VectorLab.Research
         private readonly Material[] signals=new Material[2];
         private Material backLamp,wiperMaterial;
         private CarWipers wipers;
+        private readonly CarMirrors mirrors=new CarMirrors(DriverEye);
+        // Where the driver looks from, in the car as it was made.
+        public static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.20f);
+        private bool mirrorsReady;
         private Transform steeringWheel;
         private GameObject cowl;
         // Turns of the hands for one of the front wheels.
@@ -129,12 +133,13 @@ namespace VectorLab.Research
                 var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
                 pieces.Add(piece);return piece;
             }
+            Material Housing(){var dark=make("Mirror housing",new Color(.035f,.035f,.04f));materials.Add(dark);if(dark.HasProperty("_Smoothness"))dark.SetFloat("_Smoothness",.3f);return dark;}
             for(int panel=-1;panel<car.Panels.Length;panel++)
             {
                 string at=panel<0?"":" "+panel;var part=CarModel.Only(car.Body,panel<0?255:panel);
                 CarModel.Part steering=null;
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
-                if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;}
+                if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
                 if(steering!=null)
                 {
                     for(int i=0;i<steering.Vertices.Length;i++)steering.Vertices[i]-=CarModel.SteeringMiddle;
@@ -265,6 +270,15 @@ namespace VectorLab.Research
             glassMaterial.SetFloat(WaterId,controls.Wet);glassMaterial.SetFloatArray(FanId,controls.Fan);
             glassMaterial.SetFloat(InsideId,inside?1:0);glassMaterial.SetFloat(RainingId,raining?1:0);
         }
+        public bool HasCluster=>mirrors.HasCluster;
+        // The picture settings are copied to the cameras of the mirrors when they change.
+        public void RenewMirrors()=>mirrorsReady=false;
+        public void Mirrors(Camera eye,bool inside,bool on,bool reversing,Texture cluster,Texture middle,SpatialDaytime.Time time,bool rain)
+        {
+            if(inside&&!mirrorsReady){mirrorsReady=true;mirrors.Prepare(camera=>RefinedSkinPreview.GraphicsRenderer?.ApplyMirror(camera,eye));}
+            mirrors.Lit(inside,light=>RefinedSkinPreview.GraphicsRenderer?.CabinLight(light,time,rain));
+            mirrors.Draw(eye,inside,on,reversing,cluster,middle);
+        }
         public void Signals(bool left,bool right,bool back)
         {
             for(int i=0;i<2;i++)RenderMaterials.SetGlow(signals[i],(i==0?left:right)?new Color(4.2f,1.45f,.05f):Color.black);
@@ -277,7 +291,7 @@ namespace VectorLab.Research
         }
         public void Release()
         {
-            wipers?.Release();root.SetActive(false);UnityEngine.Object.Destroy(root);
+            wipers?.Release();mirrors.Release();root.SetActive(false);UnityEngine.Object.Destroy(root);
             foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);
             foreach(var material in materials)UnityEngine.Object.Destroy(material);
         }

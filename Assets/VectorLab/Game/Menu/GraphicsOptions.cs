@@ -18,6 +18,8 @@ namespace VectorLab.Game.Menu
         public AntiAliasing AntiAliasing=AntiAliasing.Fine;
         public DetailLevel Shadows=DetailLevel.High,Textures=DetailLevel.High,Grass=DetailLevel.High;
         public bool AmbientOcclusion=true,ContactShadows=true,Clouds=true,Bloom=true;
+        // Another view of the scene for the mirrors, in the driver's seat only.
+        public bool Mirrors=true;
         // Costly and only on some graphics cards, so no preset turns it on.
         public bool RayTracing;
 
@@ -26,7 +28,7 @@ namespace VectorLab.Game.Menu
             switch(preset)
             {
                 case GraphicsPreset.Lowest:return new GraphicsOptions{Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Low,
-                    Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false};
+                    Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false,Mirrors=false};
                 case GraphicsPreset.Low:return new GraphicsOptions{Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
                     Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false};
                 case GraphicsPreset.Medium:return new GraphicsOptions{Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,ContactShadows=false};

@@ -35,6 +35,24 @@ namespace VectorLab.Game
         public bool RayTracing=>SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12&&SystemInfo.supportsRayTracing&&
             GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset asset&&asset.currentPlatformRenderPipelineSettings.supportRayTracing;
         public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
+        // Without the last steps of the picture: the mirror's glass goes through them with the rest of the scene.
+        public void ApplyMirror(Camera mirror,Camera camera)
+        {
+            if(!mirror.TryGetComponent<HDAdditionalCameraData>(out var data))data=mirror.gameObject.AddComponent<HDAdditionalCameraData>();
+            if(camera.TryGetComponent<HDAdditionalCameraData>(out var own))own.CopyTo(data);
+            data.antialiasing=HDAdditionalCameraData.AntialiasingMode.None;data.allowDynamicResolution=false;data.customRenderingSettings=true;
+            foreach(var field in new[]{FrameSettingsField.Postprocess,FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.ContactShadows,FrameSettingsField.MotionVectors,FrameSettingsField.RayTracing,
+                FrameSettingsField.Volumetrics,FrameSettingsField.Bloom,FrameSettingsField.MotionBlur,FrameSettingsField.Refraction,FrameSettingsField.Distortion})
+            {data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;data.renderingPathCustomFrameSettings.SetEnabled(field,false);}
+        }
+        public void CabinLight(Light light,SpatialDaytime.Time time,bool rain)
+        {
+            if(!light.TryGetComponent<HDAdditionalLightData>(out var data))
+            {data=light.gameObject.AddHDLight(LightType.Point);data.EnableShadows(false);data.affectsVolumetric=false;data.affectSpecular=false;light.range=1.35f;data.shapeRadius=.25f;}
+            // Follows the exposure, so the cabin keeps its share of the picture by day. At night it stays dark, and a grey sky is bright enough.
+            light.lightUnit=LightUnit.Candela;float share=rain||time==SpatialDaytime.Time.Night?0:time==SpatialDaytime.Time.Evening?.6f:1.5f;
+            light.intensity=share*Mathf.Pow(2,SpatialDaytime.For(time).Exposure);
+        }
         public void Apply(GraphicsOptions picture,Camera camera,bool rain)
         {
             if(camera==null)return;

@@ -47,8 +47,9 @@ namespace VectorLab.Research
                 }
                 if(solver==null||failed)return;
                 NoteChanges();
+                bool dashboard=DrawDashboard();
                 if(!showDrivingHud)return;
-                DrawCluster(w*.5f,h);
+                if(!dashboard)DrawCluster(w*.5f,h);
                 DrawNotices(w*.5f,24);
                 DrawToast(w*.5f,h-ClusterHeight-52);
                 DrawDamage(28,h-150);
@@ -147,6 +148,40 @@ namespace VectorLab.Research
             Pedal(middle-62,top+92,lastBrake,UiSerious);Pedal(middle+54,top+92,Mathf.Max(lastThrottle,lastReverse),UiGood);
             DrawTemperature(middle-62,top+130,124);
             DrawLamps(middle,top+8);
+        }
+        // The same instruments on the dashboard of the car, for the driver's seat.
+        private RenderTexture clusterPicture,middlePicture;
+        private float tripMetres,tripSeconds;
+        private bool DrawDashboard()
+        {
+            if(!InDriverSeat||!carView.HasCluster)return false;
+            const float width=600,height=ClusterHeight,wide=360,tall=180;
+            RenderTexture Sized(RenderTexture picture,string name,float w,float h)
+            {
+                int x=Mathf.RoundToInt(w*menuScale),y=Mathf.RoundToInt(h*menuScale);
+                if(picture!=null&&picture.width==x&&picture.height==y)return picture;
+                if(picture!=null)Destroy(picture);
+                return new RenderTexture(x,y,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name=name,useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear,anisoLevel=8};
+            }
+            clusterPicture=Sized(clusterPicture,"Dashboard",width,height);middlePicture=Sized(middlePicture,"Middle display",wide,tall);
+            var old=RenderTexture.active;
+            void On(RenderTexture picture,System.Action draw)
+            {
+                RenderTexture.active=picture;GL.PushMatrix();
+                try{GL.LoadPixelMatrix(0,picture.width,picture.height,0);GL.Clear(true,true,new Color(.012f,.014f,.018f));draw();}
+                finally{GL.PopMatrix();RenderTexture.active=old;}
+            }
+            On(clusterPicture,()=>DrawCluster(width*.5f,height));On(middlePicture,()=>DrawTrip(wide,tall));return true;
+        }
+        private void DrawTrip(float width,float height)
+        {
+            UiLabel(Scaled(20,10,200,26),PlayerText("Trip"),menuLabel,UiMark);UiBox(20,40,width-40,1.5f,UiLine,1);
+            float unit=gameSettings.Mph?1609.344f:1000,mean=tripSeconds>1?tripMetres/tripSeconds*3600/unit:0;int seconds=(int)tripSeconds;
+            void Line(int row,string name,string value)
+            {float y=50+row*40;UiLabel(Scaled(20,y,190,32),PlayerText(name),menuLabel,UiMuted);UiLabel(Scaled(width-190,y,170,32),value,menuRight,UiText);}
+            Line(0,"Trip.Distance",(tripMetres/unit).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+(gameSettings.Mph?" mi":" km"));
+            Line(1,"Trip.Time",(seconds/60)+":"+(seconds%60).ToString("00"));
+            Line(2,"Trip.Mean",Mathf.RoundToInt(mean)+" "+SpeedUnit);
         }
         // P R N D with the place of the lever, and the gear that is in, marked M when held by hand.
         private void DrawLever(float middle,float y)

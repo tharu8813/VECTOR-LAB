@@ -140,6 +140,7 @@ namespace VectorLab.Game.Menu
                 case "AmbientOcclusion":{var p=Settings.OwnPicture();p.AmbientOcclusion=!p.AmbientOcclusion;break;}
                 case "ContactShadows":{var p=Settings.OwnPicture();p.ContactShadows=!p.ContactShadows;break;}
                 case "Clouds":{var p=Settings.OwnPicture();p.Clouds=!p.Clouds;break;}
+                case "Mirrors":{var p=Settings.OwnPicture();p.Mirrors=!p.Mirrors;break;}
                 case "Bloom":{var p=Settings.OwnPicture();p.Bloom=!p.Bloom;break;}
                 case "RayTracing":{if(host.RayTracing){var p=Settings.OwnPicture();p.RayTracing=!p.RayTracing;}break;}
                 case "VSync":Settings.VSync=!Settings.VSync;break;
@@ -305,7 +306,7 @@ namespace VectorLab.Game.Menu
                     Toggle("AmbientOcclusion",own.AmbientOcclusion);
                     Toggle("ContactShadows",own.ContactShadows);
                     Toggle("Clouds",own.Clouds);
-                    Toggle("Bloom",own.Bloom);
+                    Toggle("Bloom",own.Bloom);Toggle("Mirrors",own.Mirrors);
                     if(host.RayTracing)Toggle("RayTracing",own.RayTracing);
                     else Add("RayTracing",Text("RayTracing"),RowKind.Choice,Text("Unsupported"),enabled:false);
                     Heading("Head.Frames");Toggle("VSync",Settings.VSync);

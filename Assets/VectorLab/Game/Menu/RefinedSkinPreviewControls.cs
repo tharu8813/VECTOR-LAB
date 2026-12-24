@@ -101,18 +101,18 @@ namespace VectorLab.Research
             bool inside=InDriverSeat;
             Shader.SetGlobalFloat(RainNearId,inside?1.7f:.7f);
             carView?.Work(controls,Raining,inside,steering);
+            if(running){tripMetres+=Mathf.Abs(DrivingForwardSpeed)*Time.deltaTime;tripSeconds+=Time.deltaTime;}
             carView?.Signals(controls.LeftLit,controls.RightLit,powertrain.Gear<0&&controls.EngineOn);
         }
         private void ResetControls()
         {
             // Lamps, wipers and the rain on the glass outlast a new car.
             var lamps=controls.Lamps;var wiping=controls.Wiping;controls.Reset();controls.Lamps=lamps;controls.Wiping=wiping;
-            padSideBefore=padUpBefore=0;
+            padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
         }
 
         // ---- Driver's seat ----
 
-        private static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.20f);
         private float outsideNear=-1;
         private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed;
         private bool DriverCamera(float speed)
@@ -120,12 +120,13 @@ namespace VectorLab.Research
             bool inside=InDriverSeat;
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
             drivingCamera.nearClipPlane=inside?.05f:outsideNear;
-            if(!inside)return false;
+            if(!inside){carView?.Mirrors(drivingCamera,false,false,false,null,null,TimeOfDay,Raining);return false;}
             cameraOrbit.Step(Time.unscaledDeltaTime,speed);
             carView.Cabin(out var origin,out var turn);
-            var eye=origin+turn*DriverEye;var look=turn*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);
+            var eye=origin+turn*CarView.DriverEye;var look=turn*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
-            drivingCamera.fieldOfView=60;cameraSnap=true;return true;
+            drivingCamera.fieldOfView=60;cameraSnap=true;
+            carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.EngineOn,controls.EngineOn||controls.Cranking?clusterPicture:null,controls.EngineOn?middlePicture:null,TimeOfDay,Raining);return true;
         }
 
         // For pictures: -vector-controls view=driver,wipers=slow,signal=left,beam=high,lever=drive,hazards=on,engine=off,after=6,yaw=150,hud=on
