@@ -361,11 +361,7 @@ namespace VectorLab.Research
         }
         private static Vector3 AddCarried(Vector3 sum,Vector3 value,ref Vector3 carry)
         {
-            // By component: this runs for every node and substep.
-            float x=value.x-carry.x,y=value.y-carry.y,z=value.z-carry.z;
-            float nx=sum.x+x,ny=sum.y+y,nz=sum.z+z;
-            carry.x=(nx-sum.x)-x;carry.y=(ny-sum.y)-y;carry.z=(nz-sum.z)-z;
-            sum.x=nx;sum.y=ny;sum.z=nz;return sum;
+            var y=value-carry;var next=sum+y;carry=(next-sum)-y;return next;
         }
         public double ContactKineticLoss { get; private set; }
         public Vector3 ContactFrictionImpulse { get; private set; }
@@ -617,24 +613,20 @@ namespace VectorLab.Research
         }
         private void FoldForces(int i, float la, float lc, Vector3 u, Vector3 v, float h, out Vector3 fa, out Vector3 fc)
         {
-            ref readonly BendJoint joint = ref bends[i]; ref readonly BendSpec spec = ref joint.Spec;
+            var joint = bends[i]; var spec = joint.Spec;
             if (foldAngles[i] == 0)
             {
                 // Never folded and not about to: the same forces without any
                 // trigonometry. This is every joint of an undamaged car.
-                // Written by component because it runs 165 times per substep.
-                float ox = u.x + v.x, oy = u.y + v.y, oz = u.z + v.z, open = ox * ox + oy * oy + oz * oz;
+                float open = (u + v).sqrMagnitude;
                 if (open <= foldLimits[i])
                 {
-                    float c = u.x * v.x + u.y * v.y + u.z * v.z; if (c < -1f) c = -1f; else if (c > 1f) c = 1f;
-                    float px = (v.x - c * u.x) / la, py = (v.y - c * u.y) / la, pz = (v.z - c * u.z) / la;
-                    float qx = (u.x - c * v.x) / lc, qy = (u.y - c * v.y) / lc, qz = (u.z - c * v.z) / lc;
-                    ref readonly Vector3 va = ref velocities[joint.A]; ref readonly Vector3 vb = ref velocities[joint.B]; ref readonly Vector3 vc = ref velocities[joint.C];
-                    float turn = px * (va.x - vb.x) + py * (va.y - vb.y) + pz * (va.z - vb.z) + (qx * (vc.x - vb.x) + qy * (vc.y - vb.y) + qz * (vc.z - vb.z));
-                    float sine2 = .5f * open * (2 - .5f * open), drag = spec.Damping * turn / (sine2 > 4e-6f ? sine2 : 4e-6f);
+                    float c = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f);
+                    Vector3 p = (v - c * u) / la, q = (u - c * v) / lc;
+                    float turn = Vector3.Dot(p, velocities[joint.A] - velocities[joint.B]) + Vector3.Dot(q, velocities[joint.C] - velocities[joint.B]);
+                    float drag = spec.Damping * turn / Mathf.Max(.5f * open * (2 - .5f * open), 4e-6f);
                     if (trackEnergy) BendDampingLoss += (double)drag * turn * h;
-                    float k = -(spec.Stiffness + drag);
-                    fa.x = k * px; fa.y = k * py; fa.z = k * pz; fc.x = k * qx; fc.y = k * qy; fc.z = k * qz;
+                    fa = -(spec.Stiffness + drag) * p; fc = -(spec.Stiffness + drag) * q;
                     return;
                 }
             }
