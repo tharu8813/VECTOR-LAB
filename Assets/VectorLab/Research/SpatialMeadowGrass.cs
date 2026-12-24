@@ -68,7 +68,7 @@ namespace VectorLab.Research
                 meshes[i]=new Mesh{name="Meadow grass"};meshes[i].MarkDynamic();
                 var patch=new GameObject("Meadow grass (visual only)");patch.transform.SetParent(parent,false);
                 patch.AddComponent<MeshFilter>().sharedMesh=meshes[i];
-                var renderer=patch.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
+                var renderer=patch.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }

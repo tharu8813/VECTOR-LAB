@@ -16,6 +16,8 @@ namespace VectorLab.Game.Menu
         string StoredPadProfile { get; }
         // Graphics that suit this computer.
         GraphicsPreset Advised { get; }
+        // Whether this computer can trace reflections.
+        bool RayTracing { get; }
         bool SystemKorean { get; }
         bool CanResume { get; }
         void StartDriving();
@@ -137,6 +139,7 @@ namespace VectorLab.Game.Menu
                 case "ContactShadows":{var p=Settings.OwnPicture();p.ContactShadows=!p.ContactShadows;break;}
                 case "Clouds":{var p=Settings.OwnPicture();p.Clouds=!p.Clouds;break;}
                 case "Bloom":{var p=Settings.OwnPicture();p.Bloom=!p.Bloom;break;}
+                case "RayTracing":{if(host.RayTracing){var p=Settings.OwnPicture();p.RayTracing=!p.RayTracing;}break;}
                 case "VSync":Settings.VSync=!Settings.VSync;break;
                 case "ShowFps":Settings.ShowFps=!Settings.ShowFps;break;
                 case "FrameLimit":
@@ -300,6 +303,8 @@ namespace VectorLab.Game.Menu
                     Toggle("ContactShadows",own.ContactShadows);
                     Toggle("Clouds",own.Clouds);
                     Toggle("Bloom",own.Bloom);
+                    if(host.RayTracing)Toggle("RayTracing",own.RayTracing);
+                    else Add("RayTracing",Text("RayTracing"),RowKind.Choice,Text("Unsupported"),enabled:false);
                     Heading("Head.Frames");Toggle("VSync",Settings.VSync);
                     Add("FrameLimit",Text("FrameLimit"),RowKind.Choice,Settings.FrameLimit==0?Text("Unlimited"):Settings.FrameLimit+" FPS",!Settings.VSync);
                     Toggle("ShowFps",Settings.ShowFps);break;

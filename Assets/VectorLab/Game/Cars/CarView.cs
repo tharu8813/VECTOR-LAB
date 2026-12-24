@@ -101,12 +101,14 @@ namespace VectorLab.Research
                 var item=new GameObject(name);item.transform.SetParent(under,false);
                 item.AddComponent<MeshFilter>().sharedMesh=mesh;item.AddComponent<MeshRenderer>().sharedMaterials=list;return item;
             }
+            // Reflections follow the bending shape, not the one it was made with.
+            GameObject Bends(GameObject item){item.GetComponent<MeshRenderer>().rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;return item;}
             Material[] Materials(CarModel.Part part){var list=new Material[part.Groups.Length];for(int i=0;i<list.Length;i++)list[i]=Make(part.Groups[i]);return list;}
             Piece Bent(string name,CarModel.Part part)
             {
                 var mesh=Build(name,part);mesh.MarkDynamic();
                 var kept=new int[part.Groups.Length][];for(int g=0;g<kept.Length;g++)kept[g]=new int[part.Groups[g].Indices.Length];
-                return new Piece{Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals),Object=Show(name,root.transform,mesh,Materials(part))};
+                return new Piece{Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
             }
             body=Bent("Car body",car.Body);SetUv(body.Mesh,car.Body);
             glass=Bent("Car glass",car.Glass);
@@ -140,7 +142,7 @@ namespace VectorLab.Research
             wheelMeshes[i]=wheelBuild(i);
             var item=new GameObject("Wheel "+(RefinedSuspensionSupport.Corner)i);item.transform.SetParent(hub.transform,false);
             item.transform.localRotation=Side(i);
-            item.AddComponent<MeshFilter>().sharedMesh=wheelMeshes[i];item.AddComponent<MeshRenderer>().sharedMaterials=wheelLook;
+            item.AddComponent<MeshFilter>().sharedMesh=wheelMeshes[i];var renderer=item.AddComponent<MeshRenderer>();renderer.sharedMaterials=wheelLook;renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;
         }
         private static Quaternion Side(int i)=>i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0);
         public void PoseWheel(int i,Vector3 hub,Quaternion steered,bool attached,float radius)

@@ -162,6 +162,7 @@ namespace VectorLab
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
             public GraphicsPreset Advised=>GraphicsPreset.Medium;
+            public bool RayTracing { get; set; }
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
             public void StartDriving(){Calls.Add("start");Menu.Close();}
@@ -247,6 +248,10 @@ namespace VectorLab
             Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
             foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom"})
             {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}
+            Require(!Row(menu,"RayTracing").Enabled&&!s.Picture.RayTracing,"No ray tracing where the computer cannot");
+            host.RayTracing=true;menu.Refresh();Go(menu,"RayTracing");menu.Adjust(1);Require(s.Picture.RayTracing&&s.Graphics==GraphicsPreset.Custom,"Ray tracing on");
+            Require(GameSettings.Decode(s.Encode(),out var traced)==GameSettings.Source.Current&&traced.Picture.RayTracing,"Ray tracing is kept");
+            foreach(var preset in new[]{GraphicsPreset.Lowest,GraphicsPreset.Low,GraphicsPreset.Medium,GraphicsPreset.High})Require(!GraphicsOptions.For(preset).RayTracing,"No preset traces rays");
             Require(GameSettings.Decode(s.Encode(),out var kept)==GameSettings.Source.Current&&kept.Encode()==s.Encode(),"A picture of one's own is kept");
             Require(!Row(menu,"FrameLimit").Enabled,"No limit beside V-Sync");Go(menu,"VSync");menu.Adjust(1);Go(menu,"FrameLimit");menu.Adjust(1);menu.Adjust(1);Require(s.FrameLimit==60,"Frame limit");
             Go(menu,"Graphics");menu.Adjust(-1);Require(s.Graphics==GraphicsPreset.High&&s.Picture.AmbientOcclusion&&s.FrameLimit==60,"Back to a preset");

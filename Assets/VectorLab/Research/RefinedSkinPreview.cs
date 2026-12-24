@@ -1461,7 +1461,8 @@ namespace VectorLab.Research
             }
             sedanMesh.RecalculateNormals();sedanMesh.RecalculateBounds();
             sedanObject.AddComponent<MeshFilter>().sharedMesh=sedanMesh;
-            sedanObject.AddComponent<MeshRenderer>().sharedMaterials=sedanMaterials;
+            var sedanRenderer=sedanObject.AddComponent<MeshRenderer>();sedanRenderer.sharedMaterials=sedanMaterials;
+            sedanRenderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;
             cutObject=new GameObject("Cosmetic cut sheet edges");cutObject.transform.SetParent(transform,false);
             cutMesh=new Mesh{name="Research cut sheet edges"};cutMesh.MarkDynamic();
             cutMesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;

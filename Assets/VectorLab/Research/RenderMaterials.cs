@@ -58,6 +58,10 @@ namespace VectorLab.Research
         {
             var material=new Material(shader){name=name};
             SetColor(material,color);
+            // A material made while running lacks the marks that let HDRP reflect on it.
+            if(IsHdrp&&material.HasProperty("_StencilRefDepth"))
+                foreach(var mark in new[]{("_StencilRefDepth",8),("_StencilWriteMaskDepth",9),("_StencilRefGBuffer",10),("_StencilWriteMaskGBuffer",15),("_StencilRefMV",40),("_StencilWriteMaskMV",41)})
+                    material.SetFloat(mark.Item1,mark.Item2);
             return material;
         }
     }

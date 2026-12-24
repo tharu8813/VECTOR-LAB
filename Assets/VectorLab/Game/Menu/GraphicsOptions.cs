@@ -18,6 +18,8 @@ namespace VectorLab.Game.Menu
         public AntiAliasing AntiAliasing=AntiAliasing.Fine;
         public DetailLevel Shadows=DetailLevel.High,Textures=DetailLevel.High,Grass=DetailLevel.High;
         public bool AmbientOcclusion=true,ContactShadows=true,Clouds=true,Bloom=true;
+        // Costly and only on some graphics cards, so no preset turns it on.
+        public bool RayTracing;
 
         public static GraphicsOptions For(GraphicsPreset preset)
         {

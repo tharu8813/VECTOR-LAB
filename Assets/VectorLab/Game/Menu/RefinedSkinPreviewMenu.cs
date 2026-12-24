@@ -186,6 +186,7 @@ namespace VectorLab.Research
         }
         public string StoredPadProfile=>PlayerPrefs.GetString(PadProfileKey,"");
         public GraphicsPreset Advised=>AdvisedPreset();
+        public bool RayTracing=>GraphicsRenderer!=null&&GraphicsRenderer.RayTracing;
         public bool SystemKorean=>Application.systemLanguage==SystemLanguage.Korean;
         public bool CanResume=>solver!=null&&!failed&&!outsideTrack;
         private void OpenMenu(MenuPage page)

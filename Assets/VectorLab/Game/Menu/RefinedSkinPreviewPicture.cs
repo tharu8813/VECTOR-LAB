@@ -11,6 +11,8 @@ namespace VectorLab.Research
         void Apply(GraphicsOptions picture,Camera camera);
         // Rendered width and height against the window.
         void SetScale(float scale);
+        // Whether this computer can trace reflections.
+        bool RayTracing { get; }
     }
     // The player's picture settings at work: details, frame limit, automatic
     // resolution and the frame counter.

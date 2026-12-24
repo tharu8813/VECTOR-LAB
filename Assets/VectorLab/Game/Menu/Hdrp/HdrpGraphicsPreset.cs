@@ -14,6 +14,8 @@ namespace VectorLab.Game
         private VolumeProfile profile;
         private HDShadowSettings shadows;
         private VisualEnvironment sky;
+        private ScreenSpaceReflection reflections;
+        private RayTracingSettings rays;
         private HDAdditionalLightData sun;
         private int sunLevel,sunSize;
         private bool sunOwnSize;
@@ -23,9 +25,15 @@ namespace VectorLab.Game
         private static void Install()
         {
             if(!RenderMaterials.IsHdrp)return;
-            RefinedSkinPreview.GraphicsRenderer=new HdrpGraphicsPreset();
+            var renderer=new HdrpGraphicsPreset();RefinedSkinPreview.GraphicsRenderer=renderer;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if(renderer.RayTracing)RayTracingQuit.Install();
+#endif
             DynamicResolutionHandler.SetDynamicResScaler(()=>percent,DynamicResScalePolicyType.ReturnsPercentage);
         }
+        // Direct3D 12 only, on cards that trace rays.
+        public bool RayTracing=>SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12&&SystemInfo.supportsRayTracing&&
+            GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset asset&&asset.currentPlatformRenderPipelineSettings.supportRayTracing;
         public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
         public void Apply(GraphicsOptions picture,Camera camera)
         {
@@ -39,25 +47,35 @@ namespace VectorLab.Game
             data.customRenderingSettings=true;
             void Feature(FrameSettingsField field,bool on)
             {
-                data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=!on;
+                data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;
                 data.renderingPathCustomFrameSettings.SetEnabled(field,on);
             }
+            bool traced=picture.RayTracing&&RayTracing;
             // The haze is not volumetric, and motion blur would smear the car for the same reason as above.
             Feature(FrameSettingsField.Volumetrics,false);Feature(FrameSettingsField.MotionBlur,false);
             Feature(FrameSettingsField.ContactShadows,picture.ContactShadows);
             // Only the ambient occlusion looks back at earlier frames.
-            Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion);
+            Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced);
+            Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced);
             Feature(FrameSettingsField.Bloom,picture.Bloom);
             Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
             if(volume==null)
             {
                 profile=ScriptableObject.CreateInstance<VolumeProfile>();shadows=profile.Add<HDShadowSettings>();sky=profile.Add<VisualEnvironment>();
+                reflections=profile.Add<ScreenSpaceReflection>(true);rays=profile.Add<RayTracingSettings>();
+                reflections.tracing.value=RayCastingMode.RayTracing;reflections.mode.value=RayTracingMode.Performance;reflections.quality.levelAndOverride=(0,true);
+                // Paint, chrome, glass-like lamps and rims; not asphalt, rubber or grass.
+                reflections.minSmoothness=.55f;reflections.smoothnessFadeStart=.7f;reflections.rayLength=120;reflections.fullResolution=true;
+                // Looks back at earlier frames, but without holding on to them: the bending of the body has no motion vectors.
+                reflections.denoise=true;reflections.denoiserAntiFlickeringStrength=0;
+                rays.cullingDistance.Override(300);
                 volume=new GameObject("Graphics options").AddComponent<Volume>();
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             shadows.maxShadowDistance.Override(low?40:80);shadows.cascadeShadowSplitCount.Override(low?1:2);shadows.active=reduced;
             sky.cloudType.Override(0);sky.active=!picture.Clouds;
+            reflections.active=rays.active=traced;
             SizeSunShadow(low?1024:reduced?1024:0);
         }
         // Zero gives back the size the scene was made with.
@@ -65,7 +83,7 @@ namespace VectorLab.Game
         {
             if(sun==null)
             {
-                foreach(var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                foreach(var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if(light.type==LightType.Directional&&light.TryGetComponent(out sun))break;
                 if(sun==null)return;
                 sunOwnSize=sun.shadowResolution.useOverride;sunLevel=sun.shadowResolution.level;sunSize=sun.shadowResolution.@override;
