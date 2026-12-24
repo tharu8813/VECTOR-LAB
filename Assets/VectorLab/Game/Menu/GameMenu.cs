@@ -127,6 +127,7 @@ namespace VectorLab.Game.Menu
                 case "Map":Settings.LastMap=Step(host.Maps,Settings.LastMap,direction);break;
                 case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
                 case "Weather":Settings.LastWeather=Step(host.Weathers,Settings.LastWeather,direction);break;
+                case "Flow":{int flows=Enum.GetValues(typeof(TimeFlow)).Length;Settings.Flow=(TimeFlow)(((int)Settings.Flow+direction+flows)%flows);break;}
                 case "Language":Settings.Language=(MenuLanguage)(((int)Settings.Language+direction+3)%3);break;
                 case "Graphics":
                     // Custom comes about by changing a part; from there on to a preset again.
@@ -283,6 +284,8 @@ namespace VectorLab.Game.Menu
                     Heading("Head.Steering");
                     Add("Sensitivity",Text("Sensitivity"),RowKind.Slider,Percent(Settings.SteeringSensitivity),
                         fraction:(Settings.SteeringSensitivity-GameSettings.MinSensitivity)/(GameSettings.MaxSensitivity-GameSettings.MinSensitivity));
+                    Heading("Head.Clock");
+                    Add("Flow",Text("Flow"),RowKind.Choice,Text("Flow."+Settings.Flow));
                     Heading("Head.Camera");
                     Add("CameraSpeed",Text("CameraSpeed"),RowKind.Slider,Percent(Settings.CameraSpeed),
                         fraction:(Settings.CameraSpeed-GameSettings.MinCameraSpeed)/(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed));

@@ -20,6 +20,17 @@ namespace VectorLab.Game
         private int sunLevel,sunSize;
         private bool sunOwnSize;
         private static float percent=100;
+        // Whether the player wants the clouds of a fair sky.
+        public static bool FairClouds { get; private set; }=true;
+        private float mirror=1;
+        private bool tracing;
+        public void Mirror(float share){mirror=share;ShowMirror();}
+        // At first only the smoothest things reflect the scene, in full rain all that are smooth enough.
+        private void ShowMirror()
+        {
+            if(reflections==null)return;float share=tracing?1:mirror;
+            reflections.minSmoothness=Mathf.Lerp(.98f,.55f,share);reflections.smoothnessFadeStart=Mathf.Lerp(1,.7f,share);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
@@ -67,7 +78,7 @@ namespace VectorLab.Game
                 reflections=profile.Add<ScreenSpaceReflection>(true);rays=profile.Add<RayTracingSettings>();
                 reflections.tracing.value=RayCastingMode.RayTracing;reflections.mode.value=RayTracingMode.Performance;reflections.quality.levelAndOverride=(0,true);
                 // Paint, chrome, glass-like lamps and rims; not asphalt, rubber or grass.
-                reflections.minSmoothness=.55f;reflections.smoothnessFadeStart=.7f;reflections.rayLength=120;reflections.fullResolution=true;
+                reflections.rayLength=120;reflections.fullResolution=true;
                 // Looks back at earlier frames, but without holding on to them: the bending of the body has no motion vectors.
                 reflections.denoise=true;reflections.denoiserAntiFlickeringStrength=0;
                 rays.cullingDistance.Override(300);
@@ -76,7 +87,7 @@ namespace VectorLab.Game
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             shadows.maxShadowDistance.Override(low?40:80);shadows.cascadeShadowSplitCount.Override(low?1:2);shadows.active=reduced;
-            sky.cloudType.Override(0);sky.active=!picture.Clouds;
+            sky.cloudType.Override(0);sky.active=!picture.Clouds;FairClouds=picture.Clouds;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
             rays.active=traced;reflections.active=traced||mirrored;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
@@ -88,7 +99,7 @@ namespace VectorLab.Game
             if(sun==null)
             {
                 foreach(var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
-                    if(light.type==LightType.Directional&&light.TryGetComponent(out sun))break;
+                    if(light.type==LightType.Directional&&light.name!=HdrpDaytimeRenderer.MoonName&&light.TryGetComponent(out sun))break;
                 if(sun==null)return;
                 sunOwnSize=sun.shadowResolution.useOverride;sunLevel=sun.shadowResolution.level;sunSize=sun.shadowResolution.@override;
             }

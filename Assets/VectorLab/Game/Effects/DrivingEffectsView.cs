@@ -125,13 +125,9 @@ namespace VectorLab.Game
                 for(int k=0;k<4;k++)vertices[glass.Vertex(p,k)]=middle;
             }
         }
-        // Brightness of a white surface on screen; the exposure of each time is fixed.
-        private static Color Light(SpatialDaytime.Time time)=>time==SpatialDaytime.Time.Night?new Color(.17f,.20f,.25f):
-            time==SpatialDaytime.Time.Evening?new Color(.75f,.62f,.52f):new Color(1.35f,1.36f,1.38f);
-        public void Draw(SpatialDaytime.Time time,bool rain,Camera camera)
+        public void Draw(Color light,float rain,Camera camera)
         {
             if(effects==null||marks==null)return;
-            var light=Light(time);if(rain)light*=time==SpatialDaytime.Time.Night?2.1f:.85f;
             DrawRain(rain,camera,light);
             DrawMarks(light);DrawParticles(light);if(!ownWindows)DrawWindows(light);
         }

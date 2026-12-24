@@ -10,10 +10,11 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Weather: "+message);}
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         // From about 20 m/s to a stand on the runway.
-        private static double Stop(bool wet,out int spray,out int smoke)
+        public static double Stop(float wet)=>Stop(wet,out _,out _);
+        private static double Stop(float wet,out int spray,out int smoke)
         {
             var s=new RefinedSpatialDrivingSession(road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad(),experimentalAbs:true,experimentalTcs:true,car:CarSpec.Gourami);s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;
-            s.Road.Terrain.Wet=wet;var effects=new DrivingEffects(s,null,null);spray=smoke=0;double from=double.NaN;
+            s.Road.Terrain.Wetness=wet;var effects=new DrivingEffects(s,null,null);spray=smoke=0;double from=double.NaN;
             for(int t=0;t<120*40;t++)
             {
                 bool brake=!double.IsNaN(from);s.Step(new RefinedSpatialDrivingSession.Input(gas:!brake,brake:brake));effects.Step();
@@ -26,7 +27,7 @@ namespace VectorLab
         public static void Road()
         {
             double dry=0,rain=0;int a=0,b=0,c=0,d=0;
-            System.Threading.Tasks.Parallel.Invoke(()=>dry=Stop(false,out a,out b),()=>rain=Stop(true,out c,out d));
+            System.Threading.Tasks.Parallel.Invoke(()=>dry=Stop(0,out a,out b),()=>rain=Stop(1,out c,out d));
             string all=F($"from 20 m/s: dry {dry:F1} m, wet {rain:F1} m, spray {a}/{c}, smoke {b}/{d}");
             Require(rain>dry*1.2&&rain<dry*1.7,"A wet road needs more room: "+all);Require(a==0&&c>50&&d==0,"Water flies only in the rain: "+all);
             var terrain=SpatialTerrain.CreateMeadow();float was=terrain.Grip(100,100);terrain.Wet=true;Require(Math.Abs(terrain.Grip(100,100)-was*SpatialTerrain.WetShare)<1e-6,"Grass gets slippery too");

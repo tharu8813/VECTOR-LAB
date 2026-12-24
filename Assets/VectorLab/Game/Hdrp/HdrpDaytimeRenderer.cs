@@ -7,17 +7,26 @@ namespace VectorLab.Game
 {
     public sealed class HdrpDaytimeRenderer:IDaytimeRenderer
     {
-        private Light sun;
-        private Quaternion dayRotation;
-        private float dayIntensity;
-        private Color dayColor;
+        private Light sun,moon;
+        private HDAdditionalLightData sunData,moonData;
         private Volume volume;
         private VolumeProfile profile;
         private Exposure exposure;
         private Volume cloudVolume;
         private VolumeProfile cloudProfile;
         private CloudLayer clouds;
-        private Texture2D cloudMap;
+        private Fog haze;
+        private ColorAdjustments grade;
+        private WhiteBalance balance;
+        private Texture2D cloudMap,rainMap;
+        // Rain clouds show even where the player has switched the fair ones off.
+        private Volume closedVolume;
+        private VolumeProfile closedProfile;
+        private Material puddles;
+        private RenderTexture wetMask;
+        private int wetState=-1;
+        // Name of the second light in the sky, so nobody takes it for the sun.
+        public const string MoonName="Moon";
         // Size of the picture made by tools/CloudMap/clouds.cjs, one byte per pixel.
         private const int CloudWidth=2048,CloudHeight=512;
 
@@ -25,112 +34,108 @@ namespace VectorLab.Game
         private static void Install()
         {if(RenderMaterials.IsHdrp)RefinedSkinPreview.DaytimeRenderer=new HdrpDaytimeRenderer();}
 
-        private bool rain;
-        private Volume rainVolume;
-        private VolumeProfile rainProfile;
-        private Exposure rainExposure;
-        private CloudLayer rainClouds;
-        private Texture2D rainMap;
-        public void Weather(bool on)
+        private bool FindSky()
         {
-            rain=on;if(rainVolume!=null)rainVolume.weight=on?1:0;
+            if(sun!=null)return true;
+            foreach(var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if(light.type==LightType.Directional&&light.name!=MoonName){sun=light;break;}
+            if(sun==null)return false;
+            if(!sun.TryGetComponent(out sunData))sunData=sun.gameObject.AddComponent<HDAdditionalLightData>();
+            // Short shadows under small things that the shadow map misses.
+            sunData.useContactShadow.useOverride=true;sunData.useContactShadow.@override=true;
+            // The same kind of light a second time, so a night is lit as before.
+            moon=Object.Instantiate(sun.gameObject).GetComponent<Light>();moon.name=MoonName;moonData=moon.GetComponent<HDAdditionalLightData>();moon.enabled=false;
+            profile=ScriptableObject.CreateInstance<VolumeProfile>();exposure=profile.Add<Exposure>();exposure.mode.Override(ExposureMode.Fixed);
+            volume=new GameObject("Time of day").AddComponent<Volume>();volume.isGlobal=true;volume.priority=10;volume.sharedProfile=profile;
+            CreateClouds();return true;
         }
         // A closed grey sky takes most of the sun; what is left comes from everywhere.
-        private void Overcast(SpatialDaytime.Time time)
+        private static readonly Color Veil=new Color(.86f,.92f,1);
+        private void Expose(in SpatialSkyClock.Look look,float cover)
         {
-            if(!rain)return;
-            if(rainVolume==null)
-            {
-                rainProfile=ScriptableObject.CreateInstance<VolumeProfile>();rainExposure=rainProfile.Add<Exposure>();rainExposure.mode.Override(ExposureMode.Fixed);
-                var picture=Resources.Load<TextAsset>("VectorLabClouds");
-                if(picture!=null)
-                {
-                    var bytes=picture.bytes;for(int i=0;i<bytes.Length;i++)bytes[i]=(byte)(178+bytes[i]*.30f);
-                    rainMap=new Texture2D(CloudWidth,CloudHeight,TextureFormat.R8,false,true){name="Rain clouds",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
-                    rainMap.LoadRawTextureData(bytes);rainMap.Apply(false,true);Resources.UnloadAsset(picture);
-                    rainProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);rainClouds=rainProfile.Add<CloudLayer>();rainClouds.opacity.Override(1);
-                    var layer=rainClouds.layerA;layer.cloudMap.Override(rainMap);layer.opacityR.Override(1);layer.opacityG.Override(0);layer.opacityB.Override(0);layer.opacityA.Override(0);
-                    layer.altitude.Override(1400);layer.lighting.Override(true);layer.thickness.Override(.7f);layer.distortionMode.Override(CloudDistortionMode.Procedural);
-                    layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=90,multiplyValue=1});
-                }
-                var mist=rainProfile.Add<Fog>();mist.enabled.Override(true);mist.colorMode.Override(FogColorMode.SkyColor);mist.meanFreePath.Override(420);
-                mist.baseHeight.Override(0);mist.maximumHeight.Override(400);mist.maxFogDistance.Override(6000);mist.enableVolumetricFog.Override(false);
-                var grade=rainProfile.Add<ColorAdjustments>();grade.saturation.Override(-22);grade.contrast.Override(4);
-                rainProfile.Add<WhiteBalance>().temperature.Override(-14);
-                rainVolume=new GameObject("Rain").AddComponent<Volume>();rainVolume.isGlobal=true;rainVolume.priority=25;rainVolume.sharedProfile=rainProfile;
-            }
-            rainVolume.weight=1;
-            bool night=time==SpatialDaytime.Time.Night;
-            if(sun.TryGetComponent<HDAdditionalLightData>(out var veiled))veiled.shadowDimmer=.55f;
-            sun.intensity*=night?.45f:.22f;sun.color=Color.Lerp(sun.color,new Color(.86f,.92f,1),.6f);
-            rainExposure.fixedExposure.Override(night?.45f:SpatialDaytime.For(time).Exposure-(time==SpatialDaytime.Time.Day?3.5f:2.9f));
+            // The first clouds take little light, so the camera opens later than they come.
+            exposure.fixedExposure.Override(Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f)));
         }
-        public void Apply(SpatialDaytime.Time time)
+        public void Show(in SpatialSkyClock.Look look,float cover)
         {
-            if(sun==null)
+            if(!FindSky())return;
+            Expose(look,cover);bool night=look.SunHeight<=-SpatialSkyClock.MoonUp;
+            Shine(sun,sunData,Quaternion.LookRotation(SpatialSkyClock.SunWay(look),Vector3.up),look.SunLux*Mathf.Pow(.22f,cover),Color.white,look.SunShare,!night);
+            Shine(moon,moonData,Quaternion.Euler((float)look.MoonAngle,(float)SpatialSkyClock.Azimuth,0),look.MoonLux*Mathf.Pow(.45f,cover),new Color(.72f,.82f,1),1,night);
+            void Shine(Light light,HDAdditionalLightData data,Quaternion turn,float lux,Color color,float share,bool main)
             {
-                foreach(var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
-                    if(light.type==LightType.Directional){sun=light;break;}
-                if(sun==null)return;
-                // Short shadows under small things that the shadow map misses.
-                if(sun.TryGetComponent<HDAdditionalLightData>(out var data)){data.useContactShadow.useOverride=true;data.useContactShadow.@override=true;}
-                dayRotation=sun.transform.rotation;dayIntensity=sun.intensity;dayColor=sun.color;
+                bool on=lux>0;if(light.enabled!=on)light.enabled=on;
+                // Only one light in the sky may cast shadows; it also lights the clouds.
+                if((light.shadows!=LightShadows.None)!=main)data.EnableShadows(main);
+                if(!on)return;
+                light.transform.rotation=turn;light.intensity=lux;light.color=Color.Lerp(color,Veil,.6f*cover);data.lightDimmer=share;data.shadowDimmer=1-.45f*cover;
+                if(data==moonData)SameShadows();
             }
-            if(!rain&&sun.TryGetComponent<HDAdditionalLightData>(out var clear))clear.shadowDimmer=1;
-            ShowClouds(time);
-            if(time==SpatialDaytime.Time.Day)
-            {
-                sun.transform.rotation=dayRotation;sun.intensity=dayIntensity;sun.color=dayColor;
-                if(volume!=null)volume.weight=0;
-                Overcast(time);return;
-            }
-            if(volume==null)
-            {
-                profile=ScriptableObject.CreateInstance<VolumeProfile>();
-                exposure=profile.Add<Exposure>();
-                exposure.mode.Override(ExposureMode.Fixed);
-                volume=new GameObject("Time of day").AddComponent<Volume>();
-                volume.isGlobal=true;volume.priority=10;volume.sharedProfile=profile;
-            }
-            var look=SpatialDaytime.For(time);
-            sun.transform.rotation=Quaternion.Euler(look.Elevation,look.Azimuth,0);
-            sun.intensity=look.Lux;sun.color=look.Tint;
-            exposure.fixedExposure.Override(look.Exposure);volume.weight=1;Overcast(time);
+            ShowClouds(look,cover);
         }
-        // Drifting clouds painted on the sky, lit by the sun or moon.
-        private void ShowClouds(SpatialDaytime.Time time)
+        // The picture settings size the shadow of the sun; the moon follows.
+        private void SameShadows()
         {
-            if(cloudVolume==null)
+            var a=sunData.shadowResolution;var b=moonData.shadowResolution;
+            if(a.useOverride==b.useOverride&&a.level==b.level&&a.@override==b.@override)return;
+            moonData.SetShadowResolutionOverride(a.useOverride);moonData.SetShadowResolutionLevel(a.level);if(a.useOverride)moonData.SetShadowResolution(a.@override);
+        }
+        // Drifting clouds painted on the sky, lit by the sun or moon, and lower ones that bring the rain.
+        private void CreateClouds()
+        {
+            var picture=Resources.Load<TextAsset>("VectorLabClouds");
+            if(picture==null)return;
+            Texture2D Map(string name,byte[] bytes)
             {
-                var picture=Resources.Load<TextAsset>("VectorLabClouds");
-                if(picture==null)return;
-                cloudMap=new Texture2D(CloudWidth,CloudHeight,TextureFormat.R8,false,true){name="Clouds",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
-                cloudMap.LoadRawTextureData(picture.bytes);cloudMap.Apply(false,true);Resources.UnloadAsset(picture);
-                cloudProfile=ScriptableObject.CreateInstance<VolumeProfile>();
-                cloudProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
-                clouds=cloudProfile.Add<CloudLayer>();
-                clouds.opacity.Override(1);
-                var layer=clouds.layerA;
-                layer.cloudMap.Override(cloudMap);
-                layer.opacityR.Override(.9f);layer.opacityG.Override(0);layer.opacityB.Override(0);layer.opacityA.Override(0);
-                layer.altitude.Override(2500);layer.lighting.Override(true);layer.thickness.Override(.45f);
-                layer.distortionMode.Override(CloudDistortionMode.Procedural);
-                layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
-                // Haze over the far hills, deeper corners and a little more contrast.
-                var haze=cloudProfile.Add<Fog>();
-                haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.meanFreePath.Override(3200);
-                haze.baseHeight.Override(0);haze.maximumHeight.Override(320);haze.maxFogDistance.Override(8000);haze.enableVolumetricFog.Override(false);
-                cloudProfile.Add<ScreenSpaceAmbientOcclusion>().intensity.Override(1.1f);
-                var grade=cloudProfile.Add<ColorAdjustments>();grade.contrast.Override(6);grade.saturation.Override(4);
-                cloudVolume=new GameObject("Clouds").AddComponent<Volume>();
-                cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
+                var map=new Texture2D(CloudWidth,CloudHeight,TextureFormat.R8,false,true){name=name,wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
+                map.LoadRawTextureData(bytes);map.Apply(false,true);return map;
             }
-            clouds.layerA.rotation.Override(time==SpatialDaytime.Time.Evening?140:time==SpatialDaytime.Time.Night?250:40);
+            var fair=picture.bytes;cloudMap=Map("Clouds",fair);for(int i=0;i<fair.Length;i++)fair[i]=(byte)(178+fair[i]*.30f);
+            rainMap=Map("Rain clouds",fair);Resources.UnloadAsset(picture);
+            cloudProfile=ScriptableObject.CreateInstance<VolumeProfile>();
+            cloudProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
+            clouds=cloudProfile.Add<CloudLayer>();clouds.opacity.Override(1);
+            void Layer(CloudLayer.CloudMap layer,Texture2D map,float altitude,float thickness,float wind)
+            {
+                layer.cloudMap.Override(map);layer.opacityR.Override(0);layer.opacityG.Override(0);layer.opacityB.Override(0);layer.opacityA.Override(0);
+                layer.altitude.Override(altitude);layer.lighting.Override(true);layer.thickness.Override(thickness);layer.distortionMode.Override(CloudDistortionMode.Procedural);
+                layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=wind,multiplyValue=1});
+            }
+            Layer(clouds.layerA,cloudMap,2500,.45f,45);Layer(clouds.layerB,rainMap,1400,.7f,90);
+            // Haze over the far hills, deeper corners and a little more contrast.
+            haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
+            cloudProfile.Add<ScreenSpaceAmbientOcclusion>().intensity.Override(1.1f);
+            grade=cloudProfile.Add<ColorAdjustments>();balance=cloudProfile.Add<WhiteBalance>();
+            cloudVolume=new GameObject("Clouds").AddComponent<Volume>();cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
+            closedProfile=ScriptableObject.CreateInstance<VolumeProfile>();closedProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
+            closedVolume=new GameObject("Closed sky").AddComponent<Volume>();closedVolume.isGlobal=true;closedVolume.priority=25;closedVolume.sharedProfile=closedProfile;
+        }
+        private void ShowClouds(in SpatialSkyClock.Look look,float cover)
+        {
+            if(cloudVolume==null)return;
+            closedVolume.weight=cover>0?1:0;
+            clouds.layers.Override(cover>0?CloudMapMode.Double:CloudMapMode.Single);
+            clouds.layerA.opacityR.Override(HdrpGraphicsPreset.FairClouds||cover<=0?.9f*(1-cover):0);clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
+            // Equal steps of cover add equal amounts of mist.
+            haze.meanFreePath.Override(1/Mathf.Lerp(1/3200f,1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
+            grade.contrast.Override(Mathf.Lerp(6,4,cover));grade.saturation.Override(Mathf.Lerp(4,-22,cover));balance.temperature.Override(-14*cover);
+        }
+        // Smoothness of a road that gets wet or dries: the film evenly, the puddles where the picture has them.
+        public Texture WetMask(Texture soaked,float film,float puddle)
+        {
+            if(soaked==null||film<=0&&puddle<=0)return null;
+            if(film>=1&&puddle>=1)return soaked;
+            int state=Mathf.RoundToInt(film*200)*256+Mathf.RoundToInt(puddle*200);
+            if(wetMask!=null&&state==wetState&&wetMask.IsCreated())return wetMask;
+            if(puddles==null){var shader=Resources.Load<Shader>("VectorLabWetRoad");if(shader==null)return soaked;puddles=new Material(shader);}
+            if(wetMask==null)
+                wetMask=new RenderTexture(soaked.width,soaked.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Wet road",useMipMap=true,autoGenerateMips=true,wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=12};
+            puddles.SetVector("_Wet",new Vector4(film,puddle,.30f,0));Graphics.Blit(soaked,wetMask,puddles);wetState=state;return wetMask;
         }
         private IndirectLightingController bounce;
         public void Streets(bool town)
         {
-            if(cloudProfile==null)return;
+            if(!FindSky()||cloudProfile==null)return;
             if(bounce==null){bounce=cloudProfile.Add<IndirectLightingController>();}
             bounce.indirectDiffuseLightingMultiplier.Override(town?1.7f:1);
         }
@@ -178,15 +183,11 @@ namespace VectorLab.Game
         public void SetBeam(Light far,bool high){far.intensity=high?85000:34000;far.range=high?260:130;}
         public void Release()
         {
-            rain=false;if(sun!=null)Apply(SpatialDaytime.Time.Day);
-            if(rainVolume!=null)Object.Destroy(rainVolume.gameObject);if(rainProfile!=null)Object.Destroy(rainProfile);if(rainMap!=null)Object.Destroy(rainMap);
-            rainVolume=null;rainProfile=null;rainClouds=null;rainMap=null;rainExposure=null;
-            if(volume!=null)Object.Destroy(volume.gameObject);
-            if(profile!=null)Object.Destroy(profile);
-            if(cloudVolume!=null)Object.Destroy(cloudVolume.gameObject);
-            if(cloudProfile!=null)Object.Destroy(cloudProfile);
-            if(cloudMap!=null)Object.Destroy(cloudMap);
-            volume=cloudVolume=null;profile=cloudProfile=null;exposure=null;clouds=null;sun=null;
+            if(sun!=null){Show(SpatialSkyClock.At(SpatialSkyClock.DayHour),0);sunData.EnableShadows(true);}
+            foreach(var part in new Component[]{moon,volume,cloudVolume,closedVolume})if(part!=null)Object.Destroy(part.gameObject);
+            foreach(var part in new Object[]{profile,cloudProfile,closedProfile,cloudMap,rainMap,puddles,wetMask})if(part!=null)Object.Destroy(part);
+            sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;
+            cloudMap=rainMap=null;puddles=null;wetMask=null;wetState=-1;
         }
     }
 }
