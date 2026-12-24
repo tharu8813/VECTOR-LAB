@@ -30,6 +30,21 @@ namespace VectorLab.Research
             var n=Vector3.Cross(b-a,c-a)+Vector3.Cross(c-a,d-a);n=n.normalized;
             Quad(a,b,c,d,outward,MapMesh.Project(a,n),MapMesh.Project(b,n),MapMesh.Project(c,n),MapMesh.Project(d,n));
         }
+        // A piece of open ground, shaded smoothly; pictures lie on it from above, in metres.
+        public void Smooth(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 na,Vector3 nb,Vector3 nc,Vector3 nd)
+        {
+            int first=vertices.Count;foreach(var p in new[]{a,b,c,d}){vertices.Add(p);uv.Add(new Vector3(p.x,p.z,0));}
+            normals.Add(na);normals.Add(nb);normals.Add(nc);normals.Add(nd);
+            bool flip=Vector3.Dot(Vector3.Cross(b-a,c-a),na)<0;
+            triangles.AddRange(flip?new[]{first,first+2,first+1,first,first+3,first+2}:new[]{first,first+1,first+2,first,first+2,first+3});
+        }
+        // An upright picture lit from above from every side, like the trees it shows.
+        public void Card(Vector3 a,Vector3 b,float highA,float highB,float u0,float u1)
+        {
+            int first=vertices.Count;vertices.Add(a);vertices.Add(a+Vector3.up*highA);vertices.Add(b+Vector3.up*highB);vertices.Add(b);
+            for(int i=0;i<4;i++)normals.Add(Vector3.up);uv.Add(new Vector3(u0,0,0));uv.Add(new Vector3(u0,1,0));uv.Add(new Vector3(u1,1,0));uv.Add(new Vector3(u1,0,0));
+            triangles.AddRange(new[]{first,first+1,first+2,first,first+2,first+3});
+        }
         // Sides: 0 -x, 1 +x, 2 -z, 3 +z. Along runs in +z or +x.
         public static Vector3 Normal(int side)=>side==0?Vector3.left:side==1?Vector3.right:side==2?Vector3.back:Vector3.forward;
         private static Vector3 At(int side,float plane,float along,float y)=>side<2?new Vector3(plane,y,along):new Vector3(along,y,plane);
@@ -90,6 +105,21 @@ namespace VectorLab.Research
             for(int i=0;i<sides;i++)
             {
                 int p=middle+1+i,q=middle+1+(i+1)%sides;bool flip=Vector3.Dot(Vector3.Cross(vertices[p]-center,vertices[q]-center),way)<0;
+                triangles.Add(middle);triangles.Add(flip?q:p);triangles.Add(flip?p:q);
+            }
+        }
+        // A flat board with any number of corners and a round cut out of a picture on it.
+        public void Plate(Vector3 center,Vector3 way,Vector3 right,float radius,int corners,double turn,float u,float v,float part)
+        {
+            int middle=vertices.Count;vertices.Add(center);normals.Add(way);uv.Add(new Vector3(u,v,0));
+            for(int i=0;i<corners;i++)
+            {
+                double t=turn+2*Math.PI*i/corners;float c=(float)Math.Cos(t),s=(float)Math.Sin(t);
+                vertices.Add(center+(right*c+Vector3.up*s)*radius);normals.Add(way);uv.Add(new Vector3(u+part*c,v+part*s,0));
+            }
+            for(int i=0;i<corners;i++)
+            {
+                int p=middle+1+i,q=middle+1+(i+1)%corners;bool flip=Vector3.Dot(Vector3.Cross(vertices[p]-center,vertices[q]-center),way)<0;
                 triangles.Add(middle);triangles.Add(flip?q:p);triangles.Add(flip?p:q);
             }
         }

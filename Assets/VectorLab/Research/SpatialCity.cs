@@ -1,33 +1,247 @@
 using System;
+using System.Collections.Generic;
 
 namespace VectorLab.Research
 {
-    // Streets of a Korean town centre: a grid with one avenue each way, seen from
-    // above. Closed-form, so wheels, people and drawing use the same kerbs.
+    // Streets of a Korean town, seen from above: the old centre in the middle, homes
+    // along narrow lanes in the west, offices and a park in the east, and a faster
+    // ring road with gentle bends around it all. Closed-form, so wheels, people and
+    // drawing use the same kerbs. Everything is level.
     // The car starts in the outer lane of the avenue at x=0, facing +z.
     public static class SpatialCity
     {
-        public static readonly double[] RoadX={-185.25,-95.25,-5.25,84.75,174.75},RoadZ={-190,-70,60,180,300};
-        public const int Avenue=2,Roads=5,Blocks=Roads-1;
-        public const double LaneWidth=3.5,Gutter=.4,PavementWidth=4.2,CurbHeight=.14;
+        public enum Road { Street, Bays, Avenue, Lane, Ring }
+        public enum District { Centre, Homes, Offices, Park, Garden, Estate, School }
+        public static readonly double[] RoadX={-489.25,-427.25,-366.25,-304.25,-243.25,-185.25,-95.25,-5.25,84.75,174.75,294.75,414.75,534.75},
+            RoadZ={-190,-130,-70,-5,60,120,180,240,300};
+        private static readonly Road[] kindX={Road.Street,Road.Lane,Road.Lane,Road.Street,Road.Lane,Road.Street,Road.Bays,Road.Avenue,Road.Bays,Road.Street,Road.Street,Road.Bays,Road.Street},
+            kindZ={Road.Street,Road.Lane,Road.Bays,Road.Lane,Road.Avenue,Road.Lane,Road.Bays,Road.Lane,Road.Street};
+        public static Road KindX(int i)=>kindX[i];
+        public static Road KindZ(int j)=>kindZ[j];
+        public const int AvenueX=7,AvenueZ=4,HomesEnd=5,CentreEnd=9;
+        public const double LaneWidth=3.5,NarrowLane=3,Gutter=.4,PavementWidth=4.2,NarrowPavement=2.2,CurbHeight=.14;
         // The wheel climbs the kerb over this width; the drawn edge stands in its middle.
         public const double CurbWidth=.4,Corner=4,OuterCorner=13.4;
-        public static int LanesEachWay(int road)=>road==Avenue?2:1;
-        public static double Half(int road)=>LanesEachWay(road)*LaneWidth+Gutter+Bay(road);
+        public static int Lanes(Road road)=>road==Road.Avenue||road==Road.Ring?2:1;
+        public static double Width(Road road)=>road==Road.Lane?NarrowLane:LaneWidth;
         // Room for cars parked along both sides.
-        public static double Bay(int road)=>road==1||road==3?2.3:0;
-        // From the middle of a crossing to the stop lines, as RoadNetworkBuilder places them.
-        public static double StopRadius(int i,int j)=>Math.Max(LanesEachWay(i),LanesEachWay(j))*LaneWidth+6+(Bay(i)>0||Bay(j)>0?2.3:0);
+        public static double Bay(Road road)=>road==Road.Bays?2.3:0;
+        public static double Half(Road road)=>Lanes(road)*Width(road)+Gutter+Bay(road);
+        // Speed limits in m/s.
+        public static double Limit(Road road)=>road==Road.Ring?19.4:road==Road.Avenue?14:road==Road.Lane?8.3:11.1;
         public const double CrosswalkNear=5.2,CrosswalkFar=1.2;
-        public static double CrosswalkMiddle(int i,int j)=>StopRadius(i,j)-(CrosswalkNear+CrosswalkFar)*.5;
-        public static bool Signalled(int i,int j)=>i>0&&j>0&&i<Roads-1&&j<Roads-1;
-        // Paved block between the roads i and i+1, j and j+1, kerb to kerb.
-        public static void Block(int i,int j,out double x0,out double x1,out double z0,out double z1)
-        {x0=RoadX[i]+Half(i);x1=RoadX[i+1]-Half(i+1);z0=RoadZ[j]+Half(j);z1=RoadZ[j+1]-Half(j+1);}
-        public static double MinX=>RoadX[0]-Half(0);
-        public static double MaxX=>RoadX[Roads-1]+Half(Roads-1);
-        public static double MinZ=>RoadZ[0]-Half(0);
-        public static double MaxZ=>RoadZ[Roads-1]+Half(Roads-1);
+
+        // Sides and arms are counted +x, +z, -x, -z.
+        public sealed class Crossing
+        {
+            public int Id;
+            public double X,Z;
+            public bool Signalled,OnRing;
+            public readonly bool[] Arm=new bool[4];
+            // The street that runs in z and the one that runs in x.
+            public Road AlongZ,AlongX;
+            public double HalfX=>Half(AlongZ);
+            public double HalfZ=>Half(AlongX);
+            // From the middle to the stop lines, as RoadNetworkBuilder places them.
+            public double Stop;
+            // People cross at the signals inside the town.
+            public bool Walkers=>Signalled&&!OnRing;
+            public double CrosswalkMiddle=>Stop-(CrosswalkNear+CrosswalkFar)*.5;
+            public int Arms{get{int n=0;foreach(bool a in Arm)n+=a?1:0;return n;}}
+        }
+        // A straight street between two crossings.
+        public sealed class Link
+        {
+            public Crossing A,B;
+            public Road Kind;
+            public bool AlongZ;
+            // Where its middle lies across, and its ends along.
+            public double At,From,To;
+            public double Begin=>From+A.Stop;
+            public double End=>To-B.Stop;
+        }
+        // A stretch of the ring between two crossings, in metres along it. To may pass the start again.
+        public sealed class Bend{public Crossing A,B;public double From,To;}
+        // Paved from kerb to kerb, between the roads I0 and I1, J0 and J1.
+        public sealed class Block
+        {
+            public int Id,I0,I1,J0,J1;
+            public double X0,X1,Z0,Z1,Walk;
+            public District Use;
+        }
+        // Where a street leaves the town for the ring. Side as for arms.
+        public sealed class Gate{public int Side;public double At,Half;public Crossing Rim,Out;}
+
+        public static readonly Crossing[] Crossings;
+        public static readonly Link[] Links;
+        public static readonly Bend[] Bends;
+        public static readonly Block[] Blocks;
+        public static readonly Gate[] Gates;
+        private static readonly int[,] blockOf,crossingOf;
+        public static readonly double MinX,MaxX,MinZ,MaxZ;
+        // Around the ring road with its kerbs.
+        public static readonly double EdgeMinX,EdgeMaxX,EdgeMinZ,EdgeMaxZ;
+        public static double Length{get;private set;}
+
+        // Is there a street on the line i in x between RoadZ[k] and RoadZ[k+1], or on the line j in z?
+        private static bool HasZ(int i,int k)=>k>=0&&k<RoadZ.Length-1&&!(i==1&&k==2||i==4&&k==5||i==11&&(k==4||k==5));
+        private static bool HasX(int j,int k)=>k>=0&&k<RoadX.Length-1&&(kindZ[j]!=Road.Lane||k<HomesEnd)&&!(j==7&&k==0);
+        private static District UseOf(int i,int j)
+        {
+            if(i<HomesEnd)return j==2&&i<2?District.School:j==5&&i>2?District.Garden:i==0&&j>5?District.Estate:District.Homes;
+            if(i<CentreEnd)return i==6&&(j==4||j==5)?District.Park:i==8&&j>5||i==5&&j<2?District.Estate:District.Centre;
+            return i>9&&(j==4||j==5)?District.Park:i==11&&j>5?District.Estate:District.Offices;
+        }
+
+        static SpatialCity()
+        {
+            int nx=RoadX.Length,nz=RoadZ.Length;
+            MinX=RoadX[0]-Half(kindX[0]);MaxX=RoadX[nx-1]+Half(kindX[nx-1]);MinZ=RoadZ[0]-Half(kindZ[0]);MaxZ=RoadZ[nz-1]+Half(kindZ[nz-1]);
+            // Cells without a street between them make one block.
+            blockOf=new int[nx-1,nz-1];for(int j=0;j<nz-1;j++)for(int i=0;i<nx-1;i++)blockOf[i,j]=-1;
+            var blocks=new List<Block>();
+            for(int j=0;j<nz-1;j++)for(int i=0;i<nx-1;i++)
+            {
+                if(blockOf[i,j]>=0)continue;
+                int i1=i+1,j1=j+1;while(i1<nx-1&&!HasZ(i1,j))i1++;while(j1<nz-1&&!HasX(j1,i))j1++;
+                var b=new Block{Id=blocks.Count,I0=i,I1=i1,J0=j,J1=j1,X0=RoadX[i]+Half(kindX[i]),X1=RoadX[i1]-Half(kindX[i1]),Z0=RoadZ[j]+Half(kindZ[j]),Z1=RoadZ[j1]-Half(kindZ[j1]),
+                    Use=UseOf(i,j),Walk=i<HomesEnd?NarrowPavement:PavementWidth};
+                for(int q=j;q<j1;q++)for(int p=i;p<i1;p++)
+                {
+                    if(blockOf[p,q]>=0||p>i&&HasZ(p,q)||q>j&&HasX(q,p))throw new InvalidOperationException("Blocks are rectangles");
+                    blockOf[p,q]=b.Id;
+                }
+                blocks.Add(b);
+            }
+            Blocks=blocks.ToArray();
+
+            Lay(out ringPieces);foreach(var p in ringPieces)RingLength+=p.Length;
+            var crossings=new List<Crossing>();crossingOf=new int[nx,nz];
+            for(int j=0;j<nz;j++)for(int i=0;i<nx;i++)
+            {
+                crossingOf[i,j]=-1;var c=new Crossing{X=RoadX[i],Z=RoadZ[j],AlongZ=kindX[i],AlongX=kindZ[j]};
+                c.Arm[0]=HasX(j,i);c.Arm[1]=HasZ(i,j);c.Arm[2]=HasX(j,i-1);c.Arm[3]=HasZ(i,j-1);
+                bool x=c.Arm[0]||c.Arm[2],z=c.Arm[1]||c.Arm[3];if(!x||!z)continue;
+                c.Id=crossings.Count;crossingOf[i,j]=c.Id;crossings.Add(c);
+            }
+            var gates=new List<Gate>();
+            void Open(int side,int line)
+            {
+                bool z=side%2==1;var rim=crossings[z?crossingOf[line,side==1?nz-1:0]:crossingOf[side==0?nx-1:0,line]];var kind=z?kindX[line]:kindZ[line];
+                rim.Arm[side]=true;double at=z?RoadX[line]:RoadZ[line];double out_=RingAcross(side,at);
+                var c=new Crossing{Id=crossings.Count,X=z?at:out_,Z=z?out_:at,OnRing=true,AlongZ=z?kind:Road.Ring,AlongX=z?Road.Ring:kind};
+                for(int a=0;a<4;a++)c.Arm[a]=a!=side;
+                crossings.Add(c);gates.Add(new Gate{Side=side,At=at,Half=Half(kind),Rim=rim,Out=c});
+            }
+            Open(1,AvenueX);Open(1,3);Open(3,AvenueX);Open(3,10);Open(0,AvenueZ);Open(2,AvenueZ);
+            Gates=gates.ToArray();Crossings=crossings.ToArray();
+            foreach(var c in Crossings)
+            {
+                c.Signalled=c.OnRing||c.AlongX!=Road.Lane&&c.AlongZ!=Road.Lane&&(c.Arms==4||c.Arms==3&&c.X>RoadX[0]&&c.X<RoadX[nx-1]&&c.Z>RoadZ[0]&&c.Z<RoadZ[nz-1]);
+                c.Stop=Math.Max(Lanes(c.AlongX)*Width(c.AlongX),Lanes(c.AlongZ)*Width(c.AlongZ))+6+Math.Max(Bay(c.AlongX),Bay(c.AlongZ));
+            }
+            var links=new List<Link>();
+            for(int i=0;i<nx;i++){int a=-1;for(int j=0;j<nz;j++){int c=crossingOf[i,j];if(c>=0&&a>=0&&HasZ(i,j-1))Join(a,c,true,kindX[i]);if(c>=0)a=c;}}
+            for(int j=0;j<nz;j++){int a=-1;for(int i=0;i<nx;i++){int c=crossingOf[i,j];if(c>=0&&a>=0&&HasX(j,i-1))Join(a,c,false,kindZ[j]);if(c>=0)a=c;}}
+            foreach(var g in Gates)
+            {
+                bool z=g.Side%2==1,up=g.Side<2;Join(up?g.Rim.Id:g.Out.Id,up?g.Out.Id:g.Rim.Id,z,z?g.Rim.AlongZ:g.Rim.AlongX);
+            }
+            void Join(int a,int b,bool z,Road kind)
+            {
+                var A=Crossings[a];var B=Crossings[b];links.Add(new Link{A=A,B=B,AlongZ=z,Kind=kind,At=z?A.X:A.Z,From=z?A.Z:A.X,To=z?B.Z:B.X});
+            }
+            Links=links.ToArray();
+            var order=new List<Crossing>();foreach(var g in Gates)order.Add(g.Out);
+            double Along(Crossing c){RingAt(c.X,c.Z,out double s,out _,out _);return s;}
+            order.Sort((a,b)=>Along(a).CompareTo(Along(b)));var bends=new List<Bend>();
+            for(int k=0;k<order.Count;k++){var next=order[(k+1)%order.Count];bends.Add(new Bend{A=order[k],B=next,From=Along(order[k]),To=Along(next)+(k+1==order.Count?RingLength:0)});}
+            Bends=bends.ToArray();
+            foreach(var l in Links)Length+=l.To-l.From;Length+=RingLength;
+            EdgeMinX=EdgeMinZ=1e9;EdgeMaxX=EdgeMaxZ=-1e9;double h=Half(Road.Ring);
+            for(double s=0;s<RingLength;s+=2){RingPoint(s,h,out double x,out double z,out _,out _);EdgeMinX=Math.Min(EdgeMinX,x);EdgeMaxX=Math.Max(EdgeMaxX,x);EdgeMinZ=Math.Min(EdgeMinZ,z);EdgeMaxZ=Math.Max(EdgeMaxZ,z);}
+        }
+
+        // ---- the ring road ----
+
+        // A straight or a part of a circle; Turn is +1 for a bend to the left, seen along the ring, against the clock.
+        private struct RingPiece{public double X,Z,Dx,Dz,Length,From,Radius,Cx,Cz;public int Turn;}
+        private static readonly RingPiece[] ringPieces;
+        public static double RingLength{get;private set;}
+        // Corners of the course and the radius of the bend that replaces each.
+        private static readonly double[,] course={{-615,-272,130},{-200,-272,220},{-100,-325,220},{95,-325,220},{205,-270,220},{660,-270,130},{660,250,170},{560,400,150},{185,400,220},{80,360,220},{-95,360,220},{-200,415,220},{-615,415,130}};
+        private static void Lay(out RingPiece[] pieces)
+        {
+            int n=course.GetLength(0);var list=new List<RingPiece>();var start=new double[n,2];var end=new double[n,2];var turn=new double[n];
+            for(int k=0;k<n;k++)
+            {
+                int a=(k+n-1)%n,b=(k+1)%n;double ux=course[k,0]-course[a,0],uz=course[k,1]-course[a,1],vx=course[b,0]-course[k,0],vz=course[b,1]-course[k,1];
+                double lu=Math.Sqrt(ux*ux+uz*uz),lv=Math.Sqrt(vx*vx+vz*vz);ux/=lu;uz/=lu;vx/=lv;vz/=lv;
+                turn[k]=Math.Atan2(ux*vz-uz*vx,ux*vx+uz*vz);double t=course[k,2]*Math.Tan(Math.Abs(turn[k])*.5);
+                start[k,0]=course[k,0]-ux*t;start[k,1]=course[k,1]-uz*t;end[k,0]=course[k,0]+vx*t;end[k,1]=course[k,1]+vz*t;
+            }
+            double from=0;
+            for(int k=0;k<n;k++)
+            {
+                int b=(k+1)%n;double dx=start[b,0]-end[k,0],dz=start[b,1]-end[k,1],l=Math.Sqrt(dx*dx+dz*dz);dx/=l;dz/=l;
+                if((course[b,0]-course[k,0])*dx+(course[b,1]-course[k,1])*dz<0)throw new InvalidOperationException("Bends of the ring overlap");
+                list.Add(new RingPiece{X=end[k,0],Z=end[k,1],Dx=dx,Dz=dz,Length=l,From=from});from+=l;
+                double r=course[b,2];int side=turn[b]>0?1:-1;
+                // The centre lies to the left of the way for a left bend.
+                list.Add(new RingPiece{X=start[b,0],Z=start[b,1],Dx=dx,Dz=dz,Turn=side,Radius=r,Cx=start[b,0]-dz*r*side,Cz=start[b,1]+dx*r*side,Length=r*Math.Abs(turn[b]),From=from});from+=r*Math.Abs(turn[b]);
+            }
+            pieces=list.ToArray();
+        }
+        // A place on the ring: metres along it, and across, positive to the outside. With the way it runs there.
+        public static void RingPoint(double s,double across,out double x,out double z,out double dx,out double dz)
+        {
+            s%=RingLength;if(s<0)s+=RingLength;int k=ringPieces.Length-1;while(k>0&&ringPieces[k].From>s)k--;
+            var p=ringPieces[k];double t=s-p.From;dx=p.Dx;dz=p.Dz;x=p.X+dx*t;z=p.Z+dz*t;
+            if(p.Turn!=0)
+            {
+                double a=t/p.Radius*p.Turn,c=Math.Cos(a),q=Math.Sin(a);dx=p.Dx*c-p.Dz*q;dz=p.Dx*q+p.Dz*c;
+                x=p.Cx+dz*p.Radius*p.Turn;z=p.Cz-dx*p.Radius*p.Turn;
+            }
+            x+=dz*across;z-=dx*across;
+        }
+        public static double RingCurvature(double s)
+        {s%=RingLength;if(s<0)s+=RingLength;int k=ringPieces.Length-1;while(k>0&&ringPieces[k].From>s)k--;return ringPieces[k].Turn==0?0:ringPieces[k].Turn/ringPieces[k].Radius;}
+        // Metres from the middle of the ring road, positive outside, with the direction in which that grows.
+        public static double RingAt(double x,double z,out double s,out double nx,out double nz)
+        {
+            double best=double.PositiveInfinity,result=0;s=0;nx=1;nz=0;
+            for(int k=0;k<ringPieces.Length;k++)
+            {
+                var p=ringPieces[k];
+                if(p.Turn==0)
+                {
+                    double t=(x-p.X)*p.Dx+(z-p.Z)*p.Dz,across=(x-p.X)*p.Dz-(z-p.Z)*p.Dx;
+                    if(t<-1e-9||t>p.Length+1e-9||Math.Abs(across)>=best)continue;
+                    best=Math.Abs(across);result=across;s=p.From+t;nx=p.Dz;nz=-p.Dx;
+                }
+                else
+                {
+                    double ax=x-p.Cx,az=z-p.Cz,r=Math.Sqrt(ax*ax+az*az);if(r<1e-9||Math.Abs(r-p.Radius)>=best)continue;
+                    double fx=p.X-p.Cx,fz=p.Z-p.Cz,a=Math.Atan2(fx*az-fz*ax,fx*ax+fz*az)*p.Turn;if(a<-1e-9)a+=2*Math.PI;if(a*p.Radius>p.Length+1e-9)continue;
+                    best=Math.Abs(r-p.Radius);result=(r-p.Radius)*p.Turn;s=p.From+a*p.Radius;nx=ax/r*p.Turn;nz=az/r*p.Turn;
+                }
+            }
+            return result;
+        }
+        // Where a street in the direction of that side meets the ring, which runs square to it there.
+        private static double RingAcross(int side,double at)
+        {
+            foreach(var p in ringPieces)
+            {
+                if(p.Turn!=0)continue;bool alongX=Math.Abs(p.Dz)<1e-9,alongZ=Math.Abs(p.Dx)<1e-9;if(side%2==1?!alongX:!alongZ)continue;
+                double a=side%2==1?p.X:p.Z,b=a+(side%2==1?p.Dx:p.Dz)*p.Length,line=side%2==1?p.Z:p.X;
+                if((side<2)!=line>0||at<Math.Min(a,b)+35||at>Math.Max(a,b)-35)continue;
+                return line;
+            }
+            throw new InvalidOperationException("No straight part of the ring in front of a gate");
+        }
+
+        // ---- kerbs ----
 
         private static double Rounded(double x,double z,double x0,double x1,double z0,double z1,double r,out double gx,out double gz)
         {
@@ -39,18 +253,67 @@ namespace VectorLab.Research
         }
         private static int Cell(double[] roads,double v)
         {
-            if(v<roads[0]||v>=roads[Roads-1])return -1;
+            if(v<roads[0]||v>=roads[roads.Length-1])return -1;
             int i=0;while(v>=roads[i+1])i++;return i;
+        }
+        // The block a place belongs to, up to the middle of the streets around it; null outside.
+        public static Block BlockAt(double x,double z){int i=Cell(RoadX,x),j=Cell(RoadZ,z);return i<0||j<0?null:Blocks[blockOf[i,j]];}
+        public static Crossing CrossingAt(int i,int j)=>crossingOf[i,j]<0?null:Crossings[crossingOf[i,j]];
+        private static double OfBlock(int i,int j,double x,double z,out double gx,out double gz)
+        {
+            if(i<0||j<0||i>=RoadX.Length-1||j>=RoadZ.Length-1){gx=gz=0;return double.PositiveInfinity;}
+            var b=Blocks[blockOf[i,j]];return Rounded(x,z,b.X0,b.X1,b.Z0,b.Z1,Corner,out gx,out gz);
+        }
+        // Two kerbs that meet at a right angle, both positive on the land, joined by a round corner.
+        private static void Meet(ref double a,ref double ax,ref double az,double b,double bx,double bz,double r)
+        {
+            if(a<r&&b<r)
+            {
+                double p=r-a,q=r-b,l=Math.Sqrt(p*p+q*q);ax=(p*ax+q*bx)/l;az=(p*az+q*bz)/l;a=r-l;return;
+            }
+            if(b<a){a=b;ax=bx;az=bz;}
         }
         // Metres to the nearest kerb: positive on the road, negative on the pavement.
         public static double Curb(double x,double z,out double gx,out double gz)
         {
-            double d=-Rounded(x,z,MinX,MaxX,MinZ,MaxZ,OuterCorner,out gx,out gz);gx=-gx;gz=-gz;
-            int i=Cell(RoadX,x),j=Cell(RoadZ,z);if(i<0||j<0)return d;
-            Block(i,j,out double x0,out double x1,out double z0,out double z1);
-            double inner=Rounded(x,z,x0,x1,z0,z1,Corner,out double hx,out double hz);
-            if(inner<d){d=inner;gx=hx;gz=hz;}
+            double d=double.PositiveInfinity;gx=gz=0;
+            bool inside=x>MinX&&x<MaxX&&z>MinZ&&z<MaxZ;
+            if(inside)
+            {
+                int i=Cell(RoadX,x),j=Cell(RoadZ,z);
+                if(i<0)i=x<0?-1:RoadX.Length-1;if(j<0)j=z<0?-1:RoadZ.Length-1;
+                d=OfBlock(i,j,x,z,out gx,out gz);if(d<=0)return d;
+                // On the road: the kerbs across it may be nearer.
+                int a=i<0?0:i>=RoadX.Length-1?i-1:x-RoadX[i]<RoadX[i+1]-x?i-1:i+1,b=j<0?0:j>=RoadZ.Length-1?j-1:z-RoadZ[j]<RoadZ[j+1]-z?j-1:j+1;
+                for(int k=0;k<3;k++)
+                {
+                    double other=OfBlock(k==1?i:a,k==0?j:b,x,z,out double ox,out double oz);
+                    if(other<d){d=other;gx=ox;gz=oz;}
+                }
+                if(x-MinX>OuterCorner+2&&MaxX-x>OuterCorner+2&&z-MinZ>OuterCorner+2&&MaxZ-z>OuterCorner+2)return d;
+            }
+            double land=Outskirts(x,z,out double lx,out double lz);
+            if(-land<d){d=-land;gx=-lx;gz=-lz;}
             return d;
+        }
+        // Land around the town up to the ring, and beyond it: positive there.
+        private static double Outskirts(double x,double z,out double gx,out double gz)
+        {
+            double a=Rounded(x,z,MinX,MaxX,MinZ,MaxZ,OuterCorner,out gx,out gz);
+            double strip=double.PositiveInfinity,sx=0,sz=0;
+            foreach(var g in Gates)
+            {
+                bool alongZ=g.Side%2==1;double away=alongZ?z-(MinZ+MaxZ)*.5:x-(MinX+MaxX)*.5;if((g.Side<2)!=away>0)continue;
+                double off=(alongZ?x:z)-g.At,s=Math.Abs(off)-g.Half;if(s>=strip)continue;
+                strip=s;sx=alongZ?off<0?-1:1:0;sz=alongZ?0:off<0?-1:1;
+            }
+            Meet(ref a,ref gx,ref gz,strip,sx,sz,Corner);
+            if(a<-OuterCorner)return a;
+            double ring=RingAt(x,z,out _,out double nx,out double nz),half=Half(Road.Ring);
+            Meet(ref a,ref gx,ref gz,-ring-half,-nx,-nz,Corner);
+            // Whichever kerb of the ring is nearer.
+            if(ring-half>a){a=ring-half;gx=nx;gz=nz;}
+            return a;
         }
         public static double Height(double x,double z,out double dx,out double dz)
         {

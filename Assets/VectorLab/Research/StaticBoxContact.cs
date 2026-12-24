@@ -19,8 +19,22 @@ namespace VectorLab.Research
         public StaticBoxContact Moving(Vector3 velocity)
         {
             if(!Finite(velocity)||velocity.magnitude>300)throw new ArgumentException("Invalid box velocity.");
-            return new StaticBoxContact(Min,Max,Restitution,BounceThreshold,StaticFriction,KineticFriction){Velocity=velocity};
+            return new StaticBoxContact(Min,Max,Restitution,BounceThreshold,StaticFriction,KineticFriction){Velocity=velocity,Own=Own,middle=middle,along=along};
         }
+
+        // A box turned about the vertical, for things that follow a curve. Min and Max are then the bounds
+        // around it, and contacts are worked out in its own frame. Null for all others.
+        internal StaticBoxContact Own { get; private set; }
+        private Vector3 middle,along;
+        public static StaticBoxContact Turned(Vector3 middle,Vector3 half,Vector3 along)
+        {
+            along.y=0;if(!Finite(middle)||!Finite(half)||!Finite(along)||along.sqrMagnitude<1e-6f)throw new ArgumentException("Invalid turned box.");
+            along=along.normalized;float x=Math.Abs(along.x)*half.x+Math.Abs(along.z)*half.z,z=Math.Abs(along.z)*half.x+Math.Abs(along.x)*half.z;
+            var bounds=new Vector3(x,half.y,z);return new StaticBoxContact(middle-bounds,middle+bounds){Own=new StaticBoxContact(-half,half),middle=middle,along=along};
+        }
+        internal Vector3 Into(Vector3 d)=>new Vector3(d.x*along.x+d.z*along.z,d.y,d.z*along.x-d.x*along.z);
+        internal Vector3 Back(Vector3 d)=>new Vector3(d.x*along.x-d.z*along.z,d.y,d.x*along.z+d.z*along.x);
+        internal Vector3 Place(Vector3 p)=>Into(p-middle);
 
         public StaticBoxContact(Vector3 min, Vector3 max, float restitution = 0,
             float bounceThreshold = .2f, float staticFriction = 0, float kineticFriction = 0)
@@ -37,7 +51,7 @@ namespace VectorLab.Research
         }
 
         public StaticBoxContact Relative(Vector3 origin)=>
-            new StaticBoxContact(Min-origin,Max-origin,Restitution,BounceThreshold,StaticFriction,KineticFriction){Velocity=Velocity};
+            new StaticBoxContact(Min-origin,Max-origin,Restitution,BounceThreshold,StaticFriction,KineticFriction){Velocity=Velocity,Own=Own,middle=middle-origin,along=along};
 
         // Restrict the shortcut to ordinary bounded coordinates. Extreme
         // or invalid inputs must follow Geometry's original validation path.
@@ -64,6 +78,7 @@ namespace VectorLab.Research
         {
             if (!Finite(p) || !Finite(radius) || radius < 0)
                 throw new ArgumentException("Invalid box contact geometry.");
+            if(Own!=null){var own=Own.Geometry(Place(p),radius);return (own.Clearance,Back(own.Normal));}
             Vector3 nearest = new Vector3(Mathf.Clamp(p.x,Min.x,Max.x),
                 Mathf.Clamp(p.y,Min.y,Max.y),Mathf.Clamp(p.z,Min.z,Max.z));
             Vector3 delta = p-nearest;
@@ -91,6 +106,7 @@ namespace VectorLab.Research
         internal bool TryRestingFace(Vector3 p,float radius,float tolerance,out Vector3 normal)
         {
             normal=Vector3.zero;
+            if(Own!=null){if(!Own.TryRestingFace(Place(p),radius,tolerance,out normal))return false;normal=Back(normal);return true;}
             if(Mathf.Abs(Clearance(p,radius))>tolerance) return false;
             for(int axis=0;axis<3;axis++)
             {

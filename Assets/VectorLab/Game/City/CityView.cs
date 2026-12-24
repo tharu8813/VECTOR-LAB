@@ -45,7 +45,10 @@ namespace VectorLab.Research
             public int Level=-1;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
-        private sealed class Lamp{public int I,J,Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
+        private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
+        // Small things of the town that are hidden far away.
+        private readonly List<(Renderer Drawn,Vector3 Center,float Reach)> small=new List<(Renderer,Vector3,float)>();
+        private int turn;
 
         private readonly CityLife life;
         private readonly GameObject root;
@@ -73,7 +76,8 @@ namespace VectorLab.Research
         private readonly float[] far;
         private SpatialDaytime.Time shown=(SpatialDaytime.Time)(-1);
         private float clock;
-        private const float FarCar=420,FarParked=300,FarPerson=170;
+        private Vector3 seenFrom=new Vector3(1e6f,0,0);
+        private const float FarCar=420,FarParked=300,FarPerson=170,FarSignal=380;
 
         public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery,Vector3[] sedan,int[][] sedanGroups)
         {
@@ -111,12 +115,12 @@ namespace VectorLab.Research
             }
             if(figures!=null)for(int i=0;i<life.People.Count;i++)people.Add(Show(life.People[i]));
             var glow=new[]{Lit("Red signal",new Color(3,.10f,.06f)),Lit("Yellow signal",new Color(3,1.5f,.08f)),Lit("Green signal",new Color(.08f,2.6f,1.1f))};
-            for(int j=1;j<SpatialCity.Roads-1;j++)for(int i=1;i<SpatialCity.Roads-1;i++)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<3;c++)
+            foreach(var at in SpatialCity.Crossings)if(at.Signalled)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<3;c++)
             {
-                if(walkers&&c==1)continue;
+                if(walkers&&(c==1||!at.Walkers))continue;
                 var shares=new List<SpatialCityScenery.Share>();
-                var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(i,j,along,walkers,c,shares)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;Own(item,shares);
-                lamps.Add(new Lamp{I=i,J=j,Along=along,Walkers=walkers,Colour=c,Renderer=item});
+                var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(at.Id,along,walkers,c,shares)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;Own(item,shares);
+                lamps.Add(new Lamp{At=at,Along=along,Walkers=walkers,Colour=c,Renderer=item});
             }
             var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
             street=new Light[lights!=null?14:0];beams=new Light[lights!=null?4:0];
@@ -124,6 +128,7 @@ namespace VectorLab.Research
             {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=2600;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
+        public void Limit(Renderer renderer,Vector3 center,float reach){if(!float.IsInfinity(reach))small.Add((renderer,center,reach));}
         public void Own(Renderer renderer,List<SpatialCityScenery.Share> shares)
         {
             if(shares==null)return;
@@ -268,11 +273,18 @@ namespace VectorLab.Research
             {
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
+            // An eighth of them in every picture; all when the view jumps.
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;
+            for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
+            {
+                var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;
+            }
             foreach(var lamp in lamps)
             {
-                bool on;
-                if(lamp.Walkers){var w=life.WalkSignal(lamp.I,lamp.J,lamp.Along);on=lamp.Colour==0?w==CityLife.Walk.Stop:w==CityLife.Walk.Go||w==CityLife.Walk.Blink&&life.World.Time%1<.5;}
-                else on=(int)life.Signal(lamp.I,lamp.J,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
+                bool on;double ax=lamp.At.X-eye.x,az=lamp.At.Z-eye.z;
+                if(ax*ax+az*az>FarSignal*FarSignal)on=false;
+                else if(lamp.Walkers){var w=life.WalkSignal(lamp.At,lamp.Along);on=lamp.Colour==0?w==CityLife.Walk.Stop:w==CityLife.Walk.Go||w==CityLife.Walk.Blink&&life.World.Time%1<.5;}
+                else on=(int)life.Signal(lamp.At,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
                 if(lamp.Renderer.enabled!=on)lamp.Renderer.enabled=on;
             }
             for(int i=0;i<street.Length;i++)if(street[i].enabled!=lit)street[i].enabled=lit;

@@ -288,6 +288,19 @@ const all={
     });
     save("Shop",W,H,p);
   },
+  // 24 m of trodden sand on a playground.
+  Sand(){color("Sand",1024,1024,(u,v)=>{
+    const big=fbm(u,v,3,3,4,111),mid=fbm(u,v,16,16,4,112),grit=hash(Math.floor(u*1024),Math.floor(v*1024),113),foot=cells(u,v,60,60,115);
+    let c=mix3([.56,.46,.335],[.655,.555,.415],smooth(.3,.7,big));c=mix3(c,[.47,.39,.29],.45*smooth(.58,.76,mid));
+    const k=.90+.12*mid+.09*(grit-.5)-.07*(1-smooth(.12,.3,foot[0]))*smooth(.4,.6,fbm(u,v,8,8,2,117));return [c[0]*k,c[1]*k,c[2]*k];});},
+  // 64 m of a wood seen from above: crowns of several kinds, gaps between them in the dark.
+  Forest(){
+    const crown=(u,v)=>{const w=.006*(fbm(u,v,30,30,2,95)-.5),c=cells(u+w,v-w,15,15,91),d=cells(u,v,27,27,97),a=1-smooth(.1,.75,c[0]),b=1-smooth(.1,.7,d[0]),leaf=fbm(u,v,130,130,3,99);
+      const big=a*(.75+.5*c[2]),low=.62*b;return big>low?[big,c[2],leaf]:[low,d[2],leaf];};
+    color("Forest",1024,1024,(u,v)=>{
+      const [h,id,leaf]=crown(u,v),big=fbm(u,v,3,3,3,101);let c=id<.3?[.115,.170,.085]:id<.62?[.185,.235,.095]:id<.86?[.235,.265,.110]:[.300,.255,.110];
+      c=mix3(c,[.20,.235,.10],.35*smooth(.35,.65,big));const k=(.34+.72*smooth(.02,.9,h))*(.62+.76*leaf);return [c[0]*k,c[1]*k,c[2]*k];});
+    detail("ForestNormal",1024,64,(u,v)=>{const [h,,leaf]=crown(u,v);return [2.6*h+.5*leaf,0,0];},true);},
   // Water on the road as HDRP/Lit reads it: metal, light, share of the fine grain, smoothness.
   PuddleMask(){color("PuddleMask",1024,1024,(u,v)=>{const f=fbm(u,v,5,5,5,71),w=smooth(.545,.60,f),damp=fbm(u,v,14,14,3,75);return [0,1,1-w,mix(.60+.16*damp,.96,w)];});},
 };

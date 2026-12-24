@@ -132,6 +132,8 @@ namespace VectorLab.Game.Traffic
             TrafficVector offset=other.Position-car.Position;
             if(TrafficVector.Dot(offset,car.Forward)<0&&TrafficVector.Dot(other.Forward,car.Forward)>.7)return false;
             double horizon=TrafficMath.TravelTime(toLine+c.Length+car.Length,car.Speed,acceleration,Math.Max(car.Speed,turnSpeed))+margin;
+            // Too far away to get there in time.
+            double reach=Math.Max(0,toLine)+car.Length+c.Length+12+other.Speed*horizon;if(offset.SquareLength>reach*reach)return false;
             for(double t=0;t<=horizon;t+=.25)
             {
                 TrafficVector p=TrafficWorld.Predict(other,t);

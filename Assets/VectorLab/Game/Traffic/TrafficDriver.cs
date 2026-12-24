@@ -306,7 +306,8 @@ namespace VectorLab.Game.Traffic
             if(!world.Arbiter.NeedsClaim(connector))return double.PositiveInfinity;
             if(Car.Claim==connector)
             {
-                bool canStop=Car.Speed*Car.Speed/5+Car.Speed*.15<stop;
+                // From high speed they brake harder rather than roll far into red.
+                bool canStop=Car.Speed*Car.Speed/(Car.Speed>14.5?6.6:5)+Car.Speed*.15<stop;
                 var color=world.Arbiter.Color(connector);
                 bool open=color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
                 if(!canStop||open&&IsFirst())return double.PositiveInfinity;

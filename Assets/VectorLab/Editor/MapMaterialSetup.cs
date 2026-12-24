@@ -25,8 +25,8 @@ namespace VectorLab
                 cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=2048;importer.mipmapEnabled=true;importer.anisoLevel=cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
-            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
@@ -85,6 +85,7 @@ namespace VectorLab
             foreach(var lit in new[]{("Shop",.88f),("Sign",.45f),("Banner",.45f)})
             {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
             Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");
+            Make("Sand","Sand",24,.08f,"ConcreteDetail",1.3f);Make("RoadSign","RoadSign",0,.5f);Make("Forest","Forest",64,.06f,normal:"ForestNormal");
             var cloth=Make("Awning","Awning",0,.12f);cloth.SetFloat("_DoubleSidedEnable",1);
             // People take their own pictures while the game runs; these carry the shader variants.
             Texture2D Look(string name){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(People+name);if(t==null)throw new InvalidOperationException("Missing picture "+name);return t;}
