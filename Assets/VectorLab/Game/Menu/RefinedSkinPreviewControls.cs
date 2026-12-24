@@ -100,15 +100,28 @@ namespace VectorLab.Research
             if(cranking&&controls.EngineOn)Toast(UiIcon.Ignition,PlayerText("EngineStarted"));
             bool inside=InDriverSeat;
             Shader.SetGlobalFloat(RainNearId,inside?1.7f:.7f);
+            if(running&&Time.timeScale>0)BlowDrops(Mathf.Min(Time.deltaTime,.1f));
             carView?.Work(controls,Raining,inside,steering);
             if(running){tripMetres+=Mathf.Abs(DrivingForwardSpeed)*Time.deltaTime;tripSeconds+=Time.deltaTime;}
             carView?.Signals(controls.LeftLit,controls.RightLit,powertrain.Gear<0&&controls.EngineOn);
+        }
+        // Speed and its changes, smoothed, as the wheels shake the body.
+        private float dropSpeed,dropAhead,dropTurn,dropHeading,shownDrive=float.NaN;
+        private bool dropsReady;
+        private void BlowDrops(float dt)
+        {
+            if(carView==null||dt<=0)return;
+            var way=DriveForward();float heading=Mathf.Atan2(way.x,way.z),speed=float.IsNaN(shownDrive)?DrivingForwardSpeed:shownDrive,ease=1-Mathf.Exp(-dt*5);
+            if(!dropsReady){dropsReady=true;dropSpeed=speed;dropHeading=heading;}
+            float before=dropSpeed;dropSpeed+=(speed-dropSpeed)*ease;dropAhead+=((dropSpeed-before)/dt-dropAhead)*ease;
+            float turned=Mathf.DeltaAngle(dropHeading*Mathf.Rad2Deg,heading*Mathf.Rad2Deg)*Mathf.Deg2Rad/dt;dropHeading=heading;dropTurn+=(turned*speed-dropTurn)*ease;
+            carView.Blow(dt,Raining?(float)weather.Rain:0,dropSpeed,dropAhead,dropTurn,controls.Sweep);
         }
         private void ResetControls()
         {
             // Lamps, wipers and the rain on the glass outlast a new car.
             var lamps=controls.Lamps;var wiping=controls.Wiping;controls.Reset();controls.Lamps=lamps;controls.Wiping=wiping;
-            padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
+            carView?.DryGlass();dropsReady=false;dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
         }
 
         // ---- Driver's seat ----
@@ -155,6 +168,13 @@ namespace VectorLab.Research
                     case "yaw":cameraOrbit.Turn(float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),0);break;
                     // Rain and wipers have worked for so many seconds.
                     case "after":for(float t=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);t>0;t-=1/60f)controls.Step(1/60f,0,Raining?weather.Rain:0);break;
+                    // The drops as if the car drove that fast, m/s.
+                    case "wind":shownDrive=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);break;
+                    // So many seconds of rain on the glass at that speed, then another second speeding up by so much, m/s2.
+                    case "soak":case "push":
+                        float amount=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),shown=float.IsNaN(shownDrive)?0:shownDrive;bool soak=pair[0]=="soak";
+                        for(int i=0;i<(soak?amount*60:60);i++)carView?.Blow(1/60f,Raining?(float)weather.Rain:0,shown,soak?0:amount,0,controls.Sweep);
+                        break;
                     case "parking":spatialParkingBrake=true;break;
                     default:throw new ArgumentException("Unknown control "+part);
                 }

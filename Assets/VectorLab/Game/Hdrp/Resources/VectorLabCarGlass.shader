@@ -20,6 +20,11 @@ Shader "Hidden/VectorLab/CarGlass"
     float _Light,_Inside,_Water,_Falling;
     float4 _Wipe[2],_WipeAt;
     float _WipeFan[48];
+    // The larger drops, and for every cell of the windows those that touch it: see GlassDrops.
+    struct Drop{float2 at;float r,seed;float2 run;float way,next;};
+    struct Cell{uint range;float swept;};
+    StructuredBuffer<Drop> _Drops;StructuredBuffer<Cell> _Cells;StructuredBuffer<int> _Touching;
+    float4 _DropPanes[8];float _DropRows[8];float _Blown,_Left;
     float4 _Panes[8];
     struct Attributes{float3 position:POSITION;float3 normal:NORMAL;float4 data:TEXCOORD0;};
     struct Varyings{float4 position:SV_POSITION;float3 world:TEXCOORD1;float3 normal:TEXCOORD2;float3 data:TEXCOORD0;nointerpolation float pane:TEXCOORD3;};
@@ -94,6 +99,30 @@ Shader "Hidden/VectorLab/CarGlass"
         }
         return float3(found.xy*(1-far),lerp(found.z,wet*.18,far));
     }
+    // The larger drop at p, as above; w is how clean one of them has swept the glass.
+    float4 Large(float2 p,int pane,float wide,float2 dx,float2 dy)
+    {
+        // Drops stand up from the glass: seen at a flat angle they are not as flat as marks on it.
+        float lx=length(dx),ly=length(dy),thin=min(lx,ly)/max(max(lx,ly),1e-7),tall=max(pane==(int)_WipeAt.x?.44:.84,thin/(thin+.35*(1-thin)));float2 far=ly>lx?dy/max(ly,1e-7):dx/max(lx,1e-7);
+        const float side=.015;float4 at=_DropPanes[pane];int columns=(int)at.z,rows=(int)_DropRows[pane],first=(int)at.w;
+        float2 q=(p-at.xy)/side,s=q-.5,part=frac(s);int2 most=int2(columns,rows)-1,a=clamp((int2)floor(s),0,most),b=clamp((int2)floor(s)+1,0,most),c=clamp((int2)floor(q),0,most);
+        float swept=lerp(lerp(_Cells[first+a.y*columns+a.x].swept,_Cells[first+a.y*columns+b.x].swept,part.x),lerp(_Cells[first+b.y*columns+a.x].swept,_Cells[first+b.y*columns+b.x].swept,part.x),part.y);
+        if(wide>.006)return float4(0,0,0,swept);
+        uint range=_Cells[first+c.y*columns+c.x].range,from=range>>8,n=min(range&255,20u);float3 found=0;
+        [loop]for(uint k=0;k<n;k++)
+        {
+            Drop o=_Drops[_Touching[from+k]];float2 d=p-o.at;d-=far*dot(d,far)*(1-tall);float speed=length(o.run);
+            float2 to=speed>.001?o.run/speed:float2(0,-1),over=float2(to.y,-to.x);
+            float q1=min(1.8,speed*14),still=1-saturate(speed*25),behind=-dot(d,to),x=dot(d,over);
+            // Hanging ones are never quite round; running ones are blunt in front and drawn out behind.
+            float turn=atan2(d.y,d.x),r=o.r*(1+still*(.10*sin(2*turn+o.seed*40)+.07*sin(3*turn+o.seed*97)));
+            float2 e=float2(x*(1+.25*q1+(behind>0?.5*q1*saturate(behind/(r*(1+q1))):0)),behind/(behind>0?1+q1:1+.1*q1));
+            float h=length(e)/r;if(h>=1)continue;
+            float cover=smoothstep(1,1-clamp(wide/r,.14,1),h)*min(1,r*r/(wide*wide));
+            if(cover>found.z)found=float3((over*e.x-to*e.y)/r,cover);
+        }
+        return float4(found*float3(1,1,saturate((.006-wide)*500)),swept);
+    }
     float4 Frag(Varyings i):SV_Target0
     {
         float3 view=normalize(-i.world),normal=normalize(i.normal);normal*=dot(normal,view)<0?-1:1;
@@ -120,17 +149,21 @@ Shader "Hidden/VectorLab/CarGlass"
             }
         }
         float3 color=float3(.010,.013,.015)*_Light*tint+sky*fresnel;float alpha=saturate(tint+fresnel*(1-tint));
-        if(pane<8&&_Water>.01)
+        if(pane<8&&(_Water>.01||_Left>.5))
         {
-            float2 p=i.data.xy;float wide=max(length(ddx(p)),length(ddy(p))),wet=Water(p,pane);
-            float3 a=Drops(p,.0085,wet,3,wide),b=Drops(p,.021,wet*.72,41,wide);
-            float3 drop=b.z>a.z?b:a;
+            float2 p=i.data.xy;float wet=Water(p,pane);
+            // Glass that is seen at a flat angle is wide only one way: the area of a pixel counts.
+            float wide=sqrt(length(ddx(p))*length(ddy(p)));
+            float4 large=Large(p,pane,wide,ddx(p),ddy(p));
+            // The fine ones are taken along by those that run, and blown off at speed.
+            float3 drop=Drops(p,.0055,wet*(1-.85*large.w)*(1-.35*_Blown),3,wide);
+            if(large.z>drop.z*.4)drop=large.xyz;
             // A thin film still bends the view a little between the drops.
             float2 screen=i.position.xy*_ScreenSize.zw,bend=drop.xy*drop.z*float2(-.045,.075)*(_Inside>.5?1:.5);
             bend+=wet*.0035*float2(sin(p.y*190+3*sin(p.x*90)),sin(p.x*170+3*sin(p.y*80)));
             float3 seen=SampleCameraColor(saturate(screen+bend),drop.z>.05?1.5:wet*1.2).rgb;
             float rim=smoothstep(.55,1,length(drop.xy))*drop.z,spark=smoothstep(.35,.05,length(drop.xy-float2(-.32,.42)))*drop.z;
-            float3 water=seen*(1-.45*rim)*(1-tint*.6)+(sky*.10+.10*_Light)*spark+sky*fresnel*.5;
+            float3 water=seen*(1-.6*rim)*(1-tint*.6)+(sky*.10+.10*_Light)*spark+sky*fresnel*.5;
             float cover=saturate(max(drop.z,wet*.55*(1-saturate(wide*300))));
             color=lerp(color,water,cover);alpha=lerp(alpha,1,cover);
         }

@@ -210,6 +210,7 @@ internal static class Program
         yield return ("car-wipers",VectorLab.ControlsChecks.Blades);
         yield return ("car-horn",VectorLab.ControlsChecks.Horn);
         yield return ("car-mirrors",VectorLab.ControlsChecks.Mirrors);
+        yield return ("car-glass-drops",VectorLab.ControlsChecks.Drops);
         yield return ("control-settings",VectorLab.ControlsChecks.Settings);
         yield return ("rain-traffic",VectorLab.WeatherChecks.Traffic);
         yield return ("traffic-network",VectorLab.TrafficChecks.Network);

@@ -141,6 +141,71 @@ namespace VectorLab
             driver.Mark(driver.Centre+new Vector3(.1f,0,0),out float right,out _);driver.Mark(driver.Centre+new Vector3(0,.02f,0),out _,out float high);Require(right>.75f&&high>.6f,"The picture stands upright, left at the left");
             Debug.Log(F($"VECTOR LAB CAR MIRRORS PASS | off by {worst:F5}, screens {driver.HalfWidth*200:F0} x {driver.HalfHeight*200:F0} and {middle.HalfWidth*200:F0} x {middle.HalfHeight*200:F0} cm"));
         }
+        // Drops on the windows: hang, run, meet, leave beads; standing, driving, speeding up, braking, wiped, dried.
+        public static void Drops()
+        {
+            var car=CarModel.Parse(System.IO.File.ReadAllBytes(CarModelChecks.File));int front=-1,rear=-1;var sides=new System.Collections.Generic.List<int>();var glass=car.Glass;
+            for(int w=0;w<car.Windows.Length;w++)
+            {
+                var c=car.Windows[w].Corners;var m=(c[0]+c[1]+c[2]+c[3])*.25f;if(Math.Abs((c[1]-c[0]).normalized.z)>.6f)sides.Add(w);else if(car.Windows[w].Laminated)front=w;else if(m.z<-1)rear=w;
+                // The marks on the glass, which place the drops, run the same way as the corners.
+                var right=((c[1]-c[0])+(c[2]-c[3])).normalized;var up=(c[3]-c[0])+(c[2]-c[1]);up=(up-right*Vector3.Dot(up,right)).normalized;int a=-1;double x=0,y=0,u=0,v=0;
+                for(int i=0;i<glass.Pane.Length;i++)
+                {
+                    if(glass.Pane[i]!=w)continue;if(a<0)a=i;var d=glass.Vertices[i]-glass.Vertices[a];double du=glass.U[i]-glass.U[a],dv=glass.V[i]-glass.V[a];
+                    x+=Vector3.Dot(d,right)*du;u+=du*du;y+=Vector3.Dot(d,up)*dv;v+=dv*dv;
+                }
+                Require(a>=0&&x/u>.6&&y/v>.6,F($"Marks on window {w}: {x/u:F2} {y/v:F2}"));
+            }
+            Require(front>=0&&rear>=0&&sides.Count>=4,F($"Windows: front {front}, rear {rear}, {sides.Count} sides"));
+            var log=new System.Text.StringBuilder();double slowest=0;
+            // Mean way of the running drops of a window, share that runs, over the last seconds.
+            GlassDrops Drive(float seconds,float rain,float speed,float ahead=0,float right=0,GlassDrops go=null)
+            {
+                go??=new GlassDrops(car);var watch=System.Diagnostics.Stopwatch.StartNew();int n=(int)(seconds*60);for(int i=0;i<n;i++)go.Step(1/60f,rain,speed,ahead,right,0);
+                slowest=Math.Max(slowest,watch.Elapsed.TotalMilliseconds/n);return go;
+            }
+            (Vector3 way,double share,int count,double largest) Look(GlassDrops go,int w)
+            {
+                var sum=Vector3.zero;int n=0,runs=0;double most=0;
+                for(int i=0;i<go.Count;i++){Require(go.Drops[i].R>0&&go.Drops[i].R<.0056f,"Size of a drop");if(go.Pane(i)!=w)continue;n++;most=Math.Max(most,go.Drops[i].R);var v=go.Velocity(i);if(v.magnitude>.004f){runs++;sum+=v;}}
+                return (runs>0?sum*(1f/runs):sum,n>0?runs/(double)n:0,n,most*1000);
+            }
+            var standing=Drive(45,.8f,0);
+            foreach(int w in new[]{front,rear,sides[0],sides[1]}){var l=Look(standing,w);log.Append(F($" | window {w}: {l.count} drops, {l.share:P0} run, to {l.largest:F1} mm, {l.way.y:F3} m/s up"));Require(l.count>60&&l.share<.3&&l.way.y<=0,"Standing in the rain: most hang, the rest runs down"+log);}
+            int moved=0,rests=0;double furthest=0;
+            {
+                // One by one: they run in fits and starts.
+                var was=new System.Collections.Generic.Dictionary<float,(float y,bool runs,int turns)>();
+                for(int i=0;i<900;i++)
+                {
+                    standing.Step(1/60f,.8f,0,0,0,0);
+                    for(int k=0;k<standing.Count;k++)
+                    {
+                        if(standing.Pane(k)!=sides[0])continue;var d=standing.Drops[k];bool runs=standing.Velocity(k).magnitude>.004f;
+                        if(!was.TryGetValue(d.Seed,out var o)){was[d.Seed]=(d.Y,runs,0);continue;}
+                        if(runs!=o.runs)was[d.Seed]=(o.y,runs,o.turns+1);furthest=Math.Max(furthest,o.y-d.Y);
+                    }
+                }
+                foreach(var o in was.Values){if(o.turns>0)moved++;if(o.turns>1)rests++;}
+                log.Append(F($" | {moved} set off, {rests} stopped again, furthest {furthest*100:F0} cm"));Require(moved>15&&rests>8&&furthest>.05,"Fits and starts"+log);
+            }
+            var fast=Drive(20,.8f,28);var f=Look(fast,front);log.Append(F($" | at 28 m/s: {f.count} drops on the windscreen, {f.share:P0} run, {f.way.y:F2} up, {-f.way.z:F2} back"));
+            Require(f.way.y>.02f&&f.way.z<-.05f&&f.share>.1&&f.count>500,"Up the windscreen at speed"+log);
+            foreach(int w in sides){var l=Look(fast,w);Require(l.way.z<-.02f,F($"Back along side window {w}: {l.way.z:F3}"));}
+            float Push(float speed,float ahead,float right,int w,Func<Vector3,float> along){var go=Drive(25,.8f,speed);double sum=0;for(int i=0;i<60;i++){go.Step(1/60f,.8f,speed,ahead,right,0);for(int k=0;k<go.Count;k++)if(go.Pane(k)==w)sum+=along(go.Velocity(k));}return (float)(sum/60);}
+            float away=Push(13,5,0,front,v=>v.z),even=Push(13,0,0,front,v=>v.z),brakes=Push(13,-8,0,front,v=>v.z),bend=Push(13,0,7,front,v=>v.x),other=Push(13,0,-7,front,v=>v.x);
+            log.Append(F($" | on the windscreen forward: speeding up {away:F2}, even {even:F2}, braking {brakes:F2}; bends {bend:F2} {other:F2}"));
+            Require(away<even-.1f&&brakes>even+.1f&&bend<-.1f&&other>.1f,"The push of the drive"+log);
+            // Wiped, and dry again.
+            var wipe=Drive(25,.8f,10);int Fan(){int n=0;for(int i=0;i<wipe.Count;i++){if(wipe.Pane(i)!=front)continue;var b=CarControls.Blades[0];float x=b.Along-wipe.Drops[i].X,y=wipe.Drops[i].Y-b.Up,r=(float)Math.Sqrt(x*x+y*y),s=((float)Math.Atan2(y,x)-b.Rest)/b.Turn;if(r>b.Length*CarControls.Rubber&&r<b.Length&&s>0&&s<.97f)n++;}return n;}
+            int full=Fan();for(int i=1;i<=30;i++)wipe.Step(1/60f,.8f,10,0,0,i/30f);int left=Fan();Require(full>40&&left<full*.5,F($"Wiped: {full} drops, then {left}"));
+            Drive(60,0,0,0,0,wipe);Require(wipe.Count<30,"Dry after a minute: "+wipe.Count);wipe.Clear();Require(wipe.Count==0,"Cleared");
+            // Lists: every drop is found in the cell under its middle, unless that one is full.
+            int missed=0;for(int i=0;i<fast.Count;i++){var d=fast.Drops[i];var p=fast.Panes[fast.Pane(i)];int c=(int)p.w+(int)((d.Y-p.y)/GlassDrops.Side)*(int)p.z+(int)((d.X-p.x)/GlassDrops.Side);uint range=fast.Cells[c].Range;bool found=false;for(uint k=range>>8;k<(range>>8)+(range&255);k++)found|=fast.Touching[k]==i;if(!found)missed++;}
+            Require(missed<=fast.Count/100,"Not listed: "+missed);
+            Debug.Log(F($"VECTOR LAB GLASS DROPS PASS | {slowest:F2} ms a frame at most, {fast.Touches} places for {fast.Count} drops in {fast.Cells.Length} cells | {full} drops in the fan, {left} after a wipe{log}"));
+        }
         public static void Horn()
         {
             double Loud(double horn){var synth=new DrivingSynth(48000);var data=new float[9600];double sum=0;

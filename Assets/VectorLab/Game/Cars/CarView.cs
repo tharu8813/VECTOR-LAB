@@ -58,6 +58,10 @@ namespace VectorLab.Research
         private readonly Material[] signals=new Material[2];
         private Material backLamp,wiperMaterial;
         private CarWipers wipers;
+        private readonly GlassDrops drops;
+        private ComputeBuffer dropBuffer,cellBuffer,touchBuffer;
+        private bool dropsShown;
+        private static readonly int BlownId=Shader.PropertyToID("_Blown"),LeftId=Shader.PropertyToID("_Left");
         private readonly CarMirrors mirrors=new CarMirrors(DriverEye);
         // Where the driver looks from, in the car as it was made.
         public static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.20f);
@@ -87,11 +91,16 @@ namespace VectorLab.Research
 
         public CarView(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make)
         {
-            Model=car;CarBodySkin.Runner=BendTogether;
+            Model=car;CarBodySkin.Runner=BendTogether;drops=new GlassDrops(car);
             root=new GameObject("Car "+car.Name);root.transform.SetParent(parent,false);
             var shader=Resources.Load<Shader>("VectorLabCarGlass");
             if(shader!=null&&shader.isSupported)
-            {glassMaterial=new Material(shader){name="Car glass",renderQueue=2995};materials.Add(glassMaterial);}
+            {
+                glassMaterial=new Material(shader){name="Car glass",renderQueue=2995};materials.Add(glassMaterial);
+                dropBuffer=new ComputeBuffer(GlassDrops.Most,32);cellBuffer=new ComputeBuffer(drops.Cells.Length,8);touchBuffer=new ComputeBuffer(drops.Touching.Length,4);
+                glassMaterial.SetBuffer("_Drops",dropBuffer);glassMaterial.SetBuffer("_Cells",cellBuffer);glassMaterial.SetBuffer("_Touching",touchBuffer);
+                glassMaterial.SetVectorArray("_DropPanes",drops.Panes);glassMaterial.SetFloatArray("_DropRows",drops.Rows);cellBuffer.SetData(drops.Cells);
+            }
             Material Make(CarModel.Group group)
             {
                 if(glassMaterial!=null&&(group.Role==CarModel.Role.Glass||group.Role==CarModel.Role.Cover))return glassMaterial;
@@ -270,6 +279,21 @@ namespace VectorLab.Research
             glassMaterial.SetFloat(WaterId,controls.Wet);glassMaterial.SetFloatArray(FanId,controls.Fan);
             glassMaterial.SetFloat(InsideId,inside?1:0);glassMaterial.SetFloat(RainingId,raining?1:0);
         }
+        // The drive as the drops on the windows feel it.
+        public void Blow(float dt,float rain,float speed,float ahead,float toRight,float sweep)
+        {
+            if(glassMaterial==null)return;
+            drops.Step(dt,rain,speed,ahead,toRight,sweep);glassMaterial.SetFloat(BlownId,Mathf.Clamp01(speed/32));
+            if(drops.Count==0&&!dropsShown)return;
+            ShowDrops();dropsShown=drops.Count>0;
+        }
+        public void DryGlass(){if(glassMaterial==null)return;drops.Clear();ShowDrops();dropsShown=false;}
+        private void ShowDrops()
+        {
+            if(drops.Count>0)dropBuffer.SetData(drops.Drops,0,0,drops.Count);
+            if(drops.Touches>0)touchBuffer.SetData(drops.Touching,0,0,drops.Touches);
+            cellBuffer.SetData(drops.Cells);glassMaterial.SetFloat(LeftId,drops.Count>0?1:0);
+        }
         public bool HasCluster=>mirrors.HasCluster;
         // The picture settings are copied to the cameras of the mirrors when they change.
         public void RenewMirrors()=>mirrorsReady=false;
@@ -291,7 +315,7 @@ namespace VectorLab.Research
         }
         public void Release()
         {
-            wipers?.Release();mirrors.Release();root.SetActive(false);UnityEngine.Object.Destroy(root);
+            wipers?.Release();mirrors.Release();dropBuffer?.Release();cellBuffer?.Release();touchBuffer?.Release();root.SetActive(false);UnityEngine.Object.Destroy(root);
             foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);
             foreach(var material in materials)UnityEngine.Object.Destroy(material);
         }
