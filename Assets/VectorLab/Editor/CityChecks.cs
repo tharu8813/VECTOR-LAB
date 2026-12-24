@@ -160,6 +160,7 @@ namespace VectorLab
                 }
                 foreach(var car in life.Cars)
                 {
+                    if(car.Owned)continue;
                     var lane=life.World.Network.Lanes[car.Body.Lane];worst=Math.Max(worst,car.Body.StoppedTime);
                     bool red=lane.IsConnector&&life.World.Arbiter.Color(lane.Id)==SignalColor.Red&&RedBefore(life,lane.Id);
                     // Those who passed the line on yellow may still roll through.
@@ -176,10 +177,32 @@ namespace VectorLab
         // Where the car leaves its lane for the pole.
         private static Vector3 Gate(SpatialCityScenery.Stand s)
         =>new Vector3(s.Foot.x-Mathf.Sign(s.Foot.x)*3.5f,0,s.Foot.z-34);
+        // Cars at the kerb: clear of traffic, asleep until somebody runs into them, and put back later.
+        public static void Parking()
+        {
+            var life=new CityLife(0,0);var bays=SpatialCityScenery.CreateBays();var parked=life.Cars.FindAll(c=>c.Parked);int before=life.World.Vehicles.Count;
+            Require(parked.Count==life.Cars.Count&&parked.Count>bays.Count*.45&&parked.Count<bays.Count*.7,"Bays are about half full: "+parked.Count+" of "+bays.Count);
+            foreach(var c in parked)
+            {
+                foreach(int a in new[]{-1,1})foreach(int b in new[]{-1,1})
+                {var at=c.Body.Position+c.Body.Forward*(a*c.Body.Length*.5)+c.Body.Forward.Left*(b*c.Body.Width*.5);double d=SpatialCity.Curb(at.X,at.Z,out _,out _);Require(d>.02&&d<2.4,F($"Parked between kerb and lane, {d:F2} m at {at.X:F1} {at.Z:F1}"));}
+                foreach(var o in parked)Require(o==c||!TrafficVehicle.Overlap(o.Body,c.Body),"Parked cars do not touch");
+            }
+            // One brought in front of the player's car.
+            var s=Drive(life);var target=parked[0];var home=target.Home;target.Body.Position=target.Before=new TrafficVector(0,38);target.Body.Heading=target.HeadingBefore=Math.PI*.5;
+            for(int t=0;t<120*14&&!(target.Dents.Count>0&&s.ForwardSpeed<.1f&&target.Velocity.Length<.01);t++)
+            {life.Before(s);s.Step(new RefinedSpatialDrivingSession.Input(gas:target.Dents.Count==0&&s.ForwardSpeed<11,brake:target.Dents.Count>0));life.After(s);}
+            double moved=target.Body.Position.Z-38;string all=F($"{parked.Count} of {bays.Count} bays, pushed {moved:F1} m, {target.Dents.Count} dents");
+            Require(!target.Parked&&moved>.8&&target.Dents.Count>0&&life.World.Vehicles.Count==before+1&&life.World.Vehicles.Contains(target.Body),"A parked car is pushed away: "+all);
+            foreach(var c in parked)Require(c==target||c.Parked,"The others stay asleep");
+            life.Player.Position=new TrafficVector(4000,4000);life.Player.Speed=0;for(int i=0;i<16/CityLife.Dt;i++)life.Step();
+            Require(target.Parked&&(target.Body.Position-home).Length<.01&&target.Dents.Count==0,"It is back in its bay when the player has left");
+            Debug.Log("VECTOR LAB TOWN PARKING PASS | "+all);
+        }
         // Drives from the start to a pole and holds the speed until the blow.
         private static string Ram(int stand,double speed,out bool broken,out double before,out double after,out CityLife life,out float dent)
         {
-            life=new CityLife(0,0);var s=Drive(life);var pole=SpatialCityScenery.Stands[stand];before=after=0;
+            life=new CityLife(0,0,parked:false);var s=Drive(life);var pole=SpatialCityScenery.Stands[stand];before=after=0;
             // Only this pole and the houses: trees and other poles are out of the way.
             for(int i=0;i<s.ObstacleField.Count;i++)if(i!=pole.Solid&&s.ObstacleField.Box(i).Max.y<=3)s.ObstacleField.Remove(i);
             int since=0;
@@ -226,7 +249,7 @@ namespace VectorLab
         }
         public static void Crash()
         {
-            var life=new CityLife(6,0);var s=Drive(life);var target=life.Cars[0];
+            var life=new CityLife(6,0,parked:false);var s=Drive(life);var target=life.Cars[0];
             // Everybody else far off, the target ahead in our lane.
             foreach(var car in life.Cars)
             {
@@ -246,7 +269,7 @@ namespace VectorLab
             Require(target.Dents.Count>0&&most>hit*.35&&most<hit*.95,"The struck car takes part of the speed: "+all);
             Require(moved>1&&dent>.03f&&target.Body.Position.Z-s.Center.z>3.4,"Both are pushed and dented: "+all);
             // People step out of the way of a car that comes at them, and get up again when it was too late.
-            var town=new CityLife(0,40);int down=0,up=0;double x=0;
+            var town=new CityLife(0,40,parked:false);int down=0,up=0;double x=0;
             for(int i=0;i<60/CityLife.Dt;i++)
             {
                 var p=town.People[i/400%40];town.Player.Heading=p.Heading;town.Player.Speed=i%800<400?6:14;x=(400-i%400)*CityLife.Dt*town.Player.Speed-3;

@@ -13,9 +13,11 @@ namespace VectorLab.Research
         // The wheel climbs the kerb over this width; the drawn edge stands in its middle.
         public const double CurbWidth=.4,Corner=4,OuterCorner=13.4;
         public static int LanesEachWay(int road)=>road==Avenue?2:1;
-        public static double Half(int road)=>LanesEachWay(road)*LaneWidth+Gutter;
+        public static double Half(int road)=>LanesEachWay(road)*LaneWidth+Gutter+Bay(road);
+        // Room for cars parked along both sides.
+        public static double Bay(int road)=>road==1||road==3?2.3:0;
         // From the middle of a crossing to the stop lines, as RoadNetworkBuilder places them.
-        public static double StopRadius(int i,int j)=>Math.Max(LanesEachWay(i),LanesEachWay(j))*LaneWidth+6;
+        public static double StopRadius(int i,int j)=>Math.Max(LanesEachWay(i),LanesEachWay(j))*LaneWidth+6+(Bay(i)>0||Bay(j)>0?2.3:0);
         public const double CrosswalkNear=5.2,CrosswalkFar=1.2;
         public static double CrosswalkMiddle(int i,int j)=>StopRadius(i,j)-(CrosswalkNear+CrosswalkFar)*.5;
         public static bool Signalled(int i,int j)=>i>0&&j>0&&i<Roads-1&&j<Roads-1;

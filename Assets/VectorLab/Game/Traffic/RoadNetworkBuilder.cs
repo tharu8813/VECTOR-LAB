@@ -8,7 +8,7 @@ namespace VectorLab.Game.Traffic
     public sealed class RoadNetworkBuilder
     {
         private const double LaneWidth=3.5,CornerSpace=6;
-        private sealed class Road{public int A,B,LanesEachWay,Priority;public double Limit;public RoadLane[] FromA,FromB;}
+        private sealed class Road{public int A,B,LanesEachWay,Priority;public double Limit,Side;public RoadLane[] FromA,FromB;}
         private readonly List<TrafficVector> nodes=new List<TrafficVector>();
         private readonly List<IntersectionControl> controls=new List<IntersectionControl>();
         private readonly List<double> offsets=new List<double>();
@@ -16,17 +16,20 @@ namespace VectorLab.Game.Traffic
 
         public int Node(double x,double z,IntersectionControl control=IntersectionControl.None,double signalOffset=0)
         {nodes.Add(new TrafficVector(x,z));controls.Add(control);offsets.Add(signalOffset);return nodes.Count-1;}
-        public void Connect(int a,int b,double speedLimit,int lanesEachWay=1,int priority=0)
-            =>roads.Add(new Road{A=a,B=b,Limit=speedLimit,LanesEachWay=lanesEachWay,Priority=priority});
+        public void Connect(int a,int b,double speedLimit,int lanesEachWay=1,int priority=0,double side=0)
+            =>roads.Add(new Road{A=a,B=b,Limit=speedLimit,LanesEachWay=lanesEachWay,Priority=priority,Side=side});
 
         public RoadNetwork Build()
         {
             var network=new RoadNetwork();var radius=new double[nodes.Count];
+            var wide=new double[nodes.Count];foreach(var r in roads){wide[r.A]=Math.Max(wide[r.A],r.Side);wide[r.B]=Math.Max(wide[r.B],r.Side);}
             foreach(var r in roads)
             {
                 double half=r.LanesEachWay*LaneWidth+CornerSpace;
                 radius[r.A]=Math.Max(radius[r.A],half);radius[r.B]=Math.Max(radius[r.B],half);
             }
+            // Room beside the lanes, for parked cars, moves the stop lines back as well.
+            for(int n=0;n<nodes.Count;n++)radius[n]+=wide[n];
             foreach(var r in roads)
             {
                 r.FromA=MakeLanes(network,r,r.A,r.B,radius);r.FromB=MakeLanes(network,r,r.B,r.A,radius);

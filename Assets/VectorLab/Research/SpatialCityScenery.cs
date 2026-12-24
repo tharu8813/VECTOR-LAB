@@ -51,6 +51,9 @@ namespace VectorLab.Research
         }
         // Corners of a mesh that belong to one of them.
         public readonly struct Share{public readonly int Stand,First,Count;public Share(int stand,int first,int count){Stand=stand;First=first;Count=count;}}
+        // A place to park: its middle and the way the cars face.
+        public readonly struct ParkingBay{public readonly Vector3 Center,Way;public ParkingBay(Vector3 center,Vector3 way){Center=center;Way=way;}}
+        public const float BayLength=6.2f;
         public readonly struct Tree
         {
             public readonly Vector3 Foot;public readonly float Height,Half;
@@ -477,6 +480,28 @@ namespace VectorLab.Research
             for(int k=0;k<3+dice.Index(4);k++){float x=dice.Range(h.X0+1.2f,h.X1-1.2f),z=dice.Range(h.Z0+1.2f,h.Z1-1.2f);B(Part.Metal).Box(x-.45f,x+.45f,top,top+1.1f,z-.2f,z+.2f);}
         }
 
+        public static List<ParkingBay> CreateBays()
+        {
+            var list=new List<ParkingBay>();
+            for(int road=0;road<SpatialCity.Roads;road++)foreach(bool alongZ in new[]{true,false})for(int k=0;k<SpatialCity.Blocks;k++)
+            {
+                if(SpatialCity.Bay(road)<=0)continue;BaySpan(alongZ,road,k,out double from,out int count);
+                double middle=alongZ?SpatialCity.RoadX[road]:SpatialCity.RoadZ[road];
+                foreach(int side in new[]{-1,1})for(int n=0;n<count;n++)
+                {
+                    float along=(float)(from+(n+.5)*BayLength),across=(float)(middle+side*(SpatialCity.Half(road)-SpatialCity.Bay(road)*.5));
+                    // Everybody keeps right: towards +z on the +x side, towards +x on the -z side.
+                    list.Add(alongZ?new ParkingBay(new Vector3(across,0,along),new Vector3(0,0,side)):new ParkingBay(new Vector3(along,0,across),new Vector3(-side,0,0)));
+                }
+            }
+            return list;
+        }
+        private static void BaySpan(bool alongZ,int road,int k,out double from,out int count)
+        {
+            from=alongZ?SpatialCity.RoadZ[k]:SpatialCity.RoadX[k];double to=alongZ?SpatialCity.RoadZ[k+1]:SpatialCity.RoadX[k+1];
+            from+=(alongZ?SpatialCity.StopRadius(road,k):SpatialCity.StopRadius(k,road))+4;to-=(alongZ?SpatialCity.StopRadius(road,k+1):SpatialCity.StopRadius(k+1,road))+4;
+            count=(int)((to-from)/BayLength);from+=(to-from-count*BayLength)*.5;
+        }
         // Painted lines of all streets.
         public static List<RefinedDrivingTrack.Mark> CreateMarks()
         {
@@ -494,7 +519,9 @@ namespace VectorLab.Research
                 foreach(int s in new[]{-1,1})
                 {
                     if(lanes>1)for(double a=from+2;a+3<to;a+=8)Line(s*SpatialCity.LaneWidth,a,a+3,.12,white);
-                    Line(s*(half-.32),from,to,.1,white);
+                    double edge=half-SpatialCity.Bay(road);
+                    Line(s*(edge-.32),from,to,.1,white);if(SpatialCity.Bay(road)<=0)continue;
+                    BaySpan(alongZ,road,k,out double bay,out int bays);for(int b=0;b<=bays;b++)Line(s*(edge+half-.25)*.5,bay+b*BayLength-.05,bay+b*BayLength+.05,half-edge+.2,white);
                 }
                 // Cars keep right: towards +z on the +x side, towards +x on the -z side.
                 double lane=lanes*SpatialCity.LaneWidth;int right=alongZ?1:-1;

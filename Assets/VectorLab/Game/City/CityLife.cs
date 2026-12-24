@@ -23,6 +23,10 @@ namespace VectorLab.Research
             public double HeadingBefore;
             // Hit by the player: it slides on its own until it stands.
             public bool Loose;
+            // Left at the kerb, facing that way. Nobody in the traffic counts it until it is hit.
+            public bool Parked,Owned;
+            public TrafficVector Home;
+            public double HomeHeading;
             public TrafficVector Velocity;
             public double Spin,Rest;
             public float WheelTurn;
@@ -76,12 +80,12 @@ namespace VectorLab.Research
             }
             for(int j=0;j<n;j++)for(int i=0;i<n;i++)
             {
-                if(i+1<n)b.Connect(node[i,j],node[i+1,j],j==SpatialCity.Avenue?Avenue:Street,SpatialCity.LanesEachWay(j),j==SpatialCity.Avenue?2:j==0||j==n-1?1:0);
-                if(j+1<n)b.Connect(node[i,j],node[i,j+1],i==SpatialCity.Avenue?Avenue:Street,SpatialCity.LanesEachWay(i),i==SpatialCity.Avenue?2:i==0||i==n-1?1:0);
+                if(i+1<n)b.Connect(node[i,j],node[i+1,j],j==SpatialCity.Avenue?Avenue:Street,SpatialCity.LanesEachWay(j),j==SpatialCity.Avenue?2:j==0||j==n-1?1:0,SpatialCity.Bay(j));
+                if(j+1<n)b.Connect(node[i,j],node[i,j+1],i==SpatialCity.Avenue?Avenue:Street,SpatialCity.LanesEachWay(i),i==SpatialCity.Avenue?2:i==0||i==n-1?1:0,SpatialCity.Bay(i));
             }
             return b.Build();
         }
-        public CityLife(int cars=34,int people=110,int seed=7)
+        public CityLife(int cars=34,int people=110,int seed=7,bool parked=true)
         {
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;
@@ -97,7 +101,21 @@ namespace VectorLab.Research
                 Cars.Add(car);
             }
             for(int i=0;i<people;i++)People.Add(NewPerson(i));
+            if(!parked)return;var dice=new TrafficRandom(seed+200);
+            foreach(var bay in SpatialCityScenery.CreateBays())
+            {
+                if(dice.Next()>.58)continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
+                var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
+                var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};Park(car);Cars.Add(car);
+            }
         }
+        private static void Park(Car car)
+        {
+            car.Body=new TrafficVehicle{External=true,Position=car.Home,Heading=car.HomeHeading,Length=car.Kind==Kind.Van?4.95:4.85,Width=car.Kind==Kind.Van?1.75:1.9};
+            car.Before=car.Home;car.HeadingBefore=car.HomeHeading;car.Loose=car.Parked=true;car.Velocity=default;car.Spin=car.Rest=0;car.Dents.Clear();
+        }
+        // From now on drivers have to look out for it.
+        private void Wake(Car car){if(!car.Parked)return;car.Parked=false;car.Rest=0;World.Join(car.Body);}
         private static TrafficVector Away(int slot)=>new TrafficVector(5000+60*slot,5000);
 
         // ---- signals ----
@@ -191,6 +209,7 @@ namespace VectorLab.Research
                     if(push.magnitude<25)continue;
                     LetGo(car);
                 }
+                else if(car.Parked){if(push.magnitude<25)continue;Wake(car);}
                 // The nearest point of its outline to the player's car takes the blow.
                 var f=TrafficVector.FromAngle(heading);var to=new TrafficVector(body.x,body.z)-p;
                 double ahead=TrafficMath.Clamp(TrafficVector.Dot(to,f),-car.Body.Length*.45,car.Body.Length*.45),left=TrafficMath.Clamp(TrafficVector.Dot(to,f.Left),-car.Body.Width*.5,car.Body.Width*.5);
@@ -205,10 +224,10 @@ namespace VectorLab.Research
             if(Poles.Fallen.Count>0)
             {
                 var here=session.Center;var pace=session.Rig.Solver.Momentum()/session.Rig.SprungMass;Poles.Car(new TrafficVector(here.x,here.z),angle,new TrafficVector(pace.x,pace.z),Player.YawRate);
-                foreach(var car in Cars){Pose(car,Alpha,out var at,out double way,out var speed);double dx=at.X-here.x,dz=at.Z-here.z;if(dx*dx+dz*dz<90000)Poles.Car(at,way,speed,car.Loose?car.Spin:car.Body.YawRate);}
+                foreach(var car in Cars){Pose(car,Alpha,out var at,out double way,out var speed);double dx=at.X-here.x,dz=at.Z-here.z;if(dx*dx+dz*dz<3600)Poles.Car(at,way,speed,car.Loose?car.Spin:car.Body.YawRate);}
             }
             Poles.Step();
-            foreach(var car in Cars)if(car.Loose)Slide(car,1/120.0);
+            foreach(var car in Cars)if(car.Loose&&!car.Parked)Slide(car,1/120.0);
             if(++tick<TicksPerStep)return;
             tick=0;var c=session.Center;double turned=Math.IEEERemainder(angle-Player.Heading,2*Math.PI);
             Player.YawRate=turned/Dt;Player.Heading=angle;Player.Position=new TrafficVector(c.x,c.z);
@@ -260,7 +279,7 @@ namespace VectorLab.Research
                     if(other==car||!TrafficVehicle.Overlap(b,other.Body))continue;
                     var to=other.Body.Position-b.Position;to=to.Normalized;
                     var theirs=other.Loose?other.Velocity:other.Body.Velocity;double closing=TrafficVector.Dot(car.Velocity-theirs,to);if(closing<=.3)continue;
-                    if(!other.Loose)LetGo(other);
+                    if(!other.Loose)LetGo(other);Wake(other);
                     car.Velocity-=to*(closing*.55);other.Velocity+=to*(closing*.55);
                     var of=other.Body.Forward;Dent(other,new Vector3((float)(TrafficVector.Dot(to,of.Left)*other.Body.Width*.45),.6f,(float)(-TrafficVector.Dot(to,of)*other.Body.Length*.45)),
                         new Vector3((float)-TrafficVector.Dot(to,of.Left),0,(float)TrafficVector.Dot(to,of))*(float)(closing*CarMass*.5));
@@ -283,11 +302,19 @@ namespace VectorLab.Research
                 car.WheelTurn=(float)((car.WheelTurn+car.Body.Speed*Dt/.33)%(2*Math.PI));
                 if(!car.Loose)continue;
                 car.Rest=car.Body.Speed<.1?car.Rest+Dt:0;
+                if(car.Owned)
+                {
+                    // Somebody has it mended and parks it again.
+                    if(!car.Parked&&car.Rest>12&&(car.Body.Position-Player.Position).Length>90&&(car.Home-Player.Position).Length>90&&Free(car))
+                    {car.Body.Position=Away(60);car.Body.Speed=car.Body.YawRate=0;Park(car);}
+                    continue;
+                }
                 // Towed away once the player has left.
                 if(car.Rest>12&&(car.Body.Position-Player.Position).Length>90&&FarPlace(car.Body,110))
                 {car.Loose=false;car.Dents.Clear();car.Spin=0;car.Velocity=default;car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
             }
         }
+        private bool Free(Car car){foreach(var other in World.Vehicles)if(other!=car.Body&&(other.Position-car.Home).Length<6)return false;return true;}
         // A free piece of road at least that far from the player.
         private bool FarPlace(TrafficVehicle car,double far)
         {
@@ -422,7 +449,7 @@ namespace VectorLab.Research
         private bool Threat(Person p,out TrafficVector away)
         {
             away=default;if(Comes(Player,p,ref away))return true;
-            foreach(var car in Cars)if(car.Loose&&Comes(car.Body,p,ref away))return true;
+            foreach(var car in Cars)if(car.Loose&&!car.Parked&&Comes(car.Body,p,ref away))return true;
             return false;
         }
         private static bool Comes(TrafficVehicle car,Person p,ref TrafficVector away)

@@ -28,6 +28,7 @@ namespace VectorLab.Research
             public MeshRenderer Renderer,Sign;
             public Transform[] Wheels;
             public int Level=-1,Dents,Lit=-1;
+            public bool Placed;
             public Mesh Bent;
             public Material Paint;
             public float Steer;
@@ -72,7 +73,7 @@ namespace VectorLab.Research
         private readonly float[] far;
         private SpatialDaytime.Time shown=(SpatialDaytime.Time)(-1);
         private float clock;
-        private const float FarCar=420,FarPerson=170;
+        private const float FarCar=420,FarParked=300,FarPerson=170;
 
         public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery,Vector3[] sedan,int[][] sedanGroups)
         {
@@ -95,14 +96,14 @@ namespace VectorLab.Research
             {
                 float radius=0;foreach(var v in saloon.Wheel.Vertices)radius=Math.Max(radius,new Vector2(v.y,v.z).magnitude);
                 var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,radius);
-                bodies[CityLife.Kind.Saloon]=bodies[CityLife.Kind.Taxi]=Prepare(hubs,TownCar.WheelOf(saloon,.012f),TownCar.From(saloon,hubs,radius,.02f,false),TownCar.From(saloon,hubs,radius,.11f,true),TownCar.From(saloon,hubs,radius,.2f,true));
+                bodies[CityLife.Kind.Saloon]=bodies[CityLife.Kind.Taxi]=Prepare(hubs,TownCar.WheelOf(saloon,.012f),TownCar.From(saloon,hubs,radius,.02f,false),TownCar.From(saloon,hubs,radius,.11f,true),TownCar.From(saloon,hubs,radius,.2f,true),TownCar.From(saloon,hubs,radius,.42f,true));
             }
             if(sedan!=null)
             {
                 var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,.33f);var wheel=saloon!=null?TownCar.WheelOf(saloon,.012f):null;
-                var shape=TownCar.From(sedan,sedanGroups,hubs,.33f);bodies[CityLife.Kind.Sedan]=Prepare(hubs,wheel,shape,shape,shape);
+                var shape=TownCar.From(sedan,sedanGroups,hubs,.33f);bodies[CityLife.Kind.Sedan]=Prepare(hubs,wheel,shape,shape,shape,shape);
             }
-            bodies[CityLife.Kind.Van]=Prepare(TownCar.Truck(false).Hubs,saloon!=null?TownCar.WheelOf(saloon,.012f):null,TownCar.Truck(false),TownCar.Truck(true),TownCar.Truck(true));
+            bodies[CityLife.Kind.Van]=Prepare(TownCar.Truck(false).Hubs,saloon!=null?TownCar.WheelOf(saloon,.012f):null,TownCar.Truck(false),TownCar.Truck(true),TownCar.Truck(true),TownCar.Truck(true));
             foreach(var car in life.Cars)
             {
                 if(!bodies.TryGetValue(car.Kind,out var body)&&!bodies.TryGetValue(CityLife.Kind.Saloon,out body))body=bodies[CityLife.Kind.Van];
@@ -291,17 +292,21 @@ namespace VectorLab.Research
         }
         private void Draw(DrawnCar d,double alpha,float share,Vector3 eye,bool lit)
         {
-            var car=d.Car;CityLife.Pose(car,alpha,out var p,out double heading,out var v);
+            var car=d.Car;lit&=!car.Owned;
+            CityLife.Pose(car,alpha,out var p,out double heading,out var v);
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
-            var place=new Vector3((float)p.X,0,(float)p.Z);float away=(place-eye).magnitude;bool seen=away<FarCar;
+            var place=new Vector3((float)p.X,0,(float)p.Z);float away=(place-eye).magnitude;bool seen=away<(car.Parked?FarParked:FarCar);
             if(d.Root.activeSelf!=seen)d.Root.SetActive(seen);if(!seen)return;
+            if(!car.Parked||!d.Placed)
+            {
             place.y=(float)SpatialCity.Height(p.X,p.Z,out _,out _);
             var t=d.Root.transform;t.localPosition=place;
             // The body dips a little when it brakes and pulls away.
             float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
-            t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);
+            t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);d.Placed=car.Parked;
+            }
             if(car.Dents.Count!=d.Dents)Bend(d);
-            int level=d.Bent!=null?0:away<32?0:away<95?1:2;int look=(car.Braking&&!car.Loose?2:lit?1:0)*2+(lit?1:0);
+            int level=d.Bent!=null?0:away<32?0:away<95?1:away<170?2:3;int look=(car.Braking&&!car.Loose?2:lit?1:0)*2+(lit?1:0);
             if(level!=d.Level||look!=d.Lit)
             {
                 if(level!=d.Level){d.Filter.sharedMesh=d.Bent!=null?d.Bent:d.Body.Meshes[level];if(d.Wheels!=null)foreach(var w in d.Wheels)w.gameObject.SetActive(level==0);}

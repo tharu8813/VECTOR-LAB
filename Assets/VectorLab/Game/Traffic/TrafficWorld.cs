@@ -57,6 +57,8 @@ namespace VectorLab.Game.Traffic
             Vehicles.Add(car);return car;
         }
 
+        // A car that stood outside the traffic so far.
+        public void Join(TrafficVehicle car){car.Id=Vehicles.Count;car.External=true;Vehicles.Add(car);}
         // Puts a car that had left the traffic back on a lane, with a fresh driver.
         public void Return(TrafficVehicle car,int lane,double distance)
         {
