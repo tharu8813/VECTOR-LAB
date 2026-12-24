@@ -284,6 +284,7 @@
 | 차량 모델 | Sketchfab 등의 CC-BY/CC0 모델 | 모델마다 라이선스가 다르다. 실제 브랜드 디자인과 로고는 상표 문제가 있으니 가상 디자인을 우선한다. |
 | 사운드 | 현재 합성 사운드 + Freesound(CC0) | 라이선스별 저작자 표시 필요. |
 | 차량 Gourami | [Gourami - Luxury Saloon](https://sketchfab.com/3d-models/gourami-luxury-saloon-bf29aca039c447ab913608e3f6818875), 제작 Fishboe | CC BY 4.0, 변경함. 메인 메뉴 차량 항목에 제작자 표시. 라이선스 전문은 `Assets/VectorLab/Game/Cars/Gourami-license.txt`. |
+| 도시의 사람들 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), 어른 16명과 걷기·서 있기 동작 | MIT, 변경함. 라이선스 전문 `Assets/VectorLab/Game/City/Rocketbox-license.txt`를 배포본에 함께 넣어야 한다. |
 
 ## 주요 위험
 

@@ -2135,7 +2135,18 @@ namespace VectorLab.Research
                     var spot=cityLife.Cars[struck].Body.Position;Refresh();cameraSnap=true;RunPreview();
                     cityEye=new Vector3((float)spot.X-5,2.3f,(float)spot.Z-6.5f);cityAim=new Vector3((float)spot.X,.5f,(float)spot.Z-2.4f);cityFixed=true;
                 }
-                cameraSnap=true;RunPreview();
+                // Somebody falling over and getting up again, all stages side by side.
+                bool falls=Array.IndexOf(args,"-vector-render-city-fall")>=0;
+                if(falls)
+                {
+                    for(int i=0;i<8;i++)
+                    {
+                        var p=cityLife.People[i];p.Position=p.Before=new Game.Traffic.TrafficVector(-6+i*1.5,52);p.Heading=p.HeadingBefore=Math.PI*.5;p.Velocity=default;
+                        p.Doing=i<4?CityLife.Doing.Down:CityLife.Doing.Rise;p.Lying=i<4?(i+1)/4.0:1-(i-3)/5.0;
+                    }
+                    Refresh();
+                }
+                cameraSnap=true;if(!falls)RunPreview();
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}
             }

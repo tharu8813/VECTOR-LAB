@@ -397,7 +397,7 @@ namespace VectorLab.Research
             double v=p.Velocity.Length;if(v>.15)Turn(p,p.Velocity.Angle);
             p.Position+=p.Velocity*Dt;
             // Two steps to a stride, longer ones when faster.
-            p.Stride+=v*Dt/(.75+.42*v);
+            p.Stride+=v*Dt/TownPeople.Cycle(v);
         }
         // A car that comes at them within the next second or so: jump out of its path.
         private bool Threat(Person p,out TrafficVector away)

@@ -38,9 +38,10 @@ namespace VectorLab.Research
             public GameObject Root;
             public Transform[] Bones;
             public SkinnedMeshRenderer Renderer;
-            public Mesh Fine,Coarse;
+            public Mesh[] Meshes;
+            public TownPeople.Person Look;
             public float Scale;
-            public bool Near;
+            public int Level=-1;
         }
         private sealed class Lamp{public int I,J,Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
 
@@ -53,13 +54,15 @@ namespace VectorLab.Research
         private readonly List<DrawnPerson> people=new List<DrawnPerson>();
         private readonly List<Lamp> lamps=new List<Lamp>();
         private readonly Material[] paints=new Material[10];
-        private readonly Material glass,dark,metal,tire,cargo,taxiSign,skin;
+        private readonly Material glass,dark,metal,tire,cargo,taxiSign;
         // Off or on; tail lamps also bright for braking.
         private readonly Material[] tails=new Material[3],heads=new Material[2];
-        private readonly Texture2D palette;
+        private readonly TownPeople figures;
+        private readonly Dictionary<int,(Mesh[] Meshes,Material[] Materials)> looks=new Dictionary<int,(Mesh[],Material[])>();
+        private static TownPeople loaded;
         private readonly Light[] street,beams;
         private readonly IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery;
-        private readonly float[] bend=new float[TownFigure.Bones];
+        private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly int[] order;
         private readonly float[] far;
         private SpatialDaytime.Time shown=(SpatialDaytime.Time)(-1);
@@ -77,9 +80,8 @@ namespace VectorLab.Research
             for(int i=0;i<3;i++)tails[i]=Make("Town tail lamp "+i,new Color(.45f,.03f,.03f),0,.85f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
             RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));
-            palette=new Texture2D(TownFigure.Colours,1,TextureFormat.RGBA32,false){name="Clothes",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
-            for(int i=0;i<TownFigure.Colours;i++){var c=TownFigure.Palette[i];palette.SetPixel(i,0,new Color(c.R,c.G,c.B));}
-            palette.Apply(false,true);skin=Make("Clothes",Color.white,0,.28f);foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(skin.HasProperty(slot))skin.SetTexture(slot,palette);
+            if(loaded==null){var file=Resources.Load<TextAsset>("People/People");if(file!=null){loaded=TownPeople.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("People file missing");}
+            figures=loaded;
 
             var bodies=new Dictionary<CityLife.Kind,Body>();
             var saloon=CarView.Load("Gourami");
@@ -100,7 +102,7 @@ namespace VectorLab.Research
                 if(!bodies.TryGetValue(car.Kind,out var body)&&!bodies.TryGetValue(CityLife.Kind.Saloon,out body))body=bodies[CityLife.Kind.Van];
                 cars.Add(Show(car,body));
             }
-            for(int i=0;i<life.People.Count;i++)people.Add(Show(life.People[i]));
+            if(figures!=null)for(int i=0;i<life.People.Count;i++)people.Add(Show(life.People[i]));
             var glow=new[]{Lit("Red signal",new Color(3,.10f,.06f)),Lit("Yellow signal",new Color(3,1.5f,.08f)),Lit("Green signal",new Color(.08f,2.6f,1.1f))};
             for(int j=1;j<SpatialCity.Roads-1;j++)for(int i=1;i<SpatialCity.Roads-1;i++)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<3;c++)
             {
@@ -174,30 +176,46 @@ namespace VectorLab.Research
             }
             return d;
         }
-        private readonly Dictionary<int,(Mesh Fine,Mesh Coarse,float Scale)> figures=new Dictionary<int,(Mesh,Mesh,float)>();
         private DrawnPerson Show(CityLife.Person person)
         {
-            int look=person.Look%TownFigure.Looks;
-            if(!figures.TryGetValue(look,out var shape))
+            int number=person.Look*7%figures.People.Length;var who=figures.People[number];
+            if(!looks.TryGetValue(number,out var look))
             {
-                Mesh Of(bool coarse,out float scale)
+                var list=new Mesh[TownPeople.Levels];var joints=new Matrix4x4[TownPeople.Bones];for(int i=0;i<joints.Length;i++)joints[i]=Matrix4x4.Translate(-who.Joints[i]);
+                bool hair=who.Shapes[0].Triangles[2].Length>0;
+                for(int l=0;l<list.Length;l++)
                 {
-                    var f=TownFigure.Create(look,coarse);scale=f.Scale;var mesh=new Mesh{name="Person "+look};mesh.vertices=f.Vertices;mesh.normals=f.Normals;
-                    var uv=new Vector2[f.Vertices.Length];var w=new BoneWeight[uv.Length];
-                    for(int i=0;i<uv.Length;i++){uv[i]=new Vector2((f.Colour[i]+.5f)/TownFigure.Colours,.5f);w[i]=new BoneWeight{boneIndex0=f.BoneA[i],boneIndex1=f.BoneB[i],weight0=f.ShareA[i],weight1=1-f.ShareA[i]};}
-                    mesh.uv=uv;mesh.boneWeights=w;var bind=new Matrix4x4[TownFigure.Bones];for(int i=0;i<bind.Length;i++)bind[i]=Matrix4x4.Translate(-TownFigure.Joint[i]);
-                    mesh.bindposes=bind;mesh.triangles=f.Triangles;mesh.RecalculateBounds();meshes.Add(mesh);return mesh;
+                    var shape=who.Shapes[l];int n=shape.Vertices.Length;var mesh=list[l]=new Mesh{name=who.Name+" "+l};meshes.Add(mesh);var uv=new Vector2[n];var weights=new BoneWeight[n];
+                    for(int i=0;i<n;i++)
+                    {
+                        uv[i]=new Vector2(shape.U[i],shape.V[i]);int k=i*4;
+                        weights[i]=new BoneWeight{boneIndex0=shape.Bones[k],boneIndex1=shape.Bones[k+1],boneIndex2=shape.Bones[k+2],boneIndex3=shape.Bones[k+3],
+                            weight0=shape.Shares[k]/255f,weight1=shape.Shares[k+1]/255f,weight2=shape.Shares[k+2]/255f,weight3=shape.Shares[k+3]/255f};
+                    }
+                    mesh.vertices=shape.Vertices;mesh.normals=shape.Normals;mesh.uv=uv;mesh.boneWeights=weights;mesh.bindposes=joints;mesh.subMeshCount=hair?3:2;
+                    for(int p=0;p<mesh.subMeshCount;p++)mesh.SetTriangles(shape.Triangles[p],p,false);
+                    mesh.RecalculateBounds();mesh.RecalculateTangents();
                 }
-                shape=(Of(false,out float scaled),Of(true,out _),scaled);figures.Add(look,shape);
+                var parts=new List<Material>();
+                foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
+                {
+                    var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
+                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(m);parts.Add(m);
+                    var picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
+                    if(part=="opacity")continue;
+                    if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));
+                    if(part=="head"&&m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.36f);
+                }
+                look=(list,parts.ToArray());looks.Add(number,look);
             }
-            var d=new DrawnPerson{Person=person,Fine=shape.Fine,Coarse=shape.Coarse,Scale=shape.Scale,Root=new GameObject("Person"),Bones=new Transform[TownFigure.Bones]};
-            d.Root.transform.SetParent(root.transform,false);d.Root.transform.localScale=Vector3.one*shape.Scale;
+            var d=new DrawnPerson{Person=person,Look=who,Meshes=look.Meshes,Scale=.965f+.07f*(person.Look*37%100)/100f,Root=new GameObject("Person"),Bones=new Transform[TownPeople.Bones]};
+            d.Root.transform.SetParent(root.transform,false);d.Root.transform.localScale=Vector3.one*d.Scale;
             for(int i=0;i<d.Bones.Length;i++)
             {
-                d.Bones[i]=new GameObject(((TownFigure.Bone)i).ToString()).transform;int up=TownFigure.Parent[i];d.Bones[i].SetParent(up<0?d.Root.transform:d.Bones[up],false);
-                d.Bones[i].localPosition=TownFigure.Joint[i]-(up<0?Vector3.zero:TownFigure.Joint[up]);
+                d.Bones[i]=new GameObject(((TownPeople.Bone)i).ToString()).transform;int up=TownPeople.Parent[i];d.Bones[i].SetParent(up<0?d.Root.transform:d.Bones[up],false);
+                d.Bones[i].localPosition=who.Joints[i]-(up<0?Vector3.zero:who.Joints[up]);
             }
-            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=shape.Coarse;d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterial=skin;
+            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=look.Meshes[2];d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterials=look.Materials;
             d.Renderer.localBounds=new Bounds(new Vector3(0,.9f,0),new Vector3(2.2f,2.4f,2.2f));d.Renderer.skinnedMotionVectors=false;
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;return d;
         }
@@ -269,13 +287,14 @@ namespace VectorLab.Research
             var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
             var place=new Vector3((float)x,(float)SpatialCity.Height(x,z,out _,out _),(float)z);float away=(place-eye).magnitude;bool seen=away<FarPerson;
             if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)return;
-            bool near=away<22;if(near!=d.Near||d.Renderer.sharedMesh==null){d.Near=near;d.Renderer.sharedMesh=near?d.Fine:d.Coarse;}
+            int level=away<16?0:away<45?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
             double heading=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha,stride=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha;
             var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-            TownFigure.Pose(stride,q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise?0:q.Velocity.Length,q.Lying,clock+q.Look,bend,out float sink);
+            bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
+            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis);
             float lie=(float)(q.Lying*q.Lying*(3-2*q.Lying));
-            d.Root.transform.localPosition=place+Vector3.up*(.13f*lie-sink*d.Scale*(1-lie));d.Root.transform.localRotation=facing*Quaternion.Euler(86*lie,0,0);
-            for(int i=0;i<d.Bones.Length;i++)d.Bones[i].localRotation=Quaternion.Euler(-bend[i],0,0);
+            d.Root.transform.localPosition=place+Vector3.up*(.13f*lie);d.Root.transform.localRotation=facing*Quaternion.Euler(86*lie,0,0);
+            d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
         }
         // Windows, shops and signs come alive after sunset.
         private void Glow(SpatialDaytime.Time time)
@@ -301,7 +320,7 @@ namespace VectorLab.Research
         {
             if(root!=null){root.SetActive(false);UnityEngine.Object.Destroy(root);}
             foreach(var d in cars)if(d.Bent!=null)UnityEngine.Object.Destroy(d.Bent);
-            foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);foreach(var m in materials)UnityEngine.Object.Destroy(m);UnityEngine.Object.Destroy(palette);
+            foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);foreach(var m in materials)UnityEngine.Object.Destroy(m);
         }
     }
 }

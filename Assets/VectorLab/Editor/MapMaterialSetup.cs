@@ -10,8 +10,15 @@ namespace VectorLab
     public sealed class MapMaterialSetup:AssetPostprocessor
     {
         public const string Folder="Assets/VectorLab/Game/Hdrp/Resources/Surfaces/";
+        private const string People="Assets/VectorLab/Game/City/Resources/People/";
         private void OnPreprocessTexture()
         {
+            if(assetPath.StartsWith(People,StringComparison.Ordinal))
+            {
+                var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("_normal"),hair=assetPath.Contains("_opacity");
+                picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps;picture.maxTextureSize=1024;picture.anisoLevel=2;
+                picture.mipMapsPreserveCoverage=hair;picture.alphaTestReferenceValue=.35f;picture.alphaIsTransparency=hair;return;
+            }
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
             bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal)||name.EndsWith("Mask",StringComparison.Ordinal),
@@ -77,6 +84,10 @@ namespace VectorLab
             {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
             Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");
             var cloth=Make("Awning","Awning",0,.12f);cloth.SetFloat("_DoubleSidedEnable",1);
+            // People take their own pictures while the game runs; these carry the shader variants.
+            Texture2D Look(string name){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(People+name);if(t==null)throw new InvalidOperationException("Missing picture "+name);return t;}
+            var person=Make("Person","Paint",0,.26f);person.SetTexture("_BaseColorMap",Look("Male_Adult_01_body_color.jpg"));person.SetTexture("_NormalMap",Look("Male_Adult_01_body_normal.jpg"));
+            var hair=Make("PersonHair","Paint",0,.30f);hair.SetTexture("_BaseColorMap",Look("Male_Adult_01_opacity_color.png"));Cut(hair,true);hair.SetFloat("_AlphaCutoff",.35f);
             foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{Folder.TrimEnd('/')}))
             {
                 var material=AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));

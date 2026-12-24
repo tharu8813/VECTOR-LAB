@@ -87,27 +87,45 @@ namespace VectorLab
             }
             Good(TownCar.From(model,at,.35f,.02f,false),"near",120000);Good(TownCar.From(model,at,.35f,.11f,true),"middle",26000);Good(TownCar.From(model,at,.35f,.2f,true),"far",12500);
             Good(TownCar.Truck(true),"truck",3000);
-            for(int look=0;look<TownFigure.Looks;look++)foreach(bool coarse in new[]{false,true})
-            {
-                var f=TownFigure.Create(look,coarse);float top=0,low=9;foreach(var v in f.Vertices){top=Math.Max(top,v.y);low=Math.Min(low,v.y);Require(!float.IsNaN(v.x+v.y+v.z),"Figure is finite");}
-                foreach(var n in f.Normals)Require(Math.Abs(n.magnitude-1)<.01f,"Figure normals "+n);
-                Require(top>1.7f&&top<1.8f&&low>-.01f&&low<.03f,"Figure "+look+" stands from "+low+" to "+top);
-                for(int i=0;i<f.Vertices.Length;i++)Require(f.BoneA[i]<TownFigure.Bones&&f.BoneB[i]<TownFigure.Bones&&f.ShareA[i]>=0&&f.ShareA[i]<=1&&f.Colour[i]<TownFigure.Colours,"Figure weights");
-                if(look==0)log.Append(F($" person {f.Triangles.Length/3}"));
-            }
-            // Feet stay near the ground at every step.
-            var bend=new float[TownFigure.Bones];double lowest=9,highest=-9;
-            for(int i=0;i<200;i++)
-            {
-                TownFigure.Pose(i/100.0,1.4,0,0,bend,out float sink);double foot=9;
-                foreach(int leg in new[]{7,10}){double a=bend[leg]*Math.PI/180,b=a+bend[leg+1]*Math.PI/180;foot=Math.Min(foot,.91-.42*Math.Cos(a)-.41*Math.Cos(b)-.08);}
-                lowest=Math.Min(lowest,foot-sink);highest=Math.Max(highest,foot-sink);
-            }
-            Require(lowest>-.05&&highest<.05,F($"Feet {lowest:F3}..{highest:F3} m from the ground"));
+            People(log);
             // Nothing between the car and a camera behind it on the street, a wall on the pavement.
             Require(SpatialCityScenery.Sight(new Vector3(0,1,0),new Vector3(0,3,-7))==1,"Free sight on the street");
             float part=SpatialCityScenery.Sight(new Vector3(4,1,-25),new Vector3(12,3,-25));Require(part<.4f&&part>0,"A house blocks the sight "+part);
-            Debug.Log("VECTOR LAB TOWN SHAPES PASS | triangles"+log+F($" | feet {lowest*100:F1}..{highest*100:F1} cm"));
+            Debug.Log("VECTOR LAB TOWN SHAPES PASS | triangles"+log);
+        }
+        private static void People(System.Text.StringBuilder log)
+        {
+            var all=TownPeople.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/People/People.bytes"));var turns=new TownPeople.Turn[TownPeople.Bones];
+            Require(all.People.Length==16,"Sixteen people");double lowest=9,highest=-9,slide=0;int fine=0,far=0;
+            foreach(var p in all.People)
+            {
+                foreach(var shape in p.Shapes)
+                {
+                    float top=0,low=9;foreach(var v in shape.Vertices){top=Math.Max(top,v.y);low=Math.Min(low,v.y);}
+                    int wrong=0,count=0;foreach(var list in shape.Triangles)for(int k=0;k<list.Length;k+=3)
+                    {
+                        Vector3 a=shape.Vertices[list[k]],b=shape.Vertices[list[k+1]],c=shape.Vertices[list[k+2]];count++;
+                        if(Vector3.Dot(Vector3.Cross(b-a,c-a),shape.Normals[list[k]]+shape.Normals[list[k+1]]+shape.Normals[list[k+2]])<0)wrong++;
+                    }
+                    Require(top>1.6f&&top<1.95f&&low>-.02f&&low<.05f&&wrong<count/8,F($"{p.Name} stands from {low} to {top}, {wrong} of {count} turned"));
+                    for(int i=0;i<shape.Vertices.Length;i++)Require(shape.Shares[i*4]+shape.Shares[i*4+1]+shape.Shares[i*4+2]+shape.Shares[i*4+3]==255,p.Name+" weights");
+                    if(shape==p.Shapes[0])fine=Math.Max(fine,count);if(shape==p.Shapes[2])far=Math.Max(far,count);
+                }
+                Require(p.Joints[(int)TownPeople.Bone.LeftHand].x<-.15f&&p.Joints[(int)TownPeople.Bone.LeftToe].z>p.Joints[(int)TownPeople.Bone.LeftFoot].z+.05f,p.Name+" faces forward");
+                Vector3 Toe(double stride,double speed,TownPeople.Bone bone){all.Pose(p,stride,speed,1,0,turns,out var pelvis);return TownPeople.Reach(p,turns,pelvis,bone,out _);}
+                float toe=p.Joints[(int)TownPeople.Bone.LeftToe].y;
+                foreach(double speed in new[]{0,1.2,1.6})for(int i=0;i<64;i++)
+                {
+                    var l=Toe(i/64.0,speed,TownPeople.Bone.LeftToe);var r=Toe(i/64.0,speed,TownPeople.Bone.RightToe);double foot=Math.Min(l.y,r.y)-toe;
+                    lowest=Math.Min(lowest,foot);highest=Math.Max(highest,foot);if(speed==0)continue;
+                    // The foot on the ground stays where it is while the body moves on.
+                    var after=Toe((i+1)/64.0,speed,l.y<r.y?TownPeople.Bone.LeftToe:TownPeople.Bone.RightToe);double back=(l.y<r.y?l:r).z-after.z;
+                    slide+=(back*64/TownPeople.Cycle(speed)-1)/(64*2*all.People.Length);
+                }
+                all.Pose(p,0,0,0,1,turns,out var hip);Require(TownPeople.Reach(p,turns,hip,TownPeople.Bone.Head,out _).y>1.3f,"Lying is only turned by the drawing");
+            }
+            log.Append(F($" | people {fine}, far {far} triangles, toes {lowest*100:F1}..{highest*100:F1} cm, foot slip {slide*100:F0} %"));
+            Require(lowest>-.06&&highest<.07&&Math.Abs(slide)<.12,"Feet on the ground:"+log);
         }
         // Over the kerb and along the streets with the real car.
         public static void Kerb()
