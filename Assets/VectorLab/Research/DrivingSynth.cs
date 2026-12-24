@@ -2,9 +2,10 @@ using System;
 
 namespace VectorLab.Research
 {
-    // Continuous sound of a driven car, computed sample by sample: the firing
-    // of each cylinder through a resonating exhaust, tyres on the ground,
-    // sliding rubber, wind and scraping metal. Same input, same sound.
+    // Continuous sound of a driven car, computed sample by sample. Every firing lets a
+    // burst of gas into one of two exhaust pipes, where it runs to and fro between the
+    // valves and the open end; rushing gas, air drawn in and valve gear add the rough part.
+    // With it tyres on the ground, sliding rubber, wind and scraping metal. Same input, same sound.
     public sealed class DrivingSynth
     {
         public struct State
@@ -15,6 +16,8 @@ namespace VectorLab.Research
             public double Wet;
             // 0 in the car, towards 1 for a listener who walks away from it. Rain stays.
             public double Away;
+            // 1 for ears in the cabin: panels and glass keep the high part out.
+            public double Inside;
             public int Surface,Cylinders;
             public bool Active;
         }
@@ -24,6 +27,20 @@ namespace VectorLab.Research
             public double Low,Band;
             public void Step(double x,double f,double damp){Low+=f*Band;double high=x-Low-damp*Band;Band+=f*high;}
         }
+        // Sound under way in a pipe or through the air.
+        private sealed class Line
+        {
+            private readonly double[] kept=new double[8192];private int at;
+            public void Push(double v){at=(at+1)&8191;kept[at]=v;}
+            public double Back(int samples)=>kept[(at-samples)&8191];
+            // Spreads a sound over time without colouring it.
+            public double Smear(double x,int samples,double g){double old=Back(samples),v=x+g*old;Push(v);return old-g*v;}
+        }
+        private readonly Line[] pipe={new Line(),new Line()},soft={new Line(),new Line(),new Line()};
+        private readonly Line street=new Line();
+        private readonly double[] blow=new double[2],flow=new double[2],shove=new double[2],back=new double[2];
+        private double tail,dull,tick,suck,suckLow,inside,cabL,cabR,cabL2,cabR2,rpmTo=850,jitter,skidC,wanderB,wanderBTo,bite,biteTo,tread,echoL,echoR;
+        private Filter tickA,tickB,tickC,boom,treadL,treadR,skinA,skinB;
         private readonly double rate;
         private readonly object gate=new object();
         private State target;
@@ -32,18 +49,18 @@ namespace VectorLab.Research
         private Filter dropL,dropR;
         private double cycle,fire=1,grip,skidA,skidB,wander,wanderTo,chatter,chatterTo,gust,gustTo;
         private int cylinder=-1,slow;
-        private Filter pipeA,pipeB,pipeC,pipeD,body,intake,valve,squealL,squealR,stoneA,stoneB,stoneC;
+        private Filter intake,squealL,squealR,stoneA,stoneB,stoneC;
         private Filter metalA,metalB,metalC,metalD,windL,windR,cavity;
         private double rollL,rollL2,rollR,rollR2,hissL,hissR,rough,blockL,blockR,lastL,lastR;
         // Small differences between cylinders make the note alive.
-        private static readonly double[] Strength={1,.90,1.05,.95,.88,1.07,.97,1.02};
+        private static readonly double[] Strength={1,.84,1.08,.93,.80,1.10,.95,1.04};
         public DrivingSynth(int sampleRate){if(sampleRate<8000)throw new ArgumentOutOfRangeException(nameof(sampleRate));rate=sampleRate;}
         private static double Unit(double x)=>double.IsNaN(x)?0:x<0?0:x>1?1:x;
         private static double Range(double x,double a,double b)=>double.IsNaN(x)?a:x<a?a:x>b?b:x;
         public void Set(State state)
         {
             state.Rpm=Range(state.Rpm,0,9000);state.Load=Unit(state.Load);state.Speed=Range(Math.Abs(state.Speed),0,120);
-            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Wet=Math.Max(Unit(state.Wet),state.Rain);state.Horn=Unit(state.Horn);state.Away=Unit(state.Away);
+            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Wet=Math.Max(Unit(state.Wet),state.Rain);state.Horn=Unit(state.Horn);state.Away=Unit(state.Away);state.Inside=Unit(state.Inside);
             state.Cylinders=state.Cylinders<3?4:Math.Min(8,state.Cylinders);
             lock(gate)target=state;
         }
@@ -57,12 +74,17 @@ namespace VectorLab.Research
             if(!to.Active&&level<1e-4){level=0;Array.Clear(data,0,data.Length);return;}
             double fast=1-Math.Exp(-1/(.03*rate)),easy=1-Math.Exp(-1/(.12*rate));
             int frames=data.Length/channels,n=to.Cylinders;
-            double a=Tune(n>4?68:88),b=Tune(n>4?152:196),c=Tune(n>4?330:410),d=Tune(880),valves=Tune(3400),box=Tune(210);
+            // Six cylinders have the longer pipes. There and back, in samples.
+            int longA=(int)(rate*(n>4?.0079:.0066)),longB=(int)(rate*(n>4?.0093:.0077)),s1=(int)(rate*.0021),s2=(int)(rate*.0037),s3=(int)(rate*.0053);
+            int e1=(int)(rate*.0113),e2=(int)(rate*.0171),e3=(int)(rate*.0237),e4=(int)(rate*.0311);
+            double t1=Tune(1250),t2=Tune(2350),t3=Tune(4300),box=Tune(210),hollow=Tune(74),hum1=Tune(850),hum2=Tune(1020);
+            double rise=1-Math.Exp(-1/(.00022*rate)),end=1-Math.Exp(-2*Math.PI*1900/rate),lowEnd=1-Math.Exp(-2*Math.PI*170/rate),panel=1-Math.Exp(-2*Math.PI*620/rate);
+            double tickFade=Math.Exp(-1/(.0011*rate)),blowFade=0,shoveFade=0,openCut=0,suckCut=0;
             double stone1=Tune(1500),stone2=Tune(2600),stone3=Tune(4100),m1=Tune(740),m2=Tune(1370),m3=Tune(2250),m4=Tune(3600);
-            double open=0,breath=0,skidF=0,squeal=0,rollCut=0,windCut=0,turn=0;
+            double breath=0,skidF=0,squeal=0,rollCut=0,windCut=0,turn=0;
             for(int i=0;i<frames;i++)
             {
-                level+=((to.Active?1:0)-level)*fast;rpm+=(to.Rpm-rpm)*fast;load+=(to.Load-load)*fast;speed+=(to.Speed-speed)*easy;
+                level+=((to.Active?1:0)-level)*fast;rpmTo+=(to.Rpm-rpmTo)*fast;rpm+=(rpmTo-rpm)*fast;load+=(to.Load-load)*easy*2;inside+=(to.Inside-inside)*easy;speed+=(to.Speed-speed)*easy;
                 slide+=(to.Slide-slide)*fast;contact+=(to.Contact-contact)*fast;scrape+=(to.Scrape-scrape)*fast;
                 dirt+=((to.Surface==1?1:0)-dirt)*easy;grass+=((to.Surface==2?1:0)-grass)*easy;
                 // Slow things need no update on every sample.
@@ -71,29 +93,52 @@ namespace VectorLab.Research
                     slow=31;
                     if(Noise()>.985)wanderTo=Noise();wander+=(wanderTo-wander)*.02;
                     chatterTo=Noise();chatter+=(chatterTo-chatter)*.12;
+                    if(Noise()>.97)wanderBTo=Noise();wanderB+=(wanderBTo-wanderB)*.03;biteTo=Noise();bite+=(biteTo-bite)*.35;jitter+=(Noise()-jitter)*.02;
                     if(Noise()>.996)gustTo=Noise();gust+=(gustTo-gust)*.004;
-                    open=Tune(320+.16*rpm+load*(500+.35*rpm));breath=Tune(420+.11*rpm);
+                    breath=Tune(260+.07*rpm);double degree=1/(6*Math.Max(400,rpm));
+                    blowFade=Math.Exp(-1/((.0007+9*degree)*rate));shoveFade=Math.Exp(-1/((.0010+38*degree)*rate));
+                    openCut=1-Math.Exp(-2*Math.PI*(520+.10*rpm+load*(900+.32*rpm))/rate);suckCut=1-Math.Exp(-2*Math.PI*(700+.25*rpm)/rate);
                     skidF=560+190*slide+70*wander+Math.Min(speed,30)*4;squeal=Tune(skidF*1.9);
-                    rollCut=1-Math.Exp(-2*Math.PI*(170+17*speed)/rate);windCut=Tune(260+7*speed);turn=Math.Min(1,rpm/6500);
+                    rollCut=1-Math.Exp(-2*Math.PI*(210+17*speed)/rate);windCut=Tune(330+15*speed);turn=Math.Min(1,rpm/6500);
                 }
                 double white=Noise(),other=Noise();
                 // Engine: one pressure pulse per firing, two turns per cycle.
-                cycle+=rpm/120/rate;if(cycle>=1)cycle-=1;
+                cycle+=rpm*(1+.05*(1-turn)*(1-turn)*jitter)/120/rate;if(cycle>=1)cycle-=1;
                 double at=cycle*n;int now=(int)at;double x=at-now;if(now>=n)now=n-1;
-                if(now!=cylinder){cylinder=now;fire=Strength[now]*(1+(.03+.05*(1-turn))*white);}
-                double pulse=(1-Math.Exp(-60*x))*Math.Exp(-8*x),push=fire*(.30+.70*load);
-                double raw=push*(pulse-.109)*2.3+white*pulse*(.10+.42*load+.12*turn);
-                pipeA.Step(raw,a,.55);pipeB.Step(raw,b,.40);pipeC.Step(raw,c,.42);pipeD.Step(raw,d,.6);body.Step(raw,open,.9);
-                double sound=pipeA.Band*.80+pipeB.Band*.72+pipeC.Band*(.55+.45*load)+pipeD.Band*(.28+.75*load*turn)+body.Low*(.42+.30*load);
-                intake.Step(other*(1+.8*Math.Cos(2*Math.PI*x)),breath,.7);valve.Step(white*(.3+pulse),valves,.8);
-                double engine=Math.Tanh(sound*(1.3+1.5*load))*(.18+.13*load+.09*turn)+intake.Band*load*turn*.13+valve.Band*.02*(1.2-.5*turn);
-                engine*=Unit((rpm-150)/450);
+                if(now!=cylinder)
+                {
+                    cylinder=now;fire=Strength[now]*(1+(.05+.13*(1-turn)*(1-load))*white);int side=now&1;
+                    blow[side]+=fire*(.44+.56*load);shove[side]+=fire*(.20+.12*load);tick+=.6+.4*other;
+                }
+                double sound=0,rush=0;
+                for(int k=0;k<2;k++)
+                {
+                    blow[k]*=blowFade;shove[k]*=shoveFade;flow[k]+=(blow[k]+shove[k]-flow[k])*rise;
+                    // The gas itself is torn and rough, most of all when the engine pulls.
+                    double gas=flow[k]*(1+(k==0?white:other)*(.15+.24*load+.10*turn));
+                    // The open end sends the wave back upside down and a little duller, the valves send it on again.
+                    back[k]+=(pipe[k].Back(k==0?longA:longB)-back[k])*end;double wave=gas-.60*back[k];pipe[k].Push(wave);
+                    sound+=wave+.55*back[k];rush+=flow[k];
+                }
+                // Out of the pipe comes the change of the flow; the silencer spreads it and takes the edge off.
+                tail+=(sound-tail)*lowEnd;double bark=sound-.80*tail;
+                bark=soft[0].Smear(bark,s1,.55);bark=soft[1].Smear(bark,s2,.50);bark=soft[2].Smear(bark,s3,.42);
+                dull+=(bark-dull)*openCut;
+                double exhaust=dull*.86+(bark-dull)*(.12+.14*load);
+                // Air drawn in past the throttle, and the hard small noises of valves, injectors and chain.
+                suckLow+=(other*(1+.7*Math.Cos(2*Math.PI*x))-suckLow)*suckCut;intake.Step(suckLow,breath,.55);suck=(intake.Band*.9+suckLow*.5)*load*(.25+.75*turn);
+                tick*=tickFade;double click=white*tick;tickA.Step(click,t1,.35);tickB.Step(click,t2,.30);tickC.Step(click,t3,.35);
+                double gear=(tickA.Band*.5+tickB.Band*.55+tickC.Band*.5)*(.030+.030*turn)+white*rush*.006;
+                double engine=exhaust*(.46+.02*load+.06*turn)+suck*.34+gear*1.6;
+                engine=Math.Tanh(engine*1.6)*.625*Unit((rpm-150)/450);
                 // Tyres: a dull roar on asphalt, stones on dirt, brushing in grass.
                 double pace=Math.Min(1.3,speed/45),onRoad=Math.Max(0,1-dirt-grass),roll=contact*Math.Pow(pace,1.25);
                 rollL+=(white-rollL)*rollCut;rollL2+=(rollL-rollL2)*rollCut;rollR+=(other-rollR)*rollCut;rollR2+=(rollR-rollR2)*rollCut;
                 cavity.Step(white,box,.25);
-                double hum=roll*(.70*onRoad+1.9*dirt+1.2*grass);
-                double left=(rollL2*1.5+cavity.Band*.10)*hum,right=(rollR2*1.5+cavity.Band*.10)*hum;
+                double hum=roll*(.46*onRoad+1.9*dirt+1.2*grass);
+                // Tread blocks beating on the road are loudest near a thousand hertz, whatever the speed.
+                treadL.Step(white,hum1,.9);treadR.Step(other,hum2,.9);tread=onRoad*(1+.25*gust);
+                double left=(rollL2*1.25+cavity.Band*.08+tread*(treadL.Band*.085+white*.012))*hum,right=(rollR2*1.25+cavity.Band*.08+tread*(treadR.Band*.085+other*.012))*hum;
                 double loose=contact*Math.Min(1,speed/14)*(1+1.6*slide);
                 if(dirt+grass>.01)
                 {
@@ -106,17 +151,19 @@ namespace VectorLab.Research
                     left+=(white-hissL)*swish;right+=(other-hissR)*swish;
                 }
                 // Rubber on asphalt sticks and slips at its own pitch, front and rear apart.
-                rough+=(white-rough)*.02;double f=skidF*(1+1.4*rough);
-                skidA+=f/rate;if(skidA>=1)skidA-=1;skidB+=f*1.127/rate;if(skidB>=1)skidB-=1;
-                double sA=Math.Sin(2*Math.PI*skidA),sB=Math.Sin(2*Math.PI*skidB);
+                // Never one clean note: the pitch trembles, blocks let go in bursts, and much of it is torn noise.
+                rough+=(white-rough)*.02;double f=skidF*(1+3.2*rough);
+                skidA+=f/rate;if(skidA>=1)skidA-=1;skidB+=f*(1.137+.05*wanderB)/rate;if(skidB>=1)skidB-=1;skidC+=f*(.843-.04*wanderB)/rate;if(skidC>=1)skidC-=1;
                 grip=slide*Math.Min(1,speed/3.5)*onRoad*(1-.65*water)*(.85+.3*wander);
-                squealL.Step(white,squeal,.5);squealR.Step(other,squeal,.5);
-                double howlA=sA*(.6+.55*sA*sA)+.25*Math.Sin(4*Math.PI*skidA),howlB=sB*(.6+.55*sB*sB)+.25*Math.Sin(4*Math.PI*skidB);
-                left+=grip*(howlA*.20+howlB*.08+squealL.Band*.16);right+=grip*(howlB*.20+howlA*.08+squealR.Band*.16);
+                double torn=Math.Max(0,.75+.9*bite);skinA.Step(white,Tune(skidF),.14);skinB.Step(other,Tune(skidF*1.13),.14);squealL.Step(white,squeal,.45);squealR.Step(other,squeal,.45);
+                // The rubber drags along and then jumps: a slanted wave, softened.
+                double Drag(double p){double v=p<.78?p/.78:(1-p)/.22;v=2*v-1;return v*(1.3-.3*v*v);}
+                double howlA=Drag(skidA)*torn,howlB=Drag(skidB)*(1.5-torn*.7),howlC=Drag(skidC)*torn;
+                left+=grip*(howlA*.150+howlC*.085+skinA.Band*.22+squealL.Band*.065+(rollL-rollL2)*.35);right+=grip*(howlB*.150+howlC*.085+skinB.Band*.22+squealR.Band*.065+(rollR-rollR2)*.35);
                 double drag=slide*Math.Min(1,speed/4)*(dirt+grass)*.40;left+=rollL*drag;right+=rollR*drag;
                 // Wind grows with the square of the speed.
                 double air=Math.Min(2.2,speed*speed/2600)*(1+.35*gust);
-                windL.Step(white,windCut,.9);windR.Step(other,windCut,.9);left+=windL.Low*air*.13;right+=windR.Low*air*.13;
+                windL.Step(white,windCut,.9);windR.Step(other,windCut,.9);left+=(windL.Low*.75+windL.Band*.30)*air*.075;right+=(windR.Low*.75+windR.Band*.30)*air*.075;
                 away+=(to.Away-away)*easy;double near=1-away;left*=near;right*=near;
                 if(to.Wet>0||water>1e-4)
                 {
@@ -135,7 +182,14 @@ namespace VectorLab.Research
                     metalA.Step(grind,m1,.13);metalB.Step(grind,m2,.11);metalC.Step(grind,m3,.10);metalD.Step(grind,m4,.12);
                     double metal=metalA.Band*.30+metalB.Band*.26+metalC.Band*.20+metalD.Band*.14+grind*.10;left+=metal*near;right+=metal*.9*near;
                 }
-                left+=engine*near;right+=engine*near;
+                // Outside, the road and whatever stands about send the engine back a moment later, to each ear differently.
+                street.Push(engine);echoL+=(street.Back(e1)*.30+street.Back(e3)*.20-echoL)*.35;echoR+=(street.Back(e2)*.28+street.Back(e4)*.18-echoR)*.35;
+                double open=1-inside;left+=(engine+echoL*open)*near;right+=(engine+echoR*open)*near;
+                if(inside>.001)
+                {
+                    cabL+=(left-cabL)*panel;cabL2+=(cabL-cabL2)*panel;cabR+=(right-cabR)*panel;cabR2+=(cabR-cabR2)*panel;boom.Step((cabL2+cabR2)*.5,hollow,.5);
+                    left+=(cabL2*.80+boom.Band*.22+left*.16-left)*inside;right+=(cabR2*.80+boom.Band*.22+right*.16-right)*inside;
+                }
                 if(to.Horn>0||horn>1e-4)
                 {
                     // Two steel discs a third apart, driven hard.
@@ -147,7 +201,7 @@ namespace VectorLab.Research
                 }
                 // No standing offset, and never louder than full scale.
                 blockL=left-lastL+.9975*blockL;lastL=left;blockR=right-lastR+.9975*blockR;lastR=right;
-                float l=(float)(Math.Tanh(blockL*1.25)*level*.95),r=(float)(Math.Tanh(blockR*1.25)*level*.95);
+                float l=(float)(Math.Tanh(blockL)*level*.97),r=(float)(Math.Tanh(blockR)*level*.97);
                 int o=i*channels;
                 if(channels==1)data[o]=(l+r)*.5f;
                 else{data[o]=l;data[o+1]=r;for(int k=2;k<channels;k++)data[o+k]=0;}

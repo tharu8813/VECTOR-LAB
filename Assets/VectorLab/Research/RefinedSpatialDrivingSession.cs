@@ -260,6 +260,21 @@ namespace VectorLab.Research
             WearState=initialWearState;LastWearTick=default;AppliedEngineFactor=AppliedClutchFactor=1;
             Array.Clear(commands,0,4);
         }
+        // What slows a car down when nobody touches the pedals: tyres that roll, an engine that is dragged along,
+        // and at the very end the brakes, which hold it where it stands. The detailed tyres and engine have their own.
+        private const double RollingShare=.013;
+        private void Coast(Input input,float speed)
+        {
+            double pedal=Math.Max(input.ThrottlePedal,Powertrain.PedalsOnly?0:input.ReversePedal);
+            double roll=Rig.ExperimentalPressureMechanics?0:RollingShare*Rig.TotalMass*9.81*RefinedUnsprungSuspension.Radius*.25;
+            double engine=ExperimentalPhysicalPowertrain?0:Powertrain.CoastTorque(pedal);
+            double hold=pedal==0&&Powertrain.Gear!=0&&Math.Abs(speed)<.45?Car.BrakeTorque*.5:0;
+            for(int i=0;i<4;i++)
+            {
+                var c=commands[i];
+                commands[i]=new RefinedTireDrive.Command(c.DriveTorque,Math.Max(hold,c.BrakeTorque+roll+(i<2?0:engine)),c.Surface,c.SteerDegrees);
+            }
+        }
         public RefinedSpatialSuspension.Tick Step(Input input)
         {
             if(!ValidPedal(input.ThrottlePedal)||!ValidPedal(input.ReversePedal)||!ValidPedal(input.BrakePedal)||
@@ -285,6 +300,7 @@ namespace VectorLab.Research
                 commands[i]=new RefinedTireDrive.Command(c.DriveTorque,c.BrakeTorque*(front?RefinedDrivingHandling.RoadFrontBrake:RefinedDrivingHandling.RoadRearBrake),
                     c.Surface*(front?RefinedDrivingHandling.RoadFrontGrip:RefinedDrivingHandling.RoadRearGrip),c.SteerDegrees);
             }
+            if(Powertrain.RoadManners)Coast(input,speed);
             SpatialEngineClutch.Control? engine=null;
             if(ExperimentalPhysicalPowertrain)
             {

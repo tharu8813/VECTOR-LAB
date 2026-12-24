@@ -42,6 +42,7 @@ namespace VectorLab
         private static double Band(float[] pcm,double from,double to){double e=0;for(double f=from;f<=to;f+=7){double t=Tone(pcm,f);e+=t*t;}return Math.Sqrt(e);}
         public static void Run()
         {
+            string demo=Environment.GetEnvironmentVariable("VECTOR_LAB_SOUND_DEMO");if(!string.IsNullOrEmpty(demo))File.WriteAllBytes(demo,Demo());
             foreach(int cylinders in new[]{4,6})foreach(double rpm in new[]{850.0,2400,6000})
             {
                 var pcm=Play(Car(rpm,.8,0,cylinders));double fire=rpm*cylinders/120,own=Tone(pcm,fire);
@@ -49,6 +50,11 @@ namespace VectorLab
             }
             double idle=Loudness(Play(Car(850,0,0))),coast=Loudness(Play(Car(4000,0,0))),pull=Loudness(Play(Car(4000,1,0))),high=Loudness(Play(Car(6400,1,0)));
             Require(idle>.02&&idle<.2&&coast>idle*.8&&pull>1.4*coast&&high>pull*.9&&high<.6,F($"Engine loudness {idle:F3} {coast:F3} {pull:F3} {high:F3}"));
+            // A real engine is no organ: between its notes there is always some roughness, up to several kilohertz.
+            var rough=Play(Car(3000,1,0));double notes=Tone(rough,150)+Tone(rough,300)+Tone(rough,450),between=Band(rough,1010,1060)+Band(rough,3010,3060);
+            Require(between>.012*notes&&between<.5*notes,F($"Rough, but with a note: {between/notes:F3}"));
+            var seat=Car(3000,1,20);var outside=Play(seat);seat.Inside=1;var cabin=Play(seat);
+            Require(Loudness(cabin)<Loudness(outside)&&Band(cabin,2000,2400)/Loudness(cabin)<.5*Band(outside,2000,2400)/Loudness(outside),"The cabin keeps the high part out");
             // Tyres and wind on their own, with the engine off.
             var rolling=Car(0,0,20);var slow=Car(0,0,5);double r20=Loudness(Play(rolling)),r5=Loudness(Play(slow)),r55=Loudness(Play(Car(0,0,55)));
             Require(r20>2*r5&&r55>1.5*r20&&r55<.5,F($"Rolling {r5:F4} {r20:F4} {r55:F4}"));
@@ -67,7 +73,6 @@ namespace VectorLab
             // Real time cost of the busiest scene.
             var busy=Car(5000,1,30);busy.Slide=1;busy.Surface=1;busy.Scrape=1;var watch=System.Diagnostics.Stopwatch.StartNew();Play(busy,2,2);double cost=watch.Elapsed.TotalSeconds/3;
             Require(cost<.25,"Far faster than real time");
-            string demo=Environment.GetEnvironmentVariable("VECTOR_LAB_SOUND_DEMO");if(!string.IsNullOrEmpty(demo))File.WriteAllBytes(demo,Demo());
             Debug.Log("VECTOR LAB DRIVING SYNTH PASS | "+F($"idle {idle:F3}, coasting {coast:F3}, full load {pull:F3} to {high:F3} | rolling 5/20/55 m/s {r5:F3}/{r20:F3}/{r55:F3}, dirt {Loudness(dirt):F3}, grass {Loudness(grass):F3}, skid {Loudness(skid):F3} | {100*cost:F1} % of one core"));
         }
         // Half a minute of a made-up drive, to listen to.

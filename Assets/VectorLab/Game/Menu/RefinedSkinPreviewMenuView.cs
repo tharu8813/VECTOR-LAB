@@ -160,7 +160,7 @@ namespace VectorLab.Research
             DriveKey.Hazards,DriveKey.Wipers,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
         private void DrawPauseSide(float x,float y,float width)
         {
-            DrivingNotices.Collect(spatialSession,false,0,RefinedDrivingPowertrain.ShiftDecision.None,notices);
+            DrivingNotices.Collect(spatialSession,spatialParkingBrake,1,RefinedDrivingPowertrain.ShiftDecision.None,notices);
             float height=54+Mathf.Max(1,notices.Count)*30;
             UiBox(x,y,width,height,UiPanel,10);UiLabel(Scaled(x+20,y+10,300,26),menu.Text("Condition"),menuLabel,UiMark);
             float at=y+42;

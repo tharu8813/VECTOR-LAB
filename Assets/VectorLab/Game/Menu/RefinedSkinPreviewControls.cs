@@ -24,7 +24,28 @@ namespace VectorLab.Research
         {
             if(powertrain.Lever.HasValue)return false;
             powertrain.Select(powertrain.Gear<0?RefinedDrivingPowertrain.GearLever.Reverse:RefinedDrivingPowertrain.GearLever.Drive,DrivingForwardSpeed);
-            Toast(UiIcon.Lever,PlayerText("LeverTaken"));return true;
+            Toast(UiIcon.Lever,PlayerText(powertrain.PedalLever?"Lever."+powertrain.Lever.Value:"LeverTaken"));return true;
+        }
+        // With the simple automatic, whoever keeps a pedal down wants to drive: the engine starts and the parking brake lets go.
+        private float awaySeconds;
+        private bool scriptedHelps;
+        private bool SimpleAutomatic=>spatialSession!=null&&!powertrain.ManualTransmission&&(gameSettings==null||gameSettings.Gears==GearMode.Automatic);
+        private void DriveAway(float pedal,float speed)
+        {
+            powertrain.PedalLever=SimpleAutomatic;
+            if(!SimpleAutomatic||pedal<.2f){awaySeconds=0;return;}
+            awaySeconds+=Dt;if(awaySeconds<.25f)return;
+            if(!controls.EngineOn&&!controls.Cranking&&!spatialSession.ExperimentalIgnition){controls.Crank();Toast(UiIcon.Ignition,PlayerText("StartsItself"));}
+            if(spatialParkingBrake&&Mathf.Abs(speed)<=.35f){spatialParkingBrake=false;Toast(UiIcon.Parking,PlayerText("BrakeLetsGo"));}
+        }
+        // The brake of the pad, pressed anew while the car stands, drives an automatic backwards until it is let go.
+        private bool padBacks,padBraked;
+        private bool PadBacks(float gas,float speed)
+        {
+            bool pressed=padBrake>0;
+            if(!pressed||gas>0||powertrain.ManualTransmission)padBacks=false;
+            else if(!padBraked&&Mathf.Abs(speed)<=.35f)padBacks=true;
+            padBraked=pressed;return padBacks;
         }
         private void MoveLever(int step)
         {
@@ -48,7 +69,7 @@ namespace VectorLab.Research
             // With the engine of the test panel the key is held instead.
             if(spatialSession==null||spatialSession.ExperimentalIgnition||controls.Cranking)return;
             if(controls.EngineOn){controls.SwitchOff();Toast(UiIcon.Ignition,PlayerText("EngineStopped"));return;}
-            if(powertrain.Lever==RefinedDrivingPowertrain.GearLever.Drive||powertrain.Lever==RefinedDrivingPowertrain.GearLever.Reverse)
+            if(!SimpleAutomatic&&(powertrain.Lever==RefinedDrivingPowertrain.GearLever.Drive||powertrain.Lever==RefinedDrivingPowertrain.GearLever.Reverse))
             {Toast(UiIcon.Ignition,PlayerText("StartInPark"));return;}
             controls.Crank();
         }

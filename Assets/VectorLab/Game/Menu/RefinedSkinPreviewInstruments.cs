@@ -48,7 +48,7 @@ namespace VectorLab.Research
                 NoteChanges();DrawFootFade();
                 bool dashboard=DrawDashboard();
                 if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
-                if(!showDrivingHud){if(!OnFoot&&DrivingAlerts.Vital(drivingAlerts.Now))DrawHelp(w*.5f,24);return;}
+                if(!showDrivingHud){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
                 if(OnFoot){DrawFoot(w,h);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
                 if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);

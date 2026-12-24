@@ -25,16 +25,34 @@ namespace VectorLab.Research
                 forwardSpeedLimit=value;
             }
         }
+        private double reverseLimit=ReverseSpeedLimit;
+        public double ReverseLimit
+        {
+            get=>reverseLimit;
+            set{if(!(value>=ReverseSpeedLimit&&value<=20))throw new ArgumentOutOfRangeException(nameof(value));reverseLimit=value;}
+        }
+        // For driving rather than experiments: the car slows down when both pedals are let go and then
+        // stands, and D does not crawl.
+        public bool RoadManners;
+        // From a standstill the pedals move the lever: reverse to R, forward out of P and N to D.
+        public bool PedalLever;
+        // R was chosen with the pedal: the forward pedal brings D back.
+        public bool PedalReverse { get; private set; }
+        private double standing;
+        private const double PedalReverseSeconds=.25;
+        // Friction of an engine that is not fed, at one of the two driven wheels.
+        internal double CoastTorque(double throttle)=>Gear==0||Shifting||throttle>0?0:
+            (22+.008*EngineRpm)/Car.MassRatio*Turns(Gear)*.5;
         // Full drive until 1.5 m/s below the limit, then none at the limit.
         internal double SpeedFade(double signedSpeed)=>
-            Clamp(((Gear<0?ReverseSpeedLimit:forwardSpeedLimit)-Math.Abs(signedSpeed))/1.5,0,1);
+            Clamp(((Gear<0?reverseLimit:forwardSpeedLimit)-Math.Abs(signedSpeed))/1.5,0,1);
         public bool ManualTransmission { get; }
         public ShiftDecision LastShiftDecision { get; private set; }
         // The lever of an automatic, worked by hand. Null chooses the direction by the pedals.
         public enum GearLever { Park, Reverse, Neutral, Drive }
         public GearLever? Lever { get; private set; }
         // With the lever or by hand, the second pedal only brakes.
-        public bool PedalsOnly=>ManualTransmission||Lever.HasValue;
+        public bool PedalsOnly=>ManualTransmission||Lever.HasValue&&!PedalReverse;
         // A gear chosen with the paddles stays until the lever goes to D again.
         public bool Holding { get; private set; }
         // Set by the ignition. A standing engine drives nothing.
@@ -68,7 +86,7 @@ namespace VectorLab.Research
             EngineRpm=engineRpm;WheelTorque=meanWheelTorque;
         }
         public void Reset()
-        {Lever=null;Holding=Cranking=false;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
+        {Lever=null;Holding=Cranking=PedalReverse=false;standing=0;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // signed speed along chassis heading; driven wheel RPM signed.
         // Fill exactly the rear-drive commands consumed by StepDriven.
         public void Step(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,
@@ -88,12 +106,26 @@ namespace VectorLab.Research
             double before=EngineRpm;lastWheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
             if(ManualTransmission)
                 StepManual(dt,signedSpeed,rearLeftRpm,rearRightRpm,throttlePedal,reversePedal,brakePedal,steering,commands,manualGear);
-            else if(Lever.HasValue)StepLever(dt,signedSpeed,throttlePedal,Math.Max(reversePedal,brakePedal),steering,commands);
+            else if(Lever.HasValue)
+            {
+                if(PedalLever)LeverByPedal(dt,signedSpeed,throttlePedal,reversePedal);
+                // Going back by the pedal, the forward one brakes first.
+                if(PedalReverse)StepLever(dt,signedSpeed,throttlePedal>0?0:reversePedal,Math.Max(throttlePedal,brakePedal),steering,commands);
+                else StepLever(dt,signedSpeed,throttlePedal,Math.Max(reversePedal,brakePedal),steering,commands);
+            }
             else StepPedals(dt,signedSpeed,rearLeftRpm,rearRightRpm,throttlePedal,reversePedal,brakePedal,steering,commands);
             if(EngineOn)return;
             // Out of gear in effect: it neither pulls nor turns.
             WheelTorque=0;EngineRpm=before+((Cranking?CrankRpm:0)-before)*(1-Math.Exp(-dt*4));
             for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
+        }
+        private void LeverByPedal(double dt,double signedSpeed,double throttlePedal,double reversePedal)
+        {
+            bool still=Math.Abs(signedSpeed)<=.35;
+            if(PedalReverse){if(throttlePedal>0&&still){Lever=GearLever.Drive;PedalReverse=false;}return;}
+            bool free=Lever==GearLever.Park||Lever==GearLever.Neutral,back=reversePedal>0&&throttlePedal==0&&Lever!=GearLever.Reverse,on=free&&throttlePedal>0&&reversePedal==0;
+            standing=still&&(back||on)?standing+dt:0;if(standing<PedalReverseSeconds)return;
+            Lever=on?GearLever.Drive:GearLever.Reverse;PedalReverse=!on;Holding=false;standing=0;
         }
         // Moves the lever. Park and the opposite direction need a car that almost stands.
         public ShiftDecision Select(GearLever lever,double signedSpeed)
@@ -101,7 +133,7 @@ namespace VectorLab.Research
             if(ManualTransmission||!Enum.IsDefined(typeof(GearLever),lever))return LastShiftDecision=ShiftDecision.None;
             if(lever==GearLever.Park&&Math.Abs(signedSpeed)>LeverSpeed||lever==GearLever.Drive&&signedSpeed<-LeverSpeed||lever==GearLever.Reverse&&signedSpeed>LeverSpeed)
                 return LastShiftDecision=ShiftDecision.DirectionInterlock;
-            Lever=lever;Holding=false;return LastShiftDecision=ShiftDecision.Accepted;
+            Lever=lever;Holding=PedalReverse=false;standing=0;return LastShiftDecision=ShiftDecision.Accepted;
         }
         // One gear up or down while in D.
         public ShiftDecision Paddle(int step)
@@ -142,7 +174,7 @@ namespace VectorLab.Research
                 double pull=Math.Min(Car.FrameWheelTorque,Car.FrameTorque(EngineRpm)*Turns(Gear)*Efficiency*.5)*throttle*
                     Clamp((RedlineRpm-linked)/500,0,1)*SpeedFade(signedSpeed);
                 // The converter lets the car crawl once the brake is let go.
-                WheelTorque=way*Math.Max(pull,CreepTorque*Clamp((CreepSpeed-signedSpeed*way)/CreepSpeed,0,1));
+                WheelTorque=way*Math.Max(pull,(RoadManners?0:CreepTorque)*Clamp((CreepSpeed-signedSpeed*way)/CreepSpeed,0,1));
             }
             BrakeTorque=Car.BrakeTorque*(interlock?1:brake);
             for(int i=0;i<4;i++)

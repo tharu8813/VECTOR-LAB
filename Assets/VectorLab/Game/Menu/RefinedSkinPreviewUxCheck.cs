@@ -50,6 +50,17 @@ namespace VectorLab.Research
             scriptedSteer=0;ResetPreview();MenuCheckRequire(driftPractice.Current==0&&driftPractice.Best(RefinedDrivingTrack.DriftCourse.Skidpad,true)==best,"R keeps the best time");
             spatialTcs=false;ResetPreview();RunPreview();yield return null;MenuCheckRequire(driftMetrics==null&&PracticeLacks()==DriftPractice.Missing.Tcs,"Names the missing switch");yield return MenuCheckPicture(folder,"12-practice-lacks");
             spatialTcs=true;spatialDriftCourse=RefinedDrivingTrack.DriftCourse.None;spatialDriftLab=false;
+            // Engine off, lever in P and the parking brake on, as a wrong key leaves them: the throttle alone gets the car going.
+            spatialMap=SpatialMap.Runway;ResetPreview();RunPreview();controls.SwitchOff();powertrain.Select(RefinedDrivingPowertrain.GearLever.Park,0);spatialParkingBrake=true;
+            yield return null;OpenMenu(MenuPage.Pause);yield return MenuCheckPicture(folder,"12-stuck-pause");Resume();yield return null;
+            scriptedHelps=true;scriptedSteer=0;scriptedThrottle=1;late=Time.unscaledTime+10;while(Time.unscaledTime<late&&DrivingForwardSpeed<4)yield return null;
+            MenuCheckRequire(DrivingForwardSpeed>=4&&controls.EngineOn&&!spatialParkingBrake,"The throttle gets the car going: "+DrivingForwardSpeed+" m/s, engine "+controls.EngineOn+", lever "+powertrain.Lever);
+            // Off the throttle it stands again, and the reverse key takes it back.
+            scriptedThrottle=0;late=Time.unscaledTime+20;while(Time.unscaledTime<late&&Mathf.Abs(DrivingForwardSpeed)>.05f)yield return null;
+            MenuCheckRequire(Mathf.Abs(DrivingForwardSpeed)<=.05f,"Stands without a pedal: "+DrivingForwardSpeed);
+            scriptedReverse=1;late=Time.unscaledTime+10;while(Time.unscaledTime<late&&DrivingForwardSpeed>-3)yield return null;
+            MenuCheckRequire(DrivingForwardSpeed<=-3&&powertrain.Gear==-1,"Goes backwards: "+DrivingForwardSpeed);yield return MenuCheckPicture(folder,"12-backwards");
+            scriptedReverse=0;scriptedHelps=false;
             // A real crash into the first obstacle ahead.
             spatialMap=SpatialMap.CrashArea;ResetPreview();RunPreview();scriptedThrottle=1;late=Time.unscaledTime+25;
             while(Time.unscaledTime<late&&running&&drivingAlerts.Shown.Count==0&&completed<120*14)

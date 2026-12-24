@@ -52,17 +52,19 @@ namespace VectorLab.Research
         }
         // Metres between the car and somebody listening outside.
         public float Distance;
+        // Ears in the driver's seat.
+        public bool Inside;
         private float Loudness=>1/(1+Mathf.Max(0,Distance-1)/4.5f);
         public void Update(bool active,double rpm,double load,double speed,float impactGain,bool shifted,float dt,float rain=0,float wet=0,CarControls controls=null,RefinedDrivingPowertrain.GearLever? gearLever=null,bool parkingBrake=false)
         {
             if(!active){Stop();return;}
-            impactCooldown=Mathf.Max(0,impactCooldown-dt);events.volume=Loudness;
+            impactCooldown=Mathf.Max(0,impactCooldown-dt);events.volume=Loudness*.7f;
             var heard=default(DrivingSoundScene);heard.Contact=1;DrivingEffectsSlot.Current?.Listen(ref heard);
             // Sparks per second tell how hard metal rubs along a wall or the road.
             float rubbing=sparks<0||heard.Sparks<sparks||dt<=0?0:Mathf.Clamp01((heard.Sparks-sparks)/dt/1400);sparks=heard.Sparks;
             scrape=Mathf.Lerp(scrape,rubbing,RefinedDrivingHandling.Blend(rubbing>scrape?22:7,dt));
             voice.Synth?.Set(new DrivingSynth.State{Active=true,Rpm=rpm,Load=load,Speed=speed,Slide=heard.Slide,Contact=heard.Contact,
-                Surface=heard.Surface,Scrape=scrape,Cylinders=cylinders,Rain=rain,Wet=wet,Horn=controls!=null&&controls.Horn?1:0,Away=1-Loudness});
+                Surface=heard.Surface,Scrape=scrape,Cylinders=cylinders,Rain=rain,Wet=wet,Horn=controls!=null&&controls.Horn?1:0,Away=1-Loudness,Inside=Inside?1:0});
             if(!running.isPlaying)running.Play();
             if(impactGain>0&&impactCooldown<=0)
             {
@@ -73,7 +75,7 @@ namespace VectorLab.Research
             if(heard.BrokenWindows>broken)Play(RefinedDrivingSound.Kind.GlassBreak,Mathf.Min(1,.45f+.15f*(heard.BrokenWindows-broken)),.12f);
             else if(heard.CrackedWindows+heard.BrokenWindows>cracked+broken)Play(RefinedDrivingSound.Kind.GlassCrack,.45f,.12f);
             cracked=heard.CrackedWindows;broken=heard.BrokenWindows;
-            if(shifted)Play(RefinedDrivingSound.Kind.Shift,.16f);
+            if(shifted)Play(RefinedDrivingSound.Kind.Shift,Inside?.07f:.035f);
             if(controls==null)return;
             if(clicks>=0&&controls.Clicks!=clicks)Play(controls.Clicks%2==1?RefinedDrivingSound.Kind.RelayOn:RefinedDrivingSound.Kind.RelayOff,.14f,.01f);
             if(strokes>=0&&controls.Strokes!=strokes)Play(RefinedDrivingSound.Kind.Wiper,Mathf.Lerp(.15f,.10f,rain),.05f);

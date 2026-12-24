@@ -900,7 +900,8 @@ namespace VectorLab.Research
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
                     if(CityActive)cityLife=new CityLife();
-                    if(OpenMapActive){spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
+                    spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
+                    if(OpenMapActive){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -1122,7 +1123,9 @@ namespace VectorLab.Research
                 if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
                 float signed=DrivingForwardSpeed;
                 float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,padBrake);
+                if(!scriptedDrive&&PadBacks(gas,signed)){reverse=Mathf.Max(reverse,padBrake);brake=KeyHeld(DriveKey.Brake)?1:0;}
                 if(OnFoot)gas=reverse=brake=desired=0;
+                if(!scriptedDrive||scriptedHelps)DriveAway(Mathf.Max(gas,reverse),signed);
                 lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
                 powertrain.EngineOn=controls.EngineOn;powertrain.Cranking=controls.Cranking;
@@ -1817,7 +1820,7 @@ namespace VectorLab.Research
         private void UpdateDrivingAudio()
         {
             if(drivingAudio==null)return;
-            drivingAudio.Distance=CarDistance;
+            drivingAudio.Distance=CarDistance;drivingAudio.Inside=InDriverSeat;
             drivingAudio.Update(running&&!failed&&!soundMuted&&solver!=null,powertrain.EngineRpm,
                 powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),DrivingForwardSpeed,pendingImpact,pendingShift,Time.unscaledDeltaTime,weather.Rain,weather.Film,controls,powertrain.Lever,spatialParkingBrake);
             pendingImpact=0;pendingShift=false;

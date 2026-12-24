@@ -108,18 +108,18 @@ namespace VectorLab.Research
             if(Mathf.Abs(DrivingForwardSpeed)>2){departed=true;return;}
             bool pad=menuPadUsed;string Key(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean);
             bool second=!pad&&(powertrain.ManualTransmission||powertrain.Lever.HasValue);
-            UiBox(x-12,y-(second?38:6),pad?690:600,second?68:36,new Color(.05f,.06f,.075f,.6f),8);
+            UiBox(x-12,y-(second?38:6),pad?800:720,second?68:36,new Color(.05f,.06f,.075f,.6f),8);
             if(powertrain.ManualTransmission&&!pad)UiKey(x,y-32,"1–6",PlayerText("GearHint"));
             else if(powertrain.Lever.HasValue&&!pad)UiKey(x,y-32,Key(DriveKey.LeverBack)+"  "+Key(DriveKey.LeverOn),PlayerText("LeverHint"));
             if(pad)
             {
                 float at=UiKey(x,y,MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),PlayerKorean),PlayerText("Axis.1"));
-                at=UiKey(at,y,MenuText.PadAxis(GameSettings.AxisOf(padProfile,2),PlayerKorean),PlayerText("Axis.2"));
+                at=UiKey(at,y,MenuText.PadAxis(GameSettings.AxisOf(padProfile,2),PlayerKorean),PlayerText(powertrain.ManualTransmission?"Axis.2":"BrakeBack"));
                 at=UiKey(at,y,MenuText.PadButton(gameSettings.PadButton(PadAction.Camera),PlayerKorean),PlayerText("Key.Camera"));
                 // The reset has no button of its own unless the player gave it one; the pause menu has it.
                 UiKey(at,y,MenuText.PadButton(gameSettings.PadButton(PadAction.Pause),PlayerKorean),PlayerText("Key.Pause"));return;
             }
-            float next=UiKey(x,y,Key(DriveKey.Forward),PlayerText("Key.Forward"));next=UiKey(next,y,Key(DriveKey.Brake),PlayerText("Key.Brake"));
+            float next=UiKey(x,y,Key(DriveKey.Forward),PlayerText("Key.Forward"));next=UiKey(next,y,Key(DriveKey.Reverse),PlayerText("Key.Reverse"));next=UiKey(next,y,Key(DriveKey.Brake),PlayerText("Key.Brake"));
             next=UiKey(next,y,Key(DriveKey.Camera),PlayerText("Key.Camera"));UiKey(next,y,Key(DriveKey.Reset),PlayerText("Key.Reset"));
         }
 
