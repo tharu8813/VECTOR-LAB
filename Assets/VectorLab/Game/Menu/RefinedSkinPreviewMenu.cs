@@ -146,6 +146,7 @@ namespace VectorLab.Research
         {
             keyCodesReady=false;steeringInput.Reset();
             AudioListener.volume=gameSettings.Volume;
+            spatialManualTransmission=gameSettings.Manual;spatialAbs=gameSettings.Abs;spatialTcs=gameSettings.Tcs;
             GraphicsRenderer?.Apply(gameSettings.Graphics,drivingCamera);
             padProfileLoaded=false;LoadPadProfile();
         }
@@ -196,12 +197,15 @@ namespace VectorLab.Research
             menu.Close();Time.timeScale=1;cameraSnap=true;steeringInput.Reset();
             if(menuDirty)SaveMenuSettings();
         }
+        // Gears and driving aids are part of the car since its last reset.
+        private bool OptionsBuilt=>spatialSession!=null&&powertrain.ManualTransmission==spatialManualTransmission&&
+            spatialSession.Rig.ExperimentalAbs==spatialAbs&&spatialSession.Rig.ExperimentalTcs==spatialTcs;
         private void LoadThen(Action step){menuLoad=step;menuLoadFrame=Time.frameCount;}
         public void StartDriving()=>LoadThen(()=>
         {
             var map=(SpatialMap)Enum.Parse(typeof(SpatialMap),GameMenu.Known(MapNames,gameSettings.LastMap));
             // The map behind the main menu is ready to drive.
-            bool ready=map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume;
+            bool ready=map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume&&OptionsBuilt;
             CloseMenu();
             if(ready)RunPreview();else{spatialMap=map;carName=gameSettings.LastCar;ResetPreview();}
         });
@@ -421,9 +425,9 @@ namespace VectorLab.Research
         }
         private void ReleaseMenu()
         {
-            if(menu==null)return;
             if(menuDirty)SaveMenuSettings();
-            Time.timeScale=1;menuTitle=null;
+            if(menu!=null)Time.timeScale=1;
+            menuTitle=speedStyle=null;
             if(menuFont!=null)Destroy(menuFont);menuFont=null;
         }
     }

@@ -1007,9 +1007,9 @@ namespace VectorLab.Research
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1+i)))
                     {SelectTrack((RefinedDrivingTrack.Mode)i);return;}
                 }
-                if(Input.GetKeyDown(KeyCode.F2)){gamepadEnabled=!gamepadEnabled;gearRequest.Clear();ClearGamepad();}
+                if(DevelopmentKeys&&Input.GetKeyDown(KeyCode.F2)){gamepadEnabled=!gamepadEnabled;gearRequest.Clear();ClearGamepad();}
                 // V toggles the virtual sink only; never opens a physical device.
-                if(Input.GetKeyDown(KeyCode.N))
+                if(DevelopmentKeys&&Input.GetKeyDown(KeyCode.N))
                 {
                     if(nativeVirtualRequested)StopVirtualFeedback("User stop");
                     else if(FeedbackPermitted&&virtualProfile.Valid)
@@ -1019,7 +1019,7 @@ namespace VectorLab.Research
                         nativeVirtualRequested=nativeVirtual.Open(WindowsFfbPlatform);
                     }
                 }
-                if(Input.GetKeyDown(KeyCode.V))
+                if(DevelopmentKeys&&Input.GetKeyDown(KeyCode.V))
                 {
                     if(feedbackOutput.Status==SpatialFeedbackOutput.State.Fault)feedbackOutput.AcknowledgeFault();
                     else if(virtualFeedbackRequested)StopVirtualFeedback("User stop");
@@ -1027,14 +1027,14 @@ namespace VectorLab.Research
                 }
                 SampleGamepad();
                 if(KeyPressed(DriveKey.Reset)){ResetPreview();return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F12)&&spatialPhysicalPowertrain){ToggleSpatialOption(5);return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F11)&&spatialPhysicalPowertrain){ToggleSpatialOption(4);return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F4)){ToggleSpatialOption(3);return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F7)){ToggleSpatialOption(0);return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F8)){ToggleSpatialOption(1);return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F10)){ToggleSpatialOption(2);return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F12)&&spatialPhysicalPowertrain){ToggleSpatialOption(5);return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F11)&&spatialPhysicalPowertrain){ToggleSpatialOption(4);return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F4)){ToggleSpatialOption(3);return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F7)){ToggleSpatialOption(0);return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F8)){ToggleSpatialOption(1);return;}
+                if(spatialDrivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.F10)){ToggleSpatialOption(2);return;}
                 if(running&&spatialSession!=null&&powertrain.ManualTransmission&&!HPatternActive)
                 {
                     if(Input.GetKeyDown(KeyCode.Minus)||Input.GetKeyDown(KeyCode.KeypadMinus))gearRequest.Request(-1);
@@ -1051,11 +1051,11 @@ namespace VectorLab.Research
                 if(KeyPressed(DriveKey.Camera))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
                 if(KeyPressed(DriveKey.Mute)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
-                if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
+                if(Input.GetKeyDown(KeyCode.F3))CycleDevelopmentHud();
                 if(Input.GetKeyDown(KeyCode.F9))SaveDrivingDiagnostic("manual",null);
                 if(KeyPressed(DriveKey.Pause))ToggleDrivingPause();
             }
-            if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}if(!running&&solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
+            if(drivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}if(!running&&solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
             if(!running||solver==null||failed)return;
             try
             {
@@ -2660,7 +2660,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){if(!DrawMenu())DrivingGui();return;}
+            if(drivingMode&&Application.isPlaying){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();}return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");

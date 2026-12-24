@@ -70,6 +70,9 @@ namespace VectorLab.Research
             float until=Time.unscaledTime+4;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
             yield return MenuCheckPicture(folder,"07-driving-mph");
+            spatialParkingBrake=true;yield return MenuCheckPicture(folder,"07-driving-notice");spatialParkingBrake=false;
+            CycleDevelopmentHud();yield return MenuCheckPicture(folder,"07-development");CycleDevelopmentHud();CycleDevelopmentHud();
+            MenuCheckRequire(PlayerInstruments,"F3 leads back to the instruments");
             OpenMenu(MenuPage.Pause);
             for(int i=0;i<4;i++)yield return null;
             int ticks=completed;var place=DrivingCenter;float speed=DrivingForwardSpeed;
@@ -81,8 +84,11 @@ namespace VectorLab.Research
             for(int i=0;i<30;i++)yield return null;
             MenuCheckRequire(running&&completed>ticks,"Resumes");
             MenuCheckRequire(DrivingForwardSpeed>speed*.8f,"Keeps its speed over the pause");
-            OpenMenu(MenuPage.Pause);MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
+            OpenMenu(MenuPage.Pause);MenuCheckPick("Settings");MenuCheckGo("Gears");menu.Adjust(1);MenuCheckGo("Tcs");menu.Adjust(1);
+            MenuCheckRequire(!OptionsBuilt,"Gears wait for a reset");menu.Cancel();MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
+            MenuCheckRequire(OptionsBuilt&&powertrain.ManualTransmission&&!spatialSession.Rig.ExperimentalTcs,"Manual gears without traction control");
+            yield return MenuCheckPicture(folder,"09-manual");
             outsideTrack=true;PausePreview();yield return null;yield return null;
             MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="ResetCar","The edge of the map opens the pause menu");
             yield return MenuCheckPicture(folder,"10-outside");
@@ -103,7 +109,7 @@ namespace VectorLab.Research
             QualitySettings.vSyncCount=vsync;scriptedDrive=false;
             SaveMenuSettings();
             var again=new GameSettingsStore(Path.GetDirectoryName(menuStore.FilePath));var read=again.Load();
-            MenuCheckRequire(again.Message==null&&read.Mph&&read.LastMap=="Meadow"&&read.LastTime=="Evening"&&read.Key(DriveKey.Camera)=="X"&&read.Volume==.4f,"Settings file read back");
+            MenuCheckRequire(again.Message==null&&read.Mph&&read.Manual&&!read.Tcs&&read.Abs&&read.LastMap=="Meadow"&&read.LastTime=="Evening"&&read.Key(DriveKey.Camera)=="X"&&read.Volume==.4f,"Settings file read back");
             MenuCheckRequire(!failed,"Simulation healthy");
             if(menuCheckError==null)Debug.Log(FormattableString.Invariant($"VECTOR LAB MENU CHECK PASS | meadow ready after {load:F2} s | frame{times} | {Screen.width}x{Screen.height}"));
             else Debug.LogError("VECTOR LAB MENU CHECK FAIL | "+menuCheckError);

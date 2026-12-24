@@ -83,7 +83,7 @@ Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하
 
 Unity 메뉴 **Vector Lab > Open Spatial Driving Experiment**로 별도 `Assets/VectorLab/SpatialDriving.unity` 씬을 생성/열고 Play한다. 기존 `Open Softbody Driving Alpha`는 그대로 남는다. 실험 씬은 평지 자유 주행만 제공하며 벽 충돌 시나리오 및 경사/요철 렌더링은 다음 단계다. 기존 세단 스킨은 같은 공간 모델의 실제 차체 노드에 바인딩하고, 네 바퀴 위치는 별도 시각 오프셋 없이 실제 XYZ 허브 좌표에 맞춘다. 분리된 바퀴도 표시한다. 바퀴 자세는 아직 평면 레일 방향과 스칼라 회전으로 표현한다.
 
-- WASD/방향키: 운전, Space: 제동, R: 초기화, P: 일시 정지, C: 카메라, M: 소리, B: 구조 노드 연결, F3: 계측, F9: 진단 파일.
+- WASD/방향키: 운전, Space: 제동, R: 초기화, P: 일시 정지, C: 카메라, M: 소리, F3: 개발용 화면(한 번 더 누르면 계측), F9: 진단 파일. B(구조 노드 연결)와 아래의 시험 키는 개발용 화면이 켜져 있을 때만 쓴다.
 - F5: Open/LimitedSlip/Locked 순환(초기화), F6: 가이드 파손 활성화/비활성화(초기화, 기본 OFF).
 - **Vector Lab > Build Windows Spatial Experiment**는 별도 `Builds/SpatialDriving/` 하위 폴더에 Windows 실행 파일을 생성한다. 기존 알파용 ZIP 스크립트는 바꾸지 않았다.
 - 생성한 실행 파일을 `-batchmode -nographics -vector-spatial-startup-check -logFile spatial-startup.log` 옵션으로 실행하면 실제 씬 초기화, 메시 계층, 72개의 가속 틱과 네 허브의 시각 좌표 일치를 검사하고 PASS/FAIL 및 종료 코드를 기록한다.

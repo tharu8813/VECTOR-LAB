@@ -112,6 +112,9 @@ namespace VectorLab.Game.Menu
                 case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
                 case "Language":Settings.Language=(MenuLanguage)(((int)Settings.Language+direction+3)%3);break;
                 case "Graphics":Settings.Graphics=(GraphicsPreset)(((int)Settings.Graphics+direction+3)%3);break;
+                case "Gears":Settings.Manual=!Settings.Manual;break;
+                case "Abs":Settings.Abs=!Settings.Abs;break;
+                case "Tcs":Settings.Tcs=!Settings.Tcs;break;
                 case "Units":Settings.Mph=!Settings.Mph;break;
                 case "Fullscreen":Settings.Fullscreen=!Settings.Fullscreen;displayPending=true;break;
                 case "Resolution":
@@ -203,6 +206,7 @@ namespace VectorLab.Game.Menu
                 // Also names who made the car.
                 if(id=="Car")return MenuText.About(Known(host.Cars,Settings.LastCar),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
+                if(id=="Gears"||id=="Abs"||id=="Tcs")return Text(settingsFrom==MenuPage.Pause?"ResetHint":id+"Hint");
                 if(id=="Sensitivity")return Text("SensitivityHint");
                 if(Page==MenuPage.Pad&&Settings.Profile(host.StoredPadProfile).ExplicitDevices)return Text("ExplicitPad");
                 return "";
@@ -236,6 +240,9 @@ namespace VectorLab.Game.Menu
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
                     Add("Sensitivity",Text("Sensitivity"),RowKind.Slider,Percent(Settings.SteeringSensitivity),
                         fraction:(Settings.SteeringSensitivity-GameSettings.MinSensitivity)/(GameSettings.MaxSensitivity-GameSettings.MinSensitivity));
+                    Add("Gears",Text("Gears"),RowKind.Choice,Text(Settings.Manual?"Gears.Manual":"Automatic"));
+                    Add("Abs",Text("Abs"),RowKind.Choice,Switch(Settings.Abs));
+                    Add("Tcs",Text("Tcs"),RowKind.Choice,Switch(Settings.Tcs));
                     Add("OpenKeys",Text("OpenKeys"));Add("OpenPad",Text("OpenPad"));Add("Back",Text("Back"));break;
                 case MenuPage.Keys:
                     for(int i=0;i<GameSettings.KeyCount;i++)

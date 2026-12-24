@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Vector3=UnityEngine.Vector3;
 using VectorLab.Game.Menu;
 using VectorLab.Research;
 
@@ -11,7 +12,7 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         private static GameSettings Changed()
         {
-            var s=new GameSettings{Language=MenuLanguage.English,Graphics=GraphicsPreset.Low,Width=1920,Height=1080,Fullscreen=true,Mph=true,
+            var s=new GameSettings{Language=MenuLanguage.English,Graphics=GraphicsPreset.Low,Width=1920,Height=1080,Fullscreen=true,Mph=true,Manual=true,Abs=false,Tcs=false,
                 Volume=.35f,SteeringSensitivity=.8f,LastMap="Meadow",LastTime="Night",LastCar="Sedan"};
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
@@ -24,14 +25,14 @@ namespace VectorLab
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
-                read.Graphics==GraphicsPreset.Low&&read.Mph&&read.Fullscreen&&read.Volume==.35f,"Read values");
+                read.Graphics==GraphicsPreset.Low&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f,"Read values");
             Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
             Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
             foreach(string broken in new[]{null,"","{","[]","null","hello","{\"volume\":}","{\"volume\":1} x","{\"a\":\"\\q\"}","{\"version\":1,}",new string('[',5000),
                 "{\"a\":1e999}",changed.Substring(0,changed.Length/2)})
                 Require(GameSettings.Decode(broken,out read)==GameSettings.Source.Broken&&read.Encode()==defaults,"Broken text gives defaults: "+broken);
             foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
-                "\"mph\":1","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
+                "\"mph\":1","\"abs\":0","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
                 "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":6}","\"lastMap\":2","\"fullscreen\":null"})
             {
                 Require(GameSettings.Decode("{\"version\":1,"+bad+"}",out read)==GameSettings.Source.Repaired&&read.Encode()==defaults,"Unusable value gives its default: "+bad);
@@ -184,12 +185,13 @@ namespace VectorLab
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
             Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Settings,"Settings open");
-            foreach(string id in new[]{"Language","Graphics","Resolution","Fullscreen","Volume","Units","Sensitivity","OpenKeys","OpenPad","Back"})Go(menu,id);
+            foreach(string id in new[]{"Language","Graphics","Resolution","Fullscreen","Volume","Units","Sensitivity","Gears","Abs","Tcs","OpenKeys","OpenPad","Back"})Go(menu,id);
             Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
             menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
             Go(menu,"Sensitivity");for(int i=0;i<30;i++)menu.Adjust(1);Require(s.SteeringSensitivity==1.5f,"Most sensitive");
             for(int i=0;i<10;i++)menu.Adjust(-1);Require(s.SteeringSensitivity==1,"Back to exactly the default");
             Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");
+            Go(menu,"Gears");menu.Adjust(1);Require(s.Manual&&menu.Note.Contains("1–6"),"Manual gears are explained");Go(menu,"Tcs");menu.Submit();Require(!s.Tcs&&s.Abs,"Traction control off");
             Go(menu,"Resolution");Require(s.Width==0,"Automatic size");menu.Adjust(-1);Require(s.Width==1920,"Sizes go round");menu.Adjust(1);menu.Adjust(1);Require(s.Width==1280,"Smallest after automatic");
             Require(!host.Calls.Contains("display"),"Display waits to be applied");
             Go(menu,"ApplyDisplay");menu.Submit();Require(host.Calls.Contains("display")&&menu.Rows[menu.Focus].Enabled,"Applied, focus on a usable row");
@@ -218,6 +220,28 @@ namespace VectorLab
             Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
             Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");
             Console.WriteLine("Menu navigation: every page by up, down, select and back");
+        }
+        public static void Notices()
+        {
+            foreach(DrivingNotices.Notice notice in Enum.GetValues(typeof(DrivingNotices.Notice)))Require(MenuText.Has("Notice."+notice),"Text of "+notice);
+            var list=new List<DrivingNotices.Notice>();const RefinedDrivingPowertrain.ShiftDecision none=RefinedDrivingPowertrain.ShiftDecision.None;
+            DrivingNotices.Collect(null,true,1,none,list);Require(list.Count==0,"No car");
+            var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true);
+            for(int i=0;i<120;i++){s.Step(new RefinedSpatialDrivingSession.Input(.5f,0f,0f));DrivingNotices.Collect(s,false,.5f,none,list);Require(list.Count==0,"A sound car has no notices: "+string.Join(",",list));}
+            DrivingNotices.Collect(s,true,0,none,list);Require(list.Count==0,"Parked");
+            DrivingNotices.Collect(s,true,1,RefinedDrivingPowertrain.ShiftDecision.OverRev,list);
+            Require(list.Count==2&&list[0]==DrivingNotices.Notice.ParkingBrake&&list[1]==DrivingNotices.Notice.OverRev,"Parking brake and wrong gear");
+            // Into a wall at 90 km/h.
+            s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,obstacles:new[]{new StaticBoxContact(new Vector3(-5,-.5f,4),new Vector3(5,2,5))});
+            var push=new Vector3(0,0,25);var model=s.Rig.Model;
+            for(int i=0;i<model.NodeCount;i++)if(!model.Node(i).Fixed)s.Rig.Solver.ApplyImpulse(i,push*model.Node(i).Mass);
+            for(int i=0;i<4;i++)s.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,push*RefinedSpatialSuspension.WheelMass);
+            for(int i=0;i<120;i++)s.Step(new RefinedSpatialDrivingSession.Input(0f,0f,0f));
+            DrivingNotices.Collect(s,true,1,RefinedDrivingPowertrain.ShiftDecision.OverRev,list);
+            Require(list.Count>0&&list.Count<=DrivingNotices.Most,"Damage is reported: "+list.Count);
+            Require(list[0]<DrivingNotices.Notice.ParkingBrake,"Damage comes first: "+list[0]);
+            for(int i=1;i<list.Count;i++)Require(list[i]>list[i-1],"Most serious first");
+            Console.WriteLine("Driving notices after a wall at 90 km/h: "+string.Join(", ",list));
         }
         public static void Text()
         {

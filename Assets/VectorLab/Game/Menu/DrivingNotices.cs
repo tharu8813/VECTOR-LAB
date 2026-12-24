@@ -1,0 +1,39 @@
+using System;
+using System.Collections.Generic;
+using VectorLab.Research;
+
+namespace VectorLab.Game.Menu
+{
+    // What the player needs to be told about the car, most serious first.
+    // Independent of Unity; the texts are in MenuText under "Notice.".
+    public static class DrivingNotices
+    {
+        public enum Notice { EngineFailed, TransferFailed, BrakesFailed, WheelLost, Stalled, BrakesWeak, SuspensionBroken, CoolantEmpty, EngineHot, ClutchHot, CoolantLeak, ParkingBrake, OverRev, StopFirst }
+        public const int Most=3;
+        public static bool Serious(Notice notice)=>notice<=Notice.WheelLost;
+        public static void Collect(RefinedSpatialDrivingSession session,bool parkingBrake,float throttle,RefinedDrivingPowertrain.ShiftDecision shift,List<Notice> into)
+        {
+            into.Clear();
+            if(session==null)return;
+            var rig=session.Rig;var assists=new SpatialAssistHudData(session);var power=new SpatialPowertrainHudData(session);
+            void Add(bool on,Notice notice){if(on&&into.Count<Most)into.Add(notice);}
+            bool failed=power.Has(SpatialPowertrainHudData.Warning.EngineFailed),lost=rig.DetachedWheelCount>0;
+            Add(failed,Notice.EngineFailed);
+            Add(power.Has(SpatialPowertrainHudData.Warning.TransferFailed),Notice.TransferFailed);
+            Add(assists.BrakeFailed,Notice.BrakesFailed);
+            Add(lost,Notice.WheelLost);
+            Add(!failed&&session.ExperimentalIgnition&&!rig.PhysicalEngineRunning,Notice.Stalled);
+            // A lost wheel takes its brake and its arms along; that is said once.
+            Add(assists.BrakeDegraded&&!assists.BrakeFailed&&!lost,Notice.BrakesWeak);
+            Add(rig.BrokenGuideCount>0&&!lost,Notice.SuspensionBroken);
+            bool empty=power.Has(SpatialPowertrainHudData.Warning.DryCoolant);
+            Add(empty,Notice.CoolantEmpty);
+            Add(power.Has(SpatialPowertrainHudData.Warning.EngineHot),Notice.EngineHot);
+            Add(power.Has(SpatialPowertrainHudData.Warning.ClutchHot),Notice.ClutchHot);
+            Add(!empty&&power.Has(SpatialPowertrainHudData.Warning.Leak|SpatialPowertrainHudData.Warning.LowCoolant),Notice.CoolantLeak);
+            Add(parkingBrake&&throttle>.05f,Notice.ParkingBrake);
+            Add(shift==RefinedDrivingPowertrain.ShiftDecision.OverRev,Notice.OverRev);
+            Add(shift==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock,Notice.StopFirst);
+        }
+    }
+}

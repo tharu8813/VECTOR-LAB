@@ -28,6 +28,8 @@ namespace VectorLab.Game.Menu
         // 0 x 0 leaves the size to the game.
         public int Width,Height;
         public bool Fullscreen,Mph;
+        // Take effect when the car is built anew.
+        public bool Manual,Abs=true,Tcs=true;
         public float Volume=1,SteeringSensitivity=1;
         public string LastMap="",LastTime="",LastCar="";
         private string[] keys=(string[])DefaultKeys.Clone();
@@ -165,6 +167,9 @@ namespace VectorLab.Game.Menu
             Line("volume",Number(Volume));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
+            Line("manualGears",Flag(Manual));
+            Line("abs",Flag(Abs));
+            Line("tcs",Flag(Tcs));
             Line("lastMap",MenuJson.Quote(LastMap));
             Line("lastTime",MenuJson.Quote(LastTime));
             Line("lastCar",MenuJson.Quote(LastCar));
@@ -199,6 +204,9 @@ namespace VectorLab.Game.Menu
             if(Has("volume",out item))bad|=!Ranged(item,0,1,ref settings.Volume);
             if(Has("mph",out item))bad|=!Flagged(item,ref settings.Mph);
             if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);
+            if(Has("manualGears",out item))bad|=!Flagged(item,ref settings.Manual);
+            if(Has("abs",out item))bad|=!Flagged(item,ref settings.Abs);
+            if(Has("tcs",out item))bad|=!Flagged(item,ref settings.Tcs);
             if(Has("lastMap",out item))bad|=!Name(item,ref settings.LastMap);
             if(Has("lastTime",out item))bad|=!Name(item,ref settings.LastTime);
             if(Has("lastCar",out item))bad|=!Name(item,ref settings.LastCar);
