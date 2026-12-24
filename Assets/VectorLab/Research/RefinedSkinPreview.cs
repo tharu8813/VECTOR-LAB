@@ -426,7 +426,7 @@ namespace VectorLab.Research
             // Windowed render check through the normal player loop (needs a real
             // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
             if(drivingMode&&!Application.isBatchMode&&(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0||
-                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-crash-film")>=0))
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-crash-film")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-effects")>=0))
             {
                 yield return RenderCheck();
                 yield break;
@@ -940,6 +940,7 @@ namespace VectorLab.Research
                 CreateDrivingVisuals();
                 CreateDrivingAudio();
             }
+            DrivingEffectsSlot.Current?.Begin(spatialSession,sedanAsset,transform);
             limit=drivingMode?int.MaxValue:roof?30:24;completed=0;tickClock.Reset();spatialRenderDirty=false;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(drivingMode)running=true;
             else if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
@@ -1159,6 +1160,7 @@ namespace VectorLab.Research
                     wheelAngles[i]=(wheelAngles[i]+(float)(angular*Dt*Mathf.Rad2Deg))%360f;
                 }
                 if(spatialSession!=null)spatialSnapshots.Capture(spatialSession,wheelAngles);
+                DrivingEffectsSlot.Current?.Step();
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
             completed++;
@@ -1332,6 +1334,7 @@ namespace VectorLab.Research
                 {
                     sedanBinding.LocalRotationAware=localSkinRotation;
                     sedanBinding.CopyVertices(pose,sedanVertices,components);
+                    DrivingEffectsSlot.Current?.Body(sedanVertices);
                     sedanMesh.vertices=sedanVertices;
                     if(topologyChanged)
                     {
@@ -1792,6 +1795,7 @@ namespace VectorLab.Research
                 catch(Exception e){StopOnError(e);return;}
             }
             UpdateDrivingAudio();
+            DrivingEffectsSlot.Current?.Draw(TimeOfDay);
             if(solver==null||drivingCamera==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
@@ -1910,6 +1914,18 @@ namespace VectorLab.Research
             {
                 Application.runInBackground=true;yield return null;
                 yield return CrashFilm(args[film+1],float.Parse(args[film+2],System.Globalization.CultureInfo.InvariantCulture));yield break;
+            }
+            int effects=Array.IndexOf(args,"-vector-render-effects");
+            if(effects>=0)
+            {
+                Application.runInBackground=true;yield return null;showDrivingHud=false;var view=drivingCamera;
+                yield return DrivingEffectsSlot.Current.Film(args[effects+1],view,this,name=>
+                {
+                    if(Enum.TryParse(name,out SpatialDaytime.Time light)){SetTimeOfDay(light);return;}
+                    spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),name);spatialAbs=spatialTcs=false;
+                    drivingCamera=view;ResetPreview();PausePreview();drivingCamera=null;
+                });
+                yield break;
             }
             // Without focus the player pauses and the frame never comes.
             Application.runInBackground=true;
@@ -2713,6 +2729,7 @@ namespace VectorLab.Research
         private void Release()
         {
             gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;
+            DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
             tickClock.Reset();spatialRenderDirty=false;spatialPoseInterpolated=false;spatialSnapshots=null;
