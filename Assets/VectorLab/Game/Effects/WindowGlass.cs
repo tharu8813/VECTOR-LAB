@@ -38,6 +38,7 @@ namespace VectorLab.Game
         public float LastShock(int pane)=>shocks[pane];
         public float LastBend(int pane)=>bends[pane];
         private readonly float[] shocks,bends;
+        // The sedan as it is drawn, with its body already fitted to the wheels.
         public WindowGlass(RefinedSedanAsset sedan,RefinedFrontChassis model)
         {
             var paneIds=new List<int[]>();var paneRest=new List<Vector3[]>();
@@ -50,7 +51,7 @@ namespace VectorLab.Game
                     if(four.Count!=4)continue;
                     // The source writes each window's corners in order around it.
                     four.Sort();var at=new Vector3[4];
-                    for(int k=0;k<4;k++)at[k]=RefinedDrivingVisualGeometry.AlignBodyVertex(sedan.vertices[four[k]])+RefinedSedanBinding.AssetOffset;
+                    for(int k=0;k<4;k++)at[k]=sedan.vertices[four[k]]+RefinedSedanBinding.AssetOffset;
                     if((at[2]-at[0]).magnitude<.3f)continue; // mirror
                     paneIds.Add(four.ToArray());paneRest.Add(at);
                 }

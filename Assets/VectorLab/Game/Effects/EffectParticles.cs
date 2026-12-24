@@ -8,7 +8,7 @@ namespace VectorLab.Game
     public sealed class EffectParticles
     {
         public enum Kind { Smoke, Dust, Spark, Glass }
-        public const int Puffs=384,Sparks=384,Crumbs=256,Capacity=Puffs+Sparks+Crumbs;
+        public const int Puffs=384,Sparks=384,Crumbs=384,Capacity=Puffs+Sparks+Crumbs;
         public struct Particle
         {
             public Vector3 Position,Velocity;

@@ -42,16 +42,25 @@ namespace VectorLab.Game
             }
             pick("Runway");Look(new Vector3(3,1.6f,-5),Vector3.zero);
             for(int i=0;i<150;i++)yield return null;
-            Drive(140,1);Look(new Vector3(3,1.2f,-4.6f),new Vector3(0,0,-1));yield return Picture("burnout");
-            Drive(1500,1,0,0,21);Drive(45,0,1,.5f);Look(new Vector3(2.8f,1.9f,-7),new Vector3(0,0,-1));yield return Picture("skid");
+            Drive(230,1);Look(new Vector3(3,1.2f,-4.6f),new Vector3(0,0,-1));yield return Picture("burnout");
+            Drive(1500,1,0,0,21);Drive(85,0,1,.5f);Look(new Vector3(2.8f,1.9f,-7),new Vector3(0,0,-1));yield return Picture("skid");
             Drive(500,0,1);Look(new Vector3(1.5f,2.6f,6),new Vector3(0,-.3f,-9));yield return Picture("skid-end");
             pick("Meadow");Drive(1500,1,0,0,12);Look(new Vector3(3.2f,1.4f,-5),Vector3.zero);for(int i=0;i<60;i++)yield return null;
             yield return Picture("dirt");
-            Drive(110,0,1,1);Look(new Vector3(3,2,-7),Vector3.zero);yield return Picture("grass");
+            Drive(130,.3f,0,1);Drive(75,0,1);Look(new Vector3(3,2,-7),Vector3.zero);yield return Picture("grass");
             Drive(400,0,1);Look(new Vector3(1.5f,3,6),new Vector3(0,-.3f,-8));yield return Picture("meadow-end");
             yield return Crash("crack",7);
             yield return Crash("break",15);
             pick("CrashArea");Look(new Vector3(3.6f,1.5f,.4f),new Vector3(0,.2f,.2f));yield return Picture("reset");
+            // Into the long side wall at a shallow angle, then along it.
+            for(int i=0;i<2400&&preview.DrivingCenter.z<34;i++)
+            {
+                var at=preview.DrivingCenter;var heading=preview.DrivingHeading;
+                var to=new Vector3(-22,0,Mathf.Max(26,at.z+7))-at;
+                float turn=Mathf.DeltaAngle(Mathf.Atan2(heading.x,heading.z)*Mathf.Rad2Deg,Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg);
+                Drive(1,preview.DrivingForwardSpeed<9?1:0,0,turn/25);
+            }
+            Look(new Vector3(3.4f,1.5f,4.6f),new Vector3(-.8f,-.1f,.2f));yield return Picture("scrape");
             pick("Night");yield return Crash("night",15);
             Application.Quit(0);
         }

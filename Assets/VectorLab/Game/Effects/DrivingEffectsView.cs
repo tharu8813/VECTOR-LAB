@@ -119,7 +119,7 @@ namespace VectorLab.Game
             var light=Light(time);
             DrawMarks(light);DrawParticles(light);DrawWindows(light);
         }
-        private static readonly Vector4[] MarkColors={new Vector4(.012f,.012f,.013f,.86f),new Vector4(.085f,.055f,.032f,.62f),new Vector4(.055f,.042f,.022f,.72f)};
+        private static readonly Vector4[] MarkColors={new Vector4(.004f,.004f,.0045f,.95f),new Vector4(.062f,.036f,.018f,.82f),new Vector4(.045f,.032f,.016f,.82f)};
         private void DrawMarks(Color light)
         {
             var ring=effects.Marks;long from=Math.Max(ring.Dirty,ring.Count-SkidMarks.Budget);
@@ -155,7 +155,7 @@ namespace VectorLab.Game
                     case EffectParticles.Kind.Smoke:color=new Vector4(.72f,.73f,.75f,p.Strength*(1-t)*(1-t)*Mathf.Clamp01(t*12));turn+=p.Age*.5f;break;
                     case EffectParticles.Kind.Dust:color=new Vector4(.44f,.34f,.23f,p.Strength*(1-t)*Mathf.Clamp01(t*10));turn+=p.Age*.4f;break;
                     // White hot, then orange, then out.
-                    case EffectParticles.Kind.Spark:color=new Vector4(7,3.4f*(1-.6f*t),1.3f*(1-t)*(1-t),p.Strength*(1-t*t));extra=p.Velocity*.016f;turn=-1;break;
+                    case EffectParticles.Kind.Spark:color=new Vector4(7,3.4f*(1-.6f*t),1.3f*(1-t)*(1-t),p.Strength*(1-t*t));extra=p.Velocity*.024f;turn=-1;break;
                     default:color=new Vector4(.55f+.35f*p.Strength,.68f+.3f*p.Strength,.68f+.3f*p.Strength,Mathf.Clamp01(4*(1-t))*.9f);turn=-2-p.Turn-(p.Velocity.y!=0?p.Age*9:0);break;
                 }
                 for(int k=0;k<4;k++)
@@ -175,7 +175,7 @@ namespace VectorLab.Game
                     if(glass[p]==WindowGlass.State.Whole){corners[4*p]=Vector4.zero;continue;}
                     float width=(glass.Rest(p,1)-glass.Rest(p,0)+glass.Rest(p,2)-glass.Rest(p,3)).magnitude*.5f,
                         height=(glass.Rest(p,3)-glass.Rest(p,0)+glass.Rest(p,2)-glass.Rest(p,1)).magnitude*.5f;
-                    v=glass[p]==WindowGlass.State.Cracked?GlassPattern.Cracks(p,glass.CrackU(p),glass.CrackV(p),width,height,Add,v):GlassPattern.Remains(p,width,height,Add,v);
+                    v=glass[p]==WindowGlass.State.Cracked?GlassPattern.Cracks(p,glass.CrackU(p),glass.CrackV(p),width,height,Add,v):GlassPattern.Remains(p,p==0||p==glass.Count-1,width,height,Add,v);
                 }
                 void Add(int at,int pane,float u,float w,float x,float y,float inset,Vector4 color)
                 {if(at<GlassVertices)windows.Vertices[at]=new Vertex{Position=Vector3.zero,Extra=new Vector3(pane,inset,0),Color=color,Data=new Vector4(u,w,x,y)};}

@@ -163,7 +163,7 @@ namespace VectorLab.Game
             for(int k=0;k<count;k++)
                 Particles.Emit(EffectParticles.Kind.Spark,at+Particles.Scatter()*.05f,
                     slide*(.25f+.6f*Particles.Next())+n*(1+2.5f*Particles.Next())+Particles.Scatter()*(1.2f+.22f*pace)+Vector3.up*(1.6f*Particles.Next()),
-                    .2f+.65f*Particles.Next(),.006f+.006f*Particles.Next(),0,.6f+.4f*Particles.Next(),ground.y+.01f);
+                    .2f+.65f*Particles.Next(),.0022f+.0024f*Particles.Next(),0,.6f+.4f*Particles.Next(),ground.y+.01f);
         }
         // Tree trunks are the thin solids of the meadow.
         private bool Wood(Vector3 at)
@@ -178,10 +178,10 @@ namespace VectorLab.Game
             var center=Glass.Point(pane,.5f,.5f,solver);var middle=session.Center;
             var outward=center-middle;outward.y=0;outward=outward.normalized;
             float floor=Ground(session.Road,center.x,center.z,out _).y+.012f;
-            for(int k=0;k<30;k++)
+            for(int k=0;k<46;k++)
                 Particles.Emit(EffectParticles.Kind.Glass,Glass.Point(pane,.05f+.9f*Particles.Next(),.05f+.9f*Particles.Next(),solver),
                     speed*(.7f+.3f*Particles.Next())+outward*(.4f+1.4f*Particles.Next())+Particles.Scatter()*.8f,
-                    4+3*Particles.Next(),.012f+.02f*Particles.Next(),0,.5f+.5f*Particles.Next(),floor);
+                    4+3*Particles.Next(),.005f+.011f*Particles.Next(),0,.5f+.5f*Particles.Next(),floor);
         }
         private void Fill()
         {

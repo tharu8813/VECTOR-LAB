@@ -15,7 +15,13 @@ namespace VectorLab
     {
         private static void Require(bool ok,string message)
         {if(!ok)throw new InvalidOperationException("Driving effects: "+message);}
-        private static RefinedSedanAsset Sedan()=>RefinedSedanAsset.Parse(File.ReadAllText("Assets/VectorLab/Sedan.json"));
+        // Fitted to the wheels like the player does before drawing.
+        private static RefinedSedanAsset Sedan()
+        {
+            var sedan=RefinedSedanAsset.Parse(File.ReadAllText("Assets/VectorLab/Sedan.json"));
+            for(int i=0;i<sedan.vertices.Length;i++)sedan.vertices[i]=RefinedDrivingVisualGeometry.AlignBodyVertex(sedan.vertices[i]);
+            return sedan;
+        }
         private static RefinedSpatialDrivingSession Car(RefinedSpatialRoad road=null,StaticBoxContact[] boxes=null,SpatialObstacleField field=null,bool assists=false)
         {
             var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:road,breakable:true,
@@ -81,8 +87,8 @@ namespace VectorLab
         private static string Hills()
         {
             var road=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Meadow).CreateRoad();
-            var s=Car(road);var e=new DrivingEffects(s,null);
-            Launch(s,new Vector3(6,0,12));bool dust=false;
+            var s=Car(road);var e=new DrivingEffects(s,Sedan());
+            Launch(s,new Vector3(6,0,12));e.Glass.Follow(s.Rig.Solver);bool dust=false;
             for(int i=0;i<300;i++){s.Step(new Input(brake:i>40));e.Step();dust|=Count(e,EffectParticles.Kind.Dust)>0;Require(Count(e,EffectParticles.Kind.Smoke)==0,"No rubber smoke on soil");}
             int dirt=0,grass=0;
             for(long i=0;i<e.Marks.Count;i++)
@@ -93,6 +99,7 @@ namespace VectorLab
                 if(p.Surface==DrivingSurface.Dirt)dirt++;else if(p.Surface==DrivingSurface.Grass)grass++;else Require(false,"No asphalt here");
                 Require(p.Surface==DrivingEffects.SurfaceAt(road,p.A.x,p.A.z),"Mark starts on its own surface");
             }
+            for(int p=0;p<e.Glass.Count;p++)Require(e.Glass[p]==WindowGlass.State.Whole,"No cracks from the hills "+p);
             Require(dust&&dirt>3&&grass>10,"Dirt and grass both take marks "+dirt+" "+grass);
             return dirt+" on dirt, "+grass+" on grass";
         }
@@ -113,7 +120,7 @@ namespace VectorLab
 
         public static void Sparks()
         {
-            long slow=0,fast=0,rock=0,tree=0,most=0;bool bark=false;
+            long slow=0,fast=0,rock=0,tree=0,most=0;int along=0;bool bark=false;
             long Hit(float speed)
             {
                 var s=Car(null,new[]{Wall(2.6f)});var e=new DrivingEffects(s,null);Launch(s,new Vector3(0,0,speed));long last=0,peak=0;
@@ -130,21 +137,31 @@ namespace VectorLab
                 for(int i=0;i<60;i++){s.Step(default);e.Step();}
                 chips=Count(e,EffectParticles.Kind.Dust)>0;return e.SparkCount;
             }
-            Parallel.Invoke(()=>slow=Hit(4),()=>fast=Hit(14),()=>tree=Meadow(.2f,out bark),()=>rock=Meadow(.6f,out _),()=>
+            int Along()
+            {
+                // Pushed against a wall while passing it: sparks again and again, not only at the first touch.
+                var s=Car(null,new[]{new StaticBoxContact(new Vector3(-3,0,-10),new Vector3(-1.1f,2,60))});var e=new DrivingEffects(s,null);
+                Launch(s,new Vector3(-2,0,11));int ticks=0;long last=0;
+                for(int i=0;i<160;i++){s.Step(new Input(steer:-.5f));e.Step();if(e.SparkCount>last)ticks++;last=e.SparkCount;}
+                return ticks;
+            }
+            Parallel.Invoke(()=>along=Along(),()=>slow=Hit(4),()=>fast=Hit(14),()=>tree=Meadow(.2f,out bark),()=>rock=Meadow(.6f,out _),()=>
             {
                 // Ordinary hard driving, with grip and wheels on the ground.
-                var s=Car(assists:true);var e=new DrivingEffects(s,null);
+                var s=Car(assists:true);var e=new DrivingEffects(s,Sedan());
                 for(int i=0;i<700;i++){s.Step(i<450?new Input(gas:true,steer:i>250?.5f:0):new Input(brake:true));e.Step();}
                 Require(e.SparkCount==0,"No sparks without a hit "+e.SparkCount);
+                for(int p=0;p<e.Glass.Count;p++)Require(e.Glass[p]==WindowGlass.State.Whole,"No cracks from driving "+p);
             });
             Require(fast>3*Math.Max(1,slow)&&fast>60,"Harder hit, more sparks: "+slow+" and "+fast);
+            Require(along>25,"Scraping keeps sparking, ticks "+along);
             Require(tree==0&&bark&&rock>0,"Rock sparks, a tree does not: "+rock+" "+tree);
             Require(most>0&&most<=EffectParticles.Sparks,"Fixed number of sparks "+most);
             var pool=new EffectParticles();
             for(int k=0;k<4;k++)for(int i=0;i<3000;i++)pool.Emit((EffectParticles.Kind)k,Vector3.zero,Vector3.up,1,.1f,0,1,0);
             Require(pool.Live==EffectParticles.Capacity,"Fixed number of particles "+pool.Live);
             for(int i=0;i<121;i++)pool.Step(1f/120);Require(pool.Live==0,"Particles end");
-            Debug.Log($"VECTOR LAB EFFECTS SPARKS PASS | wall at 4 m/s {slow}, at 14 m/s {fast} | meadow rock {rock}, tree {tree}");
+            Debug.Log($"VECTOR LAB EFFECTS SPARKS PASS | wall at 4 m/s {slow}, at 14 m/s {fast} | meadow rock {rock}, tree {tree} | along a wall {along} of 160 ticks");
         }
 
         private sealed class Windows

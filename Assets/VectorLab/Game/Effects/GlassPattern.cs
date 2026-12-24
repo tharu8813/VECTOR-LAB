@@ -55,25 +55,26 @@ namespace VectorLab.Game
             }
             return at;
         }
-        // A dark opening with jagged pieces left along the frame.
-        public static int Remains(int pane,float width,float height,Put put,int at)
+        // A dark opening with pieces left along the frame.
+        // Windshields hold together better than side windows, which crumble.
+        public static int Remains(int pane,bool laminated,float width,float height,Put put,int at)
         {
             var dark=new Vector4(.012f,.013f,.015f,1);
             put(at++,pane,0,0,0,0,-.02f,dark);put(at++,pane,1,0,0,0,-.02f,dark);put(at++,pane,1,1,0,0,-.02f,dark);
             put(at++,pane,0,0,0,0,-.02f,dark);put(at++,pane,1,1,0,0,-.02f,dark);put(at++,pane,0,1,0,0,-.02f,dark);
             for(int edge=0;edge<4;edge++)
             {
-                float length=edge%2==0?width:height,other=edge%2==0?height:width;int teeth=Math.Max(3,(int)(length/.075f));
+                float length=edge%2==0?width:height,other=edge%2==0?height:width;int teeth=Math.Max(3,(int)(length/(laminated?.06f:.09f)));
                 for(int k=0;k<teeth;k++)
                 {
-                    if(Hash(pane,edge*64+k,3)<.22f)continue;
-                    float a=k/(float)teeth,b=(k+1f)/teeth,tip=a+(b-a)*(.15f+.7f*Hash(pane,edge*64+k,4)),deep=Math.Min(.35f,(.025f+.085f*Hash(pane,edge*64+k,5))/other);
-                    float shade=.10f+.22f*Hash(pane,edge*64+k,6);var color=new Vector4(shade*.8f,shade,shade,.85f);var rim=new Vector4(.45f,.55f,.55f,.9f);
-                    Corner(a,0,color);Corner(b,0,color);Corner(tip,deep,rim);
+                    if(Hash(pane,edge*64+k,3)<(laminated?.35f:.72f))continue;
+                    float a=k/(float)teeth,b=(k+1f)/teeth,tip=a+(b-a)*(.15f+.7f*Hash(pane,edge*64+k,4)),deep=Math.Min(.35f,(.012f+(laminated?.11f:.045f)*Hash(pane,edge*64+k,5)*Hash(pane,edge*64+k,7))/other);
+                    float shade=.05f+.08f*Hash(pane,edge*64+k,6);var color=new Vector4(shade*.5f,shade,shade*1.2f,.95f);var rim=new Vector4(.16f,.24f,.26f,.95f);
+                    Corner(a-.4f*(b-a)*Hash(pane,edge*64+k,8),0,color);Corner(b+.4f*(b-a)*Hash(pane,edge*64+k,9),0,color);Corner(tip,deep,rim);
                 }
                 void Corner(float along,float deep,Vector4 color)
                 {
-                    float u=edge==0?along:edge==1?1-deep:edge==2?1-along:deep,v=edge==0?deep:edge==1?along:edge==2?1-deep:1-along;
+                    along=Math.Max(0,Math.Min(1,along));float u=edge==0?along:edge==1?1-deep:edge==2?1-along:deep,v=edge==0?deep:edge==1?along:edge==2?1-deep:1-along;
                     put(at++,pane,u,v,0,0,0,color);
                 }
             }

@@ -101,7 +101,12 @@ Shader "Hidden/VectorLab/DrivingEffects"
                 color.rgb*=_Light.rgb*(.8+.35*cloud);
             }
             else if(turn>-1.5)color.a*=smoothstep(1,.2,abs(i.data.x))*smoothstep(1,.7,abs(i.data.y));
-            else color.rgb*=_Light.rgb;
+            else
+            {
+                // Splinters, not squares.
+                clip(1-i.data.y-abs(i.data.x+.5*sin(turn*5))*1.6);
+                color.rgb*=_Light.rgb;
+            }
         }
         else color.rgb*=_Light.rgb;
         return float4(color.rgb,saturate(color.a));
