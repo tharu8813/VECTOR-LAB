@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // obstacle field and the drawing; the rest is only drawn.
     public static class SpatialRunwayScenery
     {
-        public enum Part { Wall, Roof, Glass, Door, Concrete, WhiteLight, GreenLight, RedLight }
+        public enum Part { Wall, Roof, Glass, Door, Concrete, WhiteLight, GreenLight, RedLight, FloodLight }
         public readonly struct Piece
         {
             public readonly Vector3 Min,Max;
@@ -51,6 +51,23 @@ namespace VectorLab.Research
             float edge=RefinedDrivingTrack.RunwayHalfWidth+.6f,end=RefinedDrivingTrack.RunwayLength;
             for(float z=0;z<=end;z+=60){Light(-edge,z,Part.WhiteLight);Light(edge,z,Part.WhiteLight);}
             for(int i=-10;i<=10;i++){if(Math.Abs(i)>1)Light(2.2f*i,-29,Part.GreenLight);Light(2.2f*i,end+31,Part.RedLight);}
+            foreach(var lamp in FloodLights)Detail(lamp.Position.x-.2f,lamp.Position.x+.2f,lamp.Position.y,lamp.Position.y+.25f,lamp.Position.z-.8f,lamp.Position.z+.8f,Part.FloodLight);
+            return list.ToArray();
+        }
+        // Lamps on the fronts of the buildings, shining down and away from the wall.
+        public readonly struct FloodLight
+        {
+            public readonly Vector3 Position,Direction;
+            public FloodLight(float x,float y,float z,float away)
+            {Position=new Vector3(x,y,z);Direction=new Vector3(1.4f*away,-1,0).normalized;}
+        }
+        public static readonly FloodLight[] FloodLights=CreateFloodLights();
+        private static FloodLight[] CreateFloodLights()
+        {
+            var list=new List<FloodLight>();
+            foreach(float z in new[]{30f,80f,330f,380f})list.Add(new FloodLight(-66.2f,10,z+18,1));
+            foreach(float z in new[]{195f,240f,285f})list.Add(new FloodLight(-66.7f,12.4f,z,1));
+            foreach(float z in new[]{985f,1985f})list.Add(new FloodLight(83.2f,6,z+15,-1));
             return list.ToArray();
         }
         public static SpatialObstacleField CreateField()

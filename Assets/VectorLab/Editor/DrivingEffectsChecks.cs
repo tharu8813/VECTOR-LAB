@@ -35,6 +35,29 @@ namespace VectorLab
             for(int i=0;i<4;i++)s.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,speed*RefinedSpatialSuspension.WheelMass);
         }
         private static StaticBoxContact Wall(float z)=>new StaticBoxContact(new Vector3(-5,-.5f,z),new Vector3(5,2,z+1));
+        public static void Headlights()
+        {
+            void Follow(HeadlightDamage lamps,RefinedSpatialDrivingSession s)
+            {var pose=s.Rig.Attitude();lamps.Follow(s.Rig.Solver.Position,(s.Rig.Solver.Position(14)+s.Rig.Solver.Position(15))*.5f,pose.Up,pose.Forward);}
+            HeadlightDamage Hit(float speed,params StaticBoxContact[] boxes)
+            {
+                var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,obstacles:boxes);
+                var lamps=new HeadlightDamage(s.Rig.Model);Launch(s,new Vector3(0,0,speed));
+                for(int i=0;i<150;i++){s.Step(default);Follow(lamps,s);}
+                return lamps;
+            }
+            // Hard driving on a flat road must never put a lamp out.
+            var drive=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true);var driven=new HeadlightDamage(drive.Rig.Model);
+            for(int i=0;i<900;i++){drive.Step(new Input(gas:i<500,brake:i>=600,steer:i%300<150?1:-1));Follow(driven,drive);}
+            Require(driven.Working==2&&driven.Reach(0)>HeadlightDamage.Ahead-.1f,"Driving keeps both lamps");
+            var bump=Hit(2,Wall(3.2f));Require(bump.Working==2,"A bump keeps both lamps");
+            var crash=Hit(16,Wall(3.2f));Require(crash.Working==0,"A hard crash breaks both lamps");
+            float right=crash.Reach(1);Require(right<HeadlightDamage.Ahead-.15f&&right>.5f,"The lamp moves back with the nose: "+right);
+            // At higher speeds the other lamp is torn aside as well.
+            var post=Hit(6,new StaticBoxContact(new Vector3(.45f,-.5f,3.2f),new Vector3(.95f,2,4)));
+            Require(post.Broken(1)&&!post.Broken(0),"A post breaks the lamp it hits: "+post.Broken(0)+" "+post.Broken(1));
+            Debug.Log("VECTOR LAB HEADLIGHT DAMAGE PASS | reach after 16 m/s "+right.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)+" m");
+        }
         private static int Count(DrivingEffects e,EffectParticles.Kind kind)
         {int n=0;for(int i=0;i<EffectParticles.Capacity;i++)if(e.Particles[i].Alive&&e.Particles[i].Kind==kind)n++;return n;}
         private static bool Clean(DrivingEffects e)

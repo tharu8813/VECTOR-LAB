@@ -14,6 +14,12 @@ namespace VectorLab.Game
         private Volume volume;
         private VolumeProfile profile;
         private Exposure exposure;
+        private Volume cloudVolume;
+        private VolumeProfile cloudProfile;
+        private CloudLayer clouds;
+        private Texture2D cloudMap;
+        // Size of the picture made by tools/CloudMap/clouds.cjs, one byte per pixel.
+        private const int CloudWidth=2048,CloudHeight=512;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
@@ -28,6 +34,7 @@ namespace VectorLab.Game
                 if(sun==null)return;
                 dayRotation=sun.transform.rotation;dayIntensity=sun.intensity;dayColor=sun.color;
             }
+            ShowClouds(time);
             if(time==SpatialDaytime.Time.Day)
             {
                 sun.transform.rotation=dayRotation;sun.intensity=dayIntensity;sun.color=dayColor;
@@ -47,14 +54,68 @@ namespace VectorLab.Game
             sun.intensity=look.Lux;sun.color=look.Tint;
             exposure.fixedExposure.Override(look.Exposure);volume.weight=1;
         }
+        // Drifting clouds painted on the sky, lit by the sun or moon.
+        private void ShowClouds(SpatialDaytime.Time time)
+        {
+            if(cloudVolume==null)
+            {
+                var picture=Resources.Load<TextAsset>("VectorLabClouds");
+                if(picture==null)return;
+                cloudMap=new Texture2D(CloudWidth,CloudHeight,TextureFormat.R8,false,true){name="Clouds",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
+                cloudMap.LoadRawTextureData(picture.bytes);cloudMap.Apply(false,true);Resources.UnloadAsset(picture);
+                cloudProfile=ScriptableObject.CreateInstance<VolumeProfile>();
+                cloudProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
+                clouds=cloudProfile.Add<CloudLayer>();
+                clouds.opacity.Override(1);
+                var layer=clouds.layerA;
+                layer.cloudMap.Override(cloudMap);
+                layer.opacityR.Override(.9f);layer.opacityG.Override(0);layer.opacityB.Override(0);layer.opacityA.Override(0);
+                layer.altitude.Override(2500);layer.lighting.Override(true);layer.thickness.Override(.45f);
+                layer.distortionMode.Override(CloudDistortionMode.Procedural);
+                layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
+                cloudVolume=new GameObject("Clouds").AddComponent<Volume>();
+                cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
+            }
+            clouds.layerA.rotation.Override(time==SpatialDaytime.Time.Evening?140:time==SpatialDaytime.Time.Night?250:40);
+        }
+        public Light CreateTailLight(Transform parent)=>
+            Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);
+        public void SetTailLight(Light light,float strength)=>light.intensity=45*strength;
+        public Light CreateFloodLight(Transform parent,Vector3 position,Vector3 direction)
+        {
+            var light=Lamp(parent,"Flood light",LightType.Spot,new Color(1,.84f,.6f),12000,130,60);
+            light.transform.localPosition=position;light.transform.localRotation=Quaternion.LookRotation(direction,Vector3.up);
+            return light;
+        }
+        public Light CreateMarkerLight(Transform parent,Vector3 position,Color color)
+        {
+            var light=Lamp(parent,"Marker light",LightType.Point,color,14,0,7);
+            light.transform.localPosition=position;return light;
+        }
+        private static Light Lamp(Transform parent,string name,LightType type,Color color,float candela,float angle,float range)
+        {
+            var light=new GameObject(name).AddComponent<Light>();
+            light.transform.SetParent(parent,false);light.type=type;
+            var data=light.gameObject.AddComponent<HDAdditionalLightData>();
+            // No mist around the many small lamps.
+            data.affectsVolumetric=false;
+            light.lightUnit=LightUnit.Candela;light.intensity=candela;light.color=color;light.range=range;light.shadows=LightShadows.None;
+            if(type==LightType.Spot){light.spotAngle=angle;light.innerSpotAngle=angle*.25f;}
+            return light;
+        }
         public Light CreateHeadlight(Transform parent,string name,bool far)
         {
             var light=new GameObject(name).AddComponent<Light>();
             light.transform.SetParent(parent,false);
-            light.type=LightType.Spot;light.gameObject.AddComponent<HDAdditionalLightData>();
-            light.lightUnit=LightUnit.Candela;light.intensity=far?40000:800;
-            light.spotAngle=far?22:80;light.innerSpotAngle=far?2:20;light.range=far?150:30;
+            light.type=LightType.Spot;var data=light.gameObject.AddComponent<HDAdditionalLightData>();
+            light.lightUnit=LightUnit.Candela;light.intensity=far?60000:3500;
+            light.spotAngle=far?26:85;light.innerSpotAngle=far?2:15;light.range=far?180:45;
             light.color=new Color(1,.95f,.86f);light.shadows=LightShadows.None;
+            if(far)
+            {
+                // The near plane leaves out the car's own nose.
+                data.SetShadowResolutionOverride(true);data.SetShadowResolution(512);data.shadowNearPlane=.7f;data.EnableShadows(true);
+            }
             return light;
         }
         public void Release()
@@ -62,7 +123,10 @@ namespace VectorLab.Game
             if(sun!=null)Apply(SpatialDaytime.Time.Day);
             if(volume!=null)Object.Destroy(volume.gameObject);
             if(profile!=null)Object.Destroy(profile);
-            volume=null;profile=null;exposure=null;sun=null;
+            if(cloudVolume!=null)Object.Destroy(cloudVolume.gameObject);
+            if(cloudProfile!=null)Object.Destroy(cloudProfile);
+            if(cloudMap!=null)Object.Destroy(cloudMap);
+            volume=cloudVolume=null;profile=cloudProfile=null;exposure=null;clouds=null;sun=null;
         }
     }
 }

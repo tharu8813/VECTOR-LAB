@@ -37,6 +37,13 @@ namespace VectorLab
                 }
                 Require(mesh.Normals[0].y>.99f,"Tops point up");
             }
+            Require(SpatialRunwayScenery.FloodLights.Length==9,"Flood lights");
+            foreach(var lamp in SpatialRunwayScenery.FloodLights)
+            {
+                foreach(var p in SpatialRunwayScenery.Pieces)
+                    Require(!p.Solid||lamp.Position.x<=p.Min.x||lamp.Position.x>=p.Max.x||lamp.Position.y<=p.Min.y||lamp.Position.y>=p.Max.y||lamp.Position.z<=p.Min.z||lamp.Position.z>=p.Max.z,"Lamp outside the walls");
+                Require(lamp.Direction.y<0&&lamp.Direction.x*lamp.Position.x<0,"Lamp shines at the pavement");
+            }
             // Never brake: past 160 km/h into the barrier at the far end.
             var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:track.CreateRoad(),breakable:true,experimentalAbs:true,
                 experimentalTcs:true,obstacleField:SpatialRunwayScenery.CreateField());

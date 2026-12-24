@@ -129,6 +129,7 @@ internal static class Program
         yield return ("menu-bindings",VectorLab.GameMenuChecks.Bindings);
         yield return ("menu-input",VectorLab.GameMenuChecks.Input);
         yield return ("menu-navigation",VectorLab.GameMenuChecks.Navigation);
+        yield return ("headlight-damage",VectorLab.DrivingEffectsChecks.Headlights);
         yield return ("menu-notices",VectorLab.GameMenuChecks.Notices);
         yield return ("menu-text",VectorLab.GameMenuChecks.Text);
         yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);

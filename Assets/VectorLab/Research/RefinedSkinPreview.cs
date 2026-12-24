@@ -795,7 +795,7 @@ namespace VectorLab.Research
             // Runway: past the pad's speed limit and through an origin shift.
             spatialMap=SpatialMap.Runway;spatialTireMode=0;
             ResetFor(RefinedAxleDifferential.Mode.LimitedSlip,abs:true,tcs:true);
-            Require(track.Scenario==RefinedDrivingTrack.Mode.Runway&&spatialSession.ObstacleField!=null&&mapMeshes.Count==8&&spatialSession.RoadHandling&&
+            Require(track.Scenario==RefinedDrivingTrack.Mode.Runway&&spatialSession.ObstacleField!=null&&mapMeshes.Count==Enum.GetValues(typeof(SpatialRunwayScenery.Part)).Length&&spatialSession.RoadHandling&&
                 (drivingCamera==null||drivingCamera.farClipPlane==RunwayFarClip),"Runway setup");
             for(int i=0;i<2400&&DrivingCenter.z<260;i++)Step(gas:true);
             Refresh();CheckVisuals();
@@ -1592,13 +1592,14 @@ namespace VectorLab.Research
                     piece.GetComponent<Renderer>().sharedMaterial=strip.Grass?spatialLowGripMaterial:roadMaterial;
                 }
                 Color[] colors={new Color(.62f,.63f,.62f),new Color(.24f,.29f,.34f),new Color(.09f,.16f,.21f),new Color(.36f,.42f,.47f),
-                    new Color(.52f,.51f,.48f),new Color(1,.95f,.8f),new Color(.1f,1,.3f),new Color(1,.1f,.08f)};
+                    new Color(.52f,.51f,.48f),new Color(1,.95f,.8f),new Color(.1f,1,.3f),new Color(1,.1f,.08f),new Color(1,.88f,.66f)};
                 foreach(SpatialRunwayScenery.Part part in Enum.GetValues(typeof(SpatialRunwayScenery.Part)))
                 {
                     var material=MakeMaterial("Airport "+part,colors[(int)part],part>=SpatialRunwayScenery.Part.WhiteLight);
                     if(part==SpatialRunwayScenery.Part.Glass)windowMaterial=material;
                     mapMaterials.Add(material);Piece(part.ToString(),SpatialRunwayScenery.CreateMesh(part),material);
                 }
+                CreateMapLights(colors);
             }
             else
             {
@@ -1754,10 +1755,28 @@ namespace VectorLab.Research
         public SpatialDaytime.Time TimeOfDay { get; private set; }
         private readonly Light[] headlights=new Light[4];
         public bool HeadlightsOn { get; private set; }
+        private readonly Light[] tailLights=new Light[2];
+        private HeadlightDamage headlightDamage;
+        // Destroyed together with the ground they belong to.
+        private readonly System.Collections.Generic.List<Light> mapLights=new System.Collections.Generic.List<Light>();
+        private void CreateMapLights(Color[] colors)
+        {
+            mapLights.Clear();
+            if(DaytimeRenderer==null)return;
+            foreach(var lamp in SpatialRunwayScenery.FloodLights)
+                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,lamp.Position,lamp.Direction));
+            foreach(var piece in SpatialRunwayScenery.Pieces)
+                if(piece.Kind>=SpatialRunwayScenery.Part.WhiteLight&&piece.Kind<=SpatialRunwayScenery.Part.RedLight)
+                    mapLights.Add(DaytimeRenderer.CreateMarkerLight(roadObject.transform,(piece.Min+piece.Max)*.5f+Vector3.up*.5f,colors[(int)piece.Kind]));
+            ShowMapLights();
+        }
+        private void ShowMapLights()
+        {foreach(var light in mapLights)if(light!=null)light.enabled=TimeOfDay!=SpatialDaytime.Time.Day;}
+        private float HeadlightGlow=>!HeadlightsOn?0:headlightDamage?.Working??2;
         private void SetTimeOfDay(SpatialDaytime.Time time)
         {
             if(DaytimeRenderer==null)return;
-            TimeOfDay=time;DaytimeRenderer.Apply(time);SetHeadlights(SpatialDaytime.For(time).Headlights);
+            TimeOfDay=time;DaytimeRenderer.Apply(time);ShowMapLights();SetHeadlights(SpatialDaytime.For(time).Headlights);
         }
         private void SetHeadlights(bool on)
         {
@@ -1776,27 +1795,40 @@ namespace VectorLab.Research
         private float TailGlow=>lastBrake>.02f?2.5f:HeadlightsOn?.45f:0;
         private void UpdateLamps()
         {
-            carView?.Lamps(TailGlow,HeadlightsOn?2:0);
+            carView?.Lamps(TailGlow,HeadlightGlow);
             if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
             {
                 float tail=TailGlow;
                 RenderMaterials.SetGlow(sedanMaterials[TailLampPanel],new Color(tail,tail*.05f,tail*.03f));
-                float head=HeadlightsOn?2:0;
+                float head=HeadlightGlow;
                 RenderMaterials.SetGlow(sedanMaterials[HeadLampPanel],new Color(head,head*.95f,head*.86f));
             }
             RenderMaterials.SetGlow(windowMaterial,TimeOfDay==SpatialDaytime.Time.Day?Color.black:new Color(.62f,.44f,.22f));
         }
         private void PlaceHeadlights(Vector3 center,Vector3 heading)
         {
-            if(!HeadlightsOn||spatialSession==null)return;
+            if(DaytimeRenderer==null||spatialSession==null)return;
             Vector3 up=Vector3.up,forward=heading;
             try{var pose=spatialSession.Rig.Attitude();up=pose.Up;forward=pose.Forward;}catch(ArgumentException){}
+            // The lamps stay broken until the car is built anew.
+            if(headlightDamage?.Model!=model)headlightDamage=new HeadlightDamage(model);
+            headlightDamage.Follow(solver.Position,DrivingCenter,up,forward);
+            float tail=Mathf.Min(1,TailGlow/2.5f);
             var right=Vector3.Cross(up,forward).normalized;
+            for(int i=0;i<2;i++)
+            {
+                if(tail>0&&tailLights[i]==null)tailLights[i]=DaytimeRenderer.CreateTailLight(transform);
+                if(tailLights[i]==null)continue;
+                tailLights[i].enabled=tail>0;DaytimeRenderer.SetTailLight(tailLights[i],tail);
+                tailLights[i].transform.localPosition=center-forward*2.5f+up*.45f+right*(i==0?-.7f:.7f);
+                tailLights[i].transform.localRotation=Quaternion.LookRotation(-forward-up*.1f,up);
+            }
             for(int i=0;i<4;i++)
             {
                 if(headlights[i]==null)continue;
-                headlights[i].transform.localPosition=center+forward*2.25f+up*.3f+right*(i%2==0?-.62f:.62f);
-                headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.2f:.01f),up);
+                headlights[i].enabled=HeadlightsOn&&!headlightDamage.Broken(i%2);
+                headlights[i].transform.localPosition=center+forward*headlightDamage.Reach(i%2)+up*HeadlightDamage.Up+right*(i%2==0?-HeadlightDamage.Side:HeadlightDamage.Side);
+                headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:.02f),up);
             }
         }
         private void OnDestroy(){ReleaseMenu();DaytimeRenderer?.Release();}
@@ -1814,10 +1846,11 @@ namespace VectorLab.Research
             UpdateDrivingAudio();
             DrivingEffectsSlot.Current?.Draw(TimeOfDay);
             carView?.Glass(DrivingEffectsSlot.Current,TimeOfDay);
-            if(solver==null||drivingCamera==null)return;
+            if(solver==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
+            if(drivingCamera==null)return;
             meadowGrass?.Follow(center,cameraSnap);
             if(MenuCamera(center,heading))return;
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
