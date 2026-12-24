@@ -7,7 +7,8 @@ namespace VectorLab.Research
     // not a simulated clutch or independent crankshaft inertia.
     public sealed class RefinedDrivingPowertrain
     {
-        private static readonly double[] Ratios={3.6,2.19,1.41,1.0,.83,.72};
+        public CarSpec Car { get; }
+        // Of the plain sedan; the gearing of a car is in its CarSpec.
         public const double IdleRpm=850,RedlineRpm=6500,FinalDrive=3.7,Efficiency=.88;
         public const double ShiftDuration=.22,MaxWheelTorque=750;
         public enum ShiftDecision { None, Accepted, Busy, DirectionInterlock, OverRev }
@@ -30,8 +31,8 @@ namespace VectorLab.Research
         public bool ManualTransmission { get; }
         public ShiftDecision LastShiftDecision { get; private set; }
         public int Gear { get; private set; }=1; // -1 reverse, 0 neutral (manual), 1..6 forward
-        public RefinedDrivingPowertrain(bool manualTransmission=false)
-        {ManualTransmission=manualTransmission;Gear=manualTransmission?0:1;}
+        public RefinedDrivingPowertrain(bool manualTransmission=false,CarSpec car=null)
+        {Car=car??CarSpec.Sedan;ManualTransmission=manualTransmission;Gear=manualTransmission?0:1;}
         public double EngineRpm { get; private set; }=IdleRpm;
         public double ShiftRemaining { get; private set; }
         public double WheelTorque { get; private set; }
@@ -40,13 +41,15 @@ namespace VectorLab.Research
         private static bool Finite(double x)=>!double.IsNaN(x)&&!double.IsInfinity(x);
         private static bool ValidPedal(double value)=>Finite(value)&&value>=0&&value<=1;
         private static double Clamp(double x,double low,double high)=>Math.Max(low,Math.Min(high,x));
-        private static double Ratio(int gear)=>gear<0?3.3:Ratios[gear-1];
+        // Engine turns for one of the wheels.
+        private double Turns(int gear)=>Car.Ratio(gear)*Car.FinalDrive;
         // Signed ideal gear/final-drive ratio for the independent physical
         // engine/clutch experiment. Neutral is disconnected, not a ratio.
-        public static double SignedOverallRatio(int gear)
+        public static double SignedOverallRatio(int gear,CarSpec car=null)
         {
             if(gear< -1||gear>6)throw new ArgumentOutOfRangeException(nameof(gear));
-            return gear==0?0:Math.Sign(gear)*Ratio(gear)*FinalDrive;
+            car=car??CarSpec.Sedan;
+            return gear==0?0:Math.Sign(gear)*car.Ratio(gear)*car.FinalDrive;
         }
         internal void SetPhysicalFeedback(double engineRpm,double meanWheelTorque)
         {
@@ -84,26 +87,27 @@ namespace VectorLab.Research
             double wheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
             ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
             if(!braking&&requested!=0&&Math.Abs(signedSpeed)<=.35&&Math.Sign(Gear)!=requested)
-            {Gear=requested;ShiftRemaining=ShiftDuration;}
-            double linked=wheelRpm*Ratio(Gear)*FinalDrive;
+            {Gear=requested;ShiftRemaining=Car.ShiftSeconds;}
+            double linked=wheelRpm*Turns(Gear);
             if(Gear>0&&!Shifting&&!braking)
             {
-                if(throttle>0&&linked>4800&&Gear<Ratios.Length)
-                {Gear++;ShiftRemaining=ShiftDuration;}
-                else if(Gear>1&&linked<1600&&wheelRpm*Ratio(Gear-1)*FinalDrive<4200)
-                {Gear--;ShiftRemaining=ShiftDuration;}
+                double chosen=Car.GearboxRpm(wheelRpm,signedSpeed),turning=chosen*Turns(Gear);
+                if(throttle>0&&Car.ChangeUp(turning,throttle)&&Gear<Car.Gears)
+                {Gear++;ShiftRemaining=Car.ShiftSeconds;}
+                else if(Gear>1&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle))
+                {Gear--;ShiftRemaining=Car.ShiftSeconds;}
             }
-            linked=wheelRpm*Ratio(Gear)*FinalDrive;
+            linked=wheelRpm*Turns(Gear);
             double target=Clamp(Math.Max(linked,IdleRpm+throttle*1000),IdleRpm,RedlineRpm);
             EngineRpm+= (target-EngineRpm)*(1-Math.Exp(-dt*12));
-            double engineTorque=180*Clamp(1-.45*Math.Abs(EngineRpm-3500)/3500,.45,1);
+            double engineTorque=Car.FrameTorque(EngineRpm);
             double limiter=Clamp((RedlineRpm-linked)/500,0,1);
             double speedFade=SpeedFade(signedSpeed);
             WheelTorque=!Shifting&&requested==Math.Sign(Gear)?
-                Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade:0;
-            BrakeTorque=900*(interlock?1:brakePedal);
+                Math.Sign(Gear)*Math.Min(Car.FrameWheelTorque,engineTorque*Turns(Gear)*Efficiency*.5)*throttle*limiter*speedFade:0;
+            BrakeTorque=Car.BrakeTorque*(interlock?1:brakePedal);
             for(int i=0;i<4;i++)
-                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,1,i<2?steering:0);
+                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,Car.TireGrip,i<2?steering:0);
         }
 
         // Explicit gear selector. Inputs are requests, not queued shifts.
@@ -123,11 +127,11 @@ namespace VectorLab.Research
                 else if((targetGear<0&&Math.Abs(signedSpeed)>.35)||
                     (targetGear>0&&(signedSpeed<-.35||(Gear<0&&Math.Abs(signedSpeed)>.35))))
                     LastShiftDecision=ShiftDecision.DirectionInterlock;
-                else if(targetGear!=0&&peakRpm*Ratio(targetGear)*FinalDrive>RedlineRpm)
+                else if(targetGear!=0&&peakRpm*Turns(targetGear)>RedlineRpm)
                     LastShiftDecision=ShiftDecision.OverRev;
                 else
                 {
-                    Gear=targetGear;ShiftRemaining=ShiftDuration;
+                    Gear=targetGear;ShiftRemaining=Car.ShiftSeconds;
                     LastShiftDecision=ShiftDecision.Accepted;
                 }
             }
@@ -135,20 +139,20 @@ namespace VectorLab.Research
             double brake=Math.Max(brakePedal,reversePedal);
             bool braking=brake>0||interlock;
             double throttle=braking?0:throttlePedal;
-            double linked=Gear==0?0:wheelRpm*Ratio(Gear)*FinalDrive;
+            double linked=Gear==0?0:wheelRpm*Turns(Gear);
             double target=Clamp(Math.Max(linked,IdleRpm+throttle*1000),IdleRpm,RedlineRpm);
             EngineRpm+=(target-EngineRpm)*(1-Math.Exp(-dt*12));
             WheelTorque=0;
             if(Gear!=0&&!Shifting)
             {
-                double engineTorque=180*Clamp(1-.45*Math.Abs(EngineRpm-3500)/3500,.45,1);
+                double engineTorque=Car.FrameTorque(EngineRpm);
                 double limiter=Clamp((RedlineRpm-linked)/500,0,1);
                 double speedFade=SpeedFade(signedSpeed);
-                WheelTorque=Math.Sign(Gear)*Math.Min(MaxWheelTorque,engineTorque*Ratio(Gear)*FinalDrive*Efficiency*.5)*throttle*limiter*speedFade;
+                WheelTorque=Math.Sign(Gear)*Math.Min(Car.FrameWheelTorque,engineTorque*Turns(Gear)*Efficiency*.5)*throttle*limiter*speedFade;
             }
-            BrakeTorque=900*(interlock?1:brake);
+            BrakeTorque=Car.BrakeTorque*(interlock?1:brake);
             for(int i=0;i<4;i++)
-                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,1,i<2?steering:0);
+                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,Car.TireGrip,i<2?steering:0);
         }
     }
 }

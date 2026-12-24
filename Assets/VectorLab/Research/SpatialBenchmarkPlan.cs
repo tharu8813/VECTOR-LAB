@@ -18,7 +18,7 @@ namespace VectorLab.Research
         // Everything the spatial player can switch on at once: advanced tires,
         // brakes and assists plus the full physical powertrain. Mirrors the
         // session built by RefinedSkinPreview with the drift lab off.
-        public static RefinedSpatialDrivingSession CreateAdvancedSession(StaticBoxContact[] obstacles=null,RefinedSpatialRoad road=null)=>new RefinedSpatialDrivingSession(
+        public static RefinedSpatialDrivingSession CreateAdvancedSession(StaticBoxContact[] obstacles=null,RefinedSpatialRoad road=null,CarSpec car=null)=>new RefinedSpatialDrivingSession(car:car,differential:
             RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,obstacles:obstacles,road:road,experimentalHillHold:true,
             experimentalCamberTraction:true,experimentalLoadSensitivity:true,experimentalTireRelaxation:true,
             experimentalTireCondition:true,experimentalTirePressure:true,experimentalPressureMechanics:true,

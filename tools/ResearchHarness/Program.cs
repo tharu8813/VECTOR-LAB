@@ -97,6 +97,7 @@ internal static class Program
         yield return ("spatial-cornering",VectorLab.SpatialCorneringChecks.Run);
         yield return ("spatial-far-drive",VectorLab.SpatialFarDriveChecks.Run);
         yield return ("spatial-high-speed",VectorLab.SpatialHighSpeedChecks.Run);
+        yield return ("car-specs",VectorLab.CarSpecChecks.Run);
         yield return ("spatial-runway",VectorLab.SpatialRunwayChecks.Run);
         yield return ("spatial-runway-scenery",VectorLab.SpatialRunwaySceneryChecks.Run);
         yield return ("spatial-meadow-grass",VectorLab.SpatialMeadowGrassChecks.Run);

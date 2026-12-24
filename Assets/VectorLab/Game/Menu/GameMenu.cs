@@ -237,7 +237,7 @@ namespace VectorLab.Game.Menu
                 if(Focus>=rows.Count)return "";
                 string id=rows[Focus].Id;
                 // Also names who made the car.
-                if(id=="Car")return MenuText.About(Known(host.Cars,Settings.LastCar),Korean);
+                if(id=="Car"){string car=Known(host.Cars,Settings.LastCar);return MenuText.Specs(CarSpec.For(car),Korean)+"\n"+MenuText.About(car,Korean);}
                 if(Page==MenuPage.Main)return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
                 if(id=="Gears"||id=="Abs"||id=="Tcs")return Text(id+"Hint")+(settingsFrom==MenuPage.Pause?"\n\n"+Text("ResetHint"):"");

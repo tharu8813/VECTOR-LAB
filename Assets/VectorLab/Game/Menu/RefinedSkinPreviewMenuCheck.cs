@@ -39,6 +39,7 @@ namespace VectorLab.Research
             for(int i=0;i<150;i++)yield return null;
             int still=completed;
             yield return MenuCheckPicture(folder,"01-main");
+            MenuCheckGo("Car");yield return MenuCheckPicture(folder,"01-main-car");
             MenuCheckRequire(completed==still&&still==0&&!running,"Main menu stands still");
             MenuCheckRequire(carView!=null&&carName=="Gourami","A new player gets the first car");
             MenuCheckGo("Car");menu.Adjust(1);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest)yield return null;

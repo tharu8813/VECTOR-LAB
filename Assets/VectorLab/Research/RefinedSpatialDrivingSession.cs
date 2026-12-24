@@ -10,6 +10,7 @@ namespace VectorLab.Research
         public const float Dt=1f/120;
         public RefinedSpatialSuspension Rig { get; }
         public RefinedDrivingPowertrain Powertrain { get; }
+        public CarSpec Car { get; }
         public RefinedAxleDifferential Differential { get; }
         public RefinedSpatialRoad Road { get; }
         public bool ExperimentalHillHold { get; }
@@ -94,8 +95,9 @@ namespace VectorLab.Research
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
             SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200,bool experimentalAsymmetricLsd=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
-            StaticBoxContact[] obstacles=null,SpatialObstacleField obstacleField=null,bool yieldingStructure=true)
+            StaticBoxContact[] obstacles=null,SpatialObstacleField obstacleField=null,bool yieldingStructure=true,CarSpec car=null)
         {
+            Car=car??CarSpec.Sedan;airDrag=.5*1.2*Car.FrameDragArea;
             if(obstacleField!=null)
             {
                 if(obstacles!=null)throw new ArgumentException("Use either fixed obstacles or an obstacle field");
@@ -127,7 +129,7 @@ namespace VectorLab.Research
             ExperimentalDrivetrainLosses=experimentalDrivetrainLosses;
             if(experimentalIgnition&&!experimentalPhysicalPowertrain)throw new ArgumentException("Ignition requires physical engine");
             ExperimentalPhysicalPowertrain=experimentalPhysicalPowertrain;ExperimentalIgnition=experimentalIgnition;
-            Powertrain=new RefinedDrivingPowertrain(manualTransmission);
+            Powertrain=new RefinedDrivingPowertrain(manualTransmission,Car);
             if(alignInitialRoad&&road==null)throw new ArgumentException("Road alignment requires a road");
             if(settleInitialRoad&&!alignInitialRoad)throw new ArgumentException("Static settlement requires aligned spawn");
             Road=road;ExperimentalHillHold=experimentalHillHold;
@@ -140,7 +142,7 @@ namespace VectorLab.Research
             Rig=new RefinedSpatialSuspension(guided:true,groundContact:road==null,breakable:breakable,drivingSupports:drivingSupports,yieldingStructure:yieldingStructure,guideStiffnessScale:guideStiffnessScale,experimentalCamberTraction:experimentalCamberTraction,experimentalAbs:experimentalAbs,experimentalTcs:experimentalTcs,tcsLaunchCompensation:tcsLaunchCompensation,experimentalStructuralPowertrain:experimentalStructuralPowertrain,experimentalLoadSensitivity:experimentalLoadSensitivity,experimentalTireRelaxation:experimentalTireRelaxation,experimentalTireCondition:experimentalTireCondition,experimentalTirePressure:experimentalTirePressure,experimentalPressureMechanics:experimentalPressureMechanics,experimentalBrakeThermal:experimentalBrakeThermal,initialBrakeHeat:initialBrakeHeat,experimentalBrakeWear:experimentalBrakeWear,initialBrakeWear:initialBrakeWear,experimentalBrakeHydraulics:experimentalBrakeHydraulics,
                 initialCircuitA:initialCircuitA,initialCircuitB:initialCircuitB,experimentalBrakeFluid:experimentalBrakeFluid,
                 initialFluidA:initialFluidA,initialFluidB:initialFluidB,experimentalBrakePressure:experimentalBrakePressure,experimentalAbsValve:experimentalAbsValve,experimentalEbd:experimentalEbd,experimentalEsc:experimentalEsc,experimentalRsc:experimentalRsc,experimentalRscBrake:experimentalRscBrake,experimentalAssistStabilization:experimentalAssistStabilization,experimentalAssistFailsafe:experimentalAssistFailsafe,experimentalRscRoadFrame:experimentalRscRoadFrame,experimentalEscRoadFrame:experimentalEscRoadFrame,initialRoad:alignInitialRoad?road:null,settleInitialRoad:settleInitialRoad,experimentalLowSpeedTraction:experimentalLowSpeedTraction,experimentalLowSpeedBrakeCoupling:experimentalLowSpeedBrakeCoupling,experimentalMechanicalParking:experimentalMechanicalParking,
-                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist,experimentalLsdCondition:experimentalLsdCondition,initialLsdCondition:initialLsdCondition,experimentalDriftMode:experimentalDriftMode,startInDriftMode:startInDriftMode,obstacles:obstacles);
+                initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist,experimentalLsdCondition:experimentalLsdCondition,initialLsdCondition:initialLsdCondition,experimentalDriftMode:experimentalDriftMode,startInDriftMode:startInDriftMode,obstacles:obstacles,car:Car);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
             Rig.Solver.AxialForceKernel=DefaultAxialForceKernel;
@@ -172,10 +174,11 @@ namespace VectorLab.Research
             if(!(Math.Abs(c.x)>OriginStep||Math.Abs(c.z)>OriginStep))return;
             Rig.ShiftOrigin(new Vector3((float)Math.Round(c.x/OriginStep)*OriginStep,0,(float)Math.Round(c.z/OriginStep)*OriginStep));
         }
-        // Quadratic drag of a sedan (drag area .66 m2) on the cabin and frame
+        // Quadratic drag of the car on the cabin and frame
         // nodes, so debris is not dragged along. It is external to the rig
         // tick; momentum audits add LastAirImpulse.
-        public const double AirDragCoefficient=.5*1.2*.66;
+        private readonly double airDrag;
+        public double AirDragCoefficient=>airDrag;
         // Road car behaviour: mild understeer, air drag and steering that stays
         // within grip. Off for drifting and for the original research vehicle.
         public bool RoadHandling
@@ -191,7 +194,7 @@ namespace VectorLab.Research
             var solver=Rig.Solver;Vector3 momentum=Vector3.zero;float mass=0;
             for(int i=0;i<frame;i++){float m=Rig.Model.Node(i).Mass;mass+=m;momentum+=solver.Velocity(i)*m;}
             var velocity=momentum/mass;
-            var impulse=velocity*(float)(-AirDragCoefficient*velocity.magnitude*Dt);
+            var impulse=velocity*(float)(-airDrag*velocity.magnitude*Dt);
             for(int i=0;i<frame;i++)solver.ApplyImpulse(i,impulse*(Rig.Model.Node(i).Mass/mass));
             return impulse;
         }
@@ -282,8 +285,8 @@ namespace VectorLab.Research
                 AppliedEngineFactor=ThermalProtection.EngineFactor*(ExperimentalPowertrainWear?WearState.EngineFactor:1);
                 AppliedClutchFactor=ThermalProtection.ClutchFactor*(ExperimentalPowertrainWear?WearState.ClutchFactor:1);
                 engine=new SpatialEngineClutch.Control(gear,throttle*fade*AppliedEngineFactor,
-                    engagement*AppliedClutchFactor,RefinedDrivingPowertrain.MaxWheelTorque*fade,
-                    ExperimentalIgnition,starter,ExperimentalDrivetrainLosses);
+                    engagement*AppliedClutchFactor,Car.FrameWheelTorque*fade,
+                    ExperimentalIgnition,starter,ExperimentalDrivetrainLosses,Car);
                 for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
             }
             // Overlay the existing service requests after transmission arbitration.

@@ -14,6 +14,8 @@ namespace VectorLab.Research
         private readonly RefinedFrontChassis model;
         private readonly Vector3[] rest=new Vector3[4];
         private readonly float[] preload=new float[4];
+        public float Spring { get; }
+        public float Damper { get; }
         public float TotalMass { get; }
         public Vector3 RestCenterOfMass { get; }
         public readonly struct Sample
@@ -27,8 +29,9 @@ namespace VectorLab.Research
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool Finite(Vector3 v)=>Finite(v.x)&&Finite(v.y)&&Finite(v.z);
         private static int Index(Corner c){int i=(int)c;if(i<0||i>=4)throw new ArgumentOutOfRangeException(nameof(c));return i;}
-        public RefinedSuspensionSupport(RefinedFrontChassis model)
+        public RefinedSuspensionSupport(RefinedFrontChassis model,CarSpec car=null)
         {
+            car=car??CarSpec.Sedan;Spring=car.SpringRate;Damper=car.Damping;
             if(model==null||!model.RefineCabinSkin)throw new ArgumentException("Expected refined cabin");
             this.model=model;
             float mass=0;Vector3 moment=Vector3.zero;
@@ -51,7 +54,7 @@ namespace VectorLab.Research
                 float right=(RestCenterOfMass.x-rest[i].x)/(rest[i+1].x-rest[i].x);
                 float load=mass*Gravity*(axle==0?front:1-front);
                 if(right<=0||right>=1||front<=0||front>=1)throw new InvalidOperationException("COM outside support polygon");
-                preload[i]=load*(1-right)/SpringRate;preload[i+1]=load*right/SpringRate;
+                preload[i]=load*(1-right)/Spring;preload[i+1]=load*right/Spring;
                 if(preload[i]<=0||preload[i+1]<=0||preload[i]>=MaxCompression||preload[i+1]>=MaxCompression)
                     throw new InvalidOperationException("Rest load outside spring travel");
             }
@@ -71,7 +74,7 @@ namespace VectorLab.Research
             if(!Finite(p)||!Finite(v))throw new ArgumentException("Nonfinite suspension pose");
             float raw=rest[i].y+preload[i]+groundHeight-p.y;
             float compression=Mathf.Clamp(raw,0,MaxCompression);
-            float force=attached&&raw>0?Mathf.Clamp(SpringRate*compression-Damping*v.y,0,MaxForce):0;
+            float force=attached&&raw>0?Mathf.Clamp(Spring*compression-Damper*v.y,0,MaxForce):0;
             return new Sample(p,compression,v.y,force,attached);
         }
         // One outer-tick force sample applied as equal impulses at two mount

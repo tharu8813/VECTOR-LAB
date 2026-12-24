@@ -89,7 +89,7 @@ namespace VectorLab.Research
                 for(int i=0;i<4;i++)
                 {
                     var hub=hubs[i];var top=pose.Transform(tops[i]);var delta=top-hub;float len=delta.magnitude;
-                    var spring=delta.normalized*Mathf.Clamp(RefinedSuspensionSupport.SpringRate*
+                    var spring=delta.normalized*Mathf.Clamp(layout.Spring*
                         Mathf.Clamp(freeLength[i]-len,0,RefinedSuspensionSupport.MaxCompression),0,RefinedSuspensionSupport.MaxForce);
                     force+=spring;moment+=Vector3.Cross(top-center,spring);
                     var wheel=-spring+Vector3.down*(RefinedSpatialSuspension.WheelMass*RefinedSuspensionSupport.Gravity);

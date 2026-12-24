@@ -862,7 +862,7 @@ namespace VectorLab.Research
                     bool driftReady=!OpenMapActive&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
                         spatialTcs&&assists.Has(SpatialAssistOptions.Esc);
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
-                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
+                    spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,car:CarSpec.For(carName),road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
                         obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():null,
                         experimentalHillHold:advancedTires,
@@ -1772,7 +1772,7 @@ namespace VectorLab.Research
                 if(drivingCamera.GetComponent<AudioListener>()==null&&UnityEngine.Object.FindFirstObjectByType<AudioListener>()==null)
                     drivingCamera.gameObject.AddComponent<AudioListener>();
                 // The saloon has a six cylinder engine, the plain sedan a four.
-                drivingAudio=new RefinedDrivingAudio(transform,carView!=null?6:4);
+                drivingAudio=new RefinedDrivingAudio(transform,spatialSession!=null?spatialSession.Car.Cylinders:4);
             }
             catch(Exception e){Debug.LogWarning("Driving audio unavailable: "+e.Message,this);}
         }

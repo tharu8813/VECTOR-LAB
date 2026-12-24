@@ -591,7 +591,7 @@ namespace VectorLab.Research
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
             SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
-            StaticBoxContact[] obstacles=null,bool yieldingStructure=false)
+            StaticBoxContact[] obstacles=null,bool yieldingStructure=false,CarSpec car=null)
         {
             // Null or empty keeps the original solver construction and hub path.
             this.obstacles=obstacles==null?Array.Empty<StaticBoxContact>():(StaticBoxContact[])obstacles.Clone();
@@ -680,7 +680,7 @@ namespace VectorLab.Research
                 for(int b=a+1;b<assistReferenceNodes.Length;b++)
                     assistNominalLengths[pair++]=(model.Node(assistReferenceNodes[a]).Position-model.Node(assistReferenceNodes[b]).Position).magnitude;
             }
-            layout=new RefinedSuspensionSupport(model);
+            layout=new RefinedSuspensionSupport(model,car);
             for(int i=0;i<4;i++)
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
@@ -693,7 +693,7 @@ namespace VectorLab.Research
                 }
                 var mount=StrutTop(i,n=>model.Node(n).Position);
                 float preload=layout.RestCompression(c);
-                float load=preload*RefinedSuspensionSupport.SpringRate;
+                float load=preload*layout.Spring;
                 restHub[i]=new Vector3(mount.x,RefinedUnsprungSuspension.Radius-(load+WheelMass*G)/RefinedUnsprungSuspension.TireRate,mount.z);
                 float length=mount.y-restHub[i].y;
                 if(length<=.001f)throw new InvalidOperationException("Invalid spatial strut rest geometry");
@@ -1024,8 +1024,8 @@ namespace VectorLab.Research
             var axis=length>=1e-5f?delta/length:Vector3.zero;
             float raw=freeLength[i]-length,compression=Mathf.Clamp(raw,0,RefinedSuspensionSupport.MaxCompression);
             float compressionRate=Vector3.Dot(velocity[i]-mountVelocity,axis);
-            float force=attached&&raw>0?Mathf.Clamp(RefinedSuspensionSupport.SpringRate*compression+
-                RefinedSuspensionSupport.Damping*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
+            float force=attached&&raw>0?Mathf.Clamp(layout.Spring*compression+
+                layout.Damper*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
             float penetration=TireRadius(i)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
             float ground=penetration>0?Mathf.Clamp(TireRate(i)*penetration-
                 TireDamping(i)*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
@@ -1597,7 +1597,7 @@ namespace VectorLab.Research
                         }
                         else if(ExperimentalAssistStabilization){escRelease.Reset();rscRelease.Reset();}
                         bool starter=available&&c.IgnitionSimulation&&!firing&&c.StarterRequested;
-                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter,c.DrivetrainLosses);
+                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter,c.DrivetrainLosses,c.Car);
                         var actual=candidate;
                         double requested=candidate.WheelImpulse/h;
                         // TCS limits positive engine-to-wheel transfer only.
@@ -1609,7 +1609,7 @@ namespace VectorLab.Research
                             double limit=Math.Min(Math.Abs(left),Math.Abs(right));
                             if(limit<Math.Abs(requested))
                             {
-                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,limit,firing,starter,c.DrivetrainLosses);
+                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,limit,firing,starter,c.DrivetrainLosses,c.Car);
                                 double cut=candidate.WheelImpulse-actual.WheelImpulse;
                                 if(Math.Abs(cut)>0)
                                 {

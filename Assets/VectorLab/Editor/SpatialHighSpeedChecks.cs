@@ -71,7 +71,7 @@ namespace VectorLab
         {
             var a=Create(false);Reach(a,30);float v=a.ForwardSpeed;
             a.Step(default);
-            double expected=RefinedSpatialDrivingSession.AirDragCoefficient*v*v/120;
+            double expected=a.AirDragCoefficient*v*v/120;
             Require(a.LastAirImpulse.z<0&&Math.Abs(-a.LastAirImpulse.z/expected-1)<.03,"Drag impulse "+a.LastAirImpulse.z+" / "+expected);
             a.Reset();Require(a.LastAirImpulse==Vector3.zero&&a.RoadHandling&&a.Powertrain.ForwardSpeedLimit==70,"Reset keeps the road setup");
             var pad=new RefinedSpatialDrivingSession();

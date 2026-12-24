@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
@@ -151,8 +152,8 @@ namespace VectorLab.Game.Menu
             {"Graphics.High",new[]{"높음","High"}},
             {"Car.Gourami",new[]{"고라미","Gourami"}},
             {"Car.Sedan",new[]{"기본 세단","Plain sedan"}},
-            {"About.Gourami",new[]{"대형 고급 세단. 원작 “Gourami - Luxury Saloon”, 제작 Fishboe (sketchfab.com/ministephen), CC BY 4.0, 게임에 맞게 고침",
-                "A large luxury saloon. Based on “Gourami - Luxury Saloon” by Fishboe (sketchfab.com/ministephen), CC BY 4.0, changed for this game"}},
+            {"About.Gourami",new[]{"대형 고급 세단. 원작 “Gourami - Luxury Saloon”, 제작 Fishboe, CC BY 4.0, 게임에 맞게 고침",
+                "A large luxury saloon. Based on “Gourami - Luxury Saloon” by Fishboe, CC BY 4.0, changed for this game"}},
             {"About.Sedan",new[]{"단순한 모양의 시험용 세단","A plain test sedan"}},
             {"Map.Pad",new[]{"시험 주행장","Test pad"}},
             {"Map.CrashArea",new[]{"충돌 시험장","Crash test area"}},
@@ -231,6 +232,10 @@ namespace VectorLab.Game.Menu
         public static string Get(string id,bool korean)=>
             Table.TryGetValue(id,out var text)?text[korean?0:1]:id.Substring(id.IndexOf('.')+1);
         public static string About(string map,bool korean)=>Has("About."+map)?Get("About."+map,korean):"";
+        // Metric horsepower, as Korean and German brochures give it.
+        public static string Specs(CarSpec car,bool korean)=>string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            korean?"{0:N0} kg  ·  {1:F0}마력  ·  {2:F0} Nm  ·  {3}기통  ·  뒷바퀴굴림":"{0:N0} kg  ·  {1:F0} PS  ·  {2:F0} Nm  ·  {3} cylinders  ·  rear-wheel drive",
+            car.Mass,car.PeakPower/735.5,car.PeakTorque,car.Cylinders);
         public static string KeyLabel(string key,bool korean)=>Get("KeyName."+key,korean);
         public static string PadButton(int button,bool korean)=>
             Has("PadName."+button)?Get("PadName."+button,korean):Get("PadButton",korean)+" "+(button+1);
