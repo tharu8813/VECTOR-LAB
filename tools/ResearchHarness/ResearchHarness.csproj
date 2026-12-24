@@ -15,6 +15,7 @@
     <Compile Include="../../Assets/VectorLab/Game/Menu/*.cs" />
     <Compile Include="../../Assets/VectorLab/Game/Effects/*.cs" />
     <Compile Include="../../Assets/VectorLab/Game/Cars/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/City/*.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/*Checks.cs"
              Exclude="../../Assets/VectorLab/Editor/DrivingChecks.cs" />
   </ItemGroup>

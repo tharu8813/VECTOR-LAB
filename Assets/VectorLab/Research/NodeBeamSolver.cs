@@ -525,7 +525,16 @@ namespace VectorLab.Research
             if(world==null||world.StaticFriction!=boxes[i].StaticFriction||world.KineticFriction!=boxes[i].KineticFriction||world.Restitution!=boxes[i].Restitution)
                 throw new ArgumentException("Replacement box needs the same material");
             worldBoxes[i]=world;boxes[i]=world.Relative(Origin);
+            movingBoxTime=0;if(boxReceived!=null)boxReceived[i]=Vector3.zero;
+            if(world.Velocity!=Vector3.zero){movingBoxes=true;boxReceived??=new Vector3[boxes.Length];}
         }
+        // Boxes that move keep their speed until they are replaced before the next tick.
+        // What the car gave each of them since then, in Ns.
+        private bool movingBoxes;
+        private float movingBoxTime;
+        private Vector3[] boxReceived;
+        internal Vector3 BoxReceived(int i)=>boxReceived==null?Vector3.zero:boxReceived[i];
+        internal Vector3 BoxShift(StaticBoxContact box)=>box.Velocity*movingBoxTime;
         internal void ShiftOrigin(Vector3 delta)
         {
             foreach(var plane in planes)
@@ -1290,7 +1299,7 @@ namespace VectorLab.Research
             // Conservative explicit-integration guard, not a proof of nonlinear stability.
             if (!PassesMaterialStepGuard(h))
                 throw new ArgumentException("Substep too large for configured stiffness/damping.");
-            for (int s = 0; s < substeps; s++) { IntegrateSplit(h, gravity); ElapsedTime+=h; }
+            for (int s = 0; s < substeps; s++) { IntegrateSplit(h, gravity); ElapsedTime+=h; if(movingBoxes)movingBoxTime+=h; }
         }
 
         private void PrepareAxialGeometryChunk(int chunk)
@@ -1757,6 +1766,7 @@ namespace VectorLab.Research
         }
         private void ConstrainBoxNode(int i,StaticBoxContact box,float h)
         {
+            if(movingBoxes&&box.Velocity!=Vector3.zero)return;
             var p=positions[i];
             float tolerance=1e-6f+2.4e-7f*Mathf.Max(Mathf.Abs(p.x),Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.z)));
             float reach=nodes[i].Radius+tolerance;
@@ -1791,7 +1801,7 @@ namespace VectorLab.Research
                 }
                 for(int b=0;b<boxes.Length;b++)
                 {
-                    var lo=boxes[b].Min;var hi=boxes[b].Max;
+                    var lo=boxes[b].Min;var hi=boxes[b].Max;if(movingBoxes){var shift=BoxShift(boxes[b]);lo+=shift;hi+=shift;}
                     if(lo.x>bx||hi.x<ax||lo.y>by||hi.y<ay||lo.z>bz||hi.z<az)continue;
                     nearBoxes[near++]=b;
                 }
@@ -1806,7 +1816,7 @@ namespace VectorLab.Research
                     if(!(Vector3.Dot(plane.Normal,p)-plane.Offset>r)){use=true;break;}
                 for(int k=0;k<near;k++)
                 {
-                    var lo=boxes[nearBoxes[k]].Min;var hi=boxes[nearBoxes[k]].Max;
+                    var lo=boxes[nearBoxes[k]].Min;var hi=boxes[nearBoxes[k]].Max;if(movingBoxes){var shift=BoxShift(boxes[nearBoxes[k]]);lo+=shift;hi+=shift;}
                     if(lo.x-p.x>r||p.x-hi.x>r||lo.y-p.y>r||p.y-hi.y>r||lo.z-p.z>r||p.z-hi.z>r)continue;
                     boxPairNodes[boxPairCount]=i;boxPairBoxes[boxPairCount++]=nearBoxes[k];use=true;
                 }
@@ -2117,15 +2127,28 @@ namespace VectorLab.Research
                 // Pairs are sorted by node, so the contact order is unchanged.
                 if(CullStaticPairs)
                     for(;pair<boxPairCount&&boxPairNodes[pair]==i;pair++)
-                        changed|=ResolveStaticBox(i,boxes[boxPairBoxes[pair]],allowRestitution);
-                else foreach (var box in boxes)
-                    changed|=ResolveStaticBox(i,box,allowRestitution);
+                        changed|=ResolveStaticBox(i,boxPairBoxes[pair],allowRestitution);
+                else for(int b=0;b<boxes.Length;b++)
+                    changed|=ResolveStaticBox(i,b,allowRestitution);
             }
             ProfileMark(ref profile,ProfileStage.StaticSweep);
             return changed;
         }
-        private bool ResolveStaticBox(int i,StaticBoxContact box,bool allowRestitution)
+        // Seen from the box, then turned back into the world.
+        private bool ResolveMovingBox(int i,int b,StaticBoxContact box,bool allowRestitution)
         {
+            var shift=BoxShift(box);var p=positions[i]-shift;var v=velocities[i]-box.Velocity;
+            if(box.RejectSeparated(p,v,nodes[i].Mass,nodes[i].Radius,false,Vector3.zero))return false;
+            var r=box.Resolve(p,v,nodes[i].Mass,nodes[i].Radius,allowRestitution);
+            if(r.Correction==0&&r.Impulse.sqrMagnitude==0)return false;
+            boxReceived[b]-=r.Impulse;
+            RecordStaticContact(i,new StaticPlaneContact.Result(r.Position+shift,r.Velocity+box.Velocity,r.Impulse,r.KineticLoss,r.Correction,
+                r.FrictionImpulse,r.FrictionKineticLoss,r.Sticking),true,float.PositiveInfinity);
+            return true;
+        }
+        private bool ResolveStaticBox(int i,int b,bool allowRestitution)
+        {
+            var box=boxes[b];if(movingBoxes&&box.Velocity!=Vector3.zero)return ResolveMovingBox(i,b,box,allowRestitution);
             if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
                 nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
             {StaticBoxBoundsRejected++;return false;}

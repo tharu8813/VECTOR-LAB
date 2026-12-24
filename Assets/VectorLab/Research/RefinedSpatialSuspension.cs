@@ -595,7 +595,7 @@ namespace VectorLab.Research
         {
             // Null or empty keeps the original solver construction and hub path.
             this.obstacles=obstacles==null?Array.Empty<StaticBoxContact>():(StaticBoxContact[])obstacles.Clone();
-            worldObstacles=(StaticBoxContact[])this.obstacles.Clone();
+            worldObstacles=(StaticBoxContact[])this.obstacles.Clone();hubReceived=new Vector3[this.obstacles.Length];
             foreach(var box in this.obstacles)if(box==null)throw new ArgumentException("Null obstacle");
             var solverBoxes=this.obstacles.Length>0?this.obstacles:null;
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
@@ -772,10 +772,21 @@ namespace VectorLab.Research
         private readonly StaticBoxContact[] obstacles,worldObstacles;
         public int ObstacleCount=>obstacles.Length;
         internal StaticBoxContact Obstacle(int i)=>worldObstacles[i];
+        // Body and wheels together, since the box was last placed.
+        internal Vector3 ObstacleReceived(int i)=>Solver.BoxReceived(i)+hubReceived[i];
+        private readonly Vector3[] hubReceived;
+        private Vector3 HitMovingBox(int i,int b,StaticBoxContact box,Vector3 axis)
+        {
+            var shift=Solver.BoxShift(box);
+            var contact=SpatialWheelObstacleContact.Resolve(box,hub[i]-shift,velocity[i]-box.Velocity,WheelMass,axis,TireRadius(i));
+            if(contact.Correction==0&&contact.Impulse.sqrMagnitude==0)return Vector3.zero;
+            hub[i]=contact.Position+shift;velocity[i]=contact.Velocity+box.Velocity;hubReceived[b]-=contact.Impulse;
+            return contact.Impulse;
+        }
         internal void ReplaceObstacle(int i,StaticBoxContact world)
         {
             Solver.ReplaceBox(i,world);
-            worldObstacles[i]=world;obstacles[i]=world.Relative(Solver.Origin);
+            worldObstacles[i]=world;obstacles[i]=world.Relative(Solver.Origin);hubReceived[i]=Vector3.zero;
         }
         // Axle direction of the unsteered wheel. Detached wheels keep the last
         // attached heading, like the visual pose.
@@ -1743,8 +1754,9 @@ namespace VectorLab.Research
                         // pushed to the face; the guides and strut carry the
                         // reaction into the body on the next slices.
                         var axis=WheelAxis(i);
-                        foreach(var box in obstacles)
+                        for(int b=0;b<obstacles.Length;b++)
                         {
+                            var box=obstacles[b];if(box.Velocity!=Vector3.zero){obstacleHub+=HitMovingBox(i,b,box,axis);continue;}
                             var contact=SpatialWheelObstacleContact.Resolve(box,hub[i],velocity[i],WheelMass,axis,TireRadius(i));
                             if(contact.Correction==0&&contact.Impulse.sqrMagnitude==0)continue;
                             hub[i]=contact.Position;velocity[i]=contact.Velocity;

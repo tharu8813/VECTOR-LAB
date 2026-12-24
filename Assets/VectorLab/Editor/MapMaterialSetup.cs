@@ -14,12 +14,12 @@ namespace VectorLab
         {
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
-            bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal),
+            bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal)||name.EndsWith("Mask",StringComparison.Ordinal),
                 cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=2048;importer.mipmapEnabled=true;importer.anisoLevel=cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
-            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
@@ -67,6 +67,16 @@ namespace VectorLab
             Cut(Make("FirBranch","FirBranch",0,.18f),true);Cut(Make("LeafClump","LeafClump",0,.22f),true);Cut(Make("TreeLine","TreeLine",0,.05f),true);
             Make("Blade","Blade",0,.16f);
             var rubber=Make("Rubber","Rubber",0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);
+            // Fronts of the town with their windows; the game turns the glow up after dark.
+            foreach(string name in new[]{"Office","Brick","Tile","Glass","Apartment"})
+            {
+                var front=Make(name,name,0,1,normal:name+"Normal");front.SetTexture("_MaskMap",Picture(name+"Mask"));
+                front.SetTexture("_EmissiveColorMap",Picture(name+"Lights"));front.SetColor("_EmissiveColor",Color.black);
+            }
+            foreach(var lit in new[]{("Shop",.88f),("Sign",.45f),("Banner",.45f)})
+            {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
+            Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");
+            var cloth=Make("Awning","Awning",0,.12f);cloth.SetFloat("_DoubleSidedEnable",1);
             foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{Folder.TrimEnd('/')}))
             {
                 var material=AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));

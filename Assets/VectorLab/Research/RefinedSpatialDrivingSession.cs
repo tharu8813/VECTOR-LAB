@@ -95,14 +95,16 @@ namespace VectorLab.Research
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,bool alignInitialRoad=false,bool settleInitialRoad=false,bool experimentalHillHold=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
             SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalTorqueSensitiveLsd=false,double differentialClutchTorque=200,bool experimentalAsymmetricLsd=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
-            StaticBoxContact[] obstacles=null,SpatialObstacleField obstacleField=null,bool yieldingStructure=true,CarSpec car=null)
+            StaticBoxContact[] obstacles=null,SpatialObstacleField obstacleField=null,bool yieldingStructure=true,CarSpec car=null,int movingSlots=0)
         {
             Car=car??CarSpec.Sedan;airDrag=.5*1.2*Car.FrameDragArea;
             if(obstacleField!=null)
             {
                 if(obstacles!=null)throw new ArgumentException("Use either fixed obstacles or an obstacle field");
-                ObstacleField=obstacleField;obstacles=new StaticBoxContact[SpatialObstacleField.Slots];
-                for(int i=0;i<obstacles.Length;i++){obstacles[i]=SpatialObstacleField.Parked(i);slotIds[i]=-1;}
+                if(movingSlots<0||movingSlots>16)throw new ArgumentException("Moving obstacle count");
+                ObstacleField=obstacleField;MovingSlots=movingSlots;obstacles=new StaticBoxContact[SpatialObstacleField.Slots+movingSlots];
+                for(int i=0;i<obstacles.Length;i++)obstacles[i]=SpatialObstacleField.Parked(i);
+                for(int i=0;i<slotIds.Length;i++)slotIds[i]=-1;
             }
             if(experimentalStructuralPowertrain&&!experimentalPhysicalPowertrain)
                 throw new ArgumentException("Structural powertrain requires physical engine");
@@ -217,8 +219,20 @@ namespace VectorLab.Research
                 slotIds[free]=nearIds[k];Rig.ReplaceObstacle(free,ObstacleField.Box(nearIds[k]));
             }
         }
+        // Other cars: placed anew before every tick, null for none. The solid slots come first.
+        public int MovingSlots { get; }
+        public void PlaceMoving(int slot,StaticBoxContact box)
+        {
+            if(slot<0||slot>=MovingSlots)throw new ArgumentOutOfRangeException(nameof(slot));
+            slot+=SpatialObstacleField.Slots;var parked=SpatialObstacleField.Parked(slot);
+            if(box==null&&Rig.Obstacle(slot).Min==parked.Min)return;
+            Rig.ReplaceObstacle(slot,box??parked);
+        }
+        // Push on that box during the last tick, Ns.
+        public Vector3 MovingReceived(int slot)=>Rig.ObstacleReceived(SpatialObstacleField.Slots+slot);
         private void ClearObstacleSlots()
         {
+            for(int s=0;s<MovingSlots;s++)PlaceMoving(s,null);
             NearObstacleCount=0;if(ObstacleField==null)return;
             for(int s=0;s<slotIds.Length;s++){slotIds[s]=-1;Rig.ReplaceObstacle(s,SpatialObstacleField.Parked(s));}
         }
@@ -251,11 +265,17 @@ namespace VectorLab.Research
             FollowOrigin();FollowObstacles();
             LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
-            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling);
+            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
                 Rig.IsWheelDetached(right)?0:Rig.Rpm(right),input.ThrottlePedal,input.ReversePedal,input.BrakePedal,Steering,commands,input.ManualGear);
+            if(RoadHandling)for(int i=0;i<4;i++)
+            {
+                var c=commands[i];bool front=i<2;
+                commands[i]=new RefinedTireDrive.Command(c.DriveTorque,c.BrakeTorque*(front?RefinedDrivingHandling.RoadFrontBrake:RefinedDrivingHandling.RoadRearBrake),
+                    c.Surface*(front?RefinedDrivingHandling.RoadFrontGrip:RefinedDrivingHandling.RoadRearGrip),c.SteerDegrees);
+            }
             SpatialEngineClutch.Control? engine=null;
             if(ExperimentalPhysicalPowertrain)
             {

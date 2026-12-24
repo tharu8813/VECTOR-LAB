@@ -79,8 +79,11 @@ namespace VectorLab.Research
             }
         }
         public bool Hills { get; }
-        private SpatialTerrain(bool hills):this(){Hills=hills;}
-        public static SpatialTerrain CreateMeadow()=>new SpatialTerrain(true);
+        // Flat streets with raised pavements.
+        public bool City { get; }
+        private SpatialTerrain(bool hills,bool city):this(){Hills=hills;City=city;}
+        public static SpatialTerrain CreateMeadow()=>new SpatialTerrain(true,false);
+        public static SpatialTerrain CreateCity()=>new SpatialTerrain(false,true);
         // Height, slope and a curvature bound that hold within reach of a
         // point. False near a ramp, whose corners are too sharp to bound.
         public bool TryLocalPlane(double x,double z,double reach,out double y,out double dx,out double dz,out double curvature)
@@ -89,11 +92,13 @@ namespace VectorLab.Research
             foreach(var ramp in ramps)
                 if(x+reach>ramp.MinX&&x-reach<ramp.MaxX&&z+reach>ramp.MinZ&&z-reach<ramp.MaxZ)return false;
             if(Hills){y=SpatialMeadow.Height(x,z,out dx,out dz);curvature=SpatialMeadow.MaxCurvature;}
+            if(City)return SpatialCity.TryLevel(x,z,reach,out y);
             return true;
         }
         public double Height(double x,double z,out double dx,out double dz)
         {
             if(Hills)return SpatialMeadow.Height(x,z,out dx,out dz);
+            if(City)return SpatialCity.Height(x,z,out dx,out dz);
             foreach(var ramp in ramps)
             {
                 double y=ramp.At(x,z,out dx,out dz);

@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // The same box definitions are consumed by the solver and renderer.
     public sealed class RefinedDrivingTrack
     {
-        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway, Meadow }
+        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway, Meadow, City }
         public enum MarkKind { White, Yellow, Orange, Blue }
         public enum DriftCourse { None, Skidpad, FigureEight, Slalom }
         public readonly struct Mark
@@ -55,6 +55,7 @@ namespace VectorLab.Research
             Scenario=mode;Course=course;
             if(mode==Mode.Runway){BoundHalfWidth=100;BoundMinZ=-60;BoundMaxZ=RunwayLength+60;}
             if(mode==Mode.Meadow){BoundHalfWidth=SpatialMeadow.HalfSize-5;BoundMinZ=-BoundHalfWidth;BoundMaxZ=BoundHalfWidth;}
+            if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.MinX,SpatialCity.MaxX)+15;BoundMinZ=(float)SpatialCity.MinZ-15;BoundMaxZ=(float)SpatialCity.MaxZ+15;}
             float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
             var strips=new List<Strip>();
             var marks=new List<Mark>();
@@ -63,7 +64,7 @@ namespace VectorLab.Research
                 =>marks.Add(new Mark(x,z,width,length,kind));
             // Continuous painted safety boundary, not a physical barrier.
             // Flat paint would cut through the meadow's hills.
-            if(mode!=Mode.Meadow)
+            if(mode!=Mode.Meadow&&mode!=Mode.City)
             {
             Line(-halfWidth+.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
             Line(halfWidth-.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
@@ -117,6 +118,10 @@ namespace VectorLab.Research
                 case Mode.Meadow:
                     Name="Meadow";Instruction="1 km of hills. Follow the dirt road or cut across the slippery grass.";
                     Terrain=SpatialTerrain.CreateMeadow();
+                    break;
+                case Mode.City:
+                    Name="Town";Instruction="Town centre with traffic, signals and people on foot. Keep right and mind the crossings.";
+                    Terrain=SpatialTerrain.CreateCity();marks.AddRange(SpatialCityScenery.CreateMarks());
                     break;
                 case Mode.Runway:
                     Name="Runway";Instruction="3 km straight, yellow line every 500 m. Brake from top speed at the orange line (2,700 m).";

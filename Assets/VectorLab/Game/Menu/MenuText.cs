@@ -159,6 +159,8 @@ namespace VectorLab.Game.Menu
             {"Map.CrashArea",new[]{"충돌 시험장","Crash test area"}},
             {"Map.Runway",new[]{"공항 활주로","Airport runway"}},
             {"Map.Meadow",new[]{"초원","Meadow"}},
+            {"Map.City",new[]{"도시","City"}},
+            {"About.City",new[]{"신호등과 횡단보도, 상가가 있는 거리. 차와 사람이 함께 다닙니다","Streets with signals, crossings and shops, shared with traffic and people"}},
             {"About.Pad",new[]{"평평한 넓은 바닥에서 차에 익숙해지는 곳","A wide flat floor to get used to the car"}},
             {"About.CrashArea",new[]{"벽과 기둥, 경사로에 부딪혀 보는 곳","Walls, posts and ramps to crash into"}},
             {"About.Runway",new[]{"3 km 직선에서 최고 속도와 제동을 시험하는 곳","Three straight kilometres for top speed and braking"}},

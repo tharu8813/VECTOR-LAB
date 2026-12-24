@@ -184,6 +184,11 @@ internal static class Program
         yield return ("shared-patch-guards",()=>SharedPatchGuards());
         yield return ("direct-patch-guards",()=>SharedPatchGuards(true));
         yield return ("grouped-travel-guards",GroupedTravelGuards);
+        yield return ("town-map",VectorLab.CityChecks.Map);
+        yield return ("town-shapes",VectorLab.CityChecks.Shapes);
+        yield return ("town-kerb",VectorLab.CityChecks.Kerb);
+        yield return ("town-traffic",VectorLab.CityChecks.Traffic);
+        yield return ("town-crash",VectorLab.CityChecks.Crash);
         yield return ("traffic-network",VectorLab.TrafficChecks.Network);
         yield return ("traffic-route",VectorLab.TrafficChecks.Route);
         yield return ("traffic-spatial-hash",VectorLab.TrafficChecks.SpatialHash);

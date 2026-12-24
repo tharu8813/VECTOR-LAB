@@ -57,6 +57,17 @@ namespace VectorLab.Game.Traffic
             Vehicles.Add(car);return car;
         }
 
+        // Puts a car that had left the traffic back on a lane, with a fresh driver.
+        public void Return(TrafficVehicle car,int lane,double distance)
+        {
+            RoadLane l=Network.Lanes[lane];
+            car.External=false;car.Position=l.PointAt(distance);car.Heading=l.DirectionAt(distance).Angle;car.Lane=lane;car.LaneDistance=distance;
+            car.Speed=car.Acceleration=car.YawRate=car.SteerAngle=car.LaneOffset=0;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;
+            car.Driver=new TrafficDriver(this,car,DriverPersonality.Random(random),unchecked((int)random.NextBits()));car.Driver.Plan(true);
+        }
+        // Out of the traffic: from now on somebody else moves it.
+        public void Release(TrafficVehicle car){car.External=true;car.Claim=car.NextConnector=-1;car.Indicator=0;}
+
         public void Populate(int count)
         {
             var roads=new List<int>();foreach(var l in Network.Lanes)if(!l.IsConnector&&l.Length>40)roads.Add(l.Id);
@@ -80,7 +91,7 @@ namespace VectorLab.Game.Traffic
         public void Step()
         {
             hash.Clear();
-            foreach(var car in Vehicles){if(car.External)LocateExternal(car);hash.Add(car.Position);}
+            foreach(var car in Vehicles){if(car.External&&!car.Walker)LocateExternal(car);hash.Add(car.Position);}
             Arbiter.ReleaseCleared();
             // Bodies stand still while everybody decides, so only claims and lanes depend
             // on the order. Start with another car each tick to favour nobody.
@@ -137,7 +148,7 @@ namespace VectorLab.Game.Traffic
                 foreach(int id in pairs)
                 {
                     if(id<=a.Id)continue;
-                    var b=Vehicles[id];long key=((long)a.Id<<32)|(uint)id;
+                    var b=Vehicles[id];if(a.External&&b.External)continue;long key=((long)a.Id<<32)|(uint)id;
                     if(!TrafficVehicle.Overlap(a,b)){touching.Remove(key);continue;}
                     if(!touching.Add(key))continue;
                     Collisions++;

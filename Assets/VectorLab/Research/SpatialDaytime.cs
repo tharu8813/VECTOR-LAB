@@ -27,6 +27,8 @@ namespace VectorLab.Research
     {
         // Day gives the scene its original light back.
         void Apply(SpatialDaytime.Time time);
+        // Streets between houses get back the light that their walls throw around.
+        void Streets(bool town);
         // Far is the narrow long beam, otherwise the wide light near the car.
         Light CreateHeadlight(Transform parent,string name,bool far);
         // Red light on the road behind the car; strength 0 to 1.

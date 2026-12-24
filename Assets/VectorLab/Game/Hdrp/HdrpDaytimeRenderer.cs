@@ -86,6 +86,13 @@ namespace VectorLab.Game
             }
             clouds.layerA.rotation.Override(time==SpatialDaytime.Time.Evening?140:time==SpatialDaytime.Time.Night?250:40);
         }
+        private IndirectLightingController bounce;
+        public void Streets(bool town)
+        {
+            if(cloudProfile==null)return;
+            if(bounce==null){bounce=cloudProfile.Add<IndirectLightingController>();}
+            bounce.indirectDiffuseLightingMultiplier.Override(town?1.7f:1);
+        }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);
         public void SetTailLight(Light light,float strength)=>light.intensity=45*strength;

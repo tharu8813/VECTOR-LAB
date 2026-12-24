@@ -40,8 +40,8 @@ namespace VectorLab.Research
         // A two-tonne saloon with a three-litre turbocharged six driving the rear wheels.
         public static readonly CarSpec Gourami=new CarSpec
         {
-            Name="Gourami",Mass=2050,DragArea=.68,FinalDrive=3.23,MaxWheelTorque=2100,ClutchCapacity=640,SpringRate=28000,Damping=2900,Cylinders=6,
-            TireGrip=1.15,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,
+            Name="Gourami",Mass=2050,DragArea=.68,FinalDrive=3.23,MaxWheelTorque=2350,ClutchCapacity=640,SpringRate=32000,Damping=3100,Cylinders=6,
+            TireGrip=1.08,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,
             ratios=new[]{4.17,2.34,1.52,1.14,.87,.69},reverse=3.4,torque=TurboSix,
             upLight=2400,upFull=5900,downLight=1200,downFull=3000,downBelow=5300
         };

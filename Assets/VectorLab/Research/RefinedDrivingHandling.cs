@@ -13,19 +13,25 @@ namespace VectorLab.Research
             return MaximumSteering+(11f-MaximumSteering)*t*t*(3-2*t);
         }
         // A keyboard always asks for full lock. On the road full input means
-        // a .5 g request (about .6 g measured, spins start near .8): the turn geometry for the 3.3 m wheelbase plus the
+        // a .8 g request on plain tyres: the turn geometry for the 3.3 m wheelbase plus the
         // understeer of RoadFrontStiffness. The pad limit still applies.
-        public const double RoadFrontStiffness=.65,RoadLateralG=.5;
-        public static float RoadSteeringLimit(float speed)
+        public const double RoadFrontStiffness=.65,RoadLateralG=.8;
+        // Road cars have the wider tyres and the lighter brakes at the back, so that
+        // the front gives way first and the car runs wide instead of spinning.
+        public const double RoadFrontGrip=.92,RoadRearGrip=1.15,RoadFrontBrake=1.7,RoadRearBrake=.8;
+        public static float RoadSteeringLimit(float speed,double tireGrip=1)
         {
             double v=Math.Max(1,Math.Abs(speed));
-            return Math.Min(SteeringLimit(speed),(float)(RoadLateralG*(3.3*9.81/(v*v)+
+            // Nobody throws a car about at 180 km/h.
+            double calm=1-.2*Math.Max(0,Math.Min(1,(v-35)/15));
+            return Math.Min(SteeringLimit(speed),(float)(RoadLateralG*calm*tireGrip*(3.3*9.81/(v*v)+
                 (1/RoadFrontStiffness-1)/RefinedTireFriction.LateralGain)*180/Math.PI));
         }
-        public static float SteeringStep(float current,float input,float speed,float dt,bool road=false)
+        public static float SteeringStep(float current,float input,float speed,float dt,bool road=false,double tireGrip=1)
         {
-            float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed):SteeringLimit(speed));
-            float rate=Mathf.Abs(input)<.001f?150f:100f;
+            float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed,tireGrip):SteeringLimit(speed));
+            // On the road the wheel turns about as fast as hands can turn it.
+            float rate=Mathf.Abs(input)<.001f?(road?70f:150f):road?45f:100f;
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
         }

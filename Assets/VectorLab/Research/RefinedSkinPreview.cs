@@ -44,16 +44,17 @@ namespace VectorLab.Research
         // Explicit reset-time opt-in; J changes only the live assist policy.
         private bool spatialDriftLab;
         // Solid obstacles on a flat pad. Guides must be able to fail there.
-        private enum SpatialMap { Pad, CrashArea, Runway, Meadow }
+        private enum SpatialMap { Pad, CrashArea, Runway, Meadow, City }
         private SpatialMap spatialMap;
         private bool SpatialFlatRoad=>SelectedRoad==SpatialDrivingRoadPreset.Mode.Legacy||SelectedRoad==SpatialDrivingRoadPreset.Mode.AdvancedFlat;
         private bool CrashAreaActive=>spatialMap==SpatialMap.CrashArea&&SpatialFlatRoad;
         private bool RunwayActive=>spatialMap==SpatialMap.Runway&&SpatialFlatRoad;
         private bool MeadowActive=>spatialMap==SpatialMap.Meadow&&SpatialFlatRoad;
+        private bool CityActive=>spatialMap==SpatialMap.City&&SpatialFlatRoad;
         // Large maps use road handling and no pad speed limit.
-        private bool OpenMapActive=>RunwayActive||MeadowActive;
+        private bool OpenMapActive=>RunwayActive||MeadowActive||CityActive;
         private bool MapActive=>CrashAreaActive||OpenMapActive;
-        private void NextMap(){if(!SpatialFlatRoad)return;spatialMap=(SpatialMap)(((int)spatialMap+1)%4);ResetPreview();}
+        private void NextMap(){if(!SpatialFlatRoad)return;spatialMap=(SpatialMap)(((int)spatialMap+1)%5);ResetPreview();}
         private RefinedDrivingTrack.DriftCourse spatialDriftCourse;
         private SpatialDriftMetrics driftMetrics;
         private Mesh spatialRoadMesh;
@@ -857,7 +858,7 @@ namespace VectorLab.Research
                 if(spatialDrivingMode)
                 {
                     drivingScenario=CrashAreaActive?RefinedDrivingTrack.Mode.CrashArea:
-                        RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:RefinedDrivingTrack.Mode.Free;
+                        RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:CityActive?RefinedDrivingTrack.Mode.City:RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
                     bool driftReady=!OpenMapActive&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
@@ -865,7 +866,7 @@ namespace VectorLab.Research
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,car:CarSpec.For(carName),road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
-                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():null,
+                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():CityActive?SpatialCityScenery.CreateField():null,movingSlots:CityActive?6:0,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -889,6 +890,7 @@ namespace VectorLab.Research
                         experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
+                    if(CityActive)cityLife=new CityLife();
                     if(OpenMapActive){spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
@@ -954,6 +956,7 @@ namespace VectorLab.Research
                 CreateDrivingVisuals();
                 CreateDrivingAudio();
             }
+            DaytimeRenderer?.Streets(drivingMode&&CityActive);
             DrivingEffectsSlot.Current?.Begin(spatialSession,sedanAsset,carView?.Model,transform);
             limit=drivingMode?int.MaxValue:roof?30:24;completed=0;tickClock.Reset();spatialRenderDirty=false;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(drivingMode)running=true;
@@ -1126,8 +1129,10 @@ namespace VectorLab.Research
                         pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
+                    cityLife?.Before(spatialSession);
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
                         spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
+                    cityLife?.After(spatialSession);
                     if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     wheelHit=tick.ObstacleHubImpulse.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -1598,6 +1603,11 @@ namespace VectorLab.Research
                 var blades=MapMaterial("Blade","Grass blades",new Color(.27f,.38f,.14f));mapMaterials.Add(blades);
                 meadowGrass=new SpatialMeadowGrassView(roadObject.transform,blades,GrassReach);
             }
+            else if(CityActive&&cityLife!=null)
+            {
+                roadObject=new GameObject("Town (visual only)");roadObject.transform.SetParent(transform,false);
+                CreateCity(Piece);
+            }
             else if(track.Strips.Length>0)
             {
                 roadObject=new GameObject("Runway surfaces (visual only)");
@@ -1629,7 +1639,7 @@ namespace VectorLab.Research
                 Piece("Asphalt",MapMesh.Boxes(new[]{new MapMesh.Box(new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
                     new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ))}),roadMaterial);
             }
-            if(drivingMode)
+            if(drivingMode&&!CityActive)
             {
                 // Hills and forest out to the horizon.
                 var horizon=MapHorizon.For(track);
@@ -1799,6 +1809,44 @@ namespace VectorLab.Research
         private HeadlightDamage headlightDamage;
         // Destroyed together with the ground they belong to.
         private readonly System.Collections.Generic.List<Light> mapLights=new System.Collections.Generic.List<Light>();
+        private Vector3 cityEye,cityAim;
+        private bool cityFixed;
+        private CityLife cityLife;
+        private CityView cityView;
+        private void CreateCity(Func<string,SpatialDrivingRoadPreset.SurfaceMesh,Material,Transform,Renderer> piece)
+        {
+            var look=new System.Collections.Generic.Dictionary<SpatialCityScenery.Part,Material>();
+            void Add(SpatialCityScenery.Part part,string surface,Color plain,Color? tint=null,float smooth=-1,float metallic=0)
+            {
+                var material=surface!=null?MapMaterial(surface,"Town "+part,plain,tint):MakeMaterial("Town "+part,plain);
+                if(smooth>=0)foreach(string slot in new[]{"_Smoothness","_Glossiness"})if(material.HasProperty(slot))material.SetFloat(slot,smooth);
+                if(metallic>0&&material.HasProperty("_Metallic"))material.SetFloat("_Metallic",metallic);
+                mapMaterials.Add(material);look.Add(part,material);
+            }
+            var stone=new Color(.56f,.55f,.52f);
+            Add(SpatialCityScenery.Part.Pavement,"Pavers",stone);Add(SpatialCityScenery.Part.Curb,"Concrete",stone,new Color(1.05f,1.04f,1.02f));Add(SpatialCityScenery.Part.Yard,"Concrete",stone,new Color(.62f,.62f,.62f));
+            Add(SpatialCityScenery.Part.Grass,"Grass",new Color(.23f,.33f,.13f));Add(SpatialCityScenery.Part.Tactile,null,new Color(.72f,.54f,.13f),null,.2f);
+            foreach(var part in new[]{SpatialCityScenery.Part.Office,SpatialCityScenery.Part.Brick,SpatialCityScenery.Part.Tile,SpatialCityScenery.Part.Glass,SpatialCityScenery.Part.Apartment})Add(part,part.ToString(),stone);
+            Add(SpatialCityScenery.Part.OfficeTwo,"Office",stone,new Color(1.28f,1.27f,1.25f));Add(SpatialCityScenery.Part.BrickTwo,"Brick",stone,new Color(.78f,.86f,.95f));Add(SpatialCityScenery.Part.TileTwo,"Tile",stone,new Color(.86f,.68f,.52f));
+            Add(SpatialCityScenery.Part.GlassTwo,"Glass",stone,new Color(1.35f,1.15f,.95f));Add(SpatialCityScenery.Part.ApartmentTwo,"Apartment",stone,new Color(1.12f,1.10f,1.06f));
+            Add(SpatialCityScenery.Part.Wall,"Concrete",stone,new Color(.95f,.92f,.86f));Add(SpatialCityScenery.Part.Trim,null,new Color(.55f,.54f,.51f),null,.25f);Add(SpatialCityScenery.Part.Dark,null,new Color(.10f,.105f,.11f),null,.45f);
+            Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));
+            Add(SpatialCityScenery.Part.Metal,null,new Color(.40f,.42f,.43f),null,.5f,.6f);Add(SpatialCityScenery.Part.Lamp,null,new Color(.9f,.88f,.8f));Add(SpatialCityScenery.Part.Bark,"Bark",new Color(.36f,.26f,.18f));Add(SpatialCityScenery.Part.Leaves,"LeafClump",new Color(.17f,.34f,.14f));
+            Add(SpatialCityScenery.Part.Awning,"Awning",new Color(.5f,.12f,.1f));Add(SpatialCityScenery.Part.SignalBox,null,new Color(.035f,.04f,.04f),null,.35f);
+            foreach(var p in SpatialCityScenery.CreateMeshes())
+            {
+                var drawn=piece("Town "+p.Part,p.Mesh,p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part],null);
+                // Flat things and the far skyline cast nothing anybody could see.
+                if(p.Far||p.Part<=SpatialCityScenery.Part.Tactile||p.Part==SpatialCityScenery.Part.Lamp)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            Vector3[] body=null;int[][] groups=null;
+            if(sedanSource!=null)
+            {
+                var plain=RefinedSedanAsset.Parse(sedanSource.text);body=plain.vertices;for(int i=0;i<body.Length;i++)body[i]=RefinedDrivingVisualGeometry.AlignBodyVertex(body[i]);
+                groups=new int[plain.panels.Length][];for(int i=0;i<groups.Length;i++)groups[i]=plain.panels[i].indices;
+            }
+            cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look,body,groups);
+        }
         private void CreateMapLights(Color[] colors)
         {
             mapLights.Clear();
@@ -1816,7 +1864,7 @@ namespace VectorLab.Research
         private void SetTimeOfDay(SpatialDaytime.Time time)
         {
             if(DaytimeRenderer==null)return;
-            TimeOfDay=time;DaytimeRenderer.Apply(time);ShowMapLights();SetHeadlights(SpatialDaytime.For(time).Headlights);
+            TimeOfDay=time;DaytimeRenderer.Apply(time);DaytimeRenderer.Streets(CityActive);ShowMapLights();SetHeadlights(SpatialDaytime.For(time).Headlights);
         }
         private void SetHeadlights(bool on)
         {
@@ -1890,8 +1938,10 @@ namespace VectorLab.Research
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
+            cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,TimeOfDay,Time.timeScale>0&&running?Time.deltaTime:0);
             if(drivingCamera==null)return;
             meadowGrass?.Follow(center,cameraSnap);
+            if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
             if(MenuCamera(center,heading))return;
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
@@ -1921,6 +1971,12 @@ namespace VectorLab.Research
                 transform.InverseTransformPoint(cameraLook),drivingCamera.fieldOfView),center);
             // Smoothing and turning can cross terrain even if both target poses are valid.
             if(activeRoad!=null)view=RefinedDrivingHandling.ConstrainCamera(view,activeRoad);
+            // Houses stop the camera, so that no wall comes between it and the car.
+            if(cityLife!=null)
+            {
+                var head=center+Vector3.up*.9f;float free=SpatialCityScenery.Sight(head,view.Position);
+                if(free<1)view=new RefinedDrivingHandling.CameraPose(head+(view.Position-head)*Mathf.Max(.12f,free),view.Look,view.Fov);
+            }
             var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
             drivingCamera.transform.position=eye;
             if((aim-eye).sqrMagnitude>1e-6f)drivingCamera.transform.LookAt(aim);
@@ -1954,6 +2010,13 @@ namespace VectorLab.Research
                     float ahead=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;
                     scriptedSteer=Mathf.Clamp(6*(Mathf.Atan2(ahead,8)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
                 }
+                if(CityActive)
+                {
+                    // Along the avenue in the own lane, behind whoever is ahead and stopping at red.
+                    scriptedSteer=Mathf.Clamp(6*(Mathf.Atan2(-DrivingCenter.x,10)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
+                    float room=cityLife.RoomAhead(),pace=Mathf.Min(13,Mathf.Sqrt(Mathf.Max(0,2*3*(room-2))));
+                    scriptedThrottle=DrivingForwardSpeed<pace-.5f?.6f:0;scriptedBrake=DrivingForwardSpeed>pace+1?.45f:room<2.5f?.4f:0;
+                }
                 double ticks=framePhysicsMs;watch.Restart();yield return new WaitForEndOfFrame();updateMs=watch.Elapsed.TotalMilliseconds;
                 yield return null;
                 float dt=Time.unscaledDeltaTime;time+=dt;
@@ -1970,7 +2033,7 @@ namespace VectorLab.Research
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
         }
         // Pictures of a frontal crash from the side, a fixed number of ticks
         // apart, to see how the car folds and whether it keeps its shape.
@@ -2055,6 +2118,27 @@ namespace VectorLab.Research
             {spatialMap=SpatialMap.Meadow;showDrivingHud=false;ResetPreview();}
             if(Array.IndexOf(args,"-vector-render-crash-area")>=0)
             {spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();}
+            int town=Array.IndexOf(args,"-vector-render-city");
+            if(town>=0)
+            {
+                spatialMap=SpatialMap.City;showDrivingHud=false;ResetPreview();
+                // Some time passes before the picture: -vector-render-city <seconds> [x y z, looking at x y z]
+                float Number(int i)=>float.Parse(args[town+i],System.Globalization.CultureInfo.InvariantCulture);
+                PausePreview();bool said(int i)=>town+i<args.Length&&float.TryParse(args[town+i],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out _);
+                float wait=said(1)?Number(1):0;for(int i=0;i<wait*120;i++)StepDrivingForSmoke(false,false,false,0,null,null);
+                if(Array.IndexOf(args,"-vector-render-city-crash")>=0)
+                {
+                    int struck=0;while(struck<cityLife.Cars.Count-1&&cityLife.Cars[struck].Kind!=CityLife.Kind.Saloon)struck++;
+                    cityLife.Stand(struck,DrivingCenter.x+.5,DrivingCenter.z+32,Math.PI*.5+.35);
+                    for(int i=0;i<900&&cityLife.Knocks==0;i++)StepDrivingForSmoke(DrivingForwardSpeed<15,false,false,0,null,null);
+                    for(int i=0;i<240;i++)StepDrivingForSmoke(false,false,true,0,null,null);
+                    var spot=cityLife.Cars[struck].Body.Position;Refresh();cameraSnap=true;RunPreview();
+                    cityEye=new Vector3((float)spot.X-5,2.3f,(float)spot.Z-6.5f);cityAim=new Vector3((float)spot.X,.5f,(float)spot.Z-2.4f);cityFixed=true;
+                }
+                cameraSnap=true;RunPreview();
+                if(said(1)&&said(2)&&said(7))
+                {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}
+            }
             int time=Array.IndexOf(args,"-vector-render-time");
             if(time>=0)SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),args[time+1],true));
             if(Array.IndexOf(args,"-vector-render-brake")>=0){scriptedDrive=true;scriptedBrake=1;}
@@ -2846,7 +2930,7 @@ namespace VectorLab.Research
             if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
             trackMarkMaterials=null;track=null;driftMetrics=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
-            meadowGrass?.Release();meadowGrass=null;
+            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife=null;
             foreach(var mesh in mapMeshes)if(mesh!=null)Destroy(mesh);mapMeshes.Clear();
             foreach(var material in mapMaterials)if(material!=null)Destroy(material);mapMaterials.Clear();
             if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;

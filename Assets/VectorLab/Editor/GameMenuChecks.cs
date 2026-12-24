@@ -157,7 +157,7 @@ namespace VectorLab
             public GameMenu Menu;
             public bool Resumable=true;
             public IReadOnlyList<string> Cars=>new[]{"Gourami","Sedan"};
-            public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow"};
+            public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow","City"};
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
@@ -223,7 +223,7 @@ namespace VectorLab
             menu.Show(MenuPage.Main);
             Require(menu.Rows[menu.Focus].Id=="Start","Start has the focus at first");
             Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");menu.Adjust(1);Require(s.LastCar=="Sedan","Cars");menu.Submit();Require(s.LastCar=="Gourami","Cars go round");
-            Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Meadow","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
+            Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="City","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
             Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Driving&&menu.Rows[menu.Focus].Enabled,"Settings open");
@@ -354,7 +354,7 @@ namespace VectorLab
             }
             foreach(string map in new Host().Maps)Require(MenuText.Has("Map."+map)&&MenuText.About(map,true)!="","Map text "+map);
             foreach(string car in new Host().Cars)foreach(bool korean in new[]{true,false})Require(MenuText.Has("Car."+car)&&MenuText.About(car,korean)!="","Car text "+car);
-            Require(MenuText.Get("Map.City",true)=="City"&&MenuText.About("City",true)=="","A map without text shows its name");
+            Require(MenuText.Get("Map.Moon",true)=="Moon"&&MenuText.About("Moon",true)=="","A map without text shows its name");
             Console.WriteLine("Menu text: Korean and English for every row");
         }
     }

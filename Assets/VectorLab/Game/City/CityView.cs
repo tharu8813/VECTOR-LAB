@@ -1,0 +1,308 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // Draws the traffic, the people and the lamps of the town. Only reads CityLife.
+    public sealed class CityView
+    {
+        private sealed class Body
+        {
+            public TownCar[] Shapes;
+            public Mesh[] Meshes;
+            public int[][] Looks;
+            public Mesh Wheel;
+            public int[] WheelLooks;
+            public Vector3[] Hubs;
+        }
+        private sealed class DrawnCar
+        {
+            public CityLife.Car Car;
+            public Body Body;
+            public GameObject Root;
+            public MeshFilter Filter;
+            public MeshRenderer Renderer,Sign;
+            public Transform[] Wheels;
+            public int Level=-1,Dents,Lit=-1;
+            public Mesh Bent;
+            public Material Paint;
+            public float Steer;
+        }
+        private sealed class DrawnPerson
+        {
+            public CityLife.Person Person;
+            public GameObject Root;
+            public Transform[] Bones;
+            public SkinnedMeshRenderer Renderer;
+            public Mesh Fine,Coarse;
+            public float Scale;
+            public bool Near;
+        }
+        private sealed class Lamp{public int I,J,Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
+
+        private readonly CityLife life;
+        private readonly GameObject root;
+        private readonly Func<string,Color,Material> make;
+        private readonly List<Mesh> meshes=new List<Mesh>();
+        private readonly List<Material> materials=new List<Material>();
+        private readonly List<DrawnCar> cars=new List<DrawnCar>();
+        private readonly List<DrawnPerson> people=new List<DrawnPerson>();
+        private readonly List<Lamp> lamps=new List<Lamp>();
+        private readonly Material[] paints=new Material[10];
+        private readonly Material glass,dark,metal,tire,cargo,taxiSign,skin;
+        // Off or on; tail lamps also bright for braking.
+        private readonly Material[] tails=new Material[3],heads=new Material[2];
+        private readonly Texture2D palette;
+        private readonly Light[] street,beams;
+        private readonly IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery;
+        private readonly float[] bend=new float[TownFigure.Bones];
+        private readonly int[] order;
+        private readonly float[] far;
+        private SpatialDaytime.Time shown=(SpatialDaytime.Time)(-1);
+        private float clock;
+        private const float FarCar=420,FarPerson=170;
+
+        public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery,Vector3[] sedan,int[][] sedanGroups)
+        {
+            this.life=life;this.make=make;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
+            var colours=new[]{new Color(.92f,.92f,.91f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.80f,.79f,.74f),new Color(.16f,.24f,.22f),
+                new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f)};
+            for(int i=0;i<paints.Length;i++)paints[i]=Make("Town paint "+i,colours[i],i==2||i==3||i==4?.45f:.1f,.80f);
+            glass=Make("Town car glass",new Color(.035f,.045f,.05f),0,.95f);dark=Make("Town car trim",new Color(.045f,.045f,.05f),0,.35f);metal=Make("Town car metal",new Color(.62f,.64f,.66f),.85f,.68f);
+            tire=Make("Town tire",new Color(.05f,.05f,.052f),0,.18f);cargo=Make("Cartons",new Color(.62f,.47f,.31f),0,.15f);taxiSign=Make("Taxi sign",new Color(.95f,.86f,.55f),0,.5f);
+            for(int i=0;i<3;i++)tails[i]=Make("Town tail lamp "+i,new Color(.45f,.03f,.03f),0,.85f);
+            for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
+            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));
+            palette=new Texture2D(TownFigure.Colours,1,TextureFormat.RGBA32,false){name="Clothes",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
+            for(int i=0;i<TownFigure.Colours;i++){var c=TownFigure.Palette[i];palette.SetPixel(i,0,new Color(c.R,c.G,c.B));}
+            palette.Apply(false,true);skin=Make("Clothes",Color.white,0,.28f);foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(skin.HasProperty(slot))skin.SetTexture(slot,palette);
+
+            var bodies=new Dictionary<CityLife.Kind,Body>();
+            var saloon=CarView.Load("Gourami");
+            if(saloon!=null)
+            {
+                float radius=0;foreach(var v in saloon.Wheel.Vertices)radius=Math.Max(radius,new Vector2(v.y,v.z).magnitude);
+                var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,radius);
+                bodies[CityLife.Kind.Saloon]=bodies[CityLife.Kind.Taxi]=Prepare(hubs,TownCar.WheelOf(saloon,.012f),TownCar.From(saloon,hubs,radius,.02f,false),TownCar.From(saloon,hubs,radius,.11f,true),TownCar.From(saloon,hubs,radius,.2f,true));
+            }
+            if(sedan!=null)
+            {
+                var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,.33f);var wheel=saloon!=null?TownCar.WheelOf(saloon,.012f):null;
+                var shape=TownCar.From(sedan,sedanGroups,hubs,.33f);bodies[CityLife.Kind.Sedan]=Prepare(hubs,wheel,shape,shape,shape);
+            }
+            bodies[CityLife.Kind.Van]=Prepare(TownCar.Truck(false).Hubs,saloon!=null?TownCar.WheelOf(saloon,.012f):null,TownCar.Truck(false),TownCar.Truck(true),TownCar.Truck(true));
+            foreach(var car in life.Cars)
+            {
+                if(!bodies.TryGetValue(car.Kind,out var body)&&!bodies.TryGetValue(CityLife.Kind.Saloon,out body))body=bodies[CityLife.Kind.Van];
+                cars.Add(Show(car,body));
+            }
+            for(int i=0;i<life.People.Count;i++)people.Add(Show(life.People[i]));
+            var glow=new[]{Lit("Red signal",new Color(3,.10f,.06f)),Lit("Yellow signal",new Color(3,1.5f,.08f)),Lit("Green signal",new Color(.08f,2.6f,1.1f))};
+            for(int j=1;j<SpatialCity.Roads-1;j++)for(int i=1;i<SpatialCity.Roads-1;i++)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<3;c++)
+            {
+                if(walkers&&c==1)continue;
+                var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(i,j,along,walkers,c)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;
+                lamps.Add(new Lamp{I=i,J=j,Along=along,Walkers=walkers,Colour=c,Renderer=item});
+            }
+            var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
+            street=new Light[lights!=null?14:0];beams=new Light[lights!=null?4:0];
+            for(int i=0;i<street.Length;i++)
+            {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=2600;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
+            for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
+        }
+        private Material Make(string name,Color color,float metallic,float smooth)
+        {
+            var m=make(name,color);materials.Add(m);
+            if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",metallic);foreach(string s in new[]{"_Smoothness","_Glossiness"})if(m.HasProperty(s))m.SetFloat(s,smooth);
+            m.enableInstancing=true;return m;
+        }
+        private Material Lit(string name,Color glow){var m=Make(name,new Color(Math.Min(1,glow.r)*.5f,Math.Min(1,glow.g)*.5f,Math.Min(1,glow.b)*.5f),0,.6f);RenderMaterials.SetGlow(m,glow);return m;}
+        private Mesh Build(SpatialDrivingRoadPreset.SurfaceMesh data)
+        {
+            var mesh=new Mesh{name="Town piece"};mesh.vertices=data.Vertices;mesh.normals=data.Normals;mesh.SetUVs(0,data.Uv);mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();meshes.Add(mesh);return mesh;
+        }
+        private static MeshRenderer Item(string name,Transform parent,Mesh mesh,Material[] list)
+        {
+            var item=new GameObject(name);item.transform.SetParent(parent,false);item.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var r=item.AddComponent<MeshRenderer>();r.sharedMaterials=list;return r;
+        }
+        private Body Prepare(Vector3[] hubs,TownCar wheel,params TownCar[] shapes)
+        {
+            var body=new Body{Hubs=hubs,Shapes=shapes,Meshes=new Mesh[shapes.Length],Looks=new int[shapes.Length][]};
+            for(int i=0;i<shapes.Length;i++)
+            {
+                if(i>0&&shapes[i]==shapes[i-1]){body.Meshes[i]=body.Meshes[i-1];body.Looks[i]=body.Looks[i-1];continue;}
+                body.Meshes[i]=Build(shapes[i],out body.Looks[i]);
+            }
+            if(wheel!=null)body.Wheel=Build(wheel,out body.WheelLooks);
+            return body;
+        }
+        private Mesh Build(TownCar shape,out int[] looks)
+        {
+            var mesh=new Mesh{name="Town car",indexFormat=IndexFormat.UInt32};mesh.vertices=shape.Vertices;mesh.normals=shape.Normals;
+            var used=new List<int>();for(int k=0;k<TownCar.Looks;k++)if(shape.Indices[k].Length>0)used.Add(k);
+            mesh.subMeshCount=used.Count;for(int k=0;k<used.Count;k++)mesh.SetTriangles(shape.Indices[used[k]],k,false);
+            mesh.RecalculateBounds();meshes.Add(mesh);looks=used.ToArray();return mesh;
+        }
+        private Material Of(int look,Material paint,int tail,int head)
+        {
+            switch((TownCar.Look)look)
+            {
+                case TownCar.Look.Paint:return paint;case TownCar.Look.Glass:return glass;case TownCar.Look.Metal:return metal;case TownCar.Look.Tail:return tails[tail];
+                case TownCar.Look.Head:return heads[head];case TownCar.Look.Tire:return tire;case TownCar.Look.Cargo:return cargo;
+            }
+            return dark;
+        }
+        private DrawnCar Show(CityLife.Car car,Body body)
+        {
+            var d=new DrawnCar{Car=car,Body=body,Paint=paints[car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8]};
+            d.Renderer=Item("Town car",root.transform,body.Meshes[0],Array.Empty<Material>());d.Root=d.Renderer.gameObject;d.Filter=d.Root.GetComponent<MeshFilter>();
+            d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
+            if(body.Wheel!=null)
+            {
+                d.Wheels=new Transform[4];var list=new Material[body.WheelLooks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(body.WheelLooks[i],metal,0,0);
+                for(int i=0;i<4;i++){d.Wheels[i]=Item("Wheel",d.Root.transform,body.Wheel,list).transform;d.Wheels[i].localPosition=body.Hubs[i];}
+            }
+            if(car.Kind==CityLife.Kind.Taxi)
+            {
+                float top=0;foreach(var v in body.Shapes[0].Vertices)if(Math.Abs(v.x)<.2f&&Math.Abs(v.z+.1f)<.3f)top=Math.Max(top,v.y);
+                var b=new MapBuilder();b.Box(-.20f,.20f,top,top+.13f,-.18f,-.04f);d.Sign=Item("Taxi sign",d.Root.transform,Build(b.ToMesh()),new[]{taxiSign});
+            }
+            return d;
+        }
+        private readonly Dictionary<int,(Mesh Fine,Mesh Coarse,float Scale)> figures=new Dictionary<int,(Mesh,Mesh,float)>();
+        private DrawnPerson Show(CityLife.Person person)
+        {
+            int look=person.Look%TownFigure.Looks;
+            if(!figures.TryGetValue(look,out var shape))
+            {
+                Mesh Of(bool coarse,out float scale)
+                {
+                    var f=TownFigure.Create(look,coarse);scale=f.Scale;var mesh=new Mesh{name="Person "+look};mesh.vertices=f.Vertices;mesh.normals=f.Normals;
+                    var uv=new Vector2[f.Vertices.Length];var w=new BoneWeight[uv.Length];
+                    for(int i=0;i<uv.Length;i++){uv[i]=new Vector2((f.Colour[i]+.5f)/TownFigure.Colours,.5f);w[i]=new BoneWeight{boneIndex0=f.BoneA[i],boneIndex1=f.BoneB[i],weight0=f.ShareA[i],weight1=1-f.ShareA[i]};}
+                    mesh.uv=uv;mesh.boneWeights=w;var bind=new Matrix4x4[TownFigure.Bones];for(int i=0;i<bind.Length;i++)bind[i]=Matrix4x4.Translate(-TownFigure.Joint[i]);
+                    mesh.bindposes=bind;mesh.triangles=f.Triangles;mesh.RecalculateBounds();meshes.Add(mesh);return mesh;
+                }
+                shape=(Of(false,out float scaled),Of(true,out _),scaled);figures.Add(look,shape);
+            }
+            var d=new DrawnPerson{Person=person,Fine=shape.Fine,Coarse=shape.Coarse,Scale=shape.Scale,Root=new GameObject("Person"),Bones=new Transform[TownFigure.Bones]};
+            d.Root.transform.SetParent(root.transform,false);d.Root.transform.localScale=Vector3.one*shape.Scale;
+            for(int i=0;i<d.Bones.Length;i++)
+            {
+                d.Bones[i]=new GameObject(((TownFigure.Bone)i).ToString()).transform;int up=TownFigure.Parent[i];d.Bones[i].SetParent(up<0?d.Root.transform:d.Bones[up],false);
+                d.Bones[i].localPosition=TownFigure.Joint[i]-(up<0?Vector3.zero:TownFigure.Joint[up]);
+            }
+            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=shape.Coarse;d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterial=skin;
+            d.Renderer.localBounds=new Bounds(new Vector3(0,.9f,0),new Vector3(2.2f,2.4f,2.2f));d.Renderer.skinnedMotionVectors=false;
+            d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;return d;
+        }
+
+        // Share runs over the last tick of the drive, like the pose of the player's car.
+        public void Draw(float share,Vector3 eye,SpatialDaytime.Time time,float seconds)
+        {
+            clock+=seconds;if(time!=shown)Glow(time);
+            bool lit=time!=SpatialDaytime.Time.Day;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
+            foreach(var d in cars)Draw(d,alpha,share,eye,lit);
+            foreach(var d in people)Draw(d,alpha,eye);
+            foreach(var lamp in lamps)
+            {
+                bool on;
+                if(lamp.Walkers){var w=life.WalkSignal(lamp.I,lamp.J,lamp.Along);on=lamp.Colour==0?w==CityLife.Walk.Stop:w==CityLife.Walk.Go||w==CityLife.Walk.Blink&&life.World.Time%1<.5;}
+                else on=(int)life.Signal(lamp.I,lamp.J,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
+                if(lamp.Renderer.enabled!=on)lamp.Renderer.enabled=on;
+            }
+            for(int i=0;i<street.Length;i++)if(street[i].enabled!=lit)street[i].enabled=lit;
+            if(!lit){foreach(var b in beams)if(b.enabled)b.enabled=false;return;}
+            var all=SpatialCityScenery.Lanterns;for(int i=0;i<far.Length;i++){var h=all[i].Head;far[i]=(h.x-eye.x)*(h.x-eye.x)+(h.z-eye.z)*(h.z-eye.z);order[i]=i;}
+            Array.Sort((float[])far.Clone(),order);
+            for(int i=0;i<street.Length&&i<order.Length;i++)
+            {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);}
+            // Headlights of the nearest cars that are moving.
+            int used=0;for(float ring=30;ring<=90&&used<beams.Length;ring+=30)foreach(var d in cars)
+            {
+                if(used>=beams.Length)break;var p=d.Root.transform.localPosition;float away=(p-eye).magnitude;if(d.Car.Loose||away>ring||away<=ring-30)continue;
+                beams[used].enabled=true;beams[used].transform.localPosition=p+d.Root.transform.localRotation*new Vector3(0,.65f,2.35f);beams[used].transform.localRotation=d.Root.transform.localRotation*Quaternion.Euler(8,0,0);used++;
+            }
+            for(;used<beams.Length;used++)beams[used].enabled=false;
+        }
+        private void Draw(DrawnCar d,double alpha,float share,Vector3 eye,bool lit)
+        {
+            var car=d.Car;CityLife.Pose(car,alpha,out var p,out double heading,out var v);
+            if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
+            var place=new Vector3((float)p.X,0,(float)p.Z);float away=(place-eye).magnitude;bool seen=away<FarCar;
+            if(d.Root.activeSelf!=seen)d.Root.SetActive(seen);if(!seen)return;
+            place.y=(float)SpatialCity.Height(p.X,p.Z,out _,out _);
+            var t=d.Root.transform;t.localPosition=place;
+            // The body dips a little when it brakes and pulls away.
+            float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
+            t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);
+            if(car.Dents.Count!=d.Dents)Bend(d);
+            int level=d.Bent!=null?0:away<32?0:away<95?1:2;int look=(car.Braking&&!car.Loose?2:lit?1:0)*2+(lit?1:0);
+            if(level!=d.Level||look!=d.Lit)
+            {
+                if(level!=d.Level){d.Filter.sharedMesh=d.Bent!=null?d.Bent:d.Body.Meshes[level];if(d.Wheels!=null)foreach(var w in d.Wheels)w.gameObject.SetActive(level==0);}
+                var looks=d.Body.Looks[level];var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(looks[i],d.Paint,look/2,look%2);
+                d.Renderer.sharedMaterials=list;d.Level=level;d.Lit=look;
+            }
+            if(level!=0||d.Wheels==null)return;
+            float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
+            float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*Mathf.Rad2Deg;
+            for(int i=0;i<4;i++)d.Wheels[i].localRotation=Quaternion.Euler(0,i<2?d.Steer:0,0)*Quaternion.Euler(turn,0,0)*(i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0));
+        }
+        private void Bend(DrawnCar d)
+        {
+            d.Dents=d.Car.Dents.Count;d.Level=-1;
+            if(d.Bent!=null){UnityEngine.Object.Destroy(d.Bent);d.Bent=null;}
+            if(d.Dents==0)return;
+            d.Bent=UnityEngine.Object.Instantiate(d.Body.Meshes[0]);d.Bent.name="Dented town car";var vertices=(Vector3[])d.Body.Shapes[0].Vertices.Clone();
+            foreach(var dent in d.Car.Dents)TownCar.Dent(vertices,dent.At,dent.Push);
+            // Shade the folds: facets turn with the pushed skin.
+            d.Bent.vertices=vertices;d.Bent.RecalculateNormals();d.Bent.RecalculateBounds();
+        }
+        private void Draw(DrawnPerson d,double alpha,Vector3 eye)
+        {
+            var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
+            var place=new Vector3((float)x,(float)SpatialCity.Height(x,z,out _,out _),(float)z);float away=(place-eye).magnitude;bool seen=away<FarPerson;
+            if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)return;
+            bool near=away<22;if(near!=d.Near||d.Renderer.sharedMesh==null){d.Near=near;d.Renderer.sharedMesh=near?d.Fine:d.Coarse;}
+            double heading=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha,stride=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha;
+            var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
+            TownFigure.Pose(stride,q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise?0:q.Velocity.Length,q.Lying,clock+q.Look,bend,out float sink);
+            float lie=(float)(q.Lying*q.Lying*(3-2*q.Lying));
+            d.Root.transform.localPosition=place+Vector3.up*(.13f*lie-sink*d.Scale*(1-lie));d.Root.transform.localRotation=facing*Quaternion.Euler(86*lie,0,0);
+            for(int i=0;i<d.Bones.Length;i++)d.Bones[i].localRotation=Quaternion.Euler(-bend[i],0,0);
+        }
+        // Windows, shops and signs come alive after sunset.
+        private void Glow(SpatialDaytime.Time time)
+        {
+            shown=time;bool day=time==SpatialDaytime.Time.Day,night=time==SpatialDaytime.Time.Night;
+            foreach(var pair in scenery)
+            {
+                float k;
+                switch(pair.Key)
+                {
+                    case SpatialCityScenery.Part.Shop:k=day?.34f:night?.95f:.8f;break;
+                    case SpatialCityScenery.Part.Sign:case SpatialCityScenery.Part.Banner:k=day?0:night?.8f:.7f;break;
+                    case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
+                    case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=day?0:night?.75f:.5f;break;
+                    case SpatialCityScenery.Part.Lamp:k=day?0:3;break;
+                    default:continue;
+                }
+                RenderMaterials.SetGlow(pair.Value,pair.Key==SpatialCityScenery.Part.Lamp?new Color(k,k*.86f,k*.62f):new Color(k,k,k));
+            }
+            RenderMaterials.SetGlow(taxiSign,day?Color.black:new Color(1.1f,.95f,.45f));
+        }
+        public void Release()
+        {
+            if(root!=null){root.SetActive(false);UnityEngine.Object.Destroy(root);}
+            foreach(var d in cars)if(d.Bent!=null)UnityEngine.Object.Destroy(d.Bent);
+            foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);foreach(var m in materials)UnityEngine.Object.Destroy(m);UnityEngine.Object.Destroy(palette);
+        }
+    }
+}
+#endif

@@ -14,6 +14,13 @@ namespace VectorLab.Research
         public float BounceThreshold { get; }
         public float StaticFriction { get; }
         public float KineticFriction { get; }
+        // Of a box that stands for another car. It holds for one tick; zero for everything built.
+        public Vector3 Velocity { get; private set; }
+        public StaticBoxContact Moving(Vector3 velocity)
+        {
+            if(!Finite(velocity)||velocity.magnitude>300)throw new ArgumentException("Invalid box velocity.");
+            return new StaticBoxContact(Min,Max,Restitution,BounceThreshold,StaticFriction,KineticFriction){Velocity=velocity};
+        }
 
         public StaticBoxContact(Vector3 min, Vector3 max, float restitution = 0,
             float bounceThreshold = .2f, float staticFriction = 0, float kineticFriction = 0)
@@ -30,7 +37,7 @@ namespace VectorLab.Research
         }
 
         public StaticBoxContact Relative(Vector3 origin)=>
-            new StaticBoxContact(Min-origin,Max-origin,Restitution,BounceThreshold,StaticFriction,KineticFriction);
+            new StaticBoxContact(Min-origin,Max-origin,Restitution,BounceThreshold,StaticFriction,KineticFriction){Velocity=Velocity};
 
         // Restrict the shortcut to ordinary bounded coordinates. Extreme
         // or invalid inputs must follow Geometry's original validation path.
