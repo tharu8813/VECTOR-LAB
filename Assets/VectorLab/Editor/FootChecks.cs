@@ -124,7 +124,7 @@ namespace VectorLab
         {
             var life=new CityLife();var w=new FootWorld(null,SpatialCityScenery.CreateField(),null,life);var random=new System.Random(5);
             life.Player.Position=new TrafficVector(4000,4000);for(int i=0;i<800;i++)life.Step();
-            int stood=0,stopped=0,went=0,hit=0;double closest=99;string where="";var used=new HashSet<CityLife.Car>();
+            int stood=0,stopped=0,passed=0,went=0,hit=0;double closest=99;string where="";var used=new HashSet<CityLife.Car>();
             for(int tries=0;tries<1200&&stood<8;tries++)
             {
                 life.Step();CityLife.Car chosen=null;TrafficVector at=default;
@@ -134,16 +134,18 @@ namespace VectorLab
                     if(lane.IsConnector||s>lane.Length-14)continue;at=lane.PointAt(s);bool clear=true;foreach(var other in life.Cars)if(other!=car&&(other.Body.Position-at).Length<30&&!other.Parked)clear=false;
                     if(clear){chosen=car;break;}
                 }
-                if(chosen==null)continue;used.Add(chosen);stood++;var p=new FootPlayer(at,0);double slowest=99,fastest=0;
+                if(chosen==null)continue;used.Add(chosen);stood++;var p=new FootPlayer(at,0);double slowest=99,fastest=0,aside=99;int first=chosen.Body.Lane;bool over=false;
                 for(int i=0;i<120*9;i++)
                 {
                     w.Gather(p.Position,NoCar);p.Step(default,false,w);if(i%3!=0)continue;life.OnFoot(p.Position,p.Velocity);life.Step();
-                    slowest=Math.Min(slowest,chosen.Body.Speed);closest=Math.Min(closest,(chosen.Body.Position-p.Position).Length-chosen.Body.Length*.5);
+                    slowest=Math.Min(slowest,chosen.Body.Speed);over|=chosen.Body.Lane!=first;
+                    var off=p.Position-chosen.Body.Position;var ahead=TrafficVector.FromAngle(chosen.Body.Heading);if(Math.Abs(TrafficVector.Dot(off,ahead))<chosen.Body.Length*.5+1)aside=Math.Min(aside,Math.Abs(TrafficVector.Dot(off,ahead.Left)));closest=Math.Min(closest,(chosen.Body.Position-p.Position).Length-chosen.Body.Length*.5);
                 }
-                if(slowest<.4)stopped++;else where+=F($" {at.X:F0}/{at.Z:F0} {slowest:F1} m/s");if(p.Falls>0)hit++;
+                // On a road with two lanes each way they may also change over and pass well clear.
+                if(slowest<.4)stopped++;else if(over&&aside>2.8&&aside<99)passed++;else where+=F($" {at.X:F0}/{at.Z:F0} {slowest:F1} m/s");if(p.Falls>0)hit++;
                 life.OffFoot();for(int i=0;i<40*12;i++){life.Step();fastest=Math.Max(fastest,chosen.Body.Speed);}if(fastest>3)went++;
             }
-            Require(stood>=6&&stopped==stood&&hit==0&&went>=stood-1&&closest>.5,F($"Drivers stop: {stood} places, {stopped} stopped{where}, {hit} hit, {went} went on, closest {closest:F2}"));
+            Require(stood>=6&&stopped>=6&&stopped+passed==stood&&hit==0&&went>=stood-1&&closest>.5,F($"Drivers stop: {stood} places, {stopped} stopped, {passed} passed in the other lane{where}, {hit} hit, {went} went on, closest {closest:F2}"));
             // People walk round somebody who stands on the pavement.
             int met=0;double near=9;
             for(int round=0;round<40&&met<6;round++)
@@ -158,7 +160,7 @@ namespace VectorLab
             // Nothing vanishes in front of the walker, and the drive without anybody on foot is the old one.
             var a=new CityLife();var b2=new CityLife();for(int i=0;i<2000;i++){a.Step();b2.Step();b2.OffFoot();}
             for(int i=0;i<a.Cars.Count;i++)Require((a.Cars[i].Body.Position-b2.Cars[i].Body.Position).Length==0,"Same town");
-            Debug.Log(F($"VECTOR LAB FOOT TRAFFIC PASS | drivers stopped at {stopped} of {stood} places, closest {closest:F2} m, people pass at {near:F2} m"));
+            Debug.Log(F($"VECTOR LAB FOOT TRAFFIC PASS | drivers stopped at {stopped} of {stood} places and passed in the other lane at {passed}, closest {closest:F2} m, people pass at {near:F2} m"));
         }
         // Feet on flat ground, slopes and kerbs; the car held or rolling on a hill.
         public static void Hill()

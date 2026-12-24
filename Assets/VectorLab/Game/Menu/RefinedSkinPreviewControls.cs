@@ -115,8 +115,8 @@ namespace VectorLab.Research
 
         private float outsideNear=-1;
         private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed&&!OnFoot;
-        // Follows the exposure, so the cabin keeps its share of the picture by day. At night it stays dark, and a grey sky is bright enough.
-        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f,.6f,0))*(1-weather.Cover)*Mathf.Pow(2,skyLook.Exposure);
+        // Follows the exposure, so the cabin keeps its share of the picture by day. At night it stays dark, and the grey sky of a rainy day is bright enough.
+        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f*(1-weather.Cover),.6f,0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
         // No more pictures for the mirrors once the eye is elsewhere.
         private void LeaveSeat()
         {if(outsideNear>0)drivingCamera.nearClipPlane=outsideNear;carView?.Mirrors(drivingCamera,false,false,false,null,null,0);}
