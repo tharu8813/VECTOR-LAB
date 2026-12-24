@@ -141,6 +141,63 @@ namespace VectorLab.Research
         }
         // 24 bits, 1/20000 m.
         private static float Place(byte[] raw,int at)=>((raw[at]|raw[at+1]<<8|raw[at+2]<<16)<<8>>8)/20000f;
+        // The steering wheel of the driver on the left, as the importer builds it
+        // into the cabin: its middle, the way of its column, and how far it may reach.
+        public static readonly Vector3 SteeringMiddle=new Vector3(-.37f,.80f,.50f),SteeringColumn=new Vector3(0,-.438f,.899f);
+        private const float SteeringReach=.21f,SteeringDeep=.05f;
+        // Parts the wheel from the rest: every connected piece that lies in its disc. Null when there is none.
+        public static Part TakeSteering(Part part,out Part wheel)
+        {
+            var parent=new int[part.Vertices.Length];var place=new System.Collections.Generic.Dictionary<Vector3,int>();
+            for(int i=0;i<parent.Length;i++)if(place.TryGetValue(part.Vertices[i],out int k))parent[i]=k;else{parent[i]=i;place.Add(part.Vertices[i],i);}
+            int Root(int i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
+            foreach(var g in part.Groups)if(g.Name=="Dash")for(int i=0;i<g.Indices.Length;i+=3)
+            {parent[Root(g.Indices[i+1])]=Root(g.Indices[i]);parent[Root(g.Indices[i+2])]=Root(g.Indices[i]);}
+            var outside=new System.Collections.Generic.HashSet<int>();
+            foreach(var g in part.Groups)if(g.Name=="Dash")foreach(int i in g.Indices)
+            {
+                var d=part.Vertices[i]-SteeringMiddle;float deep=Vector3.Dot(d,SteeringColumn);
+                if(Math.Abs(deep)>SteeringDeep||(d-SteeringColumn*deep).magnitude>SteeringReach)outside.Add(Root(i));
+            }
+            var rest=new System.Collections.Generic.List<Group>();wheel=null;
+            Group With(Group g,int[] indices)=>new Group{Name=g.Name,Texture=g.Texture,R=g.R,G=g.G,B=g.B,Metallic=g.Metallic,Smoothness=g.Smoothness,Role=g.Role,Indices=indices};
+            Part Like(Group[] groups)=>new Part{Vertices=part.Vertices,Normals=part.Normals,U=part.U,V=part.V,Pane=part.Pane,Panel=part.Panel,Groups=groups};
+            foreach(var g in part.Groups)
+            {
+                if(g.Name!="Dash"){rest.Add(g);continue;}
+                var stay=new System.Collections.Generic.List<int>();var turn=new System.Collections.Generic.List<int>();
+                for(int i=0;i<g.Indices.Length;i+=3)for(int k=0;k<3;k++)(outside.Contains(Root(g.Indices[i]))?stay:turn).Add(g.Indices[i+k]);
+                if(stay.Count>0)rest.Add(With(g,stay.ToArray()));
+                if(turn.Count>0)wheel=Compact(Like(new[]{With(g,turn.ToArray())}));
+            }
+            return Like(rest.ToArray());
+        }
+        // Without the vertices that no triangle uses.
+        private static Part Compact(Part part)
+        {
+            var at=new int[part.Vertices.Length];for(int i=0;i<at.Length;i++)at[i]=-1;int n=0;
+            foreach(var g in part.Groups)foreach(int i in g.Indices)if(at[i]<0)at[i]=n++;
+            var r=new Part{Vertices=new Vector3[n],Normals=new Vector3[n],U=new float[n],V=new float[n],Pane=new byte[n],Panel=new byte[n],Groups=part.Groups};
+            for(int i=0;i<at.Length;i++)if(at[i]>=0){int k=at[i];r.Vertices[k]=part.Vertices[i];r.Normals[k]=part.Normals[i];r.U[k]=part.U[i];r.V[k]=part.V[i];r.Pane[k]=part.Pane[i];r.Panel[k]=part.Panel[i];}
+            foreach(var g in r.Groups)for(int i=0;i<g.Indices.Length;i++)g.Indices[i]=at[g.Indices[i]];
+            return r;
+        }
+        // The same part with its turn signals split into a left and a right group.
+        public static Part Sides(Part part)
+        {
+            var groups=new System.Collections.Generic.List<Group>();
+            foreach(var g in part.Groups)
+            {
+                if(g.Role!=Role.Indicator){groups.Add(g);continue;}
+                for(int side=0;side<2;side++)
+                {
+                    var kept=new System.Collections.Generic.List<int>();
+                    for(int i=0;i<g.Indices.Length;i+=3)if(part.Vertices[g.Indices[i]].x<0==(side==0))for(int k=0;k<3;k++)kept.Add(g.Indices[i+k]);
+                    if(kept.Count>0)groups.Add(new Group{Name=g.Name+(side==0?" L":" R"),Texture=g.Texture,R=g.R,G=g.G,B=g.B,Metallic=g.Metallic,Smoothness=g.Smoothness,Role=g.Role,Indices=kept.ToArray()});
+                }
+            }
+            return new Part{Vertices=part.Vertices,Normals=part.Normals,U=part.U,V=part.V,Pane=part.Pane,Panel=part.Panel,Groups=groups.ToArray()};
+        }
         // How far each window vertex is from the edge of its window.
         public static float[] EdgeDistance(Part glass)
         {

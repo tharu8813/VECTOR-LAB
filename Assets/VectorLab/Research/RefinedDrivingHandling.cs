@@ -59,7 +59,8 @@ namespace VectorLab.Research
             // with rear capacity, not a discontinuous steering mode change.
             return (float)(command*fade*(.5+.5*rearGrip));
         }
-        public enum CameraMode { Chase, Near, Overhead }
+        // The driver's seat hangs on the drawn car; until there is one it is the chase view.
+        public enum CameraMode { Chase, Near, Overhead, Driver }
         public readonly struct CameraPose
         {
             public readonly Vector3 Position,Look;

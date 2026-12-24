@@ -17,6 +17,7 @@ Shader "Hidden/VectorLab/DrivingEffects"
     float4 _Light;
     float4 _Corners[32];
     float4 _RainBox,_RainOffset,_RainStreak;
+    float _RainNear;
     struct Attributes{float3 position:POSITION;float3 extra:NORMAL;float4 color:COLOR;float4 data:TEXCOORD0;};
     struct Varyings{float4 position:SV_POSITION;float4 color:COLOR;float4 data:TEXCOORD0;float3 world:TEXCOORD1;};
     // Same terms as SkidMarks.Fade.
@@ -41,7 +42,7 @@ Shader "Hidden/VectorLab/DrivingEffects"
             float3 q=(frac(i.position+_RainOffset.xyz)-.5)*_RainBox.xyz;float away=length(q);
             float3 way=_RainStreak.xyz,side=normalize(cross(way,q+float3(1e-4,0,0)));
             float thin=.0011,wide=max(thin,away*.0007);
-            o.color.a*=.62*saturate((away-.7)*.8)*saturate((_RainBox.x*.5-away)*.4)*lerp(1,thin/wide,.55);
+            o.color.a*=.62*saturate((away-max(.7,_RainNear))*(_RainNear>1?4:.8))*saturate((_RainBox.x*.5-away)*.4)*lerp(1,thin/wide,.55);
             q+=side*i.data.x*wide+way*(i.data.y*.5);o.position=TransformWorldToHClip(q);
         }
         else if(_Mode<.5)

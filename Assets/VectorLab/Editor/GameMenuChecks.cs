@@ -12,7 +12,7 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         private static GameSettings Changed()
         {
-            var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Manual=true,Abs=false,Tcs=false,
+            var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
                 Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan"};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
@@ -240,7 +240,7 @@ namespace VectorLab
             Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");menu.Show(MenuPage.Driving);
             Go(menu,"Sensitivity");for(int i=0;i<30;i++)menu.Adjust(1);Require(s.SteeringSensitivity==1.5f,"Most sensitive");
             for(int i=0;i<10;i++)menu.Adjust(-1);Require(s.SteeringSensitivity==1,"Back to exactly the default");
-            Go(menu,"Gears");menu.Adjust(1);Require(s.Manual&&menu.Note.Contains("1–6"),"Manual gears are explained");Go(menu,"Tcs");menu.Submit();Require(!s.Tcs&&s.Abs,"Traction control off");
+            Go(menu,"Gears");menu.Adjust(1);Require(s.Gears==GearMode.Lever,"Lever");menu.Adjust(1);Require(s.Manual&&menu.Note.Contains("1–6"),"Manual gears are explained");Go(menu,"Tcs");menu.Submit();Require(!s.Tcs&&s.Abs,"Traction control off");
             menu.Turn(1);Require(menu.Page==MenuPage.Picture,"Picture page");
             Go(menu,"Advise");Require(menu.Note.Contains("Medium"),"Names the advice");menu.Submit();Require(s.Graphics==GraphicsPreset.Medium,"Recommended");s.SetGraphics(GraphicsPreset.High);menu.Refresh();
             foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom","VSync","ShowFps"})Go(menu,id);

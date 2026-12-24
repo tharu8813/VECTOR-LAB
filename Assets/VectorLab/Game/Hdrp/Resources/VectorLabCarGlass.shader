@@ -1,19 +1,25 @@
 // Windows and lamp covers of a car: dark glass with the sky in it, cracks that
 // run out from where it was struck, and the pieces left in a broken frame.
 // Texture coordinates: metres along and up the pane, distance from its edge,
-// pane number (8 for a lamp cover).
+// pane number (8 for a lamp cover). In rain, drops that show the scene upside
+// down, wiped away in the fans of the wipers.
 Shader "Hidden/VectorLab/CarGlass"
 {
     Properties
     {
         _Light("Light",Float)=1
+        _Inside("Inside",Float)=0
+        _Water("Water",Float)=0
+        _Falling("Falling",Float)=0
     }
     HLSLINCLUDE
     #pragma target 4.5
     #pragma only_renderers d3d11 vulkan
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
-    float _Light;
+    float _Light,_Inside,_Water,_Falling;
+    float4 _Wipe[2],_WipeAt;
+    float _WipeFan[48];
     float4 _Panes[8];
     struct Attributes{float3 position:POSITION;float3 normal:NORMAL;float4 data:TEXCOORD0;};
     struct Varyings{float4 position:SV_POSITION;float3 world:TEXCOORD1;float3 normal:TEXCOORD2;float3 data:TEXCOORD0;nointerpolation float pane:TEXCOORD3;};
@@ -59,6 +65,35 @@ Shader "Hidden/VectorLab/CarGlass"
         }
         return float2(second-first,name);
     }
+    // Water left at a place on the windscreen: xy on the pane.
+    float Water(float2 p,int pane)
+    {
+        float wet=_Water;
+        if(pane!=(int)_WipeAt.x||_WipeAt.y<=0)return wet;
+        [unroll]for(int w=0;w<2;w++)
+        {
+            float2 d=float2(_Wipe[w].x-p.x,p.y-_Wipe[w].y);float r=length(d),s=(atan2(d.y,d.x)-_Wipe[w].w)/_WipeAt.y;
+            float inside=smoothstep(_WipeAt.z*_Wipe[w].z-.003,_WipeAt.z*_Wipe[w].z+.003,r)*smoothstep(_Wipe[w].z+.002,_Wipe[w].z-.002,r)*step(0,s)*step(s,1);
+            float at=saturate(s)*47;int a=(int)at;float left=lerp(_WipeFan[a],_WipeFan[min(47,a+1)],frac(at));
+            wet=min(wet,lerp(wet,left,inside));
+        }
+        return wet;
+    }
+    // Slope of the drop at p and how much of the pixel it covers; seen from far
+    // away, only their mean cover is left.
+    float3 Drops(float2 p,float size,float wet,float seed,float wide)
+    {
+        float2 q=p/size,cell=floor(q);float far=saturate(wide/size*1.6-.35);float3 found=0;
+        [unroll]for(int y=-1;y<=1;y++)[unroll]for(int x=-1;x<=1;x++)
+        {
+            float2 c=cell+float2(x,y);float name=Hash(c+seed),grown=saturate((wet*1.25-name)*3);
+            if(grown<=0)continue;
+            float r=(.16+.30*Hash(c+seed+19))*sqrt(grown);float2 d=q-c-.5-.7*(float2(Hash(c+seed+5),Hash(c+seed+11))-.5);
+            d.y*=.86;d.x*=1+.35*(Hash(c+seed+31)-.5);
+            float h=length(d)/r;if(h<1&&h*r<1){float cover=smoothstep(1,.86,h);if(cover>found.z)found=float3(d/r,cover);}
+        }
+        return float3(found.xy*(1-far),lerp(found.z,wet*.18,far));
+    }
     float4 Frag(Varyings i):SV_Target0
     {
         float3 view=normalize(-i.world),normal=normalize(i.normal);normal*=dot(normal,view)<0?-1:1;
@@ -66,7 +101,7 @@ Shader "Hidden/VectorLab/CarGlass"
         float3 way=reflect(-view,normal);
         // Below the horizon stands the ground, darker than the sky.
         float3 sky=SampleSkyTexture(float3(way.x,max(way.y,.02),way.z),0,0).rgb*GetCurrentExposureMultiplier()*lerp(.35,1,saturate(way.y*4+.5));
-        float tint=.50,white=0;
+        float tint=lerp(.50,.06,_Inside),white=0;fresnel*=lerp(1,.22,_Inside);
         int pane=(int)(i.pane+.5);
         if(pane>=8)tint=.10;
         else
@@ -85,6 +120,20 @@ Shader "Hidden/VectorLab/CarGlass"
             }
         }
         float3 color=float3(.010,.013,.015)*_Light*tint+sky*fresnel;float alpha=saturate(tint+fresnel*(1-tint));
+        if(pane<8&&_Water>.01)
+        {
+            float2 p=i.data.xy;float wide=max(length(ddx(p)),length(ddy(p))),wet=Water(p,pane);
+            float3 a=Drops(p,.0085,wet,3,wide),b=Drops(p,.021,wet*.72,41,wide);
+            float3 drop=b.z>a.z?b:a;
+            // A thin film still bends the view a little between the drops.
+            float2 screen=i.position.xy*_ScreenSize.zw,bend=drop.xy*drop.z*float2(-.045,.075)*(_Inside>.5?1:.5);
+            bend+=wet*.0035*float2(sin(p.y*190+3*sin(p.x*90)),sin(p.x*170+3*sin(p.y*80)));
+            float3 seen=SampleCameraColor(saturate(screen+bend),drop.z>.05?1.5:wet*1.2).rgb;
+            float rim=smoothstep(.55,1,length(drop.xy))*drop.z,spark=smoothstep(.35,.05,length(drop.xy-float2(-.32,.42)))*drop.z;
+            float3 water=seen*(1-.45*rim)*(1-tint*.6)+(sky*.10+.10*_Light)*spark+sky*fresnel*.5;
+            float cover=saturate(max(drop.z,wet*.55*(1-saturate(wide*300))));
+            color=lerp(color,water,cover);alpha=lerp(alpha,1,cover);
+        }
         color=lerp(color,float3(.62,.70,.72)*_Light,white*.8);alpha=lerp(alpha,.92,white);
         return float4(color,alpha);
     }

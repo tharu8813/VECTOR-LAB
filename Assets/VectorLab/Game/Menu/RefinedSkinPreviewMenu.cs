@@ -248,7 +248,7 @@ namespace VectorLab.Research
         {
             if(PadPressed(PadAction.Reset))ResetPreview();
             if(PadPressed(PadAction.Camera))CycleDrivingCamera();
-            if(PadPressed(PadAction.Lights))SetHeadlights(!HeadlightsOn);
+            if(PadPressed(PadAction.Lights))SwitchLights();
             if(PadPressed(PadAction.ParkingBrake)&&spatialSession!=null)spatialParkingBrake=!spatialParkingBrake;
         }
         private void ReadPadAxes(float[] values){for(int i=0;i<values.Length;i++)values[i]=PadAxis(0,i);}

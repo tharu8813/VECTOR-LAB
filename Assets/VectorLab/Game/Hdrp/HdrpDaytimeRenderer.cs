@@ -174,6 +174,8 @@ namespace VectorLab.Game
             }
             return light;
         }
+        // Low beams end about 60 m ahead, high beams far down the road.
+        public void SetBeam(Light far,bool high){far.intensity=high?85000:34000;far.range=high?260:130;}
         public void Release()
         {
             rain=false;if(sun!=null)Apply(SpatialDaytime.Time.Day);

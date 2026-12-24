@@ -13,8 +13,9 @@ namespace VectorLab.Research
             UiMuted=new Color(.66f,.69f,.73f),UiFaint=new Color(1,1,1,.3f),UiLine=new Color(1,1,1,.09f),UiMark=new Color(1,.78f,.17f),
             UiSerious=new Color(1,.33f,.27f),UiCaution=new Color(1,.62f,.2f),UiGood=new Color(.38f,.85f,.5f),UiLight=new Color(.35f,.9f,.45f);
         // Order of the pictures made by tools/UiIcons/icons.cjs.
-        private enum UiIcon { Lights, Parking, Abs, Traction, Stability, Engine, Heat, Brakes, Wheel, Drift, Warning, Sound, Silent, Camera, Sun, Mark }
-        private const int IconColumns=4,IconRows=4;
+        private enum UiIcon { Lights, Parking, Abs, Traction, Stability, Engine, Heat, Brakes, Wheel, Drift, Warning, Sound, Silent, Camera, Sun, Mark,
+            Wipers, HighBeam, Horn, Hazards, Ignition, Lever, SignalLeft, SignalRight }
+        private const int IconColumns=4,IconRows=6;
         private Font menuFont,numberFont;
         private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall,menuCard,menuRight,menuKey,speedStyle,gearStyle,dialStyle,unitStyle;
         private float menuScale;

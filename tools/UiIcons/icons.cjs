@@ -22,14 +22,22 @@ const icons=[
  /* Silent     */ `<path d="M10 25h10l13-11v36L20 39H10z"/><path d="M42 25l14 14M56 25L42 39"/>`,
  /* Camera     */ `<path d="M8 20h12l4-7h16l4 7h12v30H8z"/><circle cx="32" cy="34" r="10"/>`,
  /* Sun        */ `<circle cx="32" cy="32" r="11"/><path d="M32 6v8M32 50v8M6 32h8M50 32h8M14 14l5 5M45 45l5 5M50 14l-5 5M19 45l-5 5"/>`,
- /* Mark       */ `MARK`];
+ /* Mark       */ `MARK`,
+ /* Wipers     */ `<path d="M7 24c16-12 34-12 50 0l-8 20c-11-7-23-7-34 0z"/><path d="M32 52L20 27M32 52v4"/>`,
+ /* HighBeam   */ `<path d="M34 14c14 0 20 8 20 18s-6 18-20 18c-3-12-3-24 0-36z"/><path d="M26 17H7M24 27H5M24 37H5M26 47H7"/>`,
+ /* Horn       */ `<path d="M8 26h12l24-12v36L20 38H8zM18 38l3 14h7l-3-12M51 24c4 5 4 11 0 16"/>`,
+ /* Hazards    */ `<path d="M32 9l25 44H7z"/><path d="M32 25l11 20H21z"/>`,
+ /* Ignition   */ `<path d="M44 16a21 21 0 1 1-24 0M32 8v22"/>`,
+ /* Lever      */ `<circle cx="32" cy="15" r="8" fill="#fff"/><path d="M32 23v22M16 54v-9h32v9"/>`,
+ /* SignalLeft */ `<path d="M6 32l24-20v11h28v18H30v11z" fill="#fff"/>`,
+ /* SignalRight*/ `<path d="M58 32L34 12v11H6v18h28v11z" fill="#fff"/>`];
 const logo=fs.readFileSync(path.join(root,"docs/icon/vector-lab.svg"),"utf8");
 const inner=logo.slice(logo.indexOf(">",logo.indexOf("<svg"))+1,logo.lastIndexOf("</svg>"));
-function shot(svg,size,file)
+function shot(svg,size,file,tall=size)
 {
 	const dir=fs.mkdtempSync(path.join(os.tmpdir(),"ui-icons-")),page=path.join(dir,"p.html");
 	fs.writeFileSync(page,`<!doctype html><style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block}</style>${svg}`);
-	execFileSync(edge,["--headless","--disable-gpu","--default-background-color=00000000","--force-device-scale-factor=1","--user-data-dir="+path.join(dir,"e"),`--window-size=${size},${size}`,"--screenshot="+file,"file:///"+page.replace(/\\/g,"/")],{stdio:"ignore",timeout:40000});
+	execFileSync(edge,["--headless","--disable-gpu","--default-background-color=00000000","--force-device-scale-factor=1","--user-data-dir="+path.join(dir,"e"),`--window-size=${size},${tall}`,"--screenshot="+file,"file:///"+page.replace(/\\/g,"/")],{stdio:"ignore",timeout:40000});
 	if(!fs.existsSync(file))throw Error("No picture "+file);
 }
 // The mark without its tile, in one colour: yellow parts and the wall.
@@ -37,7 +45,7 @@ const mark=inner.replace(/<rect[^>]*(width="512")[^>]*\/>/,"").replace(/#FFC72C|
 const cells=icons.map((s,i)=>s==="MARK"?`<svg x="${i%4*128}" y="${(i>>2)*128}" width="128" height="128" viewBox="40 50 432 412">${mark}</svg>`:
 	`<svg x="${i%4*128}" y="${(i>>2)*128}" width="128" height="128" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">${s}</svg>`).join("");
 const out=path.join(root,"Assets/VectorLab/Game/Menu/Resources");fs.mkdirSync(out,{recursive:true});
-shot(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">${cells}</svg>`,512,path.join(os.tmpdir(),"ui-atlas.png"));
+shot(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="768">${cells}</svg>`,512,path.join(os.tmpdir(),"ui-atlas.png"),768);
 fs.copyFileSync(path.join(os.tmpdir(),"ui-atlas.png"),path.join(out,"VectorLabIcons.bytes"));
 const tile=path.join(root,"Assets/VectorLab/Game/Icon");fs.mkdirSync(tile,{recursive:true});
 shot(logo.replace(/<svg([^>]*?)\s(width|height)="[^"]*"/g,"<svg$1").replace("<svg",`<svg width="512" height="512"`),512,path.join(tile,"VectorLab.png"));

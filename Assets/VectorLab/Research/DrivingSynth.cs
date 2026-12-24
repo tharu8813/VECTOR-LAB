@@ -10,7 +10,7 @@ namespace VectorLab.Research
         public struct State
         {
             // Load is the pedal, 0 to 1. Surface: 0 asphalt, 1 dirt, 2 grass.
-            public double Rpm,Load,Speed,Slide,Contact,Scrape,Rain;
+            public double Rpm,Load,Speed,Slide,Contact,Scrape,Rain,Horn;
             public int Surface,Cylinders;
             public bool Active;
         }
@@ -24,7 +24,7 @@ namespace VectorLab.Research
         private readonly object gate=new object();
         private State target;
         private uint seed=0x2f6e2b1;
-        private double level,rpm=850,load,speed,slide,contact,scrape,dirt,grass,rain,wetL,wetR,fineL,fineR;
+        private double level,rpm=850,load,speed,slide,contact,scrape,dirt,grass,rain,horn,hornA,hornB,wetL,wetR,fineL,fineR;
         private Filter dropL,dropR;
         private double cycle,fire=1,grip,skidA,skidB,wander,wanderTo,chatter,chatterTo,gust,gustTo;
         private int cylinder=-1,slow;
@@ -39,7 +39,7 @@ namespace VectorLab.Research
         public void Set(State state)
         {
             state.Rpm=Range(state.Rpm,0,9000);state.Load=Unit(state.Load);state.Speed=Range(Math.Abs(state.Speed),0,120);
-            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);
+            state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Horn=Unit(state.Horn);
             state.Cylinders=state.Cylinders<3?4:Math.Min(8,state.Cylinders);
             lock(gate)target=state;
         }
@@ -131,6 +131,15 @@ namespace VectorLab.Research
                     double metal=metalA.Band*.30+metalB.Band*.26+metalC.Band*.20+metalD.Band*.14+grind*.10;left+=metal;right+=metal*.9;
                 }
                 left+=engine;right+=engine;
+                if(to.Horn>0||horn>1e-4)
+                {
+                    // Two steel discs a third apart, driven hard.
+                    horn+=(to.Horn-horn)*(to.Horn>horn?fast:fast*.6);
+                    hornA+=415/rate;if(hornA>=1)hornA-=1;hornB+=518/rate;if(hornB>=1)hornB-=1;
+                    double p=2*Math.PI*hornA,q=2*Math.PI*hornB;
+                    double blare=Math.Tanh(1.7*Math.Sin(p)+.9*Math.Sin(3*p+.6)+.35*Math.Sin(6*p))+Math.Tanh(1.7*Math.Sin(q)+.9*Math.Sin(3*q+.9)+.35*Math.Sin(6*q));
+                    blare*=.17*horn;left+=blare;right+=blare;
+                }
                 // No standing offset, and never louder than full scale.
                 blockL=left-lastL+.9975*blockL;lastL=left;blockR=right-lastR+.9975*blockR;lastR=right;
                 float l=(float)(Math.Tanh(blockL*1.25)*level*.95),r=(float)(Math.Tanh(blockR*1.25)*level*.95);

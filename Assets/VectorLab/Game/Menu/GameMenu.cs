@@ -147,7 +147,7 @@ namespace VectorLab.Game.Menu
                 case "FrameLimit":
                     int limits=GameSettings.FrameLimits.Length;
                     Settings.FrameLimit=GameSettings.FrameLimits[(Math.Max(0,Array.IndexOf(GameSettings.FrameLimits,Settings.FrameLimit))+direction+limits)%limits];break;
-                case "Gears":Settings.Manual=!Settings.Manual;break;
+                case "Gears":Settings.Gears=(GearMode)(((int)Settings.Gears+direction+3)%3);break;
                 case "Abs":Settings.Abs=!Settings.Abs;break;
                 case "Tcs":Settings.Tcs=!Settings.Tcs;break;
                 case "InvertCamera":Settings.InvertCamera=!Settings.InvertCamera;break;
@@ -278,7 +278,7 @@ namespace VectorLab.Game.Menu
                     Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);break;
                 case MenuPage.Driving:
                     Heading("Head.Car");
-                    Add("Gears",Text("Gears"),RowKind.Choice,Text(Settings.Manual?"Gears.Manual":"Automatic"));
+                    Add("Gears",Text("Gears"),RowKind.Choice,Text("Gears."+Settings.Gears));
                     Toggle("Abs",Settings.Abs);Toggle("Tcs",Settings.Tcs);
                     Heading("Head.Steering");
                     Add("Sensitivity",Text("Sensitivity"),RowKind.Slider,Percent(Settings.SteeringSensitivity),

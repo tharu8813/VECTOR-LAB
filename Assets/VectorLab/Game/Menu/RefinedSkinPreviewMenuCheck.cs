@@ -77,6 +77,26 @@ namespace VectorLab.Research
             MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
             yield return MenuCheckPicture(folder,"07-driving-mph");
             spatialParkingBrake=true;yield return MenuCheckPicture(folder,"07-driving-notice");spatialParkingBrake=false;
+            // Switches and levers in the running game.
+            TurnKey();until=Time.unscaledTime+1;while(Time.unscaledTime<until)yield return null;
+            MenuCheckRequire(!controls.EngineOn&&powertrain.EngineRpm<100&&powertrain.WheelTorque==0,"The key stops the engine");
+            yield return MenuCheckPicture(folder,"07-engine-off");
+            TurnKey();until=Time.unscaledTime+1.4f;while(Time.unscaledTime<until)yield return null;
+            MenuCheckRequire(controls.EngineOn&&powertrain.EngineRpm>700,"And starts it again");
+            MoveLever(-1);yield return null;yield return null;yield return null;
+            MenuCheckRequire(powertrain.Lever==RefinedDrivingPowertrain.GearLever.Neutral&&powertrain.WheelTorque==0,"Lever in N");
+            MoveLever(-1);MoveLever(-1);MenuCheckRequire(powertrain.Lever==RefinedDrivingPowertrain.GearLever.Neutral,"No way into R while driving");
+            yield return MenuCheckPicture(folder,"07-lever-neutral");
+            MoveLever(1);until=Time.unscaledTime+1.5f;while(Time.unscaledTime<until)yield return null;
+            int gearNow=powertrain.Gear;scriptedThrottle=.2f;ShiftGear(1);yield return null;
+            MenuCheckRequire(powertrain.Holding&&powertrain.Gear==gearNow+1,"One gear up by hand");scriptedThrottle=1;
+            controls.Indicate(CarControls.Signal.Right);SetHeadlights(true);SwitchHighBeam();SwitchWipers();SwitchWipers();SwitchWipers();
+            until=Time.unscaledTime+.2f;while(Time.unscaledTime<until)yield return null;
+            MenuCheckRequire(controls.RightLit&&!controls.LeftLit&&controls.Moving&&controls.Shining==CarControls.Beam.High&&headlights[2].enabled,"Signals, wipers and high beam");
+            yield return MenuCheckPicture(folder,"07-switches");
+            if(carView!=null){cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return MenuCheckPicture(folder,"07-seat");cameraMode=RefinedDrivingHandling.CameraMode.Chase;cameraSnap=true;}
+            controls.Indicate(CarControls.Signal.Right);SwitchLights();SwitchWipers();MoveLever(1);
+            MenuCheckRequire(controls.Wiping==CarControls.Wipers.Off&&!HeadlightsOn&&!powertrain.Holding,"All off again");
             // The player's own view: from the front left, then back behind the car by itself.
             cameraOrbit.Turn(140,-6);yield return MenuCheckPicture(folder,"07-look");
             var ahead=transform.InverseTransformPoint(drivingCamera.transform.position)-DrivingCenter;
@@ -96,7 +116,7 @@ namespace VectorLab.Research
             for(int i=0;i<30;i++)yield return null;
             MenuCheckRequire(running&&completed>ticks,"Resumes");
             MenuCheckRequire(DrivingForwardSpeed>speed*.8f,"Keeps its speed over the pause");
-            OpenMenu(MenuPage.Pause);MenuCheckPick("Settings");MenuCheckGo("Gears");menu.Adjust(1);MenuCheckGo("Tcs");menu.Adjust(1);
+            OpenMenu(MenuPage.Pause);MenuCheckPick("Settings");MenuCheckGo("Gears");menu.Adjust(1);menu.Adjust(1);MenuCheckGo("Tcs");menu.Adjust(1);
             MenuCheckRequire(!OptionsBuilt,"Gears wait for a reset");menu.Cancel();MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
             MenuCheckRequire(OptionsBuilt&&powertrain.ManualTransmission&&!spatialSession.Rig.ExperimentalTcs,"Manual gears without traction control");

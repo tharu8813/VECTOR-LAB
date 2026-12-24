@@ -292,7 +292,7 @@ namespace VectorLab.Research
                 // but never its synthetic rear drive or RPM as physics input.
                 int gear=Powertrain.Gear;
                 bool braking=Powertrain.BrakeTorque>0;
-                double throttle=braking?0:Powertrain.ManualTransmission?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
+                double throttle=braking||!Powertrain.EngineOn?0:Powertrain.PedalsOnly?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
                 bool aligned=gear!=0&&speed*Math.Sign(gear)>=-.35f;
                 double fade=Powertrain.SpeedFade(speed);
                 bool clutchAllowed=!braking&&!Powertrain.Shifting&&aligned;
@@ -320,7 +320,8 @@ namespace VectorLab.Research
             }
             // Overlay the existing service requests after transmission arbitration.
             // Hill release can overlap propulsion; parking uses rear wheels only.
-            LastParkingBrake=input.ParkingBrake;
+            // P locks the driven axle, as the pawl in the gearbox does.
+            bool parked=input.ParkingBrake||Powertrain.Lever==RefinedDrivingPowertrain.GearLever.Park;LastParkingBrake=parked;
             LastHillBrakeRequest=LastRoadSlope=0;
             if(ExperimentalHillHold&&Road!=null)
             {
@@ -337,10 +338,10 @@ namespace VectorLab.Research
                 usable&=quality==SpatialRscRoadFrame.Quality.Ready&&Rig.BrokenGuideCount==0&&
                     (support&3)!=0&&(support&12)!=0;
                 if(usable)LastRoadSlope=-Vector3.Dot(normal,Heading);
-                double drive=Powertrain.ManualTransmission?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
+                double drive=!Powertrain.EngineOn?0:Powertrain.PedalsOnly?input.ThrottlePedal:Math.Max(input.ThrottlePedal,input.ReversePedal);
                 // A manual neutral/clutch-open or a shift cannot start release.
                 if(Powertrain.Gear==0||Powertrain.Shifting||(input.ClutchPedal.HasValue&&input.ClutchPedal.Value>=.95f))drive=0;
-                LastHillBrakeRequest=900*hillHold.Step(Dt,speed,LastRoadSlope,input.BrakePedal,drive,usable,input.ParkingBrake);
+                LastHillBrakeRequest=900*hillHold.Step(Dt,speed,LastRoadSlope,input.BrakePedal,drive,usable,parked);
             }
             else hillHold.Reset();
             bool mechanicalParking=LastParkingBrake&&Rig.ExperimentalMechanicalParking;

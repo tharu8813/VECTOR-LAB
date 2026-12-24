@@ -21,7 +21,7 @@ namespace VectorLab.Research
         private float dialSize,shownSpeed,shownRevs;
         private bool dialMph;
         private string toastText="";private UiIcon toastIcon;private float toastUntil;
-        private (RefinedDrivingHandling.CameraMode Camera,bool Lights,bool Parking,bool Silent,SpatialDaytime.Time Time,bool Drift) told;
+        private (RefinedDrivingHandling.CameraMode Camera,CarControls.Beam Lights,bool Parking,bool Silent,SpatialDaytime.Time Time,bool Drift) told;
         private bool toldReady;
         private void CycleDevelopmentHud()
         {
@@ -142,10 +142,24 @@ namespace VectorLab.Research
             UiLabel(Scaled(middle-60,top+28,120,48),digits.ToString(),speedStyle,UiText);
             UiLabel(Scaled(middle-60,top+70,120,16),SpeedUnit,unitStyle,UiMuted);
             string gear=powertrain.ManualTransmission&&powertrain.Gear==0?"N":data.Gear;
-            UiLabel(Scaled(middle-24,top+88,48,34),gear,gearStyle,powertrain.Shifting?UiCaution:UiMark);
+            if(powertrain.Lever.HasValue)DrawLever(middle,top+88);
+            else UiLabel(Scaled(middle-24,top+88,48,34),gear,gearStyle,powertrain.Shifting?UiCaution:UiMark);
             Pedal(middle-62,top+92,lastBrake,UiSerious);Pedal(middle+54,top+92,Mathf.Max(lastThrottle,lastReverse),UiGood);
             DrawTemperature(middle-62,top+130,124);
             DrawLamps(middle,top+8);
+        }
+        // P R N D with the place of the lever, and the gear that is in, marked M when held by hand.
+        private void DrawLever(float middle,float y)
+        {
+            var lever=powertrain.Lever.Value;
+            for(int i=0;i<4;i++)
+            {
+                bool here=(int)lever==i;float x=middle-48+i*24;
+                if(here)UiBox(x+1,y+1,22,20,UiMark,4);
+                UiLabel(Scaled(x,y,24,21),"PRND".Substring(i,1),menuValue,here?UiInk:UiMuted);
+            }
+            if(lever==RefinedDrivingPowertrain.GearLever.Drive)
+                UiLabel(Scaled(middle-30,y+21,60,18),(powertrain.Holding?"M":"D")+powertrain.Gear,unitStyle,powertrain.Shifting?UiCaution:powertrain.Holding?UiMark:UiText);
         }
         private void Pedal(float x,float y,float pressed,Color color)
         {
@@ -169,11 +183,13 @@ namespace VectorLab.Research
             if(spatialSession==null)return;
             var assists=new SpatialAssistHudData(spatialSession);var power=new SpatialPowertrainHudData(spatialSession);
             const float size=17,pitch=20;bool drift=spatialSession.DriftModeAvailable;
-            float x=middle-(drift?7:6)*pitch*.5f+1.5f;
+            float x=middle-(drift?8:7)*pitch*.5f+1.5f;var green=new Color(.25f,.88f,.42f);
+            UiPicture(UiIcon.SignalLeft,middle-112,y-1,20,controls.LeftLit?green:new Color(1,1,1,.1f));UiPicture(UiIcon.SignalRight,middle+92,y-1,20,controls.RightLit?green:new Color(1,1,1,.1f));
             void Lamp(UiIcon icon,bool on,Color color){UiPicture(icon,x,y,size,on?color:new Color(1,1,1,.1f));x+=pitch;}
             void Assist(UiIcon icon,SpatialAssistHudData.Lamp lamp)=>
                 Lamp(icon,lamp==SpatialAssistHudData.Lamp.Active||lamp==SpatialAssistHudData.Lamp.Fault,lamp==SpatialAssistHudData.Lamp.Fault?UiSerious:UiCaution);
-            Lamp(UiIcon.Lights,HeadlightsOn,UiLight);Lamp(UiIcon.Parking,spatialParkingBrake||assists.BrakeFailed,UiSerious);
+            if(controls.Shining==CarControls.Beam.High)Lamp(UiIcon.HighBeam,true,new Color(.35f,.6f,1));else Lamp(UiIcon.Lights,HeadlightsOn,green);
+            Lamp(UiIcon.Wipers,controls.Wiping!=CarControls.Wipers.Off,green);Lamp(UiIcon.Parking,spatialParkingBrake||assists.BrakeFailed,UiSerious);
             Assist(UiIcon.Abs,assists.Abs);Assist(UiIcon.Traction,assists.Tcs);Assist(UiIcon.Stability,assists.Esc);
             Lamp(UiIcon.Engine,power.Has(SpatialPowertrainHudData.Warning.EngineFailed|SpatialPowertrainHudData.Warning.Structure|SpatialPowertrainHudData.Warning.EngineHot|SpatialPowertrainHudData.Warning.DryCoolant),
                 power.Critical?UiSerious:UiCaution);
@@ -184,7 +200,7 @@ namespace VectorLab.Research
 
         private void DrawNotices(float middle,float y)
         {
-            DrivingNotices.Collect(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),displayedShiftDecision,notices);
+            DrivingNotices.Collect(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None,notices);
             foreach(var notice in notices)
             {
                 var color=DrivingNotices.Serious(notice)?UiSerious:UiCaution;string text=NoticeText(notice);
@@ -194,7 +210,7 @@ namespace VectorLab.Research
                 y+=44;
             }
         }
-        private string NoticeText(DrivingNotices.Notice notice)=>string.Format(PlayerText("Notice."+notice),MenuText.KeyLabel(gameSettings.Key(DriveKey.Starter),PlayerKorean));
+        private string NoticeText(DrivingNotices.Notice notice)=>string.Format(PlayerText("Notice."+notice),MenuText.KeyLabel(gameSettings.Key(DriveKey.Starter),PlayerKorean),MenuText.KeyLabel(gameSettings.Key(DriveKey.LeverOn),PlayerKorean));
         private static UiIcon NoticeIcon(DrivingNotices.Notice notice)
         {
             switch(notice)
@@ -202,6 +218,8 @@ namespace VectorLab.Research
                 case DrivingNotices.Notice.EngineFailed:case DrivingNotices.Notice.Stalled:case DrivingNotices.Notice.TransferFailed:return UiIcon.Engine;
                 case DrivingNotices.Notice.BrakesFailed:case DrivingNotices.Notice.BrakesWeak:return UiIcon.Brakes;
                 case DrivingNotices.Notice.ParkingBrake:return UiIcon.Parking;
+                case DrivingNotices.Notice.EngineOff:return UiIcon.Ignition;
+                case DrivingNotices.Notice.LeverFree:return UiIcon.Lever;
                 case DrivingNotices.Notice.WheelLost:case DrivingNotices.Notice.SuspensionBroken:return UiIcon.Wheel;
                 case DrivingNotices.Notice.CoolantEmpty:case DrivingNotices.Notice.EngineHot:case DrivingNotices.Notice.ClutchHot:case DrivingNotices.Notice.CoolantLeak:return UiIcon.Heat;
                 default:return UiIcon.Warning;
@@ -210,11 +228,11 @@ namespace VectorLab.Research
         // A key that changes something without a trace on the screen gets a short answer.
         private void NoteChanges()
         {
-            var now=(cameraMode,HeadlightsOn,spatialParkingBrake,soundMuted,TimeOfDay,spatialSession!=null&&spatialSession.DriftModeActive);
+            var now=(cameraMode,controls.Lamps,spatialParkingBrake,soundMuted,TimeOfDay,spatialSession!=null&&spatialSession.DriftModeActive);
             if(!toldReady||completed<2){told=now;toldReady=true;return;}
-            void Say(UiIcon icon,string text){toastIcon=icon;toastText=text;toastUntil=Time.unscaledTime+ToastSeconds;}
+            void Say(UiIcon icon,string text)=>Toast(icon,text);
             if(now.cameraMode!=told.Camera)Say(UiIcon.Camera,PlayerText("Camera."+now.cameraMode));
-            else if(now.HeadlightsOn!=told.Lights)Say(UiIcon.Lights,PlayerText("Key.Lights")+"  "+PlayerText(now.HeadlightsOn?"On":"Off"));
+            else if(now.Lamps!=told.Lights)Say(now.Lamps==CarControls.Beam.High?UiIcon.HighBeam:UiIcon.Lights,PlayerText("Key.Lights")+"  "+PlayerText("Beam."+now.Lamps));
             else if(now.spatialParkingBrake!=told.Parking)Say(UiIcon.Parking,PlayerText("Key.ParkingBrake")+"  "+PlayerText(now.spatialParkingBrake?"On":"Off"));
             else if(now.soundMuted!=told.Silent)Say(now.soundMuted?UiIcon.Silent:UiIcon.Sound,PlayerText("Sound")+"  "+PlayerText(now.soundMuted?"Off":"On"));
             else if(now.TimeOfDay!=told.Time)Say(UiIcon.Sun,PlayerText("Time."+now.TimeOfDay));
@@ -256,6 +274,11 @@ namespace VectorLab.Research
             float Key(float at,DriveKey key,PadAction action)=>
                 UiKey(at,y,pad?MenuText.PadButton(gameSettings.PadButton(action),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean),PlayerText("Key."+key));
             if(powertrain.ManualTransmission&&!pad){UiKey(x,y-64,"1–6",PlayerText("GearHint"));}
+            if(powertrain.Lever.HasValue&&!pad)
+            {
+                string Two(DriveKey a,DriveKey b)=>MenuText.KeyLabel(gameSettings.Key(a),PlayerKorean)+"  "+MenuText.KeyLabel(gameSettings.Key(b),PlayerKorean);
+                UiKey(UiKey(x,y-64,Two(DriveKey.LeverBack,DriveKey.LeverOn),PlayerText("LeverHint")),y-64,Two(DriveKey.GearDown,DriveKey.GearUp),PlayerText("ShiftHint"));
+            }
             UiKey(x,y-32,pad?PlayerText("RightStick"):PlayerText("Mouse"),PlayerText("LookAround"));
             Key(Key(x,DriveKey.Reset,PadAction.Reset),DriveKey.Camera,PadAction.Camera);
         }

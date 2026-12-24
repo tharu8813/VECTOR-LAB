@@ -131,7 +131,7 @@ namespace VectorLab.Game
         public void Draw(SpatialDaytime.Time time,bool rain,Camera camera)
         {
             if(effects==null||marks==null)return;
-            var light=Light(time);if(rain)light*=time==SpatialDaytime.Time.Night?1.15f:.85f;
+            var light=Light(time);if(rain)light*=time==SpatialDaytime.Time.Night?2.1f:.85f;
             DrawRain(rain,camera,light);
             DrawMarks(light);DrawParticles(light);if(!ownWindows)DrawWindows(light);
         }

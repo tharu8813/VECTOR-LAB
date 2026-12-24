@@ -6,8 +6,14 @@ using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
-    public enum DriveKey { Forward, Reverse, Left, Right, Brake, ParkingBrake, Reset, Camera, Lights, TimeOfDay, Map, Drift, Starter, Hud, Mute, Pause }
-    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights }
+    public enum DriveKey
+    {
+        Forward, Reverse, Left, Right, Brake, ParkingBrake, GearUp, GearDown, LeverBack, LeverOn, Starter,
+        Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
+    }
+    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn }
+    // By the pedals alone, with the lever P R N D, or every gear by hand.
+    public enum GearMode { Automatic, Lever, Manual }
     public enum MenuLanguage { Auto, Korean, English }
 
     // Everything the player can choose. Independent of Unity: keys are Unity
@@ -18,8 +24,9 @@ namespace VectorLab.Game.Menu
         public const float MinSensitivity=.5f,MaxSensitivity=1.5f;
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
-        private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","R","C","L","Y","T","J","I","H","M","P"};
-        private static readonly int[] DefaultPad={7,6,2,0,8};
+        private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
+            "L","U","Comma","Period","Slash","O","G","R","C","Y","T","J","H","M","P"};
+        private static readonly int[] DefaultPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;
         // High is the look the game had before there were presets.
@@ -36,7 +43,9 @@ namespace VectorLab.Game.Menu
         public int Width,Height;
         public bool Fullscreen,Mph;
         // Take effect when the car is built anew.
-        public bool Manual,Abs=true,Tcs=true;
+        public GearMode Gears;
+        public bool Manual=>Gears==GearMode.Manual;
+        public bool Abs=true,Tcs=true;
         public float Volume=1,SteeringSensitivity=1;
         // Turning the view with the mouse or the right stick, and the size of texts and instruments.
         public const float MinCameraSpeed=.25f,MaxCameraSpeed=2;
@@ -69,6 +78,14 @@ namespace VectorLab.Game.Menu
             foreach(string prefix in new[]{"F","Alpha","Keypad"})
                 if(key.Length>prefix.Length&&key.StartsWith(prefix,StringComparison.Ordinal)&&char.IsDigit(key[prefix.Length]))return true;
             return false;
+        }
+        private static bool Added(DriveKey key)=>key>=DriveKey.GearUp&&key<=DriveKey.LeverOn||key>=DriveKey.HighBeam&&key<=DriveKey.Horn;
+        private static string Spare(string[] used)
+        {
+            foreach(string key in new[]{"F","LeftBracket","RightBracket","Semicolon","Quote","Backslash","Equals","BackQuote","Insert","Delete","Home","End","PageUp","PageDown","Tab","CapsLock"})
+                if(Array.IndexOf(used,key)<0)return key;
+            for(char c='A';c<='Z';c++){string key=c.ToString();if(Array.IndexOf(used,key)<0&&!Reserved(key))return key;}
+            return "";
         }
         private static bool KeyName(string key)
         {
@@ -187,7 +204,7 @@ namespace VectorLab.Game.Menu
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("cameraSpeed",Number(CameraSpeed));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
-            Line("manualGears",Flag(Manual));
+            Line("gears",MenuJson.Quote(Gears.ToString()));
             Line("abs",Flag(Abs));
             Line("tcs",Flag(Tcs));
             Line("lastMap",MenuJson.Quote(LastMap));
@@ -238,7 +255,9 @@ namespace VectorLab.Game.Menu
             if(Has("cameraSpeed",out item))bad|=!Ranged(item,MinCameraSpeed,MaxCameraSpeed,ref settings.CameraSpeed);
             if(Has("invertCamera",out item))bad|=!Flagged(item,ref settings.InvertCamera);
             if(Has("uiScale",out item)){float size=1;if(Ranged(item,0,9,ref size)&&Array.IndexOf(UiScales,size)>=0)settings.UiScale=size;else bad=true;}
-            if(Has("manualGears",out item))bad|=!Flagged(item,ref settings.Manual);
+            // Files from before there was a lever.
+            if(Has("manualGears",out item)){bool manual=false;bad|=!Flagged(item,ref manual);if(manual)settings.Gears=GearMode.Manual;}
+            if(Has("gears",out item))bad|=!Named(item,ref settings.Gears);
             if(Has("abs",out item))bad|=!Flagged(item,ref settings.Abs);
             if(Has("tcs",out item))bad|=!Flagged(item,ref settings.Tcs);
             if(Has("lastMap",out item))bad|=!Name(item,ref settings.LastMap);
@@ -249,10 +268,16 @@ namespace VectorLab.Game.Menu
             {
                 if(item is Dictionary<string,object> map)
                 {
-                    var read=(string[])settings.keys.Clone();
+                    var read=(string[])settings.keys.Clone();var given=new bool[KeyCount];
                     for(int i=0;i<KeyCount;i++)
                         if(map.TryGetValue(((DriveKey)i).ToString(),out var key))
-                        {if(key is string name&&KeyName(name))read[i]=name;else bad=true;}
+                        {given[i]=true;if(key is string name&&KeyName(name))read[i]=name;else bad=true;}
+                    // Tasks added since that file was written give way to the player's own keys.
+                    for(int i=0;i<KeyCount;i++)
+                    {
+                        if(given[i]||!Added((DriveKey)i))continue;
+                        for(int k=0;k<KeyCount;k++)if(k!=i&&(given[k]||k<i)&&read[k]==read[i]){read[i]=Spare(read);break;}
+                    }
                     if(new HashSet<string>(read,StringComparer.Ordinal).Count==KeyCount)settings.keys=read;else bad=true;
                 }
                 else bad=true;
@@ -267,6 +292,13 @@ namespace VectorLab.Game.Menu
                 if(item is Dictionary<string,object> map)
                 {
                     var read=(int[])settings.pad.Clone();var used=new HashSet<int>();bool distinct=true;
+                    // Older files have no button for the horn; it takes a free one.
+                    if(!map.ContainsKey(nameof(PadAction.Horn)))
+                    {
+                        var taken=new HashSet<int>();foreach(var value in map.Values)if(Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at))taken.Add(at);
+                        for(int k=0;k<4;k++)taken.Add(Button(settings.Profile(""),(ProfileButton)k));
+                        for(int k=SpatialGamepadProfile.ButtonCount-1;k>=0&&taken.Contains(read[(int)PadAction.Horn]);k--)if(!taken.Contains(k))read[(int)PadAction.Horn]=k;
+                    }
                     for(int i=0;i<PadActionCount;i++)
                     {
                         if(map.TryGetValue(((PadAction)i).ToString(),out var button))

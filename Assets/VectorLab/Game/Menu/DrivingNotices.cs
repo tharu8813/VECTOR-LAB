@@ -8,7 +8,7 @@ namespace VectorLab.Game.Menu
     // Independent of Unity; the texts are in MenuText under "Notice.".
     public static class DrivingNotices
     {
-        public enum Notice { EngineFailed, TransferFailed, BrakesFailed, WheelLost, Stalled, BrakesWeak, SuspensionBroken, CoolantEmpty, EngineHot, ClutchHot, CoolantLeak, ParkingBrake, OverRev, StopFirst }
+        public enum Notice { EngineFailed, TransferFailed, BrakesFailed, WheelLost, Stalled, EngineOff, BrakesWeak, SuspensionBroken, CoolantEmpty, EngineHot, ClutchHot, CoolantLeak, ParkingBrake, LeverFree, OverRev, StopFirst }
         public const int Most=3;
         public static bool Serious(Notice notice)=>notice<=Notice.WheelLost;
         public static void Collect(RefinedSpatialDrivingSession session,bool parkingBrake,float throttle,RefinedDrivingPowertrain.ShiftDecision shift,List<Notice> into)
@@ -23,6 +23,8 @@ namespace VectorLab.Game.Menu
             Add(assists.BrakeFailed,Notice.BrakesFailed);
             Add(lost,Notice.WheelLost);
             Add(!failed&&session.ExperimentalIgnition&&!rig.PhysicalEngineRunning,Notice.Stalled);
+            var gears=session.Powertrain;bool off=!gears.EngineOn;
+            Add(!failed&&off&&!gears.Cranking&&throttle>.05f,Notice.EngineOff);
             // A lost wheel takes its brake and its arms along; that is said once.
             Add(assists.BrakeDegraded&&!assists.BrakeFailed&&!lost,Notice.BrakesWeak);
             Add(rig.BrokenGuideCount>0&&!lost,Notice.SuspensionBroken);
@@ -32,6 +34,7 @@ namespace VectorLab.Game.Menu
             Add(power.Has(SpatialPowertrainHudData.Warning.ClutchHot),Notice.ClutchHot);
             Add(!empty&&power.Has(SpatialPowertrainHudData.Warning.Leak|SpatialPowertrainHudData.Warning.LowCoolant),Notice.CoolantLeak);
             Add(parkingBrake&&throttle>.05f,Notice.ParkingBrake);
+            Add(!off&&throttle>.05f&&(gears.Lever==RefinedDrivingPowertrain.GearLever.Park||gears.Lever==RefinedDrivingPowertrain.GearLever.Neutral),Notice.LeverFree);
             Add(shift==RefinedDrivingPowertrain.ShiftDecision.OverRev,Notice.OverRev);
             Add(shift==RefinedDrivingPowertrain.ShiftDecision.DirectionInterlock,Notice.StopFirst);
         }

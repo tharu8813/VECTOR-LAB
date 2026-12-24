@@ -40,6 +40,8 @@ namespace VectorLab.Research
             public TrafficVector Position,Before,Velocity;
             public double Heading,HeadingBefore,Pace,Stride,StrideBefore,Since;
             public Doing Doing;
+            // Seconds left of walking faster after a horn.
+            public double Hurry;
             public int Look;
             // Where they are: block and which corner they go to next, clockwise or not.
             internal int I,J,Corner,Way;
@@ -293,6 +295,19 @@ namespace VectorLab.Research
 
         // ---- one step ----
 
+        // The player sounds the horn: people on the road ahead get a move on. Gives back how many.
+        public int Honk()
+        {
+            int heard=0;var f=TrafficVector.FromAngle(Player.Heading);
+            foreach(var p in People)
+            {
+                if(p.Doing!=Doing.Cross)continue;
+                var to=p.Position-Player.Position;double ahead=TrafficVector.Dot(to,f);
+                if(ahead<0||ahead>22||Math.Abs(TrafficVector.Dot(to,f.Left))>9)continue;
+                p.Hurry=2.5;heard++;
+            }
+            return heard;
+        }
         public void Step()
         {
             foreach(var car in Cars)if(!car.Loose){car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
@@ -407,6 +422,7 @@ namespace VectorLab.Research
             var wish=to*(1/left)*p.Pace;
             // Hurry when the figure blinks, and step around others.
             if(goal.OnRoad)wish=wish*1.18;
+            if(p.Hurry>0){p.Hurry-=Dt;if(goal.OnRoad)wish=wish*1.45;}
             foreach(var other in People)
             {
                 if(other==p)continue;

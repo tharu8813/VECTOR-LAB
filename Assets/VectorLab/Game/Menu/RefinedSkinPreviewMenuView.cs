@@ -153,9 +153,11 @@ namespace VectorLab.Research
                 y+=62;
             }
             if(!Painting)return;
-            DrawPauseSide(w-MenuLeft-430,h*.5f-206,430);DrawMenuKeys(h,false);
+            DrawPauseSide(w-MenuLeft-430,Mathf.Max(24,h*.5f-250),430);DrawMenuKeys(h,false);
         }
-        private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,DriveKey.Reset,DriveKey.Camera,DriveKey.Lights,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Hud};
+        private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,
+            DriveKey.GearUp,DriveKey.GearDown,DriveKey.LeverBack,DriveKey.LeverOn,DriveKey.Starter,DriveKey.Horn,DriveKey.Lights,DriveKey.HighBeam,DriveKey.SignalLeft,DriveKey.SignalRight,
+            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map};
         private void DrawPauseSide(float x,float y,float width)
         {
             DrivingNotices.Collect(spatialSession,false,0,RefinedDrivingPowertrain.ShiftDecision.None,notices);
@@ -168,20 +170,22 @@ namespace VectorLab.Research
                 UiPicture(NoticeIcon(notice),x+18,at+2,20,DrivingNotices.Serious(notice)?UiSerious:UiCaution);
                 UiLabel(Scaled(x+46,at,width-60,24),NoticeText(notice),menuLabel,UiText);at+=30;
             }
-            y+=height+12;height=54+7*32;
+            int lines=menuPadUsed?9:ShownKeys.Length/2+1;const float line=28;
+            y+=height+12;height=54+lines*line;
             UiBox(x,y,width,height,UiPanel,10);UiLabel(Scaled(x+20,y+10,300,26),menu.Text("Controls"),menuLabel,UiMark);
             y+=44;
             if(menuPadUsed)
             {
-                for(int i=0;i<4;i++)UiKey(x+20,y+i*32,MenuText.PadAxis(GameSettings.AxisOf(padProfile,i),menu.Korean),menu.Text("Axis."+i));
-                UiKey(x+20,y+4*32,menu.Text("RightStick"),menu.Text("LookAround"));
+                for(int i=0;i<4;i++)UiKey(x+20,y+i*line,MenuText.PadAxis(GameSettings.AxisOf(padProfile,i),menu.Korean),menu.Text("Axis."+i));
+                UiKey(x+20,y+4*line,menu.Text("RightStick"),menu.Text("LookAround"));
                 for(int i=1;i<GameSettings.PadActionCount;i++)
-                    UiKey(x+20+(i-1)%2*200,y+(5+(i-1)/2)*32,MenuText.PadButton(gameSettings.PadButton((PadAction)i),menu.Korean),menu.Text("Key."+(PadAction)i));
+                    UiKey(x+20+(i-1)%2*200,y+(5+(i-1)/2)*line,MenuText.PadButton(gameSettings.PadButton((PadAction)i),menu.Korean),menu.Text("Key."+(PadAction)i));
+                UiKey(x+20,y+8*line,menu.Text("DPad"),menu.Text("DPadHint"));
                 return;
             }
             for(int i=0;i<ShownKeys.Length;i++)
-                UiKey(x+20+i%2*200,y+i/2*32,MenuText.KeyLabel(gameSettings.Key(ShownKeys[i]),menu.Korean),menu.Text("Key."+ShownKeys[i]));
-            UiKey(x+20,y+6*32,menu.Text("Mouse"),menu.Text("LookAround"));UiKey(x+220,y+6*32,menu.Text("Wheel"),menu.Text("Zoom"));
+                UiKey(x+20+i%2*200,y+i/2*line,MenuText.KeyLabel(gameSettings.Key(ShownKeys[i]),menu.Korean),menu.Text("Key."+ShownKeys[i]));
+            UiKey(x+20,y+(lines-1)*line,menu.Text("Mouse"),menu.Text("LookAround"));UiKey(x+220,y+(lines-1)*line,menu.Text("Wheel"),menu.Text("Zoom"));
         }
 
         // ---- Settings ----

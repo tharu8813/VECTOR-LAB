@@ -55,6 +55,15 @@ namespace VectorLab.Research
         private readonly Dictionary<string,Material> made=new Dictionary<string,Material>();
         private readonly List<Material> materials=new List<Material>();
         private readonly List<Mesh> meshes=new List<Mesh>();
+        private readonly Material[] signals=new Material[2];
+        private Material backLamp,wiperMaterial;
+        private CarWipers wipers;
+        private Transform steeringWheel;
+        private GameObject cowl;
+        // Turns of the hands for one of the front wheels.
+        private const float SteeringRatio=13;
+        private readonly Vector4[] wipe=new Vector4[2];
+        private static readonly int WipeId=Shader.PropertyToID("_Wipe"),WipeAtId=Shader.PropertyToID("_WipeAt"),FanId=Shader.PropertyToID("_WipeFan"),WaterId=Shader.PropertyToID("_Water"),InsideId=Shader.PropertyToID("_Inside"),RainingId=Shader.PropertyToID("_Falling");
         private readonly List<Material> tailLamps=new List<Material>(),headLamps=new List<Material>(),solid=new List<Material>();
         private readonly Material glassMaterial;
         private readonly GameObject[] calipers=new GameObject[4];
@@ -94,6 +103,8 @@ namespace VectorLab.Research
                 }
                 if(group.Role==CarModel.Role.TailLamp)tailLamps.Add(material);
                 if(group.Role==CarModel.Role.HeadLamp)headLamps.Add(material);
+                if(group.Role==CarModel.Role.Indicator)signals[group.Name.EndsWith(" L")?0:1]=material;
+                if(group.Name=="RearLightInner")backLamp=material;
                 solid.Add(material);made[group.Name]=material;return material;
             }
             Mesh Build(string name,CarModel.Part part)
@@ -121,11 +132,36 @@ namespace VectorLab.Research
             for(int panel=-1;panel<car.Panels.Length;panel++)
             {
                 string at=panel<0?"":" "+panel;var part=CarModel.Only(car.Body,panel<0?255:panel);
+                CarModel.Part steering=null;
+                if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
                 if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;}
+                if(steering!=null)
+                {
+                    for(int i=0;i<steering.Vertices.Length;i++)steering.Vertices[i]-=CarModel.SteeringMiddle;
+                    steeringWheel=Show("Steering wheel",body.Object.transform,Build("Steering wheel",steering),Materials(steering)).transform;steeringWheel.localPosition=CarModel.SteeringMiddle;
+                    // Closes the gap in front of the dashboard, seen only from the driver's seat.
+                    var under=new Mesh{name="Cowl"};meshes.Add(under);
+                    under.vertices=new[]{new Vector3(-.80f,.872f,.76f),new Vector3(.80f,.872f,.76f),new Vector3(-.80f,.885f,1.26f),new Vector3(.80f,.885f,1.26f)};
+                    under.triangles=new[]{0,2,1,1,2,3};under.RecalculateNormals();
+                    var black=make("Cowl",new Color(.03f,.03f,.032f));materials.Add(black);if(black.HasProperty("_Smoothness"))black.SetFloat("_Smoothness",.2f);
+                    cowl=Show("Cowl",body.Object.transform,under,new[]{black});cowl.SetActive(false);
+                }
                 part=CarModel.Only(car.Glass,panel<0?255:panel);if(part==null)continue;
                 var pane=Bent("Car glass"+at,part,panel);glass??=pane;
                 var edge=CarModel.EdgeDistance(part);var uv=new List<Vector4>(edge.Length);
                 for(int i=0;i<edge.Length;i++)uv.Add(new Vector4(part.U[i],part.V[i],edge[i],part.Pane[i]==255?8:part.Pane[i]));
+                if(wipers==null)
+                {
+                    var map=new WindscreenMap(car,part);
+                    if(map.Found)
+                    {
+                        wiperMaterial=make("Car wipers",new Color(.05f,.05f,.055f));materials.Add(wiperMaterial);if(wiperMaterial.HasProperty("_Smoothness"))wiperMaterial.SetFloat("_Smoothness",.35f);
+                        wipers=new CarWipers(map,pane.Skin,pane.Object.transform,wiperMaterial);
+                        for(int w=0;w<2;w++){var b=CarControls.Blades[w];wipe[w]=new Vector4(b.Along,b.Up,b.Length,b.Rest);}
+                        glassMaterial?.SetVectorArray(WipeId,wipe);
+                        glassMaterial?.SetVector(WipeAtId,new Vector4(map.Pane,CarControls.Blades[0].Turn,CarControls.Rubber,CarControls.Strips));
+                    }
+                }
                 pane.Mesh.SetUVs(0,uv);pane.Object.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
             }
 
@@ -217,6 +253,23 @@ namespace VectorLab.Research
             glassMaterial.SetVectorArray(PanesId,panes);
             glassMaterial.SetFloat(LightId,time==SpatialDaytime.Time.Night?.10f:time==SpatialDaytime.Time.Evening?.45f:.95f);
         }
+        // The cabin as drawn, for a camera inside.
+        public void Cabin(out Vector3 origin,out Quaternion turn){var at=body.Object.transform;origin=at.localPosition;turn=at.localRotation;}
+        // Water on the glass, the wipers, and whether the eye is in the car.
+        public void Work(CarControls controls,bool raining,bool inside,float steering)
+        {
+            if(steeringWheel!=null)steeringWheel.localRotation=Quaternion.AngleAxis(-steering*SteeringRatio,CarModel.SteeringColumn);
+            if(cowl!=null&&cowl.activeSelf!=inside)cowl.SetActive(inside);
+            wipers?.Pose(controls.Sweep);
+            if(glassMaterial==null)return;
+            glassMaterial.SetFloat(WaterId,controls.Wet);glassMaterial.SetFloatArray(FanId,controls.Fan);
+            glassMaterial.SetFloat(InsideId,inside?1:0);glassMaterial.SetFloat(RainingId,raining?1:0);
+        }
+        public void Signals(bool left,bool right,bool back)
+        {
+            for(int i=0;i<2;i++)RenderMaterials.SetGlow(signals[i],(i==0?left:right)?new Color(4.2f,1.45f,.05f):Color.black);
+            RenderMaterials.SetGlow(backLamp,back?new Color(2.6f,2.5f,2.3f):Color.black);
+        }
         public void Lamps(float tail,float head)
         {
             foreach(var lamp in tailLamps)RenderMaterials.SetGlow(lamp,new Color(tail,tail*.05f,tail*.03f));
@@ -224,7 +277,7 @@ namespace VectorLab.Research
         }
         public void Release()
         {
-            root.SetActive(false);UnityEngine.Object.Destroy(root);
+            wipers?.Release();root.SetActive(false);UnityEngine.Object.Destroy(root);
             foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);
             foreach(var material in materials)UnityEngine.Object.Destroy(material);
         }

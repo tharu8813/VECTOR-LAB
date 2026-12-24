@@ -30,6 +30,17 @@ namespace VectorLab.Research
             Clamp(((Gear<0?ReverseSpeedLimit:forwardSpeedLimit)-Math.Abs(signedSpeed))/1.5,0,1);
         public bool ManualTransmission { get; }
         public ShiftDecision LastShiftDecision { get; private set; }
+        // The lever of an automatic, worked by hand. Null chooses the direction by the pedals.
+        public enum GearLever { Park, Reverse, Neutral, Drive }
+        public GearLever? Lever { get; private set; }
+        // With the lever or by hand, the second pedal only brakes.
+        public bool PedalsOnly=>ManualTransmission||Lever.HasValue;
+        // A gear chosen with the paddles stays until the lever goes to D again.
+        public bool Holding { get; private set; }
+        // Set by the ignition. A standing engine drives nothing.
+        public bool EngineOn=true,Cranking;
+        public const double LeverSpeed=1.4,CreepSpeed=1.9,CreepTorque=95,CrankRpm=230;
+        private double lastWheelRpm;
         public int Gear { get; private set; }=1; // -1 reverse, 0 neutral (manual), 1..6 forward
         public RefinedDrivingPowertrain(bool manualTransmission=false,CarSpec car=null)
         {Car=car??CarSpec.Sedan;ManualTransmission=manualTransmission;Gear=manualTransmission?0:1;}
@@ -57,7 +68,7 @@ namespace VectorLab.Research
             EngineRpm=engineRpm;WheelTorque=meanWheelTorque;
         }
         public void Reset()
-        {Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
+        {Lever=null;Holding=Cranking=false;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // signed speed along chassis heading; driven wheel RPM signed.
         // Fill exactly the rear-drive commands consumed by StepDriven.
         public void Step(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,
@@ -74,11 +85,73 @@ namespace VectorLab.Research
                 Math.Abs(rearRightRpm)>20000||!Finite(steering)||Math.Abs(steering)>35||
                 commands==null||commands.Length!=4||(manualGear.HasValue&&(!ManualTransmission||manualGear.Value< -1||manualGear.Value>6)))
                 throw new ArgumentException("Invalid driving powertrain input");
+            double before=EngineRpm;lastWheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
             if(ManualTransmission)
-            {
                 StepManual(dt,signedSpeed,rearLeftRpm,rearRightRpm,throttlePedal,reversePedal,brakePedal,steering,commands,manualGear);
-                return;
+            else if(Lever.HasValue)StepLever(dt,signedSpeed,throttlePedal,Math.Max(reversePedal,brakePedal),steering,commands);
+            else StepPedals(dt,signedSpeed,rearLeftRpm,rearRightRpm,throttlePedal,reversePedal,brakePedal,steering,commands);
+            if(EngineOn)return;
+            // Out of gear in effect: it neither pulls nor turns.
+            WheelTorque=0;EngineRpm=before+((Cranking?CrankRpm:0)-before)*(1-Math.Exp(-dt*4));
+            for(int i=2;i<4;i++)commands[i]=new RefinedTireDrive.Command(0,commands[i].BrakeTorque,commands[i].Surface,commands[i].SteerDegrees);
+        }
+        // Moves the lever. Park and the opposite direction need a car that almost stands.
+        public ShiftDecision Select(GearLever lever,double signedSpeed)
+        {
+            if(ManualTransmission||!Enum.IsDefined(typeof(GearLever),lever))return LastShiftDecision=ShiftDecision.None;
+            if(lever==GearLever.Park&&Math.Abs(signedSpeed)>LeverSpeed||lever==GearLever.Drive&&signedSpeed<-LeverSpeed||lever==GearLever.Reverse&&signedSpeed>LeverSpeed)
+                return LastShiftDecision=ShiftDecision.DirectionInterlock;
+            Lever=lever;Holding=false;return LastShiftDecision=ShiftDecision.Accepted;
+        }
+        // One gear up or down while in D.
+        public ShiftDecision Paddle(int step)
+        {
+            if(Lever!=GearLever.Drive||Gear<1||step==0)return LastShiftDecision=ShiftDecision.None;
+            int gear=Gear+Math.Sign(step);
+            if(gear<1||gear>Car.Gears){Holding=true;return LastShiftDecision=ShiftDecision.None;}
+            if(Shifting)return LastShiftDecision=ShiftDecision.Busy;
+            if(lastWheelRpm*Turns(gear)>RedlineRpm)return LastShiftDecision=ShiftDecision.OverRev;
+            Holding=true;Gear=gear;ShiftRemaining=Car.ShiftSeconds;return LastShiftDecision=ShiftDecision.Accepted;
+        }
+        private void StepLever(double dt,double signedSpeed,double throttlePedal,double brake,double steering,RefinedTireDrive.Command[] commands)
+        {
+            int way=Lever==GearLever.Drive?1:Lever==GearLever.Reverse?-1:0;
+            ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
+            if(way==0){if(Gear!=0){Gear=0;ShiftRemaining=Car.ShiftSeconds;}}
+            else if(Math.Sign(Gear)!=way)
+            {
+                Gear=way;ShiftRemaining=Car.ShiftSeconds;
+                // Back into D on the move takes the gear that fits.
+                while(way>0&&Gear<Car.Gears&&lastWheelRpm*Turns(Gear)>3500)Gear++;
             }
+            bool interlock=throttlePedal>0&&way!=0&&signedSpeed*way<-.35,braking=brake>0||interlock;
+            double throttle=braking?0:throttlePedal;
+            if(Gear>0&&!Shifting)
+            {
+                double chosen=Car.GearboxRpm(lastWheelRpm,signedSpeed),turning=chosen*Turns(Gear);
+                if(Holding){if(Gear>1&&lastWheelRpm*Turns(Gear)<900){Gear--;ShiftRemaining=Car.ShiftSeconds;}}
+                else if(!braking&&throttle>0&&Car.ChangeUp(turning,throttle)&&Gear<Car.Gears){Gear++;ShiftRemaining=Car.ShiftSeconds;}
+                else if(!braking&&Gear>1&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle)){Gear--;ShiftRemaining=Car.ShiftSeconds;}
+            }
+            double linked=Gear==0?0:lastWheelRpm*Turns(Gear);
+            double target=Clamp(Math.Max(linked,IdleRpm+throttle*(Gear==0?4200:1000)),IdleRpm,RedlineRpm);
+            EngineRpm+=(target-EngineRpm)*(1-Math.Exp(-dt*(Gear==0?6:12)));
+            WheelTorque=0;
+            if(Gear!=0&&!Shifting&&!braking)
+            {
+                double pull=Math.Min(Car.FrameWheelTorque,Car.FrameTorque(EngineRpm)*Turns(Gear)*Efficiency*.5)*throttle*
+                    Clamp((RedlineRpm-linked)/500,0,1)*SpeedFade(signedSpeed);
+                // The converter lets the car crawl once the brake is let go.
+                WheelTorque=way*Math.Max(pull,CreepTorque*Clamp((CreepSpeed-signedSpeed*way)/CreepSpeed,0,1));
+            }
+            BrakeTorque=Car.BrakeTorque*(interlock?1:brake);
+            for(int i=0;i<4;i++)
+                commands[i]=new RefinedTireDrive.Command(i>=2?WheelTorque:0,BrakeTorque,Car.TireGrip,i<2?steering:0);
+        }
+        // The simple automatic: the second pedal brakes, then drives backwards.
+        private void StepPedals(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,
+            double throttlePedal,double reversePedal,double brakePedal,double steering,RefinedTireDrive.Command[] commands)
+        {
             bool gas=throttlePedal>0,reverse=reversePedal>0;
             bool interlock=(gas&&reverse)||(reverse&&signedSpeed>.35)||(gas&&signedSpeed<-.35);
             bool braking=brakePedal>0||interlock;

@@ -33,6 +33,7 @@ namespace VectorLab.Research
         void Streets(bool town);
         // Far is the narrow long beam, otherwise the wide light near the car.
         Light CreateHeadlight(Transform parent,string name,bool far);
+        void SetBeam(Light far,bool high);
         // Red light on the road behind the car; strength 0 to 1.
         Light CreateTailLight(Transform parent);
         void SetTailLight(Light light,float strength);

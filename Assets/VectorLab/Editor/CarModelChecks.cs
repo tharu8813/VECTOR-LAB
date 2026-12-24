@@ -11,7 +11,7 @@ namespace VectorLab
     // follows the soft body through driving, a crash and torn parts.
     public static class CarModelChecks
     {
-        private const string File="Assets/VectorLab/Game/Cars/Resources/Gourami.bytes";
+        public const string File="Assets/VectorLab/Game/Cars/Resources/Gourami.bytes";
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Car model: "+message);}
         public static void RunFile()
         {
