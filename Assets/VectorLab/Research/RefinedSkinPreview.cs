@@ -367,6 +367,7 @@ namespace VectorLab.Research
         private RefinedSedanBinding sedanBinding;
         // An imported car in place of the sedan; null for the sedan.
         private CarView carView;
+        private CarPanels carPanels;
         private string carName=CarView.Sedan;
         private Material TailLampMaterial=>carView!=null?carView.TailLamp:sedanMaterials[TailLampPanel];
         private Vector3[] sedanVertices;
@@ -944,6 +945,7 @@ namespace VectorLab.Research
             if(car!=null)
             {
                 carView=new CarView(car,model,transform,(name,color)=>MakeMaterial(name,color));
+                if(drivingMode)carView.Panels=carPanels=new CarPanels(car,spatialSession);
                 foreach(var panel in panels)panel.SetActive(false);
             }
             else if(sedanSource!=null)CreateSedan();
@@ -1173,6 +1175,7 @@ namespace VectorLab.Research
                 }
                 if(spatialSession!=null)spatialSnapshots.Capture(spatialSession,wheelAngles);
                 DrivingEffectsSlot.Current?.Step();
+                if(carPanels!=null){carPanels.Step(components);if(carPanels.Knock>0)pendingImpact=Mathf.Max(pendingImpact,carPanels.Knock*.6f);}
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
             completed++;
@@ -1372,7 +1375,7 @@ namespace VectorLab.Research
                     }
                 }
             }
-            carView?.Pose(pose,components);
+            carView?.Pose(pose,components,spatialRenderAlpha);
             for(int p=0;p<5&&carView==null;p++)
             {
                 var panel=(RefinedSkinBinding.Panel)p;
@@ -2873,7 +2876,7 @@ namespace VectorLab.Research
             if(obstacleMaterial!=null)Destroy(obstacleMaterial);obstacleMaterial=null;
             if(beamMaterial!=null)Destroy(beamMaterial);beamMaterial=null;
             beamVertices=null;beamIndices=null;
-            carView?.Release();carView=null;
+            carView?.Release();carView=null;carPanels=null;
             if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
             if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
             if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);

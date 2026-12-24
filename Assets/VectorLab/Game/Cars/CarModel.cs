@@ -23,6 +23,8 @@ namespace VectorLab.Research
             public float[] U,V;
             // Window number of a glass vertex, 255 elsewhere.
             public byte[] Pane;
+            // Door, bonnet or boot lid a vertex belongs to, 255 for the body.
+            public byte[] Panel;
             public Group[] Groups;
         }
         // Corners as seen from outside: lower left, lower right, upper right,
@@ -32,7 +34,14 @@ namespace VectorLab.Research
             public bool Laminated;
             public Vector3[] Corners,Marks;
         }
-        public const string Magic="VLCAR1";
+        // A door, the bonnet or the boot lid, shut: the ends of its hinge, its
+        // latch, the way it opens and how far, rad.
+        public sealed class Hinged
+        {
+            public Vector3 HingeA,HingeB,Latch,Way;
+            public float Furthest,Mass;
+        }
+        public const string Magic="VLCAR2";
         private const int MaxVertices=200000,MaxIndices=1500000;
         public string Name { get; private set; }
         public Part Body { get; private set; }
@@ -41,6 +50,8 @@ namespace VectorLab.Research
         public Part Wheel { get; private set; }
         public Part Caliper { get; private set; }
         public Window[] Windows { get; private set; }
+        // Bonnet, boot lid, then front left, front right, rear left, rear right door.
+        public Hinged[] Panels { get; private set; }
 
         public static CarModel Parse(byte[] data)
         {
@@ -62,6 +73,15 @@ namespace VectorLab.Research
                         car.Windows[i]=window;
                     }
                     foreach(byte pane in car.Glass.Pane)if(pane!=255&&pane>=count)throw new ArgumentException("Window number");
+                    count=reader.ReadInt32();if(count<0||count>16)throw new ArgumentException("Panel count");
+                    car.Panels=new Hinged[count];
+                    Vector3 Point()=>new Vector3(Number(reader),Number(reader),Number(reader));
+                    for(int i=0;i<count;i++)
+                    {
+                        var p=car.Panels[i]=new Hinged{HingeA=Point(),HingeB=Point(),Latch=Point(),Way=Point(),Furthest=Number(reader),Mass=Number(reader)*10};
+                        if((p.HingeB-p.HingeA).magnitude<.1f||Math.Abs(p.Way.magnitude-1)>.01f||p.Furthest<=0||p.Mass<=0)throw new ArgumentException("Panel hinge");
+                    }
+                    foreach(var part in new[]{car.Body,car.Glass})foreach(byte panel in part.Panel)if(panel!=255&&panel>=count)throw new ArgumentException("Panel number");
                     if(reader.BaseStream.Position!=data.Length)throw new ArgumentException("Extra data");
                     return car;
                 }
@@ -86,12 +106,12 @@ namespace VectorLab.Research
             }
             int n=reader.ReadInt32();if(n<3||n>MaxVertices)throw new ArgumentException("Vertex count");
             var raw=reader.ReadBytes(n*18);if(raw.Length!=n*18)throw new EndOfStreamException();
-            part.Vertices=new Vector3[n];part.Normals=new Vector3[n];part.U=new float[n];part.V=new float[n];part.Pane=new byte[n];
+            part.Vertices=new Vector3[n];part.Normals=new Vector3[n];part.U=new float[n];part.V=new float[n];part.Pane=new byte[n];part.Panel=new byte[n];
             for(int i=0,at=0;i<n;i++,at+=18)
             {
                 part.Vertices[i]=new Vector3(Place(raw,at),Place(raw,at+3),Place(raw,at+6));
                 part.Normals[i]=new Vector3((sbyte)raw[at+9],(sbyte)raw[at+10],(sbyte)raw[at+11]).normalized;
-                part.U[i]=(short)(raw[at+12]|raw[at+13]<<8)/2500f;part.V[i]=(short)(raw[at+14]|raw[at+15]<<8)/2500f;part.Pane[i]=raw[at+16];
+                part.U[i]=(short)(raw[at+12]|raw[at+13]<<8)/2500f;part.V[i]=(short)(raw[at+14]|raw[at+15]<<8)/2500f;part.Pane[i]=raw[at+16];part.Panel[i]=raw[at+17];
             }
             for(int g=0;g<groups;g++)
             {
@@ -101,6 +121,23 @@ namespace VectorLab.Research
                 part.Groups[g].Indices=indices;
             }
             return part;
+        }
+        // The triangles of one panel, 255 for the body without them. Null when there are none.
+        public static Part Only(Part part,int panel)
+        {
+            var at=new int[part.Vertices.Length];int n=0;
+            for(int i=0;i<at.Length;i++)at[i]=part.Panel[i]==panel?n++:-1;
+            var groups=new System.Collections.Generic.List<Group>();
+            foreach(var g in part.Groups)
+            {
+                var kept=new System.Collections.Generic.List<int>();foreach(int i in g.Indices)if(at[i]>=0)kept.Add(at[i]);
+                if(kept.Count>0)groups.Add(new Group{Name=g.Name,Texture=g.Texture,R=g.R,G=g.G,B=g.B,Metallic=g.Metallic,Smoothness=g.Smoothness,Role=g.Role,Indices=kept.ToArray()});
+            }
+            if(groups.Count==0)return null;
+            var r=new Part{Vertices=new Vector3[n],Normals=new Vector3[n],U=new float[n],V=new float[n],Pane=new byte[n],Panel=new byte[n],Groups=groups.ToArray()};
+            for(int i=0;i<at.Length;i++)
+            {int k=at[i];if(k<0)continue;r.Vertices[k]=part.Vertices[i];r.Normals[k]=part.Normals[i];r.U[k]=part.U[i];r.V[k]=part.V[i];r.Pane[k]=part.Pane[i];r.Panel[k]=(byte)panel;}
+            return r;
         }
         // 24 bits, 1/20000 m.
         private static float Place(byte[] raw,int at)=>((raw[at]|raw[at+1]<<8|raw[at+2]<<16)<<8>>8)/20000f;

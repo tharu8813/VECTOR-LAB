@@ -771,6 +771,7 @@ namespace VectorLab.Research
         }
         private readonly StaticBoxContact[] obstacles,worldObstacles;
         public int ObstacleCount=>obstacles.Length;
+        internal StaticBoxContact Obstacle(int i)=>worldObstacles[i];
         internal void ReplaceObstacle(int i,StaticBoxContact world)
         {
             Solver.ReplaceBox(i,world);

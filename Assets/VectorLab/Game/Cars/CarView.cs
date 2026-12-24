@@ -43,10 +43,16 @@ namespace VectorLab.Research
             public CarModel.Part Part;
             public CarBodySkin Skin;
             public int[][] Kept;
+            // Door or lid it belongs to, -1 for the body.
+            public int Panel=-1;
         }
         public readonly CarModel Model;
         private readonly GameObject root;
         private readonly Piece body,glass;
+        private readonly List<Piece> pieces=new List<Piece>();
+        // How the doors, the bonnet and the boot lid move. Null leaves them shut.
+        public CarPanels Panels { get; set; }
+        private readonly Dictionary<string,Material> made=new Dictionary<string,Material>();
         private readonly List<Material> materials=new List<Material>();
         private readonly List<Mesh> meshes=new List<Mesh>();
         private readonly List<Material> tailLamps=new List<Material>(),headLamps=new List<Material>(),solid=new List<Material>();
@@ -63,7 +69,7 @@ namespace VectorLab.Research
         private const float Bead=.235f;
         private static readonly int PanesId=Shader.PropertyToID("_Panes"),LightId=Shader.PropertyToID("_Light");
         public Material TailLamp=>tailLamps.Count>0?tailLamps[0]:null;
-        public int VertexCount=>body.Skin.VertexCount+glass.Skin.VertexCount;
+        public int VertexCount { get{int n=0;foreach(var piece in pieces)n+=piece.Skin.VertexCount;return n;} }
         public long Bends=>body.Skin.Bends;
 
         public CarView(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make)
@@ -76,6 +82,7 @@ namespace VectorLab.Research
             Material Make(CarModel.Group group)
             {
                 if(glassMaterial!=null&&(group.Role==CarModel.Role.Glass||group.Role==CarModel.Role.Cover))return glassMaterial;
+                if(made.TryGetValue(group.Name,out var known))return known;
                 // The colours in the file are linear.
                 var material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);materials.Add(material);
                 foreach(var pair in new[]{("_Metallic",group.Metallic),("_Smoothness",group.Smoothness),("_Glossiness",group.Smoothness)})
@@ -87,7 +94,7 @@ namespace VectorLab.Research
                 }
                 if(group.Role==CarModel.Role.TailLamp)tailLamps.Add(material);
                 if(group.Role==CarModel.Role.HeadLamp)headLamps.Add(material);
-                solid.Add(material);return material;
+                solid.Add(material);made[group.Name]=material;return material;
             }
             Mesh Build(string name,CarModel.Part part)
             {
@@ -104,18 +111,23 @@ namespace VectorLab.Research
             // Reflections follow the bending shape, not the one it was made with.
             GameObject Bends(GameObject item){item.GetComponent<MeshRenderer>().rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;return item;}
             Material[] Materials(CarModel.Part part){var list=new Material[part.Groups.Length];for(int i=0;i<list.Length;i++)list[i]=Make(part.Groups[i]);return list;}
-            Piece Bent(string name,CarModel.Part part)
+            Piece Bent(string name,CarModel.Part part,int panel=-1)
             {
                 var mesh=Build(name,part);mesh.MarkDynamic();
                 var kept=new int[part.Groups.Length][];for(int g=0;g<kept.Length;g++)kept[g]=new int[part.Groups[g].Indices.Length];
-                return new Piece{Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
+                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
+                pieces.Add(piece);return piece;
             }
-            body=Bent("Car body",car.Body);SetUv(body.Mesh,car.Body);
-            glass=Bent("Car glass",car.Glass);
-            var edge=CarModel.EdgeDistance(car.Glass);var uv=new List<Vector4>(edge.Length);
-            for(int i=0;i<edge.Length;i++)uv.Add(new Vector4(car.Glass.U[i],car.Glass.V[i],edge[i],car.Glass.Pane[i]==255?8:car.Glass.Pane[i]));
-            glass.Mesh.SetUVs(0,uv);
-            var glassRenderer=glass.Object.GetComponent<MeshRenderer>();glassRenderer.shadowCastingMode=ShadowCastingMode.Off;
+            for(int panel=-1;panel<car.Panels.Length;panel++)
+            {
+                string at=panel<0?"":" "+panel;var part=CarModel.Only(car.Body,panel<0?255:panel);
+                if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;}
+                part=CarModel.Only(car.Glass,panel<0?255:panel);if(part==null)continue;
+                var pane=Bent("Car glass"+at,part,panel);glass??=pane;
+                var edge=CarModel.EdgeDistance(part);var uv=new List<Vector4>(edge.Length);
+                for(int i=0;i<edge.Length;i++)uv.Add(new Vector4(part.U[i],part.V[i],edge[i],part.Pane[i]==255?8:part.Pane[i]));
+                pane.Mesh.SetUVs(0,uv);pane.Object.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
+            }
 
             tire=new bool[car.Wheel.Vertices.Length];wheelVertices=new Vector3[tire.Length];
             foreach(var group in car.Wheel.Groups)
@@ -158,13 +170,17 @@ namespace VectorLab.Research
             }
             wheelMeshes[i].vertices=wheelVertices;
         }
-        public void Pose(Func<int,Vector3> position,RefinedComponentGraph parts)
+        // Share runs from the tick before to the last one, as the pose does.
+        public void Pose(Func<int,Vector3> position,RefinedComponentGraph parts,float share=1)
         {
-            foreach(var piece in new[]{body,glass})
+            foreach(var piece in pieces)
             {
-                bool changed=piece.Skin.Follow(position,parts);var frame=piece.Skin.Frame;
-                piece.Object.transform.localPosition=piece.Skin.Origin;piece.Object.transform.localRotation=Quaternion.LookRotation(frame.Z,frame.Y);
-                if(!changed&&topology>=0)continue;
+                // A panel that came off keeps the shape it had.
+                bool loose=Panels!=null&&piece.Panel>=0&&Panels[piece.Panel]==CarPanels.State.Loose;
+                bool changed=!loose&&piece.Skin.Follow(position,parts);var frame=piece.Skin.Frame;var origin=piece.Skin.Origin;
+                if(Panels!=null&&piece.Panel>=0)Panels.Pose(piece.Panel,share,origin,frame,out origin,out frame);
+                piece.Object.transform.localPosition=origin;piece.Object.transform.localRotation=Quaternion.LookRotation(frame.Z,frame.Y);
+                if(!changed&&(topology>=0||loose))continue;
                 piece.Mesh.SetVertices(piece.Skin.Vertices);piece.Mesh.SetNormals(piece.Skin.Normals);
                 Vector3 lo=piece.Skin.Vertices[0],hi=lo;
                 for(int i=0;i<piece.Skin.VertexCount;i+=16){lo=Vector3.Min(lo,piece.Skin.Vertices[i]);hi=Vector3.Max(hi,piece.Skin.Vertices[i]);}
@@ -174,12 +190,15 @@ namespace VectorLab.Research
             if(now==topology)return;
             topology=now;if(!body.Skin.Split&&!split)return;
             split=body.Skin.Split;
-            foreach(var piece in new[]{body,glass})
+            foreach(var piece in pieces)
+            {
+                if(Panels!=null&&piece.Panel>=0&&Panels[piece.Panel]==CarPanels.State.Loose)continue;
                 for(int g=0;g<piece.Kept.Length;g++)
                 {
                     int count=piece.Skin.CopyTriangles(piece.Part.Groups[g].Indices,piece.Kept[g]);
                     piece.Mesh.SetTriangles(piece.Kept[g],0,count,g,false);
                 }
+            }
             // Torn sheets are seen from both sides.
             foreach(var material in solid)foreach(string cull in new[]{"_CullMode","_CullModeForward","_Cull"})
                 if(material.HasProperty(cull))material.SetFloat(cull,split?0:2);
