@@ -13,15 +13,17 @@ namespace VectorLab.Game.Menu
         public string BackupPath { get; private set; }
         // Null when all is well, otherwise what happened, for the log.
         public string Message { get; private set; }
+        // True when there was no file: nobody has chosen anything yet.
+        public bool First { get; private set; }
         private bool backupNeeded;
         public GameSettingsStore(string folder){FilePath=Path.Combine(folder,FileName);}
         public GameSettings Load()
         {
-            Message=null;backupNeeded=false;BackupPath=null;
+            Message=null;backupNeeded=First=false;BackupPath=null;
             string text;
             try
             {
-                if(!File.Exists(FilePath))return new GameSettings();
+                if(!File.Exists(FilePath)){First=true;return new GameSettings();}
                 text=File.ReadAllText(FilePath);
             }
             catch(Exception e)

@@ -6,17 +6,11 @@ using VectorLab.Game.Menu;
 
 namespace VectorLab.Research
 {
-    // Implemented for HDRP outside this assembly, like the time of day.
-    public interface IGraphicsPresetRenderer
-    {
-        void Apply(GraphicsPreset preset,Camera camera);
-    }
     // Menus of the driving game. This folder is compiled into the research
     // assembly (see the .asmref), because the driving loop reads the key
     // bindings and the menu starts maps. Runs with a -vector option have no menu.
     public sealed partial class RefinedSkinPreview:IMenuHost
     {
-        public static IGraphicsPresetRenderer GraphicsRenderer { get; set; }
         private const float SaveDelay=1f,CaptureTimeout=8;
         private GameMenu menu;
         private GameSettingsStore menuStore;
@@ -50,6 +44,7 @@ namespace VectorLab.Research
             // Checks and pictures use the sedan unless a car is named.
             int car=Array.IndexOf(args,"-vector-car");
             if(car>=0&&car+1<args.Length)carName=GameMenu.Known(CarView.Names,args[car+1]);
+            ReadPictureFlags(args);
             if(Application.isBatchMode)return;
             string folder=Application.persistentDataPath;
             int check=Array.IndexOf(args,MenuCheckFlag);
@@ -58,6 +53,12 @@ namespace VectorLab.Research
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
             gameSettings=menuStore.Load();
+            // The menu check wants the same picture on every computer.
+            if(menuStore.First&&!menuCheck)
+            {
+                gameSettings.SetGraphics(AdvisedPreset());
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB GRAPHICS | first start on {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsMemorySize} MB): {gameSettings.Graphics}"));
+            }
             if(menuStore.Message!=null)Debug.LogWarning("VECTOR LAB MENU | "+menuStore.Message);
             keyCodesReady=false;
             gameSettings.LastMap=GameMenu.Known(MapNames,gameSettings.LastMap);
@@ -69,6 +70,7 @@ namespace VectorLab.Research
         // True while the menu has the input; the car then stands still.
         private bool UpdateMenu()
         {
+            UpdatePicture();
             if(menu==null)return false;
             if(!menuReady)
             {
@@ -147,7 +149,7 @@ namespace VectorLab.Research
             keyCodesReady=false;steeringInput.Reset();
             AudioListener.volume=gameSettings.Volume;
             spatialManualTransmission=gameSettings.Manual;spatialAbs=gameSettings.Abs;spatialTcs=gameSettings.Tcs;
-            GraphicsRenderer?.Apply(gameSettings.Graphics,drivingCamera);
+            ApplyPicture();
             padProfileLoaded=false;LoadPadProfile();
         }
         private void MarkMenuDirty(){menuDirty=true;menuSaveIn=SaveDelay;}
@@ -348,6 +350,7 @@ namespace VectorLab.Research
                 HudFill(new Rect(0,0,Scaled(0,0,left+width+40,0).width,Screen.height),MenuShade);
                 HudFill(new Rect(Scaled(left+width+40,0,0,0).x,0,Mathf.Max(1,Mathf.Round(2*menuScale)),Screen.height),HudAccent);
                 HudLabel(Scaled(left,34,width,50),"VECTOR LAB",menuTitle,Color.white);
+                if(menu.Page==MenuPage.Main)HudLabel(Scaled(left+280,46,240,30),Application.version+" "+menu.Text("Alpha"),menuSmall,MenuMuted);
                 string title=menu.Page==MenuPage.Pause&&failed?"PauseFailed":menu.Page==MenuPage.Pause&&outsideTrack?"PauseOutside":menu.Page.ToString();
                 HudLabel(Scaled(left,84,width,30),menuLoad!=null?menu.Text("Loading"):menu.Text(title),menuHeading,HudAccent);
                 if(menuLoad==null)DrawMenuRows(left,132,width,bottom);

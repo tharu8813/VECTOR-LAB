@@ -1,0 +1,84 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using UnityEngine;
+using VectorLab.Game.Menu;
+
+namespace VectorLab.Research
+{
+    // Implemented for HDRP outside this assembly, like the time of day.
+    public interface IGraphicsPresetRenderer
+    {
+        void Apply(GraphicsOptions picture,Camera camera);
+        // Rendered width and height against the window.
+        void SetScale(float scale);
+    }
+    // The player's picture settings at work: details, frame limit, automatic
+    // resolution and the frame counter.
+    public sealed partial class RefinedSkinPreview
+    {
+        public static IGraphicsPresetRenderer GraphicsRenderer { get; set; }
+        private const int AutoScaleTarget=60;
+        private readonly AdaptiveScale autoScale=new AdaptiveScale();
+        private readonly FrameTiming[] frameTimings=new FrameTiming[1];
+        // Zero where the driver does not tell.
+        private float gpuMs,shownFps,shownGpu,countedTime;
+        private int countedFrames,countedGpu;
+        private bool pictureAsked,pictureApplied;
+        private string fpsText="";
+
+        // -vector-graphics <preset> and -vector-graphics-set name=value,... for runs without the menu.
+        private void ReadPictureFlags(string[] args)
+        {
+            int preset=Array.IndexOf(args,"-vector-graphics");
+            if(preset>=0&&preset+1<args.Length){gameSettings.SetGraphics((GraphicsPreset)Enum.Parse(typeof(GraphicsPreset),args[preset+1],true));pictureAsked=true;}
+            int parts=Array.IndexOf(args,"-vector-graphics-set");
+            if(parts<0||parts+1>=args.Length)return;
+            foreach(string part in args[parts+1].Split(','))
+            {
+                int at=part.IndexOf('=');string text=part.Substring(at+1);
+                object value=text=="true"?true:text=="false"?false:double.TryParse(text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double number)?(object)number:text;
+                if(at<1||!gameSettings.SetPicture(part.Substring(0,at),value))throw new ArgumentException("Unknown graphics option "+part);
+            }
+            pictureAsked=true;
+        }
+        private static GraphicsPreset AdvisedPreset()=>GraphicsAdvice.For(SystemInfo.graphicsDeviceName,SystemInfo.graphicsDeviceVendorID,SystemInfo.graphicsMemorySize);
+        private int GrassReach=>gameSettings.Picture.Grass==DetailLevel.Off?-1:gameSettings.Picture.Grass==DetailLevel.Low?2:gameSettings.Picture.Grass==DetailLevel.Medium?3:SpatialMeadowGrassView.Radius;
+        private void ApplyPicture()
+        {
+            pictureApplied=true;
+            var picture=gameSettings.Picture;
+            autoScale.Reset(picture.Scale);
+            GraphicsRenderer?.SetScale(picture.Scale);GraphicsRenderer?.Apply(picture,drivingCamera);
+            QualitySettings.globalTextureMipmapLimit=picture.Textures==DetailLevel.High?0:picture.Textures==DetailLevel.Medium?1:2;
+            QualitySettings.vSyncCount=gameSettings.VSync?1:0;
+            Application.targetFrameRate=gameSettings.VSync||gameSettings.FrameLimit==0?-1:gameSettings.FrameLimit;
+            meadowGrass?.SetReach(GrassReach);
+        }
+        // Every frame, in the menu as well.
+        private void UpdatePicture()
+        {
+            if(pictureAsked&&drivingCamera!=null){pictureAsked=false;ApplyPicture();}
+            FrameTimingManager.CaptureFrameTimings();
+            gpuMs=FrameTimingManager.GetLatestTimings(1,frameTimings)>0?(float)frameTimings[0].gpuFrameTime:0;
+            float dt=Time.unscaledDeltaTime;
+            if(pictureApplied&&gameSettings.Picture.AutoScale)
+            {
+                int target=!gameSettings.VSync&&gameSettings.FrameLimit>0?gameSettings.FrameLimit:AutoScaleTarget;
+                if(autoScale.Next(gpuMs,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
+            }
+            countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}
+            if(countedTime<.5f)return;
+            shownFps=countedFrames/countedTime;
+            fpsText=FormattableString.Invariant($"{shownFps:F0} FPS   GPU {(countedGpu>0?(shownGpu/countedGpu).ToString("F1",System.Globalization.CultureInfo.InvariantCulture):"-")} ms   {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale)*100:F0}%");
+            countedTime=0;countedFrames=countedGpu=0;shownGpu=0;
+        }
+        private void DrawFrameCounter()
+        {
+            if(!gameSettings.ShowFps||Event.current.type!=EventType.Repaint)return;
+            PrepareMenuStyles();
+            var area=Scaled(Screen.width/menuScale-284,12,272,28);
+            HudFill(area,MenuShade);HudLabel(area,fpsText,menuValue,Color.white);
+        }
+    }
+}
+#endif

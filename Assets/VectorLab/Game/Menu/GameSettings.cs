@@ -8,7 +8,6 @@ namespace VectorLab.Game.Menu
 {
     public enum DriveKey { Forward, Reverse, Left, Right, Brake, ParkingBrake, Reset, Camera, Lights, TimeOfDay, Map, Drift, Starter, Hud, Mute, Pause }
     public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights }
-    public enum GraphicsPreset { Low, Medium, High }
     public enum MenuLanguage { Auto, Korean, English }
 
     // Everything the player can choose. Independent of Unity: keys are Unity
@@ -24,7 +23,15 @@ namespace VectorLab.Game.Menu
 
         public MenuLanguage Language;
         // High is the look the game had before there were presets.
-        public GraphicsPreset Graphics=GraphicsPreset.High;
+        public GraphicsPreset Graphics { get; private set; }=GraphicsPreset.High;
+        public GraphicsOptions Picture { get; private set; }=new GraphicsOptions();
+        public void SetGraphics(GraphicsPreset preset){Graphics=preset;if(preset!=GraphicsPreset.Custom)Picture=GraphicsOptions.For(preset);}
+        // For changing single parts of the picture.
+        public GraphicsOptions OwnPicture(){Graphics=GraphicsPreset.Custom;return Picture;}
+        // Not part of the presets. A frame limit of 0 is none.
+        public static readonly int[] FrameLimits={0,30,60,90,120,144,165,240};
+        public bool VSync=true,ShowFps;
+        public int FrameLimit;
         // 0 x 0 leaves the size to the game.
         public int Width,Height;
         public bool Fullscreen,Mph;
@@ -161,6 +168,13 @@ namespace VectorLab.Game.Menu
             Line("version",CurrentVersion.ToString(CultureInfo.InvariantCulture));
             Line("language",MenuJson.Quote(Language.ToString()));
             Line("graphics",MenuJson.Quote(Graphics.ToString()));
+            var picture=new List<string>();
+            void Part(string name,string value)=>picture.Add("\n    "+MenuJson.Quote(name)+": "+value);
+            Part("scale",Number(Picture.Scale));Part("autoScale",Flag(Picture.AutoScale));Part("antiAliasing",MenuJson.Quote(Picture.AntiAliasing.ToString()));
+            Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
+            Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",Flag(Picture.Clouds));Part("bloom",Flag(Picture.Bloom));
+            Line("picture","{"+string.Join(",",picture)+"\n  }");
+            Line("vsync",Flag(VSync));Line("frameLimit",FrameLimit.ToString(CultureInfo.InvariantCulture));Line("showFps",Flag(ShowFps));
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
             Line("height",Height.ToString(CultureInfo.InvariantCulture));
             Line("fullscreen",Flag(Fullscreen));
@@ -194,7 +208,17 @@ namespace VectorLab.Game.Menu
             bool Has(string name,out object value)=>root.TryGetValue(name,out value);
             object item;
             if(Has("language",out item))bad|=!Named(item,ref settings.Language);
-            if(Has("graphics",out item))bad|=!Named(item,ref settings.Graphics);
+            var preset=settings.Graphics;
+            if(Has("graphics",out item)){bad|=!Named(item,ref preset);settings.SetGraphics(preset);}
+            // The parts count only for a picture of the player's own; presets may change with the game.
+            if(preset==GraphicsPreset.Custom&&Has("picture",out item))
+            {
+                if(item is Dictionary<string,object> parts)foreach(var part in parts)bad|=!settings.SetPicture(part.Key,part.Value);
+                else bad=true;
+            }
+            if(Has("vsync",out item))bad|=!Flagged(item,ref settings.VSync);
+            if(Has("showFps",out item))bad|=!Flagged(item,ref settings.ShowFps);
+            if(Has("frameLimit",out item)){if(Whole(item,0,1000,out int limit)&&Array.IndexOf(FrameLimits,limit)>=0)settings.FrameLimit=limit;else bad=true;}
             if(Has("width",out item)|Has("height",out var second))
             {
                 if(Whole(item,0,16384,out int w)&&Whole(second,0,16384,out int h)&&(w==0&&h==0||w>=640&&h>=360)){settings.Width=w;settings.Height=h;}
@@ -243,6 +267,27 @@ namespace VectorLab.Game.Menu
                 else bad=true;
             }
             return version>CurrentVersion?Source.Newer:bad?Source.Repaired:version<CurrentVersion?Source.Older:Source.Current;
+        }
+        // One part of the picture by its name in the file. Unknown names are left alone.
+        public bool SetPicture(string name,object value)
+        {
+            var p=OwnPicture();
+            switch(name)
+            {
+                case "scale":
+                    if(!Ranged(value,GraphicsOptions.MinScale,1,ref p.Scale))return false;
+                    p.Scale=(float)Math.Round(p.Scale*20)/20;return true;
+                case "autoScale":return Flagged(value,ref p.AutoScale);
+                case "antiAliasing":return Named(value,ref p.AntiAliasing);
+                case "shadows":return Named(value,ref p.Shadows);
+                case "textures":return !"Off".Equals(value)&&Named(value,ref p.Textures);
+                case "grass":return Named(value,ref p.Grass);
+                case "ambientOcclusion":return Flagged(value,ref p.AmbientOcclusion);
+                case "contactShadows":return Flagged(value,ref p.ContactShadows);
+                case "clouds":return Flagged(value,ref p.Clouds);
+                case "bloom":return Flagged(value,ref p.Bloom);
+            }
+            return true;
         }
         private static bool Whole(object value,int min,int max,out int whole)
         {

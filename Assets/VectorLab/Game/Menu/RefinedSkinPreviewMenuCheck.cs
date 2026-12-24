@@ -94,13 +94,19 @@ namespace VectorLab.Research
             yield return MenuCheckPicture(folder,"10-outside");
             MenuCheckPick("ToMain");yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(menu.Page==MenuPage.Main&&completed==0&&!running,"Main menu with a fresh car");
-            gameSettings.Language=MenuLanguage.English;MenuCheckPick("Settings");
+            MenuCheckPick("Settings");MenuCheckPick("OpenPicture");gameSettings.ShowFps=true;ApplyMenuSettings();menu.Refresh();
+            for(int i=0;i<60;i++)yield return null;
+            yield return MenuCheckPicture(folder,"10-picture");menu.Move(-1);yield return MenuCheckPicture(folder,"10-picture-end");
+            MenuCheckGo("Shadows");menu.Adjust(1);
+            MenuCheckRequire(gameSettings.Graphics==GraphicsPreset.Custom&&gameSettings.Picture.Shadows==DetailLevel.Off,"One changed part makes the picture custom");
+            yield return MenuCheckPicture(folder,"10-picture-custom");MenuCheckGo("Graphics");gameSettings.Language=MenuLanguage.English;menu.Refresh();
             // The presets on the same picture, with their frame time.
             string times="";
             int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;
             foreach(GraphicsPreset preset in Enum.GetValues(typeof(GraphicsPreset)))
             {
-                gameSettings.Graphics=preset;ApplyMenuSettings();menu.Refresh();
+                if(preset==GraphicsPreset.Custom)continue;
+                gameSettings.SetGraphics(preset);ApplyMenuSettings();QualitySettings.vSyncCount=0;menu.Refresh();
                 for(int i=0;i<60;i++)yield return null;
                 float from=Time.realtimeSinceStartup;for(int i=0;i<200;i++)yield return null;
                 times+=FormattableString.Invariant($" {preset} {(Time.realtimeSinceStartup-from)*5:F2} ms");

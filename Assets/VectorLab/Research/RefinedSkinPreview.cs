@@ -1591,7 +1591,7 @@ namespace VectorLab.Research
                     }
                 Piece("Dirt road",SpatialDrivingRoadPreset.CreateMeadowRoad(),roadMaterial);
                 var blades=MapMaterial("Blade","Grass blades",new Color(.27f,.38f,.14f));mapMaterials.Add(blades);
-                meadowGrass=new SpatialMeadowGrassView(roadObject.transform,blades);
+                meadowGrass=new SpatialMeadowGrassView(roadObject.transform,blades,GrassReach);
             }
             else if(track.Strips.Length>0)
             {
@@ -1927,7 +1927,7 @@ namespace VectorLab.Research
         private System.Collections.IEnumerator MeasureFrames(float seconds)
         {
             int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
-            var frames=new System.Collections.Generic.List<float>();double physics=0,mesh=0;float time=0,top=0;
+            var frames=new System.Collections.Generic.List<float>();double physics=0,mesh=0,gpu=0;float time=0,top=0;int gpuFrames=0;
             scriptedDrive=true;scriptedBrake=0;scriptedReverse=0;
             var arguments=Environment.GetCommandLineArgs();int wave=Array.IndexOf(arguments,"-vector-sound-wav");
             if(wave>=0&&wave+1<arguments.Length)
@@ -1960,14 +1960,14 @@ namespace VectorLab.Research
                     slowCount++;
                     slow.Append(FormattableString.Invariant($" [{time:F2} s: {dt*1000:F1} ms, script and render submit {updateMs:F1}, physics {ticks:F1}, mesh {lastRefreshMs:F1}, GC {now-collections}, focus {Application.isFocused}]"));
                 }
-                collections=now;frames.Add(dt*1000);physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
+                collections=now;frames.Add(dt*1000);if(gpuMs>0){gpu+=gpuMs;gpuFrames++;}physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} | {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
         }
         // Pictures of a frontal crash from the side, a fixed number of ticks
         // apart, to see how the car folds and whether it keeps its shape.
@@ -2737,7 +2737,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();}return;}
+            if(drivingMode&&Application.isPlaying){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();}DrawFrameCounter();return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");

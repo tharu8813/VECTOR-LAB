@@ -4,7 +4,7 @@ using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
-    public enum MenuPage { Closed, Main, Pause, Settings, Keys, Pad }
+    public enum MenuPage { Closed, Main, Pause, Settings, Picture, Keys, Pad }
     // What the menu asks the game to do.
     public interface IMenuHost
     {
@@ -60,9 +60,10 @@ namespace VectorLab.Game.Menu
         {
             if(Open&&Focus<rows.Count)remembered[Page]=rows[Focus].Id;
             // Main and pause begin at the top; coming back from a page below keeps the place.
-            bool returning=page==MenuPage.Settings&&(Page==MenuPage.Keys||Page==MenuPage.Pad)||
+            bool returning=page==MenuPage.Settings&&(Page==MenuPage.Keys||Page==MenuPage.Pad||Page==MenuPage.Picture)||
                 (page==MenuPage.Main||page==MenuPage.Pause)&&Page==MenuPage.Settings;
             if(page==MenuPage.Settings&&!returning){settingsFrom=Page==MenuPage.Pause?MenuPage.Pause:MenuPage.Main;displayPending=false;}
+            if(page==MenuPage.Picture)displayPending=false;
             Page=page;Capture=CaptureKind.None;Rejected=false;Focus=0;
             Refresh();
             if(returning&&remembered.TryGetValue(page,out string id))
@@ -95,6 +96,7 @@ namespace VectorLab.Game.Menu
         private void Slide(string id,float fraction)
         {
             if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
+            else if(id=="Scale")Settings.OwnPicture().Scale=(float)Math.Round((GraphicsOptions.MinScale+fraction*(1-GraphicsOptions.MinScale))*20)/20;
             else Settings.SteeringSensitivity=(float)Math.Round((GameSettings.MinSensitivity+fraction*(GameSettings.MaxSensitivity-GameSettings.MinSensitivity))*20)/20;
             Changed();
         }
@@ -103,7 +105,7 @@ namespace VectorLab.Game.Menu
             if(Capture!=CaptureKind.None||Focus>=rows.Count||direction==0)return;
             var row=rows[Focus];direction=Math.Sign(direction);
             if(!row.Enabled)return;
-            if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*.05f)));return;}
+            if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*(row.Id=="Scale"?.1f:.05f))));return;}
             if(row.Kind!=RowKind.Choice)return;
             switch(row.Id)
             {
@@ -111,7 +113,24 @@ namespace VectorLab.Game.Menu
                 case "Map":Settings.LastMap=Step(host.Maps,Settings.LastMap,direction);break;
                 case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
                 case "Language":Settings.Language=(MenuLanguage)(((int)Settings.Language+direction+3)%3);break;
-                case "Graphics":Settings.Graphics=(GraphicsPreset)(((int)Settings.Graphics+direction+3)%3);break;
+                case "Graphics":
+                    // Custom comes about by changing a part; from there on to a preset again.
+                    int preset=(int)Settings.Graphics;const int presets=(int)GraphicsPreset.Custom;
+                    Settings.SetGraphics((GraphicsPreset)(preset==presets?(direction>0?0:presets-1):(preset+direction+presets)%presets));break;
+                case "AutoScale":{var p=Settings.OwnPicture();p.AutoScale=!p.AutoScale;break;}
+                case "AntiAliasing":{var p=Settings.OwnPicture();p.AntiAliasing=(AntiAliasing)(((int)p.AntiAliasing+direction+3)%3);break;}
+                case "Shadows":{var p=Settings.OwnPicture();p.Shadows=(DetailLevel)(((int)p.Shadows+direction+4)%4);break;}
+                case "Textures":{var p=Settings.OwnPicture();p.Textures=(DetailLevel)(1+((int)p.Textures-1+direction+3)%3);break;}
+                case "Grass":{var p=Settings.OwnPicture();p.Grass=(DetailLevel)(((int)p.Grass+direction+4)%4);break;}
+                case "AmbientOcclusion":{var p=Settings.OwnPicture();p.AmbientOcclusion=!p.AmbientOcclusion;break;}
+                case "ContactShadows":{var p=Settings.OwnPicture();p.ContactShadows=!p.ContactShadows;break;}
+                case "Clouds":{var p=Settings.OwnPicture();p.Clouds=!p.Clouds;break;}
+                case "Bloom":{var p=Settings.OwnPicture();p.Bloom=!p.Bloom;break;}
+                case "VSync":Settings.VSync=!Settings.VSync;break;
+                case "ShowFps":Settings.ShowFps=!Settings.ShowFps;break;
+                case "FrameLimit":
+                    int limits=GameSettings.FrameLimits.Length;
+                    Settings.FrameLimit=GameSettings.FrameLimits[(Math.Max(0,Array.IndexOf(GameSettings.FrameLimits,Settings.FrameLimit))+direction+limits)%limits];break;
                 case "Gears":Settings.Manual=!Settings.Manual;break;
                 case "Abs":Settings.Abs=!Settings.Abs;break;
                 case "Tcs":Settings.Tcs=!Settings.Tcs;break;
@@ -157,6 +176,7 @@ namespace VectorLab.Game.Menu
                 case "ToMain":host.ToMainMenu();break;
                 case "Quit":host.Quit();break;
                 case "Settings":Show(MenuPage.Settings);break;
+                case "OpenPicture":Show(MenuPage.Picture);break;
                 case "OpenKeys":Show(MenuPage.Keys);break;
                 case "OpenPad":Show(MenuPage.Pad);break;
                 case "ApplyDisplay":displayPending=false;host.ApplyDisplay();Focus--;Refresh();break;
@@ -168,7 +188,7 @@ namespace VectorLab.Game.Menu
         public void Cancel()
         {
             if(Capture!=CaptureKind.None){StopCapture(false);return;}
-            if(Page==MenuPage.Keys||Page==MenuPage.Pad)Show(MenuPage.Settings);
+            if(Page==MenuPage.Keys||Page==MenuPage.Pad||Page==MenuPage.Picture)Show(MenuPage.Settings);
             else if(Page==MenuPage.Settings)Show(settingsFrom);
             else if(Page==MenuPage.Pause&&host.CanResume)host.Resume();
         }
@@ -206,6 +226,7 @@ namespace VectorLab.Game.Menu
                 // Also names who made the car.
                 if(id=="Car")return MenuText.About(Known(host.Cars,Settings.LastCar),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
+                if(id=="Graphics"||id=="Scale"||id=="AutoScale"||id=="Textures"||id=="FrameLimit"||id=="AntiAliasing")return Text(id+"Hint");
                 if(id=="Gears"||id=="Abs"||id=="Tcs")return Text(settingsFrom==MenuPage.Pause?"ResetHint":id+"Hint");
                 if(id=="Sensitivity")return Text("SensitivityHint");
                 if(Page==MenuPage.Pad&&Settings.Profile(host.StoredPadProfile).ExplicitDevices)return Text("ExplicitPad");
@@ -232,10 +253,7 @@ namespace VectorLab.Game.Menu
                     Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
                 case MenuPage.Settings:
                     Add("Language",Text("Language"),RowKind.Choice,Text(Settings.Language==MenuLanguage.Auto?"Automatic":Settings.Language.ToString()));
-                    Add("Graphics",Text("Graphics"),RowKind.Choice,Text("Graphics."+Settings.Graphics));
-                    Add("Resolution",Text("Resolution"),RowKind.Choice,Settings.Width==0?Text("Automatic"):Settings.Width+" × "+Settings.Height);
-                    Add("Fullscreen",Text("Fullscreen"),RowKind.Choice,Switch(Settings.Fullscreen));
-                    Add("ApplyDisplay",Text("ApplyDisplay"),enabled:displayPending);
+                    Add("OpenPicture",Text("OpenPicture"));
                     Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
                     Add("Sensitivity",Text("Sensitivity"),RowKind.Slider,Percent(Settings.SteeringSensitivity),
@@ -244,6 +262,26 @@ namespace VectorLab.Game.Menu
                     Add("Abs",Text("Abs"),RowKind.Choice,Switch(Settings.Abs));
                     Add("Tcs",Text("Tcs"),RowKind.Choice,Switch(Settings.Tcs));
                     Add("OpenKeys",Text("OpenKeys"));Add("OpenPad",Text("OpenPad"));Add("Back",Text("Back"));break;
+                case MenuPage.Picture:
+                    var own=Settings.Picture;string Level(DetailLevel level)=>level==DetailLevel.Off?Text("Off"):Text("Level."+level);
+                    Add("Graphics",Text("Graphics"),RowKind.Choice,Text("Graphics."+Settings.Graphics));
+                    Add("Resolution",Text("Resolution"),RowKind.Choice,Settings.Width==0?Text("Automatic"):Settings.Width+" × "+Settings.Height);
+                    Add("Fullscreen",Text("Fullscreen"),RowKind.Choice,Switch(Settings.Fullscreen));
+                    Add("ApplyDisplay",Text("ApplyDisplay"),enabled:displayPending);
+                    Add("Scale",Text("Scale"),RowKind.Slider,Percent(own.Scale),fraction:(own.Scale-GraphicsOptions.MinScale)/(1-GraphicsOptions.MinScale));
+                    Add("AutoScale",Text("AutoScale"),RowKind.Choice,Switch(own.AutoScale));
+                    Add("AntiAliasing",Text("AntiAliasing"),RowKind.Choice,own.AntiAliasing==AntiAliasing.Off?Text("Off"):Text("AntiAliasing."+own.AntiAliasing));
+                    Add("Shadows",Text("Shadows"),RowKind.Choice,Level(own.Shadows));
+                    Add("Textures",Text("Textures"),RowKind.Choice,Level(own.Textures));
+                    Add("Grass",Text("Grass"),RowKind.Choice,Level(own.Grass));
+                    Add("AmbientOcclusion",Text("AmbientOcclusion"),RowKind.Choice,Switch(own.AmbientOcclusion));
+                    Add("ContactShadows",Text("ContactShadows"),RowKind.Choice,Switch(own.ContactShadows));
+                    Add("Clouds",Text("Clouds"),RowKind.Choice,Switch(own.Clouds));
+                    Add("Bloom",Text("Bloom"),RowKind.Choice,Switch(own.Bloom));
+                    Add("VSync",Text("VSync"),RowKind.Choice,Switch(Settings.VSync));
+                    Add("FrameLimit",Text("FrameLimit"),RowKind.Choice,Settings.FrameLimit==0?Text("Unlimited"):Settings.FrameLimit+" FPS",!Settings.VSync);
+                    Add("ShowFps",Text("ShowFps"),RowKind.Choice,Switch(Settings.ShowFps));
+                    Add("Back",Text("Back"));break;
                 case MenuPage.Keys:
                     for(int i=0;i<GameSettings.KeyCount;i++)
                     {

@@ -12,8 +12,9 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         private static GameSettings Changed()
         {
-            var s=new GameSettings{Language=MenuLanguage.English,Graphics=GraphicsPreset.Low,Width=1920,Height=1080,Fullscreen=true,Mph=true,Manual=true,Abs=false,Tcs=false,
+            var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Manual=true,Abs=false,Tcs=false,
                 Volume=.35f,SteeringSensitivity=.8f,LastMap="Meadow",LastTime="Night",LastCar="Sedan"};
+            s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
             return s;
@@ -25,13 +26,13 @@ namespace VectorLab
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
-                read.Graphics==GraphicsPreset.Low&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f,"Read values");
+                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f,"Read values");
             Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
             Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
             foreach(string broken in new[]{null,"","{","[]","null","hello","{\"volume\":}","{\"volume\":1} x","{\"a\":\"\\q\"}","{\"version\":1,}",new string('[',5000),
                 "{\"a\":1e999}",changed.Substring(0,changed.Length/2)})
                 Require(GameSettings.Decode(broken,out read)==GameSettings.Source.Broken&&read.Encode()==defaults,"Broken text gives defaults: "+broken);
-            foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
+            foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"vsync\":1","\"frameLimit\":77","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
                 "\"mph\":1","\"abs\":0","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
                 "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":6}","\"lastMap\":2","\"fullscreen\":null"})
             {
@@ -175,6 +176,44 @@ namespace VectorLab
             for(int i=0;i<menu.Rows.Count&&menu.Rows[menu.Focus].Id!=id;i++)menu.Move(1);
             Require(menu.Rows[menu.Focus].Id==id&&menu.Rows[menu.Focus].Enabled,"Reach "+id+" on "+menu.Page);
         }
+        private static GameMenu.Row Row(GameMenu menu,string id){foreach(var row in menu.Rows)if(row.Id==id)return row;throw new InvalidOperationException("No row "+id);}
+        public static void Picture()
+        {
+            // A picture of one's own survives, one bad part gives only its default, presets ignore the parts.
+            var s=new GameSettings();s.SetGraphics(GraphicsPreset.Lowest);s.OwnPicture().Shadows=DetailLevel.Medium;
+            Require(GameSettings.Decode(s.Encode(),out var read)==GameSettings.Source.Current&&read.Encode()==s.Encode()&&read.Picture.Shadows==DetailLevel.Medium&&!read.Picture.Bloom,"Own picture");
+            Require(GameSettings.Decode(s.Encode().Replace("\"scale\": 0.6","\"scale\": 0.1"),out read)==GameSettings.Source.Repaired&&read.Picture.Scale==1&&!read.Picture.Bloom,"Impossible scale");
+            Require(GameSettings.Decode(s.Encode().Replace("\"textures\": \"Low\"","\"textures\": \"Off\""),out read)==GameSettings.Source.Repaired&&read.Picture.Textures==DetailLevel.High,"No textures");
+            Require(GameSettings.Decode("{\"version\":1,\"graphics\":\"Medium\",\"picture\":{\"bloom\":false}}",out read)==GameSettings.Source.Current&&read.Picture.Bloom,"Presets come from the game");
+            Require(GameSettings.Decode("{\"version\":1,\"graphics\":\"Custom\",\"picture\":[]}",out read)==GameSettings.Source.Repaired,"Not a list of parts");
+            void Advice(string name,int vendor,int memory,bool builtIn,GraphicsPreset preset)=>
+                Require(GraphicsAdvice.BuiltIn(name,vendor)==builtIn&&GraphicsAdvice.For(name,vendor,memory)==preset,"Advice for "+name+": "+GraphicsAdvice.For(name,vendor,memory));
+            const int intel=0x8086,amd=0x1002,nvidia=0x10DE;
+            Advice("Intel(R) UHD Graphics 770",intel,24000,true,GraphicsPreset.Lowest);Advice("Intel(R) Iris(R) Xe Graphics",intel,8000,true,GraphicsPreset.Lowest);
+            Advice("Intel(R) HD Graphics 630",intel,128,true,GraphicsPreset.Lowest);Advice("Intel(R) Arc(TM) 140V GPU (16GB)",intel,9000,true,GraphicsPreset.Low);
+            Advice("Intel(R) Arc(TM) Graphics",intel,9000,true,GraphicsPreset.Low);Advice("Intel(R) Arc(TM) A770 Graphics",intel,16000,false,GraphicsPreset.High);Advice("Intel(R) Arc(TM) B580 Graphics",intel,12000,false,GraphicsPreset.High);
+            Advice("AMD Radeon(TM) Graphics",amd,512,true,GraphicsPreset.Lowest);Advice("AMD Radeon(TM) Vega 8 Graphics",amd,2048,true,GraphicsPreset.Lowest);
+            Advice("AMD Radeon 780M Graphics",amd,4096,true,GraphicsPreset.Low);Advice("AMD Radeon RX 7600",amd,8176,false,GraphicsPreset.High);Advice("Radeon RX 580 Series",amd,8192,false,GraphicsPreset.High);
+            Advice("NVIDIA GeForce RTX 5060",nvidia,7900,false,GraphicsPreset.High);Advice("NVIDIA GeForce GTX 1650",nvidia,3935,false,GraphicsPreset.Medium);
+            Advice("NVIDIA GeForce GTX 1050",nvidia,1990,false,GraphicsPreset.Lowest);Advice("Microsoft Basic Render Driver",0x1414,16000,true,GraphicsPreset.Lowest);Advice(null,0,0,false,GraphicsPreset.Lowest);
+
+            // A chip whose time grows with the pixels, plus a fixed part.
+            foreach(float full in new[]{4f,15f,24f,40f,200f})
+            {
+                var auto=new AdaptiveScale();auto.Reset(1);int changes=0;float gpu=0;
+                for(int i=0;i<3600;i++)
+                {
+                    gpu=1+full*auto.Scale*auto.Scale;
+                    if(auto.Next(gpu*(i%2==0?.95f:1.05f),1/60f,16.67f,1)&&i>1800)changes++;
+                }
+                Require(changes==0,"Settles for "+full+" ms");
+                Require(auto.Scale>=AdaptiveScale.Lowest&&auto.Scale<=1&&(gpu<16.67f||auto.Scale==AdaptiveScale.Lowest),"Fits the frame: "+full+" ms at "+auto.Scale);
+                if(full<=4)Require(auto.Scale==1,"A fast chip keeps the full picture");
+                Console.WriteLine(FormattableString.Invariant($"Automatic resolution: {full:F0} ms at full size settles at {auto.Scale*100:F0}% and {gpu:F1} ms"));
+            }
+            var silent=new AdaptiveScale();silent.Reset(.8f);for(int i=0;i<600;i++)Require(!silent.Next(0,1/60f,16.67f,.8f),"No times, no changes");
+            Require(silent.Next(0,1/60f,16.67f,.6f)&&silent.Scale==.6f,"A smaller choice counts at once");
+        }
         public static void Navigation()
         {
             var host=new Host();var menu=new GameMenu(new GameSettings(),host);host.Menu=menu;var s=menu.Settings;
@@ -185,16 +224,28 @@ namespace VectorLab
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
             Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Settings,"Settings open");
-            foreach(string id in new[]{"Language","Graphics","Resolution","Fullscreen","Volume","Units","Sensitivity","Gears","Abs","Tcs","OpenKeys","OpenPad","Back"})Go(menu,id);
+            foreach(string id in new[]{"Language","OpenPicture","Volume","Units","Sensitivity","Gears","Abs","Tcs","OpenKeys","OpenPad","Back"})Go(menu,id);
             Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
             menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
             Go(menu,"Sensitivity");for(int i=0;i<30;i++)menu.Adjust(1);Require(s.SteeringSensitivity==1.5f,"Most sensitive");
             for(int i=0;i<10;i++)menu.Adjust(-1);Require(s.SteeringSensitivity==1,"Back to exactly the default");
             Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");
             Go(menu,"Gears");menu.Adjust(1);Require(s.Manual&&menu.Note.Contains("1–6"),"Manual gears are explained");Go(menu,"Tcs");menu.Submit();Require(!s.Tcs&&s.Abs,"Traction control off");
+            Go(menu,"OpenPicture");menu.Submit();Require(menu.Page==MenuPage.Picture,"Picture page");
+            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom","VSync","ShowFps","Back"})Go(menu,id);
+            Go(menu,"Graphics");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Lowest&&s.Picture.Grass==DetailLevel.Off&&s.Picture.Scale==.6f,"Presets go round and fill in the parts");
+            Go(menu,"Scale");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Custom&&s.Picture.Scale==.65f&&s.Picture.Grass==DetailLevel.Off,"A changed part keeps the others: "+s.Picture.Scale);
+            for(int i=0;i<20;i++)menu.Adjust(-1);Require(s.Picture.Scale==GraphicsOptions.MinScale,"Smallest scale");menu.Drag(1);Require(s.Picture.Scale==1,"Full scale by mouse");
+            Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
+            foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom"})
+            {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}
+            Require(GameSettings.Decode(s.Encode(),out var kept)==GameSettings.Source.Current&&kept.Encode()==s.Encode(),"A picture of one's own is kept");
+            Require(!Row(menu,"FrameLimit").Enabled,"No limit beside V-Sync");Go(menu,"VSync");menu.Adjust(1);Go(menu,"FrameLimit");menu.Adjust(1);menu.Adjust(1);Require(s.FrameLimit==60,"Frame limit");
+            Go(menu,"Graphics");menu.Adjust(-1);Require(s.Graphics==GraphicsPreset.High&&s.Picture.AmbientOcclusion&&s.FrameLimit==60,"Back to a preset");
             Go(menu,"Resolution");Require(s.Width==0,"Automatic size");menu.Adjust(-1);Require(s.Width==1920,"Sizes go round");menu.Adjust(1);menu.Adjust(1);Require(s.Width==1280,"Smallest after automatic");
             Require(!host.Calls.Contains("display"),"Display waits to be applied");
             Go(menu,"ApplyDisplay");menu.Submit();Require(host.Calls.Contains("display")&&menu.Rows[menu.Focus].Enabled,"Applied, focus on a usable row");
+            menu.Cancel();Require(menu.Page==MenuPage.Settings&&menu.Rows[menu.Focus].Id=="OpenPicture","Back from the picture page");
             Go(menu,"OpenKeys");menu.Submit();Go(menu,"Key.Reverse");menu.Submit();
             Require(menu.Capture==GameMenu.CaptureKind.Key,"Waiting for a key");
             int focus=menu.Focus;menu.Move(1);menu.Adjust(1);menu.Submit();menu.Point(0);Require(menu.Focus==focus,"Focus stays while waiting");

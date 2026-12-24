@@ -51,14 +51,18 @@ namespace VectorLab.Research
     // has a fixed slot, so moving on only refills the slots left behind.
     public sealed class SpatialMeadowGrassView
     {
-        public const int Radius=5,Side=2*Radius+1,RefillsPerFrame=3;
-        private readonly Mesh[] meshes=new Mesh[Side*Side];
-        private readonly Vector2Int[] patches=new Vector2Int[Side*Side];
-        private readonly bool[] filled=new bool[Side*Side];
+        public const int Radius=5,RefillsPerFrame=3;
+        private const int Most=2*Radius+1;
+        // How many patches around the car's own; -1 is no grass at all.
+        private int reach,side;
+        private readonly Mesh[] meshes=new Mesh[Most*Most];
+        private readonly Vector2Int[] patches=new Vector2Int[Most*Most];
+        private readonly bool[] filled=new bool[Most*Most];
         private readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>(),uv=new List<Vector3>();
         private readonly List<int> triangles=new List<int>();
-        public SpatialMeadowGrassView(Transform parent,Material material)
+        public SpatialMeadowGrassView(Transform parent,Material material,int patches=Radius)
         {
+            reach=Mathf.Clamp(patches,-1,Radius);side=2*reach+1;
             for(int i=0;i<meshes.Length;i++)
             {
                 meshes[i]=new Mesh{name="Meadow grass"};meshes[i].MarkDynamic();
@@ -68,18 +72,26 @@ namespace VectorLab.Research
                 renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
-        private static int Slot(int patch)=>((patch%Side)+Side)%Side;
+        public void SetReach(int patches)
+        {
+            patches=Mathf.Clamp(patches,-1,Radius);
+            if(patches==reach)return;
+            // Slots depend on the size of the square, so all are filled anew.
+            reach=patches;side=2*reach+1;
+            for(int i=0;i<meshes.Length;i++){meshes[i].Clear();filled[i]=false;}
+        }
+        private int Slot(int patch)=>((patch%side)+side)%side;
         // Returns the patches still missing.
         public int Follow(Vector3 center,bool all)
         {
             int px=SpatialMeadowGrass.PatchOf(center.x),pz=SpatialMeadowGrass.PatchOf(center.z),left=all?int.MaxValue:RefillsPerFrame,missing=0;
             // Nearest rings first.
-            for(int ring=0;ring<=Radius;ring++)
+            for(int ring=0;ring<=reach;ring++)
             for(int z=-ring;z<=ring;z++)
             for(int x=-ring;x<=ring;x++)
             {
                 if(Mathf.Max(Mathf.Abs(x),Mathf.Abs(z))!=ring)continue;
-                var patch=new Vector2Int(px+x,pz+z);int slot=Slot(patch.y)*Side+Slot(patch.x);
+                var patch=new Vector2Int(px+x,pz+z);int slot=Slot(patch.y)*side+Slot(patch.x);
                 if(filled[slot]&&patches[slot]==patch)continue;
                 if(left--<=0){missing++;continue;}
                 SpatialMeadowGrass.Fill(patch.x,patch.y,vertices,normals,triangles,uv);
