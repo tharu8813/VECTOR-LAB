@@ -1,0 +1,108 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using VectorLab.Game.Menu;
+
+namespace VectorLab.Research
+{
+    // -vector-menu-check FOLDER: goes through the menus in the real window,
+    // saves a picture of each and checks what they did to the game. Uses its
+    // own settings folder. Real keys and gamepads are not part of it.
+    public sealed partial class RefinedSkinPreview
+    {
+        private const string MenuCheckFlag="-vector-menu-check";
+        private string menuCheckError;
+        private void MenuCheckRequire(bool ok,string what){if(!ok&&menuCheckError==null)menuCheckError=what;}
+        private void MenuCheckGo(string id)
+        {
+            for(int i=0;i<menu.Rows.Count&&menu.Rows[menu.Focus].Id!=id;i++)menu.Move(1);
+            MenuCheckRequire(menu.Rows[menu.Focus].Id==id,"Row "+id+" on "+menu.Page);
+        }
+        private void MenuCheckPick(string id){MenuCheckGo(id);MenuSubmit();}
+        private IEnumerator MenuCheckPicture(string folder,string name)
+        {
+            for(int i=0;i<8;i++)yield return null;
+            yield return new WaitForEndOfFrame();
+            var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
+            RenderCapture.Save(frame,Path.Combine(folder,name+".png"));Destroy(frame);
+        }
+        private IEnumerator MenuCheckLoaded(){do yield return null;while(menuLoad!=null);}
+        private IEnumerator MenuCheck()
+        {
+            var args=Environment.GetCommandLineArgs();
+            string folder=args[Array.IndexOf(args,MenuCheckFlag)+1];
+            Application.runInBackground=true;Directory.CreateDirectory(folder);
+            gameSettings.Language=MenuLanguage.Korean;menu.Show(MenuPage.Main);
+            for(int i=0;i<150;i++)yield return null;
+            int still=completed;
+            yield return MenuCheckPicture(folder,"01-main");
+            MenuCheckRequire(completed==still&&still==0&&!running,"Main menu stands still");
+            MenuCheckGo("Map");while(gameSettings.LastMap!="Meadow")menu.Adjust(1);
+            MenuCheckGo("Time");menu.Adjust(1);
+            MenuCheckRequire(TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time of day follows the menu");
+            for(int i=0;i<60;i++)yield return null;
+            yield return MenuCheckPicture(folder,"02-main-evening");
+            MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
+            MenuCheckGo("Volume");menu.Drag(.4f);MenuCheckRequire(Mathf.Abs(AudioListener.volume-.4f)<.001f,"Volume");
+            MenuCheckGo("Units");menu.Adjust(1);
+            MenuCheckPick("OpenKeys");MenuCheckPick("Key.Camera");yield return MenuCheckPicture(folder,"04-keys-waiting");
+            menu.CaptureKey("X");ReadyKeys();MenuCheckRequire(keyCodes[(int)DriveKey.Camera]==KeyCode.X,"New key in use");
+            MenuCheckGo("Back");yield return MenuCheckPicture(folder,"05-keys-end");menu.Cancel();
+            MenuCheckPick("OpenPad");menuPadUsed=true;yield return MenuCheckPicture(folder,"06-gamepad");
+            MenuCheckPick("Action.Camera");menu.CaptureButton(1);
+            MenuCheckRequire(padProfile.ReverseButton==2&&gameSettings.PadButton(PadAction.Camera)==1,"New gamepad buttons in use");
+            menu.Cancel();menu.Cancel();menuPadUsed=false;
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            MenuCheckPick("Start");yield return null;yield return MenuCheckLoaded();
+            double load=watch.Elapsed.TotalSeconds;
+            MenuCheckRequire(!menu.Open&&spatialMap==SpatialMap.Meadow&&running&&Time.timeScale==1,"Driving on the chosen map");
+            // The real driving loop, with the throttle held by the check.
+            scriptedDrive=true;scriptedThrottle=1;
+            float until=Time.unscaledTime+4;while(Time.unscaledTime<until)yield return null;
+            MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
+            yield return MenuCheckPicture(folder,"07-driving-mph");
+            OpenMenu(MenuPage.Pause);
+            for(int i=0;i<4;i++)yield return null;
+            int ticks=completed;var place=DrivingCenter;float speed=DrivingForwardSpeed;
+            yield return MenuCheckPicture(folder,"08-pause");
+            until=Time.unscaledTime+2;while(Time.unscaledTime<until)yield return null;
+            MenuCheckRequire(completed==ticks&&DrivingCenter==place&&DrivingForwardSpeed==speed&&Time.timeScale==0,"Everything stands still while paused");
+            MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"09-pause-settings");menu.Cancel();
+            MenuCheckPick("Resume");
+            for(int i=0;i<30;i++)yield return null;
+            MenuCheckRequire(running&&completed>ticks,"Resumes");
+            MenuCheckRequire(DrivingForwardSpeed>speed*.8f,"Keeps its speed over the pause");
+            OpenMenu(MenuPage.Pause);MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
+            MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
+            outsideTrack=true;PausePreview();yield return null;yield return null;
+            MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="ResetCar","The edge of the map opens the pause menu");
+            yield return MenuCheckPicture(folder,"10-outside");
+            MenuCheckPick("ToMain");yield return null;yield return MenuCheckLoaded();
+            MenuCheckRequire(menu.Page==MenuPage.Main&&completed==0&&!running,"Main menu with a fresh car");
+            gameSettings.Language=MenuLanguage.English;MenuCheckPick("Settings");
+            // The presets on the same picture, with their frame time.
+            string times="";
+            int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;
+            foreach(GraphicsPreset preset in Enum.GetValues(typeof(GraphicsPreset)))
+            {
+                gameSettings.Graphics=preset;ApplyMenuSettings();menu.Refresh();
+                for(int i=0;i<60;i++)yield return null;
+                float from=Time.realtimeSinceStartup;for(int i=0;i<200;i++)yield return null;
+                times+=FormattableString.Invariant($" {preset} {(Time.realtimeSinceStartup-from)*5:F2} ms");
+                yield return MenuCheckPicture(folder,"11-english-"+preset);
+            }
+            QualitySettings.vSyncCount=vsync;scriptedDrive=false;
+            SaveMenuSettings();
+            var again=new GameSettingsStore(Path.GetDirectoryName(menuStore.FilePath));var read=again.Load();
+            MenuCheckRequire(again.Message==null&&read.Mph&&read.LastMap=="Meadow"&&read.LastTime=="Evening"&&read.Key(DriveKey.Camera)=="X"&&read.Volume==.4f,"Settings file read back");
+            MenuCheckRequire(!failed,"Simulation healthy");
+            if(menuCheckError==null)Debug.Log(FormattableString.Invariant($"VECTOR LAB MENU CHECK PASS | meadow ready after {load:F2} s | frame{times} | {Screen.width}x{Screen.height}"));
+            else Debug.LogError("VECTOR LAB MENU CHECK FAIL | "+menuCheckError);
+            Application.Quit(menuCheckError==null?0:1);
+        }
+    }
+}
+#endif

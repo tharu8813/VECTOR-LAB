@@ -1,13 +1,14 @@
 #if UNITY_5_3_OR_NEWER
 using System;
 using UnityEngine;
+using VectorLab.Game.Menu;
 
 namespace VectorLab.Research
 {
     // Standalone research preview. Add to an empty GameObject in a test
     // scene; never attaches colliders, rigidbodies or the driving controller.
     [AddComponentMenu("Vector Lab/Research/Refined Skin Preview")]
-    public sealed class RefinedSkinPreview : MonoBehaviour
+    public sealed partial class RefinedSkinPreview : MonoBehaviour
     {
         public enum Impact { Front, Left, Right, Roof }
         [SerializeField] private Impact impact=Impact.Front;
@@ -147,7 +148,7 @@ namespace VectorLab.Research
         {
             if(padProfileLoaded)return;
             padProfileLoaded=true;
-            SpatialGamepadProfile.TryDecode(PlayerPrefs.GetString(PadProfileKey,""),out padProfile);
+            SpatialGamepadProfile.TryDecode(PlayerPrefs.GetString(PadProfileKey,""),out padProfile);MenuPadProfile();
             float strength=PlayerPrefs.GetFloat(RumbleStrengthKey,(float)SpatialGamepadRumble.DefaultStrength);
             rumbleStrength=strength>=0&&strength<=1?strength:(float)SpatialGamepadRumble.DefaultStrength;
         }
@@ -168,7 +169,7 @@ namespace VectorLab.Research
                     PlayerPrefs.SetString(FfbProfileKey,ffbProfiles.Encode());
                 }
                 rumbleStrength=rumbleStrengthDraft;PlayerPrefs.SetFloat(RumbleStrengthKey,rumbleStrength);
-                PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();
+                PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();PadProfileChanged();
             }
             ffbProfilesDraft=null;virtualProfileDraft=default;
             padDraft=null;padCalibrationPage=false;padShifterPage=false;padDiscoveryPage=false;padCaptureChannel=-1;ClearGamepad();
@@ -416,6 +417,7 @@ namespace VectorLab.Research
         private void OnEnable()
         {
             if(!Application.isPlaying)return;
+            PrepareMenu();
             try{Initialize();running=autoRun;}
             catch(Exception e){failed=true;running=false;Debug.LogException(e,this);if(drivingMode)SaveDrivingDiagnostic("initialization-failure",e);Release();}
         }
@@ -977,6 +979,7 @@ namespace VectorLab.Research
         {
             if(drivingMode)
             {
+                if(UpdateMenu())return;
                 if(padDraft!=null)
                 {
                     if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F1))
@@ -1011,7 +1014,7 @@ namespace VectorLab.Research
                     else if(FeedbackPermitted){StopVirtualFeedback("Switch virtual backend");virtualFeedbackRequested=true;}
                 }
                 SampleGamepad();
-                if(Input.GetKeyDown(KeyCode.R)){ResetPreview();return;}
+                if(KeyPressed(DriveKey.Reset)){ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F5)){spatialDifferential=(RefinedAxleDifferential.Mode)(((int)spatialDifferential+1)%3);ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F6)){spatialBreakable=!spatialBreakable;ResetPreview();return;}
                 if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.F12)&&spatialPhysicalPowertrain){ToggleSpatialOption(5);return;}
@@ -1027,18 +1030,18 @@ namespace VectorLab.Research
                         if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0+i)))
                             gearRequest.Request(i);
                 }
-                if(spatialSession!=null&&Input.GetKeyDown(KeyCode.K))spatialParkingBrake=!spatialParkingBrake;
-                if(Input.GetKeyDown(KeyCode.J))ToggleDriftMode();
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.T)){NextMap();return;}
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.Y))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
-                if(spatialDrivingMode&&Input.GetKeyDown(KeyCode.L))SetHeadlights(!HeadlightsOn);
-                if(Input.GetKeyDown(KeyCode.H))showDrivingHud=!showDrivingHud;
-                if(Input.GetKeyDown(KeyCode.C))CycleDrivingCamera();
+                if(spatialSession!=null&&KeyPressed(DriveKey.ParkingBrake))spatialParkingBrake=!spatialParkingBrake;
+                if(KeyPressed(DriveKey.Drift))ToggleDriftMode();
+                if(spatialDrivingMode&&KeyPressed(DriveKey.Map)){NextMap();return;}
+                if(spatialDrivingMode&&KeyPressed(DriveKey.TimeOfDay))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
+                if(spatialDrivingMode&&KeyPressed(DriveKey.Lights))SetHeadlights(!HeadlightsOn);
+                if(KeyPressed(DriveKey.Hud))showDrivingHud=!showDrivingHud;
+                if(KeyPressed(DriveKey.Camera))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
-                if(Input.GetKeyDown(KeyCode.M)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
+                if(KeyPressed(DriveKey.Mute)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
                 if(Input.GetKeyDown(KeyCode.F3))showDrivingDiagnostics=!showDrivingDiagnostics;
                 if(Input.GetKeyDown(KeyCode.F9))SaveDrivingDiagnostic("manual",null);
-                if(Input.GetKeyDown(KeyCode.P))ToggleDrivingPause();
+                if(KeyPressed(DriveKey.Pause))ToggleDrivingPause();
             }
             if(drivingMode&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}if(!running&&solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
             if(!running||solver==null||failed)return;
@@ -1079,14 +1082,15 @@ namespace VectorLab.Research
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
-                bool forwardKey=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow);
-                bool reverseKey=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
-                bool rightKey=Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow),leftKey=Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow);
+                bool forwardKey=KeyHeld(DriveKey.Forward);
+                bool reverseKey=KeyHeld(DriveKey.Reverse);
+                bool rightKey=KeyHeld(DriveKey.Right),leftKey=KeyHeld(DriveKey.Left);
                 float gas=scriptedDrive?scriptedThrottle:Mathf.Max(forwardKey?1:0,padReverse?0:padThrottle);
                 float reverse=scriptedDrive?scriptedReverse:Mathf.Max(reverseKey?1:0,padReverse?padThrottle:0);
                 float desired=scriptedDrive?scriptedSteer:(rightKey||leftKey?(rightKey?1:0)-(leftKey?1:0):padSteer);
+                if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
                 float signed=DrivingForwardSpeed;
-                float brake=scriptedDrive?scriptedBrake:Mathf.Max(Input.GetKey(KeyCode.Space)?1:0,padBrake);
+                float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,padBrake);
                 lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 int previousGear=powertrain.Gear;
                 long previousHits=solver.BoxContactImpulseCount;
@@ -1108,7 +1112,7 @@ namespace VectorLab.Research
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
-                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:Input.GetKey(KeyCode.I)||padStarter),!scriptedDrive&&spatialParkingBrake));
+                        spatialSession.ExperimentalIgnition&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
                     if(gear.HasValue)displayedShiftDecision=powertrain.LastShiftDecision;
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     wheelHit=tick.ObstacleHubImpulse.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -1775,7 +1779,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.2f:.01f),up);
             }
         }
-        private void OnDestroy(){DaytimeRenderer?.Release();}
+        private void OnDestroy(){ReleaseMenu();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             if(!drivingMode)return;
@@ -1793,6 +1797,7 @@ namespace VectorLab.Research
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
             meadowGrass?.Follow(center,cameraSnap);
+            if(MenuCamera(center,heading))return;
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             var activeRoad=spatialSession?.Road;
@@ -2529,8 +2534,8 @@ namespace VectorLab.Research
                     DetachedNodes,steering,simulationRate);
                 float x=w-392,y=h-194;
                 HudFill(new Rect(x,y,376,154),HudPanel);
-                HudLabel(new Rect(x+14,y+6,190,20),"SPEED  /  km/h",hudSmall,muted);
-                HudLabel(new Rect(x+12,y+23,210,65),data.SpeedKmh.ToString("D2"),hudValue,Color.white);
+                HudLabel(new Rect(x+14,y+6,190,20),"SPEED  /  "+SpeedUnit,hudSmall,muted);
+                HudLabel(new Rect(x+12,y+23,210,65),ShownSpeed(new Vector3(v.x,0,v.z).magnitude,data.SpeedKmh).ToString("D2"),hudValue,Color.white);
                 HudLabel(new Rect(x+231,y+6,120,20),powertrain.Shifting?"SHIFTING":powertrain.ManualTransmission?"MANUAL GEAR":"GEAR",hudSmall,powertrain.Shifting?HudWarning:muted);
                 HudLabel(new Rect(x+228,y+23,100,65),powertrain.ManualTransmission&&powertrain.Gear==0?"N":data.Gear,hudValue,HudAccent);
                 HudLabel(new Rect(x+14,y+88,220,22),$"ENGINE   {data.Rpm:N0} RPM",hudText,Color.white);
@@ -2612,7 +2617,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){DrivingGui();return;}
+            if(drivingMode&&Application.isPlaying){if(!DrawMenu())DrivingGui();return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
