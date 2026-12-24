@@ -200,7 +200,7 @@ namespace VectorLab.Game.Traffic
         {
             var who=car.Driver!=null?car.Driver.Personality:Personality;
             double limit=car.Lane>=0?world.Network.Lanes[car.Lane].SpeedLimit:CurrentLane.SpeedLimit;
-            return IntelligentDriver(who,car.Speed,limit*who.SpeedFactor,gap,leaderSpeed);
+            return IntelligentDriver(who,car.Speed,limit*who.SpeedFactor*world.Caution,gap,leaderSpeed);
         }
 
         private bool IsSafe(RoadLane target,bool must)
@@ -244,7 +244,7 @@ namespace VectorLab.Game.Traffic
                 RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane;
                 for(int i=l.SegmentAt(from);i<l.Points.Length-1;i++)
                 {
-                    double cap=Math.Min(l.SpeedLimit*Personality.SpeedFactor,Math.Sqrt(Personality.LateralAcceleration/Math.Max(l.SegmentCurvature[i],1e-6)));
+                    double cap=Math.Min(l.SpeedLimit*Personality.SpeedFactor*world.Caution,Math.Sqrt(Personality.LateralAcceleration*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
                     double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];
                     AddPoint(l,a,offset+a-from,cap,blend);
                     if(blend)for(double s=a+2.5;s<b-.1&&s<changeStart+changeLength+2.5;s+=2.5)AddPoint(l,s,offset+s-from,cap,true);
@@ -313,7 +313,7 @@ namespace VectorLab.Game.Traffic
                 Car.Claim=-1;
             }
             if(stop>DecisionDistance||Car.Claim>=0||changing||!IsFirst())return stop;
-            RoadLane c=world.Network.Lanes[connector];double slowest=c.SpeedLimit*Personality.SpeedFactor;
+            RoadLane c=world.Network.Lanes[connector];double slowest=c.SpeedLimit*Personality.SpeedFactor*world.Caution;
             foreach(double k in c.SegmentCurvature)slowest=Math.Min(slowest,Math.Sqrt(Personality.LateralAcceleration/Math.Max(k,1e-6)));
             // Long waits make drivers accept smaller gaps, never less than .6 s.
             double margin=Math.Max(.6,Personality.CrossingMargin-.04*Car.StoppedTime);
@@ -384,7 +384,7 @@ namespace VectorLab.Game.Traffic
         {
             double result=Personality.Acceleration;need=0;
             bool granted=Car.GrantUntil>world.Time;double margin=granted?.05:SideMargin,closest=double.PositiveInfinity;
-            double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor,line=stop+StopBeforeLine+Car.Length*.5;
+            double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor*world.Caution,line=stop+StopBeforeLine+Car.Length*.5;
             foreach(int id in near)
             {
                 var other=world.Vehicles[id];if(other==Car)continue;

@@ -288,5 +288,7 @@ const all={
     });
     save("Shop",W,H,p);
   },
+  // Water on the road as HDRP/Lit reads it: metal, light, share of the fine grain, smoothness.
+  PuddleMask(){color("PuddleMask",1024,1024,(u,v)=>{const f=fbm(u,v,5,5,5,71),w=smooth(.545,.60,f),damp=fbm(u,v,14,14,3,75);return [0,1,1-w,mix(.60+.16*damp,.96,w)];});},
 };
 for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(all)){const t=Date.now();all[name]();console.log(name,((Date.now()-t)/1000).toFixed(1)+" s");}

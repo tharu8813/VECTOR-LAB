@@ -35,7 +35,7 @@ namespace VectorLab.Game
         public bool RayTracing=>SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12&&SystemInfo.supportsRayTracing&&
             GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset asset&&asset.currentPlatformRenderPipelineSettings.supportRayTracing;
         public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
-        public void Apply(GraphicsOptions picture,Camera camera)
+        public void Apply(GraphicsOptions picture,Camera camera,bool rain)
         {
             if(camera==null)return;
             if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
@@ -51,12 +51,14 @@ namespace VectorLab.Game
                 data.renderingPathCustomFrameSettings.SetEnabled(field,on);
             }
             bool traced=picture.RayTracing&&RayTracing;
+            // Wet streets mirror what the camera sees; small computers do without.
+            bool mirrored=!traced&&rain&&picture.AmbientOcclusion;
             // The haze is not volumetric, and motion blur would smear the car for the same reason as above.
             Feature(FrameSettingsField.Volumetrics,false);Feature(FrameSettingsField.MotionBlur,false);
             Feature(FrameSettingsField.ContactShadows,picture.ContactShadows);
             // Only the ambient occlusion looks back at earlier frames.
-            Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced);
-            Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced);
+            Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced||mirrored);
+            Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced||mirrored);
             Feature(FrameSettingsField.Bloom,picture.Bloom);
             Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
             if(volume==null)
@@ -75,7 +77,9 @@ namespace VectorLab.Game
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             shadows.maxShadowDistance.Override(low?40:80);shadows.cascadeShadowSplitCount.Override(low?1:2);shadows.active=reduced;
             sky.cloudType.Override(0);sky.active=!picture.Clouds;
-            reflections.active=rays.active=traced;
+            RenderMaterials.Mirrors(!mirrored);
+            rays.active=traced;reflections.active=traced||mirrored;
+            reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
             SizeSunShadow(low?1024:reduced?1024:0);
         }
         // Zero gives back the size the scene was made with.

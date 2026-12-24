@@ -9,7 +9,7 @@ namespace VectorLab.Game
 {
     // Draws DrivingEffects with three meshes of fixed size: marks, windows and
     // particles. Only the part that changed goes to the graphics card.
-    public sealed class DrivingEffectsView:IDrivingEffects
+    public sealed partial class DrivingEffectsView:IDrivingEffects
     {
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         private struct Vertex{public Vector3 Position,Extra;public Vector4 Color,Data;}
@@ -97,11 +97,11 @@ namespace VectorLab.Game
             marks=new Layer("Skid marks",parent,shader,0,2990,SkidMarks.Budget*4,true);
             windows=new Layer("Broken glass",parent,shader,2,3000,GlassVertices,false);
             particles=new Layer("Smoke and sparks",parent,shader,1,3010,EffectParticles.Capacity*4,true);
-            glassRevision=-1;
+            glassRevision=-1;rainShader=shader;rainParent=parent;
         }
         public void End()
         {
-            effects=null;marks?.Release();windows?.Release();particles?.Release();marks=windows=particles=null;
+            effects=null;marks?.Release();windows?.Release();particles?.Release();EndRain();marks=windows=particles=null;
         }
         public void Step()=>effects?.Step();
         public void Body(Vector3[] vertices)
@@ -128,10 +128,11 @@ namespace VectorLab.Game
         // Brightness of a white surface on screen; the exposure of each time is fixed.
         private static Color Light(SpatialDaytime.Time time)=>time==SpatialDaytime.Time.Night?new Color(.17f,.20f,.25f):
             time==SpatialDaytime.Time.Evening?new Color(.75f,.62f,.52f):new Color(1.35f,1.36f,1.38f);
-        public void Draw(SpatialDaytime.Time time)
+        public void Draw(SpatialDaytime.Time time,bool rain,Camera camera)
         {
             if(effects==null||marks==null)return;
-            var light=Light(time);
+            var light=Light(time);if(rain)light*=time==SpatialDaytime.Time.Night?1.15f:.85f;
+            DrawRain(rain,camera,light);
             DrawMarks(light);DrawParticles(light);if(!ownWindows)DrawWindows(light);
         }
         private static readonly Vector4[] MarkColors={new Vector4(.004f,.004f,.0045f,.95f),new Vector4(.062f,.036f,.018f,.82f),new Vector4(.045f,.032f,.016f,.82f)};
@@ -168,6 +169,7 @@ namespace VectorLab.Game
                 switch(p.Kind)
                 {
                     case EffectParticles.Kind.Smoke:color=new Vector4(.72f,.73f,.75f,p.Strength*(1-t)*(1-t)*Mathf.Clamp01(t*12));turn+=p.Age*.5f;break;
+                    case EffectParticles.Kind.Spray:color=new Vector4(.63f,.62f,.60f,p.Strength*(1-t)*Mathf.Clamp01(t*14));turn+=p.Age*.6f;break;
                     case EffectParticles.Kind.Dust:color=new Vector4(.44f,.34f,.23f,p.Strength*(1-t)*Mathf.Clamp01(t*10));turn+=p.Age*.4f;break;
                     // White hot, then orange, then out.
                     case EffectParticles.Kind.Spark:color=new Vector4(7,3.4f*(1-.6f*t),1.3f*(1-t)*(1-t),p.Strength*(1-t*t));extra=p.Velocity*.024f;turn=-1;break;

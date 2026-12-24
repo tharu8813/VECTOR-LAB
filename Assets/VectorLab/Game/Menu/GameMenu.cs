@@ -11,6 +11,7 @@ namespace VectorLab.Game.Menu
         IReadOnlyList<string> Cars { get; }
         IReadOnlyList<string> Maps { get; }
         IReadOnlyList<string> Times { get; }
+        IReadOnlyList<string> Weathers { get; }
         // Offered sizes, smallest first.
         IReadOnlyList<(int Width,int Height)> Resolutions { get; }
         string StoredPadProfile { get; }
@@ -125,6 +126,7 @@ namespace VectorLab.Game.Menu
                 case "Car":Settings.LastCar=Step(host.Cars,Settings.LastCar,direction);break;
                 case "Map":Settings.LastMap=Step(host.Maps,Settings.LastMap,direction);break;
                 case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
+                case "Weather":Settings.LastWeather=Step(host.Weathers,Settings.LastWeather,direction);break;
                 case "Language":Settings.Language=(MenuLanguage)(((int)Settings.Language+direction+3)%3);break;
                 case "Graphics":
                     // Custom comes about by changing a part; from there on to a preset again.
@@ -262,6 +264,7 @@ namespace VectorLab.Game.Menu
                     Add("Car",Text("Car"),RowKind.Choice,Text("Car."+Known(host.Cars,Settings.LastCar)));
                     Add("Map",Text("Map"),RowKind.Choice,Text("Map."+Known(host.Maps,Settings.LastMap)));
                     Add("Time",Text("Time"),RowKind.Choice,Text("Time."+Known(host.Times,Settings.LastTime)));
+                    Add("Weather",Text("Weather"),RowKind.Choice,Text("Weather."+Known(host.Weathers,Settings.LastWeather)));
                     Add("Start",Text("Start"));Add("Settings",Text("Settings"));Add("Quit",Text("Quit"));break;
                 case MenuPage.Pause:
                     Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));

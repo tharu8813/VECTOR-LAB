@@ -57,6 +57,8 @@ namespace VectorLab.Game.Traffic
             Vehicles.Add(car);return car;
         }
 
+        // Share of their usual speed that drivers dare; below one in the rain.
+        public double Caution=1;
         // A car that stood outside the traffic so far.
         public void Join(TrafficVehicle car){car.Id=Vehicles.Count;car.External=true;Vehicles.Add(car);}
         // Puts a car that had left the traffic back on a lane, with a fresh driver.

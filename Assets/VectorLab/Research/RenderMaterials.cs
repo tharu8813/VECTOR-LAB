@@ -60,9 +60,26 @@ namespace VectorLab.Research
             SetColor(material,color);
             // A material made while running lacks the marks that let HDRP reflect on it.
             if(IsHdrp&&material.HasProperty("_StencilRefDepth"))
-                foreach(var mark in new[]{("_StencilRefDepth",8),("_StencilWriteMaskDepth",9),("_StencilRefGBuffer",10),("_StencilWriteMaskGBuffer",15),("_StencilRefMV",40),("_StencilWriteMaskMV",41)})
+            {
+                foreach(var mark in new[]{("_StencilWriteMaskDepth",9),("_StencilWriteMaskGBuffer",15),("_StencilWriteMaskMV",41)})
                     material.SetFloat(mark.Item1,mark.Item2);
+                Mark(material);made.RemoveAll(m=>m==null);made.Add(material);
+            }
             return material;
+        }
+        // Curved bodies would find themselves in reflections that only know the
+        // picture on the screen. Then these materials keep to the sky; the ground does not.
+        private static readonly System.Collections.Generic.List<Material> made=new System.Collections.Generic.List<Material>();
+        private static bool mirrors=true;
+        public static void Mirrors(bool on)
+        {
+            if(mirrors==on)return;mirrors=on;
+            foreach(var material in made)if(material!=null)Mark(material);
+        }
+        private static void Mark(Material material)
+        {
+            int trace=mirrors?8:0;
+            material.SetFloat("_StencilRefDepth",trace);material.SetFloat("_StencilRefGBuffer",2+trace);material.SetFloat("_StencilRefMV",32+trace);
         }
     }
 }

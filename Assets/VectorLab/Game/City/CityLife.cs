@@ -109,6 +109,8 @@ namespace VectorLab.Research
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};Park(car);Cars.Add(car);
             }
         }
+        private bool wet;
+        public bool Wet{get=>wet;set{wet=value;World.Caution=value?.86:1;}}
         private static void Park(Car car)
         {
             car.Body=new TrafficVehicle{External=true,Position=car.Home,Heading=car.HomeHeading,Length=car.Kind==Kind.Van?4.95:4.85,Width=car.Kind==Kind.Van?1.75:1.9};
@@ -253,7 +255,7 @@ namespace VectorLab.Research
         // Locked wheels: friction against the slide and the spin, and walls stop it.
         private void Slide(Car car,double h)
         {
-            var b=car.Body;double v=car.Velocity.Length,grip=7*h;var was=b.Position;
+            var b=car.Body;double v=car.Velocity.Length,grip=(Wet?5:7)*h;var was=b.Position;
             car.Velocity=v>grip?car.Velocity*(1-grip/v):new TrafficVector(0,0);
             double turn=6*h;car.Spin=Math.Abs(car.Spin)>turn?car.Spin-Math.Sign(car.Spin)*turn:0;
             b.Position+=car.Velocity*h;b.Heading+=car.Spin*h;

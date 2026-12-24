@@ -1,0 +1,65 @@
+using System;
+using UnityEngine;
+using VectorLab.Game;
+using VectorLab.Research;
+
+namespace VectorLab
+{
+    public static class WeatherChecks
+    {
+        private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Weather: "+message);}
+        private static string F(FormattableString s)=>FormattableString.Invariant(s);
+        // From about 20 m/s to a stand on the runway.
+        private static double Stop(bool wet,out int spray,out int smoke)
+        {
+            var s=new RefinedSpatialDrivingSession(road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad(),experimentalAbs:true,experimentalTcs:true,car:CarSpec.Gourami);s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;
+            s.Road.Terrain.Wet=wet;var effects=new DrivingEffects(s,null,null);spray=smoke=0;double from=double.NaN;
+            for(int t=0;t<120*40;t++)
+            {
+                bool brake=!double.IsNaN(from);s.Step(new RefinedSpatialDrivingSession.Input(gas:!brake,brake:brake));effects.Step();
+                if(!brake&&s.ForwardSpeed>=20)from=s.Center.z;
+                for(int i=0;i<EffectParticles.Capacity;i+=7)if(effects.Particles[i].Alive){if(effects.Particles[i].Kind==EffectParticles.Kind.Spray)spray++;else if(effects.Particles[i].Kind==EffectParticles.Kind.Smoke)smoke++;}
+                if(brake&&s.ForwardSpeed<.2)return s.Center.z-from;
+            }
+            throw new InvalidOperationException("Weather: never stopped, wet "+wet);
+        }
+        public static void Road()
+        {
+            double dry=0,rain=0;int a=0,b=0,c=0,d=0;
+            System.Threading.Tasks.Parallel.Invoke(()=>dry=Stop(false,out a,out b),()=>rain=Stop(true,out c,out d));
+            string all=F($"from 20 m/s: dry {dry:F1} m, wet {rain:F1} m, spray {a}/{c}, smoke {b}/{d}");
+            Require(rain>dry*1.2&&rain<dry*1.7,"A wet road needs more room: "+all);Require(a==0&&c>50&&d==0,"Water flies only in the rain: "+all);
+            var terrain=SpatialTerrain.CreateMeadow();float was=terrain.Grip(100,100);terrain.Wet=true;Require(Math.Abs(terrain.Grip(100,100)-was*SpatialTerrain.WetShare)<1e-6,"Grass gets slippery too");
+            terrain.Wet=false;Require(terrain.Grip(100,100)==was,"And dries again");
+            Debug.Log("VECTOR LAB WET ROAD PASS | "+all);
+        }
+        public static void Sound()
+        {
+            double Loud(double rain,double speed)
+            {
+                var synth=new DrivingSynth(48000);var data=new float[9600];double sum=0;
+                for(int i=0;i<20;i++){synth.Set(new DrivingSynth.State{Active=true,Rpm=0,Speed=speed,Contact=1,Rain=rain});synth.Fill(data,2);if(i<10)continue;foreach(float x in data){Require(!float.IsNaN(x)&&Math.Abs(x)<=1,"Sound stays in range");sum+=x*x;}}
+                return Math.Sqrt(sum/96000);
+            }
+            double quiet=Loud(0,0),standing=Loud(1,0),dry=Loud(0,20),wet=Loud(1,20);
+            string all=F($"standing {quiet:F4} to {standing:F4}, at 20 m/s {dry:F4} to {wet:F4}");
+            Require(standing>quiet+.004&&standing<.12&&wet>dry*1.1&&wet<.3,"Rain can be heard, but not too loud: "+all);
+            Debug.Log("VECTOR LAB RAIN SOUND PASS | "+all);
+        }
+        // Drivers slow down and still get along.
+        public static void Traffic()
+        {
+            // The town plan is laid out once, by the first of them.
+            CityLife calm=new CityLife(34,0),careful=new CityLife(34,0){Wet=true};
+            double Mean(CityLife life,out int touches)
+            {
+                double sum=0;int n=0;
+                for(int i=0;i<150/CityLife.Dt;i++){life.Step();if(i%50!=0)continue;foreach(var car in life.Cars)if(!car.Parked){sum+=car.Body.Speed;n++;}}
+                touches=life.World.Collisions;return sum/n;
+            }
+            double dry=0,rain=0;int a=0,b=0;System.Threading.Tasks.Parallel.Invoke(()=>dry=Mean(calm,out a),()=>rain=Mean(careful,out b));
+            string all=F($"mean {dry*3.6:F0} and {rain*3.6:F0} km/h, touches {a} and {b}");
+            Require(rain<dry*.98&&rain>dry*.6&&a==0&&b==0,"Careful in the rain: "+all);Debug.Log("VECTOR LAB RAIN TRAFFIC PASS | "+all);
+        }
+    }
+}

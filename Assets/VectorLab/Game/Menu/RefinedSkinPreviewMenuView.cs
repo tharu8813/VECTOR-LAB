@@ -45,7 +45,7 @@ namespace VectorLab.Research
             HudFill(new Rect(0,0,Screen.width,Screen.height),UiInk);
             string map=menu.Text("Map."+GameMenu.Known(MapNames,gameSettings.LastMap)),time=menu.Text("Time."+GameMenu.Known(TimeNames,gameSettings.LastTime));
             DrawLogo(MenuLeft,48);
-            UiLabel(Scaled(MenuLeft,h-150,700,40),map+"  ·  "+time,menuHeading,UiText);
+            UiLabel(Scaled(MenuLeft,h-150,700,40),map+"  ·  "+time+(Raining?"  ·  "+menu.Text("Weather.Rain"):""),menuHeading,UiText);
             UiLabel(Scaled(MenuLeft,h-104,700,24),menu.Text("Loading"),menuLabel,UiMuted);
             UiBox(MenuLeft,h-66,w-2*MenuLeft,4,UiLine,2);UiBox(MenuLeft,h-66,96,4,UiMark,2);
         }
@@ -85,7 +85,7 @@ namespace VectorLab.Research
         {
             const float width=420;
             if(Painting){UiShade(Scaled(0,0,760,h),.94f);UiShadeUp(Scaled(0,h-300,w,300),.95f);DrawLogo(MenuLeft,Mathf.Min(48,h*.06f));}
-            float y=Mathf.Max(118,h*.5f-196);
+            float y=Mathf.Max(118,h*.5f-232);
             for(int i=0;i<menu.Rows.Count;i++)
             {
                 var row=menu.Rows[i];bool card=row.Kind==GameMenu.RowKind.Choice,start=row.Id=="Start";

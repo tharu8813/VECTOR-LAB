@@ -7,7 +7,7 @@ namespace VectorLab.Game
     // oldest entry. They fall and bounce on their own and touch no physics.
     public sealed class EffectParticles
     {
-        public enum Kind { Smoke, Dust, Spark, Glass }
+        public enum Kind { Smoke, Spray, Dust, Spark, Glass }
         public const int Puffs=384,Sparks=384,Crumbs=384,Capacity=Puffs+Sparks+Crumbs;
         public struct Particle
         {
@@ -45,7 +45,7 @@ namespace VectorLab.Game
                 p.Age+=dt;if(!p.Alive){Live--;continue;}
                 if(p.Kind<=Kind.Dust)
                 {
-                    p.Velocity*=1-1.8f*dt;p.Velocity.y+=(p.Kind==Kind.Smoke?.35f:-.25f)*dt;p.Size+=p.Growth*dt;
+                    p.Velocity*=1-1.8f*dt;p.Velocity.y+=(p.Kind==Kind.Smoke?.35f:p.Kind==Kind.Spray?-.9f:-.25f)*dt;p.Size+=p.Growth*dt;
                     p.Position+=p.Velocity*dt;continue;
                 }
                 p.Velocity.y-=9.81f*dt;p.Position+=p.Velocity*dt;

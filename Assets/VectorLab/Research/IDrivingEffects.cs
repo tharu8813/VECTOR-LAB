@@ -16,7 +16,7 @@ namespace VectorLab.Research
         void Body(Vector3[] vertices);
         // 0 whole, 1 cracked, 2 broken; u and v tell where it was struck.
         int WindowState(int pane,out float u,out float v);
-        void Draw(SpatialDaytime.Time time);
+        void Draw(SpatialDaytime.Time time,bool rain,Camera camera);
         // What there is to hear of the wheels, the body and the windows.
         void Listen(ref DrivingSoundScene scene);
         void End();

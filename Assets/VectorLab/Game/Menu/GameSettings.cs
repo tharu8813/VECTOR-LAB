@@ -43,7 +43,7 @@ namespace VectorLab.Game.Menu
         public static readonly float[] UiScales={.8f,.9f,1,1.1f,1.2f};
         public float CameraSpeed=1,UiScale=1;
         public bool InvertCamera;
-        public string LastMap="",LastTime="",LastCar="";
+        public string LastMap="",LastTime="",LastWeather="",LastCar="";
         private string[] keys=(string[])DefaultKeys.Clone();
         private int[] pad=(int[])DefaultPad.Clone();
         // Axes and buttons for driving in the game's existing profile format.
@@ -192,6 +192,7 @@ namespace VectorLab.Game.Menu
             Line("tcs",Flag(Tcs));
             Line("lastMap",MenuJson.Quote(LastMap));
             Line("lastTime",MenuJson.Quote(LastTime));
+            Line("lastWeather",MenuJson.Quote(LastWeather));
             Line("lastCar",MenuJson.Quote(LastCar));
             var list=new List<string>();
             for(int i=0;i<KeyCount;i++)list.Add("\n    "+MenuJson.Quote(((DriveKey)i).ToString())+": "+MenuJson.Quote(keys[i]));
@@ -242,6 +243,7 @@ namespace VectorLab.Game.Menu
             if(Has("tcs",out item))bad|=!Flagged(item,ref settings.Tcs);
             if(Has("lastMap",out item))bad|=!Name(item,ref settings.LastMap);
             if(Has("lastTime",out item))bad|=!Name(item,ref settings.LastTime);
+            if(Has("lastWeather",out item))bad|=!Name(item,ref settings.LastWeather);
             if(Has("lastCar",out item))bad|=!Name(item,ref settings.LastCar);
             if(Has("keys",out item))
             {

@@ -257,11 +257,11 @@ namespace VectorLab.Research
         }
 
         // Share runs over the last tick of the drive, like the pose of the player's car.
-        public void Draw(float share,Vector3 eye,SpatialDaytime.Time time,float seconds)
+        public void Draw(float share,Vector3 eye,SpatialDaytime.Time time,float seconds,bool rain=false)
         {
             clock+=seconds;if(time!=shown)Glow(time);
             bool lit=time!=SpatialDaytime.Time.Day;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
-            foreach(var d in cars)Draw(d,alpha,share,eye,lit);
+            foreach(var d in cars)Draw(d,alpha,share,eye,lit||rain);
             foreach(var d in people)Draw(d,alpha,eye);
             while(fallen.Count<life.Poles.Fallen.Count)Fell(life.Poles.Fallen[fallen.Count]);
             foreach(var f in fallen)

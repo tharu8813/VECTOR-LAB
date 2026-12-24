@@ -958,6 +958,7 @@ namespace VectorLab.Research
             }
             DaytimeRenderer?.Streets(drivingMode&&CityActive);
             DrivingEffectsSlot.Current?.Begin(spatialSession,sedanAsset,carView?.Model,transform);
+            wetNow=false;Dampen();
             limit=drivingMode?int.MaxValue:roof?30:24;completed=0;tickClock.Reset();spatialRenderDirty=false;DroppedWallSeconds=0;failed=false;lastStepMs=lastRefreshMs=0;
             if(drivingMode)running=true;
             else if(roof)solver.ApplyImpulse(model.NodeCount,Vector3.down*(speed*PanelCoupon.StrikerMass));
@@ -1799,7 +1800,7 @@ namespace VectorLab.Research
         {
             if(drivingAudio==null)return;
             drivingAudio.Update(running&&!failed&&!soundMuted&&solver!=null,powertrain.EngineRpm,
-                powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),DrivingForwardSpeed,pendingImpact,pendingShift,Time.unscaledDeltaTime);
+                powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),DrivingForwardSpeed,pendingImpact,pendingShift,Time.unscaledDeltaTime,Raining);
             pendingImpact=0;pendingShift=false;
         }
         private void CycleDrivingCamera()
@@ -1873,7 +1874,36 @@ namespace VectorLab.Research
         private void SetTimeOfDay(SpatialDaytime.Time time)
         {
             if(DaytimeRenderer==null)return;
-            TimeOfDay=time;DaytimeRenderer.Apply(time);DaytimeRenderer.Streets(CityActive);ShowMapLights();SetHeadlights(SpatialDaytime.For(time).Headlights);
+            TimeOfDay=time;DaytimeRenderer.Apply(time);DaytimeRenderer.Streets(CityActive);ShowMapLights();SetHeadlights(Raining||SpatialDaytime.For(time).Headlights);
+        }
+        public bool Raining { get; private set; }
+        private bool wetNow;
+        private readonly System.Collections.Generic.Dictionary<Material,(Color Tint,float Smooth)> dryLook=new System.Collections.Generic.Dictionary<Material,(Color,float)>();
+        public void SetRain(bool rain)
+        {
+            Raining=rain;DaytimeRenderer?.Weather(rain);SetTimeOfDay(TimeOfDay);Dampen();
+            GraphicsRenderer?.Apply(PictureNow,drivingCamera,rain);
+        }
+        // Wet ground grips less, is darker and shines.
+        private void Dampen()
+        {
+            var terrain=spatialSession?.Road?.Terrain;if(terrain!=null)terrain.Wet=Raining;
+            if(cityLife!=null)cityLife.Wet=Raining;
+            if(wetNow==Raining)return;wetNow=Raining;
+            if(Raining)dryLook.Clear();
+            if(!MeadowActive&&RenderMaterials.IsHdrp&&roadMaterial!=null)
+            {var look=Resources.Load<Material>("Surfaces/"+(Raining?"WetAsphalt":"Asphalt"));if(look!=null)roadMaterial.CopyPropertiesFromMaterial(look);}
+            else Soak(roadMaterial);
+            Soak(spatialLowGripMaterial);foreach(var m in mapMaterials)Soak(m);if(trackMarkMaterials!=null)foreach(var m in trackMarkMaterials)Soak(m);
+        }
+        private void Soak(Material m)
+        {
+            if(m==null||!m.HasProperty("_BaseColor")||!m.HasProperty("_Smoothness"))return;
+            if(!Raining){if(dryLook.TryGetValue(m,out var was)){m.SetColor("_BaseColor",was.Tint);m.SetFloat("_Smoothness",was.Smooth);}return;}
+            if(dryLook.ContainsKey(m))return;
+            var tint=m.GetColor("_BaseColor");float smooth=m.GetFloat("_Smoothness");dryLook[m]=(tint,smooth);
+            bool front=m.HasProperty("_MaskMap")&&m.GetTexture("_MaskMap")!=null;float dark=front?.88f:.66f;
+            m.SetColor("_BaseColor",new Color(tint.r*dark,tint.g*dark,tint.b*dark,tint.a));if(!front&&!(m.HasProperty("_AlphaCutoffEnable")&&m.GetFloat("_AlphaCutoffEnable")>0))m.SetFloat("_Smoothness",Mathf.Lerp(smooth,.82f,smooth<.2f?.2f:.62f));
         }
         private void SetHeadlights(bool on)
         {
@@ -1941,13 +1971,13 @@ namespace VectorLab.Research
                 catch(Exception e){StopOnError(e);return;}
             }
             UpdateDrivingAudio();
-            DrivingEffectsSlot.Current?.Draw(TimeOfDay);
+            DrivingEffectsSlot.Current?.Draw(TimeOfDay,Raining,drivingCamera);
             carView?.Glass(DrivingEffectsSlot.Current,TimeOfDay);
             if(solver==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
-            cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,TimeOfDay,Time.timeScale>0&&running?Time.deltaTime:0);
+            cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,TimeOfDay,Time.timeScale>0&&running?Time.deltaTime:0,Raining);
             if(drivingCamera==null)return;
             meadowGrass?.Follow(center,cameraSnap);
             if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
@@ -2188,6 +2218,7 @@ namespace VectorLab.Research
             }
             int time=Array.IndexOf(args,"-vector-render-time");
             if(time>=0)SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),args[time+1],true));
+            if(Array.IndexOf(args,"-vector-render-rain")>=0)SetRain(true);
             if(Array.IndexOf(args,"-vector-render-brake")>=0){scriptedDrive=true;scriptedBrake=1;}
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;

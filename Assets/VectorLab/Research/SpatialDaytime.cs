@@ -27,6 +27,8 @@ namespace VectorLab.Research
     {
         // Day gives the scene its original light back.
         void Apply(SpatialDaytime.Time time);
+        // Clouds, fog and dull light of a rainy day.
+        void Weather(bool rain);
         // Streets between houses get back the light that their walls throw around.
         void Streets(bool town);
         // Far is the narrow long beam, otherwise the wide light near the car.

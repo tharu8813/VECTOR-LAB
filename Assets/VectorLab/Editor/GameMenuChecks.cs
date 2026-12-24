@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Manual=true,Abs=false,Tcs=false,
-                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastCar="Sedan"};
+                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan"};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
@@ -158,6 +158,7 @@ namespace VectorLab
             public bool Resumable=true;
             public IReadOnlyList<string> Cars=>new[]{"Gourami","Sedan"};
             public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow","City"};
+            public IReadOnlyList<string> Weathers=>new[]{"Clear","Rain"};
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
@@ -225,6 +226,7 @@ namespace VectorLab
             Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");menu.Adjust(1);Require(s.LastCar=="Sedan","Cars");menu.Submit();Require(s.LastCar=="Gourami","Cars go round");
             Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="City","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
+            Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
             Go(menu,"Settings");menu.Submit();Require(menu.Page==MenuPage.Driving&&menu.Rows[menu.Focus].Enabled,"Settings open");
             foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","CameraSpeed","InvertCamera"})Go(menu,id);

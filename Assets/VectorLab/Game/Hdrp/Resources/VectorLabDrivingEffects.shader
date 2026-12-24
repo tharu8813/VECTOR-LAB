@@ -16,6 +16,7 @@ Shader "Hidden/VectorLab/DrivingEffects"
     float _Mode,_Now,_Count;
     float4 _Light;
     float4 _Corners[32];
+    float4 _RainBox,_RainOffset,_RainStreak;
     struct Attributes{float3 position:POSITION;float3 extra:NORMAL;float4 color:COLOR;float4 data:TEXCOORD0;};
     struct Varyings{float4 position:SV_POSITION;float4 color:COLOR;float4 data:TEXCOORD0;float3 world:TEXCOORD1;};
     // Same terms as SkidMarks.Fade.
@@ -29,7 +30,21 @@ Shader "Hidden/VectorLab/DrivingEffects"
         Varyings o;o.color=i.color;o.data=i.data;o.world=i.position;
         // Relative to the camera, which sits at zero here.
         float3 p=TransformObjectToWorld(i.position);
-        if(_Mode<.5)
+        if(_Mode>3.5)
+        {
+            // A ring that opens on the ground.
+            p.xz+=i.data.xy*i.data.z;o.position=TransformWorldToHClip(p);o.color.a*=saturate((24-length(p))/8);
+        }
+        else if(_Mode>2.5)
+        {
+            // The box wraps around the camera, so drops leaving on one side come in on the other.
+            float3 q=(frac(i.position+_RainOffset.xyz)-.5)*_RainBox.xyz;float away=length(q);
+            float3 way=_RainStreak.xyz,side=normalize(cross(way,q+float3(1e-4,0,0)));
+            float thin=.0011,wide=max(thin,away*.0007);
+            o.color.a*=.62*saturate((away-.7)*.8)*saturate((_RainBox.x*.5-away)*.4)*lerp(1,thin/wide,.55);
+            q+=side*i.data.x*wide+way*(i.data.y*.5);o.position=TransformWorldToHClip(q);
+        }
+        else if(_Mode<.5)
         {
             o.position=TransformWorldToHClip(p);
             // Draw as if a few centimetres nearer, so the coarse ground mesh does not hide it.
@@ -79,7 +94,13 @@ Shader "Hidden/VectorLab/DrivingEffects"
     float4 Frag(Varyings i):SV_Target0
     {
         float4 color=i.color;
-        if(_Mode<.5)
+        if(_Mode>3.5)
+        {
+            float r=length(i.data.xy);
+            color.a*=smoothstep(1,.86,r)*lerp(1,smoothstep(.45,.85,r),saturate(i.data.w*4));color.rgb*=_Light.rgb;
+        }
+        else if(_Mode>2.5){color.a*=smoothstep(1,.1,abs(i.data.x))*smoothstep(1,.5,abs(i.data.y));color.rgb*=_Light.rgb;}
+        else if(_Mode<.5)
         {
             // Two darker shoulders and a tread that does not print everywhere.
             float across=abs(i.data.x);

@@ -106,7 +106,11 @@ namespace VectorLab.Research
             }
             dx=dz=0;return 0;
         }
-        public float Grip(double x,double z)
+        // Rain takes a good quarter of the grip away, on the road as well as beside it.
+        public const float WetShare=.70f;
+        public bool Wet { get; set; }
+        public float Grip(double x,double z)=>Wet?DryGrip(x,z)*WetShare:DryGrip(x,z);
+        public float DryGrip(double x,double z)
         {
             if(Hills)return SpatialMeadow.Grip(x,z);
             if(paved.Length==0)return 1;

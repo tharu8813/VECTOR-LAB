@@ -24,7 +24,7 @@ namespace VectorLab.Research
         private readonly MenuRepeat menuUp=new MenuRepeat(),menuSide=new MenuRepeat(),menuPadUp=new MenuRepeat(),menuPadSide=new MenuRepeat(),menuStickUp=new MenuRepeat(),menuStickSide=new MenuRepeat();
         private readonly SteeringInput steeringInput=new SteeringInput();
         private readonly float[] menuAxisRest=new float[SpatialGamepadProfile.AxisCount],menuAxisNow=new float[SpatialGamepadProfile.AxisCount];
-        private static readonly string[] MapNames=Enum.GetNames(typeof(SpatialMap)),TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time));
+        private static readonly string[] MapNames=Enum.GetNames(typeof(SpatialMap)),TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time)),WeatherNames={"Clear","Rain"};
         private static readonly KeyCode[] KeyboardKeys=FindKeyboardKeys();
         private static KeyCode[] FindKeyboardKeys()
         {
@@ -63,6 +63,7 @@ namespace VectorLab.Research
             keyCodesReady=false;
             gameSettings.LastMap=GameMenu.Known(MapNames,gameSettings.LastMap);
             gameSettings.LastTime=GameMenu.Known(TimeNames,gameSettings.LastTime);
+            gameSettings.LastWeather=GameMenu.Known(WeatherNames,gameSettings.LastWeather);
             gameSettings.LastCar=carName=GameMenu.Known(CarView.Names,gameSettings.LastCar);
             spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);
             menu=new GameMenu(gameSettings,this);
@@ -81,6 +82,7 @@ namespace VectorLab.Research
                 foreach(string arg in Environment.GetCommandLineArgs())sized|=arg.StartsWith("-screen-",StringComparison.Ordinal);
                 if(!sized&&(gameSettings.Width>0||gameSettings.Fullscreen))ApplyDisplay();
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
+                SetRain(gameSettings.LastWeather=="Rain");
                 OpenMenu(MenuPage.Main);
                 if(menuCheck)StartCoroutine(MenuCheck());
             }
@@ -172,6 +174,7 @@ namespace VectorLab.Research
         public IReadOnlyList<string> Cars=>CarView.Names;
         public IReadOnlyList<string> Maps=>MapNames;
         public IReadOnlyList<string> Times=>TimeNames;
+        public IReadOnlyList<string> Weathers=>WeatherNames;
         private List<(int Width,int Height)> menuSizes;
         public IReadOnlyList<(int Width,int Height)> Resolutions
         {
@@ -221,6 +224,7 @@ namespace VectorLab.Research
         {
             ApplyMenuSettings();MarkMenuDirty();
             // The light behind the main menu follows the choice.
+            if(menu.Page==MenuPage.Main&&Raining!=(gameSettings.LastWeather=="Rain"))SetRain(!Raining);
             if(menu.Page==MenuPage.Main&&TimeNames[(int)TimeOfDay]!=gameSettings.LastTime)
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
         }

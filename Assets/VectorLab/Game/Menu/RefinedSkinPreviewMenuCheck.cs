@@ -51,6 +51,10 @@ namespace VectorLab.Research
             float wait=Time.unscaledTime+1;while(Time.unscaledTime<wait)yield return null;
             MenuCheckRequire(spatialMap==SpatialMap.Meadow&&carView!=null&&completed==0&&!running,"The scene follows the chosen map and stands still");
             yield return MenuCheckPicture(folder,"02-main-evening");
+            MenuCheckGo("Weather");menu.Adjust(1);
+            MenuCheckRequire(Raining&&spatialSession.Road.Terrain.Wet&&headlights[0]!=null&&headlights[0].enabled,"Rain follows the menu");
+            for(int i=0;i<40;i++)yield return null;yield return MenuCheckPicture(folder,"02-main-rain");menu.Adjust(1);
+            MenuCheckRequire(!Raining&&!spatialSession.Road.Terrain.Wet,"And stops again");
             MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
             MenuCheckGo("CameraSpeed");menu.Drag(1);menu.Show(MenuPage.General);

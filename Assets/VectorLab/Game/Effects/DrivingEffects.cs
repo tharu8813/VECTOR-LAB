@@ -76,7 +76,7 @@ namespace VectorLab.Game
         public static DrivingSurface SurfaceAt(RefinedSpatialRoad road,double x,double z)
         {
             var terrain=road?.Terrain;if(terrain==null)return DrivingSurface.Asphalt;
-            float grip=terrain.Grip(x,z);
+            float grip=terrain.DryGrip(x,z);
             if(terrain.Hills)return grip>SpatialMeadow.GrassGrip?DrivingSurface.Dirt:DrivingSurface.Grass;
             return grip>=1?DrivingSurface.Asphalt:DrivingSurface.Grass;
         }
@@ -115,8 +115,9 @@ namespace VectorLab.Game
             if(i==3){int dirt=0,grass=0;for(int k=0;k<4;k++)if(touching[k]){if(under[k]==DrivingSurface.Dirt)dirt++;else if(under[k]==DrivingSurface.Grass)grass++;}
                 Under=dirt>1&&dirt>=grass?DrivingSurface.Dirt:grass>1?DrivingSurface.Grass:DrivingSurface.Asphalt;}
             var speed=rig.HubVelocity(c);var travel=speed-normal*Vector3.Dot(speed,normal);
-            if(level>.05f&&travel.sqrMagnitude>.04f)Marks.Add(i,ground,normal,travel,level,surface,Now);else Marks.Lift(i);
+            if(level>.05f&&travel.sqrMagnitude>.04f)Marks.Add(i,ground,normal,travel,Wet?level*.3f:level,surface,Now);else Marks.Lift(i);
             float slip=(float)Math.Sqrt((rim-slice.Forward)*(rim-slice.Forward)+slice.Lateral*slice.Lateral);
+            if(Wet){Spray(i,c,ground,normal,travel,level);return;}
             float rate=surface==DrivingSurface.Asphalt?(level>.1f?34*level*Mathf.Clamp01(slip/7):0):
                 surface==DrivingSurface.Dirt?10*Mathf.Clamp01((travel.magnitude-4)/12)+26*level*Mathf.Clamp01(slip/4):
                 16*level*Mathf.Clamp01(slip/4);
@@ -129,6 +130,18 @@ namespace VectorLab.Game
             Particles.Emit(smoke?EffectParticles.Kind.Smoke:EffectParticles.Kind.Dust,ground+normal*.1f+Particles.Scatter()*.06f,throwing,
                 (smoke?1.5f:1.1f)+.9f*Particles.Next(),.16f,smoke?.95f:.85f,
                 smoke?.12f+.34f*level:surface==DrivingSurface.Dirt?.16f+.3f*level:.1f+.16f*level,ground.y);
+        }
+        public RefinedSpatialRoad Road=>session.Road;
+        // Rain on the ground.
+        public bool Wet=>session.Road?.Terrain?.Wet??false;
+        // Water torn off the road: mist that hangs behind the wheels, more of it with speed.
+        private void Spray(int i,RefinedSuspensionSupport.Corner c,Vector3 ground,Vector3 normal,Vector3 travel,float level)
+        {
+            float pace=Mathf.Clamp01((travel.magnitude-3)/22);
+            due[i]+=(26*pace+14*level)*Dt;if(due[i]<1)return;due[i]-=1;
+            var axis=session.Rig.WheelHeading(c);
+            Particles.Emit(EffectParticles.Kind.Spray,ground+normal*.12f-axis*.2f+Particles.Scatter()*.08f,travel*(.35f+.2f*Particles.Next())+Vector3.up*(.7f+1.3f*pace)+Particles.Scatter()*(.3f+.5f*pace),
+                .45f+.55f*Particles.Next(),.14f,1.1f+.9f*pace,.05f+.17f*pace+.08f*level,ground.y);
         }
         private void Body()
         {

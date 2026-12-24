@@ -181,7 +181,7 @@ namespace VectorLab
             Require(tree==0&&bark&&rock>0,"Rock sparks, a tree does not: "+rock+" "+tree);
             Require(most>0&&most<=EffectParticles.Sparks,"Fixed number of sparks "+most);
             var pool=new EffectParticles();
-            for(int k=0;k<4;k++)for(int i=0;i<3000;i++)pool.Emit((EffectParticles.Kind)k,Vector3.zero,Vector3.up,1,.1f,0,1,0);
+            for(int k=0;k<5;k++)for(int i=0;i<3000;i++)pool.Emit((EffectParticles.Kind)k,Vector3.zero,Vector3.up,1,.1f,0,1,0);
             Require(pool.Live==EffectParticles.Capacity,"Fixed number of particles "+pool.Live);
             for(int i=0;i<121;i++)pool.Step(1f/120);Require(pool.Live==0,"Particles end");
             Debug.Log($"VECTOR LAB EFFECTS SPARKS PASS | wall at 4 m/s {slow}, at 14 m/s {fast} | meadow rock {rock}, tree {tree} | along a wall {along} of 160 ticks");

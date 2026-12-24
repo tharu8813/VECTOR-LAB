@@ -25,6 +25,46 @@ namespace VectorLab.Game
         private static void Install()
         {if(RenderMaterials.IsHdrp)RefinedSkinPreview.DaytimeRenderer=new HdrpDaytimeRenderer();}
 
+        private bool rain;
+        private Volume rainVolume;
+        private VolumeProfile rainProfile;
+        private Exposure rainExposure;
+        private CloudLayer rainClouds;
+        private Texture2D rainMap;
+        public void Weather(bool on)
+        {
+            rain=on;if(rainVolume!=null)rainVolume.weight=on?1:0;
+        }
+        // A closed grey sky takes most of the sun; what is left comes from everywhere.
+        private void Overcast(SpatialDaytime.Time time)
+        {
+            if(!rain)return;
+            if(rainVolume==null)
+            {
+                rainProfile=ScriptableObject.CreateInstance<VolumeProfile>();rainExposure=rainProfile.Add<Exposure>();rainExposure.mode.Override(ExposureMode.Fixed);
+                var picture=Resources.Load<TextAsset>("VectorLabClouds");
+                if(picture!=null)
+                {
+                    var bytes=picture.bytes;for(int i=0;i<bytes.Length;i++)bytes[i]=(byte)(178+bytes[i]*.30f);
+                    rainMap=new Texture2D(CloudWidth,CloudHeight,TextureFormat.R8,false,true){name="Rain clouds",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
+                    rainMap.LoadRawTextureData(bytes);rainMap.Apply(false,true);Resources.UnloadAsset(picture);
+                    rainProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);rainClouds=rainProfile.Add<CloudLayer>();rainClouds.opacity.Override(1);
+                    var layer=rainClouds.layerA;layer.cloudMap.Override(rainMap);layer.opacityR.Override(1);layer.opacityG.Override(0);layer.opacityB.Override(0);layer.opacityA.Override(0);
+                    layer.altitude.Override(1400);layer.lighting.Override(true);layer.thickness.Override(.7f);layer.distortionMode.Override(CloudDistortionMode.Procedural);
+                    layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=90,multiplyValue=1});
+                }
+                var mist=rainProfile.Add<Fog>();mist.enabled.Override(true);mist.colorMode.Override(FogColorMode.SkyColor);mist.meanFreePath.Override(420);
+                mist.baseHeight.Override(0);mist.maximumHeight.Override(400);mist.maxFogDistance.Override(6000);mist.enableVolumetricFog.Override(false);
+                var grade=rainProfile.Add<ColorAdjustments>();grade.saturation.Override(-22);grade.contrast.Override(4);
+                rainProfile.Add<WhiteBalance>().temperature.Override(-14);
+                rainVolume=new GameObject("Rain").AddComponent<Volume>();rainVolume.isGlobal=true;rainVolume.priority=25;rainVolume.sharedProfile=rainProfile;
+            }
+            rainVolume.weight=1;
+            bool night=time==SpatialDaytime.Time.Night;
+            if(sun.TryGetComponent<HDAdditionalLightData>(out var veiled))veiled.shadowDimmer=.55f;
+            sun.intensity*=night?.45f:.22f;sun.color=Color.Lerp(sun.color,new Color(.86f,.92f,1),.6f);
+            rainExposure.fixedExposure.Override(night?.45f:SpatialDaytime.For(time).Exposure-(time==SpatialDaytime.Time.Day?3.5f:2.9f));
+        }
         public void Apply(SpatialDaytime.Time time)
         {
             if(sun==null)
@@ -36,12 +76,13 @@ namespace VectorLab.Game
                 if(sun.TryGetComponent<HDAdditionalLightData>(out var data)){data.useContactShadow.useOverride=true;data.useContactShadow.@override=true;}
                 dayRotation=sun.transform.rotation;dayIntensity=sun.intensity;dayColor=sun.color;
             }
+            if(!rain&&sun.TryGetComponent<HDAdditionalLightData>(out var clear))clear.shadowDimmer=1;
             ShowClouds(time);
             if(time==SpatialDaytime.Time.Day)
             {
                 sun.transform.rotation=dayRotation;sun.intensity=dayIntensity;sun.color=dayColor;
                 if(volume!=null)volume.weight=0;
-                return;
+                Overcast(time);return;
             }
             if(volume==null)
             {
@@ -54,7 +95,7 @@ namespace VectorLab.Game
             var look=SpatialDaytime.For(time);
             sun.transform.rotation=Quaternion.Euler(look.Elevation,look.Azimuth,0);
             sun.intensity=look.Lux;sun.color=look.Tint;
-            exposure.fixedExposure.Override(look.Exposure);volume.weight=1;
+            exposure.fixedExposure.Override(look.Exposure);volume.weight=1;Overcast(time);
         }
         // Drifting clouds painted on the sky, lit by the sun or moon.
         private void ShowClouds(SpatialDaytime.Time time)
@@ -135,7 +176,9 @@ namespace VectorLab.Game
         }
         public void Release()
         {
-            if(sun!=null)Apply(SpatialDaytime.Time.Day);
+            rain=false;if(sun!=null)Apply(SpatialDaytime.Time.Day);
+            if(rainVolume!=null)Object.Destroy(rainVolume.gameObject);if(rainProfile!=null)Object.Destroy(rainProfile);if(rainMap!=null)Object.Destroy(rainMap);
+            rainVolume=null;rainProfile=null;rainClouds=null;rainMap=null;rainExposure=null;
             if(volume!=null)Object.Destroy(volume.gameObject);
             if(profile!=null)Object.Destroy(profile);
             if(cloudVolume!=null)Object.Destroy(cloudVolume.gameObject);

@@ -65,6 +65,8 @@ namespace VectorLab
                 if(twoSided){material.SetFloat("_DoubleSidedEnable",1);material.SetFloat("_DoubleSidedNormalMode",2);}
             }
             Make("Asphalt","Asphalt",24,.30f,"AsphaltDetail",1.5f);
+            var wet=Make("WetAsphalt","Asphalt",24,1,"AsphaltDetail",1.5f);wet.SetTexture("_MaskMap",Picture("PuddleMask"));wet.SetColor("_BaseColor",new Color(.52f,.53f,.55f));
+            wet.SetFloat("_DetailAlbedoScale",.8f);wet.SetFloat("_DetailNormalScale",.55f);wet.SetFloat("_DetailSmoothnessScale",.5f);
             Make("Concrete","Concrete",12,.28f,"ConcreteDetail",1.5f);
             Make("Grass","Grass",48,.14f,"GrassDetail",2.5f).SetFloat("_DetailAlbedoScale",1.5f);
             var road=Make("DirtRoad","DirtRoad",0,.14f,"GravelDetail");road.SetTextureScale("_DetailMap",new Vector2(4.6f,9.2f));Cut(road,false);
