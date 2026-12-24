@@ -114,6 +114,12 @@ internal static class Program
         yield return ("spatial-h-pattern",SpatialHPatternChecks);
         yield return ("spatial-force-feedback",SpatialForceFeedbackChecks);
         yield return ("spatial-gamepad-rumble",SpatialGamepadRumbleChecks.Run);
+        yield return ("menu-settings-format",VectorLab.GameMenuChecks.Format);
+        yield return ("menu-settings-files",VectorLab.GameMenuChecks.Files);
+        yield return ("menu-bindings",VectorLab.GameMenuChecks.Bindings);
+        yield return ("menu-input",VectorLab.GameMenuChecks.Input);
+        yield return ("menu-navigation",VectorLab.GameMenuChecks.Navigation);
+        yield return ("menu-text",VectorLab.GameMenuChecks.Text);
         yield return ("spatial-feedback-output",SpatialFeedbackOutputChecks);
         yield return ("spatial-ffb-discovery-abi",SpatialFfbDiscoveryChecks);
         yield return ("spatial-native-virtual-profile",SpatialNativeVirtualProfileChecks);
