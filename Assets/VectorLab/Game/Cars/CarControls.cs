@@ -104,6 +104,9 @@ namespace VectorLab.Research
             held[which]=way;
         }
 
+        // The widest open window, 0 to 1.
+        public float Opening{get{float most=0;for(int i=0;i<Windows;i++)most=Math.Max(most,Window(i));return most;}}
+
         // ---- Defrosters ----
 
         public bool FrontDefroster,RearDefroster;

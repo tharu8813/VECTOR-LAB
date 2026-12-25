@@ -23,8 +23,9 @@ namespace VectorLab.Game
         private Volume closedVolume;
         private VolumeProfile closedProfile;
         private Material puddles;
-        private RenderTexture wetMask;
-        private int wetState=-1;
+        // One for every road that is getting wet, by its picture.
+        private sealed class WetPicture{public RenderTexture Mask;public int State=-1;}
+        private readonly System.Collections.Generic.Dictionary<Texture,WetPicture> wetPictures=new System.Collections.Generic.Dictionary<Texture,WetPicture>();
         // Name of the second light in the sky, so nobody takes it for the sun.
         public const string MoonName="Moon";
         // Size of the picture made by tools/CloudMap/clouds.cjs, one byte per pixel.
@@ -51,16 +52,53 @@ namespace VectorLab.Game
         }
         // A closed grey sky takes most of the sun; what is left comes from everywhere.
         private static readonly Color Veil=new Color(.86f,.92f,1);
+        // Closed clouds let no beam of the low sun through; it would paint the streets red.
+        private static float Veiled(in SpatialSkyClock.Look look,float cover)=>cover*(1-(float)SpatialSkyClock.Smooth((look.SunHeight-5)/20));
+        private static float Dusk(in SpatialSkyClock.Look look,float cover)=>Veiled(look,cover)*(float)SpatialSkyClock.Smooth((look.SunHeight+6)/5);
+        private float hourExposure,eyes;
         private void Expose(in SpatialSkyClock.Look look,float cover)
         {
             // The first clouds take little light, so the camera opens later than they come.
-            exposure.fixedExposure.Override(Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f)));
+            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f));exposure.fixedExposure.Override(hourExposure+eyes);
+        }
+        public void Eyes(float stops)
+        {if(exposure==null||Mathf.Abs(stops-eyes)<.002f)return;eyes=stops;exposure.fixedExposure.Override(hourExposure+eyes);}
+        // Where the lamps shine: x to the right and y up, -1 to 1 over the cone. A low beam ends in a flat
+        // line on the left, where the others come from, and climbs by 15 degrees on the own side.
+        // After the pattern of the rules for lamps in right-hand traffic (ECE R112); the brightness inside it is drawn by eye.
+        private Texture2D beam,spread,tall;
+        private static Texture2D Pattern(string name,System.Func<float,float,float> at)
+        {
+            const int n=128;var map=new Texture2D(n,n,TextureFormat.RGBA32,false,true){name=name,wrapMode=TextureWrapMode.Clamp};var p=new Color32[n*n];
+            for(int j=0;j<n;j++)for(int i=0;i<n;i++)
+            {
+                float x=(i+.5f)/n*2-1,y=(j+.5f)/n*2-1,rim=1-Mathf.SmoothStep(0,1,(Mathf.Sqrt(x*x+y*y)-.86f)/.12f);byte v=(byte)(255*Mathf.Clamp01(at(x,y))*rim);p[j*n+i]=new Color32(v,v,v,255);
+            }
+            map.SetPixels32(p);map.Apply(false,false);return map;
+        }
+        private static float Under(float y,float line,float soft)=>Mathf.SmoothStep(0,1,(line+soft*.5f-y)/soft);
+        private const float LowCone=42,HighCone=26,NearCone=96;
+        private void DrawBeams()
+        {
+            if(beam!=null)return;
+            float Bell(float v,float wide)=>Mathf.Exp(-v*v/(wide*wide));
+            // The lamp is tipped down; its cut lies this far above its axis (see Tilt).
+            beam=Pattern("Low beam",(x,y)=>
+            {
+                float line=.065f+Mathf.Max(0,x)*Mathf.Tan(15*Mathf.Deg2Rad)*Mathf.Clamp01(1-Mathf.Max(0,x-.45f)*2),down=line-y;
+                float hot=Bell(x-.08f,.34f)*Bell(down-.06f,.16f),wide=Bell(x,.66f)*Bell(down-.12f,.52f);
+                return Under(y,line,.030f)*(.60f*hot+.40f*wide)+.02f;
+                // The rest above the line reaches signs, which throw it back.
+            });
+            tall=Pattern("High beam",(x,y)=>.75f*Bell(x,.40f)*Bell(y,.34f)+.25f*Bell(x,.85f)*Bell(y+.15f,.55f));
+            float high=Mathf.Tan(7.4f*Mathf.Deg2Rad)/Mathf.Tan(NearCone*.5f*Mathf.Deg2Rad);
+            spread=Pattern("Near light",(x,y)=>Under(y,high,.10f)*(.35f+.65f*Bell(x,.75f)));
         }
         public void Show(in SpatialSkyClock.Look look,float cover)
         {
             if(!FindSky())return;
             Expose(look,cover);bool night=look.SunHeight<=-SpatialSkyClock.MoonUp;
-            Shine(sun,sunData,Quaternion.LookRotation(SpatialSkyClock.SunWay(look),Vector3.up),look.SunLux*Mathf.Pow(.22f,cover),Color.white,look.SunShare,!night);
+            Shine(sun,sunData,Quaternion.LookRotation(SpatialSkyClock.SunWay(look),Vector3.up),look.SunLux*Mathf.Pow(.22f,cover),Color.white,look.SunShare*(1-.95f*Veiled(look,cover)),!night);
             Shine(moon,moonData,Quaternion.Euler((float)look.MoonAngle,(float)SpatialSkyClock.Azimuth,0),look.MoonLux*Mathf.Pow(.45f,cover),new Color(.72f,.82f,1),1,night);
             void Shine(Light light,HDAdditionalLightData data,Quaternion turn,float lux,Color color,float share,bool main)
             {
@@ -118,19 +156,20 @@ namespace VectorLab.Game
             clouds.layerA.opacityR.Override(HdrpGraphicsPreset.FairClouds||cover<=0?.9f*(1-cover):0);clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
             // Equal steps of cover add equal amounts of mist.
             haze.meanFreePath.Override(1/Mathf.Lerp(1/3200f,1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
-            grade.contrast.Override(Mathf.Lerp(6,4,cover));grade.saturation.Override(Mathf.Lerp(4,-22,cover));balance.temperature.Override(-14*cover);
+            grade.contrast.Override(Mathf.Lerp(6,4,cover));grade.saturation.Override(Mathf.Lerp(4,-22,cover)-15*Dusk(look,cover));balance.temperature.Override(-14*cover-20*Dusk(look,cover));
         }
         // Smoothness of a road that gets wet or dries: the film evenly, the puddles where the picture has them.
-        public Texture WetMask(Texture soaked,float film,float puddle)
+        public Texture WetMask(Texture soaked,float film,float puddle,float dry)
         {
             if(soaked==null||film<=0&&puddle<=0)return null;
             if(film>=1&&puddle>=1)return soaked;
             int state=Mathf.RoundToInt(film*200)*256+Mathf.RoundToInt(puddle*200);
-            if(wetMask!=null&&state==wetState&&wetMask.IsCreated())return wetMask;
+            if(!wetPictures.TryGetValue(soaked,out var wet))wetPictures[soaked]=wet=new WetPicture();var wetMask=wet.Mask;
+            if(wetMask!=null&&state==wet.State&&wetMask.IsCreated())return wetMask;
             if(puddles==null){var shader=Resources.Load<Shader>("VectorLabWetRoad");if(shader==null)return soaked;puddles=new Material(shader);}
             if(wetMask==null)
-                wetMask=new RenderTexture(soaked.width,soaked.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Wet road",useMipMap=true,autoGenerateMips=true,wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=12};
-            puddles.SetVector("_Wet",new Vector4(film,puddle,.30f,0));Graphics.Blit(soaked,wetMask,puddles);wetState=state;return wetMask;
+                wet.Mask=wetMask=new RenderTexture(soaked.width,soaked.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Wet road",useMipMap=true,autoGenerateMips=true,wrapModeU=soaked.wrapModeU,wrapModeV=soaked.wrapModeV,filterMode=FilterMode.Trilinear,anisoLevel=12};
+            puddles.SetVector("_Wet",new Vector4(film,puddle,dry,0));Graphics.Blit(soaked,wetMask,puddles);wet.State=state;return wetMask;
         }
         private IndirectLightingController bounce;
         public void Streets(bool town)
@@ -169,8 +208,8 @@ namespace VectorLab.Game
             var light=new GameObject(name).AddComponent<Light>();
             light.transform.SetParent(parent,false);
             light.type=LightType.Spot;var data=light.gameObject.AddComponent<HDAdditionalLightData>();
-            light.lightUnit=LightUnit.Candela;light.intensity=far?60000:3500;
-            light.spotAngle=far?26:85;light.innerSpotAngle=far?2:15;light.range=far?180:45;
+            light.lightUnit=LightUnit.Candela;light.intensity=far?40000:2600;
+            light.spotAngle=far?LowCone:NearCone;light.innerSpotAngle=far?2:60;DrawBeams();if(!far)data.SetCookie(spread);light.range=far?180:45;
             light.color=new Color(1,.95f,.86f);light.shadows=LightShadows.None;
             if(far)
             {
@@ -180,14 +219,20 @@ namespace VectorLab.Game
             return light;
         }
         // Low beams end about 60 m ahead, high beams far down the road.
-        public void SetBeam(Light far,bool high){far.intensity=high?85000:34000;far.range=high?260:130;}
+        public void SetBeam(Light far,bool high)
+        {
+            DrawBeams();if(far.cookie==(high?tall:beam)&&far.range>0&&Mathf.Approximately(far.range,high?260:140))return;
+            far.spotAngle=high?HighCone:LowCone;far.innerSpotAngle=far.spotAngle*.95f;far.intensity=high?95000:40000;far.range=high?260:140;
+            if(far.TryGetComponent<HDAdditionalLightData>(out var data))data.SetCookie(high?tall:beam);
+        }
         public void Release()
         {
             if(sun!=null){Show(SpatialSkyClock.At(SpatialSkyClock.DayHour),0);sunData.EnableShadows(true);}
             foreach(var part in new Component[]{moon,volume,cloudVolume,closedVolume})if(part!=null)Object.Destroy(part.gameObject);
-            foreach(var part in new Object[]{profile,cloudProfile,closedProfile,cloudMap,rainMap,puddles,wetMask})if(part!=null)Object.Destroy(part);
+            foreach(var part in new Object[]{profile,cloudProfile,closedProfile,cloudMap,rainMap,puddles,beam,spread,tall})if(part!=null)Object.Destroy(part);
+            foreach(var wet in wetPictures.Values)if(wet.Mask!=null){wet.Mask.Release();Object.Destroy(wet.Mask);}wetPictures.Clear();beam=spread=tall=null;
             sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;
-            cloudMap=rainMap=null;puddles=null;wetMask=null;wetState=-1;
+            cloudMap=rainMap=null;puddles=null;
         }
     }
 }

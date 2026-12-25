@@ -2,7 +2,8 @@
 // run out from where it was struck, and the pieces left in a broken frame.
 // Texture coordinates: metres along and up the pane, distance from its edge,
 // pane number (8 for a lamp cover). In rain, drops that show the scene upside
-// down, wiped away in the fans of the wipers.
+// down, wiped away in the fans of the wipers. On the inside the mist of CabinAir:
+// it blurs and whitens the view, and clears where the defroster blows.
 Shader "Hidden/VectorLab/CarGlass"
 {
     Properties
@@ -18,6 +19,10 @@ Shader "Hidden/VectorLab/CarGlass"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
     float _Light,_Inside,_Water,_Falling;
+    // Mist on the windscreen in 12 by 6 fields from its lower edge, and on every window; the heated window and how warm it is.
+    float _MistFront[72],_MistPane[8];float4 _MistAt;
+    // Towards the sun, and how strong it is behind the glass.
+    float4 _Glare;
     float4 _Wipe[2],_WipeAt;
     float _WipeFan[48];
     // The larger drops, and for every cell of the windows those that touch it: see GlassDrops.
@@ -123,6 +128,21 @@ Shader "Hidden/VectorLab/CarGlass"
         }
         return float4(found*float3(1,1,saturate((.006-wide)*500)),swept);
     }
+    float Cloudy(float2 p){float2 c=floor(p),f=p-c;f*=f*(3-2*f);return lerp(lerp(Hash(c),Hash(c+float2(1,0)),f.x),lerp(Hash(c+float2(0,1)),Hash(c+1),f.x),f.y);}
+    float Mist(float2 p,int pane)
+    {
+        if(_MistAt.x<.5)return 0;
+        float m=_MistPane[pane];
+        if(pane==(int)_WipeAt.x)
+        {
+            float4 at=_DropPanes[pane];float2 q=saturate((p-at.xy)/(float2(at.z,_DropRows[pane])*.015))*float2(12,6)-.5;q+=.35*(Cloudy(p*45)-.5);
+            float2 f=frac(q);int2 most=int2(11,5),a=clamp((int2)floor(q),0,most),b=clamp((int2)floor(q)+1,0,most);
+            m=lerp(lerp(_MistFront[a.y*12+a.x],_MistFront[a.y*12+b.x],f.x),lerp(_MistFront[b.y*12+a.x],_MistFront[b.y*12+b.x],f.x),f.y);
+        }
+        // Threads in the rear window clear their own surroundings first.
+        else if(pane==(int)_MistAt.y)m*=lerp(1,smoothstep(.15,.95,abs(frac(p.y/.032)-.5)*2),_MistAt.z*step(.02,m));
+        return saturate(m*(.86+.28*Cloudy(p*140)));
+    }
     float4 Frag(Varyings i):SV_Target0
     {
         float3 view=normalize(-i.world),normal=normalize(i.normal);normal*=dot(normal,view)<0?-1:1;
@@ -166,6 +186,19 @@ Shader "Hidden/VectorLab/CarGlass"
             float3 water=seen*(1-.6*rim)*(1-tint*.6)+(sky*.10+.10*_Light)*spark+sky*fresnel*.5;
             float cover=saturate(max(drop.z,wet*.55*(1-saturate(wide*300))));
             color=lerp(color,water,cover);alpha=lerp(alpha,1,cover);
+        }
+        float mist=pane<8?Mist(i.data.xy,pane)*lerp(.6,1,_Inside):0;
+        if(mist>.004)
+        {
+            float2 screen=i.position.xy*_ScreenSize.zw;
+            float3 behind=SampleCameraColor(screen,lerp(1,4.6,mist)).rgb,around=SampleCameraColor(screen,6.5).rgb;
+            float3 dull=lerp(behind,around*.8+float3(.17,.18,.19)*_Light,.62*mist);float share=.96*smoothstep(0,.45,mist);
+            color=lerp(color,dull,share);alpha=lerp(alpha,1,share);
+        }
+        if(_Glare.w>0&&_Inside>.5&&pane<8)
+        {
+            // Dust, water and mist on the glass light up around a sun that shines in the driver's face.
+            float toward=saturate(dot(-view,_Glare.xyz));color+=float3(1,.90,.74)*_Glare.w*(.5*pow(toward,60)+.12*pow(toward,9))*(1+1.2*mist+.6*_Water);
         }
         color=lerp(color,float3(.62,.70,.72)*_Light,white*.8);alpha=lerp(alpha,.92,white);
         return float4(color,alpha);

@@ -116,6 +116,8 @@ namespace VectorLab.Research
             Vector3[,] Rows(params Vector3[][] rings){var p=new Vector3[round+1,rings.Length];for(int i=0;i<=round;i++)for(int k=0;k<rings.Length;k++)p[i,k]=rings[k][i];return p;}
             kit[Gloss].Sheet(Rows(Ring(-.0015f,.004f,.0008f),Ring(.0010f,.006f,.0024f),Ring(.0050f,.0095f,.0020f)),normal);
             kit[Black].Sheet(Rows(Ring(.0050f,.0095f,.0020f),Ring(.0068f,.011f,-.0030f),Ring(.0060f,.012f,-.0120f),Ring(-.0010f,.014f,-.0210f),Ring(-.0110f,.012f,-.0265f),Ring(-high+.0005f,.0004f,-.0285f)),normal*-1);
+            // Behind the glass: hides the mist and the rain on the windscreen, which are drawn after it.
+            Vector3 Corner(float x,float y)=>at+right*(x*wide)+up*(y*high)-normal*.0010f;kit[Gloss].Quad(Corner(-1,-1),Corner(1,-1),Corner(1,1),Corner(-1,1),normal);
             // The arm to the foot on the glass, with a joint at either end.
             var back=at-normal*.026f;var foot=new Vector3(at.x,1.222f,.478f);kit[Black].Rod(at-normal*.020f,back-normal*.007f,.0165f,.0125f,18);kit[Black].Rod(back,foot,.0082f,.0095f,14);kit[Black].Rod(foot,foot+new Vector3(0,.012f,.022f),.0165f,.0165f,18);
             // The tab against dazzle.

@@ -179,7 +179,7 @@ namespace VectorLab.Research
         {
             // Lamps, wipers and the rain on the glass outlast a new car.
             var lamps=controls.Lamps;var wiping=controls.Wiping;controls.Reset();controls.Lamps=lamps;controls.Wiping=wiping;
-            carView?.DryGlass();cameraShake.Reset();dropsReady=false;shoulder=0;driverHead.Reset();dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
+            carView?.DryGlass();cabinAir.Reset(AirOutside,AirDamp);mistTold=false;cameraShake.Reset();dropsReady=false;shoulder=0;driverHead.Reset();dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
         }
 
         // ---- Driver's seat ----

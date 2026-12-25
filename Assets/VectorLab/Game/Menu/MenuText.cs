@@ -116,6 +116,7 @@ namespace VectorLab.Game.Menu
             {"NoPower",new[]{"전원을 켜야 작동합니다","needs the ignition on"}},
             {"NeedsEngine",new[]{"시동을 걸어야 따뜻해집니다","Warms up with the engine running"}},
             {"WasherEmpty",new[]{"워셔액이 없습니다","The washer tank is empty"}},
+            {"Misted",new[]{"유리에 김이 서렸습니다","The windows are misted up"}},
             {"Defroster.Off",new[]{"끔","Off"}},
             {"Defroster.Front",new[]{"앞유리","Windscreen"}},
             {"Defroster.Rear",new[]{"뒷유리 열선","Rear window"}},
