@@ -490,11 +490,11 @@ namespace VectorLab.Research
                 }
                 double lane=lanes*wide;int right=l.AlongZ?1:-1;
                 // Nobody stops where the street just bends or runs past one that ends there.
-                bool Halts(SpatialCity.Crossing c,int onwards)=>c.Signalled||c.Arms==4||c.Arms==3&&!c.Arm[onwards];
+                bool Halts(SpatialCity.Crossing c,int onwards)=>c.Signalled||c.Zebra((onwards+2)%4)||c.Arms==4||c.Arms==3&&!c.Arm[onwards];
                 if(Halts(l.B,l.AlongZ?1:0))Stop(l.AlongZ,l.At,to-.1,right,lane);if(Halts(l.A,l.AlongZ?3:2))Stop(l.AlongZ,l.At,from+.1,-right,lane);
                 foreach(bool end in new[]{false,true})
                 {
-                    if(!(end?l.B:l.A).Walkers)continue;
+                    var c=end?l.B:l.A;if(!c.Walkers&&!c.Zebra((l.AlongZ?1:0)+(end?2:0)))continue;
                     // Zebra crossing between the stop line and the corner.
                     double z0=end?to+SpatialCity.CrosswalkFar:from-SpatialCity.CrosswalkNear,z1=end?to+SpatialCity.CrosswalkNear:from-SpatialCity.CrosswalkFar;
                     int bars=(int)((2*half-.4)/.9);for(int b=0;b<bars;b++)Line((b-(bars-1)*.5)*.9,z0,z1,.45,white);

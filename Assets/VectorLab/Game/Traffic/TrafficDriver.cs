@@ -5,7 +5,7 @@ namespace VectorLab.Game.Traffic
 {
     // One civilian driver. Reads the world, writes TrafficVehicle.Control and nothing
     // else of the car's motion.
-    public sealed class TrafficDriver
+    public sealed partial class TrafficDriver
     {
         private const double StopBeforeLine=1,SideMargin=.3,EmergencyNeed=4;
         private struct PathPoint{public TrafficVector P;public double S,Cap;}
@@ -26,6 +26,10 @@ namespace VectorLab.Game.Traffic
         private int followCursor;
         private double dangerTime,speedTarget,speedIntegral;
         private bool danger;
+        private readonly DriverSight sight;
+        public DriverSight Sight=>sight;
+        internal TrafficVehicle Know(TrafficVehicle other)=>sight.Know(other);
+        private TrafficVehicle urgent;
         private bool clearing; // turning left on yellow after waiting through green
 
         public int Destination{get;private set;}=-1;
@@ -42,6 +46,8 @@ namespace VectorLab.Game.Traffic
             this.world=world;Car=car;Personality=personality;random=new TrafficRandom(seed);
             followDelay=new double[Math.Max(1,(int)Math.Round(personality.Reaction/world.Dt))];
             for(int i=0;i<followDelay.Length;i++)followDelay[i]=personality.Acceleration;
+            // Somebody who comes into view is noticed after .4 to .6 s; braking begins later still.
+            sight=new DriverSight(world,car,.3+.6*personality.Reaction);
             nextThought=random.Next()*.2;speedTarget=car.Speed;
         }
 
@@ -90,14 +96,22 @@ namespace VectorLab.Game.Traffic
             Car.Wait=WaitReason.None;Car.WaitFor=-1;
             world.Near(Car.Position,Horizon+15,near);
             ThinkAboutLanes();
-            BuildPath();
+            BuildPath();if(world.Sight!=null)sight.Tidy();
+            double people=MindCrosswalks();
             double stop=ManageClaim();
-            double wish=FollowPath(stop),follow=FollowCars(stop,out double need);
+            double wish=Math.Min(people,FollowPath(stop)),follow=FollowCars(stop,out double need);
             followDelay[followCursor]=follow;followCursor=(followCursor+1)%followDelay.Length;
             double acceleration=Math.Min(wish,followDelay[followCursor]);
             // Emergency braking has its own, shorter reaction time.
             dangerTime=need>EmergencyNeed?dangerTime+world.Dt:0;
-            if(!danger&&dangerTime>=Personality.EmergencyReaction){danger=true;EmergencyStops++;}
+            if(!danger&&dangerTime>=Personality.EmergencyReaction){
+                danger=true;EmergencyStops++;
+                if(urgent!=null&&urgent.External)
+                {
+                    double d=(urgent.Position-Car.Position).Length-Car.Length*.5;var s=sight.Of(world.Vehicles[urgent.Id]);
+                    world.Record.Add(new StreetDecision{Time=world.Time,Driver=true,Who=Car.Id,Seen=urgent.Id,Crosswalk=minded?.Id??-1,Hidden=s!=null&&!s.Visible,Meeting=d/Math.Max(Car.Speed,.1),Distance=d,Choice=StreetChoice.Brake,At=Car.Position});
+                }
+            }
             else if(danger&&(need<1.5||Car.Speed<.05))danger=false;
             Car.Control=Pedals(danger?-20:acceleration);
             Car.Control.Steer=Steer();
@@ -310,10 +324,10 @@ namespace VectorLab.Game.Traffic
                 bool canStop=Car.Speed*Car.Speed/(Car.Speed>14.5?6.6:5)+Car.Speed*.15<stop;
                 var color=world.Arbiter.Color(connector);
                 bool open=color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
-                if(!canStop||open&&IsFirst())return double.PositiveInfinity;
+                if(!canStop||open&&IsFirst()&&!holdAtLine)return double.PositiveInfinity;
                 Car.Claim=-1;
             }
-            if(stop>DecisionDistance||Car.Claim>=0||changing||!IsFirst())return stop;
+            if(stop>DecisionDistance||Car.Claim>=0||changing||holdAtLine||!IsFirst())return stop;
             RoadLane c=world.Network.Lanes[connector];double slowest=c.SpeedLimit*Personality.SpeedFactor*world.Caution;
             foreach(double k in c.SegmentCurvature)slowest=Math.Min(slowest,Math.Sqrt(Personality.LateralAcceleration/Math.Max(k,1e-6)));
             // Long waits make drivers accept smaller gaps, never less than .6 s.
@@ -383,12 +397,13 @@ namespace VectorLab.Game.Traffic
         // need is the braking that avoids the most urgent car, for the emergency decision.
         private double FollowCars(double stop,out double need)
         {
-            double result=Personality.Acceleration;need=0;
+            double result=Personality.Acceleration;need=0;urgent=null;
             bool granted=Car.GrantUntil>world.Time;double margin=granted?.05:SideMargin,closest=double.PositiveInfinity;
             double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor*world.Caution,line=stop+StopBeforeLine+Car.Length*.5;
             foreach(int id in near)
             {
-                var other=world.Vehicles[id];if(other==Car)continue;
+                var other=world.Vehicles[id];if(other==Car||other.Waiting)continue;
+                if(other.External&&(other=sight.Know(other))==null)continue;
                 bool ahead=ProjectOnPath(other.Position,out double s,out double lateral,out TrafficVector direction);
                 double gap=0,speed=0;bool relevant=false;
                 if(ahead)
@@ -404,7 +419,7 @@ namespace VectorLab.Game.Traffic
                 if(!relevant)continue;
                 speed=Math.Max(0,speed);
                 double a=IntelligentDriver(Personality,Car.Speed,wanted,gap,speed);
-                result=Math.Min(result,a);need=Math.Max(need,NeededBraking(gap,speed,Math.Max(0,-other.Acceleration)));
+                result=Math.Min(result,a);double hard=NeededBraking(gap,speed,Math.Max(0,-other.Acceleration));if(hard>need){need=hard;urgent=other;}
                 if(Car.Speed<.5&&gap<Personality.StandstillGap+3&&gap<closest&&gap<stop+Personality.StandstillGap)
                 {closest=gap;Car.Wait=WaitReason.Leader;Car.WaitFor=other.Id;}
             }

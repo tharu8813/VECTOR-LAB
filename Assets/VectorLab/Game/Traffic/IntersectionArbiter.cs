@@ -54,7 +54,10 @@ namespace VectorLab.Game.Traffic
                 if(other==car)continue;
                 if(other.External)
                 {
-                    if(ExternalInWay(car,other,c,toLine,gapMargin,acceleration,turnSpeed)){blocker=other.Id;return WaitReason.Occupied;}
+                    // Somebody at the kerb is not in the way yet; drivers can only heed those they know of.
+                    if(other.Waiting||(other.Position-car.Position).SquareLength>110*110)continue;
+                    var known=car.Driver.Know(other);if(known==null)continue;
+                    if(ExternalInWay(car,known,c,toLine,gapMargin,acceleration,turnSpeed)){blocker=other.Id;return WaitReason.Occupied;}
                     continue;
                 }
                 if(other.Claim>=0)

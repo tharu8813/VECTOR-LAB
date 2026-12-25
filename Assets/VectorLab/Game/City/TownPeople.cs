@@ -136,6 +136,13 @@ namespace VectorLab.Research
             for(int i=0;i<Bones;i++)local[i]=i==0?lean[0]:lean[Parent[i]].Back*lean[i];
             float size=p.Joints[0].y;pelvis=new Vector3(p.Joints[0].x+hip.x*size,size*(1+hip.y),p.Joints[0].z+hip.z*size);
         }
+        // Turns the head that far to the left of straight ahead, the neck and shoulders going along a little.
+        public static void Glance(Turn[] local,double angle)
+        {
+            if(Math.Abs(angle)<1e-3)return;double d=-angle*180/Math.PI;
+            void Yaw(Bone b,double share){local[(int)b]=Turn.About(1,d*share)*local[(int)b];}
+            Yaw(Bone.Spine2,.12);Yaw(Bone.Neck,.36);Yaw(Bone.Head,.52);
+        }
         // Where a bone ends up, for checks.
         public static Vector3 Reach(Person p,Turn[] local,Vector3 pelvis,Bone bone,out Turn turn)
         {

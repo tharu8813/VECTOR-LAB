@@ -46,6 +46,15 @@ namespace VectorLab.Research
             public double Stop;
             // People cross at the signals inside the town.
             public bool Walkers=>Signalled&&!OnRing;
+            // Without signals they have marked crossings where a street or a road with parked cars meets a
+            // lane or ends at another; never over the avenue. Arm as above.
+            public bool Zebra(int arm)
+            {
+                if(Signalled||OnRing||Arms<3||!Arm[arm]||AlongX==Road.Avenue||AlongZ==Road.Avenue||AlongX==Road.Lane&&AlongZ==Road.Lane)return false;
+                bool z=arm%2==1;double way=arm<2?CrosswalkMiddle:-CrosswalkMiddle,side=(z?HalfX:HalfZ)+1.5;
+                return z?BlockAt(X-side,Z+way)!=null&&BlockAt(X+side,Z+way)!=null:BlockAt(X+way,Z-side)!=null&&BlockAt(X+way,Z+side)!=null;
+            }
+            public bool Crossable(int arm)=>Walkers?Arm[arm]:Zebra(arm);
             public double CrosswalkMiddle=>Stop-(CrosswalkNear+CrosswalkFar)*.5;
             public int Arms{get{int n=0;foreach(bool a in Arm)n+=a?1:0;return n;}}
         }

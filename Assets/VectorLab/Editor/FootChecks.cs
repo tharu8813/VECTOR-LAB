@@ -130,7 +130,8 @@ namespace VectorLab
                 life.Step();CityLife.Car chosen=null;TrafficVector at=default;
                 foreach(var car in life.Cars)
                 {
-                    if(car.Loose||car.Parked||car.Body.Speed<8||used.Contains(car))continue;var lane=life.World.Network.Lanes[car.Body.Lane];double s=car.Body.LaneDistance+36;
+                    if(car.Loose||car.Parked||car.Body.Speed<8||used.Contains(car))continue;var lane=life.World.Network.Lanes[car.Body.Lane];// Somebody out of nowhere: far enough for the time a driver needs to notice them.
+                    double s=car.Body.LaneDistance+Math.Max(36,car.Body.Speed*.9+car.Body.Speed*car.Body.Speed/14+5);
                     if(lane.IsConnector||s>lane.Length-14)continue;at=lane.PointAt(s);bool clear=true;foreach(var other in life.Cars)if(other!=car&&(other.Body.Position-at).Length<30&&!other.Parked)clear=false;
                     if(clear){chosen=car;break;}
                 }

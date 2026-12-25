@@ -57,6 +57,9 @@ namespace VectorLab.Game.Traffic
             Vehicles.Add(car);return car;
         }
 
+        // What hides one from the other; null when everybody sees everything.
+        public ITrafficSight Sight;
+        public readonly StreetRecord Record=new StreetRecord();
         // Share of their usual speed that drivers dare; below one in the rain.
         public double Caution=1;
         // A car that stood outside the traffic so far.
