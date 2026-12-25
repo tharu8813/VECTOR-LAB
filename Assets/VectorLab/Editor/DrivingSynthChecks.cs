@@ -116,7 +116,7 @@ namespace VectorLab
             void Add(double at,RefinedDrivingSound.Kind kind,double gain,DrivingSynth.Place from,DrivingSynth.Place? to=null,double through=.35,bool within=false)=>hits.Add((at,kind,gain,from,to??from,through,within));
             Add(28.4,RefinedDrivingSound.Kind.Crash,.95,front);Add(28.46,RefinedDrivingSound.Kind.GlassBreak,.6,front);Add(30,RefinedDrivingSound.Kind.Knock,.5,front);
             // Left kerb front and rear, then the right one; a gear change; four strokes of the wipers.
-            Add(37,RefinedDrivingSound.Kind.Kerb,.8,DrivingSynth.Wheel(0),through:.6);Add(37.33,RefinedDrivingSound.Kind.Kerb,.9,DrivingSynth.Wheel(2),through:.6);Add(39,RefinedDrivingSound.Kind.Kerb,.8,DrivingSynth.Wheel(1),through:.6);Add(39.33,RefinedDrivingSound.Kind.Kerb,.9,DrivingSynth.Wheel(3),through:.6);
+            Add(37,RefinedDrivingSound.Kind.Kerb,.8,DrivingSynth.Blow(0),through:.6);Add(37.33,RefinedDrivingSound.Kind.Kerb,.9,DrivingSynth.Blow(2),through:.6);Add(39,RefinedDrivingSound.Kind.Kerb,.8,DrivingSynth.Blow(1),through:.6);Add(39.33,RefinedDrivingSound.Kind.Kerb,.9,DrivingSynth.Blow(3),through:.6);
             Add(34,RefinedDrivingSound.Kind.Shift,.07,box,through:.7);for(int k=0;k<6;k++)Add(48+k*.7,RefinedDrivingSound.Kind.Wiper,.12,k%2==0?b:a,k%2==0?a:b,.6);
             for(int at=0;at*960<mix.Length;at++)
             {

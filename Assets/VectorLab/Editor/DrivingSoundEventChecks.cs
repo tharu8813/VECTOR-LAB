@@ -38,7 +38,7 @@ namespace VectorLab
                 double hardest=0;int struck=-1;for(int n=0;n<events.Count;n++){var x=events[n];told.Hits[x.Wheel]++;told.Hardest[x.Wheel]=Math.Max(told.Hardest[x.Wheel],x.Impulse);if(x.Gain>hardest){hardest=x.Gain;struck=x.Wheel;}
                     if(told.First[x.Wheel]<0){told.First[x.Wheel]=i;told.At[x.Wheel]=s.Center.z;}}
                 var state=new DrivingSynth.State{Active=true,Rpm=s.Powertrain.EngineRpm,Load=.1,Speed=s.ForwardSpeed,Cylinders=6,Inside=1,Wheels=true,HeadRight=-.36,HeadUp=1.1,HeadAhead=-.12};for(int w=0;w<4;w++){state.SlideAt[w]=events.Slide[w];state.ContactAt[w]=events.Contact[w];}
-                with.Set(state);without.Set(state);for(int n=0;n<events.Count;n++)with.Strike(thump,events[n].Gain*.8,1,DrivingSynth.Wheel(events[n].Wheel),through:.6);
+                with.Set(state);without.Set(state);for(int n=0;n<events.Count;n++)with.Strike(thump,events[n].Gain*.8,1,DrivingSynth.Blow(events[n].Wheel),through:.6);
                 with.Fill(a,2);without.Fill(b,2);double l=0,r=0;int onset=-1;for(int k=0;k<PerTick;k++){double x=a[2*k]-b[2*k],y=a[2*k+1]-b[2*k+1];l+=x*x;r+=y*y;if(onset<0&&Math.Abs(x)+Math.Abs(y)>2e-4)onset=k;}
                 l=Math.Sqrt(l/PerTick);r=Math.Sqrt(r/PerTick);
                 double before=rumble.Current.Low;var level=rumble.Step(1/120.0,new SpatialGamepadRumble.Input(s.ForwardSpeed,RefinedDrivingSound.TireGain(tick.TireLoss,1/120.0,s.ForwardSpeed),0,tick.MeanLoads.Front,tick.MeanLoads.Rear,tick.FrontLeftCurbImpulse+tick.FrontRightCurbImpulse,tick.AbsWheelMask!=0,hardest));
@@ -82,8 +82,7 @@ namespace VectorLab
                 Require(t.EyeMost<1.02*t.BodyMost,F($"No second blow for the view: {t.EyeMost:F4} m/s in a tick, body {t.BodyMost:F4}"));
                 all+=F($" | {name}: tick {t.First[f]} front {t.Hardest[f]:F0} N s, rear {t.First[r]-t.First[f]} ticks later {t.Hardest[r]:F0} N s; sound after {t.Onset*1000.0/Rate:F2} ms, near ear +{20*Math.Log10(near/far):F1} dB; motors {t.RumbleBefore:F2}>{t.RumbleAt:F2}; steering {t.Kick:+0.000;-0.000} N m; body after {(t.BodyTick-t.First[f])*1000/120.0:F0} ms, eye/body {t.EyeMost/t.BodyMost:F2}");
             }
-            // The driver sits on the left: the left wheel is almost ahead of him, the right one clearly to the right.
-            double turn=10*Math.Log10(runs[0].Left/runs[0].Right*runs[2].Right/runs[2].Left);Require(runs[2].Right>runs[2].Left&&turn>1.5,F($"The two sides sound {turn:F1} dB apart"));all+=F($" | sides {turn:F1} dB apart for the driver");
+            double turn=10*Math.Log10(runs[0].Left/runs[0].Right*runs[2].Right/runs[2].Left);Require(runs[2].Right>runs[2].Left&&runs[0].Left>runs[0].Right&&turn>3,F($"The two sides sound {turn:F1} dB apart"));all+=F($" | sides {turn:F1} dB apart for the driver");
             Require(runs[0].Kick*runs[2].Kick<0,"The steering is kicked the other way from the other side");
             Require(runs[1].Hits[0]+runs[1].Hits[1]+runs[1].Hits[2]+runs[1].Hits[3]==0,"No blows on a flat road");
             Debug.Log("VECTOR LAB ONE-SIDED KERB PASS"+all+" | Logs/ResearchHarness/kerb-*.csv");

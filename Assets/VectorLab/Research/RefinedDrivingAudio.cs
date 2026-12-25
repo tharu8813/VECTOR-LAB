@@ -46,7 +46,7 @@ namespace VectorLab.Research
         public static double Away(float metres)=>1-1/(1+Math.Max(0,metres-1)/4.5);
         // A wheel against a kerb: felt through the body as much as heard.
         public void Kerb(int wheel,double gain)
-        {if(impactCooldown<=0)Play(RefinedDrivingSound.Kind.Kerb,gain*1.15,.06,DrivingSynth.Wheel(wheel),through:.6);}
+        {if(impactCooldown<=0)Play(RefinedDrivingSound.Kind.Kerb,gain*1.15,.06,DrivingSynth.Blow(wheel),through:.6);}
         public void Impact(float gain,DrivingSynth.Place from)
         {
             if(gain<=0||impactCooldown>0)return;

@@ -78,6 +78,8 @@ namespace VectorLab.Research
                 OpenWindows(ref state);PlaceEars(ref state,dt);
                 for(int i=0;i<4;i++)if(pendingKerb[i]>0)drivingAudio.Kerb(i,pendingKerb[i]);
                 drivingAudio.Impact(pendingImpact,pendingFrom);
+                if(soundRecorder!=null&&(pendingImpact>0||Array.Exists(pendingKerb,x=>x>0)))
+                    Debug.Log(FormattableString.Invariant($"VECTOR LAB HEARD | kerb {pendingKerb[0]:F2} {pendingKerb[1]:F2} {pendingKerb[2]:F2} {pendingKerb[3]:F2}, hit {pendingImpact:F2} from {pendingFrom.Right:F1} {pendingFrom.Ahead:F1} | ears {state.HeadRight:F2} {state.HeadUp:F2} {state.HeadAhead:F2}, look {state.Look:F2}, walls {state.WallLeft:F1} {state.WallRight:F1}"));
                 drivingAudio.Update(true,state,heard,pendingShift,dt,controls,powertrain.Lever,spatialParkingBrake);
             }
             else drivingAudio?.Stop();
@@ -132,14 +134,14 @@ namespace VectorLab.Research
             else soundCaptions.Clear();
             windowsGone=gone;
         }
-        // Newest at the bottom, just above the instruments.
-        private void DrawCaptions(float middle,float foot)
+        // At the lower left, above the picture of the damage: clear of the car and of the instruments. Newest at the bottom.
+        private void DrawCaptions(float left,float foot)
         {
             for(int i=soundCaptions.Shown.Count-1;i>=0;i--)
             {
                 string text=PlayerText(soundCaptions.Shown[i].Text);float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+58;
-                UiBox(middle-width*.5f,foot-34,width,34,new Color(0,0,0,.78f),6);UiPicture(UiIcon.Sound,middle-width*.5f+12,foot-27,20,UiMark);
-                UiLabel(Scaled(middle-width*.5f+40,foot-34,width-46,33),text,menuLabel,UiText);foot-=38;
+                UiBox(left,foot-34,width,34,new Color(0,0,0,.78f),6);UiPicture(UiIcon.Sound,left+12,foot-27,20,UiMark);
+                UiLabel(Scaled(left+40,foot-34,width-46,33),text,menuLabel,UiText);foot-=38;
             }
         }
     }

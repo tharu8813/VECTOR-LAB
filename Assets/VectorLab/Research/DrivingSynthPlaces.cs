@@ -16,6 +16,9 @@ namespace VectorLab.Research
         public const double Sound=343;
         public static readonly Place Engine=new Place(0,1.45),Pipe=new Place(.45,-2.2),Dash=new Place(0,.75),Lever=new Place(.05,.15);
         public static Place Wheel(int i)=>new Place((i&1)==0?-.78:.78,i<2?1.35:-1.35);
+        // A struck wheel is placed farther out than it is: from the seat the near front wheel is almost straight ahead
+        // and would tell nothing about its side. Chosen for the player, not measured.
+        public static Place Blow(int i)=>new Place((i&1)==0?-1.7:1.5,i<2?.9:-1.1);
         // Seconds between the ears for a sound straight from the side.
         public const double EarDelay=.00066;
 
