@@ -186,7 +186,7 @@ namespace VectorLab.Research
         public bool RoadHandling
         {
             get=>roadHandling;
-            set{roadHandling=value;Rig.FrontLateralStiffness=value?RefinedDrivingHandling.RoadFrontStiffness:1;}
+            set{roadHandling=value;Rig.TcsWholeFriction=value;Rig.FrontLateralStiffness=value?RefinedDrivingHandling.RoadFrontStiffness:1;}
         }
         private bool roadHandling;
         public Vector3 LastAirImpulse { get; private set; }
@@ -289,7 +289,7 @@ namespace VectorLab.Research
             FollowOrigin();FollowObstacles();
             LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
-            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip);
+            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip,Car.SteeringLock);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),

@@ -434,6 +434,8 @@ namespace VectorLab.Research
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
+        // Road cars pull away with all the grip there is; the research car keeps its first controller.
+        public bool TcsWholeFriction { get; set; }
         public double PhysicalEngineOmega { get; private set; }=SpatialEngineClutch.IdleOmega;
         public bool PhysicalEngineRunning { get; private set; }=true;
         private double lowEngineSpeedSeconds;
@@ -1072,7 +1074,7 @@ namespace VectorLab.Research
                 surface*=factor;
             }
             return SpatialTcsController.Limit(speed,spin[i],TireRadius(i),WheelInertia,
-                requested,support.GroundForce,surface,h,TcsLaunchCompensation,driftSliceAllowance);
+                requested,support.GroundForce,surface,h,TcsLaunchCompensation,driftSliceAllowance,TcsWholeFriction);
         }
         private SpatialEscController.Result EvaluateEsc(RefinedTireDrive.Command[] commands,out bool valid)
         {

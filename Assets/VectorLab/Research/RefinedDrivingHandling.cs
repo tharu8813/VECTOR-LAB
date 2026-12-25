@@ -7,10 +7,10 @@ namespace VectorLab.Research
     public static class RefinedDrivingHandling
     {
         public const float MaximumSteering=26f;
-        public static float SteeringLimit(float speed)
+        public static float SteeringLimit(float speed,float full=MaximumSteering)
         {
             float t=Mathf.Clamp01((Mathf.Abs(speed)-4f)/14f);
-            return MaximumSteering+(11f-MaximumSteering)*t*t*(3-2*t);
+            return full+(11f-full)*t*t*(3-2*t);
         }
         // A keyboard always asks for full lock. On the road full input means
         // a .8 g request on plain tyres: the turn geometry for the 3.3 m wheelbase plus the
@@ -19,17 +19,17 @@ namespace VectorLab.Research
         // Road cars have the wider tyres and the lighter brakes at the back, so that
         // the front gives way first and the car runs wide instead of spinning.
         public const double RoadFrontGrip=.92,RoadRearGrip=1.15,RoadFrontBrake=1.7,RoadRearBrake=.8;
-        public static float RoadSteeringLimit(float speed,double tireGrip=1)
+        public static float RoadSteeringLimit(float speed,double tireGrip=1,float full=MaximumSteering)
         {
             double v=Math.Max(1,Math.Abs(speed));
             // Nobody throws a car about at 180 km/h.
             double calm=1-.2*Math.Max(0,Math.Min(1,(v-35)/15));
-            return Math.Min(SteeringLimit(speed),(float)(RoadLateralG*calm*tireGrip*(3.3*9.81/(v*v)+
+            return Math.Min(SteeringLimit(speed,full),(float)(RoadLateralG*calm*tireGrip*(3.3*9.81/(v*v)+
                 (1/RoadFrontStiffness-1)/RefinedTireFriction.LateralGain)*180/Math.PI));
         }
-        public static float SteeringStep(float current,float input,float speed,float dt,bool road=false,double tireGrip=1)
+        public static float SteeringStep(float current,float input,float speed,float dt,bool road=false,double tireGrip=1,float full=MaximumSteering)
         {
-            float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed,tireGrip):SteeringLimit(speed));
+            float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed,tireGrip,full):SteeringLimit(speed));
             // On the road the wheel turns about as fast as hands can turn it.
             float rate=Mathf.Abs(input)<.001f?(road?70f:150f):road?45f:100f;
             float delta=target-current;

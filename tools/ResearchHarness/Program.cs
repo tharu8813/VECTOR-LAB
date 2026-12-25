@@ -218,6 +218,8 @@ internal static class Program
         yield return ("surface-marks",VectorLab.DrivingUxChecks.Surfaces);
         yield return ("coasting",VectorLab.CoastingChecks.Run);
         yield return ("coasting-probe",VectorLab.CoastingChecks.Probe);
+        yield return ("road-car",VectorLab.RoadCarChecks.Run);
+        yield return ("picture-rates",VectorLab.RoadCarChecks.PictureRates);
         yield return ("course-signs",VectorLab.DrivingUxChecks.Signs);
         yield return ("camera-follow",VectorLab.ControlsChecks.Follow);
         yield return ("camera-shake",VectorLab.ControlsChecks.Shake);

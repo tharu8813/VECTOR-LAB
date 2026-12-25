@@ -38,7 +38,7 @@ namespace VectorLab.Research
         public bool PedalLever;
         // R was chosen with the pedal: the forward pedal brings D back.
         public bool PedalReverse { get; private set; }
-        private double standing;
+        private double standing,released;
         private const double PedalReverseSeconds=.25;
         // Friction of an engine that is not fed, at one of the two driven wheels.
         internal double CoastTorque(double throttle)=>Gear==0||Shifting||throttle>0?0:
@@ -86,7 +86,7 @@ namespace VectorLab.Research
             EngineRpm=engineRpm;WheelTorque=meanWheelTorque;
         }
         public void Reset()
-        {Lever=null;Holding=Cranking=PedalReverse=false;standing=0;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
+        {Lever=null;Holding=Cranking=PedalReverse=false;standing=released=0;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
         // signed speed along chassis heading; driven wheel RPM signed.
         // Fill exactly the rear-drive commands consumed by StepDriven.
         public void Step(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,
@@ -157,12 +157,12 @@ namespace VectorLab.Research
                 while(way>0&&Gear<Car.Gears&&lastWheelRpm*Turns(Gear)>3500)Gear++;
             }
             bool interlock=throttlePedal>0&&way!=0&&signedSpeed*way<-.35,braking=brake>0||interlock;
-            double throttle=braking?0:throttlePedal;
+            double throttle=braking?0:throttlePedal;released=throttle>0||braking?0:released+dt;
             if(Gear>0&&!Shifting)
             {
                 double chosen=Car.GearboxRpm(lastWheelRpm,signedSpeed),turning=chosen*Turns(Gear);
                 if(Holding){if(Gear>1&&lastWheelRpm*Turns(Gear)<900){Gear--;ShiftRemaining=Car.ShiftSeconds;}}
-                else if(!braking&&throttle>0&&Car.ChangeUp(turning,throttle)&&Gear<Car.Gears){Gear++;ShiftRemaining=Car.ShiftSeconds;}
+                else if(!braking&&(throttle>0?Car.ChangeUp(turning,throttle):Car.EasesUp(turning,released))&&Gear<Car.Gears){Gear++;ShiftRemaining=Car.ShiftSeconds;}
                 else if(!braking&&Gear>1&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle)){Gear--;ShiftRemaining=Car.ShiftSeconds;}
             }
             double linked=Gear==0?0:lastWheelRpm*Turns(Gear);
@@ -189,6 +189,7 @@ namespace VectorLab.Research
             bool braking=brakePedal>0||interlock;
             int requested=gas&&!reverse?1:reverse&&!gas?-1:0;
             double throttle=!braking?(requested>0?throttlePedal:requested<0?reversePedal:0):0;
+            released=throttle>0||braking?0:released+dt;
             double wheelRpm=Math.Abs((rearLeftRpm+rearRightRpm)*.5);
             ShiftRemaining=Math.Max(0,ShiftRemaining-dt);
             if(!braking&&requested!=0&&Math.Abs(signedSpeed)<=.35&&Math.Sign(Gear)!=requested)
@@ -197,7 +198,7 @@ namespace VectorLab.Research
             if(Gear>0&&!Shifting&&!braking)
             {
                 double chosen=Car.GearboxRpm(wheelRpm,signedSpeed),turning=chosen*Turns(Gear);
-                if(throttle>0&&Car.ChangeUp(turning,throttle)&&Gear<Car.Gears)
+                if((throttle>0?Car.ChangeUp(turning,throttle):Car.EasesUp(turning,released))&&Gear<Car.Gears)
                 {Gear++;ShiftRemaining=Car.ShiftSeconds;}
                 else if(Gear>1&&Car.ChangeDown(turning,chosen*Turns(Gear-1),throttle))
                 {Gear--;ShiftRemaining=Car.ShiftSeconds;}
