@@ -111,8 +111,9 @@ namespace VectorLab.Research
             {spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);carName=gameSettings.LastCar;ResetPreview();PausePreview();}
             return true;
         }
-        private bool KeyHeld(DriveKey key){ReadyKeys();return Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]);}
-        private bool KeyPressed(DriveKey key){ReadyKeys();return Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]);}
+        // Somebody typing on this computer does not disturb the menu check.
+        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
+        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
         private float MenuSteering(float input,bool keyboard)=>menu==null?input:steeringInput.Step(input,keyboard,gameSettings.SteeringSensitivity,Dt);
         private void PadProfileChanged()
         {
@@ -189,6 +190,8 @@ namespace VectorLab.Research
         }
         public string StoredPadProfile=>PlayerPrefs.GetString(PadProfileKey,"");
         public GraphicsPreset Advised=>AdvisedPreset();
+        public float ScreenAspect{get{var d=Display.main;return d.systemHeight>0?(float)d.systemWidth/d.systemHeight:16f/9;}}
+        public float ScreenShare=>Screen.fullScreen||Display.main.systemHeight<=0?1:Mathf.Min(1,(float)Screen.height/Display.main.systemHeight);
         public bool RayTracing=>GraphicsRenderer!=null&&GraphicsRenderer.RayTracing;
         public bool SystemKorean=>Application.systemLanguage==SystemLanguage.Korean;
         public bool CanResume=>solver!=null&&!failed&&!outsideTrack;

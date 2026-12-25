@@ -178,7 +178,9 @@ namespace VectorLab.Research
         }
         private void DrawTrip(float width,float height)
         {
-            UiLabel(Scaled(20,10,200,26),PlayerText("Trip"),menuLabel,UiMark);UiBox(20,40,width-40,1.5f,UiLine,1);
+            UiLabel(Scaled(20,10,200,26),PlayerText("Trip"),menuLabel,UiMark);
+            if(DefrosterState>0)UiLabel(Scaled(width-300,10,280,26),PlayerText("Key.Defroster")+"  "+PlayerText("Defroster."+DefrosterNames[DefrosterState]),menuRight,controls.Ignition?UiCaution:UiFaint);
+UiBox(20,40,width-40,1.5f,UiLine,1);
             float unit=gameSettings.Mph?1609.344f:1000,mean=tripSeconds>1?tripMetres/tripSeconds*3600/unit:0;int seconds=(int)tripSeconds;
             void Line(int row,string name,string value)
             {float y=50+row*40;UiLabel(Scaled(20,y,190,32),PlayerText(name),menuLabel,UiMuted);UiLabel(Scaled(width-190,y,170,32),value,menuRight,UiText);}
@@ -227,7 +229,7 @@ namespace VectorLab.Research
             void Assist(UiIcon icon,SpatialAssistHudData.Lamp lamp)=>
                 Lamp(icon,lamp==SpatialAssistHudData.Lamp.Active||lamp==SpatialAssistHudData.Lamp.Fault,lamp==SpatialAssistHudData.Lamp.Fault?UiSerious:UiCaution);
             if(controls.Shining==CarControls.Beam.High)Lamp(UiIcon.HighBeam,true,new Color(.35f,.6f,1));else Lamp(UiIcon.Lights,HeadlightsOn,green);
-            Lamp(UiIcon.Wipers,controls.Wiping!=CarControls.Wipers.Off,green);Lamp(UiIcon.Parking,spatialParkingBrake||assists.BrakeFailed,UiSerious);
+            Lamp(UiIcon.Wipers,controls.Wiping!=CarControls.Wipers.Off&&controls.Ignition,green);Lamp(UiIcon.Parking,spatialParkingBrake||assists.BrakeFailed,UiSerious);
             Assist(UiIcon.Abs,assists.Abs);Assist(UiIcon.Traction,assists.Tcs);Assist(UiIcon.Stability,assists.Esc);
             Lamp(UiIcon.Engine,power.Has(SpatialPowertrainHudData.Warning.EngineFailed|SpatialPowertrainHudData.Warning.Structure|SpatialPowertrainHudData.Warning.EngineHot|SpatialPowertrainHudData.Warning.DryCoolant),
                 power.Critical?UiSerious:UiCaution);
@@ -258,7 +260,7 @@ namespace VectorLab.Research
             if(!toldReady||completed<2){told=now;toldReady=true;return;}
             void Say(UiIcon icon,string text)=>Toast(icon,text);
             if(now.cameraMode!=told.Camera)Say(UiIcon.Camera,PlayerText("Camera."+now.cameraMode));
-            else if(now.Lamps!=told.Lights)Say(now.Lamps==CarControls.Beam.High?UiIcon.HighBeam:UiIcon.Lights,PlayerText("Key.Lights")+"  "+PlayerText("Beam."+now.Lamps));
+            else if(now.Lamps!=told.Lights)Say(now.Lamps==CarControls.Beam.High?UiIcon.HighBeam:UiIcon.Lights,PlayerText("Key.Lights")+"  "+PlayerText("Beam."+now.Lamps)+Unpowered);
             else if(now.spatialParkingBrake!=told.Parking)Say(UiIcon.Parking,PlayerText("Key.ParkingBrake")+"  "+PlayerText(now.spatialParkingBrake?"On":"Off"));
             else if(now.soundMuted!=told.Silent)Say(now.soundMuted?UiIcon.Silent:UiIcon.Sound,PlayerText("Sound")+"  "+PlayerText(now.soundMuted?"Off":"On"));
             else if(now.TimeOfDay!=told.Time)Say(UiIcon.Sun,PlayerText("Time."+now.TimeOfDay));

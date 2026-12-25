@@ -21,17 +21,18 @@ namespace VectorLab.Research
             public Vector3[] Vertices;
             public long Bends=-1;
             // Mirrors only.
-            public Vector3 Tilt;
-            public float Wide;
+            public Vector3 Tilt,Way,Centre,Normal;
+            // Of the bulge, 0 for flat glass.
+            public float Radius;
             public Camera Camera;
             public bool Seen;
         }
         private static readonly int PictureId=Shader.PropertyToID("_MainTex"),ShineId=Shader.PropertyToID("_Shine"),FlipId=Shader.PropertyToID("_Flip"),LinesId=Shader.PropertyToID("_Lines");
-        // The mirror under the roof: middle and half size, m.
-        private static readonly Vector3 Inner=new Vector3(0,1.165f,.40f);
-        private const float InnerWidth=.115f,InnerHeight=.031f;
+        private static readonly Vector3 Inner=MirrorView.Inner;
+        private const float InnerWidth=MirrorView.InnerWidth,InnerHeight=MirrorView.InnerHeight;
         private readonly Shader shader=Resources.Load<Shader>("VectorLabScreen");
-        private readonly Vector3 driver;
+        private Vector3 driver;
+        private float outward;
         private readonly List<Face> mirrors=new List<Face>();
         private readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
         // Unseen by the mirrors, or each would show itself in itself.
@@ -54,7 +55,7 @@ namespace VectorLab.Research
                 {
                     var shape=CarFace.Mirror(part,left);if(shape==null)continue;
                     var face=Show("Mirror "+(left?"left":"right"),shape,part,skin,under,.88f);
-                    face.Wide=left?1.5f:1.9f;Aim(face,new Vector3(left?-.07f:.07f,-.035f,-1),under,512,320);
+                    face.Radius=MirrorView.OuterRadius;Aim(face,MirrorView.OuterWay(left),under,512,320);
                 }
                 return;
             }
@@ -86,22 +87,30 @@ namespace VectorLab.Research
             var picture=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf){name=name,useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear,anisoLevel=4};
             owned.Add(picture);camera.targetTexture=picture;return camera;
         }
+        private void Turn(Face face)=>face.Tilt=MirrorView.Facing(face.Centre,driver,face.Way)-face.Normal;
+        // As a driver sets them after moving the seat; outward in degrees for the two outside.
+        public void Adjust(Vector3 eye,float outward)
+        {
+            if(eye==driver&&outward==this.outward)return;
+            driver=eye;this.outward=outward;
+            foreach(var face in mirrors){if(face.Radius>0)face.Way=MirrorView.OuterWay(face.Centre.x<0,outward);Turn(face);}
+        }
         // Turned in its housing so that the driver sees that way in its middle.
         private void Aim(Face face,Vector3 way,Transform under,int width,int height)
         {
-            face.Tilt=MirrorView.Facing(face.Shape.Centre,driver,way)-face.Shape.Normal;
+            face.Way=way;face.Centre=face.Shape.Centre;face.Normal=face.Shape.Normal;Turn(face);
             face.Camera=NewCamera(face.Item.name+" camera",under,width,height);face.Material.SetTexture(PictureId,face.Camera.targetTexture);mirrors.Add(face);
         }
         private void AddInner(Transform under,Material housing)
         {
             var part=new CarModel.Part{Vertices=new Vector3[4],Normals=new Vector3[4]};
-            var normal=MirrorView.Facing(Inner,driver,new Vector3(0,.002f,-1));MirrorView.Axes(normal,out var right,out var up);
+            var normal=MirrorView.Facing(Inner,driver,MirrorView.InnerWay);MirrorView.Axes(normal,out var right,out var up);
             for(int i=0;i<4;i++){part.Vertices[i]=Inner+right*(i%2==0?-InnerWidth:InnerWidth)+up*(i<2?-InnerHeight:InnerHeight);part.Normals[i]=normal;}
             var shape=CarFace.Plate(part.Vertices);
-            var face=new Face{Shape=shape,Vertices=part.Vertices,Wide=1.2f,Mesh=new Mesh{name="Mirror inside"},Material=new Material(shader){name="Mirror inside",renderQueue=2750}};
+            var face=new Face{Shape=shape,Vertices=part.Vertices,Mesh=new Mesh{name="Mirror inside"},Material=new Material(shader){name="Mirror inside",renderQueue=2750}};
             owned.Add(face.Mesh);owned.Add(face.Material);face.Material.SetFloat(ShineId,.85f);
             face.Mesh.vertices=part.Vertices;face.Mesh.uv=new[]{new Vector2(0,0),new Vector2(1,0),new Vector2(0,1),new Vector2(1,1)};face.Mesh.triangles=shape.Indices;
-            Place(face,"Mirror inside",under);Aim(face,new Vector3(0,.002f,-1),under,768,208);
+            Place(face,"Mirror inside",under);Aim(face,MirrorView.InnerWay,under,768,208);
             // Its housing, and the stem to the windscreen.
             void Box(string name,Vector3 at,Vector3 size,Quaternion turned)
             {
@@ -144,7 +153,8 @@ namespace VectorLab.Research
                 if(at.z<=0||at.x<-.12f||at.x>1.12f||at.y<-.12f||at.y>1.12f)continue;
                 // In the car's own axes, so that its lean does not turn the picture.
                 var seat=under.InverseTransformPoint(eye.transform.position);
-                if(!MirrorView.Through(seat,face.Shape.Centre,(face.Shape.Normal+face.Tilt).normalized,face.Shape.HalfWidth,face.Shape.HalfHeight,face.Wide,out var view))continue;
+                var glass=(face.Shape.Normal+face.Tilt).normalized;MirrorView.Bulge(seat,face.Shape.Centre,glass,face.Radius,out float across,out float upward);
+                if(!MirrorView.Through(seat,face.Shape.Centre,glass,face.Shape.HalfWidth*across,face.Shape.HalfHeight*upward,1,out var view))continue;
                 var camera=face.Camera;camera.transform.localPosition=view.Eye;camera.transform.localRotation=Quaternion.LookRotation(view.Forward,view.Up);
                 camera.nearClipPlane=view.Near;camera.farClipPlane=Math.Min(eye.farClipPlane,400);
                 camera.projectionMatrix=Matrix4x4.Frustum(view.Left,view.Rightmost,view.Bottom,view.Top,view.Near,camera.farClipPlane);

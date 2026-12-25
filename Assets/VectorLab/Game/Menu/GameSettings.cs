@@ -9,7 +9,8 @@ namespace VectorLab.Game.Menu
     public enum DriveKey
     {
         Forward, Reverse, Left, Right, Brake, ParkingBrake, GearUp, GearDown, LeverBack, LeverOn, Starter,
-        Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
+        Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn,
+        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
     }
     public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
@@ -27,7 +28,7 @@ namespace VectorLab.Game.Menu
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
-            "L","U","Comma","Period","Slash","O","G","F","R","C","Y","T","J","H","M","P"};
+            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","End","PageDown","PageUp","LeftBracket","RightBracket","F","R","C","Y","T","J","H","M","P"};
         private static readonly int[] DefaultPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;
@@ -56,6 +57,13 @@ namespace VectorLab.Game.Menu
         // Whether the camera looks a little where the car slides to.
         public bool SlideView=true;
         public InstrumentStyle Instruments;
+        // The driver's seat: angle of the view from bottom to top, degrees; the screen and how far the eyes are from it;
+        // centimetres and degrees of the seat, its back and the driver; the outer mirrors, degrees further out.
+        public readonly struct Span{public readonly float Least,Most,Usual,Step;public Span(float least,float most,float usual,float step){Least=least;Most=most;Usual=usual;Step=step;}}
+        public static readonly Span ViewSpan=new Span(20,100,60,1),InchSpan=new Span(10,100,27,1),AwaySpan=new Span(30,300,60,5),
+            SlideSpan=new Span(-8,8,0,1),HeightSpan=new Span(-3,5,0,1),LeanSpan=new Span(-6,8,0,1),TallerSpan=new Span(-6,6,0,1),MirrorSpan=new Span(0,12,0,1);
+        public float SeatView=60,ScreenInches=27,ScreenAway=60,SeatSlide,SeatHeight,SeatLean,EyeHeight,MirrorsOut;
+        public DriverSeat Seat=>new DriverSeat{Slide=SeatSlide*.01f,Height=SeatHeight*.01f,Lean=SeatLean,Taller=EyeHeight*.01f};
         public bool InvertCamera;
         public string LastMap="",LastTime="",LastWeather="",LastCar="";
         // How fast the clock runs; files from before there was one keep the chosen time.
@@ -211,6 +219,8 @@ namespace VectorLab.Game.Menu
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
+            Line("seatView",Number(SeatView));Line("screenInches",Number(ScreenInches));Line("screenAway",Number(ScreenAway));Line("seatSlide",Number(SeatSlide));Line("seatHeight",Number(SeatHeight));
+            Line("seatLean",Number(SeatLean));Line("eyeHeight",Number(EyeHeight));Line("mirrorsOut",Number(MirrorsOut));
             Line("gears",MenuJson.Quote(Gears.ToString()));
             Line("abs",Flag(Abs));
             Line("tcs",Flag(Tcs));
@@ -267,6 +277,9 @@ namespace VectorLab.Game.Menu
             if(Has("cameraSpeed",out item))bad|=!Ranged(item,MinCameraSpeed,MaxCameraSpeed,ref settings.CameraSpeed);
             if(Has("invertCamera",out item))bad|=!Flagged(item,ref settings.InvertCamera);
             if(Has("uiScale",out item)){float size=1;if(Ranged(item,0,9,ref size)&&Array.IndexOf(UiScales,size)>=0)settings.UiScale=size;else bad=true;}
+            void Within(string name,Span span,ref float target){if(root.TryGetValue(name,out var value))bad|=!Ranged(value,span.Least,span.Most,ref target);}
+            Within("seatView",ViewSpan,ref settings.SeatView);Within("screenInches",InchSpan,ref settings.ScreenInches);Within("screenAway",AwaySpan,ref settings.ScreenAway);Within("seatSlide",SlideSpan,ref settings.SeatSlide);
+            Within("seatHeight",HeightSpan,ref settings.SeatHeight);Within("seatLean",LeanSpan,ref settings.SeatLean);Within("eyeHeight",TallerSpan,ref settings.EyeHeight);Within("mirrorsOut",MirrorSpan,ref settings.MirrorsOut);
             // Files from before there was a lever.
             if(Has("manualGears",out item)){bool manual=false;bad|=!Flagged(item,ref manual);if(manual)settings.Gears=GearMode.Manual;}
             if(Has("gears",out item))bad|=!Named(item,ref settings.Gears);

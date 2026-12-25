@@ -150,6 +150,16 @@ namespace VectorLab.Research
                 }
             }
         }
+        // Water of the washer, for so many seconds, over the field of both wipers.
+        public void Spray(float seconds)
+        {
+            if(front<0||!(seconds>0))return;
+            for(int k=(int)Math.Ceiling(Math.Min(.1f,seconds)*3000);k>0&&Count<Most-256;k--)
+            {
+                var b=CarControls.Blades[k%2];b.At(Next(),.25f+.7f*(float)Math.Sqrt(Next()),out float x,out float y);
+                if(At(front,x,y)>=0)Add(front,x,y,.0011f+.0026f*Next()*Next());
+            }
+        }
         // How much rain a window catches.
         private float Open(int w,float speed)=>w==front?.25f+.5f*flat[w]+.06f*Math.Max(0,speed):wind[w]>.5f?.45f+.02f*Math.Abs(speed):(.25f+.5f*flat[w])/(1+.1f*Math.Abs(speed));
         // Two drops that touch are one.

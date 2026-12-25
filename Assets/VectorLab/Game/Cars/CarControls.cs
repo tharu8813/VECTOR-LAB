@@ -11,11 +11,26 @@ namespace VectorLab.Research
         public enum Signal { Off, Left, Right }
         public enum Wipers { Off, Interval, Slow, Fast }
 
+        // ---- Current ----
+
+        // Nothing but horn, hazard lights and brake lights, then the displays, then everything.
+        public enum Power { Off, Accessory, On }
+        public Power Supply { get; private set; }=Power.On;
+        // Lamps, signals, wipers, washer, windows and defrosters need the ignition. Their switches move without it.
+        public bool Ignition=>Supply==Power.On;
+        // The button without the brake: one step further each time; it also stops the engine.
+        public void PressPower()
+        {
+            if(EngineOn||Cranking){EngineOn=false;crank=0;Supply=Power.Accessory;return;}
+            Supply=(Power)(((int)Supply+1)%3);
+        }
+
         public Beam Lamps;
         // High beam while the lever is pulled, also with the lamps off.
         public bool Flash;
-        public Beam Shining=>Flash?Beam.High:Lamps;
+        public Beam Shining=>!Ignition?Beam.Off:Flash?Beam.High:Lamps;
         public bool Horn;
+        public bool Defrost;
 
         // ---- Turn signals ----
 
@@ -28,7 +43,7 @@ namespace VectorLab.Research
         private bool turned,wasLit;
         // Every change of the lamps, for the click of the relay; odd ones switch on.
         public int Clicks { get; private set; }
-        private bool Blinks=>Hazards||Turning!=Signal.Off;
+        private bool Blinks=>Hazards||Ignition&&Turning!=Signal.Off;
         private bool Lit=>Blinks&&blink<.5;
         public bool LeftLit=>Lit&&(Hazards||Turning==Signal.Left);
         public bool RightLit=>Lit&&(Hazards||Turning==Signal.Right);
@@ -54,14 +69,68 @@ namespace VectorLab.Research
         public float Wet { get; private set; }
         public readonly float[] Fan=new float[Strips];
 
+        // ---- Washer ----
+
+        // Held: water on the windscreen, and the wipers go along and twice more. Seconds that a full tank lasts.
+        public const double TankSeconds=60;
+        // The blades wait until the glass is wet.
+        public const double WetFirst=.45;
+        public const int StrokesAfter=2;
+        public bool Washing;
+        public float Fluid { get; private set; }=1;
+        public bool Spraying=>Washing&&Ignition&&Fluid>0;
+        private int after;
+        private double sprayed;
+
+        // ---- Windows ----
+
+        // Front left, front right, rear left, rear right: 0 shut, 1 open.
+        public const int Windows=4;
+        // Seconds from shut to open; a press shorter than a tap goes all the way by itself.
+        public const double WindowSeconds=3.5,Tap=.3;
+        private readonly double[] open=new double[Windows],pressed=new double[Windows];
+        private readonly int[] held=new int[Windows],alone=new int[Windows];
+        public float Window(int which)=>(float)open[which];
+        // For pictures.
+        public void PutWindow(int which,float to)=>open[which]=Math.Max(0,Math.Min(1,to));
+        // The state of its switch now: 1 down, -1 up, 0 let go. To be told every frame.
+        public void HoldWindow(int which,int way)
+        {
+            way=Math.Sign(way);
+            if(way==held[which])return;
+            // Any press ends a run by itself.
+            if(way!=0){pressed[which]=alone[which]!=0?Tap:0;alone[which]=0;}
+            else if(pressed[which]<Tap&&Ignition)alone[which]=held[which];
+            held[which]=way;
+        }
+
+        // ---- Defrosters ----
+
+        public bool FrontDefroster,RearDefroster;
+        // How well each works, 0 to 1, for whoever draws the mist on the glass. In front the air
+        // of the blower, warm only with the engine; behind the wires, which need the engine.
+        public const double FrontWarm=25,RearWarm=40,RearOff=900,ColdAir=.3;
+        public float FrontDefrost { get; private set; }
+        public float RearDefrost { get; private set; }
+        private double rearOn;
+        private static float Warm(float now,double to,double dt,double seconds)
+        {double next=now+(to-now)*(1-Math.Exp(-dt/seconds));return Math.Abs(next-to)<.002?(float)to:(float)next;}
+
+        // What is held by hand, when the driver leaves the seat, the game pauses or loses the keyboard.
+        public void LetGo()
+        {
+            Horn=Flash=Washing=false;
+            for(int i=0;i<Windows;i++){pressed[i]=Tap;HoldWindow(i,0);}
+        }
+
         // ---- Ignition ----
 
         public const double CrankSeconds=.75;
         public bool EngineOn { get; private set; }=true;
         public bool Cranking=>crank>0;
         private double crank;
-        public void SwitchOff(){EngineOn=false;crank=0;}
-        public void Crank(){if(!EngineOn&&crank<=0)crank=CrankSeconds;}
+        public void SwitchOff(){EngineOn=false;crank=0;Supply=Power.Off;}
+        public void Crank(){Supply=Power.On;if(!EngineOn&&crank<=0)crank=CrankSeconds;}
 
         // Steering of the front wheels, degrees to the right.
         public void Step(double dt,double steering,bool rain)=>Step(dt,steering,rain?1:0);
@@ -80,14 +149,37 @@ namespace VectorLab.Research
             double fill=rain>0?dt*Math.Max(.12,Math.Min(1,rain))/WetSeconds:-dt/DrySeconds;
             Wet=(float)Math.Max(0,Math.Min(1,Wet+fill));
             for(int i=0;i<Strips;i++)Fan[i]=(float)Math.Max(0,Math.Min(1,Fan[i]+fill));
+            sprayed=Spraying?sprayed+dt:0;
+            if(Spraying)
+            {
+                Fluid=(float)Math.Max(0,Fluid-dt/TankSeconds);after=StrokesAfter;
+                for(int i=0;i<Strips;i++)Fan[i]=(float)Math.Min(1,Fan[i]+dt*1.5);
+            }
             Wipe(dt);
+            for(int i=0;i<Windows;i++)
+            {
+                if(held[i]!=0)pressed[i]+=dt;
+                if(!Ignition){alone[i]=0;continue;}
+                int way=held[i]!=0?held[i]:alone[i];if(way==0)continue;
+                open[i]=Math.Max(0,Math.Min(1,open[i]+way*dt/WindowSeconds));if(open[i]==(way>0?1:0))alone[i]=0;
+            }
+            // The wires behind switch themselves off after a while.
+            rearOn=RearDefroster&&EngineOn?rearOn+dt:0;if(rearOn>=RearOff){RearDefroster=false;rearOn=0;}
+            // One plain answer for the mist on the glass: the front switch is on and has current.
+            Defrost=FrontDefroster&&Ignition;
+            FrontDefrost=Warm(FrontDefrost,!FrontDefroster||!Ignition?0:EngineOn?1:ColdAir,dt,FrontWarm);
+            RearDefrost=Warm(RearDefrost,RearDefroster&&EngineOn?1:0,dt,RearWarm);
         }
         private void Wipe(double dt)
         {
+            // Without current they stand where they are.
+            if(!Ignition)return;
             if(stroke<=0)
             {
                 wait-=dt;
-                if(Wiping==Wipers.Off||Wiping==Wipers.Interval&&wait>0)return;
+                if(Spraying&&Wiping==Wipers.Off&&sprayed<WetFirst)return;
+                if(Spraying||after>0){if(!Spraying)after--;}
+                else if(Wiping==Wipers.Off||Wiping==Wipers.Interval&&wait>0)return;
                 Strokes++;
             }
             double before=stroke;stroke+=dt/(Wiping==Wipers.Fast?FastSeconds:SlowSeconds);
@@ -106,6 +198,8 @@ namespace VectorLab.Research
         public void Reset()
         {
             Turning=Signal.Off;Hazards=Horn=Flash=turned=wasLit=false;Wiping=Wipers.Off;stroke=wait=blink=crank=0;EngineOn=true;Lamps=Beam.Off;Wet=0;Array.Clear(Fan,0,Strips);
+            Supply=Power.On;Defrost=Washing=FrontDefroster=RearDefroster=false;Fluid=1;after=0;FrontDefrost=RearDefrost=0;rearOn=0;
+            for(int i=0;i<Windows;i++){open[i]=pressed[i]=0;held[i]=alone[i]=0;}
         }
 
         // ---- Where the blades lie ----

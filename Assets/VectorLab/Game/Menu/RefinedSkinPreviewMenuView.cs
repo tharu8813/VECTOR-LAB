@@ -157,7 +157,7 @@ namespace VectorLab.Research
         }
         private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,
             DriveKey.GearUp,DriveKey.GearDown,DriveKey.LeverBack,DriveKey.LeverOn,DriveKey.Starter,DriveKey.Horn,DriveKey.Lights,DriveKey.HighBeam,DriveKey.SignalLeft,DriveKey.SignalRight,
-            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
+            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Power,DriveKey.Washer,DriveKey.Defroster,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
         private void DrawPauseSide(float x,float y,float width)
         {
             DrivingNotices.Collect(spatialSession,spatialParkingBrake,1,RefinedDrivingPowertrain.ShiftDecision.None,notices);
@@ -195,7 +195,7 @@ namespace VectorLab.Research
             const float top=134,pitch=46,height=40;
             if(Painting)
             {
-                HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(UiInk.r,UiInk.g,UiInk.b,.88f));
+                HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(UiInk.r,UiInk.g,UiInk.b,menu.Page==MenuPage.Seat&&InDriverSeat&&Time.timeScale==0?.62f:.88f));
                 UiLabel(Scaled(MenuLeft,22,400,44),menu.Text("Settings"),menuHeading,UiText);
             }
             float tab=Mathf.Min(150,(w-2*MenuLeft)/GameMenu.Tabs.Length);

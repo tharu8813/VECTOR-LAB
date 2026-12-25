@@ -84,12 +84,37 @@ namespace VectorLab.Research
         private void SwitchWipers()
         {
             controls.Wiping=(CarControls.Wipers)(((int)controls.Wiping+1)%4);
-            Toast(UiIcon.Wipers,PlayerText("Key.Wipers")+"  "+PlayerText("Wipers."+controls.Wiping));
+            Toast(UiIcon.Wipers,PlayerText("Key.Wipers")+"  "+PlayerText("Wipers."+controls.Wiping)+Unpowered);
         }
+        // Added to the answer of a switch that has moved but does nothing.
+        private string Unpowered=>controls.Ignition?"":"  ·  "+PlayerText("NoPower");
+        private void SwitchSignal(CarControls.Signal side)
+        {controls.Indicate(side);if(!controls.Ignition&&controls.Turning!=CarControls.Signal.Off)Toast(side==CarControls.Signal.Left?UiIcon.SignalLeft:UiIcon.SignalRight,PlayerText("Key.Signal"+side)+Unpowered);}
+        private void SwitchPower()
+        {
+            if(spatialSession==null||spatialSession.ExperimentalIgnition)return;
+            controls.PressPower();Toast(UiIcon.Ignition,PlayerText("Power."+controls.Supply));
+        }
+        private static readonly string[] DefrosterNames={"Off","Front","Rear","Both"};
+        private int DefrosterState=>(controls.FrontDefroster?1:0)+(controls.RearDefroster?2:0);
+        private void SwitchDefroster()
+        {
+            int next=(DefrosterState+1)%4;controls.FrontDefroster=(next&1)!=0;controls.RearDefroster=(next&2)!=0;
+            Toast(UiIcon.Heat,PlayerText("Key.Defroster")+"  "+PlayerText("Defroster."+DefrosterNames[next])+(controls.Ignition&&!controls.EngineOn&&next>0?"  ·  "+PlayerText("NeedsEngine"):next>0?Unpowered:""));
+        }
+        // The window whose switch the keys move; after the last one all of them.
+        private int windowPicked;
+        private void PickWindow(){for(int i=0;i<CarControls.Windows;i++)controls.HoldWindow(i,0);windowPicked=(windowPicked+1)%(CarControls.Windows+1);Toast(UiIcon.Mark,PlayerText("Window."+windowPicked));}
+        private void HoldWindows(int way)
+        {for(int i=0;i<CarControls.Windows;i++)controls.HoldWindow(i,windowPicked==i||windowPicked==CarControls.Windows?way:0);}
+        private readonly DriverHead driverHead=new DriverHead();
+        private int shoulder;
         private bool PadHeld(PadAction action)=>gamepadEnabled&&Application.isFocused&&Input.GetKey(PadButton(0,gameSettings.PadButton(action)));
         private void ReadControls()
         {
-            if(spatialSession==null||!running||OnFoot)return;
+            if(spatialSession==null||!running||OnFoot){controls.LetGo();shoulder=0;return;}
+            // The menu check works the switches itself.
+            if(menuCheck)return;
             if(KeyPressed(DriveKey.GearUp))ShiftGear(1);
             if(KeyPressed(DriveKey.GearDown))ShiftGear(-1);
             if(KeyPressed(DriveKey.LeverOn))MoveLever(1);
@@ -98,14 +123,22 @@ namespace VectorLab.Research
             if(KeyPressed(DriveKey.Starter)||pad&&Input.GetKeyDown(PadButton(padProfile.ButtonDevice,padProfile.StarterButton)))TurnKey();
             if(KeyPressed(DriveKey.Lights))SwitchLights();
             if(KeyPressed(DriveKey.HighBeam))SwitchHighBeam();
-            if(KeyPressed(DriveKey.SignalLeft))controls.Indicate(CarControls.Signal.Left);
-            if(KeyPressed(DriveKey.SignalRight))controls.Indicate(CarControls.Signal.Right);
+            if(KeyPressed(DriveKey.SignalLeft))SwitchSignal(CarControls.Signal.Left);
+            if(KeyPressed(DriveKey.SignalRight))SwitchSignal(CarControls.Signal.Right);
             if(KeyPressed(DriveKey.Hazards))controls.ToggleHazards();
             if(KeyPressed(DriveKey.Wipers))SwitchWipers();
+            if(KeyPressed(DriveKey.Power))SwitchPower();
+            if(KeyPressed(DriveKey.Defroster))SwitchDefroster();
+            if(KeyPressed(DriveKey.WindowPick))PickWindow();
+            int window=(KeyHeld(DriveKey.WindowDown)?1:0)-(KeyHeld(DriveKey.WindowUp)?1:0);HoldWindows(window);
+            controls.Washing=KeyHeld(DriveKey.Washer);
+            if(KeyPressed(DriveKey.WindowDown)||KeyPressed(DriveKey.WindowUp)){if(!controls.Ignition)Toast(UiIcon.Mark,PlayerText("Window."+windowPicked)+Unpowered);}
+            if(KeyPressed(DriveKey.Washer)&&(!controls.Ignition||controls.Fluid<=0))Toast(UiIcon.Wipers,controls.Ignition?PlayerText("WasherEmpty"):PlayerText("Key.Washer")+Unpowered);
+            shoulder=(KeyHeld(DriveKey.LookRight)?1:0)-(KeyHeld(DriveKey.LookLeft)?1:0);
             float side=0,up=0;
             if(pad&&!padProfile.ExplicitDevices){side=DPad(5);up=DPad(6);}
-            if(side<-.5f&&padSideBefore>=-.5f)controls.Indicate(CarControls.Signal.Left);
-            if(side>.5f&&padSideBefore<=.5f)controls.Indicate(CarControls.Signal.Right);
+            if(side<-.5f&&padSideBefore>=-.5f)SwitchSignal(CarControls.Signal.Left);
+            if(side>.5f&&padSideBefore<=.5f)SwitchSignal(CarControls.Signal.Right);
             if(up>.5f&&padUpBefore<=.5f)SwitchHighBeam();
             if(up<-.5f&&padUpBefore>=-.5f)SwitchWipers();
             padSideBefore=side;padUpBefore=up;
@@ -127,7 +160,7 @@ namespace VectorLab.Research
             if(running&&Time.timeScale>0)BlowDrops(Mathf.Min(Time.deltaTime,.1f));
             carView?.Work(controls,Raining,inside,steering,powertrain.Lever.HasValue?(int)powertrain.Lever.Value:powertrain.Gear<0?1:powertrain.Gear==0?2:3);
             if(running){tripMetres+=Mathf.Abs(DrivingForwardSpeed)*Time.deltaTime;tripSeconds+=Time.deltaTime;}
-            carView?.Signals(controls.LeftLit,controls.RightLit,powertrain.Gear<0&&controls.EngineOn);
+            carView?.Signals(controls.LeftLit,controls.RightLit,powertrain.Gear<0&&controls.Ignition);
         }
         // Speed and its changes, smoothed, as the wheels shake the body.
         private float dropSpeed,dropAhead,dropTurn,dropHeading,shownDrive=float.NaN;
@@ -139,13 +172,14 @@ namespace VectorLab.Research
             if(!dropsReady){dropsReady=true;dropSpeed=speed;dropHeading=heading;}
             float before=dropSpeed;dropSpeed+=(speed-dropSpeed)*ease;dropAhead+=((dropSpeed-before)/dt-dropAhead)*ease;
             float turned=Mathf.DeltaAngle(dropHeading*Mathf.Rad2Deg,heading*Mathf.Rad2Deg)*Mathf.Deg2Rad/dt;dropHeading=heading;dropTurn+=(turned*speed-dropTurn)*ease;
+            if(controls.Spraying)carView.Spray(dt);
             carView.Blow(dt,Raining?(float)weather.Rain:0,dropSpeed,dropAhead,dropTurn,controls.Sweep);
         }
         private void ResetControls()
         {
             // Lamps, wipers and the rain on the glass outlast a new car.
             var lamps=controls.Lamps;var wiping=controls.Wiping;controls.Reset();controls.Lamps=lamps;controls.Wiping=wiping;
-            carView?.DryGlass();cameraShake.Reset();dropsReady=false;dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
+            carView?.DryGlass();cameraShake.Reset();dropsReady=false;shoulder=0;driverHead.Reset();dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
         }
 
         // ---- Driver's seat ----
@@ -164,17 +198,24 @@ namespace VectorLab.Research
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
             drivingCamera.nearClipPlane=.05f;
             cameraOrbit.Step(Time.unscaledDeltaTime,speed);
+            carView.Sit(gameSettings?.Seat??pictureSeat,gameSettings?.MirrorsOut??pictureOut);driverHead.Step(Time.unscaledDeltaTime,shoulder);
+            float side=Mathf.Clamp(cameraOrbit.Yaw+driverHead.Yaw,-150,150);
             carView.Cabin(out var origin,out var turn);
-            var shake=ShakeNow(false);var eye=origin+turn*(CarView.DriverEye+shake.Shift);var look=turn*Quaternion.Euler(shake.Turn)*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,Mathf.Clamp(cameraOrbit.Yaw,-150,150),0);
+            var shake=ShakeNow(false);var eye=origin+turn*(carView.Eyes(side)+shake.Shift);var look=turn*Quaternion.Euler(shake.Turn)*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,side,0);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
-            drivingCamera.fieldOfView=60;cameraSnap=true;
-            carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.EngineOn,controls.EngineOn||controls.Cranking?clusterPicture:null,controls.EngineOn?middlePicture:null,CabinCandela);return true;
+            drivingCamera.fieldOfView=gameSettings?.SeatView??pictureView;cameraSnap=true;
+            carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.Ignition,controls.Ignition?clusterPicture:null,controls.Supply!=CarControls.Power.Off&&!controls.Cranking?middlePicture:null,CabinCandela);return true;
         }
 
+        // The seat of pictures and checks without settings.
+        private DriverSeat pictureSeat;
+        private float pictureOut,pictureView=60;
         // For pictures: -vector-controls view=driver,wipers=slow,signal=left,beam=high,lever=drive,hazards=on,engine=off,after=6,yaw=150,hud=on
+        // power=accessory, windows=0.5 (all) or window0=1, defroster=front, wash=0.5 (seconds), look=left, seat=slide:height:lean:taller in cm and degrees, fov=31, mirrors=6
         private void ControlsFromCommandLine(string[] args)
         {
             int at=Array.IndexOf(args,"-vector-controls");if(at<0||at+1>=args.Length)return;
+            float Number(string text)=>float.Parse(text,System.Globalization.CultureInfo.InvariantCulture);
             foreach(string part in args[at+1].Split(','))
             {
                 var pair=part.Split('=');string value=pair.Length>1?pair[1]:"";
@@ -188,6 +229,16 @@ namespace VectorLab.Research
                     case "lever":powertrain.Select(Named<RefinedDrivingPowertrain.GearLever>(),0);break;
                     case "hazards":controls.ToggleHazards();break;
                     case "engine":controls.SwitchOff();break;
+                    case "power":while(controls.Supply!=Named<CarControls.Power>()||controls.EngineOn)controls.PressPower();break;
+                    case "windows":case "window0":case "window1":case "window2":case "window3":
+                        for(int i=0;i<CarControls.Windows;i++)if(pair[0]=="windows"||pair[0].EndsWith(i.ToString()))controls.PutWindow(i,Number(value));
+                        break;
+                    case "defroster":controls.FrontDefroster=value!="rear";controls.RearDefroster=value!="front";break;
+                    case "wash":for(float t=Number(value);t>0;t-=1/60f){controls.Washing=true;controls.Step(1/60f,0,Raining?weather.Rain:0);carView?.Spray(1/60f);carView?.Blow(1/60f,0,0,0,0,controls.Sweep);}controls.Washing=false;break;
+                    case "look":shoulder=value=="left"?-1:1;for(int i=0;i<90;i++)driverHead.Step(1/60f,shoulder);break;
+                    case "seat":var s=value.Split(':');pictureSeat=new DriverSeat{Slide=Number(s[0])*.01f,Height=Number(s[1])*.01f,Lean=Number(s[2]),Taller=Number(s[3])*.01f};break;
+                    case "fov":pictureView=Number(value);break;
+                    case "mirrors":pictureOut=Number(value);break;
                     case "hud":showDrivingHud=true;break;
                     case "pitch":cameraOrbit.Turn(0,float.Parse(value,System.Globalization.CultureInfo.InvariantCulture));break;
                     case "yaw":cameraOrbit.Turn(float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),0);break;

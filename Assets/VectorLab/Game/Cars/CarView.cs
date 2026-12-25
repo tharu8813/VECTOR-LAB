@@ -45,6 +45,11 @@ namespace VectorLab.Research
             public int[][] Kept;
             // Door or lid it belongs to, -1 for the body.
             public int Panel=-1;
+            // Glass that opens; a seat moved from where it was made, with its back turned.
+            public SideWindow Opens;
+            public Vector3 Shift,Origin;
+            public Quaternion Lean=Quaternion.identity,Turned=Quaternion.identity;
+            public void Place(){Object.transform.localPosition=Origin+Turned*Shift;Object.transform.localRotation=Turned*Lean;}
         }
         public readonly CarModel Model;
         private readonly GameObject root;
@@ -62,9 +67,27 @@ namespace VectorLab.Research
         private ComputeBuffer dropBuffer,cellBuffer,touchBuffer;
         private bool dropsShown;
         private static readonly int BlownId=Shader.PropertyToID("_Blown"),LeftId=Shader.PropertyToID("_Left");
-        private readonly CarMirrors mirrors=new CarMirrors(DriverEye);
+        private readonly CarMirrors mirrors=new CarMirrors(DriverSeat.Middle);
         // Where the driver looks from, in the car as it was made.
-        public static readonly Vector3 DriverEye=new Vector3(-.36f,1.11f,-.12f);
+        public Vector3 DriverEye=>seat.Eye;
+        public Vector3 Eyes(float yaw)=>DriverHead.Eye(seat,yaw);
+        private DriverSeat seat;
+        private Piece cushion,backrest;
+        // Moves the seat, and turns the mirrors to the eyes of the driver in it.
+        public void Sit(DriverSeat to,float outward)
+        {
+            mirrors.Adjust(to.Eye,outward);if(to.Same(seat))return;
+            seat=to;var lean=Quaternion.AngleAxis(-to.Lean,Vector3.right);
+            if(cushion!=null){cushion.Shift=to.Shift;cushion.Place();}
+            if(backrest!=null){backrest.Lean=lean;backrest.Shift=to.Shift+DriverSeat.Joint-lean*DriverSeat.Joint;backrest.Place();}
+        }
+        private void SlideWindows(CarControls controls)
+        {
+            foreach(var piece in pieces)
+            {
+                var moved=piece.Opens?.Lower(piece.Skin.Vertices,piece.Skin.Bends,controls.Window(piece.Opens.Which));if(moved!=null)piece.Mesh.SetVertices(moved);
+            }
+        }
         private bool mirrorsReady;
         private Transform steeringWheel;
         private GameObject cowl;
@@ -160,6 +183,12 @@ namespace VectorLab.Research
                 CarModel.Part cabin=null;
                 if(part!=null){var trim=panel<0?CarCabin.Inside(part):CarCabin.Door(part,panel);cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);}
                 if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
+                if(cabin!=null&&panel<0)
+                {
+                    cabin=DriverSeat.Take(cabin,out var low,out var high);
+                    Piece Seat(string name,CarModel.Part of){if(of==null)return null;var seated=Bent(name,of);SetUv(seated.Mesh,of);seated.Mesh.RecalculateTangents();return seated;}
+                    cushion=Seat("Driver's seat",low);backrest=Seat("Driver's seat back",high);
+                }
                 if(cabin!=null){var piece=Bent("Car cabin"+at,cabin,panel);SetUv(piece.Mesh,cabin);piece.Mesh.RecalculateTangents();}
                 if(steering!=null)
                 {
@@ -177,7 +206,7 @@ namespace VectorLab.Research
                     cowl=Show("Cowl",body.Object.transform,under,new[]{black});cowl.SetActive(false);
                 }
                 part=CarModel.Only(car.Glass,panel<0?255:panel);if(part==null)continue;
-                var pane=Bent("Car glass"+at,part,panel);glass??=pane;
+                var pane=Bent("Car glass"+at,part,panel);pane.Opens=SideWindow.Of(car,part,panel);glass??=pane;
                 var edge=CarModel.EdgeDistance(part);var uv=new List<Vector4>(edge.Length);
                 for(int i=0;i<edge.Length;i++)uv.Add(new Vector4(part.U[i],part.V[i],edge[i],part.Pane[i]==255?8:part.Pane[i]));
                 if(wipers==null)
@@ -245,7 +274,7 @@ namespace VectorLab.Research
                 bool loose=Panels!=null&&piece.Panel>=0&&Panels[piece.Panel]==CarPanels.State.Loose;
                 bool changed=!loose&&piece.Skin.Follow(position,parts);var frame=piece.Skin.Frame;var origin=piece.Skin.Origin;
                 if(Panels!=null&&piece.Panel>=0)Panels.Pose(piece.Panel,share,origin,frame,out origin,out frame);
-                piece.Object.transform.localPosition=origin;piece.Object.transform.localRotation=Quaternion.LookRotation(frame.Z,frame.Y);
+                piece.Origin=origin;piece.Turned=Quaternion.LookRotation(frame.Z,frame.Y);piece.Place();
                 if(!changed&&(topology>=0||loose))continue;
                 piece.Mesh.SetVertices(piece.Skin.Vertices);piece.Mesh.SetNormals(piece.Skin.Normals);
                 Vector3 lo=piece.Skin.Vertices[0],hi=lo;
@@ -292,7 +321,7 @@ namespace VectorLab.Research
             if(gearLever!=null){var to=CarCabin.LeverFoot+Vector3.forward*((1.5f-gate)*CarCabin.LeverStep);gearLever.localPosition=Vector3.MoveTowards(gearLever.localPosition,to,Time.deltaTime*.35f);}
             if(steeringWheel!=null)steeringWheel.localRotation=Quaternion.AngleAxis(-steering*SteeringRatio,CarModel.SteeringColumn);
             if(cowl!=null&&cowl.activeSelf!=inside)cowl.SetActive(inside);
-            wipers?.Pose(controls.Sweep);
+            wipers?.Pose(controls.Sweep);SlideWindows(controls);
             if(glassMaterial==null)return;
             glassMaterial.SetFloat(WaterId,controls.Wet);glassMaterial.SetFloatArray(FanId,controls.Fan);
             glassMaterial.SetFloat(InsideId,inside?1:0);glassMaterial.SetFloat(RainingId,raining?1:0);
@@ -305,6 +334,7 @@ namespace VectorLab.Research
             if(drops.Count==0&&!dropsShown)return;
             ShowDrops();dropsShown=drops.Count>0;
         }
+        public void Spray(float seconds)=>drops.Spray(seconds);
         public void DryGlass(){if(glassMaterial==null)return;drops.Clear();ShowDrops();dropsShown=false;}
         private void ShowDrops()
         {
