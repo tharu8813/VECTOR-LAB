@@ -60,7 +60,7 @@ namespace VectorLab.Research
         private readonly Dictionary<string,Material> made=new Dictionary<string,Material>();
         private readonly List<Material> materials=new List<Material>();
         private readonly List<Mesh> meshes=new List<Mesh>();
-        private readonly Material[] signals=new Material[2];
+        private readonly Material[] signals=new Material[4];
         private Material backLamp,wiperMaterial;
         private CarWipers wipers;
         private readonly GlassDrops drops;
@@ -97,7 +97,7 @@ namespace VectorLab.Research
         public const float SteeringRatio=13;
         private readonly Vector4[] wipe=new Vector4[2];
         private static readonly int WipeId=Shader.PropertyToID("_Wipe"),WipeAtId=Shader.PropertyToID("_WipeAt"),FanId=Shader.PropertyToID("_WipeFan"),WaterId=Shader.PropertyToID("_Water"),InsideId=Shader.PropertyToID("_Inside"),RainingId=Shader.PropertyToID("_Falling");
-        private readonly List<Material> tailLamps=new List<Material>(),headLamps=new List<Material>(),solid=new List<Material>();
+        private readonly List<(Material Material,int Side)> tailLamps=new List<(Material,int)>(),headLamps=new List<(Material,int)>();private readonly List<Material> solid=new List<Material>();
         private readonly Material glassMaterial;
         private readonly GameObject[] calipers=new GameObject[4];
         private readonly Mesh[] wheelMeshes=new Mesh[4];
@@ -111,7 +111,7 @@ namespace VectorLab.Research
         private const float Bead=.235f;
         private static readonly int PanesId=Shader.PropertyToID("_Panes"),LightId=Shader.PropertyToID("_Light");
         public Material Paint { get; private set; }
-        public Material TailLamp=>tailLamps.Count>0?tailLamps[0]:null;
+        public Material TailLamp=>tailLamps.Count>0?tailLamps[0].Material:null;
         public int VertexCount { get{int n=0;foreach(var piece in pieces)n+=piece.Skin.VertexCount;return n;} }
         public long Bends=>body.Skin.Bends;
 
@@ -153,10 +153,10 @@ namespace VectorLab.Research
                     var texture=Resources.Load<Texture2D>(group.Texture);
                     foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(texture!=null&&material.HasProperty(slot))material.SetTexture(slot,texture);
                 }
-                if(group.Role==CarModel.Role.TailLamp)tailLamps.Add(material);
-                if(group.Role==CarModel.Role.HeadLamp)headLamps.Add(material);
-                if(group.Role==CarModel.Role.Indicator)signals[group.Name.EndsWith(" L")?0:1]=material;
-                if(group.Name=="RearLightInner")backLamp=material;
+                if(group.Role==CarModel.Role.TailLamp)tailLamps.Add((material,group.Name.EndsWith(" L")?0:1));
+                if(group.Role==CarModel.Role.HeadLamp)headLamps.Add((material,group.Name.EndsWith(" L")?0:1));
+                if(group.Role==CarModel.Role.Indicator)signals[(group.Name.EndsWith(" L")?0:1)+(group.Name.Contains(" front")?0:2)]=material;
+                if(group.Name.StartsWith("RearLightInner"))backLamp=material;
                 if(group.Role==CarModel.Role.Paint&&Paint==null)Paint=material;
                 if(group.Name=="Tire"){tread=material;ShineTread(0);}
                 solid.Add(material);made[group.Name]=material;return material;
@@ -384,9 +384,10 @@ namespace VectorLab.Research
             mirrors.Lit(inside,light=>RefinedSkinPreview.GraphicsRenderer?.CabinLight(light,cabinCandela));
             mirrors.Draw(eye,inside,on,reversing,cluster,middle);
         }
-        public void Signals(bool left,bool right,bool back)
+        // Front left, front right, rear left, rear right: 0 dark, 1 bright.
+        public void Signals(float[] lit,bool back)
         {
-            for(int i=0;i<2;i++)RenderMaterials.SetGlow(signals[i],(i==0?left:right)?new Color(4.2f,1.45f,.05f):Color.black);
+            for(int i=0;i<4;i++)RenderMaterials.SetGlow(signals[i],new Color(4.2f,1.45f,.05f)*lit[i]);
             RenderMaterials.SetGlow(backLamp,back?new Color(2.6f,2.5f,2.3f):Color.black);
         }
         // Keys, marks and the thin lines on doors and dashboard shine with the lamps of the car.
@@ -395,10 +396,11 @@ namespace VectorLab.Research
             void Shine(string name,Color color){if(made.TryGetValue(name,out var m))RenderMaterials.SetGlow(m,color*k);}
             Shine(CarCabin.Mark,new Color(.50f,.47f,.41f));Shine(CarCabin.Red,new Color(.55f,.05f,.03f));Shine(CarCabin.Glow,new Color(.62f,.36f,.15f));
         }
-        public void Lamps(float tail,float head)
+        // Share of its brightness each lamp has: head left and right, tail left and right.
+        public void Lamps(float tail,float head,float[] works)
         {
-            foreach(var lamp in tailLamps)RenderMaterials.SetGlow(lamp,new Color(tail,tail*.05f,tail*.03f));
-            foreach(var lamp in headLamps)RenderMaterials.SetGlow(lamp,new Color(head,head*.95f,head*.86f));
+            foreach(var lamp in tailLamps){float k=tail*works[2+lamp.Side];RenderMaterials.SetGlow(lamp.Material,new Color(k,k*.05f,k*.03f));}
+            foreach(var lamp in headLamps){float k=head*works[lamp.Side];RenderMaterials.SetGlow(lamp.Material,new Color(k,k*.95f,k*.86f));}
         }
         public void Release()
         {

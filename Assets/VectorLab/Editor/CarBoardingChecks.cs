@@ -78,12 +78,32 @@ namespace VectorLab
                 Require(way.HandMiss<.04f&&way.FootMiss<.02f&&moved.magnitude<.075f&&CarBoarding.Ceiling(still+moved)-(still+moved).y>-.02f,F($"Thrown {thrown.Side} {thrown.Ahead}: head by {moved}, hands off {way.HandMiss}"));
                 Require(thrown.Side==0||moved.x*thrown.Side>.05f,"To the outside "+moved);Require(thrown.Ahead<=0||moved.z>.01f,"Nods when braking "+moved);
             }
-            Habits();
+            Habits();text+=" | "+Turning(way,local);
             // Ends as they stand on foot.
             var stand=new TownPeople.Turn[TownPeople.Bones];all.Pose(who,0,0,0,0,stand,out var up);way.Pose(CarBoarding.End,0,0,0,local,out hip);
             foreach(TownPeople.Bone b in Enum.GetValues(typeof(TownPeople.Bone))){float d=(At(b,hip)-CarBoarding.Beside-TownPeople.Reach(who,stand,up,b,out _)).magnitude;Require(d<.02f,"Ends standing, "+b+" off by "+d);}
             Require(CarBoarding.Door(0)==0&&CarBoarding.Door(1.3)>.8f&&CarBoarding.Door(CarBoarding.End)==0,"Door");
             Debug.Log("VECTOR LAB CAR BOARDING PASS | "+text);
+        }
+        // From lock to lock and back the hands go round with the wheel, one always on it, and both end at their places.
+        private static string Turning(CarBoarding way,TownPeople.Turn[] local)
+        {
+            const double dt=1/60.0;float worst=0;double slips=0,most=0;int lifts=0;bool up=false;
+            foreach(double speed in new[]{120.0,300,585})
+            {
+                var hands=new WheelHands();double wheel=0,l=0,r=0;
+                foreach(double goal in new[]{450.0,-450,0})
+                    for(int hold=0;hold<150;)
+                    {
+                        double by=Math.Max(-speed*dt,Math.Min(speed*dt,goal-wheel));wheel+=by;if(by==0)hold++;hands.Step(dt,wheel);
+                        Require(hands.LeftOff==0||hands.RightOff==0,"One hand stays on the wheel");way.Pose(0,wheel,0,0,local,out _,default,new DriverBody{Hands=hands});worst=Math.Max(worst,way.HandMiss);
+                        double slip=Math.Min(hands.LeftOff>0?999:Math.Abs(hands.Left-l-by),hands.RightOff>0?999:Math.Abs(hands.Right-r-by));if(slip<900&&by!=0){slips+=slip;most+=Math.Abs(by);}
+                        if(hands.LeftOff+hands.RightOff>0!=up){up=!up;if(up)lifts++;}l=hands.Left;r=hands.Right;
+                    }
+                Require(Math.Abs(hands.Left)<35&&Math.Abs(hands.Right)<35,F($"Back at their places: {hands.Left:F0} {hands.Right:F0}"));
+            }
+            string text=F($"lock to lock: hands taken off {lifts} times, slip {slips/most*100:F0} % of the way, off by {worst*100:F1} cm");
+            Require(worst<.06f&&slips/most<.12&&lifts>20,text);return text;
         }
         private static void Habits()
         {

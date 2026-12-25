@@ -13,7 +13,7 @@ namespace VectorLab.Game
         // Speed change of the frame in one tick, m/s, and change of length between
         // corners. Hard braking and cornering reach .1 m/s and 1%, a 14 km/h
         // wall hit 2 m/s and 2%, a 40 km/h one 4 to 5 m/s and 5%.
-        public const float CrackShock=4.5f,BreakShock=7.6f,SideShock=3.8f,AcrossShare=.85f,AwayShare=.75f,EdgeShare=.5f,CrackBend=.10f,BreakBend=.24f;
+        public const float CrackShock=6f,BreakShock=11f,SideShock=4.2f,AcrossShare=.85f,AwayShare=.75f,EdgeShare=.5f,CrackBend=.10f,BreakBend=.24f;
         // Windscreens are two panes glued together, side windows are toughened and burst sooner.
         private readonly bool[] sideways;
         private readonly float[] facing;

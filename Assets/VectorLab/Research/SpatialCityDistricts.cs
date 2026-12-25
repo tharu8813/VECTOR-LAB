@@ -10,7 +10,7 @@ namespace VectorLab.Research
     {
         private const float Depth=17;
         private static bool Busy(SpatialCity.Road road)=>road==SpatialCity.Road.Avenue||road==SpatialCity.Road.Bays;
-        private static void Fill(SpatialCity.Block b){var since=new Before(true);Build(b);Stations(b,since);}
+        private static void Fill(SpatialCity.Block b){var since=new Before(true);Build(b);Stations(b,since);CarParks(b,since);}
         private static void Build(SpatialCity.Block b)
         {
             float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;

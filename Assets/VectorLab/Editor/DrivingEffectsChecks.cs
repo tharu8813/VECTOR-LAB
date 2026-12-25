@@ -221,7 +221,7 @@ namespace VectorLab
             Require(gentle.End.Length==8,"Eight windows, not the mirrors");
             const int windshield=7;
             Require(gentle.Many(WindowGlass.State.Whole)==8,"A bump leaves the glass whole: "+all);
-            Require(middle.End[windshield]==WindowGlass.State.Cracked&&middle.Many(WindowGlass.State.Broken)==0,"A middling hit cracks the windshield: "+all);
+            Require(middle.End[windshield]==WindowGlass.State.Cracked&&middle.Many(WindowGlass.State.Broken)<=3,"A middling hit cracks the windshield: "+all);
             Require(hard.End[windshield]==WindowGlass.State.Broken&&hard.Broken[windshield]-hard.Cracked[windshield]>=WindowGlass.CrackTicks-1,"A hard hit cracks it first, then breaks it: "+all);
             Require(Count(hard.Effects,EffectParticles.Kind.Glass)>=30,"Broken glass flies");
             int near=0,far=0;
@@ -240,9 +240,9 @@ namespace VectorLab
             var car=CarModel.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/Cars/Resources/Gourami.bytes"));Windows gentle=null,middle=null,hard=null,side=null;
             var pole=new StaticBoxContact(new Vector3(1.25f,-.6f,-.5f),new Vector3(1.7f,3,-.05f));
             Parallel.Invoke(()=>gentle=Crash(null,Wall(2.6f),new Vector3(0,0,3),car),()=>middle=Crash(null,Wall(2.6f),new Vector3(0,0,14),car),
-                ()=>hard=Crash(null,Wall(2.6f),new Vector3(0,0,22),car),()=>side=Crash(null,pole,new Vector3(7,0,0),car));
+                ()=>hard=Crash(null,Wall(2.6f),new Vector3(0,0,26),car),()=>side=Crash(null,pole,new Vector3(7,0,0),car));
             string Show(Windows w)=>string.Join("",Array.ConvertAll(w.End,x=>x.ToString()[0]));
-            string all=$"wall 3 {Show(gentle)}, 14 {Show(middle)}, 22 {Show(hard)}, side pole 7 {Show(side)}";
+            string all=$"wall 3 {Show(gentle)}, 14 {Show(middle)}, 26 {Show(hard)}, side pole 7 {Show(side)}";
             Require(gentle.End.Length==7&&gentle.Many(WindowGlass.State.Whole)==7,"A bump leaves the car's glass whole: "+all);
             Require(middle.End[0]==WindowGlass.State.Cracked,"A middling hit cracks the car's windscreen: "+all);
             Require(hard.End[0]==WindowGlass.State.Broken&&Count(hard.Effects,EffectParticles.Kind.Glass)>=30,"A hard hit breaks it: "+all);

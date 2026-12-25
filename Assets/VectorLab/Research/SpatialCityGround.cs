@@ -54,9 +54,9 @@ namespace VectorLab.Research
             float length=(p(0,0)-q(0,0)).magnitude;int cuts=Math.Max(1,(int)(length/40));var at=new List<float>();for(int c=0;c<=cuts;c++)at.Add(c/(float)cuts);
             // Where the kerb is lowered for cars, it is cut at the ends of the slopes.
             Vector3 e0=p(0,0),e1=q(0,0);
-            foreach(var site in SpatialCityStation.Sites)if(Math.Abs(e0.x-site.Edge)<.01&&Math.Abs(e1.x-e0.x)<.01&&length>10)
-                foreach(double way in SpatialCityStation.Ways)foreach(double off in new[]{-SpatialCityStation.HalfWay-.9,-SpatialCityStation.HalfWay,SpatialCityStation.HalfWay,SpatialCityStation.HalfWay+.9})
-                {float t=(float)(way+site.DZ+off-e0.z)/(e1.z-e0.z);if(t>0&&t<1)at.Add(t);}
+            foreach(var site in SpatialCityStation.Drives)if(Math.Abs(e0.x-site.Edge)<.01&&Math.Abs(e1.x-e0.x)<.01&&length>10)
+                foreach(double off in new[]{-SpatialCityStation.HalfWay-.9,-SpatialCityStation.HalfWay,SpatialCityStation.HalfWay,SpatialCityStation.HalfWay+.9})
+                {float t=(float)(site.Z+off-e0.z)/(e1.z-e0.z);if(t>0&&t<1)at.Add(t);}
             at.Sort();
             for(int c=0;c+1<at.Count;c++)
             {

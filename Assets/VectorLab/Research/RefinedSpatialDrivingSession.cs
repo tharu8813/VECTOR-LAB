@@ -173,6 +173,12 @@ namespace VectorLab.Research
         public const float OriginStep=128;
         // Turned by quarters to the left before the first tick, as a car that somebody parked.
         public void Face(int quarters)=>Rig.Face(quarters);
+        // The settled car to a place, facing that way (radians from +x towards +z) and rolling at that speed in a gear that suits it.
+        public void Put(Vector3 to,double heading,double speed)
+        {
+            double now=Math.Atan2(Heading.z,Heading.x),turn=now-heading;var way=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));
+            Rig.Put(new Vector3(Center.x,0,Center.z),(float)Math.Sin(turn),(float)Math.Cos(turn),to,way*(float)speed,(float)speed);ClearObstacleSlots();Powertrain.Engage(speed);Steering=0;
+        }
         // Another place on level ground, for checks and pictures.
         public void Relocate(float x,float z){var c=Center;Rig.Relocate(new Vector3(x-c.x,0,z-c.z));}
         private void FollowOrigin()
@@ -381,6 +387,7 @@ namespace VectorLab.Research
                     commands[i]=new RefinedTireDrive.Command(command.DriveTorque,request,command.Surface,command.SteerDegrees);
                 }
             }
+            Rig.Solver.Middle=Rig.HubsBend?LocalCenter:(Vector3?)null;
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine,mechanicalParking):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine,mechanicalParking);
             if(Harm!=null)

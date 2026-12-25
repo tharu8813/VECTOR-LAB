@@ -157,16 +157,42 @@ namespace VectorLab.Research
         private void WorkControls()
         {
             bool cranking=controls.Cranking;
-            WorkRadio();WorkMusic();
-            if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,Raining?weather.Rain:0);
+            WorkElectrics();WorkRadio();WorkMusic();
+            if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,CarRain);
             if(cranking&&controls.EngineOn)Toast(UiIcon.Ignition,PlayerText("EngineStarted"));
             bool inside=InDriverSeat;
             Shader.SetGlobalFloat(RainNearId,inside?1.7f:.7f);
             if(running&&Time.timeScale>0)BlowDrops(Mathf.Min(Time.deltaTime,.1f));
             carView?.Work(controls,Raining,inside,steering,powertrain.Lever.HasValue?(int)powertrain.Lever.Value:powertrain.Gear<0?1:powertrain.Gear==0?2:3);
             if(running){tripMetres+=Mathf.Abs(DrivingForwardSpeed)*Time.deltaTime;tripSeconds+=Time.deltaTime;}
-            carView?.Signals(controls.LeftLit,controls.RightLit,powertrain.Gear<0&&controls.Ignition);
+            for(int i=0;i<4;i++)signalLit[i]=(i%2==0?controls.LeftLit:controls.RightLit)?electrics?.Lamp(CarElectrics.Part.FrontLeft+(i<2?i:i+2))??1:0;
+            carView?.Signals(signalLit,powertrain.Gear<0&&controls.Ignition);
         }
+        // ---- What a crash has broken ----
+
+        private CarElectrics electrics;
+        private readonly float[] signalLit=new float[4],lampWorks={1,1,1,1};
+        private Vector3 joltSpeed;
+        private void WorkElectrics()
+        {
+            if(spatialSession==null||solver==null){for(int i=0;i<4;i++)lampWorks[i]=1;return;}
+            if(electrics?.Model!=model){electrics=new CarElectrics(model);joltSpeed=solver.Velocity(14);}
+            if(running&&Time.timeScale>0)
+            {
+                float dt=Mathf.Min(Time.deltaTime,.1f);var speed=solver.Velocity(14);
+                electrics.Step(dt,solver.Position,dt>0?(speed-joltSpeed).magnitude/dt:0,spatialSession.Harm!=null&&spatialSession.Harm.Burning);joltSpeed=speed;
+            }
+            for(int i=0;i<4;i++)lampWorks[i]=electrics.Lamp(i<2?CarElectrics.Part.HeadLeft+i:CarElectrics.Part.TailLeft+i-2);
+            controls.Flat=!electrics.Current;controls.HurryLeft=electrics.Hurried(true);controls.HurryRight=electrics.Hurried(false);controls.WiperMotor=electrics.WiperSpeed;
+            int failed=electrics.Take();if(failed==0||OnFoot)return;
+            // One line for everything that went in the same blow.
+            if((failed&1<<(int)CarElectrics.Part.Battery)!=0){Toast(UiIcon.Warning,PlayerText("Broken.Battery"));return;}
+            if(Time.unscaledTime<brokenUntil)failed|=brokenShown;brokenShown=failed;brokenUntil=Time.unscaledTime+ToastSeconds;
+            string all="";for(int i=0;i<CarElectrics.Parts;i++)if((failed&1<<i)!=0)all+=(all==""?"":", ")+PlayerText("Broken."+(CarElectrics.Part)i);
+            Toast(UiIcon.Warning,PlayerText("Broken")+"  "+all);
+        }
+        private int brokenShown;
+        private float brokenUntil;
         // Speed and its changes, smoothed, as the wheels shake the body.
         private float dropSpeed,dropAhead,dropTurn,dropHeading,shownDrive=float.NaN;
         private bool dropsReady;
@@ -178,7 +204,7 @@ namespace VectorLab.Research
             float before=dropSpeed;dropSpeed+=(speed-dropSpeed)*ease;dropAhead+=((dropSpeed-before)/dt-dropAhead)*ease;
             float turned=Mathf.DeltaAngle(dropHeading*Mathf.Rad2Deg,heading*Mathf.Rad2Deg)*Mathf.Deg2Rad/dt;dropHeading=heading;dropTurn+=(turned*speed-dropTurn)*ease;
             if(controls.Spraying)carView.Spray(dt);
-            carView.Blow(dt,Raining?(float)weather.Rain:0,dropSpeed,dropAhead,dropTurn,controls.Sweep);
+            carView.Blow(dt,CarRain,dropSpeed,dropAhead,dropTurn,controls.Sweep);
         }
         private void ResetControls()
         {
@@ -192,6 +218,8 @@ namespace VectorLab.Research
         private float outsideNear=-1;
         private bool InDriverSeat=>cameraMode==RefinedDrivingHandling.CameraMode.Driver&&carView!=null&&!cityFixed&&!OnFoot;
         // Follows the exposure, so the cabin keeps its share of the picture by day. At night only the lit keys and lines give a little, and the grey sky of a rainy day is bright enough.
+        // What falls on the car: nothing under a deck.
+        private float CarRain=>!Raining||CityActive&&spatialSession!=null&&SpatialCityParking.Covered(spatialSession.Center)?0:(float)weather.Rain;
         private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f*(1-weather.Cover),.6f,HeadlightsOn?.035f:0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
         // No more pictures for the mirrors once the eye is elsewhere.
         private void LeaveSeat()
@@ -239,7 +267,7 @@ namespace VectorLab.Research
                         for(int i=0;i<CarControls.Windows;i++)if(pair[0]=="windows"||pair[0].EndsWith(i.ToString()))controls.PutWindow(i,Number(value));
                         break;
                     case "defroster":controls.FrontDefroster=value!="rear";controls.RearDefroster=value!="front";break;
-                    case "wash":for(float t=Number(value);t>0;t-=1/60f){controls.Washing=true;controls.Step(1/60f,0,Raining?weather.Rain:0);carView?.Spray(1/60f);carView?.Blow(1/60f,0,0,0,0,controls.Sweep);}controls.Washing=false;break;
+                    case "wash":for(float t=Number(value);t>0;t-=1/60f){controls.Washing=true;controls.Step(1/60f,0,CarRain);carView?.Spray(1/60f);carView?.Blow(1/60f,0,0,0,0,controls.Sweep);}controls.Washing=false;break;
                     case "look":shoulder=value=="left"?-1:1;for(int i=0;i<90;i++)driverHead.Step(1/60f,shoulder);break;
                     case "seat":var s=value.Split(':');pictureSeat=new DriverSeat{Slide=Number(s[0])*.01f,Height=Number(s[1])*.01f,Lean=Number(s[2]),Taller=Number(s[3])*.01f};break;
                     case "fov":pictureView=Number(value);break;
@@ -248,13 +276,13 @@ namespace VectorLab.Research
                     case "pitch":cameraOrbit.Turn(0,float.Parse(value,System.Globalization.CultureInfo.InvariantCulture));break;
                     case "yaw":cameraOrbit.Turn(float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),0);break;
                     // Rain and wipers have worked for so many seconds.
-                    case "after":for(float t=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);t>0;t-=1/60f)controls.Step(1/60f,0,Raining?weather.Rain:0);break;
+                    case "after":for(float t=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);t>0;t-=1/60f)controls.Step(1/60f,0,CarRain);break;
                     // The drops as if the car drove that fast, m/s.
                     case "wind":shownDrive=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture);break;
                     // So many seconds of rain on the glass at that speed, then another second speeding up by so much, m/s2.
                     case "soak":case "push":
                         float amount=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),shown=float.IsNaN(shownDrive)?0:shownDrive;bool soak=pair[0]=="soak";
-                        for(int i=0;i<(soak?amount*60:60);i++)carView?.Blow(1/60f,Raining?(float)weather.Rain:0,shown,soak?0:amount,0,controls.Sweep);
+                        for(int i=0;i<(soak?amount*60:60);i++)carView?.Blow(1/60f,CarRain,shown,soak?0:amount,0,controls.Sweep);
                         break;
                     // The driver thrown aside, forwards, looking left, down, a hand on the lever: body=5:0:20:0:1
                     case "body":var b=value.Split(':');habits.Shown=new DriverBody{Side=Number(b[0]),Ahead=Number(b[1]),Look=Number(b[2]),Down=Number(b[3]),Lever=Number(b[4]),Touch=b.Length>5?Number(b[5]):0};break;

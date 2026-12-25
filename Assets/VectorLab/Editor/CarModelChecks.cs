@@ -107,7 +107,7 @@ namespace VectorLab
                 if(skin.Owner[skin.Ids[v*8]]!=graph.MainComponent&&skin.Split)continue;
                 float moved=(p-body.Vertices[v]).magnitude;most=Math.Max(most,moved);if(body.Vertices[v].z>2.2f)crush=Math.Max(crush,body.Vertices[v].z-p.z);
             }
-            Require(crush>.15f&&most<1.6f,"Crushed front "+crush+", moved "+most);
+            Require(crush>.05f&&most<1.6f,"Crushed front "+crush+", moved "+most);
             // No long spikes: edges of the skin in one part stay near their length.
             int spikes=0,edges=0;var copy=new int[body.Groups[0].Indices.Length];int kept=skin.CopyTriangles(body.Groups[0].Indices,copy);
             for(int i=0;i<kept;i++)

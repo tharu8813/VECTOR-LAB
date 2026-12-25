@@ -23,6 +23,8 @@ namespace VectorLab.Game.Traffic
         public TrafficControl Control;
         // External cars (the player) move by themselves and have no route.
         public bool External;
+        // Has a body of its own that moves by the same pedals and wheel; the world only reads where it is.
+        public bool Bodied;
         // Somebody on foot: never on a lane, but every driver stops for them.
         public bool Walker;
         // On foot at the kerb of a crossing, not on the road yet.

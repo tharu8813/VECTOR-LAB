@@ -14,13 +14,13 @@ namespace VectorLab.Research
         // How far the latch moves against the hinges, m: it springs, and the hinges tear.
         // Hard driving stays under a centimetre.
         // Doors hold longer than the lids.
-        public const float LidGives=.045f,DoorGives=.07f,HingesTear=.58f;
+        public const float LidGives=.03f,BootGives=.045f,DoorGives=.075f,HingesTear=.3f;
         // A hard shove springs a latch that is only a little out of line.
         public const float LatchJolt=9;
         // What one last hinge holds: a jerk in m/s, and the way it lasts when the panel is dragged along, m.
         public const float LastHinge=1.9f,Dragged=14;
         // A sprung lid is also thrown off its bent hinges when the car stops hard, m/s within a tenth of a second.
-        public const float Thrown=16,ThrownBent=.36f;
+        public const float Thrown=16,ThrownBent=.16f;
         // What a node solver gives in a single tick of a crash is not the pull of the whole car, m/s2.
         private const float HardestPull=250;
         // Speed of the latch edge when the panel is thrown against its stop, m/s.
@@ -99,7 +99,7 @@ namespace VectorLab.Research
                     all[at+3+k]=pick;
                 }
                 p.ToA=(p.Shape.Latch-p.Shape.HingeA).magnitude;p.ToB=(p.Shape.Latch-p.Shape.HingeB).magnitude;
-                p.Gives=Math.Abs(p.Shape.Way.y)>.5f?LidGives:DoorGives;
+                p.Gives=Math.Abs(p.Shape.Way.y)>.5f?(p.Shape.HingeA.z>0?LidGives:BootGives):DoorGives;
                 var side=Vector3.Cross(p.Shape.HingeB-p.Shape.HingeA,p.Shape.Latch-p.Shape.HingeA).normalized;
                 for(int k=0;k<Corners;k++)p.Bow+=Vector3.Dot(all[at+3+k]-p.Shape.HingeA,side)/Corners;
                 p.Reach=(p.Shape.Latch-(p.Shape.HingeA+p.Shape.HingeB)*.5f).magnitude;
@@ -199,7 +199,9 @@ namespace VectorLab.Research
                     p.Jolt+=push*Dt-p.Jolt*(Dt/.1f);p.Hardest=Math.Max(p.Hardest,p.Jolt.magnitude);
                     if(!(push.sqrMagnitude<1e12f))push=Vector3.zero;
                     float pull=push.magnitude;if(pull>HardestPull)push*=HardestPull/pull;
-                    if(p.State==State.Shut&&(p.Bent>p.Gives||p.Gives==LidGives&&p.Bent>p.Gives*.35f&&p.Hardest>LatchJolt))
+                    if(p.State==State.Shut&&(p.Bent>p.Gives||p.Gives==LidGives&&p.Bent>p.Gives*.35f&&p.Hardest>LatchJolt||
+                        // Struck from behind the lock of the boot gives as well.
+                        p.Gives==BootGives&&p.Bent>.004f&&Vector3.Dot(p.Jolt,frame.Z)>LatchJolt))
                     {p.State=State.Swinging;p.Rate=1.2f+Math.Min(3,10*p.Bent);p.Knock=.2f;}
                     if(p.State==State.Swinging)Swing(p,push,Vector3.Dot(twist,frame.Apply(p.Axis)));
                     if(p.Bent>HingesTear||p.Bent>ThrownBent&&p.Hardest>Thrown||Torn(i,parts)>.5f)p.State=State.Loose;
@@ -344,7 +346,7 @@ namespace VectorLab.Research
             var road=session.Road;normal=new Vector3(0,1,0);
             if(road==null)return new Vector3(at.x,0,at.z);
             if(road.Terrain==null){var sample=road.At(at);normal=sample.Normal;return sample.Point;}
-            double y=road.Terrain.Height(at.x,at.z,out double dx,out double dz);
+            double y=road.Terrain.Height(at.x,at.y,at.z,out double dx,out double dz);
             if(dx!=0||dz!=0)normal=new Vector3((float)-dx,1,(float)-dz).normalized;
             return new Vector3(at.x,(float)y,at.z);
         }

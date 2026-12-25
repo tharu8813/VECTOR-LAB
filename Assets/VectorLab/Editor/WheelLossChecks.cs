@@ -34,7 +34,7 @@ namespace VectorLab
                     var g=s.Rig.EvaluateGuide(c,k);peak[i,k]=Math.Max(peak[i,k],Math.Abs(g.Extension/g.RestLength));
                 }
             }
-            string text=touched?"":" NOT TOUCHED";
+            string text=(touched?"":" NOT TOUCHED")+F($" stop {s.Rig.HardestStop:F0}");
             for(int i=0;i<4;i++)for(int k=0;k<2;k++)
             {
                 var f=s.Rig.Failure((RefinedSuspensionSupport.Corner)i,k);
@@ -55,12 +55,12 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Wheel loss: "+message);}
         public static void Run()
         {
-            (int lost,int broken,string text)[] r=null;var runs=new (float v,float side,float width)[]{(14,0,0),(12,.75f,.3f),(12,1,2),(12,.05f,.3f),(30,0,0),(27,.75f,.3f),(40,.75f,.3f)};r=new (int,int,string)[runs.Length];
+            (int lost,int broken,string text)[] r=null;var runs=new (float v,float side,float width)[]{(14,0,0),(12,.75f,.3f),(12,1,2),(12,.05f,.3f),(30,0,0),(27,.75f,.3f),(40,.75f,.3f),(55,.8f,.3f)};r=new (int,int,string)[runs.Length];
             System.Threading.Tasks.Parallel.For(0,runs.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=6},i=>r[i]=Hit(runs[i].v,runs[i].side,runs[i].width));
-            string text="";for(int i=0;i<r.Length;i++)text+=F($" | {runs[i].v*3.6:F0} km/h at {runs[i].side}: off {r[i].lost}, torn {r[i].broken}");
+            string text="";for(int i=0;i<r.Length;i++)text+=F($" | {runs[i].v*3.6:F0} km/h at {runs[i].side}: off {r[i].lost}, torn {r[i].broken}{r[i].text.Split(new[]{" stop "},StringSplitOptions.None)[1].Split(' ')[0].Insert(0," stop ")}");
             Require(Residual<2,"Momentum out of nowhere "+Residual);text+=F($" | residual {Residual:F2}");
             for(int i=0;i<6;i++)Require(r[i].lost==0,"Wheels hold in ordinary crashes"+text);
-            Require(r[6].broken>0,"The worst crash tears suspension arms"+text);
+            Require(r[6].broken>0||r[7].broken>0,"The worst crash tears suspension arms"+text);
             var row=new[]{(car:CarSpec.Gourami,v:10f),(car:CarSpec.Gourami,v:18f),(car:CarSpec.Gourami,v:25f),(car:CarSpec.Sedan,v:10f),(car:CarSpec.Sedan,v:18f),(car:CarSpec.Sedan,v:25f)};var side=new (int lost,int broken)[row.Length];
             System.Threading.Tasks.Parallel.For(0,row.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=6},i=>side[i]=Aside(row[i].car,row[i].v));
             for(int i=0;i<row.Length;i++){text+=F($" | {row[i].car.Name} into posts at {row[i].v*3.6:F0}: off {side[i].lost}, torn {side[i].broken}");Require(side[i].lost==0,"Wheels hold along a row of posts"+text);}

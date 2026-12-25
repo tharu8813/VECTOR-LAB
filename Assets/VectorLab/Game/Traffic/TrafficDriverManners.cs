@@ -7,6 +7,8 @@ namespace VectorLab.Game.Traffic
     // its lane at LeaveAt, stands at the end of In and is back on the lane at BackAt.
     public sealed class TrafficErrand
     {
+        // Whether the driver has thought about getting out.
+        public bool Asked;
         public int Lane;
         public double LeaveAt,BackAt,Stay,Limit=4;
         public TrafficVector[] In,Out;
@@ -230,7 +232,10 @@ namespace VectorLab.Game.Traffic
                 if(world.Time<e.Until||!Gap())return true;
                 e.Now=TrafficErrand.Phase.Out;e.At=0;
             }
-            double stop=ErrandPath();double wish=FollowPath(stop),follow=FollowCars(stop-StopBeforeLine-Car.Length*.5,out double need);
+            double stop=ErrandPath();
+            // From deep inside a yard: once more at the street, before the nose is in the way.
+            if(e.Now==TrafficErrand.Phase.Out&&Length(e.Out)>20){double hold=Length(e.Out)-10-e.At;if(hold>-.4&&hold<9&&!Gap())stop=Math.Max(0,hold);}
+            double wish=FollowPath(stop),follow=FollowCars(stop-StopBeforeLine-Car.Length*.5,out double need);
             if(e.Now==TrafficErrand.Phase.In&&stop<.5&&Car.Speed<.25){e.Now=TrafficErrand.Phase.Stay;e.Until=world.Time+e.Stay;}
             // Whoever waits before the last metres stays there.
             if(e.Now==TrafficErrand.Phase.Out)Car.Indicator=1;

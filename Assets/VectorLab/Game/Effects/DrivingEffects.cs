@@ -80,12 +80,14 @@ namespace VectorLab.Game
             if(terrain.Hills)return grip>SpatialMeadow.GrassGrip?DrivingSurface.Dirt:DrivingSurface.Grass;
             return grip>=1?DrivingSurface.Asphalt:DrivingSurface.Grass;
         }
-        public static Vector3 Ground(RefinedSpatialRoad road,float x,float z,out Vector3 normal)
+        public static Vector3 Ground(RefinedSpatialRoad road,Vector3 from,out Vector3 normal)=>Ground(road,from.x,from.z,out normal,from.y);
+        // Of several storeys the one under that height; the lowest when none is given.
+        public static Vector3 Ground(RefinedSpatialRoad road,float x,float z,out Vector3 normal,float under=0)
         {
             normal=Vector3.up;
             if(road==null)return new Vector3(x,0,z);
             if(road.Terrain==null){var sample=road.At(new Vector3(x,0,z));normal=sample.Normal;return sample.Point;}
-            double y=road.Terrain.Height(x,z,out double dx,out double dz);
+            double y=road.Terrain.Height(x,under,z,out double dx,out double dz);
             if(dx!=0||dz!=0)normal=new Vector3((float)-dx,1,(float)-dz).normalized;
             return new Vector3(x,(float)y,z);
         }
@@ -100,12 +102,12 @@ namespace VectorLab.Game
         {
             var c=(RefinedSuspensionSupport.Corner)i;var rig=session.Rig;var slice=rig.LastTireSlice(c);
             var hub=rig.HubPosition(c);
-            var ground=Ground(session.Road,hub.x,hub.z,out var normal);
+            var ground=Ground(session.Road,hub,out var normal);
             float reach=rig.EffectiveTireRadius(c)+.03f;
             if(rig.IsWheelDetached(c)||!slice.Sampled||!slice.Attached||slice.Load<200||Vector3.Dot(hub-ground,normal)>reach)
             {levels[i]=0;touching[i]=false;Marks.Lift(i);return;}
             if(normal.y<.99999f)
-                ground=Ground(session.Road,hub.x-normal.x*reach,hub.z-normal.z*reach,out normal);
+                ground=Ground(session.Road,hub-normal*reach,out normal);
             double rim=slice.Radius*slice.DrivenSpin;
             // Short average: ABS lets go and grabs several times a second.
             levels[i]+=(Slide(slice.Forward,slice.Lateral,rim)-levels[i])*.25f;
@@ -159,7 +161,7 @@ namespace VectorLab.Game
                 if(push.sqrMagnitude>0)Scrape(solver.Position(i),model.Node(i).Radius,before,push);
                 if(!terrain)continue;
                 var at=solver.Position(i);float radius=model.Node(i).Radius;
-                if(at.y-radius>Ground(road,at.x,at.z,out _).y+.1f)continue;
+                if(at.y-radius>Ground(road,at,out _).y+.1f)continue;
                 push=SpatialBodyTerrainContact.Evaluate(at,now,model.Node(i).Mass,radius,road.ContactAt(at),Dt/4,road.BodyTerrainFriction).Impulse*4;
                 if(push.sqrMagnitude>0)Scrape(at,radius,now,push);
             }
@@ -169,7 +171,7 @@ namespace VectorLab.Game
             float pace=speed.magnitude,work=push.magnitude*pace;
             if(pace<SlowestSpark||work<WeakestSpark)return;
             var n=push.normalized;at-=n*radius;
-            var ground=Ground(session.Road,at.x,at.z,out _);
+            var ground=Ground(session.Road,at,out _);
             bool onGround=at.y<ground.y+.06f&&n.y>.5f;
             bool soft=onGround?SurfaceAt(session.Road,at.x,at.z)!=DrivingSurface.Asphalt:Wood(at);
             sparkDue+=Math.Min(SparksPerContact,work*SparksPerJoule);
@@ -232,7 +234,7 @@ namespace VectorLab.Game
             var solver=session.Rig.Solver;var speed=Glass.Speed(pane);
             var center=Glass.Point(pane,.5f,.5f,solver);var middle=session.Center;
             var outward=center-middle;outward.y=0;outward=outward.normalized;
-            float floor=Ground(session.Road,center.x,center.z,out _).y+.012f;
+            float floor=Ground(session.Road,center,out _).y+.012f;
             for(int k=0;k<46;k++)
                 Particles.Emit(EffectParticles.Kind.Glass,Glass.Point(pane,.05f+.9f*Particles.Next(),.05f+.9f*Particles.Next(),solver),
                     speed*(.7f+.3f*Particles.Next())+outward*(.4f+1.4f*Particles.Next())+Particles.Scatter()*.8f,
@@ -248,7 +250,7 @@ namespace VectorLab.Game
                 Particles.Emit(EffectParticles.Kind.Spark,at,Particles.Scatter()*4,1,.01f,0,1,0);
                 Particles.Emit(EffectParticles.Kind.Glass,at,Particles.Scatter(),1,.02f,0,1,0);
                 Marks.Lift(k);
-                var ground=Ground(session.Road,at.x,at.z,out var normal);
+                var ground=Ground(session.Road,at,out var normal);
                 Marks.Add(k,ground,normal,Vector3.forward,.5f,DrivingSurface.Asphalt,Now);
             }
         }

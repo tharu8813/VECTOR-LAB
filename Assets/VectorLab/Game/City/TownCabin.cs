@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VectorLab.Research
+{
+    // The inside of a car of the traffic: its driver's door cut out of the body, a lining behind the sheet metal, seats and a wheel.
+    public sealed class TownCabin
+    {
+        // The body without the driver's door, and the door by itself in the frame of the car.
+        public TownCar Shell,Door;
+        // Where the door hangs; it swings about the upright line through here.
+        public Vector3 Hinge;
+        public SpatialDrivingRoadPreset.SurfaceMesh Lining,DoorLining,Seats,Wheel;
+        // From the driver of the player's car to this one.
+        public Vector3 Shift;
+        public const float Sill=.30f;
+
+        private struct Corner{public Vector3 P,N;public float U,V;public static Corner Mix(in Corner a,in Corner b,float t)=>new Corner{P=a.P+(b.P-a.P)*t,N=(a.N+(b.N-a.N)*t).normalized,U=a.U+(b.U-a.U)*t,V=a.V+(b.V-a.V)*t};}
+        private sealed class Piece
+        {
+            public readonly List<Corner> C=new List<Corner>();public readonly List<int>[] I=new List<int>[TownCar.Looks];
+            public Piece(){for(int i=0;i<I.Length;i++)I[i]=new List<int>();}
+            public void Add(int look,List<Corner> poly){int first=C.Count;C.AddRange(poly);for(int i=2;i<poly.Count;i++){I[look].Add(first);I[look].Add(first+i-1);I[look].Add(first+i);}}
+            public TownCar Make(TownCar like)
+            {
+                int n=C.Count;var car=new TownCar{Vertices=new Vector3[n],Normals=new Vector3[n],Hubs=like.Hubs,Radius=like.Radius};bool pictured=like.U!=null;if(pictured){car.U=new float[n];car.V=new float[n];}
+                for(int i=0;i<n;i++){car.Vertices[i]=C[i].P;car.Normals[i]=C[i].N;if(pictured){car.U[i]=C[i].U;car.V[i]=C[i].V;}}
+                for(int k=0;k<I.Length;k++)car.Indices[k]=I[k].ToArray();return car;
+            }
+        }
+        // Splits along a plane: what lies on its positive side stays in poly, the rest is given back.
+        private static List<Corner> Split(List<Corner> poly,Vector3 way,float at)
+        {
+            var on=new List<Corner>();var off=new List<Corner>();
+            for(int i=0;i<poly.Count;i++)
+            {
+                var a=poly[i];var b=poly[(i+1)%poly.Count];float da=Vector3.Dot(way,a.P)-at,db=Vector3.Dot(way,b.P)-at;
+                (da>=0?on:off).Add(a);if(da>=0!=db>=0){var m=Corner.Mix(a,b,da/(da-db));on.Add(m);off.Add(m);}
+            }
+            poly.Clear();if(on.Count>2)poly.AddRange(on);return off;
+        }
+        // The body without wheels. Shift says where its driver sits.
+        public static TownCabin Of(TownCar body,Vector3 shift)
+        {
+            var c=new TownCabin{Shift=shift};
+            // The side windows show where the door is.
+            float front=-9,belt=9,top=0,screen=-9,back=9;var glass=body.Indices[(int)TownCar.Look.Glass];
+            // Some have lamps behind glass low down; those are no windows.
+            foreach(int i in glass)top=Math.Max(top,body.Vertices[i].y);
+            foreach(int i in glass)
+            {
+                var v=body.Vertices[i];var n=body.Normals[i];if(v.y<top*.655f)continue;back=Math.Min(back,v.z);
+                if(n.x<-.6f){front=Math.Max(front,v.z);belt=Math.Min(belt,v.y);}else if(n.z>.3f&&v.z>0)screen=Math.Max(screen,v.z);
+            }
+            if(front<-8||top<1){front=.6f;belt=.92f;top=1.3f;}if(screen<-8)screen=front+.45f;
+            float upper=-9;foreach(int i in glass){var v=body.Vertices[i];if(body.Normals[i].x<-.6f&&v.y>top-.14f)upper=Math.Max(upper,v.z);}if(upper<-8||upper>front)upper=front-.45f;
+            front+=.03f;upper+=.05f;float rear=front-1.12f;
+            c.Hinge=new Vector3(-9,0,front);
+            var shell=new Piece();var door=new Piece();var poly=new List<Corner>();float slope=(front-upper)/Math.Max(.1f,top-belt);
+            var planes=new (Vector3 Way,float At)[]{(Vector3.left,.46f),(Vector3.up,Sill),(Vector3.down,-top-.03f),(Vector3.back,-front),(Vector3.forward,rear),(new Vector3(0,-slope,-1),-front-belt*slope)};
+            for(int k=0;k<TownCar.Looks;k++)
+            {
+                var list=body.Indices[k];
+                for(int t=0;t<list.Length;t+=3)
+                {
+                    poly.Clear();for(int q=0;q<3;q++){int i=list[t+q];poly.Add(new Corner{P=body.Vertices[i],N=body.Normals[i],U=body.U==null?0:body.U[i],V=body.V==null?0:body.V[i]});}
+                    foreach(var plane in planes){if(poly.Count<3)break;var rest=Split(poly,plane.Way,plane.At);if(rest.Count>2)shell.Add(k,rest);}
+                    if(poly.Count>2)door.Add(k,poly);
+                }
+            }
+            c.Shell=shell.Make(body);c.Door=door.Make(body);float outer=0;foreach(var v in c.Door.Vertices)if(v.y<belt)outer=Math.Min(outer,Math.Max(v.x,-1));c.Hinge=new Vector3(outer+.03f,0,front);
+            // The player's kind of car has its own.
+            bool bare=body.U!=null;c.Lining=Behind(c.Shell,bare?screen+.12f:-9,back-.12f,.36f);c.DoorLining=Behind(c.Door,bare?9:-9,-9,0);
+            c.Seats=Furnish(shift,front,screen,back,belt,-outer);c.Wheel=Ring();return c;
+        }
+        // The other side of the sheet metal, a little further in.
+        private static SpatialDrivingRoadPreset.SurfaceMesh Behind(TownCar car,float front,float back,float low)
+        {
+            var b=new MapBuilder();
+            foreach(int k in new[]{(int)TownCar.Look.Paint,(int)TownCar.Look.Dark})
+            {
+                var list=car.Indices[k];for(int t=0;t<list.Length;t+=3)
+                {
+                    Vector3 p=car.Vertices[list[t]],q=car.Vertices[list[t+1]],r=car.Vertices[list[t+2]],mid=(p+q+r)*(1/3f);if(mid.z>front||mid.z<back||mid.y<low)continue;
+                    Vector3 In(int i)=>car.Vertices[i]-car.Normals[i]*.022f;p=In(list[t]);q=In(list[t+1]);r=In(list[t+2]);var way=Vector3.Cross(q-p,r-p);if(way.sqrMagnitude<1e-10f)continue;
+                    b.Quad(p,q,r,r,car.Normals[list[t]]*-1);
+                }
+            }
+            return b.ToMesh();
+        }
+        private static SpatialDrivingRoadPreset.SurfaceMesh Furnish(Vector3 shift,float front,float screen,float back,float belt,float half)
+        {
+            var b=new MapBuilder();float w=half-.10f,y=shift.y;
+            // Floor, the wall to the engine, and the shelf behind the last seats.
+            b.Box(-w,w,.20f,.24f,back+.1f,front+.45f);b.Box(-w,w,.24f,Math.Min(belt-.04f,.93f+y),front+.42f,front+.47f);
+            // Dashboard with a hood over the clocks, and the console between the seats.
+            float z=CarModel.SteeringMiddle.z+shift.z+.10f;b.Box(-w,w,.62f+y*.8f,.86f+y,z,Math.Max(z+.2f,screen-.06f));b.Box(-.37f+shift.x-.2f,-.37f+shift.x+.2f,.86f+y,.92f+y,z+.02f,z+.2f);b.Box(-.10f,.10f,.24f,.50f+y,shift.z-.25f,z);
+            void Seat(float x,float at,float wide,float dy)
+            {
+                b.Box(x-wide,x+wide,.24f,.385f+dy,at-.30f,at+.25f);
+                // The back leans, the headrest stands on it.
+                Vector3 P(float side,float up,float deep)=>new Vector3(x+side*wide*.94f,.36f+dy+up*.97f+deep*.24f,at-.20f-up*.26f-(1-deep)*.13f);
+                const float h=.60f;b.Quad(P(-1,0,1),P(1,0,1),P(1,h,1),P(-1,h,1),Vector3.forward);b.Quad(P(-1,0,0),P(1,0,0),P(1,h,0),P(-1,h,0),Vector3.back);b.Quad(P(-1,h,0),P(1,h,0),P(1,h,1),P(-1,h,1),Vector3.up);
+                b.Quad(P(-1,0,0),P(-1,0,1),P(-1,h,1),P(-1,h,0),Vector3.left);b.Quad(P(1,0,0),P(1,0,1),P(1,h,1),P(1,h,0),Vector3.right);
+                for(float s=-1;s<=1;s+=2){if(wide<.3f&&s>0)break;float m=wide<.3f?x:x+s*wide*.55f,hz=at-.20f-.18f;b.Box(m-.13f,m+.13f,1.00f+dy,1.17f+dy,hz-.10f,hz,true);}
+            }
+            Seat(-.37f+shift.x,.02f+shift.z,.235f,y);Seat(.37f-shift.x,.02f+shift.z,.235f,y);
+            float last=shift.z-.92f;if(last-.5f>back+.15f)Seat(0,last,w-.06f,y);
+            return b.ToMesh();
+        }
+        // The steering wheel about its own middle, turning about CarModel.SteeringColumn.
+        private static SpatialDrivingRoadPreset.SurfaceMesh Ring()
+        {
+            var b=new MapBuilder();var ahead=CarModel.SteeringColumn;var right=Vector3.right;var up=Vector3.Cross(ahead,right).normalized;const int n=20;const float r=.178f;
+            Vector3 On(int i)=>right*(float)(r*Math.Cos(i*2*Math.PI/n))+up*(float)(r*Math.Sin(i*2*Math.PI/n));
+            for(int i=0;i<n;i++)b.Rod(On(i),On(i+1),.015f,.015f,6,false);
+            foreach(int i in new[]{0,n/2,n*3/4})b.Rod(ahead*.02f,On(i)*.97f,.018f,.012f,5,false);b.Disc(ahead*-.012f,ahead*-1,.052f,10);b.Rod(ahead*-.01f,ahead*.12f,.05f,.04f,8,false);return b.ToMesh();
+        }
+    }
+}

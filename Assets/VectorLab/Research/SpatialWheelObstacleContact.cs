@@ -46,10 +46,11 @@ namespace VectorLab.Research
         public static float Clearance(StaticBoxContact box,Vector3 position,Vector3 axis,float radius)=>
             Geometry(box,position,axis,radius,out _);
         public static StaticPlaneContact.Result Resolve(StaticBoxContact box,Vector3 position,Vector3 velocity,
-            float mass,Vector3 axis,float radius)
+            float mass,Vector3 axis,float radius,Vector3? middle=null)
         {
             if(!Finite(velocity)||!Finite(mass)||mass<=0)throw new ArgumentException("Invalid wheel obstacle state");
             float clearance=Geometry(box,position,axis,radius,out var normal);
+            if(middle.HasValue&&StaticBoxContact.Traps(position,normal,middle.Value))return new StaticPlaneContact.Result(position,velocity,Vector3.zero,0,0);
             return StaticPlaneContact.ResolveNormal(position,velocity,mass,clearance,normal,0,0,0,0,false);
         }
     }

@@ -899,7 +899,7 @@ namespace VectorLab.Research
                         experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
-                    if(CityActive)cityLife=new CityLife();
+                    if(CityActive){cityLife=new CityLife();cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,TownBodies);}
                     spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
                     if(OpenMapActive){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
@@ -1874,7 +1874,9 @@ namespace VectorLab.Research
                     mapLights.Add(DaytimeRenderer.CreateMarkerLight(roadObject.transform,(piece.Min+piece.Max)*.5f+Vector3.up*.5f,colors[(int)piece.Kind]));
             ShowMapLights();
         }
-        private float HeadlightGlow=>!HeadlightsOn?0:(headlightDamage?.Working??2)*(controls.Shining==CarControls.Beam.High?1.6f:1);
+        // As many real cars around the player as this computer can work out beside everything else.
+        private static int TownBodies=>Mathf.Clamp(SystemInfo.processorCount/2-3,1,6);
+        private float HeadlightGlow=>!HeadlightsOn?0:2*(controls.Shining==CarControls.Beam.High?1.6f:1);
         private void SetHeadlights(bool on)
         {
             if(DaytimeRenderer==null)return;
@@ -1894,12 +1896,12 @@ namespace VectorLab.Research
         private float TailGlow=>lastBrake>.02f||powertrain.BrakeTorque>1?2.5f:HeadlightsOn?.45f:0;
         private void UpdateLamps()
         {
-            carView?.Lamps(TailGlow,HeadlightGlow);carView?.Backlight(HeadlightsOn?1:0);
+            carView?.Lamps(TailGlow,HeadlightGlow,lampWorks);carView?.Backlight(HeadlightsOn?1:0);
             if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
             {
-                float tail=TailGlow;
+                float tail=TailGlow*Mathf.Max(lampWorks[2],lampWorks[3]);
                 RenderMaterials.SetGlow(sedanMaterials[TailLampPanel],new Color(tail,tail*.05f,tail*.03f));
-                float head=HeadlightGlow;
+                float head=HeadlightGlow*(lampWorks[0]+lampWorks[1])*.5f;
                 RenderMaterials.SetGlow(sedanMaterials[HeadLampPanel],new Color(head,head*.95f,head*.86f));
             }
             RenderMaterials.SetGlow(windowMaterial,WindowGlow);
@@ -1918,7 +1920,7 @@ namespace VectorLab.Research
             {
                 if(tail>0&&tailLights[i]==null)tailLights[i]=DaytimeRenderer.CreateTailLight(transform);
                 if(tailLights[i]==null)continue;
-                tailLights[i].enabled=tail>0;DaytimeRenderer.SetTailLight(tailLights[i],tail);
+                tailLights[i].enabled=tail*lampWorks[2+i]>0;DaytimeRenderer.SetTailLight(tailLights[i],tail*lampWorks[2+i]);
                 tailLights[i].transform.localPosition=center-forward*2.5f+up*.45f+right*(i==0?-.7f:.7f);
                 tailLights[i].transform.localRotation=Quaternion.LookRotation(-forward-up*.1f,up);
             }
@@ -1927,7 +1929,7 @@ namespace VectorLab.Research
                 if(HeadlightsOn)NeedHeadlight(i);
                 if(headlights[i]==null)continue;
                 bool high=controls.Shining==CarControls.Beam.High;if(i>=2)DaytimeRenderer.SetBeam(headlights[i],high);
-                headlights[i].enabled=HeadlightsOn&&!headlightDamage.Broken(i%2);
+                headlights[i].enabled=HeadlightsOn&&!headlightDamage.Broken(i%2)&&lampWorks[i%2]>.5f;
                 headlights[i].transform.localPosition=center+forward*headlightDamage.Reach(i%2)+up*HeadlightDamage.Up+right*(i%2==0?-HeadlightDamage.Side:HeadlightDamage.Side);
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
@@ -1977,7 +1979,7 @@ namespace VectorLab.Research
             // Houses stop the camera, so that no wall comes between it and the car.
             if(cityLife!=null)
             {
-                var head=center+Vector3.up*.9f;float free=SpatialCityScenery.Sight(head,view.Position);
+                var head=center+Vector3.up*.9f;float free=Mathf.Min(SpatialCityScenery.Sight(head,view.Position),SpatialCityParking.Sight(head,view.Position,.2f));
                 if(free<1)view=new RefinedDrivingHandling.CameraPose(head+(view.Position-head)*Mathf.Max(.12f,free),view.Look,view.Fov);
             }
             var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
@@ -2186,6 +2188,7 @@ namespace VectorLab.Research
                 // A whole visit to the petrol station, with pictures into a folder.
                 int visit=Array.IndexOf(args,"-vector-render-city-fuel");if(visit>=0)yield return FuelCheck(args[visit+1]);
                 visit=Array.IndexOf(args,"-vector-render-city-places");if(visit>=0)yield return PlacesCheck(args[visit+1]);
+                visit=Array.IndexOf(args,"-vector-render-city-drivers");if(visit>=0)yield return DriversCheck(args[visit+1]);
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}
             }

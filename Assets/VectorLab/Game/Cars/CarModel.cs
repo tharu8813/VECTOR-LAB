@@ -182,18 +182,18 @@ namespace VectorLab.Research
             foreach(var g in r.Groups)for(int i=0;i<g.Indices.Length;i++)g.Indices[i]=at[g.Indices[i]];
             return r;
         }
-        // The same part with its turn signals split into a left and a right group.
+        // The same part with its lamps split into left and right, the turn signals into front and rear as well.
         public static Part Sides(Part part)
         {
             var groups=new System.Collections.Generic.List<Group>();
             foreach(var g in part.Groups)
             {
-                if(g.Role!=Role.Indicator){groups.Add(g);continue;}
-                for(int side=0;side<2;side++)
+                bool turning=g.Role==Role.Indicator;if(!turning&&g.Role!=Role.TailLamp&&g.Role!=Role.HeadLamp){groups.Add(g);continue;}
+                for(int part4=0;part4<(turning?4:2);part4++)
                 {
-                    var kept=new System.Collections.Generic.List<int>();
-                    for(int i=0;i<g.Indices.Length;i+=3)if(part.Vertices[g.Indices[i]].x<0==(side==0))for(int k=0;k<3;k++)kept.Add(g.Indices[i+k]);
-                    if(kept.Count>0)groups.Add(new Group{Name=g.Name+(side==0?" L":" R"),Texture=g.Texture,R=g.R,G=g.G,B=g.B,Metallic=g.Metallic,Smoothness=g.Smoothness,Role=g.Role,Indices=kept.ToArray()});
+                    int side=part4&1;var kept=new System.Collections.Generic.List<int>();
+                    for(int i=0;i<g.Indices.Length;i+=3)if(part.Vertices[g.Indices[i]].x<0==(side==0)&&(!turning||part.Vertices[g.Indices[i]].z>0==part4<2))for(int k=0;k<3;k++)kept.Add(g.Indices[i+k]);
+                    if(kept.Count>0)groups.Add(new Group{Name=g.Name+(!turning?"":part4<2?" front":" rear")+(side==0?" L":" R"),Texture=g.Texture,R=g.R,G=g.G,B=g.B,Metallic=g.Metallic,Smoothness=g.Smoothness,Role=g.Role,Indices=kept.ToArray()});
                 }
             }
             return new Part{Vertices=part.Vertices,Normals=part.Normals,U=part.U,V=part.V,Pane=part.Pane,Panel=part.Panel,Groups=groups.ToArray()};

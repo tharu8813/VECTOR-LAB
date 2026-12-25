@@ -16,13 +16,16 @@ namespace VectorLab.Research
         private readonly List<Spot> spots=new List<Spot>();
         private readonly Dictionary<int,List<Spot>> spotsOf=new Dictionary<int,List<Spot>>();
         private readonly List<Stop> stops=new List<Stop>();
+        // A place in an open car park for those who only stay a while.
+        private sealed class Yard{public int Site,Column,Lane;public Car By;}
+        private readonly List<Yard> yards=new List<Yard>();
         private TrafficRandom plans;
         public int Parkings{get;private set;}
         public int Fillings{get;private set;}
 
         private void LayErrands(int seed)
         {
-            plans=new TrafficRandom(seed+300);
+            plans=new TrafficRandom(seed+300);LayDrivers(seed);
             foreach(var bay in SpatialCityScenery.CreateBays())
             {
                 var at=new TrafficVector(bay.Center.x,bay.Center.z);var way=new TrafficVector(bay.Way.x,bay.Way.z);if(!LaneBeside(at,way,5,out int lane,out double s,out double lateral))continue;
@@ -30,11 +33,28 @@ namespace VectorLab.Research
                 spots.Add(spot);if(!spotsOf.TryGetValue(lane,out var list))spotsOf.Add(lane,list=new List<Spot>());list.Add(spot);
             }
             foreach(var list in spotsOf.Values)list.Sort((a,b)=>a.S.CompareTo(b.S));
+            for(int k=0;k<SpatialCityParking.Sites.Length;k++)
+            {
+                var site=SpatialCityParking.Sites[k];if(site.Tall||!LaneBeside(new TrafficVector(site.Edge,site.Middle),new TrafficVector(0,-1),4,out int lane,out _,out _))continue;
+                foreach(int column in SpatialCityParking.Guests)yards.Add(new Yard{Site=k,Column=column,Lane=lane});
+            }
             for(int k=0;k<SpatialCityStation.Sites.Length;k++)
             {
                 var site=SpatialCityStation.Sites[k];if(!LaneBeside(new TrafficVector(site.Edge,site.Middle),new TrafficVector(0,-1),4,out int lane,out _,out _))continue;
                 // The further pump first, so that the next one can stand behind.
                 foreach(double z in new[]{-4.5,4.5})stops.Add(new Stop{Site=k,Lane=lane,Z=site.Middle+z});
+            }
+        }
+        // Cars that stand in the car parks all day, on every storey.
+        private void LayParks(int seed)
+        {
+            var dice=new TrafficRandom(seed+700);
+            foreach(var s in SpatialCityParking.Spaces)
+            {
+                // Fuller below than on the roof.
+                double full=SpatialCityParking.Sites[s.Site].Tall?new[]{.72,.6,.42,.2}[s.Level]:.66,want=dice.Next(),t=dice.Next();if(SpatialCityParking.Kept(s)||want>full)continue;
+                var kind=t<.44?Kind.Saloon:t<.9?Kind.Sedan:Kind.Van;var way=new TrafficVector(s.Nose.x,s.Nose.z)*(dice.Next()<.45?-1:1);var at=new TrafficVector(s.At.x,s.At.z)+way*dice.Range(-.12,.12)+way.Left*dice.Range(-.1,.1);
+                var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.02,.02),Owned=true,Ground=s.At.y};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
         }
         // The nearest lane that runs this way.
@@ -53,12 +73,12 @@ namespace VectorLab.Research
         {
             // A quarter of a second apart; one car is asked each time.
             if(!Now(10)||Cars.Count==0)return;
-            foreach(var spot in spots)if(spot.By!=null&&!Busy(spot.By))spot.By=null;foreach(var stop in stops)if(stop.By!=null&&!Busy(stop.By))stop.By=null;
+            foreach(var spot in spots)if(spot.By!=null&&!Busy(spot.By))spot.By=null;foreach(var stop in stops)if(stop.By!=null&&!Busy(stop.By))stop.By=null;foreach(var yard in yards)if(yard.By!=null&&!Busy(yard.By))yard.By=null;
             if(plans.Next()>.3)return;
             for(int first=plans.Index(Cars.Count),k=0;k<Cars.Count;k++)
             {
                 var car=Cars[(first+k)%Cars.Count];if(car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
-                if(ToPump(car)||ToKerb(car))return;
+                if(ToPump(car)||ToYard(car)||ToKerb(car))return;
             }
         }
         // Along the lane from s0 to s1 while moving over from one distance beside it to another.
@@ -85,6 +105,26 @@ namespace VectorLab.Research
             }
             return false;
         }
+        private static void Bend(List<TrafficVector> list,double cx,double cz,double radius,double a0,double a1){for(int i=0;i<=10;i++){double a=(a0+(a1-a0)*i/10)*Math.PI/180;list.Add(new TrafficVector(cx+radius*Math.Cos(a),cz+radius*Math.Sin(a)));}}
+        // Along the far lane of the car park, from behind through the double row to its front place, and out ahead.
+        private bool ToYard(Car car)
+        {
+            if(car.Body.Length>5.2)return false;
+            foreach(var yard in yards)
+            {
+                if(yard.Lane!=car.Body.Lane||yard.By!=null||plans.Next()>.75)continue;
+                var site=SpatialCityParking.Sites[yard.Site];var lane=World.Network.Lanes[yard.Lane];double north=site.Middle+site.Way,south=site.Middle-site.Way,laneX=lane.PointAt(lane.Length*.5).X;
+                double z=site.Middle+(yard.Column-3)*SpatialCityParking.Bay,far=site.X1-(SpatialCityParking.LotLane+SpatialCityParking.LotLast)*.5,stand=site.X1-SpatialCityParking.LotRow-2.6;const double r=6.2,q=5.4,e=5;
+                var into=new List<TrafficVector>();Bend(into,laneX-r,north+r,r,0,-90);Bend(into,far+q,north-q,q,90,180);Bend(into,far+q,z+q,q,180,270);into.Add(new TrafficVector(stand-1.5,z));into.Add(new TrafficVector(stand,z));
+                var from=new List<TrafficVector>{new TrafficVector(stand,z)};Bend(from,stand+.1,z-e,e,90,0);Bend(from,stand+.1+e+e,south+e,e,180,270);Bend(from,Math.Max(stand+.2+e+e,laneX-r),south-r,r,90,0);
+                double begin=lane.Project(into[0],out _),end=lane.Project(from[from.Count-1],out _);if(begin<car.Body.LaneDistance+7||end>lane.Length-6)continue;
+                if(!car.Body.Driver.Send(new TrafficErrand{Lane=lane.Id,LeaveAt=begin,BackAt=end,Stay=plans.Range(40,120),Limit=2.8,In=into.ToArray(),Out=from.ToArray(),Purpose="Park"}))continue;
+                yard.By=car;Yards++;return true;
+            }
+            return false;
+        }
+        // How often somebody drove into a car park.
+        public int Yards{get;private set;}
         private bool ToPump(Car car)
         {
             foreach(var stop in stops)

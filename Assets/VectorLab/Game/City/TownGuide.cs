@@ -35,7 +35,7 @@ namespace VectorLab.Research
         public void Stop(){Active=Arrived=false;Line.Clear();turns.Clear();Next=Turn.None;Number++;}
         public bool Start(TrafficVector goal,TrafficVector from,double heading,bool onFoot){Goal=goal;Active=true;Arrived=false;if(Reckon(from,heading,onFoot))return true;Stop();return false;}
 
-        private static bool Beside(RoadLane l,TrafficVector p,out double s,out double off){s=l.Project(p,out double lateral);off=(l.PointAt(s)-p).Length;return true;}
+        private static bool Beside(RoadLane l,TrafficVector p,out double s,out double off){s=TrafficMath.Clamp(l.Project(p,out _),0,l.Length);off=(l.PointAt(s)-p).Length;return true;}
         // Lanes near a place, the nearest of each direction.
         private List<(int Lane,double S,double Off)> Near(TrafficVector p,double heading,bool any)
         {

@@ -12,6 +12,8 @@ namespace VectorLab.Research
         public float Side,Ahead,Look,Down,Lever,Touch;
         // Top of the gear lever, and the middle of the screen in the dashboard.
         public Vector3 Knob,Screen;
+        // Where the hands hold the wheel; without it they only go along a little way.
+        public WheelHands Hands;
     }
     // The driver at the wheel, and the way out of the car and back: door, legs out,
     // up, a step back, door shut. Getting in is the same way backwards, with a hand on the outer handle.
@@ -145,7 +147,7 @@ namespace VectorLab.Research
                 Limb((int)thigh,foot,ahead+Vector3.up*(float)(.8*seat)+aside*(side*(float)(.10+.18*seat)));FootMiss=Math.Max(FootMiss,(at[(int)thigh+2]-foot).magnitude);
             }
             // Hands: at a quarter to three on the wheel, on the door, or hanging down.
-            float angle=Door(t);double hold=32*Math.Tanh(steering/50);var spoke=Around(CarModel.SteeringColumn,-hold,new Vector3(1,0,0));
+            float angle=Door(t);double little=32*Math.Tanh(steering/50);
             for(int side=-1;side<=1;side+=2)
             {
                 int upper=(int)(side<0?Bone.LeftUpperArm:Bone.RightUpperArm);double wheel,door_;Vector3 onDoor,fingers=new Vector3(0,.25f,1),face=new Vector3(-1,0,0);
@@ -162,10 +164,12 @@ namespace VectorLab.Research
                     double outer=pull>0?entering*Ease((End-t)/.42)*Ease((t-2.45)/.4):0;if(outer>door_){door_=outer;onDoor=OnDoor(Outer,angle);fingers=new Vector3(0,.1f,1);face=new Vector3(1,0,0);}fingers=OnDoorWay(fingers,angle);face=OnDoorWay(face,angle);
                 }
                 if(wheel+door_<=.001)continue;
-                var free=at[upper+2];if(side<0)LeftHold=(float)wheel;else RightHold=(float)wheel;
+                var hands=body_.Hands;double hold=hands==null?little:side<0?hands.Left:hands.Right;float lift=hands==null?0:(float)(side<0?hands.LeftOff:hands.RightOff);
+                var spoke=Around(CarModel.SteeringColumn,-hold,new Vector3(1,0,0));
+                var free=at[upper+2];if(side<0)LeftHold=(float)wheel*(1-.75f*lift);else RightHold=(float)wheel*(1-.75f*lift);
                 // The palm lies on the outside of the rim, the fingers go round behind it.
                 var grip=side<0?LeftGrip:RightGrip;var hub=spoke*-side;var ahead_=(CarModel.SteeringColumn*.93f+hub*.36f).normalized;var palm=(hub-ahead_*Vector3.Dot(hub,ahead_)).normalized;
-                var rim=CarModel.SteeringMiddle+spoke*(side*.178f)-ahead_*grip.BarAlong-palm*GripHand.BarOut;
+                var rim=CarModel.SteeringMiddle+spoke*(side*.178f)-ahead_*grip.BarAlong-palm*GripHand.BarOut+(spoke*(side*.035f)-CarModel.SteeringColumn*.05f)*lift;
                 door_=Math.Min(door_,1-wheel);var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
                 float shift=side>0?body_.Lever*firm:0;
                 if(shift>0){target+=(body_.Knob+new Vector3(-.01f,.045f,-.085f)-target)*shift;target.y+=.05f*(float)Math.Sin(Math.PI*shift);RightHold=1-Math.Min(1,shift*3)+Math.Max(0,shift*3-2)*.45f;}

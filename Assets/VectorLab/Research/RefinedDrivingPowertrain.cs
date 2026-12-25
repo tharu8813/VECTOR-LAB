@@ -87,6 +87,12 @@ namespace VectorLab.Research
         }
         public void Reset()
         {Lever=null;Holding=Cranking=PedalReverse=false;standing=released=0;EngineOn=true;lastWheelRpm=0;Gear=ManualTransmission?0:1;EngineRpm=IdleRpm;ShiftRemaining=0;WheelTorque=0;BrakeTorque=0;LastShiftDecision=ShiftDecision.None;}
+        // Rolling already: the gear an automatic gearbox would be in.
+        internal void Engage(double speed)
+        {
+            double wheel=Math.Max(0,speed)/RefinedUnsprungSuspension.Radius*30/Math.PI;Gear=1;for(int g=2;g<=Car.Gears;g++)if(wheel*Car.Ratio(g)*Car.FinalDrive>1750)Gear=g;
+            ShiftRemaining=0;EngineOn=true;EngineRpm=Math.Max(IdleRpm,wheel*Car.Ratio(Gear)*Car.FinalDrive);
+        }
         // signed speed along chassis heading; driven wheel RPM signed.
         // Fill exactly the rear-drive commands consumed by StepDriven.
         public void Step(double dt,double signedSpeed,double rearLeftRpm,double rearRightRpm,

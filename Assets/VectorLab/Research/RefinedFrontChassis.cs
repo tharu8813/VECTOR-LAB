@@ -80,7 +80,7 @@ namespace VectorLab.Research
         // strains sit above the peaks of hard driving and jumps (.17% in the
         // casings, 1.6% elsewhere), so only crashes bend them. Tuned to the
         // rebound of real cars, not to measured material data.
-        public const float CasingStiffness=1e6f,CasingYield=.018f,StructureYield=.05f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
+        public const float CasingStiffness=1e6f,CasingYield=.03f,StructureYield=.13f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
         // Sheet metal keeps a fold and does not flap. The elastic skin and weakly
         // damped frame kept swinging for seconds after a crash, like jelly.
         // Folds past these angles (radians) stay; bending stiffness is in
@@ -94,12 +94,12 @@ namespace VectorLab.Research
         // the obstacle pushes less than the impulse per tick (about 1 g).
         public const float SettleRate=20,SettleImpulse=100;
         // With SteadyBody: always, and the less the harder something pushes, so that a blow still bends what it hits.
-        public const float SteadyRate=80,SteadyImpulse=130;
+        public const float SteadyRate=80,SteadyImpulse=130,Unloading=.6f;
         // Crush rails of the driven car against those of the test chassis. A wall
-        // at 50 km/h dents the front by about 20 cm and one at 30 km/h by about 5,
-        // less than half of what real cars show: chosen by feel, because more looked flimsy.
+        // at 50 km/h dents the front by about 5 cm and one at 30 km/h by about 2,
+        // far less than real cars show: chosen by feel, because more looked flimsy.
         // Their stiffness keeps the stronger rails from storing the hit like springs.
-        public const float RailStrength=7,RailHardening=70,RailStiffness=22,SheetStrength=4,FoldStrength=1.35f,CabinYield=.03f;
+        public const float RailStrength=18,RailHardening=140,RailStiffness=22,SheetStrength=16,FoldStrength=1.35f,CabinYield=.09f;
         public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
             YieldingStructure=yieldingStructure;

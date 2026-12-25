@@ -72,6 +72,12 @@ namespace VectorLab.Game.Traffic
             car.Speed=car.Acceleration=car.YawRate=car.SteerAngle=car.LaneOffset=0;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Aside=false;
             car.Driver=new TrafficDriver(this,car,DriverPersonality.Random(random),unchecked((int)random.NextBits()));car.Driver.Plan(true);
         }
+        // Back into the traffic where it stands, with the same driver. False when it is on no lane.
+        public bool Resume(TrafficVehicle car)
+        {
+            LocateExternal(car);if(car.Lane<0||Network.Lanes[car.Lane].IsConnector||Network.Lanes[car.Lane].Length-car.LaneDistance<9)return false;
+            car.External=car.Aside=false;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Driver.Restart();return true;
+        }
         // Out of the traffic: from now on somebody else moves it.
         public void Release(TrafficVehicle car){car.Aside=false;car.External=true;car.Claim=car.NextConnector=-1;car.Indicator=0;}
 
@@ -107,7 +113,7 @@ namespace VectorLab.Game.Traffic
             foreach(var car in Vehicles)
             {
                 if(car.External)continue;
-                BicycleModel.Step(car,Dt);Track(car);
+                if(!car.Bodied)BicycleModel.Step(car,Dt);Track(car);
                 DistanceDriven+=car.Speed*Dt;CarSeconds+=Dt;
                 car.StoppedTime=car.Speed<.3?car.StoppedTime+Dt:0;
                 if(car.StoppedTime>LongestStop&&car.Wait!=WaitReason.None)

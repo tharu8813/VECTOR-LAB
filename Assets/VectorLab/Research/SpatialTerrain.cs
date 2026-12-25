@@ -95,6 +95,8 @@ namespace VectorLab.Research
             if(City)return SpatialCity.TryLevel(x,z,reach,out y);
             return true;
         }
+        // The ground under something at height y; only the town has more than one.
+        public double Height(double x,double y,double z,out double dx,out double dz)=>City?SpatialCity.Height(x,y,z,out dx,out dz):Height(x,z,out dx,out dz);
         public double Height(double x,double z,out double dx,out double dz)
         {
             if(Hills)return SpatialMeadow.Height(x,z,out dx,out dz);

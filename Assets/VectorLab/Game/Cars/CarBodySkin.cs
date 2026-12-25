@@ -46,6 +46,8 @@ namespace VectorLab.Research
         private readonly int[] bentOwner;
         private bool dirty=true;
         // Runs Bend over all vertices; the game installs a parallel one.
+        // A few points only, perhaps on another thread: done at once.
+        public bool Small;
         public static Action<CarBodySkin> Runner { get; set; }
 
         private static bool Outer(int i)=>i<IntegratedPowertrainChassis.LeftSubframe||i>=106;
@@ -142,7 +144,7 @@ namespace VectorLab.Research
             }
             Array.Copy(live,bent,live.Length);Array.Copy(Owner,bentOwner,Owner.Length);
             dirty=false;Bends++;
-            if(Runner!=null)Runner(this);else Bend(0,VertexCount);
+            if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
             return true;
         }
         // True when a lower node already stands for this part.

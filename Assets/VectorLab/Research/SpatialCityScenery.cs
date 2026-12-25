@@ -124,7 +124,7 @@ namespace VectorLab.Research
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
-            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();dice=new Dice(20261224);
+            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();slopes.Clear();dice=new Dice(20261224);
             foreach(var b in SpatialCity.Blocks)Fill(b);
             Surroundings();
             foreach(var l in SpatialCity.Links)Furnish(l);
@@ -245,7 +245,7 @@ namespace VectorLab.Research
                 }
             }
         }
-        public const float WalkerLimit=1800,LampLimit=4200,SignalLimit=6000;
+        public const float WalkerLimit=3000,LampLimit=4200,SignalLimit=6000;
         // How far a look from one point to another gets before a house, 0 to 1.
         public static float Sight(Vector3 from,Vector3 to,float room=.35f)
         {
@@ -299,6 +299,7 @@ namespace VectorLab.Research
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
                 if(!owned.TryGetValue(b,out var shares))owned.Add(b,shares=new List<Share>());shares.Add(new Share(k,first,b.Corners-first));
             }
+            foreach(var q in slopes)On(q.Part,q.A.x,q.A.z).Quad(q.A,q.B,q.C,q.D,q.Way);
             foreach(var b in bits)On(b.Part,b.Center.x,b.Center.z).Box(b.Center.x-b.Size.x*.5f,b.Center.x+b.Size.x*.5f,b.Center.y-b.Size.y*.5f,b.Center.y+b.Size.y*.5f,b.Center.z-b.Size.z*.5f,b.Center.z+b.Size.z*.5f,true);
             foreach(var t in things)StreetThings.Draw(On(Part.Street,t.At.x,t.At.z),t.Name,t.At,t.Way);
             foreach(var t in trees)

@@ -34,7 +34,7 @@ namespace VectorLab
                 for(int step=0;step<20000&&guide.Active;step++)
                 {
                     if(guide.Number!=number){number=guide.Number;again++;seg=0;pos=guide.Line[0];if(!miss)break;miss=false;}
-                    if(miss&&step>40&&guide.Next!=TownGuide.Turn.Arrive){pos+=TrafficVector.FromAngle(heading)*1.5;guide.Step(pos,heading,10,false,.1);if(step>400)miss=false;continue;}
+                    if(miss&&step>40&&guide.Next!=TownGuide.Turn.Arrive){pos+=TrafficVector.FromAngle(heading)*1.5;guide.Step(pos,heading,10,false,.1);if(step>400){miss=false;seg=guide.Segment;}continue;}
                     double go=1.5;while(go>0&&seg+1<guide.Line.Count){var d=guide.Line[seg+1]-pos;double l=d.Length;if(l<=go){pos=guide.Line[seg+1];go-=l;seg++;}else{heading=d.Angle;pos+=d*(go/l);go=0;}}
                     if(guide.Next==TownGuide.Turn.Left||guide.Next==TownGuide.Turn.Right)turnsSeen++;guide.Step(pos,heading,10,false,.1);
                 }

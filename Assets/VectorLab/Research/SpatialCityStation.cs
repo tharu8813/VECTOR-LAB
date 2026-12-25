@@ -33,7 +33,15 @@ namespace VectorLab.Research
         public static int Of(double x,double z,double room=0)
         {
             for(int i=0;i<Sites.Length;i++){var s=Sites[i];if(x>s.X0-room&&x<s.Edge+room&&z>s.Z0-room&&z<s.Z1+room)return i;}
-            return -1;
+            return SpatialCityParking.Of(x,z,room)>=0?Sites.Length:-1;
+        }
+        // Every way over the pavement: those of the stations and those of the car parks.
+        public readonly struct Drive{public readonly double Edge,Z,Walk;public Drive(double edge,double z,double walk){Edge=edge;Z=z;Walk=walk;}}
+        public static readonly Drive[] Drives=AllWays();
+        private static Drive[] AllWays()
+        {
+            var list=new List<Drive>();foreach(var s in Sites)foreach(double off in new[]{12.0,-12.0})list.Add(new Drive(s.Edge,MiddleZ+off+s.DZ,s.Walk));
+            foreach(var s in SpatialCityParking.Sites)foreach(double e in new[]{1.0,-1.0})list.Add(new Drive(s.Edge,s.Middle+e*s.Way,s.Walk));return list.ToArray();
         }
         // Where a car stands in the workshop, with its nose to the west.
         public const float ShopX=255.6f,ShopZ=(float)MiddleZ+12;
@@ -54,14 +62,14 @@ namespace VectorLab.Research
         // How much of the lowered kerb there is at a place, 0 to 1, over the whole pavement.
         public static double Way(double x,double z)
         {
-            double most=0;foreach(var s in Sites)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6)foreach(double at in Ways)most=Math.Max(most,Math.Min(1,Math.Max(0,HalfWay+.9-Math.Abs(z-at-s.DZ))/.9));
+            double most=0;foreach(var s in Drives)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6)most=Math.Max(most,Math.Min(1,Math.Max(0,HalfWay+.9-Math.Abs(z-s.Z))/.9));
             return most;
         }
         // Height of the pavement there, given what it would be.
         public static double Lowered(double x,double z,double height)
         {
             double k=Way(x,z);if(k<=0)return height;
-            var here=Sites[0];foreach(var s in Sites)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6&&Math.Abs(z-s.Middle)<17)here=s;
+            var here=Drives[0];foreach(var s in Drives)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6&&Math.Abs(z-s.Z)<HalfWay+1)here=s;
             double up=Math.Max(0,Math.Min(1,(here.Edge-x)/here.Walk)),low=height/SpatialCity.CurbHeight*Lip+(SpatialCity.CurbHeight-Lip)*up;return height+(low-height)*k;
         }
         // For checks and pictures: from the street in the south, heading north, to the pump on the left of the car.
@@ -83,10 +91,10 @@ namespace VectorLab.Research
         }
         // Nothing may stand in the way of cars.
         public static bool Clear(double x,double z)
-        {foreach(var s in Sites)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1)foreach(double at in Ways)if(Math.Abs(z-at-s.DZ)<HalfWay+1.6)return true;return false;}
+        {foreach(var s in Drives)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1&&Math.Abs(z-s.Z)<HalfWay+1.6)return true;return false;}
         // A way in or out within reach of a place at the kerb.
         public static bool Beside(double x,double z,double reach)
-        {foreach(var s in Sites)if(x>s.Edge-s.Walk-1-reach&&x<s.Edge+1+reach)foreach(double at in Ways)if(Math.Abs(z-at-s.DZ)<HalfWay+1+reach)return true;return false;}
+        {foreach(var s in Drives)if(x>s.Edge-s.Walk-1-reach&&x<s.Edge+1+reach&&Math.Abs(z-s.Z)<HalfWay+1+reach)return true;return false;}
     }
 
     public static partial class SpatialCityScenery
@@ -215,8 +223,8 @@ namespace VectorLab.Research
             float wide=tall*.55f,step=tall*spacing,at=0;foreach(char c in text)at+=c=='.'||c==','?step*.4f:step;at=-at*.5f;float t=tall*.13f;
             foreach(char c in text)
             {
-                if(c=='.'||c==','){Stroke(at+step*.2f,-tall*.5f,t,t);at+=step*.4f;continue;}
-                int on=new[]{0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F}[c-'0'];float m=at+step*.5f,h=wide*.5f,q=tall*.25f;at+=step;
+                if(c==' '){at+=step;continue;}if(c=='.'||c==','){Stroke(at+step*.2f,-tall*.5f,t,t);at+=step*.4f;continue;}
+                int on=new[]{0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F,0x73,0x71}[c=='P'?10:c=='F'?11:c-'0'];float m=at+step*.5f,h=wide*.5f,q=tall*.25f;at+=step;
                 if((on&1)!=0)Stroke(m,q*2,wide,t);if((on&2)!=0)Stroke(m+h,q,t,q*2);if((on&4)!=0)Stroke(m+h,-q,t,q*2);if((on&8)!=0)Stroke(m,-q*2,wide,t);if((on&16)!=0)Stroke(m-h,-q,t,q*2);if((on&32)!=0)Stroke(m-h,q,t,q*2);if((on&64)!=0)Stroke(m,0,wide,t);
             }
         }

@@ -17,7 +17,10 @@ namespace VectorLab.Research
         public enum Power { Off, Accessory, On }
         public Power Supply { get; private set; }=Power.On;
         // Lamps, signals, wipers, washer, windows and defrosters need the ignition. Their switches move without it.
-        public bool Ignition=>Supply==Power.On;
+        public bool Ignition=>Supply==Power.On&&!Flat;
+        // Set by whoever knows what a crash has broken: no current at all, a bulb missing on a side, and how well the motor of the wipers turns.
+        public bool Flat,HurryLeft,HurryRight;
+        public float WiperMotor=1;
         // The button without the brake: one step further each time; it also stops the engine.
         public void PressPower()
         {
@@ -43,7 +46,8 @@ namespace VectorLab.Research
         private bool turned,wasLit;
         // Every change of the lamps, for the click of the relay; odd ones switch on.
         public int Clicks { get; private set; }
-        private bool Blinks=>Hazards||Ignition&&Turning!=Signal.Off;
+        private bool Blinks=>!Flat&&Hazards||Ignition&&Turning!=Signal.Off;
+        private bool Hurried=>HurryLeft&&(Hazards||Turning==Signal.Left)||HurryRight&&(Hazards||Turning==Signal.Right);
         private bool Lit=>Blinks&&blink<.5;
         public bool LeftLit=>Lit&&(Hazards||Turning==Signal.Left);
         public bool RightLit=>Lit&&(Hazards||Turning==Signal.Right);
@@ -133,7 +137,7 @@ namespace VectorLab.Research
         public bool Cranking=>crank>0;
         private double crank;
         public void SwitchOff(){EngineOn=false;crank=0;Supply=Power.Off;}
-        public void Crank(){Supply=Power.On;if(!EngineOn&&crank<=0)crank=CrankSeconds;}
+        public void Crank(){Supply=Power.On;if(!EngineOn&&!Flat&&crank<=0)crank=CrankSeconds;}
 
         // Steering of the front wheels, degrees to the right.
         public void Step(double dt,double steering,bool rain)=>Step(dt,steering,rain?1:0);
@@ -147,7 +151,7 @@ namespace VectorLab.Research
                 double into=Turning==Signal.Right?steering:-steering;
                 if(into>TurnedIn)turned=true;else if(turned&&into<Straight){Turning=Signal.Off;turned=false;}
             }
-            if(Blinks)blink=(blink+dt/BlinkSeconds)%1;
+            if(Blinks)blink=(blink+dt/(Hurried?BlinkSeconds*.5:BlinkSeconds))%1;
             if(Lit!=wasLit){wasLit=Lit;Clicks+=(Clicks%2==1)==Lit?2:1;}
             double fill=rain>0?dt*Math.Max(.12,Math.Min(1,rain))/WetSeconds:-dt/DrySeconds;
             Wet=(float)Math.Max(0,Math.Min(1,Wet+fill));
@@ -176,7 +180,7 @@ namespace VectorLab.Research
         private void Wipe(double dt)
         {
             // Without current they stand where they are.
-            if(!Ignition)return;
+            if(!Ignition||!(WiperMotor>0))return;
             if(stroke<=0)
             {
                 wait-=dt;
@@ -185,7 +189,7 @@ namespace VectorLab.Research
                 else if(Wiping==Wipers.Off||Wiping==Wipers.Interval&&wait>0)return;
                 Strokes++;
             }
-            double before=stroke;stroke+=dt/(Wiping==Wipers.Fast?FastSeconds:SlowSeconds);
+            double before=stroke;stroke+=dt*WiperMotor/(Wiping==Wipers.Fast?FastSeconds:SlowSeconds);
             if(before<.5&&stroke>=.5)Strokes++;
             // Switched off, they still finish the stroke and lie down.
             if(stroke>=1){Clean(before,1);stroke=0;wait=Pause;return;}
@@ -201,7 +205,7 @@ namespace VectorLab.Research
         public void Reset()
         {
             Turning=Signal.Off;Hazards=Horn=Flash=turned=wasLit=false;Wiping=Wipers.Off;stroke=wait=blink=crank=0;EngineOn=true;Lamps=Beam.Off;Wet=0;Array.Clear(Fan,0,Strips);
-            Supply=Power.On;Defrost=Washing=FrontDefroster=RearDefroster=false;Fluid=1;after=0;FrontDefrost=RearDefrost=0;rearOn=0;
+            Supply=Power.On;Flat=HurryLeft=HurryRight=false;WiperMotor=1;Defrost=Washing=FrontDefroster=RearDefroster=false;Fluid=1;after=0;FrontDefrost=RearDefrost=0;rearOn=0;
             for(int i=0;i<Windows;i++){open[i]=pressed[i]=0;held[i]=alone[i]=0;}
         }
 

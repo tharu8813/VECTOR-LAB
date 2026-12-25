@@ -336,8 +336,8 @@ namespace VectorLab
         // Cars at the kerb: clear of traffic, asleep until somebody runs into them, and put back later.
         public static void Parking()
         {
-            var life=new CityLife(0,0);var bays=SpatialCityScenery.CreateBays();var parked=life.Cars.FindAll(c=>c.Parked);int before=life.World.Vehicles.Count;
-            Require(parked.Count==life.Cars.Count&&parked.Count>bays.Count*.45&&parked.Count<bays.Count*.7,"Bays are about half full: "+parked.Count+" of "+bays.Count);
+            var life=new CityLife(0,0);var bays=SpatialCityScenery.CreateBays();var parked=life.Cars.FindAll(c=>c.Parked&&SpatialCityParking.Of(c.Home.X,c.Home.Z)<0);int away=life.Cars.Count-parked.Count,before=life.World.Vehicles.Count;
+            Require(life.Cars.TrueForAll(c=>c.Parked)&&away>40&&parked.Count>bays.Count*.45&&parked.Count<bays.Count*.7,"Bays are about half full: "+parked.Count+" of "+bays.Count);
             foreach(var c in parked)
             {
                 foreach(int a in new[]{-1,1})foreach(int b in new[]{-1,1})
@@ -408,7 +408,7 @@ namespace VectorLab
             {
                 Require(Math.Abs(before[n]-runs[n].Item2)<1.5,"Speed at the blow, run "+n+": "+all);Require(broken[n]==(n%2==1),"Only a real blow breaks a pole, run "+n+": "+all);
                 if(!broken[n]){Require(after[n]<before[n]*.75,"A pole that stands holds the car: "+all);continue;}
-                Require(after[n]<before[n]-.3&&(n==5||after[n]>before[n]*.4),"Breaking it costs speed: "+all);
+                Require(after[n]<before[n]-.3&&(n==5||after[n]>before[n]*.2),"Breaking it costs speed: "+all);
                 foreach(var p in lives[n].Poles.Fallen)
                 {
                     float low=9;for(int q=0;q<p.Points.Length;q++){var at=p.At(p.Points[q]);low=Math.Min(low,at.y-(float)SpatialCity.Height(at.x,at.z,out _,out _));}

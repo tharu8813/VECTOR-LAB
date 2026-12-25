@@ -36,6 +36,7 @@ namespace VectorLab.Research
         private int boardWay;
         private double boardTime;
         private readonly DriverHabits habits=new DriverHabits();
+        private readonly WheelHands wheelHands=new WheelHands();
         private float boardIn;
         // Walking up to the door by itself, seconds left.
         private float approach;
@@ -127,7 +128,7 @@ namespace VectorLab.Research
             if(Over(CarBoarding.Unlatch)||Over(CarBoarding.Latch))FootNoise(FootSound.Kind.Door,Over(CarBoarding.Unlatch)==boardWay>0?.22f:.5f);
             float k=boardWay<0?Mathf.Clamp01((float)(boardTime-(CarBoarding.End-.45))/.45f):0;k=k*k*(3-2*k);
             var stand=at+turn*CarBoarding.Beside;float ground=(float)footGround(stand.x,stand.z)-stand.y;
-            footView.DrawInCar(carView.Model.Panels[DriverDoor],boardTime,steering*CarView.SteeringRatio,footClock,at,turn,boardOff*k,boardOffTurn*k,ground,true,carView.Seat,default,boardIn);
+            footView.DrawInCar(carView.Model.Panels[DriverDoor],boardTime,steering*CarView.SteeringRatio,footClock,at,turn,boardOff*k,boardOffTurn*k,ground,true,carView.Seat,new DriverBody{Hands=wheelHands},boardIn);
             foot.Position=foot.Before=new TrafficVector(footView.Hip.x,footView.Hip.z);
             if(boardTime>=CarBoarding.End&&boardWay>0){var p=BoardPlace(CarBoarding.Beside);foot=new FootPlayer(p,footWorld.Car.Heading);boardWay=0;boardOff=Vector3.zero;}
             else if(boardTime<=0&&boardWay<0){boardWay=0;boardOff=Vector3.zero;KeepView(.9f);EndWalk();cameraOrbit.Center();cameraSnap=true;}
@@ -135,7 +136,7 @@ namespace VectorLab.Research
         private DriverBody Sitting(float dt,Quaternion turn)
         {
             var body=habits.Step(dt,solver.Momentum()/SprungMass,turn*Vector3.right,turn*Vector3.forward,steering,carView.LeverGate);
-            carView.LeverFree=habits.LeverTaken;body.Knob=carView.Knob;body.Screen=carView.Screen;return body;
+            carView.LeverFree=habits.LeverTaken;body.Knob=carView.Knob;body.Screen=carView.Screen;wheelHands.Step(dt,steering*CarView.SteeringRatio,body.Lever>.3f||body.Touch>.3f);body.Hands=wheelHands;return body;
         }
         private void AskFoot()
         {
@@ -161,13 +162,15 @@ namespace VectorLab.Research
                 footGround=FootGround;
                 footWorld=new FootWorld(FootLevel,spatialSession.ObstacleField,CrashAreaActive?track?.Obstacles:null,cityLife);
                 if(track!=null){footWorld.MaxX=track.BoundHalfWidth-1;footWorld.MinX=-footWorld.MaxX;footWorld.MinZ=track.BoundMinZ+1;footWorld.MaxZ=track.BoundMaxZ-1;}
-                footSight=(a,b)=>footWorld.Sight(a,b);
+                footSight=(a,b)=>{float free=footWorld.Sight(a,b);return CityActive?Mathf.Min(free,SpatialCityParking.Sight(a,b,.12f)):free;};
             }
-            var c=spatialSession.Center;footWorld.Gather(foot!=null?foot.Position:new TrafficVector(c.x,c.z),FootWorld.Of(spatialSession));
+            var c=spatialSession.Center;if(foot==null)footY=c.y-.5;footWorld.Gather(foot!=null?foot.Position:new TrafficVector(c.x,c.z),FootWorld.Of(spatialSession));
         }
-        private double FootLevel(double x,double z)=>track?.Terrain!=null?track.Terrain.Height(x,z,out _,out _):spatialSession?.Road!=null?spatialSession.Road.At(new Vector3((float)x,0,(float)z)).Point.y:0;
+        // The height the player walks at: in the car park it tells which storey carries them.
+        private double footY;
+        private double FootLevel(double x,double z)=>track?.Terrain!=null?track.Terrain.Height(x,footY,z,out _,out _):spatialSession?.Road!=null?spatialSession.Road.At(new Vector3((float)x,0,(float)z)).Point.y:0;
         // As it is drawn: the kerbs of the town are steps.
-        private double FootGround(double x,double z)=>CityActive?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):FootLevel(x,z);
+        private double FootGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):FootLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
             ReadyFootWorld();if(!FootPlayer.TryLeave(footWorld,out foot))return false;
@@ -203,7 +206,7 @@ namespace VectorLab.Research
             if(foot==null)return;
             footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));int falls=foot.Falls;
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
-            if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView)foot.Step(footWish,footRun,footWorld);cityLife?.OnFoot(foot.Position,foot.Velocity);
+            if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView)foot.Step(footWish,footRun,footWorld);footY=FootLevel(foot.Position.X,foot.Position.Z);cityLife?.OnFoot(foot.Position,foot.Velocity);
             if(foot.Falls!=falls)FootNoise(FootSound.Kind.Fall,Mathf.Clamp((float)foot.Blow*.08f,.35f,1));
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}

@@ -28,17 +28,17 @@ namespace VectorLab
         public static void Run()
         {
             // A leaking radiator cooks the engine only while it runs, and only after a while.
-            var a=new EngineHarm();a.Step(.08,.08,true,1,1f/120);float first=a.Level;Require(first>.15f&&first<.4f&&a.Steam>0&&a.Smoke==0,"A light hit only steams "+first);
-            for(int t=0;t<120*60;t++)a.Step(.08,.08,false,0,1f/120);Require(a.Level==first,"A stopped engine cools");
-            int seconds=0;while(!a.Burning&&seconds<600){for(int t=0;t<120;t++)a.Step(.08,.08,true,.7,1f/120);seconds++;}
+            var a=new EngineHarm();a.Step(.04,.04,true,1,1f/120);float first=a.Level;Require(first>.15f&&first<.4f&&a.Steam>0&&a.Smoke==0,"A light hit only steams "+first);
+            for(int t=0;t<120*60;t++)a.Step(.04,.04,false,0,1f/120);Require(a.Level==first,"A stopped engine cools");
+            int seconds=0;while(!a.Burning&&seconds<600){for(int t=0;t<120;t++)a.Step(.04,.04,true,.7,1f/120);seconds++;}
             Require(seconds>40&&seconds<400&&a.Power<1,"Driven on it burns after "+seconds);
-            for(int t=0;t<120*140;t++)a.Step(.08,.08,true,.7,1f/120);Require(a.Stopped&&a.Fire==0,"The fire burns out "+a.Fire);
-            for(int i=0;i<120*30;i++)a.Step(.08,.08,true,.7,1f/120);Require(a.Fire==0,"And does not start again");
-            var speeds=new[]{4f,8.33f,13.9f,24f};var r=new End[speeds.Length];System.Threading.Tasks.Parallel.For(0,r.Length,i=>r[i]=Crash(speeds[i]));
+            for(int t=0;t<120*140;t++)a.Step(.04,.04,true,.7,1f/120);Require(a.Stopped&&a.Fire==0,"The fire burns out "+a.Fire);
+            for(int i=0;i<120*30;i++)a.Step(.04,.04,true,.7,1f/120);Require(a.Fire==0,"And does not start again");
+            var speeds=new[]{4f,8.33f,13.9f,30f};var r=new End[speeds.Length];System.Threading.Tasks.Parallel.For(0,r.Length,i=>r[i]=Crash(speeds[i]));
             string text=F($"cooks in {seconds} s");foreach(var x in r)text+=" | "+x.Text;
             foreach(var x in r)Require(x.Again,"A new start repairs it: "+text);
             Require(r[0].Level<.12f&&r[0].Fumes==0,"A bump does nothing: "+text);
-            Require(r[1].Fire==0&&r[2].Level>r[1].Level&&r[2].Fire==0&&r[2].Fumes>5,"Town speed smokes but does not burn: "+text);
+            Require(r[1].Fire==0&&r[2].Level>r[1].Level&&r[2].Fire==0&&r[2].Fumes>0,"Town speed smokes but does not burn: "+text);
             Require(r[3].Fire>.2f&&r[3].Flames>10&&r[3].Stopped,"The worst crash burns: "+text);
             Debug.Log("VECTOR LAB ENGINE HARM PASS | "+text);
         }

@@ -85,7 +85,7 @@ namespace VectorLab.Research
         }
         private void Begin(Person p,in Goal goal)
         {
-            p.Act=goal.Do;p.ActUntil=World.Time+goal.Stay;p.Facing=Math.Atan2(goal.Place.Way.z,goal.Place.Way.x);
+            p.Act=goal.Do;p.ActUntil=World.Time+goal.Stay;p.Facing=goal.Place==null?goal.Facing:Math.Atan2(goal.Place.Way.z,goal.Place.Way.x);
             if(goal.Do==Act.Shop){p.Facing+=whims.Range(-1,1);Visits++;}else if(goal.Do==Act.Sit){p.Place=p.Position;Sittings++;}else if(goal.Do==Act.Drink)Drinks++;
         }
         private void Leave(Person p){if(p.Taken>=0){occupied.Remove(p.Taken);p.Taken=-1;}}
@@ -129,7 +129,7 @@ namespace VectorLab.Research
             crowd.Query(p.Position,2.6,close);
             foreach(int id in close)
             {
-                var q=People[id];if(q==p||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
+                var q=People[id];if(q==p||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
                 if(TrafficVector.Dot(p.Velocity,q.Velocity)>-.5)continue;p.NextWhim=q.NextWhim=World.Time+whims.Range(10,30);if(whims.Next()>.35)return;
                 if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2))return;
                 p.Act=q.Act=Act.Chat;p.Partner=q;q.Partner=p;p.ActUntil=q.ActUntil=World.Time+whims.Range(14,45);Chats++;return;
@@ -142,9 +142,9 @@ namespace VectorLab.Research
             foreach(var car in loose)if(car.Body.Speed>hardest){hardest=car.Body.Speed;at=car.Body.Position;}
             foreach(var p in People)
             {
-                double d=(p.Position-at).Length;if(d>38||p.Doing==Doing.Down||p.Doing==Doing.Rise)continue;
+                double d=(p.Position-at).Length;if(d>38||p.Doing==Doing.Aboard||p.Doing==Doing.Down||p.Doing==Doing.Rise)continue;
                 p.Alarm=at;p.AlarmUntil=World.Time+4+p.Look%7;
-                if(p.Doing!=Doing.Walk||p.Act!=Act.None||p.Friend!=null||p.Look%5>2||OnWay(p.Position)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.4)continue;
+                if(p.Doing!=Doing.Walk||p.Act!=Act.None||p.Friend!=null||p.Ride!=null||p.Look%5>2||OnWay(p.Position)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.4)continue;
                 p.Act=Act.Stare;p.Facing=(at-p.Position).Angle;p.ActUntil=World.Time+4+p.Look%8;
             }
         }

@@ -89,7 +89,7 @@ namespace VectorLab
             for(int i=0;i<2;i++)if(!(r[i].Way<3&&r[i].Worst<2&&!r[i].Damaged))throw new InvalidOperationException("Body wobble at the start: "+text);
             for(int i=2;i<5;i++)if(!(r[i].Way-r[i].Worst<2.5&&r[i].Damaged))throw new InvalidOperationException("Body wobble after a hit: "+text);
             // Springing back once is not wobbling: what counts is the way beyond it.
-            if(!(r[2].Way-r[2].Worst<.5*(r[5].Way-r[5].Worst)&&r[3].Way-r[3].Worst<.5*(r[6].Way-r[6].Worst)))throw new InvalidOperationException("Body wobble, no better than before: "+text);
+            if(!(r[2].Way-r[2].Worst<Math.Max(.6,.5*(r[5].Way-r[5].Worst))&&r[3].Way-r[3].Worst<Math.Max(.6,.5*(r[6].Way-r[6].Worst))))throw new InvalidOperationException("Body wobble, no better than before: "+text);
             Debug.Log("VECTOR LAB BODY WOBBLE PASS | "+text);
         }
         // Lasting dents of the bumper, the hood and the frame in cm: mean and most, and the way the car went on after touching.

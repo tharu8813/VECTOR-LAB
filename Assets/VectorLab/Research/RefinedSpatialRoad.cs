@@ -83,9 +83,9 @@ namespace VectorLab.Research
             if(origin!=Vector3.zero)throw new InvalidOperationException("This road cannot follow a moved origin");
             return ContactAt(local);
         }
-        private Sample TerrainAt(double x,double z,Vector3 origin)
+        private Sample TerrainAt(double x,double level,double z,Vector3 origin)
         {
-            double wx=x+origin.x,wz=z+origin.z,y=Terrain.Height(wx,wz,out double dx,out double dz)-origin.y;
+            double wx=x+origin.x,wz=z+origin.z,y=Terrain.Height(wx,level+origin.y,wz,out double dx,out double dz)-origin.y;
             var normal=dx==0&&dz==0?Vector3.up:new Vector3((float)-dx,1,(float)-dz).normalized;
             return new Sample(new Vector3((float)x,(float)y,(float)z),normal,Terrain.Grip(wx,wz));
         }
@@ -95,7 +95,7 @@ namespace VectorLab.Research
         private Sample TerrainContact(Vector3 position,Vector3 origin)
         {
             if(!Finite(position.x)||!Finite(position.y)||!Finite(position.z))throw new ArgumentException("Invalid road query");
-            var sample=TerrainAt(position.x,position.z,origin);
+            var sample=TerrainAt(position.x,position.y,position.z,origin);
             float height=position.y-sample.Point.y;
             // Only tires and body parts near the surface need it; fade it out.
             // Hills are gentle: full steps settle at once. Ramp corners need
@@ -108,7 +108,7 @@ namespace VectorLab.Research
             {
                 var foot=position-sample.Normal*Vector3.Dot(position-sample.Point,sample.Normal);
                 x+=(foot.x-x)*weight;z+=(foot.z-z)*weight;
-                sample=TerrainAt(x,z,origin);
+                sample=TerrainAt(x,position.y,z,origin);
             }
             return sample;
         }
@@ -236,7 +236,7 @@ namespace VectorLab.Research
         public Sample At(Vector3 position)
         {
             if(!Finite(position.x)||!Finite(position.y)||!Finite(position.z))throw new ArgumentException("Invalid road query");
-            if(Shape==Profile.Terrain)return TerrainAt(position.x,position.z,Vector3.zero);
+            if(Shape==Profile.Terrain)return TerrainAt(position.x,position.y,position.z,Vector3.zero);
             float height=0,dx=0,dz=0;
             switch(Shape)
             {

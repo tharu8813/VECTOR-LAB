@@ -135,7 +135,7 @@ namespace VectorLab.Research
         // At the driver's door, or at the other one when that is blocked.
         public bool CanEnter(FootWorld world)
         {
-            var car=world.Car;if(State!=Doing.Upright||car.Velocity.Length>LeaveSpeed)return false;
+            var car=world.Car;if(State!=Doing.Upright||car.Velocity.Length>LeaveSpeed||world.OtherStorey)return false;
             if((Position-Door(car,1)).Length<EnterReach)return true;
             if(world.Free(Door(car,1)))return false;
             if((Position-Door(car,-1)).Length<EnterReach)return true;

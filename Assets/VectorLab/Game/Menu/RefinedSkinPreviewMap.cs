@@ -86,6 +86,7 @@ namespace VectorLab.Research
             at=default;var from=MapPlace;double best=double.MaxValue;var found=default(TrafficVector);
             void Try(double x,double z){var p=new TrafficVector(x,z);double d=(p-from).Length;if(d<best){best=d;found=p;}}
             if(id=="Fuel")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-10,s.Middle-9);
+            else if(id=="Parking")foreach(var s in SpatialCityParking.Sites)Try(s.Edge-3,s.Middle+s.Way);
             else if(id=="Workshop")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-9,s.Middle+12);
             else if(id=="Car"){if(!OnFoot||footWorld==null)return false;Try(footWorld.Car.At.X,footWorld.Car.At.Z);}
             else if(id=="Machine")foreach(var p in SpatialCityPlaces.All){if(p.Kind==SpatialCityPlaces.Kind.Vending)Try(p.At.x,p.At.z);}
@@ -99,7 +100,7 @@ namespace VectorLab.Research
             get
             {
                 var list=new List<(string,string)>();if(!HasTown)return list;if(Guiding)list.Add(("Stop",Far(guide.Left)));
-                var ids=new List<string>{"Car","Fuel","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");
+                var ids=new List<string>{"Car","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");
                 foreach(string id in ids)if(TownGoal(id,out var at))list.Add((id,Far((at-MapPlace).Length)));
                 return list;
             }
@@ -144,6 +145,7 @@ namespace VectorLab.Research
             {
                 Sign(At(s.Edge-14,s.Middle),UiIcon.Fuel,UiCaution);if(metres<.75f||names)Sign(At(s.DX+SpatialCityStation.ShopX,s.Middle+12),UiIcon.Engine,UiGood);
             }
+            foreach(var s in SpatialCityParking.Sites)Sign(At(s.X1-13,s.Middle),UiIcon.Parking,UiMark);
             void Sign(Vector2 p,UiIcon icon,Color color)
             {
                 float a=p.x/menuScale,b=p.y/menuScale;if(a<x-8||b<y-8||a>x+wide+8||b>y+tall+8)return;UiBox(a-9,b-9,18,18,new Color(.05f,.06f,.08f,.92f),9);UiPicture(icon,a-6.5f,b-6.5f,13,color);

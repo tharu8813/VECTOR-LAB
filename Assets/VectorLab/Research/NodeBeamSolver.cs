@@ -531,6 +531,7 @@ namespace VectorLab.Research
         // Boxes that move keep their speed until they are replaced before the next tick.
         // What the car gave each of them since then, in Ns.
         private bool movingBoxes;
+        internal bool HasMovingBoxes=>movingBoxes;
         private float movingBoxTime;
         private Vector3[] boxReceived;
         internal Vector3 BoxReceived(int i)=>boxReceived==null?Vector3.zero:boxReceived[i];
@@ -542,6 +543,18 @@ namespace VectorLab.Research
             for(int i=0;i<positions.Length;i++)positions[i]=Quarter(positions[i],quarters);
         }
         internal static Vector3 Quarter(Vector3 p,int quarters){for(int k=quarters&3;k>0;k--)p=new Vector3(-p.z,p.y,p.x);return p;}
+        // Turned about a place and carried to another one, as it stands, and moving from there on.
+        internal static Vector3 Turned(Vector3 p,float sine,float cosine)=>new Vector3(p.x*cosine+p.z*sine,p.y,-p.x*sine+p.z*cosine);
+        internal void Put(Vector3 about,float sine,float cosine,Vector3 to,Vector3 speed)
+        {
+            if(planes.Length!=0)throw new InvalidOperationException("Only on a road");
+            var origin=new Vector3((float)Math.Round(to.x/128)*128,0,(float)Math.Round(to.z/128)*128);about-=Origin;to-=origin;Origin=origin;
+            for(int i=0;i<positions.Length;i++){positions[i]=Turned(positions[i]-about,sine,cosine)+to;velocities[i]=Turned(velocities[i],sine,cosine)+speed;}
+            if(positionCarry!=null){Array.Clear(positionCarry,0,positionCarry.Length);Array.Clear(velocityCarry,0,velocityCarry.Length);}
+            for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
+            // Nothing found near the old place counts here.
+            staticPairAge=0;staticPairLife=-1;if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
+        }
         // The whole car to another place of the map, as it is.
         internal void Relocate(Vector3 by)
         {
@@ -1786,7 +1799,7 @@ namespace VectorLab.Research
             float reach=nodes[i].Radius+tolerance;
             if(box.Min.x-p.x>reach||p.x-box.Max.x>reach||box.Min.y-p.y>reach||p.y-box.Max.y>reach||
                 box.Min.z-p.z>reach||p.z-box.Max.z>reach)return;
-            if(!box.TryRestingFace(p,nodes[i].Radius,tolerance,out var normal))return;
+            if(!box.TryRestingFace(p,nodes[i].Radius,tolerance,out var normal)||Middle.HasValue&&StaticBoxContact.Traps(p,normal,Middle.Value))return;
             ConstrainRestingNode(i,normal,h,1e-6f);
         }
         // The margin is far beyond the travel and projection possible while the
@@ -2149,10 +2162,12 @@ namespace VectorLab.Research
             return changed;
         }
         // Seen from the box, then turned back into the world.
+        // Middle of the car in the solver's own frame. When set, boxes do not hold parts that have got behind them.
+        internal Vector3? Middle { get; set; }
         private bool ResolveMovingBox(int i,int b,StaticBoxContact box,bool allowRestitution)
         {
             var shift=BoxShift(box);var p=positions[i]-shift;var v=velocities[i]-box.Velocity;
-            if(box.RejectSeparated(p,v,nodes[i].Mass,nodes[i].Radius,false,Vector3.zero))return false;
+            if(box.RejectSeparated(p,v,nodes[i].Mass,nodes[i].Radius,false,Vector3.zero)||Middle.HasValue&&box.Traps(p,nodes[i].Radius,Middle.Value-shift))return false;
             var r=box.Resolve(p,v,nodes[i].Mass,nodes[i].Radius,allowRestitution);
             if(r.Correction==0&&r.Impulse.sqrMagnitude==0)return false;
             boxReceived[b]-=r.Impulse;
@@ -2166,7 +2181,7 @@ namespace VectorLab.Research
             if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
                 nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
             {StaticBoxBoundsRejected++;return false;}
-            StaticBoxExactQueries++;
+            StaticBoxExactQueries++;if(Middle.HasValue&&box.Traps(positions[i],nodes[i].Radius,Middle.Value))return false;
             var result=box.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
             bool changed=SkipUnchangedContactSweeps&&(result.Correction!=0||result.Impulse.sqrMagnitude!=0||
                 result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z);

@@ -34,7 +34,7 @@ namespace VectorLab.Research
         }
         public static float TownWall(Vector3 from,Vector3 way,float reach=WallReach)
         {
-            from.y=Math.Max(WallHeight,from.y);const float room=.35f;float share=SpatialCityScenery.Sight(from,from+way*reach,room);return share<1?share*reach+room:0;
+            from.y=Math.Max(WallHeight,from.y);const float room=.35f;float share=Mathf.Min(SpatialCityScenery.Sight(from,from+way*reach,room),SpatialCityParking.Sight(from,from+way*reach,room));return share<1?share*reach+room:0;
         }
         // Ear and going are the place and the velocity of the listener, ahead is where the car points.
         public void Surround(ref DrivingSynth.State state,CityLife city,StaticBoxContact[] boxes,Vector3 ear,Vector3 going,Vector3 car,Vector3 ahead)

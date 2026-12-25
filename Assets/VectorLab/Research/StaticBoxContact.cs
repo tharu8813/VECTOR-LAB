@@ -72,6 +72,12 @@ namespace VectorLab.Research
                 Min.z-p.z>radius||p.z-Max.z>radius;
         }
 
+        // Crumpled metal behind a post would be pushed out on the far side and hold the car there for good.
+        // Nothing pushes a part away from the middle of its own car: it slides past instead.
+        internal static bool Traps(Vector3 position,Vector3 normal,Vector3 middle)
+        {var inwards=middle-position;return Vector3.Dot(normal,inwards)<-.12f*inwards.magnitude;}
+        internal bool Traps(Vector3 position,float radius,Vector3 middle){var g=Geometry(position,radius);return g.Clearance<=0&&Traps(position,g.Normal,middle);}
+
         public float Clearance(Vector3 position, float radius) => Geometry(position, radius).Clearance;
 
         private (float Clearance, Vector3 Normal) Geometry(Vector3 p, float radius)

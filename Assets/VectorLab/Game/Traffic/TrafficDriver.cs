@@ -76,6 +76,11 @@ namespace VectorLab.Game.Traffic
             do Destination=random.Index(lanes.Count);
             while(lanes[Destination].IsConnector||Destination==Car.Lane||Destination==CurrentLane.Left||Destination==CurrentLane.Right);
         }
+        // After an accident: forgets what was going on and looks for the way again.
+        internal void Restart()
+        {
+            Errand=null;passLane=-1;changing=danger=clearing=false;wantedSide=0;dangerTime=speedIntegral=0;speedTarget=Car.Speed;for(int i=0;i<followDelay.Length;i++)followDelay[i]=0;Plan(false);
+        }
         private int NextLane=>routeIndex+1<route.Count?route[routeIndex+1]:-1;
         private bool NextIsNeighbour=>NextLane>=0&&(NextLane==CurrentLane.Left||NextLane==CurrentLane.Right);
         private void PublishNext()=>Car.NextConnector=!CurrentLane.IsConnector&&NextLane>=0&&!NextIsNeighbour?NextLane:-1;

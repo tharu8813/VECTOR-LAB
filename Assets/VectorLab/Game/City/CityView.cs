@@ -21,6 +21,7 @@ namespace VectorLab.Research
             // Pictures of the body and the wheels, if it has some.
             public Texture2D Skin,WheelSkin;
             public Material Trim,Rubber;
+            public Mesh[] Amber;
             public readonly Dictionary<int,Material> Paints=new Dictionary<int,Material>();
         }
         private sealed class DrawnCar
@@ -36,6 +37,11 @@ namespace VectorLab.Research
             public Mesh Bent;
             public Material Paint;
             public float Steer;
+            public Folds Folds;
+            public Riding Riding;
+            // What its panes were last made for, and how often the body was changed.
+            public int Glazed=-1,Changes;
+            public bool Moved;
             // Amber corners, left and right; made when first needed.
             public GameObject Left,Right;
         }
@@ -48,7 +54,7 @@ namespace VectorLab.Research
             public Mesh[] Meshes;
             public TownPeople.Person Look;
             public float Scale;
-            public int Level=-1;
+            public int Level=-1,Number;
             public Transform Umbrella,Phone;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
@@ -83,7 +89,7 @@ namespace VectorLab.Research
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly int[] order;
         private readonly float[] far;
-        private float clock;
+        private float clock,step;
         private Vector3 seenFrom=new Vector3(1e6f,0,0);
         private const float FarCar=420,FarParked=300,FarPerson=170,FarSignal=380;
 
@@ -109,7 +115,7 @@ namespace VectorLab.Research
             for(int i=0;i<3;i++)fleetTails[i]=Pictured("Fleet tail lamp "+i,Color.white,lampPicture,.85f);for(int i=0;i<2;i++)fleetHeads[i]=Pictured("Fleet head lamp "+i,Color.white,lampPicture,.9f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
             RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(2,1.9f,1.7f));
-            figures=Figures();Stage(life);
+            figures=Figures();Stage(life);StageRiders();
 
             var bodies=new Dictionary<int,Body>();
             var saloon=CarView.Load("Gourami");
@@ -271,9 +277,10 @@ namespace VectorLab.Research
             }
             return d;
         }
+        private int Number(int look){int number=look*7%figures.People.Length;return number==PlayersOwn?(number+1)%figures.People.Length:number;}
         private DrawnPerson Show(CityLife.Person person)
         {
-            int number=person.Look*7%figures.People.Length;if(number==PlayersOwn)number=(number+1)%figures.People.Length;var who=figures.People[number];
+            int number=Number(person.Look);var who=figures.People[number];
             if(!looks.TryGetValue(number,out var look))
             {
                 var list=new Mesh[TownPeople.Levels];var joints=new Matrix4x4[TownPeople.Bones];for(int i=0;i<joints.Length;i++)joints[i]=Matrix4x4.Translate(-who.Joints[i]);
@@ -303,7 +310,7 @@ namespace VectorLab.Research
                 }
                 look=(list,parts.ToArray());looks.Add(number,look);
             }
-            var d=new DrawnPerson{Person=person,Look=who,Meshes=look.Meshes,Scale=.965f+.07f*(person.Look*37%100)/100f,Root=new GameObject("Person"),Bones=new Transform[TownPeople.Bones]};
+            var d=new DrawnPerson{Person=person,Look=who,Meshes=look.Meshes,Number=person.Look,Scale=person.Even?1:.965f+.07f*(person.Look*37%100)/100f,Root=new GameObject("Person"),Bones=new Transform[TownPeople.Bones]};
             d.Root.transform.SetParent(root.transform,false);d.Root.transform.localScale=Vector3.one*d.Scale;
             for(int i=0;i<d.Bones.Length;i++)
             {
@@ -318,17 +325,24 @@ namespace VectorLab.Research
         // Share runs over the last tick of the drive, like the pose of the player's car.
         public void Draw(float share,Vector3 eye,in SpatialSkyClock.Look look,float seconds,float rain=0)
         {
-            clock+=seconds;Glow(look);WriteRecord(seconds);
+            clock+=seconds;step=seconds;newRiders=0;Glow(look);WriteRecord(seconds);
             bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
-            for(int i=0;i<cars.Count;i++)Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));
-            foreach(var d in people)Draw(d,alpha,eye,rain);
+            for(int i=0;i<cars.Count;i++){Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));Ride(cars[i],i,alpha,eye);}
+            for(int i=0;i<people.Count;i++)
+            {
+                var q=people[i].Person;
+                // Inside a car they are drawn with it.
+                if(q.Doing==CityLife.Doing.Aboard){See(people[i],false);continue;}
+                if(people[i].Number!=q.Look){UnityEngine.Object.Destroy(people[i].Root);people[i]=Show(q);}
+                Draw(people[i],alpha,eye,rain);
+            }
             while(fallen.Count<life.Poles.Fallen.Count)Fell(life.Poles.Fallen[fallen.Count]);
             foreach(var f in fallen)
             {
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowDoors(eye,seconds,jump);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;
@@ -362,34 +376,66 @@ namespace VectorLab.Research
         }
         private void Draw(DrawnCar d,double alpha,float share,Vector3 eye,bool lit)
         {
-            var car=d.Car;lit&=!car.Owned;
+            var car=d.Car;lit&=!car.Empty;if(DrawBody(d,share,eye,lit))return;Rest(d);
             CityLife.Pose(car,alpha,out var p,out double heading,out var v);
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
             var place=new Vector3((float)p.X,0,(float)p.Z);float away=(place-eye).magnitude;bool seen=away<(car.Parked?FarParked:FarCar);
             if(d.Root.activeSelf!=seen)d.Root.SetActive(seen);if(!seen)return;
             if(!car.Parked||!d.Placed)
             {
-            place.y=(float)SpatialCity.Height(p.X,p.Z,out _,out _);
-            var t=d.Root.transform;t.localPosition=place;
+            var t=d.Root.transform;
+            // A wreck lies as it came to rest.
+            if(car.Crumpled&&car.Loose&&car.Body.Speed<.02){t.localPosition=car.LastRig.Origin;t.localRotation=Turned(car.LastRig.Frame);}
+            else
+            {
+            place.y=(float)SpatialCity.Height(p.X,car.Ground,p.Z,out _,out _);
+            t.localPosition=place;
             // The body dips a little when it brakes and pulls away.
             float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
-            t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);d.Placed=car.Parked;
+            t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);
+            }
+            d.Placed=car.Parked;
             }
             Blink(d,car,away);
-            if(car.Dents.Count!=d.Dents)Bend(d);
-            int level=d.Bent!=null?0:away<32?0:away<95?1:away<170?2:3;int look=(car.Braking&&!car.Loose?2:lit?1:0)*2+(lit?1:0);
-            if(level!=d.Level||look!=d.Lit)
-            {
-                if(level!=d.Level){d.Filter.sharedMesh=d.Bent!=null?d.Bent:d.Body.Meshes[level];if(d.Wheels!=null)foreach(var w in d.Wheels)w.gameObject.SetActive(level==0);}
-                var looks=d.Body.Looks[level];var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(d.Body,looks[i],d.Paint,look/2,look%2);
-                d.Renderer.sharedMaterials=list;d.Level=level;d.Lit=look;
-            }
-            if(level!=0||d.Wheels==null)return;
+            if(car.Dents.Count!=d.Dents&&!car.Crumpled)Bend(d);
+            int level=d.Bent!=null?0:away<32?0:away<95?1:away<170?2:3;Dress(d,level,lit);
+            if(level!=0||d.Wheels==null||car.Crumpled&&car.Loose)return;
             float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
             float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*Mathf.Rad2Deg;
             for(int i=0;i<4;i++)d.Wheels[i].localRotation=Quaternion.Euler(0,i<2?d.Steer:0,0)*Quaternion.Euler(turn,0,0)*(i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0));
         }
-        private Mesh blinkMesh;private Material blinkLook;
+        // Shape and lamps for that distance.
+        private void Dress(DrawnCar d,int level,bool lit)
+        {
+            var car=d.Car;int look=(car.Braking&&!car.Loose?2:lit?1:0)*2+(lit?1:0);
+            if(level!=d.Level||look!=d.Lit)
+            {
+                if(level!=d.Level){d.Filter.sharedMesh=d.Bent!=null?d.Bent:d.Body.Meshes[level];if(d.Wheels!=null)foreach(var w in d.Wheels)w.gameObject.SetActive(level==0);}
+                var looks=d.Body.Looks[level];var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(d.Body,looks[i],d.Paint,look/2,look%2);
+                d.Renderer.sharedMaterials=list;d.Changes++;d.Level=level;d.Lit=look;
+            }
+        }
+        private Material blinkLook;
+        // The amber glass of the four corners, left front, left rear, right front, right rear: the outer part of the lamps there.
+        private Mesh[] Ambers(TownCar shape)
+        {
+            var list=new Mesh[4];float length=.1f;foreach(var v in shape.Vertices)length=Math.Max(length,Math.Abs(v.z));
+            for(int k=0;k<4;k++)
+            {
+                float side=k<2?-1:1,end=k%2==0?1:-1;var b=new MapBuilder();
+                foreach(int look in new[]{(int)TownCar.Look.Cargo,(int)(end>0?TownCar.Look.Head:TownCar.Look.Tail)})
+                {
+                    if(b.Triangles>0)break;var all=shape.Indices[look];float outer=0;var mids=new List<(int T,float X)>();
+                    for(int t=0;t<all.Length;t+=3){var m=(shape.Vertices[all[t]]+shape.Vertices[all[t+1]]+shape.Vertices[all[t+2]])*(1/3f);if(m.x*side<.35f||m.z*end<length*.55f)continue;mids.Add((t,m.x*side));outer=Math.Max(outer,m.x*side);}
+                    foreach(var (t,x) in mids)
+                    {
+                        if(x<outer-.15f)continue;Vector3 Out(int i)=>shape.Vertices[i]+shape.Normals[i]*.006f;b.Quad(Out(all[t]),Out(all[t+1]),Out(all[t+2]),Out(all[t+2]),shape.Normals[all[t]]);
+                    }
+                }
+                list[k]=Build(b.ToMesh());
+            }
+            return list;
+        }
         // On its way round a corner or into another lane, and both sides after a crash.
         private void Blink(DrawnCar d,CityLife.Car car,float away)
         {
@@ -397,14 +443,15 @@ namespace VectorLab.Research
             bool left=flash&&(both||side>0),right=flash&&(both||side<0);if(d.Left==null&&!left&&!right)return;
             if(d.Left==null)
             {
-                if(blinkMesh==null){var b=new MapBuilder();b.Box(-.075f,.075f,-.035f,.035f,-.075f,.075f,true);blinkMesh=Build(b.ToMesh());blinkLook=Lit("Blinker",new Color(3,1.15f,.04f));}
-                var size=d.Body.Meshes[0].bounds;var front=size.max;var rear=size.min;float wide=Math.Min(front.x,-rear.x)-.13f,tall=Math.Max(.62f,size.max.y*.44f);
+                blinkLook??=Lit("Blinker",new Color(3,1.15f,.04f));d.Body.Amber??=Ambers(d.Body.Shapes[0]);
                 foreach(bool l in new[]{true,false})
                 {
                     var g=new GameObject(l?"Blinker left":"Blinker right");g.transform.SetParent(d.Root.transform,false);if(l)d.Left=g;else d.Right=g;
-                    foreach(bool ahead in new[]{true,false}){var lamp=Item("Lamp",g.transform,blinkMesh,new[]{blinkLook}).transform;lamp.localPosition=new Vector3(l?-wide:wide,tall,ahead?front.z-.21f:rear.z+.13f);}
+                    for(int end=0;end<2;end++)Item("Lamp",g.transform,d.Body.Amber[(l?0:2)+end],new[]{blinkLook});
                 }
             }
+            // Smashed lamps stay dark.
+            for(int end=0;end<2;end++){bool ahead=end==0,there=!car.LampsGone(ahead);for(int side_=0;side_<2;side_++){var lamp=(side_==0?d.Left:d.Right).transform.GetChild(ahead?0:1).gameObject;if(lamp.activeSelf!=there)lamp.SetActive(there);}}
             if(d.Left.activeSelf!=left)d.Left.SetActive(left);if(d.Right.activeSelf!=right)d.Right.SetActive(right);
         }
         private void Bend(DrawnCar d)

@@ -57,7 +57,7 @@ namespace VectorLab.Game
                 if(r.w>=RingLife)
                 {
                     float x=local.x+flat.x+(2*Chance()-1)*11,z=local.z+flat.y+(2*Chance()-1)*11;
-                    r=new Vector4(x,DrivingEffects.Ground(road,x,z,out _).y+.018f,z,r.w-RingLife);if(r.w>RingLife)r.w=0;
+                    r=new Vector4(x,SpatialCityParking.Covered(new Vector3(x,1,z))&&effects.Road?.Terrain!=null&&effects.Road.Terrain.City?-9:DrivingEffects.Ground(road,x,z,out _).y+.018f,z,r.w-RingLife);if(r.w>RingLife)r.w=0;
                 }
                 ringAt[i]=r;float t=Mathf.Clamp01(r.w/RingLife);
                 for(int k=0;k<4;k++)rings.Vertices[4*i+k]=new Vertex{Position=r,Color=new Vector4(.80f,.84f,.88f,.24f*(1-t)),Data=new Vector4(k<2?-1:1,(k&1)*2-1,.010f+.055f*t,t)};

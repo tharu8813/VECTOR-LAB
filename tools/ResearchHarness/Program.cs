@@ -244,6 +244,14 @@ internal static class Program
         yield return ("body-wobble-probe",VectorLab.BodyWobbleChecks.Probe);
         yield return ("wheel-loss-probe",VectorLab.WheelLossChecks.Probe);
         yield return ("dent-probe",VectorLab.BodyWobbleChecks.DentProbe);
+        yield return ("town-body",VectorLab.TownBodyChecks.Alone);
+        yield return ("town-body-cost",VectorLab.TownBodyChecks.Cost);
+        yield return ("town-body-traffic",VectorLab.TownBodyChecks.Traffic);
+        yield return ("town-body-crash",VectorLab.TownBodyChecks.Crash);
+        yield return ("town-drivers",VectorLab.TownDriverChecks.Trips);
+        yield return ("car-parks",VectorLab.CarParkChecks.Ways);
+        yield return ("car-park-drive",VectorLab.CarParkChecks.Drive);
+        yield return ("car-electrics",VectorLab.CarElectricsChecks.Run);
         yield return ("car-engine-harm",VectorLab.EngineHarmChecks.Run);
         yield return ("body-wobble",VectorLab.BodyWobbleChecks.Run);
         yield return ("wheel-loss",VectorLab.WheelLossChecks.Run);

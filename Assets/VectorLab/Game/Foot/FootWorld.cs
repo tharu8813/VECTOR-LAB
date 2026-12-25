@@ -15,6 +15,8 @@ namespace VectorLab.Research
             public double Heading,HalfLength,HalfWidth,Spin;
             // The player's own car.
             public bool Own;
+            // The height it stands at.
+            public double Y;
             public TrafficVector Forward=>TrafficVector.FromAngle(Heading);
             // How fast the body moves at a point of the map.
             public TrafficVector SpeedAt(TrafficVector p)=>Velocity+(p-At).Left*Spin;
@@ -26,6 +28,8 @@ namespace VectorLab.Research
         public readonly StaticBoxContact[] Boxes;
         public readonly CityLife Life;
         public Hull Car;
+        // The own car stands above or below.
+        public bool OtherStorey;
         public readonly List<Hull> Hulls=new List<Hull>();
         private readonly int[] near=new int[10],wide=new int[32];
         public FootWorld(Func<double,double,double> ground=null,SpatialObstacleField field=null,StaticBoxContact[] boxes=null,CityLife life=null)
@@ -35,15 +39,16 @@ namespace VectorLab.Research
         {
             var c=session.Center;var h=session.Heading;var v=session.Rig.Solver.Momentum()/session.Rig.SprungMass;
             double crush=Math.Max(0,Math.Min(1,session.FrontPermanentCrush)),angle=Math.Atan2(h.z,h.x);var f=TrafficVector.FromAngle(angle);
-            return new Hull{At=new TrafficVector(c.x,c.z)-f*(crush*.5),Velocity=new TrafficVector(v.x,v.z),Heading=angle,HalfLength=2.45-crush*.5,HalfWidth=.96,Own=true};
+            return new Hull{At=new TrafficVector(c.x,c.z)-f*(crush*.5),Velocity=new TrafficVector(v.x,v.z),Heading=angle,HalfLength=2.45-crush*.5,HalfWidth=.96,Own=true,Y=c.y-.5};
         }
         // Cars around a point, where they are at this tick of the drive.
         public void Gather(TrafficVector at,Hull own)
         {
-            Car=own;Hulls.Clear();Hulls.Add(own);if(Life==null)return;
+            Car=own;Hulls.Clear();bool storeys=SpatialCityParking.Inside(at.X,at.Z,8)&&Life!=null;double here=storeys?Ground(at.X,at.Z):0;
+            OtherStorey=storeys&&Math.Abs(own.Y-here)>1.7;if(!OtherStorey)Hulls.Add(own);if(Life==null)return;
             foreach(var car in Life.Cars)
             {
-                CityLife.Pose(car,Life.Alpha,out var p,out double heading,out var v);if((p-at).SquareLength>144)continue;
+                CityLife.Pose(car,Life.Alpha,out var p,out double heading,out var v);if((p-at).SquareLength>144||storeys&&Math.Abs(car.Ground-here)>1.7)continue;
                 Hulls.Add(new Hull{At=p,Velocity=car.Parked?default:v,Heading=heading,HalfLength=car.Body.Length*.5,HalfWidth=car.Body.Width*.5,Spin=car.Parked?0:car.Loose?car.Spin:car.Body.YawRate});
             }
         }
