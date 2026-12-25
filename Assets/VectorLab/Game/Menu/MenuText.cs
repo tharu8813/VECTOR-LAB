@@ -193,6 +193,8 @@ namespace VectorLab.Game.Menu
             {"BindHint",new[]{"선택한 뒤 새로 쓸 키나 버튼을 누르세요. 이미 쓰는 것이면 서로 바뀝니다","Select, then press the new key or button. One already in use changes places"}},
             {"LanguageHint",new[]{"자동은 윈도우 언어를 따릅니다","Automatic follows the language of Windows"}},
             {"UnitsHint",new[]{"계기판에 표시하는 속도의 단위입니다","The unit of the speedometer"}},
+            {"Chimes",new[]{"차량 알림음","Car warning sounds"}},
+            {"ChimesHint",new[]{"후진, 주차 센서, 안전벨트, 문 열림과 고장 경고음의 크기입니다","How loud the reverse, parking sensor, seat belt, open door and fault sounds are"}},
             {"Captions",new[]{"소리 자막","Sound subtitles"}},
             {"CaptionsHint",new[]{"턱, 충돌, 유리, 미끄러짐처럼 중요한 소리를 글로 보여 줍니다. 소리를 꺼도 나옵니다","Shows important sounds such as kerbs, crashes, glass and skidding as text, also with the sound off"}},
             {"Caption.Kerb.0",new[]{"왼쪽 앞바퀴가 턱에 부딪힘","Front left wheel hits an edge"}},

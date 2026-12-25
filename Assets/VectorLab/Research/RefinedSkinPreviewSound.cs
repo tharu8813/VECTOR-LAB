@@ -65,15 +65,15 @@ namespace VectorLab.Research
         private void UpdateDrivingAudio()
         {
             float dt=Time.unscaledDeltaTime;bool going=running&&!failed&&solver!=null;
-            if(!going){drivingAudio?.Stop();ForgetSounds();heardBefore=false;return;}
+            if(!going){drivingAudio?.Stop();ForgetSounds();heardBefore=false;chimes.Reset();return;}
             var heard=default(DrivingSoundScene);heard.Contact=1;DrivingEffectsSlot.Current?.Listen(ref heard);
             // Sparks per second tell how hard metal rubs along a wall or the road.
             float rubbing=sparksHeard<0||heard.Sparks<sparksHeard||dt<=0?0:Mathf.Clamp01((heard.Sparks-sparksHeard)/dt/1400);sparksHeard=heard.Sparks;
             scraping=Mathf.Lerp(scraping,rubbing,RefinedDrivingHandling.Blend(rubbing>scraping?22:7,dt));
             if(drivingAudio!=null&&!soundMuted&&(!scriptedDrive||soundRecorder!=null))
             {
-                var state=new DrivingSynth.State{Rpm=powertrain.EngineRpm,Load=powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),Speed=DrivingForwardSpeed,Slide=heard.Slide,Contact=heard.Contact,
-                    Surface=heard.Surface,Scrape=scraping,Rain=weather.Rain,Wet=weather.Film,Horn=controls.Horn?1:0,Fire=heard.Fire,Away=RefinedDrivingAudio.Away(CarDistance),Inside=InDriverSeat?1:0};
+                Warn(dt);var state=new DrivingSynth.State{Rpm=powertrain.EngineRpm,Load=powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),Speed=DrivingForwardSpeed,Slide=heard.Slide,Contact=heard.Contact,
+                    Surface=heard.Surface,Scrape=scraping,Rain=weather.Rain,Wet=weather.Film,Horn=controls.Horn||chimes.AlarmHorn?1:0,Fire=heard.Fire,Away=RefinedDrivingAudio.Away(CarDistance),Inside=InDriverSeat?1:0};
                 if(spatialSession!=null){state.Wheels=true;for(int i=0;i<4;i++){state.SlideAt[i]=soundEvents.Slide[i];state.ContactAt[i]=soundEvents.Contact[i];}}
                 OpenWindows(ref state);PlaceEars(ref state,dt);
                 for(int i=0;i<4;i++)if(pendingKerb[i]>0)drivingAudio.Kerb(i,pendingKerb[i]);
@@ -84,6 +84,52 @@ namespace VectorLab.Research
             }
             else drivingAudio?.Stop();
             Caption(heard,dt);ForgetSounds();
+        }
+        private readonly CarChimes chimes=new CarChimes();
+        private readonly ParkingSensors sensors=new ParkingSensors();
+        private readonly System.Collections.Generic.List<VectorLab.Game.Menu.DrivingNotices.Notice> chimeNotices=new System.Collections.Generic.List<VectorLab.Game.Menu.DrivingNotices.Notice>();
+        private readonly int[] sensorIds=new int[16];
+        private bool alarmLamps;
+        // What the car tells its driver by sound.
+        private void Warn(float dt)
+        {
+            if(spatialSession==null)return;
+            var s=new CarChimes.Seen{Ignition=controls.Ignition,EngineOn=controls.EngineOn,Reverse=powertrain.Gear<0,Drive=powertrain.Gear>0,ParkingBrake=spatialParkingBrake,LampsOn=controls.Lamps!=CarControls.Beam.Off,
+                LowFuel=fuel.Litres<FuelTank.Low,Boarded=!OnFoot,Speed=DrivingForwardSpeed,Blow=pendingImpact};
+            if(carPanels!=null)for(int i=2;i<carPanels.Count&&i<6;i++)s.DoorOpen|=carPanels[i]!=CarPanels.State.Loose&&carPanels.Angle(i)>.06f;
+            VectorLab.Game.Menu.DrivingNotices.Collect(spatialSession,false,0,RefinedDrivingPowertrain.ShiftDecision.None,chimeNotices,64);
+            foreach(var n in chimeNotices)if(VectorLab.Game.Menu.DrivingNotices.Damage(n)){if(VectorLab.Game.Menu.DrivingNotices.Serious(n))s.Grave|=1L<<(int)n;else s.Slight|=1L<<(int)n;}
+            FeelAround();s.Rear=sensors.Rear;s.Front=sensors.Front;s.RearSide=sensors.RearSide;s.FrontSide=sensors.FrontSide;s.HitIn=HitIn();
+            chimes.Step(dt,s);float volume=gameSettings!=null?gameSettings.Chimes:1;bool inside=InDriverSeat;
+            foreach(var tone in chimes.Now)drivingAudio.Say(tone,volume,inside,OnFoot);
+            // The lamps of the alarm flash with it and end with it.
+            if(chimes.Alarm!=alarmLamps){alarmLamps=chimes.Alarm;if(controls.Hazards!=alarmLamps)controls.ToggleHazards();}
+        }
+        private void FeelAround()
+        {
+            var center=DrivingCenter;var ahead=DriveForward();ahead.y=0;ahead=ahead.sqrMagnitude>1e-6f?ahead.normalized:Vector3.forward;
+            // The ends of the car as they are now, dented or not; parts that flew off do not count.
+            float front=1.5f,rear=1.5f;for(int i=0;i<solver.NodeCount;i++){float z=Vector3.Dot(solver.Position(i)-center,ahead);if(z<2.7f)front=Mathf.Max(front,z);if(z>-2.9f)rear=Mathf.Max(rear,-z);}
+            sensors.Begin(center,ahead,front,rear,center.y-.5f);if(Math.Abs(DrivingForwardSpeed)>4)return;
+            var field=spatialSession.ObstacleField;
+            if(field!=null){int count=field.Select(center.x,center.z,5,sensorIds);for(int i=0;i<count;i++){var b=field.Box(sensorIds[i]);sensors.Box(b.Min,b.Max);}}
+            else if(track?.Obstacles!=null)foreach(var b in track.Obstacles)sensors.Box(b.Min,b.Max);
+            if(cityLife==null)return;
+            foreach(var car in cityLife.Cars){var p=new Vector3((float)car.Body.Position.X,0,(float)car.Body.Position.Z);if((p-center).sqrMagnitude<90)sensors.Turned(p,new Vector3((float)car.Body.Forward.X,0,(float)car.Body.Forward.Z),(float)car.Body.Length*.5f,(float)car.Body.Width*.5f);}
+            foreach(var who in cityLife.People){var p=new Vector3((float)who.Position.X,0,(float)who.Position.Z);if((p-center).sqrMagnitude<40)sensors.Turned(p,Vector3.forward,.22f,.22f);}
+        }
+        // Seconds until this car would run into the one ahead, on the way it is turning now.
+        private double HitIn()
+        {
+            double least=99,v=DrivingForwardSpeed;if(cityLife==null||v<5)return least;
+            var center=DrivingCenter;var ahead=DriveForward();ahead.y=0;ahead=ahead.normalized;var right=new Vector3(ahead.z,0,-ahead.x);double bend=.5*Math.Tan(spatialSession.Steering*Math.PI/180)/2.8;
+            foreach(var car in cityLife.Cars)
+            {
+                var d=new Vector3((float)car.Body.Position.X-center.x,0,(float)car.Body.Position.Z-center.z);double far=Vector3.Dot(d,ahead);if(far<2||far>45)continue;
+                if(Math.Abs(Vector3.Dot(d,right)-bend*far*far)>1.35)continue;var f=car.Body.Forward;double own=car.Body.Speed*(f.X*ahead.x+f.Z*ahead.z),closing=v-own;
+                if(closing>3)least=Math.Min(least,Math.Max(0,far-4.7)/closing);
+            }
+            return least;
         }
         // Shut unless let down or broken; without its windscreen a car is open to both sides.
         private void OpenWindows(ref DrivingSynth.State state)

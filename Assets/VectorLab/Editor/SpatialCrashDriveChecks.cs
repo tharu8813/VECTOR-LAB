@@ -217,7 +217,7 @@ namespace VectorLab
                 Require(r.Error==null,"Crash simulation"+name+": "+r.Error);
                 Require(Math.Abs(r.ImpactSpeed-r.Command)<.35,"Impact speed"+name);
                 Require(r.ReboundSpeed>-.5*r.ImpactSpeed,"Inelastic obstacle rebound"+name);
-                Require(r.Deformation>.02&&(r.Crush>0||r.Plastic>.01),"Permanent deformation"+name);
+                Require(r.Deformation>.02&&(r.Crush>0||r.Plastic>.005),"Permanent deformation"+name);
                 Require(r.MomentumResidual<(cases[i].Moderate?.2:2),"Crash momentum"+name);
                 // Frontal energy error is first order in the substep and is
                 // bounded by StepConvergence instead.

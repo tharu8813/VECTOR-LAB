@@ -12,8 +12,8 @@ namespace VectorLab.Game
         public enum State { Whole, Cracked, Broken }
         // Speed change of the frame in one tick, m/s, and change of length between
         // corners. Hard braking and cornering reach .1 m/s and 1%, a 14 km/h
-        // wall hit .8 m/s and 8%, a 40 km/h one 3 m/s and 25%.
-        public const float CrackShock=2.2f,BreakShock=4.2f,SideShock=4.05f,AcrossShare=.85f,CrackBend=.10f,BreakBend=.24f;
+        // wall hit 2 m/s and 2%, a 40 km/h one 4 to 5 m/s and 5%.
+        public const float CrackShock=4.5f,BreakShock=7.6f,SideShock=3.8f,AcrossShare=.85f,AwayShare=.75f,EdgeShare=.5f,CrackBend=.10f,BreakBend=.24f;
         // Windscreens are two panes glued together, side windows are toughened and burst sooner.
         private readonly bool[] sideways;
         private readonly float[] facing;
@@ -81,7 +81,8 @@ namespace VectorLab.Game
             for(int p=0;p<Count;p++)
             {
                 float inner=9,outer=-9;foreach(var x in rest[p]){inner=Mathf.Min(inner,x.x);outer=Mathf.Max(outer,x.x);}sideways[p]=outer-inner<.5f;
-                facing[p]=Mathf.Sign(Vector3.Cross(rest[p][1]-rest[p][0],rest[p][3]-rest[p][0]).x*(inner+outer));
+                var face=Vector3.Cross(rest[p][1]-rest[p][0],rest[p][3]-rest[p][0]);float along=0;foreach(var x in rest[p])along+=x.z;
+                facing[p]=Mathf.Sign(sideways[p]?face.x*(inner+outer):face.z*along);
                 for(int c=0;c<4;c++)
                     for(int k=0;k<Near;k++)
                     {
@@ -142,10 +143,11 @@ namespace VectorLab.Game
                 }
                 for(int c=0;c<4;c++)corner[c]=Corner(p,c,null,solver);
                 // The door that is hit comes in at its window; the one across is only shaken.
-                if(sideways[p])
-                {
-                    var outward=Vector3.Cross(corner[1]-corner[0],corner[3]-corner[0])*facing[p];if(Vector3.Dot(push,outward)>0)shock*=AcrossShare;
-                }
+                // So with the rear screen in a crash at the front.
+                var outward=Vector3.Cross(corner[1]-corner[0],corner[3]-corner[0])*facing[p];float square=Vector3.Dot(push,outward);
+                if(square>0)shock*=sideways[p]?AcrossShare:AwayShare;
+                // A pane stands far more along its own plane than through it.
+                if(sideways[p])shock*=EdgeShare+(1-EdgeShare)*Mathf.Abs(square)/Mathf.Max(push.magnitude*outward.magnitude,1e-6f);
                 shocks[p]=shock;if(states[p]==State.Broken)continue;
                 bends[p]=Lengths(p,false);
                 if(states[p]==State.Whole)

@@ -54,6 +54,9 @@ namespace VectorLab.Research
             Play(!wreck?RefinedDrivingSound.Kind.Knock:(turn&256)==0?RefinedDrivingSound.Kind.Crash:RefinedDrivingSound.Kind.Crush,Mathf.Clamp01(gain*1.2f),.08,from,through:.45);
             impactCooldown=wreck?.3f:.16f;
         }
+        // The car's own loudspeaker. From behind the car the driver still has to hear it.
+        public void Say(in CarChimes.Tone tone,double volume,bool inside,bool onFoot)
+        {if(volume>0)Play(tone.Kind,tone.Gain*volume*(inside||onFoot?1:2.4),0,new DrivingSynth.Place(tone.Right,tone.Ahead),within:tone.Kind!=RefinedDrivingSound.Kind.Lock&&tone.Kind!=RefinedDrivingSound.Kind.Unlock);}
         public void Update(bool active,DrivingSynth.State state,in DrivingSoundScene heard,bool shifted,float dt,CarControls controls=null,RefinedDrivingPowertrain.GearLever? gearLever=null,bool parkingBrake=false)
         {
             if(!active){Stop();return;}
@@ -71,7 +74,7 @@ namespace VectorLab.Research
             {
                 // To one side and back again.
                 bool back=controls.Strokes%2==0;
-                Play(RefinedDrivingSound.Kind.Wiper,Mathf.Lerp(.15f,.10f,(float)state.Rain),.05,back?WiperLeft:WiperRight,back?WiperRight:WiperLeft,.6);
+                Play(RefinedDrivingSound.Kind.Wiper,Mathf.Lerp(.055f,.04f,(float)state.Rain),.04,back?WiperLeft:WiperRight,back?WiperRight:WiperLeft,.6);
             }
             if(controls.Cranking&&!cranking)Play(RefinedDrivingSound.Kind.Starter,.55,.02,DrivingSynth.Engine,through:.5);
             if(clicks>=0&&gearLever!=lever)Play(RefinedDrivingSound.Kind.Lever,.3,.04,DrivingSynth.Lever,within:true);

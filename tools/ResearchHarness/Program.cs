@@ -195,6 +195,8 @@ internal static class Program
         yield return ("town-ring",VectorLab.CityChecks.Ring);
         yield return ("town-crash",VectorLab.CityChecks.Crash);
         yield return ("town-poles",VectorLab.CityChecks.Poles);
+        yield return ("town-pole-rest",VectorLab.CityChecks.PolesRest);
+        yield return ("car-chimes",VectorLab.CarChimeChecks.Run);
         yield return ("town-parking",VectorLab.CityChecks.Parking);
         yield return ("street-hidden",VectorLab.StreetLifeChecks.Hidden);
         yield return ("street-player",VectorLab.StreetLifeChecks.PlayerYields);

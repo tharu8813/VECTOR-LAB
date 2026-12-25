@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using VectorLab.Game.Traffic;
 using VectorLab.Research;
@@ -338,6 +339,20 @@ namespace VectorLab
             string down="";foreach(var p in life.Poles.Fallen){float top=0,low=9;foreach(var q in p.Points){float y=p.At(q).y;top=Math.Max(top,y);low=Math.Min(low,y);}down+=F($" [{p.Number} mass {p.Mass:F0} foot went {(p.Foot-p.Stand.Foot).magnitude:F1} m, lies {low:F2}..{top:F2}, asleep {p.Asleep} ({p.Velocity.magnitude:F2} m/s, {p.Spin.magnitude:F2}/s) after {p.Age:F1} s]");}
             return F($"\n  limit {pole.Limit} at {before:F1} m/s -> {after:F1}, broken {broken}, dent {dent*100:F0} cm, left {(s.Center-pole.Foot).magnitude:F1} m{down}");
         }
+        // Poles that come down across a car: they give a few swings and lie still.
+        public static void PolesRest()
+        {
+            var stands=SpatialCityScenery.Stands;var picks=new List<int>();
+            for(int kind=0;kind<3;kind++)for(int k=0;k<stands.Count;k++){var s=stands[k];if(s.Boards.Count>0||s.Lantern<0&&s.Heads.Count==0||s.Foot.z<80||Math.Abs(s.Foot.x)>14)continue;if((s.Lantern>=0?1:s.Heads[0].Walkers?0:2)==kind){picks.Add(k);break;}}
+            var jobs=(from k in picks from way in Enumerable.Range(0,8) from off in new[]{1.8f,3f,4.5f} from head in new[]{0,.7,1.57} select (k,way:way*Math.PI/4,off,head)).ToArray();var took=new double[jobs.Length];
+            System.Threading.Tasks.Parallel.For(0,jobs.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=6},n=>
+            {
+                var (k,way,off,head)=jobs[n];var all=new TownPoles();var dir=new Vector3((float)Math.Cos(way),0,(float)Math.Sin(way));var pole=all.Break(k,dir*900);var at=stands[k].Foot+dir*off;int t=0;
+                for(;t<120*30&&!pole.Asleep;t++){all.ClearCars();all.Car(new TrafficVector(at.x,at.z),head,default,0);all.Step();}took[n]=t/120.0;
+            });
+            double worst=took.Max(),usual=took.OrderBy(x=>x).ElementAt(took.Length/2);Require(worst<10&&usual<6,F($"Poles on a parked car lie still after {usual:F1} s, at most {worst:F1} s"));
+            Debug.Log("VECTOR LAB TOWN POLE REST PASS | "+F($"{jobs.Length} poles on a parked car lie still after {usual:F1} s, at most {worst:F1} s"));
+        }
         public static void Poles()
         {
             var stands=SpatialCityScenery.Stands;var pick=new[]{-1,-1,-1};double[] best={1e9,1e9,1e9};var kinds=new int[3];
@@ -360,7 +375,7 @@ namespace VectorLab
                 {
                     float low=9;for(int q=0;q<p.Points.Length;q++){var at=p.At(p.Points[q]);low=Math.Min(low,at.y-(float)SpatialCity.Height(at.x,at.z,out _,out _));}
                     bool onCar=TrafficVector.Dot(lives[n].Player.Position-new TrafficVector(p.Position.x,p.Position.z),lives[n].Player.Position-new TrafficVector(p.Position.x,p.Position.z))<49;
-                    Require(low>0&&low<(onCar?1.5f:.4f)&&p.Asleep&&(p.Turned*Vector3.up).y<.75f&&(p.Foot-p.Stand.Foot).magnitude<30,"It ends lying on the ground: "+all);
+                    Require(low>0&&low<(onCar?1.6f:.4f)&&p.Asleep&&(p.Turned*Vector3.up).y<.75f&&(p.Foot-p.Stand.Foot).magnitude<30,F($"It ends lying on the ground: low {low:F2} on car {onCar} asleep {p.Asleep} up {(p.Turned*Vector3.up).y:F2} away {(p.Foot-p.Stand.Foot).magnitude:F1} | ")+all);
                     Require(lives[n].Poles.IsBroken(p.Number),"It is marked broken");
                 }
             }

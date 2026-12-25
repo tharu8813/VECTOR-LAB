@@ -136,6 +136,7 @@ namespace VectorLab.Game.Menu
                 value=Math.Max(span.Least,Math.Min(span.Most,span.Least+(float)Math.Round(fraction*(span.Most-span.Least)/span.Step)*span.Step));Changed();return;
             }
             if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
+            else if(id=="Chimes")Settings.Chimes=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraSpeed")Settings.CameraSpeed=(float)Math.Round((GameSettings.MinCameraSpeed+fraction*(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed))*20)/20;
             else if(id=="SpeedView")Settings.SpeedView=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraShake")Settings.CameraShake=(float)Math.Round(fraction*GameSettings.MaxCameraShake*20)/20;
@@ -315,7 +316,7 @@ namespace VectorLab.Game.Menu
                     Add("UiScale",Text("UiScale"),RowKind.Choice,Percent(Settings.UiScale));
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
                     Heading("Head.Sound");
-                    Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);Toggle("Captions",Settings.Captions);break;
+                    Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);Add("Chimes",Text("Chimes"),RowKind.Slider,Settings.Chimes==0?Text("Off"):Percent(Settings.Chimes),fraction:Settings.Chimes);Toggle("Captions",Settings.Captions);break;
                 case MenuPage.Driving:
                     Heading("Head.Car");
                     Add("Gears",Text("Gears"),RowKind.Choice,Text("Gears."+Settings.Gears));

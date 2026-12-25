@@ -42,15 +42,28 @@ namespace VectorLab
             }
             return (s.Rig.DetachedWheelCount,s.Rig.BrokenGuideCount,text);
         }
+        // Along a row of posts at the side of the road, steering into them.
+        private static (int lost,int broken) Aside(CarSpec car,float speed)
+        {
+            var posts=new StaticBoxContact[60];for(int i=0;i<posts.Length;i++)posts[i]=new StaticBoxContact(new Vector3(4,-1,10+i*4),new Vector3(4.4f,3,10.4f+i*4));
+            var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad(),breakable:true,experimentalAbs:true,experimentalTcs:true,obstacleField:new SpatialObstacleField(posts),car:car);
+            s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;s.Powertrain.RoadManners=true;s.Rig.SteadyBody=s.Rig.HubsBend=true;
+            for(int t=0;t<2500&&s.ForwardSpeed<speed;t++)s.Step(new RefinedSpatialDrivingSession.Input(1f,0f,0f,0f));
+            for(int t=0;t<360;t++)s.Step(new RefinedSpatialDrivingSession.Input(t<200?.5f:0f,0f,t<200?0f:1f,t<200?.5f:0f));
+            return(s.Rig.DetachedWheelCount,s.Rig.BrokenGuideCount);
+        }
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Wheel loss: "+message);}
         public static void Run()
         {
-            (int lost,int broken,string text)[] r=null;var runs=new (float v,float side,float width)[]{(14,0,0),(12,.75f,.3f),(12,1,2),(12,.05f,.3f),(30,0,0),(27,.75f,.3f)};r=new (int,int,string)[runs.Length];
+            (int lost,int broken,string text)[] r=null;var runs=new (float v,float side,float width)[]{(14,0,0),(12,.75f,.3f),(12,1,2),(12,.05f,.3f),(30,0,0),(27,.75f,.3f),(40,.75f,.3f)};r=new (int,int,string)[runs.Length];
             System.Threading.Tasks.Parallel.For(0,runs.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=6},i=>r[i]=Hit(runs[i].v,runs[i].side,runs[i].width));
             string text="";for(int i=0;i<r.Length;i++)text+=F($" | {runs[i].v*3.6:F0} km/h at {runs[i].side}: off {r[i].lost}, torn {r[i].broken}");
             Require(Residual<2,"Momentum out of nowhere "+Residual);text+=F($" | residual {Residual:F2}");
-            for(int i=0;i<4;i++)Require(r[i].lost==0,"Wheels hold in town crashes"+text);
-            Require(r[4].lost+r[5].lost>0,"The worst crashes tear one off"+text);
+            for(int i=0;i<6;i++)Require(r[i].lost==0,"Wheels hold in ordinary crashes"+text);
+            Require(r[6].broken>0,"The worst crash tears suspension arms"+text);
+            var row=new[]{(car:CarSpec.Gourami,v:10f),(car:CarSpec.Gourami,v:18f),(car:CarSpec.Gourami,v:25f),(car:CarSpec.Sedan,v:10f),(car:CarSpec.Sedan,v:18f),(car:CarSpec.Sedan,v:25f)};var side=new (int lost,int broken)[row.Length];
+            System.Threading.Tasks.Parallel.For(0,row.Length,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=6},i=>side[i]=Aside(row[i].car,row[i].v));
+            for(int i=0;i<row.Length;i++){text+=F($" | {row[i].car.Name} into posts at {row[i].v*3.6:F0}: off {side[i].lost}, torn {side[i].broken}");Require(side[i].lost==0,"Wheels hold along a row of posts"+text);}
             // On its own a wheel rolls, leans over and comes to lie flat; it gains no energy.
             var w=Send(4,.2f,12);double before=Energy(w),rise=0;int t=0;
             for(;t<120*40&&w.Still<60;t++){w.Step(1f/120,at=>(new Vector3(at.x,0,at.z),Vector3.up),null);double e=Energy(w);rise=Math.Max(rise,e-before);before=e;Require(w.Place.y>.07f,"Sinks into the ground "+w.Place.y);}

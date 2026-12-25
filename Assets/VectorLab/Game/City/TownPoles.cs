@@ -31,6 +31,8 @@ namespace VectorLab.Research
             public Vector3 Foot=>Position-Turned*Middle;
             public Vector3 At(Vector3 local)=>Position+Turned*(local-Middle);
         }
+        // How fast a car underneath stops a pole from rocking, 1/s and rad/s2.
+        private const float Yield=2.5f,Grip=.8f;
         private struct Hull{public Vector3 Center,Forward,Speed;public float Spin;}
         private readonly IReadOnlyList<SpatialCityScenery.Stand> stands;
         private readonly float[] load;
@@ -153,6 +155,7 @@ namespace VectorLab.Research
         private void Move(Pole p,float h)
         {
             p.Velocity+=Vector3.down*(9.81f*h);p.Velocity=p.Velocity*(1-.05f*h);p.Spin=p.Spin*(1-.25f*h);
+            bool held=false;Vector3 turning=Vector3.zero;
             for(int pass=0;pass<4;pass++)for(int n=0;n<p.Points.Length;n++)
             {
                 // From either end in turn, so that a lying pole does not creep.
@@ -166,7 +169,12 @@ namespace VectorLab.Research
                     Touch(p,arm,way,depth,Vector3.zero,.4f,pass==3,pass==0);
                 }
                 foreach(var c in hulls)
-                    if(Near(c,p)&&Inside(c,at,r,out var normal,out float deep))Touch(p,arm,normal,deep,c.Speed+Vector3.Cross(Vector3.down*c.Spin,at-c.Center),.3f,pass==3,pass==0);
+                    if(Near(c,p)&&Inside(c,at,r,out var normal,out float deep)){held=true;turning=Vector3.down*c.Spin;Touch(p,arm,normal,deep,c.Speed+Vector3.Cross(turning,at-c.Center),.3f,pass==3,pass==0);}
+            }
+            if(held)
+            {
+                // The sheet metal below gives and takes up the rocking and the rolling: part with the speed, part like dry friction.
+                var rest=p.Spin-turning;float rate=rest.magnitude;p.Spin=turning+rest*(Math.Max(0,rate*(1-Yield*h)-Grip*h)/Math.Max(1e-6f,rate));
             }
             float fast=p.Velocity.magnitude;if(fast>40)p.Velocity=p.Velocity*(40/fast);float round=p.Spin.magnitude;if(round>25){p.Spin=p.Spin*(25/round);round=25;}
             p.Position+=p.Velocity*h;

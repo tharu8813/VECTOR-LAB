@@ -27,6 +27,9 @@ namespace VectorLab.Research
         public double BrakeTorque { get; private set; }=900;
         // Most the front wheels turn on the road, degrees.
         public float SteeringLock { get; private set; }=RefinedDrivingHandling.MaximumSteering;
+        // What it takes to drag the engine and gearbox along with the pedal released: Nm, and Nm per rpm.
+        public double EngineDrag { get; private set; }=22;
+        public double EngineDragPerRpm { get; private set; }=.008;
         // Without drive while the gear changes.
         public double ShiftSeconds { get; private set; }=.22;
         // Chooses gears by the speed of the car, not of a spinning wheel.
@@ -36,7 +39,7 @@ namespace VectorLab.Research
         private double reverse=3.3;
         private Func<double,double> torque=rpm=>180*Clamp(1-.45*Math.Abs(rpm-3500)/3500,.45,1);
         // Automatic gearbox: rpm to change up and down with the pedal released and floored.
-        private double upLight=4800,upFull=4800,downLight=1600,downFull=1600,downBelow=4200;
+        private double upLight=4800,upEased=4800,upFull=4800,downLight=1600,downFull=1600,downBelow=4200;
 
         public static readonly CarSpec Sedan=new CarSpec{Name="Sedan"};
         // A two-tonne saloon with a three-litre turbocharged six driving the rear wheels.
@@ -45,7 +48,7 @@ namespace VectorLab.Research
             Name="Gourami",Mass=2050,DragArea=.68,FinalDrive=3.23,MaxWheelTorque=2350,ClutchCapacity=640,SpringRate=32000,Damping=3100,Cylinders=6,
             TireGrip=1.08,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,SteeringLock=35,
             ratios=new[]{4.17,2.34,1.52,1.14,.87,.69},reverse=3.4,torque=TurboSix,
-            upLight=2400,upFull=5900,downLight=1200,downFull=3000,downBelow=5300
+            EngineDrag=48,EngineDragPerRpm=.012,upLight=2400,upEased=3600,upFull=5900,downLight=1500,downFull=3000,downBelow=5300
         };
         public static CarSpec For(string name)=>name==Gourami.Name?Gourami:Sedan;
         // 520 Nm from 1700 to 4500 rpm, then 245 kW held to the red line.
@@ -66,8 +69,8 @@ namespace VectorLab.Research
         internal double GearboxRpm(double wheelRpm,double speed)=>knowsRoadSpeed?
             Math.Min(wheelRpm,Math.Abs(speed)/RefinedUnsprungSuspension.Radius*30/Math.PI*1.1):wheelRpm;
         internal bool ChangeUp(double rpm,double pedal)=>rpm>upLight+(upFull-upLight)*pedal;
-        // Foot off: the gearbox does not hold the gear it was floored in for ever.
-        internal bool EasesUp(double rpm,double released)=>knowsRoadSpeed&&released>=1&&rpm>upLight;
+        // Foot off: the gearbox does not hold the gear it was floored in for ever, but keeps one the engine can brake in.
+        internal bool EasesUp(double rpm,double released)=>knowsRoadSpeed&&released>=1&&rpm>upEased;
         internal bool ChangeDown(double rpm,double lowerGearRpm,double pedal)=>
             rpm<downLight+(downFull-downLight)*pedal&&lowerGearRpm<Math.Min(downBelow,.9*(upLight+(upFull-upLight)*pedal));
     }

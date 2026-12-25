@@ -8,7 +8,7 @@ namespace VectorLab.Research
     public sealed class EngineHarm
     {
         // Crush of the front rails in metres where the radiator goes, and where all is lost.
-        public const float First=.07f,Last=.35f;
+        public const float First=.035f,Last=.17f;
         public const float SteamFrom=.12f,SmokeFrom=.42f,FireFrom=.85f;
         // Seconds from the damage to the first flame, to a full fire, and how long it burns.
         public const float Fuse=3.5f,Spread=11,Burns=100;

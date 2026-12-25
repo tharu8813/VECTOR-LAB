@@ -244,7 +244,8 @@ namespace VectorLab.Research
         // For driving: links first bend and leave the wheel crooked, and only a very hard blow tears them;
         // a wheel that is off is a solid disc instead of an upright rolling point.
         public bool HubsBend;
-        public const float LinkBends=.035f,LinkTears=.18f;
+        // LinkForce is what one link carries before it gives way, N.
+        public const float LinkBends=.035f,LinkTears=.28f,LinkForce=45000;
         // Wheel turned out by bent links (radians) at most, and by a torn one.
         public const float BentToe=.16f,TornToe=.26f;
         private readonly float[] toe=new float[4],lean=new float[4];
@@ -1061,7 +1062,7 @@ namespace VectorLab.Research
             {
                 var axis=delta/length;
                 float rate=Vector3.Dot(anchorVelocity-velocity[i],axis);
-                float tension=Mathf.Clamp(guideStiffness*(length-rest)+guideDamping*rate,-GuideMaxForce,GuideMaxForce);
+                float most=HubsBend?LinkForce:GuideMaxForce,tension=Mathf.Clamp(guideStiffness*(length-rest)+guideDamping*rate,-most,most);
                 force=axis*tension;
                 if(!Finite(force))throw new InvalidOperationException("Invalid guide force");
             }

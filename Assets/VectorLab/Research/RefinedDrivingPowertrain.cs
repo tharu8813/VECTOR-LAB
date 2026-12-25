@@ -42,7 +42,7 @@ namespace VectorLab.Research
         private const double PedalReverseSeconds=.25;
         // Friction of an engine that is not fed, at one of the two driven wheels.
         internal double CoastTorque(double throttle)=>Gear==0||Shifting||throttle>0?0:
-            (22+.008*EngineRpm)/Car.MassRatio*Turns(Gear)*.5;
+            (Car.EngineDrag+Car.EngineDragPerRpm*EngineRpm)/Car.MassRatio*Turns(Gear)*.5;
         // Full drive until 1.5 m/s below the limit, then none at the limit.
         internal double SpeedFade(double signedSpeed)=>
             Clamp(((Gear<0?reverseLimit:forwardSpeedLimit)-Math.Abs(signedSpeed))/1.5,0,1);
