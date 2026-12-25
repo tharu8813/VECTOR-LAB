@@ -36,6 +36,7 @@ namespace VectorLab.Research
             if(state!=null)UiLabel(Scaled(left+2,top+86,90,18),PlayerText(state),stateStyle,off?UiSerious:UiText);
             UiLabel(Scaled(left+90,top+28,width-90-62,72),ShownSpeed(speed,data.SpeedKmh).ToString(),bigStyle,UiText);
             UiLabel(Scaled(right-56,top+70,44,18),SpeedUnit,unitStyle,UiMuted);
+            DrawFuelGauge(left+124,top+96,92);
             // Revolutions as a thin line with its red end.
             float x=left+18,y=top+112,long_=width-36,red=(float)(RefinedDrivingPowertrain.RedlineRpm/MaxRevs),at=Mathf.Clamp01(shownRevs/MaxRevs);
             UiBox(x,y,long_,6,new Color(1,1,1,.14f),3);UiBox(x+long_*red,y,long_*(1-red),6,new Color(1,.33f,.27f,.45f),3);
