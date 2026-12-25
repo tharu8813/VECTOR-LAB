@@ -19,6 +19,10 @@ namespace VectorLab.Research
             public Vector3 In;
             // What a shop sells, in the numbers of SpatialCityScenery.Interior, and its sign.
             public int Goods,Sign;
+            // The door of a shop: the middle of it, where it hangs, how wide, and whether it hangs on the right seen from outside.
+            public Vector3 Door,Hinge;
+            public float Wide;
+            public bool Mirrored;
             public int Block;
         }
         private static List<Place> all;
@@ -45,6 +49,8 @@ namespace VectorLab.Research
         // The sign over a shop, known without drawing it.
         private static int SignOf(Building h,int side,int s)=>new Dice(h.Seed*53+side*17+s+11).Index(ShopKinds);
         private static bool DoorLeft(Building h,int side,int s)=>new Dice(h.Seed*37+side*101+s).Next()<.5f;
+        // Half of the door that opens; beside it the glass stands still.
+        private static float LeafHalf(float third)=>Math.Min(.5f,third*.5f-.06f);
         private static (int Count,float Plane,float From,float Wide) Front(Building h,int side)
         {
             float plane=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,a0=side<2?h.Z0:h.X0,a1=side<2?h.Z1:h.X1;int count=Math.Max(1,(int)Math.Round((a1-a0)/5.6f));
@@ -83,7 +89,9 @@ namespace VectorLab.Research
                 for(int r=0;r<3;r++)
                 {
                     float y=.86f+r*.29f;Block(Part.Lamp,f+.004f,f+.010f,-w+.09f,w-.09f,y+.205f,y+.225f);Block(Part.Metal,f+.004f,f+.05f,-w+.08f,w-.08f,y-.02f,y);
-                    for(int k=0;k<8;k++){float a=-w+.145f+k*.102f;var tin=((k*5+r*3+look)%6) switch{0=>Part.Red,1=>Part.Panel,2=>Part.Metal,3=>Part.Wood,4=>Part.LineYellow,_=>Part.LineWhite};Block(tin,f+.006f,f+.045f,a-.03f,a+.03f,y,y+(k%3==0?.17f:.125f));}
+                    for(int k=0;k<8;k++){float a=-w+.145f+k*.102f;var tin=((k*5+r*3+look)%6) switch{0=>Part.Red,1=>Part.Panel,2=>Part.Metal,3=>Part.Wood,4=>Part.Trim,_=>Part.Panel};float tall=k%3==0?.17f:.122f;var foot=On(side,plane,along+a,f+.030f,Base+y);on(tin,at.x,at.z).Rod(foot,foot+Vector3.up*tall,.031f,.031f,8);on(Part.Metal,at.x,at.z).Rod(foot+Vector3.up*tall,foot+Vector3.up*(tall+.008f),.031f,.026f,8);
+                        // Its button under the shelf.
+                        Block(k%4==2?Part.Red:Part.Metal,f+.05f,f+.054f,a-.016f,a+.016f,y-.016f,y-.004f);}
                 }
                 Block(Part.Metal,f,f+.012f,w-.20f,w-.08f,.52f,.70f);Block(Part.Lamp,f+.012f,f+.014f,w-.18f,w-.10f,.64f,.67f);Block(Part.Dark,f,f+.012f,-w+.12f,w-.28f,.20f,.40f);
             }
@@ -101,8 +109,11 @@ namespace VectorLab.Research
                 if(!h.Solid||(h.Shops>>side&1)==0||(h.Blind>>side&1)!=0)continue;var (count,plane,from,wide)=Front(h,side);var into=MapBuilder.Normal(side)*-1;
                 for(int s=0;s<count;s++)
                 {
-                    float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f,third=(r-l)/3,door=DoorLeft(h,side,s)?l+third*.5f:r-third*.5f;var at=On(side,plane,door,.75f,Base);
+                    float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f,third=(r-l)/3;bool left=DoorLeft(h,side,s);float door=left?l+third*.5f:r-third*.5f;var at=On(side,plane,door,.75f,Base);
                     if(SpatialCityStation.Of(at.x,at.z,1)>=0)continue;Add(SpatialCityPlaces.Kind.Shop,at,into,On(side,plane,door,-1.25f,Base),SignOf(h,side,s));
+                    // It hangs on the side away from the window. LookRotation of the way out has its right along this.
+                    var p=list[list.Count-1];float half=LeafHalf(third);var right=Vector3.Cross(Vector3.up,into*-1);bool rises=(side<2?right.z:right.x)>0;p.Wide=half*2;p.Door=On(side,plane,door,-.3f,Base+.02f);
+                    p.Hinge=On(side,plane,door+(left?-half:half),-.3f,Base+.02f);p.Mirrored=left!=rises;
                 }
             }
             foreach(var (x,z,s,alongZ) in seats)

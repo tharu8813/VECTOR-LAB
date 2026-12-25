@@ -9,7 +9,7 @@ namespace VectorLab.Research
     public sealed partial class RefinedSkinPreview
     {
         private IMusicSource music;
-        private bool musicOn;
+        private bool musicOn,musicHeld;
         private Texture2D musicArt;
         private int musicArtNumber=-1;
         private float screenTouched=-99,touchWait=-1;
@@ -35,11 +35,18 @@ namespace VectorLab.Research
             });
         }
         private void TurnMusic(int way)=>Touch(way,()=>Music.Do(way>0?MusicCommand.Next:MusicCommand.Back));
-        private void MusicOff(){if(!musicOn)return;musicOn=false;if(Music.Now?.Playing==true)Music.Do(MusicCommand.Toggle);musicTold="";}
+        // Like a telephone in a car: the song waits while the driver is outside or the power is off, and goes on afterwards.
+        private void HoldMusic()
+        {
+            bool away=OnFoot||!ScreenPower&&!controls.Cranking;if(!musicOn){musicHeld=false;return;}var now=Music.Now;if(now==null||touchWait>=0)return;
+            if(away&&!musicHeld&&now.Playing){musicHeld=true;Music.Do(MusicCommand.Toggle);}
+            else if(!away&&musicHeld){musicHeld=false;if(!now.Playing)Music.Do(MusicCommand.Toggle);}
+        }
+        private void MusicOff(){if(!musicOn)return;musicOn=musicHeld=false;if(Music.Now?.Playing==true)Music.Do(MusicCommand.Toggle);musicTold="";}
         private void WorkMusic()
         {
             if(touchWait>=0&&(touchWait-=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0)<0){var act=touchAct;touchAct=null;act?.Invoke();}
-            if(music==null)return;if(music.Awake!=musicOn&&!musicOn&&touchWait<0&&Time.unscaledTime-screenTouched>3)music.Awake=false;
+            if(music==null)return;HoldMusic();if(music.Awake!=musicOn&&!musicOn&&touchWait<0&&Time.unscaledTime-screenTouched>3)music.Awake=false;
             var now=musicOn?music.Now:null;if(now==null)return;
             if(now.ArtNumber!=musicArtNumber)
             {

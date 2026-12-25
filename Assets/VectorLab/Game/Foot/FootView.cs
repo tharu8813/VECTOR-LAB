@@ -75,14 +75,18 @@ namespace VectorLab.Research
         }
         // On a seat, 0 standing to 1.
         public double Seat;
+        // Degrees bent forwards from the hips, to reach something low.
+        public float Stoop;
         private Transform tin;
+        private Mesh tinShape;
+        private Material tinLook;
         private GripHand tinHand;
         // Something round in the right hand.
-        public void Tin(Mesh mesh,Material look,bool shown)
+        public void Tin(Mesh[] parts,Material[] look,bool shown)
         {
-            if(mesh!=null&&tin==null)
+            if(parts!=null&&(tinShape!=parts[0]||tinLook!=look[0]||tin==null))
             {
-                tin=new GameObject("Drink").transform;tin.SetParent(bones[(int)TownPeople.Bone.RightHand],false);tin.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;tin.gameObject.AddComponent<MeshRenderer>().sharedMaterial=look;
+                if(tin!=null)UnityEngine.Object.Destroy(tin.gameObject);tinShape=parts[0];tinLook=look[0];tin=new GameObject("Drink").transform;tin.SetParent(bones[(int)TownPeople.Bone.RightHand],false);for(int i=0;i<parts.Length;i++){var g=new GameObject("Part");g.transform.SetParent(tin,false);g.AddComponent<MeshFilter>().sharedMesh=parts[i];g.AddComponent<MeshRenderer>().sharedMaterial=look[i];}
                 tinHand=new GripHand(who,who.Shapes[0],false);tin.localPosition=tinHand.Along*.075f+tinHand.Palm*.052f;tin.localRotation=Quaternion.LookRotation(tinHand.Across,tinHand.Palm);
             }
             holds=shown&&tin!=null;if(tin!=null&&tin.gameObject.activeSelf!=holds)tin.gameObject.SetActive(holds);
@@ -114,7 +118,7 @@ namespace VectorLab.Research
             pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);bool? standL=null,standR=null;
             bool sits=Seat>0&&lying<=0;if(sits)all.Pose(who,stride,0,seconds,0,turns,out pelvis,TownPeople.Kind.Idle,false,Seat);
             if(steps!=null&&!sits){steps.Lay(turns,ref pelvis,part,lying);lean*=1-steps.Share(part);if(lying<=0&&steps.Stands(out bool onL,out bool onR)){standL=onL;standR=onR;}}
-            if(lying<=0&&!sits)FootPose.Carry(turns,lean,bank,gaze);
+            if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
             Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;
             // One hand cannot hold two things.

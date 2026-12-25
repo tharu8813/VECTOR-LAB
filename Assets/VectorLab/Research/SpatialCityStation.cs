@@ -188,6 +188,10 @@ namespace VectorLab.Research
             Prices(x1-4.4f,mz+16.2f);
         }
         // Beside the shop: a hall open to the street, straight ahead of the way in, where cars are mended.
+        public const float HallHigh=Base+4.1f;
+        internal const int Mechanic=11;
+        // Somebody works in every hall, before the bench.
+        private static void Mechanics(){foreach(var s in SpatialCityStation.Sites)guests.Add(new Guest(s.Move(SpatialCityStation.ShopX-2.15f,Base+.02f,SpatialCityStation.ShopZ-1.7f),.35,Mechanic,TownPeople.Kind.Waiting));}
         private static void Workshop(float mz)
         {
             const float x0=252.2f,x1=260.6f,high=4.1f;float z0=mz+8.4f,z1=mz+15.6f;

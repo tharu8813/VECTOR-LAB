@@ -283,7 +283,7 @@ namespace VectorLab.Research
         // One mesh per material and tile, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();guests.Clear();var made=new Dictionary<int,MapBuilder>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            Lay();guests.Clear();Mechanics();var made=new Dictionary<int,MapBuilder>();var owned=new Dictionary<MapBuilder,List<Share>>();
             MapBuilder On(Part part,float x,float z)
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;

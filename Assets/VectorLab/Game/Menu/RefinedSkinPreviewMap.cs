@@ -44,9 +44,9 @@ namespace VectorLab.Research
                 // A new car or map: the way goes on from where it stands now.
                 bool on=Guiding;var goal=guide!=null?guide.Goal:default;guideLife=cityLife;guide=new TownGuide(cityLife.World.Network);if(on)GuideTo(goal);
             }
-            if(!Guiding)return;
+            if(!Guiding){WorkGuideVoice();return;}
             var v=OnFoot?foot.Velocity:footWorldVelocity();guide.Step(MapPlace,MapHeading,v.Length,OnFoot,dt);
-            if(guide.Arrived)Toast(UiIcon.Mark,PlayerText("Guide.There"));
+            if(guide.Arrived)Toast(UiIcon.Mark,PlayerText("Guide.There"));WorkGuideVoice();
         }
         private TrafficVector footWorldVelocity(){var v=solver.Momentum()/SprungMass;return new TrafficVector(v.x,v.z);}
         private double MapHeading{get{if(OnFoot)return foot.Heading;var f=DriveForward();return Math.Atan2(f.z,f.x);}}

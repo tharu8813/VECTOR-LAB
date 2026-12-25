@@ -203,7 +203,7 @@ namespace VectorLab.Research
             if(foot==null)return;
             footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));int falls=foot.Falls;
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
-            if(boardWay==0&&sitShare<=0&&!sitting)foot.Step(footWish,footRun,footWorld);cityLife?.OnFoot(foot.Position,foot.Velocity);
+            if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView)foot.Step(footWish,footRun,footWorld);cityLife?.OnFoot(foot.Position,foot.Velocity);
             if(foot.Falls!=falls)FootNoise(FootSound.Kind.Fall,Mathf.Clamp((float)foot.Blow*.08f,.35f,1));
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
@@ -249,7 +249,7 @@ namespace VectorLab.Research
             double heading=foot.HeadingBefore+Math.IEEERemainder(foot.Heading-foot.HeadingBefore,2*Math.PI)*a,stride=foot.StrideBefore+(foot.Stride-foot.StrideBefore)*a,speed=foot.SpeedBefore+(foot.Speed-foot.SpeedBefore)*a,lying=foot.LyingBefore+(foot.Lying-foot.LyingBefore)*a;
             float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,Raining&&weather.Rain>.04f,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a);
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);
-            footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround);
+            ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround);
         }
         private bool PlaceFootCamera()
         {

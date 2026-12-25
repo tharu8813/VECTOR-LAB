@@ -45,6 +45,34 @@ namespace VectorLab
             Require(guide.Start(goals[0],new TrafficVector(-10,40),1,true)&&guide.Left>100,"On foot");
             Debug.Log(F($"VECTOR LAB TOWN GUIDE PASS | 120 drives, longest {longest:F0} m, {again} new ways after a missed turn, worked out in at most {slowest:F1} ms"));
         }
+        // What is said on real ways: every turn when it comes, nothing twice, not all the time.
+        public static void Words()
+        {
+            var network=CityLife.Streets();var dice=new TrafficRandom(8);var goals=new List<TrafficVector>();foreach(var p in SpatialCityPlaces.All)if(p.Id%41==0)goals.Add(new TrafficVector(p.At.x,p.At.z));
+            int turns=0,told=0,said=0;double shortest=99;string sample="";bool korean=true;
+            for(int k=0;k<40;k++)
+            {
+                RoadLane lane;do lane=network.Lanes[dice.Index(network.Lanes.Count)];while(lane.IsConnector||lane.Length<30);var pos=lane.PointAt(8);double heading=lane.DirectionAt(8).Angle;
+                var guide=new TownGuide(network);var words=new GuideWords();korean=k%5!=4;Require(guide.Start(goals[k%goals.Count],pos,heading,false),"A way");pos=guide.Line[0];int seg=0,number=guide.Number;double speed=k%2==0?13.9:7,last=-9,time=0;string before="";bool begun=false,ended=false,close=false;var was=guide.Next;double wasIn=guide.NextIn;
+                for(int i=0;i<40000&&!ended;i++)
+                {
+                    string text=words.Step(guide,speed,false,korean,.1);
+                    if(text!=null)
+                    {
+                        if(k==0)sample+=F($" [{time:F0} s, {guide.NextIn:F0} m: {text}]");Require(text!=before,"Twice: "+text);if(begun&&guide.Active)shortest=Math.Min(shortest,time-last);
+                        if(!begun)Require(text.Contains(korean?"시작":"started"),"First: "+text);begun=true;before=text;last=time;said++;if(guide.NextIn<Math.Max(45,speed*5.5)+20)close=true;if(!guide.Active)ended=true;
+                    }
+                    if(!guide.Active){if(!ended)break;continue;}
+                    if(guide.Number!=number)break;
+                    double go=speed*.1;while(go>0&&seg+1<guide.Line.Count){var d=guide.Line[seg+1]-pos;double l=d.Length;if(l<=go){pos=guide.Line[seg+1];go-=l;seg++;}else{heading=d.Angle;pos+=d*(go/l);go=0;}}
+                    guide.Step(pos,heading,speed,false,.1);time+=.1;
+                    // One turn is behind: was it announced?
+                    if(guide.Next!=was||guide.NextIn>wasIn+15){if(was!=TownGuide.Turn.Straight&&was!=TownGuide.Turn.None){turns++;if(close)told++;}close=false;before="";}was=guide.Next;wasIn=guide.NextIn;
+                }
+                Require(guide.Number!=number||ended,"The end is told");
+            }
+            Require(turns>60&&told>=turns-2&&shortest>1,F($"{told} of {turns} turns told"));Debug.Log(F($"VECTOR LAB GUIDE WORDS PASS | {told} of {turns} turns told in {said} sentences, shortest pause {shortest:F1} s |{sample}"));
+        }
         public static void Picture()
         {
             var clock=System.Diagnostics.Stopwatch.StartNew();var p=TownPicture.Paint();int w=TownPicture.Width,h=TownPicture.Height;Require(p.Length==w*h*4,"Size");

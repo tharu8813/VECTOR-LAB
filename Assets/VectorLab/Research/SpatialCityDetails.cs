@@ -75,10 +75,11 @@ namespace VectorLab.Research
             // Frame, door and the pane itself.
             for(int k=1;k<3;k++)Block(dark,-.03f,.04f,l+k*third-.028f,l+k*third+.028f,low,high);
             Block(dark,-.03f,.04f,l,r,Base+2.40f,Base+2.46f);
-            float bottom=.10f,sill=.18f;Block(dark,-.03f,.04f,d0a,d1a,low,Base+bottom);Block(dark,-.06f,.04f,doorLeft?d1a:l,doorLeft?r:d0a,low,Base+sill);
-            float grip=doorLeft?d1a-.16f:d0a+.16f;metal.Rod(V(-.075f,grip,Base+.85f),V(-.075f,grip,Base+1.35f),.013f,.013f,6);
-            foreach(float y in new[]{.9f,1.3f})metal.Rod(V(-.075f,grip,Base+y),V(0,grip,Base+y),.008f,.008f,5,false);
-            glass.Quad(V(-.005f,l,low),V(-.005f,l,high),V(-.005f,r,high),V(-.005f,r,low),front);
+            // The door itself is hung by CityView; here is what stands still beside and above it.
+            float bottom=.10f,sill=.18f,mid=doorLeft?l+third*.5f:r-third*.5f,half=LeafHalf(third),e0=mid-half,e1=mid+half;
+            Block(dark,-.03f,.04f,d0a,e0-.02f,low,Base+bottom);Block(dark,-.03f,.04f,e1+.02f,d1a,low,Base+bottom);foreach(float e in new[]{e0-.032f,e1+.002f})Block(dark,-.03f,.04f,e,e+.03f,low,Base+2.40f);Block(dark,-.06f,.04f,doorLeft?d1a:l,doorLeft?r:d0a,low,Base+sill);
+            void Pane(float a,float b,float y0,float y1)=>glass.Quad(V(-.005f,a,y0),V(-.005f,a,y1),V(-.005f,b,y1),V(-.005f,b,y0),front);
+            Pane(l,e0,low,high);Pane(e1,r,low,high);Pane(e0,e1,Base+2.43f,high);
             {
                 // Behind the tables or in the aisle between stand and shelves.
                 bool tables=kind==1||kind==3;float deep=tables?2.06f:1.78f,low0=al+.45f,high0=ar-.45f;double street=Math.Atan2(front.z,front.x);
@@ -93,7 +94,9 @@ namespace VectorLab.Research
             }
             if(dice.Next()<.55f)
             {
-                int pick=dice.Index(BannerKinds);float bu=pick%8/8f,bv=pick/8*.5f,a=dice.Range(g0+.3f,Math.Max(g0+.31f,g1-.3f)),y=Base+dice.Range(1.0f,1.3f);
+                // Only what the shop has to do with; nothing in the window of the others.
+                int pick=dice.Index(BannerKinds);pick=kind switch{1=>8,2=>15,3=>7,4=>pick%3==0?2:pick%3==1?6:14,7=>3,_=>-1};if(pick<0)return;
+                float bu=pick%8/8f,bv=pick/8*.5f,a=dice.Range(g0+.3f,Math.Max(g0+.31f,g1-.3f)),y=Base+dice.Range(1.0f,1.3f);
                 float w=.17f,h=.68f;Vector3 P(bool more,bool top)=>new Vector3(bu+.004f+(more!=turned?.117f:0),bv+(top?.49f:.01f),0);
                 poster.Quad(V(-.012f,a-w,y),V(-.012f,a-w,y+h),V(-.012f,a+w,y+h),V(-.012f,a+w,y),front,P(false,false),P(false,true),P(true,true),P(true,false));
             }

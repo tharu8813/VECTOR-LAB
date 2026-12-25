@@ -272,6 +272,7 @@ internal static class Program
         yield return ("traffic-dense",VectorLab.TrafficChecks.Dense);
         yield return ("traffic-blocked",VectorLab.TrafficMannersChecks.Blocked);
         yield return ("town-places",VectorLab.TownPeopleChecks.Places);
+        yield return ("guide-words",VectorLab.TownGuideChecks.Words);
         yield return ("town-guide",VectorLab.TownGuideChecks.Ways);
         yield return ("town-picture",VectorLab.TownGuideChecks.Picture);
         yield return ("town-facing",VectorLab.TownGuideChecks.Facing);

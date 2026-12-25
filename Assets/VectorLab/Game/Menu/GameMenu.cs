@@ -195,6 +195,7 @@ namespace VectorLab.Game.Menu
                     int most=GameSettings.UiScales.Length-1;
                     Settings.UiScale=GameSettings.UiScales[Math.Max(0,Math.Min(most,Array.IndexOf(GameSettings.UiScales,Settings.UiScale)+direction))];break;
                 case "Units":Settings.Mph=!Settings.Mph;break;
+                case "GuideVoice":Settings.GuideVoice=!Settings.GuideVoice;break;
                 case "Captions":Settings.Captions=!Settings.Captions;break;
                 case "Fullscreen":Settings.Fullscreen=!Settings.Fullscreen;displayPending=true;break;
                 case "Resolution":
@@ -327,7 +328,7 @@ namespace VectorLab.Game.Menu
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
                     Heading("Head.Sound");
                     Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);Add("Chimes",Text("Chimes"),RowKind.Slider,Settings.Chimes==0?Text("Off"):Percent(Settings.Chimes),fraction:Settings.Chimes);
-                    Add("RadioVolume",Text("RadioVolume"),RowKind.Slider,Settings.RadioVolume==0?Text("Off"):Percent(Settings.RadioVolume),fraction:Settings.RadioVolume);Toggle("Captions",Settings.Captions);break;
+                    Add("RadioVolume",Text("RadioVolume"),RowKind.Slider,Settings.RadioVolume==0?Text("Off"):Percent(Settings.RadioVolume),fraction:Settings.RadioVolume);Toggle("GuideVoice",Settings.GuideVoice);Toggle("Captions",Settings.Captions);break;
                 case MenuPage.Driving:
                     Heading("Head.Car");
                     Add("Gears",Text("Gears"),RowKind.Choice,Text("Gears."+Settings.Gears));

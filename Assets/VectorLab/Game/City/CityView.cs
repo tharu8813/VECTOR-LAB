@@ -145,6 +145,7 @@ namespace VectorLab.Research
                 var at=StationLamp(SpatialCityStation.Sites[0],i);
                 station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
+            BuildHalls(lights);
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
         private static Vector3 StationLamp(SpatialCityStation.Site s,int i)=>i<4?s.Move(i%2==0?270.7f:264.4f,5,(float)SpatialCityStation.MiddleZ+(i<2?-5:5)):i==4?s.Move(260.2f,2.8f,(float)SpatialCityStation.MiddleZ):s.Move(256.5f,4,SpatialCityStation.ShopZ);
@@ -326,7 +327,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowDoors(eye,seconds,jump);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;

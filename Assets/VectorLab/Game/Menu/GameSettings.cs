@@ -61,7 +61,7 @@ namespace VectorLab.Game.Menu
         // The menus are full pages and do not fit beyond this.
         public const float MostMenuScale=1.2f;
         // Important sounds in words while driving.
-        public bool Captions;
+        public bool Captions,GuideVoice=true;
         public float CameraSpeed=1,CameraShake=1,SpeedView=1,UiScale=1;
         // Whether the camera looks a little where the car slides to.
         public bool SlideView=true;
@@ -224,7 +224,7 @@ namespace VectorLab.Game.Menu
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
             Line("height",Height.ToString(CultureInfo.InvariantCulture));
             Line("fullscreen",Flag(Fullscreen));
-            Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));
+            Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));Line("guideVoice",Flag(GuideVoice));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
@@ -280,6 +280,7 @@ namespace VectorLab.Game.Menu
             if(Has("chimes",out item))bad|=!Ranged(item,0,1,ref settings.Chimes);
             if(Has("radio",out item))bad|=!Ranged(item,0,1,ref settings.RadioVolume);
             if(Has("lastStation",out item)&&item is string station&&station.Length<=2000)settings.LastStation=station;
+            if(Has("guideVoice",out item))bad|=!Flagged(item,ref settings.GuideVoice);
             if(Has("captions",out item))bad|=!Flagged(item,ref settings.Captions);
             if(Has("mph",out item))bad|=!Flagged(item,ref settings.Mph);
             if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);

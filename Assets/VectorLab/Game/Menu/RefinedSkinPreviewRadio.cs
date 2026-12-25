@@ -10,7 +10,7 @@ namespace VectorLab.Research
         private readonly CarRadio radio=new CarRadio();
         private bool radioReady;
         private RadioStream.Condition radioBefore;
-        private float RadioVolume=>gameSettings!=null?gameSettings.RadioVolume:.6f;
+        private float RadioVolume=>(gameSettings!=null?gameSettings.RadioVolume:.6f)*voiceDuck;
         private bool RadioKorean=>menu==null||menu.Korean;
         private string RadioName=>radio.Station.Name(RadioKorean)+(radio.Station.Frequency!=""?"  "+radio.Station.Frequency:"");
         private void PrepareRadio()

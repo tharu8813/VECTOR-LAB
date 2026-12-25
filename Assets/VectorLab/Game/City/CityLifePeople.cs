@@ -21,6 +21,8 @@ namespace VectorLab.Research
             internal double ActUntil,Facing,NextWhim;
             internal TrafficVector Place;
             internal int Taken=-1;
+            // While the player talks to them, and while they answer.
+            public double SpeaksUntil,HearsUntil;
             // Whose turn to talk it is, by the clock.
             public bool Speaks(double now)=>((int)Math.Floor(now/4.3)+(Partner!=null&&Partner.Look<Look?1:0))%2==0;
             public bool Settled=>Act!=Act.None&&Velocity.SquareLength<.02;
@@ -184,7 +186,7 @@ namespace VectorLab.Research
         public void Address(Person p,TrafficVector from,double seconds)
         {
             if(p.Friend!=null)p=p.Friend;if(p.Act==Act.Sit){p.Alarm=from;p.AlarmUntil=World.Time+seconds;p.ActUntil=Math.Max(p.ActUntil,World.Time+seconds);return;}
-            if(p.Act!=Act.None&&p.Act!=Act.Stare)End(p);p.Act=Act.Stare;p.Facing=(from-p.Position).Angle;p.ActUntil=World.Time+seconds;
+            if(p.Act!=Act.None&&p.Act!=Act.Stare)End(p);p.Act=Act.Stare;p.Facing=(from-p.Position).Angle;p.ActUntil=p.HearsUntil=World.Time+seconds;
         }
     }
 }

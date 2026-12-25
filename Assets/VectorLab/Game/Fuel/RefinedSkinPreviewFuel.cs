@@ -186,7 +186,7 @@ namespace VectorLab.Research
             fuelLid.SetActive(open>.02f||CityActive);
             DrawFigures();
             bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
-            if(footView!=null)footView.Hand(drinkTime>=0?footView.InFront(drinkAim):(Vector3?)null);
+            if(footView!=null)footView.Hand(PlaceHand);
             if(!out_){cityView?.TakeNozzle(-1,false);PumpNoise(0);return;}
             var pump=SpatialCityStation.Pumps[fuelVisit.Pump];Vector3 end;Quaternion hold;
             if(fuelVisit.Nozzle==FuelVisit.Place.Car)

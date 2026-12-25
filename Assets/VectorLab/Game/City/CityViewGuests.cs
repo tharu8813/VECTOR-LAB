@@ -25,7 +25,7 @@ namespace VectorLab.Research
                 case CityLife.Act.Shop:return TownPeople.Kind.Look;case CityLife.Act.Window:return TownPeople.Kind.Waiting;case CityLife.Act.Drink:return TownPeople.Kind.Idle;
                 case CityLife.Act.Sit:return q.Seat<1||q.Look%3==0?TownPeople.Kind.Idle:q.Look%3==1?TownPeople.Kind.Text:TownPeople.Kind.Phone;
                 // Some take a picture of it.
-                case CityLife.Act.Stare:return q.Look%4==1?TownPeople.Kind.Text:TownPeople.Kind.Idle;
+                case CityLife.Act.Stare:if(q.SpeaksUntil>life.World.Time)return TownPeople.Kind.Talk;if(q.HearsUntil>life.World.Time)return TownPeople.Kind.Listen;return q.Look%4==1?TownPeople.Kind.Text:TownPeople.Kind.Idle;
                 default:return Habit(q.Look);
             }
         }
