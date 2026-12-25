@@ -101,7 +101,7 @@ namespace VectorLab.Research
         private System.Collections.IEnumerator FuelCheck(string folder)
         {
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
-            System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;footOutSince=-99;
+            Application.runInBackground=true;System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;footOutSince=-99;
             spatialSession.Relocate(SpatialCityStation.StartX,SpatialCityStation.StartZ);cameraSnap=true;fuel.Set(8.5);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-01-low");
             scriptedDrive=true;bool there=false;int limitTicks=completed+120*60;bool half=false;
             while(!there&&completed<limitTicks)
@@ -126,7 +126,7 @@ namespace VectorLab.Research
             MenuCheckRequire(Now()==FuelVisit.Act.Insert,"Puts it in: "+Now());UpdateFuel(true);fuelScript=true;yield return Wait(4);MenuCheckRequire(fuelVisit.Flow>.5&&fuelVisit.Litres>1.5,"Pours: "+fuelVisit.Litres);yield return MenuCheckPicture(folder,"fuel-08-pour");
             for(int end=completed+120*30;completed<end&&!fuelVisit.Stopped;)yield return null;fuelScript=false;MenuCheckRequire(fuelVisit.Stopped&&fuel.Litres>FuelTank.Capacity-.05,"Stops by itself when full: "+fuel.Litres);yield return Wait(.3f);yield return MenuCheckPicture(folder,"fuel-09-full");
             MenuCheckRequire(Now()==FuelVisit.Act.Remove,"Takes it out: "+Now());UpdateFuel(true);yield return Wait(.4f);
-            yield return Go(alley,pump.z+.25,()=>fuelPump==Mine&&!fuelAtFlap||fuelPump==Mine,"Back at the pump");if(fuelAtFlap){yield return Go(alley-.1,pump.z-.35,()=>!fuelAtFlap&&fuelPump==Mine,"Clear of the flap");}
+            yield return Go(alley,pump.z+.25,()=>fuelPump==Mine,"Back at the pump");
             MenuCheckRequire(Now()==FuelVisit.Act.HangUp,"Hangs it up: "+Now());UpdateFuel(true);yield return Wait(.3f);yield return MenuCheckPicture(folder,"fuel-10-receipt");
             yield return Go(flap.x-.55,flap.z,()=>fuelAtFlap,"At the flap again");MenuCheckRequire(Now()==FuelVisit.Act.ShutFlap,"Shuts the flap: "+Now());UpdateFuel(true);yield return Wait(.6f);
             var door=FootPlayer.Door(footWorld.Car,1);yield return Go(door.X,door.Z,()=>foot.CanEnter(footWorld),"At the door");footScript=null;AskFoot();for(int end=completed+120*10;completed<end&&OnFoot;)yield return null;
@@ -141,6 +141,7 @@ namespace VectorLab.Research
             if(carView==null){if(fuelRoot!=null)fuelRoot.SetActive(false);return;}
             if(fuelRoot==null)
             {
+                fuelText=null;
                 fuelRoot=new GameObject("Refuelling");fuelRoot.transform.SetParent(transform,false);
                 GameObject Shape(PrimitiveType kind,Transform parent,string name,Color color,Vector3 at,Vector3 size,Quaternion turn)
                 {
@@ -166,6 +167,7 @@ namespace VectorLab.Research
             fuelHole.transform.localPosition=flap+outward*.001f;fuelHole.transform.localRotation=turn*Quaternion.Euler(0,0,90);fuelHole.SetActive(open>.02f);
             fuelLid.transform.localPosition=flap+turn*new Vector3(0,0,.08f);fuelLid.transform.localRotation=turn*Quaternion.Euler(0,-105*open,0);
             fuelLid.SetActive(open>.02f||CityActive);
+            DrawFigures();
             bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
             if(footView!=null)footView.Hand(null);
             if(!out_){PumpNoise(0);return;}
@@ -177,7 +179,7 @@ namespace VectorLab.Research
             }
             else
             {
-                footView.Palm(out end,out var ahead);if(fuelAtFlap)footView.Hand(flap+outward*.42f+Vector3.up*.03f);else footView.Hand(footView.InFront(new Vector3(.20f,1.02f,.34f)));
+                footView.Palm(out end,out var ahead);if(fuelAtFlap)footView.Hand(flap+outward*.42f+Vector3.up*.03f);else footView.Hand(footView.InFront(new Vector3(.30f,.98f,.30f)));
                 hold=Quaternion.LookRotation(ahead+Vector3.down*.15f,Vector3.up);end+=hold*Vector3.forward*.17f;
             }
             fuelNozzle.transform.localPosition=end;fuelNozzle.transform.localRotation=hold;
@@ -190,6 +192,34 @@ namespace VectorLab.Research
             }
             fuelHose.SetPositions(hosePoints);PumpNoise(fuelVisit.Flow>0?1:0);
         }
+        // What the four pumps show: won and litres, on both faces.
+        private string fuelText;
+        private Mesh fuelFigures;
+        private void DrawFigures()
+        {
+            if(!CityActive){if(fuelFigureItem!=null)fuelFigureItem.SetActive(false);return;}
+            int used=fuelVisit.Pump;string won=fuelVisit.Won.ToString(CultureInfo.InvariantCulture),litres=fuelVisit.Litres.ToString("F2",CultureInfo.InvariantCulture),now=used+" "+won+" "+litres;
+            if(fuelFigureItem==null)
+            {
+                fuelFigureItem=new GameObject("Pump figures");fuelFigureItem.transform.SetParent(fuelRoot.transform,false);if(fuelFigures==null)fuelFigures=new Mesh{name="Pump figures"};
+                fuelFigureItem.AddComponent<MeshFilter>().sharedMesh=fuelFigures;var item=fuelFigureItem.AddComponent<MeshRenderer>();item.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                var m=FuelMaterial("Pump figures",new Color(.9f,.62f,.2f));RenderMaterials.SetGlow(m,new Color(.95f,.6f,.16f));item.sharedMaterial=m;
+            }
+            fuelFigureItem.SetActive(true);if(now==fuelText)return;fuelText=now;
+            var points=new System.Collections.Generic.List<Vector3>();var corners=new System.Collections.Generic.List<int>();
+            for(int k=0;k<SpatialCityStation.Pumps.Length;k++)foreach(float s in new[]{-1f,1f})
+            {
+                var p=SpatialCityStation.Pumps[k];float x=p.x+s*.265f,y=(float)SpatialCity.CurbHeight,z=p.z-.12f;
+                void Line(string text,float at)=>SpatialCityScenery.Figures(text,.10f,.92f,(u,v,w,h)=>
+                {
+                    int n=points.Count;foreach(var (a,b) in new[]{(-1,-1),(-1,1),(1,1),(1,-1)})points.Add(new Vector3(x,y+at+v+b*h*.5f,z+s*(u+a*w*.5f)));
+                    corners.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});
+                });
+                Line(k==used?won:"0",1.71f);Line(k==used?litres:"0.00",1.55f);
+            }
+            fuelFigures.Clear();fuelFigures.SetVertices(points);fuelFigures.SetTriangles(corners,0);fuelFigures.RecalculateNormals();fuelFigures.RecalculateBounds();
+        }
+        private GameObject fuelFigureItem;
         private readonly System.Collections.Generic.Dictionary<string,Material> fuelMaterials=new System.Collections.Generic.Dictionary<string,Material>();
         private Material FuelMaterial(string name,Color color){if(!fuelMaterials.TryGetValue(name,out var m)||m==null)fuelMaterials[name]=m=MakeMaterial(name,color);return m;}
         private void PumpNoise(float on)
@@ -204,7 +234,7 @@ namespace VectorLab.Research
         }
         private void ReleaseFuel()
         {
-            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=null;flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
+            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=fuelFigureItem=null;if(fuelFigures!=null)Destroy(fuelFigures);fuelFigures=null;flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
             if(fuelVoice!=null)fuelVoice.Stop();
         }
 

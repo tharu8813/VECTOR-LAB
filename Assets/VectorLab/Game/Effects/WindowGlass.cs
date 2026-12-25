@@ -150,7 +150,8 @@ namespace VectorLab.Game
                 bends[p]=Lengths(p,false);
                 if(states[p]==State.Whole)
                 {
-                    if(shock<CrackShock&&bends[p]<CrackBend)continue;
+                    // Toughened side glass holds or falls to crumbs; only the laminated screens stay cracked.
+                    if(sideways[p]?shock<SideShock&&bends[p]<BreakBend:shock<CrackShock&&bends[p]<CrackBend)continue;
                     states[p]=State.Cracked;crackedFor[p]=0;Revision++;
                     // Cracks start at the hardest hit corner.
                     crackU[p]=struck==1||struck==2?.76f:.24f;crackV[p]=struck>=2?.72f:.28f;

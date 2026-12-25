@@ -70,7 +70,7 @@ namespace VectorLab.Research
         private readonly TownPeople figures;
         private readonly Dictionary<int,(Mesh[] Meshes,Material[] Materials)> looks=new Dictionary<int,(Mesh[],Material[])>();
         private static TownPeople loaded;
-        private readonly Light[] street,beams;
+        private readonly Light[] street,beams,station;
         private readonly IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery;
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly int[] order;
@@ -130,6 +130,13 @@ namespace VectorLab.Research
             street=new Light[lights!=null?14:0];beams=new Light[lights!=null?4:0];
             for(int i=0;i<street.Length;i++)
             {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
+            // Under the roof of the petrol station, and one at its shop.
+            station=new Light[lights!=null?5:0];
+            for(int i=0;i<station.Length;i++)
+            {
+                var at=i<4?new Vector3(i%2==0?270.7f:264.4f,5,(float)SpatialCityStation.MiddleZ+(i<2?-5:5)):new Vector3(260.2f,2.8f,(float)SpatialCityStation.MiddleZ);
+                station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down);station[i].name="Station lamp";station[i].range=i<4?16:7;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
+            }
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
         public void Limit(Renderer renderer,Vector3 center,float reach){if(!float.IsInfinity(reach))small.Add((renderer,center,reach));}
@@ -291,6 +298,8 @@ namespace VectorLab.Research
                 else on=(int)life.Signal(lamp.At,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
                 if(lamp.Renderer.enabled!=on)lamp.Renderer.enabled=on;
             }
+            bool atStation=lit&&(eye.x-268)*(eye.x-268)+(eye.z-SpatialCityStation.MiddleZ)*(eye.z-SpatialCityStation.MiddleZ)<130*130;
+            for(int i=0;i<station.Length;i++){if(station[i].enabled!=atStation)station[i].enabled=atStation;if(atStation)station[i].intensity=StreetLamp*look.Lamps*(i<4?.8f:.3f);}
             for(int i=0;i<street.Length;i++){if(street[i].enabled!=lit)street[i].enabled=lit;if(lit)street[i].intensity=StreetLamp*look.Lamps;}
             if(!lit){foreach(var b in beams)if(b.enabled)b.enabled=false;return;}
             var gone=fallen;bool dark(int lantern){foreach(var f in gone)if(f.Pole.Stand.Lantern==lantern)return true;return false;}

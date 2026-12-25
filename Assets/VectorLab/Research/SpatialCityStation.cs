@@ -55,7 +55,7 @@ namespace VectorLab.Research
             float mz=(float)SpatialCityStation.MiddleZ,x1=(float)(SpatialCityStation.EdgeX-SpatialCity.PavementWidth);const float x0=252;
             sheets.Add((x0,x1,mz-17.5f,mz+17.5f,Base+.008f,Part.Road));
             // Concrete under the roof.
-            sheets.Add((261,280,mz-10.5f,mz+10.5f,Base+.014f,Part.Pavement));
+            sheets.Add((261,280,mz-10.5f,mz+10.5f,Base+.014f,Part.Yard));
             // Low walls towards the neighbours, a hedge at the street between the two ways.
             Slab(x0-.2f,x0,0,1.7f,mz-17.5f,mz+17.5f,Part.Wall,true);Slab(x0,x1-1,0,1.7f,mz-17.7f,mz-17.5f,Part.Wall,true);Slab(x0,x1-1,0,1.7f,mz+17.5f,mz+17.7f,Part.Wall,true);
             float wa=(float)SpatialCityStation.Ways[1]+4.6f,wb=(float)SpatialCityStation.Ways[0]-4.6f;
@@ -89,7 +89,7 @@ namespace VectorLab.Research
             foreach(float s in new[]{-1f,1f})
             {
                 float f=x+s*.25f;bits.Add((new Vector3(f,Base+1.62f,z-.12f),new Vector3(.02f,.36f,.62f),Part.Dark));
-                Digits("30000",new Vector3(f+s*.012f,Base+1.71f,z-.12f),new Vector3(0,0,s),.085f);Digits("17.76",new Vector3(f+s*.012f,Base+1.55f,z-.12f),new Vector3(0,0,s),.085f);
+                
                 // Card reader and the two holders with their hoses.
                 bits.Add((new Vector3(f,Base+1.25f,z-.2f),new Vector3(.03f,.16f,.22f),Part.Dark));
                 foreach(float w in new[]{.32f,.47f})
@@ -102,16 +102,17 @@ namespace VectorLab.Research
             }
         }
         // Lit figures of seven strokes. Way points to the right as they are read.
-        private static void Digits(string text,Vector3 middle,Vector3 way,float tall)
+        private static void Digits(string text,Vector3 middle,Vector3 way,float tall)=>Figures(text,tall,.82f,(x,y,w,h)=>bits.Add((middle+way*x+Vector3.up*y,new Vector3(Math.Abs(way.x)*w+.006f,h,Math.Abs(way.z)*w+.006f),Part.Lamp)));
+        // The strokes from the middle of the text: x, y, width, height.
+        public static void Figures(string text,float tall,float spacing,Action<float,float,float,float> Stroke)
         {
-            float wide=tall*.55f,step=tall*.82f,at=0;foreach(char c in text)at+=c=='.'||c==','?step*.4f:step;at=-at*.5f;float t=tall*.13f;
+            float wide=tall*.55f,step=tall*spacing,at=0;foreach(char c in text)at+=c=='.'||c==','?step*.4f:step;at=-at*.5f;float t=tall*.13f;
             foreach(char c in text)
             {
                 if(c=='.'||c==','){Stroke(at+step*.2f,-tall*.5f,t,t);at+=step*.4f;continue;}
                 int on=new[]{0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F}[c-'0'];float m=at+step*.5f,h=wide*.5f,q=tall*.25f;at+=step;
                 if((on&1)!=0)Stroke(m,q*2,wide,t);if((on&2)!=0)Stroke(m+h,q,t,q*2);if((on&4)!=0)Stroke(m+h,-q,t,q*2);if((on&8)!=0)Stroke(m,-q*2,wide,t);if((on&16)!=0)Stroke(m-h,-q,t,q*2);if((on&32)!=0)Stroke(m-h,q,t,q*2);if((on&64)!=0)Stroke(m,0,wide,t);
             }
-            void Stroke(float x,float y,float w,float h){var c=middle+way*x+Vector3.up*y;bits.Add((c,new Vector3(Math.Abs(way.x)*w+.006f,h,Math.Abs(way.z)*w+.006f),Part.Lamp));}
         }
         // Price board, read from both directions of the street.
         private static void Prices(float x,float z)

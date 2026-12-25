@@ -37,6 +37,9 @@ namespace VectorLab.Research
         public Act Next(int pump,bool flap,bool engineOn)
         {
             if(Choosing)return pump<0?Act.None:Act.Confirm;
+            // Pump and flap may both be within reach: what comes next is meant.
+            if(pump>=0&&pump==Pump&&Nozzle==Place.Hand&&Litres>0)return Act.HangUp;
+            if(flap&&Flap&&Nozzle==Place.Holder&&!Paid)return Act.ShutFlap;
             if(flap&&Nozzle==Place.Hand)return Flap?Act.Insert:Act.OpenFlap;
             if(flap&&Nozzle==Place.Car)return Act.Remove;
             if(pump>=0)
