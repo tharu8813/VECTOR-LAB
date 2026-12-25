@@ -108,9 +108,16 @@ namespace VectorLab.Research
                 if(made.TryGetValue(group.Name,out var known))return known;
                 // The colours in the file are linear.
                 string cloth=group.Name==CarCabin.Pleats?"SeatPleats":group.Name==CarCabin.Leather||group.Name==CarCabin.Soft||group.Name==CarCabin.Lining?"Leather":null;
+                if(group.Role==CarModel.Role.Paint)cloth="CarPaint";
                 var saved=cloth!=null&&RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+cloth):null;
                 Material material;
                 // The pictures reflect a third of the light.
+                if(saved!=null&&cloth=="CarPaint")
+                {
+                    // Its own dullness lies under the lacquer; the file only has the shine of the whole.
+                    material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,new Color(group.R,group.G,group.B).gamma);RenderMaterials.Adopt(material);
+                    materials.Add(material);solid.Add(material);made[group.Name]=material;return material;
+                }
                 if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,new Color(group.R*3,group.G*3,group.B*3).gamma);}
                 else material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);
                 materials.Add(material);
@@ -125,6 +132,7 @@ namespace VectorLab.Research
                 if(group.Role==CarModel.Role.HeadLamp)headLamps.Add(material);
                 if(group.Role==CarModel.Role.Indicator)signals[group.Name.EndsWith(" L")?0:1]=material;
                 if(group.Name=="RearLightInner")backLamp=material;
+                if(group.Name=="Tire"){tread=material;ShineTread(0);}
                 solid.Add(material);made[group.Name]=material;return material;
             }
             Mesh Build(string name,CarModel.Part part)
@@ -193,6 +201,7 @@ namespace VectorLab.Research
                 pane.Mesh.SetUVs(0,uv);pane.Object.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
             }
 
+            for(int i=0;i<car.Windows.Length;i++){var c=car.Windows[i].Corners;var m=(c[0]+c[1]+c[2]+c[3])*.25f;if(!car.Windows[i].Laminated&&m.z<-1&&Math.Abs((c[1]-c[0]).normalized.z)<.6f)RearWindow=i;}
             tire=new bool[car.Wheel.Vertices.Length];wheelVertices=new Vector3[tire.Length];
             foreach(var group in car.Wheel.Groups)
                 if(group.Name=="Tire")foreach(int i in group.Indices){tire[i]=true;tireRadius=Math.Max(tireRadius,Radial(car.Wheel.Vertices[i]));}
@@ -294,6 +303,23 @@ namespace VectorLab.Research
             if(glassMaterial==null)return;
             glassMaterial.SetFloat(WaterId,controls.Wet);glassMaterial.SetFloatArray(FanId,controls.Fan);
             glassMaterial.SetFloat(InsideId,inside?1:0);glassMaterial.SetFloat(RainingId,raining?1:0);
+        }
+        // Worn rubber is dull, wet rubber shines.
+        private Material tread;
+        private void ShineTread(float film){if(tread!=null&&tread.HasProperty("_Smoothness"))tread.SetFloat("_Smoothness",Mathf.Lerp(.20f,.62f,film));}
+        public void Soak(float film)=>ShineTread(film);
+        // Mist on the inside of the windows; null when there is none. The sun in the driver's face: way towards it, strength.
+        private readonly float[] mistFront=new float[CabinAir.Across*CabinAir.Up],mistPane=new float[CabinAir.Panes];
+        private static readonly int MistFrontId=Shader.PropertyToID("_MistFront"),MistPaneId=Shader.PropertyToID("_MistPane"),MistAtId=Shader.PropertyToID("_MistAt"),GlareId=Shader.PropertyToID("_Glare");
+        private bool misted;
+        public int RearWindow { get; private set; }=-1;
+        public void Mist(CabinAir air,Vector4 glare)
+        {
+            if(glassMaterial==null)return;
+            glassMaterial.SetVector(GlareId,glare);
+            if(air==null){if(misted){misted=false;glassMaterial.SetVector(MistAtId,Vector4.zero);}return;}
+            misted=true;air.Heated=RearWindow;air.Copy(mistFront);for(int i=0;i<mistPane.Length;i++)mistPane[i]=air.Pane(i);
+            glassMaterial.SetFloatArray(MistFrontId,mistFront);glassMaterial.SetFloatArray(MistPaneId,mistPane);glassMaterial.SetVector(MistAtId,new Vector4(1,RearWindow,air.Rear,0));
         }
         // The drive as the drops on the windows feel it.
         public void Blow(float dt,float rain,float speed,float ahead,float toRight,float sweep)

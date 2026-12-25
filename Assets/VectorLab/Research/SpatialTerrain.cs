@@ -108,12 +108,41 @@ namespace VectorLab.Research
         }
         // Rain takes a good quarter of the grip away, on the road as well as beside it.
         public const float WetShare=.70f;
-        // Water on the ground, 0 dry to 1 soaked. The first thin film already costs the most.
-        private float wetness;
-        public float Wetness{get=>wetness;set=>wetness=value>0?Math.Min(1,value):0;}
-        public bool Wet{get=>wetness>0;set=>wetness=value?1:0;}
+        // Standing water takes more of it, up to this depth. An approximation for wet ground: nothing here
+        // depends on the speed, and there is no measured aquaplaning behind it.
+        public const float StandingShare=.62f,StandingFull=5;
+        // Water on the ground, 0 dry to 1 soaked: a film everywhere, the hollows and the gutters.
+        // The first thin film already costs the most.
+        private float film,hollows,gutters;
+        // The same water everywhere, or how wet the ground is on the whole.
+        public float Wetness{get=>Math.Max(film,.3f*hollows);set{film=Unit(value);hollows=gutters=0;}}
+        public bool Wet{get=>film>0||hollows>0||gutters>0;set=>Wetness=value?1:0;}
+        public void Soak(float film,float hollows,float gutters){this.film=Unit(film);this.hollows=Unit(hollows);this.gutters=Unit(gutters);}
+        private static float Unit(float x)=>x>0?Math.Min(1,x):0;
         public static float GripShare(float wetness)=>wetness<=0?1:wetness>=1?WetShare:1-(1-WetShare)*wetness*(2-wetness);
-        public float Grip(double x,double z)=>wetness>0?DryGrip(x,z)*GripShare(wetness):DryGrip(x,z);
+        // Standing water at a place, mm, without the film: the same water that the picture of the road shows.
+        public float Standing(double x,double z)
+        {
+            float deep=0;
+            if(hollows>0&&!City)deep=GroundWater.HollowDepth*GroundWater.Filled(Hills?GroundWater.Dirt(x,z):DryGrip(x,z)>=1?GroundWater.Asphalt(x,z):0,hollows);
+            if(City&&(hollows>0||gutters>0))
+            {
+                double kerb=SpatialCity.Curb(x,z,out _,out _);if(kerb<=0)return 0;
+                deep=GroundWater.HollowDepth*GroundWater.Filled(GroundWater.Asphalt(x,z),hollows);
+                if(kerb<GroundWater.GutterWidth)deep=GroundWater.GutterDepth*GroundWater.Filled(GroundWater.Gutter(kerb),gutters);
+            }
+            return deep;
+        }
+        // All water at a place, mm.
+        public float Water(double x,double z)=>GroundWater.FilmDepth*film+(hollows>0||gutters>0?Standing(x,z):0);
+        // Of dry grip: the film first, then what stands on top of it.
+        public static float GripShare(float film,float standing)
+        {float all=GripShare(film),t=Unit(standing/StandingFull);return t<=0?all:all+(StandingShare-all)*t*(2-t);}
+        public float Grip(double x,double z)
+        {
+            float dry=DryGrip(x,z);if(hollows<=0&&gutters<=0)return film>0?dry*GripShare(film):dry;
+            return dry*GripShare(film,Standing(x,z));
+        }
         public float DryGrip(double x,double z)
         {
             if(Hills)return SpatialMeadow.Grip(x,z);

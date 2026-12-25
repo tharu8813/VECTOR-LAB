@@ -58,6 +58,12 @@ namespace VectorLab.Research
                 void Lay(Part part,float a,float b,float y){var m=L(a,y,(t0+t1)*.5f);on(part,m.x,m.z).Quad(L(a,y,t0),L(b,y,t0),L(b,y,t1),L(a,y,t1),Vector3.up);}
                 Lay(Part.Curb,0,Stone,Base+.004f);Lay(behind,Stone,wide,Base);if(behind==Part.Pavement&&wide>3)Lay(Part.Tactile,2.05f,2.35f,Base+.006f);
                 var middle=L(0,0,(t0+t1)*.5f);on(Part.Curb,middle.x,middle.z).Quad(L(0,0,t0),L(0,Base+.004f,t0),L(0,Base+.004f,t1),L(0,0,t1),street);
+                // The cast gutter in front of it, with a grate now and then for the water. Its picture runs from the kerb outwards.
+                const float drain=-(float)GroundWater.GutterWidth,top=.0035f;float run=length*(t1-t0),v0=length*t0/8,v1=length*t1/8;var m=L(drain*.5f,0,(t0+t1)*.5f);
+                on(Part.Gutter,m.x,m.z).Quad(L(0,top,t0),L(drain,top,t0),L(drain,top,t1),L(0,top,t1),Vector3.up,new Vector3(0,v0,0),new Vector3(1,v0,0),new Vector3(1,v1,0),new Vector3(0,v1,0));
+                if(run<16)continue;
+                void Plate(Part part,float a,float b,float from,float to,float y){float s0=t0+from/length,s1=t0+to/length;on(part,m.x,m.z).Quad(L(a,y,s0),L(b,y,s0),L(b,y,s1),L(a,y,s1),Vector3.up);}
+                float grate=run*.5f-.3f;Plate(Part.Dark,-.02f,drain+.01f,grate,grate+.6f,.005f);for(int k=0;k<7;k++)Plate(Part.Metal,-.02f,drain+.01f,grate+.03f+k*.085f,grate+.06f+k*.085f,.0065f);
             }
         }
         // Kerbs of the land between the town and the ring, and beyond the ring.

@@ -1868,7 +1868,7 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Sand,"Sand",new Color(.55f,.44f,.31f));Add(SpatialCityScenery.Part.Water,null,new Color(.045f,.08f,.085f),null,.95f);Add(SpatialCityScenery.Part.Cable,null,new Color(.03f,.03f,.032f),null,.3f);
             Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.87f,.89f,.9f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.95f,.76f,.12f));
             Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
-            Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,null,new Color(.50f,.34f,.21f),null,.38f);
+            Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,null,new Color(.50f,.34f,.21f),null,.38f);
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
@@ -1958,7 +1958,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
+        private void OnDestroy(){CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             if(!drivingMode)return;
@@ -2217,6 +2217,7 @@ namespace VectorLab.Research
             // Let the vehicle settle and the pipeline build sky, exposure and shadow history.
             for(int i=0;i<180;i++)yield return null;
             int skies=Array.IndexOf(args,"-vector-render-sky");if(skies>=0){yield return SkySeries(args,skies);yield break;}
+            int compare=Array.IndexOf(args,"-vector-render-compare");if(compare>=0){yield return CompareWeather(args[compare+1]);yield break;}
             int frames=Array.IndexOf(args,"-vector-render-frames");
             if(frames>=0)yield return MeasureFrames(float.Parse(args[frames+1],System.Globalization.CultureInfo.InvariantCulture));
             yield return new WaitForEndOfFrame();
@@ -2232,7 +2233,7 @@ namespace VectorLab.Research
                 if(RenderMaterials.IsHdrp&&Mathf.Abs(TailLampMaterial.GetColor("_EmissiveColor").r-TailGlow)>.01f)
                     throw new InvalidOperationException("Tail lamp material does not glow");
                 string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
-                string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline}");
+                string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline} | eye {eyes.Offset:F2} EV on {seenBrightness:F3}");
                 // Away from the lights a night is darker than any good day picture.
                 if(!result.Plausible&&!(TimeOfDay==SpatialDaytime.Time.Night&&result.SceneLuminance>=15&&result.SceneLuminance<25&&result.ErrorPixels<=result.Pixels/200))throw new InvalidOperationException("Rendered frame implausible: "+summary);
                 Debug.Log("VECTOR LAB RENDER CAPTURE PASS | "+summary);

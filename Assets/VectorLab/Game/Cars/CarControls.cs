@@ -16,6 +16,7 @@ namespace VectorLab.Research
         public bool Flash;
         public Beam Shining=>Flash?Beam.High:Lamps;
         public bool Horn;
+        public bool Defrost;
 
         // ---- Turn signals ----
 

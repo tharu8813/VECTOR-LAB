@@ -26,7 +26,9 @@ namespace VectorLab.Research
         // Streets between houses get back the light that their walls throw around.
         void Streets(bool town);
         // Mask of a wetting road between dry (0) and the given picture (1); null while there is no water.
-        Texture WetMask(Texture soaked,float film,float puddles);
+        Texture WetMask(Texture soaked,float film,float puddles,float dry);
+        // Steps by which the eye has closed (more) or opened (less) against the exposure of the hour.
+        void Eyes(float stops);
         // Far is the narrow long beam, otherwise the wide light near the car.
         Light CreateHeadlight(Transform parent,string name,bool far);
         void SetBeam(Light far,bool high);

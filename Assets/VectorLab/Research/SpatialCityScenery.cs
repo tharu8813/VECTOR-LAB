@@ -14,7 +14,7 @@ namespace VectorLab.Research
             OfficeTwo, BrickTwo, TileTwo, GlassTwo, ApartmentTwo,
             // Homes, parks and the ring road.
             RoofGreen, RoofTile, RoofRed, Sand, Water, Cable, RoadSign, Panel, LineWhite, LineYellow, Forest, TreeLine,
-            ShopGlass, Red, Wood }
+            ShopGlass, Red, Wood, Gutter }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -267,7 +267,7 @@ namespace VectorLab.Research
         {
             switch(part)
             {
-                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:return 200;case Part.ShopGlass:return 160;
+                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:return 200;case Part.Gutter:return 260;case Part.ShopGlass:return 160;
                 case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:return 480;
             }
             return float.PositiveInfinity;

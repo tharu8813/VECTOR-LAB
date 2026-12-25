@@ -19,7 +19,7 @@ namespace VectorLab
             SpatialSkyClock.Look day=SpatialSkyClock.At(SpatialSkyClock.DayHour),evening=SpatialSkyClock.At(SpatialSkyClock.EveningHour),night=SpatialSkyClock.At(SpatialSkyClock.NightHour);
             Require((SpatialSkyClock.SunWay(day)-Way(45,325)).magnitude<1e-4&&Near(day.SunLux,100000,.1)&&day.MoonLux==0&&Near(day.Exposure,13.5)&&Near(day.Covered,10)&&day.SunShare==1&&day.Bright==1&&day.Dark==0&&day.Lamps==0&&
                 Near(day.CloudTurn,40,1e-3),"Day as before");
-            Require((SpatialSkyClock.SunWay(evening)-Way(7,325)).magnitude<1e-4&&Near(evening.SunLux,60000,.1)&&evening.MoonLux==0&&Near(evening.Exposure,11.5)&&Near(evening.Covered,8.6)&&evening.SunShare==1&&Near(evening.Bright,0)&&Near(evening.Dark,0)&&evening.Lamps==1&&
+            Require((SpatialSkyClock.SunWay(evening)-Way(7,325)).magnitude<1e-4&&Near(evening.SunLux,60000,.1)&&evening.MoonLux==0&&Near(evening.Exposure,11.5)&&Near(evening.Covered,5.4)&&evening.SunShare==1&&Near(evening.Bright,0)&&Near(evening.Dark,0)&&evening.Lamps==1&&
                 Near(evening.CloudTurn,140,1e-3),"Evening as before");
             Require(night.SunLux==0&&Near(night.MoonLux,7)&&Near(night.MoonAngle,38)&&Near(night.Exposure,1.4)&&Near(night.Covered,.45)&&night.Dark==1&&night.Lamps==1&&Near(night.CloudTurn,250,1e-3),"Night as before");
             for(int i=0;i<3;i++)Require(SpatialSkyClock.Named(SpatialSkyClock.HourOf(i))==i,"Name of the hour "+i);

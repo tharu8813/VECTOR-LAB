@@ -318,5 +318,16 @@ const all={
     detail("ForestNormal",1024,64,(u,v)=>{const [h,,leaf]=crown(u,v);return [2.6*h+.5*leaf,0,0];},true);},
   // Water on the road as HDRP/Lit reads it: metal, light, share of the fine grain, smoothness.
   PuddleMask(){color("PuddleMask",1024,1024,(u,v)=>{const f=fbm(u,v,5,5,5,71),w=smooth(.545,.60,f),damp=fbm(u,v,14,14,3,75);return [0,1,1-w,mix(.60+.16*damp,.96,w)];});},
+  // The same for the ruts of the dirt road, and for the gutter: water stands at the kerb, u = 0.
+  // Research/GroundWater.cs has these formulas too; the check ground-water compares them.
+  DirtPuddleMask(){color("DirtPuddleMask",512,1024,(u,v)=>{
+    const x=(u-.5)*9.2,d=Math.abs(x+.35*(noise(.5,v,1,3,5)-.5)),rut=Math.max(0,1-Math.abs(d-1.15)/.62);
+    const w=smooth(.50,.60,fbm(u,v,3,8,4,141))*smooth(.15,.55,rut),damp=fbm(u,v,14,28,3,75);return [0,1,1-w,mix(.34+.18*damp,.95,w)];});},
+  GutterMask(){color("GutterMask",64,1024,(u,v)=>{const w=1-u,damp=fbm(u,v,2,40,3,79);return [0,1,1-w,mix(.62+.14*damp,.96,smooth(0,.5,w))];});},
+  // 25 cm of cast concrete across, 8 m along, in pieces of one metre; dirt lies where the water runs.
+  Gutter(){color("Gutter",128,2048,(u,v)=>{
+    const m=v*8,joint=Math.abs(((m+.5)%1)-.5),tone=hash(Math.floor(m)%8,3,151)-.5,f=fbm(u,v,4,128,4,152),big=fbm(u,v,1,9,4,153),grit=hash(Math.floor(u*128),Math.floor(v*2048),154);
+    let g=.50+.07*tone+.12*(f-.5)+.05*(grit-.5);g=mix(g,.30+.06*f,.75*smooth(.95,.0,u)*smooth(.32,.62,big+.25*(1-u)));g=mix(g,.17,1-smooth(.004,.011,joint));
+    return [g*1.01,g*.99,g*.94];});},
 };
 for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(all)){const t=Date.now();all[name]();console.log(name,((Date.now()-t)/1000).toFixed(1)+" s");}

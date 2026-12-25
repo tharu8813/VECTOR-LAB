@@ -20,8 +20,8 @@ namespace VectorLab.Research
         public double Hour=>hour;
         public bool Raining=>weather.Raining;
         // Rain or its traces: the road mirrors.
-        private bool RoadWet=>weather.Raining||weather.Film>.004f||weather.Puddles>.004f;
-        private Color SkyWhite=>SpatialDaytime.White(skyLook,weather.Cover);
+        private bool RoadWet=>weather.Raining||weather.Film>.004f||weather.Puddles>.004f||weather.Gutters>.004f;
+        private Color SkyWhite=>SpatialDaytime.White(skyLook,weather.Cover)*EyeShare;
 
         private void SetTimeOfDay(SpatialDaytime.Time time)=>SetHour(SpatialDaytime.Hour(time));
         // A jump of the clock. The car's lamps then fit the light, whatever they were.
@@ -53,8 +53,60 @@ namespace VectorLab.Research
                 if(SpatialSkyClock.Moved(shownHour,hour)||Mathf.Abs(cover-shownCover)>=.003f||cover!=shownCover&&(cover==0||cover==1))ShowSky();
                 WatchLamps();
             }
-            Dampen();MirrorRoad();
+            Dampen();MirrorRoad();StepEyes(dt);
         }
+
+        // ---- The eye ----
+
+        private readonly EyeAdaptation eyes=new EyeAdaptation();
+        private bool eyesOpen,eyesAsked;
+        private RenderTexture eyePicture;
+        // Things with a brightness of their own follow the exposure too.
+        private float EyeShare=>Mathf.Pow(2,-eyes.Offset);
+        // Pictures for comparison keep the exposure of the hour, unless -vector-eyes asks for more.
+        private void StepEyes(float dt)
+        {
+            if(!eyesAsked)
+            {
+                eyesAsked=true;var args=Environment.GetCommandLineArgs();bool picture=Array.IndexOf(args,"-vector-render-png")>=0&&Array.IndexOf(args,"-vector-render-frames")<0;
+                eyesOpen=DaytimeRenderer!=null&&SystemInfo.supportsAsyncGPUReadback&&!Application.isBatchMode&&Array.IndexOf(args,"-vector-eyes-off")<0&&(!picture||Array.IndexOf(args,"-vector-eyes")>=0);
+                if(eyesOpen)StartCoroutine(LookAround());
+            }
+            if(!eyesOpen)return;
+            eyes.Step(dt);DaytimeRenderer.Eyes(eyes.Offset);
+        }
+        // Five times a second the finished picture, made small, comes back from the graphics card.
+        private System.Collections.IEnumerator LookAround()
+        {
+            var end=new WaitForEndOfFrame();var rest=new WaitForSeconds(.2f);
+            while(true)
+            {
+                yield return rest;yield return end;
+                if(!running||Screen.width<64)continue;
+                if(eyePicture==null||eyePicture.width!=Screen.width||eyePicture.height!=Screen.height)
+                {
+                    if(eyePicture!=null){eyePicture.Release();Destroy(eyePicture);}
+                    eyePicture=new RenderTexture(Screen.width,Screen.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="What the eye sees",useMipMap=true,autoGenerateMips=false};
+                }
+                float with=eyes.Offset;ScreenCapture.CaptureScreenshotIntoRenderTexture(eyePicture);eyePicture.GenerateMips();
+                int mip=Mathf.Min(6,eyePicture.mipmapCount-1);
+                UnityEngine.Rendering.AsyncGPUReadback.Request(eyePicture,mip,TextureFormat.RGBA32,answer=>
+                {
+                    if(answer.hasError||this==null)return;
+                    var seen=answer.GetData<Color32>();int w=answer.width,h=answer.height;double sum=0,all=0;
+                    for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                    {
+                        // The middle counts most. The instruments below count little.
+                        float u=(x+.5f)/w*2-1,v=(y+.5f)/h*2-1,weight=Mathf.Exp(-2*(u*u+v*v));var c=seen[y*w+x];
+                        sum+=weight*(.2126*c.r+.7152*c.g+.0722*c.b)/255;all+=weight;
+                    }
+                    seenBrightness=(float)(sum/all);eyes.Look(seenBrightness,with);
+                });
+            }
+        }
+        private float seenBrightness;
+        private void CloseEyes(){if(eyePicture!=null){eyePicture.Release();Destroy(eyePicture);eyePicture=null;}}
+
         // The lamps come on by themselves at dusk and in the rain, and go off again only
         // if they did. Whoever has used the switch since then keeps his choice.
         private void WatchLamps()
@@ -111,40 +163,71 @@ namespace VectorLab.Research
                 if(carView!=null)foreach(var part in GetComponentsInChildren<Renderer>(true))foreach(var m in part.sharedMaterials)
                     if(m!=null&&m.shader.name.EndsWith("CarGlass",StringComparison.Ordinal))carGlass=m;
             }
-            if(carGlass!=null)carGlass.SetFloat(GlassLightId,skyLook.Mix(.95f,.45f,.10f));
+            if(carGlass!=null)carGlass.SetFloat(GlassLightId,skyLook.Mix(.95f,.45f,.10f)*EyeShare);
+            MistGlass();
+        }
+
+        // ---- Inside of the glass ----
+
+        private readonly CabinAir cabinAir=new CabinAir();
+        private bool mistShown;
+        private double AirOutside=>CabinAir.Outside(skyLook.SunHeight,weather.Rain);
+        private double AirDamp=>CabinAir.Damp(weather.Rain,weather.Cover);
+        // Before this frame's pose of the camera; a frame late does not show.
+        private void MistGlass()
+        {
+            bool on=CabinAir.Fitted||mistShown;
+            if(on&&running&&Time.timeScale>0)cabinAir.Step(Mathf.Min(Time.deltaTime,.25f),AirOutside,AirDamp,weather.Rain,DrivingForwardSpeed,controls.Defrost&&controls.EngineOn);
+            // A low sun shines under the roof edge onto the glass.
+            float sun=skyLook.SunHeight>0&&skyLook.SunHeight<40?skyLook.SunShare*(1-weather.Cover)*(1-(float)skyLook.SunHeight/40):0;var way=transform.TransformDirection(-SpatialSkyClock.SunWay(skyLook));
+            carView?.Mist(on?cabinAir:null,new Vector4(way.x,way.y,way.z,sun*EyeShare));
         }
 
         // ---- Wet ground ----
 
-        private float soakedFilm,soakedPuddles;
+        private float soakedFilm,soakedPuddles,soakedGutters;
+        // Surfaces with a picture of where the water stands: their dry and wet materials and the shine without water.
+        private sealed class WetRoad{public Material Material;public string Dry,Wet;public float Shine;public Color Soaked;public bool Gutter;public Texture Mask;}
+        private readonly List<WetRoad> wetRoads=new List<WetRoad>();
         private bool mirrored;
         private float mirroredShare=-1;
         private readonly Dictionary<Material,(Color Tint,float Smooth)> dryLook=new Dictionary<Material,(Color,float)>();
-        private static readonly Color SoakedRoad=new Color(.52f,.53f,.55f);
         // New ground with new, dry materials.
-        private void SoakAnew(){dryLook.Clear();soakedFilm=soakedPuddles=0;Dampen();}
+        private void SoakAnew()
+        {
+            dryLook.Clear();wetRoads.Clear();soakedFilm=soakedPuddles=soakedGutters=0;
+            if(RenderMaterials.IsHdrp&&roadMaterial!=null)
+            {
+                wetRoads.Add(MeadowActive?new WetRoad{Material=roadMaterial,Dry="DirtRoad",Wet="WetDirtRoad",Shine=.14f,Soaked=new Color(.56f,.52f,.48f)}:
+                    new WetRoad{Material=roadMaterial,Dry="Asphalt",Wet="WetAsphalt",Shine=.30f,Soaked=new Color(.52f,.53f,.55f)});
+                foreach(var m in mapMaterials)if(m!=null&&m.name=="Town Gutter")wetRoads.Add(new WetRoad{Material=m,Dry="Gutter",Wet="WetGutter",Shine=.24f,Soaked=new Color(.55f,.55f,.55f),Gutter=true});
+            }
+            carView?.Soak(0);Dampen();
+        }
         // Wet ground grips less, is darker and shines.
         private void Dampen()
         {
-            var terrain=spatialSession?.Road?.Terrain;if(terrain!=null)terrain.Wetness=weather.Wetness;
+            var terrain=spatialSession?.Road?.Terrain;if(terrain!=null)terrain.Soak(weather.Film,weather.Puddles,weather.Gutters);
             if(cityLife!=null)cityLife.Wetness=weather.Wetness;
-            float film=Mathf.Round(weather.Film*200)/200,puddles=Mathf.Round(weather.Puddles*200)/200;
-            if(film==soakedFilm&&puddles==soakedPuddles)return;
-            bool was=soakedFilm>0||soakedPuddles>0,wet=film>0||puddles>0;soakedFilm=film;soakedPuddles=puddles;
-            if(!MeadowActive&&RenderMaterials.IsHdrp&&roadMaterial!=null)SoakRoad(was,wet);else Soak(roadMaterial);
-            Soak(spatialLowGripMaterial);foreach(var m in mapMaterials)Soak(m);if(trackMarkMaterials!=null)foreach(var m in trackMarkMaterials)Soak(m);
+            float film=Mathf.Round(weather.Film*200)/200,puddles=Mathf.Round(weather.Puddles*200)/200,gutters=Mathf.Round(weather.Gutters*200)/200;
+            if(film==soakedFilm&&puddles==soakedPuddles&&gutters==soakedGutters)return;
+            bool filmed=film!=soakedFilm,was=soakedFilm>0||soakedPuddles>0||soakedGutters>0,wet=film>0||puddles>0||gutters>0;soakedFilm=film;soakedPuddles=puddles;soakedGutters=gutters;
+            foreach(var road in wetRoads)SoakRoad(road,was,wet);
+            if(!filmed)return;
+            carView?.Soak(film);if(wetRoads.Count==0)Soak(roadMaterial);
+            Soak(spatialLowGripMaterial);foreach(var m in mapMaterials)if(!wetRoads.Exists(r=>r.Material==m))Soak(m);if(trackMarkMaterials!=null)foreach(var m in trackMarkMaterials)Soak(m);
         }
-        private Texture soakedMask;
-        private void SoakRoad(bool was,bool wet)
+        private void SoakRoad(WetRoad road,bool was,bool wet)
         {
+            var roadMaterial=road.Material;if(roadMaterial==null)return;
             if(was!=wet)
             {
-                var look=Resources.Load<Material>("Surfaces/"+(wet?"WetAsphalt":"Asphalt"));if(look==null)return;
-                roadMaterial.CopyPropertiesFromMaterial(look);if(wet)soakedMask=look.GetTexture("_MaskMap");
+                var look=Resources.Load<Material>("Surfaces/"+(wet?road.Wet:road.Dry));if(look==null)return;
+                roadMaterial.CopyPropertiesFromMaterial(look);if(wet)road.Mask=look.GetTexture("_MaskMap");
             }
             if(!wet)return;
-            var mask=DaytimeRenderer?.WetMask(soakedMask,soakedFilm,soakedPuddles);if(mask!=null)roadMaterial.SetTexture("_MaskMap",mask);
-            roadMaterial.SetColor("_BaseColor",Color.Lerp(Color.white,SoakedRoad,soakedFilm));
+            var mask=DaytimeRenderer?.WetMask(road.Mask,soakedFilm,road.Gutter?soakedGutters:soakedPuddles,road.Shine);if(mask!=null)roadMaterial.SetTexture("_MaskMap",mask);
+            roadMaterial.SetColor("_BaseColor",Color.Lerp(Color.white,road.Soaked,soakedFilm));
             roadMaterial.SetFloat("_DetailAlbedoScale",Mathf.Lerp(1,.8f,soakedFilm));roadMaterial.SetFloat("_DetailNormalScale",Mathf.Lerp(1,.55f,soakedFilm));roadMaterial.SetFloat("_DetailSmoothnessScale",Mathf.Lerp(1,.5f,soakedFilm));
         }
         private void Soak(Material m)
@@ -159,7 +242,7 @@ namespace VectorLab.Research
         private void MirrorRoad()
         {
             if(GraphicsRenderer==null)return;
-            float share=(float)SpatialSkyClock.Smooth(Mathf.Max(soakedFilm,soakedPuddles)/.5);
+            float share=(float)SpatialSkyClock.Smooth(Mathf.Max(soakedFilm,Mathf.Max(soakedPuddles,soakedGutters))/.5);
             if(share!=mirroredShare){mirroredShare=share;GraphicsRenderer.Mirror(share);}
             if(RoadWet!=mirrored){mirrored=RoadWet;GraphicsRenderer.Apply(PictureNow,drivingCamera,mirrored);}
         }
@@ -174,10 +257,40 @@ namespace VectorLab.Research
             int time=Array.IndexOf(args,"-vector-render-time"),flow=Array.IndexOf(args,"-vector-render-flow"),rain=Array.IndexOf(args,"-vector-render-rain");
             if(time>=0){if(Said(time+1))SetHour(Number(args[time+1]));else SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),args[time+1],true));}
             if(flow>=0)gameSettings.Flow=(TimeFlow)Enum.Parse(typeof(TimeFlow),args[flow+1],true);
-            if(rain<0)return;
-            SetRain(true);if(!Said(rain+1))return;
-            double strength=Number(args[rain+1]);bool water=Said(rain+2)&&Said(rain+3);
-            weather.Set(SpatialWeather.FrontFor(strength),water?Number(args[rain+2]):Math.Min(1,strength*2.2),water?Number(args[rain+3]):strength);WeatherJumped();
+            if(rain>=0)
+            {
+                SetRain(true);
+                if(Said(rain+1))
+                {
+                    double strength=Number(args[rain+1]);bool water=Said(rain+2)&&Said(rain+3);
+                    weather.Set(SpatialWeather.FrontFor(strength),water?Number(args[rain+2]):Math.Min(1,strength*2.2),water?Number(args[rain+3]):strength);WeatherJumped();
+                }
+            }
+            // -vector-mist <seconds without> [seconds with the defroster]: mist on the inside of the windows, as after so long.
+            int mist=Array.IndexOf(args,"-vector-mist");
+            if(mist>=0)
+            {
+                mistShown=true;cabinAir.Heated=carView!=null?carView.RearWindow:-1;cabinAir.Reset(AirOutside,AirDamp);cabinAir.Settle(Number(args[mist+1]),AirOutside,AirDamp,weather.Rain,0,false);
+                if(Said(mist+2)){cabinAir.Settle(Number(args[mist+2]),AirOutside,AirDamp,weather.Rain,0,true);controls.Defrost=true;}
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB MIST | outside {AirOutside:F1} C, cabin {cabinAir.Warmth:F1} C {cabinAir.Vapour:F1} g/m3, mean {cabinAir.Mean:F2}, clear {cabinAir.Clear:P0}"));
+            }
+        }
+        // -vector-render-compare <folder>: the same view on a dry day, in a wet night, just after the rain and later, with the exposure of the hour.
+        private System.Collections.IEnumerator CompareWeather(string folder)
+        {
+            Application.runInBackground=true;
+            foreach(var (name,at,strength,film,water) in new[]{("dry-day",SpatialSkyClock.DayHour,0.0,0.0,0.0),("wet-day",SpatialSkyClock.DayHour,1,1,1),("wet-night",SpatialSkyClock.NightHour,1,1,1),("after-rain-day",SpatialSkyClock.DayHour,0,.45,.95),
+                ("later-day",SpatialSkyClock.DayHour,0,0,.6),("after-rain-night",SpatialSkyClock.NightHour,0,.45,.95),("dry-night",SpatialSkyClock.NightHour,0,0,0)})
+            {
+                weather.Settle(strength>0?Weather.Rain:Weather.Clear);weather.Set(SpatialWeather.FrontFor(strength),film,water);hour=at;WeatherJumped();SetHeadlights(WantsLamps);
+                if(strength>0){controls.Wiping=CarControls.Wipers.Slow;}else{controls.Reset();carView?.DryGlass();SetHeadlights(WantsLamps);}
+                for(double t=0;t<7;t+=Time.deltaTime)yield return null;
+                yield return new WaitForEndOfFrame();
+                var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
+                var result=RenderCapture.Save(frame,System.IO.Path.Combine(folder,name+".png"));Destroy(frame);var terrain=spatialSession.Road.Terrain;
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB COMPARE | {name} | exposure {Mathf.Lerp(skyLook.Exposure,skyLook.Covered,Mathf.Pow(weather.Cover,1.5f)):F2} | luminance {result.MeanLuminance:F1} | film {weather.Film:F2} hollows {weather.Puddles:F2} gutters {weather.Gutters:F2} | grip under the car {terrain.Grip(DrivingCenter.x,DrivingCenter.z):F3}"));
+            }
+            Application.Quit(0);
         }
         // -vector-render-sky <folder> <from:to:step or a,b,c hours> [front values]: one picture each, and how bright they are.
         private System.Collections.IEnumerator SkySeries(string[] args,int at)
@@ -190,7 +303,7 @@ namespace VectorLab.Research
                 else foreach(string part in text.Split(','))list.Add(double.Parse(part,culture));
                 return list;
             }
-            var fronts=at+3<args.Length&&!args[at+3].StartsWith("-",StringComparison.Ordinal)?List(args[at+3]):new List<double>{0};
+            Application.runInBackground=true;var fronts=at+3<args.Length&&!args[at+3].StartsWith("-",StringComparison.Ordinal)?List(args[at+3]):new List<double>{0};
             foreach(double front in fronts)foreach(double when in List(args[at+2]))
             {
                 double wet=Math.Max(0,Math.Min(1,(front-.4)/.5));weather.Settle(front>0?Weather.Rain:Weather.Clear);weather.Set(front,wet,wet);hour=SpatialSkyClock.Wrap(when);WeatherJumped();

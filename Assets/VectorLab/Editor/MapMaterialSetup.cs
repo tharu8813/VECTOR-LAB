@@ -25,7 +25,7 @@ namespace VectorLab
                 cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=2048;importer.mipmapEnabled=true;importer.anisoLevel=cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
@@ -70,6 +70,14 @@ namespace VectorLab
             Make("Concrete","Concrete",12,.28f,"ConcreteDetail",1.5f);
             Make("Grass","Grass",48,.14f,"GrassDetail",2.5f).SetFloat("_DetailAlbedoScale",1.5f);
             var road=Make("DirtRoad","DirtRoad",0,.14f,"GravelDetail");road.SetTextureScale("_DetailMap",new Vector2(4.6f,9.2f));Cut(road,false);
+            // The same roads with water on them: the mask says where it stands. The game draws the masks in between.
+            Material Wet(string name,string picture,string mask,float metres,string detail,Vector2 detailScale)
+            {var m=Make(name,picture,metres,1,detail);m.SetTexture("_MaskMap",Picture(mask));m.SetTextureScale("_DetailMap",detailScale);return m;}
+            Cut(Wet("WetDirtRoad","DirtRoad","DirtPuddleMask",0,"GravelDetail",new Vector2(4.6f,9.2f)),false);
+            Make("Gutter","Gutter",0,.24f,"ConcreteDetail").SetTextureScale("_DetailMap",new Vector2(.17f,5.3f));
+            Wet("WetGutter","Gutter","GutterMask",0,"ConcreteDetail",new Vector2(.17f,5.3f));
+            // Lacquer over metal flakes: a dull metallic coat under a clear one.
+            var lacquer=Make("CarPaint","Paint",0,.58f,metallic:.5f);lacquer.SetTexture("_BaseColorMap",null);lacquer.SetFloat("_CoatMask",1);
             Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
             Make("Bark","Bark",1.2f,.12f);Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
             Make("Paint","Paint",4,.34f,"AsphaltDetail",1.5f);

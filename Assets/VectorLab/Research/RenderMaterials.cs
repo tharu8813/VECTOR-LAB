@@ -76,6 +76,8 @@ namespace VectorLab.Research
             if(mirrors==on)return;mirrors=on;
             foreach(var material in made)if(material!=null)Mark(material);
         }
+        // For a copy of a saved material on a curved body.
+        public static void Adopt(Material material){if(!IsHdrp||!material.HasProperty("_StencilRefDepth"))return;Mark(material);made.RemoveAll(m=>m==null);made.Add(material);}
         private static void Mark(Material material)
         {
             int trace=mirrors?8:0;

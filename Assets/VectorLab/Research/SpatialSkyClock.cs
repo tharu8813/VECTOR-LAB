@@ -53,8 +53,9 @@ namespace VectorLab.Research
         // Exposure over the height of the sun. The camera opens as the dusk deepens.
         private static readonly double[] ExposureHeight={-90,DarkSun,-9,-6,-3,0,3,EveningSun,15,DaySun,70,90};
         private static readonly double[] ExposureLevel={1.4,1.4,1.45,2.3,5.0,8.2,10.2,11.5,12.4,13.5,13.8,13.8};
-        // Clouds shut out the last light of the dusk, so there it is night sooner.
-        private static readonly double[] CoveredLevel={.45,.45,.48,.6,1.1,3.7,7,8.6,9.3,10,10.3,10.3};
+        // Clouds shut out the last light of the dusk, so there it is night sooner. No beam of the
+        // low sun comes through them; what is left is the light of the sky alone.
+        private static readonly double[] CoveredLevel={.45,.45,.48,.6,.95,2.1,4.0,5.4,8.0,10,10.3,10.3};
         // The clouds go round once a day; the outer points make both ends of the day fit.
         private static readonly double[] CloudHour={EveningHour-24,NightHour-24,DayHour,EveningHour,NightHour,DayHour+24,EveningHour+24};
         private static readonly double[] CloudAngle={-220,-110,40,140,250,400,500};

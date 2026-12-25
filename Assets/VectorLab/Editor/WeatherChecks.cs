@@ -11,10 +11,12 @@ namespace VectorLab
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         // From about 20 m/s to a stand on the runway.
         public static double Stop(float wet)=>Stop(wet,out _,out _);
-        private static double Stop(float wet,out int spray,out int smoke)
+        // After the rain: water in the hollows, the rest of the road as wet as given.
+        public static double Stop(float film,float hollows)=>Stop(film,out _,out _,hollows);
+        private static double Stop(float wet,out int spray,out int smoke,float hollows=0)
         {
             var s=new RefinedSpatialDrivingSession(road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad(),experimentalAbs:true,experimentalTcs:true,car:CarSpec.Gourami);s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;
-            s.Road.Terrain.Wetness=wet;var effects=new DrivingEffects(s,null,null);spray=smoke=0;double from=double.NaN;
+            s.Road.Terrain.Soak(wet,hollows,0);var effects=new DrivingEffects(s,null,null);spray=smoke=0;double from=double.NaN;
             for(int t=0;t<120*40;t++)
             {
                 bool brake=!double.IsNaN(from);s.Step(new RefinedSpatialDrivingSession.Input(gas:!brake,brake:brake));effects.Step();

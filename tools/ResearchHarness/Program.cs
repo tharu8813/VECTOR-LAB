@@ -205,6 +205,12 @@ internal static class Program
         yield return ("sky-weather",VectorLab.SkyChecks.Front);
         yield return ("sky-grip",VectorLab.SkyChecks.Grip);
         yield return ("sky-settings",VectorLab.SkyChecks.Settings);
+        yield return ("ground-water",VectorLab.WeatherLookChecks.Water);
+        yield return ("puddle-braking",VectorLab.WeatherLookChecks.PuddleBraking);
+        yield return ("cabin-mist",VectorLab.WeatherLookChecks.Mist);
+        yield return ("eye-adaptation",VectorLab.WeatherLookChecks.Eyes);
+        yield return ("true-sizes",VectorLab.WeatherLookChecks.Sizes);
+        yield return ("wiped-area",VectorLab.WeatherLookChecks.Wiped);
         yield return ("gear-lever",VectorLab.ControlsChecks.Lever);
         yield return ("car-switches",VectorLab.ControlsChecks.Switches);
         yield return ("car-wipers",VectorLab.ControlsChecks.Blades);
