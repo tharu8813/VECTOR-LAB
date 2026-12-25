@@ -11,7 +11,7 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Wheel cabin: "+message);}
         private static RefinedSpatialDrivingSession Create(StaticBoxContact[] boxes=null)=>
             new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,
-                experimentalAbs:true,experimentalTcs:true,obstacles:boxes);
+                experimentalAbs:true,experimentalTcs:true,obstacles:boxes){Rig={HubsBend=true,SteadyBody=true}};
         // Deepest overlap of any wheel with the cabin now, in metres.
         private static float Overlap(RefinedSpatialDrivingSession s)
         {

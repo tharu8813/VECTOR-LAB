@@ -1678,8 +1678,8 @@ namespace VectorLab.Research
             trackVisualRoot=new GameObject("Driving track visual geometry");
             trackVisualRoot.transform.SetParent(transform,false);
             trackMarkMaterials=new[]{
-                Paint("White markings",new Color(.87f,.89f,.9f)),
-                Paint("Yellow markings",new Color(.95f,.76f,.12f)),
+                Paint("White markings",new Color(.74f,.75f,.74f)),
+                Paint("Yellow markings",new Color(.74f,.55f,.13f)),
                 Paint("Orange markings",new Color(.98f,.35f,.06f)),
                 Paint("Blue start marker",new Color(.18f,.55f,.92f))};
             Material Paint(string name,Color color)=>MapMaterial("Paint",name,color,color);
@@ -1838,7 +1838,7 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Pavement,"Pavers",stone);Add(SpatialCityScenery.Part.Curb,"Concrete",stone,new Color(1.05f,1.04f,1.02f));Add(SpatialCityScenery.Part.Yard,"Concrete",stone,new Color(.62f,.62f,.62f));
             Add(SpatialCityScenery.Part.Grass,"Grass",new Color(.23f,.33f,.13f));Add(SpatialCityScenery.Part.Tactile,null,new Color(.72f,.54f,.13f),null,.2f);
             foreach(var part in new[]{SpatialCityScenery.Part.Office,SpatialCityScenery.Part.Brick,SpatialCityScenery.Part.Tile,SpatialCityScenery.Part.Glass,SpatialCityScenery.Part.Apartment})Add(part,part.ToString(),stone);
-            Add(SpatialCityScenery.Part.OfficeTwo,"Office",stone,new Color(1.28f,1.27f,1.25f));Add(SpatialCityScenery.Part.BrickTwo,"Brick",stone,new Color(.78f,.86f,.95f));Add(SpatialCityScenery.Part.TileTwo,"Tile",stone,new Color(.86f,.68f,.52f));
+            Add(SpatialCityScenery.Part.OfficeTwo,"Office",stone,new Color(1.28f,1.27f,1.25f));Add(SpatialCityScenery.Part.BrickTwo,"Brick",stone,new Color(.78f,.86f,.95f));Add(SpatialCityScenery.Part.TileTwo,"Tile",stone,new Color(.84f,.73f,.61f));
             Add(SpatialCityScenery.Part.GlassTwo,"Glass",stone,new Color(1.35f,1.15f,.95f));Add(SpatialCityScenery.Part.ApartmentTwo,"Apartment",stone,new Color(1.12f,1.10f,1.06f));
             Add(SpatialCityScenery.Part.Wall,"Concrete",stone,new Color(.95f,.92f,.86f));Add(SpatialCityScenery.Part.Trim,null,new Color(.55f,.54f,.51f),null,.25f);Add(SpatialCityScenery.Part.Dark,null,new Color(.10f,.105f,.11f),null,.45f);
             Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f),new Color(.12f,.12f,.12f));Add(SpatialCityScenery.Part.Storefront,"Storefront",new Color(.4f,.4f,.4f));Add(SpatialCityScenery.Part.Letters,"Letters",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.WindowText,"WindowText",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));
@@ -1846,15 +1846,15 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Awning,"Awning",new Color(.5f,.12f,.1f));Add(SpatialCityScenery.Part.SignalBox,null,new Color(.035f,.04f,.04f),null,.35f);
             Add(SpatialCityScenery.Part.RoofGreen,"Concrete",new Color(.13f,.33f,.22f),new Color(.24f,.56f,.38f));Add(SpatialCityScenery.Part.RoofTile,"Cladding",new Color(.17f,.19f,.22f),new Color(.22f,.25f,.30f));Add(SpatialCityScenery.Part.RoofRed,"Cladding",new Color(.40f,.17f,.12f),new Color(.52f,.22f,.15f));
             Add(SpatialCityScenery.Part.Sand,"Sand",new Color(.55f,.44f,.31f));Add(SpatialCityScenery.Part.Water,null,new Color(.045f,.08f,.085f),null,.95f);Add(SpatialCityScenery.Part.Cable,null,new Color(.03f,.03f,.032f),null,.3f);
-            Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.87f,.89f,.9f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.95f,.76f,.12f));
+            Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.74f,.75f,.74f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.74f,.55f,.13f));
             Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
-            Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,null,new Color(.50f,.34f,.21f),null,.38f);
+            Add(SpatialCityScenery.Part.Wear,"Wear",new Color(.3f,.3f,.3f));Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,null,new Color(.50f,.34f,.21f),null,.38f);
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
             foreach(var p in SpatialCityScenery.CreateMeshes())
             {
-                if(p.Part==SpatialCityScenery.Part.ShopGlass&&panes==null)continue;
+                if(p.Part==SpatialCityScenery.Part.ShopGlass&&panes==null||p.Part==SpatialCityScenery.Part.Wear&&!RenderMaterials.IsHdrp)continue;
                 var drawn=piece("Town "+p.Part,p.Mesh,p.Part==SpatialCityScenery.Part.Road?roadMaterial:look[p.Part],null);
                 owned.Add((drawn,p));
                 // Flat things and the far skyline cast nothing anybody could see.

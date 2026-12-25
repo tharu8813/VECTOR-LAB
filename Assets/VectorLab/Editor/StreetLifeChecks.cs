@@ -226,6 +226,7 @@ namespace VectorLab
         }
 
         // The player drives through the town past wrecks: nothing jumps where they or their mirrors could see it.
+        private static bool AtCar(CityLife life,TrafficVector p){foreach(var c in life.Cars)if((c.Body.Position-p).Length<3)return true;return false;}
         public static void Unseen()
         {
             int moved=0,cars=0;double nearest=1e9;var shown=0;string where="";
@@ -240,6 +241,8 @@ namespace VectorLab
                     s+=11*CityLife.Dt;if(s>=lane.Length){s-=lane.Length;lane=life.World.Network.Lanes[lane.Successors[dice.Index(lane.Successors.Count)]];}
                     life.Player.Position=lane.PointAt(s);life.Player.Heading=lane.DirectionAt(s).Angle;life.Player.Speed=0;
                     var before=new TrafficVector[life.Cars.Count];for(int k=0;k<before.Length;k++)before[k]=life.Cars[k].Body.Position;var feet=new TrafficVector[life.People.Count];for(int k=0;k<feet.Length;k++)feet[k]=life.People[k].Position;
+                    // Drivers step out of their cars and into them.
+                    var inside=new bool[feet.Length];for(int k=0;k<feet.Length;k++)inside[k]=life.People[k].Doing==CityLife.Doing.Aboard;
                     life.Step();
                     for(int k=0;k<before.Length;k++)
                     {
@@ -247,7 +250,7 @@ namespace VectorLab
                         foreach(var p in new[]{before[k],life.Cars[k].Body.Position}){nearest=Math.Min(nearest,(p-life.Player.Position).Length);if(!life.OutOfSight(p,0)){shown++;where+=F($" {p.X:F0}/{p.Z:F0}");}}
                     }
                     for(int k=0;k<feet.Length;k++)
-                    {if((life.People[k].Position-feet[k]).Length<1)continue;moved++;foreach(var p in new[]{feet[k],life.People[k].Position})if((p-life.Player.Position).Length<172)shown++;}
+                    {if((life.People[k].Position-feet[k]).Length<1)continue;moved++;bool door=inside[k]||life.People[k].Doing==CityLife.Doing.Aboard;foreach(var p in new[]{feet[k],life.People[k].Position})if((p-life.Player.Position).Length<172&&!(door&&AtCar(life,p))){shown++;where+=F($" person {k} {life.People[k].Doing} {feet[k].X:F0}/{feet[k].Z:F0} to {life.People[k].Position.X:F0}/{life.People[k].Position.Z:F0}, {(p-life.Player.Position).Length:F0} m");}}
                 }
             }
             string all=F($"{cars} cars and {moved} people were put elsewhere, {shown} of them in view{where}; the nearest car {nearest:F0} m away");

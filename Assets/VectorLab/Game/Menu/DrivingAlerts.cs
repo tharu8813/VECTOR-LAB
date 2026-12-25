@@ -65,7 +65,8 @@ namespace VectorLab.Game.Menu
             if((lost&~wheels)!=0){Tell(DrivingNotices.Notice.WheelLost,lost&~wheels);wheels=lost;}
             var gears=session.Powertrain;float speed=Math.Abs(session.ForwardSpeed);
             bool freed=gears.Lever==RefinedDrivingPowertrain.GearLever.Park||gears.Lever==RefinedDrivingPowertrain.GearLever.Neutral;
-            stuck=damaged&&throttle>.5f&&speed<.4f&&!parkingBrake&&!freed&&gears.EngineOn?stuck+dt:0;
+            // A wreck that shudders on the spot under full power is stuck all the same.
+            bool tries=(damaged||told!=0)&&throttle>.5f&&!parkingBrake&&!freed&&gears.EngineOn;stuck=!tries||speed>1.2f?0:speed<.4f?stuck+dt:Math.Max(0,stuck-dt*.5);
             over=Upright(rig)<.2f&&speed<1?over+dt:0;
             Now=Choose(session,dead);
         }

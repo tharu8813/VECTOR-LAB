@@ -7,7 +7,7 @@ namespace VectorLab.Research
     public sealed class HeadlightDamage
     {
         // Judged by eye: a light bump leaves the lamp alone, a post at 20 km/h does not.
-        public const float Limit=.2f;
+        public const float Limit=.16f;
         public const float Side=.62f,Up=.3f,Ahead=2.25f;
         public readonly RefinedFrontChassis Model;
         private readonly int[] node=new int[2];

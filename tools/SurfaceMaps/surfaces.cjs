@@ -101,6 +101,9 @@ function front(name,o){
     const inX=X>o.x0&&X<o.x1,inY=Y>o.y0&&Y<o.y1;
     if(o.band&&!inY){c=c.map(a=>a*.97);const e=Math.min((X/1.6%1)*1.6,(1-X/1.6%1)*1.6);h=.01*smooth(.008,.016,e);c=c.map(a=>a*(.8+.2*smooth(.006,.014,e)));}
     if(o.sill&&X>o.x0-.1&&X<o.x1+.1&&Y>o.y0-.1&&Y<=o.y0){c=[.66,.64,.60].map(a=>a*(.9+.2*dirt));h=.05;}
+    // Rain draws dirt down the wall, most of it from the ends of the sills.
+    if(!(inX&&inY)&&!o.spandrel){const below=Y<o.y0?1:0,ends=Math.min(Math.abs(X-o.x0),Math.abs(X-o.x1)),streak=smooth(.46,.72,fbm(u,v,110,2,3,31))*(.35+.65*fbm(u,v,24,8,3,37));
+      const k=1-.34*streak*(below?1:.45)-.22*below*(1-smooth(.03,.16,ends))*smooth(.1,.9,noise(u,v,64,8,41));c=c.map((a,i)=>a*mix([1,.985,.95][i],1,k)*k);}
     if(inX&&inY){
       const w=(o.x1-o.x0)/o.bars,part=Math.floor((X-o.x0)/w),fx=(X-o.x0)-part*w,frame=.045,edge=Math.min(fx,w-fx,Y-o.y0,o.y1-Y);
       const cross=o.spandrel?Math.abs(Y-.95):Math.abs(Y-(o.y0+(o.y1-o.y0)*.28));
@@ -124,16 +127,10 @@ const all={
   // 24 m of worn runway: paving lanes, patches, tar lines and stains.
   Asphalt(){color("Asphalt",2048,2048,(u,v)=>{
     const wear=fbm(u,v,3,3,5,1),blotch=fbm(u,v,14,14,4,50),grit=hash(Math.floor(u*2048),Math.floor(v*2048),7);
-    let g=.37+.10*(wear-.5)+.07*(blotch-.5)+.05*(grit-.5);
-    const lane=Math.abs(((u*4)%1)-.5)*6;// metres from the middle of a 6 m paving lane
-    g-=.022*smooth(2.5,2.95,lane);
-    const tone=hash(Math.floor(u*4),0,3)-.5;g+=.03*tone;
-    const w=.03*(fbm(u,v,10,10,3,90)-.5),c=cells(u+w,v+w,5,5,21),edge=c[1]-c[0];
-    const cracked=smooth(.58,.68,fbm(u,v,4,4,2,33));
-    let tar=(1-smooth(.006,.014,edge))*cracked;
-    const seam=Math.abs(lane-3)*1;tar=Math.max(tar,(1-smooth(.02,.045,seam))*smooth(.35,.5,noise(u,v,4,9,61)));
-    g=mix(g,.20,tar*.6);
-    const oil=smooth(.74,.92,fbm(u,v,7,7,5,77));g=mix(g,g*.88,oil);
+    let g=.315+.09*(wear-.5)+.07*(blotch-.5)+.05*(grit-.5);
+    g-=.018*smooth(.5,.8,fbm(u,v,40,40,3,63))*smooth(.4,.6,fbm(u,v,5,5,3,64));
+    const pale=smooth(.62,.8,fbm(u,v,9,9,4,65));g+=.035*pale;
+    const oil=smooth(.74,.92,fbm(u,v,7,7,5,77));g=mix(g,g*.94,oil);
     return [g*1.0,g*.995,g*.975];});},
   // 1.5 m of stones in bitumen.
   AsphaltDetail(){detail("AsphaltDetail",1024,1.5,(u,v)=>{
@@ -191,7 +188,7 @@ const all={
     if(sheet>.04&&sheet<.07&&Math.abs(rib-.65)<.1)g*=.75;
     return [g,g*.995,g*.98];});},
   CladdingNormal(){detail("CladdingNormal",1024,6,(u,v)=>{const rib=(u*24)%1;return [-.028*smooth(0,.08,rib)*smooth(.32,.24,rib)+.0006*fbm(u,v,30,30,2,1),0,0];},true);},
-  Bark(){color("Bark",512,512,(u,v)=>{const w=u+.05*(fbm(u,v,3,5,3,8)-.5),r=Math.abs(2*fbm(w,v,18,3,4,3)-1),f=fbm(u,v,30,18,3,4);const g=(.42+.62*smooth(0,.30,r))*(.72+.5*f);return [.42*g,.345*g,.27*g];});},
+  Bark(){color("Bark",512,512,(u,v)=>{const w=u+.05*(fbm(u,v,3,5,3,8)-.5),r=Math.abs(2*fbm(w,v,18,3,4,3)-1),f=fbm(u,v,30,18,3,4);const g=(.62+.34*smooth(0,.42,r))*(.62+.62*f);return [.40*g,.36*g,.31*g];});},
   // A fir branch: the stem runs up the middle.
   FirBranch(){
     const p=new Canvas(512,512,[.13,.19,.085]),r=randoms(9);
@@ -204,12 +201,14 @@ const all={
     };
     for(let i=0;i<15;i++){const t=.05+.86*i/14,l=.43*Math.pow(1-t,.75)*(.85+.3*r())+.04;for(const s of [-1,1])twig(.5,t,Math.PI/2-s*(1.12-.35*t+.12*(r()-.5)),l,true);}
     twig(.5,.86,Math.PI/2,.10,false);p.line(.5,0,.5,.92,.007,.002,[.25,.18,.115]);p.save("FirBranch");},
-  // A bunch of broad leaves.
+  // Four bunches of broad leaves: in the shade, two in the light, a thin yellowish one.
   LeafClump(){
-    const p=new Canvas(512,512,[.20,.27,.09]),r=randoms(21);
-    for(let i=0;i<13;i++){const a=r()*6.283,l=.25+.18*r();p.line(.5,.5,.5+Math.cos(a)*l,.5+Math.sin(a)*l,.006,.002,[.24,.19,.13]);}
-    for(let i=0;i<520;i++){const z=i/520,a=r()*6.283,d=.45*Math.sqrt(r())*(.80+.2*Math.sin(5*a+1)),g=(.50+.55*z)*(.85+.3*r());
-      p.leaf(.5+Math.cos(a)*d,.5+Math.sin(a)*d,r()*6.283,.026+.013*r(),.014+.006*r(),[(.225+.06*r())*g,.325*g,.105*g]);}
+    const p=new Canvas(1024,1024,[.17,.215,.085]),r=randoms(21),kinds=[[.62,300,[1,1,1.05]],[1,250,[1,1,1]],[1.22,230,[1.04,1,.92]],[1.08,150,[1.32,1.08,.9]]];
+    kinds.forEach(([k,n,tint],q)=>{
+      const x0=q%2*.5+.25,y0=(q>>1)*.5+.25;
+      for(let i=0;i<9;i++){const a=r()*6.283,l=.11+.10*r();p.line(x0,y0,x0+Math.cos(a)*l,y0+Math.sin(a)*l,.0032,.0012,[.20,.16,.115]);}
+      for(let i=0;i<n;i++){const z=i/n,a=r()*6.283,d=.215*Math.sqrt(r())*(.86+.14*Math.sin(3*a+q*2+1)),g=k*(.45+.6*z)*(.75+.5*r()),b=r();
+        p.leaf(x0+Math.cos(a)*d,y0+Math.sin(a)*d,r()*6.283,.017+.010*r(),.0075+.004*r(),[(.190+.075*b)*g*tint[0],(.262+.03*b)*g*tint[1],.095*g*tint[2]]);}});
     p.save("LeafClump");},
   // 60 m of far forest edge, 15 m high.
   TreeLine(){
@@ -225,8 +224,23 @@ const all={
   // Blades: colour changes across, root to tip going up.
   Blade(){color("Blade",64,64,(u,v)=>{const c=mix3([.22,.30,.10],[.50,.47,.24],smooth(.55,1,u)),k=(.45+.75*v)*(.85+.3*hash(Math.floor(u*64),1,2));return mix3([c[0]*k,c[1]*k,c[2]*k],[.50*k,.50*k,.26*k],.25*v);});},
   Rock(){color("Rock",512,512,(u,v)=>{const f=fbm(u,v,5,5,6,4),e=smooth(0,.05,Math.abs(2*fbm(u,v,4,4,4,8)-1)),moss=smooth(.55,.7,fbm(u,v,7,7,4,19));let g=(.36+.32*f)*(.75+.25*e);return mix3([g,g*.98,g*.93],[.27,.30,.15],.55*moss);});},
-  // Worn paint for lines and barriers, tinted by the material.
-  Paint(){color("Paint",1024,1024,(u,v)=>{const f=fbm(u,v,8,8,6,3),chip=smooth(.70,.76,fbm(u,v,48,48,4,12)),d=fbm(u,v,3,3,4,24);let g=.90+.12*(f-.5)-.10*smooth(.5,.75,d);g=mix(g,.55,chip*.6);return [g,g,g];});},
+  // Worn paint for lines and barriers, tinted by the material: thin where wheels go, broken in small flakes.
+  Paint(){color("Paint",1024,1024,(u,v)=>{const f=fbm(u,v,8,8,6,3),thin=smooth(.52,.72,fbm(u,v,5,5,4,24)),flake=smooth(.60-.10*thin,.66-.08*thin,fbm(u,v,250,250,2,12)),d=fbm(u,v,30,4,3,25);let g=.92+.16*(f-.5)-.12*smooth(.5,.8,d)-.10*thin;g=mix(g,.40,.7*flake*(.15+.85*thin));return [g,g*.995,g*.98];});},
+  // What traffic leaves on a lane, 28 m of it: tyre tracks and drops of oil, and on the right half mended places as well.
+  Wear(){color("Wear",1024,2048,(u,v)=>{
+    const mended=u>=.5,x=(u%.5)*2*3.5-1.75,y=v*28,s=mended?50:0,long=fbm(u,v,8,5,4,131+s),fine=fbm(u,v,120,300,3,133+s),wander=.10*(noise(.5,v,1,5,137+s)-.5);
+    let ink=[.075,.075,.078],a=0;
+    for(const c of [-.78,.78]){const d=Math.abs(x+wander-c)/.36;if(d<1)a=Math.max(a,.30*(1-d*d)*(.35+.9*long)*(.7+.6*fine));}
+    const mid=Math.max(0,1-Math.abs(x+wander)/.42);a=Math.max(a,.27*mid*smooth(.25,.7,fbm(u,v,8,14,4,139+s))*(.6+.8*fine));
+    const c=cells(u,v,16,64,141+s);if(c[2]>.80&&Math.abs(x)<.6)a=Math.max(a,.42*(1-smooth(.10,.32,c[0]+.15*fine)));
+    // Dust gathers where no wheel goes.
+    const edge=smooth(1.28,1.7,Math.abs(x));if(edge>0&&a<.2){const k=.15*edge*(.4+long);if(k>a){a=k;ink=[.46,.44,.40];}}
+    if(mended){
+      // Mended places, and tar poured into long cracks.
+      for(const [x0,x1,y0,y1,k] of [[-1.55,-.15,3.2,7.9,.42],[-.4,1.5,16.5,18.3,.34],[.25,.95,20,27,.26]]){const e=Math.min(x-x0,x1-x,y-y0,y1-y)+.02*(fine-.5);if(e>0){a=Math.max(a,k*smooth(0,.015,e)*(.85+.3*fine));ink=[.085,.085,.09];if(e<.035)a=Math.max(a,.62);}}
+      for(const [at,from,to,seed] of [[-1.0,9,15.5,151],[.55,1,13,157],[1.35,11,25,163]])if(y>from&&y<to){const w=at+.30*(noise(.5,v,1,14,seed)-.5)+.10*(noise(.5,v,1,70,seed+1)-.5),d=Math.abs(x-w),g=smooth(from,from+.4,y)*smooth(to,to-.4,y);if(d<.03){a=Math.max(a,.78*g*(1-smooth(.018,.03,d)));ink=[.05,.05,.053];}}
+    }
+    return [...ink,clamp(a)];});},
   // Tyre rubber left by landing aircraft: 9 m across, 60 m along.
   Rubber(){color("Rubber",1024,1024,(u,v)=>{
     let a=0;for(let i=0;i<26;i++){const x=.12+.76*hash(i,1,5),w=.006+.016*hash(i,2,5),from=hash(i,3,5)*.7,l=.18+.5*hash(i,4,5),d=Math.abs(u-x)/w;if(d<1&&v>from&&v<from+l){const t=(v-from)/l;a=1-(1-a)*(1-.5*hash(i,5,5)*(1-d*d)*smooth(0,.12,t)*smooth(1,.4,t));}}
@@ -236,7 +250,7 @@ const all={
   Office(){front("Office",{wall:[.60,.58,.54],x0:.16,x1:3.04,y0:.95,y1:2.85,bars:3,glass:[.12,.17,.20],band:1,lit:.42});},
   Brick(){front("Brick",{wall:[.47,.24,.17],x0:.75,x1:2.45,y0:.9,y1:2.55,bars:2,glass:[.13,.16,.17],brick:1,sill:1,lit:.38});},
   Tile(){front("Tile",{wall:[.72,.70,.65],x0:.5,x1:2.7,y0:.85,y1:2.6,bars:2,glass:[.12,.16,.19],tile:1,sill:1,lit:.4});},
-  Glass(){front("Glass",{wall:[.20,.23,.26],x0:.05,x1:3.15,y0:.06,y1:3.24,bars:2,glass:[.10,.19,.25],spandrel:1,lit:.35});},
+  Glass(){front("Glass",{wall:[.20,.23,.26],x0:.05,x1:3.15,y0:.06,y1:3.24,bars:2,glass:[.12,.165,.19],spandrel:1,lit:.35});},
   Apartment(){front("Apartment",{wall:[.80,.78,.72],x0:.22,x1:2.98,y0:.42,y1:2.82,bars:3,glass:[.15,.19,.21],rail:1,lit:.5});},
   // 2 m of pavement in small interlocking blocks.
   Pavers(){
@@ -247,7 +261,7 @@ const all={
       let bx,by,fx,fy;if(k===0||k===1){bx=i-k;by=j;fx=(X-bx)/2;fy=Y-j;}else{by=j-(3-k);bx=i;fx=(Y-by)/2;fy=X-i;}
       const tone=hash(wrap(bx,20),wrap(by,20),k<2?1:2),e=Math.min(Math.min(fx,1-fx)*2,Math.min(fy,1-fy)),joint=smooth(.03,.10,e);
       const f=fbm(u,v,9,9,5,3),grit=hash(x,y,5),stain=smooth(.60,.78,fbm(u,v,4,4,4,31));
-      const c=tone<.24?[.50,.37,.32]:tone<.5?[.47,.46,.44]:[.56,.545,.52],g=(.80+.28*(f-.5)+.16*(grit-.5)+.14*(tone-.5))*(.42+.58*joint)*(1-.2*stain);
+      const c=tone<.24?[.44,.36,.325]:tone<.5?[.445,.435,.42]:[.50,.49,.47],g=(.80+.28*(f-.5)+.16*(grit-.5)+.14*(tone-.5))*(.42+.58*joint)*(1-.2*stain);
       m.set([c[0]*g,c[1]*g,c[2]*g,.005*joint+.0006*grit+.0012*tone,.28],(y*n+x)*5);
     }
     relief("Pavers",n,n,2,2,m);

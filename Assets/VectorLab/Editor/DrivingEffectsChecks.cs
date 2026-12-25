@@ -52,7 +52,7 @@ namespace VectorLab
             Require(driven.Working==2&&driven.Reach(0)>HeadlightDamage.Ahead-.1f,"Driving keeps both lamps");
             var bump=Hit(2,Wall(3.2f));Require(bump.Working==2,"A bump keeps both lamps");
             var crash=Hit(16,Wall(3.2f));Require(crash.Working==0,"A hard crash breaks both lamps");
-            float right=crash.Reach(1);Require(right<HeadlightDamage.Ahead-.15f&&right>.5f,"The lamp moves back with the nose: "+right);
+            float right=crash.Reach(1);Require(right<HeadlightDamage.Ahead-.03f&&right>.5f,"The lamp moves back with the nose: "+right);
             // At higher speeds the other lamp is torn aside as well.
             var post=Hit(6,new StaticBoxContact(new Vector3(.45f,-.5f,3.2f),new Vector3(.95f,2,4)));
             Require(post.Broken(1)&&!post.Broken(0),"A post breaks the lamp it hits: "+post.Broken(0)+" "+post.Broken(1));

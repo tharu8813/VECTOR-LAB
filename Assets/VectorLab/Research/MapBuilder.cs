@@ -149,7 +149,9 @@ namespace VectorLab.Research
             }
         }
         // Bunches of leaves around the shell of a crown.
-        public void Crown(Vector3 center,float wide,float high,int cards,float size,Func<float> next)
+        // "heart" is the middle of the whole crown: bunches on the far side of it lie in the shade.
+        // The picture holds four bunches: in the shade, two in the light, and a thin yellowish one.
+        public void Crown(Vector3 center,float wide,float high,int cards,float size,Func<float> next,Vector3? heart=null)
         {
             for(int i=0;i<cards;i++)
             {
@@ -158,10 +160,10 @@ namespace VectorLab.Research
                 var at=center+new Vector3(way.x*wide*k,way.y*high*k,way.z*wide*k);
                 var across=new Vector3(next()-.5f,next()-.5f,next()-.5f);var up=Vector3.Cross(across,way).normalized;var side=Vector3.Cross(up,way);
                 side=(side.normalized+way*(next()-.5f)).normalized;float s=size*(.8f+.45f*next());
-                int first=vertices.Count;var root=at-up*(s*.5f);var normal=(way+Vector3.up*.35f).normalized;side=side*(s*.5f);up=up*s;
+                int first=vertices.Count;var root=at-up*(s*.5f);var normal=(way+Vector3.up*.35f).normalized;float lit=way.y*.6f+.4f*k;if(heart.HasValue){var off=at-heart.Value;normal=(normal+off.normalized*1.1f).normalized;lit=way.y*.35f+off.y/(high*2.2f)*.4f+.25f;}int tone=TreeShape.Tone(lit,next());float u=tone%2*.5f,v=tone/2*.5f;side=side*(s*.5f);up=up*s;
                 vertices.Add(root-side);vertices.Add(root+side);vertices.Add(root+side+up);vertices.Add(root-side+up);
                 for(int q=0;q<4;q++)normals.Add(normal);
-                uv.Add(new Vector3(0,0,0));uv.Add(new Vector3(1,0,0));uv.Add(new Vector3(1,1,0));uv.Add(new Vector3(0,1,0));
+                uv.Add(new Vector3(u,v,0));uv.Add(new Vector3(u+.5f,v,0));uv.Add(new Vector3(u+.5f,v+.5f,0));uv.Add(new Vector3(u,v+.5f,0));
                 triangles.AddRange(new[]{first,first+2,first+1,first,first+3,first+2});
             }
         }

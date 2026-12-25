@@ -18,6 +18,24 @@ namespace VectorLab.Game
         private Fog haze;
         private ColorAdjustments grade;
         private WhiteBalance balance;
+        private PhysicallyBasedSky air;
+        private ShadowsMidtonesHighlights lift;
+        private Vignette corners;
+        private FilmGrain grain;
+        // Values tried from the command line: -vector-look exposure=-1,haze=2000
+        private static System.Collections.Generic.Dictionary<string,float> tried;
+        private static float Knob(string name,float set)
+        {
+            if(tried==null)
+            {
+                tried=new System.Collections.Generic.Dictionary<string,float>();var args=System.Environment.GetCommandLineArgs();int at=System.Array.IndexOf(args,"-vector-look");
+                if(at>=0&&at+1<args.Length)foreach(string pair in args[at+1].Split(','))
+                {var p=pair.Split('=');if(p.Length==2&&float.TryParse(p[1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float v))tried[p[0]]=v;}
+            }
+            return tried.TryGetValue(name,out float value)?value:set;
+        }
+        // 1 by day, 0 once the sun is low; the evening and the night keep their own look.
+        private static float High(in SpatialSkyClock.Look look)=>(float)SpatialSkyClock.Smooth((look.SunHeight-2)/22);
         private Texture2D cloudMap,rainMap;
         // Rain clouds show even where the player has switched the fair ones off.
         private Volume closedVolume;
@@ -59,7 +77,7 @@ namespace VectorLab.Game
         private void Expose(in SpatialSkyClock.Look look,float cover)
         {
             // The first clouds take little light, so the camera opens later than they come.
-            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f));exposure.fixedExposure.Override(hourExposure+eyes);
+            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f))+(Knob("exposure",-.4f)+.35f*(float)SpatialSkyClock.Smooth((look.SunHeight-45)/15))*High(look)*(1-cover);exposure.fixedExposure.Override(hourExposure+eyes);
         }
         public void Eyes(float stops)
         {if(exposure==null||Mathf.Abs(stops-eyes)<.002f)return;eyes=stops;exposure.fixedExposure.Override(hourExposure+eyes);}
@@ -144,6 +162,9 @@ namespace VectorLab.Game
             haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
             cloudProfile.Add<ScreenSpaceAmbientOcclusion>().intensity.Override(1.1f);
             grade=cloudProfile.Add<ColorAdjustments>();balance=cloudProfile.Add<WhiteBalance>();
+            // Air with dust in it: pale at the horizon, and light from the ground.
+            air=cloudProfile.Add<PhysicallyBasedSky>();lift=cloudProfile.Add<ShadowsMidtonesHighlights>();corners=cloudProfile.Add<Vignette>();grain=cloudProfile.Add<FilmGrain>();
+            corners.intensity.Override(Knob("vignette",.2f));corners.smoothness.Override(.5f);grain.type.Override(FilmGrainLookup.Medium1);grain.intensity.Override(Knob("grain",.14f));grain.response.Override(.8f);
             cloudVolume=new GameObject("Clouds").AddComponent<Volume>();cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
             closedProfile=ScriptableObject.CreateInstance<VolumeProfile>();closedProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
             closedVolume=new GameObject("Closed sky").AddComponent<Volume>();closedVolume.isGlobal=true;closedVolume.priority=25;closedVolume.sharedProfile=closedProfile;
@@ -154,9 +175,13 @@ namespace VectorLab.Game
             closedVolume.weight=cover>0?1:0;
             clouds.layers.Override(cover>0?CloudMapMode.Double:CloudMapMode.Single);
             clouds.layerA.opacityR.Override(HdrpGraphicsPreset.FairClouds||cover<=0?.9f*(1-cover):0);clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
+            float high=High(look)*(1-cover);
+            air.aerosolDensity.Override(Mathf.Lerp(.0119f,Knob("dust",.045f),high));air.colorSaturation.Override(Mathf.Lerp(1,Knob("skycolor",.8f),high));
+            air.groundTint.Override(Color.Lerp(new Color(.12f,.10f,.09f),new Color(.36f,.34f,.31f)*Knob("ground",1),high));air.exposure.Override(Knob("sky",.15f)*high);
+            float raise=Knob("lift",.02f)*high,cool=Knob("cool",0)*high;lift.shadows.Override(new Vector4(1,1,1+cool,raise));lift.midtones.Override(new Vector4(1,1,1,Knob("mid",0)*high));lift.highlights.Override(new Vector4(1,1,1,Knob("top",0)*high));
             // Equal steps of cover add equal amounts of mist.
-            haze.meanFreePath.Override(1/Mathf.Lerp(1/3200f,1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
-            grade.contrast.Override(Mathf.Lerp(6,4,cover));grade.saturation.Override(Mathf.Lerp(4,-22,cover)-15*Dusk(look,cover));balance.temperature.Override(-14*cover-20*Dusk(look,cover));
+            haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",1800),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
+            grade.contrast.Override(Mathf.Lerp(Mathf.Lerp(6,Knob("contrast",3),high),4,cover));grade.saturation.Override(Mathf.Lerp(Mathf.Lerp(4,Knob("saturation",-8),high),-22,cover)-15*Dusk(look,cover));balance.temperature.Override(-14*cover-20*Dusk(look,cover));
         }
         // Smoothness of a road that gets wet or dries: the film evenly, the puddles where the picture has them.
         public Texture WetMask(Texture soaked,float film,float puddle,float dry)
@@ -176,7 +201,7 @@ namespace VectorLab.Game
         {
             if(!FindSky()||cloudProfile==null)return;
             if(bounce==null){bounce=cloudProfile.Add<IndirectLightingController>();}
-            bounce.indirectDiffuseLightingMultiplier.Override(town?1.7f:1);
+            bounce.indirectDiffuseLightingMultiplier.Override(town?Knob("bounce",1.45f):1);
         }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);
@@ -231,7 +256,7 @@ namespace VectorLab.Game
             foreach(var part in new Component[]{moon,volume,cloudVolume,closedVolume})if(part!=null)Object.Destroy(part.gameObject);
             foreach(var part in new Object[]{profile,cloudProfile,closedProfile,cloudMap,rainMap,puddles,beam,spread,tall})if(part!=null)Object.Destroy(part);
             foreach(var wet in wetPictures.Values)if(wet.Mask!=null){wet.Mask.Release();Object.Destroy(wet.Mask);}wetPictures.Clear();beam=spread=tall=null;
-            sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;
+            sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;air=null;lift=null;corners=null;grain=null;
             cloudMap=rainMap=null;puddles=null;
         }
     }

@@ -18,7 +18,9 @@ namespace VectorLab.Research
             // Things with pictures of their own: hydrants, bins, switch boxes, planters and covers.
             Street,
             // Fronts of shops and what stands before them, letters on signs and on windows.
-            Storefront, Letters, WindowText }
+            Storefront, Letters, WindowText,
+            // Tyre tracks, oil and mended places on the roads.
+            Wear }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -293,7 +295,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            DrawExtras(On);DrawMachines(On);DrawOutside(On);
+            Worn(On);DrawExtras(On);DrawMachines(On);DrawOutside(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
@@ -305,8 +307,7 @@ namespace VectorLab.Research
             foreach(var t in trees)
             {
                 var dice=new Dice((int)(t.Foot.x*100)*7919^(int)(t.Foot.z*100));float h=t.Height;
-                On(Part.Bark,t.Foot.x,t.Foot.z).Rod(t.Foot-Vector3.up*.3f,t.Foot+Vector3.up*(h*.62f),t.Half*1.15f,t.Half*.5f,7,false);
-                var leaves=On(Part.Leaves,t.Foot.x,t.Foot.z);leaves.Crown(t.Foot+Vector3.up*(h*.68f),h*.27f,h*.3f,30,h*.29f,dice.Next);
+                TreeShape.Draw(On(Part.Bark,t.Foot.x,t.Foot.z),On(Part.Leaves,t.Foot.x,t.Foot.z),t.Foot,h,t.Half,dice.Next);
                 if(!Raised(t.Foot)||SpatialCity.RingAt(t.Foot.x,t.Foot.z,out _,out _,out _)>-14)continue;
                 // Iron grate around the foot of a street tree.
                 float grate=h<5.2f?.38f:.55f;On(Part.Dark,t.Foot.x,t.Foot.z).Box(t.Foot.x-grate,t.Foot.x+grate,Base,Base+.012f,t.Foot.z-grate,t.Foot.z+grate);

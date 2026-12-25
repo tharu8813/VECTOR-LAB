@@ -68,12 +68,12 @@ namespace VectorLab.Research
                 triangles.Add(first);triangles.Add(first+1);triangles.Add(first+2);
             }
             // A picture card: root at the bottom middle of the picture, tip at the top.
-            void Card(Vector3 root,Vector3 up,Vector3 side,Vector3 normal)
+            void Card(Vector3 root,Vector3 up,Vector3 side,Vector3 normal,float u=0,float v=0,float part=1)
             {
                 int first=vertices.Count;normal=normal.normalized;
                 vertices.Add(root-side);vertices.Add(root+side);vertices.Add(root+side+up);vertices.Add(root-side+up);
                 for(int i=0;i<4;i++)normals.Add(normal);
-                uv.Add(new Vector3(0,0,0));uv.Add(new Vector3(1,0,0));uv.Add(new Vector3(1,1,0));uv.Add(new Vector3(0,1,0));
+                uv.Add(new Vector3(u,v,0));uv.Add(new Vector3(u+part,v,0));uv.Add(new Vector3(u+part,v+part,0));uv.Add(new Vector3(u,v+part,0));
                 triangles.AddRange(new[]{first,first+2,first+1,first,first+3,first+2});
             }
             // Bunches of leaves around the shell of a crown.
@@ -86,7 +86,7 @@ namespace VectorLab.Research
                     var at=center+new Vector3(way.x*wide*k,way.y*high*k,way.z*wide*k);
                     var across=new Vector3(Next()-.5f,Next()-.5f,Next()-.5f);var up=Vector3.Cross(across,way).normalized;var side=Vector3.Cross(up,way);
                     side=(side.normalized+way*(Next()-.5f)).normalized;float s=size*(.8f+.45f*Next());
-                    Card(at-up*(s*.5f),up*s,side*(s*.5f),way+Vector3.up*.35f);
+                    int tone=TreeShape.Tone(way.y*.6f+.4f*k,Next());Card(at-up*(s*.5f),up*s,side*(s*.5f),way+Vector3.up*.35f,tone%2*.5f,tone/2*.5f,.5f);
                 }
             }
             const int size=SpatialDrivingRoadPreset.MeadowTile;

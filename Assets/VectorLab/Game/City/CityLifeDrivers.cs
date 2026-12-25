@@ -135,7 +135,7 @@ namespace VectorLab.Research
                 p.Left=car.Body.Position;if(p.Act!=Act.None)End(p);p.Path.Clear();p.Path.Add(new Goal{P=At(car,-car.Body.Width*.5-.95,-car.Body.Length*.5-.6),OnRoad=true});p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});
             }
             p.Lost=car.Loose||(p.Position-car.Body.Position).Length>130||p.Path.Count==0?p.Lost+Dt:Math.Max(0,p.Lost-Dt*.1);
-            if((p.Lost>45||p.Path.Count==0)&&Unseen(p.Position,60)){Aboard(p);if(e!=null)e.Until=World.Time+3;return true;}
+            if((p.Lost>45||p.Path.Count==0)&&(p.Position-Player.Position).Length>180){Aboard(p);if(e!=null)e.Until=World.Time+3;return true;}
             if(p.Path.Count==0){p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}
             // From behind the car round to its door: only when nobody comes.
             if(p.Path.Count==3&&p.Path[2].Board&&p.Doing!=Doing.Down&&(p.Path[0].P-p.Position).Length<.7&&!Clear(car)){p.Velocity=default;return true;}

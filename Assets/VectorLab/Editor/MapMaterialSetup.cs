@@ -32,7 +32,7 @@ namespace VectorLab
                 cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad"||shops&&name!="Sign"&&name!="SignLights"&&name!="Banner"&&name!="Shop",sheet=name=="Goods"||name=="Sign"||name=="SignLights"||name=="Letters";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=sheet?4096:2048;importer.mipmapEnabled=true;importer.anisoLevel=shops?8:cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="RoadSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="Wear"||name=="DirtRoad"||name=="RoadSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
@@ -75,7 +75,7 @@ namespace VectorLab
             var wet=Make("WetAsphalt","Asphalt",24,1,"AsphaltDetail",1.5f);wet.SetTexture("_MaskMap",Picture("PuddleMask"));wet.SetColor("_BaseColor",new Color(.52f,.53f,.55f));
             wet.SetFloat("_DetailAlbedoScale",.8f);wet.SetFloat("_DetailNormalScale",.55f);wet.SetFloat("_DetailSmoothnessScale",.5f);
             Make("Concrete","Concrete",12,.28f,"ConcreteDetail",1.5f);
-            Make("Grass","Grass",48,.14f,"GrassDetail",2.5f).SetFloat("_DetailAlbedoScale",1.5f);
+            var turf=Make("Grass","Grass",48,.08f,"GrassDetail",2.5f);turf.SetFloat("_DetailAlbedoScale",1.5f);turf.SetColor("_BaseColor",new Color(.86f,.80f,.80f));
             var road=Make("DirtRoad","DirtRoad",0,.14f,"GravelDetail");road.SetTextureScale("_DetailMap",new Vector2(4.6f,9.2f));Cut(road,false);
             // The same roads with water on them: the mask says where it stands. The game draws the masks in between.
             Material Wet(string name,string picture,string mask,float metres,string detail,Vector2 detailScale)
@@ -88,9 +88,9 @@ namespace VectorLab
             Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
             Make("Bark","Bark",1.2f,.12f);Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
             Make("Paint","Paint",4,.34f,"AsphaltDetail",1.5f);
-            Cut(Make("FirBranch","FirBranch",0,.18f),true);Cut(Make("LeafClump","LeafClump",0,.22f),true);Cut(Make("TreeLine","TreeLine",0,.05f),true);
+            Cut(Make("FirBranch","FirBranch",0,.18f),true);Cut(Make("LeafClump","LeafClump",0,.04f),true);var edge=Make("TreeLine","TreeLine",0,.03f);edge.SetColor("_BaseColor",new Color(.80f,.74f,.76f));Cut(edge,true);
             Make("Blade","Blade",0,.16f);
-            var rubber=Make("Rubber","Rubber",0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);
+            foreach(string film in new[]{"Rubber","Wear"}){var rubber=Make(film,film,0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);}
             // Fronts of the town with their windows; the game turns the glow up after dark.
             foreach(string name in new[]{"Office","Brick","Tile","Glass","Apartment"})
             {
