@@ -73,7 +73,7 @@ namespace VectorLab.Research
             if(drivingAudio!=null&&!soundMuted&&(!scriptedDrive||soundRecorder!=null))
             {
                 Warn(dt);var state=new DrivingSynth.State{Rpm=powertrain.EngineRpm,Load=powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),Speed=DrivingForwardSpeed,Slide=heard.Slide,Contact=heard.Contact,
-                    Surface=heard.Surface,Scrape=scraping,Rain=weather.Rain,Wet=weather.Film,Horn=controls.Horn||chimes.AlarmHorn?1:0,Fire=heard.Fire,Away=RefinedDrivingAudio.Away(CarDistance),Inside=InDriverSeat?1:0};
+                    Surface=heard.Surface,Scrape=scraping,Rain=weather.Rain,Wet=weather.Film,Horn=controls.Horn||chimes.AlarmHorn?1:0,Fire=heard.Fire,Away=RefinedDrivingAudio.Away(CarDistance),Inside=InDriverSeat?1:0,Radio=radio.Speaking?RadioVolume:0};drivingAudio.Station=radio.Read;
                 if(spatialSession!=null){state.Wheels=true;for(int i=0;i<4;i++){state.SlideAt[i]=soundEvents.Slide[i];state.ContactAt[i]=soundEvents.Contact[i];}}
                 OpenWindows(ref state);PlaceEars(ref state,dt);
                 for(int i=0;i<4;i++)if(pendingKerb[i]>0)drivingAudio.Kerb(i,pendingKerb[i]);

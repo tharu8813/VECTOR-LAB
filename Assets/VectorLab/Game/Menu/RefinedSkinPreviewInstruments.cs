@@ -179,8 +179,8 @@ namespace VectorLab.Research
         }
         private void DrawTrip(float width,float height)
         {
-            UiLabel(Scaled(20,10,200,26),PlayerText("Trip"),menuLabel,UiMark);
-            if(DefrosterState>0)UiLabel(Scaled(width-300,10,280,26),PlayerText("Key.Defroster")+"  "+PlayerText("Defroster."+DefrosterNames[DefrosterState]),menuRight,controls.Ignition?UiCaution:UiFaint);
+            if(radio.Speaking)DrawRadio(width);else UiLabel(Scaled(20,10,200,26),PlayerText("Trip"),menuLabel,UiMark);
+            if(!radio.Speaking&&DefrosterState>0)UiLabel(Scaled(width-300,10,280,26),PlayerText("Key.Defroster")+"  "+PlayerText("Defroster."+DefrosterNames[DefrosterState]),menuRight,controls.Ignition?UiCaution:UiFaint);
 UiBox(20,40,width-40,1.5f,UiLine,1);
             float unit=gameSettings.Mph?1609.344f:1000,mean=tripSeconds>1?tripMetres/tripSeconds*3600/unit:0;int seconds=(int)tripSeconds;
             void Line(int row,string name,string value)

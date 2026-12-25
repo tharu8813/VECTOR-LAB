@@ -157,7 +157,7 @@ namespace VectorLab.Research
         }
         private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,
             DriveKey.GearUp,DriveKey.GearDown,DriveKey.LeverBack,DriveKey.LeverOn,DriveKey.Starter,DriveKey.Horn,DriveKey.Lights,DriveKey.HighBeam,DriveKey.SignalLeft,DriveKey.SignalRight,
-            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Power,DriveKey.Washer,DriveKey.Defroster,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
+            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Power,DriveKey.Washer,DriveKey.Defroster,DriveKey.Radio,DriveKey.RadioNext,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
         private void DrawPauseSide(float x,float y,float width)
         {
             DrivingNotices.Collect(spatialSession,spatialParkingBrake,1,RefinedDrivingPowertrain.ShiftDecision.None,notices);

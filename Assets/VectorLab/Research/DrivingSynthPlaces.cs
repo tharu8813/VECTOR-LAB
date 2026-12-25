@@ -52,6 +52,7 @@ namespace VectorLab.Research
         }
         private readonly Ears front=new Ears(),rear=new Ears(),echoFromLeft=new Ears(),echoFromRight=new Ears();
         private readonly Ears[] wheelEars={new Ears(),new Ears(),new Ears(),new Ears()};
+        private double radioDoor;
         private double headX,headY,headZ,look;private bool headSet;
         private void Prepare()
         {
@@ -62,12 +63,13 @@ namespace VectorLab.Research
             for(int i=0;i<hits.Length;i++){hits[i]=new Hit();Fit(hits[i].Ears);}
             double[] seconds={.0229,.0311,.0407,.0531};
             for(int i=0;i<4;i++){hall[i]=new Line();hallLength[i]=Math.Min(8000,(int)(seconds[i]*rate));hallKeep[i]=Math.Pow(10,-3*(hallLength[i]/rate)/TunnelSeconds);}
+            radioDoor=1-Math.Exp(-2*Math.PI*420/rate);
             wheelQuick=1-Math.Exp(-1/(.03*rate));skinTune=2*Math.PI/rate;swell=.0006*48000/rate;hallCut=1-Math.Exp(-2*Math.PI*2600/rate);wallCut=1-Math.Exp(-2*Math.PI*3200/rate);
         }
         private static double Far(double x,double most)=>double.IsNaN(x)?0:Math.Max(-most,Math.Min(most,x));
         private static void Bound(ref State s)
         {
-            s.OpenLeft=Unit(s.OpenLeft);s.OpenRight=Unit(s.OpenRight);s.Tunnel=Unit(s.Tunnel);
+            s.Radio=Unit(s.Radio);s.OpenLeft=Unit(s.OpenLeft);s.OpenRight=Unit(s.OpenRight);s.Tunnel=Unit(s.Tunnel);
             s.HeadRight=Far(s.HeadRight,500);s.HeadUp=Far(s.HeadUp,500);s.HeadAhead=Far(s.HeadAhead,500);s.Look=double.IsNaN(s.Look)||double.IsInfinity(s.Look)?0:Math.IEEERemainder(s.Look,2*Math.PI);
             s.WallLeft=s.WallLeft>0?Range(s.WallLeft,.5,60):0;s.WallRight=s.WallRight>0?Range(s.WallRight,.5,60):0;
             for(int i=0;i<4;i++){s.SlideAt[i]=Unit(s.SlideAt[i]);s.ContactAt[i]=Unit(s.ContactAt[i]);}

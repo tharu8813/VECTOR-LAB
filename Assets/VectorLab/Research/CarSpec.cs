@@ -48,7 +48,7 @@ namespace VectorLab.Research
             Name="Gourami",Mass=2050,DragArea=.68,FinalDrive=3.23,MaxWheelTorque=2350,ClutchCapacity=640,SpringRate=32000,Damping=3100,Cylinders=6,
             TireGrip=1.08,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,SteeringLock=35,
             ratios=new[]{4.17,2.34,1.52,1.14,.87,.69},reverse=3.4,torque=TurboSix,
-            EngineDrag=48,EngineDragPerRpm=.012,upLight=2400,upEased=3600,upFull=5900,downLight=1500,downFull=3000,downBelow=5300
+            EngineDrag=57,EngineDragPerRpm=.001,upLight=2400,upEased=3600,upFull=5900,downLight=1500,downFull=3000,downBelow=5300
         };
         public static CarSpec For(string name)=>name==Gourami.Name?Gourami:Sedan;
         // 520 Nm from 1700 to 4500 rpm, then 245 kW held to the red line.

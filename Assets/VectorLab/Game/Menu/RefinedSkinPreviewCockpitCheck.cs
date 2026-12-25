@@ -39,6 +39,12 @@ namespace VectorLab.Research
             cameraMode=RefinedDrivingHandling.CameraMode.Driver;
             controls.Washing=true;yield return Held(.4f);yield return MenuCheckPicture(folder,"07-washer-spray");yield return Held(.4f);MenuCheckRequire(controls.Spraying&&controls.Moving&&controls.Fluid<1,"Washer with its wipers");yield return MenuCheckPicture(folder,"07-washer");controls.Washing=false;
             yield return Held(6);MenuCheckRequire(!controls.Moving,"The wipers rest after the washer");yield return MenuCheckPicture(folder,"07-washed");
+            // The radio: a real station if there is a line to the internet, else it says that there is none.
+            MenuCheckRequire(!radio.On,"The radio is off until it is asked for");SwitchRadio();yield return Held(.3f);MenuCheckRequire(radio.Speaking,"The radio is on");yield return MenuCheckPicture(folder,"07-radio-tuning");
+            for(float late=Time.unscaledTime+15;Time.unscaledTime<late&&radio.Now==RadioStream.Condition.Tuning;)yield return null;
+            Debug.Log("VECTOR LAB RADIO HEARD | "+radio.Station.English+" "+radio.Now);yield return MenuCheckPicture(folder,"07-radio");
+            string first=radio.Station.Address;TurnRadio(1);yield return Held(.1f);MenuCheckRequire(radio.Station.Address!=first&&gameSettings.LastStation==radio.Station.Address,"The next station is remembered");
+            SwitchRadio();yield return Held(.1f);MenuCheckRequire(radio.Now==RadioStream.Condition.Off,"And off again");
             // The defroster and a button that finds no current.
             SwitchDefroster();SwitchDefroster();SwitchDefroster();yield return Held(1);MenuCheckRequire(controls.FrontDefrost>0&&controls.RearDefrost>0,"Defrosters warm up");yield return MenuCheckPicture(folder,"07-defroster");
             SwitchPower();yield return Held(1);MenuCheckRequire(controls.Supply==CarControls.Power.Accessory&&!controls.EngineOn&&!powertrain.EngineOn,"The button stops the engine");

@@ -129,6 +129,9 @@ namespace VectorLab.Research
             if(KeyPressed(DriveKey.Wipers))SwitchWipers();
             if(KeyPressed(DriveKey.Power))SwitchPower();
             if(KeyPressed(DriveKey.Defroster))SwitchDefroster();
+            if(KeyPressed(DriveKey.Radio))SwitchRadio();
+            if(KeyPressed(DriveKey.RadioNext))TurnRadio(1);
+            if(KeyPressed(DriveKey.RadioBack))TurnRadio(-1);
             if(KeyPressed(DriveKey.WindowPick))PickWindow();
             int window=(KeyHeld(DriveKey.WindowDown)?1:0)-(KeyHeld(DriveKey.WindowUp)?1:0);HoldWindows(window);
             controls.Washing=KeyHeld(DriveKey.Washer);
@@ -153,6 +156,7 @@ namespace VectorLab.Research
         private void WorkControls()
         {
             bool cranking=controls.Cranking;
+            WorkRadio();
             if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,Raining?weather.Rain:0);
             if(cranking&&controls.EngineOn)Toast(UiIcon.Ignition,PlayerText("EngineStarted"));
             bool inside=InDriverSeat;
@@ -252,6 +256,7 @@ namespace VectorLab.Research
                         for(int i=0;i<(soak?amount*60:60);i++)carView?.Blow(1/60f,Raining?(float)weather.Rain:0,shown,soak?0:amount,0,controls.Sweep);
                         break;
                     case "parking":spatialParkingBrake=true;break;
+                    case "radio":radio.Pick(CarRadio.Known[int.Parse(value)].Address);if(!radio.On)radio.Press();break;
                     default:throw new ArgumentException("Unknown control "+part);
                 }
             }

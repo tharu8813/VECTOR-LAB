@@ -54,6 +54,7 @@ namespace VectorLab.Research
             Play(!wreck?RefinedDrivingSound.Kind.Knock:(turn&256)==0?RefinedDrivingSound.Kind.Crash:RefinedDrivingSound.Kind.Crush,Mathf.Clamp01(gain*1.2f),.08,from,through:.45);
             impactCooldown=wreck?.3f:.16f;
         }
+        public DrivingSynth.Broadcast Station{set{if(voice!=null&&voice.Synth!=null)voice.Synth.Station=value;}}
         // The car's own loudspeaker. From behind the car the driver still has to hear it.
         public void Say(in CarChimes.Tone tone,double volume,bool inside,bool onFoot)
         {if(volume>0)Play(tone.Kind,tone.Gain*volume*(inside||onFoot?1:2.4),0,new DrivingSynth.Place(tone.Right,tone.Ahead),within:tone.Kind!=RefinedDrivingSound.Kind.Lock&&tone.Kind!=RefinedDrivingSound.Kind.Unlock);}

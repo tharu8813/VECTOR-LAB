@@ -33,6 +33,8 @@ namespace VectorLab.Research
             public double WallLeft,WallRight,Tunnel;
             // Other cars close by.
             public Passer NearA,NearB,NearC;
+            // The radio of the car, 0 to 1.
+            public double Radio;
             public int Surface,Cylinders;
             public bool Active;
         }
@@ -88,6 +90,11 @@ namespace VectorLab.Research
             state.Cylinders=state.Cylinders<3?4:Math.Min(8,state.Cylinders);
             lock(gate)target=state;
         }
+        // Fills both sides and says whether there is a broadcast; called from the audio thread.
+        public delegate bool Broadcast(float[] left,float[] right,int count,double rate);
+        public volatile Broadcast Station;
+        private float[] airL=new float[0],airR=new float[0];
+        private double radio,signal,loud=.09,static1,static2,leak,leakLow;
         private double Noise(){unchecked{seed=1664525u*seed+1013904223u;}return (seed>>8)/8388607.5-1;}
         private double Tune(double hertz)=>2*Math.Sin(Math.PI*Math.Min(hertz,rate/6.5)/rate);
         // Called from the audio thread.
@@ -100,6 +107,12 @@ namespace VectorLab.Research
             int frames=data.Length/channels,n=to.Cylinders;
             // Six cylinders have the longer pipes. There and back, in samples.
             int longA=(int)(rate*(n>4?.0079:.0066)),longB=(int)(rate*(n>4?.0093:.0077)),s1=(int)(rate*.0021),s2=(int)(rate*.0037),s3=(int)(rate*.0053);
+            var station=Station;bool tuned=station!=null&&to.Radio>0||radio>1e-4,received=false;
+            if(tuned)
+            {
+                if(airL.Length<frames){airL=new float[frames];airR=new float[frames];}
+                if(station!=null&&to.Radio>0)received=station(airL,airR,frames,rate);else{Array.Clear(airL,0,frames);Array.Clear(airR,0,frames);}
+            }
             Aim(to,channels==1,true);int e1=(int)(rate*.0113),e2=(int)(rate*.0171),e3=(int)(rate*.0237),e4=(int)(rate*.0311);
             double t1=Tune(1250),t2=Tune(2350),t3=Tune(4300),box=Tune(210),hollow=Tune(74);
             double rise=1-Math.Exp(-1/(.00022*rate)),end=1-Math.Exp(-2*Math.PI*1900/rate),lowEnd=1-Math.Exp(-2*Math.PI*170/rate),panel=1-Math.Exp(-2*Math.PI*620/rate);
@@ -211,6 +224,23 @@ namespace VectorLab.Research
                     double shutL=inside*(1-.66*openL-.24*openR),shutR=inside*(1-.66*openR-.24*openL);
                     left+=(cabL2*.80+boom.Band*.22+left*.30-left)*shutL;right+=(cabR2*.80+boom.Band*.22+right*.30-right)*shutR;
                     Buffet(white,other,ref left,ref right);
+                }
+                if(tuned)
+                {
+                    radio+=(to.Radio-radio)*easy;signal+=((received?1:0)-signal)*easy;
+                    double a=airL[i],b=airR[i];
+                    // Stations differ widely in how loud they send; the set evens that out slowly.
+                    if(received)loud+=((a*a+b*b)*.5-loud*loud)*(.4/rate)/Math.Max(.02,loud);
+                    double even=radio*Range(.10/Math.Max(.02,loud),.45,2.2)*signal;a*=even;b*=even;
+                    // Between stations a soft hiss.
+                    static1+=(white-static1)*.35;static2+=(static1-static2)*.05;double empty=(static1-static2)*.022*radio*(1-signal);a+=empty;b+=empty;
+                    left+=a*inside;right+=b*inside;
+                    if(inside<.999)
+                    {
+                        // Doors and glass let only the low part out, an open window more.
+                        double both=(a+b)*.5;leak+=(both-leak)*radioDoor;leakLow+=(leak-leakLow)*radioDoor;double gap=Math.Min(1,openL+openR),outside=(leakLow*.38+both*.42*gap)*(1-inside)*near;
+                        left+=outside*(1-.3*openR+.1*openL);right+=outside*(1-.3*openL+.1*openR);
+                    }
                 }
                 left+=withinL;right+=withinR;
                 // No standing offset, and never louder than full scale.

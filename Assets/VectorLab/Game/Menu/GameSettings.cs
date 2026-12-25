@@ -10,7 +10,7 @@ namespace VectorLab.Game.Menu
     {
         Forward, Reverse, Left, Right, Brake, ParkingBrake, GearUp, GearDown, LeverBack, LeverOn, Starter,
         Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn,
-        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
+        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Radio, RadioNext, RadioBack, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
     }
     public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
@@ -28,7 +28,7 @@ namespace VectorLab.Game.Menu
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
-            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","End","PageDown","PageUp","LeftBracket","RightBracket","F","R","C","Y","T","J","H","M","P"};
+            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","End","PageDown","PageUp","LeftBracket","RightBracket","Insert","Home","Delete","F","R","C","Y","T","J","H","M","P"};
         private static readonly int[] DefaultPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;
@@ -52,6 +52,9 @@ namespace VectorLab.Game.Menu
         public float Volume=1,SteeringSensitivity=1;
         // Beeps and chimes of the car itself, 0 to 1.
         public float Chimes=1;
+        // The radio of the car, 0 to 1, and the address of the station it was left on.
+        public float RadioVolume=.6f;
+        public string LastStation="";
         // Turning the view with the mouse or the right stick, and the size of texts and instruments.
         public const float MinCameraSpeed=.25f,MaxCameraSpeed=2,MaxCameraShake=1.5f;
         public static readonly float[] UiScales={.8f,.9f,1,1.1f,1.2f,1.35f,1.5f};
@@ -221,7 +224,7 @@ namespace VectorLab.Game.Menu
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
             Line("height",Height.ToString(CultureInfo.InvariantCulture));
             Line("fullscreen",Flag(Fullscreen));
-            Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("captions",Flag(Captions));
+            Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
@@ -275,6 +278,8 @@ namespace VectorLab.Game.Menu
             if(Has("fullscreen",out item))bad|=!Flagged(item,ref settings.Fullscreen);
             if(Has("volume",out item))bad|=!Ranged(item,0,1,ref settings.Volume);
             if(Has("chimes",out item))bad|=!Ranged(item,0,1,ref settings.Chimes);
+            if(Has("radio",out item))bad|=!Ranged(item,0,1,ref settings.RadioVolume);
+            if(Has("lastStation",out item)&&item is string station&&station.Length<=2000)settings.LastStation=station;
             if(Has("captions",out item))bad|=!Flagged(item,ref settings.Captions);
             if(Has("mph",out item))bad|=!Flagged(item,ref settings.Mph);
             if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);
