@@ -18,7 +18,7 @@ namespace VectorLab.Research
         // Compensate this numerical requirement at launch, fade it out as
         // the ordinary normalized-slip reference becomes well conditioned.
         public static double RimCeiling(double alignedSpeed,double radius,double inertia,
-            double load,double surface,double dt,bool compensateLaunch=true,double driftAllowance=0)
+            double load,double surface,double dt,bool compensateLaunch=true,double driftAllowance=0,bool wholeFriction=false)
         {
             double target=TargetSlip(surface,driftAllowance);
             double aligned=Math.Max(0,alignedSpeed);
@@ -27,10 +27,13 @@ namespace VectorLab.Research
             double fade=Math.Max(0,Math.Min(1,(LaunchFadeEnd-aligned)/(LaunchFadeEnd-LaunchFadeStart)));
             double frictionImpulse=RefinedTireFriction.LongitudinalMu*surface*load*dt;
             double rollingInverse=1.0/RefinedUnsprungSuspension.WheelMass+radius*radius/inertia;
-            return ceiling+fade*frictionImpulse*rollingInverse;
+            ceiling+=fade*frictionImpulse*rollingInverse;
+            // Between walking pace and about 8 m/s the slip reference alone is still smaller than what
+            // one step needs to pass on the friction of the road: the engine is cut without any wheelspin.
+            return wholeFriction?Math.Max(ceiling,aligned+frictionImpulse*rollingInverse):ceiling;
         }
         public static double Limit(double speed,double omega,double radius,double inertia,double requested,
-            double load,double surface,double dt,bool compensateLaunch=true,double driftAllowance=0)
+            double load,double surface,double dt,bool compensateLaunch=true,double driftAllowance=0,bool wholeFriction=false)
         {
             if(!Finite(speed)||!Finite(omega)||!Finite(radius)||radius<=0||!Finite(inertia)||inertia<=0||
                 !Finite(requested)||Math.Abs(requested)>RefinedWheelRotation.MaximumTorque||
@@ -41,7 +44,7 @@ namespace VectorLab.Research
             double direction=Math.Sign(requested),u=direction*speed;
             // Opposite travel uses the strict legacy limit; the normal
             // powertrain also prevents drive against existing motion.
-            double rimLimit=RimCeiling(u,radius,inertia,load,surface,dt,compensateLaunch&&u>=0,requested>0&&speed>0?driftAllowance:0);
+            double rimLimit=RimCeiling(u,radius,inertia,load,surface,dt,compensateLaunch&&u>=0,requested>0&&speed>0?driftAllowance:0,wholeFriction);
             double room=(rimLimit/radius-direction*omega)*inertia/dt;
             return direction*Math.Min(Math.Abs(requested),Math.Max(0,room));
         }

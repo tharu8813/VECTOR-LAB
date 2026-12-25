@@ -25,6 +25,8 @@ namespace VectorLab.Research
         // Of the tyres against the plain ones, and the service brake at one wheel for the frame's mass.
         public double TireGrip { get; private set; }=1;
         public double BrakeTorque { get; private set; }=900;
+        // Most the front wheels turn on the road, degrees.
+        public float SteeringLock { get; private set; }=RefinedDrivingHandling.MaximumSteering;
         // Without drive while the gear changes.
         public double ShiftSeconds { get; private set; }=.22;
         // Chooses gears by the speed of the car, not of a spinning wheel.
@@ -41,7 +43,7 @@ namespace VectorLab.Research
         public static readonly CarSpec Gourami=new CarSpec
         {
             Name="Gourami",Mass=2050,DragArea=.68,FinalDrive=3.23,MaxWheelTorque=2350,ClutchCapacity=640,SpringRate=32000,Damping=3100,Cylinders=6,
-            TireGrip=1.08,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,
+            TireGrip=1.08,BrakeTorque=1250,ShiftSeconds=.12,knowsRoadSpeed=true,SteeringLock=35,
             ratios=new[]{4.17,2.34,1.52,1.14,.87,.69},reverse=3.4,torque=TurboSix,
             upLight=2400,upFull=5900,downLight=1200,downFull=3000,downBelow=5300
         };
@@ -64,6 +66,8 @@ namespace VectorLab.Research
         internal double GearboxRpm(double wheelRpm,double speed)=>knowsRoadSpeed?
             Math.Min(wheelRpm,Math.Abs(speed)/RefinedUnsprungSuspension.Radius*30/Math.PI*1.1):wheelRpm;
         internal bool ChangeUp(double rpm,double pedal)=>rpm>upLight+(upFull-upLight)*pedal;
+        // Foot off: the gearbox does not hold the gear it was floored in for ever.
+        internal bool EasesUp(double rpm,double released)=>knowsRoadSpeed&&released>=1&&rpm>upLight;
         internal bool ChangeDown(double rpm,double lowerGearRpm,double pedal)=>
             rpm<downLight+(downFull-downLight)*pedal&&lowerGearRpm<Math.Min(downBelow,.9*(upLight+(upFull-upLight)*pedal));
     }

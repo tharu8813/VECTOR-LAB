@@ -320,6 +320,8 @@ namespace VectorLab
         private static string Ram(int stand,double speed,out bool broken,out double before,out double after,out CityLife life,out float dent)
         {
             life=new CityLife(0,0,parked:false);var s=Drive(life);var pole=SpatialCityScenery.Stands[stand];before=after=0;
+            // This driver was tuned on 26 degrees of lock: the same angles as before, so the same blow.
+            float lockShare=RefinedDrivingHandling.MaximumSteering/s.Car.SteeringLock;
             // Only this pole and the houses: trees and other poles are out of the way.
             for(int i=0;i<s.ObstacleField.Count;i++)if(i!=pole.Solid&&s.ObstacleField.Box(i).Max.y<=3)s.ObstacleField.Remove(i);
             int since=0;
@@ -328,7 +330,7 @@ namespace VectorLab
                 var c=s.Center;var to=pole.Foot-c;var gate=Gate(pole)-c;if(gate.z>1&&since==0)to=gate;to.y=0;var h=s.Heading;h.y=0;h=h.normalized;double v=s.ForwardSpeed,off=Math.Atan2(Vector3.Dot(to,Vector3.Cross(Vector3.up,h)),Vector3.Dot(to,h));
                 double want=(pole.Foot-c).magnitude>16?Math.Max(8,speed):speed;bool struck=since>0||(pole.Foot-c).magnitude<4&&v<before-.25;if(!struck)before=(pole.Foot-c).magnitude<6?Math.Max(before,v):v;else since++;
                 if(since==60)after=v;
-                life.Before(s);s.Step(struck?new RefinedSpatialDrivingSession.Input(0f,0f,since>60?1f:0f,0f):new RefinedSpatialDrivingSession.Input(v<want?Mathf.Clamp01((float)(want-v)):0f,0f,v>want+.3?.4f:0f,Mathf.Clamp((float)off*2.2f,-1,1)));
+                life.Before(s);s.Step(struck?new RefinedSpatialDrivingSession.Input(0f,0f,since>60?1f:0f,0f):new RefinedSpatialDrivingSession.Input(v<want?Mathf.Clamp01((float)(want-v)):0f,0f,v>want+.3?.4f:0f,Mathf.Clamp((float)off*2.2f,-1,1)*lockShare));
                 life.After(s);
             }
             broken=life.Poles.IsBroken(stand);dent=0;var node=s.Rig.Solver;var model=s.Rig.Model;
