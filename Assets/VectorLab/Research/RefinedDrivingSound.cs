@@ -6,7 +6,7 @@ namespace VectorLab.Research
     public static class RefinedDrivingSound
     {
         public const int SampleRate=48000;
-        public enum Kind { Knock, Crash, Crush, Shift, GlassCrack, GlassBreak, RelayOn, RelayOff, Lever, Ratchet, Wiper, Starter }
+        public enum Kind { Knock, Crash, Crush, Shift, GlassCrack, GlassBreak, RelayOn, RelayOff, Lever, Ratchet, Wiper, Starter, Kerb }
         // Below this gain a hit is only a knock.
         public const float CrashGain=.34f;
         private static double Unit(double x)=>double.IsNaN(x)||double.IsInfinity(x)?0:Math.Max(0,Math.Min(1,x));
@@ -17,7 +17,7 @@ namespace VectorLab.Research
         }
         public static float ImpactGain(double impulse)=>impulse<45?0:(float)(.8*Math.Sqrt(Unit(impulse/2400)));
         public static double Seconds(Kind kind)=>kind==Kind.Knock?.4:kind==Kind.Crash?1.3:kind==Kind.Crush?1.5:kind==Kind.Shift?.16:kind==Kind.GlassCrack?.35:kind==Kind.GlassBreak?1.4:
-            kind==Kind.RelayOn||kind==Kind.RelayOff?.06:kind==Kind.Lever?.14:kind==Kind.Ratchet?.42:kind==Kind.Wiper?.55:CarControls.CrankSeconds+.05;
+            kind==Kind.RelayOn||kind==Kind.RelayOff?.06:kind==Kind.Lever?.14:kind==Kind.Ratchet?.42:kind==Kind.Wiper?.55:kind==Kind.Kerb?.32:CarControls.CrankSeconds+.05;
         public static float[] Generate(Kind kind)
         {
             if(!Enum.IsDefined(typeof(Kind),kind))throw new ArgumentOutOfRangeException(nameof(kind));
@@ -79,6 +79,11 @@ namespace VectorLab.Research
                 for(int i=0;i<mix.Length;i++){double t=i/(double)SampleRate,beat=.5+.5*Math.Cos(2*Math.PI*t/.115);phase+=2*Math.PI*(430-90*beat)/SampleRate;
                     mix[i]=Math.Min(1,t*40)*(.30*Math.Sin(phase)+.16*Math.Sin(2*phase+.4)+.10*Math.Sin(5*phase))*(.6+.4*(1-beat));}
                 for(double at=0;at<CarControls.CrankSeconds;at+=.115)Strike(at,95,30,.8,.6);
+            }
+            else if(kind==Kind.Kerb)
+            {
+                // A tyre slapping an edge: the wheel on its spring, the air inside the tyre, the rubber. No metal.
+                Strike(0,62,19,1,.05,.5);Strike(.001,128,34,.5,.35,.2);Strike(0,212,46,.34,.45);Strike(0,560,95,.42,1);Strike(.055,84,30,.22,.3);
             }
             double peak=0;foreach(double v in mix)peak=Math.Max(peak,Math.Abs(v));
             var pcm=new float[mix.Length];

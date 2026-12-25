@@ -28,6 +28,8 @@ namespace VectorLab.Research
     {
         // Strongest slide of a tyre and the share of wheels on the ground, 0 to 1.
         public float Slide,Contact;
+        // How far the fire of the engine has spread, 0 to 1.
+        public float Fire;
         // 0 asphalt, 1 dirt, 2 grass.
         public int Surface,CrackedWindows,BrokenWindows;
         public long Sparks;

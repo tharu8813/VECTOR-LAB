@@ -25,7 +25,7 @@ namespace VectorLab.Research
         private float UiHeight=>Screen.height/menuScale;
         private void PrepareMenuStyles()
         {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f)*gameSettings.UiScale;
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f)*(menu!=null&&(menu.Open||menuLoad!=null)?Mathf.Min(GameSettings.MostMenuScale,gameSettings.UiScale):gameSettings.UiScale);
             if(menuTitle!=null&&scale==menuScale)return;
             menuScale=scale;
             // The system's Korean face; Unity's own font falls back to it elsewhere.

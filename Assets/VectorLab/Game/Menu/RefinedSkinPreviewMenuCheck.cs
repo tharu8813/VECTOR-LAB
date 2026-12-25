@@ -80,6 +80,14 @@ namespace VectorLab.Research
             MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
             MenuCheckRequire(hour>SpatialSkyClock.EveningHour+.03&&TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time passes at the wheel");gameSettings.Flow=TimeFlow.Still;
             MenuCheckRequire(departed,"And are gone while driving");yield return MenuCheckPicture(folder,"07-driving-mph");yield return UxCheck(folder);
+            // Subtitles beside the instruments, at the usual and at the largest size.
+            float sizeNow=gameSettings.UiScale;gameSettings.Captions=true;
+            foreach(float size in new[]{1f,1.5f})
+            {
+                gameSettings.UiScale=size;soundCaptions.Hear(SoundCaptions.Sound.Kerb,0,9);soundCaptions.Hear(SoundCaptions.Sound.Kerb,2,9);soundCaptions.Hear(SoundCaptions.Sound.Skid,seconds:9);
+                yield return MenuCheckPicture(folder,"07-captions-"+(size>1?"large":"usual"));MenuCheckRequire(soundCaptions.Shown.Count==3,"Subtitles stay as long as they should");
+            }
+            gameSettings.Captions=false;yield return null;yield return null;MenuCheckRequire(soundCaptions.Shown.Count==0,"No subtitles when they are off");gameSettings.UiScale=sizeNow;
             spatialParkingBrake=true;yield return MenuCheckPicture(folder,"07-driving-notice");spatialParkingBrake=false;
             // Switches and levers in the running game.
             // In the game's own time: a busy computer runs slower than the clock.
