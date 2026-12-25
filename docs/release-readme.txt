@@ -48,3 +48,4 @@ Traffic cars, petrol pumps and umbrellas: this work is based on "Generic passeng
 Free 3D Model" by Horrd (https://sketchfab.com/horrd) and "Elegant umbrella" by Araon
 (https://sketchfab.com/araon), licensed under CC BY 4.0, changed for this game. See Fleet-license.txt.
 People: Microsoft Rocketbox Avatar Library, MIT, copyright (c) 2020 Microsoft. See Rocketbox-license.txt.
+Street furniture (hydrants, bins, switch boxes, planters, manhole covers): Poly Haven (https://polyhaven.com), CC0.

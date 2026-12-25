@@ -14,7 +14,9 @@ namespace VectorLab.Research
             OfficeTwo, BrickTwo, TileTwo, GlassTwo, ApartmentTwo,
             // Homes, parks and the ring road.
             RoofGreen, RoofTile, RoofRed, Sand, Water, Cable, RoadSign, Panel, LineWhite, LineYellow, Forest, TreeLine,
-            ShopGlass, Red, Wood, Gutter }
+            ShopGlass, Red, Wood, Gutter,
+            // Things with pictures of their own: hydrants, bins, switch boxes, planters and covers.
+            Street }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -52,7 +54,9 @@ namespace VectorLab.Research
         {
             public Vector3 Foot;
             public int Solid,Lantern=-1;
-            public bool Red;
+            // What is drawn in place of the rods, and the way it faces.
+            public string Thing;
+            public Vector3 Way;
             // Ns within a few hundredths of a second.
             public float Limit;
             public readonly List<(Vector3 A,Vector3 B,float Ra,float Rb)> Rods=new List<(Vector3,Vector3,float,float)>();
@@ -97,6 +101,7 @@ namespace VectorLab.Research
         private static List<(float X0,float X1,float Z0,float Z1,float Y,Part Part)> sheets;
         private static List<(float X,float Z,float R)> pools;
         private static List<(Vector3 Center,float R)> bushes;
+        private static List<(string Name,Vector3 At,Vector3 Way)> things;
         private static Dice dice;
         public static IReadOnlyList<Building> Buildings{get{Lay();return buildings;}}
         public static IReadOnlyList<Lantern> Lanterns{get{Lay();return lanterns;}}
@@ -118,7 +123,7 @@ namespace VectorLab.Research
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
-            bushes=new List<(Vector3,float)>();dice=new Dice(20261224);
+            bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();dice=new Dice(20261224);
             foreach(var b in SpatialCity.Blocks)Fill(b);
             Surroundings();
             foreach(var l in SpatialCity.Links)Furnish(l);
@@ -269,7 +274,7 @@ namespace VectorLab.Research
         {
             switch(part)
             {
-                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:return 200;case Part.Gutter:return 260;case Part.ShopGlass:return 160;
+                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:return 160;
                 case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:return 480;
             }
             return float.PositiveInfinity;
@@ -293,6 +298,7 @@ namespace VectorLab.Research
                 if(!owned.TryGetValue(b,out var shares))owned.Add(b,shares=new List<Share>());shares.Add(new Share(k,first,b.Corners-first));
             }
             foreach(var b in bits)On(b.Part,b.Center.x,b.Center.z).Box(b.Center.x-b.Size.x*.5f,b.Center.x+b.Size.x*.5f,b.Center.y-b.Size.y*.5f,b.Center.y+b.Size.y*.5f,b.Center.z-b.Size.z*.5f,b.Center.z+b.Size.z*.5f,true);
+            foreach(var t in things)StreetThings.Draw(On(Part.Street,t.At.x,t.At.z),t.Name,t.At,t.Way);
             foreach(var t in trees)
             {
                 var dice=new Dice((int)(t.Foot.x*100)*7919^(int)(t.Foot.z*100));float h=t.Height;
@@ -310,11 +316,12 @@ namespace VectorLab.Research
             }
             return list;
         }
-        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Red};
+        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street};
         // What a pole has of one material, moved by "shift".
         private static void DrawStand(Stand s,Part part,MapBuilder b,Vector3 shift)
         {
-            if(part==(s.Red?Part.Red:Part.Metal))foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
+            if(s.Thing!=null){if(part==Part.Street)StreetThings.Draw(b,s.Thing,s.Foot+shift,s.Way);return;}
+            if(part==Part.Metal)foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
             if(part==Part.RoadSign||part==Part.Metal)foreach(var sign in s.Boards)DrawBoard(b,sign,shift,part==Part.Metal);
             if((part==Part.Metal||part==Part.Lamp)&&s.Lantern>=0)
             {

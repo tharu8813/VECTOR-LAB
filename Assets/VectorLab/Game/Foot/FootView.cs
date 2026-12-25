@@ -57,7 +57,7 @@ namespace VectorLab.Research
                 if(part=="head"&&m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.36f);
             }
             renderer=root.AddComponent<SkinnedMeshRenderer>();renderer.sharedMesh=mesh;renderer.bones=bones;renderer.rootBone=root.transform;renderer.sharedMaterials=materials.ToArray();
-            renderer.localBounds=new Bounds(new Vector3(0,.9f,0),new Vector3(2.4f,2.6f,2.4f));renderer.skinnedMotionVectors=false;
+            renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.4f,2.6f,4.2f));renderer.skinnedMotionVectors=false;
         }
         private CarBoarding boarding;
         private Vector3? handAim;
@@ -92,10 +92,10 @@ namespace VectorLab.Research
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
         }
         // Gives back the height of the ground the figure stands on, smoothed over kerbs.
-        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0)
+        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false)
         {
             if(!root.activeSelf)root.SetActive(true);
-            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis);if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
+            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
             Close(0,0);stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis);
             // One hand cannot hold two things.
             float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue;
@@ -107,11 +107,11 @@ namespace VectorLab.Research
             }
             if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
-            root.transform.localPosition=new Vector3((float)x,stance.Body+.13f*lie,(float)z);
-            root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(86*lie,0,0);
+            root.transform.localPosition=new Vector3((float)x,stance.Body,(float)z);
+            root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             Place(pelvis,true);
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
-            float away=(eye-(root.transform.localPosition+Vector3.up*(1.5f*(1-lie)))).magnitude;renderer.enabled=away>.55f;
+            float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=away>.55f;
             // Nor should the cloth fill the picture.
             if(umbrella!=null){bool shown=open&&away>.9f;if(umbrella.gameObject.activeSelf!=shown)umbrella.gameObject.SetActive(shown);}
             return stance.Body;

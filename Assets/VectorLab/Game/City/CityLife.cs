@@ -474,14 +474,14 @@ namespace VectorLab.Research
             p.Since+=Dt;if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
             if(p.Doing==Doing.Down)
             {
-                p.Lying=Math.Min(1,p.Lying+Dt/.35);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
+                p.Lying=Math.Min(1,p.Lying+Dt/FootPlayer.FallTime);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
                 p.Position+=p.Velocity*Dt;
                 if(p.Since>4.5){p.Doing=Doing.Rise;p.Since=0;}
                 Register(p,true);return;
             }
             if(p.Doing==Doing.Rise)
             {
-                p.Lying=Math.Max(0,p.Lying-Dt/1.4);
+                p.Lying=Math.Max(0,p.Lying-Dt/FootPlayer.RiseTime);
                 // Off the road by the shortest way, then on as planned.
                 if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;p.Path.Insert(0,new Goal{P=Pavement(p.Position),OnRoad=true});}
                 Register(p,true);return;

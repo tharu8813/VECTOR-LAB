@@ -12,7 +12,7 @@ namespace VectorLab.Research
         // Metres per second: an easy walk and a steady run.
         public const double Walk=1.45,Run=4;
         // A car this fast on its way into somebody knocks them over, as it does the people of the town.
-        public const double KnockSpeed=1.2,Lies=2.6,FallTime=.35,RiseTime=1.4;
+        public const double KnockSpeed=1.2,Lies=2.2,FallTime=.68,RiseTime=2.5;
         // A body has weight: it takes a step to get going, two to stop from a run, and wide bends at speed.
         public const double WalkStart=2.5,RunStart=3.3,WalkStop=3.0,RunStop=4.6,TurnRate=5.2,Grip=6.5;
         public enum Doing { Upright, Down, Rise }

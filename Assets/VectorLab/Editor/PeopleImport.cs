@@ -10,23 +10,30 @@ using VectorLab.Research;
 namespace VectorLab
 {
     // Makes Game/City/Resources/People/People.bytes out of the Rocketbox library.
-    //   VECTOR_ROCKETBOX=<folder> ... -executeMethod VectorLab.PeopleImport.Create
+    //   VECTOR_ROCKETBOX=<folder>[;<folder>] ... -executeMethod VectorLab.PeopleImport.Create
     // Pictures come from tools/PeopleImport.
     public static class PeopleImport
     {
         private const string Work="Assets/_RocketboxImport/",Out="Assets/VectorLab/Game/City/Resources/People/People.bytes";
         private static readonly string[] Names={"Pelvis","Spine","Spine1","Spine2","Neck","Head","L Clavicle","L UpperArm","L Forearm","L Hand","R Clavicle","R UpperArm","R Forearm","R Hand",
             "L Thigh","L Calf","L Foot","L Toe0","R Thigh","R Calf","R Foot","R Toe0"};
-        private static readonly string[] Clips={"idle_neutral_01","walk_neutral_01","walk_fast_01"};
+        // In the order of TownPeople.Kind.
+        private static readonly string[] Clips={"idle_neutral_01","walk_neutral_01","walk_fast_01","walk_slow_01","run_slow_01","run_neutral_01","run_fast_01",
+            "idle_waiting_01","idle_look_around_01","cell_phone_textmessage","cell_phone_talk_01","gestic_talk_neutral_01","gestic_listen_neutral_01","umbrella_idle_01","sit_chair_idle_neutral_01"};
         public static void Create()
         {
             string from=Environment.GetEnvironmentVariable("VECTOR_ROCKETBOX");
-            if(string.IsNullOrEmpty(from)||!Directory.Exists(from))throw new InvalidOperationException("Set VECTOR_ROCKETBOX to the library's folder");
+            if(string.IsNullOrEmpty(from)||!from.Split(';').All(Directory.Exists))throw new InvalidOperationException("Set VECTOR_ROCKETBOX to the library's folder");
             if(Directory.Exists(Work))throw new InvalidOperationException(Work+" is in the way");
             Directory.CreateDirectory(Work);
             try
             {
-                foreach(string file in Directory.GetFiles(from,"*.fbx",SearchOption.AllDirectories))File.Copy(file,Work+Path.GetFileName(file).Replace(".max",""));
+                foreach(string folder in from.Split(';'))foreach(string file in Directory.GetFiles(folder,"*.fbx",SearchOption.AllDirectories))
+                {
+                    // Of the moves only those that are kept.
+                    string name=Path.GetFileNameWithoutExtension(file).Replace(".max","");if(!name.Contains("ale_")&&!Clips.Any(c=>name=="f_"+c||name=="m_"+c))continue;
+                    File.Copy(file,Work+name+".fbx");
+                }
                 AssetDatabase.Refresh();
                 foreach(string file in Directory.GetFiles(Work,"*.fbx"))
                 {
@@ -36,7 +43,7 @@ namespace VectorLab
                 var stream=new MemoryStream();var w=new BinaryWriter(stream,Encoding.UTF8);w.Write(Encoding.ASCII.GetBytes(TownPeople.Magic));
                 var files=Directory.GetFiles(Work,"*.fbx").Select(Path.GetFileNameWithoutExtension).Where(n=>n.Contains("ale_")).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
                 w.Write(files.Length);foreach(string name in files)Person(w,name);
-                w.Write(6);foreach(string s in new[]{"f_","m_"})foreach(string clip in Clips)Move(w,s+clip);
+                w.Write(2*Clips.Length);foreach(string s in new[]{"f_","m_"})foreach(string clip in Clips)Move(w,s+clip);
                 var data=stream.ToArray();TownPeople.Parse(data);File.WriteAllBytes(Out,data);AssetDatabase.ImportAsset(Out);
                 Debug.Log("PEOPLE IMPORT PASS | "+files.Length+" people, "+data.Length/1024+" KB");
             }
@@ -132,17 +139,24 @@ namespace VectorLab
             foreach(var list in lists){w.Write(list.Count);total+=list.Count/3;foreach(int i in list)w.Write((ushort)i);}
             return made.Count+"v"+total+"t";
         }
+        // Pelvis over the toes of the figure that made the moves, standing.
+        private static readonly Dictionary<string,float> standing=new Dictionary<string,float>();
+        private static float Standing(string who)
+        {
+            if(standing.TryGetValue(who,out float leg))return leg;var go=Load(who+Clips[0]);var bones=Kept(BonesOf(go));var clip=Clip(who+Clips[0]);
+            for(float t=0;t<clip.length;t+=.1f){clip.SampleAnimation(go,t);leg=Mathf.Max(leg,bones[0].position.y-Mathf.Min(bones[17].position.y,bones[21].position.y));}
+            UnityEngine.Object.DestroyImmediate(go);return standing[who]=leg;
+        }
         private static void Move(BinaryWriter w,string name)
         {
-            var go=Load(name);var clip=Clip(name);var bones=Kept(BonesOf(go));bool walks=name.Contains("walk");
+            var go=Load(name);var clip=Clip(name);var bones=Kept(BonesOf(go));bool walks=name.Contains("walk")||name.Contains("run");
             // The length of the legs tells heights of this rig apart from anybody else's.
-            clip.SampleAnimation(go,0);var turn=Facing(bones);float leg=0;
+            clip.SampleAnimation(go,0);var turn=Facing(bones);float leg=Standing(name.Substring(0,2));
             const int rate=60;int all=Mathf.RoundToInt(clip.length*rate)+1;var turns=new Quaternion[all][];var hips=new Vector3[all];var feet=new float[all];
             void Sample(int f)
             {
                 clip.SampleAnimation(go,f/(float)rate);turns[f]=bones.Select(b=>turn*b.rotation).ToArray();hips[f]=turn*bones[0].position;
                 feet[f]=(turn*(bones[16].position-bones[20].position)).z;
-                float low=Mathf.Min((bones[17].position).y,bones[21].position.y);leg=Mathf.Max(leg,hips[f].y-low);
             }
             for(int f=0;f<all;f++)Sample(f);
             if(walks)

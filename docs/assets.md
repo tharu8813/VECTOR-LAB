@@ -16,12 +16,19 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 
 ## Rocketbox people (the town)
 
-- Source: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), branch master, 104 files (16 adults, 10 moves, licence), each checked against the git hash GitHub lists for it.
+- Source: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), branch master, 150 files (16 adults, 56 moves, licence), each checked against the git hash GitHub lists for it.
 - License: MIT, copyright (c) 2020 Microsoft. Full text: `Assets/VectorLab/Game/City/Rocketbox-license.txt`; it has to travel with every release.
 - People: Female_Adult 01, 03, 05, 08, 11, 14; Male_Adult 01, 04, 05, 08, 12, 16; Business_Female 01, 03; Business_Male 01, 04. No children, because people can be hit by cars.
-- Changes: 81 bones joined into 22, two simpler shapes for further away, pictures shrunk to 1024 pixels, one standing move and two walks for women and for men.
+- Changes: 81 bones joined into 22, two simpler shapes for further away, pictures shrunk to 1024 pixels, fifteen moves each for women and for men: standing (4 ways), three walks, three runs, telephone at the ear and in the hand, talking, listening, holding an umbrella and sitting. The fall and the way up again are our own (`PersonFall`).
 - Pictures: `node tools/PeopleImport/textures.cjs <library> <png folder>`, then `tools/PeopleImport/convert.ps1`.
-- Result: `Assets/VectorLab/Game/City/Resources/People/People.bytes`, made in Unity by `VectorLab.PeopleImport.Create` with `VECTOR_ROCKETBOX` naming the library's folder, SHA-256 `83fc736a0b71e7488f54c1895570dbeff67676e195cbef1e269aa57d82533a5b`. +X right, +Y up from the soles, +Z forward, metres.
+- Result: `Assets/VectorLab/Game/City/Resources/People/People.bytes`, made in Unity by `VectorLab.PeopleImport.Create` with `VECTOR_ROCKETBOX` naming the library's folders with ; between them, SHA-256 `994c7a000d20c36777b1b13bb79df388e72607fcf3d12229c6886b2a30514c8c`. +X right, +Y up from the soles, +Z forward, metres.
+
+## Street furniture (the town)
+
+- Source: [Poly Haven](https://polyhaven.com/models), CC0, 1k glTF downloads: fire_hydrant, metal_trash_can, utility_box_01, planter_box_01, water_manhole_cover.
+- License: CC0 1.0, nothing has to be named; we thank them anyway.
+- Changes: 700 to 1700 triangles each, one sheet of pictures for all, the cover pressed nearly level with the road, painted metal made less shiny.
+- Result: `Street.bytes` (SHA-256 `93aaccba2f2e684d886c8af2803cab44bf63ab5da94fc7c16cec79991a578184`) with its pictures in `Assets/VectorLab/Game/City/Resources/Street/`, made by `node tools/StreetImport/street.cjs <downloads> <out>` and `tools/StreetImport/maps.ps1`.
 
 ## Traffic, petrol pumps and umbrella (the town)
 

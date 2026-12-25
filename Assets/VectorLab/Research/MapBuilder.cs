@@ -56,6 +56,13 @@ namespace VectorLab.Research
             for(int i=0;i+1<rows;i++)for(int k=0;k+1<cols;k++)
             {int a=first+i*cols+k,b=a+1,c=a+cols,d=c+1;triangles.AddRange(flip?new[]{a,d,b,a,c,d}:new[]{a,b,d,a,d,c});}
         }
+        // A finished shape with its own pictures, its front turned the level way "way".
+        public void Thing(Vector3[] v,Vector3[] n,float[] u,float[] w,int[] t,Vector3 at,Vector3 way)
+        {
+            int first=vertices.Count;var right=Vector3.Cross(Vector3.up,way);Vector3 Turned(Vector3 p)=>right*p.x+Vector3.up*p.y+way*p.z;
+            for(int i=0;i<v.Length;i++){vertices.Add(at+Turned(v[i]));normals.Add(Turned(n[i]).normalized);uv.Add(new Vector3(u[i],w[i],0));}
+            foreach(int i in t)triangles.Add(first+i);
+        }
         // An upright picture lit from above from every side, like the trees it shows.
         public void Card(Vector3 a,Vector3 b,float highA,float highB,float u0,float u1)
         {

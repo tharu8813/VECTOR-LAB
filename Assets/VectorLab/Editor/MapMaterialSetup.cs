@@ -10,7 +10,7 @@ namespace VectorLab
     public sealed class MapMaterialSetup:AssetPostprocessor
     {
         public const string Folder="Assets/VectorLab/Game/Hdrp/Resources/Surfaces/";
-        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/";
+        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/",Street="Assets/VectorLab/Game/City/Resources/Street/";
         private void OnPreprocessTexture()
         {
             if(assetPath.StartsWith(People,StringComparison.Ordinal))
@@ -20,6 +20,11 @@ namespace VectorLab
                 picture.mipMapsPreserveCoverage=hair;picture.alphaTestReferenceValue=.35f;picture.alphaIsTransparency=hair;return;
             }
             if(assetPath.StartsWith(Fleet,StringComparison.Ordinal)){var picture=(TextureImporter)assetImporter;picture.maxTextureSize=2048;picture.anisoLevel=4;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;}
+            if(assetPath.StartsWith(Street,StringComparison.Ordinal))
+            {
+                var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("Normal");picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps&&!assetPath.Contains("Mask");
+                picture.npotScale=TextureImporterNPOTScale.None;picture.maxTextureSize=4096;picture.anisoLevel=4;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;
+            }
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
             bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal)||name.EndsWith("Mask",StringComparison.Ordinal),
@@ -93,6 +98,8 @@ namespace VectorLab
             }
             foreach(var lit in new[]{("Shop",.88f),("Sign",.45f),("Banner",.45f)})
             {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
+            Texture2D Things(string file){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(Street+file);if(t==null)throw new InvalidOperationException("Missing picture "+file);return t;}
+            var things=Make("Street","Paint",0,1);things.SetTexture("_BaseColorMap",Things("Street.jpg"));things.SetTexture("_NormalMap",Things("StreetNormal.jpg"));things.SetTexture("_MaskMap",Things("StreetMask.png"));
             Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");
             Make("Leather","Leather",.25f,.42f,normal:"LeatherNormal");Make("SeatPleats","SeatPleats",1,.42f,normal:"SeatPleatsNormal");
             Make("Sand","Sand",24,.08f,"ConcreteDetail",1.3f);Make("RoadSign","RoadSign",0,.5f);Make("Forest","Forest",64,.06f,normal:"ForestNormal");

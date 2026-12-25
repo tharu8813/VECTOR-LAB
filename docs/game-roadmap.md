@@ -215,6 +215,7 @@
 - **유리와 전조등(2026-12-25).** 유리는 충격의 방향과 위치를 구분한다. 정면 50 km/h에서는 앞뒤 유리에 금이 가고 옆유리는 버틴다. 전조등은 주변이 20 cm 밀리면 꺼진다.
 - **페달을 뗀 뒤의 감속(2026-12-25).** Gourami의 엔진 저항을 늘렸다. 50 km/h에서 설 때까지 25초 192 m가 14초 109 m가 됐다. 실차 측정 자료를 찾지 못해 추정한 값이다.
 - **경고음(2026-12-25).** 후진 변경음, 앞뒤 주차 센서(가까울수록 빨라짐), 안전벨트와 문 열림, 고장, 추돌 경고, 충돌 뒤 경적과 비상등, 시동과 잠금 소리를 넣었다(`CarChimes`, `ParkingSensors`, 검사 `car-chimes`). 설정 "차량 알림음"에서 크기를 바꾼다. 와이퍼 소리는 낮고 작게 바꿨다.
+- **사람 동작과 거리 소품(2026-12-25).** 계산으로 만들던 달리기를 녹화된 동작으로 바꾸고, 행인은 통화·문자·두리번거리기를, 식당 손님은 마주 앉아 대화를 한다. 넘어지기와 일어나기는 손 짚기, 네 발, 쪼그리기, 서기 단계로 새로 만들었다(`PersonFall`). 거리 소품은 `tools/StreetImport`로 만든다. 사진과 검사를 위한 실행은 소리가 나지 않으며(`SilentRun`), `-vector-loud`를 붙이면 들린다.
 - **차 안 라디오(2026-12-25).** 실제 한국 라디오 10곳을 인터넷으로 받아 튼다(`CarRadio`, `RadioStream`, 검사 `car-radio`, 실행 파일 시험 `-vector-radio-check`). Insert로 켜고 Home과 Delete로 방송국을 바꾼다. 차 안에서는 또렷하고 밖에서는 창문이 열린 만큼 샌다. 켰을 때만 방송국 서버에 연결한다. 인증값 없이 공개된 주소만 넣었고 KBS, MBC, SBS는 만료되는 인증값이 필요해 뺐다. 설정 폴더의 `radio.txt`에 "이름 | 주소"를 적으면 방송국을 더할 수 있다. **출시 전 확인: 방송국마다 외부 프로그램에서 트는 것을 허락하는지 아직 확인하지 못했다.** Windows 전용이다.
 
 - 모듈식 도로 키트(직선, 교차로, 곡선, 경사)와 건물 키트로 약 1 km² 구역을 조립한다.
@@ -309,7 +310,8 @@
 | 차량 모델 | Sketchfab 등의 CC-BY/CC0 모델 | 모델마다 라이선스가 다르다. 실제 브랜드 디자인과 로고는 상표 문제가 있으니 가상 디자인을 우선한다. |
 | 사운드 | 현재 합성 사운드 + Freesound(CC0) | 라이선스별 저작자 표시 필요. |
 | 차량 Gourami | [Gourami - Luxury Saloon](https://sketchfab.com/3d-models/gourami-luxury-saloon-bf29aca039c447ab913608e3f6818875), 제작 Fishboe | CC BY 4.0, 변경함. 메인 메뉴 차량 항목에 제작자 표시. 라이선스 전문은 `Assets/VectorLab/Game/Cars/Gourami-license.txt`. |
-| 도시의 사람들 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), 어른 16명과 걷기·서 있기 동작 | MIT, 변경함. 라이선스 전문 `Assets/VectorLab/Game/City/Rocketbox-license.txt`를 배포본에 함께 넣어야 한다. |
+| 도시의 사람들 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), 어른 16명과 걷기·달리기·서 있기·통화·대화·앉기 동작 | MIT, 변경함. 라이선스 전문 `Assets/VectorLab/Game/City/Rocketbox-license.txt`를 배포본에 함께 넣어야 한다. |
+| 소화전, 쓰레기통, 배전함, 화분, 맨홀 뚜껑 | [Poly Haven](https://polyhaven.com/models) | CC0, 변경함. `Assets/VectorLab/Game/City/Resources/Street/` |
 | 교통 차량 12종, 주유기와 주유건, 우산 | Sketchfab: Generic passenger car pack과 Generic civil service vehicles pack(Comrade1280), Fuel dispenser(Horrd), Elegant umbrella(Araon) | CC BY 4.0, 변경함. `Assets/VectorLab/Game/City/Fleet-license.txt`를 배포본에 함께 넣어야 한다. 자세한 내용은 `docs/assets.md` |
 
 ## 주요 위험

@@ -47,7 +47,7 @@ namespace VectorLab.Research
             public TownPeople.Person Look;
             public float Scale;
             public int Level=-1;
-            public Transform Umbrella;
+            public Transform Umbrella,Phone;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
@@ -304,7 +304,7 @@ namespace VectorLab.Research
                 d.Bones[i].localPosition=who.Joints[i]-(up<0?Vector3.zero:who.Joints[up]);
             }
             d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=look.Meshes[2];d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterials=look.Materials;
-            d.Renderer.localBounds=new Bounds(new Vector3(0,.9f,0),new Vector3(2.2f,2.4f,2.2f));d.Renderer.skinnedMotionVectors=false;
+            d.Renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.2f,2.4f,4));d.Renderer.skinnedMotionVectors=false;
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;return d;
         }
 
@@ -399,15 +399,16 @@ namespace VectorLab.Research
             double heading=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha,stride=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha;
             var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
-            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis);if(!down)TownPeople.Glance(turns,q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha);
-            float lie=(float)(q.Lying*q.Lying*(3-2*q.Lying));
+            // Nobody reads a message under an umbrella.
+            var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Habit(q.Look);
+            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis,kind,q.Doing==CityLife.Doing.Rise);ShowPhone(d,kind);if(!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}
                 // Dropped beside somebody who fell.
                 else if(d.Umbrella.parent!=root.transform){d.Umbrella.SetParent(root.transform,false);d.Umbrella.localPosition=place+facing*new Vector3(.95f,.45f,.3f);d.Umbrella.localRotation=facing*Quaternion.Euler(18,40,122);}
             }
-            d.Root.transform.localPosition=place+Vector3.up*(.13f*lie);d.Root.transform.localRotation=facing*Quaternion.Euler(86*lie,0,0);
+            d.Root.transform.localPosition=place;d.Root.transform.localRotation=facing;
             d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
         }
         private UmbrellaView umbrellas;

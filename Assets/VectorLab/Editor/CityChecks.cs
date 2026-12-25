@@ -64,13 +64,16 @@ namespace VectorLab
             var pieces=SpatialCityScenery.CreateMeshes();int triangles=0;var parts=new HashSet<SpatialCityScenery.Part>();
             foreach(var p in pieces)
             {
-                triangles+=p.Mesh.High.Length/3;parts.Add(p.Part);
+                triangles+=p.Mesh.High.Length/3;parts.Add(p.Part);int turned=0;
                 foreach(var v in p.Mesh.Vertices)Require(!float.IsNaN(v.x+v.y+v.z),"Shapes are finite");
                 for(int k=0;k<p.Mesh.High.Length;k+=3)
                 {
                     Vector3 a=p.Mesh.Vertices[p.Mesh.High[k]],b=p.Mesh.Vertices[p.Mesh.High[k+1]],c=p.Mesh.Vertices[p.Mesh.High[k+2]];
-                    if(p.Part!=SpatialCityScenery.Part.Leaves&&p.Part!=SpatialCityScenery.Part.TreeLine)Require(Vector3.Dot(Vector3.Cross(b-a,c-a),p.Mesh.Normals[p.Mesh.High[k]])>=-1e-4f,"Faces point outward: "+p.Part+" at "+a);
+                    // Modelled things are shaded round over their edges, so single corners may lean away.
+                    if(p.Part==SpatialCityScenery.Part.Street){var n=p.Mesh.Normals;if(Vector3.Dot(Vector3.Cross(b-a,c-a),n[p.Mesh.High[k]]+n[p.Mesh.High[k+1]]+n[p.Mesh.High[k+2]])<0)turned++;}
+                    else if(p.Part!=SpatialCityScenery.Part.Leaves&&p.Part!=SpatialCityScenery.Part.TreeLine)Require(Vector3.Dot(Vector3.Cross(b-a,c-a),p.Mesh.Normals[p.Mesh.High[k]])>=-1e-4f,"Faces point outward: "+p.Part+" at "+a);
                 }
+                Require(turned<=p.Mesh.High.Length/3*.02f,"Modelled things point outward: "+turned+" of "+p.Mesh.High.Length/3);
             }
             foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part),"Every material is used: "+part);
             int posts=0;foreach(var c in SpatialCity.Crossings)if(c.Walkers)posts+=2*c.Arms;
@@ -82,7 +85,7 @@ namespace VectorLab
             for(int k=0;k<inside.Count;k++)
             {
                 var at=inside[k].Position;bool housed=false;foreach(var h in SpatialCityScenery.Buildings)if(h.Shops!=0&&at.x>h.X0+.5f&&at.x<h.X1-.5f&&at.z>h.Z0+.5f&&at.z<h.Z1-.5f)housed=true;Require(housed,"Somebody stands outside a shop: "+at);
-                for(int q=k+1;q<inside.Count;q++)Require((inside[q].Position-at).magnitude>.6f,"Two in one place: "+at);
+                for(int q=k+1;q<inside.Count;q++)Require((inside[q].Position-at).magnitude>.6f,"Two in one place: "+at+inside[q].Position+inside[k].Kind+inside[q].Kind);
             }
             Debug.Log(F($"VECTOR LAB TOWN MAP PASS | {SpatialCity.Length/1000:F1} km of road, {SpatialCity.RingLength/1000:F1} km of it the ring, {SpatialCityScenery.Buildings.Count} houses, {shops} with shops, {SpatialCityScenery.Trees.Count} trees, {SpatialCityScenery.Lanterns.Count} lamps, {pieces.Count} meshes, {triangles} triangles, kerb slope {steep:F2}"));
         }
@@ -235,7 +238,22 @@ namespace VectorLab
                     var rim=palm+way*(CityUmbrellas.Stick-CityUmbrellas.Drop)-head;var top=palm+way*CityUmbrellas.Stick-head;
                     Require(Math.Abs((palm-hand).magnitude-.075f)<.004f&&hand.z>elbow.z&&elbow.y<hand.y+.12f&&rim.y>.16f&&Math.Abs(top.x)<.12f&&Math.Abs(top.z)<.2f,F($"{p.Name} is dry: palm {palm} hand {hand} elbow {elbow} head {head} rim {rim}"));
                 }
-                all.Pose(p,0,0,0,1,turns,out var hip);Require(TownPeople.Reach(p,turns,hip,TownPeople.Bone.Head,out _).y>1.3f,"Lying is only turned by the drawing");
+                // Down and up again: on the ground all the way, without a jump, flat in the end.
+                foreach(bool rising in new[]{false,true})
+                {
+                    var was=new Vector3[TownPeople.Bones];int count=rising?300:81;
+                    for(int i=0;i<=count;i++)
+                    {
+                        double l=rising?1-i/(double)count:i/(double)count;all.Pose(p,0,0,2,l,turns,out var hip,TownPeople.Kind.Idle,rising);float low=9;
+                        for(int b=0;b<TownPeople.Bones;b++)
+                        {
+                            var at=TownPeople.Reach(p,turns,hip,(TownPeople.Bone)b,out _);low=Math.Min(low,at.y);double step=(at-was[b]).magnitude;was[b]=at;
+                            Require(at.y>-.01f&&(i==0||step<.085),F($"{p.Name} {(rising?"gets up":"falls")} {i}: {(TownPeople.Bone)b} at {at}, step {step}"));
+                        }
+                        Require(low<.11f,F($"{p.Name} floats {low} at {i}"));float head=was[(int)TownPeople.Bone.Head].y;
+                        if(l==1)Require(head<.35f&&hip.y<.3f,"Lies flat: head "+head);if(l==0)Require(head>1.3f,"Stands: head "+head);
+                    }
+                }
             }
             log.Append(F($" | people {fine}, far {far} triangles, toes {lowest*100:F1}..{highest*100:F1} cm, foot slip {slide*100:F0} %"));
             Require(lowest>-.06&&highest<.07&&Math.Abs(slide)<.12,"Feet on the ground:"+log);

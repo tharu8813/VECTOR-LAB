@@ -5,13 +5,34 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // People in the shops: they only stand there, and exist only near the eye.
+    // People in the shops: they stand there or sit at the tables, and exist only near the eye.
     public sealed partial class CityView
     {
         private const float FarGuest=40,DropGuest=70;
         private readonly Dictionary<int,DrawnPerson> guests=new Dictionary<int,DrawnPerson>();
         private readonly Dictionary<int,Material[]> indoors=new Dictionary<int,Material[]>();
         private float shopGlow;
+        private Mesh phoneMesh;
+        private Material phoneLook;
+        // What somebody in the street does beside walking, by their number: most of them nothing.
+        private static TownPeople.Kind Habit(int look)
+        {switch(look%11){case 2:return TownPeople.Kind.Phone;case 5:return TownPeople.Kind.Text;case 7:case 9:return TownPeople.Kind.Waiting;case 0:case 4:return TownPeople.Kind.Look;default:return TownPeople.Kind.Idle;}}
+        // The telephone lies in the palm that is at the ear, or in the right one to read.
+        private void ShowPhone(DrawnPerson d,TownPeople.Kind kind)
+        {
+            bool shown=kind==TownPeople.Kind.Phone||kind==TownPeople.Kind.Text;
+            if(d.Phone==null)
+            {
+                if(!shown)return;
+                if(phoneMesh==null)
+                {
+                    var b=new MapBuilder();b.Box(-.036f,.036f,-.074f,.074f,-.0045f,.0045f,true);phoneMesh=Build(b.ToMesh());meshes.Add(phoneMesh);phoneLook=Make("Telephone",new Color(.025f,.026f,.03f),0,.82f);
+                }
+                bool right=kind==TownPeople.Kind.Text||figures.Right(d.Look);var grip=new GripHand(d.Look,d.Look.Shapes[0],!right);var hand=right?TownPeople.Bone.RightHand:TownPeople.Bone.LeftHand;
+                d.Phone=Item("Telephone",d.Bones[(int)hand],phoneMesh,new[]{phoneLook}).transform;d.Phone.localPosition=grip.Along*.095f+grip.Palm*.032f;d.Phone.localRotation=Quaternion.LookRotation(grip.Palm,grip.Along);
+            }
+            if(d.Phone.gameObject.activeSelf!=shown)d.Phone.gameObject.SetActive(shown);
+        }
         // They stand in the light of the shop, which is not cast by any lamp.
         private Material[] Indoors(DrawnPerson d)
         {
@@ -45,7 +66,7 @@ namespace VectorLab.Research
                 int level=away<7?0:away<16?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 // Behind walls and behind the eye nobody needs to breathe.
                 if(there&&!d.Renderer.isVisible)continue;
-                figures.Pose(d.Look,0,0,clock+g.Look*2.9,0,turns,out var pelvis);
+                figures.Pose(d.Look,0,0,clock+g.Look*2.9,0,turns,out var pelvis,g.Kind);ShowPhone(d,g.Kind);
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
         }

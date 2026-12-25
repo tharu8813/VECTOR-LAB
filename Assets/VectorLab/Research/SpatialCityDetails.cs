@@ -14,7 +14,9 @@ namespace VectorLab.Research
 
         // Somebody in a shop, who sells or looks at the shelves. Known once the town is drawn.
         public readonly struct Guest
-        {public readonly Vector3 Position;public readonly double Heading;public readonly int Look;public Guest(Vector3 position,double heading,int look){Position=position;Heading=heading;Look=look;}}
+        {public readonly Vector3 Position;public readonly double Heading;public readonly int Look;public readonly TownPeople.Kind Kind;public Guest(Vector3 position,double heading,int look,TownPeople.Kind kind){Position=position;Heading=heading;Look=look;Kind=kind;}}
+        // What they do in a shop, by their number.
+        private static readonly TownPeople.Kind[] idles={TownPeople.Kind.Idle,TownPeople.Kind.Waiting,TownPeople.Kind.Look,TownPeople.Kind.Waiting,TownPeople.Kind.Text,TownPeople.Kind.Look,TownPeople.Kind.Phone};
         private static readonly List<Guest> guests=new List<Guest>();
         public static IReadOnlyList<Guest> Guests=>guests;
 
@@ -62,7 +64,11 @@ namespace VectorLab.Research
                     foreach(float d in new[]{.55f,1.55f})for(int k=0;k<2;k++)
                     {
                         float a=g0+(g1-g0)*(k==0?.24f:.78f);Block(wood,d-.3f,d+.3f,a-.38f,a+.38f,Base+.70f,Base+.74f);Block(dark,d-.03f,d+.03f,a-.03f,a+.03f,low,Base+.70f);Block(dark,d-.2f,d+.2f,a-.2f,a+.2f,low,Base+.04f);
-                        foreach(int e in new[]{-1,1}){float c=a+e*.55f;Block(wood,d-.19f,d+.19f,c-.18f,c+.18f,Base+.42f,Base+.46f);Block(wood,d-.19f,d+.19f,c+e*.16f-.02f,c+e*.16f+.02f,Base+.46f,Base+.88f);foreach(int f in new[]{-1,1})Block(dark,d+f*.16f-.015f,d+f*.16f+.015f,c-.015f,c+.015f,low,Base+.42f);}
+                        foreach(int e in new[]{-1,1}){float c=a+e*.55f;Block(wood,d-.19f,d+.19f,c-.18f,c+.18f,Base+.46f,Base+.50f);Block(wood,d-.19f,d+.19f,c+e*.16f-.02f,c+e*.16f+.02f,Base+.50f,Base+.92f);foreach(int f in new[]{-1,1})Block(dark,d+f*.16f-.015f,d+f*.16f+.015f,c-.015f,c+.015f,low,Base+.46f);}
+                        // Two who eat here and talk to each other.
+                        var middle=V(d,a,low);int lot=Math.Abs((int)(middle.x*131)*7919^(int)(middle.z*173)*104729)%1000;
+                        if(lot<430&&!guests.Exists(g=>(g.Position-middle).sqrMagnitude<1.6f))foreach(int e in new[]{-1,1})
+                        {var way=right*-e;guests.Add(new Guest(V(d,a+e*.55f,low),Math.Atan2(way.z,way.x),lot*7+(e>0?3:0),lot%3==0?TownPeople.Kind.Sit:(lot%2==0)==(e>0)?TownPeople.Kind.Talk:TownPeople.Kind.Listen));}
                     }
                     break;
             }
@@ -78,9 +84,11 @@ namespace VectorLab.Research
                 bool tables=kind==1||kind==3;float deep=tables?2.06f:1.78f,low0=al+.45f,high0=ar-.45f;double street=Math.Atan2(front.z,front.x);
                 if(high0-low0>1.2f)
                 {
-                    float first=dice.Range(low0,high0);if(dice.Next()<.6f)guests.Add(new Guest(V(deep,first,low),street+dice.Range(-.35f,.35f),dice.Index(997)));
+                    // Not on the toes of somebody at a table.
+                    void Stands(Vector3 place,double way){int look=dice.Index(997);foreach(var g in guests)if((g.Position-place).sqrMagnitude<.8f)return;guests.Add(new Guest(place,way,look,idles[look%idles.Length]));}
+                    float first=dice.Range(low0,high0);if(dice.Next()<.6f)Stands(V(deep,first,low),street+dice.Range(-.35f,.35f));
                     float second=first+(first<(low0+high0)*.5f?1:-1)*dice.Range(.75f,1.3f);
-                    if(!tables&&dice.Next()<.45f)guests.Add(new Guest(V(deep-.05f,Math.Max(low0,Math.Min(high0,second)),low),street+Math.PI+dice.Range(-.5f,.5f),dice.Index(997)));
+                    if(!tables&&dice.Next()<.45f)Stands(V(deep-.05f,Math.Max(low0,Math.Min(high0,second)),low),street+Math.PI+dice.Range(-.5f,.5f));
                 }
             }
             if(dice.Next()<.55f)
@@ -104,8 +112,7 @@ namespace VectorLab.Research
             {
                 // Iron cover in the wheel track or the middle of a lane.
                 int side=dice.Next()<.5f?-1:1;double across=side*Math.Min(half-1.2,dice.Range(1.0f,2.4f));
-                bars.Add((At(across,a,-.05f),At(across,a,.005f),.36f,.36f,Part.Metal,18));bars.Add((At(across,a,-.05f),At(across,a,.007f),.325f,.325f,Part.Dark,18));
-                for(int k=-2;k<=2;k++){double w=.27*Math.Sqrt(1-k*k/9.0);bars.Add((At(across-w,a+k*.105,.0055f),At(across+w,a+k*.105,.0055f),.006f,.006f,Part.Metal,4));}
+                things.Add(("Cover",At(across,a,0),dice.Next()<.5f?Vector3.forward:Vector3.right));
             }
             if(l.Kind==SpatialCity.Road.Lane)return;
             foreach(int side in new[]{-1,1})for(double a=from+dice.Range(4,14);a<to-4;a+=dice.Range(19,27))
@@ -121,20 +128,25 @@ namespace VectorLab.Research
                 for(int n=0;n<spaces;n++)
                 {
                     double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);if(SpatialCityStation.Clear(foot.x,foot.z))continue;
+                    Vector3 road=l.AlongZ?Vector3.right*-side:Vector3.forward*-side,along_=l.AlongZ?Vector3.forward:Vector3.right;
                     if(pick<.16f)
                     {
-                        var bin=Pole(foot,.21f,BinLimit);bin.Rods.Add((foot,foot+Vector3.up*.78f,.19f,.21f));bin.Rods.Add((foot+Vector3.up*.78f,foot+Vector3.up*.86f,.225f,.16f));
+                        var bin=Pole(foot,.21f,BinLimit);bin.Rods.Add((foot,foot+Vector3.up*.78f,.19f,.21f));bin.Rods.Add((foot+Vector3.up*.78f,foot+Vector3.up*.91f,.225f,.225f));bin.Thing="Bin";bin.Way=along_;
                     }
                     else if(pick<.24f)
                     {
                         var h=Pole(foot,.13f,HydrantLimit);h.Rods.Add((foot,foot+Vector3.up*.60f,.10f,.085f));h.Rods.Add((foot+Vector3.up*.60f,foot+Vector3.up*.74f,.10f,.03f));h.Rods.Add((foot,foot+Vector3.up*.05f,.15f,.15f));
-                        var across=l.AlongZ?Vector3.forward:Vector3.right;h.Rods.Add((foot+Vector3.up*.45f-across*.16f,foot+Vector3.up*.45f+across*.16f,.05f,.05f));h.Red=true;
+                        var across=l.AlongZ?Vector3.forward:Vector3.right;h.Rods.Add((foot+Vector3.up*.45f-across*.16f,foot+Vector3.up*.45f+across*.16f,.05f,.05f));h.Thing="Hydrant";h.Way=road;
                     }
                     else if(pick<.32f)
                     {
-                        Piece(side*(half+.72),a,Base,Base+.1f,.5f,1.12f,Part.Curb);Piece(side*(half+.72),a,Base+.1f,Base+1.25f,.42f,1.02f,Part.Panel);Piece(side*(half+.72),a,Base+1.25f,Base+1.29f,.48f,1.08f,Part.Metal);
-                        foreach(int e in new[]{-1,1}){Piece(side*(half+.935),a+e*.12,Base+.62f,Base+.74f,.02f,.03f,Part.Dark);for(int k=0;k<4;k++)Piece(side*(half+.932),a+e*.3,Base+.22f+k*.04f,Base+.235f+k*.04f,.012f,.26f,Part.Dark);}
-                        Piece(side*(half+.932),a,Base+.14f,Base+1.22f,.006f,.012f,Part.Dark);Solid(side*(half+.72),a,.48f,1.08f,1.29f);
+                        Piece(side*(half+.72),a,Base,Base+.1f,.5f,1.12f,Part.Curb);foreach(int e in new[]{-1,1})things.Add(("Cabinet",At(side*(half+.72),a+e*.265,Base+.1f),road*-1));
+                        Solid(side*(half+.72),a,.48f,1.08f,1.22f);
+                    }
+                    else if(pick>.92f)
+                    {
+                        foreach(int e in new[]{-1,1}){things.Add(("Planter",At(side*(half+.72),a+e*.47,Base),road*-1));foreach(int f in new[]{-1,0,1})bushes.Add((At(side*(half+.72),a+e*.47+f*.26,Base+.52f),.21f));}
+                        Solid(side*(half+.72),a,.44f,1.88f,.7f);
                     }
                     else if(pick<.46f)Bench(foot.x,foot.z,-side,l.AlongZ);
                     else if(pick<.58f)

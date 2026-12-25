@@ -15,7 +15,7 @@ namespace VectorLab.Research
             LeftThigh, LeftCalf, LeftFoot, LeftToe, RightThigh, RightCalf, RightFoot, RightToe }
         public const int Bones=22,Parts=3,Levels=3;
         public static readonly int[] Parent={-1,0,1,2,3,4,3,6,7,8,3,10,11,12,0,14,15,16,0,18,19,20};
-        public const string Magic="VLMAN1";
+        public const string Magic="VLMAN2";
         public struct Turn
         {
             public float X,Y,Z,W;
@@ -61,7 +61,10 @@ namespace VectorLab.Research
             public float Speed=>Metres/Seconds;
         }
         public Person[] People;
-        // Woman and man: idle, walk, fast walk.
+        // First all of the women, then the same of the men.
+        public enum Kind { Idle, Walk, Fast, Slow, RunSlow, Run, RunFast, Waiting, Look, Text, Phone, Talk, Listen, Umbrella, Sit }
+        public const int Kinds=15;
+        public Move Of(Person p,Kind kind)=>Moves[(p.Woman?0:Kinds)+(int)kind];
         public Move[] Moves;
 
         public static TownPeople Parse(byte[] data)
@@ -89,14 +92,14 @@ namespace VectorLab.Research
                             for(int k=0;k<Parts;k++){var t=s.Triangles[k]=new int[Count(200000)];if(t.Length%3!=0)throw new ArgumentException("Triangles");for(int q=0;q<t.Length;q++)if((t[q]=r.ReadUInt16())>=n)throw new ArgumentException("Corner number");}
                         }
                     }
-                    all.Moves=new Move[Count(16)];
+                    all.Moves=new Move[Count(64)];
                     for(int i=0;i<all.Moves.Length;i++)
                     {
                         var m=all.Moves[i]=new Move{Name=r.ReadString(),Frames=Count(2000),Seconds=N(),Metres=N()};if(m.Frames<2||m.Seconds<=0)throw new ArgumentException("Move length");
                         m.Turns=new Turn[m.Frames*Bones];m.Hips=new Vector3[m.Frames];
                         for(int f=0;f<m.Frames;f++){m.Hips[f]=P();for(int b=0;b<Bones;b++)m.Turns[f*Bones+b]=T();}
                     }
-                    if(all.Moves.Length!=6||r.BaseStream.Position!=data.Length)throw new ArgumentException("Extra data");
+                    if(all.Moves.Length!=2*Kinds||r.BaseStream.Position!=data.Length)throw new ArgumentException("Extra data");
                     return all;
                 }
             }
@@ -114,27 +117,57 @@ namespace VectorLab.Research
             var h=m.Hips[a]+(m.Hips[b]-m.Hips[a])*t;hip=sum==share?h:hip+(h-hip)*k;
         }
         // Fills the turn of every bone against its parent and the place of the pelvis.
-        // Lying goes from 0, upright, to 1; the body itself is laid down by the caller.
-        public void Pose(Person p,double stride,double speed,double seconds,double lying,Turn[] local,out Vector3 pelvis)
+        // Lying goes from 0, upright, to 1, face down with the toes where they stood; rising is the way back.
+        // Kind: what somebody does while standing; a call or a message goes on while walking.
+        public void Pose(Person p,double stride,double speed,double seconds,double lying,Turn[] local,out Vector3 pelvis,Kind kind=Kind.Idle,bool rising=false)
         {
-            int first=p.Woman?0:3;Move idle=Moves[first],walk=Moves[first+1],fast=Moves[first+2];
+            Move idle=Of(p,kind==Kind.Talk||kind==Kind.Listen?Kind.Sit:kind),slow=Of(p,Kind.Slow),walk=Of(p,Kind.Walk),fast=Of(p,Kind.Fast);
             float go=(float)Math.Min(1,Math.Max(0,(speed-.05)/.6)),quick=(float)Math.Min(1,Math.Max(0,(speed-walk.Speed)/Math.Max(.1,fast.Speed-walk.Speed)));
+            // Between two steps of a slow walk somebody nearly stands.
+            float stroll=(float)Math.Min(1,Math.Max(0,(walk.Speed-speed)/(walk.Speed-slow.Speed)));
             float sum=0;var hip=Vector3.zero;
-            Add(idle,seconds/idle.Seconds,1-go,ref sum,ref hip);Add(walk,stride,go*(1-quick),ref sum,ref hip);Add(fast,stride,go*quick,ref sum,ref hip);
+            Add(idle,seconds/idle.Seconds,1-go,ref sum,ref hip);Add(slow,stride,go*stroll,ref sum,ref hip);Add(walk,stride,go*(1-quick)*(1-stroll),ref sum,ref hip);Add(fast,stride,go*quick*(1-stroll),ref sum,ref hip);
+            if(lying<=0)
+            {
+                // At a table the arms and the head talk; on the way the phone stays at the ear or before the eyes.
+                if(kind==Kind.Talk||kind==Kind.Listen)Over(Of(p,kind),seconds,1,true,true,1);
+                else if(go>0&&kind==Kind.Phone){bool right=Right(p);Over(idle,seconds,go,!right,right,.35f);}
+                else if(go>0&&kind==Kind.Text)Over(idle,seconds,go,true,true,.7f);
+            }
             if(lying>0)
             {
-                // Limbs fall apart; on the way up the knees are bent.
-                float l=(float)lying,up=(float)Math.Sin(Math.PI*lying);for(int i=0;i<Bones;i++)lean[i]=Turn.None;
-                void Bend(Bone b,double forward,double out_=0)=>lean[(int)b]=Turn.About(2,out_)*Turn.About(0,-forward);
-                Bend(Bone.LeftUpperArm,30*l+20*up,-28*l);Bend(Bone.RightUpperArm,55*l+20*up,34*l);Bend(Bone.LeftForearm,25*l);Bend(Bone.RightForearm,40*l);
-                Bend(Bone.LeftThigh,10*l+60*up,-7*l);Bend(Bone.LeftCalf,-16*l-80*up);Bend(Bone.RightThigh,24*l+48*up,9*l);Bend(Bone.RightCalf,-38*l-70*up);Bend(Bone.Spine1,16*up);
-                for(int i=1;i<Bones;i++)lean[i]=lean[Parent[i]]*lean[i];
-                for(int i=0;i<Bones;i++)turns[i]=lean[i]*turns[i];
-                hip.y-=.34f*up*(1-l);
+                // Out of the step into the fall; getting up ends standing.
+                float w=rising?1:(float)Math.Min(1,lying*5);w=w*w*(3-2*w);Array.Copy(turns,lean,Bones);var stood=hip;sum=0;hip=Vector3.zero;Add(idle,seconds/idle.Seconds,1,ref sum,ref hip);
+                falls.Lay(p,turns,lying,rising,out var laid);if(w<1)for(int i=0;i<Bones;i++)turns[i]=Turn.Blend(lean[i],turns[i],w);
+                for(int i=0;i<Bones;i++)lean[i]=turns[i]*p.Rest[i].Back;for(int i=0;i<Bones;i++)local[i]=i==0?lean[0]:lean[Parent[i]].Back*lean[i];
+                float tall=p.Joints[0].y;pelvis=new Vector3(p.Joints[0].x+stood.x*tall,tall*(1+stood.y),p.Joints[0].z+stood.z*tall);pelvis+=(laid-pelvis)*w;
+                // The last of the way up goes over into standing.
+                if(rising&&lying<.15){var up=new Vector3(p.Joints[0].x+hip.x*tall,tall*(1+hip.y),p.Joints[0].z+hip.z*tall);float e=(float)(lying/.15);e=e*e*(3-2*e);pelvis=up+(pelvis-up)*e;}
+                return;
             }
             for(int i=0;i<Bones;i++)lean[i]=turns[i]*p.Rest[i].Back;
             for(int i=0;i<Bones;i++)local[i]=i==0?lean[0]:lean[Parent[i]].Back*lean[i];
             float size=p.Joints[0].y;pelvis=new Vector3(p.Joints[0].x+hip.x*size,size*(1+hip.y),p.Joints[0].z+hip.z*size);
+        }
+        // Lays the arms and the head of one move over another.
+        private void Over(Move m,double seconds,float share,bool leftArm,bool rightArm,float head)
+        {
+            double at=seconds/m.Seconds;at=(at-Math.Floor(at))*m.Frames;int a=(int)at%m.Frames,b=(a+1)%m.Frames;float t=(float)(at-Math.Floor(at));
+            void Take(Bone from,Bone to,float k){for(int i=(int)from;i<=(int)to;i++)turns[i]=Turn.Blend(turns[i],Turn.Blend(m.Turns[a*Bones+i],m.Turns[b*Bones+i],t),k);}
+            Take(Bone.Neck,Bone.Head,share*head);if(leftArm)Take(Bone.LeftUpperArm,Bone.LeftHand,share);if(rightArm)Take(Bone.RightUpperArm,Bone.RightHand,share);
+        }
+        private readonly PersonFall falls=new PersonFall();
+        private readonly int[] ear=new int[2];
+        // Which hand holds the telephone at the ear: the higher one.
+        public bool Right(Person p)
+        {
+            int w=p.Woman?0:1;if(ear[w]!=0)return ear[w]>0;var m=Of(p,Kind.Phone);float left=0,right=0;
+            for(int f=0;f<m.Frames;f++)for(int s=0;s<2;s++)
+            {
+                int upper=(int)(s==0?Bone.LeftUpperArm:Bone.RightUpperArm);float y=0;for(int i=upper;i<upper+2;i++)y+=(m.Turns[f*Bones+i]*p.Rest[i].Back*(p.Joints[i+1]-p.Joints[i])).y;
+                if(s==0)left+=y;else right+=y;
+            }
+            ear[w]=right>left?1:-1;return right>left;
         }
         // Turns the head that far to the left of straight ahead, the neck and shoulders going along a little.
         public static void Glance(Turn[] local,double angle)
