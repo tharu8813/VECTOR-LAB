@@ -41,7 +41,7 @@ namespace VectorLab
             {
                 var place=new DriverSeat{Slide=e*DriverSeat.MostSlide,Height=e<0?DriverSeat.Lowest:DriverSeat.Highest,Lean=e<0?DriverSeat.MostLean:DriverSeat.LeastLean};
                 way.Pose(0,0,0,0,local,out hip,place);Vector3 h=At(TownPeople.Bone.Head,hip),eye=place.Eye;text+=F($" | seat {(e<0?"back":"front")}: eyes {eye.y-h.y:F2} above and {eye.z-h.z:F2} ahead of the neck, hands off {way.HandMiss*100:F1} cm, feet {way.FootMiss*100:F1} cm");
-                Require(Math.Abs(eye.z-h.z)<.17f&&eye.y-h.y>-.02f&&eye.y-h.y<.16f,"The body goes with the seat: "+text);Require(way.HandMiss<.06f&&way.FootMiss<.06f,"Reaches wheel and pedals: "+text);
+                Require(eye.z-h.z<.17f&&eye.z-h.z>-.05f&&eye.y-h.y>-.02f&&eye.y-h.y<.16f,"The body goes with the seat: "+text);Require(way.HandMiss<.06f&&way.FootMiss<.06f,"Reaches wheel and pedals: "+text);
             }
             // Ends as they stand on foot.
             var stand=new TownPeople.Turn[TownPeople.Bones];all.Pose(who,0,0,0,0,stand,out var up);way.Pose(CarBoarding.End,0,0,0,local,out hip);

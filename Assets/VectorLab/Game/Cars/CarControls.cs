@@ -219,8 +219,8 @@ namespace VectorLab.Research
         public const float Rubber=.13f;
         public static readonly Blade[] Blades=
         {
-            new Blade(.50f,-.285f,.63f,.09f,1.60f),
-            new Blade(-.10f,-.285f,.54f,.05f,1.60f)
+            new Blade(.52f,-.32f,.74f,-.08f,1.75f),
+            new Blade(-.12f,-.36f,.60f,.14f,1.75f)
         };
     }
 }

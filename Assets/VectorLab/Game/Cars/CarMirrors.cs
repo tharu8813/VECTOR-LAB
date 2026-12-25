@@ -111,16 +111,10 @@ namespace VectorLab.Research
             owned.Add(face.Mesh);owned.Add(face.Material);face.Material.SetFloat(ShineId,.85f);
             face.Mesh.vertices=part.Vertices;face.Mesh.uv=new[]{new Vector2(0,0),new Vector2(1,0),new Vector2(0,1),new Vector2(1,1)};face.Mesh.triangles=shape.Indices;
             Place(face,"Mirror inside",under);Aim(face,MirrorView.InnerWay,under,768,208);
-            // Its housing, and the stem to the windscreen.
-            void Box(string name,Vector3 at,Vector3 size,Quaternion turned)
-            {
-                var box=GameObject.CreatePrimitive(PrimitiveType.Cube);box.name=name;UnityEngine.Object.Destroy(box.GetComponent<Collider>());
-                box.transform.SetParent(under,false);box.transform.localPosition=at;box.transform.localRotation=turned;box.transform.localScale=size;
-                box.GetComponent<MeshRenderer>().sharedMaterial=housing;
-            }
-            var facing=Quaternion.LookRotation(normal,up);
-            Box("Mirror housing",Inner-normal*.0125f,new Vector3(InnerWidth*2+.012f,InnerHeight*2+.012f,.022f),facing);
-            Box("Mirror stem",Inner+new Vector3(0,.045f,.035f),new Vector3(.018f,.085f,.018f),Quaternion.Euler(25,0,0));
+            // Its housing, and the arm to the foot on the windscreen.
+            var shell=CarCabin.InnerMirror(Inner,normal,right,up,InnerWidth,InnerHeight);var made=new Mesh{name="Mirror housing",vertices=shell.Vertices,normals=shell.Normals,subMeshCount=1};owned.Add(made);
+            var all=new List<int>();foreach(var g in shell.Groups)all.AddRange(g.Indices);made.SetTriangles(all,0);
+            var item=new GameObject("Mirror housing");item.transform.SetParent(under,false);item.AddComponent<MeshFilter>().sharedMesh=made;item.AddComponent<MeshRenderer>().sharedMaterial=housing;
         }
         private static void Follow(Face face)
         {

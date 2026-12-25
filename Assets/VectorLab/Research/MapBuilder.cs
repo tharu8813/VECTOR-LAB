@@ -38,6 +38,24 @@ namespace VectorLab.Research
             bool flip=Vector3.Dot(Vector3.Cross(b-a,c-a),na)<0;
             triangles.AddRange(flip?new[]{first,first+2,first+1,first,first+3,first+2}:new[]{first,first+1,first+2,first,first+2,first+3});
         }
+        // A bent sheet over a grid of points, shaded smoothly and seen from one side; pictures in metres along it.
+        public void Sheet(Vector3[,] p,Vector3 outward)
+        {
+            int rows=p.GetLength(0),cols=p.GetLength(1),first=vertices.Count;var sum=new Vector3[rows,cols];
+            for(int i=0;i+1<rows;i++)for(int k=0;k+1<cols;k++)
+            {
+                var n=Vector3.Cross(p[i+1,k+1]-p[i,k],p[i+1,k]-p[i,k+1]);
+                sum[i,k]+=n;sum[i+1,k]+=n;sum[i,k+1]+=n;sum[i+1,k+1]+=n;
+            }
+            var all=Vector3.zero;foreach(var n in sum)all+=n;bool flip=Vector3.Dot(all,outward)<0;float along=0;
+            for(int i=0;i<rows;i++)
+            {
+                if(i>0)along+=(p[i,cols/2]-p[i-1,cols/2]).magnitude;float across=0;
+                for(int k=0;k<cols;k++){if(k>0)across+=(p[i,k]-p[i,k-1]).magnitude;vertices.Add(p[i,k]);uv.Add(new Vector3(along,across,0));normals.Add((flip?-sum[i,k]:sum[i,k]).normalized);}
+            }
+            for(int i=0;i+1<rows;i++)for(int k=0;k+1<cols;k++)
+            {int a=first+i*cols+k,b=a+1,c=a+cols,d=c+1;triangles.AddRange(flip?new[]{a,d,b,a,c,d}:new[]{a,b,d,a,d,c});}
+        }
         // An upright picture lit from above from every side, like the trees it shows.
         public void Card(Vector3 a,Vector3 b,float highA,float highB,float u0,float u1)
         {

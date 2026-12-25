@@ -41,6 +41,12 @@ namespace VectorLab.Research
             mesh=new Mesh{name="Player "+who.Name,vertices=shape.Vertices,normals=shape.Normals,uv=uv,boneWeights=weights,bindposes=joints,subMeshCount=hair?3:2};
             for(int p=0;p<mesh.subMeshCount;p++)mesh.SetTriangles(shape.Triangles[p],p,false);
             mesh.RecalculateBounds();mesh.RecalculateTangents();
+            // Both hands closed round a steering wheel.
+            foreach(bool left in new[]{true,false})
+            {
+                var closed=(Vector3[])shape.Vertices.Clone();var turned=(Vector3[])shape.Normals.Clone();new GripHand(who,shape,left).Close(closed,turned);
+                for(int i=0;i<n;i++){closed[i]-=shape.Vertices[i];turned[i]-=shape.Normals[i];}mesh.AddBlendShapeFrame(left?"Left grip":"Right grip",100,closed,turned,null);
+            }
             foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
             {
                 var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
@@ -72,11 +78,12 @@ namespace VectorLab.Research
         public void DrawInCar(CarModel.Hinged door,double t,double steering,double seconds,Vector3 car,Quaternion turn,Vector3 off,float offTurn,float ground,bool head,DriverSeat place=default)
         {
             if(!root.activeSelf)root.SetActive(true);
-            if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place);stance.Reset();
+            if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
             root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;Place(pelvis,head);
         }
+        private void Close(float left,float right){renderer.SetBlendShapeWeight(0,left*100);renderer.SetBlendShapeWeight(1,right*100);}
         private void Place(Vector3 pelvis,bool head)
         {
             Hip=root.transform.localPosition+root.transform.localRotation*pelvis;
@@ -89,7 +96,7 @@ namespace VectorLab.Research
         {
             if(!root.activeSelf)root.SetActive(true);
             pose.Pose(stride,speed,seconds,lying,turns,out var pelvis);if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
-            stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis);
+            Close(0,0);stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis);
             // One hand cannot hold two things.
             float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue;
             if(handAim.HasValue)handAt=handAim.Value;handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);

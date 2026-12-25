@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // What the car file leaves out of the cabin: vents, switches, the gear lever,
     // cup holders, door handles, and marks for the leather on seats and dashboard.
     // Everything is laid on the surfaces of the car as it was made.
-    public static class CarCabin
+    public static partial class CarCabin
     {
         public const string Pleats="Seat pleats",Leather="Seat",Soft="Dash",Lining="Lining",Black="Cabin black",Gloss="Cabin gloss",Metal="Cabin metal",Mark="Cabin mark",Red="Cabin red",Thread="Cabin thread",Lens="Cabin lens",Glow="Cabin glow";
         // Where the gear lever stands in Drive, and how far it moves from one place to the next.

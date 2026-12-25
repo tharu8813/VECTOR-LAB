@@ -182,7 +182,7 @@ namespace VectorLab.Research
                 CarModel.Part steering=null;
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
                 CarModel.Part cabin=null;
-                if(part!=null){var trim=panel<0?CarCabin.Inside(part):CarCabin.Door(part,panel);cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);}
+                if(part!=null){var trim=panel<0?CarCabin.Join(CarCabin.Inside(part),CarCabin.Trim(car)):CarCabin.Join(CarCabin.Door(part,panel),CarCabin.Frame(car,panel));cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);}
                 if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
                 if(cabin!=null&&panel<0)
                 {

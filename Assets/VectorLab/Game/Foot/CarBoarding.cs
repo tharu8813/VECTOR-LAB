@@ -31,6 +31,11 @@ namespace VectorLab.Research
         private readonly double[][] body;
         // Lifted, down, x y z, turned to the left, toes up, how high in between.
         private readonly double[][] left,right;
+        // How both hands hold the wheel.
+        public readonly GripHand LeftGrip,RightGrip;
+        // 1 with the hand closed round the wheel, 0 with it open.
+        public float LeftHold { get; private set; }
+        public float RightHold { get; private set; }
         // How far the feet and hands stay from where they should be, for checks.
         public float FootMiss { get; private set; }
         public float HandMiss { get; private set; }
@@ -39,6 +44,7 @@ namespace VectorLab.Research
         {
             this.all=all;this.who=who;this.door=door;axis=(door.HingeB-door.HingeA).normalized;
             if(Vector3.Dot(Vector3.Cross(axis,door.Latch-door.HingeA),door.Way)<0)axis=axis*-1;
+            LeftGrip=new GripHand(who,who.Shapes[0],true);RightGrip=new GripHand(who,who.Shapes[0],false);
             Idle(0,out standing);double hip=standing.y;ankle=at[(int)Bone.LeftFoot].y;Vector3 l=at[(int)Bone.LeftFoot],r=at[(int)Bone.RightFoot];var e=Beside;
             body=new[]
             {
@@ -95,7 +101,7 @@ namespace VectorLab.Research
             t=Math.Max(0,Math.Min(End,t));Idle(seconds,out var stand);var sway=stand-standing;
             double yaw=Row(body,t,4),lean=Row(body,t,5),bow=Row(body,t,6),seat=1-Ease((t-1.2)/.8);
             // Along with the seat. From far back the shoulders come forward to reach the wheel.
-            lean-=place.Lean*(place.Lean>0?.7:1)*seat;double reach=16+Math.Max(0,-place.Slide/DriverSeat.MostSlide)*8+Math.Max(0,place.Lean/DriverSeat.MostLean)*8;
+            lean-=place.Lean*(place.Lean>0?.6:1)*seat;bow+=(Math.Max(0,-place.Slide/DriverSeat.MostSlide)*3.5f+Math.Max(0,place.Lean/DriverSeat.MostLean)*2)*seat;double reach=25+Math.Max(0,-place.Slide/DriverSeat.MostSlide)*8+Math.Max(0,place.Lean/DriverSeat.MostLean)*8;
             pelvis=new Vector3((float)Row(body,t,1),(float)Row(body,t,2),(float)Row(body,t,3))+sway*(float)(1-seat)+place.Shift*(float)seat+Vector3.up*(ground*(float)(1-seat));
             Turn Of(double k,double back)=>Turn.About(1,-yaw)*Turn.About(0,lean*k+back);
             void Put(Bone b,Turn q)=>world[(int)b]=q*idle[(int)b];
@@ -105,7 +111,7 @@ namespace VectorLab.Research
             Put(Bone.Neck,Turn.About(1,-look*.4)*Of(.6,bow*.6+down*.4));Put(Bone.Head,Turn.About(1,-look)*Of(.12,down));
             var chest=Of(1,bow*1.2);var hang=Of(.35,0);
             foreach(var c in new[]{Bone.LeftClavicle,Bone.RightClavicle}){Put(c,chest*Turn.About(1,(c==Bone.LeftClavicle?1:-1)*reach*seat));for(int k=1;k<4;k++)Put(c+k,hang);}
-            Reach(pelvis);FootMiss=HandMiss=0;
+            Reach(pelvis);FootMiss=HandMiss=0;LeftHold=RightHold=0;
             var ahead=Turn.About(1,-yaw)*Vector3.forward;var aside=Turn.About(1,-yaw)*new Vector3(1,0,0);
             for(int side=-1;side<=1;side+=2)
             {
@@ -116,21 +122,25 @@ namespace VectorLab.Research
                 Limb((int)thigh,foot,ahead+Vector3.up*(float)(.8*seat)+aside*(side*(float)(.10+.18*seat)));FootMiss=Math.Max(FootMiss,(at[(int)thigh+2]-foot).magnitude);
             }
             // Hands: at a quarter to three on the wheel, on the door, or hanging down.
-            float angle=Door(t);double hold=42*Math.Tanh(steering/60);var spoke=Around(CarModel.SteeringColumn,-hold,new Vector3(1,0,0));
+            float angle=Door(t);double hold=32*Math.Tanh(steering/50);var spoke=Around(CarModel.SteeringColumn,-hold,new Vector3(1,0,0));
             for(int side=-1;side<=1;side+=2)
             {
                 int upper=(int)(side<0?Bone.LeftUpperArm:Bone.RightUpperArm);double wheel,door_;Vector3 onDoor;
                 if(side<0){wheel=1-Ease((t-.02)/.42);door_=Ease((t-.1)/.4)*(1-Ease((t-1.1)/.6));onDoor=OnDoor(Handle,angle);double shut=Ease((t-1.8)/.6)*(1-Ease((t-2.9)/.45));if(shut>0){door_=shut;onDoor=OnDoor(Edge,angle);}}
                 else{wheel=1-Ease((t-.75)/.45);door_=0;onDoor=default;}
                 if(wheel+door_<=.001)continue;
-                var free=at[upper+2];var rim=CarModel.SteeringMiddle+spoke*(side*.185f)-CarModel.SteeringColumn*.11f+new Vector3(side*.018f,-.03f,0);
+                var free=at[upper+2];if(side<0)LeftHold=(float)wheel;else RightHold=(float)wheel;
+                // The palm lies on the outside of the rim, the fingers go round behind it.
+                var grip=side<0?LeftGrip:RightGrip;var hub=spoke*-side;var ahead_=(CarModel.SteeringColumn*.93f+hub*.36f).normalized;var palm=(hub-ahead_*Vector3.Dot(hub,ahead_)).normalized;
+                var rim=CarModel.SteeringMiddle+spoke*(side*.178f)-ahead_*grip.BarAlong-palm*GripHand.BarOut;
                 var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
+                if(wheel>0)Shoulder(upper,target,(float)wheel);
                 Limb(upper,target,Vector3.down*1f+aside*(side*.55f)-ahead*.15f);if(wheel>.99)HandMiss=Math.Max(HandMiss,(at[upper+2]-target).magnitude);
-                // The palm lies on the rim, thumbs up.
+                // Thumbs up.
                 if(wheel>0)
                 {
-                    var fingers=world[upper+2]*(who.Joints[upper+2]-who.Joints[upper+1]);var want=(CarModel.SteeringColumn*.85f+spoke*(-side*.35f)+Vector3.up*.25f).normalized;
-                    world[upper+2]=Turn.Blend(world[upper+2],FootPose.Between(fingers,want)*world[upper+2],(float)wheel);
+                    var held=FootPose.Between(world[upper+2]*grip.Along,ahead_)*world[upper+2];held=FootPose.Between(held*grip.Palm,palm)*held;
+                    world[upper+2]=Turn.Blend(world[upper+2],held,(float)wheel);
                 }
             }
             for(int i=0;i<Parts;i++)local[i]=i==0?world[0]:world[TownPeople.Parent[i]].Back*world[i];
@@ -139,6 +149,15 @@ namespace VectorLab.Research
         {float s=(float)Math.Sin(degrees*Math.PI/180),c=(float)Math.Cos(degrees*Math.PI/180);return v*c+Vector3.Cross(axis,v)*s+axis*(Vector3.Dot(axis,v)*(1-c));}
         private void Reach(Vector3 pelvis)
         {for(int i=0;i<Parts;i++)at[i]=i==0?pelvis:at[TownPeople.Parent[i]]+world[TownPeople.Parent[i]]*(who.Joints[i]-who.Joints[TownPeople.Parent[i]]);}
+        // The shoulder goes towards a hand hold that the arm alone does not reach, as far as a shoulder can.
+        private void Shoulder(int upper,Vector3 target,float share)
+        {
+            int blade=TownPeople.Parent[upper];float arm=((who.Joints[upper+1]-who.Joints[upper]).magnitude+(who.Joints[upper+2]-who.Joints[upper+1]).magnitude)*.985f;
+            var from=at[upper]-at[blade];if((target-at[upper]).magnitude<=arm)return;var axis=Vector3.Cross(from,target-at[blade]).normalized;
+            double low=0,high=Most*share;for(int i=0;i<12;i++){double m=(low+high)*.5;if((target-at[blade]-Around(axis,m,from)).magnitude>arm)low=m;else high=m;}
+            var moved=Around(axis,high,from);var turn=FootPose.Between(from,moved);for(int i=blade;i<=upper+2;i++)world[i]=turn*world[i];at[upper]=at[blade]+moved;
+        }
+        private const double Most=28;
         // Two bones from a to c, the joint between them towards the pole. The last bone keeps its turn when it is a foot.
         private void Limb(int a,Vector3 target,Vector3 pole)
         {

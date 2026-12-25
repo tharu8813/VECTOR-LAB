@@ -30,7 +30,7 @@ namespace VectorLab
             // Room round the eyes in every seat and for every look to the side.
             float least=9,head=9,turned=9;string where="";
             var ways=new List<Vector3>();for(int i=0;i<200;i++){double y=1-2*(i+.5)/200,r=Math.Sqrt(1-y*y),a=i*2.399963;ways.Add(new Vector3((float)(r*Math.Cos(a)),(float)y,(float)(r*Math.Sin(a))));}
-            var blocks=new[]{rest,car.Glass,CarCabin.Inside(CarModel.Only(car.Body,255))};
+            var blocks=new[]{rest,car.Glass,CarCabin.Inside(CarModel.Only(car.Body,255)),CarCabin.Trim(car),CarCabin.Frame(car,2)};
             var places=new List<(DriverSeat Seat,float Yaw)>();foreach(var s in Seats())foreach(float yaw in new[]{-150f,-70f,0f,70f,150f})places.Add((s,yaw));
             var room=new float[places.Count];
             System.Threading.Tasks.Parallel.For(0,places.Count,i=>
