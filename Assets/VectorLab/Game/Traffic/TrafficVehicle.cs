@@ -25,6 +25,10 @@ namespace VectorLab.Game.Traffic
         public bool External;
         // Somebody on foot: never on a lane, but every driver stops for them.
         public bool Walker;
+        // On foot at the kerb of a crossing, not on the road yet.
+        public bool Waiting;
+        // Height of the driver's eyes.
+        public double Eye=1.2;
         public TrafficDriver Driver;
         public TrafficVector Forward=>TrafficVector.FromAngle(Heading);
         public TrafficVector Velocity=>Forward*Speed;

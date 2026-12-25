@@ -96,7 +96,7 @@ namespace VectorLab.Research
             for(int i=0;i<3;i++)tails[i]=Make("Town tail lamp "+i,new Color(.45f,.03f,.03f),0,.85f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
             RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));
-            figures=Figures();
+            figures=Figures();Stage(life);
 
             var bodies=new Dictionary<CityLife.Kind,Body>();
             var saloon=CarView.Load("Gourami");
@@ -275,7 +275,7 @@ namespace VectorLab.Research
         // Share runs over the last tick of the drive, like the pose of the player's car.
         public void Draw(float share,Vector3 eye,in SpatialSkyClock.Look look,float seconds,float rain=0)
         {
-            clock+=seconds;Glow(look);
+            clock+=seconds;Glow(look);WriteRecord(seconds);
             bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
             for(int i=0;i<cars.Count;i++)Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));
             foreach(var d in people)Draw(d,alpha,eye,rain);
@@ -363,7 +363,7 @@ namespace VectorLab.Research
             double heading=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha,stride=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha;
             var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
-            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis);
+            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis);if(!down)TownPeople.Glance(turns,q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha);
             float lie=(float)(q.Lying*q.Lying*(3-2*q.Lying));
             if(open)
             {

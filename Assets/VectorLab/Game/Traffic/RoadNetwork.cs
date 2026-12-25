@@ -25,6 +25,8 @@ namespace VectorLab.Game.Traffic
         public TurnKind Turn;
         public int RoadPriority;
         public readonly List<LaneConflict> Conflicts=new List<LaneConflict>();
+        // In the order in which cars meet them.
+        public readonly List<CrosswalkSpan> Crosswalks=new List<CrosswalkSpan>();
         public bool IsConnector=>Intersection>=0;
         public TrafficVector Start=>Points[0];
         public TrafficVector End=>Points[Points.Length-1];
@@ -138,7 +140,28 @@ namespace VectorLab.Game.Traffic
         public const double ConflictWidth=2.7;
         public readonly List<RoadLane> Lanes=new List<RoadLane>();
         public readonly List<RoadIntersection> Intersections=new List<RoadIntersection>();
+        public readonly List<Crosswalk> Crosswalks=new List<Crosswalk>();
         public double TopSpeedLimit{get;private set;}
+
+        // After the lanes are there. Finds out itself which of them it crosses.
+        public Crosswalk AddCrosswalk(TrafficVector a,TrafficVector b,double halfWidth,bool signalled)
+        {
+            var c=new Crosswalk{Id=Crosswalks.Count,A=a,B=b,HalfWidth=halfWidth,Signalled=signalled};Crosswalks.Add(c);
+            var way=c.Way;double length=c.Length,room=length*.5+halfWidth;
+            foreach(var lane in Lanes)
+            {
+                if(!lane.Near(c.Middle,room))continue;double from=-1,to=-1,across=0;int n=0;
+                for(double s=0;s<=lane.Length;s+=.25)
+                {
+                    var r=lane.PointAt(s)-a;double u=TrafficVector.Dot(r,way);
+                    if(u<0||u>length||Math.Abs(TrafficVector.Cross(way,r))>halfWidth)continue;
+                    if(from<0)from=s;to=s;across+=u;n++;
+                }
+                if(n==0)continue;
+                lane.Crosswalks.Add(new CrosswalkSpan(c,from,to,across/n));lane.Crosswalks.Sort((x,y)=>x.From.CompareTo(y.From));
+            }
+            return c;
+        }
 
         public RoadLane AddLane(double speedLimit,params TrafficVector[] points)
         {
