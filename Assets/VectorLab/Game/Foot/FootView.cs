@@ -73,6 +73,21 @@ namespace VectorLab.Research
             var hand=bones[(int)TownPeople.Bone.RightHand];var space=root.transform.parent;var fore=bones[(int)TownPeople.Bone.RightForearm];
             var way=(hand.position-fore.position).normalized;at=space.InverseTransformPoint(hand.position+way*.075f);ahead=root.transform.localRotation*Vector3.forward;
         }
+        // On a seat, 0 standing to 1.
+        public double Seat;
+        private Transform tin;
+        private GripHand tinHand;
+        // Something round in the right hand.
+        public void Tin(Mesh mesh,Material look,bool shown)
+        {
+            if(mesh!=null&&tin==null)
+            {
+                tin=new GameObject("Drink").transform;tin.SetParent(bones[(int)TownPeople.Bone.RightHand],false);tin.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;tin.gameObject.AddComponent<MeshRenderer>().sharedMaterial=look;
+                tinHand=new GripHand(who,who.Shapes[0],false);tin.localPosition=tinHand.Along*.075f+tinHand.Palm*.052f;tin.localRotation=Quaternion.LookRotation(tinHand.Across,tinHand.Palm);
+            }
+            holds=shown&&tin!=null;if(tin!=null&&tin.gameObject.activeSelf!=holds)tin.gameObject.SetActive(holds);
+        }
+        private bool holds;
         public Vector3 Hip { get; private set; }
         public void Hide(){if(root.activeSelf)root.SetActive(false);}
         // In the seat, or on the way out of the car. The car's place and turn, and how far the figure still is from that way.
@@ -97,27 +112,29 @@ namespace VectorLab.Research
         {
             if(!root.activeSelf)root.SetActive(true);
             pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);bool? standL=null,standR=null;
-            if(steps!=null){steps.Lay(turns,ref pelvis,part,lying);lean*=1-steps.Share(part);if(lying<=0&&steps.Stands(out bool onL,out bool onR)){standL=onL;standR=onR;}}
-            if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
-            Close(0,0);stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
+            bool sits=Seat>0&&lying<=0;if(sits)all.Pose(who,stride,0,seconds,0,turns,out pelvis,TownPeople.Kind.Idle,false,Seat);
+            if(steps!=null&&!sits){steps.Lay(turns,ref pelvis,part,lying);lean*=1-steps.Share(part);if(lying<=0&&steps.Stands(out bool onL,out bool onR)){standL=onL;standR=onR;}}
+            if(lying<=0&&!sits)FootPose.Carry(turns,lean,bank,gaze);
+            Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
+            float body=sits?(float)ground(x,z):stance.Body;
             // One hand cannot hold two things.
             float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue;
             if(handAim.HasValue)handAt=handAim.Value;handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);
             if(handShare>0)
             {
-                var stand=new Vector3((float)x,stance.Body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
+                var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
                 pose.Hand(turns,pelvis,Quaternion.Inverse(face)*(handAt-stand),handShare*handShare*(3-2*handShare));
             }
             if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
-            root.transform.localPosition=new Vector3((float)x,stance.Body,(float)z);
+            root.transform.localPosition=new Vector3((float)x,body,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             Place(pelvis,true);
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
             float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=away>.55f;
             // Nor should the cloth fill the picture.
             if(umbrella!=null){bool shown=open&&away>.9f;if(umbrella.gameObject.activeSelf!=shown)umbrella.gameObject.SetActive(shown);}
-            return stance.Body;
+            return body;
         }
         public void Release()
         {

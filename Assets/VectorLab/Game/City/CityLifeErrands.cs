@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // Drivers with something to do: they pull in at a free space beside the road for a while,
+    // or fill up at a petrol station, and drive on.
+    public sealed partial class CityLife
+    {
+        public const int MostParking=9;
+        // A space at the kerb, in the order of the lane beside it.
+        private sealed class Spot{public int Lane;public double S,Lateral;public bool Owned;public Car By;}
+        // A pump, on the far side of the row next to the street.
+        private sealed class Stop{public int Site,Lane;public double Z;public Car By;}
+        private readonly List<Spot> spots=new List<Spot>();
+        private readonly Dictionary<int,List<Spot>> spotsOf=new Dictionary<int,List<Spot>>();
+        private readonly List<Stop> stops=new List<Stop>();
+        private TrafficRandom plans;
+        public int Parkings{get;private set;}
+        public int Fillings{get;private set;}
+
+        private void LayErrands(int seed)
+        {
+            plans=new TrafficRandom(seed+300);
+            foreach(var bay in SpatialCityScenery.CreateBays())
+            {
+                var at=new TrafficVector(bay.Center.x,bay.Center.z);var way=new TrafficVector(bay.Way.x,bay.Way.z);if(!LaneBeside(at,way,5,out int lane,out double s,out double lateral))continue;
+                var spot=new Spot{Lane=lane,S=s,Lateral=lateral};foreach(var car in Cars)if(car.Owned&&(car.Home-at).Length<3)spot.Owned=true;
+                spots.Add(spot);if(!spotsOf.TryGetValue(lane,out var list))spotsOf.Add(lane,list=new List<Spot>());list.Add(spot);
+            }
+            foreach(var list in spotsOf.Values)list.Sort((a,b)=>a.S.CompareTo(b.S));
+            for(int k=0;k<SpatialCityStation.Sites.Length;k++)
+            {
+                var site=SpatialCityStation.Sites[k];if(!LaneBeside(new TrafficVector(site.Edge,site.Middle),new TrafficVector(0,-1),4,out int lane,out _,out _))continue;
+                // The further pump first, so that the next one can stand behind.
+                foreach(double z in new[]{-4.5,4.5})stops.Add(new Stop{Site=k,Lane=lane,Z=site.Middle+z});
+            }
+        }
+        // The nearest lane that runs this way.
+        private bool LaneBeside(TrafficVector at,TrafficVector way,double reach,out int lane,out double s,out double lateral)
+        {
+            lane=-1;s=lateral=0;double best=reach;
+            foreach(var l in World.Network.Lanes)
+            {
+                if(l.IsConnector||!l.Near(at,reach))continue;double d=l.Project(at,out double off);if(d<=0||d>=l.Length||Math.Abs(off)>=best||TrafficVector.Dot(l.DirectionAt(d),way)<.9)continue;
+                best=Math.Abs(off);lane=l.Id;s=d;lateral=off;
+            }
+            return lane>=0;
+        }
+        private static bool Busy(Car by)=>by!=null&&!by.Loose&&by.Body.Driver!=null&&by.Body.Driver.Errand!=null;
+        private void RunErrands()
+        {
+            // A quarter of a second apart; one car is asked each time.
+            if(!Now(10)||Cars.Count==0)return;
+            foreach(var spot in spots)if(spot.By!=null&&!Busy(spot.By))spot.By=null;foreach(var stop in stops)if(stop.By!=null&&!Busy(stop.By))stop.By=null;
+            if(plans.Next()>.3)return;
+            for(int first=plans.Index(Cars.Count),k=0;k<Cars.Count;k++)
+            {
+                var car=Cars[(first+k)%Cars.Count];if(car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
+                if(ToPump(car)||ToKerb(car))return;
+            }
+        }
+        // Along the lane from s0 to s1 while moving over from one distance beside it to another.
+        private TrafficVector[] Over(RoadLane l,double s0,double s1,double from,double to)
+        {
+            int n=Math.Max(6,(int)((s1-s0)/.9));var p=new TrafficVector[n+1];
+            for(int i=0;i<=n;i++){double t=i/(double)n,s=s0+(s1-s0)*t;p[i]=l.PointAt(s)+l.DirectionAt(s).Left*(from+(to-from)*t*t*(3-2*t));}
+            return p;
+        }
+        private bool ToKerb(Car car)
+        {
+            if(car.Body.Length>5||!spotsOf.TryGetValue(car.Body.Lane,out var list)||plans.Next()>.6)return false;
+            int standing=0;foreach(var spot in spots)if(spot.By!=null)standing++;if(standing>=MostParking*3)return false;
+            var lane=World.Network.Lanes[car.Body.Lane];
+            for(int i=0;i+2<list.Count;i++)
+            {
+                // Three in a row: one to swing in, one to stand, one to swing out.
+                Spot a=list[i],b=list[i+1],c=list[i+2];if(a.Owned||b.Owned||c.Owned||a.By!=null||b.By!=null||c.By!=null||c.S-a.S>13.5)continue;
+                double begin=a.S-5.6,end=c.S+6;if(begin<car.Body.LaneDistance+7||end>lane.Length-2)continue;
+                var into=new List<TrafficVector>(Over(lane,begin,b.S-1.2,0,b.Lateral+.2));into.Add(lane.PointAt(b.S)+lane.DirectionAt(b.S).Left*(b.Lateral+.2));
+                var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(lane,b.S+.8,end,b.Lateral+.2,0));
+                if(!car.Body.Driver.Send(new TrafficErrand{Lane=lane.Id,LeaveAt=begin,BackAt=end,Stay=plans.Range(18,85),Limit=3.2,In=into.ToArray(),Out=from.ToArray(),Purpose="Kerb"}))continue;
+                a.By=b.By=c.By=car;Parkings++;return true;
+            }
+            return false;
+        }
+        private bool ToPump(Car car)
+        {
+            foreach(var stop in stops)
+            {
+                if(stop.Lane!=car.Body.Lane||stop.By!=null||plans.Next()>.7)continue;
+                // Nobody drives past somebody who stands at the further pump... the nearer one only when it is behind.
+                bool front=stop.Z<SpatialCityStation.Sites[stop.Site].Middle;Stop other=stops.Find(o=>o!=stop&&o.Site==stop.Site);if(front&&other.By!=null)continue;
+                var site=SpatialCityStation.Sites[stop.Site];var lane=World.Network.Lanes[stop.Lane];
+                double north=SpatialCityStation.Ways[0]+site.DZ,south=SpatialCityStation.Ways[1]+site.DZ,x=276.5+site.DX;lane.Project(new TrafficVector(site.Edge,north),out _);
+                double laneX=lane.PointAt(lane.Length*.5).X;const double r=6.2,q=5.4;
+                var into=new List<TrafficVector>();
+                // Round to the right over the kerb, then to the left along the pumps.
+                void Arc(List<TrafficVector> list,double cx,double cz,double radius,double a0,double a1){for(int i=0;i<=10;i++){double a=(a0+(a1-a0)*i/10)*Math.PI/180;list.Add(new TrafficVector(cx+radius*Math.Cos(a),cz+radius*Math.Sin(a)));}}
+                Arc(into,laneX-r,north+r,r,0,-90);Arc(into,x+q,north-q,q,90,180);into.Add(new TrafficVector(x,stop.Z-.4));
+                var from=new List<TrafficVector>{new TrafficVector(x,stop.Z-.4)};Arc(from,x+q,south+q,q,180,270);Arc(from,laneX-r,south-r,r,90,0);
+                double begin=lane.Project(into[0],out _),end=lane.Project(from[from.Count-1],out _);if(begin<car.Body.LaneDistance+7||end>lane.Length-6)continue;
+                if(!car.Body.Driver.Send(new TrafficErrand{Lane=lane.Id,LeaveAt=begin,BackAt=end,Stay=plans.Range(35,75),Limit=2.8,In=into.ToArray(),Out=from.ToArray(),Purpose="Fuel"}))continue;
+                stop.By=car;Fillings++;return true;
+            }
+            return false;
+        }
+        // How somebody drives also depends on what they drive.
+        private static void Suit(Car car)
+        {
+            var who=car.Body.Driver.Personality;
+            if(car.Kind==Kind.Taxi){who.SpeedFactor=Math.Min(1.15,who.SpeedFactor*1.06);who.TimeGap*=.88;who.CrossingMargin*=.92;}
+            else if(car.Kind==Kind.Van){who.Acceleration*=.82;who.SpeedFactor*=.96;who.LateralAcceleration*=.88;who.StandstillGap+=.3;}
+        }
+        // Those who hear a horn on the road before them look up and get on with it.
+        private readonly Dictionary<Car,int> heard=new Dictionary<Car,int>();
+        private void Horns()
+        {
+            foreach(var car in Cars)
+            {
+                if(car.Body.Horns==0||heard.TryGetValue(car,out int known)&&known==car.Body.Horns)continue;
+                heard[car]=car.Body.Horns;Sounded(car.Body);
+            }
+        }
+        private int Sounded(TrafficVehicle by)
+        {
+            int count=0;var f=by.Forward;crowd.Query(by.Position,24,close);
+            foreach(int id in close)
+            {
+                var p=People[id];var to=p.Position-by.Position;double ahead=TrafficVector.Dot(to,f);p.Startle(by.Position,World.Time);
+                if(p.Doing!=Doing.Cross||ahead<0||ahead>22||Math.Abs(TrafficVector.Dot(to,f.Left))>9)continue;
+                p.Hurry=2.5;count++;
+            }
+            return count;
+        }
+        // Drivers must see those who walk over the way into a station.
+        private static bool OnWay(TrafficVector p)=>SpatialCityStation.Way(p.X,p.Z)>0;
+    }
+}

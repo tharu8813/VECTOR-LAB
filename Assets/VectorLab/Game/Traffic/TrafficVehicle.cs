@@ -37,6 +37,11 @@ namespace VectorLab.Game.Traffic
         public int Lane=-1;
         public double LaneDistance,LaneOffset;
         public int Indicator; // 1 left, -1 right
+        // Off its lane: at the kerb or at a pump. Those on the lane need not wait for it.
+        public bool Aside;
+        // The horn sounds until then; how often it has.
+        public double HornUntil=-1;
+        public int Horns;
         // Connector this car may use now, -1 when it must stop at the line.
         public int Claim=-1;
         public int NextConnector=-1;

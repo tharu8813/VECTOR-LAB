@@ -270,6 +270,13 @@ internal static class Program
         yield return ("traffic-cut-in",VectorLab.TrafficChecks.CutIns);
         yield return ("traffic-simulation",VectorLab.TrafficChecks.TenMinutes);
         yield return ("traffic-dense",VectorLab.TrafficChecks.Dense);
+        yield return ("traffic-blocked",VectorLab.TrafficMannersChecks.Blocked);
+        yield return ("town-places",VectorLab.TownPeopleChecks.Places);
+        yield return ("town-guide",VectorLab.TownGuideChecks.Ways);
+        yield return ("town-picture",VectorLab.TownGuideChecks.Picture);
+        yield return ("town-facing",VectorLab.TownGuideChecks.Facing);
+        yield return ("town-people",VectorLab.TownPeopleChecks.Life);
+        yield return ("traffic-errands",VectorLab.TrafficMannersChecks.Errands);
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
     }

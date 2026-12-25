@@ -10,7 +10,7 @@ namespace VectorLab.Game.Menu
     {
         Forward, Reverse, Left, Right, Brake, ParkingBrake, GearUp, GearDown, LeverBack, LeverOn, Starter,
         Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn,
-        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Radio, RadioNext, RadioBack, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
+        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Radio, RadioNext, RadioBack, Music, Navigation, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
     }
     public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
@@ -28,7 +28,7 @@ namespace VectorLab.Game.Menu
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
-            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","End","PageDown","PageUp","LeftBracket","RightBracket","Insert","Home","Delete","F","R","C","Y","T","J","H","M","P"};
+            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","End","PageDown","PageUp","LeftBracket","RightBracket","Insert","Home","Delete","BackQuote","Tab","F","R","C","Y","T","J","H","M","P"};
         private static readonly int[] DefaultPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;

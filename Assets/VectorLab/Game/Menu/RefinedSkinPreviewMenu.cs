@@ -101,6 +101,7 @@ namespace VectorLab.Research
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {OpenMenu(MenuPage.Pause);return true;}
+                if(KeyPressed(DriveKey.Navigation)&&HasTown){OpenTownMap();return true;}
                 PadDrivingActions();ReadLook();
                 return false;
             }
@@ -159,7 +160,7 @@ namespace VectorLab.Research
         private void SaveMenuSettings()
         {
             menuDirty=false;
-            if(!menuStore.Save(gameSettings))Debug.LogWarning("VECTOR LAB MENU | "+menuStore.Message);
+            if(menuStore!=null&&!menuStore.Save(gameSettings))Debug.LogWarning("VECTOR LAB MENU | "+menuStore.Message);
         }
         // Maps and times of day can also be changed with their keys while driving.
         private void RememberDriving()
@@ -199,7 +200,7 @@ namespace VectorLab.Research
         {
             PausePreview();HoldMouse(false);menu.Show(page);
             // Particles and wind stop with the car. The physics has its own clock.
-            Time.timeScale=page==MenuPage.Pause?0:1;
+            Time.timeScale=page==MenuPage.Pause||page==MenuPage.Town?0:1;if(page==MenuPage.Town)bigReady=false;
             foreach(var repeat in new[]{menuUp,menuSide,menuPadUp,menuPadSide,menuStickUp,menuStickSide})repeat.Reset();
         }
         private void CloseMenu()
@@ -282,7 +283,7 @@ namespace VectorLab.Research
             if(down+padDown!=0)menu.Move(down+padDown);
             if(side+padSide!=0)menu.Adjust(side+padSide);
             if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pressed==confirm)MenuSubmit();
-            else if(Input.GetKeyDown(KeyCode.Escape)||pressed==back||menu.Page==MenuPage.Pause&&(KeyPressed(DriveKey.Pause)||pressed==gameSettings.PadButton(PadAction.Pause)))menu.Cancel();
+            else if(Input.GetKeyDown(KeyCode.Escape)||pressed==back||menu.Page==MenuPage.Town&&KeyPressed(DriveKey.Navigation)||menu.Page==MenuPage.Pause&&(KeyPressed(DriveKey.Pause)||pressed==gameSettings.PadButton(PadAction.Pause)))menu.Cancel();
         }
         private void MenuSubmit()
         {

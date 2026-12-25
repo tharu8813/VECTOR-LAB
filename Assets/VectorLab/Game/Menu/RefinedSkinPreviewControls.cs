@@ -129,9 +129,10 @@ namespace VectorLab.Research
             if(KeyPressed(DriveKey.Wipers))SwitchWipers();
             if(KeyPressed(DriveKey.Power))SwitchPower();
             if(KeyPressed(DriveKey.Defroster))SwitchDefroster();
-            if(KeyPressed(DriveKey.Radio))SwitchRadio();
-            if(KeyPressed(DriveKey.RadioNext))TurnRadio(1);
-            if(KeyPressed(DriveKey.RadioBack))TurnRadio(-1);
+            if(KeyPressed(DriveKey.Radio))Touch(0,()=>{MusicOff();SwitchRadio();});
+            if(KeyPressed(DriveKey.Music))PressMusic();
+            if(KeyPressed(DriveKey.RadioNext)){if(musicOn)TurnMusic(1);else Touch(1,()=>TurnRadio(1));}
+            if(KeyPressed(DriveKey.RadioBack)){if(musicOn)TurnMusic(-1);else Touch(-1,()=>TurnRadio(-1));}
             if(KeyPressed(DriveKey.WindowPick))PickWindow();
             int window=(KeyHeld(DriveKey.WindowDown)?1:0)-(KeyHeld(DriveKey.WindowUp)?1:0);HoldWindows(window);
             controls.Washing=KeyHeld(DriveKey.Washer);
@@ -156,7 +157,7 @@ namespace VectorLab.Research
         private void WorkControls()
         {
             bool cranking=controls.Cranking;
-            WorkRadio();
+            WorkRadio();WorkMusic();
             if(running)controls.Step(Mathf.Min(Time.deltaTime,.1f),steering,Raining?weather.Rain:0);
             if(cranking&&controls.EngineOn)Toast(UiIcon.Ignition,PlayerText("EngineStarted"));
             bool inside=InDriverSeat;
@@ -256,7 +257,10 @@ namespace VectorLab.Research
                         for(int i=0;i<(soak?amount*60:60);i++)carView?.Blow(1/60f,Raining?(float)weather.Rain:0,shown,soak?0:amount,0,controls.Sweep);
                         break;
                     // The driver thrown aside, forwards, looking left, down, a hand on the lever: body=5:0:20:0:1
-                    case "body":var b=value.Split(':');habits.Shown=new DriverBody{Side=Number(b[0]),Ahead=Number(b[1]),Look=Number(b[2]),Down=Number(b[3]),Lever=Number(b[4])};break;
+                    case "body":var b=value.Split(':');habits.Shown=new DriverBody{Side=Number(b[0]),Ahead=Number(b[1]),Look=Number(b[2]),Down=Number(b[3]),Lever=Number(b[4]),Touch=b.Length>5?Number(b[5]):0};break;
+                    // music=0, 1 or 2: that song of the pretended player; page shows it over the whole screen.
+                    case "music":musicOn=true;Music.Awake=true;for(int i=(int)Number(value);i>0;i--)Music.Do(MusicCommand.Next);screenTouched=Time.unscaledTime+(pair.Length>1&&value.Contains(".5")?1e6f:-99);break;
+                    case "guide":guideWish=value;break;
                     case "parking":spatialParkingBrake=true;break;
                     case "radio":radio.Pick(CarRadio.Known[int.Parse(value)].Address);if(!radio.On)radio.Press();break;
                     default:throw new ArgumentException("Unknown control "+part);

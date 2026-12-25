@@ -67,7 +67,7 @@ namespace VectorLab.Research
                         foreach(int e in new[]{-1,1}){float c=a+e*.55f;Block(wood,d-.19f,d+.19f,c-.18f,c+.18f,Base+.46f,Base+.50f);Block(wood,d-.19f,d+.19f,c+e*.16f-.02f,c+e*.16f+.02f,Base+.50f,Base+.92f);foreach(int f in new[]{-1,1})Block(dark,d+f*.16f-.015f,d+f*.16f+.015f,c-.015f,c+.015f,low,Base+.46f);}
                         // Two who eat here and talk to each other.
                         var middle=V(d,a,low);int lot=Math.Abs((int)(middle.x*131)*7919^(int)(middle.z*173)*104729)%1000;
-                        if(lot<430&&!guests.Exists(g=>(g.Position-middle).sqrMagnitude<1.6f))foreach(int e in new[]{-1,1})
+                        if(lot<430&&a-.55f>l+.3f&&a+.55f<r-.3f&&!guests.Exists(g=>(g.Position-middle).sqrMagnitude<1.6f))foreach(int e in new[]{-1,1})
                         {var way=right*-e;guests.Add(new Guest(V(d,a+e*.55f,low),Math.Atan2(way.z,way.x),lot*7+(e>0?3:0),lot%3==0?TownPeople.Kind.Sit:(lot%2==0)==(e>0)?TownPeople.Kind.Talk:TownPeople.Kind.Listen));}
                     }
                     break;

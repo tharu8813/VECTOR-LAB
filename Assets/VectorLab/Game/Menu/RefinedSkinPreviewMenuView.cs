@@ -28,6 +28,7 @@ namespace VectorLab.Research
                 if(menu.Capture!=GameMenu.CaptureKind.None&&current.type==EventType.MouseDown&&current.button==0){menu.Cancel();current.Use();return true;}
                 if(menu.Page==MenuPage.Main)DrawMain(w,h);
                 else if(menu.Page==MenuPage.Pause)DrawPause(w,h);
+                else if(menu.Page==MenuPage.Town)DrawTownPage(w,h);
                 else DrawSettings(w,h);
                 if(menu.Capture!=GameMenu.CaptureKind.None&&current.type==EventType.Repaint)DrawCapture(w,h);
                 return true;
@@ -157,7 +158,7 @@ namespace VectorLab.Research
         }
         private static readonly DriveKey[] ShownKeys={DriveKey.Forward,DriveKey.Reverse,DriveKey.Left,DriveKey.Right,DriveKey.Brake,DriveKey.ParkingBrake,
             DriveKey.GearUp,DriveKey.GearDown,DriveKey.LeverBack,DriveKey.LeverOn,DriveKey.Starter,DriveKey.Horn,DriveKey.Lights,DriveKey.HighBeam,DriveKey.SignalLeft,DriveKey.SignalRight,
-            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Power,DriveKey.Washer,DriveKey.Defroster,DriveKey.Radio,DriveKey.RadioNext,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
+            DriveKey.Hazards,DriveKey.Wipers,DriveKey.Power,DriveKey.Washer,DriveKey.Defroster,DriveKey.Radio,DriveKey.RadioNext,DriveKey.Music,DriveKey.Navigation,DriveKey.Reset,DriveKey.Camera,DriveKey.TimeOfDay,DriveKey.Map,DriveKey.Foot};
         private void DrawPauseSide(float x,float y,float width)
         {
             DrivingNotices.Collect(spatialSession,spatialParkingBrake,1,RefinedDrivingPowertrain.ShiftDecision.None,notices);
@@ -170,7 +171,7 @@ namespace VectorLab.Research
                 UiPicture(NoticeIcon(notice),x+18,at+2,20,DrivingNotices.Serious(notice)?UiSerious:UiCaution);
                 UiLabel(Scaled(x+46,at,width-60,24),NoticeText(notice),menuLabel,UiText);at+=30;
             }
-            int lines=menuPadUsed?9:(ShownKeys.Length+1)/2+1;const float line=28;
+            int lines=menuPadUsed?9:(ShownKeys.Length+1)/2+1;float line=menuPadUsed?28:26;
             y+=height+12;height=54+lines*line;
             UiBox(x,y,width,height,UiPanel,10);UiLabel(Scaled(x+20,y+10,300,26),menu.Text("Controls"),menuLabel,UiMark);
             y+=44;
@@ -293,10 +294,10 @@ namespace VectorLab.Research
             if(settings&&Clicked(Scaled(MenuLeft,y-6,110,36))){menu.Cancel();return;}
             if(!Painting)return;
             float x=MenuLeft;bool pad=menuPadUsed;
-            if(settings||menu.Page==MenuPage.Pause&&CanResume)x=UiKey(x,y,pad?"B":"Esc",menu.Text("Back"));
+            if(settings||(menu.Page==MenuPage.Pause||menu.Page==MenuPage.Town)&&CanResume)x=UiKey(x,y,pad?"B":"Esc",menu.Text("Back"));
             if(settings)x=UiKey(x,y,pad?"LB RB":"Q E",menu.Text("Tabs"));
             x=UiKey(x,y,pad?menu.Text("DPad"):"↑ ↓",menu.Text("MoveRows"));
-            if(menu.Page!=MenuPage.Pause&&!pad)x=UiKey(x,y,"← →",menu.Text("ChangeRow"));
+            if(menu.Page!=MenuPage.Pause&&menu.Page!=MenuPage.Town&&!pad)x=UiKey(x,y,"← →",menu.Text("ChangeRow"));
             UiKey(x,y,pad?"A":"Enter",menu.Text("Select"));
         }
     }

@@ -4,7 +4,7 @@ using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
-    public enum MenuPage { Closed, Main, Pause, Driving, Seat, Picture, General, Keys, Pad }
+    public enum MenuPage { Closed, Main, Pause, Town, Driving, Seat, Picture, General, Keys, Pad }
     // What the menu asks the game to do.
     public interface IMenuHost
     {
@@ -24,6 +24,10 @@ namespace VectorLab.Game.Menu
         float ScreenAspect { get; }
         float ScreenShare { get; }
         bool CanResume { get; }
+        // The town has a map; its kinds of places and how far the nearest of each is.
+        bool HasTown { get; }
+        IReadOnlyList<(string Id,string Value)> TownGoals { get; }
+        void GuideTo(string id);
         void StartDriving();
         void Resume();
         void ResetCar();
@@ -218,6 +222,7 @@ namespace VectorLab.Game.Menu
             if(Capture!=CaptureKind.None||Focus>=rows.Count||!rows[Focus].Enabled)return;
             Rejected=false;
             var row=rows[Focus];
+            if(Page==MenuPage.Town){if(row.Id=="Resume")host.Resume();else host.GuideTo(Tail(row.Id));return;}
             if(row.Kind==RowKind.Choice||row.Kind==RowKind.Toggle){Adjust(1);return;}
             if(row.Kind==RowKind.Slider||row.Kind==RowKind.Heading)return;
             if(row.Kind==RowKind.Binding)
@@ -233,6 +238,7 @@ namespace VectorLab.Game.Menu
                 case "Lab":host.OpenLab();break;
                 case "ToMain":host.ToMainMenu();break;
                 case "Quit":host.Quit();break;
+                case "TownMap":Show(MenuPage.Town);break;
                 case "Settings":Show(MenuPage.Driving);break;
                 case "Advise":Settings.SetGraphics(host.Advised);Changed();break;
                 case "ApplyDisplay":displayPending=false;host.ApplyDisplay();Focus--;Refresh();break;
@@ -246,7 +252,7 @@ namespace VectorLab.Game.Menu
         {
             if(Capture!=CaptureKind.None){StopCapture(false);return;}
             if(InSettings)Show(settingsFrom);
-            else if(Page==MenuPage.Pause&&host.CanResume)host.Resume();
+            else if((Page==MenuPage.Pause||Page==MenuPage.Town)&&host.CanResume)host.Resume();
         }
         private void StopCapture(bool rejected){Capture=CaptureKind.None;Rejected=rejected;Refresh();}
         public void CaptureKey(string key)
@@ -280,6 +286,7 @@ namespace VectorLab.Game.Menu
                 string id=rows[Focus].Id;
                 // Also names who made the car.
                 if(id=="Car"){string car=Known(host.Cars,Settings.LastCar);return MenuText.Specs(CarSpec.For(car),Korean)+"\n"+MenuText.About(car,Korean);}
+                if(Page==MenuPage.Town)return Text("TownHint");
                 if(Page==MenuPage.Main)return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
                 if(id=="Gears"||id=="Abs"||id=="Tcs")return Text(id+"Hint")+(settingsFrom==MenuPage.Pause?"\n\n"+Text("ResetHint"):"");
@@ -308,8 +315,10 @@ namespace VectorLab.Game.Menu
                     Add("Weather",Text("Weather"),RowKind.Choice,Text("Weather."+Known(host.Weathers,Settings.LastWeather)));
                     Add("Start",Text("Start"));Add("Settings",Text("Settings"));Add("Quit",Text("Quit"));break;
                 case MenuPage.Pause:
-                    Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));
+                    Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));if(host.HasTown)Add("TownMap",Text("TownMap"));
                     Add("Lab",Text("Lab"),enabled:host.CanResume);Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
+                case MenuPage.Town:
+                    foreach(var goal in host.TownGoals)Add("Town."+goal.Id,Text("Town."+goal.Id),value:goal.Value);Add("Resume",Text("TownClose"));break;
                 case MenuPage.General:
                     Heading("Head.Screen");
                     Add("Language",Text("Language"),RowKind.Choice,Text(Settings.Language==MenuLanguage.Auto?"Automatic":Settings.Language.ToString()));

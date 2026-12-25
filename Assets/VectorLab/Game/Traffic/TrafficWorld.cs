@@ -69,11 +69,11 @@ namespace VectorLab.Game.Traffic
         {
             RoadLane l=Network.Lanes[lane];
             car.External=false;car.Position=l.PointAt(distance);car.Heading=l.DirectionAt(distance).Angle;car.Lane=lane;car.LaneDistance=distance;
-            car.Speed=car.Acceleration=car.YawRate=car.SteerAngle=car.LaneOffset=0;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;
+            car.Speed=car.Acceleration=car.YawRate=car.SteerAngle=car.LaneOffset=0;car.Claim=car.NextConnector=car.WaitFor=-1;car.StoppedTime=0;car.Indicator=0;car.GrantUntil=-1;car.Aside=false;
             car.Driver=new TrafficDriver(this,car,DriverPersonality.Random(random),unchecked((int)random.NextBits()));car.Driver.Plan(true);
         }
         // Out of the traffic: from now on somebody else moves it.
-        public void Release(TrafficVehicle car){car.External=true;car.Claim=car.NextConnector=-1;car.Indicator=0;}
+        public void Release(TrafficVehicle car){car.Aside=false;car.External=true;car.Claim=car.NextConnector=-1;car.Indicator=0;}
 
         public void Populate(int count)
         {
@@ -120,6 +120,7 @@ namespace VectorLab.Game.Traffic
 
         private void Track(TrafficVehicle car)
         {
+            if(car.Driver.TrackErrand())return;
             RoadLane lane=Network.Lanes[car.Lane];
             car.LaneDistance=lane.Project(car.Position,car.LaneDistance,6,out car.LaneOffset);
             while(car.LaneDistance>=lane.Length)
@@ -128,7 +129,7 @@ namespace VectorLab.Game.Traffic
                 car.LaneDistance=lane.Project(car.Position,over,6,out car.LaneOffset);
                 if(car.LaneDistance<0)car.LaneDistance=0;
             }
-            if(!car.Driver.Changing&&Math.Abs(car.LaneOffset)>WorstLaneError)
+            if(!car.Driver.Changing&&!car.Driver.Passing&&Math.Abs(car.LaneOffset)>WorstLaneError)
             {
                 WorstLaneError=Math.Abs(car.LaneOffset);
                 WorstLaneDetail=FormattableString.Invariant($"car {car.Id} lane {car.Lane} at {car.LaneDistance:F1} m, {car.Speed:F1} m/s, t={Time:F1}");
@@ -146,6 +147,7 @@ namespace VectorLab.Game.Traffic
             }
         }
 
+        private static string About(TrafficVehicle v)=>FormattableString.Invariant($"{v.Position.X:F1} {v.Position.Z:F1} heading {v.Heading*57.3:F0}{(v.Driver==null?"":v.Driver.Passing?" passing":v.Driver.Errand!=null?" errand "+v.Driver.Errand.Now:"")}");
         private void FindCollisions()
         {
             hash.Clear();foreach(var car in Vehicles)hash.Add(car.Position);
@@ -160,7 +162,7 @@ namespace VectorLab.Game.Traffic
                     if(!touching.Add(key))continue;
                     Collisions++;
                     if(FirstCollision==null)FirstCollision=FormattableString.Invariant(
-                        $"t={Time:F2} cars {a.Id}/{b.Id} lanes {a.Lane}/{b.Lane} at {a.LaneDistance:F1}/{b.LaneDistance:F1} m, speeds {a.Speed:F1}/{b.Speed:F1}, claims {a.Claim}/{b.Claim}");
+                        $"t={Time:F2} cars {a.Id}/{b.Id} lanes {a.Lane}/{b.Lane} at {a.LaneDistance:F1}/{b.LaneDistance:F1} m, speeds {a.Speed:F1}/{b.Speed:F1}, claims {a.Claim}/{b.Claim}, {About(a)} / {About(b)}");
                 }
             }
         }

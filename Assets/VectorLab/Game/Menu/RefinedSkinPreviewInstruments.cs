@@ -45,19 +45,20 @@ namespace VectorLab.Research
                     UiLabel(Scaled(w*.5f-200,h*.4f,400,54),PlayerText(failed?"PauseFailed":outsideTrack?"PauseOutside":"Pause"),menuValue,UiCaution);
                 }
                 if(solver==null||failed)return;
-                NoteChanges();DrawFootFade();
+                NoteChanges();DrawFootFade();DrawMending();
                 bool dashboard=DrawDashboard();
                 if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
-                DrawCaptions(14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
+                DrawCaptions(CityMap&&showDrivingHud?28+MapWide+16:14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
                 if(!showDrivingHud){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
-                if(OnFoot){DrawFoot(w,h);return;}
+                bool map=!InShop&&DrawSmallMap(h);float left=map?28+MapWide+16:28;
+                if(OnFoot){DrawFoot(w,h,left);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
                 DrawStationMark(w,h);
                 if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));
                 DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));
-                DrawDamage(28,h-(departed||menu==null?120:170));
-                if(!departed&&menu!=null)DrawHint(28,h-46);
+                DrawDamage(left,h-(departed||menu==null?120:170));
+                if(!departed&&menu!=null)DrawHint(left,h-46);
             }
             finally{GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
         }
@@ -156,26 +157,25 @@ namespace VectorLab.Research
         // The same instruments on the dashboard of the car, for the driver's seat.
         private RenderTexture clusterPicture,middlePicture;
         private float tripMetres,tripSeconds;
+        private RenderTexture Sized(RenderTexture picture,string name,float w,float h)
+        {
+            int x=Mathf.RoundToInt(w*menuScale),y=Mathf.RoundToInt(h*menuScale);
+            if(picture!=null&&picture.width==x&&picture.height==y)return picture;
+            if(picture!=null)Destroy(picture);
+            return new RenderTexture(x,y,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name=name,useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear,anisoLevel=8};
+        }
+        private static void Onto(RenderTexture picture,System.Action draw)
+        {
+            var old=RenderTexture.active;RenderTexture.active=picture;GL.PushMatrix();
+            try{GL.LoadPixelMatrix(0,picture.width,picture.height,0);GL.Clear(true,true,new Color(.012f,.014f,.018f));draw();}
+            finally{GL.PopMatrix();RenderTexture.active=old;}
+        }
         private bool DrawDashboard()
         {
             if(!InDriverSeat||!carView.HasCluster)return false;
             const float width=600,height=ClusterHeight,wide=360,tall=180;
-            RenderTexture Sized(RenderTexture picture,string name,float w,float h)
-            {
-                int x=Mathf.RoundToInt(w*menuScale),y=Mathf.RoundToInt(h*menuScale);
-                if(picture!=null&&picture.width==x&&picture.height==y)return picture;
-                if(picture!=null)Destroy(picture);
-                return new RenderTexture(x,y,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name=name,useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear,anisoLevel=8};
-            }
             clusterPicture=Sized(clusterPicture,"Dashboard",width,height);middlePicture=Sized(middlePicture,"Middle display",wide,tall);
-            var old=RenderTexture.active;
-            void On(RenderTexture picture,System.Action draw)
-            {
-                RenderTexture.active=picture;GL.PushMatrix();
-                try{GL.LoadPixelMatrix(0,picture.width,picture.height,0);GL.Clear(true,true,new Color(.012f,.014f,.018f));draw();}
-                finally{GL.PopMatrix();RenderTexture.active=old;}
-            }
-            On(clusterPicture,()=>DrawCluster(width*.5f,height));On(middlePicture,()=>DrawTrip(wide,tall));return true;
+            Onto(clusterPicture,()=>DrawCluster(width*.5f,height));Onto(middlePicture,()=>DrawScreen(wide,tall));return true;
         }
         private void DrawTrip(float width,float height)
         {

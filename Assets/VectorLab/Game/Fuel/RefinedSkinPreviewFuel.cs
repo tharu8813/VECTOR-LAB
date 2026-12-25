@@ -104,10 +104,13 @@ namespace VectorLab.Research
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
             Application.runInBackground=true;System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;footOutSince=-99;
             spatialSession.Relocate(SpatialCityStation.StartX,SpatialCityStation.StartZ);cameraSnap=true;fuel.Set(8.5);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-01-low");
-            scriptedDrive=true;bool there=false;int limitTicks=completed+120*60;bool half=false;
+            scriptedDrive=true;bool there=false;int limitTicks=completed+120*100;bool half=false;
             while(!there&&completed<limitTicks)
             {
                 SpatialCityStation.DriveIn(DrivingCenter,spatialSession.Heading,DrivingForwardSpeed,out scriptedThrottle,out scriptedBrake,out scriptedSteer,out there);
+                // Lets the cars on the other side of the street pass before it turns across.
+                var me=DrivingCenter;if(me.x>293&&cityLife!=null)foreach(var car in cityLife.Cars)
+                    if(!car.Parked&&Math.Abs(car.Body.Position.X-291.5)<4&&car.Body.Position.Z>me.z-3&&car.Body.Position.Z<me.z+34){scriptedThrottle=0;scriptedBrake=.6f;}
                 if(!half&&DrivingCenter.x<288){half=true;yield return MenuCheckPicture(folder,"fuel-02-in");}yield return null;
             }
             scriptedThrottle=scriptedSteer=0;scriptedBrake=1;MenuCheckRequire(there,"Drives to the pump "+DrivingCenter);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-03-there");
@@ -183,7 +186,7 @@ namespace VectorLab.Research
             fuelLid.SetActive(open>.02f||CityActive);
             DrawFigures();
             bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
-            if(footView!=null)footView.Hand(null);
+            if(footView!=null)footView.Hand(drinkTime>=0?footView.InFront(drinkAim):(Vector3?)null);
             if(!out_){cityView?.TakeNozzle(-1,false);PumpNoise(0);return;}
             var pump=SpatialCityStation.Pumps[fuelVisit.Pump];Vector3 end;Quaternion hold;
             if(fuelVisit.Nozzle==FuelVisit.Place.Car)
@@ -294,10 +297,12 @@ namespace VectorLab.Research
             UiBox(x+18,y+2,(width-18)*(float)(FuelTank.Low/FuelTank.Capacity),4,new Color(1,.6f,.15f,.6f),2);UiBox(x+16+(width-18)*(float)fuel.Share,y-1,4,10,low?UiCaution:UiText,2);
         }
         // Low on petrol in the town: where the station is.
+        private static Vector3 NearestStation(Vector3 from)
+        {var best=default(Vector3);float far=float.MaxValue;foreach(var s in SpatialCityStation.Sites){var p=s.Move(270.5f,6.5f,(float)SpatialCityStation.MiddleZ);float d=new Vector2(p.x-from.x,p.z-from.z).magnitude;if(d<far){far=d;best=p;}}return best;}
         private void DrawStationMark(float w,float h)
         {
-            if(!CityActive||fuel.Litres>=FuelTank.Low||drivingCamera==null)return;var at=new Vector3(270.5f,6.5f,(float)SpatialCityStation.MiddleZ);
-            var c=DrivingCenter;float away=new Vector2(at.x-c.x,at.z-c.z).magnitude;if(away<22)return;
+            if(!CityActive||fuel.Litres>=FuelTank.Low||drivingCamera==null)return;var c=DrivingCenter;var at=NearestStation(c);
+            float away=new Vector2(at.x-c.x,at.z-c.z).magnitude;if(away<22)return;
             var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(at));float x=p.x/menuScale,y=h-p.y/menuScale;if(p.z<0){x=w-x;y=90;if(Mathf.Abs(x-w*.5f)<w*.42f)x=x<w*.5f?0:w;}
             x=Mathf.Clamp(x,64,w-64);y=Mathf.Clamp(y,70,h-240);string text=gameSettings.Mph?Mathf.RoundToInt(away*1.0936f)+" yd":Mathf.RoundToInt(away)+" m";
             float wide=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+42;UiBox(x-wide*.5f,y-14,wide,28,UiPanel,14);UiPicture(UiIcon.Fuel,x-wide*.5f+9,y-8,16,UiCaution);UiLabel(Scaled(x-wide*.5f+30,y-14,wide-34,27),text,menuLabel,UiText);

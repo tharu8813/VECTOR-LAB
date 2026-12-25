@@ -375,6 +375,7 @@ namespace VectorLab.Research
             cellBuffer.SetData(drops.Cells);glassMaterial.SetFloat(LeftId,drops.Count>0?1:0);
         }
         public bool HasCluster=>mirrors.HasCluster;
+        public Vector3 Screen=>mirrors.Middle??Knob+new Vector3(0,.25f,.35f);
         // The picture settings are copied to the cameras of the mirrors when they change.
         public void RenewMirrors()=>mirrorsReady=false;
         public void Mirrors(Camera eye,bool inside,bool on,bool reversing,Texture cluster,Texture middle,float cabinCandela)

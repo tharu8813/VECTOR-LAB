@@ -4,29 +4,65 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // The petrol station: where it lies, its ways in and out over a lowered kerb, and its pumps.
+    // The petrol stations: where they lie, their ways in and out over a lowered kerb, their pumps and
+    // the workshop beside each. All are the same; the first one gives the numbers, the others are moved.
     public static class SpatialCityStation
     {
         // West of the street on the line 10, between the lines 2 and 4.
         public const int Column=9,Row=2;
         public static readonly double EdgeX=SpatialCity.RoadX[10]-SpatialCity.Half(SpatialCity.KindX(10));
+        // One of them, by how far it lies from the first, with the width of the pavement in front of it.
+        public readonly struct Site
+        {
+            public readonly double DX,DZ,Walk;public Site(double dx,double dz,double walk){DX=dx;DZ=dz;Walk=walk;}
+            public double Edge=>EdgeX+DX;
+            public double Middle=>MiddleZ+DZ;
+            public Vector3 Move(float x,float y,float z)=>new Vector3(x+(float)DX,y,z+(float)DZ);
+            // The ground it covers behind the pavement.
+            public float X0=>252+(float)DX;
+            public float X1=>(float)(Edge-Walk);
+            public float Z0=>(float)Middle-17.7f;
+            public float Z1=>(float)Middle+17.7f;
+        }
+        // The offices in the south east, the homes in the west, the centre in the north, the offices in the north east.
+        public static readonly Site[] Sites={new Site(0,0,SpatialCity.PavementWidth),
+            new Site(SpatialCity.RoadX[5]-SpatialCity.RoadX[10],0,SpatialCity.NarrowPavement),
+            new Site(SpatialCity.RoadX[9]-SpatialCity.RoadX[10],159,SpatialCity.PavementWidth),
+            new Site(0,279,SpatialCity.PavementWidth)};
+        // Which one a place belongs to, with some room around it; -1 for none.
+        public static int Of(double x,double z,double room=0)
+        {
+            for(int i=0;i<Sites.Length;i++){var s=Sites[i];if(x>s.X0-room&&x<s.Edge+room&&z>s.Z0-room&&z<s.Z1+room)return i;}
+            return -1;
+        }
+        // Where a car stands in the workshop, with its nose to the west.
+        public const float ShopX=255.6f,ShopZ=(float)MiddleZ+12;
+        public static Vector3 Workshop(int site)=>Sites[site].Move(ShopX,0,ShopZ);
         // Height of the islands of the pumps.
         public const float Island=.16f;
         public const double MiddleZ=-39,HalfWay=3.4,Lip=.02;
         // Drivers come from the north, on their right.
         public static readonly double[] Ways={MiddleZ+12,MiddleZ-12};
-        public static readonly Vector3[] Pumps={new Vector3(274,0,(float)MiddleZ+4.5f),new Vector3(274,0,(float)MiddleZ-4.5f),new Vector3(267.4f,0,(float)MiddleZ+4.5f),new Vector3(267.4f,0,(float)MiddleZ-4.5f)};
+        // Four at each.
+        public const int Each=4;
+        public static readonly Vector3[] Pumps=Place();
+        private static Vector3[] Place()
+        {
+            var list=new List<Vector3>();foreach(var s in Sites)foreach(float x in new[]{274,267.4f})foreach(float z in new[]{4.5f,-4.5f})list.Add(s.Move(x,0,(float)MiddleZ+z));
+            return list.ToArray();
+        }
         // How much of the lowered kerb there is at a place, 0 to 1, over the whole pavement.
         public static double Way(double x,double z)
         {
-            if(x<EdgeX-SpatialCity.PavementWidth||x>EdgeX+.6)return 0;double most=0;
-            foreach(double at in Ways)most=Math.Max(most,Math.Min(1,Math.Max(0,HalfWay+.9-Math.Abs(z-at))/.9));return most;
+            double most=0;foreach(var s in Sites)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6)foreach(double at in Ways)most=Math.Max(most,Math.Min(1,Math.Max(0,HalfWay+.9-Math.Abs(z-at-s.DZ))/.9));
+            return most;
         }
         // Height of the pavement there, given what it would be.
         public static double Lowered(double x,double z,double height)
         {
             double k=Way(x,z);if(k<=0)return height;
-            double up=Math.Max(0,Math.Min(1,(EdgeX-x)/SpatialCity.PavementWidth)),low=height/SpatialCity.CurbHeight*Lip+(SpatialCity.CurbHeight-Lip)*up;return height+(low-height)*k;
+            var here=Sites[0];foreach(var s in Sites)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6&&Math.Abs(z-s.Middle)<17)here=s;
+            double up=Math.Max(0,Math.Min(1,(here.Edge-x)/here.Walk)),low=height/SpatialCity.CurbHeight*Lip+(SpatialCity.CurbHeight-Lip)*up;return height+(low-height)*k;
         }
         // For checks and pictures: from the street in the south, heading north, to the pump on the left of the car.
         public static float Look=7.4f;
@@ -47,14 +83,78 @@ namespace VectorLab.Research
         }
         // Nothing may stand in the way of cars.
         public static bool Clear(double x,double z)
-        {if(x<EdgeX-SpatialCity.PavementWidth-1||x>EdgeX+1)return false;foreach(double at in Ways)if(Math.Abs(z-at)<HalfWay+1.6)return true;return false;}
+        {foreach(var s in Sites)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1)foreach(double at in Ways)if(Math.Abs(z-at-s.DZ)<HalfWay+1.6)return true;return false;}
+        // A way in or out within reach of a place at the kerb.
+        public static bool Beside(double x,double z,double reach)
+        {foreach(var s in Sites)if(x>s.Edge-s.Walk-1-reach&&x<s.Edge+1+reach)foreach(double at in Ways)if(Math.Abs(z-at-s.DZ)<HalfWay+1+reach)return true;return false;}
     }
 
     public static partial class SpatialCityScenery
     {
-        private static void Station()
+        // How many things there were before something else was built.
+        private readonly struct Before
         {
-            float mz=(float)SpatialCityStation.MiddleZ,x1=(float)(SpatialCityStation.EdgeX-SpatialCity.PavementWidth);const float x0=252;
+            public readonly int Bits,Poles,Bars,Hips,Sheets,Pools,Bushes,Things;
+            public Before(bool now){Bits=bits.Count;Poles=poles.Count;Bars=bars.Count;Hips=hips.Count;Sheets=sheets.Count;Pools=pools.Count;Bushes=bushes.Count;Things=things.Count;}
+        }
+        // Takes away what was built since then on a piece of ground, and shortens what reaches onto it.
+        private static void Vacate(float x0,float x1,float z0,float z1,Before since)
+        {
+            // The largest rest of a rectangle beside that ground, false when nothing worth keeping is left.
+            bool Cut(ref float a,ref float b,ref float c,ref float d,float least)
+            {
+                if(b<=x0||a>=x1||d<=z0||c>=z1)return true;
+                float west=x0-a,east=b-x1,south=z0-c,north=d-z1,most=Math.Max(Math.Max(west*(d-c),east*(d-c)),Math.Max(south*(b-a),north*(b-a)));if(most<=0)return false;
+                if(west>0&&west*(d-c)==most)b=x0;else if(east>0&&east*(d-c)==most)a=x1;else if(south>0&&south*(b-a)==most)d=z0;else c=z1;
+                return b-a>=least&&d-c>=least;
+            }
+            bool In(float x,float z,float r)=>x+r>x0&&x-r<x1&&z+r>z0&&z-r<z1;
+            for(int i=houses.Count-1;i>=0;i--){var h=houses[i];if(!Cut(ref h.X0,ref h.X1,ref h.Z0,ref h.Z1,7))houses.RemoveAt(i);}
+            trees.RemoveAll(t=>In(t.Foot.x,t.Foot.z,1));
+            for(int i=bits.Count-1;i>=since.Bits;i--)
+            {
+                var (at,size,part)=bits[i];float a=at.x-size.x*.5f,b=at.x+size.x*.5f,c=at.z-size.z*.5f,d=at.z+size.z*.5f;if(!Cut(ref a,ref b,ref c,ref d,.02f)){bits.RemoveAt(i);continue;}
+                bits[i]=(new Vector3((a+b)*.5f,at.y,(c+d)*.5f),new Vector3(b-a,size.y,d-c),part);
+            }
+            for(int i=poles.Count-1;i>=since.Poles;i--)
+            {
+                var p=poles[i];float a=p.Min.x,b=p.Max.x,c=p.Min.z,d=p.Max.z;if(!(b>x0&&a<x1&&d>z0&&c<z1))continue;
+                if(Cut(ref a,ref b,ref c,ref d,.02f))poles[i]=new StaticBoxContact(new Vector3(a,p.Min.y,c),new Vector3(b,p.Max.y,d));
+                // Buried: poles that can break are known by their number.
+                else poles[i]=new StaticBoxContact(new Vector3(p.Min.x,-6,p.Min.z),new Vector3(p.Max.x,-5.9f,p.Max.z));
+            }
+            foreach(var l in lanterns)if(In(l.Foot.x,l.Foot.z,.2f))throw new InvalidOperationException("A lamp in the way of a station");
+            for(int i=sheets.Count-1;i>=since.Sheets;i--){var s=sheets[i];float a=s.X0,b=s.X1,c=s.Z0,d=s.Z1;if(Cut(ref a,ref b,ref c,ref d,.05f))sheets[i]=(a,b,c,d,s.Y,s.Part);else sheets.RemoveAt(i);}
+            for(int i=hips.Count-1;i>=since.Hips;i--){var s=hips[i];if(s.X1>x0&&s.X0<x1&&s.Z1>z0&&s.Z0<z1)hips.RemoveAt(i);}
+            for(int i=bars.Count-1;i>=since.Bars;i--)if(In(bars[i].A.x,bars[i].A.z,.1f)||In(bars[i].B.x,bars[i].B.z,.1f))bars.RemoveAt(i);
+            for(int i=pools.Count-1;i>=since.Pools;i--)if(In(pools[i].X,pools[i].Z,pools[i].R))pools.RemoveAt(i);
+            for(int i=bushes.Count-1;i>=since.Bushes;i--)if(In(bushes[i].Center.x,bushes[i].Center.z,.3f))bushes.RemoveAt(i);
+            for(int i=things.Count-1;i>=since.Things;i--)if(In(things[i].At.x,things[i].At.z,.5f))things.RemoveAt(i);
+        }
+        // The stations that take the place of what a block would have there.
+        private static void Stations(SpatialCity.Block b,Before since)
+        {
+            for(int k=1;k<SpatialCityStation.Sites.Length;k++)
+            {
+                var s=SpatialCityStation.Sites[k];float mx=(s.X0+s.X1)*.5f,mz=(s.Z0+s.Z1)*.5f;if(mx<b.X0||mx>b.X1||mz<b.Z0||mz>b.Z1)continue;
+                if(s.X0<b.X0+b.Walk||s.Z0<b.Z0+b.Walk||s.Z1>b.Z1-b.Walk||Math.Abs(b.X1-s.Edge)>.01)throw new InvalidOperationException("No room for station "+k);
+                Vacate(s.X0-.2f,(float)b.X1,s.Z0-.2f,s.Z1+.2f,since);Station(s);
+            }
+        }
+        private static void Station(SpatialCityStation.Site site)
+        {
+            // Built where the first one lies, then moved.
+            var from=new Before(true);StationHere((float)site.Walk);if(site.DX==0&&site.DZ==0)return;
+            var by=site.Move(0,0,0);
+            for(int i=from.Bits;i<bits.Count;i++)bits[i]=(bits[i].Center+by,bits[i].Size,bits[i].Part);
+            for(int i=from.Poles;i<poles.Count;i++)poles[i]=new StaticBoxContact(poles[i].Min+by,poles[i].Max+by);
+            for(int i=from.Bars;i<bars.Count;i++){var r=bars[i];bars[i]=(r.A+by,r.B+by,r.Ra,r.Rb,r.Part,r.Sides);}
+            for(int i=from.Sheets;i<sheets.Count;i++){var r=sheets[i];sheets[i]=(r.X0+by.x,r.X1+by.x,r.Z0+by.z,r.Z1+by.z,r.Y,r.Part);}
+            for(int i=from.Bushes;i<bushes.Count;i++)bushes[i]=(bushes[i].Center+by,bushes[i].R);
+        }
+        private static void StationHere(float walk)
+        {
+            float mz=(float)SpatialCityStation.MiddleZ,x1=(float)SpatialCityStation.EdgeX-walk;const float x0=252;
             sheets.Add((x0,x1,mz-17.5f,mz+17.5f,Base+.008f,Part.Road));
             // Concrete under the roof.
             sheets.Add((261,280,mz-10.5f,mz+10.5f,Base+.014f,Part.Yard));
@@ -79,12 +179,29 @@ namespace VectorLab.Research
             void Band(float a,float b,float c,float d){Slab(a,b,5.0f,5.95f,c,d,Part.Trim,false);Slab(a-.02f,b+.02f,5.18f,5.42f,c-.02f,d+.02f,Part.Red,false);}
             Band(260.9f,261.1f,mz-10.6f,mz+10.6f);Band(280.3f,280.5f,mz-10.6f,mz+10.6f);Band(261.1f,280.3f,mz-10.6f,mz-10.4f);Band(261.1f,280.3f,mz+10.4f,mz+10.6f);
             // The pumps themselves are drawn by CityView.
-            foreach(var p in SpatialCityStation.Pumps)poles.Add(new StaticBoxContact(new Vector3(p.x-.31f,-.5f,p.z-.6f),new Vector3(p.x+.31f,Base+2.3f,p.z+.6f)));
+            for(int i=0;i<SpatialCityStation.Each;i++){var p=SpatialCityStation.Pumps[i];poles.Add(new StaticBoxContact(new Vector3(p.x-.31f,-.5f,p.z-.6f),new Vector3(p.x+.31f,Base+2.3f,p.z+.6f)));}
+            Workshop(mz);
             // Shop with a glass front.
             Slab(253,258.6f,0,3.5f,mz-7,mz+7,Part.Trim,true);Slab(258.6f,258.68f,.12f,2.75f,mz-6.4f,mz+6.4f,Part.Glass,false);
             for(float z=mz-6.4f;z<mz+6.5f;z+=1.6f)Slab(258.6f,258.74f,0,2.8f,z-.035f,z+.035f,Part.Metal,false);
             Slab(258.6f,259.7f,2.85f,3.3f,mz-6.9f,mz+6.9f,Part.Red,false);for(float z=mz-5.5f;z<mz+6;z+=2.75f)bits.Add((new Vector3(259.2f,Base+2.83f,z),new Vector3(.4f,.03f,1.1f),Part.Lamp));
             Prices(x1-4.4f,mz+16.2f);
+        }
+        // Beside the shop: a hall open to the street, straight ahead of the way in, where cars are mended.
+        private static void Workshop(float mz)
+        {
+            const float x0=252.2f,x1=260.6f,high=4.1f;float z0=mz+8.4f,z1=mz+15.6f;
+            Slab(x0,x0+.2f,0,high,z0,z1,Part.Trim,true);Slab(x0,x1,0,high,z0,z0+.2f,Part.Trim,true);Slab(x0,x1,0,high,z1-.2f,z1,Part.Trim,true);
+            Slab(x0-.1f,x1+.25f,high,high+.22f,z0-.1f,z1+.1f,Part.Trim,false);Slab(x1+.02f,x1+.3f,high-.75f,high+.3f,z0-.12f,z1+.12f,Part.Red,false);
+            sheets.Add((x0+.2f,x1,z0+.2f,z1-.2f,Base+.016f,Part.Yard));foreach(float z in new[]{z0+.24f,z1-.32f})sheets.Add((x0+.3f,x1+1.4f,z,z+.08f,Base+.02f,Part.LineYellow));
+            // The rolled up door, lamps along the ceiling, a bench with tools, shelves, a stack of tyres and the two posts of the lift.
+            bars.Add((new Vector3(x1-.3f,Base+high-.35f,z0+.2f),new Vector3(x1-.3f,Base+high-.35f,z1-.2f),.24f,.24f,Part.Metal,12));
+            foreach(float x in new[]{x0+2,x0+5.6f})foreach(float z in new[]{z0+1.5f,z1-1.5f})bits.Add((new Vector3(x,Base+high-.05f,z),new Vector3(1.3f,.05f,.16f),Part.Lamp));
+            Slab(x0+.2f,x0+.8f,.82f,.9f,z0+1,z1-2.6f,Part.Wood,false);foreach(float z in new[]{z0+1.1f,z1-2.7f})Slab(x0+.25f,x0+.75f,0,.82f,z-.04f,z+.04f,Part.Metal,false);
+            Slab(x0+.2f,x0+.26f,1.25f,2.35f,z0+1,z1-2.6f,Part.Dark,false);for(int k=0;k<9;k++)Slab(x0+.26f,x0+.29f,1.45f+(k%3)*.25f,1.65f+(k%3)*.25f,z0+1.3f+k*.31f,z0+1.36f+k*.31f,Part.Metal,false);
+            Slab(x0+.3f,x0+.75f,.9f,1.12f,z0+1.4f,z0+2,Part.Red,false);
+            for(int k=0;k<4;k++)bars.Add((new Vector3(x0+.62f,Base+k*.2f,z1-.75f),new Vector3(x0+.62f,Base+k*.2f+.19f,z1-.75f),.33f,.33f,Part.Dark,16));
+            foreach(float z in new[]{z0+.55f,z1-.55f}){Slab(SpatialCityStation.ShopX-.16f,SpatialCityStation.ShopX+.16f,0,3.2f,z-.14f,z+.14f,Part.Red,true);Slab(SpatialCityStation.ShopX-.22f,SpatialCityStation.ShopX+.22f,0,.05f,z-.22f,z+.22f,Part.Metal,false);}
         }
         // Lit figures of seven strokes. Way points to the right as they are read.
         private static void Digits(string text,Vector3 middle,Vector3 way,float tall)=>Figures(text,tall,.82f,(x,y,w,h)=>bits.Add((middle+way*x+Vector3.up*y,new Vector3(Math.Abs(way.x)*w+.006f,h,Math.Abs(way.z)*w+.006f),Part.Lamp)));

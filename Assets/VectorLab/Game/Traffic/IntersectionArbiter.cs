@@ -51,7 +51,7 @@ namespace VectorLab.Game.Traffic
             double toLine=lanes[car.Lane].Length-car.LaneDistance;
             foreach(var other in world.Vehicles)
             {
-                if(other==car)continue;
+                if(other==car||other.Aside)continue;
                 if(other.External)
                 {
                     // Somebody at the kerb is not in the way yet; drivers can only heed those they know of.
@@ -117,7 +117,7 @@ namespace VectorLab.Game.Traffic
             double room=exit.Length,waiting=0;int last=-1;
             foreach(var other in world.Vehicles)
             {
-                if(other==car)continue;
+                if(other==car||other.Aside)continue;
                 if(other.Lane==exit.Id)
                 {
                     double tail=other.LaneDistance-other.Length*.5;

@@ -10,7 +10,8 @@ namespace VectorLab.Research
     {
         private const float Depth=17;
         private static bool Busy(SpatialCity.Road road)=>road==SpatialCity.Road.Avenue||road==SpatialCity.Road.Bays;
-        private static void Fill(SpatialCity.Block b)
+        private static void Fill(SpatialCity.Block b){var since=new Before(true);Build(b);Stations(b,since);}
+        private static void Build(SpatialCity.Block b)
         {
             float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;
             switch(b.Use)
@@ -212,7 +213,7 @@ namespace VectorLab.Research
                 }
                 else House(a,c,n,f,6+dice.Index(4),Any(true),street,0);
                 // In place of the houses that would stand here, so that the rest of the town stays as it is.
-                if(station){houses.RemoveRange(built,houses.Count-built);Station();}
+                if(station){houses.RemoveRange(built,houses.Count-built);Station(SpatialCityStation.Sites[0]);}
             }
             // Trees and benches along the paths that cross inside.
             for(float x=x0+9;x<x1-8;x+=11)if(Math.Abs(x-mx)>5)foreach(float s in new[]{-1f,1f})Planter(x,mz+s*3.6f,true);

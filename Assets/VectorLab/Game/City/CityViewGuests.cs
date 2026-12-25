@@ -17,6 +17,18 @@ namespace VectorLab.Research
         // What somebody in the street does beside walking, by their number: most of them nothing.
         private static TownPeople.Kind Habit(int look)
         {switch(look%11){case 2:return TownPeople.Kind.Phone;case 5:return TownPeople.Kind.Text;case 7:case 9:return TownPeople.Kind.Waiting;case 0:case 4:return TownPeople.Kind.Look;default:return TownPeople.Kind.Idle;}}
+        private TownPeople.Kind Doing(CityLife.Person q)
+        {
+            switch(q.Act)
+            {
+                case CityLife.Act.Chat:return q.Settled?q.Speaks(life.World.Time)?TownPeople.Kind.Talk:TownPeople.Kind.Listen:TownPeople.Kind.Idle;
+                case CityLife.Act.Shop:return TownPeople.Kind.Look;case CityLife.Act.Window:return TownPeople.Kind.Waiting;case CityLife.Act.Drink:return TownPeople.Kind.Idle;
+                case CityLife.Act.Sit:return q.Seat<1||q.Look%3==0?TownPeople.Kind.Idle:q.Look%3==1?TownPeople.Kind.Text:TownPeople.Kind.Phone;
+                // Some take a picture of it.
+                case CityLife.Act.Stare:return q.Look%4==1?TownPeople.Kind.Text:TownPeople.Kind.Idle;
+                default:return Habit(q.Look);
+            }
+        }
         // The telephone lies in the palm that is at the ear, or in the right one to read.
         private void ShowPhone(DrawnPerson d,TownPeople.Kind kind)
         {

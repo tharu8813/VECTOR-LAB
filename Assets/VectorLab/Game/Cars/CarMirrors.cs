@@ -43,6 +43,8 @@ namespace VectorLab.Research
         private bool tailSeen;
         private int turn;
         public bool HasCluster=>cluster!=null;
+        // Middle of the screen in the dashboard, in the frame of the car.
+        public Vector3? Middle=>middle==null?(Vector3?)null:middle.Shape.Centre;
         public CarMirrors(Vector3 driver)=>this.driver=driver;
 
         // Looks for faces in a piece of the car: a door with its mirror, or the body with the dashboard.

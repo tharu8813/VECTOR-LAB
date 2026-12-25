@@ -13,11 +13,12 @@ namespace VectorLab
         public static void Station()
         {
             var terrain=SpatialTerrain.CreateCity();double H(double x,double z)=>terrain.Height(x,z,out _,out _);double steep=0;string text="";
-            foreach(double way in SpatialCityStation.Ways)
+            foreach(var site in SpatialCityStation.Sites)foreach(double way_ in SpatialCityStation.Ways)
             {
-                foreach(double off in new[]{-2.5,0,2.5})for(double x=SpatialCityStation.EdgeX-6;x<SpatialCityStation.EdgeX+1.5;x+=.05)steep=Math.Max(steep,Math.Abs(H(x+.05,way+off)-H(x,way+off))/.05);
-                Require(H(SpatialCityStation.EdgeX-.3,way)<.05&&H(SpatialCityStation.EdgeX-5,way)>.135&&H(SpatialCityStation.EdgeX+.5,way)<.001,"Lowered kerb "+H(SpatialCityStation.EdgeX-.3,way));
-                Require(H(SpatialCityStation.EdgeX-.3,way+7)>.135,"The kerb beside it stays");
+                double way=way_+site.DZ,edge=site.Edge;
+                foreach(double off in new[]{-2.5,0,2.5})for(double x=edge-6;x<edge+1.5;x+=.05)steep=Math.Max(steep,Math.Abs(H(x+.05,way+off)-H(x,way+off))/.05);
+                Require(H(edge-.3,way)<.05&&H(edge-5,way)>.135&&H(edge+.5,way)<.001,"Lowered kerb "+H(edge-.3,way));
+                Require(H(edge-.3,way+7)>.135,"The kerb beside it stays");
             }
             Require(steep<.25,"Easy to drive over: "+steep);
             // Lanes for a car two metres wide along the pumps, in from the north and out to the south.
@@ -30,8 +31,13 @@ namespace VectorLab
                     for(int i=0;i<n;i++){var b=field.Box(near[i]);if(b.Max.y<.05f||b.Min.y>1.6f)continue;float dx=Math.Max(0,Math.Max(b.Min.x-x,x-b.Max.x)),dz=Math.Max(0,Math.Max(b.Min.z-z,z-b.Max.z));if(dx*dx+dz*dz<1.05f*1.05f){hits++;text+=F($" {x:F1} {z:F1} box {b.Min.x:F1}..{b.Max.x:F1} {b.Min.z:F1}..{b.Max.z:F1};");}}
                 }
             }
-            double a=SpatialCityStation.Ways[0],c=SpatialCityStation.Ways[1],e=SpatialCityStation.EdgeX;
-            foreach(double lane in new[]{271.2,264.6}){Free(e+1,a,lane,a);Free(lane,a,lane,c);Free(lane,c,e+1,c);}
+            Require(SpatialCityStation.Sites.Length>=4,"Several stations");
+            foreach(var site in SpatialCityStation.Sites)
+            {
+                double a=SpatialCityStation.Ways[0]+site.DZ,c=SpatialCityStation.Ways[1]+site.DZ,e=site.Edge,o=site.DX;foreach(double lane in new[]{276.1,271.2,264.6}){Free(e+1,a,o+lane,a);Free(o+lane,a,o+lane,c);Free(o+lane,c,e+1,c);}
+                // Straight into the workshop.
+                Free(e+1,a,o+SpatialCityStation.ShopX,a);
+            }
             Require(hits==0,"The way is free:"+(text.Length>700?text.Substring(0,700):text));
             // From where the flap is, the pump is within the hose, and there is room to walk.
             var w=new FootWorld((x,z)=>H(x,z),field);w.Gather(new VectorLab.Game.Traffic.TrafficVector(272.6,SpatialCityStation.MiddleZ),new FootWorld.Hull{At=new VectorLab.Game.Traffic.TrafficVector(271.0,SpatialCityStation.MiddleZ+4),Heading=-Math.PI/2,HalfLength=2.45,HalfWidth=.96,Own=true});

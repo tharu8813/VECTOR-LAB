@@ -171,6 +171,9 @@ namespace VectorLab
             public bool RayTracing { get; set; }
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
+            public bool HasTown=>true;
+            public IReadOnlyList<(string Id,string Value)> TownGoals=>new[]{("Stop","1.2 km"),("Fuel","300 m"),("Workshop","310 m"),("Car","20 m"),("Store","20 m"),("Cafe","20 m"),("Food","20 m"),("Clothes","20 m"),("Medicine","20 m"),("Books","20 m"),("Flowers","20 m"),("Machine","20 m")};
+            public void GuideTo(string id){Calls.Add("guide "+id);Menu.Close();}
             public void StartDriving(){Calls.Add("start");Menu.Close();}
             public void Resume(){Calls.Add("resume");Menu.Close();}
             public void ResetCar(){Calls.Add("reset");Menu.Close();}
@@ -288,6 +291,8 @@ namespace VectorLab
 
             menu.Show(MenuPage.Pause);Require(menu.Rows[menu.Focus].Id=="Resume","Pause begins at resume");
             Go(menu,"Settings");menu.Submit();menu.Cancel();Require(menu.Page==MenuPage.Pause,"Settings return to the pause menu");
+            Go(menu,"TownMap");menu.Submit();Require(menu.Page==MenuPage.Town,"The map of the town");Go(menu,"Town.Workshop");menu.Submit();Require(host.Calls.Contains("guide Workshop"),"The way there");
+            menu.Show(MenuPage.Town);host.Calls.Clear();menu.Cancel();Require(host.Calls.Contains("resume"),"Back to the drive");menu.Show(MenuPage.Pause);
             menu.Cancel();Require(!menu.Open&&host.Calls.Contains("resume"),"Back resumes");
             host.Resumable=false;host.Calls.Clear();menu.Show(MenuPage.Pause);
             Require(menu.Rows[menu.Focus].Id=="ResetCar","Outside the map, reset comes first");

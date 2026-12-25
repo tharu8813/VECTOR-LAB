@@ -142,18 +142,24 @@ namespace VectorLab.Research
         // Fills the turn of every bone against its parent and the place of the pelvis.
         // Lying goes from 0, upright, to 1, face down with the toes where they stood; rising is the way back.
         // Kind: what somebody does while standing; a call or a message goes on while walking.
-        public void Pose(Person p,double stride,double speed,double seconds,double lying,Turn[] local,out Vector3 pelvis,Kind kind=Kind.Idle,bool rising=false)
+        public void Pose(Person p,double stride,double speed,double seconds,double lying,Turn[] local,out Vector3 pelvis,Kind kind=Kind.Idle,bool rising=false,double seat=-1)
         {
-            Move idle=Of(p,kind==Kind.Talk||kind==Kind.Listen?Kind.Sit:kind),slow=Of(p,Kind.Slow),walk=Of(p,Kind.Walk),fast=Of(p,Kind.Fast);
+            // Known to stand or sit: the whole body comes from there, the arms from what they do.
+            bool free=seat>=0&&lying<=0;
+            Move idle=Of(p,free&&(seat>0||kind==Kind.Talk||kind==Kind.Listen)?Kind.Idle:kind==Kind.Talk||kind==Kind.Listen?Kind.Sit:kind),slow=Of(p,Kind.Slow),walk=Of(p,Kind.Walk),fast=Of(p,Kind.Fast);
             float go=(float)Math.Min(1,Math.Max(0,(speed-.05)/.6)),quick=(float)Math.Min(1,Math.Max(0,(speed-walk.Speed)/Math.Max(.1,fast.Speed-walk.Speed)));
             // Between two steps of a slow walk somebody nearly stands.
             float stroll=(float)Math.Min(1,Math.Max(0,(walk.Speed-speed)/(walk.Speed-slow.Speed)));
             float sum=0;var hip=Vector3.zero;
-            Add(idle,seconds/idle.Seconds,1-go,ref sum,ref hip);Add(slow,stride,go*stroll,ref sum,ref hip);Add(walk,stride,go*(1-quick)*(1-stroll),ref sum,ref hip);Add(fast,stride,go*quick*(1-stroll),ref sum,ref hip);
+            float sit=free?(float)seat:0;sit=sit*sit*(3-2*sit);var chair=Of(p,Kind.Sit);
+            Add(idle,seconds/idle.Seconds,(1-go)*(1-sit),ref sum,ref hip);Add(chair,seconds/chair.Seconds,(1-go)*sit,ref sum,ref hip);Add(slow,stride,go*stroll,ref sum,ref hip);Add(walk,stride,go*(1-quick)*(1-stroll),ref sum,ref hip);Add(fast,stride,go*quick*(1-stroll),ref sum,ref hip);
             if(lying<=0)
             {
                 // At a table the arms and the head talk; on the way the phone stays at the ear or before the eyes.
-                if(kind==Kind.Talk||kind==Kind.Listen)Over(Of(p,kind),seconds,1,true,true,1);
+                if(free&&(kind==Kind.Talk||kind==Kind.Listen))Over(Of(p,kind),seconds,1-go,true,true,1);
+                else if(sit>0&&(kind==Kind.Text||kind==Kind.Umbrella))Over(Of(p,kind),seconds,sit,true,true,.7f);
+                else if(sit>0&&kind==Kind.Phone){bool right=Right(p);Over(Of(p,kind),seconds,sit,!right,right,.35f);}
+                else if(kind==Kind.Talk||kind==Kind.Listen)Over(Of(p,kind),seconds,1,true,true,1);
                 else if(go>0&&kind==Kind.Phone){bool right=Right(p);Over(idle,seconds,go,!right,right,.35f);}
                 else if(go>0&&kind==Kind.Text)Over(idle,seconds,go,true,true,.7f);
             }

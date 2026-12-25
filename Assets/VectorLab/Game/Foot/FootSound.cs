@@ -35,6 +35,16 @@ namespace VectorLab.Research
             for(int i=0;i<200;i++)data[data.Length-1-i]*=i/200f;
             return data;
         }
+        // The horn of another car, one second that joins end to end.
+        public static float[] Horn()
+        {
+            var data=new float[Rate];for(int i=0;i<data.Length;i++)
+            {
+                double t=i/(double)Rate,s=0;for(int k=1;k<=7;k++)s+=(Math.Sin(2*Math.PI*415*k*t)+.92*Math.Sin(2*Math.PI*518*k*t+.7*k))*(k==1?.55:k==2?.62:k==3?.5:.42/(k-2));
+                data[i]=(float)(.52*Math.Tanh(1.25*s));
+            }
+            return data;
+        }
         // The motor of a petrol pump with the rush in the hose; two seconds that join end to end.
         public static float[] Pump()
         {

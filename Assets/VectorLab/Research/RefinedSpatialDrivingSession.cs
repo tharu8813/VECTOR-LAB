@@ -171,6 +171,8 @@ namespace VectorLab.Research
         // Keep the numbers small on long drives. Whole steps of 128 m subtract
         // exactly, and nothing changes on the 130 m test pad around the start.
         public const float OriginStep=128;
+        // Turned by quarters to the left before the first tick, as a car that somebody parked.
+        public void Face(int quarters)=>Rig.Face(quarters);
         // Another place on level ground, for checks and pictures.
         public void Relocate(float x,float z){var c=Center;Rig.Relocate(new Vector3(x-c.x,0,z-c.z));}
         private void FollowOrigin()

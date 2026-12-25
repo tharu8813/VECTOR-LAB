@@ -535,6 +535,13 @@ namespace VectorLab.Research
         private Vector3[] boxReceived;
         internal Vector3 BoxReceived(int i)=>boxReceived==null?Vector3.zero:boxReceived[i];
         internal Vector3 BoxShift(StaticBoxContact box)=>box.Velocity*movingBoxTime;
+        // The whole car turned about the vertical through the origin, by quarters to the left. Only before the first tick.
+        internal void Face(int quarters)
+        {
+            if(ElapsedTime!=0)throw new InvalidOperationException("Only at rest");
+            for(int i=0;i<positions.Length;i++)positions[i]=Quarter(positions[i],quarters);
+        }
+        internal static Vector3 Quarter(Vector3 p,int quarters){for(int k=quarters&3;k>0;k--)p=new Vector3(-p.z,p.y,p.x);return p;}
         // The whole car to another place of the map, as it is.
         internal void Relocate(Vector3 by)
         {

@@ -9,8 +9,9 @@ namespace VectorLab.Research
     // degrees; the head turned to the left and down; the right hand on the gear lever, 0 to 1.
     public struct DriverBody
     {
-        public float Side,Ahead,Look,Down,Lever;
-        public Vector3 Knob;
+        public float Side,Ahead,Look,Down,Lever,Touch;
+        // Top of the gear lever, and the middle of the screen in the dashboard.
+        public Vector3 Knob,Screen;
     }
     // The driver at the wheel, and the way out of the car and back: door, legs out,
     // up, a step back, door shut. Getting in is the same way backwards, with a hand on the outer handle.
@@ -168,8 +169,11 @@ namespace VectorLab.Research
                 door_=Math.Min(door_,1-wheel);var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
                 float shift=side>0?body_.Lever*firm:0;
                 if(shift>0){target+=(body_.Knob+new Vector3(-.01f,.045f,-.085f)-target)*shift;target.y+=.05f*(float)Math.Sin(Math.PI*shift);RightHold=1-Math.Min(1,shift*3)+Math.Max(0,shift*3-2)*.45f;}
+                // A finger on the screen, never while the lever is in the hand.
+                float poke=side>0&&shift<=0?body_.Touch*firm:0;
+                if(poke>0){target+=(body_.Screen+new Vector3(-.055f,-.045f,-.165f)-target)*poke;target.y+=.03f*(float)Math.Sin(Math.PI*poke);RightHold=1-Math.Min(1,poke*3);}
                 if(wheel>0)Shoulder(upper,target,(float)wheel);else if(door_>0)Shoulder(upper,target,(float)door_);
-                Limb(upper,target,Vector3.down*1f+aside*(side*.55f)-ahead*.15f);if(wheel>.99&&shift<=0)HandMiss=Math.Max(HandMiss,(at[upper+2]-target).magnitude);
+                Limb(upper,target,Vector3.down*1f+aside*(side*.55f)-ahead*.15f);if(wheel>.99&&shift<=0&&poke<=0)HandMiss=Math.Max(HandMiss,(at[upper+2]-target).magnitude);
                 // Flat on what it holds, not through it.
                 if(door_>0)
                 {
@@ -180,7 +184,11 @@ namespace VectorLab.Research
                 if(wheel>0)
                 {
                     var held=FootPose.Between(world[upper+2]*grip.Along,ahead_)*world[upper+2];held=FootPose.Between(held*grip.Palm,palm)*held;
-                    world[upper+2]=Turn.Blend(world[upper+2],held,(float)wheel*(1-shift));
+                    world[upper+2]=Turn.Blend(world[upper+2],held,(float)wheel*(1-shift-poke));
+                    if(poke>0)
+                    {
+                        var point=FootPose.Between(world[upper+2]*grip.Along,new Vector3(.26f,.20f,.95f).normalized)*world[upper+2];point=FootPose.Between(point*grip.Palm,new Vector3(-.35f,-.92f,.15f).normalized)*point;world[upper+2]=Turn.Blend(world[upper+2],point,poke);
+                    }
                     // Over the knob the palm looks down.
                     if(shift>0)
                     {

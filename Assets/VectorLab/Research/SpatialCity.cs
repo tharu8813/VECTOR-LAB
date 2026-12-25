@@ -340,7 +340,7 @@ namespace VectorLab.Research
         public static bool TryLevel(double x,double z,double reach,out double y)
         {
             double d=Curb(x,z,out _,out _);y=d>0?0:CurbHeight;
-            if(x>SpatialCityStation.EdgeX-PavementWidth-1-reach&&x<SpatialCityStation.EdgeX+1+reach)foreach(double at in SpatialCityStation.Ways)if(Math.Abs(z-at)<SpatialCityStation.HalfWay+1+reach)return false;
+            if(SpatialCityStation.Beside(x,z,reach))return false;
             return Math.Abs(d)>reach+CurbWidth*.5;
         }
     }

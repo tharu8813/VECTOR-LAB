@@ -900,6 +900,7 @@ namespace VectorLab.Research
         public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]+Solver.Origin;
         // Hubs, guides and obstacles follow the solver's origin. Flat ground
         // and terrain only: the analytic test roads reject a moved origin.
+        internal void Face(int quarters){Solver.Face(quarters);for(int i=0;i<4;i++)hub[i]=NodeBeamSolver.Quarter(hub[i],quarters);}
         internal void Relocate(Vector3 by)
         {
             if(by.y!=0)throw new ArgumentException("Horizontal only");

@@ -36,6 +36,8 @@ namespace VectorLab.Research
             public Mesh Bent;
             public Material Paint;
             public float Steer;
+            // Amber corners, left and right; made when first needed.
+            public GameObject Left,Right;
         }
         private sealed class DrawnPerson
         {
@@ -84,6 +86,8 @@ namespace VectorLab.Research
         private Vector3 seenFrom=new Vector3(1e6f,0,0);
         private const float FarCar=420,FarParked=300,FarPerson=170,FarSignal=380;
 
+        // Nobody in the town looks just like the player at the start.
+        internal const int PlayersOwn=10;
         internal static TownPeople Figures()
         {
             if(loaded==null){var file=Resources.Load<TextAsset>("People/People");if(file!=null){loaded=TownPeople.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("People file missing");}
@@ -135,14 +139,15 @@ namespace VectorLab.Research
             for(int i=0;i<street.Length;i++)
             {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
             // Under the roof of the petrol station, and one at its shop.
-            station=new Light[lights!=null?5:0];
+            station=new Light[lights!=null?6:0];
             for(int i=0;i<station.Length;i++)
             {
-                var at=i<4?new Vector3(i%2==0?270.7f:264.4f,5,(float)SpatialCityStation.MiddleZ+(i<2?-5:5)):new Vector3(260.2f,2.8f,(float)SpatialCityStation.MiddleZ);
-                station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down);station[i].name="Station lamp";station[i].range=i<4?16:7;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
+                var at=StationLamp(SpatialCityStation.Sites[0],i);
+                station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
+        private static Vector3 StationLamp(SpatialCityStation.Site s,int i)=>i<4?s.Move(i%2==0?270.7f:264.4f,5,(float)SpatialCityStation.MiddleZ+(i<2?-5:5)):i==4?s.Move(260.2f,2.8f,(float)SpatialCityStation.MiddleZ):s.Move(256.5f,4,SpatialCityStation.ShopZ);
         public void Limit(Renderer renderer,Vector3 center,float reach){if(!float.IsInfinity(reach))small.Add((renderer,center,reach));}
         public void Own(Renderer renderer,List<SpatialCityScenery.Share> shares)
         {
@@ -266,7 +271,7 @@ namespace VectorLab.Research
         }
         private DrawnPerson Show(CityLife.Person person)
         {
-            int number=person.Look*7%figures.People.Length;var who=figures.People[number];
+            int number=person.Look*7%figures.People.Length;if(number==PlayersOwn)number=(number+1)%figures.People.Length;var who=figures.People[number];
             if(!looks.TryGetValue(number,out var look))
             {
                 var list=new Mesh[TownPeople.Levels];var joints=new Matrix4x4[TownPeople.Bones];for(int i=0;i<joints.Length;i++)joints[i]=Matrix4x4.Translate(-who.Joints[i]);
@@ -334,7 +339,9 @@ namespace VectorLab.Research
                 else on=(int)life.Signal(lamp.At,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
                 if(lamp.Renderer.enabled!=on)lamp.Renderer.enabled=on;
             }
-            bool atStation=lit&&(eye.x-268)*(eye.x-268)+(eye.z-SpatialCityStation.MiddleZ)*(eye.z-SpatialCityStation.MiddleZ)<130*130;
+            // The lamps belong to the nearest station.
+            var site=SpatialCityStation.Sites[0];double closest=double.MaxValue;foreach(var s in SpatialCityStation.Sites){double gx=eye.x-268-s.DX,gz=eye.z-s.Middle,g=gx*gx+gz*gz;if(g<closest){closest=g;site=s;}}
+            bool atStation=lit&&closest<130*130;if(atStation)for(int i=0;i<station.Length;i++)station[i].transform.localPosition=StationLamp(site,i);
             for(int i=0;i<station.Length;i++){if(station[i].enabled!=atStation)station[i].enabled=atStation;if(atStation)station[i].intensity=StreetLamp*look.Lamps*(i<4?.8f:.3f);}
             for(int i=0;i<street.Length;i++){if(street[i].enabled!=lit)street[i].enabled=lit;if(lit)street[i].intensity=StreetLamp*look.Lamps;}
             if(!lit){foreach(var b in beams)if(b.enabled)b.enabled=false;return;}
@@ -366,6 +373,7 @@ namespace VectorLab.Research
             float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
             t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);d.Placed=car.Parked;
             }
+            Blink(d,car,away);
             if(car.Dents.Count!=d.Dents)Bend(d);
             int level=d.Bent!=null?0:away<32?0:away<95?1:away<170?2:3;int look=(car.Braking&&!car.Loose?2:lit?1:0)*2+(lit?1:0);
             if(level!=d.Level||look!=d.Lit)
@@ -378,6 +386,24 @@ namespace VectorLab.Research
             float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
             float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*Mathf.Rad2Deg;
             for(int i=0;i<4;i++)d.Wheels[i].localRotation=Quaternion.Euler(0,i<2?d.Steer:0,0)*Quaternion.Euler(turn,0,0)*(i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0));
+        }
+        private Mesh blinkMesh;private Material blinkLook;
+        // On its way round a corner or into another lane, and both sides after a crash.
+        private void Blink(DrawnCar d,CityLife.Car car,float away)
+        {
+            int side=car.Parked?0:car.Body.Indicator;bool both=car.Loose&&!car.Parked,flash=away<140&&(life.World.Time*1.45+car.Body.Id*.37)%1<.5;
+            bool left=flash&&(both||side>0),right=flash&&(both||side<0);if(d.Left==null&&!left&&!right)return;
+            if(d.Left==null)
+            {
+                if(blinkMesh==null){var b=new MapBuilder();b.Box(-.075f,.075f,-.035f,.035f,-.075f,.075f,true);blinkMesh=Build(b.ToMesh());blinkLook=Lit("Blinker",new Color(3,1.15f,.04f));}
+                var size=d.Body.Meshes[0].bounds;var front=size.max;var rear=size.min;float wide=Math.Min(front.x,-rear.x)-.13f,tall=Math.Max(.62f,size.max.y*.44f);
+                foreach(bool l in new[]{true,false})
+                {
+                    var g=new GameObject(l?"Blinker left":"Blinker right");g.transform.SetParent(d.Root.transform,false);if(l)d.Left=g;else d.Right=g;
+                    foreach(bool ahead in new[]{true,false}){var lamp=Item("Lamp",g.transform,blinkMesh,new[]{blinkLook}).transform;lamp.localPosition=new Vector3(l?-wide:wide,tall,ahead?front.z-.21f:rear.z+.13f);}
+                }
+            }
+            if(d.Left.activeSelf!=left)d.Left.SetActive(left);if(d.Right.activeSelf!=right)d.Right.SetActive(right);
         }
         private void Bend(DrawnCar d)
         {
@@ -392,7 +418,9 @@ namespace VectorLab.Research
         private void Draw(DrawnPerson d,double alpha,Vector3 eye,float rain)
         {
             var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
-            var place=new Vector3((float)x,(float)SpatialCity.Height(x,z,out _,out _),(float)z);float away=(place-eye).magnitude;bool seen=away<FarPerson;
+            var place=new Vector3((float)x,(float)SpatialCity.Height(x,z,out _,out _),(float)z);float away=(place-eye).magnitude;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
+            // Somebody who walks through the camera does not fill the picture.
+            bool seen=away<FarPerson&&(beside>.55f*.55f||eye.y>place.y+2.3f);
             if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;bool open=seen&&rain>CityUmbrellas.Opens(q.Look);
             if(open&&d.Umbrella==null)d.Umbrella=(umbrellas??=new UmbrellaView(make,meshes,materials)).New(CityUmbrellas.Kind(q.Look),d.Root.transform);if(d.Umbrella!=null&&d.Umbrella.gameObject.activeSelf!=open)d.Umbrella.gameObject.SetActive(open);if(!seen)return;
             int level=away<16?0:away<45?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
@@ -400,8 +428,8 @@ namespace VectorLab.Research
             var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
             // Nobody reads a message under an umbrella.
-            var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Habit(q.Look);
-            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis,kind,q.Doing==CityLife.Doing.Rise);ShowPhone(d,kind);if(!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha);
+            var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Doing(q);double seat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha;
+            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis,kind,q.Doing==CityLife.Doing.Rise,q.Act!=CityLife.Act.None||seat>0?seat:-1);ShowPhone(d,kind);if(!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}

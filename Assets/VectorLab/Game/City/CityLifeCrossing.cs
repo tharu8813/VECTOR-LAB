@@ -222,6 +222,6 @@ namespace VectorLab.Research
             return d>-car.Length*.5-at.HalfWidth&&d<62&&across>-1&&across<length+1;
         }
         // The head follows the wish as fast as a neck does.
-        private static void Glance(Person p){p.GazeBefore=p.Gaze;p.Gaze+=TrafficMath.Clamp(p.GazeWish-p.Gaze,-3.6*Dt,3.6*Dt);}
+        private void Glance(Person p){p.GazeBefore=p.Gaze;double wish=World.Time<p.AlarmUntil?Bearing(p,p.Alarm):p.GazeWish;p.Gaze+=TrafficMath.Clamp(wish-p.Gaze,-3.6*Dt,3.6*Dt);}
     }
 }

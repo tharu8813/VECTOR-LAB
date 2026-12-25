@@ -1954,6 +1954,7 @@ namespace VectorLab.Research
             PlaceHeadlights(center,heading);UpdateLamps();
             cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
             if(drivingCamera==null)return;
+            TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
             DrawFootFigures();meadowGrass?.Follow(FootPlace(center),cameraSnap&&!OnFoot);
             if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
             if(MenuCamera(center,heading)){LeaveSeat();return;}
@@ -2184,6 +2185,7 @@ namespace VectorLab.Research
                 cameraSnap=true;if(!falls)RunPreview();
                 // A whole visit to the petrol station, with pictures into a folder.
                 int visit=Array.IndexOf(args,"-vector-render-city-fuel");if(visit>=0)yield return FuelCheck(args[visit+1]);
+                visit=Array.IndexOf(args,"-vector-render-city-places");if(visit>=0)yield return PlacesCheck(args[visit+1]);
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}
             }
@@ -2958,7 +2960,8 @@ namespace VectorLab.Research
             if(!focused)
             {
                 StopVirtualFeedback("Focus lost");
-                if(drivingMode&&Application.isPlaying&&!Application.isBatchMode&&Initialized)PausePreview();
+                // A scripted run goes on behind other windows.
+                if(drivingMode&&!scriptedDrive&&!footScript.HasValue&&Application.isPlaying&&!Application.isBatchMode&&Initialized)PausePreview();
             }
         }
         private void OnApplicationPause(bool paused)
@@ -2969,7 +2972,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
-            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseFuel();ResetFuel();
+            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseTownHorns();ReleaseFuel();ResetFuel();
             DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;ResetSounds();
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;

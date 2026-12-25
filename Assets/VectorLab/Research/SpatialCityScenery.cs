@@ -123,7 +123,7 @@ namespace VectorLab.Research
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
-            bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();dice=new Dice(20261224);
+            seats=new List<(float,float,float,bool)>();bushes=new List<(Vector3,float)>();things=new List<(string,Vector3,Vector3)>();dice=new Dice(20261224);
             foreach(var b in SpatialCity.Blocks)Fill(b);
             Surroundings();
             foreach(var l in SpatialCity.Links)Furnish(l);
@@ -131,7 +131,7 @@ namespace VectorLab.Research
             FurnishRing();
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,-1,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            buildings=houses;
+            Machines();buildings=houses;
         }
         private static Building House(float x0,float x1,float z0,float z1,int floors,Style style,int shops,int blind)
         {
@@ -169,6 +169,7 @@ namespace VectorLab.Research
         }
         private static void Bench(float x,float z,float s,bool alongZ=true)
         {
+            seats.Add((x,z,s,alongZ));
             void Piece(float across,float along,float y,Vector3 size,Part part)=>bits.Add((alongZ?new Vector3(x+across,Base+y,z+along):new Vector3(x+along,Base+y,z+across),alongZ?size:new Vector3(size.z,size.y,size.x),part));
             Piece(0,0,.44f,new Vector3(.45f,.06f,1.7f),Part.Wood);Piece(s*.24f,0,.72f,new Vector3(.05f,.36f,1.7f),Part.Wood);
             foreach(float e in new[]{-.7f,.7f})Piece(0,e,.2f,new Vector3(.4f,.42f,.07f),Part.Metal);
@@ -291,7 +292,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            DrawExtras(On);
+            DrawExtras(On);DrawMachines(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
@@ -406,7 +407,7 @@ namespace VectorLab.Research
                 for(int s=0;s<=count;s++){float at=a0+s*w;B(h.Style==Style.Brick?front:Part.Trim).Ledge(side,inner,Math.Max(a0,at-.24f),Math.Min(a1,at+.24f),0,Base+3.05f,0,.34f,false);}
                 for(int s=0;s<count;s++)
                 {
-                    int sign=dice.Index(ShopKinds),inside=interior[sign];float l=a0+s*w+.24f,r=a0+(s+1)*w-.24f;
+                    dice.Next();int sign=SignOf(h,side,s),inside=interior[sign];float l=a0+s*w+.24f,r=a0+(s+1)*w-.24f;
                     bool corner(int other)=>(h.Shops>>other&1)!=0;
                     ShopRoom(side,inner,l,r,inside,s==0&&corner(side<2?2:0),s==count-1&&corner(side<2?3:1),new Dice(h.Seed*37+side*101+s),B(Part.Shop),B(Part.Dark),B(Part.Metal),B(Part.Wood),B(Part.ShopGlass),B(Part.Banner));
                     float wide=Math.Min(r-l-.1f,6),high=wide/8,mid=(l+r)*.5f,sy=Base+3.55f;
