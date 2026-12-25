@@ -151,6 +151,7 @@ namespace VectorLab.Research
         }
         private static void Plant(float x,float z,float height,bool solid=true)
         {
+            if(SpatialCityStation.Clear(x,z))return;
             var t=new Tree(new Vector3(x,Base,z),height);trees.Add(t);
             if(solid)poles.Add(new StaticBoxContact(new Vector3(x-t.Half,-.5f,z-t.Half),new Vector3(x+t.Half,3,z+t.Half)));
         }
@@ -176,6 +177,7 @@ namespace VectorLab.Research
         }
         private static void Lamp(Vector3 foot,Vector3 way,float tall,float reach)
         {
+            if(SpatialCityStation.Clear(foot.x,foot.z))return;
             var l=new Lantern(foot,way,tall,reach);var lamp=Pole(foot,.09f,LampLimit);lamp.Lantern=lanterns.Count;lanterns.Add(l);
             lamp.Rods.Add((foot,foot+Vector3.up*(tall-.2f),.095f,.06f));lamp.Rods.Add((foot+Vector3.up*(tall-.3f),l.Head+Vector3.up*.06f,.05f,.04f));
         }
@@ -236,7 +238,7 @@ namespace VectorLab.Research
                 }
             }
         }
-        public const float WalkerLimit=1500,LampLimit=4200,SignalLimit=6000;
+        public const float WalkerLimit=1800,LampLimit=4200,SignalLimit=6000;
         // How far a look from one point to another gets before a house, 0 to 1.
         public static float Sight(Vector3 from,Vector3 to,float room=.35f)
         {

@@ -216,6 +216,17 @@ internal static class Program
         yield return ("drift-practice",VectorLab.DrivingUxChecks.Practice);
         yield return ("camera-lead",VectorLab.DrivingUxChecks.Lead);
         yield return ("surface-marks",VectorLab.DrivingUxChecks.Surfaces);
+        yield return ("body-wobble-probe",VectorLab.BodyWobbleChecks.Probe);
+        yield return ("wheel-loss-probe",VectorLab.WheelLossChecks.Probe);
+        yield return ("dent-probe",VectorLab.BodyWobbleChecks.DentProbe);
+        yield return ("car-engine-harm",VectorLab.EngineHarmChecks.Run);
+        yield return ("body-wobble",VectorLab.BodyWobbleChecks.Run);
+        yield return ("wheel-loss",VectorLab.WheelLossChecks.Run);
+        yield return ("foot-slip",VectorLab.FootSlipChecks.Run);
+        yield return ("car-boarding",VectorLab.CarBoardingChecks.Run);
+        yield return ("fuel",VectorLab.FuelChecks.Run);
+        yield return ("fuel-drive",VectorLab.FuelChecks.Drive);
+        yield return ("fuel-station",VectorLab.FuelChecks.Station);
         yield return ("coasting",VectorLab.CoastingChecks.Run);
         yield return ("coasting-probe",VectorLab.CoastingChecks.Probe);
         yield return ("course-signs",VectorLab.DrivingUxChecks.Signs);

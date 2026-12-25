@@ -13,10 +13,19 @@ namespace VectorLab.Research
         public const double Walk=1.45,Run=4;
         // A car this fast on its way into somebody knocks them over, as it does the people of the town.
         public const double KnockSpeed=1.2,Lies=2.6,FallTime=.35,RiseTime=1.4;
+        // A body has weight: it takes a step to get going, two to stop from a run, and wide bends at speed.
+        public const double WalkStart=2.5,RunStart=3.3,WalkStop=3.0,RunStop=4.6,TurnRate=5.2,Grip=6.5;
         public enum Doing { Upright, Down, Rise }
         public TrafficVector Position,Before,Velocity;
         public double Heading,HeadingBefore,Stride,StrideBefore,Lying,LyingBefore,Speed,SpeedBefore,Since;
         public Doing State { get; private set; }
+        // Turning, radians per second to the left; what pushes the body forwards and to the left; and where the eyes go, radians to the left.
+        public double Spin { get; private set; }
+        public double Drive { get; private set; }
+        public double Bend { get; private set; }
+        public double Gaze { get; private set; }
+        private double effort;
+        private bool bumped;
         public int Falls { get; private set; }
         // How fast the last thing was that knocked them over.
         public double Blow { get; private set; }
@@ -32,35 +41,41 @@ namespace VectorLab.Research
                 // Nobody gets up under a car.
                 if(Since>Lies&&(Since>12||!Covered(world))){State=Doing.Rise;Since=0;}
             }
-            else{Velocity=default;Lying=Math.Max(0,Lying-Dt/RiseTime);if(Lying==0){State=Doing.Upright;Since=0;}}
+            else{Velocity=default;Spin=0;Lying=Math.Max(0,Lying-Dt/RiseTime);if(Lying==0){State=Doing.Upright;Since=0;}}
             Position+=Velocity*Dt;
             var start=Before;Collide(world);
             Position=new TrafficVector(TrafficMath.Clamp(Position.X,world.MinX,world.MaxX),TrafficMath.Clamp(Position.Z,world.MinZ,world.MaxZ));
             // The legs follow the way really made, not the wish.
             double moved=State==Doing.Upright?Math.Min((Position-start).Length/Dt,Velocity.Length+.3):0;
+            // Along a wall one goes on, against it one stands.
+            if(State!=Doing.Upright)effort=0;else if(bumped)effort=Math.Min(effort,moved*1.5+.2);
             Speed+=TrafficMath.Clamp(moved-Speed,-14*Dt,14*Dt);
             if(State==Doing.Upright)Stride+=Speed*Dt/FootPose.Cycle(Speed);
         }
         private void Go(TrafficVector wish,bool run,FootWorld world)
         {
-            double asked=Math.Min(1,wish.Length),target=0;
+            double asked=Math.Min(1,wish.Length),target=0,off=0,pace=Velocity.Length;
             if(asked>.05)
             {
-                double way=wish.Angle,off=Math.IEEERemainder(way-Heading,2*Math.PI),turn=(run?7.5:9)*Dt;
-                Heading=Math.IEEERemainder(Heading+TrafficMath.Clamp(off,-turn,turn),2*Math.PI);
+                double way=wish.Angle;off=Math.IEEERemainder(way-Heading,2*Math.PI);
                 // First turn, then go: nobody walks sideways.
                 target=(run?Run:Walk)*asked*Math.Max(0,Math.Cos(off));
                 world.Slope(Position.X,Position.Z,out double dx,out double dz);var f=TrafficVector.FromAngle(Heading);
                 target*=TrafficMath.Clamp(1-1.1*Math.Max(0,dx*f.X+dz*f.Z),.4,1);
             }
-            var change=TrafficVector.FromAngle(Heading)*target-Velocity;double most=(target<Velocity.Length-.2?9:run?6:7)*Dt,c=change.Length;
-            Velocity+=c>most?change*(most/c):change;
+            // The faster, the wider the bend.
+            double most=Math.Min(TurnRate,Grip/Math.Max(.5,pace)),spin=TrafficMath.Clamp(off*7,-most,most);
+            Spin+=TrafficMath.Clamp(spin-Spin,-26*Dt,26*Dt);Heading=Math.IEEERemainder(Heading+Spin*Dt,2*Math.PI);
+            var ahead=TrafficVector.FromAngle(Heading);double along=effort,was=along;var aside=bumped?default:Velocity-ahead*TrafficVector.Dot(Velocity,ahead);double slip=aside.Length,hold=9*Dt;
+            double gain=(run?RunStart:WalkStart)*(1-.35*Math.Min(1,along/Run)),brake=along>Walk+.2?RunStop:WalkStop;
+            bumped=false;along+=TrafficMath.Clamp(target-along,-brake*Dt,gain*Dt);effort=along;Velocity=ahead*along+(slip>hold?aside*(1-hold/slip):default);
+            Drive+=((along-was)/Dt-Drive)*6*Dt;Bend+=(Spin*pace-Bend)*7*Dt;Gaze+=(TrafficMath.Clamp(off,-1.1,1.1)-Gaze)*6*Dt;
         }
         private bool Covered(FootWorld world)
         {foreach(var h in world.Hulls)if(FootWorld.Touch(h,Position,.05,out _,out _))return true;return false;}
         private void Push(TrafficVector normal,double depth)
         {
-            Position+=normal*depth;double into=TrafficVector.Dot(Velocity,normal);if(into<0)Velocity-=normal*into;
+            Position+=normal*depth;bumped=true;double into=TrafficVector.Dot(Velocity,normal);if(into<0)Velocity-=normal*into;
         }
         private void Collide(FootWorld world)
         {

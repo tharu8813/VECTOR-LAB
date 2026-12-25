@@ -51,6 +51,7 @@ namespace VectorLab.Research
                 if(!showDrivingHud){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
                 if(OnFoot){DrawFoot(w,h);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
+                DrawStationMark(w,h);
                 if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));
                 DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));
@@ -148,7 +149,7 @@ namespace VectorLab.Research
             if(powertrain.Lever.HasValue)DrawLever(middle,top+88);
             else UiLabel(Scaled(middle-24,top+88,48,34),gear,gearStyle,powertrain.Shifting?UiCaution:UiMark);
             Pedal(middle-62,top+92,lastBrake,UiSerious);Pedal(middle+54,top+92,Mathf.Max(lastThrottle,lastReverse),UiGood);
-            DrawTemperature(middle-62,top+130,124);
+            DrawTemperature(middle-66,top+130,62);DrawFuelGauge(middle+6,top+130,62);
             DrawLamps(middle,top+8);
         }
         // The same instruments on the dashboard of the car, for the driver's seat.
@@ -240,13 +241,13 @@ namespace VectorLab.Research
         {
             switch(notice)
             {
-                case DrivingNotices.Notice.EngineFailed:case DrivingNotices.Notice.Stalled:case DrivingNotices.Notice.TransferFailed:return UiIcon.Engine;
+                case DrivingNotices.Notice.EngineFailed:case DrivingNotices.Notice.EngineSmoking:case DrivingNotices.Notice.Stalled:case DrivingNotices.Notice.TransferFailed:return UiIcon.Engine;
                 case DrivingNotices.Notice.BrakesFailed:case DrivingNotices.Notice.BrakesWeak:return UiIcon.Brakes;
                 case DrivingNotices.Notice.ParkingBrake:return UiIcon.Parking;
                 case DrivingNotices.Notice.EngineOff:return UiIcon.Ignition;
                 case DrivingNotices.Notice.LeverFree:return UiIcon.Lever;
                 case DrivingNotices.Notice.WheelLost:case DrivingNotices.Notice.SuspensionBroken:return UiIcon.Wheel;
-                case DrivingNotices.Notice.CoolantEmpty:case DrivingNotices.Notice.EngineHot:case DrivingNotices.Notice.ClutchHot:case DrivingNotices.Notice.CoolantLeak:return UiIcon.Heat;
+                case DrivingNotices.Notice.CoolantEmpty:case DrivingNotices.Notice.EngineBurning:case DrivingNotices.Notice.EngineSteaming:case DrivingNotices.Notice.EngineHot:case DrivingNotices.Notice.ClutchHot:case DrivingNotices.Notice.CoolantLeak:return UiIcon.Heat;
                 default:return UiIcon.Warning;
             }
         }

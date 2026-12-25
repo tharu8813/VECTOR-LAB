@@ -93,10 +93,12 @@ namespace VectorLab.Research
         // Rate per second at which a damaged car's rattling dies away, once
         // the obstacle pushes less than the impulse per tick (about 1 g).
         public const float SettleRate=20,SettleImpulse=100;
+        // With SteadyBody: always, and the less the harder something pushes, so that a blow still bends what it hits.
+        public const float SteadyRate=80,SteadyImpulse=130;
         // Crush rails of the driven car against those of the test chassis. A wall
-        // at 50 km/h dents the front by about 45 cm and one at 30 km/h by about 25.
+        // at 50 km/h dents the front by about 36 cm and one at 30 km/h by about 13.
         // Their stiffness keeps the stronger rails from storing the hit like springs.
-        public const float RailStrength=3.5f,RailHardening=3,RailStiffness=3;
+        public const float RailStrength=5,RailHardening=18,RailStiffness=10,SheetStrength=3,FoldStrength=1.35f,CabinYield=.02f;
         public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
             YieldingStructure=yieldingStructure;
@@ -288,6 +290,12 @@ namespace VectorLab.Research
             }
             if(yieldingStructure)
             {
+                // Sheets and what holds them: bumper beam, edges and inner panels that the plain grid does not have.
+                for(int i=0;i<bs.Count;i++)
+                {
+                    var b=bs[i];if(b.TensionOnly||b.Stiffness<79000||b.Stiffness>121000)continue;
+                    bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,b.Damping,b.YieldStrain*(b.PlasticRate>0?SheetStrength:1),b.BreakStrain,b.PlasticRate,b.MaxPlasticStrain);
+                }
                 var added=new float[bs.Count];var own=new float[ns.Count];var extra=new float[ns.Count];
                 for(int i=0;i<bs.Count;i++)
                 {
@@ -307,7 +315,7 @@ namespace VectorLab.Research
                     if(b.TensionOnly)continue;
                     float damping=b.Damping+added[i]*Math.Min(Share(b.A),Share(b.B));
                     if(b.PlasticRate>0)bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.YieldStrain,b.BreakStrain,StructurePlasticRate,b.MaxPlasticStrain);
-                    else bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.Stiffness>=CasingStiffness?CasingYield:StructureYield,
+                    else bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.Stiffness<CasingStiffness?StructureYield:b.A<35&&b.B<35?CabinYield:CasingYield,
                         b.BreakStrain,StructurePlasticRate,StructureMaxPlasticStrain);
                 }
             }
@@ -316,7 +324,7 @@ namespace VectorLab.Research
                 {
                     var j=js[i];var l=bs[j.LeftBeam];var r=bs[j.RightBeam];
                     int middle=l.A==r.A||l.A==r.B?l.A:l.B,a=l.A==middle?l.B:l.A,c=r.A==middle?r.B:r.A;
-                    bool skin=j.Stiffness<100;float k=skin?SkinBend:j.Stiffness*FrameBendScale;
+                    bool skin=j.Stiffness<100;float k=skin?SkinBend*FoldStrength:j.Stiffness*FrameBendScale;
                     double la=(ns[a].Position-ns[middle].Position).magnitude,lc=(ns[c].Position-ns[middle].Position).magnitude;
                     // Inertia of the fold: both ends against the middle.
                     double inverse=1/(ns[a].Mass*la*la)+1/(ns[c].Mass*lc*lc)+(1/la+1/lc)*(1/la+1/lc)/ns[middle].Mass;

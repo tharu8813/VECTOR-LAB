@@ -629,7 +629,7 @@ namespace VectorLab.Research
                 StepDrivingForSmoke(gas,reverse,brake,steer,manualGear,clutchPedal);
                 Require(Initialized&&!Running&&!DrivingOutsideTrack&&CompletedTicks==expected&&spatialSession.Ticks==expected,"Spatial runtime tick "+expected);
                 var t=spatialSession.LastTick;
-                double residual=(spatialSession.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse-spatialSession.LastAirImpulse).magnitude;
+                double residual=(spatialSession.Rig.Momentum()-before-t.GroundImpulse-t.GravityImpulse-t.TireImpulse-t.BodyContactImpulse-spatialSession.LastAirImpulse-spatialSession.LastLooseImpulse).magnitude;
                 Require(!double.IsNaN(residual)&&!double.IsInfinity(residual)&&residual<2,"Spatial runtime momentum balance");
                 maxResidual=Math.Max(maxResidual,residual);
                 for(int i=0;i<4;i++)
@@ -900,6 +900,7 @@ namespace VectorLab.Research
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
                     if(CityActive)cityLife=new CityLife();
+                    spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
                     if(OpenMapActive){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
@@ -1128,6 +1129,7 @@ namespace VectorLab.Research
                 if(!scriptedDrive||scriptedHelps)DriveAway(Mathf.Max(gas,reverse),signed);
                 lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
+                if(EngineDead&&controls.EngineOn)controls.SwitchOff();
                 powertrain.EngineOn=controls.EngineOn;powertrain.Cranking=controls.Cranking;
                 int previousGear=powertrain.Gear;
                 long previousHits=solver.BoxContactImpulseCount;
@@ -1151,7 +1153,7 @@ namespace VectorLab.Research
                     cityLife?.Before(spatialSession);
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
                         spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    cityLife?.After(spatialSession);StepFoot();
+                    cityLife?.After(spatialSession);StepFoot();StepFuel();
                     if(gear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     wheelHit=tick.ObstacleHubImpulse.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -1985,7 +1987,7 @@ namespace VectorLab.Research
             if(MenuCamera(center,heading)){LeaveSeat();return;}
             if(PlaceFootCamera()){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return;}
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
-            if(DriverCamera(speed))return;
+            if(DriverCamera(speed)){BlendView();return;}
             // Where the car slides to, a little; exactly behind it as long as it does not.
             if((gameSettings==null||gameSettings.SlideView)&&cameraMode!=RefinedDrivingHandling.CameraMode.Overhead)
                 heading=Quaternion.AngleAxis(cameraLead.At(spatialPoseInterpolated?spatialRenderAlpha:1),Vector3.up)*heading;
@@ -2008,7 +2010,7 @@ namespace VectorLab.Research
             var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
             drivingCamera.transform.position=eye;
             if((aim-eye).sqrMagnitude>1e-6f)drivingCamera.transform.LookAt(aim);
-            var shake=ShakeNow(true);drivingCamera.transform.position+=drivingCamera.transform.rotation*shake.Shift;drivingCamera.transform.rotation*=Quaternion.Euler(shake.Turn);
+            var shake=ShakeNow(true);drivingCamera.transform.position+=drivingCamera.transform.rotation*shake.Shift;drivingCamera.transform.rotation*=Quaternion.Euler(shake.Turn);BlendView();
         }
         private CameraShake.Pose ShakeNow(bool behind)
         {
@@ -2208,6 +2210,8 @@ namespace VectorLab.Research
                     cityEye=new Vector3(foot.x-Mathf.Sign(foot.x)*7.5f,2.2f,foot.z-5);cityAim=new Vector3(foot.x,1,foot.z+2.5f);cityFixed=true;
                 }
                 cameraSnap=true;if(!falls)RunPreview();
+                // A whole visit to the petrol station, with pictures into a folder.
+                int visit=Array.IndexOf(args,"-vector-render-city-fuel");if(visit>=0)yield return FuelCheck(args[visit+1]);
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}
             }
@@ -2992,7 +2996,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
-            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();
+            gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseFuel();ResetFuel();
             DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;

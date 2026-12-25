@@ -59,6 +59,7 @@ namespace VectorLab.Game
         private DrivingEffects effects;
         private Layer marks,windows,particles;
         private int glassRevision=-1;
+        private Light blaze;
         private bool failed;
         // An imported car draws its windows itself.
         private bool ownWindows;
@@ -72,7 +73,7 @@ namespace VectorLab.Game
         {
             if(effects==null)return;
             scene.Slide=0;for(int i=0;i<4;i++)scene.Slide=Mathf.Max(scene.Slide,effects.SlideLevel(i));
-            scene.Contact=effects.Touching*.25f;scene.Surface=(int)effects.Under;scene.Sparks=effects.SparkCount;
+            scene.Contact=effects.Touching*.25f;scene.Surface=(int)effects.Under;scene.Sparks=effects.SparkCount;scene.Fire=effects.Fire;
             for(int i=0;i<effects.Glass.Count;i++)
             {if(effects.Glass[i]==WindowGlass.State.Cracked)scene.CrackedWindows++;else if(effects.Glass[i]==WindowGlass.State.Broken)scene.BrokenWindows++;}
         }
@@ -97,10 +98,13 @@ namespace VectorLab.Game
             marks=new Layer("Skid marks",parent,shader,0,2990,SkidMarks.Budget*4,true);
             windows=new Layer("Broken glass",parent,shader,2,3000,GlassVertices,false);
             particles=new Layer("Smoke and sparks",parent,shader,1,3010,EffectParticles.Capacity*4,true);
+            blaze=new GameObject("Engine fire").AddComponent<Light>();blaze.transform.SetParent(parent,false);blaze.type=LightType.Point;
+            blaze.lightUnit=UnityEngine.Rendering.LightUnit.Candela;blaze.color=new Color(1,.46f,.13f);blaze.range=16;blaze.shadows=LightShadows.None;blaze.enabled=false;
             glassRevision=-1;rainShader=shader;rainParent=parent;
         }
         public void End()
         {
+            if(blaze!=null)UnityEngine.Object.Destroy(blaze.gameObject);blaze=null;
             effects=null;marks?.Release();windows?.Release();particles?.Release();EndRain();marks=windows=particles=null;
         }
         public void Step()=>effects?.Step();
@@ -128,6 +132,13 @@ namespace VectorLab.Game
         public void Draw(Color light,float rain,Camera camera)
         {
             if(effects==null||marks==null)return;
+            float fire=effects.Fire;blaze.enabled=fire>.02f;
+            if(blaze.enabled)
+            {
+                // Uneven, but the same at every frame rate.
+                float now=effects.Now,flicker=.78f+.13f*Mathf.Sin(now*23)+.09f*Mathf.Sin(now*41+1.3f)+.08f*Mathf.Sin(now*9.7f);
+                blaze.transform.localPosition=effects.Hearth+new Vector3(.05f*Mathf.Sin(now*17),.55f,0);blaze.intensity=900*fire*flicker;
+            }
             DrawRain(rain,camera,light);
             DrawMarks(light);DrawParticles(light);if(!ownWindows)DrawWindows(light);
         }
@@ -165,6 +176,10 @@ namespace VectorLab.Game
                 switch(p.Kind)
                 {
                     case EffectParticles.Kind.Smoke:color=new Vector4(.72f,.73f,.75f,p.Strength*(1-t)*(1-t)*Mathf.Clamp01(t*12));turn+=p.Age*.5f;break;
+                    // Steam is white, oil smoke black.
+                    case EffectParticles.Kind.Fume:color=new Vector4(.78f-.72f*p.Shade,.79f-.735f*p.Shade,.81f-.755f*p.Shade,p.Strength*(1-t)*Mathf.Clamp01(t*(p.Shade>.5f?7:16)));turn+=p.Age*.35f;break;
+                    // From yellow over orange to a dull red.
+                    case EffectParticles.Kind.Flame:color=new Vector4(5.2f-2.6f*t,2.5f*(1-.8f*t),.62f*(1-t)*(1-t),p.Strength*Mathf.Clamp01(t*9)*Mathf.Clamp01((1-t)*2.2f));turn=100+p.Turn+p.Age*1.7f;break;
                     case EffectParticles.Kind.Spray:color=new Vector4(.63f,.62f,.60f,p.Strength*(1-t)*Mathf.Clamp01(t*14));turn+=p.Age*.6f;break;
                     case EffectParticles.Kind.Dust:color=new Vector4(.44f,.34f,.23f,p.Strength*(1-t)*Mathf.Clamp01(t*10));turn+=p.Age*.4f;break;
                     // White hot, then orange, then out.

@@ -64,7 +64,7 @@ namespace VectorLab.Research
             float rubbing=sparks<0||heard.Sparks<sparks||dt<=0?0:Mathf.Clamp01((heard.Sparks-sparks)/dt/1400);sparks=heard.Sparks;
             scrape=Mathf.Lerp(scrape,rubbing,RefinedDrivingHandling.Blend(rubbing>scrape?22:7,dt));
             voice.Synth?.Set(new DrivingSynth.State{Active=true,Rpm=rpm,Load=load,Speed=speed,Slide=heard.Slide,Contact=heard.Contact,
-                Surface=heard.Surface,Scrape=scrape,Cylinders=cylinders,Rain=rain,Wet=wet,Horn=controls!=null&&controls.Horn?1:0,Away=1-Loudness,Inside=Inside?1:0});
+                Surface=heard.Surface,Scrape=scrape,Fire=heard.Fire,Cylinders=cylinders,Rain=rain,Wet=wet,Horn=controls!=null&&controls.Horn?1:0,Away=1-Loudness,Inside=Inside?1:0});
             if(!running.isPlaying)running.Play();
             if(impactGain>0&&impactCooldown<=0)
             {

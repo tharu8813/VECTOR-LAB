@@ -25,11 +25,11 @@ namespace VectorLab
             Require(Math.Abs(walk-FootPlayer.Walk)<.02&&Math.Abs(p.Speed-walk)<.02,"Walking speed "+walk);
             Go(p,open,NoCar,East*.5,false,2);Require(Math.Abs(p.Velocity.Length-FootPlayer.Walk*.5)<.02,"Half a stick is half as fast");
             p=new FootPlayer(default,0);double reach=0;for(int i=0;i<600;i++){Go(p,open,NoCar,East,true,1/120.0);if(reach==0&&p.Velocity.Length>3.8)reach=i/120.0;}
-            double run=p.Velocity.Length;Require(Math.Abs(run-FootPlayer.Run)<.03&&reach>.35&&reach<1.2,F($"Running {run}, after {reach} s"));
-            var from=p.Position;Go(p,open,NoCar,default,false,2);double stop=(p.Position-from).Length;Require(p.Velocity.Length==0&&p.Speed<.01&&stop<1.3&&stop>.3,"Stops within "+stop);
+            double run=p.Velocity.Length;Require(Math.Abs(run-FootPlayer.Run)<.03&&reach>.8&&reach<1.8,F($"Running {run}, after {reach} s"));
+            var from=p.Position;Go(p,open,NoCar,default,false,2);double stop=(p.Position-from).Length;Require(p.Velocity.Length==0&&p.Speed<.01&&stop<2.4&&stop>1,"Stops within "+stop);
             // Back the way they came: turned, never sideways.
             double turn=0;for(int i=0;i<240;i++){Go(p,open,NoCar,East*-1,false,1/120.0);if(turn==0&&Math.Abs(Math.IEEERemainder(p.Heading-Math.PI,2*Math.PI))<.05)turn=i/120.0;if(p.Velocity.Length>.3&&TrafficVector.Dot(p.Velocity.Normalized,TrafficVector.FromAngle(p.Heading))<.9)Require(false,"Walks sideways");}
-            Require(turn>.2&&turn<.6,"Turns round in "+turn);
+            Require(turn>.5&&turn<1.3,"Turns round in "+turn);
             // A wall: stopped in front, along it at an angle, never through, also when running.
             var boxes=new[]{new StaticBoxContact(new Vector3(5,0,-20),new Vector3(5.2f,3,20)),new StaticBoxContact(new Vector3(-.1f,0,3),new Vector3(.1f,6,3.2f)),new StaticBoxContact(new Vector3(-9,2.4f,-9),new Vector3(-6,3,9)),new StaticBoxContact(new Vector3(-20,0,-9),new Vector3(-15,.2f,9))};
             var w=new FootWorld(field:new SpatialObstacleField(boxes));p=new FootPlayer(default,0);Go(p,w,NoCar,East,true,4);

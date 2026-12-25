@@ -57,7 +57,7 @@ namespace VectorLab.Game.Menu
             foreach(var notice in all)
             {
                 if(!DrivingNotices.Damage(notice))continue;
-                damaged=true;dead|=notice==DrivingNotices.Notice.EngineFailed||notice==DrivingNotices.Notice.TransferFailed;
+                damaged=true;dead|=notice==DrivingNotices.Notice.EngineFailed||notice==DrivingNotices.Notice.EngineBurning||notice==DrivingNotices.Notice.TransferFailed;
                 // Told once: a value that swings about its limit does not come up again and again.
                 if(notice==DrivingNotices.Notice.WheelLost||(told&1<<(int)notice)!=0)continue;
                 told|=1<<(int)notice;Tell(notice,0);

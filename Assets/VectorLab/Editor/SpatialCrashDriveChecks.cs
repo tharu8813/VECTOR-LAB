@@ -232,7 +232,7 @@ namespace VectorLab
                 Require(Math.Abs(results[i].Deformation-results[i+3].Deformation)<.02&&results[i].Broken==results[i+3].Broken&&
                     Math.Abs(results[i].RegainedSpeed-results[i+3].RegainedSpeed)<.5,"Left and right side impacts mirror");
             // The nose keeps a moderate hit away from the wheels; a harder one reaches them.
-            Require(results[2].HubImpulse>0&&results[12].HubImpulse>0,"Wheels meet the obstacle");
+            Require(results[4].HubImpulse>0&&results[12].HubImpulse>0,"Wheels meet the obstacle");
             Require(results[3].EngineFactor>0&&results[3].TransferFactor>0,"Physical powertrain survives a moderate frontal");
             StepConvergence();ResetAndRoad();
             Debug.Log("VECTOR LAB SPATIAL CRASH DRIVE PASS | frontal 5/8/11 m/s, pole 3/5/8 m/s left and right, side wall 11 m/s drive on | severe 15 m/s frontal and 11 m/s pole recorded | momentum, energy, convergence, reset");

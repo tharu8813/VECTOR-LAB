@@ -15,8 +15,12 @@ namespace VectorLab.Research
         // Hard driving stays under a centimetre.
         // Doors hold longer than the lids.
         public const float LidGives=.045f,DoorGives=.07f,HingesTear=.58f;
+        // A hard shove springs a latch that is only a little out of line.
+        public const float LatchJolt=9;
+        // What one last hinge holds: a jerk in m/s, and the way it lasts when the panel is dragged along, m.
+        public const float LastHinge=1.9f,Dragged=14;
         // A sprung lid is also thrown off its bent hinges when the car stops hard, m/s within a tenth of a second.
-        public const float Thrown=13,ThrownBent=.3f;
+        public const float Thrown=16,ThrownBent=.36f;
         // What a node solver gives in a single tick of a crash is not the pull of the whole car, m/s2.
         private const float HardestPull=250;
         // Speed of the latch edge when the panel is thrown against its stop, m/s.
@@ -36,6 +40,8 @@ namespace VectorLab.Research
             public readonly Vector3[] Points=new Vector3[Corners];
             public int Age,Still;
             public float Knock;
+            // Still held at one end of its hinge line: 0 none, 1 or 2 which end.
+            public int Held;public float Rubbed;public Vector3 Joint;
         }
         private readonly RefinedSpatialDrivingSession session;
         private readonly CarBodySkin keys;
@@ -56,6 +62,9 @@ namespace VectorLab.Research
         public float Angle(int i)=>panels[i].Angle;
         public float Bent(int i)=>panels[i].Bent;
         public float Hardest(int i)=>panels[i].Hardest;
+        public bool Hanging(int i)=>panels[i].State==State.Loose&&panels[i].Held>0;
+        // Opened by hand: a shut or sprung door follows it. False when there is no door left to move.
+        public bool Work(int i,float angle){var p=panels[i];if(p.State==State.Loose)return false;p.Angle=Math.Min(angle,p.Shape.Furthest);p.Rate=0;if(p.State==State.Swinging&&p.Angle<p.Jam)p.Angle=p.Jam;return true;}
         public bool Asleep(int i)=>panels[i].Still>=60;
         public Vector3 Middle(int i)=>panels[i].State==State.Loose?panels[i].Place+panels[i].Turn.Apply(panels[i].Middle):
             keys.World(Swing(panels[i],panels[i].Angle,panels[i].Middle));
@@ -102,7 +111,7 @@ namespace VectorLab.Research
         }
         public void Clear()
         {
-            foreach(var p in panels){p.State=State.Shut;p.Angle=p.Before=p.Rate=p.Jam=p.Bent=p.Hardest=0;p.Jolt=Vector3.zero;p.Age=p.Still=0;p.Speed=p.Turning=Vector3.zero;}
+            foreach(var p in panels){p.State=State.Shut;p.Angle=p.Before=p.Rate=p.Jam=p.Bent=p.Hardest=0;p.Jolt=Vector3.zero;p.Age=p.Still=p.Held=0;p.Rubbed=0;p.Speed=p.Turning=Vector3.zero;}
             ticks=session.Ticks;started=false;Knock=0;spin=Vector3.zero;Follow(null);
         }
         private void Follow(RefinedComponentGraph parts)
@@ -190,11 +199,11 @@ namespace VectorLab.Research
                     p.Jolt+=push*Dt-p.Jolt*(Dt/.1f);p.Hardest=Math.Max(p.Hardest,p.Jolt.magnitude);
                     if(!(push.sqrMagnitude<1e12f))push=Vector3.zero;
                     float pull=push.magnitude;if(pull>HardestPull)push*=HardestPull/pull;
-                    if(p.State==State.Shut&&p.Bent>p.Gives)
+                    if(p.State==State.Shut&&(p.Bent>p.Gives||p.Gives==LidGives&&p.Bent>p.Gives*.35f&&p.Hardest>LatchJolt))
                     {p.State=State.Swinging;p.Rate=1.2f+Math.Min(3,10*p.Bent);p.Knock=.2f;}
                     if(p.State==State.Swinging)Swing(p,push,Vector3.Dot(twist,frame.Apply(p.Axis)));
                     if(p.Bent>HingesTear||p.Bent>ThrownBent&&p.Hardest>Thrown||Torn(i,parts)>.5f)p.State=State.Loose;
-                    if(p.State==State.Loose)Release(p,turned);
+                    if(p.State==State.Loose){Release(p,turned);Hold(p,i,parts);}
                 }
                 else
                 {
@@ -244,6 +253,16 @@ namespace VectorLab.Research
             p.Speed=p.HingeSpeed+Vector3.Cross(p.Turning,arm)+frame.Apply(p.Shape.Way)*1.2f;
             p.Age=p.Still=0;p.PlaceBefore=p.Place;p.TurnBefore=p.Turn;p.Knock=.3f;
         }
+        // One end of the hinge line mostly goes first; the panel hangs and drags on the other for a while.
+        private void Hold(Panel p,int panel,RefinedComponentGraph parts)
+        {
+            p.Held=0;p.Rubbed=0;if(p.Bent>HingesTear*1.25f||p.Hardest>Thrown*1.6f||Torn(panel,parts)>.5f)return;
+            var a=keys.Vertices[panel*Keys];var b=keys.Vertices[panel*Keys+1];
+            // The end farther from the blow, which is the one less moved from the shape it had.
+            bool first=(a-p.Shape.HingeA).sqrMagnitude<=(b-p.Shape.HingeB).sqrMagnitude;
+            p.Held=first?1:2;p.Joint=first?a:b;p.Speed-=frame.Apply(p.Shape.Way)*.6f;
+        }
+        private Vector3 Around(Panel p,int panel)=>origin+frame.Apply(keys.Vertices[panel*Keys+p.Held-1]);
         private void Fly(Panel p,Vector3 middle,Vector3 speed,Vector3 turned)
         {
             const int parts=2;const float h=Dt/parts,friction=.55f;float size=p.Reach*.42f,inertia=size*size;bool touched=false,leaning=false;
@@ -273,7 +292,7 @@ namespace VectorLab.Research
                         Meet(n,Vector3.zero,friction);lift+=n*Math.Min(deep,.04f);
                     }
                     // The hull of the car and the cabin on it, once clear of the opening.
-                    if(p.Age<18)continue;
+                    if(p.Age<18||p.Held>0&&(p.Points[k]-p.Joint).sqrMagnitude<.16f)continue;
                     var local=frame.Back(at-origin);
                     if(!Inside(local,new Vector3(-.84f,.2f,tail),new Vector3(.84f,.86f,nose),out n,out deep)&&
                         !Inside(local,new Vector3(-.62f,.8f,-1.7f),new Vector3(.62f,1.28f,.7f),out n,out deep))continue;
@@ -290,6 +309,19 @@ namespace VectorLab.Research
                         Add(way*-Math.Min(grip*push,slide/(1+c.sqrMagnitude/inertia)));
                     }
                     void Add(Vector3 kick){p.Speed+=kick;p.Turning+=Vector3.Cross(r,kick)/inertia;}
+                }
+                if(p.Held>0)
+                {
+                    int panel=Array.IndexOf(panels,p);var arm=p.Turn.Apply(p.Joint-p.Middle);var pin=Around(p,panel);
+                    var carries=speed+Vector3.Cross(turned,pin-middle);var gap=pin-heart-arm;
+                    var need=carries+gap*(.25f/h)-p.Speed-Vector3.Cross(p.Turning,arm);float far=need.magnitude;
+                    p.Rubbed+=touched?p.Speed.magnitude*h:0;
+                    if(gap.sqrMagnitude>.04f||far>LastHinge||p.Rubbed>Dragged){p.Held=0;p.Knock=Math.Max(p.Knock,.25f);}
+                    else if(far>1e-5f)
+                    {
+                        var way=need/far;var c=Vector3.Cross(arm,way);var kick=way*(far/(1+c.sqrMagnitude/inertia));
+                        p.Speed+=kick;p.Turning+=Vector3.Cross(arm,kick)/inertia;p.Turning*=1-3f*h;leaning=true;
+                    }
                 }
                 p.Place=heart+lift*.6f-p.Turn.Apply(p.Middle);
             }

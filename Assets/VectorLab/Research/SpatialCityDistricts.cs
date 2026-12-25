@@ -195,7 +195,8 @@ namespace VectorLab.Research
             for(int k=0;k<4;k++)
             {
                 float a=k%2==0?x0+set:mx+lane,c=k%2==0?mx-lane:x1-set,n=k<2?z0+set:mz+lane,f=k<2?mz-lane:z1-set;int street=(k%2==0?1:2)|(k<2?4:8);
-                if(k==open){Court(a,c,n,f);continue;}
+                bool station=b.I0==SpatialCityStation.Column&&b.J0==SpatialCityStation.Row&&k==1;int built=houses.Count;
+                if(k==open){if(station)throw new InvalidOperationException("The petrol station needs this place");Court(a,c,n,f);continue;}
                 float t=dice.Next();bool avenue=b.J0==SpatialCity.AvenueZ&&k<2||b.J1==SpatialCity.AvenueZ&&k>1;
                 if(t<.62f||avenue)
                 {
@@ -210,6 +211,8 @@ namespace VectorLab.Research
                     float cut=a+(c-a)*dice.Range(.44f,.56f);House(a,cut-1.8f,n,f,4+dice.Index(5),Any(true),street&~2,0);House(cut+1.8f,c,n+(k<2?0:3),f-(k<2?3:0),4+dice.Index(5),Any(true),street&~1,0);
                 }
                 else House(a,c,n,f,6+dice.Index(4),Any(true),street,0);
+                // In place of the houses that would stand here, so that the rest of the town stays as it is.
+                if(station){houses.RemoveRange(built,houses.Count-built);Station();}
             }
             // Trees and benches along the paths that cross inside.
             for(float x=x0+9;x<x1-8;x+=11)if(Math.Abs(x-mx)>5)foreach(float s in new[]{-1f,1f})Planter(x,mz+s*3.6f,true);

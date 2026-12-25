@@ -14,7 +14,7 @@ namespace VectorLab.Research
             UiSerious=new Color(1,.33f,.27f),UiCaution=new Color(1,.62f,.2f),UiGood=new Color(.38f,.85f,.5f),UiLight=new Color(.35f,.9f,.45f);
         // Order of the pictures made by tools/UiIcons/icons.cjs.
         private enum UiIcon { Lights, Parking, Abs, Traction, Stability, Engine, Heat, Brakes, Wheel, Drift, Warning, Sound, Silent, Camera, Sun, Mark,
-            Wipers, HighBeam, Horn, Hazards, Ignition, Lever, SignalLeft, SignalRight }
+            Wipers, HighBeam, Horn, Hazards, Ignition, Lever, SignalLeft, SignalRight, Fuel }
         private const int IconColumns=4,IconRows=6;
         private Font menuFont,numberFont;
         private GUIStyle menuTitle,menuHeading,menuLabel,menuValue,menuSmall,menuCard,menuRight,menuKey,speedStyle,bigStyle,stateStyle,gearStyle,dialStyle,unitStyle;
@@ -79,6 +79,12 @@ namespace VectorLab.Research
         }
         private void UiPicture(UiIcon icon,float x,float y,float size,Color color)
         {
+            if(icon==UiIcon.Fuel)
+            {
+                // A pump: body, window, foot, hose.
+                void Bar(float a,float b,float c,float d,Color k)=>UiBox(x+a*size,y+b*size,c*size,d*size,k,size*.05f);
+                Bar(.16f,.10f,.46f,.80f,color);Bar(.25f,.19f,.28f,.22f,UiInk);Bar(.08f,.84f,.62f,.09f,color);Bar(.68f,.40f,.08f,.42f,color);Bar(.68f,.76f,.20f,.07f,color);Bar(.81f,.28f,.08f,.54f,color);Bar(.72f,.22f,.12f,.08f,color);return;
+            }
             if(uiIcons==null)return;
             int at=(int)icon;var old=GUI.color;GUI.color=color;
             GUI.DrawTextureWithTexCoords(Scaled(x,y,size,size),uiIcons,new Rect(at%IconColumns/(float)IconColumns,1-(at/IconColumns+1)/(float)IconRows,1f/IconColumns,1f/IconRows));

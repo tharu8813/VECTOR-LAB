@@ -84,6 +84,8 @@ namespace VectorLab.Research
             public Input(float throttlePedal,float reversePedal,float brakePedal,float steer=0,int? manualGear=null,float? clutchPedal=null,bool starter=false,bool parkingBrake=false)
             {ThrottlePedal=throttlePedal;ReversePedal=reversePedal;BrakePedal=brakePedal;Steer=steer;ManualGear=manualGear;ClutchPedal=clutchPedal;Starter=starter;ParkingBrake=parkingBrake;}
         }
+        // For driving: steam, smoke and fire of a crushed nose. Null leaves the engine as it is.
+        public EngineHarm Harm { get; set; }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool ValidPedal(float x)=>Finite(x)&&x>=0&&x<=1;
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
@@ -169,6 +171,8 @@ namespace VectorLab.Research
         // Keep the numbers small on long drives. Whole steps of 128 m subtract
         // exactly, and nothing changes on the 130 m test pad around the start.
         public const float OriginStep=128;
+        // Another place on level ground, for checks and pictures.
+        public void Relocate(float x,float z){var c=Center;Rig.Relocate(new Vector3(x-c.x,0,z-c.z));}
         private void FollowOrigin()
         {
             if(Road!=null&&Road.Shape!=RefinedSpatialRoad.Profile.Terrain||!RecenterOrigin)return;
@@ -190,6 +194,8 @@ namespace VectorLab.Research
         }
         private bool roadHandling;
         public Vector3 LastAirImpulse { get; private set; }
+        // What the ground and walls gave to wheels that came off, against what the tick took them to do.
+        public Vector3 LastLooseImpulse { get; private set; }
         private Vector3 ApplyAirDrag()
         {
             const int frame=43;
@@ -203,6 +209,7 @@ namespace VectorLab.Research
         // Large maps: the nearest solids take turns in a few solver slots.
         public SpatialObstacleField ObstacleField { get; }
         private readonly int[] slotIds=new int[SpatialObstacleField.Slots],nearIds=new int[SpatialObstacleField.Slots];
+        private readonly int[] looseIds=new int[SpatialObstacleField.Slots];
         public int NearObstacleCount { get; private set; }
         private void FollowObstacles()
         {
@@ -252,7 +259,7 @@ namespace VectorLab.Research
         public bool SetDriftMode(bool active)=>Rig.SetDriftMode(active);
         public void Reset()
         {
-            Rig.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;LastAirImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
+            Rig.Reset();Harm?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
             hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
@@ -277,6 +284,7 @@ namespace VectorLab.Research
         }
         public RefinedSpatialSuspension.Tick Step(Input input)
         {
+            if(Harm!=null&&Harm.Power<1)input=new Input(input.ThrottlePedal*Harm.Power,input.ReversePedal*Harm.Power,input.BrakePedal,input.Steer,input.ManualGear,input.ClutchPedal,input.Starter,input.ParkingBrake);
             if(!ValidPedal(input.ThrottlePedal)||!ValidPedal(input.ReversePedal)||!ValidPedal(input.BrakePedal)||
                 !Finite(input.Steer)||Math.Abs(input.Steer)>1||
                 (input.ManualGear.HasValue&&(!Powertrain.ManualTransmission||input.ManualGear.Value< -1||input.ManualGear.Value>6))||
@@ -373,6 +381,16 @@ namespace VectorLab.Research
             }
             LastTick=Road==null?Rig.StepRearAxle(Dt,Substeps,ground,commands,Differential,engine,mechanicalParking):
                 Rig.StepRearAxleOnRoad(Dt,Substeps,Road,commands,Differential,engine,mechanicalParking);
+            if(Harm!=null)
+            {
+                double mean=0,most=0;int rails=0;
+                for(int i=0;i<Rig.Model.CrushCount;i++)
+                {if(Rig.Model.Node(Rig.Model.Crush(i).A).Position.z<=0)continue;double x=Rig.Solver.CrushPermanentCompression(i);mean+=x;most=Math.Max(most,x);rails++;}
+                Harm.Step(mean/Math.Max(1,rails),most,Powertrain.EngineOn,Math.Max(input.ThrottlePedal,input.ReversePedal),Dt);
+            }
+            LastLooseImpulse=Vector3.zero;
+            if(Rig.HubsBend&&Rig.DetachedWheelCount>0)
+            {var held=Rig.Momentum();Rig.MoveLooseWheels(Road,ObstacleField,looseIds,Center,Dt);LastLooseImpulse=Rig.Momentum()-held;}
             LastForceFeedback=forceFeedback.Step(Dt,speed,(Steering-previousSteering)/Dt,LastTick.FrontAligningImpulse,
                 Rig.IsWheelDetached(RefinedSuspensionSupport.Corner.FrontLeft)?0:LastTick.AttachedFrontLeftLoad,
                 Rig.IsWheelDetached(RefinedSuspensionSupport.Corner.FrontRight)?0:LastTick.AttachedFrontRightLoad,

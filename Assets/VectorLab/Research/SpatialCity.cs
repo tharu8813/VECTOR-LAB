@@ -318,6 +318,12 @@ namespace VectorLab.Research
         public static double Height(double x,double z,out double dx,out double dz)
         {
             double t=.5-Curb(x,z,out double gx,out double gz)/CurbWidth;
+            if(SpatialCityStation.Way(x,z)>0)
+            {
+                // Over a lowered kerb.
+                double At(double px,double pz){double q=.5-Curb(px,pz,out _,out _)/CurbWidth,h=q<=0?0:q>=1?CurbHeight:CurbHeight*q*q*(3-2*q);return SpatialCityStation.Lowered(px,pz,h);}
+                const double e=.01;dx=(At(x+e,z)-At(x-e,z))/(2*e);dz=(At(x,z+e)-At(x,z-e))/(2*e);return At(x,z);
+            }
             if(t<=0||t>=1){dx=dz=0;return t<=0?0:CurbHeight;}
             double slope=-6*t*(1-t)/CurbWidth*CurbHeight;dx=gx*slope;dz=gz*slope;
             return CurbHeight*t*t*(3-2*t);
@@ -325,6 +331,7 @@ namespace VectorLab.Research
         public static bool TryLevel(double x,double z,double reach,out double y)
         {
             double d=Curb(x,z,out _,out _);y=d>0?0:CurbHeight;
+            if(x>SpatialCityStation.EdgeX-PavementWidth-1-reach&&x<SpatialCityStation.EdgeX+1+reach)foreach(double at in SpatialCityStation.Ways)if(Math.Abs(z-at)<SpatialCityStation.HalfWay+1+reach)return false;
             return Math.Abs(d)>reach+CurbWidth*.5;
         }
     }

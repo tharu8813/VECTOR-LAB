@@ -1,0 +1,262 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Globalization;
+using UnityEngine;
+using VectorLab.Game.Menu;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // Petrol: what the engine burns, and filling up on foot at the station of the town.
+    public sealed partial class RefinedSkinPreview
+    {
+        private const float PumpReach=1.35f,FlapReach=1.15f,HoseLength=4.3f;
+        private readonly FuelTank fuel=new FuelTank();
+        private readonly FuelVisit fuelVisit=new FuelVisit();
+        private bool fuelToldLow,fuelToldEmpty,fuelTrigger;
+        private int fuelPump=-1,fuelHosePump;
+        private bool fuelAtFlap;
+        // The flap in the left rear wing, in the frame of the car as it was made.
+        private Vector3 flapPlace;
+        private bool flapReady;
+        private float flapOpen,fuelShown;
+        private GameObject fuelRoot,fuelLid,fuelHole,fuelNozzle;
+        private LineRenderer fuelHose;
+        private readonly Vector3[] hosePoints=new Vector3[22];
+        private AudioSource fuelVoice;
+        private Vector3 snatchFrom;
+        private bool fuelHoldsCar;
+        private float fuelReceipt=-99;
+
+        // With every tick of the drive.
+        private void StepFuel()
+        {
+            float dt=RefinedSpatialDrivingSession.Dt;
+            if(controls.EngineOn)fuel.Burn(2*Math.Max(0,powertrain.WheelTorque*Math.Sign(DrivingForwardSpeed))*Math.Abs(DrivingForwardSpeed)/.33/880,powertrain.EngineRpm,dt);
+            if(fuel.Empty&&controls.EngineOn){controls.SwitchOff();if(!fuelToldEmpty){fuelToldEmpty=true;Toast(UiIcon.Fuel,PlayerText("FuelEmpty"));}}
+            if(!fuelToldLow&&fuel.Litres<FuelTank.Low&&controls.EngineOn){fuelToldLow=true;Toast(UiIcon.Fuel,PlayerText(CityActive?"FuelLowTown":"FuelLow"));}
+            if(fuel.Litres>FuelTank.Low+1)fuelToldLow=fuelToldEmpty=false;
+            fuelVisit.Step(fuelTrigger&&OnFoot&&fuelAtFlap,controls.EngineOn,fuel,dt);
+            if(fuelVisit.Clicked){FootNoise(FootSound.Kind.Click,.5f);Toast(UiIcon.Fuel,PlayerText(fuel.Litres>=FuelTank.Capacity-.01?"FuelFull":"FuelPaidOut"));}
+            if(fuelVisit.Nozzle==FuelVisit.Place.Car)
+            {
+                var at=FlapNow(out _);if(!fuelHoldsCar){fuelHoldsCar=true;snatchFrom=at;}
+                if((at-snatchFrom).magnitude>.6f){fuelVisit.Snatch();FootNoise(FootSound.Kind.Fall,.6f);Toast(UiIcon.Warning,PlayerText("FuelSnatched"));}
+            }
+            else fuelHoldsCar=false;
+        }
+        private void ResetFuel(){fuel.Set(FuelTank.Start);fuelVisit.Reset();flapOpen=0;fuelToldLow=fuelToldEmpty=fuelTrigger=false;fuelReceipt=-99;}
+        // Middle of the flap on the map, and the way out of the car there.
+        private Vector3 FlapNow(out Vector3 outward)
+        {
+            if(!flapReady)
+            {
+                // The outermost place of the body there.
+                flapReady=true;flapPlace=new Vector3(-.9f,.80f,-1.86f);float best=0;var body=carView.Model.Body;
+                for(int i=0;i<body.Vertices.Length;i++){var v=body.Vertices[i];if(v.x<best&&Math.Abs(v.y-flapPlace.y)<.12f&&Math.Abs(v.z-flapPlace.z)<.14f)best=v.x;}
+                if(best<-.5f)flapPlace.x=best-.002f;
+            }
+            carView.Cabin(out var origin,out var turn);outward=turn*Vector3.left;return origin+turn*flapPlace;
+        }
+        // Once a frame on foot, before the keys of the door. True when the key was for the pump.
+        private bool UpdateFuel(bool pressed)
+        {
+            fuelPump=-1;fuelAtFlap=false;fuelTrigger=false;if(!CityActive||!OnFoot||boardWay!=0||carView==null||foot.State!=FootPlayer.Doing.Upright)return false;
+            for(int k=0;k<SpatialCityStation.Pumps.Length;k++)
+            {var p=SpatialCityStation.Pumps[k];if((foot.Position-new TrafficVector(p.x,p.z)).Length<PumpReach)fuelPump=k;}
+            var flap=FlapNow(out _);var hub=SpatialCityStation.Pumps[Math.Max(0,fuelVisit.Pump)];
+            fuelAtFlap=footWorld.Car.Velocity.Length<.3&&(foot.Position-new TrafficVector(flap.x,flap.z)).Length<FlapReach;
+            if(fuelVisit.Choosing)
+            {
+                // The choice takes the keys that turn.
+                bool pad=gamepadEnabled&&gamepadArmed;float side=pad?PadAxis(0,0):0;int by=(KeyPressed(DriveKey.Right)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
+                if(by!=0){fuelVisit.Turn(by);FootNoise(FootSound.Kind.Click,.2f);}if(fuelPump<0||KeyPressed(DriveKey.Reverse))fuelVisit.Cancel();footWish=default;
+            }
+            // The hose is only so long.
+            if(fuelVisit.Nozzle==FuelVisit.Place.Hand)
+            {
+                var away=foot.Position-new TrafficVector(hub.x,hub.z);if(away.Length>HoseLength){var way=away.Normalized;double out_=TrafficVector.Dot(footWish,way);if(out_>0)footWish-=way*out_;}
+                footRun=false;
+            }
+            fuelTrigger=fuelVisit.Nozzle==FuelVisit.Place.Car&&(Input.GetKey(KeyCode.Space)||Input.GetMouseButton(0)||gamepadEnabled&&gamepadArmed&&padThrottle>.4f)||fuelScript;
+            if(!pressed)return false;
+            var act=fuelVisit.Do(fuelPump,fuelAtFlap,controls.EngineOn);
+            switch(act)
+            {
+                case FuelVisit.Act.None:
+                    if(fuelVisit.Busy&&foot.CanEnter(footWorld)){Toast(UiIcon.Fuel,PlayerText("FuelNozzleFirst"));return true;}
+                    return false;
+                case FuelVisit.Act.EngineOff:Toast(UiIcon.Ignition,PlayerText("FuelEngineOff"));break;
+                case FuelVisit.Act.Confirm:FootNoise(FootSound.Kind.Click,.4f);Toast(UiIcon.Fuel,PlayerText("FuelApproved"));break;
+                case FuelVisit.Act.HangUp:FootNoise(FootSound.Kind.Click,.6f);if(!fuelVisit.Paid)fuelReceipt=Time.unscaledTime;break;
+                default:FootNoise(FootSound.Kind.Click,act==FuelVisit.Act.Pay?.2f:.5f);break;
+            }
+            return true;
+        }
+        private float fuelSide;
+        private bool fuelScript;
+
+        // ---- For checks and pictures ----
+
+        private System.Collections.IEnumerator FuelCheck(string folder)
+        {
+            System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
+            System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;footOutSince=-99;
+            spatialSession.Relocate(SpatialCityStation.StartX,SpatialCityStation.StartZ);cameraSnap=true;fuel.Set(8.5);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-01-low");
+            scriptedDrive=true;bool there=false;int limitTicks=completed+120*60;bool half=false;
+            while(!there&&completed<limitTicks)
+            {
+                SpatialCityStation.DriveIn(DrivingCenter,spatialSession.Heading,DrivingForwardSpeed,out scriptedThrottle,out scriptedBrake,out scriptedSteer,out there);
+                if(!half&&DrivingCenter.x<288){half=true;yield return MenuCheckPicture(folder,"fuel-02-in");}yield return null;
+            }
+            scriptedThrottle=scriptedSteer=0;scriptedBrake=1;MenuCheckRequire(there,"Drives to the pump "+DrivingCenter);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-03-there");
+            fuel.Set(60);AskFoot();for(int end=completed+120*8;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out at the pump");if(!OnFoot){Debug.LogError("VECTOR LAB FUEL CHECK FAIL | "+menuCheckError);yield break;}
+            System.Collections.IEnumerator Go(double x,double z,Func<bool> done,string what)
+            {
+                var to=new TrafficVector(x,z);for(int end=completed+120*14;completed<end&&!((to-foot.Position).Length<.16||(to-foot.Position).Length<.5&&done());){footScript=((to-foot.Position).Normalized*Math.Min(1,(to-foot.Position).Length*1.6+.25),false);yield return null;}
+                footScript=(default,false);yield return Wait(.6f);MenuCheckRequire(done(),what+" at "+foot.Position.X.ToString("F2")+" "+foot.Position.Z.ToString("F2"));
+            }
+            FuelVisit.Act Now()=>fuelVisit.Next(fuelPump,fuelAtFlap,controls.EngineOn);
+            const int Mine=2;var pump=SpatialCityStation.Pumps[Mine];var flap=FlapNow(out _);double alley=(pump.x+.55+flap.x)*.5;
+            footScript=(default,false);yield return Go(alley,pump.z+.25,()=>fuelPump==Mine,"At the pump");yield return MenuCheckPicture(folder,"fuel-04-pump");
+            if(controls.EngineOn){MenuCheckRequire(Now()==FuelVisit.Act.EngineOff,"The engine must be off");UpdateFuel(true);TurnKey();yield return Wait(.3f);}
+            MenuCheckRequire(!controls.EngineOn&&Now()==FuelVisit.Act.Pay,"Pays first: "+Now());UpdateFuel(true);yield return null;yield return MenuCheckPicture(folder,"fuel-05-choose");UpdateFuel(true);
+            yield return Wait(.4f);MenuCheckRequire(Now()==FuelVisit.Act.Take,"Then the nozzle: "+Now());UpdateFuel(true);yield return Wait(.8f);yield return MenuCheckPicture(folder,"fuel-06-nozzle");
+            yield return Go(flap.x-.55,flap.z,()=>fuelAtFlap,"At the flap");foot.Heading=foot.HeadingBefore=0;MenuCheckRequire(Now()==FuelVisit.Act.OpenFlap,"Opens the flap: "+Now());UpdateFuel(true);yield return Wait(.7f);yield return MenuCheckPicture(folder,"fuel-07-flap");
+            MenuCheckRequire(Now()==FuelVisit.Act.Insert,"Puts it in: "+Now());UpdateFuel(true);fuelScript=true;yield return Wait(4);MenuCheckRequire(fuelVisit.Flow>.5&&fuelVisit.Litres>1.5,"Pours: "+fuelVisit.Litres);yield return MenuCheckPicture(folder,"fuel-08-pour");
+            for(int end=completed+120*30;completed<end&&!fuelVisit.Stopped;)yield return null;fuelScript=false;MenuCheckRequire(fuelVisit.Stopped&&fuel.Litres>FuelTank.Capacity-.05,"Stops by itself when full: "+fuel.Litres);yield return Wait(.3f);yield return MenuCheckPicture(folder,"fuel-09-full");
+            MenuCheckRequire(Now()==FuelVisit.Act.Remove,"Takes it out: "+Now());UpdateFuel(true);yield return Wait(.4f);
+            yield return Go(alley,pump.z+.25,()=>fuelPump==Mine&&!fuelAtFlap||fuelPump==Mine,"Back at the pump");if(fuelAtFlap){yield return Go(alley-.1,pump.z-.35,()=>!fuelAtFlap&&fuelPump==Mine,"Clear of the flap");}
+            MenuCheckRequire(Now()==FuelVisit.Act.HangUp,"Hangs it up: "+Now());UpdateFuel(true);yield return Wait(.3f);yield return MenuCheckPicture(folder,"fuel-10-receipt");
+            yield return Go(flap.x-.55,flap.z,()=>fuelAtFlap,"At the flap again");MenuCheckRequire(Now()==FuelVisit.Act.ShutFlap,"Shuts the flap: "+Now());UpdateFuel(true);yield return Wait(.6f);
+            var door=FootPlayer.Door(footWorld.Car,1);yield return Go(door.X,door.Z,()=>foot.CanEnter(footWorld),"At the door");footScript=null;AskFoot();for(int end=completed+120*10;completed<end&&OnFoot;)yield return null;
+            MenuCheckRequire(!OnFoot,"In again");TurnKey();yield return Wait(1.5f);MenuCheckRequire(controls.EngineOn,"The engine starts");yield return MenuCheckPicture(folder,"fuel-11-ready");
+            if(menuCheckError==null)Debug.Log(FormattableString.Invariant($"VECTOR LAB FUEL CHECK PASS | {fuelVisit.LastLitres:F2} l, {fuelVisit.LastWon} won"));else Debug.LogError("VECTOR LAB FUEL CHECK FAIL | "+menuCheckError);
+        }
+
+        // ---- What is seen ----
+
+        private void DrawFuel(float dt)
+        {
+            if(carView==null){if(fuelRoot!=null)fuelRoot.SetActive(false);return;}
+            if(fuelRoot==null)
+            {
+                fuelRoot=new GameObject("Refuelling");fuelRoot.transform.SetParent(transform,false);
+                GameObject Shape(PrimitiveType kind,Transform parent,string name,Color color,Vector3 at,Vector3 size,Quaternion turn)
+                {
+                    var g=GameObject.CreatePrimitive(kind);g.name=name;DestroyImmediate(g.GetComponent<Collider>());g.transform.SetParent(parent,false);g.transform.localPosition=at;g.transform.localRotation=turn;g.transform.localScale=size;
+                    g.GetComponent<MeshRenderer>().sharedMaterial=FuelMaterial(name,color);return g;
+                }
+                var black=new Color(.03f,.03f,.035f);
+                fuelHole=Shape(PrimitiveType.Cylinder,fuelRoot.transform,"Fuel filler",black,Vector3.zero,new Vector3(.135f,.004f,.135f),Quaternion.identity);
+                fuelLid=new GameObject("Fuel flap");fuelLid.transform.SetParent(fuelRoot.transform,false);var paint=carView.Paint;
+                var lid=Shape(PrimitiveType.Cylinder,fuelLid.transform,"Fuel lid",new Color(.5f,.5f,.5f),new Vector3(0,0,-.08f),new Vector3(.155f,.003f,.155f),Quaternion.Euler(0,0,90));if(paint!=null)lid.GetComponent<MeshRenderer>().sharedMaterial=paint;
+                fuelNozzle=new GameObject("Nozzle");fuelNozzle.transform.SetParent(fuelRoot.transform,false);var n=fuelNozzle.transform;
+                // Points along +z with the spout, the grip hangs below behind.
+                Shape(PrimitiveType.Cube,n,"Nozzle body",new Color(.75f,.06f,.05f),new Vector3(0,.01f,-.05f),new Vector3(.045f,.06f,.17f),Quaternion.identity);
+                Shape(PrimitiveType.Cylinder,n,"Nozzle spout",new Color(.6f,.6f,.62f),new Vector3(0,-.005f,.13f),new Vector3(.022f,.105f,.022f),Quaternion.Euler(98,0,0));
+                Shape(PrimitiveType.Cube,n,"Nozzle grip",black,new Vector3(0,-.02f,-.18f),new Vector3(.034f,.036f,.13f),Quaternion.Euler(-14,0,0));
+                Shape(PrimitiveType.Cube,n,"Nozzle guard",black,new Vector3(0,-.085f,-.14f),new Vector3(.016f,.012f,.15f),Quaternion.Euler(-6,0,0));
+                fuelHose=new GameObject("Hose").AddComponent<LineRenderer>();fuelHose.transform.SetParent(fuelRoot.transform,false);fuelHose.useWorldSpace=false;fuelHose.positionCount=hosePoints.Length;
+                fuelHose.widthMultiplier=.032f;fuelHose.numCornerVertices=3;fuelHose.sharedMaterial=FuelMaterial("Hose",black);
+            }
+            fuelRoot.SetActive(true);var flap=FlapNow(out var outward);carView.Cabin(out _,out var turn);
+            flapOpen=Mathf.MoveTowards(flapOpen,fuelVisit.Flap?1:0,dt*2.6f);float open=flapOpen*flapOpen*(3-2*flapOpen);
+            // Rounded wing: the lid leans in a little at the top.
+            fuelHole.transform.localPosition=flap+outward*.001f;fuelHole.transform.localRotation=turn*Quaternion.Euler(0,0,90);fuelHole.SetActive(open>.02f);
+            fuelLid.transform.localPosition=flap+turn*new Vector3(0,0,.08f);fuelLid.transform.localRotation=turn*Quaternion.Euler(0,-105*open,0);
+            fuelLid.SetActive(open>.02f||CityActive);
+            bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
+            if(footView!=null)footView.Hand(null);
+            if(!out_){PumpNoise(0);return;}
+            var pump=SpatialCityStation.Pumps[fuelVisit.Pump];Vector3 end;Quaternion hold;
+            if(fuelVisit.Nozzle==FuelVisit.Place.Car)
+            {
+                hold=Quaternion.LookRotation(-outward+Vector3.down*.35f,Vector3.up);end=flap+outward*.13f+Vector3.up*.045f;
+                if(OnFoot&&fuelAtFlap&&footView!=null&&(fuelTrigger||fuelShown>0))footView.Hand(end-hold*Vector3.forward*.18f+Vector3.up*.02f);
+            }
+            else
+            {
+                footView.Palm(out end,out var ahead);if(fuelAtFlap)footView.Hand(flap+outward*.42f+Vector3.up*.03f);else footView.Hand(footView.InFront(new Vector3(.20f,1.02f,.34f)));
+                hold=Quaternion.LookRotation(ahead+Vector3.down*.15f,Vector3.up);end+=hold*Vector3.forward*.17f;
+            }
+            fuelNozzle.transform.localPosition=end;fuelNozzle.transform.localRotation=hold;
+            // From the top of the pump on the side of the nozzle, hanging through.
+            float side=Math.Sign(end.x-pump.x);if(side==0)side=1;var top=new Vector3(pump.x+side*.33f,(float)SpatialCity.CurbHeight+2.0f,pump.z+.4f);var tail=end-hold*Vector3.forward*.25f;
+            float gap=(tail-top).magnitude,slack=Mathf.Sqrt(Mathf.Max(0,(HoseLength+1)*(HoseLength+1)-gap*gap))*.42f;
+            for(int i=0;i<hosePoints.Length;i++)
+            {
+                float t=i/(hosePoints.Length-1f);var p=Vector3.Lerp(top,tail,t)+Vector3.down*(4*t*(1-t)*slack);p.y=Mathf.Max(p.y,(float)FootGround(p.x,p.z)+.018f);hosePoints[i]=p;
+            }
+            fuelHose.SetPositions(hosePoints);PumpNoise(fuelVisit.Flow>0?1:0);
+        }
+        private readonly System.Collections.Generic.Dictionary<string,Material> fuelMaterials=new System.Collections.Generic.Dictionary<string,Material>();
+        private Material FuelMaterial(string name,Color color){if(!fuelMaterials.TryGetValue(name,out var m)||m==null)fuelMaterials[name]=m=MakeMaterial(name,color);return m;}
+        private void PumpNoise(float on)
+        {
+            fuelShown=Mathf.MoveTowards(fuelShown,on,Time.unscaledDeltaTime*4);if(Application.isBatchMode)return;
+            if(fuelVoice==null)
+            {
+                if(on<=0)return;fuelVoice=gameObject.AddComponent<AudioSource>();fuelVoice.playOnAwake=false;fuelVoice.loop=true;fuelVoice.spatialBlend=0;
+                var data=FootSound.Pump();fuelVoice.clip=AudioClip.Create("Pump",data.Length,1,FootSound.Rate,false);fuelVoice.clip.SetData(data,0);
+            }
+            fuelVoice.volume=soundMuted||!running?0:.30f*fuelShown;if(fuelShown>0&&!fuelVoice.isPlaying)fuelVoice.Play();else if(fuelShown<=0&&fuelVoice.isPlaying)fuelVoice.Stop();
+        }
+        private void ReleaseFuel()
+        {
+            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=null;flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
+            if(fuelVoice!=null)fuelVoice.Stop();
+        }
+
+        // ---- The display ----
+
+        private static string Won(int won)=>won.ToString("#,0",CultureInfo.InvariantCulture)+" 원";
+        private string FuelKeyName=>menuPadUsed?MenuText.PadButton(gameSettings.PadButton(PadAction.Foot),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(DriveKey.Foot),PlayerKorean);
+        // True when it took the place of the prompt for the door.
+        private bool DrawFuelStation(float w,float h)
+        {
+            bool receipt=Time.unscaledTime-fuelReceipt<7;
+            if(receipt&&!fuelVisit.Busy&&!fuelVisit.Choosing)Meter(w-300,h*.5f-90,PlayerText("FuelReceipt"),fuelVisit.LastWon,fuelVisit.LastLitres);
+            if(fuelVisit.Busy)Meter(w-300,h*.5f-90,PlayerText("FuelPump")+" "+(fuelVisit.Pump+1),fuelVisit.Won,fuelVisit.Litres);
+            if(boardWay!=0||foot.State!=FootPlayer.Doing.Upright)return false;
+            if(fuelVisit.Choosing)
+            {
+                const float width=470;float x=w*.5f-width*.5f,y=h-210;UiBox(x,y,width,150,UiPanel,14);UiLabel(Scaled(x,y+10,width,26),PlayerText("FuelChoose"),menuValue,UiText);
+                for(int i=0;i<FuelVisit.Amounts.Length;i++)
+                {
+                    float cx=x+18+i*110;bool here=i==fuelVisit.Choice;UiBox(cx,y+46,102,44,here?UiMark:new Color(1,1,1,.08f),8);
+                    UiLabel(Scaled(cx,y+46,102,43),FuelVisit.Amounts[i]==0?PlayerText("FuelFill"):Won(FuelVisit.Amounts[i]),menuValue,here?UiInk:UiText);
+                }
+                float kx=UiKey(x+18,y+108,menuPadUsed?PlayerText("FootStick"):MenuText.KeyLabel(gameSettings.Key(DriveKey.Left),PlayerKorean)+" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Right),PlayerKorean),PlayerText("FuelPick"));
+                UiKey(kx,y+108,FuelKeyName,PlayerText("FuelPay"));return true;
+            }
+            var act=fuelVisit.Next(fuelPump,fuelAtFlap,controls.EngineOn);if(act==FuelVisit.Act.None)return false;
+            string text=PlayerText("Fuel."+act);float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(FuelKeyName)).x/menuScale+14),wide=cap+menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f+40;
+            bool pour=fuelVisit.Nozzle==FuelVisit.Place.Car&&!fuelVisit.Stopped;string hold=PlayerText("FuelHold"),key=menuPadUsed?MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),PlayerKorean):PlayerText("Space");
+            float more=pour?Mathf.Max(26,menuKey.CalcSize(new GUIContent(key)).x/menuScale+14)+menuLabel.CalcSize(new GUIContent(hold)).x/menuScale*.86f+36:0,left=w*.5f-(wide+more)*.5f;
+            UiBox(left,h-96,wide+more,40,UiPanel,10);float at=left+14;if(pour)at=UiKey(at,h-88,key,hold);UiKey(at,h-88,FuelKeyName,text);return true;
+        }
+        // The figures of the pump.
+        private void Meter(float x,float y,string title,int won,double litres)
+        {
+            UiBox(x,y,270,180,UiPanel,14);UiLabel(Scaled(x+18,y+10,234,26),title,menuLabel,UiMark);UiBox(x+18,y+40,234,1.5f,UiLine,1);
+            void Row(int i,string name,string value,Color c){float at=y+48+i*42;UiLabel(Scaled(x+18,at,90,36),name,menuLabel,UiMuted);UiLabel(Scaled(x+92,at,160,36),value,menuRight,c);}
+            Row(0,PlayerText("FuelSum"),Won(won),UiText);Row(1,PlayerText("FuelLitres"),litres.ToString("F2",CultureInfo.InvariantCulture)+" L",UiText);Row(2,PlayerText("FuelPrice"),Won(FuelVisit.Price),UiMuted);
+        }
+        private void DrawFuelGauge(float x,float y,float width)
+        {
+            bool low=fuel.Litres<FuelTank.Low;UiPicture(UiIcon.Fuel,x-2,y-4,15,low?UiCaution:UiMuted);UiBox(x+18,y+2,width-18,4,UiLine,2);
+            UiBox(x+18,y+2,(width-18)*(float)(FuelTank.Low/FuelTank.Capacity),4,new Color(1,.6f,.15f,.6f),2);UiBox(x+16+(width-18)*(float)fuel.Share,y-1,4,10,low?UiCaution:UiText,2);
+        }
+        // Low on petrol in the town: where the station is.
+        private void DrawStationMark(float w,float h)
+        {
+            if(!CityActive||fuel.Litres>=FuelTank.Low||drivingCamera==null)return;var at=new Vector3(270.5f,6.5f,(float)SpatialCityStation.MiddleZ);
+            var c=DrivingCenter;float away=new Vector2(at.x-c.x,at.z-c.z).magnitude;if(away<22)return;
+            var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(at));float x=p.x/menuScale,y=h-p.y/menuScale;if(p.z<0){x=w-x;y=90;if(Mathf.Abs(x-w*.5f)<w*.42f)x=x<w*.5f?0:w;}
+            x=Mathf.Clamp(x,64,w-64);y=Mathf.Clamp(y,70,h-240);string text=gameSettings.Mph?Mathf.RoundToInt(away*1.0936f)+" yd":Mathf.RoundToInt(away)+" m";
+            float wide=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+42;UiBox(x-wide*.5f,y-14,wide,28,UiPanel,14);UiPicture(UiIcon.Fuel,x-wide*.5f+9,y-8,16,UiCaution);UiLabel(Scaled(x-wide*.5f+30,y-14,wide-34,27),text,menuLabel,UiText);
+        }
+    }
+}
+#endif

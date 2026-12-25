@@ -67,6 +67,8 @@ Shader "Hidden/VectorLab/DrivingEffects"
             }
             else
             {
+                // Flames stand upright and are taller than wide.
+                if(turn>=100){turn=0;corner*=float2(.72,1.45);}
                 float s,c;sincos(turn,s,c);float2 q=float2(corner.x*c-corner.y*s,corner.x*s+corner.y*c);
                 // Crumbs flash as they tumble.
                 if(turn<-1.5){q.y*=.35+.65*abs(cos(turn*1.7));o.color.rgb*=.55+1.6*pow(abs(sin(turn*1.3)),6);}
@@ -112,7 +114,19 @@ Shader "Hidden/VectorLab/DrivingEffects"
         else if(_Mode<1.5)
         {
             float turn=i.data.w;
-            if(turn>=0)
+            if(turn>=100)
+            {
+                // Tongues that lick upwards: wide at the foot, torn at the tip; bright without any lamp.
+                float2 q=i.data.xy;float high=q.y*.5+.5,seed=turn-100;
+                float lick=Noise(float2(q.x*2.2+seed*5,high*2.6-seed*3.1))*.62+Noise(float2(q.x*5.5-seed*3,high*5.5-seed*6.3))*.38;
+                q.x+=(lick-.5)*1.1*high;
+                float shape=1-abs(q.x)/max(.06,(1-high)*.85+.06),foot=smoothstep(0,.22,high);
+                float heat=saturate(shape*1.25)*foot*saturate((1-high)*2.2+lick-.35);
+                color.a*=smoothstep(.12,.7,heat);color.rgb*=.35+1.25*heat;
+                float behind=LinearEyeDepth(LoadCameraDepth(i.position.xy),_ZBufferParams);
+                color.a*=saturate((behind-i.position.w)*6)*saturate((i.position.w-.35)*1.5);
+            }
+            else if(turn>=0)
             {
                 float r=length(i.data.xy);
                 float cloud=Noise(i.data.xy*2.1+turn*3)*.65+Noise(i.data.xy*4.7+turn*7)*.35;

@@ -120,7 +120,7 @@ namespace VectorLab.Research
                 var there=At(side*(half+1),(from+to)*.5,0);var block=SpatialCity.BlockAt(there.x,there.z);if(block==null||block.Walk<3)continue;
                 for(int n=0;n<spaces;n++)
                 {
-                    double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);
+                    double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);if(SpatialCityStation.Clear(foot.x,foot.z))continue;
                     if(pick<.16f)
                     {
                         var bin=Pole(foot,.21f,BinLimit);bin.Rods.Add((foot,foot+Vector3.up*.78f,.19f,.21f));bin.Rods.Add((foot+Vector3.up*.78f,foot+Vector3.up*.86f,.225f,.16f));

@@ -46,7 +46,7 @@ namespace VectorLab.Game
         public void Clear()
         {
             Marks.Clear();Particles.Clear();Array.Clear(levels,0,4);Array.Clear(touching,0,4);Under=DrivingSurface.Asphalt;Array.Clear(due,0,4);
-            sparkDue=0;SparkCount=0;Now=0;Glass.Clear(session.Rig.Solver);Follow();
+            sparkDue=fumeDue=flameDue=0;SparkCount=0;Now=0;Glass.Clear(session.Rig.Solver);Follow();
         }
         private void Follow()
         {
@@ -68,7 +68,7 @@ namespace VectorLab.Game
             ticks=session.Ticks;Now+=Dt;
             Particles.Step(Dt);
             for(int i=0;i<4;i++)Wheel(i);
-            Body();
+            Body();Engine();
             int fell=Glass.Step(session.Rig.Solver);
             for(int p=0;fell!=0;p++,fell>>=1)if((fell&1)!=0)Shatter(p);
             if(Stress)Fill();
@@ -188,6 +188,37 @@ namespace VectorLab.Game
                 Particles.Emit(EffectParticles.Kind.Spark,at+Particles.Scatter()*.05f,
                     slide*(.25f+.6f*Particles.Next())+n*(1+2.5f*Particles.Next())+Particles.Scatter()*(1.2f+.22f*pace)+Vector3.up*(1.6f*Particles.Next()),
                     .2f+.65f*Particles.Next(),.0022f+.0024f*Particles.Next(),0,.6f+.4f*Particles.Next(),ground.y+.01f);
+        }
+        public float Fire=>session.Harm==null?0:session.Harm.Fire;
+        // Middle of the engine.
+        public Vector3 Hearth { get; private set; }
+        private float fumeDue,flameDue;
+        private void Engine()
+        {
+            var harm=session.Harm;if(harm==null||harm.Level<EngineHarm.SteamFrom)return;
+            var solver=session.Rig.Solver;var at=Vector3.zero;var speed=Vector3.zero;const int first=IntegratedPowertrainChassis.EngineStart;
+            for(int i=first;i<first+8;i++){at+=solver.Position(i)*.125f;speed+=solver.Velocity(i)*.125f;}
+            Hearth=at;var a=session.Rig.Attitude();var right=Vector3.Cross(a.Up,a.Forward).normalized;float fire=harm.Fire;
+            // Out along the edges of the bonnet and through the grille.
+            Vector3 Out(float wide)=>at+a.Up*(.28f+.12f*Particles.Next())+a.Forward*(.55f*(Particles.Next()-.25f))+right*(wide*(2*Particles.Next()-1));
+            // In the wind of a moving car it tears off sooner.
+            float pace=speed.magnitude,thin=1/(1+pace*.06f);
+            fumeDue+=(7*harm.Steam+9*harm.Smoke+10*fire)*(1+pace*.05f)*Dt;
+            while(fumeDue>=1)
+            {
+                fumeDue--;bool dark=Particles.Next()*(harm.Steam+harm.Smoke*1.4f+fire*3)>harm.Steam*.8f;
+                float shade=dark?Mathf.Clamp01(.45f+.3f*harm.Smoke+.25f*fire+.1f*Particles.Next()):.08f*Particles.Next();
+                Particles.Emit(EffectParticles.Kind.Fume,Out(.42f)+a.Up*(.5f*fire),speed*.55f+Vector3.up*(dark?.9f+1.3f*fire:1.1f)+Particles.Scatter()*.22f,
+                    (dark?3.6f+2.6f*fire:1.9f)*(.8f+.4f*Particles.Next())*(.5f+.5f*thin),.12f+.12f*fire,(dark?.42f:.34f)+.2f*fire,(dark?.30f+.3f*harm.Smoke:.10f+.2f*harm.Steam)*(.6f+.4f*thin),0,shade);
+            }
+            if(fire<=0)return;
+            flameDue+=(16+80*fire)*Dt;
+            while(flameDue>=1)
+            {
+                flameDue--;var from=Out(.18f+.38f*fire)-a.Up*.08f;
+                Particles.Emit(EffectParticles.Kind.Flame,from,speed*.8f+Vector3.up*(.3f+.9f*fire)+Particles.Scatter()*.25f,.28f+.42f*Particles.Next()*(.5f+.5f*fire),.07f+.13f*fire*(.5f+Particles.Next()),.10f,.45f+.3f*Particles.Next(),0);
+                if(Particles.Next()<.05f*fire)Particles.Emit(EffectParticles.Kind.Spark,from,speed*.7f+Vector3.up*(2+2*Particles.Next())+Particles.Scatter()*.8f,.5f+.7f*Particles.Next(),.002f,0,.7f,at.y-1);
+            }
         }
         // Tree trunks are the thin solids of the meadow.
         private bool Wood(Vector3 at)

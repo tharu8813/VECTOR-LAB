@@ -25,7 +25,7 @@ namespace VectorLab
         {
             var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,obstacles:box==null?null:new[]{box},
                 yieldingStructure:true,road:road,car:CarSpec.Gourami);
-            s.RoadHandling=true;return s;
+            s.RoadHandling=true;s.Rig.HubsBend=s.Rig.SteadyBody=true;return s;
         }
         private static void Push(RefinedSpatialDrivingSession s,Vector3 speed)
         {
@@ -97,7 +97,7 @@ namespace VectorLab
                 ()=>r[7]=Run(car,new Vector3(20,0,0),new StaticBoxContact(new Vector3(2.15f,0,-.3f),new Vector3(2.55f,3,.1f)),1200),
                 ()=>r[8]=Run(car,new Vector3(0,0,20),Wall(20),1200),
                 // The car backs away from the wall it lost its bonnet at.
-                ()=>r[10]=Run(car,new Vector3(0,0,20),Wall(20),1100,t=>new RefinedSpatialDrivingSession.Input(0,t>120?1:0,0)),
+                ()=>r[10]=Run(car,new Vector3(0,0,28),Wall(28),1300,t=>new RefinedSpatialDrivingSession.Input(0,t>120?1:0,0)),
                 ()=>r[9]=Run(car,new Vector3(0,0,20),Wall(20),1200,null,null,false));
             string text=FormattableString.Invariant($"wall 8 [{r[2].Text}] 14 [{r[3].Text}] 20 [{r[4].Text}] 28 [{r[5].Text}] rear 14 [{r[6].Text}] side pole 20 [{r[7].Text}]");
             Debug.Log("PANELS "+text);

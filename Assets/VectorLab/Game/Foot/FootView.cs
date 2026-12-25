@@ -17,12 +17,13 @@ namespace VectorLab.Research
         private readonly List<Mesh> meshes=new List<Mesh>();
         private readonly Func<string,Color,Material> make;
         private readonly TownPeople.Person who;
+        private readonly TownPeople all;
         private Transform umbrella;
         private readonly List<Material> materials=new List<Material>();
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         public FootView(TownPeople all,int person,Transform parent,Func<string,Color,Material> make)
         {
-            this.make=make;who=all.People[person];pose=new FootPose(all,who);stance=new FootStance(pose);
+            this.make=make;this.all=all;who=all.People[person];pose=new FootPose(all,who);stance=new FootStance(pose);
             root=new GameObject("Player on foot");root.transform.SetParent(parent,false);
             var shape=who.Shapes[0];int n=shape.Vertices.Length;var uv=new Vector2[n];var weights=new BoneWeight[n];var joints=new Matrix4x4[bones.Length];
             for(int i=0;i<n;i++)
@@ -52,17 +53,56 @@ namespace VectorLab.Research
             renderer=root.AddComponent<SkinnedMeshRenderer>();renderer.sharedMesh=mesh;renderer.bones=bones;renderer.rootBone=root.transform;renderer.sharedMaterials=materials.ToArray();
             renderer.localBounds=new Bounds(new Vector3(0,.9f,0),new Vector3(2.4f,2.6f,2.4f));renderer.skinnedMotionVectors=false;
         }
-        // Gives back the height of the ground the figure stands on, smoothed over kerbs.
-        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false)
+        private CarBoarding boarding;
+        private Vector3? handAim;
+        private Vector3 handAt;
+        private float handShare;
+        // Where the right hand should go, in the frame the figure stands in; null lets it hang.
+        public void Hand(Vector3? aim)=>handAim=aim;
+        public Vector3 InFront(Vector3 local)=>root.transform.localPosition+root.transform.localRotation*local;
+        // The palm of the right hand as it was drawn last, and the way the figure looks.
+        public void Palm(out Vector3 at,out Vector3 ahead)
         {
-            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis);
+            var hand=bones[(int)TownPeople.Bone.RightHand];var space=root.transform.parent;var fore=bones[(int)TownPeople.Bone.RightForearm];
+            var way=(hand.position-fore.position).normalized;at=space.InverseTransformPoint(hand.position+way*.075f);ahead=root.transform.localRotation*Vector3.forward;
+        }
+        public Vector3 Hip { get; private set; }
+        public void Hide(){if(root.activeSelf)root.SetActive(false);}
+        // In the seat, or on the way out of the car. The car's place and turn, and how far the figure still is from that way.
+        public void DrawInCar(CarModel.Hinged door,double t,double steering,double seconds,Vector3 car,Quaternion turn,Vector3 off,float offTurn,float ground,bool head)
+        {
+            if(!root.activeSelf)root.SetActive(true);
+            if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis);stance.Reset();
+            if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
+            var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
+            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;Place(pelvis,head);
+        }
+        private void Place(Vector3 pelvis,bool head)
+        {
+            Hip=root.transform.localPosition+root.transform.localRotation*pelvis;
+            bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+            // The driver does not see the own head from inside.
+            bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
+        }
+        // Gives back the height of the ground the figure stands on, smoothed over kerbs.
+        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0)
+        {
+            if(!root.activeSelf)root.SetActive(true);
+            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis);if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
             stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis);
-            float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0;
+            // One hand cannot hold two things.
+            float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue;
+            if(handAim.HasValue)handAt=handAim.Value;handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);
+            if(handShare>0)
+            {
+                var stand=new Vector3((float)x,stance.Body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
+                pose.Hand(turns,pelvis,Quaternion.Inverse(face)*(handAt-stand),handShare*handShare*(3-2*handShare));
+            }
             if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
             root.transform.localPosition=new Vector3((float)x,stance.Body+.13f*lie,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(86*lie,0,0);
-            bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+            Place(pelvis,true);
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
             float away=(eye-(root.transform.localPosition+Vector3.up*(1.5f*(1-lie)))).magnitude;renderer.enabled=away>.55f;
             // Nor should the cloth fill the picture.

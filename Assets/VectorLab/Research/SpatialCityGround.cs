@@ -51,10 +51,17 @@ namespace VectorLab.Research
         // One stretch of kerb with what lies behind it. Long ones are cut, so that every part belongs to its own tile.
         private static void Band(Func<Part,float,float,MapBuilder> on,Func<float,float,Vector3> p,Func<float,float,Vector3> q,Vector3 street,float wide,Part behind)
         {
-            float length=(p(0,0)-q(0,0)).magnitude;int cuts=Math.Max(1,(int)(length/40));
-            for(int c=0;c<cuts;c++)
+            float length=(p(0,0)-q(0,0)).magnitude;int cuts=Math.Max(1,(int)(length/40));var at=new List<float>();for(int c=0;c<=cuts;c++)at.Add(c/(float)cuts);
+            // Where the kerb is lowered for cars, it is cut at the ends of the slopes.
+            Vector3 e0=p(0,0),e1=q(0,0);
+            if(Math.Abs(e0.x-SpatialCityStation.EdgeX)<.01&&Math.Abs(e1.x-e0.x)<.01&&length>10)
+                foreach(double way in SpatialCityStation.Ways)foreach(double off in new[]{-SpatialCityStation.HalfWay-.9,-SpatialCityStation.HalfWay,SpatialCityStation.HalfWay,SpatialCityStation.HalfWay+.9})
+                {float t=(float)(way+off-e0.z)/(e1.z-e0.z);if(t>0&&t<1)at.Add(t);}
+            at.Sort();
+            for(int c=0;c+1<at.Count;c++)
             {
-                float t0=c/(float)cuts,t1=(c+1)/(float)cuts;Vector3 L(float inset,float y,float t){var u=p(inset,y);return u+(q(inset,y)-u)*t;}
+                float t0=at[c],t1=at[c+1];
+                Vector3 L(float inset,float y,float t){var u=p(inset,y);u=u+(q(inset,y)-u)*t;double k=y<=0?0:SpatialCityStation.Way(u.x,u.z);if(k>0)u.y=(float)SpatialCityStation.Lowered(u.x,u.z,SpatialCity.CurbHeight)+(y-Base);return u;}
                 void Lay(Part part,float a,float b,float y){var m=L(a,y,(t0+t1)*.5f);on(part,m.x,m.z).Quad(L(a,y,t0),L(b,y,t0),L(b,y,t1),L(a,y,t1),Vector3.up);}
                 Lay(Part.Curb,0,Stone,Base+.004f);Lay(behind,Stone,wide,Base);if(behind==Part.Pavement&&wide>3)Lay(Part.Tactile,2.05f,2.35f,Base+.006f);
                 var middle=L(0,0,(t0+t1)*.5f);on(Part.Curb,middle.x,middle.z).Quad(L(0,0,t0),L(0,Base+.004f,t0),L(0,Base+.004f,t1),L(0,0,t1),street);

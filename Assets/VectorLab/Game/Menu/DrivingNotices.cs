@@ -8,7 +8,7 @@ namespace VectorLab.Game.Menu
     // Independent of Unity; the texts are in MenuText under "Notice.".
     public static class DrivingNotices
     {
-        public enum Notice { EngineFailed, TransferFailed, BrakesFailed, WheelLost, Stalled, EngineOff, BrakesWeak, SuspensionBroken, CoolantEmpty, EngineHot, ClutchHot, CoolantLeak, ParkingBrake, LeverFree, OverRev, StopFirst }
+        public enum Notice { EngineBurning, EngineFailed, TransferFailed, BrakesFailed, WheelLost, Stalled, EngineOff, BrakesWeak, SuspensionBroken, CoolantEmpty, EngineHot, EngineSmoking, EngineSteaming, ClutchHot, CoolantLeak, ParkingBrake, LeverFree, OverRev, StopFirst }
         public const int Most=3;
         public static bool Serious(Notice notice)=>notice<=Notice.WheelLost;
         // Something of the car is broken or failing, as against something the driver left on.
@@ -19,8 +19,9 @@ namespace VectorLab.Game.Menu
             if(session==null)return;
             var rig=session.Rig;var assists=new SpatialAssistHudData(session);var power=new SpatialPowertrainHudData(session);
             void Add(bool on,Notice notice){if(on&&into.Count<most)into.Add(notice);}
-            bool failed=power.Has(SpatialPowertrainHudData.Warning.EngineFailed),lost=rig.DetachedWheelCount>0;
-            Add(failed,Notice.EngineFailed);
+            bool failed=power.Has(SpatialPowertrainHudData.Warning.EngineFailed)||session.Harm!=null&&session.Harm.Stopped,lost=rig.DetachedWheelCount>0;
+            var harm=session.Harm;bool burning=harm!=null&&harm.Burning;
+            Add(burning,Notice.EngineBurning);Add(failed&&!burning,Notice.EngineFailed);
             Add(power.Has(SpatialPowertrainHudData.Warning.TransferFailed),Notice.TransferFailed);
             Add(assists.BrakeFailed,Notice.BrakesFailed);
             Add(lost,Notice.WheelLost);
@@ -33,6 +34,8 @@ namespace VectorLab.Game.Menu
             bool empty=power.Has(SpatialPowertrainHudData.Warning.DryCoolant);
             Add(empty,Notice.CoolantEmpty);
             Add(power.Has(SpatialPowertrainHudData.Warning.EngineHot),Notice.EngineHot);
+            Add(harm!=null&&!failed&&!burning&&harm.Smoke>0,Notice.EngineSmoking);
+            Add(harm!=null&&!failed&&harm.Smoke<=0&&harm.Steam>0,Notice.EngineSteaming);
             Add(power.Has(SpatialPowertrainHudData.Warning.ClutchHot),Notice.ClutchHot);
             Add(!empty&&power.Has(SpatialPowertrainHudData.Warning.Leak|SpatialPowertrainHudData.Warning.LowCoolant),Notice.CoolantLeak);
             Add(parkingBrake&&throttle>.05f,Notice.ParkingBrake);

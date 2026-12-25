@@ -13,7 +13,10 @@ namespace VectorLab.Game
         // Speed change of the frame in one tick, m/s, and change of length between
         // corners. Hard braking and cornering reach .1 m/s and 1%, a 14 km/h
         // wall hit .8 m/s and 8%, a 40 km/h one 3 m/s and 25%.
-        public const float CrackShock=2,BreakShock=3.8f,CrackBend=.10f,BreakBend=.24f;
+        public const float CrackShock=2.2f,BreakShock=4.2f,SideShock=4.05f,AcrossShare=.85f,CrackBend=.10f,BreakBend=.24f;
+        // Windscreens are two panes glued together, side windows are toughened and burst sooner.
+        private readonly bool[] sideways;
+        private readonly float[] facing;
         // Corners of a small window can hang on nearly the same nodes, m.
         public const float Shortest=.45f;
         // The pattern shows for a moment before the pieces fall.
@@ -74,8 +77,11 @@ namespace VectorLab.Game
             ids=quads.Ids;rest=quads.Places;states=new State[Count];crackedFor=new int[Count];crackU=new float[Count];crackV=new float[Count];
             shocks=new float[Count];bends=new float[Count];
             anchors=new int[Count*4*Near];lengths=new float[Count*6];speeds=new Vector3[anchors.Length];
+            sideways=new bool[Count];facing=new float[Count];
             for(int p=0;p<Count;p++)
             {
+                float inner=9,outer=-9;foreach(var x in rest[p]){inner=Mathf.Min(inner,x.x);outer=Mathf.Max(outer,x.x);}sideways[p]=outer-inner<.5f;
+                facing[p]=Mathf.Sign(Vector3.Cross(rest[p][1]-rest[p][0],rest[p][3]-rest[p][0]).x*(inner+outer));
                 for(int c=0;c<4;c++)
                     for(int k=0;k<Near;k++)
                     {
@@ -123,19 +129,24 @@ namespace VectorLab.Game
             int fell=0;
             for(int p=0;p<Count;p++)
             {
-                float shock=0,hardest=0;int struck=0;
+                float shock=0,hardest=0;int struck=0;var push=Vector3.zero;
                 for(int c=0;c<4;c++)
                 {
                     float here=0;
                     for(int k=0;k<Near;k++)
                     {
                         int at=(p*4+c)*Near+k;var now=solver.Velocity(anchors[at]);
-                        here+=(now-speeds[at]).magnitude;speeds[at]=now;
+                        var by=now-speeds[at];here+=by.magnitude;push+=by;speeds[at]=now;
                     }
                     shock+=here/(4*Near);if(here>hardest){hardest=here;struck=c;}
                 }
-                shocks[p]=shock;if(states[p]==State.Broken)continue;
                 for(int c=0;c<4;c++)corner[c]=Corner(p,c,null,solver);
+                // The door that is hit comes in at its window; the one across is only shaken.
+                if(sideways[p])
+                {
+                    var outward=Vector3.Cross(corner[1]-corner[0],corner[3]-corner[0])*facing[p];if(Vector3.Dot(push,outward)>0)shock*=AcrossShare;
+                }
+                shocks[p]=shock;if(states[p]==State.Broken)continue;
                 bends[p]=Lengths(p,false);
                 if(states[p]==State.Whole)
                 {
@@ -144,7 +155,7 @@ namespace VectorLab.Game
                     // Cracks start at the hardest hit corner.
                     crackU[p]=struck==1||struck==2?.76f:.24f;crackV[p]=struck>=2?.72f:.28f;
                 }
-                if(shock>=BreakShock||bends[p]>=BreakBend)crackedFor[p]=Math.Max(crackedFor[p],1);
+                if(shock>=(sideways[p]?SideShock:BreakShock)||bends[p]>=BreakBend)crackedFor[p]=Math.Max(crackedFor[p],1);
                 if(crackedFor[p]>0&&crackedFor[p]++>=CrackTicks){states[p]=State.Broken;Revision++;fell|=1<<p;}
             }
             return fell;

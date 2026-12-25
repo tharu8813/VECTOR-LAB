@@ -535,6 +535,13 @@ namespace VectorLab.Research
         private Vector3[] boxReceived;
         internal Vector3 BoxReceived(int i)=>boxReceived==null?Vector3.zero:boxReceived[i];
         internal Vector3 BoxShift(StaticBoxContact box)=>box.Velocity*movingBoxTime;
+        // The whole car to another place of the map, as it is.
+        internal void Relocate(Vector3 by)
+        {
+            foreach(var plane in planes)
+                if(Vector3.Dot(plane.Normal,by)!=0)throw new ArgumentException("Only along the contact planes");
+            Origin+=by;for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
+        }
         internal void ShiftOrigin(Vector3 delta)
         {
             foreach(var plane in planes)
@@ -565,10 +572,10 @@ namespace VectorLab.Research
         // Takes that part of the motion of everything still attached to the
         // root node away which is not motion of the whole: the rigid velocity
         // and spin, and so both momenta, stay the same.
-        public void SettleDamage(int root, float rate, float dt)
+        public void SettleDamage(int root, float rate, float dt, bool whole = false)
         {
             if (root < 0 || root >= nodes.Length || !Finite(rate) || rate < 0 || !Finite(dt) || dt < 0) throw new ArgumentException("Invalid settling");
-            if (!damaged || rate == 0 || dt == 0) return;
+            if (!damaged && !whole || rate == 0 || dt == 0) return;
             if (settleParent == null) { settleParent = new int[nodes.Length]; settleAttached = new bool[nodes.Length]; }
             if (settleRevision != TopologyRevision || settleRoot != root)
             {

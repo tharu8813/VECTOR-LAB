@@ -70,7 +70,7 @@ namespace VectorLab.Research
         private GameObject cowl;
         private Transform gearLever;
         // Turns of the hands for one of the front wheels.
-        private const float SteeringRatio=13;
+        public const float SteeringRatio=13;
         private readonly Vector4[] wipe=new Vector4[2];
         private static readonly int WipeId=Shader.PropertyToID("_Wipe"),WipeAtId=Shader.PropertyToID("_WipeAt"),FanId=Shader.PropertyToID("_WipeFan"),WaterId=Shader.PropertyToID("_Water"),InsideId=Shader.PropertyToID("_Inside"),RainingId=Shader.PropertyToID("_Falling");
         private readonly List<Material> tailLamps=new List<Material>(),headLamps=new List<Material>(),solid=new List<Material>();
@@ -86,6 +86,7 @@ namespace VectorLab.Research
         private bool split;
         private const float Bead=.235f;
         private static readonly int PanesId=Shader.PropertyToID("_Panes"),LightId=Shader.PropertyToID("_Light");
+        public Material Paint { get; private set; }
         public Material TailLamp=>tailLamps.Count>0?tailLamps[0]:null;
         public int VertexCount { get{int n=0;foreach(var piece in pieces)n+=piece.Skin.VertexCount;return n;} }
         public long Bends=>body.Skin.Bends;
@@ -125,6 +126,7 @@ namespace VectorLab.Research
                 if(group.Role==CarModel.Role.HeadLamp)headLamps.Add(material);
                 if(group.Role==CarModel.Role.Indicator)signals[group.Name.EndsWith(" L")?0:1]=material;
                 if(group.Name=="RearLightInner")backLamp=material;
+                if(group.Role==CarModel.Role.Paint&&Paint==null)Paint=material;
                 solid.Add(material);made[group.Name]=material;return material;
             }
             Mesh Build(string name,CarModel.Part part)

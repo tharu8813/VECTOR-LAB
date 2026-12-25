@@ -109,6 +109,25 @@ namespace VectorLab.Research
             for(int i=0;i<Parts;i++)local[i]=Turn.Blend(local[i],Turn.Blend(run[a*Parts+i],run[b*Parts+i],t),share);
             pelvis+=(hips[a]+(hips[b]-hips[a])*t-pelvis)*share;
         }
+        // Leans the upper body, degrees forwards and to the left, and turns the eyes by degrees to the left.
+        public static void Carry(Turn[] local,double forward,double left,double gaze)
+        {
+            void Add(Bone b,double f,double l,double g){int i=(int)b;local[i]=Turn.About(1,-g)*Turn.About(2,l)*Turn.About(0,f)*local[i];}
+            Add(Bone.Pelvis,forward*.25,left*.4,0);Add(Bone.Spine,forward*.35,left*.3,gaze*.08);Add(Bone.Spine2,forward*.4,left*.2,gaze*.17);
+            // The head stays level.
+            Add(Bone.Neck,-forward*.4,-left*.35,gaze*.3);Add(Bone.Head,-forward*.4,-left*.35,gaze*.45);
+        }
+        // The right hand to a place in the frame of the figure, as far as the arm reaches; share blends from the arm as it hangs.
+        public void Hand(Turn[] local,Vector3 pelvis,Vector3 target,float share)
+        {
+            if(share<=0)return;Unroll(local,world);Reach(pelvis);const int a=(int)Bone.RightUpperArm,b=a+1,c=a+2;target=at[c]+(target-at[c])*share;
+            Vector3 root=at[a],way=target-root;float l1=(at[b]-root).magnitude,l2=(at[c]-at[b]).magnitude,far=way.magnitude;if(far<1e-4f)return;way=way/far;float r=Math.Max(Math.Abs(l1-l2)+.05f,Math.Min((l1+l2)*.99f,far));
+            var old=(at[c]-root).normalized;var elbow=(at[b]-root)-old*Vector3.Dot(at[b]-root,old);var pole=elbow.normalized*(1-share)+(Vector3.down+new Vector3(.55f,0,-.35f))*share;pole=(pole-way*Vector3.Dot(pole,way)).normalized;
+            float along=(l1*l1+r*r-l2*l2)/(2*r),aside=(float)Math.Sqrt(Math.Max(0,l1*l1-along*along));var bent=way*along+pole*aside;
+            var one=Between(at[b]-root,bent);var two=Between(at[c]-at[b],way*r-bent);world[a]=one*world[a];world[b]=two*world[b];world[c]=two*world[c];Roll(world,local);
+        }
+        // Height of the balls of the feet when standing.
+        public float Sole=>Who.Joints[(int)Bone.LeftToe].y;
         // Where the balls of the feet are, to ask for the ground below them.
         public void Feet(Turn[] local,Vector3 pelvis,out Vector3 left,out Vector3 right)
         {Unroll(local,world);Reach(pelvis);left=at[(int)Bone.LeftToe];right=at[(int)Bone.RightToe];}
@@ -116,16 +135,27 @@ namespace VectorLab.Research
         {for(int i=0;i<Parts;i++)at[i]=i==0?pelvis:at[TownPeople.Parent[i]]+world[TownPeople.Parent[i]]*(Who.Joints[i]-Who.Joints[TownPeople.Parent[i]]);}
         // Lifts or lowers the feet by that much against the flat ground the moves were made for,
         // and tilts them with it. The body sinks as far as the lower standing foot needs.
-        public void Plant(Turn[] local,ref Vector3 pelvis,float left,float right,Turn tilt)
+        public void Plant(Turn[] local,ref Vector3 pelvis,float left,float right,Turn tilt,Vector3 shiftL=default,Vector3 shiftR=default,double yawL=0,double yawR=0)
         {
             Unroll(local,world);Reach(pelvis);
             float Weight(Bone toe)=>Math.Max(0,1-Math.Max(0,at[(int)toe].y-.02f)/.10f);
             float wl=Weight(Bone.LeftToe),wr=Weight(Bone.RightToe),sink=Math.Min(0,Math.Min(left*wl,right*wr));
-            Vector3 al=at[(int)Bone.LeftFoot],ar=at[(int)Bone.RightFoot];pelvis.y+=sink;Reach(pelvis);
-            Leg(Bone.LeftThigh,al+Vector3.up*left,wl,tilt);Leg(Bone.RightThigh,ar+Vector3.up*right,wr,tilt);
+            Vector3 al=at[(int)Bone.LeftFoot],ar=at[(int)Bone.RightFoot];
+            // The ball of the foot is what stays; the heel turns about it.
+            Turn tl=Turn.About(1,-yawL),tr=Turn.About(1,-yawR);Vector3 bl=at[(int)Bone.LeftToe],br=at[(int)Bone.RightToe];
+            al=bl+shiftL+tl*(al-bl)+Vector3.up*left;ar=br+shiftR+tr*(ar-br)+Vector3.up*right;
+            pelvis.y+=sink;Reach(pelvis);float drop=Math.Max(Short(Bone.LeftThigh,al)*wl,Short(Bone.RightThigh,ar)*wr);
+            if(drop>0){pelvis.y-=Math.Min(.09f,drop);Reach(pelvis);}
+            Leg(Bone.LeftThigh,al,wl,tilt,tl);Leg(Bone.RightThigh,ar,wr,tilt,tr);
             Roll(world,local);
         }
-        private void Leg(Bone thigh,Vector3 ankle,float weight,Turn tilt)
+        // How much too high the hip is for the leg to reach.
+        private float Short(Bone thigh,Vector3 ankle)
+        {
+            int a=(int)thigh;float l=((at[a+1]-at[a]).magnitude+(at[a+2]-at[a+1]).magnitude)*.998f;var d=at[a]-ankle;float flat=d.x*d.x+d.z*d.z;
+            return Math.Max(0,d.y-(float)Math.Sqrt(Math.Max(.01f,l*l-flat)));
+        }
+        private void Leg(Bone thigh,Vector3 ankle,float weight,Turn tilt,Turn twist)
         {
             int a=(int)thigh,b=a+1,c=a+2;Vector3 hip=at[a],knee=at[b],was=at[c];float l1=(knee-hip).magnitude,l2=(was-knee).magnitude;
             var way=ankle-hip;float far=way.magnitude;if(far<1e-4f)return;float r=Math.Max(Math.Abs(l1-l2)+.02f,Math.Min((l1+l2)*.9995f,far));way=way/far;
@@ -134,7 +164,7 @@ namespace VectorLab.Research
             pole=pole-way*Vector3.Dot(pole,way);pole=pole.normalized;
             float along=(l1*l1+r*r-l2*l2)/(2*r),aside=(float)Math.Sqrt(Math.Max(0,l1*l1-along*along));var bent=way*along+pole*aside;
             world[a]=Between(knee-hip,bent)*world[a];world[b]=Between(was-knee,way*r-bent)*world[b];
-            var lean=Turn.Blend(Turn.None,tilt,weight);world[c]=lean*world[c];world[c+1]=lean*world[c+1];
+            var lean=Turn.Blend(Turn.None,tilt,weight);lean=lean*twist;world[c]=lean*world[c];world[c+1]=lean*world[c+1];
         }
     }
 }
