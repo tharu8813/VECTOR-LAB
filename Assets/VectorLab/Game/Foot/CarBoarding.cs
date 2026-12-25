@@ -5,8 +5,15 @@ using Bone=VectorLab.Research.TownPeople.Bone;
 
 namespace VectorLab.Research
 {
+    // What the driver does with the body at the wheel: thrown to the right and forwards by the car,
+    // degrees; the head turned to the left and down; the right hand on the gear lever, 0 to 1.
+    public struct DriverBody
+    {
+        public float Side,Ahead,Look,Down,Lever;
+        public Vector3 Knob;
+    }
     // The driver at the wheel, and the way out of the car and back: door, legs out,
-    // up, a step back, door shut. Getting in is the same way backwards.
+    // up, a step back, door shut. Getting in is the same way backwards, with a hand on the outer handle.
     // Everything is in the frame of the car as it was made, driver on the left.
     public sealed class CarBoarding
     {
@@ -17,7 +24,7 @@ namespace VectorLab.Research
         public const double Unlatch=.42,Latch=3.05;
         // Where the player stands in the end, facing ahead.
         public static readonly Vector3 Beside=new Vector3(-1.42f,0,-.62f);
-        private static readonly Vector3 Handle=new Vector3(-.80f,.74f,.28f),Edge=new Vector3(-.88f,.90f,-.02f);
+        public static readonly Vector3 Handle=new Vector3(-.735f,.755f,.22f),Edge=new Vector3(-.83f,.97f,-.27f),Outer=new Vector3(-.925f,.835f,-.19f),Seat=new Vector3(-.62f,.50f,-.16f);
         private const int Parts=TownPeople.Bones;
         private readonly TownPeople all;
         private readonly TownPeople.Person who;
@@ -48,7 +55,7 @@ namespace VectorLab.Research
             Idle(0,out standing);double hip=standing.y;ankle=at[(int)Bone.LeftFoot].y;Vector3 l=at[(int)Bone.LeftFoot],r=at[(int)Bone.RightFoot];var e=Beside;
             body=new[]
             {
-                new[]{0,-.37,.455,.10,0,-29,9},new[]{.45,-.38,.44,.11,10,-22,26},new[]{.8,-.44,.42,.09,46,10,34},new[]{1.05,-.49,.45,.07,64,30,30},new[]{1.35,-.62,.49,.06,76,38,28},
+                new[]{0,-.37,.455,.10,0,-29,9},new[]{.45,-.38,.445,.10,20,-24,18},new[]{.8,-.45,.43,.08,56,2,30},new[]{1.05,-.50,.45,.07,68,26,30},new[]{1.35,-.62,.49,.06,76,38,28},
                 new[]{1.75,-.88,.67,.06,72,36,18},new[]{2.15,-1.06,hip-.06,.02,56,13,6},new[]{2.6,-1.24,hip-.02,-.30,30,5,3},
                 new[]{3.05,e.x+standing.x,hip-.005,e.z+standing.z+.02,8,3,2},new[]{End,e.x+standing.x,hip,e.z+standing.z,0,0,0}
             };
@@ -87,6 +94,8 @@ namespace VectorLab.Research
         // Does the foot stand on the ground or the floor of the car now?
         public bool Stands(bool isLeft,double t)
         {var rows=isLeft?left:right;int i=0;while(i+1<rows.Length&&t>rows[i+1][0])i++;return i==0||t>=rows[i][1];}
+        // How fast it all goes: with care while the head passes under the frame of the door, and easily into the last step.
+        public static double Pace(double t)=>.95-.45*Ease((t-.42)/.14)*(1-Ease((t-.72)/.2))-.12*Ease((t-1.2)/.2)*(1-Ease((t-1.9)/.3));
         // Opening of the door, radians.
         public static float Door(double t)=>(float)(Open*Ease((t-Unlatch)/.62)*(1-Math.Pow(Math.Max(0,Math.Min(1,(t-2.35)/(Latch-2.35))),2)));
         // A point of the shut door once it is open that far.
@@ -95,21 +104,34 @@ namespace VectorLab.Research
             float s=(float)Math.Sin(angle),c=(float)Math.Cos(angle);var v=p-door.HingeA;
             return door.HingeA+v*c+Vector3.Cross(axis,v)*s+axis*(Vector3.Dot(axis,v)*(1-c));
         }
+        private Vector3 OnDoorWay(Vector3 way,float angle)=>Around(axis,angle*180/Math.PI,way);
         // Steering in degrees at the hands, to the right. Ground: its height under the way out, in the frame of the car.
-        public void Pose(double t,double steering,double seconds,float ground,Turn[] local,out Vector3 pelvis,DriverSeat place=default)
+        public void Pose(double t,double steering,double seconds,float ground,Turn[] local,out Vector3 pelvis,DriverSeat place=default,DriverBody body_=default,double entering=0)
         {
             t=Math.Max(0,Math.Min(End,t));Idle(seconds,out var stand);var sway=stand-standing;
             double yaw=Row(body,t,4),lean=Row(body,t,5),bow=Row(body,t,6),seat=1-Ease((t-1.2)/.8);
             // Along with the seat. From far back the shoulders come forward to reach the wheel.
             lean-=place.Lean*(place.Lean>0?.6:1)*seat;bow+=(Math.Max(0,-place.Slide/DriverSeat.MostSlide)*3.5f+Math.Max(0,place.Lean/DriverSeat.MostLean)*2)*seat;double reach=25+Math.Max(0,-place.Slide/DriverSeat.MostSlide)*8+Math.Max(0,place.Lean/DriverSeat.MostLean)*8;
             pelvis=new Vector3((float)Row(body,t,1),(float)Row(body,t,2),(float)Row(body,t,3))+sway*(float)(1-seat)+place.Shift*(float)seat+Vector3.up*(ground*(float)(1-seat));
-            Turn Of(double k,double back)=>Turn.About(1,-yaw)*Turn.About(0,lean*k+back);
+            // Getting in, one bends towards the handle.
+            double pull=entering*Ease((End-t)/.4)*Ease((t-2.45)/.35);lean+=17*pull;yaw-=12*pull;pelvis+=new Vector3(.05f,-.03f,.07f)*(float)pull;
+            float firm=(float)seat*(t<=0?1:(float)(1-Ease(t/.4)));double roll=body_.Side*firm,nod=body_.Ahead*firm;
+            Turn Of(double k,double back,double thrown=0)=>Turn.About(1,-yaw)*Turn.About(2,-roll*thrown)*Turn.About(0,lean*k+back+nod*thrown);
             void Put(Bone b,Turn q)=>world[(int)b]=q*idle[(int)b];
             // The eyes go to the door, then to where the feet go.
             double look=28*Ease(t/.35)*(1-Ease((t-.8)/.6)),down=14*Ease((t-.9)/.5)*(1-Ease((t-2)/.5));
-            Put(Bone.Pelvis,Of(1,0));Put(Bone.Spine,Of(1,bow*.4));Put(Bone.Spine1,Of(1,bow*.8));Put(Bone.Spine2,Of(1,bow*1.2));
-            Put(Bone.Neck,Turn.About(1,-look*.4)*Of(.6,bow*.6+down*.4));Put(Bone.Head,Turn.About(1,-look)*Of(.12,down));
-            var chest=Of(1,bow*1.2);var hang=Of(.35,0);
+            look+=body_.Look*firm;down+=body_.Down*firm;
+            // Under the roof and the frame of the door the back curls up as far as it must.
+            double room=.25*(1-Ease((t-.02)/.25))+.25*Ease((t-1.35)/.2),curl=.7*(1-Ease((t-.5)/.5)),straight=lean,bent=bow;var middle=pelvis;
+            float Over(double more)
+            {
+                lean=straight-curl*more;bow=bent+more;
+                Put(Bone.Pelvis,Of(1,0));Put(Bone.Spine,Of(1,bow*.4,.35));Put(Bone.Spine1,Of(1,bow*.8,.7));Put(Bone.Spine2,Of(1,bow*1.2,1));
+                Put(Bone.Neck,Turn.About(1,-look*.4)*Of(.6,bow*.6+down*.4,.7));Put(Bone.Head,Turn.About(1,-look)*Of(.12,down+more*.35,.4));
+                Reach(middle);var top=at[(int)Bone.Head];return top.y-Ceiling(top)-(float)room-Math.Max(0,-top.x-.74f)*.9f;
+            }
+            if(Over(0)>0){double low=0,high=60;for(int pass=0;pass<11;pass++){double m=(low+high)*.5;if(Over(m)>0)low=m;else high=m;}Over(high);}
+            var chest=Of(1,bow*1.2,1);var hang=Of(.35,0);
             foreach(var c in new[]{Bone.LeftClavicle,Bone.RightClavicle}){Put(c,chest*Turn.About(1,(c==Bone.LeftClavicle?1:-1)*reach*seat));for(int k=1;k<4;k++)Put(c+k,hang);}
             Reach(pelvis);FootMiss=HandMiss=0;LeftHold=RightHold=0;
             var ahead=Turn.About(1,-yaw)*Vector3.forward;var aside=Turn.About(1,-yaw)*new Vector3(1,0,0);
@@ -125,26 +147,52 @@ namespace VectorLab.Research
             float angle=Door(t);double hold=32*Math.Tanh(steering/50);var spoke=Around(CarModel.SteeringColumn,-hold,new Vector3(1,0,0));
             for(int side=-1;side<=1;side+=2)
             {
-                int upper=(int)(side<0?Bone.LeftUpperArm:Bone.RightUpperArm);double wheel,door_;Vector3 onDoor;
-                if(side<0){wheel=1-Ease((t-.02)/.42);door_=Ease((t-.1)/.4)*(1-Ease((t-1.1)/.6));onDoor=OnDoor(Handle,angle);double shut=Ease((t-1.8)/.6)*(1-Ease((t-2.9)/.45));if(shut>0){door_=shut;onDoor=OnDoor(Edge,angle);}}
-                else{wheel=1-Ease((t-.75)/.45);door_=0;onDoor=default;}
+                int upper=(int)(side<0?Bone.LeftUpperArm:Bone.RightUpperArm);double wheel,door_;Vector3 onDoor,fingers=new Vector3(0,.25f,1),face=new Vector3(-1,0,0);
+                                // The left opens, then pushes off the seat, then throws the door shut. The right takes the door over.
+                if(side<0)
+                {
+                    wheel=1-Ease((t-.02)/.42);double sit=Ease((t-.98)/.5);door_=Ease((t-.1)/.4)*(1-Ease((t-1.62)/.36));onDoor=OnDoor(Handle,angle);onDoor+=(Seat-onDoor)*(float)sit;
+                    fingers=OnDoorWay(fingers,angle);face=OnDoorWay(face,angle);fingers+=(new Vector3(-.9f,-.1f,.3f)-fingers)*(float)sit;face+=(new Vector3(0,-1,0)-face)*(float)sit;
+                    double shut=Ease((t-1.95)/.5)*(1-Ease((t-2.95)/.4))*(1-entering);if(shut>0&&t>1.95){double both=Math.Max(shut,door_);onDoor=onDoor*(float)(door_/(door_+shut))+OnDoor(Edge,angle)*(float)(shut/(door_+shut));door_=both;fingers+=(OnDoorWay(new Vector3(.1f,.75f,.65f),angle)-fingers)*(float)shut;face+=(OnDoorWay(new Vector3(1,0,0),angle)-face)*(float)shut;}
+                }
+                else
+                {
+                    wheel=1-Ease((t-.55)/.65);door_=Ease((t-.6)/.6)*(1-Ease((t-1.75)/.45));onDoor=OnDoor(Handle,angle);
+                    double outer=pull>0?entering*Ease((End-t)/.42)*Ease((t-2.45)/.4):0;if(outer>door_){door_=outer;onDoor=OnDoor(Outer,angle);fingers=new Vector3(0,.1f,1);face=new Vector3(1,0,0);}fingers=OnDoorWay(fingers,angle);face=OnDoorWay(face,angle);
+                }
                 if(wheel+door_<=.001)continue;
                 var free=at[upper+2];if(side<0)LeftHold=(float)wheel;else RightHold=(float)wheel;
                 // The palm lies on the outside of the rim, the fingers go round behind it.
                 var grip=side<0?LeftGrip:RightGrip;var hub=spoke*-side;var ahead_=(CarModel.SteeringColumn*.93f+hub*.36f).normalized;var palm=(hub-ahead_*Vector3.Dot(hub,ahead_)).normalized;
                 var rim=CarModel.SteeringMiddle+spoke*(side*.178f)-ahead_*grip.BarAlong-palm*GripHand.BarOut;
-                var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
-                if(wheel>0)Shoulder(upper,target,(float)wheel);
-                Limb(upper,target,Vector3.down*1f+aside*(side*.55f)-ahead*.15f);if(wheel>.99)HandMiss=Math.Max(HandMiss,(at[upper+2]-target).magnitude);
+                door_=Math.Min(door_,1-wheel);var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
+                float shift=side>0?body_.Lever*firm:0;
+                if(shift>0){target+=(body_.Knob+new Vector3(-.01f,.045f,-.085f)-target)*shift;target.y+=.05f*(float)Math.Sin(Math.PI*shift);RightHold=1-Math.Min(1,shift*3)+Math.Max(0,shift*3-2)*.45f;}
+                if(wheel>0)Shoulder(upper,target,(float)wheel);else if(door_>0)Shoulder(upper,target,(float)door_);
+                Limb(upper,target,Vector3.down*1f+aside*(side*.55f)-ahead*.15f);if(wheel>.99&&shift<=0)HandMiss=Math.Max(HandMiss,(at[upper+2]-target).magnitude);
+                // Flat on what it holds, not through it.
+                if(door_>0)
+                {
+                    var own=side<0?LeftGrip:RightGrip;var flat=FootPose.Between(world[upper+2]*own.Along,fingers.normalized)*world[upper+2];var toward=(face-fingers.normalized*Vector3.Dot(face,fingers.normalized)).normalized;
+                    flat=FootPose.Between(flat*own.Palm,toward)*flat;world[upper+2]=Turn.Blend(world[upper+2],flat,(float)Ease(door_*1.3));
+                }
                 // Thumbs up.
                 if(wheel>0)
                 {
                     var held=FootPose.Between(world[upper+2]*grip.Along,ahead_)*world[upper+2];held=FootPose.Between(held*grip.Palm,palm)*held;
-                    world[upper+2]=Turn.Blend(world[upper+2],held,(float)wheel);
+                    world[upper+2]=Turn.Blend(world[upper+2],held,(float)wheel*(1-shift));
+                    // Over the knob the palm looks down.
+                    if(shift>0)
+                    {
+                        var over=FootPose.Between(world[upper+2]*grip.Along,new Vector3(.12f,-.30f,.95f).normalized)*world[upper+2];over=FootPose.Between(over*grip.Palm,new Vector3(-.10f,-.95f,-.30f).normalized)*over;world[upper+2]=Turn.Blend(world[upper+2],over,shift);
+                    }
                 }
             }
             for(int i=0;i<Parts;i++)local[i]=i==0?world[0]:world[TownPeople.Parent[i]].Back*world[i];
         }
+        // How high the joint of the head may be, with the top of it and the hair below the roof and the frame of the door.
+        public static float Ceiling(Vector3 head)
+        {float x=Math.Abs(head.x);return 1.30f-.15f*Math.Max(0,head.z+.1f)-.55f*Math.Max(0,Math.Min(x,.72f)-.45f)-.205f;}
         private static Vector3 Around(Vector3 axis,double degrees,Vector3 v)
         {float s=(float)Math.Sin(degrees*Math.PI/180),c=(float)Math.Cos(degrees*Math.PI/180);return v*c+Vector3.Cross(axis,v)*s+axis*(Vector3.Dot(axis,v)*(1-c));}
         private void Reach(Vector3 pelvis)

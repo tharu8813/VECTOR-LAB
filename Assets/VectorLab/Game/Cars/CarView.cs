@@ -324,11 +324,15 @@ namespace VectorLab.Research
         }
         // The cabin as drawn, for a camera inside.
         public void Cabin(out Vector3 origin,out Quaternion turn){var at=body.Object.transform;origin=at.localPosition;turn=at.localRotation;}
+        // The lever waits for the hand of the driver.
+        public bool LeverFree=true;
+        public float LeverGate { get; private set; }=3;
+        public Vector3 Knob=>(gearLever!=null?gearLever.localPosition:CarCabin.LeverFoot)+Vector3.up*.10f;
         // Water on the glass, the wipers, and whether the eye is in the car.
         public void Work(CarControls controls,bool raining,bool inside,float steering,float gate=3)
         {
             // Park is in front, Drive nearest to the arm rest.
-            if(gearLever!=null){var to=CarCabin.LeverFoot+Vector3.forward*((1.5f-gate)*CarCabin.LeverStep);gearLever.localPosition=Vector3.MoveTowards(gearLever.localPosition,to,Time.deltaTime*.35f);}
+            LeverGate=gate;if(gearLever!=null&&LeverFree){var to=CarCabin.LeverFoot+Vector3.forward*((1.5f-gate)*CarCabin.LeverStep);gearLever.localPosition=Vector3.MoveTowards(gearLever.localPosition,to,Time.deltaTime*.35f);}
             if(steeringWheel!=null)steeringWheel.localRotation=Quaternion.AngleAxis(-steering*SteeringRatio,CarModel.SteeringColumn);
             if(cowl!=null&&cowl.activeSelf!=inside)cowl.SetActive(inside);
             wipers?.Pose(controls.Sweep);SlideWindows(controls);

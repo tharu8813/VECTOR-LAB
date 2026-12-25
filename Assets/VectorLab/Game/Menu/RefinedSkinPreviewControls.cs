@@ -255,6 +255,8 @@ namespace VectorLab.Research
                         float amount=float.Parse(value,System.Globalization.CultureInfo.InvariantCulture),shown=float.IsNaN(shownDrive)?0:shownDrive;bool soak=pair[0]=="soak";
                         for(int i=0;i<(soak?amount*60:60);i++)carView?.Blow(1/60f,Raining?(float)weather.Rain:0,shown,soak?0:amount,0,controls.Sweep);
                         break;
+                    // The driver thrown aside, forwards, looking left, down, a hand on the lever: body=5:0:20:0:1
+                    case "body":var b=value.Split(':');habits.Shown=new DriverBody{Side=Number(b[0]),Ahead=Number(b[1]),Look=Number(b[2]),Down=Number(b[3]),Lever=Number(b[4])};break;
                     case "parking":spatialParkingBrake=true;break;
                     case "radio":radio.Pick(CarRadio.Known[int.Parse(value)].Address);if(!radio.On)radio.Press();break;
                     default:throw new ArgumentException("Unknown control "+part);

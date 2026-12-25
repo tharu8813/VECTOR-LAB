@@ -35,6 +35,8 @@ namespace VectorLab.Research
         private const int DriverDoor=2;
         private int boardWay;
         private double boardTime;
+        private readonly DriverHabits habits=new DriverHabits();
+        private float boardIn;
         // Walking up to the door by itself, seconds left.
         private float approach;
         private Vector3 boardOff;
@@ -118,16 +120,22 @@ namespace VectorLab.Research
             if(!HasDriver||spatialSession==null||boardWay==0&&OnFoot)return;
             if(footView==null){var people=CityView.Figures();if(people==null)return;footView=new FootView(people,FootFigure,transform,(name,color)=>MakeMaterial(name,color));}
             carView.Cabin(out var at,out var turn);
-            if(boardWay==0){footView.DrawInCar(carView.Model.Panels[DriverDoor],0,steering*CarView.SteeringRatio,footClock,at,turn,Vector3.zero,0,0,!InDriverSeat||viewBlend>.25f,carView.Seat);return;}
-            double before=boardTime;if(!boardHeld)boardTime+=boardWay*dt;float angle=CarBoarding.Door(boardTime);carPanels.Work(DriverDoor,angle);
+            if(boardWay==0){footView.DrawInCar(carView.Model.Panels[DriverDoor],0,steering*CarView.SteeringRatio,footClock,at,turn,Vector3.zero,0,0,!InDriverSeat||viewBlend>.25f,carView.Seat,Sitting(dt,turn));return;}
+            carView.LeverFree=true;boardIn=Mathf.MoveTowards(boardIn,boardWay<0?1:0,boardTime>=CarBoarding.End-.01?1:dt*3);
+            double before=boardTime;if(!boardHeld)boardTime+=boardWay*dt*CarBoarding.Pace(boardTime);float angle=CarBoarding.Door(boardTime);carPanels.Work(DriverDoor,angle);
             bool Over(double t)=>before<t!=boardTime<t;
             if(Over(CarBoarding.Unlatch)||Over(CarBoarding.Latch))FootNoise(FootSound.Kind.Door,Over(CarBoarding.Unlatch)==boardWay>0?.22f:.5f);
             float k=boardWay<0?Mathf.Clamp01((float)(boardTime-(CarBoarding.End-.45))/.45f):0;k=k*k*(3-2*k);
             var stand=at+turn*CarBoarding.Beside;float ground=(float)footGround(stand.x,stand.z)-stand.y;
-            footView.DrawInCar(carView.Model.Panels[DriverDoor],boardTime,steering*CarView.SteeringRatio,footClock,at,turn,boardOff*k,boardOffTurn*k,ground,true,carView.Seat);
+            footView.DrawInCar(carView.Model.Panels[DriverDoor],boardTime,steering*CarView.SteeringRatio,footClock,at,turn,boardOff*k,boardOffTurn*k,ground,true,carView.Seat,default,boardIn);
             foot.Position=foot.Before=new TrafficVector(footView.Hip.x,footView.Hip.z);
             if(boardTime>=CarBoarding.End&&boardWay>0){var p=BoardPlace(CarBoarding.Beside);foot=new FootPlayer(p,footWorld.Car.Heading);boardWay=0;boardOff=Vector3.zero;}
             else if(boardTime<=0&&boardWay<0){boardWay=0;boardOff=Vector3.zero;KeepView(.9f);EndWalk();cameraOrbit.Center();cameraSnap=true;}
+        }
+        private DriverBody Sitting(float dt,Quaternion turn)
+        {
+            var body=habits.Step(dt,solver.Momentum()/SprungMass,turn*Vector3.right,turn*Vector3.forward,steering,carView.LeverGate);
+            carView.LeverFree=habits.LeverTaken;body.Knob=carView.Knob;return body;
         }
         private void AskFoot()
         {
@@ -327,7 +335,8 @@ namespace VectorLab.Research
                     case "at":var at=value.Split(':');foot.Position=foot.Before=new TrafficVector(Number(at[0]),Number(at[1]));break;
                     case "heading":angle=(90-Number(value))*Math.PI/180;foot.Heading=foot.HeadingBefore=angle;footCamera.Behind(angle);break;
                     case "stand":break;
-                    case "board":boardWay=1;boardTime=Number(value);boardHeld=true;boardOff=Vector3.zero;break;
+                    case "enter":boardIn=1;boardWay=-1;boardTime=Number(value);boardHeld=true;boardOff=Vector3.zero;break;
+                    case "board":boardIn=0;boardWay=1;boardTime=Number(value);boardHeld=true;boardOff=Vector3.zero;break;
                     case "walk":speed=1;break;
                     case "run":speed=2;break;
                     case "yaw":footCamera.Behind(foot.Heading);footCamera.Turn(Number(value),0);footCamera.Hold=1e6f;break;
