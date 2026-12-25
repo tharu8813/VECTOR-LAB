@@ -27,12 +27,13 @@ namespace VectorLab
             }
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
+            bool shops=name=="Goods"||name=="Storefront"||name=="Letters"||name=="WindowText"||name=="Sign"||name=="SignLights"||name=="Banner"||name=="Shop";
             bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal)||name.EndsWith("Mask",StringComparison.Ordinal),
-                cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad";
+                cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad"||shops&&name!="Sign"&&name!="SignLights"&&name!="Banner"&&name!="Shop",sheet=name=="Goods"||name=="Sign"||name=="SignLights"||name=="Letters";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
-            importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=2048;importer.mipmapEnabled=true;importer.anisoLevel=cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
-            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="Shop"||name=="Sign"||name=="Banner"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=sheet?4096:2048;importer.mipmapEnabled=true;importer.anisoLevel=shops?8:cut?4:12;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="DirtRoad"||name=="RoadSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
@@ -97,7 +98,9 @@ namespace VectorLab
                 front.SetTexture("_EmissiveColorMap",Picture(name+"Lights"));front.SetColor("_EmissiveColor",Color.black);
             }
             foreach(var lit in new[]{("Shop",.88f),("Sign",.45f),("Banner",.45f)})
-            {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
+            {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1=="Sign"?"SignLights":lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
+            var letters=Make("Letters","Letters",0,.55f);Cut(letters,false);letters.SetTexture("_EmissiveColorMap",Picture("Letters"));letters.SetColor("_EmissiveColor",Color.black);
+            Cut(Make("Storefront","Storefront",0,.42f),false);Cut(Make("WindowText","WindowText",0,.3f),false);Picture("Goods");
             Texture2D Things(string file){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(Street+file);if(t==null)throw new InvalidOperationException("Missing picture "+file);return t;}
             var things=Make("Street","Paint",0,1);things.SetTexture("_BaseColorMap",Things("Street.jpg"));things.SetTexture("_NormalMap",Things("StreetNormal.jpg"));things.SetTexture("_MaskMap",Things("StreetMask.png"));
             Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");

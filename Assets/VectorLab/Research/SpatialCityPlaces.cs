@@ -23,6 +23,8 @@ namespace VectorLab.Research
             public Vector3 Door,Hinge;
             public float Wide;
             public bool Mirrored;
+            // Colour of its frame, a place in Storefront.png.
+            public int Frame;
             public int Block;
         }
         private static List<Place> all;
@@ -46,9 +48,6 @@ namespace VectorLab.Research
         private static List<(float X,float Z,float S,bool AlongZ)> seats;
         private static List<(Vector3 At,int Side,int Look)> machines;
         public const float MachineHalf=.5f,MachineDeep=.62f,MachineTall=1.83f;
-        // The sign over a shop, known without drawing it.
-        private static int SignOf(Building h,int side,int s)=>new Dice(h.Seed*53+side*17+s+11).Index(ShopKinds);
-        private static bool DoorLeft(Building h,int side,int s)=>new Dice(h.Seed*37+side*101+s).Next()<.5f;
         // Half of the door that opens; beside it the glass stands still.
         private static float LeafHalf(float third)=>Math.Min(.5f,third*.5f-.06f);
         private static (int Count,float Plane,float From,float Wide) Front(Building h,int side)
@@ -113,7 +112,7 @@ namespace VectorLab.Research
                     if(SpatialCityStation.Of(at.x,at.z,1)>=0)continue;Add(SpatialCityPlaces.Kind.Shop,at,into,On(side,plane,door,-1.25f,Base),SignOf(h,side,s));
                     // It hangs on the side away from the window. LookRotation of the way out has its right along this.
                     var p=list[list.Count-1];float half=LeafHalf(third);var right=Vector3.Cross(Vector3.up,into*-1);bool rises=(side<2?right.z:right.x)>0;p.Wide=half*2;p.Door=On(side,plane,door,-.3f,Base+.02f);
-                    p.Hinge=On(side,plane,door+(left?-half:half),-.3f,Base+.02f);p.Mirrored=left!=rises;
+                    p.Hinge=On(side,plane,door+(left?-half:half),-.3f,Base+.02f);p.Mirrored=left!=rises;p.Frame=FrameOf(p.Sign);
                 }
             }
             foreach(var (x,z,s,alongZ) in seats)

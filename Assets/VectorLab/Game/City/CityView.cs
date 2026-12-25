@@ -78,6 +78,7 @@ namespace VectorLab.Research
         private readonly Dictionary<int,(Mesh[] Meshes,Material[] Materials)> looks=new Dictionary<int,(Mesh[],Material[])>();
         private static TownPeople loaded;
         private readonly Light[] street,beams,station;
+        private readonly IDaytimeRenderer dayLights;
         private readonly IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery;
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly int[] order;
@@ -95,7 +96,7 @@ namespace VectorLab.Research
         }
         public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery)
         {
-            this.life=life;this.make=make;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
+            this.life=life;this.make=make;dayLights=lights;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
             colours=new[]{new Color(.92f,.92f,.91f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.80f,.79f,.74f),new Color(.16f,.24f,.22f),
                 new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f)};
             for(int i=0;i<paints.Length;i++)paints[i]=Make("Town paint "+i,colours[i],i==2||i==3||i==4?.45f:.1f,.80f);
@@ -327,7 +328,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowDoors(eye,seconds,jump);ShowHalls(eye,look.Lamps);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowDoors(eye,seconds,jump);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;
@@ -445,7 +446,7 @@ namespace VectorLab.Research
         {
             if(root!=null){root.SetActive(false);UnityEngine.Object.Destroy(root);}
             foreach(var d in cars)if(d.Bent!=null)UnityEngine.Object.Destroy(d.Bent);
-            foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);foreach(var m in materials)UnityEngine.Object.Destroy(m);
+            DropRooms();foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);foreach(var m in materials)UnityEngine.Object.Destroy(m);
         }
     }
 }

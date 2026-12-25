@@ -16,7 +16,9 @@ namespace VectorLab.Research
             RoofGreen, RoofTile, RoofRed, Sand, Water, Cable, RoadSign, Panel, LineWhite, LineYellow, Forest, TreeLine,
             ShopGlass, Red, Wood, Gutter,
             // Things with pictures of their own: hydrants, bins, switch boxes, planters and covers.
-            Street }
+            Street,
+            // Fronts of shops and what stands before them, letters on signs and on windows.
+            Storefront, Letters, WindowText }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -80,9 +82,8 @@ namespace VectorLab.Research
             public readonly Vector3 Foot;public readonly float Height,Half;
             public Tree(Vector3 foot,float height){Foot=foot;Height=height;Half=.11f+.008f*height;}
         }
-        public const int ShopKinds=32,Interiors=8,BannerKinds=16;
+        public const int Interiors=8,BannerKinds=32;
         // What stands behind the window of each sign: 0 shelves, 1 cafe, 2 books, 3 food, 4 office, 5 clothes, 6 flowers and fruit, 7 medicine.
-        private static readonly int[] interior={7,1,0,2,3,7,3,1,6,4,3,2,5,3,4,0,5,6,4,3,7,2,5,5,3,3,0,4,7,1,2,1};
         public static int Interior(int sign)=>interior[sign];
 
         private static List<Building> buildings,houses;
@@ -131,7 +132,7 @@ namespace VectorLab.Research
             FurnishRing();
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,-1,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();buildings=houses;
+            Machines();PutOutside();buildings=houses;
         }
         private static Building House(float x0,float x1,float z0,float z1,int floors,Style style,int shops,int blind)
         {
@@ -275,7 +276,7 @@ namespace VectorLab.Research
         {
             switch(part)
             {
-                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:return 160;
+                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
                 case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:return 480;
             }
             return float.PositiveInfinity;
@@ -283,7 +284,7 @@ namespace VectorLab.Research
         // One mesh per material and tile, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();guests.Clear();Mechanics();var made=new Dictionary<int,MapBuilder>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            Lay();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder>();var owned=new Dictionary<MapBuilder,List<Share>>();
             MapBuilder On(Part part,float x,float z)
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
@@ -292,7 +293,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            DrawExtras(On);DrawMachines(On);
+            DrawExtras(On);DrawMachines(On);DrawOutside(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
@@ -403,39 +404,25 @@ namespace VectorLab.Research
                 int count=Math.Max(1,(int)Math.Round((a1-a0)/5.6f));float w=(a1-a0)/count,inner=plane+(side%2==0?.3f:-.3f);
                 // Dark lintel over the row of shops, and piers between them.
                 B(Part.Dark).Wall(side,plane,a0,a1,Base+3.05f,upper,a0,a1,0,1);B(Part.Trim).Ledge(side,plane,a0,a1,upper-.14f,upper+.1f,0,.22f);
-                B(Part.Dark).Ledge(side,inner,a0,a1,Base+3.02f,Base+3.08f,0,.3f);
-                for(int s=0;s<=count;s++){float at=a0+s*w;B(h.Style==Style.Brick?front:Part.Trim).Ledge(side,inner,Math.Max(a0,at-.24f),Math.Min(a1,at+.24f),0,Base+3.05f,0,.34f,false);}
+                B(Part.Dark).Ledge(side,inner,a0,a1,Base+3.05f,Base+3.10f,0,.3f);
+                int clad=new[]{11,13,14,9,12}[h.Style==Style.Brick?4:h.Seed%4];
+                for(int s=0;s<=count;s++){float at=a0+s*w,p0=Math.Max(a0,at-.24f),p1=Math.Min(a1,at+.24f);Clad(B(Part.Storefront),side,inner,p0,p1,Base+.26f,Base+3.05f,0,.34f,clad,1.2f,false);Clad(B(Part.Storefront),side,inner,p0-(s>0?.01f:0),p1+(s<count?.01f:0),Base-.05f,Base+.26f,0,.36f,14,1.2f,false);}
+                UpperFront(h,side,plane,a0,a1,bays,upper,B);
                 for(int s=0;s<count;s++)
                 {
-                    dice.Next();int sign=SignOf(h,side,s),inside=interior[sign];float l=a0+s*w+.24f,r=a0+(s+1)*w-.24f;
-                    bool corner(int other)=>(h.Shops>>other&1)!=0;
-                    ShopRoom(side,inner,l,r,inside,s==0&&corner(side<2?2:0),s==count-1&&corner(side<2?3:1),new Dice(h.Seed*37+side*101+s),B(Part.Shop),B(Part.Dark),B(Part.Metal),B(Part.Wood),B(Part.ShopGlass),B(Part.Banner));
-                    float wide=Math.Min(r-l-.1f,6),high=wide/8,mid=(l+r)*.5f,sy=Base+3.55f;
-                    B(Part.Dark).Ledge(side,plane,mid-wide*.5f-.05f,mid+wide*.5f+.05f,sy-high*.5f-.05f,sy+high*.5f+.05f,0,.2f);
-                    float su=sign%2*.5f,sv=sign/2/16f;float face=plane+(side%2==0?-.205f:.205f);
-                    B(Part.Sign).Picture(side,face,mid-wide*.5f,mid+wide*.5f,sy-high*.5f,sy+high*.5f,su,su+.5f,sv,sv+1/16f);
-                    if(dice.Next()<.35f)
+                    dice.Next();var room=RoomOf(h,side,s);float l=room.L,r=room.R;ShopFront(room,B);ShopSign(h,room,plane,B);
+                    if(dice.Next()<.35f&&room.Fit!=ShopRooms.Fit.Lobby)
                     {
                         // Cloth roof, sloping down over the pavement.
                         float s0=side%2==0?-1:1,y1=Base+3.05f,y0=Base+2.55f,p1=plane+s0*.02f,p0=plane+s0*1.15f;var n=MapBuilder.Normal(side);
                         Vector3 V(float p,float a,float y)=>side<2?new Vector3(p,y,a):new Vector3(a,y,p);
-                        Vector3 T(int end,float down)=>new Vector3(end*(float)Math.Round((r-l)/.7f),((sign&3)+.1f+.8f*down)/4,0);
+                        Vector3 T(int end,float down)=>new Vector3(end*(float)Math.Round((r-l)/.7f),((room.Sign&3)+.1f+.8f*down)/4,0);
                         for(int k=0;k<2;k++)B(Part.Awning).Quad(V(p1,l,y1-.02f*k),V(p0,l,y0-.02f*k),V(p0,r,y0-.02f*k),V(p1,r,y1-.02f*k),k==0?n+Vector3.up:-n-Vector3.up,
                             T(0,1),T(0,0),T(1,0),T(1,1));
                         B(Part.Awning).Quad(V(p0,l,y0),V(p0,l,y0-.2f),V(p0,r,y0-.2f),V(p0,r,y0),n,T(0,1),T(0,.6f),T(1,.6f),T(1,1));
+                        foreach(float a in new[]{l+.03f,r-.03f})B(Part.Metal).Rod(V(plane,a,Base+2.35f),V(p0,a,y0-.03f),.014f,.014f,5,false);
                     }
-                    // Upright signs over the pavement, one above another like in any shopping street.
-                    if(dice.Next()<.75f)
-                    {
-                        int stack=1+dice.Index(Math.Min(2,h.Floors));for(int k=0;k<stack;k++)
-                        {
-                            int kind=dice.Index(BannerKinds);float at=a0+s*w+(s==0?.5f:.0f),y=upper+.55f+k*2.9f,bu=kind%8/8f,bv=kind/8*.5f;const float bw=.66f,bh=2.6f,thick=.11f;
-                            float near=plane+(side%2==0?-.18f:.18f),out_=plane+(side%2==0?-.18f-bw:.18f+bw),q0=Math.Min(near,out_),q1=Math.Max(near,out_);
-                            if(side<2)B(Part.Dark).Box(q0-.03f,q1+.03f,y-.03f,y+bh+.03f,at-thick+.004f,at+thick-.004f,true);else B(Part.Dark).Box(at-thick+.004f,at+thick-.004f,y-.03f,y+bh+.03f,q0-.03f,q1+.03f,true);
-                            foreach(int f in new[]{0,1})B(Part.Banner).Picture(side<2?2+f:f,at+(f==0?-thick:thick),q0,q1,y,y+bh,bu,bu+.125f,bv,bv+.5f);
-                            B(Part.Metal).Ledge(side,plane,at-.03f,at+.03f,y+.3f,y+.36f,0,.2f);B(Part.Metal).Ledge(side,plane,at-.03f,at+.03f,y+bh-.36f,y+bh-.3f,0,.2f);
-                        }
-                    }
+                    if(dice.Next()<.9f)Uprights(h,side,plane,a0+s*w+(s==0?.5f:.0f),upper,dice,B);
                 }
             }
             if(h.Shape==Shape.Villa||h.Shape==Shape.Cottage)DrawDoor(h,on);

@@ -13,7 +13,7 @@ namespace VectorLab.Research
         private sealed class ShopDoor{public SpatialCityPlaces.Place Place;public Transform Root;public Quaternion Shut;public float Open,Speed;public bool Wanted;}
         private readonly Dictionary<int,ShopDoor> doors=new Dictionary<int,ShopDoor>();
         private readonly List<int> goneDoors=new List<int>();
-        private Mesh doorFrame,doorGlass,doorHandle;
+        private Mesh doorGlass,doorHandle;
         private Light[] hall;
         // The door the player uses, -1 for none.
         public int PlayersDoor=-1;
@@ -43,16 +43,16 @@ namespace VectorLab.Research
         }
         private ShopDoor Hang(SpatialCityPlaces.Place p)
         {
-            if(doorFrame==null)
+            if(doorGlass==null)
             {
                 // One metre wide from the hinge to +x, the street on +z.
-                var f=new MapBuilder();const float t=.022f,top=2.38f;f.Box(0,1,.03f,.15f,-t,t,true);f.Box(0,1,top-.07f,top,-t,t,true);f.Box(0,.045f,.15f,top-.07f,-t,t);f.Box(.955f,1,.15f,top-.07f,-t,t);doorFrame=Build(f.ToMesh());
+                const float top=2.38f;
                 var g=new MapBuilder();g.Quad(new Vector3(.045f,.15f,0),new Vector3(.045f,top-.07f,0),new Vector3(.955f,top-.07f,0),new Vector3(.955f,.15f,0),Vector3.forward);doorGlass=Build(g.ToMesh());
                 var h=new MapBuilder();foreach(float s in new[]{-1f,1f}){h.Rod(new Vector3(.90f,.83f,s*.065f),new Vector3(.90f,1.33f,s*.065f),.012f,.012f,8);foreach(float y in new[]{.9f,1.26f})h.Rod(new Vector3(.90f,y,0),new Vector3(.90f,y,s*.065f),.008f,.008f,6,false);}doorHandle=Build(h.ToMesh());
             }
             var root_=new GameObject("Shop door").transform;root_.SetParent(root.transform,false);root_.localPosition=p.Hinge;
             var leaf=new GameObject("Leaf").transform;leaf.SetParent(root_,false);leaf.localScale=new Vector3(p.Mirrored?-p.Wide:p.Wide,1,1);
-            Item("Frame",leaf,doorFrame,new[]{dark});Item("Handle",leaf,doorHandle,new[]{metal});
+            Item("Frame",leaf,FrameMesh(p.Frame),new[]{scenery.TryGetValue(SpatialCityScenery.Part.Storefront,out var paint)?paint:dark});Item("Handle",leaf,doorHandle,new[]{metal});
             if(scenery.TryGetValue(SpatialCityScenery.Part.ShopGlass,out var pane))Item("Pane",leaf,doorGlass,new[]{pane}).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             var shut=Quaternion.LookRotation(p.Way*-1);root_.localRotation=shut;return new ShopDoor{Place=p,Root=root_,Shut=shut};
         }

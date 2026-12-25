@@ -1,0 +1,78 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace VectorLab.Research
+{
+    // The shops near the eye with everything in them. Their shapes are made on other threads and exist only
+    // while somebody could look in; further away the same rooms are pictures. After dark the nearest ones
+    // throw their light on the pavement.
+    public sealed partial class CityView
+    {
+        private const float FarRoom=46,DropRoom=56;
+        private sealed class NearRoom{public GameObject Item;public Mesh Mesh;public Task<SpatialDrivingRoadPreset.SurfaceMesh> Work;}
+        private readonly Dictionary<int,NearRoom> near=new Dictionary<int,NearRoom>();
+        private readonly List<int> goneRooms=new List<int>();
+        private readonly Dictionary<int,Mesh> doorFrames=new Dictionary<int,Mesh>();
+        private Material roomLook;
+        private bool roomsKnown;
+        private Light[] shopLights;
+        private readonly int[] lit=new int[4];
+        private void ShowRooms(Vector3 eye,bool jump,float lamps)
+        {
+            if(!roomsKnown)
+            {
+                roomsKnown=true;var shader=Resources.Load<Shader>("VectorLabShopRoom");var picture=Resources.Load<Texture2D>("Surfaces/Goods");
+                if(shader!=null&&shader.isSupported&&picture!=null){roomLook=new Material(shader){name="Shop room"};roomLook.SetTexture("_MainTex",picture);roomLook.SetFloat("_Glow",shopGlow);materials.Add(roomLook);}
+                shopLights=new Light[dayLights!=null&&roomLook!=null?lit.Length:0];
+                for(int i=0;i<shopLights.Length;i++){var l=shopLights[i]=dayLights.CreateFloodLight(root.transform,Vector3.up*3,Vector3.down);l.name="Shop light";l.range=8;l.spotAngle=125;l.enabled=false;}
+            }
+            if(roomLook==null)return;var all=SpatialCityScenery.Rooms;int making=0,entered=0;
+            for(int i=0;i<lit.Length;i++)lit[i]=-1;
+            foreach(var pair in near)
+            {
+                var m=all[pair.Key].Middle;float dx=m.x-eye.x,dz=m.z-eye.z;if(dx*dx+dz*dz>DropRoom*DropRoom){goneRooms.Add(pair.Key);continue;}
+                if(pair.Value.Work!=null){if(pair.Value.Work.IsCompleted&&entered++<1)Enter(pair.Key,pair.Value);else making++;}
+            }
+            foreach(int i in goneRooms){var gone=near[i];if(gone.Item!=null)UnityEngine.Object.Destroy(gone.Item);if(gone.Mesh!=null)UnityEngine.Object.Destroy(gone.Mesh);near.Remove(i);}goneRooms.Clear();
+            int left=jump?400:Math.Max(0,3-making);
+            for(int i=0;i<all.Count;i++)
+            {
+                var r=all[i];var m=r.Middle;float dx=m.x-eye.x,dz=m.z-eye.z,d=dx*dx+dz*dz;if(d>FarRoom*FarRoom)continue;
+                if(left>0&&!near.ContainsKey(i)){left--;near.Add(i,Begin(r));}
+                // The nearest first.
+                if(lamps>0)for(int k=0;k<lit.Length;k++)if(lit[k]<0||d<Flat(all[lit[k]].Middle,eye)){for(int q=lit.Length-1;q>k;q--)lit[q]=lit[q-1];lit[k]=i;break;}
+            }
+            if(jump)foreach(var pair in near)if(pair.Value.Work!=null){pair.Value.Work.Wait();Enter(pair.Key,pair.Value);}
+            for(int k=0;k<shopLights.Length;k++)
+            {
+                var l=shopLights[k];bool on=lamps>.02f&&lit[k]>=0;if(l.enabled!=on)l.enabled=on;if(!on)continue;var r=all[lit[k]];var out_=r.Into*-1;
+                l.transform.localPosition=new Vector3(r.Middle.x,SpatialCityScenery.Base+2.7f,r.Middle.z)+out_*.1f;l.transform.localRotation=Quaternion.LookRotation(out_*.75f+Vector3.down);
+                // They come and go with the distance and not at once.
+                float far=Mathf.Sqrt(Flat(r.Middle,eye));l.intensity=620*lamps*Mathf.Clamp01((40-far)/14);l.color=r.Sign%3==0?new Color(1,.80f,.58f):new Color(1,.94f,.86f);
+            }
+        }
+        // Apart from the loop: what it keeps for the other thread would be made for every shop and frame.
+        private static NearRoom Begin(SpatialCityScenery.ShopSpace r)=>new NearRoom{Work=Task.Run(()=>r.Fill().Mesh.ToMesh())};
+        private static float Flat(Vector3 a,Vector3 b){float x=a.x-b.x,z=a.z-b.z;return x*x+z*z;}
+        private void Enter(int number,NearRoom n)
+        {
+            var work=n.Work;n.Work=null;if(work.IsFaulted){Debug.LogException(work.Exception);return;}
+            var data=work.Result;var mesh=new Mesh{name="Shop room"};if(data.Vertices.Length>65000)mesh.indexFormat=IndexFormat.UInt32;mesh.vertices=data.Vertices;mesh.normals=data.Normals;mesh.SetUVs(0,data.Uv);mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();mesh.UploadMeshData(true);
+            var r=SpatialCityScenery.Rooms[number];var item=Item("Shop room",root.transform,mesh,new[]{roomLook});item.shadowCastingMode=ShadowCastingMode.Off;item.receiveShadows=false;item.transform.localPosition=r.Corner;item.transform.localRotation=Quaternion.LookRotation(r.Into);
+            n.Item=item.gameObject;n.Mesh=mesh;
+        }
+        // Doors have the colour of the front they belong to.
+        private Mesh FrameMesh(int cell)
+        {
+            if(doorFrames.TryGetValue(cell,out var known))return known;
+            var f=new MapBuilder();const float t=.022f,top=2.38f;f.Box(0,1,.03f,.15f,-t,t,true);f.Box(0,1,top-.07f,top,-t,t,true);f.Box(0,.045f,.15f,top-.07f,-t,t);f.Box(.955f,1,.15f,top-.07f,-t,t);
+            var data=f.ToMesh();for(int i=0;i<data.Uv.Length;i++)data.Uv[i]=new Vector3((cell%8+.5f)/8,1-(cell/8+.5f)/8,0);var mesh=Build(data);doorFrames.Add(cell,mesh);return mesh;
+        }
+        private void DropRooms(){foreach(var n in near.Values)if(n.Mesh!=null)UnityEngine.Object.Destroy(n.Mesh);near.Clear();}
+    }
+}
+#endif
