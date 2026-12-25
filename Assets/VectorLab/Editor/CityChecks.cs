@@ -149,6 +149,26 @@ namespace VectorLab
             }
             Require(bad==0,"The ground is drawn everywhere, "+bad+" gaps:"+where);
         }
+        // The vehicles out of the model packs: what the traffic counts with is what is drawn.
+        private static void Fleet(Action<TownCar,string,int> good,System.Text.StringBuilder log)
+        {
+            const string at="Assets/VectorLab/Game/City/Resources/Fleet/";var fleet=TownFleet.Parse(System.IO.File.ReadAllBytes(at+"Fleet.bytes"));
+            Require(fleet.Entries.Length==TownFleet.Saloon,"Twelve vehicles "+fleet.Entries.Length);
+            for(int i=0;i<fleet.Entries.Length;i++)
+            {
+                var e=fleet.Entries[i];var m=TownFleet.Models[i];Require(e.Name==m.Name,"Order of the fleet "+e.Name);
+                var whole=TownCar.Join(e.Body,e.Wheel,0);var small=TownCar.Join(e.Body,e.Wheel,.16f);good(whole,e.Name,9000);good(small,e.Name+" far",4000);
+                Vector3 lo=Vector3.one*9,hi=-lo;foreach(var v in whole.Vertices)for(int k=0;k<3;k++){lo[k]=Math.Min(lo[k],v[k]);hi[k]=Math.Max(hi[k],v[k]);}
+                Require(Math.Abs(hi.z-lo.z-m.Length)<.03&&Math.Abs(hi.y-m.High)<.03&&Math.Abs(lo.y)<.02&&hi.x-lo.x>m.Width-.02&&hi.x-lo.x<m.Width+.45,F($"{e.Name} is as large as it counts: {hi-lo}"));
+                var h=e.Body.Hubs;Require(h[0].x<0&&h[1].x>0&&h[0].z>0&&h[2].z<0&&Math.Abs(h[0].y-e.Body.Radius)<.02f&&Math.Abs(h[0].x+h[1].x)<.03f&&Math.Abs(h[0].z-h[1].z)<.03f,F($"{e.Name} stands on its wheels {h[0]} {h[1]} {h[2]} {h[3]}"));
+                // Lamps: white ones in front, red ones behind.
+                float Mean(TownCar.Look look){float z=0;var list=e.Body.Indices[(int)look];foreach(int c in list)z+=e.Body.Vertices[c].z;return list.Length==0?0:z/list.Length;}
+                Require(Mean(TownCar.Look.Head)>Mean(TownCar.Look.Tail)+1.2f&&Mean(TownCar.Look.Tail)<-.8f,F($"{e.Name} looks ahead: {Mean(TownCar.Look.Head):F2} {Mean(TownCar.Look.Tail):F2}"));
+                Require(System.IO.File.Exists(at+e.Name+".jpg")&&(!e.OwnWheel||System.IO.File.Exists(at+e.Name+"_wheel.jpg")),"Pictures of "+e.Name);
+            }
+            var things=TownFleet.Parse(System.IO.File.ReadAllBytes(at+"Props.bytes"));foreach(string name in new[]{"Pump","HungLeft","HungRight","HoseLeft","HoseRight","Nozzle","Umbrella"})Require(things.Find(name)?.Body.Triangles>500,"Thing "+name);
+            var seen=new int[TownFleet.Models.Length];foreach(var car in new CityLife(100,0,7).Cars)seen[car.Model]++;int kinds=0;foreach(int n in seen)if(n>0)kinds++;Require(kinds>=11,"Many kinds in the town: "+string.Join(" ",seen));log.Append(" | seen "+string.Join(" ",seen));
+        }
         // Light car bodies, people and the camera between houses.
         public static void Shapes()
         {
@@ -165,7 +185,7 @@ namespace VectorLab
                     Vector3 a=car.Vertices[list[k]],b=car.Vertices[list[k+1]],c=car.Vertices[list[k+2]];all++;
                     if(Vector3.Dot(Vector3.Cross(b-a,c-a),car.Normals[list[k]]+car.Normals[list[k+1]]+car.Normals[list[k+2]])<0)wrong++;
                 }
-                Require(all>200&&all<=most&&wrong<=all/5&&hi.z-lo.z>4&&hi.z-lo.z<5.4f&&lo.y>-.05f&&hi.x-lo.x<2.4f,F($"{name}: {all} triangles, {wrong} turned, {lo}..{hi}"));
+                Require(all>200&&all<=most&&wrong<=all/5&&hi.z-lo.z>3.4f&&hi.z-lo.z<5.6f&&lo.y>-.05f&&hi.x-lo.x<2.4f,F($"{name}: {all} triangles, {wrong} turned, {lo}..{hi}"));
                 log.Append(F($" {name} {all} {lo.z:F2}..{hi.z:F2} x{hi.x:F2} y{hi.y:F2}"));
                 // A knock on the nose pushes only the nose.
                 var bent=(Vector3[])car.Vertices.Clone();TownCar.Dent(bent,new Vector3(0,.6f,hi.z),new Vector3(0,0,-9000));float most_=0,back=0;
@@ -173,7 +193,7 @@ namespace VectorLab
                 Require(most_>.1f&&most_<.6f&&back==0,name+" dent "+most_+" "+back);
             }
             Good(TownCar.From(model,at,.35f,.02f,false),"near",120000);Good(TownCar.From(model,at,.35f,.11f,true),"middle",26000);Good(TownCar.From(model,at,.35f,.2f,true),"far",12500);
-            Good(TownCar.Truck(true),"truck",3000);
+            Fleet(Good,log);
             People(log);
             // Nothing between the car and a camera behind it on the street, a wall on the pavement.
             Require(SpatialCityScenery.Sight(new Vector3(0,1,0),new Vector3(0,3,-7))==1,"Free sight on the street");

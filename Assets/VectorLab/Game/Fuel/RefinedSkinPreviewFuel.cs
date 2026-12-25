@@ -20,6 +20,7 @@ namespace VectorLab.Research
         private Vector3 flapPlace;
         private bool flapReady;
         private float flapOpen,fuelShown;
+        private readonly System.Collections.Generic.List<Mesh> fuelMeshes=new System.Collections.Generic.List<Mesh>();
         private GameObject fuelRoot,fuelLid,fuelHole,fuelNozzle;
         private LineRenderer fuelHose;
         private readonly Vector3[] hosePoints=new Vector3[22];
@@ -138,28 +139,41 @@ namespace VectorLab.Research
 
         private void DrawFuel(float dt)
         {
-            if(carView==null){if(fuelRoot!=null)fuelRoot.SetActive(false);return;}
+            if(carView==null){cityView?.TakeNozzle(-1,false);if(fuelRoot!=null)fuelRoot.SetActive(false);return;}
             if(fuelRoot==null)
             {
                 fuelText=null;
                 fuelRoot=new GameObject("Refuelling");fuelRoot.transform.SetParent(transform,false);
-                GameObject Shape(PrimitiveType kind,Transform parent,string name,Color color,Vector3 at,Vector3 size,Quaternion turn)
+                GameObject Part(Transform parent,string name,Material look,Mesh mesh)
                 {
-                    var g=GameObject.CreatePrimitive(kind);g.name=name;DestroyImmediate(g.GetComponent<Collider>());g.transform.SetParent(parent,false);g.transform.localPosition=at;g.transform.localRotation=turn;g.transform.localScale=size;
-                    g.GetComponent<MeshRenderer>().sharedMaterial=FuelMaterial(name,color);return g;
+                    var g=new GameObject(name);g.transform.SetParent(parent,false);g.AddComponent<MeshFilter>().sharedMesh=mesh;fuelMeshes.Add(mesh);
+                    g.AddComponent<MeshRenderer>().sharedMaterial=look;return g;
                 }
-                var black=new Color(.03f,.03f,.035f);
-                fuelHole=Shape(PrimitiveType.Cylinder,fuelRoot.transform,"Fuel filler",black,Vector3.zero,new Vector3(.135f,.004f,.135f),Quaternion.identity);
+                Mesh Turned(string name,Action<MapBuilder> make)
+                {var b=new MapBuilder();make(b);var data=b.ToMesh();var m=new Mesh{name=name,vertices=data.Vertices,normals=data.Normals,triangles=data.High};m.RecalculateBounds();return m;}
+                var black=new Color(.03f,.03f,.035f);var plastic=FuelMaterial("Fuel plastic",black);var metal=FuelMaterial("Fuel metal",new Color(.6f,.6f,.62f));
+                if(metal.HasProperty("_Metallic"))metal.SetFloat("_Metallic",.9f);
+                // The bowl behind the lid with its raised rim, the metal neck and the dark hole in it. Points along y.
+                fuelHole=Part(fuelRoot.transform,"Fuel filler",plastic,Turned("Fuel bowl",b=>{b.Rod(new Vector3(0,-.004f,0),new Vector3(0,.002f,0),.068f,.066f,36);b.Rod(new Vector3(0,.002f,0),new Vector3(0,.006f,0),.046f,.041f,30);}));
+                Part(fuelHole.transform,"Neck",metal,Turned("Fuel neck",b=>b.Rod(new Vector3(0,.006f,0),new Vector3(0,.018f,0),.031f,.030f,30)));
+                Part(fuelHole.transform,"Hole",FuelMaterial("Fuel hole",new Color(.004f,.004f,.004f)),Turned("Fuel hole",b=>b.Rod(new Vector3(0,.018f,0),new Vector3(0,.0186f,0),.024f,.024f,26)));
                 fuelLid=new GameObject("Fuel flap");fuelLid.transform.SetParent(fuelRoot.transform,false);var paint=carView.Paint;
-                var lid=Shape(PrimitiveType.Cylinder,fuelLid.transform,"Fuel lid",new Color(.5f,.5f,.5f),new Vector3(0,0,-.08f),new Vector3(.155f,.003f,.155f),Quaternion.Euler(0,0,90));if(paint!=null)lid.GetComponent<MeshRenderer>().sharedMaterial=paint;
-                fuelNozzle=new GameObject("Nozzle");fuelNozzle.transform.SetParent(fuelRoot.transform,false);var n=fuelNozzle.transform;
-                // Points along +z with the spout, the grip hangs below behind.
-                Shape(PrimitiveType.Cube,n,"Nozzle body",new Color(.75f,.06f,.05f),new Vector3(0,.01f,-.05f),new Vector3(.045f,.06f,.17f),Quaternion.identity);
-                Shape(PrimitiveType.Cylinder,n,"Nozzle spout",new Color(.6f,.6f,.62f),new Vector3(0,-.005f,.13f),new Vector3(.022f,.105f,.022f),Quaternion.Euler(98,0,0));
-                Shape(PrimitiveType.Cube,n,"Nozzle grip",black,new Vector3(0,-.02f,-.18f),new Vector3(.034f,.036f,.13f),Quaternion.Euler(-14,0,0));
-                Shape(PrimitiveType.Cube,n,"Nozzle guard",black,new Vector3(0,-.085f,-.14f),new Vector3(.016f,.012f,.15f),Quaternion.Euler(-6,0,0));
+                Part(fuelLid.transform,"Fuel lid",paint!=null?paint:FuelMaterial("Fuel lid",new Color(.5f,.5f,.5f)),Turned("Fuel lid",b=>b.Rod(new Vector3(-.003f,0,-.08f),new Vector3(.003f,0,-.08f),.0765f,.0775f,40)));
+                // Inside of the lid: its lining, the arm of the hinge and the cap in its holder.
+                Part(fuelLid.transform,"Lining",plastic,Turned("Fuel lining",b=>
+                {
+                    b.Rod(new Vector3(.003f,0,-.08f),new Vector3(.006f,0,-.08f),.070f,.066f,36);b.Rod(new Vector3(.008f,0,-.03f),new Vector3(.020f,0,.004f),.009f,.009f,10);
+                    b.Rod(new Vector3(.006f,0,-.085f),new Vector3(.024f,0,-.085f),.034f,.032f,28);b.Box(.024f,.036f,-.028f,.028f,-.090f,-.080f);
+                }));
+                var tool=CityView.Things()?.Find("Nozzle")?.Body;fuelNozzle=new GameObject("Nozzle");fuelNozzle.transform.SetParent(fuelRoot.transform,false);
+                if(tool!=null)
+                {
+                    // Points along +z with the spout, the lever hangs below.
+                    var look=FuelMaterial("Nozzle",Color.white);var picture=Resources.Load<Texture2D>("Fleet/Pump");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&look.HasProperty(slot))look.SetTexture(slot,picture);
+                    Part(fuelNozzle.transform,"Nozzle",look,CityView.Shape(tool));
+                }
                 fuelHose=new GameObject("Hose").AddComponent<LineRenderer>();fuelHose.transform.SetParent(fuelRoot.transform,false);fuelHose.useWorldSpace=false;fuelHose.positionCount=hosePoints.Length;
-                fuelHose.widthMultiplier=.032f;fuelHose.numCornerVertices=3;fuelHose.sharedMaterial=FuelMaterial("Hose",black);
+                fuelHose.widthMultiplier=.030f;fuelHose.numCornerVertices=3;fuelHose.sharedMaterial=FuelMaterial("Hose",black);
             }
             fuelRoot.SetActive(true);var flap=FlapNow(out var outward);carView.Cabin(out _,out var turn);
             flapOpen=Mathf.MoveTowards(flapOpen,fuelVisit.Flap?1:0,dt*2.6f);float open=flapOpen*flapOpen*(3-2*flapOpen);
@@ -170,7 +184,7 @@ namespace VectorLab.Research
             DrawFigures();
             bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
             if(footView!=null)footView.Hand(null);
-            if(!out_){PumpNoise(0);return;}
+            if(!out_){cityView?.TakeNozzle(-1,false);PumpNoise(0);return;}
             var pump=SpatialCityStation.Pumps[fuelVisit.Pump];Vector3 end;Quaternion hold;
             if(fuelVisit.Nozzle==FuelVisit.Place.Car)
             {
@@ -184,7 +198,8 @@ namespace VectorLab.Research
             }
             fuelNozzle.transform.localPosition=end;fuelNozzle.transform.localRotation=hold;
             // From the top of the pump on the side of the nozzle, hanging through.
-            float side=Math.Sign(end.x-pump.x);if(side==0)side=1;var top=new Vector3(pump.x+side*.33f,(float)SpatialCity.CurbHeight+2.0f,pump.z+.4f);var tail=end-hold*Vector3.forward*.25f;
+            float side=Math.Sign(end.x-pump.x);if(side==0)side=1;cityView?.TakeNozzle(fuelVisit.Pump,side>0);
+            var top=new Vector3(pump.x+side*.08f,(float)SpatialCity.CurbHeight+SpatialCityStation.Island+1.92f,pump.z+.565f);var tail=end-hold*Vector3.forward*.36f;
             float gap=(tail-top).magnitude,slack=Mathf.Sqrt(Mathf.Max(0,(HoseLength+1)*(HoseLength+1)-gap*gap))*.42f;
             for(int i=0;i<hosePoints.Length;i++)
             {
@@ -209,13 +224,13 @@ namespace VectorLab.Research
             var points=new System.Collections.Generic.List<Vector3>();var corners=new System.Collections.Generic.List<int>();
             for(int k=0;k<SpatialCityStation.Pumps.Length;k++)foreach(float s in new[]{-1f,1f})
             {
-                var p=SpatialCityStation.Pumps[k];float x=p.x+s*.265f,y=(float)SpatialCity.CurbHeight,z=p.z-.12f;
-                void Line(string text,float at)=>SpatialCityScenery.Figures(text,.10f,.92f,(u,v,w,h)=>
+                var p=SpatialCityStation.Pumps[k];float x=p.x+s*.247f,y=(float)SpatialCity.CurbHeight+SpatialCityStation.Island+1.317f,z=p.z;
+                void Line(string text,float at)=>SpatialCityScenery.Figures(text,.042f,.86f,(u,v,w,h)=>
                 {
                     int n=points.Count;foreach(var (a,b) in new[]{(-1,-1),(-1,1),(1,1),(1,-1)})points.Add(new Vector3(x,y+at+v+b*h*.5f,z+s*(u+a*w*.5f)));
                     corners.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});
                 });
-                Line(k==used?won:"0",1.71f);Line(k==used?litres:"0.00",1.55f);
+                Line(k==used?won:"0",.055f);Line(k==used?litres:"0.00",0);Line(FuelVisit.Price.ToString(CultureInfo.InvariantCulture),-.055f);
             }
             fuelFigures.Clear();fuelFigures.SetVertices(points);fuelFigures.SetTriangles(corners,0);fuelFigures.RecalculateNormals();fuelFigures.RecalculateBounds();
         }
@@ -234,7 +249,7 @@ namespace VectorLab.Research
         }
         private void ReleaseFuel()
         {
-            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=fuelFigureItem=null;if(fuelFigures!=null)Destroy(fuelFigures);fuelFigures=null;flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
+            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=fuelFigureItem=null;if(fuelFigures!=null)Destroy(fuelFigures);fuelFigures=null;foreach(var m in fuelMeshes)if(m!=null)Destroy(m);fuelMeshes.Clear();flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
             if(fuelVoice!=null)fuelVoice.Stop();
         }
 

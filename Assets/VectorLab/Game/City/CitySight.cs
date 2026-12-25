@@ -56,11 +56,11 @@ namespace VectorLab.Research
             return true;
         }
         // Bodies as two boxes each: the whole length up to the bonnet or the side of the load bed, and the cabin.
-        private static bool Hides(TrafficVehicle body,bool van,TrafficVector from,double fromHeight,TrafficVector d,double rise)
+        private static bool Hides(TrafficVehicle body,in TownFleet.Model model,TrafficVector from,double fromHeight,TrafficVector d,double rise)
         {
             var f=body.Forward;var r=from-body.Position;double px=TrafficVector.Dot(r,f),pz=TrafficVector.Dot(r,f.Left),vx=TrafficVector.Dot(d,f),vz=TrafficVector.Dot(d,f.Left),l=body.Length*.5-.1,w=body.Width*.5-.05;
             bool Box(double x0,double x1,double half,double top)=>Cut(px,pz,vx,vz,x0,x1,-half,half,out double a,out double b)&&Math.Min(fromHeight+rise*a,fromHeight+rise*b)<top;
-            return van?Box(-l,l,w,1.16)||Box(.94,2.3,.78,1.94)||Box(-2.2,.7,.72,1.42):Box(-l,l,w,.92)||Box(-1.5,.75,.66,1.42);
+            return Box(-l,l,w,model.Hood)||Box(model.Back,model.Front,w*.76,model.High-.04);
         }
         public bool Clear(TrafficVector from,double fromHeight,TrafficVector to,double toHeight,TrafficVehicle self,TrafficVehicle other)
         {
@@ -68,12 +68,12 @@ namespace VectorLab.Research
             if(!PastHouses(from,fromHeight,to,toHeight))return false;
             var way=d*(1/length);double rise=toHeight-fromHeight;
             bool Off(TrafficVehicle b){var r=b.Position-from;double s=TrafficVector.Dot(r,way);return Math.Abs(TrafficVector.Cross(way,r))>2.7||s<-2.7||s>length+2.7;}
-            var me=life.Player;if(me!=self&&me!=other&&!Off(me)&&Hides(me,false,from,fromHeight,d,rise))return false;
+            var me=life.Player;if(me!=self&&me!=other&&!Off(me)&&Hides(me,TownFleet.Models[TownFleet.Saloon],from,fromHeight,d,rise))return false;
             cars.Query(from+d*.5,length*.5+2.7,near);
             foreach(int i in near)
             {
                 var car=life.Cars[i];if(car.Body==self||car.Body==other||Off(car.Body))continue;
-                if(Hides(car.Body,car.Kind==CityLife.Kind.Van,from,fromHeight,d,rise))return false;
+                if(Hides(car.Body,TownFleet.Models[car.Model],from,fromHeight,d,rise))return false;
             }
             return true;
         }

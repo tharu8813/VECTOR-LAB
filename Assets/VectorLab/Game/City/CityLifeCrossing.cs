@@ -82,7 +82,7 @@ namespace VectorLab.Research
             var v=World.AddCar(lane,distance,speed,who,destination);v.Length=4.85;var car=new Car{Body=v,Kind=Kind.Saloon,Before=v.Position,HeadingBefore=v.Heading};Cars.Add(car);return car;
         }
         // One left at the kerb.
-        public Car Leave(Kind kind,TrafficVector at,double heading){var car=new Car{Kind=kind,Home=at,HomeHeading=heading,Owned=true};Park(car);Cars.Add(car);return car;}
+        public Car Leave(Kind kind,TrafficVector at,double heading){var car=new Car{Kind=kind,Home=at,HomeHeading=heading,Owned=true,Model=kind==Kind.Van?TownFleet.Van:kind==Kind.Taxi?TownFleet.Taxi:TownFleet.Saloon};Park(car);Cars.Add(car);return car;}
 
         // ---- at the kerb ----
 

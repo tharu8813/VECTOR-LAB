@@ -310,6 +310,7 @@
 | 사운드 | 현재 합성 사운드 + Freesound(CC0) | 라이선스별 저작자 표시 필요. |
 | 차량 Gourami | [Gourami - Luxury Saloon](https://sketchfab.com/3d-models/gourami-luxury-saloon-bf29aca039c447ab913608e3f6818875), 제작 Fishboe | CC BY 4.0, 변경함. 메인 메뉴 차량 항목에 제작자 표시. 라이선스 전문은 `Assets/VectorLab/Game/Cars/Gourami-license.txt`. |
 | 도시의 사람들 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), 어른 16명과 걷기·서 있기 동작 | MIT, 변경함. 라이선스 전문 `Assets/VectorLab/Game/City/Rocketbox-license.txt`를 배포본에 함께 넣어야 한다. |
+| 교통 차량 12종, 주유기와 주유건, 우산 | Sketchfab: Generic passenger car pack과 Generic civil service vehicles pack(Comrade1280), Fuel dispenser(Horrd), Elegant umbrella(Araon) | CC BY 4.0, 변경함. `Assets/VectorLab/Game/City/Fleet-license.txt`를 배포본에 함께 넣어야 한다. 자세한 내용은 `docs/assets.md` |
 
 ## 주요 위험
 

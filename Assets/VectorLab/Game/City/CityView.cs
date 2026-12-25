@@ -18,6 +18,10 @@ namespace VectorLab.Research
             public Mesh Wheel;
             public int[] WheelLooks;
             public Vector3[] Hubs;
+            // Pictures of the body and the wheels, if it has some.
+            public Texture2D Skin,WheelSkin;
+            public Material Trim,Rubber;
+            public readonly Dictionary<int,Material> Paints=new Dictionary<int,Material>();
         }
         private sealed class DrawnCar
         {
@@ -64,9 +68,10 @@ namespace VectorLab.Research
         private readonly Dictionary<int,List<(MeshRenderer Renderer,int First,int Count)>> parts=new Dictionary<int,List<(MeshRenderer,int,int)>>();
         private readonly Material deadLamp;
         private readonly Material[] paints=new Material[10];
-        private readonly Material glass,dark,metal,tire,cargo,taxiSign;
+        private readonly Color[] colours;
+        private readonly Material glass,dark,metal,tire,taxiSign,lampGlass;
         // Off or on; tail lamps also bright for braking.
-        private readonly Material[] tails=new Material[3],heads=new Material[2];
+        private readonly Material[] tails=new Material[3],heads=new Material[2],fleetTails=new Material[3],fleetHeads=new Material[2];
         private readonly TownPeople figures;
         private readonly Dictionary<int,(Mesh[] Meshes,Material[] Materials)> looks=new Dictionary<int,(Mesh[],Material[])>();
         private static TownPeople loaded;
@@ -84,37 +89,36 @@ namespace VectorLab.Research
             if(loaded==null){var file=Resources.Load<TextAsset>("People/People");if(file!=null){loaded=TownPeople.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("People file missing");}
             return loaded;
         }
-        public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery,Vector3[] sedan,int[][] sedanGroups)
+        public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery)
         {
             this.life=life;this.make=make;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
-            var colours=new[]{new Color(.92f,.92f,.91f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.80f,.79f,.74f),new Color(.16f,.24f,.22f),
+            colours=new[]{new Color(.92f,.92f,.91f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.80f,.79f,.74f),new Color(.16f,.24f,.22f),
                 new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f)};
             for(int i=0;i<paints.Length;i++)paints[i]=Make("Town paint "+i,colours[i],i==2||i==3||i==4?.45f:.1f,.80f);
             glass=Make("Town car glass",new Color(.035f,.045f,.05f),0,.95f);dark=Make("Town car trim",new Color(.045f,.045f,.05f),0,.35f);metal=Make("Town car metal",new Color(.62f,.64f,.66f),.85f,.68f);
-            tire=Make("Town tire",new Color(.05f,.05f,.052f),0,.18f);cargo=Make("Cartons",new Color(.62f,.47f,.31f),0,.15f);taxiSign=Make("Taxi sign",new Color(.95f,.86f,.55f),0,.5f);
+            tire=Make("Town tire",new Color(.05f,.05f,.052f),0,.18f);taxiSign=Make("Taxi sign",new Color(.95f,.86f,.55f),0,.5f);
+            var lampPicture=Resources.Load<Texture2D>("Fleet/Lamps");lampGlass=Pictured("Town lamp glass",Color.white,lampPicture,.85f);
             deadLamp=Make("Dead lamp",new Color(.10f,.10f,.095f),0,.7f);
             for(int i=0;i<3;i++)tails[i]=Make("Town tail lamp "+i,new Color(.45f,.03f,.03f),0,.85f);
+            // Unlit lamps show their glass; the saloon of the player has none.
+            for(int i=0;i<3;i++)fleetTails[i]=Pictured("Fleet tail lamp "+i,Color.white,lampPicture,.85f);for(int i=0;i<2;i++)fleetHeads[i]=Pictured("Fleet head lamp "+i,Color.white,lampPicture,.9f);
             for(int i=0;i<2;i++)heads[i]=Make("Town head lamp "+i,new Color(.82f,.84f,.86f),.2f,.9f);
-            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));
+            RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(2,1.9f,1.7f));
             figures=Figures();Stage(life);
 
-            var bodies=new Dictionary<CityLife.Kind,Body>();
+            var bodies=new Dictionary<int,Body>();
             var saloon=CarView.Load("Gourami");
             if(saloon!=null)
             {
                 float radius=0;foreach(var v in saloon.Wheel.Vertices)radius=Math.Max(radius,new Vector2(v.y,v.z).magnitude);
                 var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,radius);
-                bodies[CityLife.Kind.Saloon]=bodies[CityLife.Kind.Taxi]=Prepare(hubs,TownCar.WheelOf(saloon,.012f),TownCar.From(saloon,hubs,radius,.02f,false),TownCar.From(saloon,hubs,radius,.11f,true),TownCar.From(saloon,hubs,radius,.2f,true),TownCar.From(saloon,hubs,radius,.42f,true));
+                bodies[TownFleet.Saloon]=Prepare(hubs,TownCar.WheelOf(saloon,.012f),TownCar.From(saloon,hubs,radius,.02f,false),TownCar.From(saloon,hubs,radius,.11f,true),TownCar.From(saloon,hubs,radius,.2f,true),TownCar.From(saloon,hubs,radius,.42f,true));
             }
-            if(sedan!=null)
-            {
-                var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,.33f);var wheel=saloon!=null?TownCar.WheelOf(saloon,.012f):null;
-                var shape=TownCar.From(sedan,sedanGroups,hubs,.33f);bodies[CityLife.Kind.Sedan]=Prepare(hubs,wheel,shape,shape,shape,shape);
-            }
-            bodies[CityLife.Kind.Van]=Prepare(TownCar.Truck(false).Hubs,saloon!=null?TownCar.WheelOf(saloon,.012f):null,TownCar.Truck(false),TownCar.Truck(true),TownCar.Truck(true),TownCar.Truck(true));
+            BuildStation();
             foreach(var car in life.Cars)
             {
-                if(!bodies.TryGetValue(car.Kind,out var body)&&!bodies.TryGetValue(CityLife.Kind.Saloon,out body))body=bodies[CityLife.Kind.Van];
+                if(!bodies.TryGetValue(car.Model,out var body)&&(body=Fleet(car.Model))!=null)bodies[car.Model]=body;
+                if(body==null&&!bodies.TryGetValue(TownFleet.Saloon,out body))continue;
                 cars.Add(Show(car,body));
             }
             if(figures!=null)for(int i=0;i<life.People.Count;i++)people.Add(Show(life.People[i]));
@@ -195,36 +199,68 @@ namespace VectorLab.Research
             if(wheel!=null)body.Wheel=Build(wheel,out body.WheelLooks);
             return body;
         }
+        private Material Pictured(string name,Color color,Texture2D picture,float smooth)
+        {
+            var m=Make(name,color,0,smooth);foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);return m;
+        }
+        // The paint of a fleet body is grey in its picture and takes the colour.
+        private Material Paint(Body body,int colour)
+        {
+            if(body.Skin==null)return paints[colour];
+            if(!body.Paints.TryGetValue(colour,out var m))body.Paints[colour]=m=Pictured("Fleet paint "+colour,colours[colour],body.Skin,.80f);return m;
+        }
+        private static TownFleet vehicles,things;
+        private static TownFleet Read(string name,ref TownFleet kept)
+        {
+            if(kept==null){var file=Resources.Load<TextAsset>("Fleet/"+name);if(file!=null){kept=TownFleet.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("Fleet file missing: "+name);}
+            return kept;
+        }
+        internal static TownFleet Things()=>Read("Props",ref things);
+        private Body Fleet(int model)
+        {
+            string name=TownFleet.Models[model].Name;var e=Read("Fleet",ref vehicles)?.Find(name);if(e==null)return null;
+            // Few enough triangles to be drawn whole until far away.
+            var whole=TownCar.Join(e.Body,e.Wheel,0);var body=Prepare(e.Body.Hubs,e.Wheel,e.Body,whole,whole,TownCar.Join(e.Body,e.Wheel,.16f));
+            body.Skin=Resources.Load<Texture2D>("Fleet/"+name);body.WheelSkin=e.OwnWheel?Resources.Load<Texture2D>("Fleet/"+name+"_wheel"):body.Skin;
+            body.Trim=Pictured("Fleet trim "+name,Color.white,body.Skin,e.Body.Indices[(int)TownCar.Look.Paint].Length>0?.38f:.72f);body.Rubber=Pictured("Fleet wheel "+name,Color.white,body.WheelSkin,.36f);return body;
+        }
         private Mesh Build(TownCar shape,out int[] looks)
         {
             var mesh=new Mesh{name="Town car",indexFormat=IndexFormat.UInt32};mesh.vertices=shape.Vertices;mesh.normals=shape.Normals;
+            if(shape.U!=null){var uv=new Vector2[shape.U.Length];for(int i=0;i<uv.Length;i++)uv[i]=new Vector2(shape.U[i],shape.V[i]);mesh.uv=uv;}
             var used=new List<int>();for(int k=0;k<TownCar.Looks;k++)if(shape.Indices[k].Length>0)used.Add(k);
             mesh.subMeshCount=used.Count;for(int k=0;k<used.Count;k++)mesh.SetTriangles(shape.Indices[used[k]],k,false);
             mesh.RecalculateBounds();meshes.Add(mesh);looks=used.ToArray();return mesh;
         }
-        private Material Of(int look,Material paint,int tail,int head)
+        private Material Of(Body body,int look,Material paint,int tail,int head)
         {
+            if(body.Skin!=null)switch((TownCar.Look)look)
+            {
+                case TownCar.Look.Dark:return body.Trim;case TownCar.Look.Tire:return body.Rubber;case TownCar.Look.Cargo:return lampGlass;
+                case TownCar.Look.Tail:return fleetTails[tail];case TownCar.Look.Head:return fleetHeads[head];
+            }
             switch((TownCar.Look)look)
             {
                 case TownCar.Look.Paint:return paint;case TownCar.Look.Glass:return glass;case TownCar.Look.Metal:return metal;case TownCar.Look.Tail:return tails[tail];
-                case TownCar.Look.Head:return heads[head];case TownCar.Look.Tire:return tire;case TownCar.Look.Cargo:return cargo;
+                case TownCar.Look.Head:return heads[head];case TownCar.Look.Tire:return tire;
             }
             return dark;
         }
         private DrawnCar Show(CityLife.Car car,Body body)
         {
-            var d=new DrawnCar{Car=car,Body=body,Paint=paints[car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8]};
+            var d=new DrawnCar{Car=car,Body=body,Paint=Paint(body,car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8)};
             d.Renderer=Item("Town car",root.transform,body.Meshes[0],Array.Empty<Material>());d.Root=d.Renderer.gameObject;d.Filter=d.Root.GetComponent<MeshFilter>();
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
             if(body.Wheel!=null)
             {
-                d.Wheels=new Transform[4];var list=new Material[body.WheelLooks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(body.WheelLooks[i],metal,0,0);
+                d.Wheels=new Transform[4];var list=new Material[body.WheelLooks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(body,body.WheelLooks[i],metal,0,0);
                 for(int i=0;i<4;i++){d.Wheels[i]=Item("Wheel",d.Root.transform,body.Wheel,list).transform;d.Wheels[i].localPosition=body.Hubs[i];}
             }
             if(car.Kind==CityLife.Kind.Taxi)
             {
-                float top=0;foreach(var v in body.Shapes[0].Vertices)if(Math.Abs(v.x)<.2f&&Math.Abs(v.z+.1f)<.3f)top=Math.Max(top,v.y);
-                var b=new MapBuilder();b.Box(-.20f,.20f,top,top+.13f,-.18f,-.04f);d.Sign=Item("Taxi sign",d.Root.transform,Build(b.ToMesh()),new[]{taxiSign});
+                // Lit cap over the small sign of the model: Korean taxis carry a wide one.
+                float top=0;foreach(var v in body.Shapes[0].Vertices)if(Math.Abs(v.x)<.1f&&Math.Abs(v.z+.05f)<.3f)top=Math.Max(top,v.y);
+                var b=new MapBuilder();b.Box(-.30f,.30f,top-.02f,top+.13f,-.06f,.11f);d.Sign=Item("Taxi sign",d.Root.transform,Build(b.ToMesh()),new[]{taxiSign});
             }
             return d;
         }
@@ -285,7 +321,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;
@@ -335,7 +371,7 @@ namespace VectorLab.Research
             if(level!=d.Level||look!=d.Lit)
             {
                 if(level!=d.Level){d.Filter.sharedMesh=d.Bent!=null?d.Bent:d.Body.Meshes[level];if(d.Wheels!=null)foreach(var w in d.Wheels)w.gameObject.SetActive(level==0);}
-                var looks=d.Body.Looks[level];var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(looks[i],d.Paint,look/2,look%2);
+                var looks=d.Body.Looks[level];var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(d.Body,looks[i],d.Paint,look/2,look%2);
                 d.Renderer.sharedMaterials=list;d.Level=level;d.Lit=look;
             }
             if(level!=0||d.Wheels==null)return;

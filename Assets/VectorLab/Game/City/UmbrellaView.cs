@@ -17,8 +17,10 @@ namespace VectorLab.Research
         public UmbrellaView(Func<string,Color,Material> make,List<Mesh> meshes,List<Material> materials)
         {
             this.make=make;this.materials=materials;
-            Mesh Of(string name,SpatialDrivingRoadPreset.SurfaceMesh s){var m=new Mesh{name=name,vertices=s.Vertices,normals=s.Normals,triangles=s.High};m.RecalculateBounds();meshes.Add(m);return m;}
-            canopy=Of("Umbrella",CityUmbrellas.Canopy());stick=Of("Umbrella frame",CityUmbrellas.Frame());frame=Look("Umbrella frame",new Color(.12f,.12f,.125f),.5f,.6f);
+            var shape=CityView.Things()?.Find("Umbrella")?.Body;if(shape==null)return;
+            Mesh Of(string name,TownCar.Look look){var m=CityView.Shape(shape,look);m.name=name;meshes.Add(m);return m;}
+            canopy=Of("Umbrella",TownCar.Look.Paint);stick=Of("Umbrella frame",TownCar.Look.Dark);frame=Look("Umbrella frame",Color.white,.1f,.6f);
+            var picture=Resources.Load<Texture2D>("Fleet/Umbrella");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&frame.HasProperty(slot))frame.SetTexture(slot,picture);
         }
         private Material Look(string name,Color color,float metallic,float smooth)
         {
@@ -28,7 +30,7 @@ namespace VectorLab.Research
         public Transform New(int kind,Transform parent)
         {
             if(cloths[kind]==null)cloths[kind]=Look("Umbrella cloth "+kind,Colours[kind],0,.42f);
-            var item=new GameObject("Umbrella").transform;item.SetParent(parent,false);
+            var item=new GameObject("Umbrella").transform;item.SetParent(parent,false);if(canopy==null)return item;
             foreach(var (mesh,look) in new[]{(canopy,cloths[kind]),(stick,frame)})
             {var part=new GameObject(mesh.name);part.transform.SetParent(item,false);part.AddComponent<MeshFilter>().sharedMesh=mesh;part.AddComponent<MeshRenderer>().sharedMaterial=look;}
             return item;

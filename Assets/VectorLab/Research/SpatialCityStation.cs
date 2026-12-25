@@ -10,6 +10,8 @@ namespace VectorLab.Research
         // West of the street on the line 10, between the lines 2 and 4.
         public const int Column=9,Row=2;
         public static readonly double EdgeX=SpatialCity.RoadX[10]-SpatialCity.Half(SpatialCity.KindX(10));
+        // Height of the islands of the pumps.
+        public const float Island=.16f;
         public const double MiddleZ=-39,HalfWay=3.4,Lip=.02;
         // Drivers come from the north, on their right.
         public static readonly double[] Ways={MiddleZ+12,MiddleZ-12};
@@ -76,30 +78,13 @@ namespace VectorLab.Research
             Slab(261,280.4f,5.1f,5.35f,mz-10.5f,mz+10.5f,Part.Trim,false);
             void Band(float a,float b,float c,float d){Slab(a,b,5.0f,5.95f,c,d,Part.Trim,false);Slab(a-.02f,b+.02f,5.18f,5.42f,c-.02f,d+.02f,Part.Red,false);}
             Band(260.9f,261.1f,mz-10.6f,mz+10.6f);Band(280.3f,280.5f,mz-10.6f,mz+10.6f);Band(261.1f,280.3f,mz-10.6f,mz-10.4f);Band(261.1f,280.3f,mz+10.4f,mz+10.6f);
-            foreach(var p in SpatialCityStation.Pumps)Dispenser(p);
+            // The pumps themselves are drawn by CityView.
+            foreach(var p in SpatialCityStation.Pumps)poles.Add(new StaticBoxContact(new Vector3(p.x-.31f,-.5f,p.z-.6f),new Vector3(p.x+.31f,Base+2.3f,p.z+.6f)));
             // Shop with a glass front.
             Slab(253,258.6f,0,3.5f,mz-7,mz+7,Part.Trim,true);Slab(258.6f,258.68f,.12f,2.75f,mz-6.4f,mz+6.4f,Part.Glass,false);
             for(float z=mz-6.4f;z<mz+6.5f;z+=1.6f)Slab(258.6f,258.74f,0,2.8f,z-.035f,z+.035f,Part.Metal,false);
             Slab(258.6f,259.7f,2.85f,3.3f,mz-6.9f,mz+6.9f,Part.Red,false);for(float z=mz-5.5f;z<mz+6;z+=2.75f)bits.Add((new Vector3(259.2f,Base+2.83f,z),new Vector3(.4f,.03f,1.1f),Part.Lamp));
             Prices(x1-4.4f,mz+16.2f);
-        }
-        private static void Dispenser(Vector3 p)
-        {
-            float x=p.x,z=p.z;Slab(x-.27f,x+.27f,.16f,1.05f,z-.55f,z+.55f,Part.Trim,true);Slab(x-.24f,x+.24f,1.05f,1.95f,z-.55f,z+.55f,Part.Trim,false);Slab(x-.29f,x+.29f,1.95f,2.2f,z-.6f,z+.6f,Part.Red,false);
-            foreach(float s in new[]{-1f,1f})
-            {
-                float f=x+s*.25f;bits.Add((new Vector3(f,Base+1.62f,z-.12f),new Vector3(.02f,.36f,.62f),Part.Dark));
-                
-                // Card reader and the two holders with their hoses.
-                bits.Add((new Vector3(f,Base+1.25f,z-.2f),new Vector3(.03f,.16f,.22f),Part.Dark));
-                foreach(float w in new[]{.32f,.47f})
-                {
-                    float h=x+s*.30f;bits.Add((new Vector3(h,Base+1.15f,z+w),new Vector3(.09f,.26f,.09f),Part.Dark));
-                    bars.Add((new Vector3(h+s*.05f,Base+1.20f,z+w),new Vector3(h+s*.02f,Base+.98f,z+w),.014f,.014f,Part.Metal,8));
-                    var last=new Vector3(h+s*.04f,Base+1.28f,z+w);
-                    for(int k=1;k<=10;k++){float t=k/10f;var next=new Vector3(h+s*(.04f+.10f*(float)Math.Sin(Math.PI*t)),Base+1.28f-.92f*(float)Math.Sin(Math.PI*Math.Min(1,t*1.05f))+.72f*t*t,z+w+.05f*t);bars.Add((last,next,.013f,.013f,Part.Dark,6));last=next;}
-                }
-            }
         }
         // Lit figures of seven strokes. Way points to the right as they are read.
         private static void Digits(string text,Vector3 middle,Vector3 way,float tall)=>Figures(text,tall,.82f,(x,y,w,h)=>bits.Add((middle+way*x+Vector3.up*y,new Vector3(Math.Abs(way.x)*w+.006f,h,Math.Abs(way.z)*w+.006f),Part.Lamp)));

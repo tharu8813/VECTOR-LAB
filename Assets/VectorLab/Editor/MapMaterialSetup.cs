@@ -10,7 +10,7 @@ namespace VectorLab
     public sealed class MapMaterialSetup:AssetPostprocessor
     {
         public const string Folder="Assets/VectorLab/Game/Hdrp/Resources/Surfaces/";
-        private const string People="Assets/VectorLab/Game/City/Resources/People/";
+        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/";
         private void OnPreprocessTexture()
         {
             if(assetPath.StartsWith(People,StringComparison.Ordinal))
@@ -19,6 +19,7 @@ namespace VectorLab
                 picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps;picture.maxTextureSize=1024;picture.anisoLevel=2;
                 picture.mipMapsPreserveCoverage=hair;picture.alphaTestReferenceValue=.35f;picture.alphaIsTransparency=hair;return;
             }
+            if(assetPath.StartsWith(Fleet,StringComparison.Ordinal)){var picture=(TextureImporter)assetImporter;picture.maxTextureSize=2048;picture.anisoLevel=4;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;}
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
             bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal)||name.EndsWith("Mask",StringComparison.Ordinal),

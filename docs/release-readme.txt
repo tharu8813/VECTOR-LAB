@@ -42,3 +42,9 @@ If DirectX 12 causes trouble, start it with: VectorLab.exe -force-d3d11
 Car model: this work is based on "Gourami - Luxury Saloon" by Fishboe
 (https://sketchfab.com/ministephen), licensed under CC BY 4.0, changed for this game.
 See Gourami-license.txt. Made with Unity.
+
+Traffic cars, petrol pumps and umbrellas: this work is based on "Generic passenger car pack" and
+"Generic civil service vehicles pack" by Comrade1280 (https://sketchfab.com/comrade1280), "Fuel dispenser -
+Free 3D Model" by Horrd (https://sketchfab.com/horrd) and "Elegant umbrella" by Araon
+(https://sketchfab.com/araon), licensed under CC BY 4.0, changed for this game. See Fleet-license.txt.
+People: Microsoft Rocketbox Avatar Library, MIT, copyright (c) 2020 Microsoft. See Rocketbox-license.txt.

@@ -18,6 +18,8 @@ namespace VectorLab.Research
         {
             public TrafficVehicle Body;
             public Kind Kind;
+            // Number in TownFleet.Models.
+            public int Model=TownFleet.Saloon;
             public int Colour;
             public TrafficVector Before;
             public double HeadingBefore;
@@ -138,7 +140,7 @@ namespace VectorLab.Research
                 // Nobody stands where the player starts.
                 if(Math.Abs(v.Position.X)<9&&Math.Abs(v.Position.Z)<16)FarPlace(v,30);
                 double t=random.Next();var car=new Car{Body=v,Kind=t<.42?Kind.Saloon:t<.70?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van,Colour=random.Index(8),Before=v.Position,HeadingBefore=v.Heading};
-                if(car.Kind==Kind.Van){v.Length=4.95;v.Width=1.75;v.Eye=1.6;}else v.Length=4.85;
+                car.Model=TownFleet.Pick(car.Kind,i,car.Colour);var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;if(car.Kind==Kind.Van)v.Eye=1.6;
                 Cars.Add(car);
             }
             for(int i=0;i<people;i++)People.Add(NewPerson(i));
@@ -147,7 +149,7 @@ namespace VectorLab.Research
             {
                 if(dice.Next()>.58)continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
-                var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};Park(car);Cars.Add(car);
+                var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
         }
         private double wetness;
@@ -156,7 +158,7 @@ namespace VectorLab.Research
         public bool Wet{get=>wetness>0;set=>Wetness=value?1:0;}
         private static void Park(Car car)
         {
-            car.Body=new TrafficVehicle{External=true,Position=car.Home,Heading=car.HomeHeading,Length=car.Kind==Kind.Van?4.95:4.85,Width=car.Kind==Kind.Van?1.75:1.9};
+            car.Body=new TrafficVehicle{External=true,Position=car.Home,Heading=car.HomeHeading,Length=TownFleet.Models[car.Model].Length,Width=TownFleet.Models[car.Model].Width};
             car.Before=car.Home;car.HeadingBefore=car.HomeHeading;car.Loose=car.Parked=true;car.Velocity=default;car.Spin=car.Rest=0;car.Dents.Clear();
         }
         // From now on drivers have to look out for it.

@@ -1860,13 +1860,7 @@ namespace VectorLab.Research
                 // Flat things and the far skyline cast nothing anybody could see.
                 if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            Vector3[] body=null;int[][] groups=null;
-            if(sedanSource!=null)
-            {
-                var plain=RefinedSedanAsset.Parse(sedanSource.text);body=plain.vertices;for(int i=0;i<body.Length;i++)body[i]=RefinedDrivingVisualGeometry.AlignBodyVertex(body[i]);
-                groups=new int[plain.panels.Length][];for(int i=0;i<groups.Length;i++)groups[i]=plain.panels[i].indices;
-            }
-            cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look,body,groups);
+            cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look);
             foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,o.Piece.Reach);}
         }
         private void CreateMapLights(Color[] colors)
