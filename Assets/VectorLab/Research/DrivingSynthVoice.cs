@@ -9,7 +9,18 @@ namespace VectorLab.Research
     {
         public DrivingSynth Synth { get; private set; }
         private void Awake()=>Synth=new DrivingSynth(AudioSettings.outputSampleRate);
-        private void OnAudioFilterRead(float[] data,int channels)=>Synth?.Fill(data,channels);
+        private long spent,asked;
+        private void OnAudioFilterRead(float[] data,int channels)
+        {
+            long start=System.Diagnostics.Stopwatch.GetTimestamp();Synth?.Fill(data,channels);
+            System.Threading.Interlocked.Add(ref spent,System.Diagnostics.Stopwatch.GetTimestamp()-start);System.Threading.Interlocked.Add(ref asked,data.Length/Math.Max(1,channels));
+        }
+        // Percent of one core since the last call.
+        public double Cost()
+        {
+            long ticks=System.Threading.Interlocked.Exchange(ref spent,0),frames=System.Threading.Interlocked.Exchange(ref asked,0);
+            return frames==0?0:100.0*ticks/System.Diagnostics.Stopwatch.Frequency*AudioSettings.outputSampleRate/frames;
+        }
     }
     // Keeps what the listener hears, for checking the packaged player.
     internal sealed class DrivingSoundRecorder : MonoBehaviour

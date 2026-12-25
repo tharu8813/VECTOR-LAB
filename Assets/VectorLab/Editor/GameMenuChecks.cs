@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
-                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
+                Volume=.35f,Captions=true,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
                 SeatView=42,ScreenInches=32,ScreenAway=85,SeatSlide=-5,SeatHeight=3,SeatLean=4,EyeHeight=-2,MirrorsOut=6};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
@@ -27,7 +27,7 @@ namespace VectorLab
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
-                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.SpeedView==.5f&&!read.SlideView&&read.Instruments==InstrumentStyle.Cluster&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
+                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f&&read.Captions&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.SpeedView==.5f&&!read.SlideView&&read.Instruments==InstrumentStyle.Cluster&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
             Require(read.SeatView==42&&read.ScreenInches==32&&read.ScreenAway==85&&read.SeatSlide==-5&&read.SeatHeight==3&&read.SeatLean==4&&read.EyeHeight==-2&&read.MirrorsOut==6&&Math.Abs(read.Seat.Slide+.05f)<1e-6f,"The seat is kept");
             Require(GameSettings.Decode(changed.Replace("\"seatHeight\": 3","\"seatHeight\": 300"),out read)==GameSettings.Source.Repaired&&read.SeatHeight==0&&read.SeatSlide==-5,"No seat above the roof");
             Require(GameSettings.Decode(changed.Replace("\"uiScale\": 1.1","\"uiScale\": 1.15"),out read)==GameSettings.Source.Repaired&&read.UiScale==1,"Unknown size of the texts");
@@ -37,7 +37,7 @@ namespace VectorLab
                 "{\"a\":1e999}",changed.Substring(0,changed.Length/2)})
                 Require(GameSettings.Decode(broken,out read)==GameSettings.Source.Broken&&read.Encode()==defaults,"Broken text gives defaults: "+broken);
             foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"vsync\":1","\"frameLimit\":77","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
-                "\"mph\":1","\"abs\":0","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
+                "\"mph\":1","\"captions\":1","\"abs\":0","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
                 "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":8}","\"lastMap\":2","\"fullscreen\":null"})
             {
                 Require(GameSettings.Decode("{\"version\":1,"+bad+"}",out read)==GameSettings.Source.Repaired&&read.Encode()==defaults,"Unusable value gives its default: "+bad);
@@ -240,8 +240,8 @@ namespace VectorLab
             menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");Go(menu,"CameraShake");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraShake==0,"A still camera");for(int i=0;i<20;i++)menu.Adjust(1);Go(menu,"CameraSpeed");
             foreach(var tab in new[]{MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
             Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");
-            menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume"})Go(menu,id);
-            Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.2f,"Largest texts");
+            menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume","Captions"})Go(menu,id);
+            Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.5f,"Largest texts");Go(menu,"Captions");Require(!s.Captions&&menu.Note!="","No subtitles at first");menu.Submit();Require(s.Captions,"Subtitles on");
             Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
             menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
             Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");menu.Show(MenuPage.Driving);

@@ -14,10 +14,12 @@ namespace VectorLab.Research
         public readonly struct Input
         {
             public readonly double Speed,TireGain,ImpactImpulse,FrontLoad,RearLoad,CurbImpulse;
+            // The wheel struck in this tick, 0 to 1, the same blow that is heard.
+            public readonly double Blow;
             public readonly bool AbsActive;
             public Input(double speed,double tireGain,double impactImpulse=0,double frontLoad=0,double rearLoad=0,
-                double curbImpulse=0,bool absActive=false)
-            {Speed=speed;TireGain=tireGain;ImpactImpulse=impactImpulse;FrontLoad=frontLoad;RearLoad=rearLoad;CurbImpulse=curbImpulse;AbsActive=absActive;}
+                double curbImpulse=0,bool absActive=false,double blow=0)
+            {Speed=speed;TireGain=tireGain;ImpactImpulse=impactImpulse;FrontLoad=frontLoad;RearLoad=rearLoad;CurbImpulse=curbImpulse;AbsActive=absActive;Blow=blow;}
         }
         public readonly struct Level
         {
@@ -33,7 +35,7 @@ namespace VectorLab.Research
         public Level Step(double dt,in Input x)
         {
             if(!Finite(dt)||dt<=0||dt>.1||!Finite(x.Speed)||!Finite(x.TireGain)||!Finite(x.ImpactImpulse)||
-                !Finite(x.FrontLoad)||!Finite(x.RearLoad)||!Finite(x.CurbImpulse)||x.ImpactImpulse<0||x.CurbImpulse<0)
+                !Finite(x.FrontLoad)||!Finite(x.RearLoad)||!Finite(x.CurbImpulse)||x.ImpactImpulse<0||x.CurbImpulse<0||!Finite(x.Blow))
             {Reset();return default;}
             double moving=Unit((Math.Abs(x.Speed)-.5)/1.5);
             double loadChange=initialized?Math.Abs(x.FrontLoad-previousFront)+Math.Abs(x.RearLoad-previousRear):0;
@@ -41,6 +43,8 @@ namespace VectorLab.Research
             double curbHit=initialized?Math.Abs(x.CurbImpulse-previousCurb):0;
             previousFront=x.FrontLoad;previousRear=x.RearLoad;previousCurb=x.CurbImpulse;initialized=true;
             double hit=Math.Max(RefinedDrivingSound.ImpactGain(x.ImpactImpulse)/.8,RefinedDrivingSound.ImpactGain(curbHit)/.8*moving);
+            // The strongest of the readings of one blow counts, never their sum.
+            hit=Math.Max(hit,Unit(x.Blow)*.8*moving);
             impact=Math.Max(impact*Math.Exp(-dt/ImpactDecaySeconds),hit);
             double road=Unit((loadChange-LoadDeadband)/LoadRange)*.4*moving;
             double slip=Unit((x.TireGain-SlipDeadband)/SlipRange)*.45*moving;

@@ -998,7 +998,7 @@ namespace VectorLab.Research
         {
             running=false;gearRequest.Clear();ClearGamepad();tickClock.Reset();spatialSnapshots?.Invalidate();
             spatialRenderDirty=spatialSession!=null&&!failed;spatialPoseInterpolated=false;
-            drivingAudio?.Stop();pendingImpact=0;pendingShift=false;tireSoundGain=0;
+            drivingAudio?.Stop();ResetSounds();
         }
         [ContextMenu("Research/Step One Tick")]
         public void StepPreview()
@@ -1135,7 +1135,7 @@ namespace VectorLab.Research
                 long previousHits=solver.BoxContactImpulseCount;
                 Vector3 previousImpulse=solver.BoxContactImpulse;
                 Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
-                float wheelHit=0;
+                float wheelHit=0;var hubHit=Vector3.zero;
                 double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
                 if(spatialSession!=null)
                 {
@@ -1153,10 +1153,10 @@ namespace VectorLab.Research
                     cityLife?.Before(spatialSession);
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
                         spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    cityLife?.After(spatialSession);StepFoot();StepFuel();
+                    cityLife?.After(spatialSession);StepFoot();StepFuel();soundEvents.Step(spatialSession);
                     if(gear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
-                    wheelHit=tick.ObstacleHubImpulse.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
+                    hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
                     curbImpulse=tick.FrontLeftCurbImpulse+tick.FrontRightCurbImpulse;absActive=tick.AbsWheelMask!=0;
                     if(driftMetrics!=null)
                     {
@@ -1183,23 +1183,9 @@ namespace VectorLab.Research
                     double boxHit=(solver.BoxContactImpulse-previousImpulse).magnitude,groundHit=(solver.PlaneContactImpulse-previousGroundImpulse).magnitude;
                     // Same resting-support threshold as the impact sound.
                     rumble.Step(Dt,new SpatialGamepadRumble.Input(signed,tireSoundGain,Math.Max(boxHit+wheelHit,groundHit>180?groundHit:0),
-                        frontLoad,rearLoad,curbImpulse,absActive));
+                        frontLoad,rearLoad,curbImpulse,absActive,spatialSession!=null?TickBlow:0));
                 }
-                if(drivingAudio!=null&&!soundMuted&&(!scriptedDrive||soundRecorder!=null))
-                {
-                    pendingShift|=previousGear!=powertrain.Gear;
-                    if(solver.BoxContactImpulseCount>previousHits||wheelHit>0)
-                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain((solver.BoxContactImpulse-previousImpulse).magnitude+wheelHit));
-                    var groundDelta=solver.PlaneContactImpulse-previousGroundImpulse;
-                    // Ignore ordinary small resting support impulses.
-                    // A pole that comes down rings, fainter from further away.
-                    if(cityLife!=null&&cityLife.Poles.Clang>0)
-                    {
-                        float away=(cityLife.Poles.ClangAt-spatialSession.Center).magnitude,blow=cityLife.Poles.TakeClang();
-                        pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(blow*2)*Mathf.Clamp01(8/(8+away)));
-                    }
-                    if(groundDelta.magnitude>180f)pendingImpact=Mathf.Max(pendingImpact,RefinedDrivingSound.ImpactGain(groundDelta.magnitude)*.6f);
-                }
+                HearTick(previousGear,previousHits,previousImpulse,previousGroundImpulse,hubHit);
                 for(int i=0;i<4;i++)
                 {
                     var c=(RefinedSuspensionSupport.Corner)i;
@@ -1804,7 +1790,7 @@ namespace VectorLab.Research
         {
             if(soundRecorder==null||soundRecorder.Samples==0)throw new InvalidOperationException("No sound reached the listener");
             soundRecorder.Save(path);
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB SOUND | {path} | {soundRecorder.Samples/soundRecorder.Channels/(float)soundRecorder.Rate:F1} s at {soundRecorder.Rate} Hz | peak {soundRecorder.Peak():F2}"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB SOUND | {path} | {soundRecorder.Samples/soundRecorder.Channels/(float)soundRecorder.Rate:F1} s at {soundRecorder.Rate} Hz | peak {soundRecorder.Peak():F2} | {drivingAudio?.Cost()??0:F2} % of one core"));
         }
         private void CreateDrivingAudio()
         {
@@ -1818,14 +1804,6 @@ namespace VectorLab.Research
                 drivingAudio=new RefinedDrivingAudio(transform,spatialSession!=null?spatialSession.Car.Cylinders:4);
             }
             catch(Exception e){Debug.LogWarning("Driving audio unavailable: "+e.Message,this);}
-        }
-        private void UpdateDrivingAudio()
-        {
-            if(drivingAudio==null)return;
-            drivingAudio.Distance=CarDistance;drivingAudio.Inside=InDriverSeat;
-            drivingAudio.Update(running&&!failed&&!soundMuted&&solver!=null,powertrain.EngineRpm,
-                powertrain.Shifting?.08:Math.Max(lastThrottle,lastReverse),DrivingForwardSpeed,pendingImpact,pendingShift,Time.unscaledDeltaTime,weather.Rain,weather.Film,controls,powertrain.Lever,spatialParkingBrake);
-            pendingImpact=0;pendingShift=false;
         }
         private void CycleDrivingCamera()
         {
@@ -2027,7 +2005,7 @@ namespace VectorLab.Research
             if(wave>=0&&wave+1<arguments.Length)
             {
                 var ears=UnityEngine.Object.FindFirstObjectByType<AudioListener>();if(ears==null)throw new InvalidOperationException("No listener to record");
-                soundRecorder=ears.gameObject.AddComponent<DrivingSoundRecorder>();soundRecorder.Begin(seconds+2);
+                soundRecorder=ears.gameObject.AddComponent<DrivingSoundRecorder>();soundRecorder.Begin(seconds+2);drivingAudio?.Cost();
             }
             yield return null;
             int pauses=0,collections=GC.CollectionCount(0);int firstCollections=collections;long heap=GC.GetTotalMemory(false);double allocated=0;var slow=new System.Text.StringBuilder();int slowCount=0;
@@ -2048,7 +2026,7 @@ namespace VectorLab.Research
                 if(CityActive)
                 {
                     // Along the avenue in the own lane, behind whoever is ahead and stopping at red.
-                    scriptedSteer=Mathf.Clamp(6*(Mathf.Atan2(-DrivingCenter.x,10)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
+                    scriptedSteer=Mathf.Clamp(6*(Mathf.Atan2(KerbAim(time)-DrivingCenter.x,10)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
                     float room=cityLife.RoomAhead(),pace=Mathf.Min(13,Mathf.Sqrt(Mathf.Max(0,2*3*(room-2))));
                     scriptedThrottle=DrivingForwardSpeed<pace-.5f?.6f:0;scriptedBrake=DrivingForwardSpeed>pace+1?.45f:room<2.5f?.4f:0;
                 }
@@ -2998,7 +2976,7 @@ namespace VectorLab.Research
         {
             gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseFuel();ResetFuel();
             DrivingEffectsSlot.Current?.End();
-            drivingAudio?.Dispose();drivingAudio=null;pendingImpact=0;pendingShift=false;tireSoundGain=0;
+            drivingAudio?.Dispose();drivingAudio=null;ResetSounds();
             binding=null;components=null;solver=null;model=null;drivingRig=null;spatialSession=null;drivingLayout=null;
             tickClock.Reset();spatialRenderDirty=false;spatialPoseInterpolated=false;spatialSnapshots=null;
             renderedTopology=-1;beamGeometryDirty=true;framePhysicsMs=0;simulationRate=0;Array.Clear(cachedPanelCounts,0,5);

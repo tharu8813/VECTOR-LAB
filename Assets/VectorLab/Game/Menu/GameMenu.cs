@@ -189,6 +189,7 @@ namespace VectorLab.Game.Menu
                     int most=GameSettings.UiScales.Length-1;
                     Settings.UiScale=GameSettings.UiScales[Math.Max(0,Math.Min(most,Array.IndexOf(GameSettings.UiScales,Settings.UiScale)+direction))];break;
                 case "Units":Settings.Mph=!Settings.Mph;break;
+                case "Captions":Settings.Captions=!Settings.Captions;break;
                 case "Fullscreen":Settings.Fullscreen=!Settings.Fullscreen;displayPending=true;break;
                 case "Resolution":
                     var sizes=host.Resolutions;int at=-1;
@@ -314,7 +315,7 @@ namespace VectorLab.Game.Menu
                     Add("UiScale",Text("UiScale"),RowKind.Choice,Percent(Settings.UiScale));
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
                     Heading("Head.Sound");
-                    Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);break;
+                    Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);Toggle("Captions",Settings.Captions);break;
                 case MenuPage.Driving:
                     Heading("Head.Car");
                     Add("Gears",Text("Gears"),RowKind.Choice,Text("Gears."+Settings.Gears));

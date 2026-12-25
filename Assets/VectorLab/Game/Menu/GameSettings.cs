@@ -52,7 +52,11 @@ namespace VectorLab.Game.Menu
         public float Volume=1,SteeringSensitivity=1;
         // Turning the view with the mouse or the right stick, and the size of texts and instruments.
         public const float MinCameraSpeed=.25f,MaxCameraSpeed=2,MaxCameraShake=1.5f;
-        public static readonly float[] UiScales={.8f,.9f,1,1.1f,1.2f};
+        public static readonly float[] UiScales={.8f,.9f,1,1.1f,1.2f,1.35f,1.5f};
+        // The menus are full pages and do not fit beyond this.
+        public const float MostMenuScale=1.2f;
+        // Important sounds in words while driving.
+        public bool Captions;
         public float CameraSpeed=1,CameraShake=1,SpeedView=1,UiScale=1;
         // Whether the camera looks a little where the car slides to.
         public bool SlideView=true;
@@ -215,7 +219,7 @@ namespace VectorLab.Game.Menu
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
             Line("height",Height.ToString(CultureInfo.InvariantCulture));
             Line("fullscreen",Flag(Fullscreen));
-            Line("volume",Number(Volume));
+            Line("volume",Number(Volume));Line("captions",Flag(Captions));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
@@ -268,6 +272,7 @@ namespace VectorLab.Game.Menu
             }
             if(Has("fullscreen",out item))bad|=!Flagged(item,ref settings.Fullscreen);
             if(Has("volume",out item))bad|=!Ranged(item,0,1,ref settings.Volume);
+            if(Has("captions",out item))bad|=!Flagged(item,ref settings.Captions);
             if(Has("mph",out item))bad|=!Flagged(item,ref settings.Mph);
             if(Has("steeringSensitivity",out item))bad|=!Ranged(item,MinSensitivity,MaxSensitivity,ref settings.SteeringSensitivity);
             if(Has("speedView",out item))bad|=!Ranged(item,0,1,ref settings.SpeedView);
