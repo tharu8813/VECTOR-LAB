@@ -71,6 +71,7 @@ namespace VectorLab.Research
         // Where the driver looks from, in the car as it was made.
         public Vector3 DriverEye=>seat.Eye;
         public Vector3 Eyes(float yaw)=>DriverHead.Eye(seat,yaw);
+        public DriverSeat Seat=>seat;
         private DriverSeat seat;
         private Piece cushion,backrest;
         // Moves the seat, and turns the mirrors to the eyes of the driver in it.

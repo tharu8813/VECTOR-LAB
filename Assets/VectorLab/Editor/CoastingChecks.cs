@@ -44,8 +44,22 @@ namespace VectorLab
             var fast=Car(RefinedDrivingTrack.Mode.Runway);while(fast.ForwardSpeed<25)fast.Step(new RefinedSpatialDrivingSession.Input(1f,0f,0f,0f));
             float from=fast.ForwardSpeed;for(int i=0;i<600;i++)fast.Step(new RefinedSpatialDrivingSession.Input(0f,0f,0f,0f));double slows=(from-fast.ForwardSpeed)/5;
             Require(slows>.25&&slows<1.2,F($"Slows gently at speed: {slows:F2} m/s2"));
-            string back=Backwards();
+            string back=Backwards()+Hills();
             Debug.Log("VECTOR LAB COASTING PASS | "+string.Join(" | ",log)+F($" | from 90 km/h {slows:F2} m/s2 | ")+back);
+        }
+        // Stopped on a hill the car sinks back a little; the pedal has to be stronger than that.
+        private static string Hills()
+        {
+            var gone=new float[6];
+            System.Threading.Tasks.Parallel.For(0,6,k=>
+            {
+                var s=Car(RefinedDrivingTrack.Mode.Meadow);float gas=k<3?1:.6f,steer=(k%3-1)*.25f;
+                void Drive(double seconds,float g,float b,float to=0){for(int i=0;i<seconds*120;i++)s.Step(new RefinedSpatialDrivingSession.Input(g,0f,b,to));}
+                Drive(6,gas,0);Drive(2,gas,0,steer);Drive(12,0,.7f);Require(Math.Abs(s.ForwardSpeed)<.2f,"Stops on the meadow");
+                Drive(3,1,0);gone[k]=s.ForwardSpeed;
+            });
+            Require(gone.Min()>4,F($"Pulls away on a hill: {string.Join(" ",gone.Select(v=>v.ToString("F1",CultureInfo.InvariantCulture)))} m/s after 3 s"));
+            return F($"| away on a hill {gone.Min():F1} to {gone.Max():F1} m/s after 3 s");
         }
         private static string Backwards()
         {

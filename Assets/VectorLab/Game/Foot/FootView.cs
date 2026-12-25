@@ -69,10 +69,10 @@ namespace VectorLab.Research
         public Vector3 Hip { get; private set; }
         public void Hide(){if(root.activeSelf)root.SetActive(false);}
         // In the seat, or on the way out of the car. The car's place and turn, and how far the figure still is from that way.
-        public void DrawInCar(CarModel.Hinged door,double t,double steering,double seconds,Vector3 car,Quaternion turn,Vector3 off,float offTurn,float ground,bool head)
+        public void DrawInCar(CarModel.Hinged door,double t,double steering,double seconds,Vector3 car,Quaternion turn,Vector3 off,float offTurn,float ground,bool head,DriverSeat place=default)
         {
             if(!root.activeSelf)root.SetActive(true);
-            if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis);stance.Reset();
+            if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
             root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;Place(pelvis,head);

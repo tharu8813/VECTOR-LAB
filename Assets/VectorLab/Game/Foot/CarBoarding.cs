@@ -90,11 +90,13 @@ namespace VectorLab.Research
             return door.HingeA+v*c+Vector3.Cross(axis,v)*s+axis*(Vector3.Dot(axis,v)*(1-c));
         }
         // Steering in degrees at the hands, to the right. Ground: its height under the way out, in the frame of the car.
-        public void Pose(double t,double steering,double seconds,float ground,Turn[] local,out Vector3 pelvis)
+        public void Pose(double t,double steering,double seconds,float ground,Turn[] local,out Vector3 pelvis,DriverSeat place=default)
         {
             t=Math.Max(0,Math.Min(End,t));Idle(seconds,out var stand);var sway=stand-standing;
             double yaw=Row(body,t,4),lean=Row(body,t,5),bow=Row(body,t,6),seat=1-Ease((t-1.2)/.8);
-            pelvis=new Vector3((float)Row(body,t,1),(float)Row(body,t,2),(float)Row(body,t,3))+sway*(float)(1-seat)+Vector3.up*(ground*(float)(1-seat));
+            // Along with the seat. From far back the shoulders come forward to reach the wheel.
+            lean-=place.Lean*(place.Lean>0?.7:1)*seat;double reach=16+Math.Max(0,-place.Slide/DriverSeat.MostSlide)*8+Math.Max(0,place.Lean/DriverSeat.MostLean)*8;
+            pelvis=new Vector3((float)Row(body,t,1),(float)Row(body,t,2),(float)Row(body,t,3))+sway*(float)(1-seat)+place.Shift*(float)seat+Vector3.up*(ground*(float)(1-seat));
             Turn Of(double k,double back)=>Turn.About(1,-yaw)*Turn.About(0,lean*k+back);
             void Put(Bone b,Turn q)=>world[(int)b]=q*idle[(int)b];
             // The eyes go to the door, then to where the feet go.
@@ -102,7 +104,7 @@ namespace VectorLab.Research
             Put(Bone.Pelvis,Of(1,0));Put(Bone.Spine,Of(1,bow*.4));Put(Bone.Spine1,Of(1,bow*.8));Put(Bone.Spine2,Of(1,bow*1.2));
             Put(Bone.Neck,Turn.About(1,-look*.4)*Of(.6,bow*.6+down*.4));Put(Bone.Head,Turn.About(1,-look)*Of(.12,down));
             var chest=Of(1,bow*1.2);var hang=Of(.35,0);
-            foreach(var c in new[]{Bone.LeftClavicle,Bone.RightClavicle}){Put(c,chest*Turn.About(1,(c==Bone.LeftClavicle?1:-1)*16*seat));for(int k=1;k<4;k++)Put(c+k,hang);}
+            foreach(var c in new[]{Bone.LeftClavicle,Bone.RightClavicle}){Put(c,chest*Turn.About(1,(c==Bone.LeftClavicle?1:-1)*reach*seat));for(int k=1;k<4;k++)Put(c+k,hang);}
             Reach(pelvis);FootMiss=HandMiss=0;
             var ahead=Turn.About(1,-yaw)*Vector3.forward;var aside=Turn.About(1,-yaw)*new Vector3(1,0,0);
             for(int side=-1;side<=1;side+=2)

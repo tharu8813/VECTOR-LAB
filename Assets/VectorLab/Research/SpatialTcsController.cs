@@ -44,7 +44,8 @@ namespace VectorLab.Research
             double direction=Math.Sign(requested),u=direction*speed;
             // Opposite travel uses the strict legacy limit; the normal
             // powertrain also prevents drive against existing motion.
-            double rimLimit=RimCeiling(u,radius,inertia,load,surface,dt,compensateLaunch&&u>=0,requested>0&&speed>0?driftAllowance:0,wholeFriction);
+            // A road car that sinks back a little on a slope still has to pull away.
+            double rimLimit=RimCeiling(u,radius,inertia,load,surface,dt,compensateLaunch&&(u>=0||wholeFriction&&u>-LaunchFadeStart),requested>0&&speed>0?driftAllowance:0,wholeFriction);
             double room=(rimLimit/radius-direction*omega)*inertia/dt;
             return direction*Math.Min(Math.Abs(requested),Math.Max(0,room));
         }

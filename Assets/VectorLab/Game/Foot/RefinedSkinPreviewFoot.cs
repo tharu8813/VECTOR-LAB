@@ -118,13 +118,13 @@ namespace VectorLab.Research
             if(!HasDriver||spatialSession==null||boardWay==0&&OnFoot)return;
             if(footView==null){var people=CityView.Figures();if(people==null)return;footView=new FootView(people,FootFigure,transform,(name,color)=>MakeMaterial(name,color));}
             carView.Cabin(out var at,out var turn);
-            if(boardWay==0){footView.DrawInCar(carView.Model.Panels[DriverDoor],0,steering*CarView.SteeringRatio,footClock,at,turn,Vector3.zero,0,0,!InDriverSeat||viewBlend>.25f);return;}
+            if(boardWay==0){footView.DrawInCar(carView.Model.Panels[DriverDoor],0,steering*CarView.SteeringRatio,footClock,at,turn,Vector3.zero,0,0,!InDriverSeat||viewBlend>.25f,carView.Seat);return;}
             double before=boardTime;if(!boardHeld)boardTime+=boardWay*dt;float angle=CarBoarding.Door(boardTime);carPanels.Work(DriverDoor,angle);
             bool Over(double t)=>before<t!=boardTime<t;
             if(Over(CarBoarding.Unlatch)||Over(CarBoarding.Latch))FootNoise(FootSound.Kind.Door,Over(CarBoarding.Unlatch)==boardWay>0?.22f:.5f);
             float k=boardWay<0?Mathf.Clamp01((float)(boardTime-(CarBoarding.End-.45))/.45f):0;k=k*k*(3-2*k);
             var stand=at+turn*CarBoarding.Beside;float ground=(float)footGround(stand.x,stand.z)-stand.y;
-            footView.DrawInCar(carView.Model.Panels[DriverDoor],boardTime,steering*CarView.SteeringRatio,footClock,at,turn,boardOff*k,boardOffTurn*k,ground,true);
+            footView.DrawInCar(carView.Model.Panels[DriverDoor],boardTime,steering*CarView.SteeringRatio,footClock,at,turn,boardOff*k,boardOffTurn*k,ground,true,carView.Seat);
             foot.Position=foot.Before=new TrafficVector(footView.Hip.x,footView.Hip.z);
             if(boardTime>=CarBoarding.End&&boardWay>0){var p=BoardPlace(CarBoarding.Beside);foot=new FootPlayer(p,footWorld.Car.Heading);boardWay=0;boardOff=Vector3.zero;}
             else if(boardTime<=0&&boardWay<0){boardWay=0;boardOff=Vector3.zero;KeepView(.9f);EndWalk();cameraOrbit.Center();cameraSnap=true;}
