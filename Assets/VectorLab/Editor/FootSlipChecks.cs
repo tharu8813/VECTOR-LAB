@@ -16,15 +16,15 @@ namespace VectorLab
         // Speed over the ground of the lower foot, frame by frame.
         public static Slip Measure(TownPeople all,double seconds,Func<double,(TrafficVector Wish,bool Run)> plan,double from=.0)
         {
-            var who=all.People[10];var pose=new FootPose(all,who);var stance=new FootStance(pose);var p=new FootPlayer(default,0);var w=new FootWorld();
+            var who=all.People[10];var pose=new FootPose(all,who);var stance=new FootStance(pose);var p=new FootPlayer(default,0){Steps=new FootSteps(all,who)};var w=new FootWorld();
             var car=new FootWorld.Hull{At=new TrafficVector(900,900),HalfLength=2,HalfWidth=1,Own=true};var local=new TownPeople.Turn[TownPeople.Bones];
             var s=new Slip();int n=0;Vector3 l0=default,r0=default,bl0=default,br0=default;bool any=false;
             for(int f=0;f<seconds*60;f++)
             {
                 var plan_=plan(f/60.0);for(int k=0;k<2;k++){w.Gather(p.Position,car);p.Step(plan_.Wish,plan_.Run,w);}
                 double c=Math.Cos(p.Heading),d=Math.Sin(p.Heading);Vector3 On(Vector3 q)=>new Vector3((float)(p.Position.X+q.x*d+q.z*c),q.y,(float)(p.Position.Z-q.x*c+q.z*d));
-                pose.Pose(p.Stride,p.Speed,f/60.0,0,local,out var pelvis);pose.Feet(local,pelvis,out var bl,out var br);bl=On(bl);br=On(br);
-                stance.Stand(p.Position.X,p.Position.Z,p.Heading,p.Speed,0,1/60f,(x,z)=>0,local,ref pelvis);pose.Feet(local,pelvis,out var l,out var r);l=On(l);r=On(r);
+                pose.Pose(p.Stride,p.Speed,f/60.0,0,local,out var pelvis);p.Steps.Lay(local,ref pelvis,1,0);bool? onL=null,onR=null;if(p.Steps.Stands(out bool sl,out bool sr)){onL=sl;onR=sr;}pose.Feet(local,pelvis,out var bl,out var br);bl=On(bl);br=On(br);
+                stance.Stand(p.Position.X,p.Position.Z,p.Heading,p.Speed,0,1/60f,(x,z)=>0,local,ref pelvis,onL,onR);pose.Feet(local,pelvis,out var l,out var r);l=On(l);r=On(r);
                 if(any&&f/60.0>=from)
                 {
                     double Flat(Vector3 a,Vector3 b){double x=a.x-b.x,z=a.z-b.z;return Math.Sqrt(x*x+z*z)*60;}

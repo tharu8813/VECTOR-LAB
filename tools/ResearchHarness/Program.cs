@@ -248,6 +248,7 @@ internal static class Program
         yield return ("body-wobble",VectorLab.BodyWobbleChecks.Run);
         yield return ("wheel-loss",VectorLab.WheelLossChecks.Run);
         yield return ("foot-slip",VectorLab.FootSlipChecks.Run);
+        yield return ("foot-steps",VectorLab.FootStepsChecks.Run);
         yield return ("car-boarding",VectorLab.CarBoardingChecks.Run);
         yield return ("fuel",VectorLab.FuelChecks.Run);
         yield return ("fuel-drive",VectorLab.FuelChecks.Drive);

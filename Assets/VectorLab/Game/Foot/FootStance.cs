@@ -16,7 +16,7 @@ namespace VectorLab.Research
         // A foot that stands stays where it is on the map until it is lifted.
         private struct Foot
         {
-            public bool Held,Stepping;
+            public bool Held,Stepping,Led;
             // Where it is held; what is left of that after lifting; seconds since then.
             public double X,Z,Yaw,LeftX,LeftZ,LeftYaw;public float Since,Lift;
         }
@@ -25,9 +25,11 @@ namespace VectorLab.Research
         private static double Wrap(double a)=>Math.IEEERemainder(a,2*Math.PI);
         private static double Ease(double t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
         // px, pz: where the move puts the ball of the foot; high: above its standing height.
-        private static void Hold(ref Foot f,bool otherSteps,double px,double pz,double heading,float high,double speed,float dt)
+        private static void Hold(ref Foot f,bool otherSteps,double px,double pz,double heading,float high,double speed,float dt,bool? stands=null)
         {
-            f.Since+=dt;f.Lift=0;bool still=speed<.12;
+            f.Since+=dt;f.Lift=0;bool still=speed<.12&&!stands.HasValue;if(stands.HasValue)high=stands.Value?0:1;
+            // A recorded turn keeps the standing foot where it points by itself.
+            bool led=stands.HasValue;if(led&&!f.Led&&f.Held)f.LeftYaw=Wrap(f.Yaw-heading);f.Led=led;if(led&&f.Held){f.LeftYaw*=Math.Exp(-9*dt);f.Yaw=heading+f.LeftYaw;}
             if(f.Stepping)
             {
                 // One small step to stand comfortably again.
@@ -48,12 +50,12 @@ namespace VectorLab.Research
                 if(f.Held)return;
             }
             double rest=1-Ease(f.Since/Settle);f.X=px+f.LeftX*rest;f.Z=pz+f.LeftZ*rest;f.Yaw=heading+f.LeftYaw*rest;
-            if(!f.Stepping&&(still||high<.03f&&f.Since>.09f))f.Held=true;
+            if(!f.Stepping&&(still||high<.03f&&f.Since>.09f)){f.Held=true;f.LeftYaw*=rest;}
         }
         public FootStance(FootPose pose){this.pose=pose;}
         public void Reset(){ready=false;}
         // Place and heading (radians) of the figure on the map; the ground as it is drawn.
-        public void Stand(double x,double z,double heading,double speed,double lying,float dt,Func<double,double,double> ground,Turn[] local,ref Vector3 pelvis)
+        public void Stand(double x,double z,double heading,double speed,double lying,float dt,Func<double,double,double> ground,Turn[] local,ref Vector3 pelvis,bool? standsL=null,bool? standsR=null)
         {
             double fx=Math.Cos(heading),fz=Math.Sin(heading);
             float Ground(Vector3 p,double ahead)=>(float)ground(x+p.x*fz+(p.z+ahead)*fx,z-p.x*fx+(p.z+ahead)*fz);
@@ -74,7 +76,7 @@ namespace VectorLab.Research
             if(lying>0||fresh){footL=new Foot{Held=true,X=lx,Z=lz,Yaw=heading};footR=new Foot{Held=true,X=rx,Z=rz,Yaw=heading};}
             else
             {
-                Hold(ref footL,footR.Stepping,lx,lz,heading,l.y-pose.Sole,speed,dt);Hold(ref footR,footL.Stepping,rx,rz,heading,r.y-pose.Sole,speed,dt);
+                Hold(ref footL,footR.Stepping,lx,lz,heading,l.y-pose.Sole,speed,dt,standsL);Hold(ref footR,footL.Stepping,rx,rz,heading,r.y-pose.Sole,speed,dt,standsR);
                 Vector3 In(in Foot f,double px,double pz,out double yaw){double dx=f.X-px,dz=f.Z-pz;yaw=Wrap(f.Yaw-heading)*180/Math.PI;return new Vector3((float)(dx*fz-dz*fx),f.Lift,(float)(dx*fx+dz*fz));}
                 shiftL=In(footL,lx,lz,out yawL);shiftR=In(footR,rx,rz,out yawR);
             }

@@ -15,7 +15,7 @@ namespace VectorLab.Research
             LeftThigh, LeftCalf, LeftFoot, LeftToe, RightThigh, RightCalf, RightFoot, RightToe }
         public const int Bones=22,Parts=3,Levels=3;
         public static readonly int[] Parent={-1,0,1,2,3,4,3,6,7,8,3,10,11,12,0,14,15,16,0,18,19,20};
-        public const string Magic="VLMAN2";
+        public const string Magic="VLMAN3";
         public struct Turn
         {
             public float X,Y,Z,W;
@@ -67,6 +67,22 @@ namespace VectorLab.Research
         public Move Of(Person p,Kind kind)=>Moves[(p.Woman?0:Kinds)+(int)kind];
         public Move[] Moves;
 
+        // A move with a beginning and an end, thirty pictures a second. Along is the way made, in
+        // lengths of the leg, Left the turn made, in degrees; the body is what is left without them.
+        public sealed class Passage
+        {
+            public string Name;
+            public int Frames;
+            public float Seconds;
+            public float[] Along,Left;
+            public Turn[] Turns;
+            public Vector3[] Hips;
+        }
+        public enum Once { WalkStart, WalkStop, RunStart, RunStop, Left90, Right90, Left180 }
+        public const int Onces=7;
+        public Passage[] Passages;
+        public Passage Of(Person p,Once once)=>Passages[(p.Woman?0:Onces)+(int)once];
+
         public static TownPeople Parse(byte[] data)
         {
             if(data==null)throw new ArgumentNullException(nameof(data));
@@ -99,7 +115,14 @@ namespace VectorLab.Research
                         m.Turns=new Turn[m.Frames*Bones];m.Hips=new Vector3[m.Frames];
                         for(int f=0;f<m.Frames;f++){m.Hips[f]=P();for(int b=0;b<Bones;b++)m.Turns[f*Bones+b]=T();}
                     }
-                    if(all.Moves.Length!=2*Kinds||r.BaseStream.Position!=data.Length)throw new ArgumentException("Extra data");
+                    all.Passages=new Passage[Count(64)];
+                    for(int i=0;i<all.Passages.Length;i++)
+                    {
+                        var m=all.Passages[i]=new Passage{Name=r.ReadString(),Frames=Count(600),Seconds=N()};if(m.Frames<2||m.Seconds<=0)throw new ArgumentException("Move length");
+                        m.Turns=new Turn[m.Frames*Bones];m.Hips=new Vector3[m.Frames];m.Along=new float[m.Frames];m.Left=new float[m.Frames];
+                        for(int f=0;f<m.Frames;f++){m.Along[f]=N();m.Left[f]=r.ReadSingle();if(!(Math.Abs(m.Left[f])<400))throw new ArgumentException("Turn");m.Hips[f]=P();for(int b=0;b<Bones;b++)m.Turns[f*Bones+b]=T();}
+                    }
+                    if(all.Passages.Length!=2*Onces||all.Moves.Length!=2*Kinds||r.BaseStream.Position!=data.Length)throw new ArgumentException("Extra data");
                     return all;
                 }
             }

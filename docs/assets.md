@@ -19,9 +19,9 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 - Source: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), branch master, 150 files (16 adults, 56 moves, licence), each checked against the git hash GitHub lists for it.
 - License: MIT, copyright (c) 2020 Microsoft. Full text: `Assets/VectorLab/Game/City/Rocketbox-license.txt`; it has to travel with every release.
 - People: Female_Adult 01, 03, 05, 08, 11, 14; Male_Adult 01, 04, 05, 08, 12, 16; Business_Female 01, 03; Business_Male 01, 04. No children, because people can be hit by cars.
-- Changes: 81 bones joined into 22, two simpler shapes for further away, pictures shrunk to 1024 pixels, fifteen moves each for women and for men: standing (4 ways), three walks, three runs, telephone at the ear and in the hand, talking, listening, holding an umbrella and sitting. The fall and the way up again are our own (`PersonFall`).
+- Changes: 81 bones joined into 22, two simpler shapes for further away, pictures shrunk to 1024 pixels, fifteen moves each for women and for men: standing (4 ways), three walks, three runs, telephone at the ear and in the hand, talking, listening, holding an umbrella and sitting, and seven that happen once: starting and stopping a walk and a run, and three turns on the spot. The fall and the way up again are our own (`PersonFall`).
 - Pictures: `node tools/PeopleImport/textures.cjs <library> <png folder>`, then `tools/PeopleImport/convert.ps1`.
-- Result: `Assets/VectorLab/Game/City/Resources/People/People.bytes`, made in Unity by `VectorLab.PeopleImport.Create` with `VECTOR_ROCKETBOX` naming the library's folders with ; between them, SHA-256 `994c7a000d20c36777b1b13bb79df388e72607fcf3d12229c6886b2a30514c8c`. +X right, +Y up from the soles, +Z forward, metres.
+- Result: `Assets/VectorLab/Game/City/Resources/People/People.bytes`, made in Unity by `VectorLab.PeopleImport.Create` with `VECTOR_ROCKETBOX` naming the library's folders with ; between them, SHA-256 `b48b6867964a4fe8655f7b92506123cf0879f119b2d2aeaa7e54e4d2d4954a32`. +X right, +Y up from the soles, +Z forward, metres.
 
 ## Street furniture (the town)
 

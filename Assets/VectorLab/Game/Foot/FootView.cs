@@ -59,6 +59,7 @@ namespace VectorLab.Research
             renderer=root.AddComponent<SkinnedMeshRenderer>();renderer.sharedMesh=mesh;renderer.bones=bones;renderer.rootBone=root.transform;renderer.sharedMaterials=materials.ToArray();
             renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.4f,2.6f,4.2f));renderer.skinnedMotionVectors=false;
         }
+        public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;
         private Vector3? handAim;
         private Vector3 handAt;
@@ -92,11 +93,13 @@ namespace VectorLab.Research
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
         }
         // Gives back the height of the ground the figure stands on, smoothed over kerbs.
-        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false)
+        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1)
         {
             if(!root.activeSelf)root.SetActive(true);
-            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
-            Close(0,0);stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis);
+            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);bool? standL=null,standR=null;
+            if(steps!=null){steps.Lay(turns,ref pelvis,part,lying);lean*=1-steps.Share(part);if(lying<=0&&steps.Stands(out bool onL,out bool onR)){standL=onL;standR=onR;}}
+            if(lying<=0)FootPose.Carry(turns,lean,bank,gaze);
+            Close(0,0);stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             // One hand cannot hold two things.
             float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue;
             if(handAim.HasValue)handAt=handAim.Value;handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);

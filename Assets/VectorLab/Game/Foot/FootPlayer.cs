@@ -25,6 +25,8 @@ namespace VectorLab.Research
         public double Bend { get; private set; }
         public double Gaze { get; private set; }
         private double effort;
+        // The recorded first and last steps, for a player who is seen.
+        public FootSteps Steps;
         private bool bumped;
         public int Falls { get; private set; }
         // How fast the last thing was that knocked them over.
@@ -33,7 +35,7 @@ namespace VectorLab.Research
         // The wish is a direction on the map; its length, up to 1, is how briskly.
         public void Step(TrafficVector wish,bool run,FootWorld world)
         {
-            Before=Position;HeadingBefore=Heading;StrideBefore=Stride;LyingBefore=Lying;SpeedBefore=Speed;Since+=Dt;
+            Before=Position;HeadingBefore=Heading;StrideBefore=Stride;LyingBefore=Lying;SpeedBefore=Speed;Since+=Dt;if(State!=Doing.Upright)Steps?.Release();
             if(State==Doing.Upright)Go(wish,run,world);
             else if(State==Doing.Down)
             {
@@ -63,12 +65,13 @@ namespace VectorLab.Research
                 world.Slope(Position.X,Position.Z,out double dx,out double dz);var f=TrafficVector.FromAngle(Heading);
                 target*=TrafficMath.Clamp(1-1.1*Math.Max(0,dx*f.X+dz*f.Z),.4,1);
             }
+            bool led=false;double forward=0,round=double.NaN;if(Steps!=null)led=Steps.Guide(this,asked,off,run,target,effort,bumped,out forward,out round);
             // The faster, the wider the bend.
             double most=Math.Min(TurnRate,Grip/Math.Max(.5,pace)),spin=TrafficMath.Clamp(off*7,-most,most);
-            Spin+=TrafficMath.Clamp(spin-Spin,-26*Dt,26*Dt);Heading=Math.IEEERemainder(Heading+Spin*Dt,2*Math.PI);
+            if(led&&!double.IsNaN(round))Spin=round;else Spin+=TrafficMath.Clamp(spin-Spin,-26*Dt,26*Dt);Heading=Math.IEEERemainder(Heading+Spin*Dt,2*Math.PI);
             var ahead=TrafficVector.FromAngle(Heading);double along=effort,was=along;var aside=bumped?default:Velocity-ahead*TrafficVector.Dot(Velocity,ahead);double slip=aside.Length,hold=9*Dt;
             double gain=(run?RunStart:WalkStart)*(1-.35*Math.Min(1,along/Run)),brake=along>Walk+.2?RunStop:WalkStop;
-            bumped=false;along+=TrafficMath.Clamp(target-along,-brake*Dt,gain*Dt);effort=along;Velocity=ahead*along+(slip>hold?aside*(1-hold/slip):default);
+            bumped=false;along=led?forward:along+TrafficMath.Clamp(target-along,-brake*Dt,gain*Dt);effort=along;Velocity=ahead*along+(slip>hold?aside*(1-hold/slip):default);
             Drive+=((along-was)/Dt-Drive)*6*Dt;Bend+=(Spin*pace-Bend)*7*Dt;Gaze+=(TrafficMath.Clamp(off,-1.1,1.1)-Gaze)*6*Dt;
         }
         private bool Covered(FootWorld world)

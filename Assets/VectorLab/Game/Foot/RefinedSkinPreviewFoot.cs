@@ -27,9 +27,10 @@ namespace VectorLab.Research
         private AudioSource footVoice;
         private readonly Dictionary<(FootSound.Kind,int),AudioClip> footClips=new Dictionary<(FootSound.Kind,int),AudioClip>();
         private int footTread;
+        private bool footLed;
         // For checks and pictures: walks by itself.
         private (TrafficVector Wish,bool Run)? footScript;
-        private readonly List<(FootView View,double X,double Z,double Heading,double Stride,double Speed,double Lying)> footFilm=new List<(FootView,double,double,double,double,double,double)>();
+        private readonly List<(FootView View,double X,double Z,double Heading,double Stride,double Speed,double Lying,FootSteps Steps)> footFilm=new List<(FootView View,double X,double Z,double Heading,double Stride,double Speed,double Lying,FootSteps Steps)>();
         private bool OnFoot=>foot!=null;
         // The way out of the car (1) or in (-1), and where on it; 0 when neither.
         private const int DriverDoor=2;
@@ -202,10 +203,13 @@ namespace VectorLab.Research
         {
             if(foot==null)return;
             footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));int falls=foot.Falls;
+            if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
             if(boardWay==0)foot.Step(footWish,footRun,footWorld);cityLife?.OnFoot(foot.Position,foot.Velocity);
             if(foot.Falls!=falls)FootNoise(FootSound.Kind.Fall,Mathf.Clamp((float)foot.Blow*.08f,.35f,1));
-            int tread=(int)Math.Floor(foot.Stride*2+.04);if(tread==footTread)return;footTread=tread;
-            if(foot.Speed>.3)FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,Mathf.Lerp(.16f,.42f,(float)(foot.Speed/FootPlayer.Run)));
+            // In the first and last steps the feet of the recording are heard, else those of the round.
+            bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
+            if(tread==footTread)return;footTread=tread;
+            if(led||foot.Speed>.3)FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,Mathf.Lerp(.16f,.42f,(float)(foot.Speed/FootPlayer.Run)));
         }
         private bool SoftGround(TrafficVector p)
         {
@@ -235,7 +239,7 @@ namespace VectorLab.Research
             float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;DrawDriver(dt);DrawFuel(dt);
             if(foot==null&&footFilm.Count==0)return;
             var eye=transform.InverseTransformPoint(drivingCamera.transform.position);
-            foreach(var f in footFilm)f.View.Draw(f.X,f.Z,f.Heading,f.Stride,f.Speed,f.Lying,1,dt,FootGround,eye);
+            foreach(var f in footFilm)f.View.Draw(f.X,f.Z,f.Heading,f.Stride,f.Speed,f.Lying,1,dt,FootGround,eye,steps:f.Steps);
             if(foot==null)return;
             if(rides)
             {
@@ -244,7 +248,7 @@ namespace VectorLab.Research
             }
             double a=spatialPoseInterpolated?spatialRenderAlpha:1;var p=foot.Before+(foot.Position-foot.Before)*a;
             double heading=foot.HeadingBefore+Math.IEEERemainder(foot.Heading-foot.HeadingBefore,2*Math.PI)*a,stride=foot.StrideBefore+(foot.Stride-foot.StrideBefore)*a,speed=foot.SpeedBefore+(foot.Speed-foot.SpeedBefore)*a,lying=foot.LyingBefore+(foot.Lying-foot.LyingBefore)*a;
-            float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,Raining&&weather.Rain>.04f,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise);
+            float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,Raining&&weather.Rain>.04f,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a);
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);
             footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround);
         }
@@ -342,11 +346,22 @@ namespace VectorLab.Research
                     case "yaw":footCamera.Behind(foot.Heading);footCamera.Turn(Number(value),0);footCamera.Hold=1e6f;break;
                     case "pitch":footCamera.Turn(0,Number(value)-footCamera.Pitch);break;
                     case "zoom":footCamera.Magnify(Mathf.Log(Number(value))/Mathf.Log(.9f));break;
-                    case "person":footView.Release();footView=new FootView(CityView.Figures(),int.Parse(value),transform,(name,color)=>MakeMaterial(name,color));break;
+                    case "person":footView.Release();foot.Steps=null;footView=new FootView(CityView.Figures(),int.Parse(value),transform,(name,color)=>MakeMaterial(name,color));break;
                     case "down":foot.Knock(new TrafficVector(Math.Cos(angle),Math.Sin(angle))*3,4);break;
                     case "hud":showDrivingHud=true;break;
                     case "cycle":
-                        for(int i=0;i<8;i++)footFilm.Add((new FootView(CityView.Figures(),FootFigure,transform,(name,color)=>MakeMaterial(name,color)),foot.Position.X+i*1.15,foot.Position.Z,0,i/8.0,Number(value),0));
+                        for(int i=0;i<8;i++)footFilm.Add((new FootView(CityView.Figures(),FootFigure,transform,(name,color)=>MakeMaterial(name,color)),foot.Position.X+i*1.15,foot.Position.Z,0,i/8.0,Number(value),0,null));
+                        foot.Position=foot.Before=foot.Position+new TrafficVector(-4,0);break;
+                    // Eight moments of a start, a stop or a turn: film=walk:0:.12, stop:0:.12, run, halt, turn, back; first moment and time between.
+                    case "film":
+                        var how=value.Split(':');bool fast=how[0]=="run"||how[0]=="halt",ends=how[0]=="stop"||how[0]=="halt";
+                        for(int i=0;i<8;i++)
+                        {
+                            var view=new FootView(CityView.Figures(),FootFigure,transform,(name,color)=>MakeMaterial(name,color));var walker=new FootPlayer(default,0){Steps=view.Steps()};var empty=new FootWorld();
+                            empty.Gather(default,new FootWorld.Hull{At=new TrafficVector(900,900),HalfLength=2,HalfWidth=1});double until=Number(how[1])+i*Number(how[2])+(ends?2.4:0),turn=how[0]=="turn"?1.5:how[0]=="back"?3.1:0;
+                            for(double time=0;time<until;time+=FootPlayer.Dt)walker.Step(ends&&time>=2.4?default:TrafficVector.FromAngle(turn),fast,empty);
+                            footFilm.Add((view,foot.Position.X+i*1.15,foot.Position.Z,walker.Heading,walker.Stride,walker.Speed,0,walker.Steps));
+                        }
                         foot.Position=foot.Before=foot.Position+new TrafficVector(-4,0);break;
                     default:throw new ArgumentException("Unknown word "+part);
                 }

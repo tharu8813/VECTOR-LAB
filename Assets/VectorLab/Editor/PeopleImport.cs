@@ -20,6 +20,8 @@ namespace VectorLab
         // In the order of TownPeople.Kind.
         private static readonly string[] Clips={"idle_neutral_01","walk_neutral_01","walk_fast_01","walk_slow_01","run_slow_01","run_neutral_01","run_fast_01",
             "idle_waiting_01","idle_look_around_01","cell_phone_textmessage","cell_phone_talk_01","gestic_talk_neutral_01","gestic_listen_neutral_01","umbrella_idle_01","sit_chair_idle_neutral_01"};
+        // In the order of TownPeople.Once.
+        private static readonly string[] Passing={"walk_start","walk_stop","run_start","run_stop","turn_left_90","turn_right_90","turn_left_180"};
         public static void Create()
         {
             string from=Environment.GetEnvironmentVariable("VECTOR_ROCKETBOX");
@@ -31,7 +33,7 @@ namespace VectorLab
                 foreach(string folder in from.Split(';'))foreach(string file in Directory.GetFiles(folder,"*.fbx",SearchOption.AllDirectories))
                 {
                     // Of the moves only those that are kept.
-                    string name=Path.GetFileNameWithoutExtension(file).Replace(".max","");if(!name.Contains("ale_")&&!Clips.Any(c=>name=="f_"+c||name=="m_"+c))continue;
+                    string name=Path.GetFileNameWithoutExtension(file).Replace(".max","");if(!name.Contains("ale_")&&!Clips.Concat(Passing).Any(c=>name=="f_"+c||name=="m_"+c))continue;
                     File.Copy(file,Work+name+".fbx");
                 }
                 AssetDatabase.Refresh();
@@ -44,6 +46,7 @@ namespace VectorLab
                 var files=Directory.GetFiles(Work,"*.fbx").Select(Path.GetFileNameWithoutExtension).Where(n=>n.Contains("ale_")).OrderBy(n=>n,StringComparer.Ordinal).ToArray();
                 w.Write(files.Length);foreach(string name in files)Person(w,name);
                 w.Write(2*Clips.Length);foreach(string s in new[]{"f_","m_"})foreach(string clip in Clips)Move(w,s+clip);
+                w.Write(2*Passing.Length);foreach(string s in new[]{"f_","m_"})foreach(string clip in Passing)Passage(w,s+clip);
                 var data=stream.ToArray();TownPeople.Parse(data);File.WriteAllBytes(Out,data);AssetDatabase.ImportAsset(Out);
                 Debug.Log("PEOPLE IMPORT PASS | "+files.Length+" people, "+data.Length/1024+" KB");
             }
@@ -146,6 +149,31 @@ namespace VectorLab
             if(standing.TryGetValue(who,out float leg))return leg;var go=Load(who+Clips[0]);var bones=Kept(BonesOf(go));var clip=Clip(who+Clips[0]);
             for(float t=0;t<clip.length;t+=.1f){clip.SampleAnimation(go,t);leg=Mathf.Max(leg,bones[0].position.y-Mathf.Min(bones[17].position.y,bones[21].position.y));}
             UnityEngine.Object.DestroyImmediate(go);return standing[who]=leg;
+        }
+        // A move with a beginning and an end: the way it goes and the turn it makes are kept apart from the body.
+        private static void Passage(BinaryWriter w,string name)
+        {
+            const int rate=30;var go=Load(name);var clip=Clip(name);var bones=Kept(BonesOf(go));bool turns=name.Contains("turn");float leg=Standing(name.Substring(0,2));
+            int all=Mathf.RoundToInt(clip.length*rate)+1;clip.SampleAnimation(go,0);var turn=Facing(bones);
+            Vector3 Hip(int f){clip.SampleAnimation(go,f/(float)rate);return turn*bones[0].position;}
+            if(!turns){var way=Hip(all-1)-Hip(0);way.y=0;turn=Quaternion.Inverse(Quaternion.LookRotation(way))*turn;}
+            var hips=new Vector3[all];var left=new float[all];float ground=float.MaxValue,was=0;
+            for(int f=0;f<all;f++)
+            {
+                hips[f]=Hip(f);ground=Mathf.Min(ground,Mathf.Min(bones[17].position.y,bones[21].position.y));
+                var right=turn*((bones[11].position-bones[7].position)*.5f+(bones[18].position-bones[14].position)*1.5f);float yaw=Mathf.Atan2(right.z,right.x)*Mathf.Rad2Deg;
+                was=left[f]=f==0?yaw:was+Mathf.DeltaAngle(was,yaw);
+            }
+            float Even(Func<int,float> of,int f){float sum=0;int n=0;int r=Mathf.Min(5,Mathf.Min(f,all-1-f));for(int k=-r;k<=r;k++){sum+=of(f+k);n++;}return sum/n;}
+            Vector3 a=hips[0],b=hips[all-1];w.Write(name);w.Write(all);w.Write((all-1)/(float)rate);
+            for(int f=0;f<all;f++)
+            {
+                float s=f/(all-1f),along=turns?0:Even(k=>hips[k].z-a.z,f),yaw=turns?Even(k=>left[k],f):0;clip.SampleAnimation(go,f/(float)rate);
+                var off=turns?hips[f]-Vector3.Lerp(a,b,s):new Vector3(hips[f].x-Mathf.Lerp(a.x,b.x,s),0,hips[f].z-a.z-along);var back=Quaternion.Euler(0,yaw,0);off=back*off;
+                w.Write(along/leg);w.Write(yaw);w.Write(off.x/leg);w.Write((hips[f].y-ground)/leg-1);w.Write(off.z/leg);foreach(var q in bones)Write(w,back*turn*q.rotation);
+            }
+            Debug.Log($"MOVE {name} {clip.length:F2} s once, {(b-a).z:F2} m, turned {left[0]:F0} to {left[all-1]:F0} deg, leg {leg:F3}, toes from {ground:F3}");
+            UnityEngine.Object.DestroyImmediate(go);
         }
         private static void Move(BinaryWriter w,string name)
         {
