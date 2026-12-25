@@ -9,12 +9,12 @@ namespace VectorLab.Research
     public sealed class FootPlayer
     {
         public const double Dt=1/120.0,Radius=.27,Tall=1.75,Climb=.3;
-        // Metres per second: an easy walk and a steady run.
-        public const double Walk=1.45,Run=4;
+        // Metres per second: a brisk walk and a fast run.
+        public const double Walk=2,Run=5.8;
         // A car this fast on its way into somebody knocks them over, as it does the people of the town.
         public const double KnockSpeed=1.2,Lies=2.2,FallTime=.68,RiseTime=2.5;
         // A body has weight: it takes a step to get going, two to stop from a run, and wide bends at speed.
-        public const double WalkStart=2.5,RunStart=3.3,WalkStop=3.0,RunStop=4.6,TurnRate=5.2,Grip=6.5;
+        public const double WalkStart=3.2,RunStart=5,WalkStop=3.6,RunStop=5.6,TurnRate=5.2,Grip=8;
         public enum Doing { Upright, Down, Rise }
         public TrafficVector Position,Before,Velocity;
         public double Heading,HeadingBefore,Stride,StrideBefore,Lying,LyingBefore,Speed,SpeedBefore,Since;

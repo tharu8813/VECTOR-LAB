@@ -54,13 +54,13 @@ namespace VectorLab
                         double way=w.P.Position.X-x;near=Math.Min(near,way);far=Math.Max(far,way);longest=Math.Max(longest,time);if(w.Slide>slide){slide=w.Slide;slid=w.Slid;}if(w.Joint>joint){joint=w.Joint;where=w.Where;}
                     }
                     text+=F($" | {person}{(run?" run":" walk")}: 1 m/s after {first:F2} s, stops in {near:F2} to {far:F2} m, {longest:F2} s, slides {slide*100:F1} cm/s {slid}, joints {joint:F1} m/s {where}");
-                    Require(first<.75&&far<(run?3.4:1)&&longest<1.3,"Quick enough"+text);Require(slide<.05,"Standing feet stay"+text);Require(joint<(run?17:11),"No jump"+text);
+                    Require(first<.75&&far<(run?4.6:1.25)&&longest<1.6,"Quick enough"+text);Require(slide<.05,"Standing feet stay"+text);Require(joint<(run?22:13),"No jump"+text);
                 }
                 // Round on the spot, then off.
                 foreach(double angle in new[]{-3.1,-2.2,-1.3,-.6,.6,1.3,2.2,3.1})
                 {
                     var w=new Walker(all,person);for(int i=0;i<30;i++)w.Frame(default,false);double done=0;while(w.Clock<4){w.Frame(TrafficVector.FromAngle(angle),false);if(done==0&&w.P.Velocity.Length>1&&Math.Abs(Math.IEEERemainder(w.P.Heading-angle,2*Math.PI))<.1)done=w.Clock-.5;}
-                    text+=F($" | {person} turn {angle*57.3:F0}: off after {done:F2} s, {w.Slide*100:F1} cm/s {w.Slid}, {w.Joint:F1} m/s");Require(done>0&&done<1.9&&w.Slide<.3&&w.Joint<9,"Turns"+text);
+                    text+=F($" | {person} turn {angle*57.3:F0}: off after {done:F2} s, {w.Slide*100:F1} cm/s {w.Slid}, {w.Joint:F1} m/s");Require(done>0&&done<1.9&&w.Slide<.3&&w.Joint<10.5,"Turns"+text);
                 }
                 // Any wish at any time, with walls; the body stays whole and always gets away again.
                 var random=new System.Random(person);var room=new FootWorld(boxes:new[]{new StaticBoxContact(new Vector3(5,0,-9),new Vector3(5.2f,3,9)),new StaticBoxContact(new Vector3(-5.2f,0,-9),new Vector3(-5,3,9)),new StaticBoxContact(new Vector3(-9,0,5),new Vector3(9,3,5.2f)),new StaticBoxContact(new Vector3(-9,0,-5.2f),new Vector3(9,3,-5))});

@@ -24,9 +24,9 @@ namespace VectorLab
             var open=new FootWorld();var p=new FootPlayer(default,0);Go(p,open,NoCar,East,false,3);double walk=p.Velocity.Length;
             Require(Math.Abs(walk-FootPlayer.Walk)<.02&&Math.Abs(p.Speed-walk)<.02,"Walking speed "+walk);
             Go(p,open,NoCar,East*.5,false,2);Require(Math.Abs(p.Velocity.Length-FootPlayer.Walk*.5)<.02,"Half a stick is half as fast");
-            p=new FootPlayer(default,0);double reach=0;for(int i=0;i<600;i++){Go(p,open,NoCar,East,true,1/120.0);if(reach==0&&p.Velocity.Length>3.8)reach=i/120.0;}
+            p=new FootPlayer(default,0);double reach=0;for(int i=0;i<600;i++){Go(p,open,NoCar,East,true,1/120.0);if(reach==0&&p.Velocity.Length>FootPlayer.Run*.95)reach=i/120.0;}
             double run=p.Velocity.Length;Require(Math.Abs(run-FootPlayer.Run)<.03&&reach>.8&&reach<1.8,F($"Running {run}, after {reach} s"));
-            var from=p.Position;Go(p,open,NoCar,default,false,2);double stop=(p.Position-from).Length;Require(p.Velocity.Length==0&&p.Speed<.01&&stop<2.4&&stop>1,"Stops within "+stop);
+            var from=p.Position;Go(p,open,NoCar,default,false,2);double stop=(p.Position-from).Length;Require(p.Velocity.Length==0&&p.Speed<.01&&stop<3.6&&stop>1.5,"Stops within "+stop);
             // Back the way they came: turned, never sideways.
             double turn=0;for(int i=0;i<240;i++){Go(p,open,NoCar,East*-1,false,1/120.0);if(turn==0&&Math.Abs(Math.IEEERemainder(p.Heading-Math.PI,2*Math.PI))<.05)turn=i/120.0;if(p.Velocity.Length>.3&&TrafficVector.Dot(p.Velocity.Normalized,TrafficVector.FromAngle(p.Heading))<.9)Require(false,"Walks sideways");}
             Require(turn>.5&&turn<1.3,"Turns round in "+turn);

@@ -309,7 +309,7 @@ namespace VectorLab.Research
             for(float until=Time.unscaledTime+6;Time.unscaledTime<until&&boardWay!=0;)yield return null;yield return Wait(.3f);MenuCheckRequire(OnFoot&&boardWay==0&&carPanels.Angle(DriverDoor)<.01f,"Out of the car, door shut");if(!OnFoot)yield break;
             var car=DrivingCenter;var from=foot.Position;yield return MenuCheckPicture(folder,"09-foot");
             footScript=(new TrafficVector(-1,.6).Normalized,true);yield return Wait(3);
-            MenuCheckRequire((foot.Position-from).Length>7&&foot.Speed>3,"Runs");yield return MenuCheckPicture(folder,"09-foot-run");
+            MenuCheckRequire((foot.Position-from).Length>9&&foot.Speed>4.5,"Runs");yield return MenuCheckPicture(folder,"09-foot-run");
             OpenMenu(MenuPage.Pause);yield return null;yield return null;var still=foot.Position;yield return Wait(.5f);
             MenuCheckRequire((foot.Position-still).Length==0,"Stands still while paused");yield return MenuCheckPicture(folder,"09-foot-pause");MenuCheckPick("Resume");
             for(float until=Time.unscaledTime+20;Time.unscaledTime<until&&!(foot.CanEnter(footWorld)&&foot.Speed<.1);)

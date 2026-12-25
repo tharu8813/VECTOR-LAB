@@ -11,7 +11,7 @@ namespace VectorLab.Research
     public sealed class FootPose
     {
         // Metres of one cycle, two steps, at a speed in the runs, and how much more for each metre per second.
-        public const double RunCycle=2.11,RunSpeed=2.88,Longer=.47,RunFrom=1.75,RunFull=3;
+        public const double RunCycle=2.11,RunSpeed=2.88,Longer=.47,RunFrom=2.1,RunFull=3.2;
         private const int Parts=TownPeople.Bones;
         private readonly TownPeople all;
         public readonly TownPeople.Person Who;

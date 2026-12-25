@@ -144,7 +144,7 @@ namespace VectorLab.Research
                 if(top>.4)
                 {
                     var kind=run?Once.RunStart:Once.WalkStart;var m=known[(int)kind].Move;
-                    Begin(kind,run?.06:.15,Math.Max(.7,Math.Min(1.4,top/Math.Max(.5,Speed(m,m.Seconds-.2)))));return true;
+                    Begin(kind,run?.06:.15,Math.Max(.7,Math.Min(1.55,top/Math.Max(.5,Speed(m,m.Seconds-.2)))));return true;
                 }
             }
             if(!wants&&pace>.7&&!now.On)
