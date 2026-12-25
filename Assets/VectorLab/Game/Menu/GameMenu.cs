@@ -4,7 +4,7 @@ using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
-    public enum MenuPage { Closed, Main, Pause, Driving, Picture, General, Keys, Pad }
+    public enum MenuPage { Closed, Main, Pause, Driving, Seat, Picture, General, Keys, Pad }
     // What the menu asks the game to do.
     public interface IMenuHost
     {
@@ -20,6 +20,9 @@ namespace VectorLab.Game.Menu
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
         bool SystemKorean { get; }
+        // Width over height of the display, and how much of its height the game's picture takes.
+        float ScreenAspect { get; }
+        float ScreenShare { get; }
         bool CanResume { get; }
         void StartDriving();
         void Resume();
@@ -51,7 +54,7 @@ namespace VectorLab.Game.Menu
         public readonly GameSettings Settings;
         private readonly List<Row> rows=new List<Row>();
         // Settings are pages side by side.
-        public static readonly MenuPage[] Tabs={MenuPage.Driving,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad};
+        public static readonly MenuPage[] Tabs={MenuPage.Driving,MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad};
         public bool InSettings=>Page>=MenuPage.Driving;
         private readonly Dictionary<MenuPage,string> remembered=new Dictionary<MenuPage,string>();
         private MenuPage settingsFrom=MenuPage.Main;
@@ -108,8 +111,30 @@ namespace VectorLab.Game.Menu
             if(Capture!=CaptureKind.None||Focus>=rows.Count||rows[Focus].Kind!=RowKind.Slider)return;
             Slide(rows[Focus].Id,Math.Max(0,Math.Min(1,fraction)));
         }
+        // Rows of the driver's seat that share one way of sliding.
+        private ref float SeatValue(string id,out GameSettings.Span span)
+        {
+            switch(id)
+            {
+                case "SeatView":span=GameSettings.ViewSpan;return ref Settings.SeatView;
+                case "ScreenInches":span=GameSettings.InchSpan;return ref Settings.ScreenInches;
+                case "ScreenAway":span=GameSettings.AwaySpan;return ref Settings.ScreenAway;
+                case "SeatSlide":span=GameSettings.SlideSpan;return ref Settings.SeatSlide;
+                case "SeatHeight":span=GameSettings.HeightSpan;return ref Settings.SeatHeight;
+                case "SeatLean":span=GameSettings.LeanSpan;return ref Settings.SeatLean;
+                case "EyeHeight":span=GameSettings.TallerSpan;return ref Settings.EyeHeight;
+                default:span=GameSettings.MirrorSpan;return ref Settings.MirrorsOut;
+            }
+        }
+        // The angle at which things on this screen have their real size.
+        public float RealView=>Math.Max(GameSettings.ViewSpan.Least,Math.Min(GameSettings.ViewSpan.Most,(float)Math.Round(DriverSeat.ViewAngle(Settings.ScreenInches,host.ScreenAspect,host.ScreenShare,Settings.ScreenAway))));
         private void Slide(string id,float fraction)
         {
+            if(Page==MenuPage.Seat)
+            {
+                ref float value=ref SeatValue(id,out var span);
+                value=Math.Max(span.Least,Math.Min(span.Most,span.Least+(float)Math.Round(fraction*(span.Most-span.Least)/span.Step)*span.Step));Changed();return;
+            }
             if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraSpeed")Settings.CameraSpeed=(float)Math.Round((GameSettings.MinCameraSpeed+fraction*(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed))*20)/20;
             else if(id=="SpeedView")Settings.SpeedView=(float)Math.Round(fraction*20)/20;
@@ -123,6 +148,7 @@ namespace VectorLab.Game.Menu
             if(Capture!=CaptureKind.None||Focus>=rows.Count||direction==0)return;
             var row=rows[Focus];direction=Math.Sign(direction);
             if(!row.Enabled)return;
+            if(row.Kind==RowKind.Slider&&Page==MenuPage.Seat){float now=SeatValue(row.Id,out var span);Slide(row.Id,Math.Max(0,Math.Min(1,(now+direction*span.Step-span.Least)/(span.Most-span.Least))));return;}
             if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*(row.Id=="Scale"?.1f:.05f))));return;}
             if(row.Kind!=RowKind.Choice&&row.Kind!=RowKind.Toggle)return;
             switch(row.Id)
@@ -207,6 +233,8 @@ namespace VectorLab.Game.Menu
                 case "Settings":Show(MenuPage.Driving);break;
                 case "Advise":Settings.SetGraphics(host.Advised);Changed();break;
                 case "ApplyDisplay":displayPending=false;host.ApplyDisplay();Focus--;Refresh();break;
+                case "FitView":Settings.SeatView=RealView;Changed();break;
+                case "ResetSeat":Settings.SeatSlide=Settings.SeatHeight=Settings.SeatLean=Settings.EyeHeight=Settings.MirrorsOut=0;Settings.SeatView=GameSettings.ViewSpan.Usual;Changed();break;
                 case "ResetKeys":Settings.ResetKeys();Changed();break;
                 case "ResetPad":Settings.ResetPad();Changed();break;
             }
@@ -252,6 +280,7 @@ namespace VectorLab.Game.Menu
                 if(Page==MenuPage.Main)return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
                 if(id=="Gears"||id=="Abs"||id=="Tcs")return Text(id+"Hint")+(settingsFrom==MenuPage.Pause?"\n\n"+Text("ResetHint"):"");
+                if(id=="FitView"||id=="ScreenInches"||id=="ScreenAway")return Text(id+"Hint")+"\n\n"+string.Format(Text("RealView"),(int)RealView);
                 if(id=="Advise")return Text("AdviseHint")+" "+Text("Graphics."+host.Advised);
                 if(Page==MenuPage.Keys&&id.StartsWith("Key.",StringComparison.Ordinal))return Text("BindHint");
                 if(Page==MenuPage.Pad&&Settings.Profile(host.StoredPadProfile).ExplicitDevices)return Text("ExplicitPad");
@@ -301,6 +330,18 @@ namespace VectorLab.Game.Menu
                     Add("CameraShake",Text("CameraShake"),RowKind.Slider,Settings.CameraShake==0?Text("Off"):Percent(Settings.CameraShake),fraction:Settings.CameraShake/GameSettings.MaxCameraShake);
                     Add("SpeedView",Text("SpeedView"),RowKind.Slider,Settings.SpeedView==0?Text("Off"):Percent(Settings.SpeedView),fraction:Settings.SpeedView);
                     Toggle("SlideView",Settings.SlideView);Toggle("InvertCamera",Settings.InvertCamera);break;
+                case MenuPage.Seat:
+                    void Part(string id,string unit,bool signed=false)
+                    {
+                        float now=SeatValue(id,out var span);
+                        Add(id,Text(id),RowKind.Slider,(signed&&now>0?"+":"")+((int)Math.Round(now)).ToString(System.Globalization.CultureInfo.InvariantCulture)+unit,fraction:(now-span.Least)/(span.Most-span.Least));
+                    }
+                    Heading("Head.View");
+                    Part("SeatView","°");Part("ScreenInches","″");Part("ScreenAway"," cm");Add("FitView",Text("FitView"));
+                    Heading("Head.Seat");
+                    Part("SeatSlide"," cm",true);Part("SeatHeight"," cm",true);Part("SeatLean","°",true);Part("EyeHeight"," cm",true);
+                    Heading("Head.Mirrors");
+                    Part("MirrorsOut","°",true);Add("ResetSeat",Text("ResetSeat"));break;
                 case MenuPage.Picture:
                     var own=Settings.Picture;string Level(DetailLevel level)=>level==DetailLevel.Off?Text("Off"):Text("Level."+level);
                     Add("Advise",Text("Advise"));

@@ -212,6 +212,11 @@ internal static class Program
         yield return ("car-mirrors",VectorLab.ControlsChecks.Mirrors);
         yield return ("car-glass-drops",VectorLab.ControlsChecks.Drops);
         yield return ("car-cabin",VectorLab.ControlsChecks.Cabin);
+        yield return ("driver-seat",VectorLab.CockpitChecks.Seat);
+        yield return ("mirror-fields",VectorLab.CockpitChecks.Fields);
+        yield return ("overtaking-view",VectorLab.CockpitChecks.Overtaking);
+        yield return ("car-power",VectorLab.CockpitChecks.Current);
+        yield return ("car-windows",VectorLab.CockpitChecks.Openings);
         yield return ("driving-alerts",VectorLab.DrivingUxChecks.Alerts);
         yield return ("drift-practice",VectorLab.DrivingUxChecks.Practice);
         yield return ("camera-lead",VectorLab.DrivingUxChecks.Lead);

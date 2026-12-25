@@ -28,6 +28,22 @@ namespace VectorLab.Research
             view.Left=x-halfWidth*wide;view.Rightmost=x+halfWidth*wide;view.Bottom=y-halfHeight*wide;view.Top=y+halfHeight*wide;
             return true;
         }
+        // The bulge of a mirror with that radius shows so many times more than a flat one of
+        // the same size, across and up. Looked at from the side it shrinks the picture more across.
+        public static void Bulge(Vector3 eye,Vector3 centre,Vector3 normal,float radius,out float across,out float upward)
+        {
+            across=upward=1;if(!(radius>0))return;
+            var to=eye-centre;float far=to.magnitude,slant=Math.Max(.2f,Vector3.Dot(to,normal)/Math.Max(far,1e-6f));
+            across=1+2*far/(radius*slant);upward=1+2*far*slant/radius;
+        }
+        // The way back that the middle of a mirror shows. Outer ones look down a little, the far one more, and, by so many degrees, more outward.
+        public static Vector3 OuterWay(bool left,float outward=0){float x=(float)Math.Tan(.07+outward*Math.PI/180);return new Vector3(left?-x:x,left?-.075f:-.095f,-1);}
+        public static readonly Vector3 InnerWay=new Vector3(.008f,-.008f,-1);
+        // Radius of the bulge of the outer mirrors, m. UN R46 allows no less than 1.2; that of the real car is not known.
+        public const float OuterRadius=1.4f;
+        // The mirror under the roof is flat: middle and half size, m.
+        public static readonly Vector3 Inner=new Vector3(0,1.165f,.40f);
+        public const float InnerWidth=.125f,InnerHeight=.031f;
         // Where something is seen in the picture, 0..1 from the lower left.
         public bool See(Vector3 point,out float u,out float v)
         {

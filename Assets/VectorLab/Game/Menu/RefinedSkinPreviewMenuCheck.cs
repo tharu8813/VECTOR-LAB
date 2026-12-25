@@ -105,6 +105,7 @@ namespace VectorLab.Research
                 MenuCheckRequire(showing==4,"Two mirrors and two screens in sight: "+showing);cameraMode=RefinedDrivingHandling.CameraMode.Chase;cameraSnap=true;}
             controls.Indicate(CarControls.Signal.Right);SwitchLights();SwitchWipers();MoveLever(1);
             MenuCheckRequire(controls.Wiping==CarControls.Wipers.Off&&!HeadlightsOn&&!powertrain.Holding,"All off again");
+            yield return CockpitCheck(folder);
             // The player's own view: from the front left, then back behind the car by itself.
             cameraOrbit.Turn(140,-6);yield return MenuCheckPicture(folder,"07-look");
             var ahead=transform.InverseTransformPoint(drivingCamera.transform.position)-DrivingCenter;

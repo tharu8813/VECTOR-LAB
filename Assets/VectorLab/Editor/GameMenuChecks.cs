@@ -13,7 +13,8 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
-                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour};
+                Volume=.35f,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
+                SeatView=42,ScreenInches=32,ScreenAway=85,SeatSlide=-5,SeatHeight=3,SeatLean=4,EyeHeight=-2,MirrorsOut=6};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
                 s.SetProfileButton(GameSettings.ProfileButton.GearUp,11,new SpatialGamepadProfile()),"Prepare changed settings");
@@ -27,6 +28,8 @@ namespace VectorLab
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
                 read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Volume==.35f&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.SpeedView==.5f&&!read.SlideView&&read.Instruments==InstrumentStyle.Cluster&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
+            Require(read.SeatView==42&&read.ScreenInches==32&&read.ScreenAway==85&&read.SeatSlide==-5&&read.SeatHeight==3&&read.SeatLean==4&&read.EyeHeight==-2&&read.MirrorsOut==6&&Math.Abs(read.Seat.Slide+.05f)<1e-6f,"The seat is kept");
+            Require(GameSettings.Decode(changed.Replace("\"seatHeight\": 3","\"seatHeight\": 300"),out read)==GameSettings.Source.Repaired&&read.SeatHeight==0&&read.SeatSlide==-5,"No seat above the roof");
             Require(GameSettings.Decode(changed.Replace("\"uiScale\": 1.1","\"uiScale\": 1.15"),out read)==GameSettings.Source.Repaired&&read.UiScale==1,"Unknown size of the texts");
             Require(GameSettings.Decode("{\"volume\":0.5}",out read)==GameSettings.Source.Older&&read.Volume==.5f&&read.Key(DriveKey.Brake)=="Space","No version is an older file");
             Require(GameSettings.Decode(changed.Replace("\"version\": 1","\"version\": 7"),out read)==GameSettings.Source.Newer&&read.Mph,"Newer file read as far as known");
@@ -163,6 +166,8 @@ namespace VectorLab
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
             public GraphicsPreset Advised=>GraphicsPreset.Medium;
+            public float ScreenAspect=>16/9f;
+            public float ScreenShare=>1;
             public bool RayTracing { get; set; }
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
@@ -233,7 +238,7 @@ namespace VectorLab
             foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","Flow","CameraSpeed","CameraShake","SpeedView","SlideView","InvertCamera"})Go(menu,id);
             Go(menu,"Flow");Require(s.Flow==TimeFlow.Still&&menu.Note!="","The clock stands still at first");menu.Adjust(-1);Require(s.Flow==TimeFlow.HalfHour,"Fastest clock");menu.Adjust(1);menu.Adjust(1);Require(s.Flow==TimeFlow.Real,"Real time");Go(menu,"InvertCamera");
             menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");Go(menu,"CameraShake");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraShake==0,"A still camera");for(int i=0;i<20;i++)menu.Adjust(1);Go(menu,"CameraSpeed");
-            foreach(var tab in new[]{MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
+            foreach(var tab in new[]{MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
             Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");
             menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume"})Go(menu,id);
             Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.2f,"Largest texts");
@@ -243,6 +248,11 @@ namespace VectorLab
             Go(menu,"Sensitivity");for(int i=0;i<30;i++)menu.Adjust(1);Require(s.SteeringSensitivity==1.5f,"Most sensitive");
             for(int i=0;i<10;i++)menu.Adjust(-1);Require(s.SteeringSensitivity==1,"Back to exactly the default");
             Go(menu,"Gears");menu.Adjust(1);Require(s.Gears==GearMode.Lever,"Lever");menu.Adjust(1);Require(s.Manual&&menu.Note.Contains("1–6"),"Manual gears are explained");Go(menu,"Tcs");menu.Submit();Require(!s.Tcs&&s.Abs,"Traction control off");
+            menu.Turn(1);Require(menu.Page==MenuPage.Seat,"Seat page");
+            foreach(string id in new[]{"SeatView","ScreenInches","ScreenAway","FitView","SeatSlide","SeatHeight","SeatLean","EyeHeight","MirrorsOut","ResetSeat"}){Go(menu,id);Require(menu.Note!="","Explains "+id);}
+            Go(menu,"ScreenAway");for(int i=0;i<4;i++)menu.Adjust(1);Require(s.ScreenAway==80&&menu.Note.Contains("24°"),"The angle that fits is named: "+menu.Note);Go(menu,"FitView");menu.Submit();Require(s.SeatView==24,"A real size view: "+s.SeatView);
+            Go(menu,"SeatSlide");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.SeatSlide==-8,"Seat all the way back");menu.Drag(1);Require(s.SeatSlide==8&&menu.Rows[menu.Focus].Value.StartsWith("+8"),"And to the front");
+            Go(menu,"ResetSeat");menu.Submit();Require(s.SeatSlide==0&&s.SeatView==60&&s.ScreenAway==80,"Seat reset, the screen stays");
             menu.Turn(1);Require(menu.Page==MenuPage.Picture,"Picture page");
             Go(menu,"Advise");Require(menu.Note.Contains("Medium"),"Names the advice");menu.Submit();Require(s.Graphics==GraphicsPreset.Medium,"Recommended");s.SetGraphics(GraphicsPreset.High);menu.Refresh();
             foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mirrors","VSync","ShowFps"})Go(menu,id);
