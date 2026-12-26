@@ -56,12 +56,14 @@ namespace VectorLab.Research
                     }
                     scriptedThrottle=scriptedSteer=0;scriptedBrake=1;MenuCheckRequire(there,"Drives to "+what+": "+DrivingCenter);yield return Wait(.5f);
                 }
+                // Close to the window of the car, as the driver sees the clerk.
+                void FromSeat(bool pay){var way=spatialSession.Heading;way.y=0;way.Normalize();var left=new Vector3(-way.z,0,way.x);cityEye=DrivingCenter+left*.98f-way*.45f;cityEye.y=1.40f;cityAim=s.Booth(pay)+Vector3.up*1.42f;cityFixed=true;cameraSnap=true;}
                 if(!eats)
                 {
                 yield return Follow(DriveThru.At(s,DriveThru.Stop.Order),"the board");MenuCheckRequire(driveAt==DriveThru.Stop.Order,"At the board: "+driveAt);yield return Picture("02-board");cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return Wait(.6f);yield return Picture("03-board-inside");
                 yield return Press();yield return Pick(TownMenus.Burger[0].Name(PlayerKorean));yield return Pick(TownMenus.Burger[TownMenus.Burger.Length-1].Name(PlayerKorean));yield return Picture("04-order");MenuCheckRequire(controls!=null&&Mathf.Abs(DrivingForwardSpeed)<.2f,"Stands while ordering");yield return Pick(Say("주문 끝내기","That is all"));MenuCheckRequire(!InShop&&drive?.Order!=null,"Ordered");
-                cameraMode=RefinedDrivingHandling.CameraMode.Chase;yield return Follow(DriveThru.At(s,DriveThru.Stop.Pay),"the window to pay");int before=wallet.Account;yield return Picture("05-pay");yield return Press();yield return Pick(Say("카드 결제","Pay by card"));MenuCheckRequire(wallet.Account<before,"Paid");
-                yield return Follow(DriveThru.At(s,DriveThru.Stop.Fetch),"the window for the food");yield return Until(()=>drive?.Order?.Now==TownOrder.State.Ready,40,"Cooked");yield return Picture("06-fetch");yield return Press();MenuCheckRequire(bag.Count==2&&carBag,"Has the bag: "+bag.Count);
+                cameraMode=RefinedDrivingHandling.CameraMode.Chase;yield return Follow(DriveThru.At(s,DriveThru.Stop.Pay),"the window to pay");int before=wallet.Account;yield return Until(()=>windowClerks[0].Reach>.98f,8,"The clerk holds out the reader");yield return Picture("05-pay");FromSeat(true);yield return Wait(.4f);yield return Picture("05-pay-seat");cityFixed=false;cameraSnap=true;yield return Press();yield return Pick(Say("카드 결제","Pay by card"));MenuCheckRequire(wallet.Account<before,"Paid");
+                yield return Follow(DriveThru.At(s,DriveThru.Stop.Fetch),"the window for the food");yield return Until(()=>drive?.Order?.Now==TownOrder.State.Ready,40,"Cooked");yield return Until(()=>windowClerks[1].Reach>.98f,8,"The clerk holds out the bag");yield return Picture("06-fetch");FromSeat(false);yield return Wait(.4f);yield return Picture("06-fetch-seat");yield return Press();MenuCheckRequire(bag.Count==2&&carBag,"Has the bag: "+bag.Count);yield return Until(()=>handing<.3f,4,"Hands it over");yield return Picture("06-hands-over");cityFixed=false;cameraSnap=true;yield return Until(()=>driveBag!=null&&driveBag.activeSelf&&windowClerks[1].Reach<.02f,6,"The bag is on the seat");
                 }
                 else
                 {

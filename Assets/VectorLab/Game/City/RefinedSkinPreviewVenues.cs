@@ -64,7 +64,7 @@ namespace VectorLab.Research
 
         private void VenueTick(float dt)
         {
-            FindHouse();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepTelevision();ShowCart();
+            FindHouse();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepTelevision();ShowCart();
             if(!InShop&&!mending&&Input.GetKeyDown(KeyCode.B)&&!menuCheck)OpenBag();
         }
         private static readonly ShopRooms.Use[] Unused={ShopRooms.Use.Table};
@@ -568,7 +568,7 @@ namespace VectorLab.Research
         // True when the key was for the lane.
         private bool UpdateDriveThru(bool pressed)
         {
-            driveAt=DriveThru.Stop.None;if(!CityActive||cityLife==null||spatialSession==null||OnFoot)return false;float dt=Mathf.Min(Time.deltaTime,.1f);StepBites(dt);ShowBag();
+            driveAt=DriveThru.Stop.None;if(!CityActive||cityLife==null||spatialSession==null||OnFoot)return false;float dt=Mathf.Min(Time.deltaTime,.1f);StepBites(dt);StepWindows(dt);ShowBag();
             var center=spatialSession.Center;driveSite=null;foreach(var s in SpatialCityVenues.All)if(s.Lot&&center.x>s.GX0-1&&center.x<s.Kerb+.5f&&center.z>s.GZ0-1&&center.z<s.GZ1+1)driveSite=s;
             if(drive!=null&&(driveSite!=drive.Site)&&Flat(drive.Site.OnLot(12,0)-center)>60*60)drive=null;
             if(InShop){Choose(pressed);return true;}
@@ -590,17 +590,49 @@ namespace VectorLab.Research
                 default:
                     if(drive.Order==null||drive.Order.Now==TownOrder.State.Choosing){Toast(UiIcon.Mark,Say("먼저 주문과 계산을 해 주세요","Please order and pay first"));break;}
                     if(drive.Order.Now==TownOrder.State.Cooking){Toast(UiIcon.Mark,Say("거의 다 됐습니다 · ","Almost ready · ")+Math.Ceiling(drive.Order.ReadyAt-VenueNow).ToString("0")+Say("초"," s"));break;}
-                    foreach(var i in drive.Order.Items)bag.Add(i);habits.Touch();driveMeals++;drive=null;carBag=true;Toast(UiIcon.Mark,Say("주문하신 음식입니다 · B 키로 차에서 먹을 수 있습니다","Here you are · B to eat in the car"));break;
+                    foreach(var i in drive.Order.Items)bag.Add(i);habits.Touch();driveMeals++;drive=null;handing=carBag?0:1.1f;carBag=true;Toast(UiIcon.Mark,Say("주문하신 음식입니다 · B 키로 차에서 먹을 수 있습니다","Here you are · B to eat in the car"));break;
             }
             return true;
         }
+        // The clerks at the windows look at the driver, hold out the reader for the card and then the bag.
+        private sealed class WindowClerk{public int Guest=-1;public double Facing;public float Reach,Talks;public bool Here;public GameObject Thing;}
+        private readonly WindowClerk[] windowClerks={new WindowClerk(),new WindowClerk()};
+        private SpatialCityVenues.Site clerksOf;
+        private float handing;
+        private Mesh readerMesh;
+        private Mesh ReaderMesh(){if(readerMesh==null){var b=new Inks();b.Box(43,-.042f,.042f,-.03f,.012f,-.085f,.085f);b.Box(28,-.034f,.034f,.012f,.015f,.015f,.075f);readerMesh=b.Make("Card reader");}return readerMesh;}
+        private void StepWindows(float dt)
+        {
+            handing=Mathf.Max(0,handing-dt);if(clerksOf!=driveSite){FreeWindows();clerksOf=driveSite;}if(driveSite==null||cityView==null)return;var car=spatialSession.Center;var stands=SpatialSpeed>.35f?DriveThru.Stop.None:DriveThru.Where(driveSite,car,spatialSession.Heading);
+            for(int k=0;k<2;k++)
+            {
+                bool pay=k==0;var c=windowClerks[k];var at=driveSite.Booth(pay);var outward=SpatialCityVenues.Site.BoothOut(pay);
+                if(c.Guest<0){var all=SpatialCityScenery.Guests;for(int i=0;i<all.Count;i++)if(all[i].Staff&&Flat(all[i].Position-at)<.01f){c.Guest=i;c.Facing=all[i].Heading;}if(c.Guest<0)continue;}
+                var guest=SpatialCityScenery.Guests[c.Guest];var to=car-at;bool here=stands==(pay?DriveThru.Stop.Pay:DriveThru.Stop.Fetch),near=Flat(to)<49;if(here&&!c.Here)c.Talks=3.2f;c.Here=here;c.Talks=Mathf.Max(0,c.Talks-dt);
+                double look=near?Math.Atan2(to.z,to.x):guest.Heading;look=guest.Heading+Math.Max(-.6,Math.Min(.6,Math.IEEERemainder(look-guest.Heading,2*Math.PI)));c.Facing+=Math.IEEERemainder(look-c.Facing,2*Math.PI)*Math.Min(1,dt*4);
+                bool gives=pay?here&&drive?.Order!=null&&drive.Order.Now==TownOrder.State.Choosing&&drive.Order.Items.Count>0:handing>.6f||here&&drive?.Order!=null&&drive.Order.Now==TownOrder.State.Ready;
+                c.Reach=Mathf.MoveTowards(c.Reach,gives?1:0,dt*1.8f);float share=c.Reach*c.Reach*(3-2*c.Reach);var right=Vector3.Cross(Vector3.up,outward);
+                cityView.SendGuest(c.Guest,new CityView.Errand{At=guest.Position,Heading=c.Facing,Kind=c.Talks>0?TownPeople.Kind.Talk:TownPeople.Kind.Idle,Hand=guest.Position+outward*.66f+right*.12f+Vector3.up*1.38f,Reach=share});
+                bool shown=(gives||pay&&c.Reach>.25f||!pay&&handing>0)&&cityView.GuestPalm(c.Guest,out _);if(shown&&c.Thing==null)c.Thing=RoomThing(pay?"Card reader":"Paper bag",pay?ReaderMesh():BagMesh());if(c.Thing==null)continue;if(c.Thing.activeSelf!=shown)c.Thing.SetActive(shown);if(!shown)continue;
+                cityView.GuestPalm(c.Guest,out var palm);var turn=Quaternion.LookRotation(outward);if(pay){c.Thing.transform.localPosition=palm+Vector3.up*.04f;c.Thing.transform.localRotation=turn;continue;}
+                var place=palm-Vector3.up*.29f;
+                // The driver takes it in through the window.
+                if(handing>0&&handing<.6f&&carView!=null){SeatBag(out var seat,out var seated);float t=1-handing/.6f;t=t*t*(3-2*t);place=Vector3.Lerp(place,seat,t)+Vector3.up*(.22f*Mathf.Sin(t*Mathf.PI));turn=Quaternion.Slerp(turn,seated,t);}
+                c.Thing.transform.localPosition=place;c.Thing.transform.localRotation=turn;
+            }
+        }
+        private void FreeWindows()
+        {
+            foreach(var c in windowClerks){if(c.Guest>=0)cityView?.FreeGuest(c.Guest);c.Guest=-1;c.Reach=c.Talks=0;c.Here=false;if(c.Thing!=null)c.Thing.SetActive(false);}clerksOf=null;handing=0;
+        }
+        private void SeatBag(out Vector3 at,out Quaternion turn){carView.Cabin(out at,out turn);at+=turn*new Vector3(.38f,.53f,.10f);}
         private int driveMeals;
         private bool carBag;
         // The bag stands on the seat beside the driver.
         private void ShowBag()
         {
-            bool shown=carBag&&bag.Count>0&&carView!=null;if(bag.Count==0)carBag=false;if(!shown){if(driveBag!=null&&driveBag.activeSelf)driveBag.SetActive(false);return;}
-            if(driveBag==null)driveBag=RoomThing("Paper bag",BagMesh());if(!driveBag.activeSelf)driveBag.SetActive(true);carView.Cabin(out var at,out var turn);driveBag.transform.localPosition=at+turn*new Vector3(.38f,.53f,.10f);driveBag.transform.localRotation=turn;
+            bool shown=carBag&&bag.Count>0&&carView!=null&&handing<=0;if(bag.Count==0)carBag=false;if(!shown){if(driveBag!=null&&driveBag.activeSelf)driveBag.SetActive(false);return;}
+            if(driveBag==null)driveBag=RoomThing("Paper bag",BagMesh());if(!driveBag.activeSelf)driveBag.SetActive(true);SeatBag(out var at,out var turn);driveBag.transform.localPosition=at;driveBag.transform.localRotation=turn;
         }
 
         // ---- Shapes: small things out of the colours of Goods.png, lit like the rooms ----
@@ -686,7 +718,7 @@ namespace VectorLab.Research
 
         private void ReleaseVenues()
         {
-            FreeClerk();if(footWorld!=null)footWorld.House=null;indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;if(foot!=null)fallsSeen+=foot.Falls;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
+            FreeClerk();FreeWindows();if(footWorld!=null)footWorld.House=null;indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;if(foot!=null)fallsSeen+=foot.Falls;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
         }
         private void ForgetVenues()
         {

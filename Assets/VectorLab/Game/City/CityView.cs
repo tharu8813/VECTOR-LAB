@@ -234,9 +234,9 @@ namespace VectorLab.Research
         internal static TownFleet Things()=>Read("Props",ref things);
         private Body Fleet(int model)
         {
-            string name=TownFleet.Models[model].Name;var e=Read("Fleet",ref vehicles)?.Find(name);if(e==null)return null;
+            string name=TownFleet.Models[model].Name;var e=Read("Fleet",ref vehicles)?.Find(name);if(e==null)return null;var shell=TownCabin.Hollow(e.Body);
             // Few enough triangles to be drawn whole until far away.
-            var whole=TownCar.Join(e.Body,e.Wheel,0);var body=Prepare(e.Body.Hubs,e.Wheel,e.Body,whole,whole,TownCar.Join(e.Body,e.Wheel,.16f));
+            var whole=TownCar.Join(shell,e.Wheel,0);var body=Prepare(e.Body.Hubs,e.Wheel,shell,whole,whole,TownCar.Join(shell,e.Wheel,.16f));
             body.Skin=Resources.Load<Texture2D>("Fleet/"+name);body.WheelSkin=e.OwnWheel?Resources.Load<Texture2D>("Fleet/"+name+"_wheel"):body.Skin;
             body.Trim=Pictured("Fleet trim "+name,Color.white,body.Skin,e.Body.Indices[(int)TownCar.Look.Paint].Length>0?.38f:.72f);body.Rubber=Pictured("Fleet wheel "+name,Color.white,body.WheelSkin,.36f);return body;
         }

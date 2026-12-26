@@ -1,5 +1,6 @@
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR
 using System;
+using UnityEngine;
 using VectorLab.Game.Traffic;
 using VectorLab.Research;
 
@@ -9,8 +10,33 @@ namespace VectorLab
     public static class TownDriverChecks
     {
         private static void Require(bool ok,string what){if(!ok)throw new InvalidOperationException("Town drivers: "+what);}
+        // Whoever stands beside a car sees its driver down to the chest: nothing of the car but its glass lies between.
+        public static void Seen()
+        {
+            var fleet=TownFleet.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/Fleet/Fleet.bytes"));int looked=0;string hidden="";
+            for(int model=0;model<TownFleet.Models.Length;model++)
+            {
+                if(model==TownFleet.Sport||model==TownFleet.Saloon)continue;var entry=fleet.Find(TownFleet.Models[model].Name);var shift=TownFleet.Seat(model);var clock=System.Diagnostics.Stopwatch.StartNew();var hollow=TownCabin.Hollow(entry.Body);int was=entry.Body.Indices[(int)TownCar.Look.Dark].Length/3,left=hollow.Indices[(int)TownCar.Look.Dark].Length/3;Console.WriteLine($"{TownFleet.Models[model].Name}: {entry.Body.Triangles} triangles, dark {was} to {left}, {clock.ElapsedMilliseconds} ms");Require(left<was,"Something is taken out");var cabin=TownCabin.Of(hollow,shift);
+                // Head, neck, and the shoulder next to the door.
+                foreach(var goal in new[]{new Vector3(-.37f,1.12f,-.16f),new Vector3(-.37f,.98f,-.16f),new Vector3(-.50f,.86f,-.14f)})
+                {
+                    var to=goal+shift;var eye=new Vector3(-2.5f,to.y+.55f,to.z+.7f);looked++;
+                    void Try(string part,Vector3[] v,int[] list){for(int t=0;t<list.Length;t+=3){float at=Hit(eye,to-eye,v[list[t]],v[list[t+1]],v[list[t+2]]);if(at>0&&at<.98f){var p=eye+(to-eye)*at;hidden+=FormattableString.Invariant($"\n  {TownFleet.Models[model].Name} {goal.y:F2} {part} at {p.x:F2} {p.y:F2} {p.z:F2}");return;}}}
+                    for(int k=0;k<TownCar.Looks;k++)if(k!=(int)TownCar.Look.Glass&&k!=(int)TownCar.Look.Paint){Try("shell "+(TownCar.Look)k,cabin.Shell.Vertices,cabin.Shell.Indices[k]);Try("door "+(TownCar.Look)k,cabin.Door.Vertices,cabin.Door.Indices[k]);}
+                    Try("lining",cabin.Lining.Vertices,cabin.Lining.High);Try("door lining",cabin.DoorLining.Vertices,cabin.DoorLining.High);Try("seats",cabin.Seats.Vertices,cabin.Seats.High);
+                }
+            }
+            Console.WriteLine("SEEN "+hidden);Require(hidden=="","Hidden behind the car:"+hidden);Console.WriteLine($"VECTOR LAB DRIVERS SEEN PASS | {looked} looks");
+        }
+        // Where a line meets the front of a triangle, as a share of its length; less than 0 where it does not.
+        private static float Hit(Vector3 from,Vector3 way,Vector3 a,Vector3 b,Vector3 c)
+        {
+            Vector3 e=b-a,f=c-a,p=Vector3.Cross(way,f);float d=Vector3.Dot(e,p);if(Math.Abs(d)<1e-9f)return -1;var o=from-a;float u=Vector3.Dot(o,p)/d;if(u<0||u>1)return -1;
+            var q=Vector3.Cross(o,e);float v=Vector3.Dot(way,q)/d;if(v<0||u+v>1)return -1;return Vector3.Dot(Vector3.Cross(e,f),way)<0?Vector3.Dot(f,q)/d:-1;
+        }
         public static void Trips()
         {
+            Seen();
             var life=new CityLife();life.Player.Position=new TrafficVector(6000,-6000);int most=0,down=0,longest=0;double far=0,minutes=14;
             var out_=new int[life.Cars.Count];var from=new TrafficVector[life.Cars.Count];
             for(int i=0;i<minutes*60/CityLife.Dt;i++)

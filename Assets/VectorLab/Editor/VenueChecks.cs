@@ -80,7 +80,7 @@ namespace VectorLab
         public static void Lanes(){Lane();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Lane();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
         private static void Lane()
         {
-            var terrain=SpatialTerrain.CreateCity();var field=SpatialCityScenery.CreateField();var near=new int[SpatialObstacleField.Slots];int lots=0,seats=0,served=0;double least=9;
+            var terrain=SpatialTerrain.CreateCity();var field=SpatialCityScenery.CreateField();SpatialCityScenery.CreateMeshes();var near=new int[SpatialObstacleField.Slots];int lots=0,seats=0,served=0;double least=9;
             foreach(var s in SpatialCityVenues.All)
             {
                 if(s.Lot)
@@ -98,6 +98,13 @@ namespace VectorLab
                         }
                     }
                     Require(stops.Count==4,"All three stops lie on the way: "+stops.Count);
+                    foreach(bool pay in new[]{true,false})
+                    {
+                        // Somebody stands free behind each counter, with the car before them.
+                        var at=s.Booth(pay);int clerks=0;foreach(var g in SpatialCityScenery.Guests)if(g.Staff&&(g.Position-at-Vector3.up*g.Position.y).magnitude<.05f)clerks++;Require(clerks==1,"One clerk at the window: "+clerks);
+                        int n=field.Select(at.x,at.z,1.2f,near);for(int k=0;k<n;k++){var box=field.Box(near[k]);if(box.Max.y<.3f||box.Min.y>1.9f)continue;double ex=Math.Max(0,Math.Max(box.Min.x-at.x,at.x-box.Max.x)),ez=Math.Max(0,Math.Max(box.Min.z-at.z,at.z-box.Max.z));Require(Math.Sqrt(ex*ex+ez*ez)>.17,F($"Room for the clerk at {at}: {box.Min} to {box.Max}"));}
+                        var car=DriveThru.At(s,pay?DriveThru.Stop.Pay:DriveThru.Stop.Fetch)-at;Require(Vector3.Dot(car.normalized,SpatialCityVenues.Site.BoothOut(pay))>.98f&&car.magnitude<2.7f,F($"The clerk faces the car: {car}"));
+                    }
                 }
                 if(!s.Design.Food)continue;var house=new Indoor(s);
                 for(int room=0;room<house.Rooms.Count;room++)

@@ -40,6 +40,33 @@ namespace VectorLab.Research
             }
             poly.Clear();if(on.Count>2)poly.AddRange(on);return off;
         }
+        // The models come with a dark block behind the windows, which stood for the inside when nobody sat there. It would cut through
+        // whoever does, so the dark faces that nobody sees from outside but through a window are left out.
+        public static TownCar Hollow(TownCar body)
+        {
+            var dark=body.Indices[(int)TownCar.Look.Dark];var v=body.Vertices;float top=0;foreach(int i in body.Indices[(int)TownCar.Look.Glass])top=Math.Max(top,v[i].y);if(top<=0)return body;
+            var a=new List<Vector3>();var e=new List<Vector3>();var f=new List<Vector3>();foreach(var list in body.Indices)for(int t=0;t<list.Length;t+=3){a.Add(v[list[t]]);e.Add(v[list[t+1]]-v[list[t]]);f.Add(v[list[t+2]]-v[list[t]]);}
+            bool Free(Vector3 from,Vector3 way)
+            {
+                for(int i=0;i<a.Count;i++)
+                {
+                    var p=Vector3.Cross(way,f[i]);float d=Vector3.Dot(e[i],p);if(d<1e-9f&&d>-1e-9f)continue;var o=from-a[i];float u=Vector3.Dot(o,p)/d;if(u<0||u>1)continue;
+                    var q=Vector3.Cross(o,e[i]);float w=Vector3.Dot(way,q)/d;if(w>=0&&u+w<=1&&Vector3.Dot(f[i],q)/d>1e-4f)return false;
+                }
+                return true;
+            }
+            var stays=new bool[dark.Length/3];
+            System.Threading.Tasks.Parallel.For(0,stays.Length,n=>
+            {
+                int t=n*3;Vector3 p=v[dark[t]],q=v[dark[t+1]],r=v[dark[t+2]],mid=(p+q+r)*(1/3f),way=Vector3.Cross(q-p,r-p).normalized;bool seen=mid.y<top*.4f;
+                for(int k=0;k<Ways.Length&&!seen;k++)if(Vector3.Dot(Ways[k],way)>.12f)seen=Free(mid+way*.004f,Ways[k]);
+                stays[n]=seen;
+            });
+            var kept=new List<int>();for(int i=0;i<dark.Length;i++)if(stays[i/3])kept.Add(dark[i]);
+            var hollow=new TownCar{Vertices=v,Normals=body.Normals,U=body.U,V=body.V,Hubs=body.Hubs,Radius=body.Radius};for(int k=0;k<TownCar.Looks;k++)hollow.Indices[k]=k==(int)TownCar.Look.Dark?kept.ToArray():body.Indices[k];return hollow;
+        }
+        private static readonly Vector3[] Ways=AllWays();
+        private static Vector3[] AllWays(){var list=new List<Vector3>();for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++)if(x!=0||y!=0||z!=0)list.Add(new Vector3(x,y*.8f+.03f,z*.97f+.02f).normalized);return list.ToArray();}
         // The body without wheels. Shift says where its driver sits.
         public static TownCabin Of(TownCar body,Vector3 shift)
         {

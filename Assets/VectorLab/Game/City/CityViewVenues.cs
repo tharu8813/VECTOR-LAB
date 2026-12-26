@@ -49,10 +49,27 @@ namespace VectorLab.Research
 
         // ---- Clerks on their way ----
 
-        public struct Errand{public Vector3 At;public double Heading,Stride,Speed;}
+        // Hand: where the right hand goes to, by the share of Reach.
+        public struct Errand{public Vector3 At;public double Heading,Stride,Speed;public TownPeople.Kind Kind;public Vector3 Hand;public float Reach;}
         private readonly Dictionary<int,Errand> errands=new Dictionary<int,Errand>();
         public void SendGuest(int guest,Errand at)=>errands[guest]=at;
         public void FreeGuest(int guest){if(!errands.Remove(guest)||!guests.TryGetValue(guest,out var d))return;var g=SpatialCityScenery.Guests[guest];Stand(d,g.Position,g.Heading);}
+        // The palm of the right hand of somebody who is drawn.
+        public bool GuestPalm(int guest,out Vector3 palm)
+        {
+            palm=default;if(!guests.TryGetValue(guest,out var d))return false;Vector3 hand=d.Bones[(int)TownPeople.Bone.RightHand].position,elbow=d.Bones[(int)TownPeople.Bone.RightForearm].position;palm=root.transform.InverseTransformPoint(hand+(hand-elbow).normalized*.09f);return true;
+        }
+        // Bends the elbow until the hand is as far from the shoulder as its goal, then turns the arm there.
+        private void ReachOut(DrawnPerson d,Vector3 goal,float share)
+        {
+            Transform upper=d.Bones[(int)TownPeople.Bone.RightUpperArm],fore=d.Bones[(int)TownPeople.Bone.RightForearm],hand=d.Bones[(int)TownPeople.Bone.RightHand];Quaternion from=upper.localRotation,bent=fore.localRotation;goal=root.transform.TransformPoint(goal);
+            Vector3 p=upper.position,e=fore.position-p,f=hand.position-fore.position;float a=e.magnitude,b=f.magnitude,far=Mathf.Clamp((goal-p).magnitude,Mathf.Abs(a-b)+.02f,(a+b)*.985f);
+            var axis=Vector3.Cross(e,f);if(axis.sqrMagnitude<1e-6f)axis=-d.Root.transform.right;float want=Mathf.Acos(Mathf.Clamp((far*far-a*a-b*b)/(2*a*b),-1,1))*Mathf.Rad2Deg;fore.rotation=Quaternion.AngleAxis(want-Vector3.Angle(e,f),axis.normalized)*fore.rotation;
+            upper.rotation=Quaternion.FromToRotation(hand.position-p,goal-p)*upper.rotation;
+            // The elbow hangs below the line from the shoulder to the hand.
+            var line=(goal-p).normalized;Vector3 now=Vector3.ProjectOnPlane(fore.position-p,line),down=Vector3.ProjectOnPlane(Vector3.down,line);if(now.sqrMagnitude>1e-6f&&down.sqrMagnitude>1e-6f)upper.rotation=Quaternion.AngleAxis(Vector3.SignedAngle(now,down,line),line)*upper.rotation;
+            upper.localRotation=Quaternion.Slerp(from,upper.localRotation,share);fore.localRotation=Quaternion.Slerp(bent,fore.localRotation,share);
+        }
         private static void Stand(DrawnPerson d,Vector3 at,double heading){d.Root.transform.localPosition=at;d.Root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));}
     }
 }

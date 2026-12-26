@@ -50,7 +50,7 @@ namespace VectorLab.Research
             D(Sort.Rooftop,2,11,13,1,3.4f,0,21,SpatialCityScenery.Style.Brick,Roof.Deck,10,2,SpatialCityScenery.Part.Trim,false,null,ShopRooms.Fit.Coffee,ShopRooms.Fit.Roof),
         };
         // The way of the cars around a burger house, from the kerb: how far back it stands and where the lanes lie.
-        public const float LotBack=5,LaneSide=10.4f,LaneBack=21.9f,LotDeep=25,LotHalf=14,LaneHalf=1.75f,StopBack=12;
+        public const float LotBack=5,LaneSide=10.4f,LaneBack=21.9f,LotDeep=25,LotHalf=14,LaneHalf=1.75f,StopBack=12,BoothCounter=.26f,BoothStand=.46f;
         public sealed class Site
         {
             public int Id,Side,Seed,Block;public Design Design;
@@ -80,6 +80,9 @@ namespace VectorLab.Research
             public float GX0,GX1,GZ0,GZ1;
             public bool Lot=>Sort==Sort.Burger;
             // A place on the lot of a burger house, from the kerb and to the north.
+            // Where the clerk stands behind the counter of a window of the lane, and which way the cars are.
+            public Vector3 Booth(bool pay)=>pay?OnLot(LaneBack-LaneHalf-.08f-BoothStand,0):OnLot(StopBack,-LaneSide+LaneHalf+.08f+BoothStand);
+            public static Vector3 BoothOut(bool pay)=>pay?Vector3.left:Vector3.back;
             public Vector3 OnLot(float back,float north)=>new Vector3(Kerb-back,0,(Z0+Z1)*.5f+north);
             public double Walk;
             public readonly List<ShopRooms.Point> Outside=new List<ShopRooms.Point>();
@@ -207,7 +210,13 @@ namespace VectorLab.Research
             // The board to order from, the two windows with a roof over each, and a mast with the name at the street.
             float ob=SpatialCityVenues.StopBack;Slab(e-ob-1.5f,e-ob+1.0f,.55f,2.35f,m+side-half-.62f,m+side-half-.5f,Part.Dark,true);foreach(float x in new[]{-1.2f,.7f})Slab(e-ob+x-.06f,e-ob+x+.06f,0,.55f,m+side-half-.6f,m+side-half-.52f,Part.Metal,true);
             Slab(e-ob-2.3f,e-ob-2.05f,0,1.25f,m+side-half-.65f,m+side-half-.4f,Part.Red,true);
-            void Window(float x0,float x1,float z0,float z1,bool rear){Slab(x0,x1,0,1.02f,z0,z1,Part.Trim,true);Slab(x0,x1,2.15f,2.6f,z0,z1,Part.Red,true);Slab(x0-(rear?1.1f:0),x1,2.6f,2.72f,z0-(rear?0:1.1f),z1,Part.Dark,false);foreach(float x in new[]{x0+.05f,x1-.05f})foreach(float z in new[]{z0+.05f,z1-.05f})Slab(x-.05f,x+.05f,1.02f,2.15f,z-.05f,z+.05f,Part.Dark,false);}
+            // A counter, low walls beside it and a lit back: the clerk stands in between.
+            void Window(float x0,float x1,float z0,float z1,bool rear)
+            {
+                const float deep=SpatialCityVenues.BoothCounter;if(rear){Slab(x0,x0+deep,0,1.02f,z0,z1,Part.Trim,true);foreach(float z in new[]{z0,z1-.08f})Slab(x0+deep,x1,0,1.02f,z,z+.08f,Part.Trim,true);Slab(x1-.04f,x1,0,2.15f,z0,z1,Part.Trim,false);Slab(x0+.3f,x1-.1f,2.12f,2.15f,z0+.3f,z1-.3f,Part.Lamp,false);}
+                else{Slab(x0,x1,0,1.02f,z0,z0+deep,Part.Trim,true);foreach(float x in new[]{x0,x1-.08f})Slab(x,x+.08f,0,1.02f,z0+deep,z1,Part.Trim,true);Slab(x0,x1,0,2.15f,z1-.04f,z1,Part.Trim,false);Slab(x0+.3f,x1-.3f,2.12f,2.15f,z0+.3f,z1-.1f,Part.Lamp,false);}
+                Slab(x0,x1,2.15f,2.6f,z0,z1,Part.Red,false);Slab(x0-(rear?1.1f:0),x1,2.6f,2.72f,z0-(rear?0:1.1f),z1,Part.Dark,false);foreach(float x in new[]{x0+.05f,x1-.05f})foreach(float z in new[]{z0+.05f,z1-.05f})Slab(x-.05f,x+.05f,1.02f,2.15f,z-.05f,z+.05f,Part.Dark,false);
+            }
             Window(e-back+half+.08f,s.X0,m-1,m+1,true);Window(e-ob-1,e-ob+1,m-side+half+.08f,s.Z0,false);
             var mast=s.OnLot((float)s.Walk+1.2f,-6.5f);bars.Add((new Vector3(mast.x,Base,mast.z),new Vector3(mast.x,Base+6.4f,mast.z),.13f,.11f,Part.Metal,12));poles.Add(new StaticBoxContact(new Vector3(mast.x-.13f,-.5f,mast.z-.13f),new Vector3(mast.x+.13f,3,mast.z+.13f)));Slab(mast.x-1.7f,mast.x+1.7f,5.1f,6.7f,mast.z-.14f,mast.z+.14f,Part.Red,false);
         }
@@ -271,6 +280,8 @@ namespace VectorLab.Research
             RoofOver(s,h,B,top,dice);
             if(s.Lot)
             {
+                // Somebody at each window of the lane.
+                foreach(bool pay in new[]{true,false}){var way=SpatialCityVenues.Site.BoothOut(pay);guests.Add(new Guest(s.Booth(pay)+Vector3.up*(Base+.01f),Math.Atan2(way.z,way.x),(s.Seed&0xffff)%499*2+(pay?3:8),TownPeople.Kind.Idle,true));}
                 // Names at the stops of the lane and on the mast.
                 float m=(s.Z0+s.Z1)*.5f,e=s.Kerb;var names=B(Part.VenueSign);float bz=m+SpatialCityVenues.LaneSide-SpatialCityVenues.LaneHalf-.5f;VenueName(names,3,bz+.004f,e-SpatialCityVenues.StopBack-.25f,Base+2.15f,2.2f,39);
                 for(int k=0;k<3;k++)Clad(shop,3,bz,e-SpatialCityVenues.StopBack-1.4f+k*.8f,e-SpatialCityVenues.StopBack-.65f+k*.8f,Base+.65f,Base+1.85f,0,.006f,new[]{33,30,29}[k],0,false,0);

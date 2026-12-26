@@ -81,8 +81,9 @@ namespace VectorLab.Research
                 // Behind walls and behind the eye nobody needs to breathe.
                 if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
                 bool sent=errands.TryGetValue(i,out var errand);if(sent)Stand(d,errand.At,errand.Heading);
-                figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out var pelvis,sent?TownPeople.Kind.Idle:g.Kind);ShowPhone(d,g.Kind);
+                figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out var pelvis,sent?errand.Kind:g.Kind,false,sent?0:-1);ShowPhone(d,g.Kind);
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+                if(sent&&errand.Reach>.001f)ReachOut(d,errand.Hand,errand.Reach);
             }
         }
     }

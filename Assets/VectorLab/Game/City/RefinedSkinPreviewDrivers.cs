@@ -22,6 +22,13 @@ namespace VectorLab.Research
                 for(int i=0;i<40;i++){LookAtCar(car,new Vector3(-3.3f,1.7f,3.2f),new Vector3(-.2f,.9f,.2f));yield return null;}
                 yield return PlacePicture(folder,"driver-model-"+TownFleet.Models[model].Name);
             }
+            // Close by, one after the other: whoever sits there is all there.
+            int close=0;foreach(var car in cityLife.Cars.FindAll(c=>!c.Loose&&!c.Owned&&(c.Model==TownFleet.Taxi||c.Who%5==0)))
+            {
+                if(close>=14)break;for(int i=0;i<14;i++){LookAtCar(car,new Vector3(-2.5f,1.5f,1.0f),new Vector3(-.3f,.85f,-.05f));yield return null;}
+                yield return PlacePicture(folder,"driver-close-"+(close++).ToString("00")+"-"+TownFleet.Models[car.Model].Name+"-"+car.Who);
+            }
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-drivers-close")>=0){Debug.Log("VECTOR LAB DRIVERS CLOSE");yield break;}
             CityLife.Car who=null;for(float late=Time.unscaledTime+130;who==null&&Time.unscaledTime<late;){foreach(var c in cityLife.Cars)if(c.Out!=null&&c.Out.Leaving&&c.Out.Boarding<.35)who=c;yield return null;}
             MenuCheckRequire(who!=null,"Somebody gets out");if(who==null)yield break;var p=who.Out;Debug.Log("VECTOR LAB DRIVERS | "+TownFleet.Models[who.Model].Name+" parked at "+who.Body.Position.X.ToString("F0")+" "+who.Body.Position.Z.ToString("F0"));
             void Side()=>LookAtCar(who,new Vector3(-5.2f,1.9f,-2.6f),new Vector3(-.7f,.8f,.1f));
