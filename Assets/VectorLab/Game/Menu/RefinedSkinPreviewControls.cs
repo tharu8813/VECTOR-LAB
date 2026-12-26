@@ -109,7 +109,7 @@ namespace VectorLab.Research
         {for(int i=0;i<CarControls.Windows;i++)controls.HoldWindow(i,windowPicked==i||windowPicked==CarControls.Windows?way:0);}
         private readonly DriverHead driverHead=new DriverHead();
         private int shoulder;
-        private bool PadHeld(PadAction action)=>gamepadEnabled&&Application.isFocused&&Input.GetKey(PadButton(0,gameSettings.PadButton(action)));
+        private bool PadHeld(PadAction action)=>gamepadEnabled&&Application.isFocused&&PadButtonHeld(0,gameSettings.PadButton(action));
         private void ReadControls()
         {
             if(spatialSession==null||!running||OnFoot){controls.LetGo();shoulder=0;return;}
@@ -120,7 +120,7 @@ namespace VectorLab.Research
             if(KeyPressed(DriveKey.LeverOn))MoveLever(1);
             if(KeyPressed(DriveKey.LeverBack))MoveLever(-1);
             bool pad=gamepadEnabled&&gamepadArmed&&menu!=null;
-            if(KeyPressed(DriveKey.Starter)||pad&&Input.GetKeyDown(PadButton(padProfile.ButtonDevice,padProfile.StarterButton)))TurnKey();
+            if(KeyPressed(DriveKey.Starter)||pad&&PadButtonDown(padProfile.ButtonDevice,padProfile.StarterButton))TurnKey();
             if(KeyPressed(DriveKey.Lights))SwitchLights();
             if(KeyPressed(DriveKey.HighBeam))SwitchHighBeam();
             if(KeyPressed(DriveKey.SignalLeft))SwitchSignal(CarControls.Signal.Left);

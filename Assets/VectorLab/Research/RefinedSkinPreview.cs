@@ -53,6 +53,8 @@ namespace VectorLab.Research
         private bool CityActive=>(spatialMap==SpatialMap.City||spatialMap==SpatialMap.Seoul)&&SpatialFlatRoad;
         // Large maps use road handling and no pad speed limit.
         private bool OpenMapActive=>RunwayActive||MeadowActive||CityActive||CircuitActive;
+        // The wide pad and the crash area too. Drift practice and the test roads keep the slow setup.
+        private bool FreeSpeed(bool driftReady)=>OpenMapActive||CrashAreaActive||spatialMap==SpatialMap.Pad&&SpatialFlatRoad&&!driftReady;
         private bool MapActive=>CrashAreaActive||OpenMapActive;
         private void NextMap(){if(!SpatialFlatRoad)return;spatialMap=(SpatialMap)(((int)spatialMap+1)%Enum.GetValues(typeof(SpatialMap)).Length);ResetPreview();}
         private RefinedDrivingTrack.DriftCourse spatialDriftCourse;
@@ -119,11 +121,11 @@ namespace VectorLab.Research
             (Application.platform==RuntimePlatform.WindowsPlayer||Application.platform==RuntimePlatform.WindowsEditor)&&IntPtr.Size==8;
         private readonly SpatialHPattern hPattern=new SpatialHPattern();
         private bool HPatternActive=>gamepadEnabled&&padProfile.HPatternEnabled&&spatialSession!=null&&powertrain.ManualTransmission;
-        private static int ReadShifterMask(SpatialGamepadProfile profile)
+        private int ReadShifterMask(SpatialGamepadProfile profile)
         {
             int mask=0;
             for(int i=0;i<SpatialHPattern.PositionCount;i++)
-                if(Input.GetKey(PadButton(profile.ShifterDevice,profile.GearButtons[i])))mask|=1<<i;
+                if(PadButtonHeld(profile.ShifterDevice,profile.GearButtons[i]))mask|=1<<i;
             return mask;
         }
         private int padCaptureChannel=-1,padCaptureStage;
@@ -140,11 +142,30 @@ namespace VectorLab.Research
                     names[slot,axis]=slot==0?"VL Pad Axis "+axis:"VL Pad "+slot+" Axis "+axis;
             return names;
         }
-        private static float PadAxis(int slot,int index)=>Input.GetAxisRaw(PadAxisNames[slot,index]);
+        // Gamepads come from Windows itself, wheels and other devices from Unity.
+        private readonly XInputPads xinputPads=new XInputPads();
+        private bool padDirect;
+        private string padReported;
+        private string PadIdentity(SpatialGamepadProfile profile,string[] names)=>xinputPads.Choose(profile,names);
+        // Once a frame, before anything reads the gamepad.
+        private void PollPads()
+        {
+            xinputPads.Poll(Time.realtimeSinceStartupAsDouble,Application.isFocused);
+            LoadPadProfile();
+            var names=Input.GetJoystickNames();
+            string identity=PadIdentity(padDraft??padProfile,names);padDirect=identity==XInputPads.Identity;
+            rumbleDevice.Preferred=padDirect?xinputPads.User:-1;
+            string report=padDirect?"XInput "+(xinputPads.User+1)+" of "+xinputPads.Count:identity??"none";
+            if(report==padReported)return;
+            padReported=report;Debug.Log("VECTOR LAB GAMEPAD | "+report+" | Unity: "+string.Join(", ",names));
+        }
+        private float PadAxis(int slot,int index)=>slot==0&&padDirect?xinputPads.Axis(index):Input.GetAxisRaw(PadAxisNames[slot,index]);
+        private bool PadButtonHeld(int slot,int index)=>slot==0&&padDirect?xinputPads.Held(index):Input.GetKey(PadButton(slot,index));
+        private bool PadButtonDown(int slot,int index)=>slot==0&&padDirect?xinputPads.Pressed(index):Input.GetKeyDown(PadButton(slot,index));
         private static KeyCode PadButton(int slot,int index)=>(KeyCode)((int)KeyCode.JoystickButton0+slot*SpatialGamepadProfile.ButtonCount+index);
         private static bool PadSlotPresent(string[] names,int slot)=>slot>0&&slot<=names.Length&&!string.IsNullOrEmpty(names[slot-1]);
-        private static bool PadPreviewAvailable(SpatialGamepadProfile profile,string[] names,int slot)
-            =>Application.isFocused&&(slot==0?profile.DeviceIdentity(names)!=null:PadSlotPresent(names,slot));
+        private bool PadPreviewAvailable(SpatialGamepadProfile profile,string[] names,int slot)
+            =>Application.isFocused&&(slot==0?PadIdentity(profile,names)!=null:PadSlotPresent(names,slot));
         private void LoadPadProfile()
         {
             if(padProfileLoaded)return;
@@ -240,7 +261,7 @@ namespace VectorLab.Research
             if(!gamepadEnabled||!Application.isFocused){ClearGamepad();return;}
             LoadPadProfile();
             var profile=padProfile;
-            string device=profile.DeviceIdentity(Input.GetJoystickNames());
+            string device=PadIdentity(profile,Input.GetJoystickNames());
             if(device==null||!profile.CalibrationMatches(device))
             {
                 bool wasArmed=gamepadArmed;ClearGamepad();if(wasArmed&&running)PausePreview();return;
@@ -260,10 +281,10 @@ namespace VectorLab.Research
             float throttle=profile.Pedal(rawThrottle,profile.ThrottleMode,profile.ThrottleCalibration),
                 brake=profile.Pedal(rawBrake,profile.BrakeMode,profile.BrakeCalibration),
                 clutch=profile.Pedal(rawClutch,profile.ClutchMode,profile.ClutchCalibration),steer=profile.Steer(rawSteer);
-            bool reverse=Input.GetKey(PadButton(profile.ButtonDevice,profile.ReverseButton)),starter=Input.GetKey(PadButton(profile.ButtonDevice,profile.StarterButton));
+            bool reverse=PadButtonHeld(profile.ButtonDevice,profile.ReverseButton),starter=PadButtonHeld(profile.ButtonDevice,profile.StarterButton);
             bool direct=HPatternActive;
             int shifterMask=direct?ReadShifterMask(profile):0;
-            bool up=!direct&&Input.GetKey(PadButton(profile.ButtonDevice,profile.UpButton)),down=!direct&&Input.GetKey(PadButton(profile.ButtonDevice,profile.DownButton));
+            bool up=!direct&&PadButtonHeld(profile.ButtonDevice,profile.UpButton),down=!direct&&PadButtonHeld(profile.ButtonDevice,profile.DownButton);
             if(!gamepadArmed)
             {
                 gamepadArmed=throttle==0&&brake==0&&clutch==0&&steer==0&&!reverse&&!starter&&!up&&!down&&shifterMask==0;
@@ -275,15 +296,15 @@ namespace VectorLab.Research
                 if(direct)hPattern.Observe(shifterMask);
                 else
                 {
-                    bool upEdge=Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.UpButton)),downEdge=Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.DownButton));
+                    bool upEdge=PadButtonDown(profile.ButtonDevice,profile.UpButton),downEdge=PadButtonDown(profile.ButtonDevice,profile.DownButton);
                     if(upEdge!=downEdge)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
                 }
             }
             // An automatic has its lever on the same two buttons.
             else if(running&&powertrain.Lever.HasValue)
             {
-                if(Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.UpButton)))MoveLever(1);
-                if(Input.GetKeyDown(PadButton(profile.ButtonDevice,profile.DownButton)))MoveLever(-1);
+                if(PadButtonDown(profile.ButtonDevice,profile.UpButton))MoveLever(1);
+                if(PadButtonDown(profile.ButtonDevice,profile.DownButton))MoveLever(-1);
             }
         }
         public bool IsDrivingMode=>drivingMode;
@@ -647,7 +668,8 @@ namespace VectorLab.Research
             Require(DrivingGear==-1&&DrivingForwardSpeed<-.1f,"Spatial reverse");
             ResetFor(RefinedAxleDifferential.Mode.LimitedSlip);
             var initialHeading=DrivingHeading;
-            for(int i=0;i<48;i++)Step(gas:true,steer:1);
+            // Road handling turns the wheel at 45 degrees a second.
+            for(int i=0;i<60;i++)Step(gas:true,steer:1);
             Require(DrivingSteering>20&&Math.Abs(Vector3.Cross(initialHeading,DrivingHeading).y)>.0001f,"Spatial steering");
             ResetFor(RefinedAxleDifferential.Mode.Locked);
             for(int i=0;i<12;i++)Step(gas:true);
@@ -850,7 +872,7 @@ namespace VectorLab.Research
             SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));Require(TailGlow==0,"Lamps off by day");Require(TimeOfDay==SpatialDaytime.Time.Day&&!headlights[0].enabled,"Back to day");
             SkySmoke();
             spatialMap=SpatialMap.Pad;spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
-            Require(!spatialSession.RoadHandling&&spatialSession.Powertrain.ForwardSpeedLimit==RefinedDrivingPowertrain.PadSpeedLimit,"Pad keeps its limits");
+            Require(spatialSession.RoadHandling&&spatialSession.Powertrain.ForwardSpeedLimit==RunwaySpeedLimit,"Pad without a speed limit");
             Require(DrivingObstacleCount==0&&track.Scenario==RefinedDrivingTrack.Mode.Free,"Crash area off");
             Debug.Log("VECTOR LAB SPATIAL TIRE UI PASS | preset, independent mesh, runtime heat, curb, legacy reset");
             Debug.Log(FormattableString.Invariant($"VECTOR LAB SPATIAL FULL PASS | launch {launch:F4} m/s | brake {stopped:F4} m/s | reverse | steering | locked axle | detached wheel | reset | residual {maxResidual:F6} Ns"));
@@ -903,7 +925,7 @@ namespace VectorLab.Research
                     if(CityActive){cityLife=new CityLife();cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,TownBodies);}
                     spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
-                    if(OpenMapActive){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
+                    if(FreeSpeed(driftReady)){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -1014,6 +1036,7 @@ namespace VectorLab.Research
         {
             if(drivingMode)
             {
+                PollPads();
                 if(UpdateMenu())return;
                 if(padDraft!=null)
                 {
@@ -2442,7 +2465,7 @@ namespace VectorLab.Research
         {
             HudLabel(new Rect(x,y+3,126,22),label,hudText,Color.white);
             value=DrawPadNumber(x+130,y,value,SpatialGamepadProfile.ButtonCount);
-            HudLabel(new Rect(x+240,y+3,135,22),connected&&Input.GetKey(PadButton(slot,value))?"PRESSED":"--",hudSmall,Color.white);
+            HudLabel(new Rect(x+240,y+3,135,22),connected&&PadButtonHeld(slot,value)?"PRESSED":"--",hudSmall,Color.white);
             return value;
         }
         private float DrawPadSlider(float x,float y,string label,float value,float min,float max)
@@ -2467,7 +2490,7 @@ namespace VectorLab.Research
             var draft=padDraft;float x=(w-850)*.5f,y=(h-540)*.5f;
             HudFill(new Rect(0,0,w,h),new Color(.025f,.04f,.06f,.94f));
             HudFill(new Rect(x,y,850,540),HudPanel);x+=20;y+=14;
-            string identity=draft.DeviceIdentity(Input.GetJoystickNames());
+            string identity=PadIdentity(draft,Input.GetJoystickNames());
             bool available=Application.isFocused&&identity!=null;
             if(padCaptureChannel>=0&&(!available||identity!=padCaptureIdentity))
             {padCaptureChannel=-1;padCalibrationMessage="Device changed. Capture canceled; start again.";}
@@ -2643,6 +2666,7 @@ namespace VectorLab.Research
             string devices="";
             for(int i=0;i<Math.Min(names.Length,SpatialGamepadProfile.DeviceCount);i++)
                 if(!string.IsNullOrEmpty(names[i]))devices+=(devices.Length>0?" | ":"")+(i+1)+": "+names[i];
+            if(padDirect)devices="Gamepad "+(xinputPads.User+1)+" (XInput)"+(devices.Length>0?" | "+devices:"");
             HudLabel(new Rect(x,y+27,810,22),devices.Length>0?devices:"No controller detected",hudSmall,Color.white);
             HudLabel(new Rect(x,y+51,810,22),"Axis (0-based)   /   polarity or range   /   raw and normalized                         Device slot (1-8)",hudSmall,Color.white);
             HudLabel(new Rect(x,y+76,126,22),"Steering",hudText,Color.white);
@@ -2669,10 +2693,10 @@ namespace VectorLab.Research
             draft.PedalDeadzone=DrawPadSlider(x,y+324,"Pedal deadzone",draft.PedalDeadzone,0,.4f);
             draft.SteerDeadzone=DrawPadSlider(x,y+352,"Steering deadzone",draft.SteerDeadzone,0,.4f);
             draft.SteerExponent=DrawPadSlider(x,y+380,"Steer response exponent",draft.SteerExponent,.5f,3f);
-            HudLabel(new Rect(x,y+410,610,22),draft.Valid?(draft.DeviceIdentity(names)!=null?"Release all controls before driving. P resumes.":"Selected devices missing; input will remain disabled."):"Duplicate device/axis pairs or invalid buttons.",hudSmall,draft.Valid?Color.white:HudWarning);
+            HudLabel(new Rect(x,y+410,610,22),draft.Valid?(PadIdentity(draft,names)!=null?"Release all controls before driving. P resumes.":"Selected devices missing; input will remain disabled."):"Duplicate device/axis pairs or invalid buttons.",hudSmall,draft.Valid?Color.white:HudWarning);
             HudLabel(new Rect(x+625,y+376,185,19),"Vibration "+rumbleStrengthDraft.ToString("P0")+" | "+rumbleDevice.Status,hudSmall,Color.white);
             rumbleStrengthDraft=GUI.HorizontalSlider(new Rect(x+625,y+396,180,16),rumbleStrengthDraft,0,1);
-            string identity=draft.DeviceIdentity(names);
+            string identity=PadIdentity(draft,names);
             HudLabel(new Rect(x,y+433,810,22),draft.CalibrationMatches(identity)?"Slots follow Unity device order. Verify live values after reconnect. F2 enables input.":"Calibration device mismatch. Recalibrate or clear before driving.",hudSmall,draft.CalibrationMatches(identity)?Color.white:HudWarning);
             if(GUI.Button(new Rect(x,y+466,180,32),"Defaults",hudButton)){padDraft=new SpatialGamepadProfile();rumbleStrengthDraft=(float)SpatialGamepadRumble.DefaultStrength;}
             if(GUI.Button(new Rect(x+215,y+466,180,32),"Cancel / F1",hudButton)){ClosePadSettings(false);return;}

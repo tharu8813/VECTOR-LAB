@@ -246,7 +246,7 @@ namespace VectorLab.Research
             int button=gameSettings.PadButton(action);
             // A shift lever on the same pad keeps its buttons.
             if(padProfile.HPatternEnabled&&!padProfile.ExplicitDevices&&Array.IndexOf(padProfile.GearButtons,button)>=0)return false;
-            return Application.isFocused&&Input.GetKeyDown(PadButton(0,button));
+            return Application.isFocused&&PadButtonDown(0,button);
         }
         private void PadDrivingActions()
         {
@@ -257,9 +257,9 @@ namespace VectorLab.Research
             if(PadPressed(PadAction.ParkingBrake)&&spatialSession!=null)spatialParkingBrake=!spatialParkingBrake;
         }
         private void ReadPadAxes(float[] values){for(int i=0;i<values.Length;i++)values[i]=PadAxis(0,i);}
-        private static int PressedPadButton()
+        private int PressedPadButton()
         {
-            for(int i=0;i<SpatialGamepadProfile.ButtonCount;i++)if(Input.GetKeyDown(PadButton(0,i)))return i;
+            for(int i=0;i<SpatialGamepadProfile.ButtonCount;i++)if(PadButtonDown(0,i))return i;
             return -1;
         }
         private void ReadMenuInput()
@@ -338,7 +338,7 @@ namespace VectorLab.Research
             bool free=true;
             for(int i=0;i<GameSettings.PadActionCount;i++)free&=gameSettings.PadButton((PadAction)i)!=LookCenter;
             for(int i=0;i<4;i++)free&=GameSettings.Button(padProfile,(GameSettings.ProfileButton)i)!=LookCenter;
-            if(free&&Application.isFocused&&Input.GetKeyDown(PadButton(0,LookCenter))){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Center();}
+            if(free&&Application.isFocused&&PadButtonDown(0,LookCenter)){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Center();}
             // The first movements after catching the mouse are jumps, not the player's.
             if(!mouseHeld||lookWait-->0)return;
             Look(Input.GetAxisRaw("Mouse X")*2.4f*speed,-Input.GetAxisRaw("Mouse Y")*1.8f*speed*over);

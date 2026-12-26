@@ -96,7 +96,7 @@ namespace VectorLab.Research
     }
 
     // Unity's legacy input does not say which joystick is which XInput pad, so
-    // this drives a pad only when exactly one is connected.
+    // without a preferred pad this drives one only when exactly one is connected.
     public sealed class XInputRumbleDevice:IGamepadRumbleDevice
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -108,6 +108,8 @@ namespace VectorLab.Research
         [DllImport("xinput1_4.dll",ExactSpelling=true)]
         private static extern uint XInputGetState(uint user,out State state);
         private int user=-1;
+        // The pad being driven with, when that is known; otherwise the only one.
+        public int Preferred=-1;
         public string Status { get; private set; }="Idle";
         // Read-only: never starts a motor. Returns -1 when XInput is missing.
         public static int ConnectedCount(out int first)
@@ -126,7 +128,7 @@ namespace VectorLab.Research
             if(user<0)
             {
                 if(low==0&&high==0)return true;
-                int count=ConnectedCount(out int first);
+                int count=1,first=Preferred;if(first<0)count=ConnectedCount(out first);
                 if(count!=1){Status=count<0?"XInput unavailable":count==0?"No XInput pad":"Several XInput pads";return false;}
                 user=first;
             }
