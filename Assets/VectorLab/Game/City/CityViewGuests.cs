@@ -12,6 +12,7 @@ namespace VectorLab.Research
         private readonly Dictionary<int,DrawnPerson> guests=new Dictionary<int,DrawnPerson>();
         private readonly Dictionary<int,Material[]> indoors=new Dictionary<int,Material[]>();
         private float shopGlow;
+        public float ShopGlow=>shopGlow;
         private Mesh phoneMesh;
         private Material phoneLook;
         // What somebody in the street does beside walking, by their number: most of them nothing.
@@ -77,8 +78,9 @@ namespace VectorLab.Research
                 bool seen=away<FarGuest+5;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)continue;
                 int level=away<7?0:away<16?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 // Behind walls and behind the eye nobody needs to breathe.
-                if(there&&!d.Renderer.isVisible)continue;
-                figures.Pose(d.Look,0,0,clock+g.Look*2.9,0,turns,out var pelvis,g.Kind);ShowPhone(d,g.Kind);
+                if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
+                bool sent=errands.TryGetValue(i,out var errand);if(sent)Stand(d,errand.At,errand.Heading);
+                figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out var pelvis,sent?TownPeople.Kind.Idle:g.Kind);ShowPhone(d,g.Kind);
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
         }

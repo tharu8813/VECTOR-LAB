@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // What of the town follows the light of the day.
     public sealed partial class CityView
     {
-        private const float StreetLamp=2600;
+        private const float StreetLamp=4200;
         private float shownLamps=-1,shownDark=-1;
         // Every driver has an own idea of when it is dark, or wet, enough.
         private static bool Lamps(int number,in SpatialSkyClock.Look look,float rain)=>
@@ -23,8 +23,9 @@ namespace VectorLab.Research
                 float k;
                 switch(pair.Key)
                 {
-                    case SpatialCityScenery.Part.Shop:k=Between(.34f,.8f,.95f);LightGuests(k);if(roomLook!=null)roomLook.SetFloat("_Glow",k);break;
+                    case SpatialCityScenery.Part.Shop:k=Between(.34f,.8f,.95f);{float room=Between(.76f,.95f,1.05f);LightGuests(room);if(roomLook!=null)roomLook.SetFloat("_Glow",room);if(signLook!=null)signLook.SetFloat("_Glow",room);}break;
                     case SpatialCityScenery.Part.Sign:case SpatialCityScenery.Part.Banner:k=Between(0,.7f,.8f);break;
+                    case SpatialCityScenery.Part.VenueSign:k=Between(.12f,.8f,.95f);break;
                     case SpatialCityScenery.Part.Letters:k=Between(0,.95f,1.15f);break;
                     case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
                     case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=Between(0,.5f,.75f);break;

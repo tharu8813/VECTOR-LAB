@@ -261,6 +261,10 @@ internal static class Program
         yield return ("car-engine-harm",VectorLab.EngineHarmChecks.Run);
         yield return ("body-wobble",VectorLab.BodyWobbleChecks.Run);
         yield return ("wheel-loss",VectorLab.WheelLossChecks.Run);
+        yield return ("rolled-car",VectorLab.RolledCarChecks.Run);
+        yield return ("wreck-rest",VectorLab.WreckRestChecks.Run);
+        yield return ("brake-trigger",VectorLab.BrakeTriggerChecks.Run);
+        yield return ("steer-speed",VectorLab.SteerSpeedChecks.Run);
         yield return ("foot-slip",VectorLab.FootSlipChecks.Run);
         yield return ("foot-steps",VectorLab.FootStepsChecks.Run);
         yield return ("car-boarding",VectorLab.CarBoardingChecks.Run);
@@ -292,6 +296,11 @@ internal static class Program
         yield return ("traffic-dense",VectorLab.TrafficChecks.Dense);
         yield return ("traffic-blocked",VectorLab.TrafficMannersChecks.Blocked);
         yield return ("town-places",VectorLab.TownPeopleChecks.Places);
+        yield return ("town-venues",VectorLab.VenueChecks.Places);
+        yield return ("town-shops-inside",VectorLab.VenueChecks.Shops);
+        yield return ("town-trade",VectorLab.VenueChecks.Trade);
+        yield return ("town-drive-thru",VectorLab.VenueChecks.Lanes);
+        yield return ("town-stairs",VectorLab.VenueChecks.Stairs);
         yield return ("guide-words",VectorLab.TownGuideChecks.Words);
         yield return ("town-guide",VectorLab.TownGuideChecks.Ways);
         yield return ("town-picture",VectorLab.TownGuideChecks.Picture);

@@ -104,7 +104,7 @@ namespace VectorLab
             var inside=SpatialCityScenery.Guests;Require(inside.Count>300,"People in shops: "+inside.Count);
             for(int k=0;k<inside.Count;k++)
             {
-                var at=inside[k].Position;bool housed=false;for(int w=0;w<SpatialCityStation.Sites.Length;w++)housed|=(SpatialCityStation.Workshop(w)-at).magnitude<5;foreach(var h in SpatialCityScenery.Buildings)if(h.Shops!=0&&at.x>h.X0+.5f&&at.x<h.X1-.5f&&at.z>h.Z0+.5f&&at.z<h.Z1-.5f)housed=true;Require(housed,"Somebody stands outside a shop: "+at);
+                var at=inside[k].Position;bool housed=false;for(int w=0;w<SpatialCityStation.Sites.Length;w++)housed|=(SpatialCityStation.Workshop(w)-at).magnitude<5;foreach(var h in SpatialCityScenery.Buildings)if((h.Shops!=0||h.Venue!=null)&&at.x>h.X0+.5f&&at.x<h.X1-.5f&&at.z>h.Z0+.5f&&at.z<h.Z1-.5f)housed=true;Require(housed,"Somebody stands outside a shop: "+at);
                 for(int q=k+1;q<inside.Count;q++)Require((inside[q].Position-at).magnitude>.6f,"Two in one place: "+at+inside[q].Position+inside[k].Kind+inside[q].Kind);
             }
             Debug.Log(F($"VECTOR LAB TOWN MAP PASS | {SpatialCity.Length/1000:F1} km of road, {SpatialCity.RingLength/1000:F1} km of it the ring, {SpatialCityScenery.Buildings.Count} houses, {shops} with shops, {SpatialCityScenery.Trees.Count} trees, {SpatialCityScenery.Lanterns.Count} lamps, {pieces.Count} meshes, {triangles} triangles, kerb slope {steep:F2}"));

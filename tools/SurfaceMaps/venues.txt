@@ -1,0 +1,53 @@
+# Signs of the places one can walk into, and the boards inside them. Every name is made up. Same columns as shops.txt.
+P|desk|4|12406e|ffffff|f2b632|m|두레은행|BANK · ATM 24
+P|mart|6|f0a818|2a1c08|c8321c|g|이웃마트|동네 슈퍼
+P|mart|6|c8201e|ffffff|ffd63a|k|모두마트|대형마트
+P|desk|4|17356f|ffffff|f5c945|b|벡터경찰서|POLICE 112
+P|desk|4|f6faf9|0d7466|34b79f|b|푸른종합병원|HOSPITAL
+P|desk|4|b51a17|ffffff|ffd257|k|벡터소방서|119
+P|desk|4|20252b|ffcf2b|e24a2a|k|으뜸카센터|정비 · 타이어
+P|desk|4|dfe6df|2e4a38|7aa05c|b|햇살마을아파트|101동
+P|desk|4|1b1d22|e9d7ae|c39a52|b|센트럴오피스텔|주상복합
+P|desk|4|1a4fa0|ffffff|7fc2ff|b|벡터역|지하철 1호선
+P|desk|4|efe9dd|4a2d1c|a2793f|s|소망교회|CHURCH
+P|desk|4|f7e9b8|2f6b2e|e88a2a|g|새싹초등학교|ELEMENTARY
+P|desk|4|dbe7f2|1d3e68|4f86bd|b|한솔중학교|MIDDLE SCHOOL
+P|desk|4|e4e6ea|3b2f5c|8a74c4|b|푸른고등학교|HIGH SCHOOL
+P|desk|4|5a1a24|f6e8cb|c9a55c|s|벡터대학교|UNIVERSITY
+P|snack|3|d9281c|ffd433|ffffff|k|버거온|DRIVE THRU
+P|cafe|1|22382f|f3ead6|c9a266|s|카페 이층|COFFEE 1·2F
+P|food|3|3a2417|f8e3bd|e0893a|b|테라스키친|파스타 · 화덕
+P|book|2|1f2f4a|f3ead2|d9b45c|s|책과사람들|북카페 1·2F
+P|wear|5|f1efec|141416|8d8d92|b|모던룩|FASHION 1·2F
+P|food|3|5b3219|fbeccb|d5a24a|k|한옥밥상|한식 · 정식
+P|cafe|1|f3e6da|6b3526|d98263|g|구름다방|ROOFTOP
+P|desk|4|15181d|ffffff|ffc72c|m|키오스크 주문|ORDER HERE
+P|desk|4|1f7a43|ffffff|d6f5df|m|음식 나오는 곳|PICK UP
+P|desk|4|4b4f55|ffffff|cfd3d8|m|식판 반납|RETURN
+P|desk|4|1c5fb0|ffffff|cfe3ff|m|계산대|CHECKOUT
+P|desk|4|e8a317|20180a|ffffff|m|셀프 계산대|SELF
+P|desk|4|e9eef4|173e70|2f7ad0|m|번호표 뽑는 곳|TICKET
+P|desk|4|173e70|ffffff|9cc4f0|m|은행 창구|TELLER
+P|desk|4|0d8a83|ffffff|c9f2ee|m|현금 자동 지급기|ATM
+P|desk|4|f4f8f8|0d7466|34b79f|m|접수 · 수납|RECEPTION
+P|desk|4|f4f8f8|1a4f8a|5ea2e0|m|진료실|DOCTOR
+P|desk|4|0b7a3f|ffffff|d2f3df|m|처방약 받는 곳|PHARMACY
+P|desk|4|17356f|ffffff|f5c945|m|민원 접수|HELP DESK
+P|desk|4|23272d|ffffff|b9c0c8|m|엘리베이터|ELEVATOR
+P|desk|4|1a4fa0|ffffff|bcdcff|m|승차권 발매기|TICKETS
+P|desk|4|1a4fa0|ffffff|ffd63a|m|타는 곳|PLATFORM
+P|desk|4|f5c92e|1c1a10|1c1a10|m|나가는 곳|EXIT
+P|desk|4|1f7a43|ffffff|d6f5df|m|들어오는 곳|ENTRANCE
+P|snack|3|15181d|ffd433|ff5a3a|k|주문하는 곳|ORDER
+P|snack|3|d9281c|ffffff|ffd433|k|1 계산|PAY
+P|snack|3|1f7a43|ffffff|ffd433|k|2 받는 곳|PICK UP
+P|mart|6|2f8a34|ffffff|f3e24a|m|채소 · 과일|FRESH
+P|mart|6|1b6fa8|ffffff|bfe6ff|m|냉장 · 냉동|COLD
+P|mart|6|d8641c|ffffff|ffe6b0|m|과자 · 라면|SNACKS
+P|mart|6|6b4a9c|ffffff|e2d3ff|m|생활용품|HOME
+P|desk|4|f2ead8|3a2a16|b58a4a|b|1학년 1반|CLASS
+P|snack|3|f0a02a|2a1a06|ffffff|m|급식실|CAFETERIA
+P|book|2|33472f|f5efda|c4b06a|b|도서관|LIBRARY
+P|desk|4|3a4048|ffffff|9fd0ff|m|화장실|TOILET
+P|desk|4|c41f1f|ffffff|ffffff|k|응급실|EMERGENCY
+P|snack|3|2a201a|ffe2a8|e89a3a|k|오늘의 메뉴|MENU

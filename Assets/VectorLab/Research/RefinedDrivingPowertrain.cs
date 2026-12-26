@@ -130,7 +130,8 @@ namespace VectorLab.Research
             bool still=Math.Abs(signedSpeed)<=.35;
             if(PedalReverse){if(throttlePedal>0&&still){Lever=GearLever.Drive;PedalReverse=false;}return;}
             bool free=Lever==GearLever.Park||Lever==GearLever.Neutral,back=reversePedal>0&&throttlePedal==0&&Lever!=GearLever.Reverse,on=free&&throttlePedal>0&&reversePedal==0;
-            standing=still&&(back||on)?standing+dt:0;if(standing<PedalReverseSeconds)return;
+            // Short taps add up; a pause between two of them does not start the wait anew.
+            standing=!still?0:back||on?standing+dt:standing;if(standing<PedalReverseSeconds||!back&&!on)return;
             Lever=on?GearLever.Drive:GearLever.Reverse;PedalReverse=!on;Holding=false;standing=0;
         }
         // Moves the lever. Park and the opposite direction need a car that almost stands.

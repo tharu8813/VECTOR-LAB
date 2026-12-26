@@ -169,7 +169,7 @@ namespace VectorLab.Research
                 var free=at[upper+2];if(side<0)LeftHold=(float)wheel*(1-.75f*lift);else RightHold=(float)wheel*(1-.75f*lift);
                 // The palm lies on the outside of the rim, the fingers go round behind it.
                 var grip=side<0?LeftGrip:RightGrip;var hub=spoke*-side;var ahead_=(CarModel.SteeringColumn*.93f+hub*.36f).normalized;var palm=(hub-ahead_*Vector3.Dot(hub,ahead_)).normalized;
-                var rim=CarModel.SteeringMiddle+spoke*(side*.178f)-ahead_*grip.BarAlong-palm*GripHand.BarOut+(spoke*(side*.035f)-CarModel.SteeringColumn*.05f)*lift;
+                var rim=CarModel.SteeringMiddle+spoke*(side*CarCabin.RimAt((side<0?180:0)-hold+steering))-ahead_*grip.BarAlong-palm*GripHand.BarOut+(spoke*(side*.035f)-CarModel.SteeringColumn*.05f)*lift;
                 door_=Math.Min(door_,1-wheel);var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
                 float shift=side>0?body_.Lever*firm:0;
                 if(shift>0){target+=(body_.Knob+new Vector3(-.01f,.045f,-.085f)-target)*shift;target.y+=.05f*(float)Math.Sin(Math.PI*shift);RightHold=1-Math.Min(1,shift*3)+Math.Max(0,shift*3-2)*.45f;}

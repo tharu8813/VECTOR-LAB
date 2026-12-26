@@ -59,6 +59,20 @@ namespace VectorLab.Research
             renderer=root.AddComponent<SkinnedMeshRenderer>();renderer.sharedMesh=mesh;renderer.bones=bones;renderer.rootBone=root.transform;renderer.sharedMaterials=materials.ToArray();
             renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.4f,2.6f,4.2f));renderer.skinnedMotionVectors=false;
         }
+        private Material[] streetLook,roomLook;
+        // In rooms the light is not cast by any lamp: the figure brings its share of it, as the people in the shops do. Below zero in the open.
+        public void Indoors(float glow)
+        {
+            if(streetLook==null)streetLook=renderer.sharedMaterials;if(glow<0){if(renderer.sharedMaterials[0]!=streetLook[0])renderer.sharedMaterials=streetLook;return;}
+            var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;if(saved==null)return;
+            if(roomLook==null)
+            {
+                roomLook=(Material[])streetLook.Clone();for(int i=0;i<2;i++){var from=streetLook[i];var m=roomLook[i]=new Material(saved){name=from.name+" indoors"};materials.Add(m);var picture=from.GetTexture("_BaseColorMap");m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
+            }
+            float k=glow*.62f;for(int i=0;i<2;i++)RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
+        }
+        // At once at the height of where it is put.
+        public void Settle()=>stance.Reset();
         public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;
         private Vector3? handAim;

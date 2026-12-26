@@ -170,7 +170,7 @@ namespace VectorLab.Game.Menu
                     int preset=(int)Settings.Graphics;const int presets=(int)GraphicsPreset.Custom;
                     Settings.SetGraphics((GraphicsPreset)(preset==presets?(direction>0?0:presets-1):(preset+direction+presets)%presets));break;
                 case "AutoScale":{var p=Settings.OwnPicture();p.AutoScale=!p.AutoScale;break;}
-                case "AntiAliasing":{var p=Settings.OwnPicture();p.AntiAliasing=(AntiAliasing)(((int)p.AntiAliasing+direction+3)%3);break;}
+                case "AntiAliasing":{var p=Settings.OwnPicture();p.AntiAliasing=(AntiAliasing)(((int)p.AntiAliasing+direction+4)%4);break;}
                 case "Shadows":{var p=Settings.OwnPicture();p.Shadows=(DetailLevel)(((int)p.Shadows+direction+4)%4);break;}
                 case "Textures":{var p=Settings.OwnPicture();p.Textures=(DetailLevel)(1+((int)p.Textures-1+direction+3)%3);break;}
                 case "Grass":{var p=Settings.OwnPicture();p.Grass=(DetailLevel)(((int)p.Grass+direction+4)%4);break;}
@@ -181,6 +181,8 @@ namespace VectorLab.Game.Menu
                 case "Clouds":{var p=Settings.OwnPicture();p.Clouds=!p.Clouds;break;}
                 case "Mirrors":{var p=Settings.OwnPicture();p.Mirrors=!p.Mirrors;break;}
                 case "Bloom":{var p=Settings.OwnPicture();p.Bloom=!p.Bloom;break;}
+                case "MotionBlur":{var p=Settings.OwnPicture();p.MotionBlur=!p.MotionBlur;break;}
+                case "LightShafts":{var p=Settings.OwnPicture();p.LightShafts=!p.LightShafts;break;}
                 case "RayTracing":{if(host.RayTracing){var p=Settings.OwnPicture();p.RayTracing=!p.RayTracing;}break;}
                 case "VSync":Settings.VSync=!Settings.VSync;break;
                 case "ShowFps":Settings.ShowFps=!Settings.ShowFps;break;
@@ -378,7 +380,7 @@ namespace VectorLab.Game.Menu
                     Toggle("AmbientOcclusion",own.AmbientOcclusion);
                     Toggle("ContactShadows",own.ContactShadows);
                     Toggle("Clouds",own.Clouds);
-                    Toggle("Bloom",own.Bloom);Toggle("Mirrors",own.Mirrors);
+                    Toggle("Bloom",own.Bloom);Toggle("LightShafts",own.LightShafts);Toggle("MotionBlur",own.MotionBlur);Toggle("Mirrors",own.Mirrors);
                     if(host.RayTracing)Toggle("RayTracing",own.RayTracing);
                     else Add("RayTracing",Text("RayTracing"),RowKind.Choice,Text("Unsupported"),enabled:false);
                     Heading("Head.Frames");Toggle("VSync",Settings.VSync);

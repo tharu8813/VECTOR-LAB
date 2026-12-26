@@ -56,6 +56,28 @@ namespace VectorLab.Research
             for(int i=0;i+1<rows;i++)for(int k=0;k+1<cols;k++)
             {int a=first+i*cols+k,b=a+1,c=a+cols,d=c+1;triangles.AddRange(flip?new[]{a,d,b,a,c,d}:new[]{a,b,d,a,d,c});}
         }
+        // A skin round rows of rings, shaded smoothly; every ring closes. Pictures in metres along and round it.
+        public void Loft(Vector3[,] p)
+        {
+            int rows=p.GetLength(0),cols=p.GetLength(1),first=vertices.Count;var sum=new Vector3[rows,cols];float outward=0;
+            for(int i=0;i+1<rows;i++)
+            {
+                var middle=Vector3.zero;for(int k=0;k<cols;k++)middle+=p[i,k]+p[i+1,k];middle*=1f/(2*cols);
+                for(int k=0;k<cols;k++)
+                {
+                    int q=(k+1)%cols;var n=Vector3.Cross(p[i+1,q]-p[i,k],p[i+1,k]-p[i,q]);outward+=Vector3.Dot(n,p[i,k]-middle);
+                    sum[i,k]+=n;sum[i+1,k]+=n;sum[i,q]+=n;sum[i+1,q]+=n;
+                }
+            }
+            bool flip=outward<0;float along=0;
+            for(int i=0;i<rows;i++)
+            {
+                if(i>0)along+=(p[i,0]-p[i-1,0]).magnitude;float across=0;
+                for(int k=0;k<=cols;k++){int q=k%cols;if(k>0)across+=(p[i,q]-p[i,k-1]).magnitude;vertices.Add(p[i,q]);uv.Add(new Vector3(along,across,0));var n=flip?-sum[i,q]:sum[i,q];normals.Add(n*(1/Math.Max(1e-20f,(float)Math.Sqrt((double)n.x*n.x+(double)n.y*n.y+(double)n.z*n.z))));}
+            }
+            for(int i=0;i+1<rows;i++)for(int k=0;k<cols;k++)
+            {int a=first+i*(cols+1)+k,b=a+1,c=a+cols+1,d=c+1;triangles.AddRange(flip?new[]{a,d,b,a,c,d}:new[]{a,b,d,a,d,c});}
+        }
         // A finished shape with its own pictures, its front turned the level way "way".
         public void Thing(Vector3[] v,Vector3[] n,float[] u,float[] w,int[] t,Vector3 at,Vector3 way)
         {
@@ -160,7 +182,7 @@ namespace VectorLab.Research
                 var at=center+new Vector3(way.x*wide*k,way.y*high*k,way.z*wide*k);
                 var across=new Vector3(next()-.5f,next()-.5f,next()-.5f);var up=Vector3.Cross(across,way).normalized;var side=Vector3.Cross(up,way);
                 side=(side.normalized+way*(next()-.5f)).normalized;float s=size*(.8f+.45f*next());
-                int first=vertices.Count;var root=at-up*(s*.5f);var normal=(way+Vector3.up*.35f).normalized;float lit=way.y*.6f+.4f*k;if(heart.HasValue){var off=at-heart.Value;normal=(normal+off.normalized*1.1f).normalized;lit=way.y*.35f+off.y/(high*2.2f)*.4f+.25f;}int tone=TreeShape.Tone(lit,next());float u=tone%2*.5f,v=tone/2*.5f;side=side*(s*.5f);up=up*s;
+                int first=vertices.Count;var root=at-up*(s*.5f);var normal=(way+Vector3.up*.55f).normalized;float lit=way.y*.6f+.4f*k;if(heart.HasValue){var off=at-heart.Value;normal=(normal+off.normalized*1.1f).normalized;lit=way.y*.35f+off.y/(high*2.2f)*.4f+.25f;}int tone=TreeShape.Tone(lit,next());float u=tone%2*.5f,v=tone/2*.5f;side=side*(s*.5f);up=up*s;
                 vertices.Add(root-side);vertices.Add(root+side);vertices.Add(root+side+up);vertices.Add(root-side+up);
                 for(int q=0;q<4;q++)normals.Add(normal);
                 uv.Add(new Vector3(u,v,0));uv.Add(new Vector3(u+.5f,v,0));uv.Add(new Vector3(u+.5f,v+.5f,0));uv.Add(new Vector3(u,v+.5f,0));

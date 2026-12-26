@@ -52,7 +52,7 @@ namespace VectorLab
             Require(missing.Count<=2&&!missing.Contains(all.People[10].Name),"Fingers found in all but "+string.Join(" ",missing));
             var who=all.People[10];var shape=who.Shapes[0];var way=new CarBoarding(all,who,car.Panels[2]);var turns=new TownPeople.Turn[TownPeople.Bones];
             var closed=(Vector3[])shape.Vertices.Clone();var normals=(Vector3[])shape.Normals.Clone();way.LeftGrip.Close(closed,normals);way.RightGrip.Close(closed,normals);
-            foreach(double steering in new[]{0.0,45,90,-90,-300})
+            foreach(double steering in new[]{0.0,45,90,-90,120,-120,-300})
             {
                 way.Pose(0,steering,0,0,turns,out var hip);Require(way.LeftHold==1&&way.RightHold==1,"Both hands on the wheel");
                 foreach(var bone in new[]{TownPeople.Bone.LeftHand,TownPeople.Bone.RightHand})
@@ -62,7 +62,7 @@ namespace VectorLab
                     {
                         float share=0;for(int k=0;k<4;k++)if(shape.Bones[i*4+k]==(int)bone)share+=shape.Shares[i*4+k]/255f;if(share<.9f)continue;
                         var d=at+turned*(closed[i]-who.Joints[(int)bone])-CarModel.SteeringMiddle;float deep=Vector3.Dot(d,CarModel.SteeringColumn);var flat=d-CarModel.SteeringColumn*deep;
-                        float off=flat.magnitude-.178f,gap=(float)Math.Sqrt(off*off+deep*deep);inside=Math.Min(inside,gap);if(gap<.011f)sunk++;if(gap<.032f){touching++;if(deep>.012f)far++;if(deep<-.012f)near++;}
+                        float off=flat.magnitude-CarCabin.RimAt(Math.Atan2(Vector3.Dot(flat,new Vector3(0,.899f,.438f)),flat.x)*180/Math.PI+steering),gap=(float)Math.Sqrt(off*off+deep*deep);inside=Math.Min(inside,gap);if(gap<.011f)sunk++;if(gap<.032f){touching++;if(deep>.012f)far++;if(deep<-.012f)near++;}
                     }
                     if(steering==0)text+=F($"{bone} {touching} points at the rim, {far} behind and {near} before it, {sunk} sunk into it ");
                     Require(touching>60&&far>15&&near>10&&sunk<touching*.2f,F($"{bone} at {steering}: {touching} points, {far} behind, {near} before, {sunk} sunk, nearest {inside*1000:F0} mm"));

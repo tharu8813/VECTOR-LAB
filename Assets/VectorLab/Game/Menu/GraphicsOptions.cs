@@ -3,7 +3,7 @@ using System;
 namespace VectorLab.Game.Menu
 {
     public enum GraphicsPreset { Lowest, Low, Medium, High, Ultra, Cinematic, Custom }
-    public enum AntiAliasing { Off, Fast, Fine }
+    public enum AntiAliasing { Off, Fast, Fine, Temporal }
     public enum DetailLevel { Off, Low, Medium, High }
 
     // What the player can choose about the picture. A preset fills in all of
@@ -15,9 +15,11 @@ namespace VectorLab.Game.Menu
         public float Scale=1;
         // Goes below Scale by itself while the graphics chip is too slow.
         public bool AutoScale;
-        public AntiAliasing AntiAliasing=AntiAliasing.Fine;
+        public AntiAliasing AntiAliasing=AntiAliasing.Temporal;
         public DetailLevel Shadows=DetailLevel.High,Textures=DetailLevel.High,Grass=DetailLevel.High;
         public bool AmbientOcclusion=true,ContactShadows=true,Clouds=true,Bloom=true;
+        // What moves blurs a little; mist lit by lamps and by the sun.
+        public bool MotionBlur=true,LightShafts=true;
         // Another view of the scene for the mirrors, in the driver's seat only.
         public bool Mirrors=true;
         // Light that walls and ground throw on what is near them, and what paint and glass mirror of the surroundings.
@@ -30,10 +32,10 @@ namespace VectorLab.Game.Menu
             switch(preset)
             {
                 case GraphicsPreset.Lowest:return new GraphicsOptions{Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Low,
-                    Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false,Mirrors=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
+                    Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false,Mirrors=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
                 case GraphicsPreset.Low:return new GraphicsOptions{Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
-                    Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Medium:return new GraphicsOptions{Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
+                    Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
+                case GraphicsPreset.Medium:return new GraphicsOptions{Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,LightShafts=false,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
                 case GraphicsPreset.Ultra:return new GraphicsOptions{BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
                 case GraphicsPreset.Cinematic:return new GraphicsOptions{BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
                 default:return new GraphicsOptions();

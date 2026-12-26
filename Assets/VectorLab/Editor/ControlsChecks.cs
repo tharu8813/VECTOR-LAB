@@ -181,9 +181,31 @@ namespace VectorLab
                 var both=CarCabin.Join(CarCabin.Take(part,out _),inside);foreach(var g in both.Groups)foreach(int i in g.Indices)Require(i>=0&&i<both.Vertices.Length,"Joined");
             }
             Require(doors==4,"Four doors");
-            var hands=CarCabin.Wheel();foreach(var v in hands.Vertices)Require(v.magnitude<.13f,"Keys on the spokes: "+v);
+            var hands=CarCabin.Wheel();var pole=CarModel.SteeringColumn;float low=0,high=0;
+            for(int i=0;i<hands.Vertices.Length;i++)
+            {
+                var v=hands.Vertices[i];float deep=Vector3.Dot(v,pole);var flat=v-pole*deep;float up=Vector3.Dot(flat,new Vector3(0,.899f,.438f));low=Math.Min(low,up);high=Math.Max(high,up);
+                Require(flat.magnitude<.197f&&deep>-.034f&&deep<.18f&&Math.Abs(hands.Normals[i].magnitude-1)<.01f,"The wheel keeps to its disc: "+v+" "+hands.Normals[i]);
+            }
+            Require(high>.19f&&low<-.165f&&low>-.176f,F($"Flat at the bottom: {low:F3} to {high:F3}"));
+            // It hides no more of the instruments than the plain wheel did.
+            int before=0,after=0;var dial=CarFace.Display(rest,true);
+            for(int i=0;i<dial.Indices.Length;i+=3)
+            {var d=(rest.Vertices[dial.Indices[i]]+rest.Vertices[dial.Indices[i+1]]+rest.Vertices[dial.Indices[i+2]])*(1/3f)-eye;if(CarCabin.Hit(wheel,eye,d.normalized)<d.magnitude)before++;if(CarCabin.Hit(hands,eye-CarModel.SteeringMiddle,d.normalized)<d.magnitude)after++;}
+            Require(after<=before+dial.Indices.Length/60,F($"Instruments hidden: {after} faces of {dial.Indices.Length/3}, before {before}"));
+            // From below: clear of the road and of the turned front wheels, and every link reaches from the body into its wheel.
+            var under=CarCabin.Underbody();foreach(var v in under.Vertices)
+            {
+                Require(v.y>.12f&&v.y<.40f&&Math.Abs(v.x)<.78f&&v.z>-2.4f&&v.z<2.25f,"Under the car: "+v);
+                float along=Math.Abs(Math.Abs(v.z)-CarCabin.AxleZ);Require(Math.Abs(v.x)<.50f||along>.36f,"In the way of a wheel: "+v);
+            }
+            foreach(var link in CarCabin.Links())
+            {
+                var end=new Vector3(CarCabin.TrackX,CarCabin.HubY,0)+link.End;float length=(end-link.At).magnitude;Require(length>.15f&&length<.6f&&end.x>.6f&&end.x<.72f&&link.At.x<.55f,link.Name+" "+length);
+                foreach(var v in link.Shape.Vertices)Require(v.z>-.01f&&v.z<1.01f&&Math.Abs(v.x)<.07f&&Math.Abs(v.y)<.07f,link.Name+" is a metre long");
+            }
             foreach(var v in CarCabin.Lever().Vertices)Require(v.y>-.03f&&v.y<.12f,"Lever "+v);
-            Debug.Log(F($"VECTOR LAB CABIN PASS | {Count(trim)} triangles in front, {pleats} with pleats, {free} views to the road, {Count(CarCabin.Unwrap(wheel))+Count(hands)} on the wheel"));
+            Debug.Log(F($"VECTOR LAB CABIN PASS | {Count(trim)} triangles in front, {pleats} with pleats, {free} views to the road, {Count(hands)} on the wheel, which hides {after} of {dial.Indices.Length/3} faces of the instruments, before {before}"));
         }
         // The camera behind the glass shows what a ray thrown back by the mirror meets.
         public static void Mirrors()

@@ -1151,6 +1151,8 @@ namespace VectorLab.Research
                 float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,padBrake);
                 if(!scriptedDrive&&PadBacks(gas,signed)){reverse=Mathf.Max(reverse,padBrake);brake=KeyHeld(DriveKey.Brake)?1:0;}
                 if(OnFoot)gas=reverse=brake=desired=0;
+                // Whoever orders from the car stands still.
+                else if(InShop){gas=reverse=desired=0;brake=1;}
                 if(!scriptedDrive||scriptedHelps)DriveAway(Mathf.Max(gas,reverse),signed);
                 lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
@@ -1863,12 +1865,12 @@ namespace VectorLab.Research
             }
             var stone=new Color(.56f,.55f,.52f);
             Add(SpatialCityScenery.Part.Pavement,"Pavers",stone);Add(SpatialCityScenery.Part.Curb,"Concrete",stone,new Color(1.05f,1.04f,1.02f));Add(SpatialCityScenery.Part.Yard,"Concrete",stone,new Color(.62f,.62f,.62f));
-            Add(SpatialCityScenery.Part.Grass,"Grass",new Color(.23f,.33f,.13f));Add(SpatialCityScenery.Part.Tactile,null,new Color(.72f,.54f,.13f),null,.2f);
+            Add(SpatialCityScenery.Part.Grass,"Grass",new Color(.23f,.33f,.13f));Add(SpatialCityScenery.Part.Tactile,"Tactile",new Color(.72f,.54f,.13f));
             foreach(var part in new[]{SpatialCityScenery.Part.Office,SpatialCityScenery.Part.Brick,SpatialCityScenery.Part.Tile,SpatialCityScenery.Part.Glass,SpatialCityScenery.Part.Apartment})Add(part,part.ToString(),stone);
             Add(SpatialCityScenery.Part.OfficeTwo,"Office",stone,new Color(1.28f,1.27f,1.25f));Add(SpatialCityScenery.Part.BrickTwo,"Brick",stone,new Color(.78f,.86f,.95f));Add(SpatialCityScenery.Part.TileTwo,"Tile",stone,new Color(.84f,.73f,.61f));
             Add(SpatialCityScenery.Part.GlassTwo,"Glass",stone,new Color(1.35f,1.15f,.95f));Add(SpatialCityScenery.Part.ApartmentTwo,"Apartment",stone,new Color(1.12f,1.10f,1.06f));
-            Add(SpatialCityScenery.Part.Wall,"Concrete",stone,new Color(.95f,.92f,.86f));Add(SpatialCityScenery.Part.Trim,null,new Color(.55f,.54f,.51f),null,.25f);Add(SpatialCityScenery.Part.Dark,null,new Color(.10f,.105f,.11f),null,.45f);
-            Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f),new Color(.12f,.12f,.12f));Add(SpatialCityScenery.Part.Storefront,"Storefront",new Color(.4f,.4f,.4f));Add(SpatialCityScenery.Part.Letters,"Letters",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.WindowText,"WindowText",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));
+            Add(SpatialCityScenery.Part.Wall,"Concrete",stone,new Color(.95f,.92f,.86f));Add(SpatialCityScenery.Part.Trim,"Concrete",new Color(.55f,.54f,.51f),new Color(1.12f,1.10f,1.05f));Add(SpatialCityScenery.Part.Dark,null,new Color(.10f,.105f,.11f),null,.45f);
+            Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f),new Color(.12f,.12f,.12f));Add(SpatialCityScenery.Part.Storefront,"Storefront",new Color(.4f,.4f,.4f));Add(SpatialCityScenery.Part.Letters,"Letters",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.WindowText,"WindowText",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.VenueSign,"VenueSign",new Color(.7f,.7f,.7f));
             Add(SpatialCityScenery.Part.Metal,null,new Color(.40f,.42f,.43f),null,.5f,.6f);Add(SpatialCityScenery.Part.Lamp,null,new Color(.9f,.88f,.8f));Add(SpatialCityScenery.Part.Bark,"Bark",new Color(.36f,.26f,.18f));Add(SpatialCityScenery.Part.Leaves,"LeafClump",new Color(.17f,.34f,.14f));
             Add(SpatialCityScenery.Part.Awning,"Awning",new Color(.5f,.12f,.1f));Add(SpatialCityScenery.Part.SignalBox,null,new Color(.035f,.04f,.04f),null,.35f);
             Add(SpatialCityScenery.Part.RoofGreen,"Concrete",new Color(.13f,.33f,.22f),new Color(.24f,.56f,.38f));Add(SpatialCityScenery.Part.RoofTile,"Cladding",new Color(.17f,.19f,.22f),new Color(.22f,.25f,.30f));Add(SpatialCityScenery.Part.RoofRed,"Cladding",new Color(.40f,.17f,.12f),new Color(.52f,.22f,.15f));
@@ -1876,7 +1878,7 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.74f,.75f,.74f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.74f,.55f,.13f));
             Add(SpatialCityScenery.Part.GuideSign,"GuideSign",new Color(.05f,.4f,.27f));
             Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
-            Add(SpatialCityScenery.Part.Wear,"Wear",new Color(.3f,.3f,.3f));Add(SpatialCityScenery.Part.Cobbles,"Cobbles",stone);Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,null,new Color(.50f,.34f,.21f),null,.38f);
+            Add(SpatialCityScenery.Part.Wear,"Wear",new Color(.3f,.3f,.3f));Add(SpatialCityScenery.Part.Cobbles,"Cobbles",stone);Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,"Wood",new Color(.50f,.34f,.21f));
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
@@ -2220,6 +2222,7 @@ namespace VectorLab.Research
                 // A whole visit to the petrol station, with pictures into a folder.
                 int visit=Array.IndexOf(args,"-vector-render-city-fuel");if(visit>=0)yield return FuelCheck(args[visit+1]);
                 visit=Array.IndexOf(args,"-vector-render-city-places");if(visit>=0)yield return PlacesCheck(args[visit+1]);
+                visit=Array.IndexOf(args,"-vector-render-city-venues");if(visit>=0)yield return VenuesCheck(args[visit+1],args[visit+2]);
                 visit=Array.IndexOf(args,"-vector-render-city-drivers");if(visit>=0)yield return DriversCheck(args[visit+1]);
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}

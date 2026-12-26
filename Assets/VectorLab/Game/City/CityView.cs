@@ -342,7 +342,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;
@@ -404,7 +404,9 @@ namespace VectorLab.Research
             }
             Blink(d,car,away);
             if(car.Dents.Count!=d.Dents&&!car.Crumpled)Bend(d);
-            int level=d.Bent!=null?0:away<32?0:away<95?1:away<170?2:3;Dress(d,level,lit);
+            // Some room at each step, so that a car at the edge does not change back and forth.
+            float Edge(float at,int below)=>d.Level<0?at:d.Level<=below?at+2.5f:at-1.5f;
+            int level=d.Bent!=null?0:away<Edge(32,0)?0:away<Edge(95,1)?1:away<Edge(170,2)?2:3;Dress(d,level,lit);
             if(level!=0||d.Wheels==null||car.Crumpled&&car.Loose)return;
             float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
             float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*Mathf.Rad2Deg;

@@ -52,11 +52,18 @@ namespace VectorLab.Research
         private static Drive[] AllWays()
         {
             var list=new List<Drive>();foreach(var s in Sites)foreach(double off in new[]{12.0,-12.0})list.Add(new Drive(s.Edge,MiddleZ+off+s.DZ,s.Walk));
-            foreach(var s in SpatialCityParking.Sites)foreach(double e in new[]{1.0,-1.0})list.Add(new Drive(s.Edge,s.Middle+e*s.Way,s.Walk));return list.ToArray();
+            foreach(var s in SpatialCityParking.Sites)foreach(double e in new[]{1.0,-1.0})list.Add(new Drive(s.Edge,s.Middle+e*s.Way,s.Walk));
+            foreach(var s in SpatialCityVenues.All)if(s.Lot)foreach(float e in new[]{SpatialCityVenues.LaneSide,-SpatialCityVenues.LaneSide})list.Add(new Drive(s.Kerb,s.OnLot(0,e).z,s.Walk));return list.ToArray();
         }
         // Where a car stands in the workshop, with its nose to the west.
         public const float ShopX=255.6f,ShopZ=(float)MiddleZ+12;
         public static Vector3 Workshop(int site)=>Sites[site].Move(ShopX,0,ShopZ);
+        // The middle of the workshop that somebody is in.
+        public static bool InWorkshop(Vector3 at,out Vector3 middle)
+        {
+            for(int i=0;i<Sites.Length;i++){middle=Sites[i].Move(256.4f,0,ShopZ);if(Math.Abs(at.x-middle.x)<4.2f&&Math.Abs(at.z-middle.z)<3.6f&&at.y>-1&&at.y<3)return true;}
+            middle=at;return false;
+        }
         // Height of the islands of the pumps.
         public const float Island=.16f;
         public const double MiddleZ=-39,HalfWay=3.4,Lip=.02;

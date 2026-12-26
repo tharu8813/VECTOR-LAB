@@ -26,6 +26,9 @@ namespace VectorLab.Research
             // Colour of its frame, a place in Storefront.png.
             public int Frame;
             public int Block;
+            // The room behind the door and the house it is in.
+            public SpatialCityScenery.ShopSpace Room;
+            public SpatialCityScenery.Building House;
         }
         private static List<Place> all;
         public static IReadOnlyList<Place> All{get{if(all==null)all=SpatialCityScenery.CreatePlaces();return all;}}
@@ -51,10 +54,23 @@ namespace VectorLab.Research
         public const float MachineHalf=.5f,MachineDeep=.62f,MachineTall=1.83f;
         // Half of the door that opens; beside it the glass stands still.
         private static float LeafHalf(float third)=>Math.Min(.5f,third*.5f-.06f);
+        // Narrow shops stand in one house and wide ones in the next.
+        private static float ShopWide(Building h,int side){int k=(h.Seed/7+side*3)%6;return k==0?4.3f:k==1?4.9f:k==2?5.6f:k==3?6.4f:k==4?7.4f:8.8f;}
         private static (int Count,float Plane,float From,float Wide) Front(Building h,int side)
         {
-            float plane=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,a0=side<2?h.Z0:h.X0,a1=side<2?h.Z1:h.X1;int count=Math.Max(1,(int)Math.Round((a1-a0)/5.6f));
+            float plane=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,a0=side<2?h.Z0:h.X0,a1=side<2?h.Z1:h.X1;int count=Math.Max(1,(int)Math.Round((a1-a0)/ShopWide(h,side)));
             return (count,plane,a0,(a1-a0)/count);
+        }
+        // How much of a stretch of a front has another house right before it.
+        private static float Hidden(Building h,int side,float from,float to)
+        {
+            const float gap=1.7f;float x0=side==0?h.X0-gap:side==1?h.X1:from,x1=side==0?h.X0:side==1?h.X1+gap:to,z0=side==2?h.Z0-gap:side==3?h.Z1:from,z1=side==2?h.Z0:side==3?h.Z1+gap:to,most=0;
+            foreach(var o in houses)if(o!=h&&o.Solid&&o.X1>x0+.02f&&o.X0<x1-.02f&&o.Z1>z0+.02f&&o.Z0<z1-.02f)most=Math.Max(most,side<2?Math.Min(o.Z1,to)-Math.Max(o.Z0,from):Math.Min(o.X1,to)-Math.Max(o.X0,from));return most;
+        }
+        // No shops towards a wall: such a front stays plain.
+        private static void CloseFronts()
+        {
+            foreach(var h in houses)for(int side=0;side<4;side++){if((h.Shops>>side&1)==0)continue;float a=side<2?h.Z0:h.X0,b=side<2?h.Z1:h.X1;if(Hidden(h,side,a,b)>(b-a)*.5f)h.Shops&=~(1<<side);}
         }
         private static Vector3 On(int side,float plane,float along,float out_,float y){float p=plane+(side%2==0?-out_:out_);return side<2?new Vector3(p,y,along):new Vector3(along,y,p);}
         // Drinks for a coin, against the pier between two shops whose doors are elsewhere. After everything else, so that numbers of solids stay.
@@ -110,10 +126,10 @@ namespace VectorLab.Research
                 for(int s=0;s<count;s++)
                 {
                     float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f,third=(r-l)/3;bool left=DoorLeft(h,side,s);float door=left?l+third*.5f:r-third*.5f;var at=On(side,plane,door,.75f,Base);
-                    if(SpatialCityStation.Of(at.x,at.z,1)>=0)continue;Add(SpatialCityPlaces.Kind.Shop,at,into,On(side,plane,door,-1.25f,Base),SignOf(h,side,s));
+                    if(SpatialCityStation.Of(at.x,at.z,1)>=0||Hidden(h,side,door-.55f,door+.55f)>0)continue;Add(SpatialCityPlaces.Kind.Shop,at,into,On(side,plane,door,-1.25f,Base),SignOf(h,side,s));
                     // It hangs on the side away from the window. LookRotation of the way out has its right along this.
                     var p=list[list.Count-1];float half=LeafHalf(third);var right=Vector3.Cross(Vector3.up,into*-1);bool rises=(side<2?right.z:right.x)>0;p.Wide=half*2;p.Door=On(side,plane,door,-.3f,Base+.02f);
-                    p.Hinge=On(side,plane,door+(left?-half:half),-.3f,Base+.02f);p.Mirrored=left!=rises;p.Frame=FrameOf(p.Sign);
+                    p.Hinge=On(side,plane,door+(left?-half:half),-.3f,Base+.02f);p.Mirrored=left!=rises;p.Room=RoomOf(h,side,s);p.House=h;p.Frame=FrameOf(p.Sign);
                 }
             }
             foreach(var (x,z,s,alongZ) in seats)

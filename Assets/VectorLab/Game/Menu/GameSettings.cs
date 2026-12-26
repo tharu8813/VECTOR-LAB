@@ -218,7 +218,7 @@ namespace VectorLab.Game.Menu
             void Part(string name,string value)=>picture.Add("\n    "+MenuJson.Quote(name)+": "+value);
             Part("scale",Number(Picture.Scale));Part("autoScale",Flag(Picture.AutoScale));Part("antiAliasing",MenuJson.Quote(Picture.AntiAliasing.ToString()));
             Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
-            Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",Flag(Picture.Clouds));Part("bloom",Flag(Picture.Bloom));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
+            Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",Flag(Picture.Clouds));Part("bloom",Flag(Picture.Bloom));Part("motionBlur",Flag(Picture.MotionBlur));Part("lightShafts",Flag(Picture.LightShafts));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
             Line("picture","{"+string.Join(",",picture)+"\n  }");
             Line("vsync",Flag(VSync));Line("frameLimit",FrameLimit.ToString(CultureInfo.InvariantCulture));Line("showFps",Flag(ShowFps));
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
@@ -377,6 +377,8 @@ namespace VectorLab.Game.Menu
                 case "clouds":return Flagged(value,ref p.Clouds);
                 case "mirrors":return Flagged(value,ref p.Mirrors);
                 case "bloom":return Flagged(value,ref p.Bloom);
+                case "motionBlur":return Flagged(value,ref p.MotionBlur);
+                case "lightShafts":return Flagged(value,ref p.LightShafts);
                 case "bounceLight":return Named(value,ref p.BounceLight);
                 case "surroundings":return Named(value,ref p.Surroundings);
                 case "rayTracing":return Flagged(value,ref p.RayTracing);

@@ -98,6 +98,7 @@ namespace VectorLab.Research
             else if(id=="Parking")foreach(var s in SpatialCityParking.Sites)Try(s.Edge-3,s.Middle+s.Way);
             else if(id=="Workshop")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-9,s.Middle+12);
             else if(id=="Car"){if(!OnFoot||footWorld==null)return false;Try(footWorld.Car.At.X,footWorld.Car.At.Z);}
+            else if(id!="Cafe"&&id!="Books"&&Enum.TryParse(id,out SpatialCityVenues.Sort sort)){foreach(var s in SpatialCityVenues.All)if(s.Sort==sort)if(s.Lot)Try(s.Kerb+3,s.OnLot(0,SpatialCityVenues.LaneSide).z);else{var p=s.At(s.HallWide*.5f,-s.Design.Setback-2);Try(p.x,p.z);}}
             else if(id=="Machine")foreach(var p in SpatialCityPlaces.All){if(p.Kind==SpatialCityPlaces.Kind.Vending)Try(p.At.x,p.At.z);}
             else foreach(var shop in TownShops)if(shop.Id==id)foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==shop.Goods)Try(p.At.x,p.At.z);
             at=found;return best<double.MaxValue;
@@ -109,7 +110,7 @@ namespace VectorLab.Research
             get
             {
                 var list=new List<(string,string)>();if(!HasTown)return list;if(Guiding)list.Add(("Stop",Far(guide.Left)));
-                var ids=new List<string>{"Car","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");
+                var ids=new List<string>{"Car","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());
                 foreach(string id in ids)if(TownGoal(id,out var at))list.Add((id,Far((at-MapPlace).Length)));
                 return list;
             }
@@ -238,7 +239,7 @@ namespace VectorLab.Research
         }
         private void DrawTownPage(float w,float h)
         {
-            const float list=330,top=96,pitch=43;float x=MenuLeft+list+30,wide=w-x-MenuLeft,tall=h-top-70;
+            bool two=menu.Rows.Count>12;int half=two?(menu.Rows.Count+1)/2:99;float column=two?236:330,list=two?column*2+8:column,top=96,pitch=two?Mathf.Min(43,(h-top-60)/half):43,cell=pitch-5;float x=MenuLeft+list+30,wide=w-x-MenuLeft,tall=h-top-70;
             if(!bigReady){bigReady=true;var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigMetres=1.1f;}
             if(Painting)
             {
@@ -248,11 +249,11 @@ namespace VectorLab.Research
             float y=top;
             for(int i=0;i<menu.Rows.Count;i++)
             {
-                var row=menu.Rows[i];bool focus=i==menu.Focus;if(RowMouse(i,Scaled(MenuLeft,y,list,38),default,default))return;
+                if(i==half)y=top;float left=i<half?MenuLeft:MenuLeft+column+8;var row=menu.Rows[i];bool focus=i==menu.Focus;if(RowMouse(i,Scaled(left,y,column,cell),default,default))return;
                 if(Painting)
                 {
-                    UiBox(MenuLeft,y,list,38,focus?UiMark:UiPanel,8);UiLabel(Scaled(MenuLeft+16,y,list-120,37),row.Label,menuLabel,focus?UiInk:UiText);
-                    if(row.Value!="")UiLabel(Scaled(MenuLeft+list-116,y,100,37),row.Value,menuRight,focus?UiInk:UiMuted);
+                    UiBox(left,y,column,cell,focus?UiMark:UiPanel,8);UiLabel(Scaled(left+12,y,column-90,cell-1),row.Label,menuLabel,focus?UiInk:UiText);
+                    if(row.Value!="")UiLabel(Scaled(left+column-86,y,76,cell-1),row.Value,menuRight,focus?UiInk:UiMuted);
                 }
                 y+=pitch;
             }

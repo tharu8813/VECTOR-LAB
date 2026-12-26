@@ -7,12 +7,16 @@ namespace VectorLab.Research
     // Shops from the inside: shelves full of goods, counters, tables and what hangs on the walls.
     // x runs to the right for somebody who looks in from the street, z into the house. All of it takes
     // its pictures from one sheet, Goods.png of 8 by 8; the third coordinate says how much light falls there.
-    public sealed class ShopRooms
+    public sealed partial class ShopRooms
     {
-        public enum Fit { Convenience, Cafe, Books, Food, Desk, Clothes, Flowers, Pharmacy, Mart, Bakery, Hair, Pub, Laundry, Optician, Snacks, Lobby }
+        public enum Fit { Convenience, Cafe, Books, Food, Desk, Clothes, Flowers, Pharmacy, Mart, Bakery, Hair, Pub, Laundry, Optician, Snacks, Lobby,
+            // Halls of the places of VenueRooms.
+            Bank, Market, Hyper, Police, Clinic, FireHall, Garage, Flats, Home, Officetel, FoodCourt, Metro, Platform, Church, School, ClassRoom, Campus, Lecture, Burger, BurgerUp, Coffee, CoffeeUp, Kitchen, BookCafe, BookUp, Fashion, FashionUp, Korean, Roof }
         // Somebody in the room: where, the way they look, and what they do.
         public readonly struct Spot{public readonly float X,Z;public readonly Vector3 Way;public readonly TownPeople.Kind Kind;public readonly bool Staff;public Spot(float x,float z,Vector3 way,TownPeople.Kind kind,bool staff){X=x;Z=z;Way=way;Kind=kind;Staff=staff;}}
         public const float High=3.0f;
+        // The ceiling of this one.
+        public readonly float Tall=High;
         public readonly MapBuilder Mesh=new MapBuilder();
         public readonly List<Spot> Spots=new List<Spot>();
         private readonly float W,D;
@@ -32,7 +36,7 @@ namespace VectorLab.Research
         public ShopRooms(Fit fit,float width,float depth,bool doorLeft,int seed,int sign,bool plan=false)
         {
             W=width;D=depth;left=doorLeft;this.sign=sign;this.plan=plan;state=unchecked((uint)seed*2654435761u+977);for(int i=0;i<4;i++)R();
-            int nx=Math.Max(1,(int)Math.Round(W/2.2f)),nz=D>3?2:1;for(int i=0;i<nx;i++)for(int k=0;k<nz;k++)lamps.Add(new Vector3((i+.5f)*W/nx,High-.05f,(k+.5f)*D/nz));
+            Tall=High;int nx=Math.Max(1,(int)Math.Round(W/2.2f)),nz=D>3?2:1;for(int i=0;i<nx;i++)for(int k=0;k<nz;k++)lamps.Add(new Vector3((i+.5f)*W/nx,Tall-.05f,(k+.5f)*D/nz));
             switch(fit)
             {
                 case Fit.Convenience:Convenience();break;case Fit.Cafe:Cafe();break;case Fit.Books:Books();break;case Fit.Food:Food();break;case Fit.Desk:Desk();break;case Fit.Clothes:Clothes();break;
@@ -63,7 +67,7 @@ namespace VectorLab.Research
         private const int White=0,Cream=1,Black=7,DarkWood=8,MidWood=9,LightWood=10,Red=16,Orange=17,Green=21,DeepGreen=22,Navy=28,Silver=43,Steel=44,Graphite=47,Warm=48,Cold=52,Gold=40;
         private float Light(Vector3 p,Vector3 n)
         {
-            float e=ambient*(.82f+.18f*Math.Min(1,p.y));foreach(var l in lamps){var d=l-p;float r=d.magnitude;if(r<.01f)continue;e+=1.15f/lamps.Count*(.25f+.75f*Math.Max(0,Vector3.Dot(n,d)/r))*2.4f/(1+r*r*.22f);}
+            float e=ambient*(.82f+.18f*Math.Min(1,p.y));foreach(var l in lamps){var d=l-p;float r=d.magnitude;if(r<.01f)continue;if(reach>0&&r>reach)continue;float dim=reach>0?1-r*r/(reach*reach):1;e+=(reach>0?.24f*dim*dim:1.15f/lamps.Count)*(.25f+.75f*Math.Max(0,Vector3.Dot(n,d)/r))*2.4f/(1+r*r*.22f);}
             // Corners where floor and walls meet are darker.
             float low=Math.Min(1,Math.Max(0,p.y)/.5f),back=Math.Min(1,Math.Max(0,D-p.z)/.5f);return e*(.80f+.12f*low+.08f*back);
         }
@@ -75,16 +79,20 @@ namespace VectorLab.Research
             Mesh.Quad(a,b,c,d,n,T(a,pic.U0,pic.V0),T(b,pic.U0,pic.V1),T(c,pic.U1,pic.V1),T(d,pic.U1,pic.V0));
         }
         private void Front(float a0,float a1,float y0,float y1,float w,Pic pic,float shade=1,float glow=-1)=>Face(P(a0,y0,w),P(a0,y1,w),P(a1,y1,w),P(a1,y0,w),out_,pic,shade,glow);
+        // Goods on a shelf show no back.
+        private bool packed;
         private void Box(float a0,float a1,float y0,float y1,float w0,float w1,Pic front,Pic side,float shade=1,bool under=false)
         {
-            Front(a0,a1,y0,y1,w1,front,shade);Face(P(a0,y0,w0),P(a0,y1,w0),P(a0,y1,w1),P(a0,y0,w1),along*-1,side,shade*.92f);Face(P(a1,y0,w1),P(a1,y1,w1),P(a1,y1,w0),P(a1,y0,w0),along,side,shade*.92f);
-            Face(P(a0,y1,w1),P(a0,y1,w0),P(a1,y1,w0),P(a1,y1,w1),Vector3.up,side,shade);if(under)Face(P(a0,y0,w0),P(a0,y0,w1),P(a1,y0,w1),P(a1,y0,w0),Vector3.down,side,shade*.6f);
+            Solid(a0,a1,y0,y1,w0,w1);Front(a0,a1,y0,y1,w1,front,shade);Face(P(a0,y0,w0),P(a0,y1,w0),P(a0,y1,w1),P(a0,y0,w1),along*-1,side,shade*.92f);Face(P(a1,y0,w1),P(a1,y1,w1),P(a1,y1,w0),P(a1,y0,w0),along,side,shade*.92f);
+            Face(P(a0,y1,w1),P(a0,y1,w0),P(a1,y1,w0),P(a1,y1,w1),Vector3.up,side,shade);
+            // One can walk round what does not stand against a wall.
+            if(!packed&&(w0>.045f||w0<-.001f))Face(P(a0,y0,w0),P(a0,y1,w0),P(a1,y1,w0),P(a1,y0,w0),out_*-1,side,shade*.92f);if(under)Face(P(a0,y0,w0),P(a0,y0,w1),P(a1,y0,w1),P(a1,y0,w0),Vector3.down,side,shade*.6f);
         }
         private void Box(float a0,float a1,float y0,float y1,float w0,float w1,Pic all,float shade=1,bool under=false)=>Box(a0,a1,y0,y1,w0,w1,all,all,shade,under);
         // Upright and round: a picture around the half that shows, and a lid.
         private void Round(float a,float w,float y0,float y1,float r0,float r1,Pic label,Pic lid,int sides=8,float shade=1,float glow=-1)
         {
-            if(plan)return;
+            float fat=Math.Max(r0,r1);if(fat>.09f)Solid(a-fat,a+fat,y0,y1,w-fat,w+fat);if(plan)return;
             for(int i=0;i<sides;i++)
             {
                 double t0=2*Math.PI*i/sides,t1=2*Math.PI*(i+1)/sides;float c0=(float)Math.Cos(t0),s0=(float)Math.Sin(t0),c1=(float)Math.Cos(t1),s1=(float)Math.Sin(t1);
@@ -95,7 +103,7 @@ namespace VectorLab.Research
             }
         }
         private void Card(float a,float w,float wide,float y0,float y1,double turn,Pic pic,float shade=1)
-        {var d=along*((float)Math.Cos(turn)*wide*.5f)+out_*((float)Math.Sin(turn)*wide*.5f);var c=P(a,0,w);var n=(Vector3.up+out_).normalized;Face(c-d+Vector3.up*y0,c-d+Vector3.up*y1,c+d+Vector3.up*y1,c+d+Vector3.up*y0,n,pic,shade);}
+        {var d=along*((float)Math.Cos(turn)*wide*.5f)+out_*((float)Math.Sin(turn)*wide*.5f);var c=P(a,0,w);var n=(Vector3.up+out_).normalized;Face(c-d+Vector3.up*y0,c-d+Vector3.up*y1,c+d+Vector3.up*y1,c+d+Vector3.up*y0,n,pic,shade);n=(Vector3.up*.3f-Vector3.Cross(d,Vector3.up).normalized*Math.Sign(Vector3.Dot(Vector3.Cross(d,Vector3.up),out_)+1e-6f)).normalized;Face(c-d+Vector3.up*y0,c-d+Vector3.up*y1,c+d+Vector3.up*y1,c+d+Vector3.up*y0,n,pic,shade*.95f);}
 
         // ---- Frames ----
 
@@ -105,7 +113,7 @@ namespace VectorLab.Research
         private void Back(float x0=0,float x1=-1){Against(x0,x1<0?W:x1,D-.02f);}
         private void SideWall(bool door,float z0,float z1){bool low=door==left;length=z1-z0;if(low){o=new Vector3(.02f,0,z0);along=Vector3.forward;out_=Vector3.right;}else{o=new Vector3(W-.02f,0,z1);along=Vector3.back;out_=Vector3.left;}}
         private float Third=>W/3;
-        private void Person(float x,float z,Vector3 way,TownPeople.Kind kind,bool staff=false){if(x<.3f||x>W-.3f||z<.3f||z>D-.2f)return;if(!left)way=new Vector3(-way.x,way.y,way.z);Spots.Add(new Spot(X(x),z,way,kind,staff));}
+        private void Person(float x,float z,Vector3 way,TownPeople.Kind kind,bool staff=false){if(x<.3f||x>W-.3f||z<.3f||z>D-.2f)return;if(!left)way=new Vector3(-way.x,way.y,way.z);Spots.Add(new Spot(X(x),z,way,kind,staff));if(staff)Points.Add(new Point(Use.Staff,new Vector3(X(x),0,z),way,0));}
         private void Panel(Vector3 a,Vector3 ex,Vector3 ey,float wide,float high,Vector3 n,int cell,float size,float shade=1,float glow=-1)
         {
             // The picture is laid in pieces of one size.
@@ -116,18 +124,18 @@ namespace VectorLab.Research
         private void Shell(int floor,int wall,int back,int ceiling,float size=1.2f,int dado=-1)
         {
             const float g=.03f;Panel(new Vector3(0,.0f,0),Vector3.right,Vector3.forward,W,D,Vector3.up,floor,size);
-            Panel(new Vector3(0,High,0),Vector3.right,Vector3.forward,W,D,Vector3.down,ceiling,1.2f,1,ceiling==8?1.12f:-1);
-            Panel(new Vector3(0,0,D-g*.3f),Vector3.right,Vector3.up,W,High,Vector3.back,back,1.2f);
-            Panel(new Vector3(.005f,0,0),Vector3.forward,Vector3.up,D,High,Vector3.right,wall,1.2f);Panel(new Vector3(W-.005f,0,D),Vector3.back,Vector3.up,D,High,Vector3.left,wall,1.2f);
+            Panel(new Vector3(0,Tall,0),Vector3.right,Vector3.forward,W,D,Vector3.down,ceiling,1.2f,1,ceiling==8?1.12f:-1);
+            Panel(new Vector3(0,0,D-g*.3f),Vector3.right,Vector3.up,W,Tall,Vector3.back,back,1.2f);
+            Panel(new Vector3(.005f,0,0),Vector3.forward,Vector3.up,D,Tall,Vector3.right,wall,1.2f);Panel(new Vector3(W-.005f,0,D),Vector3.back,Vector3.up,D,Tall,Vector3.left,wall,1.2f);
             // Skirting along the walls.
             foreach(int s in new[]{0,1,2}){if(s==0)Back();else SideWall(s==1,0,D-.03f);Box(0,length,0,.09f,0,.018f,Ink(dado>=0?dado:Graphite));}
         }
-        private void Tubes(int count,float z0,float z1){o=Vector3.zero;along=Vector3.right;out_=Vector3.back;for(int i=0;i<count;i++){float x=(i+.5f)*W/count;Face(new Vector3(x-.05f,High-.03f,z0),new Vector3(x-.05f,High-.03f,z1),new Vector3(x+.05f,High-.03f,z1),new Vector3(x+.05f,High-.03f,z0),Vector3.down,Ink(Cold),1,1.6f);}}
+        private void Tubes(int count,float z0,float z1){o=Vector3.zero;along=Vector3.right;out_=Vector3.back;for(int i=0;i<count;i++){float x=(i+.5f)*W/count;Face(new Vector3(x-.05f,Tall-.03f,z0),new Vector3(x-.05f,Tall-.03f,z1),new Vector3(x+.05f,Tall-.03f,z1),new Vector3(x+.05f,Tall-.03f,z0),Vector3.down,Ink(Cold),1,1.6f);}}
 
         // Goods in a row on a shelf. Each kind stands there a few times over.
         private void Goods(float a0,float a1,float y,float w0,float w1,int sheet,float wide,float tall)
         {
-            float a=a0;while(a+wide*.8f<a1)
+            packed=true;float a=a0;while(a+wide*.8f<a1)
             {
                 int kind=N(16),faces=2+N(3);float k=R(.86f,1.06f),h=tall*k,s=wide*R(.9f,1.05f);var pic=Of(sheet,kind,4);var edge=pic.Cut(.90f,.25f,.97f,.75f);
                 for(int i=0;i<faces&&a+s<a1+.01f;i++)
@@ -144,13 +152,14 @@ namespace VectorLab.Research
                 }
                 a+=.006f;
             }
+            packed=false;
         }
         private void Prices(float a0,float a1,float y,float w){Front(a0,a1,y-.034f,y,w,Ink(White));for(float a=a0+.05f;a+.06f<a1;a+=R(.12f,.2f))Front(a,a+.055f,y-.030f,y-.006f,w+.002f,Ink(R()<.25f?19:R()<.3f?Red:Cold));}
         private static readonly (int Sheet,float Wide,float Tall)[] Food1={(16,.17f,.25f),(17,.15f,.20f),(20,.13f,.12f),(18,.068f,.125f),(16,.19f,.27f),(19,.08f,.24f)};
         // Shelves with goods from the floor up, open to the front.
         private void Shelves(float a0,float a1,float high,int boards,float deep,(int Sheet,float Wide,float Tall)[] what,int body=10,bool back=true)
         {
-            var c=Cell(body);if(back)Box(a0,a1,0,high,0,.03f,c,.9f);foreach(float a in new[]{a0,a1-.025f})Box(a,a+.025f,0,high,0,deep,c);Box(a0+.026f,a1-.026f,0,.12f,0,deep-.004f,Ink(Graphite));
+            Solid(a0,a1,0,high,0,deep);Racks(a0,a1,deep,what[0].Sheet);var c=Cell(body);if(back)Box(a0,a1,0,high,0,.03f,c,.9f);foreach(float a in new[]{a0,a1-.025f})Box(a,a+.025f,0,high,0,deep,c);Box(a0+.026f,a1-.026f,0,.12f,0,deep-.004f,Ink(Graphite));
             float step=(high-.14f)/boards;for(int i=0;i<boards;i++)
             {
                 float y=.14f+i*step;Box(a0,a1,y-.022f,y,.02f,deep,c,1,true);if(boards<9)Prices(a0+.03f,a1-.03f,y,deep+.003f);
@@ -165,7 +174,7 @@ namespace VectorLab.Research
         }
         private void Coolers(float a0,float a1,int sheet)
         {
-            const float deep=.62f,top=2.12f;Box(a0,a1,0,.24f,0,deep,Ink(Graphite));Box(a0,a1,top,top+.24f,0,deep,Ink(sheet==27?DeepGreen:27),Ink(Graphite));Front(a0+.1f,a1-.1f,top+.06f,top+.17f,deep+.003f,Ink(Cold),1,1.5f);
+            const float deep=.62f,top=2.12f;Solid(a0,a1,0,top,0,deep);Racks(a0,a1,deep,sheet);Box(a0,a1,0,.24f,0,deep,Ink(Graphite));Box(a0,a1,top,top+.24f,0,deep,Ink(sheet==27?DeepGreen:27),Ink(Graphite));Front(a0+.1f,a1-.1f,top+.06f,top+.17f,deep+.003f,Ink(Cold),1,1.5f);
             foreach(float a in new[]{a0,a1-.03f})Box(a,a+.03f,.24f,top,0,deep,Ink(Graphite));int doors=Math.Max(1,(int)Math.Round((a1-a0)/.74f));float w=(a1-a0)/doors;
             for(int i=0;i<doors;i++)
             {
@@ -175,7 +184,7 @@ namespace VectorLab.Research
         }
         private void Counter(float a0,float a1,float w0,float w1,int front,int top,float high=.96f,bool till=true)
         {
-            Panel2(a0,a1,0,high,w1,front);foreach(int e in new[]{0,1}){float a=e==0?a0:a1;Face(P(a,0,w0),P(a,high,w0),P(a,high,w1),P(a,0,w1),along*(e==0?-1:1),Cell(front).Cut(0,0,.5f,.8f),.92f);}
+            Solid(a0,a1,0,high,w0,w1);Panel2(a0,a1,0,high,w1,front);foreach(int e in new[]{0,1}){float a=e==0?a0:a1;Face(P(a,0,w0),P(a,high,w0),P(a,high,w1),P(a,0,w1),along*(e==0?-1:1),Cell(front).Cut(0,0,.5f,.8f),.92f);}if(w0>.045f||w0<-.001f)Face(P(a0,0,w0),P(a0,high,w0),P(a1,high,w0),P(a1,0,w0),out_*-1,Cell(front).Cut(0,0,1,.8f),.85f);
             Box(a0-.03f,a1+.03f,high,high+.04f,w0-.02f,w1+.04f,Cell(top),1,true);Box(a0,a1,0,.08f,w1-.02f,w1+.004f,Ink(Graphite));
             if(till)Till(a0+(a1-a0)*.32f,w0+(w1-w0)*.5f,high+.04f);
         }
@@ -184,7 +193,7 @@ namespace VectorLab.Research
         private void Till(float a,float w,float y){Box(a-.13f,a+.13f,y,y+.05f,w-.12f,w+.1f,Ink(46));Box(a-.02f,a+.02f,y+.05f,y+.16f,w-.02f,w+.02f,Ink(Graphite));Box(a-.18f,a+.18f,y+.14f,y+.40f,w-.02f,w+.015f,Ink(Graphite));Box(a+.24f,a+.34f,y,y+.13f,w-.03f,w+.05f,Ink(Graphite));Front(a+.25f,a+.33f,y+.07f,y+.12f,w+.052f,Ink(54),1,1.1f);}
         private void Table(float x,float z,float wide,float deep,int top,bool food,int chairs=2,int seat=LightWood,int legs=Graphite)
         {
-            o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;const float h=.73f;Box(-wide*.5f,wide*.5f,h-.03f,h,-deep*.5f,deep*.5f,Cell(top),1,true);Round(0,0,.02f,h-.03f,.028f,.028f,Ink(legs),Ink(legs),6);Round(0,0,0,.02f,.22f,.21f,Ink(legs),Ink(legs),10);
+            o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;const float h=.73f;Points.Add(new Point(Use.Table,new Vector3(X(x),h,z),Vector3.up,0));Box(-wide*.5f,wide*.5f,h-.03f,h,-deep*.5f,deep*.5f,Cell(top),1,true);Round(0,0,.02f,h-.03f,.028f,.028f,Ink(legs),Ink(legs),6);Round(0,0,0,.02f,.22f,.21f,Ink(legs),Ink(legs),10);
             for(int e=-1;e<=1;e+=2){if(chairs<2&&e>0)break;Chair(e*(wide*.5f+.21f),0,e,seat,legs);}
             if(food)for(int k=-1;k<=1;k+=2)Dish(k*wide*.22f,R(-.08f,.08f),h,N(4),.13f);
             else if(R()<.7f){Round(R(-.15f,.15f),R(-.1f,.1f),h,h+.09f,.03f,.04f,Ink(White),Ink(39),8);}
@@ -193,12 +202,12 @@ namespace VectorLab.Research
         private void Dish(float a,float w,float y,int kind,float r){var c=Of(54,kind,2);Round(a,w,y,y+.035f,r*.7f,r,Ink(kind%2==0?Cream:45),Ink(White),10);Face(P(a-r,y+.037f,w+r),P(a-r,y+.037f,w-r),P(a+r,y+.037f,w-r),P(a+r,y+.037f,w+r),Vector3.up,c,1.05f);}
         private void Chair(float a,float w,int back,int seat,int legs)
         {
-            const float s=.2f;Box(a-s,a+s,.43f,.46f,w-s,w+s,Ink(seat),1,true);foreach(int i in new[]{-1,1})foreach(int k in new[]{-1,1})Box(a+i*(s-.02f)-.013f,a+i*(s-.02f)+.013f,0,i==back?.86f:.43f,w+k*(s-.02f)-.013f,w+k*(s-.02f)+.013f,Ink(legs));
+            Points.Add(new Point(Use.Seat,P(a,0,w),along*-back,0));const float s=.2f;Box(a-s,a+s,.43f,.46f,w-s,w+s,Ink(seat),1,true);foreach(int i in new[]{-1,1})foreach(int k in new[]{-1,1})Box(a+i*(s-.02f)-.013f,a+i*(s-.02f)+.013f,0,i==back?.86f:.43f,w+k*(s-.02f)-.013f,w+k*(s-.02f)+.013f,Ink(legs));
             float b=a+back*(s-.02f);Box(b-.016f,b+.016f,.62f,.88f,w-s,w+s,Ink(seat));
         }
-        private void Stool(float a,float w,float h,int seat){Round(a,w,h-.05f,h,.17f,.17f,Ink(seat),Ink(seat),10);Round(a,w,.02f,h-.05f,.02f,.02f,Ink(Steel),Ink(Steel),6);Round(a,w,0,.02f,.19f,.18f,Ink(Steel),Ink(Steel),10);}
+        private void Stool(float a,float w,float h,int seat){if(h<.8f)Points.Add(new Point(Use.Seat,P(a,h>.5f?h-.46f:0,w),out_*-1,0));Round(a,w,h-.05f,h,.17f,.17f,Ink(seat),Ink(seat),10);Round(a,w,.02f,h-.05f,.02f,.02f,Ink(Steel),Ink(Steel),6);Round(a,w,0,.02f,.19f,.18f,Ink(Steel),Ink(Steel),10);}
         private void Pendant(float x,float z,float y,int shade)
-        {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;Round(0,0,y+.2f,High,.006f,.006f,Ink(Black),Ink(Black),4);Round(0,0,y,y+.2f,.17f,.05f,Ink(shade),Ink(shade),12,1.1f);Round(0,0,y-.05f,y+.02f,.03f,.07f,Ink(Warm),Ink(Warm),10,1,1.9f);}
+        {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;Round(0,0,y+.2f,Tall,.006f,.006f,Ink(Black),Ink(Black),4);Round(0,0,y,y+.2f,.17f,.05f,Ink(shade),Ink(shade),12,1.1f);Round(0,0,y-.05f,y+.02f,.03f,.07f,Ink(Warm),Ink(Warm),10,1,1.9f);}
         private void Frame(float a0,float a1,float y0,float y1,Pic pic,int rim=Graphite,float glow=-1){Box(a0,a1,y0,y1,.0f,.03f,Ink(rim));Front(a0+.02f,a1-.02f,y0+.02f,y1-.02f,.033f,pic,1,glow);}
         private void Plant(float x,float z,float high,int kind,int pot=White)
         {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;float r=high*.14f;Round(0,0,0,high*.3f,r*.75f,r,Ink(pot),Ink(37),12);float s=high*.85f;for(int i=0;i<3;i++)Card(0,0,s,high*.26f,high*1.05f,i*Math.PI/3+R(0,.5f),Of(37,kind,2),i==0?1:.9f);}
@@ -206,7 +215,7 @@ namespace VectorLab.Research
         // Clothes on a rail: several layers, so that they have some depth.
         private void Rail(float a0,float a1,float y,float w,int cell,float tall)
         {
-            Box(a0,a1,y,y+.025f,w-.012f,w+.012f,Ink(Silver));for(float a=a0+.02f;a<a1-.3f;a+=.98f)for(int i=0;i<3;i++){float b=Math.Min(a1,a+1),u=(b-a);Front(a+i*.03f,b+i*.03f-.05f,y-tall,y+.01f,w-.14f+i*.12f,Cell(cell).Cut(0,0,u,1),.82f+.12f*i);}
+            Solid(a0,a1,.3f,y,w-.16f,w+.16f);Racks(a0,a1,w+.2f,cell);Box(a0,a1,y,y+.025f,w-.012f,w+.012f,Ink(Silver));for(float a=a0+.02f;a<a1-.3f;a+=.98f)for(int i=0;i<3;i++){float b=Math.Min(a1,a+1),u=(b-a);Front(a+i*.03f,b+i*.03f-.05f,y-tall,y+.01f,w-.14f+i*.12f,Cell(cell).Cut(0,0,u,1),.82f+.12f*i);}
             foreach(float a in new[]{a0,a1-.025f})Box(a,a+.025f,0,y,w-.012f,w+.012f,Ink(Silver));
         }
 
@@ -218,24 +227,29 @@ namespace VectorLab.Research
         {
             Shell(1,4,4,8);Back(Deep?.1f:.1f,W-.1f);Coolers(0,length,26);
             SideWall(false,.35f,D-.75f);Shelves(0,length,1.75f,5,.38f,Food1);
-            float x0=Third+.25f,x1=W-.62f;if(x1-x0>.7f){Stand(x0,x1,Deep?1.55f:1.25f,1.32f,4,Food1);if(Deep)Stand(x0,x1,2.85f,1.32f,4,Food1);}
+            // Ways between the stands that somebody can walk, also past the counter and along the wall.
+            float x0=Past(.25f),x1=W-.98f,free=D-.62f-1.15f;bool two=free>2.6f;float lane=two?(free-1.44f)*.5f:0;
+            if(x1-x0>.6f){Stand(x0,x1,Deep?two?1.51f:1.15f+free*.42f:1.25f,1.32f,4,Food1);if(two)Stand(x0,x1,2.23f+lane,1.32f,4,Food1);}
             if(Deep){SideWall(true,1.75f,3.6f);Counter(0,length,.75f,1.2f,10,11);Shelves(.1f,length-.1f,2.0f,6,.22f,new[]{(18,.05f,.09f),(21,.09f,.09f),(22,.09f,.18f)});Person(.52f,2.5f,FromDoor,TownPeople.Kind.Waiting,true);}
-            if(x1-x0>.7f)Person((x0+x1)*.5f,Deep?2.2f:1.72f,Deep?ToBack:ToBack,TownPeople.Kind.Look);
+            if(x1-x0>.6f)Person((x0+x1)*.5f,two?1.87f+lane*.5f:Deep?1.15f+free*.42f+.66f:1.72f,ToBack,TownPeople.Kind.Look);
         }
+        // Where things may begin that leave a way beside the counter by the door.
+        private float Past(float gap)=>Deep?Math.Max(Third+gap,1.83f):Third+gap;
         private void Mart()
         {
             Shell(3,4,4,8);bool fruit=sign%2==0;
             // Crates on steps by the window.
             float x0=Third+.15f,x1=W-.15f;Against(x0,x1,1.15f);for(int k=0;k<3;k++)
-            {float y=.35f+k*.2f,w0=.62f-k*.36f;Box(0,length,0,y,w0-.02f,w0+.34f,Cell(11));for(float a=.02f;a+.4f<length+.03f;a+=.5f){float b=Math.Min(length-.01f,a+.47f);Crate(a,b,y,w0,w0+.33f,N(7));}}
+            {float y=.35f+k*.2f,w0=.62f-k*.36f;Box(0,length,0,y,w0-.02f,w0+.34f,Cell(11));for(float a=.02f;a+.4f<length+.03f;a+=.5f){float b=Math.Min(length-.01f,a+.47f);racked=false;Crate(a,b,y,w0,w0+.33f,N(7));racked=true;}}
+            Behind(0,length,.12f,32);
             Back(.1f,W-.1f);if(Deep)Coolers(0,length,26);else Shelves(0,length,1.9f,5,.4f,Food1);
             SideWall(false,1.3f,D-.75f);if(length>.6f)Shelves(0,length,1.8f,5,.38f,Food1);
-            if(Deep){Stand(Third+.3f,W-.7f,2.75f,1.35f,4,fruit?new[]{(19,.09f,.25f),(18,.07f,.12f),(17,.16f,.2f)}:Food1);SideWall(true,1.75f,3.5f);Counter(0,length,.75f,1.2f,10,10);Person(.5f,2.4f,FromDoor,TownPeople.Kind.Idle,true);}
+            if(Deep){if(W-1-Past(.3f)>.6f)Stand(Past(.3f),W-1,D-.62f-1.13f,1.35f,4,fruit?new[]{(19,.09f,.25f),(18,.07f,.12f),(17,.16f,.2f)}:Food1);SideWall(true,1.75f,3.5f);Counter(0,length,.75f,1.2f,10,10);Person(.5f,2.4f,FromDoor,TownPeople.Kind.Idle,true);}
             Person(Third+.9f,1.75f,ToStreet,TownPeople.Kind.Look);
         }
         private void Crate(float a0,float a1,float y,float w0,float w1,int kind)
         {
-            Box(a0,a1,y,y+.13f,w0,w1,Ink(kind%3==0?Green:kind%3==1?LightWood:White));var pic=kind<2?Cell(32):kind<4?Cell(33):kind==4?Cell(34):Of(35,N(4),2);
+            if(racked)Racks(a0,a1,w1+.3f,32+kind%4);Box(a0,a1,y,y+.13f,w0,w1,Ink(kind%3==0?Green:kind%3==1?LightWood:White));var pic=kind<2?Cell(32):kind<4?Cell(33):kind==4?Cell(34):Of(35,N(4),2);
             // Heaped up in the middle.
             var m=P((a0+a1)*.5f,y+.24f,(w0+w1)*.5f);Vector3 A=P(a0+.02f,y+.12f,w1-.02f),B=P(a0+.02f,y+.15f,w0+.02f),C=P(a1-.02f,y+.15f,w0+.02f),E=P(a1-.02f,y+.12f,w1-.02f);if(plan)return;
             Vector3 T(float u,float v,float s)=>new Vector3(pic.U0+(pic.U1-pic.U0)*u*.62f,pic.V0+(pic.V1-pic.V0)*v*.5f,s*Light(m,Vector3.up)*1.08f);
@@ -260,7 +274,7 @@ namespace VectorLab.Research
         private void Pair(float x,float z,float a){Person(x-a,z,FromDoor,TownPeople.Kind.Sit);if(R()<.7f)Person(x+a,z,ToDoor,TownPeople.Kind.Sit);}
         private void Spines(float a0,float a1,float high,int boards,float deep)
         {
-            var c=Cell(6);Box(a0,a1,0,high,0,.02f,c,.7f);for(float a=a0;a<a1+.01f;a+=(a1-a0)/Math.Max(1,(int)Math.Round((a1-a0)/.95f)))Box(Math.Min(a,a1-.03f),Math.Min(a,a1-.03f)+.03f,0,high,0,deep,c);
+            Solid(a0,a1,0,high,0,deep);Racks(a0,a1,deep,24);var c=Cell(6);Box(a0,a1,0,high,0,.02f,c,.7f);for(float a=a0;a<a1+.01f;a+=(a1-a0)/Math.Max(1,(int)Math.Round((a1-a0)/.95f)))Box(Math.Min(a,a1-.03f),Math.Min(a,a1-.03f)+.03f,0,high,0,deep,c);
             float step=(high-.1f)/boards;for(int i=0;i<boards;i++)
             {
                 float y=.1f+i*step;Box(a0,a1,y-.03f,y,0,deep,c,1,true);int cells=Math.Max(1,(int)Math.Ceiling((a1-a0)/1.0f));float w=(a1-a0)/cells;
@@ -271,14 +285,14 @@ namespace VectorLab.Research
         private void Books()
         {
             Shell(0,5,5,9);Back(.05f,W-.05f);Spines(0,length,2.45f,7,.32f);SideWall(false,.4f,D-.35f);Spines(0,length,2.45f,7,.3f);
-            float x0=Third+.25f,x1=W-.75f;Pile(x0,x1,.85f);if(Deep){Pile(x0,x1,2.45f);SideWall(true,2.0f,3.7f);Counter(0,length,.75f,1.2f,6,11);Person(.5f,2.7f,FromDoor,TownPeople.Kind.Text,true);SideWall(true,.05f+2.0f,3.7f);Frame(.3f,1.3f,1.4f,2.3f,Cell(42));}
+            float x0=Past(.25f),x1=W-.92f;racked=false;Pile(x0,x1,.85f);racked=true;if(x1-x0>=.5f)Behind(0,length,0,23);if(Deep){if(D>4.2f)Pile(x0,x1,2.45f);SideWall(true,2.0f,3.7f);Counter(0,length,.75f,1.2f,6,11);Person(.5f,2.7f,FromDoor,TownPeople.Kind.Text,true);SideWall(true,.05f+2.0f,3.7f);Frame(.3f,1.3f,1.4f,2.3f,Cell(42));}
             Person((x0+x1)*.5f,Deep?1.75f:1.5f,R()<.5f?ToBack:ToStreet,TownPeople.Kind.Look);
             for(int i=0;i<2;i++)Pendant(Third+.6f+i*(W-Third-1.2f),D*.5f,2.2f,DeepGreen);
         }
         // New books lying on a table and standing on top of it.
         private void Pile(float x0,float x1,float z)
         {
-            Against(x0,x1,z+.4f);if(length<.5f)return;Box(0,length,0,.72f,.05f,.75f,Cell(6));Box(-.04f,length+.04f,.72f,.76f,0,.8f,Cell(11),1,true);
+            Against(x0,x1,z+.4f);if(length<.5f)return;if(racked)Racks(0,length,.8f,23);Box(0,length,0,.72f,.05f,.75f,Cell(6));Box(-.04f,length+.04f,.72f,.76f,0,.8f,Cell(11),1,true);
             for(float a=.03f;a+.17f<length;a+=.2f)for(int r=0;r<3;r++)
             {int n=2+N(6);float y=.76f+n*.022f,w=.52f-r*.245f;var pic=Of(23,N(16),4);Box(a,a+.165f,.76f,y,w,w+.235f,Ink(White),Ink(Cream));Face(P(a,y+.002f,w+.235f),P(a,y+.002f,w),P(a+.165f,y+.002f,w),P(a+.165f,y+.002f,w+.235f),Vector3.up,pic,1);
                 if(r==2&&R()<.6f)Box(a+.01f,a+.16f,y,y+.22f,w+.09f,w+.11f,pic,Ink(White));}
@@ -332,7 +346,7 @@ namespace VectorLab.Research
             Shell(1,4,4,8);var med=new[]{(21,.10f,.075f),(21,.085f,.10f),(22,.08f,.17f),(21,.12f,.09f)};Back(.1f,W-.1f);Shelves(0,length,2.3f,8,.26f,med);Front(length*.5f-.7f,length*.5f+.7f,2.42f,2.72f,.03f,Ink(DeepGreen),1,.9f);
             float w=Deep?1.35f:.65f;Counter(Third*.4f,length,w,w+.5f,10,10,1.0f);Front(Third*.4f,length,.62f,.78f,w+.504f,Ink(22));for(float a=length*.55f;a+.2f<length;a+=.24f)Box(a,a+.2f,1.04f,1.2f,w+.2f,w+.36f,Of(21,N(16),4),Ink(White));
             Person(Third*.4f+(length-Third*.4f)*.55f,D-(Deep?.85f:.42f),ToStreet,TownPeople.Kind.Idle,true);SideWall(false,.3f,D-(Deep?2.1f:1.3f));if(length>.5f)Shelves(0,length,1.85f,6,.32f,med);
-            if(Deep)Stand(Third+.3f,W-.75f,1.35f,1.25f,4,new[]{(22,.09f,.19f),(21,.11f,.08f),(22,.10f,.2f)});else{Against(Third+.3f,W-.7f,.95f);Shelves(0,length,1.1f,3,.34f,new[]{(22,.09f,.19f),(21,.11f,.08f)});}
+            if(Deep)Stand(Third+.3f,W-.96f,D<4.4f?1.05f:1.35f,1.25f,4,new[]{(22,.09f,.19f),(21,.11f,.08f),(22,.10f,.2f)});else{Against(Third+.3f,W-.7f,.95f);Shelves(0,length,1.1f,3,.34f,new[]{(22,.09f,.19f),(21,.11f,.08f)});}
             Person(Third*.9f,D-(Deep?2.35f:1.55f),ToBack,TownPeople.Kind.Waiting);
         }
         private void Bakery()

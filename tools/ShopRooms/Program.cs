@@ -8,6 +8,7 @@ using VectorLab.Research;
 
 // Draws the shops of ShopRooms without the game.
 //   dotnet run -- <Goods.png> look <out.png>    all of them as seen from the street
+//   dotnet run -- <Goods.png> halls <out.png> <VenueSign.png> [0 from the street, 1 from the back]    the halls of the larger places
 //   dotnet run -- - where               where the shops near the middle of the town are
 //   dotnet run -- <Goods.png> far <Shop.png>    straight pictures for shops far away, 4 by 4
 static class Program
@@ -16,6 +17,7 @@ static class Program
     static void Main(string[] a)
     {
         if(a.Length>1&&a[1]=="where"){SpatialCityScenery.CreateMeshes();foreach(var r in SpatialCityScenery.Rooms)if(Math.Abs(r.Middle.x)<220&&Math.Abs(r.Middle.z)<220)Console.WriteLine($"{r.Fit} {r.Side} {r.Sign} {r.Middle.x:F1} {r.Middle.z:F1} w{r.Hi-r.Lo:F1} d{r.Depth:F1}");return;}
+        if(a.Length>3&&a[1]=="halls"){Halls(a);return;}
         (tex,tw,th)=Read(a[0]);bool far=a[1]=="far";int n=4,w=far?512:640,h=far?512:400;var all=new byte[w*n*h*n*3];
         Parallel.For(0,16,i=>
         {
@@ -25,6 +27,20 @@ static class Program
             for(int y=0;y<h;y++)for(int x=0;x<w;x++)for(int c=0;c<3;c++){int v=0;for(int j=0;j<s;j++)for(int k=0;k<s;k++)v+=pic[((y*s+j)*w*s+x*s+k)*3+c];all[(((i/n)*h+y)*w*n+(i%n)*w+x)*3+c]=(byte)(v/(s*s));}
         });
         Write(a[2],all,w*n,h*n);
+    }
+    // Every hall once, seen from above the door or from the far corner.
+    static void Halls(string[] a)
+    {
+        var goods=Read(a[0]);var signs=Read(a[3]);bool back=a.Length>4&&a[4]=="1";var halls=new System.Collections.Generic.List<SpatialCityVenues.Hall>();var seen=new System.Collections.Generic.HashSet<ShopRooms.Fit>();
+        foreach(var s in SpatialCityVenues.All)foreach(var x in s.Halls)if(seen.Add(x.Fit))halls.Add(x);const int n=4,w=640,h=400;int rows=(halls.Count+n-1)/n;var all=new byte[w*n*h*rows*3];
+        for(int i=0;i<halls.Count;i++)
+        {
+            var x=halls[i];var room=x.Fill();Console.WriteLine($"{i} {x.Fit}: {room.Mesh.Triangles} triangles, {room.Spots.Count} people");float W=x.Site.HallWide,D=x.Site.HallDeep;var eye=back?new Vector3(W-.6f,2.4f,D-.6f):new Vector3(W*.5f,2.1f,-2.5f);double turn=back?Math.PI+.75:0,c=Math.Cos(turn),q=Math.Sin(turn);const int s=2;float f=w*s*.5f;
+            Map map=(Vector3 p,out float px,out float py,out float z)=>{var d=p-eye;z=(float)(d.x*q+d.z*c);float r=(float)(d.x*c-d.z*q);px=w*s*.5f+r*f/z;py=h*s*.47f-(d.y+z*.10f)*f/z;};
+            var depth=new float[w*s*h*s];Array.Fill(depth,1e9f);var pic=new byte[w*s*h*s*3];(tex,tw,th)=goods;Draw(room.Mesh.ToMesh(),w*s,h*s,map,.3f,pic,depth);(tex,tw,th)=signs;if(room.Signs.Corners>0)Draw(room.Signs.ToMesh(),w*s,h*s,map,.3f,pic,depth);
+            for(int y=0;y<h;y++)for(int u=0;u<w;u++)for(int k=0;k<3;k++){int v=0;for(int j=0;j<s;j++)for(int m=0;m<s;m++)v+=pic[((y*s+j)*w*s+u*s+m)*3+k];all[(((i/n)*h+y)*w*n+(i%n)*w+u)*3+k]=(byte)(v/(s*s));}
+        }
+        Write(a[2],all,w*n,h*rows);
     }
     static int SignFor(int fit)=>new[]{2,1,3,10,9,20,8,0,16,7,14,17,15,12,4,48}[fit];
     static byte[] Look(SpatialDrivingRoadPreset.SurfaceMesh m,float width,int w,int h)
@@ -37,13 +53,13 @@ static class Program
         var wall=Draw(m,w,h,(Vector3 p,out float x,out float y,out float z)=>{z=p.z+3;float k=9f/(9f+p.z*.55f);x=w*((p.x/width-.5f)*k+.5f)*1f;y=h*(1-(.04f+.82f*((p.y/3f-.5f)*k+.5f)));},.02f);return wall;
     }
     delegate void Map(Vector3 p,out float x,out float y,out float z);
-    static byte[] Draw(SpatialDrivingRoadPreset.SurfaceMesh m,int w,int h,Map map,float near=.3f)
+    static byte[] Draw(SpatialDrivingRoadPreset.SurfaceMesh m,int w,int h,Map map,float near=.3f,byte[] onto=null,float[] behind=null)
     {
-        var pic=new byte[w*h*3];var depth=new float[w*h];Array.Fill(depth,1e9f);
+        var pic=onto??new byte[w*h*3];var depth=behind??new float[w*h];if(behind==null)Array.Fill(depth,1e9f);
         for(int t=0;t<m.High.Length;t+=3)
         {
             int i=m.High[t],j=m.High[t+1],k=m.High[t+2];map(m.Vertices[i],out float x0,out float y0,out float z0);map(m.Vertices[j],out float x1,out float y1,out float z1);map(m.Vertices[k],out float x2,out float y2,out float z2);if(z0<near||z1<near||z2<near)continue;
-            float area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(Math.Abs(area)<1e-4f)continue;
+            float area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(Math.Abs(area)<1e-4f||onto!=null&&area<0)continue;
             int ax=Math.Max(0,(int)Math.Min(x0,Math.Min(x1,x2))),bx=Math.Min(w-1,(int)Math.Max(x0,Math.Max(x1,x2))+1),ay=Math.Max(0,(int)Math.Min(y0,Math.Min(y1,y2))),by=Math.Min(h-1,(int)Math.Max(y0,Math.Max(y1,y2))+1);
             Vector3 u0=m.Uv[i],u1=m.Uv[j],u2=m.Uv[k];
             for(int y=ay;y<=by;y++)for(int x=ax;x<=bx;x++)

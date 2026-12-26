@@ -24,6 +24,9 @@ namespace VectorLab.Game
         public static bool FairClouds { get; private set; }=true;
         // Whether walls and ground throw light: then less of it has to be made up.
         public static bool Bounced { get; private set; }
+        // Whether lamps and the sun light up the mist.
+        public static bool Shafts { get; private set; }
+        private MotionBlur blur;
         private GlobalIllumination glow;
         private readonly HdrpSurroundings around=new HdrpSurroundings();
         public void Surround(Vector3 at,float dt)=>around.Follow(at,dt);
@@ -71,9 +74,11 @@ namespace VectorLab.Game
         {
             if(camera==null)return;
             if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
-            // Not the temporal kind: the bending of the body has no motion vectors, so it would smear.
             data.antialiasing=picture.AntiAliasing==AntiAliasing.Off?HDAdditionalCameraData.AntialiasingMode.None:
-                picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:
+                picture.AntiAliasing==AntiAliasing.Temporal?HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            // Moving things carry their motion with them; only sheet metal that is just bending does not, and there the older picture is dropped.
+            data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.45f;data.taaHistorySharpening=.3f;data.taaAntiFlicker=.5f;data.taaMotionVectorRejection=.35f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.85f;
             data.SMAAQuality=HDAdditionalCameraData.SMAAQualityLevel.High;
             data.allowDynamicResolution=picture.AutoScale||picture.Scale<1;
             data.customRenderingSettings=true;
@@ -85,13 +90,12 @@ namespace VectorLab.Game
             bool traced=picture.RayTracing&&RayTracing;
             // Wet streets mirror what the camera sees; small computers do without.
             bool mirrored=!traced&&rain&&picture.AmbientOcclusion;
-            // The haze is not volumetric, and motion blur would smear the car for the same reason as above.
-            Feature(FrameSettingsField.Volumetrics,false);Feature(FrameSettingsField.MotionBlur,false);
+            Shafts=picture.LightShafts;Feature(FrameSettingsField.Volumetrics,Shafts);Feature(FrameSettingsField.MotionBlur,picture.MotionBlur);
             Feature(FrameSettingsField.ContactShadows,picture.ContactShadows);
             // Only the ambient occlusion looks back at earlier frames.
             Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced||mirrored);
             Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced||mirrored);
-            Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(Bounced)Feature(FrameSettingsField.MotionVectors,true);
+            Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(Bounced||picture.MotionBlur||picture.AntiAliasing==AntiAliasing.Temporal)Feature(FrameSettingsField.MotionVectors,true);
             Feature(FrameSettingsField.Bloom,picture.Bloom);around.Set(picture.Surroundings);
             Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
             if(volume==null)
@@ -106,6 +110,8 @@ namespace VectorLab.Game
                 rays.cullingDistance.Override(300);
                 glow=profile.Add<GlobalIllumination>();glow.tracing.Override(RayCastingMode.RayMarching);glow.rayMiss.Override(RayMarchingFallbackHierarchy.ReflectionProbesAndSky);
                 glow.quality.levelAndOverride=(0,true);glow.denoiseSS=true;glow.depthBufferThickness.Override(.12f);
+                // An open shutter of a third of the frame, and never far.
+                blur=profile.Add<MotionBlur>();blur.intensity.Override(.35f);blur.maximumVelocity.Override(90);blur.minimumVelocity.Override(2.5f);blur.quality.levelAndOverride=(1,false);
                 volume=new GameObject("Graphics options").AddComponent<Volume>();
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
             }
@@ -113,7 +119,7 @@ namespace VectorLab.Game
             shadows.maxShadowDistance.Override(low?40:80);shadows.cascadeShadowSplitCount.Override(low?1:2);shadows.active=reduced;
             sky.cloudType.Override(0);sky.active=!picture.Clouds;FairClouds=picture.Clouds;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
-            rays.active=traced;reflections.active=traced||mirrored;
+            blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
             glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?32:picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=true;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;

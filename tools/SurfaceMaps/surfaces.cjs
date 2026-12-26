@@ -251,12 +251,12 @@ const all={
       let x0=1e9,x1=0,y0=1e9,y1=0,n=0,s=[0,0,0];const cw=from.w/3,ch=from.h/2;
       for(let y=Math.floor(j*ch);y<(j+1)*ch-1;y+=2)for(let x=Math.floor(i*cw);x<(i+1)*cw-1;x+=2)if(holes.lum(x,y)>.5){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);const c=from.get(x,y);s=s.map((a,q)=>a+c[q]);n++;}
       leaves.push({p:from,o:holes,x:(x0+x1)/2,y:(y0+y1)/2,r:Math.max(x1-x0,y1-y0)/2,mean:s.map(a=>a/n)});}
-    const p=new Canvas(2048,2048,[.17,.215,.085]),r=randoms(21),kinds=[[.62,300,[1,1,1.05]],[1,250,[1,1,1]],[1.22,230,[1.04,1,.92]],[1.08,150,[1.32,1.08,.9]]];
+    const p=new Canvas(2048,2048,[.27,.34,.13]),r=randoms(21),kinds=[[.78,300,[1,1,1.05]],[1,250,[1,1,1]],[1.22,230,[1.04,1,.92]],[1.08,150,[1.32,1.08,.9]]];
     kinds.forEach(([k,n,tint],q)=>{
       const x0=q%2*.5+.25,y0=(q>>1)*.5+.25;
       for(let i=0;i<9;i++){const a=r()*6.283,l=.11+.10*r();p.line(x0,y0,x0+Math.cos(a)*l,y0+Math.sin(a)*l,.0032,.0012,[.20,.16,.115]);}
       for(let i=0;i<n;i++){const z=i/n,a=r()*6.283,d=.215*Math.sqrt(r())*(.86+.14*Math.sin(3*a+q*2+1)),g=k*(.45+.6*z)*(.75+.5*r()),b=r();
-        p.stamp(x0+Math.cos(a)*d,y0+Math.sin(a)*d,r()*6.283,.017+.009*r(),.45+.5*r(),leaves[Math.floor(r()*6)],[(.190+.075*b)*g*tint[0],(.262+.03*b)*g*tint[1],.095*g*tint[2]]);}});
+        p.stamp(x0+Math.cos(a)*d,y0+Math.sin(a)*d,r()*6.283,.017+.009*r(),.45+.5*r(),leaves[Math.floor(r()*6)],[(.285+.105*b)*g*tint[0],(.385+.045*b)*g*tint[1],.140*g*tint[2]]);}});
     p.save("LeafClump");},
   // 60 m of far forest edge, 15 m high.
   TreeLine(){
@@ -270,23 +270,38 @@ const all={
     for(let i=0;i<9000;i++){const y=.13*Math.pow(r(),1.4),g=.55+.4*r();p.leaf(r(),y,r()*6.283,.004,.003,[.18*g,.225*g,.095*g]);}
     p.save("TreeLine");},
   // Blades: colour changes across, root to tip going up.
-  Blade(){color("Blade",64,64,(u,v)=>{const c=mix3([.22,.30,.10],[.50,.47,.24],smooth(.55,1,u)),k=(.45+.75*v)*(.85+.3*hash(Math.floor(u*64),1,2));return mix3([c[0]*k,c[1]*k,c[2]*k],[.50*k,.50*k,.26*k],.25*v);});},
+  // The last tenth holds the flowers: violet, white and yellow, pale at the edge and darker in the middle.
+  Blade(){color("Blade",128,64,(u,v)=>{if(u>.91){const c=u<.94?[.62,.46,.78]:u<.97?[.90,.89,.84]:[.90,.74,.16],k=.62+.42*v;return c.map(a=>a*k);}if(u>.86)return mix3([.52,.43,.26],[.74,.66,.45],v);const c=mix3([.22,.30,.10],[.50,.47,.24],smooth(.55,1,u)),k=(.45+.75*v)*(.85+.3*hash(Math.floor(u*64),1,2));return mix3([c[0]*k,c[1]*k,c[2]*k],[.50*k,.50*k,.26*k],.25*v);});},
   Rock(){color("Rock",512,512,(u,v)=>{const f=fbm(u,v,5,5,6,4),e=smooth(0,.05,Math.abs(2*fbm(u,v,4,4,4,8)-1)),moss=smooth(.55,.7,fbm(u,v,7,7,4,19));let g=(.36+.32*f)*(.75+.25*e);return mix3([g,g*.98,g*.93],[.27,.30,.15],.55*moss);});},
   // Worn paint for lines and barriers, tinted by the material: thin where wheels go, broken in small flakes.
   Paint(){color("Paint",1024,1024,(u,v)=>{const f=fbm(u,v,8,8,6,3),thin=smooth(.52,.72,fbm(u,v,5,5,4,24)),flake=smooth(.60-.10*thin,.66-.08*thin,fbm(u,v,250,250,2,12)),d=fbm(u,v,30,4,3,25);let g=.92+.16*(f-.5)-.12*smooth(.5,.8,d)-.10*thin;g=mix(g,.40,.7*flake*(.15+.85*thin));return [g,g*.995,g*.98];});},
-  // What traffic leaves on a lane, 28 m of it: tyre tracks and drops of oil, and on the right half mended places as well.
-  Wear(){color("Wear",1024,2048,(u,v)=>{
+  // What years of traffic leave on a lane, 28 m of it: tyre tracks, drops of oil, cracks from hair lines to nets,
+  // dust at the sides; and on the right half mended places with tar in the seams as well.
+  Wear(){color("Wear",2048,4096,(u,v)=>{
     const mended=u>=.5,x=(u%.5)*2*3.5-1.75,y=v*28,s=mended?50:0,long=fbm(u,v,8,5,4,131+s),fine=fbm(u,v,120,300,3,133+s),wander=.10*(noise(.5,v,1,5,137+s)-.5);
-    let ink=[.075,.075,.078],a=0;
-    for(const c of [-.78,.78]){const d=Math.abs(x+wander-c)/.36;if(d<1)a=Math.max(a,.30*(1-d*d)*(.35+.9*long)*(.7+.6*fine));}
-    const mid=Math.max(0,1-Math.abs(x+wander)/.42);a=Math.max(a,.27*mid*smooth(.25,.7,fbm(u,v,8,14,4,139+s))*(.6+.8*fine));
-    const c=cells(u,v,16,64,141+s);if(c[2]>.80&&Math.abs(x)<.6)a=Math.max(a,.42*(1-smooth(.10,.32,c[0]+.15*fine)));
+    let ink=[.075,.075,.078],a=0;const lay=(k,c)=>{if(k>a){a=k;ink=c;}};
+    for(const c of [-.78,.78]){const d=Math.abs(x+wander-c)/.38;if(d<1)a=Math.max(a,.27*(1-d*d)*(.30+.95*long)*(.65+.7*fine));}
+    const mid=Math.max(0,1-Math.abs(x+wander)/.42);a=Math.max(a,.32*mid*smooth(.25,.7,fbm(u,v,8,14,4,139+s))*(.6+.8*fine));
+    const c=cells(u,v,16,64,141+s);if(c[2]>.80&&Math.abs(x)<.6)a=Math.max(a,.46*(1-smooth(.10,.32,c[0]+.15*fine)));
+    // One long smear of oil, thin at its ends.
+    {const e=Math.hypot((x-.12+.25*(long-.5))/.34,(y-21.5)/1.5);if(e<1)a=Math.max(a,.40*(1-e*e)*smooth(.3,.62,fbm(u,v,60,90,3,145+s)));}
     // Dust gathers where no wheel goes.
-    const edge=smooth(1.28,1.7,Math.abs(x));if(edge>0&&a<.2){const k=.15*edge*(.4+long);if(k>a){a=k;ink=[.46,.44,.40];}}
+    const edge=smooth(1.20,1.7,Math.abs(x));if(edge>0&&a<.24)lay(.20*edge*(.3+1.1*long),[.44,.42,.375]);
+    // Cracks: the borders of big and of small stones, bent, here and there only.
+    const bu=u+.020*(fbm(u,v,20,60,3,171+s)-.5),bv=v+.0055*(fbm(u,v,20,60,3,172+s)-.5);
+    const crack=(nx,ny,q,wide,zone,k)=>{if(zone<=0)return;const e=cells(bu,bv,nx,ny,q),gap=(e[1]-e[0])*7/nx;if(gap<wide)lay(k*Math.min(1,zone)*(1-smooth(wide*.35,wide,gap)),[.055,.053,.05]);};
+    crack(4,14,173+s,.016,smooth(.50,.60,fbm(u,v,6,9,3,174+s)),.72);
+    crack(12,46,175+s,.010,smooth(.56,.66,fbm(u,v,7,12,3,176+s)),.62);
+    crack(56,224,177+s,.0085,smooth(.60,.70,fbm(u,v,8,11,3,178+s))*smooth(.75,.3,Math.abs(Math.abs(x)-.78)),.60);
     if(mended){
-      // Mended places, and tar poured into long cracks.
-      for(const [x0,x1,y0,y1,k] of [[-1.55,-.15,3.2,7.9,.42],[-.4,1.5,16.5,18.3,.34],[.25,.95,20,27,.26]]){const e=Math.min(x-x0,x1-x,y-y0,y1-y)+.02*(fine-.5);if(e>0){a=Math.max(a,k*smooth(0,.015,e)*(.85+.3*fine));ink=[.085,.085,.09];if(e<.035)a=Math.max(a,.62);}}
-      for(const [at,from,to,seed] of [[-1.0,9,15.5,151],[.55,1,13,157],[1.35,11,25,163]])if(y>from&&y<to){const w=at+.30*(noise(.5,v,1,14,seed)-.5)+.10*(noise(.5,v,1,70,seed+1)-.5),d=Math.abs(x-w),g=smooth(from,from+.4,y)*smooth(to,to-.4,y);if(d<.03){a=Math.max(a,.78*g*(1-smooth(.018,.03,d)));ink=[.05,.05,.053];}}
+      // Mended places: cut out roughly, another mix, sealed around.
+      const rag=.05*(fbm(u,v,60,240,3,181)-.5)+.02*(fine-.5);
+      for(const [x0,x1,y0,y1,k,tone] of [[-1.55,-.15,3.2,7.9,.46,.085],[-.4,1.5,16.5,18.3,.40,.10],[.25,.95,20,27,.32,.30]]){const e=Math.min(x-x0,x1-x,y-y0,y1-y)+rag;
+        if(e>0){const g=tone*(.8+.4*fine);a=k*smooth(0,.012,e)*(.80+.4*fine);ink=[g,g,g*1.03];}const seam=Math.abs(e+.004);if(seam<.022&&e>-.03)lay(.74*(1-smooth(.008,.022,seam))*smooth(.30,.42,long),[.045,.045,.048]);}
+      // Tar poured along cracks: a narrow band with ragged sides that follows the crack, and branches.
+      for(const [at,from,to,seed,lean] of [[-1.0,9,15.5,151,.02],[.55,1,13,157,-.03],[1.30,11,25,163,.0],[-.75,11.6,13.1,165,.62],[.42,5.2,6.6,167,-.7]])if(y>from&&y<to){
+        const w=at+lean*(y-from)+.22*(noise(.5,v,1,20,seed)-.5)+.12*(noise(.5,v,1,110,seed+1)-.5)+.05*(noise(.5,v,1,420,seed+2)-.5),wide=.010+.014*noise(.5,v,1,160,seed+3),d=Math.abs(x-w)+.006*(fine-.5),g=smooth(from,from+.3,y)*smooth(to,to-.3,y);
+        if(d<wide)lay(.80*g*(1-smooth(wide*.65,wide,d)),[.048,.048,.051]);}
     }
     return [...ink,clamp(a)];});},
   // Tyre rubber left by landing aircraft: 9 m across, 60 m along.
@@ -315,6 +330,31 @@ const all={
     }
     relief("Pavers",n,n,2,2,m);
   },
+  // Yellow blocks of 30 cm with studs for those who cannot see, worn bare on top; 60 cm.
+  Tactile(){
+    const n=512,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,X=u*12,Y=v*12,fx=X%1-.5,fy=Y%1-.5,d=Math.hypot(fx,fy),stud=1-smooth(.24,.36,d),e=Math.min(u*2%1,1-u*2%1,v*2%1,1-v*2%1)*30,joint=smooth(.15,.5,e);
+      const f=fbm(u,v,5,5,5,61),grit=hash(x,y,62),worn=smooth(.42,.66,fbm(u,v,7,7,4,63))*(.35+.65*stud),dirt=smooth(.30,.42,d)*(.25+.5*smooth(.4,.7,f)),tone=hash(Math.floor(u*2),Math.floor(v*2),64);
+      let c=mix3([.66,.49,.13],[.56,.53,.45],.55*worn);const g=(.86+.22*(f-.5)+.14*(grit-.5)+.10*(tone-.5))*(1-.42*dirt)*(.45+.55*joint);
+      m.set([c[0]*g,c[1]*g,c[2]*g,.004*stud+.004*joint+.0003*grit,.26],(y*n+x)*5);}
+    relief("Tactile",n,n,.6,.6,m);},
+  // Boards of 12 cm, 1.2 m of them, stained and greyed.
+  Wood(){
+    const n=512,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,k=Math.floor(v*10),fy=v*10%1,joint=smooth(.02,.07,Math.min(fy,1-fy)),tone=hash(k,3,71),ring=fbm(u,v,4,90,4,72+k),line=fbm(u,v,3,160,3,79);
+      const grey=smooth(.45,.7,fbm(u,v,5,12,4,73)),g=(.72+.42*(ring-.5)+.30*(line-.5)+.24*(tone-.5))*(.35+.65*joint);const c=mix3([.50,.34,.21],[.44,.40,.35],.5*grey);
+      m.set([c[0]*g*1.25,c[1]*g*1.25,c[2]*g*1.25,.003*joint+.0008*line,.32],(y*n+x)*5);}
+    relief("Wood",n,n,1.2,1.2,m);},
+  // Half a metre of walnut veneer for the cabin: long bent rings, fine lines and open pores.
+  Veneer(){
+    const n=1024,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,bend=fbm(u,v,2,5,4,61),phase=(v*22+7*bend)%1,ring=smooth(0,.75,phase)*(1-smooth(.90,1,phase)),line=fbm(u,v,3,170,3,63),pore=smooth(.60,.74,fbm(u,v,26,420,2,65)),cloud=fbm(u,v,3,4,3,67);
+      const g=(.90-.26*ring+.34*(line-.5)+.36*(cloud-.5))*(1-.30*pore),c=mix3([.66,.60,.55],[.62,.62,.62],ring*.6);
+      m.set([c[0]*g,c[1]*g,c[2]*g,-.00006*pore+.00001*line,.5],(y*n+x)*5);}
+    relief("Veneer",n,n,.5,.5,m);},
   // 1 by 2 m of old stones with moss between, for the paths of the parks, from a photograph.
   Cobbles(){const p=photo("PavingStones138");color("Cobbles",p.w,p.h,(u,v)=>{const c=p.get(Math.floor(u*p.w),Math.floor(v*p.h)),g=c[0]*.3+c[1]*.59+c[2]*.11,moss=smooth(.03,.16,c[1]-c[2]);return c.map(a=>mix(a,g,.35+.3*moss)*(.66-.10*moss));});photoNormal("CobblesNormal","PavingStones138");},
   // Leather, 25 cm of it: pebbles with creases between.

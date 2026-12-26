@@ -173,6 +173,7 @@ namespace VectorLab.Game
         {
             if(cloudVolume==null)return;
             closedVolume.weight=cover>0?1:0;
+            Shader.SetGlobalFloat("_VectorWind",1.3f*cover); // Leaves and grass sway harder under a front.
             clouds.layers.Override(cover>0?CloudMapMode.Double:CloudMapMode.Single);
             clouds.layerA.opacityR.Override(HdrpGraphicsPreset.FairClouds||cover<=0?.9f*(1-cover):0);clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
             float high=High(look)*(1-cover);
@@ -181,6 +182,7 @@ namespace VectorLab.Game
             float raise=Knob("lift",.02f)*high,cool=Knob("cool",0)*high;lift.shadows.Override(new Vector4(1,1,1+cool,raise));lift.midtones.Override(new Vector4(1,1,1,Knob("mid",0)*high));lift.highlights.Override(new Vector4(1,1,1,Knob("top",0)*high));
             // Equal steps of cover add equal amounts of mist.
             haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",1800),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
+            haze.enableVolumetricFog.Override(HdrpGraphicsPreset.Shafts);haze.depthExtent.Override(90);haze.anisotropy.Override(.55f);haze.albedo.Override(new Color(.95f,.96f,1));haze.denoisingMode.Override(FogDenoisingMode.Both);haze.globalLightProbeDimmer.Override(.8f);haze.sliceDistributionUniformity.Override(.6f);
             grade.contrast.Override(Mathf.Lerp(Mathf.Lerp(6,Knob("contrast",3),high),4,cover));grade.saturation.Override(Mathf.Lerp(Mathf.Lerp(4,Knob("saturation",-8),high),-22,cover)-15*Dusk(look,cover));balance.temperature.Override(-14*cover-20*Dusk(look,cover));
         }
         // Smoothness of a road that gets wet or dries: the film evenly, the puddles where the picture has them.
@@ -206,7 +208,7 @@ namespace VectorLab.Game
         // The picture settings may change after the map is there.
         private void Bounce()
         {
-            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Knob("bounce",HdrpGraphicsPreset.Bounced?1.6f:1.45f):1);
+            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Knob("bounce",HdrpGraphicsPreset.Bounced?1.8f:1.45f):1);
         }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);

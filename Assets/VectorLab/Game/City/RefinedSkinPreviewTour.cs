@@ -17,6 +17,14 @@ namespace VectorLab.Research
             public string Name;public SpatialMap Map=SpatialMap.City;public Vector3 Eye,Aim;public double Hour=SpatialSkyClock.DayHour,Rain;
             // From the driver's seat, beside the car or in the car park: eye and aim are then in the car's own frame, or from its street edge (x) and middle (z).
             public bool Seat,Car,Park;
+            // In the cabin, in the frame of the car's own model, with the front wheels turned so far.
+            public bool Cabin;public float Turned;
+            // The car lies on its side.
+            public bool Rolled;
+            // Somebody stands here and looks from the eye, as in the game.
+            public Vector3? Person;
+            // The eye swings about what it looks at and comes back; then nothing may go on changing.
+            public bool Swing;
         }
         private static readonly Stop[] Stops=
         {
@@ -35,7 +43,20 @@ namespace VectorLab.Research
             new Stop{Name="13-shops",Eye=new Vector3(-184,1.7f,-150),Aim=new Vector3(-192,1.8f,-157)},
             new Stop{Name="14-towers",Eye=new Vector3(2,1.7f,20),Aim=new Vector3(-13,3.5f,40)},
             new Stop{Name="15-dusk",Hour=SpatialSkyClock.EveningHour,Eye=new Vector3(2,1.7f,-60),Aim=new Vector3(0,3,-20)},
+            new Stop{Name="17-cabin",Cabin=true,Eye=new Vector3(.02f,1.10f,-.42f),Aim=new Vector3(.10f,.72f,.66f)},
+            new Stop{Name="18-wheel",Cabin=true,Turned=-7,Eye=new Vector3(-.10f,1.08f,-.10f),Aim=new Vector3(-.36f,.79f,.50f)},
+            new Stop{Name="19-door",Cabin=true,Eye=new Vector3(.12f,1.06f,.10f),Aim=new Vector3(.84f,.68f,.24f)},
+            new Stop{Name="20-cabin-night",Cabin=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(.02f,1.10f,-.42f),Aim=new Vector3(.10f,.72f,.66f)},
             new Stop{Name="16-night-rain",Hour=SpatialSkyClock.NightHour,Rain=.8,Eye=new Vector3(-184,1.7f,-150),Aim=new Vector3(-192,1.8f,-157)},
+            new Stop{Name="21-rolled",Map=SpatialMap.Runway,Car=true,Rolled=true,Eye=new Vector3(3.4f,1.1f,-2.6f),Aim=new Vector3(0,.35f,0)},
+            // The same garage from beside a red post and from its middle: the walls keep their colour.
+            new Stop{Name="23-garage-post",Swing=true,Eye=new Vector3(261.1f,2.1f,-24.8f),Aim=new Vector3(252.4f,1.5f,-28),Person=new Vector3(256.6f,.9f,-26.5f)},
+            new Stop{Name="24-garage-middle",Eye=new Vector3(258.6f,1.9f,-26.4f),Aim=new Vector3(252.4f,1.5f,-28),Person=new Vector3(256.6f,.9f,-26.5f)},
+            new Stop{Name="27-swing",Car=true,Swing=true,Eye=new Vector3(-3.4f,.9f,-3.2f),Aim=new Vector3(-.2f,.1f,.3f),Person=new Vector3(0,0,0)},
+            new Stop{Name="28-old-swing",Car=true,Swing=true,Eye=new Vector3(-3.4f,.9f,-3.2f),Aim=new Vector3(-.2f,.1f,.3f)},
+            new Stop{Name="25-old-post",Swing=true,Eye=new Vector3(261.1f,2.1f,-24.8f),Aim=new Vector3(252.4f,1.5f,-28)},
+            new Stop{Name="26-old-middle",Eye=new Vector3(258.6f,1.9f,-26.4f),Aim=new Vector3(252.4f,1.5f,-28)},
+            new Stop{Name="22-rolled-below",Map=SpatialMap.Runway,Car=true,Eye=new Vector3(-3.6f,1.0f,1.6f),Aim=new Vector3(0,.35f,0)},
         };
         private static readonly string[] Counted={"Draw Calls Count","Batches Count","SetPass Calls Count","Triangles Count","Shadow Casters Count","Used Textures Bytes","Render Textures Bytes","Video Memory Bytes","GC Allocated In Frame"};
         private System.Collections.IEnumerator Tour(string folder,string only)
@@ -51,12 +72,14 @@ namespace VectorLab.Research
                     spatialMap=stop.Map;ResetPreview();PausePreview();for(int i=0;i<480;i++)StepDrivingForSmoke(false,false,false,0,null,null);
                     PausePreview();Refresh();ready=stop.Map;
                 }
+                if(stop.Rolled)LayDown();
                 weather.Settle(stop.Rain>0?Weather.Rain:Weather.Clear);if(stop.Rain>0)weather.Set(SpatialWeather.FrontFor(stop.Rain),1,stop.Rain);
                 hour=stop.Hour;WeatherJumped();SetHeadlights(WantsLamps);
                 cameraMode=stop.Seat?RefinedDrivingHandling.CameraMode.Driver:RefinedDrivingHandling.CameraMode.Chase;cityFixed=!stop.Seat;
-                cityEye=stop.Eye;cityAim=stop.Aim;
+                cityEye=stop.Eye;cityAim=stop.Aim;tourPerson=stop.Person;if(stop.Car&&stop.Person!=null)tourPerson=DrivingCenter+Vector3.Cross(Vector3.up,DrivingHeading)*-1.6f;
                 if(stop.Car){var turn=Quaternion.LookRotation(new Vector3(DrivingHeading.x,0,DrivingHeading.z));cityEye=DrivingCenter+turn*stop.Eye;cityAim=DrivingCenter+turn*stop.Aim;if(MeadowActive)MeadowSpot();}
                 if(stop.Park){var site=Array.Find(SpatialCityParking.Sites,s=>s.Tall);cityEye=site.At(stop.Eye.x,stop.Eye.z,SpatialCityParking.Height(0)+stop.Eye.y);cityAim=site.At(stop.Aim.x,stop.Aim.z,SpatialCityParking.Height(0)+stop.Aim.y);}
+                steering=stop.Turned;if(stop.Cabin&&carView!=null){carView.Cabin(out var at,out var turned);cityEye=at+turned*stop.Eye;cityAim=at+turned*stop.Aim;}
                 cameraSnap=true;
                 // The sky, the exposure and everything that looks back at earlier frames settle.
                 for(int i=0;i<150;i++)yield return null;
@@ -66,6 +89,7 @@ namespace VectorLab.Research
                     yield return null;time+=Time.unscaledDeltaTime;FrameTimingManager.CaptureFrameTimings();
                     if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;cpu+=frameTimings[0].cpuMainThreadFrameTime;told++;}
                 }
+                if(stop.Swing)yield return SwingRound(stop.Name);
                 yield return new WaitForEndOfFrame();
                 var look=RenderCapture.Screen(Path.Combine(folder,stop.Name+".png")).Look;string fault=look.Fault(stop.Hour==SpatialSkyClock.NightHour);shown++;if(fault!=null)bad++;
                 var counts=new System.Text.StringBuilder();for(int i=0;i<Counted.Length;i++)if(recorders[i].Valid&&recorders[i].LastValue>0)counts.Append(FormattableString.Invariant($" {Counted[i].Replace(" Count","").Replace(" Bytes"," MB")} {(Counted[i].EndsWith("Bytes",StringComparison.Ordinal)?recorders[i].LastValue/1048576.0:recorders[i].LastValue):F0},"));
@@ -74,6 +98,43 @@ namespace VectorLab.Research
             foreach(var recorder in recorders)recorder.Dispose();QualitySettings.vSyncCount=vsync;
             Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR {(bad==0&&shown>0?"PASS":"FAIL")} | {shown} pictures, {bad} bad | {gameSettings.Graphics}, {Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}"));
             Application.Quit(bad==0&&shown>0?0:1);
+        }
+        // Swings the eye round and back, and tells how much the still picture then goes on changing: at most in one frame, and in all.
+        private System.Collections.IEnumerator SwingRound(string name)
+        {
+            var size=new RenderTexture(Screen.width,Screen.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){useMipMap=true,autoGenerateMips=false};
+            var end=new WaitForEndOfFrame();var home=cityEye;byte[] first=null,before=null;float step=0,all=0;int late=0;
+            for(int turn=0;turn<3;turn++)
+            {
+                for(int i=1;i<=60;i++){float a=Mathf.Sin(i/60f*Mathf.PI)*55;cityEye=cityAim+Quaternion.Euler(0,a,0)*(home-cityAim);yield return null;}
+                cityEye=home;first=before=null;
+                // The picture of the last frames fades out of the smoothing first.
+                for(int i=0;i<20;i++)yield return null;
+                for(int i=0;i<100;i++)
+                {
+                    yield return end;ScreenCapture.CaptureScreenshotIntoRenderTexture(size);size.GenerateMips();
+                    var asked=UnityEngine.Rendering.AsyncGPUReadback.Request(size,5,TextureFormat.RGBA32);asked.WaitForCompletion();if(asked.hasError)break;var now=asked.GetData<byte>().ToArray();
+                    if(first==null)first=now;else
+                    {
+                        float Most(byte[] a){float most=0;for(int k=0;k<now.Length;k+=4){float d=(Math.Abs(now[k]-a[k])+Math.Abs(now[k+1]-a[k+1])+Math.Abs(now[k+2]-a[k+2]))/3f;most=Mathf.Max(most,d);}return most;}
+                        float s=Most(before);if(s>step){step=s;late=i;}all=Mathf.Max(all,Most(first));
+                    }
+                    before=now;
+                }
+            }
+            size.Release();Destroy(size);Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR | {name} after a swing | jumps {step:F1} of 255 at frame {late}, changes {all:F1} in all"));
+        }
+        // Throws the car up and turns it about its length, then waits until it lies.
+        private void LayDown()
+        {
+            var body=spatialSession.Rig.Solver;var way=DrivingHeading;
+            for(int t=0;t<12;t++)
+            {
+                var m=spatialSession.Center;for(int i=0;i<body.NodeCount;i++){float k=body.InverseNodeMass(i);if(k>0)body.ApplyImpulse(i,(Vector3.up*3.2f+Vector3.Cross(way*-2.2f,body.Position(i)-m))*(1/(k*12)));}
+                StepDrivingForSmoke(false,false,false,0,null,null);
+            }
+            for(int t=0;t<600;t++)StepDrivingForSmoke(false,false,true,0,null,null);
+            PausePreview();Refresh();
         }
         // Eyes on uneven land stay above it.
         private void MeadowSpot()

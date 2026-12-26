@@ -257,6 +257,8 @@ namespace VectorLab.Research
         // How far a wheel that still hangs on its links can go against the body: up to the bump stop,
         // inwards, outwards and along the car. Without this a hard blow folded it under the floor.
         public const float LeastStrut=.17f,MostInwards=.09f,MostOutwards=.14f,MostAlong=.26f;
+        // How far a hub drops below its place at rest before the damper holds it.
+        public const float Rebound=.09f;
         // What the stops held back in the last tick, N s; more than this in one tick shears a link off.
         public const float StopShears=170;
         private readonly float[] stopped=new float[4];
@@ -267,26 +269,64 @@ namespace VectorLab.Research
             if(detached[i])return;
             var c=(RefinedSuspensionSupport.Corner)i;int a=layout.MountNode(c,0),b=layout.MountNode(c,1),d=upperMounts[i,0],e=upperMounts[i,1];
             if(!graph.IsAttached(a)||!graph.IsAttached(b))return;
-            var ahead=RailForward(i);var side=Vector3.Cross(Vector3.up,ahead);if(side.sqrMagnitude<.04f)side=WheelAxis(i);side=side.normalized;
-            // The roll of the body from its own cabin, so that a car on its side keeps its wheels as well.
-            var up=Attitude().Up;side=side-up*Vector3.Dot(side,up);if(side.sqrMagnitude<.04f)return;side=side.normalized;if(i%2==0)side=side*-1;
+            // All in the frame of the body's own cabin: a car on its side or its roof keeps its wheels as well.
+            var ahead=RailForward(i);var up=Attitude().Up;var side=Vector3.Cross(up,ahead);if(side.sqrMagnitude<1e-4f)return;side=side.normalized;if(i%2==0)side=side*-1;
             var fore=Vector3.Cross(up,side).normalized;if(Vector3.Dot(fore,ahead)<0)fore=fore*-1;
-            const float low=.5f*(1-StrutUpperWeight),high=.5f*StrutUpperWeight;
+            // The four places on the body that hold it, taken as one stiff piece that reaches down to the hub: what the hub
+            // gets, the body gives at the same point. Given at the top of the strut instead, both made a couple that turned a wreck for ever.
+            var held=new Mount(Solver,a,b,d,e);if(!held.Sound)return;
             for(int k=0;k<3;k++)
             {
                 var way=k==0?up*-1:k==1?side:fore;float off=Vector3.Dot(hub[i]-StrutTop(i,Solver.LocalPosition),way),over;Vector3 push;
-                if(k==0){over=LeastStrut-off;push=way;}
+                // Down to the end of the damper, up to the bump stop.
+                float longest=freeLength[i]-layout.RestCompression(c)+Rebound;bool slack=k==0&&off>longest;
+                if(slack){over=off-longest;push=way*-1;}else if(k==0){over=LeastStrut-off;push=way;}
                 else
                 {
                     float most=k==1?MostOutwards:MostAlong,least=k==1?-MostInwards:-MostAlong;
                     if(off>most){over=off-most;push=way*-1;}else{over=least-off;push=way;}
                 }
                 if(over<=0)continue;
-                float free=1/WheelMass+low*low*(Solver.InverseNodeMass(a)+Solver.InverseNodeMass(b))+high*high*(Solver.InverseNodeMass(d)+Solver.InverseNodeMass(e));
-                float apart=Vector3.Dot(velocity[i]-StrutTop(i,Solver.Velocity),push),wish=Math.Min(over*40,2.5f);
+                float free=1/WheelMass+held.Gives(hub[i],push);
+                float apart=Vector3.Dot(velocity[i]-held.Velocity(hub[i]),push),wish=Math.Min(over*40,2.5f);
                 if(apart>=wish)continue;
-                var j=push*((wish-apart)/free);velocity[i]+=j/WheelMass;stopped[i]+=j.magnitude;
-                Solver.ApplyImpulse(a,j*-low);Solver.ApplyImpulse(b,j*-low);Solver.ApplyImpulse(d,j*-high);Solver.ApplyImpulse(e,j*-high);
+                var j=push*((wish-apart)/free);velocity[i]+=j/WheelMass;if(!slack)stopped[i]+=j.magnitude;
+                held.Push(hub[i],j*-1);
+            }
+        }
+        // Four nodes as one stiff piece: how a point of it moves and gives, and an impulse on such a point shared among them.
+        // Neither push nor turn is lost or made.
+        private struct Mount
+        {
+            private readonly NodeBeamSolver solver;private readonly int a,b,c,d;private readonly float mass;private readonly Vector3 middle;
+            private Vector3 speed,turn;
+            // The inverse of its inertia, by rows.
+            private readonly Vector3 row0,row1,row2;
+            public readonly bool Sound;
+            private int Node(int k)=>k==0?a:k==1?b:k==2?c:d;
+            public Mount(NodeBeamSolver solver,int a,int b,int c,int d)
+            {
+                this.solver=solver;this.a=a;this.b=b;this.c=c;this.d=d;mass=0;middle=speed=turn=row0=row1=row2=Vector3.zero;Sound=false;
+                for(int k=0;k<4;k++){int n=k==0?a:k==1?b:k==2?c:d;float inverse=solver.InverseNodeMass(n);if(inverse<=0)return;float m=1/inverse;mass+=m;middle+=solver.LocalPosition(n)*m;speed+=solver.Velocity(n)*m;}
+                middle=middle/mass;speed=speed/mass;
+                double xx=0,yy=0,zz=0,xy=0,xz=0,yz=0;var spin=Vector3.zero;
+                for(int k=0;k<4;k++)
+                {
+                    int n=k==0?a:k==1?b:k==2?c:d;float m=1/solver.InverseNodeMass(n);var p=solver.LocalPosition(n)-middle;
+                    xx+=m*(p.y*p.y+p.z*p.z);yy+=m*(p.x*p.x+p.z*p.z);zz+=m*(p.x*p.x+p.y*p.y);xy-=m*p.x*p.y;xz-=m*p.x*p.z;yz-=m*p.y*p.z;spin+=Vector3.Cross(p,solver.Velocity(n))*m;
+                }
+                double c00=yy*zz-yz*yz,c01=xz*yz-xy*zz,c02=xy*yz-xz*yy,det=xx*c00+xy*c01+xz*c02,size=(xx+yy+zz)/3;
+                if(!(det>1e-5*size*size*size))return;
+                row0=new Vector3((float)(c00/det),(float)(c01/det),(float)(c02/det));row1=new Vector3((float)(c01/det),(float)((xx*zz-xz*xz)/det),(float)((xy*xz-xx*yz)/det));
+                row2=new Vector3((float)(c02/det),(float)((xy*xz-xx*yz)/det),(float)((xx*yy-xy*xy)/det));turn=new Vector3(Vector3.Dot(row0,spin),Vector3.Dot(row1,spin),Vector3.Dot(row2,spin));Sound=true;
+            }
+            private Vector3 Turned(Vector3 by)=>new Vector3(Vector3.Dot(row0,by),Vector3.Dot(row1,by),Vector3.Dot(row2,by));
+            public Vector3 Velocity(Vector3 at)=>speed+Vector3.Cross(turn,at-middle);
+            public float Gives(Vector3 at,Vector3 way){var arm=Vector3.Cross(at-middle,way);return 1/mass+Vector3.Dot(arm,Turned(arm));}
+            public void Push(Vector3 at,Vector3 impulse)
+            {
+                var go=impulse/mass;var spin=Turned(Vector3.Cross(at-middle,impulse));speed+=go;turn+=spin;
+                for(int k=0;k<4;k++){int n=Node(k);solver.ApplyImpulse(n,(go+Vector3.Cross(spin,solver.LocalPosition(n)-middle))/solver.InverseNodeMass(n));}
             }
         }
         private readonly float[,] bentLength=new float[4,2];
@@ -984,6 +1024,16 @@ namespace VectorLab.Research
             float inward=i%2==0?1:-1;
             return SpatialWheelPose.FromGeometry(pose.Forward*(float)Math.Cos(toe[i])+pose.Right*(float)Math.Sin(toe[i]),pose.Up+pose.Right*(lean[i]*inward));
         }
+        // How far the middle of a tire stays off the ground: its radius, and less once the car lies on its side,
+        // where the flat side of the wheel meets the ground.
+        private float Standing(int i,Vector3 strut,Vector3 normal)
+        {
+            float radius=TireRadius(i);if(!HubsBend||Vector3.Dot(strut,normal)>.7f)return radius;
+            var axle=Vector3.Cross(Attitude().Up,RailForward(i));if(axle.sqrMagnitude<1e-4f)return radius;
+            float flat=Math.Abs(Vector3.Dot(axle.normalized,normal));if(flat<=.6f)return radius;
+            float share=Mathf.Clamp01((flat-.6f)/.25f);share=share*share*(3-2*share);
+            return radius+(radius*(float)Math.Sqrt(Math.Max(0,1-flat*flat))+SpatialLooseWheel.HalfWidth*flat-radius)*share;
+        }
         // Effective rolling contact arm, not a mesh collision or independent camber state.
         private float TireRadius(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Radius(tirePressure[i]):(float)Radius;
         private float TireRate(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Rate(tirePressure[i]):RefinedUnsprungSuspension.TireRate;
@@ -1180,7 +1230,7 @@ namespace VectorLab.Research
             float compressionRate=Vector3.Dot(velocity[i]-mountVelocity,axis);
             float force=attached&&raw>0?Mathf.Clamp(layout.Spring*compression+
                 layout.Damper*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
-            float penetration=TireRadius(i)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
+            float penetration=Standing(i,axis,surface.Normal)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
             float ground=penetration>0?Mathf.Clamp(TireRate(i)*penetration-
                 TireDamping(i)*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
             if(!Finite(force)||!Finite(ground)||!Finite(extraGroundForce))throw new InvalidOperationException("Invalid spatial force");

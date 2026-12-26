@@ -258,12 +258,12 @@ namespace VectorLab
             Go(menu,"ResetSeat");menu.Submit();Require(s.SeatSlide==0&&s.SeatView==60&&s.ScreenAway==80,"Seat reset, the screen stays");
             menu.Turn(1);Require(menu.Page==MenuPage.Picture,"Picture page");
             Go(menu,"Advise");Require(menu.Note.Contains("Medium"),"Names the advice");menu.Submit();Require(s.Graphics==GraphicsPreset.Medium,"Recommended");s.SetGraphics(GraphicsPreset.High);menu.Refresh();
-            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mirrors","VSync","ShowFps"})Go(menu,id);
+            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","LightShafts","MotionBlur","Mirrors","VSync","ShowFps"})Go(menu,id);
             Go(menu,"Graphics");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Ultra&&s.Picture.Surroundings==DetailLevel.High,"Better than high");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Cinematic&&s.Picture.RayTracing,"For pictures");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Lowest&&s.Picture.Grass==DetailLevel.Off&&s.Picture.Scale==.6f,"Presets go round and fill in the parts");
             Go(menu,"Scale");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Custom&&s.Picture.Scale==.65f&&s.Picture.Grass==DetailLevel.Off,"A changed part keeps the others: "+s.Picture.Scale);
             for(int i=0;i<20;i++)menu.Adjust(-1);Require(s.Picture.Scale==GraphicsOptions.MinScale,"Smallest scale");menu.Drag(1);Require(s.Picture.Scale==1,"Full scale by mouse");
             Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
-            foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mirrors"})
+            foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","LightShafts","MotionBlur","Mirrors"})
             {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}
             Require(!Row(menu,"RayTracing").Enabled&&!s.Picture.RayTracing,"No ray tracing where the computer cannot");
             host.RayTracing=true;menu.Refresh();Go(menu,"RayTracing");menu.Adjust(1);Require(s.Picture.RayTracing&&s.Graphics==GraphicsPreset.Custom,"Ray tracing on");

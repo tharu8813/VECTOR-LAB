@@ -53,7 +53,7 @@ namespace VectorLab.Research
                 bool map=!InShop&&(DrawSmallMap(h)||DrawCircuitMap(h));float left=map?28+MapWide+16:28;
                 if(OnFoot){DrawFoot(w,h,left);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
-                DrawStationMark(w,h);
+                DrawStationMark(w,h);DrawDriveThru(w,h);
                 if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));DrawLap(w*.5f,Mathf.Max(under,24));
                 DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));

@@ -24,7 +24,9 @@ namespace VectorLab.Research
             // Old stones on the paths of the parks.
             Cobbles,
             // Green boards over wide roads.
-            GuideSign }
+            GuideSign,
+            // Names of the larger places.
+            VenueSign }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -40,7 +42,9 @@ namespace VectorLab.Research
             public int Door;
             // Sides on a street with shops at the bottom, and sides against a neighbour.
             public int Shops,Blind;
-            public float Top=>Base+(Shops!=0?ShopHeight:0)+Floors*FloorHeight;
+            // One of the larger places; its halls take the lowest storeys.
+            public SpatialCityVenues.Site Venue;
+            public float Top=>Base+(Venue!=null?Venue.Public:Shops!=0?ShopHeight:0)+Floors*FloorHeight;
             public bool Solid=true;
         }
         public readonly struct Lantern
@@ -140,8 +144,9 @@ namespace VectorLab.Research
             foreach(var l in SpatialCity.Links)FurnishKerb(l);
             FurnishRing();
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
+            CloseFronts();
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,-1,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();PutOutside();buildings=houses;
+            Machines();PutOutside();Clutter();buildings=houses;
         }
         private static Building House(float x0,float x1,float z0,float z1,int floors,Style style,int shops,int blind)
         {
@@ -287,7 +292,7 @@ namespace VectorLab.Research
             switch(part)
             {
                 case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
-                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:return 480;
+                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:return 480;
             }
             return float.PositiveInfinity;
         }
@@ -303,7 +308,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            Worn(On);DrawExtras(On);DrawMachines(On);DrawOutside(On);
+            Worn(On);DrawExtras(On);DrawMachines(On);DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
@@ -399,6 +404,7 @@ namespace VectorLab.Research
 
         private static void Draw(Building h,Func<Part,float,float,MapBuilder> on)
         {
+            if(h.Venue!=null){DrawVenue(h,on);return;}
             float cx=(h.X0+h.X1)*.5f,cz=(h.Z0+h.Z1)*.5f;MapBuilder B(Part p)=>on(p,cx,cz);
             var dice=new Dice(h.Seed);bool two=h.Seed%5<2;var front=(two?Part.OfficeTwo:Part.Office)+(int)h.Style;float upper=Base+(h.Shops!=0?ShopHeight:0),top=h.Top;
             int slip=dice.Index(4),lift=dice.Index(4);
@@ -421,7 +427,7 @@ namespace VectorLab.Research
                     if(upper>Base)B(Part.Wall).Wall(side,plane,a0,a1,0,upper,a0,a1,0,upper);
                     continue;
                 }
-                int count=Math.Max(1,(int)Math.Round((a1-a0)/5.6f));float w=(a1-a0)/count,inner=plane+(side%2==0?.3f:-.3f);
+                int count=Math.Max(1,(int)Math.Round((a1-a0)/ShopWide(h,side)));float w=(a1-a0)/count,inner=plane+(side%2==0?.3f:-.3f);
                 // Dark lintel over the row of shops, and piers between them.
                 B(Part.Dark).Wall(side,plane,a0,a1,Base+3.05f,upper,a0,a1,0,1);B(Part.Trim).Ledge(side,plane,a0,a1,upper-.14f,upper+.1f,0,.22f);
                 B(Part.Dark).Ledge(side,inner,a0,a1,Base+3.05f,Base+3.10f,0,.3f);

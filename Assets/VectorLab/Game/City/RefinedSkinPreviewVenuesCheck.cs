@@ -1,0 +1,122 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // A visit to every larger place of the town, with pictures into a folder: what a player does there, done by itself.
+    public sealed partial class RefinedSkinPreview
+    {
+        // -vector-render-city 5 -vector-render-city-venues <folder> look|eat|shop|town|home|car
+        private System.Collections.IEnumerator VenuesCheck(string folder,string part)
+        {
+            System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
+            System.Collections.IEnumerator Until(Func<bool> done,float seconds,string what){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(!done()&&completed<end&&Time.unscaledTime<late)yield return null;MenuCheckRequire(done(),what);}
+            System.Collections.IEnumerator Picture(string name){yield return PlacePicture(folder,"venues-"+part+"-"+name);}
+            System.Collections.IEnumerator Press(){placeScript=true;yield return null;yield return null;yield return Wait(.12f);}
+            System.Collections.IEnumerator Pick(string name)
+            {
+                int at=-1;for(int i=0;i<choices.Count;i++)if(!choices[i].Plain&&(choices[i].Name+" "+choices[i].Value).Contains(name)){at=i;break;}
+                MenuCheckRequire(InShop&&at>=0,"A button "+name+" in "+choiceTitle);if(at>=0){choice=at;yield return Press();}
+            }
+            SpatialCityVenues.Site Place(SpatialCityVenues.Sort sort){foreach(var s in SpatialCityVenues.All)if(s.Sort==sort)return s;return null;}
+            // Stands before a thing in one of the places, as if one had walked there.
+            System.Collections.IEnumerator To(SpatialCityVenues.Site s,ShopRooms.Use what,int arg=-1,float yaw=35,ShopRooms.Fit? fit=null)
+            {
+                var h=HouseOf(s);Indoor.Thing t=null;foreach(var q in h.Things)if(q.What==what&&!q.Taken&&(arg<0||q.Arg==arg)&&(fit==null||q.Room>=0&&h.Rooms[q.Room].Fit==fit)){t=q;break;}
+                MenuCheckRequire(t!=null,s.Sort+" has "+what);if(t==null)yield break;var at=t.At;var way=t.Way;if(what==ShopRooms.Use.Staff){at+=t.Way*1.7f;way=t.Way*-1;}else if(what==ShopRooms.Use.Seat){at+=Vector3.Cross(Vector3.up,t.Way)*.5f;}
+                Appear(new Vector3(at.x,t.At.y,at.z),way);footCamera.Turn(yaw,6);footCamera.Hold=1e6f;yield return Wait(.9f);MenuCheckRequire(placeNow==PlaceAct.Thing&&thingNear?.What==what,s.Sort+": at "+what+" but "+placeNow+" "+thingNear?.What);
+            }
+            Application.runInBackground=true;System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;scriptedDrive=true;scriptedThrottle=0;scriptedBrake=1;footOutSince=-99;
+            for(float late=Time.unscaledTime+20;!CityMap&&Time.unscaledTime<late;)yield return null;MenuCheckRequire(CityMap,"A map");
+            if(part=="look")
+            {
+                showDrivingHud=false;var seen=new HashSet<SpatialCityVenues.Sort>();
+                foreach(var s in SpatialCityVenues.All)
+                {
+                    if(!seen.Add(s.Sort))continue;float wide=s.HallWide,back=Mathf.Clamp(wide*.75f+4,13,26);var from=s.At(wide*.5f+wide*.42f,-s.Design.Setback-back*.8f);var to=s.At(wide*.5f,0);cityEye=new Vector3(from.x,3.4f,from.z);cityAim=new Vector3(to.x,Mathf.Min(6,s.Design.Floors*1.7f+1.5f),to.z);cityFixed=true;cameraSnap=true;yield return Wait(1.6f);yield return Picture(s.Id.ToString("00")+"-"+s.Sort);
+                }
+            }
+            else if(part=="car")
+            {
+                var s=Place(SpatialCityVenues.Sort.Burger);var line=DriveThru.Line(s);spatialSession.Face(1);var start=s.OnLot(-1,SpatialCityVenues.LaneSide);spatialSession.Relocate(start.x,start.z);driveHeading=spatialSession.Heading;cameraSnap=true;yield return Wait(.6f);yield return Picture("01-street");
+                System.Collections.IEnumerator Follow(Vector3 stop,string what)
+                {
+                    int end=completed+120*45;bool there=false;while(!there&&completed<end)
+                    {
+                        // Towards the middle line of the lane some metres on, slower the nearer the stop is.
+                        var me=DrivingCenter;me.y=0;float best=float.MaxValue,along=0,sum=0,goal=0,bestGoal=float.MaxValue;stop.y=0;
+                        for(int i=0;i+1<line.Length;i++){var a=line[i];a.y=0;var b=line[i+1];b.y=0;var d=b-a;float l=d.magnitude;d/=l;float t=Mathf.Clamp(Vector3.Dot(me-a,d),0,l),u=Mathf.Clamp(Vector3.Dot(stop-a,d),0,l),g=(a+d*t-me).magnitude,v=(a+d*u-stop).magnitude;if(g<best){best=g;along=sum+t;}if(v<bestGoal){bestGoal=v;goal=sum+u;}sum+=l;}
+                        float want=along+4.6f;var to=line[line.Length-1]+(line[line.Length-1]-line[line.Length-2]).normalized*4;for(int i=0;i+1<line.Length;i++){var d=line[i+1]-line[i];float l=d.magnitude;if(want<=l){to=line[i]+d/l*want;break;}want-=l;}
+                        to-=me;to.y=0;var h=spatialSession.Heading;scriptedSteer=Mathf.Clamp(Mathf.Atan2(h.z*to.x-h.x*to.z,h.x*to.x+h.z*to.z)*2.4f,-1,1);float left=goal-along,speed=DrivingForwardSpeed,pace=Mathf.Min(2.6f,Mathf.Sqrt(Mathf.Max(0,left)*1.6f));
+                        there=left<.3f&&Mathf.Abs(speed)<.08f;scriptedThrottle=speed<pace-.3f?.3f:0;scriptedBrake=left<.3f?.7f:speed>pace+.15f?.25f:0;yield return null;
+                    }
+                    scriptedThrottle=scriptedSteer=0;scriptedBrake=1;MenuCheckRequire(there,"Drives to "+what+": "+DrivingCenter);yield return Wait(.5f);
+                }
+                yield return Follow(DriveThru.At(s,DriveThru.Stop.Order),"the board");MenuCheckRequire(driveAt==DriveThru.Stop.Order,"At the board: "+driveAt);yield return Picture("02-board");cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return Wait(.6f);yield return Picture("03-board-inside");
+                yield return Press();yield return Pick(TownMenus.Burger[0].Name(PlayerKorean));yield return Pick(TownMenus.Burger[TownMenus.Burger.Length-1].Name(PlayerKorean));yield return Picture("04-order");MenuCheckRequire(controls!=null&&Mathf.Abs(DrivingForwardSpeed)<.2f,"Stands while ordering");yield return Pick(Say("주문 끝내기","That is all"));MenuCheckRequire(!InShop&&drive?.Order!=null,"Ordered");
+                cameraMode=RefinedDrivingHandling.CameraMode.Chase;yield return Follow(DriveThru.At(s,DriveThru.Stop.Pay),"the window to pay");int before=wallet.Account;yield return Picture("05-pay");yield return Press();yield return Pick(Say("카드 결제","Pay by card"));MenuCheckRequire(wallet.Account<before,"Paid");
+                yield return Follow(DriveThru.At(s,DriveThru.Stop.Fetch),"the window for the food");yield return Until(()=>drive?.Order?.Now==TownOrder.State.Ready,40,"Cooked");yield return Picture("06-fetch");yield return Press();MenuCheckRequire(bag.Count==2&&carBag,"Has the bag: "+bag.Count);
+                cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return Wait(.6f);yield return Picture("07-bag");OpenBag();yield return Wait(.2f);yield return Picture("08-bag-open");yield return Pick(TownMenus.Burger[0].Name(PlayerKorean));MenuCheckRequire(snack!=null,"Eats");yield return Until(()=>carBite>.95f,6,"To the mouth");yield return Picture("09-eats");yield return Until(()=>snack==null,30,"Eaten up");
+                cameraMode=RefinedDrivingHandling.CameraMode.Chase;yield return Follow(line[line.Length-1],"the street");yield return Picture("10-street");
+            }
+            else
+            {
+                AskFoot();yield return Until(()=>OnFoot&&boardWay==0,8,"Out");if(!OnFoot)yield break;footScript=(default,false);
+                if(part=="eat")
+                {
+                    var s=Place(SpatialCityVenues.Sort.Burger);yield return To(s,ShopRooms.Use.Kiosk);yield return Picture("01-kiosk");yield return Press();yield return Pick(TownMenus.Burger[0].Name(PlayerKorean));yield return Pick(TownMenus.Burger[1].Name(PlayerKorean));yield return Pick(TownMenus.Burger[TownMenus.Burger.Length-1].Name(PlayerKorean));yield return Picture("02-order");
+                    int before=wallet.Account;yield return Pick(Say("결제하기","Pay"));MenuCheckRequire(wallet.Account<before&&order?.Now==TownOrder.State.Cooking,"Paid and cooking");yield return Until(()=>trayAt==TrayAt.Counter,40,"Food comes out");yield return To(s,ShopRooms.Use.Pickup);yield return Picture("03-counter");yield return Press();MenuCheckRequire(trayAt==TrayAt.Hands,"Tray in the hands");
+                    footCamera.Turn(120,0);yield return Wait(.8f);yield return Picture("04-carries");yield return To(s,ShopRooms.Use.Seat,-1,60,ShopRooms.Fit.Burger);yield return Press();yield return Until(()=>seatOn!=null&&seatShare>=1&&trayAt==TrayAt.Table,6,"Sits with the tray");footCamera.Turn(85,4);yield return Wait(.6f);yield return Picture("05-table");
+                    yield return Press();MenuCheckRequire(eats,"Eats");yield return Until(()=>biteTime/BiteLong>.30f,6,"A bite");yield return Picture("06-bite");yield return Wait(9);yield return Picture("07-half");yield return Until(()=>order?.Now==TownOrder.State.Eaten,60,"Eaten up");yield return Picture("08-empty");footScript=(new TrafficVector(1,0),false);yield return Wait(.2f);footScript=(default,false);yield return Until(()=>seatOn==null,5,"Stands up");
+                    yield return To(s,ShopRooms.Use.Return);yield return Press();MenuCheckRequire(trayAt==TrayAt.None&&order==null,"Tray back");
+                    // A clerk comes to the table.
+                    var r=Place(SpatialCityVenues.Sort.Korean);yield return To(r,ShopRooms.Use.Seat);yield return Press();yield return Until(()=>seatShare>=1,5,"Sits");MenuCheckRequire(CanCall,"May call");yield return Press();yield return Wait(1.6f);MenuCheckRequire(clerkBusy,"The clerk comes");yield return Picture("09-clerk-comes");yield return Until(()=>InShop,20,"Takes the order");footCamera.Turn(60,4);yield return Wait(.5f);yield return Picture("10-clerk-asks");
+                    yield return Pick(TownMenus.Korean[0].Name(PlayerKorean));yield return Pick(Say("결제하기","Pay"));yield return Until(()=>trayAt==TrayAt.Clerk,60,"Clerk brings it");yield return Wait(1);yield return Picture("11-clerk-brings");yield return Until(()=>trayAt==TrayAt.Table,25,"On the table");yield return Picture("12-served");yield return Press();yield return Until(()=>biteTime/BiteLong>.30f,6,"A spoon");yield return Picture("13-spoon");yield return Until(()=>!clerkBusy,25,"The clerk goes back");
+                }
+                else if(part=="shop")
+                {
+                    // In by the door on foot, not carried through it.
+                    SpatialCityPlaces.Place p=null;float near=float.MaxValue;foreach(var q in SpatialCityPlaces.All)if(q.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)q.Room.Fit==ShopRooms.Fit.Convenience&&(q.At-DrivingCenter).magnitude<near){near=(q.At-DrivingCenter).magnitude;p=q;}
+                    foot.Position=foot.Before=new TrafficVector(p.At.x-p.Way.x*.5f,p.At.z-p.Way.z*.5f);foot.Heading=foot.HeadingBefore=Math.Atan2(p.Way.z,p.Way.x);footCamera.Behind(foot.Heading);footCamera.Turn(20,4);footCamera.Hold=1e6f;yield return Until(()=>cityView.DoorOpen(p.Id)>.8f,6,"The door opens by itself");yield return Picture("01-door");
+                    footScript=(new TrafficVector(p.Way.x,p.Way.z).Normalized,false);yield return Until(()=>inRoom>=0&&indoor.Rooms[0].Holds(foot.Position.X,foot.Position.Z,-.5f),8,"Walks in");footScript=(default,false);yield return Wait(.6f);yield return Picture("02-inside");
+                    Indoor.Thing rack=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Rack&&footWorld.Free(new TrafficVector(t.At.x,t.At.z))){rack=t;break;}MenuCheckRequire(rack!=null,"A shelf");if(rack!=null){Appear(rack.At,rack.Way);footCamera.Turn(40,4);yield return Wait(.8f);yield return Press();yield return Picture("03-shelf");MenuCheckRequire(InShop,"Goods to choose");choice=0;yield return Press();MenuCheckRequire(basket.Count==1,"In the basket");yield return Pick(Say("그만 보기","Done"));}
+                    Indoor.Thing clerk=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Staff)clerk=t;if(clerk!=null){var at=clerk.At+clerk.Way*1.6f;Appear(new Vector3(at.x,clerk.At.y,at.z),clerk.Way*-1);yield return Wait(.6f);yield return Press();yield return Picture("04-till");yield return Pick(Say("카드로 결제","Pay by card"));MenuCheckRequire(bag.Count==1&&basket.Count==0,"Bought");}
+                    foreach(var sort in new[]{SpatialCityVenues.Sort.Market,SpatialCityVenues.Sort.Hyper})
+                    {
+                        var s=Place(sort);if(sort==SpatialCityVenues.Sort.Hyper){yield return To(s,ShopRooms.Use.Cart);yield return Press();MenuCheckRequire(cartOut,"A trolley");yield return Wait(.5f);yield return Picture("06-trolley");}
+                        yield return To(s,ShopRooms.Use.Rack);yield return Press();choice=1;yield return Press();choice=2;yield return Press();MenuCheckRequire(basket.Count==2,"Two in the basket: "+basket.Count);yield return Picture("07-"+sort);yield return Pick(Say("그만 보기","Done"));yield return To(s,sort==SpatialCityVenues.Sort.Hyper?ShopRooms.Use.SelfCheckout:ShopRooms.Use.Checkout);yield return Press();yield return Picture("08-"+sort+"-till");yield return Pick(Say("현금으로 결제","Pay in cash"));MenuCheckRequire(basket.Count==0,"Paid at "+sort);
+                    }
+                    var f=Place(SpatialCityVenues.Sort.Fashion);yield return To(f,ShopRooms.Use.Fitting);yield return Press();yield return Pick(Say("옷차림 3","Look 3"));yield return Wait(.5f);footCamera.Turn(150,0);yield return Picture("09-fitting");MenuCheckRequire(tried>=0,"Wears it");ClosePanel();
+                    // Upstairs on foot.
+                    Appear(indoor.Rooms[0].At(.8f,.8f),indoor.Rooms[0].Into);yield return Wait(.3f);footCamera.Turn(0,10);var goes=indoor.Rooms[0].Into;footScript=(new TrafficVector(goes.x,goes.z).Normalized,false);yield return Wait(3);yield return Picture("10-stairs");float upper=indoor.Rooms[1].Corner.y;yield return Until(()=>Math.Abs(footY-upper)<.06,14,"Upstairs: "+footY);footScript=(default,false);footCamera.Turn(120,0);yield return Wait(.7f);yield return Picture("11-upstairs");
+                }
+                else if(part=="town")
+                {
+                    var b=Place(SpatialCityVenues.Sort.Bank);yield return To(b,ShopRooms.Use.Ticket);yield return Press();MenuCheckRequire(queueNumber>0,"A number");yield return Picture("01-number");yield return Until(()=>queueDesk>=0,20,"Called");yield return To(b,ShopRooms.Use.Teller,queueDesk);yield return Press();int cash=wallet.Cash;yield return Pick(Won(100000));MenuCheckRequire(wallet.Cash==cash+100000,"Cash in hand");yield return Picture("02-teller");ClosePanel();
+                    yield return To(b,ShopRooms.Use.Atm);yield return Press();yield return Pick(Won(50000));MenuCheckRequire(wallet.Cash==cash+150000,"From the machine");yield return Picture("03-atm");ClosePanel();
+                    var h=Place(SpatialCityVenues.Sort.Hospital);yield return To(h,ShopRooms.Use.Reception);yield return Press();yield return Pick(Say("진료 접수","Register"));yield return Picture("04-reception");yield return Until(()=>queueHouse==indoor&&queueDesk>=0,20,"The doctor calls");yield return To(h,ShopRooms.Use.Doctor,queueDesk);yield return Press();yield return Picture("05-doctor");yield return Pick(Say("진찰받기","Be examined"));MenuCheckRequire(prescribed,"A prescription");yield return To(h,ShopRooms.Use.Medicine);yield return Press();MenuCheckRequire(bag.Count==1,"Medicine");
+                    var p=Place(SpatialCityVenues.Sort.Police);yield return To(p,ShopRooms.Use.Desk);yield return Press();yield return Picture("06-police");yield return Pick(Say("분실물","Lost"));MenuCheckRequire(bag.Count==2,"The umbrella");
+                    var f=Place(SpatialCityVenues.Sort.Fire);yield return To(f,ShopRooms.Use.Truck,-1,70);yield return Picture("07-truck");yield return To(f,ShopRooms.Use.Cpr);yield return Press();yield return Picture("08-cpr");for(int i=0;i<12&&cprOn;i++){placeScript=true;yield return Wait(.55f);}MenuCheckRequire(!cprOn,"CPR done");
+                    var g=Place(SpatialCityVenues.Sort.Garage);yield return To(g,ShopRooms.Use.Mender);spatialSession.Relocate(g.Door.x+g.Out.x*2,g.Door.z+g.Out.z*2);yield return Wait(.6f);yield return Press();MenuCheckRequire(InShop,"An estimate");yield return Picture("09-garage");EndAsk();
+                    foreach(var sort in new[]{SpatialCityVenues.Sort.School,SpatialCityVenues.Sort.University}){yield return To(Place(sort),ShopRooms.Use.Board);yield return Press();yield return Picture("10-"+sort);MenuCheckRequire(InShop,"A question");ClosePanel();}
+                    var c=Place(SpatialCityVenues.Sort.Church);yield return To(c,ShopRooms.Use.Seat);yield return Press();yield return Until(()=>seatShare>=1,5,"Sits down");yield return Press();yield return Wait(.4f);MenuCheckRequire(prays,"Prays");yield return Picture("11-church");
+                }
+                else if(part=="home")
+                {
+                    var m=Place(SpatialCityVenues.Sort.Metro);yield return To(m,ShopRooms.Use.TicketMachine);yield return Press();yield return Pick(Say("1회용","Single"));MenuCheckRequire(ticket,"A ticket");yield return To(m,ShopRooms.Use.GateIn);yield return Picture("01-gate");yield return Press();yield return Until(()=>walkTo==null&&ticketUsed,8,"Through the gate");
+                    yield return To(m,ShopRooms.Use.Train);yield return Until(()=>TrainClock>2&&TrainClock<3,40,"A train comes");yield return Picture("02-train-comes");yield return Until(()=>TrainStands,20,"It stands");yield return Wait(.5f);yield return Picture("03-train");yield return Press();MenuCheckRequire(InShop,"Where to");yield return Picture("04-where");choice=0;yield return Press();yield return Until(()=>!mending&&indoor?.Site?.Sort==SpatialCityVenues.Sort.Metro&&indoor.Site!=m,20,"At another station");yield return Wait(.6f);yield return Picture("05-other-station");
+                    var s=Place(SpatialCityVenues.Sort.Flats);yield return To(s,ShopRooms.Use.Elevator,-1,35,ShopRooms.Fit.Flats);yield return Picture("06-lift");yield return Press();yield return Pick(Say("우리 집","Home"));yield return Until(()=>!mending&&Here?.Fit==ShopRooms.Fit.Home,12,"At home");yield return Wait(.5f);yield return Picture("07-home");
+                    yield return To(s,ShopRooms.Use.Tv);yield return Press();MenuCheckRequire(tvOn,"Television");yield return Wait(.6f);yield return Picture("08-television");yield return To(s,ShopRooms.Use.Fridge);yield return Press();choice=0;yield return Press();MenuCheckRequire(bag.Count==1,"Out of the fridge");yield return Picture("09-fridge");ClosePanel();
+                    OpenBag();yield return Wait(.1f);choice=0;yield return Press();MenuCheckRequire(snack!=null,"Eats standing");footCamera.Turn(140,2);yield return Until(()=>biteTime/BiteLong>.30f,6,"A bite");yield return Picture("10-snack");yield return Until(()=>snack==null,30,"Eaten");
+                    yield return To(s,ShopRooms.Use.Bed,0);yield return Press();yield return Picture("11-bed");yield return Pick("07:00");yield return Until(()=>!mending,15,"Awake");yield return Wait(.5f);yield return Picture("12-morning");
+                }
+                footScript=(default,false);
+            }
+            if(menuCheckError==null)Debug.Log("VECTOR LAB VENUES CHECK PASS | "+part);else Debug.LogError("VECTOR LAB VENUES CHECK FAIL | "+part+" | "+menuCheckError);
+        }
+    }
+}
+#endif

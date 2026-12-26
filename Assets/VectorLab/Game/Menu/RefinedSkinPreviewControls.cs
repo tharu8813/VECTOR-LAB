@@ -40,14 +40,8 @@ namespace VectorLab.Research
             if(spatialParkingBrake&&Mathf.Abs(speed)<=.35f){spatialParkingBrake=false;Toast(UiIcon.Parking,PlayerText("BrakeLetsGo"));}
         }
         // The brake of the pad, pressed anew while the car stands, drives an automatic backwards until it is let go.
-        private bool padBacks,padBraked;
-        private bool PadBacks(float gas,float speed)
-        {
-            bool pressed=padBrake>0;
-            if(!pressed||gas>0||powertrain.ManualTransmission)padBacks=false;
-            else if(!padBraked&&Mathf.Abs(speed)<=.35f)padBacks=true;
-            padBraked=pressed;return padBacks;
-        }
+        private readonly BrakeTrigger brakeTrigger=new BrakeTrigger();
+        private bool PadBacks(float gas,float speed)=>brakeTrigger.Step(padBrake,gas,speed,!powertrain.ManualTransmission);
         private void MoveLever(int step)
         {
             if(spatialSession==null||powertrain.ManualTransmission)return;
@@ -220,7 +214,7 @@ namespace VectorLab.Research
         // Follows the exposure, so the cabin keeps its share of the picture by day. At night only the lit keys and lines give a little, and the grey sky of a rainy day is bright enough.
         // What falls on the car: nothing under a deck.
         private float CarRain=>!Raining||CityActive&&spatialSession!=null&&SpatialCityParking.Covered(spatialSession.Center)?0:(float)weather.Rain;
-        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(1.5f*(1-weather.Cover),.6f,HeadlightsOn?.035f:0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
+        private float CabinCandela=>Mathf.Max(0,skyLook.Mix(3.4f*(1-.6f*weather.Cover),1.2f,HeadlightsOn?.035f:0))*Mathf.Pow(2,Mathf.Lerp(skyLook.Exposure,skyLook.Covered,weather.Cover));
         // No more pictures for the mirrors once the eye is elsewhere.
         private void LeaveSeat()
         {if(outsideNear>0)drivingCamera.nearClipPlane=outsideNear;carView?.Mirrors(drivingCamera,false,false,false,null,null,0);}

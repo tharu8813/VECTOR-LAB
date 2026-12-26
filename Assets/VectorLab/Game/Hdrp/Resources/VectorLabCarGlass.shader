@@ -39,13 +39,21 @@ Shader "Hidden/VectorLab/CarGlass"
         o.normal=TransformObjectToWorldNormal(i.normal);o.data=i.data.xyz;o.pane=i.data.w;return o;
     }
     // What stands around the car: see HdrpSurroundings. It was seen from one place, so the ray is met with a ball around that.
-    TEXTURECUBE(_VectorAround);float4 _VectorAroundAt;
+    // Two pictures fade into each other, so that nothing jumps when a new one is ready.
+    TEXTURECUBE(_VectorAround);TEXTURECUBE(_VectorAroundB);float4 _VectorAroundAt,_VectorAroundBAt;float _VectorAroundShare;
+    float3 Around(TEXTURECUBE_PARAM(picture,smp),float4 at,float3 world,float3 way,float3 sky)
+    {
+        if(at.w<=0)return sky;
+        float3 off=GetAbsolutePositionWS(world)-at.xyz;float far=length(off),share=1-smoothstep(.5,1,far/at.w);if(share<=0)return sky;
+        float size=max(16,far*1.6),b=dot(off,way),t=-b+sqrt(max(0,b*b-dot(off,off)+size*size));
+        return lerp(sky,SAMPLE_TEXTURECUBE_LOD(picture,smp,off+way*t,0).rgb*GetCurrentExposureMultiplier(),share);
+    }
     float3 Surrounding(float3 world,float3 way,float3 sky)
     {
-        if(_VectorAroundAt.w<=0)return sky;
-        float3 off=GetAbsolutePositionWS(world)-_VectorAroundAt.xyz;float far=length(off),share=1-smoothstep(.5,1,far/_VectorAroundAt.w);if(share<=0)return sky;
-        float size=max(16,far*1.6),b=dot(off,way),t=-b+sqrt(max(0,b*b-dot(off,off)+size*size));
-        return lerp(sky,SAMPLE_TEXTURECUBE_LOD(_VectorAround,s_trilinear_clamp_sampler,off+way*t,0).rgb*GetCurrentExposureMultiplier(),share);
+        float3 first=0,second=0;
+        if(_VectorAroundShare<1)first=Around(TEXTURECUBE_ARGS(_VectorAround,s_trilinear_clamp_sampler),_VectorAroundAt,world,way,sky);
+        if(_VectorAroundShare>0)second=Around(TEXTURECUBE_ARGS(_VectorAroundB,s_trilinear_clamp_sampler),_VectorAroundBAt,world,way,sky);
+        return lerp(first,second,_VectorAroundShare);
     }
     float Hash(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
     // A line thinner than a pixel gets fainter, not wider.

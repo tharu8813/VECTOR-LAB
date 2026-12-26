@@ -28,6 +28,8 @@ namespace VectorLab.Research
         public readonly StaticBoxContact[] Boxes;
         public readonly CityLife Life;
         public Hull Car;
+        // The house the player is in or before: its walls and furniture count instead of its box.
+        public Indoor House;
         // The own car stands above or below.
         public bool OtherStorey;
         public readonly List<Hull> Hulls=new List<Hull>();
@@ -90,8 +92,8 @@ namespace VectorLab.Research
         public List<StaticBoxContact> Solids(TrafficVector p,double r,double y)
         {
             solids.Clear();foreach(var b in Boxes)if(InTheWay(b,y))solids.Add(b);
-            if(Field==null)return solids;
-            int n=Field.Select(p.X,p.Z,(float)r+.05f,near);for(int i=0;i<n;i++)if(InTheWay(Field.Box(near[i]),y))solids.Add(Field.Box(near[i]));
+            House?.Solids(p.X,p.Z,(float)r+.05f,y,solids);if(Field==null)return solids;
+            int n=Field.Select(p.X,p.Z,(float)r+.05f,near);for(int i=0;i<n;i++)if(InTheWay(Field.Box(near[i]),y)&&(House==null||!House.Is(Field.Box(near[i]))))solids.Add(Field.Box(near[i]));
             return solids;
         }
         // Room for somebody to stand.
@@ -125,7 +127,8 @@ namespace VectorLab.Research
                 Box(from.x-c.x,from.y,from.z-c.z,d.x,d.y,d.z,ex,s.Min.y,s.Max.y,ez);
             }
             foreach(var s in Boxes)Solid(s);
-            if(Field!=null){int n=Field.Select(from.x,from.z,new Vector3(d.x,0,d.z).magnitude+1,wide);for(int i=0;i<n;i++)Solid(Field.Box(wide[i]));}
+            if(Field!=null){int n=Field.Select(from.x,from.z,new Vector3(d.x,0,d.z).magnitude+1,wide);for(int i=0;i<n;i++)if(House==null||!House.Is(Field.Box(wide[i])))Solid(Field.Box(wide[i]));}
+            if(House!=null)best=Math.Min(best,House.Sight(from,to,room));
             foreach(var h in Hulls)
             {
                 var f=h.Forward;var p=new TrafficVector(from.x,from.z)-h.At;var v=new TrafficVector(d.x,d.z);float y=(float)Ground(h.At.X,h.At.Z);

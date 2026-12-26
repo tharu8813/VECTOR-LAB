@@ -10,7 +10,7 @@ namespace VectorLab.Research
     {
         private const float Depth=17;
         private static bool Busy(SpatialCity.Road road)=>road==SpatialCity.Road.Avenue||road==SpatialCity.Road.Bays;
-        private static void Fill(SpatialCity.Block b){var since=new Before(true);Build(b);Stations(b,since);CarParks(b,since);}
+        private static void Fill(SpatialCity.Block b){var since=new Before(true);Build(b);Stations(b,since);CarParks(b,since);Venues(b,since);}
         private static void Build(SpatialCity.Block b)
         {
             float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;
@@ -276,7 +276,7 @@ namespace VectorLab.Research
         {
             int n=Math.Max(1,(int)((to-from)/21));for(int k=0;k<n;k++)
             {
-                float at=from+(k+.5f)*(to-from)/n,s=k%2==0?1:-1;Lamp(alongX?new Vector3(at,Base,middle+s*half):new Vector3(middle+s*half,Base,at),alongX?new Vector3(0,0,-s):new Vector3(-s,0,0),PathLamp,.45f);
+                float at=from+(k+.5f)*(to-from)/n,s=k%2==0?1:-1;if(SpatialCityVenues.Of(alongX?at:middle+s*half,alongX?middle+s*half:at,.8)>=0)continue;Lamp(alongX?new Vector3(at,Base,middle+s*half):new Vector3(middle+s*half,Base,at),alongX?new Vector3(0,0,-s):new Vector3(-s,0,0),PathLamp,.45f);
             }
         }
         public const float PathLamp=4.1f;

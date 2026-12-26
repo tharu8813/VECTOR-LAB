@@ -1,0 +1,695 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VectorLab.Game.Menu;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // In the houses of the town: shelves and tills, kiosks and clerks, tables to eat at, and what else there is to do in each of them.
+    public sealed partial class RefinedSkinPreview
+    {
+        private readonly TownWallet wallet=new TownWallet();
+        private readonly Dictionary<object,Indoor> houses=new Dictionary<object,Indoor>();
+        private Indoor indoor;
+        // The room the player stands in, -1 in the open.
+        private int inRoom=-1;
+        private Indoor.Thing thingNear;
+        private string Say(string korean,string english)=>PlayerKorean?korean:english;
+        private Indoor.Room Here=>indoor!=null&&inRoom>=0&&inRoom<indoor.Rooms.Count?indoor.Rooms[inRoom]:null;
+        private bool UnderRoof=>Here!=null&&Here.Fit!=ShopRooms.Fit.Roof;
+        private Vector3 FootStands=>new Vector3((float)foot.Position.X,(float)footY,(float)foot.Position.Z);
+        private double VenueNow=>cityLife.World.Time;
+
+        // ---- The house around the player ----
+
+        private Indoor HouseOf(object key){if(!houses.TryGetValue(key,out var h)){h=key is SpatialCityVenues.Site s?new Indoor(s):new Indoor((SpatialCityPlaces.Place)key);houses.Add(key,h);}return h;}
+        private void FindHouse()
+        {
+            var at=FootStands;Indoor next=null;int site=SpatialCityVenues.Of(at.x,at.z,3);
+            if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
+            else if(indoor?.Shop!=null&&indoor.Rooms[0].Holds(at.x,at.z,.4f))next=indoor;
+            else{var shop=SpatialCityPlaces.Near(at.x,at.z,5,p=>p.Kind==SpatialCityPlaces.Kind.Shop);if(shop!=null)next=HouseOf(shop);}
+            if(next!=indoor){indoor=next;footWorld.House=next;if(next?.Site?.Sort==SpatialCityVenues.Sort.Metro)CloseGates();}
+            int room=indoor?.RoomAt(at.x,at.y,at.z)??-1;if(room!=inRoom){int was=inRoom;inRoom=room;if(room<0&&was>=0)LeftHouse();}
+            cityView.Walker=at;if(walkTo==null)cityView.PlayersDoor=indoor?.Shop!=null&&(new Vector3(indoor.Shop.Door.x-at.x,0,indoor.Shop.Door.z-at.z)).magnitude<2.0f?indoor.Shop.Id:-1;
+            footView.Indoors(UnderRoof?cityView.ShopGlow:-1);
+        }
+        private void LeftHouse()
+        {
+            if(basket.Count>0){basket.Clear();FootNoise(FootSound.Kind.Bell,.4f);Toast(UiIcon.Warning,Say("계산하지 않은 상품은 돌려놓았습니다","Unpaid goods were put back"));}
+            if(tried>=0){Dress(worn);tried=-1;Toast(UiIcon.Mark,Say("입어 본 옷을 돌려주었습니다","You gave back what you tried on"));}cartOut=false;
+        }
+
+        // ---- A panel of buttons ----
+
+        private struct Row{public string Name,Value;public bool Plain;public Action Do;}
+        private readonly List<Row> rows=new List<Row>();
+        private Action panelFill;
+        private bool panelStays;
+        private void Panel(string title,Action fill,Action end=null)
+        {
+            Ask(title,k=>{if(k>=rows.Count)return;var kept=panelFill;panelStays=true;rows[k].Do?.Invoke();if(panelStays&&panelFill==kept&&InShop)Refill();},()=>{panelFill=null;end?.Invoke();});
+            panelFill=fill;Refill();
+        }
+        private void Refill()
+        {rows.Clear();panelFill();choices.Clear();foreach(var r in rows)choices.Add((r.Name,r.Value??"",r.Plain));if(choice>=choices.Count||choices[choice].Plain)choice=0;}
+        private void Button(string name,string value,Action what)=>rows.Add(new Row{Name=name,Value=value,Do=what});
+        private void Line(string name,string value="")=>rows.Add(new Row{Name=name,Value=value,Plain=true});
+        private void ClosePanel(){panelStays=false;EndAsk();}
+        private void Close(string word=null)=>Button(word??PlayerText("Place.Leave"),"",null);
+
+        // ---- Once a frame ----
+
+        private void VenueTick(float dt)
+        {
+            FindHouse();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepTelevision();ShowCart();
+            if(!InShop&&!mending&&Input.GetKeyDown(KeyCode.B)&&!menuCheck)OpenBag();
+        }
+        private static readonly ShopRooms.Use[] Unused={ShopRooms.Use.Table};
+        private Indoor.Thing FindThing()
+        {
+            if(indoor==null)return null;var at=FootStands;var face=new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading));Indoor.Thing best=null;float least=float.MaxValue;
+            foreach(var t in indoor.Things)
+            {
+                if(t.Taken||t.What==ShopRooms.Use.Table||Math.Abs(t.At.y-at.y)>1.1f||t.Room!=inRoom&&t.Room>=0)continue;var d=t.At-at;d.y=0;float far=d.magnitude,reach=t.What==ShopRooms.Use.Staff?2.3f:t.What==ShopRooms.Use.Truck?1.4f:t.What==ShopRooms.Use.Rack?.9f:1.0f;if(far>reach)continue;
+                if(t.What==ShopRooms.Use.Staff){if(Vector3.Dot(d*-1,t.Way)<.3f||!Serves(t))continue;}if(t.What==ShopRooms.Use.Pickup&&(order==null||order.Now!=TownOrder.State.Ready))continue;if(t.What==ShopRooms.Use.Return&&trayAt!=TrayAt.Hands)continue;
+                var to=t.What==ShopRooms.Use.Seat||far<.35f?t.Way*(t.What==ShopRooms.Use.Seat?0:1):d/far;float score=far-(t.What==ShopRooms.Use.Staff?1.2f:0)+(t.What==ShopRooms.Use.Seat?.25f:0)-.35f*Vector3.Dot(face,to);if(score<least){least=score;best=t;}
+            }
+            return best;
+        }
+        // Clerks who take orders: in shops all of them, in halls those by the place where food comes out.
+        private bool Serves(Indoor.Thing clerk)
+        {
+            if(indoor.Shop!=null)return true;if(TownMenus.Of(indoor.Rooms[clerk.Room].Fit)==null)return false;
+            foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Pickup&&t.Room==clerk.Room&&Flat(t.At-clerk.At)<16)return true;return false;
+        }
+        private static float Flat(Vector3 d)=>d.x*d.x+d.z*d.z;
+        private string ThingText(Indoor.Thing t)
+        {
+            switch(t.What)
+            {
+                case ShopRooms.Use.Staff:return order!=null&&order.Now==TownOrder.State.Ready&&trayAt==TrayAt.Counter?Say("음식 받기","Take your food"):MenuHere!=null?Say("직원에게 주문하기","Order from the clerk"):basket.Count>0?Say("계산하기","Pay"):Say("직원에게 말하기","Talk to the clerk");
+                case ShopRooms.Use.Seat:return Say("앉기","Sit down");case ShopRooms.Use.Rack:return Say("상품 고르기","Look at the goods");case ShopRooms.Use.Kiosk:return Say("키오스크로 주문하기","Order at the kiosk");case ShopRooms.Use.Pickup:return Say("음식 받기","Take your food");
+                case ShopRooms.Use.Return:return Say("식판 반납하기","Return the tray");case ShopRooms.Use.Checkout:return Say("계산대에서 계산하기","Pay at the till");case ShopRooms.Use.SelfCheckout:return Say("셀프 계산하기","Pay by yourself");case ShopRooms.Use.Ticket:return Say("번호표 뽑기","Take a number");
+                case ShopRooms.Use.Teller:return Say("창구에서 상담하기","Go to the counter");case ShopRooms.Use.Atm:return Say("현금인출기 쓰기","Use the cash machine");case ShopRooms.Use.Desk:return Say("문의하기","Ask at the desk");case ShopRooms.Use.Reception:return Say("접수하기","Register");
+                case ShopRooms.Use.Doctor:return Say("진료받기","See the doctor");case ShopRooms.Use.Medicine:return Say("약 받기","Get medicine");case ShopRooms.Use.Cpr:return Say("심폐소생술 연습하기","Practise CPR");case ShopRooms.Use.Truck:return Say("소방차 살펴보기","Look at the fire engine");
+                case ShopRooms.Use.Mender:return Say("차 수리 맡기기","Have the car repaired");case ShopRooms.Use.Elevator:return Say("엘리베이터 타기","Take the lift");case ShopRooms.Use.Bed:return t.Arg==1?Say("누워서 쉬기","Lie down"):Say("잠자기","Sleep");case ShopRooms.Use.Wardrobe:return Say("옷 갈아입기","Change clothes");
+                case ShopRooms.Use.Fridge:return Say("냉장고 열기","Open the fridge");case ShopRooms.Use.Tv:return Say(tvOn?"텔레비전 끄기":"텔레비전 켜기",tvOn?"Turn the television off":"Turn the television on");case ShopRooms.Use.Shower:return Say("샤워하기","Take a shower");case ShopRooms.Use.Toilet:return Say("화장실 쓰기","Use the toilet");case ShopRooms.Use.Sink:return Say("손 씻기","Wash your hands");
+                case ShopRooms.Use.TicketMachine:return Say("승차권 사기","Buy a ticket");case ShopRooms.Use.GateIn:return Say("개찰구 들어가기","Go through the gate");case ShopRooms.Use.GateOut:return Say("개찰구 나가기","Leave through the gate");case ShopRooms.Use.Train:return Say("열차 타기","Take the train");
+                case ShopRooms.Use.Piano:return Say("피아노 치기","Play the piano");case ShopRooms.Use.Donate:return Say("헌금하기","Give money");case ShopRooms.Use.Board:return Say("칠판 문제 풀기","Solve what is on the board");case ShopRooms.Use.Fitting:return Say("옷 입어 보기","Try something on");case ShopRooms.Use.Cart:return Say(cartOut?"카트 돌려놓기":"카트 꺼내기",cartOut?"Put the trolley back":"Take a trolley");
+                default:return Say("살펴보기","Look");
+            }
+        }
+        private TownItem[] MenuHere=>Here==null?null:TownMenus.Of(Here.Fit);
+        private void UseThing(Indoor.Thing t)
+        {
+            if(t.What!=ShopRooms.Use.Seat&&t.What!=ShopRooms.Use.Staff)Turn(t.Way);
+            if(trayAt==TrayAt.Hands&&t.What!=ShopRooms.Use.Seat&&t.What!=ShopRooms.Use.Return){Toast(UiIcon.Mark,Say("먼저 식판을 내려놓으세요","Put the tray down first"));return;}
+            switch(t.What)
+            {
+                case ShopRooms.Use.Seat:SitOn(t);break;case ShopRooms.Use.Kiosk:OrderPanel(MenuHere,Say("키오스크 주문","Kiosk"),t,false);break;case ShopRooms.Use.Staff:Clerk(t);break;case ShopRooms.Use.Pickup:TakeTray();break;case ShopRooms.Use.Return:ReturnTray();break;
+                case ShopRooms.Use.Rack:ShelfPanel(t);break;case ShopRooms.Use.Checkout:PayBasket(false);break;case ShopRooms.Use.SelfCheckout:PayBasket(true);break;case ShopRooms.Use.Ticket:TakeNumber();break;case ShopRooms.Use.Teller:Teller(t);break;case ShopRooms.Use.Atm:CashMachine();break;
+                case ShopRooms.Use.Reception:Reception();break;case ShopRooms.Use.Doctor:Doctor(t);break;case ShopRooms.Use.Medicine:Medicine();break;case ShopRooms.Use.Desk:DeskPanel();break;case ShopRooms.Use.Cpr:cprSince=0;cprBeats.Clear();cprOn=true;break;case ShopRooms.Use.Truck:TruckPanel();break;
+                case ShopRooms.Use.Mender:GarageDesk();break;case ShopRooms.Use.Elevator:Lift();break;case ShopRooms.Use.Bed:Sleep(t);break;case ShopRooms.Use.Wardrobe:WardrobePanel(false);break;case ShopRooms.Use.Fitting:WardrobePanel(true);break;case ShopRooms.Use.Fridge:FridgePanel();break;
+                case ShopRooms.Use.Tv:tvOn=!tvOn;FootNoise(FootSound.Kind.Click,.25f);break;case ShopRooms.Use.Shower:StartCoroutine(Fade(Say("따뜻한 물로 씻었습니다","A warm shower"),2.2f,null,FootSound.Kind.Hiss));break;
+                case ShopRooms.Use.Toilet:StartCoroutine(Fade(Say("개운합니다","That is better"),1.4f,null,FootSound.Kind.Hiss));break;case ShopRooms.Use.Sink:reachFor=1.6f;FootNoise(FootSound.Kind.Hiss,.3f);Toast(UiIcon.Mark,Say("손을 씻었습니다","Clean hands"));break;
+                case ShopRooms.Use.TicketMachine:TicketPanel();break;case ShopRooms.Use.GateIn:Gate(t,true);break;case ShopRooms.Use.GateOut:Gate(t,false);break;case ShopRooms.Use.Train:TrainPanel();break;case ShopRooms.Use.Piano:PianoPanel();break;case ShopRooms.Use.Donate:DonatePanel();break;case ShopRooms.Use.Board:BoardPanel();break;
+                case ShopRooms.Use.Cart:cartOut=!cartOut;FootNoise(FootSound.Kind.Tin,.3f);break;
+            }
+        }
+
+        // ---- Money ----
+
+        private bool Afford(int won,string at)
+        {
+            if(!wallet.Pay(won)){Toast(UiIcon.Warning,Say("잔액이 부족합니다","Not enough money"));return false;}
+            if(won==0)return true;spent+=won;FootNoise(FootSound.Kind.Paid,.30f);Toast(UiIcon.Mark,PlayerText("Place.Card")+"  "+at+"  "+Won(won)+"  ·  "+Say("잔액","balance")+" "+Won(wallet.Account));return true;
+        }
+
+        // ---- Orders and food ----
+
+        private enum TrayAt { None, Counter, Clerk, Hands, Table }
+        private TownOrder order;
+        private TrayAt trayAt;
+        private Vector3 orderAt,orderWay;
+        private Indoor orderHouse;
+        private GameObject tray;
+        private readonly List<Transform> dishes=new List<Transform>();
+        private readonly Dictionary<TownItem.Look,Mesh> foodMeshes=new Dictionary<TownItem.Look,Mesh>();
+        private Mesh trayMesh,spoonMesh,cartMesh,trainMesh,flapMesh,bagMesh;
+        private readonly Mesh[] televisionMeshes=new Mesh[4];
+        private bool OrderOpen=>order!=null&&order.Now!=TownOrder.State.Eaten;
+        private void OrderPanel(TownItem[] menu,string title,Indoor.Thing at,bool table,Action end=null)
+        {
+            if(menu==null)return;if(order!=null&&order.Now!=TownOrder.State.Choosing&&trayAt!=TrayAt.None||order!=null&&order.Now==TownOrder.State.Cooking){Toast(UiIcon.Mark,Say("먼저 주문한 음식이 있습니다","You already have an order"));end?.Invoke();return;}
+            var mine=new TownOrder{AtTable=table};Panel(title,()=>
+            {
+                foreach(var item in menu){int n=mine.Count(item);var it=item;Button(item.Name(PlayerKorean)+(n>0?" ×"+n:""),Won(item.Won),()=>{if(!mine.Add(it))Toast(UiIcon.Mark,Say("한 번에 여섯 가지까지 됩니다","Six at a time"));else FootNoise(FootSound.Kind.Click,.2f);});}
+                if(!table)Button(Say("먹는 곳","Where"),mine.ToGo?Say("포장","To go"):Say("매장","Here"),()=>mine.ToGo=!mine.ToGo);if(mine.Items.Count>0){Button(Say("하나 빼기","One less"),"",()=>mine.Remove());Button(Say("결제하기","Pay"),Won(mine.Sum),()=>PlaceOrder(mine,at));}
+                if(mine.Items.Count>0)Line(Say("담은 음식 ","Dishes ")+mine.Items.Count,Won(mine.Sum));Close();
+            },end);
+        }
+        private void PlaceOrder(TownOrder mine,Indoor.Thing at)
+        {
+            if(!mine.Place(wallet,VenueNow)){Toast(UiIcon.Warning,Say("잔액이 부족합니다","Not enough money"));return;}spent+=mine.Sum;FootNoise(FootSound.Kind.Paid,.3f);DropTray();order=mine;orderHouse=indoor;
+            // Where it will stand: at the counter for food, or before the clerk who took the order.
+            Indoor.Thing where=null;float best=float.MaxValue;foreach(var t in indoor.Things)if((t.What==ShopRooms.Use.Pickup||t.What==ShopRooms.Use.Staff)&&indoor.Rooms[t.Room].Fit!=ShopRooms.Fit.Home){float d=Flat(t.At-at.At)+(t.Room==at.Room?0:2000)+(t.What==ShopRooms.Use.Staff?1000:0);if(d<best){best=d;where=t;}}
+            orderAt=where==null?at.At+Vector3.up*1.05f:where.What==ShopRooms.Use.Pickup?where.At+where.Way*.82f+Vector3.up*1.06f:where.At+where.Way*.62f+Vector3.up*1.02f;orderWay=where?.Way??at.Way;
+            Toast(UiIcon.Mark,Say("주문번호 ","Order ")+mine.Number+"  ·  "+(mine.AtTable?Say("자리로 가져다드립니다","It will be brought to you"):Say("음식이 나오면 불러 드립니다","You will be called")));ClosePanel();
+        }
+        private void StepOrder(float dt)
+        {
+            if(order==null)return;if(trayAt!=TrayAt.Hands&&orderHouse!=null&&indoor!=orderHouse&&Flat(orderAt-FootStands)>40*40){DropTray();order=null;return;}
+            if(order.Step(VenueNow))
+            {
+                if(order.ToGo||order.AtTable&&clerkBusy==false&&seatOn!=null&&SendFood()){}
+                FootNoise(FootSound.Kind.Bell,.32f);if(trayAt==TrayAt.None){LayTray();trayAt=TrayAt.Counter;order.AtTable=false;Toast(UiIcon.Mark,order.Number+Say("번 손님, 음식 나왔습니다",": your food is ready"));}
+            }
+            if(tray==null)return;if(trayAt==TrayAt.Counter){tray.transform.localPosition=orderAt;tray.transform.localRotation=Quaternion.LookRotation(new Vector3(orderWay.x,0,orderWay.z));}
+            else if(trayAt==TrayAt.Hands){tray.transform.localPosition=footView.InFront(new Vector3(0,1.0f,.40f));tray.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading)));}
+        }
+        private void LayTray()
+        {
+            if(tray!=null)Destroy(tray);dishes.Clear();tray=RoomThing("Tray",order.ToGo?BagMesh():TrayMesh());if(order.ToGo)return;int n=order.Items.Count;
+            for(int i=0;i<n;i++){var d=RoomThing("Dish",FoodMesh(order.Items[i].Shape)).transform;d.SetParent(tray.transform,false);d.localPosition=DishAt(i,n);dishes.Add(d);}
+        }
+        private static Vector3 DishAt(int i,int n)=>n==1?new Vector3(0,.012f,0):n==2?new Vector3(-.09f+.18f*i,.012f,0):new Vector3((i%3-1)*.135f,.012f,n<=3?0:i<3?.065f:-.075f);
+        private void DropTray(){if(tray!=null)Destroy(tray);tray=null;dishes.Clear();trayAt=TrayAt.None;held=null;if(heldThing!=null)Destroy(heldThing);heldThing=null;}
+        private void TakeTray()
+        {
+            if(order==null||trayAt!=TrayAt.Counter)return;reachFor=.7f;FootNoise(FootSound.Kind.Tin,.2f);
+            if(order.ToGo){foreach(var i in order.Items)bag.Add(i);DropTray();order=null;Toast(UiIcon.Mark,Say("포장한 음식을 가방에 넣었습니다 · B 키로 꺼내 먹기","In your bag · B to eat it"));return;}
+            order.Serve();trayAt=TrayAt.Hands;Toast(UiIcon.Mark,Say("식판을 들고 빈자리에 앉으세요","Take a seat with your tray"));
+        }
+        private void ReturnTray(){if(trayAt!=TrayAt.Hands)return;DropTray();order=null;FootNoise(FootSound.Kind.Tin,.34f);Toast(UiIcon.Mark,Say("식판을 반납했습니다","Tray returned"));}
+        private void Clerk(Indoor.Thing t)
+        {
+            var to=t.At-FootStands;Turn(new Vector3(to.x,0,to.z));if(order!=null&&order.Now==TownOrder.State.Ready&&trayAt==TrayAt.Counter){TakeTray();return;}
+            if(MenuHere!=null){Toast(UiIcon.Mark,Say("직원: 주문하시겠어요?","Clerk: what would you like?"));OrderPanel(MenuHere,Say("점원에게 주문","Order"),t,false);return;}
+            if(basket.Count>0){PayBasket(false);return;}
+            switch(Here?.Fit){case ShopRooms.Fit.Hair:WardrobePanel(true);return;case ShopRooms.Fit.Lobby:Toast(UiIcon.Mark,Say("위층은 입주자만 올라갈 수 있습니다","Only for those who work upstairs"));return;case ShopRooms.Fit.Laundry:StartCoroutine(Fade(Say("옷을 깨끗이 세탁했습니다","Your clothes are clean"),2,()=>Afford(6000,Say("세탁","Laundry")),FootSound.Kind.Hiss));return;}
+            Toast(UiIcon.Mark,Here?.Fit==ShopRooms.Fit.Desk||Here?.Fit==ShopRooms.Fit.Optician?Say("직원: 예약하시면 자세히 상담해 드릴게요","Clerk: make an appointment and we will help you"):Say("직원: 천천히 둘러보세요","Clerk: have a look around"));
+        }
+
+        // ---- On a chair, and eating ----
+
+        private Indoor.Thing seatOn;
+        private float seatShare;
+        private bool seatDown,eats,prays;
+        private TrafficVector seatFrom;
+        private double seatTurned;
+        private void SitOn(Indoor.Thing t){seatOn=t;seatDown=true;seatShare=0;seatFrom=foot.Position;seatTurned=foot.Heading;eats=false;prays=false;}
+        private bool SeatStep(float dt,bool pressed)
+        {
+            if(seatOn==null)return false;float want=(float)footWish.Length;footWish=default;footRun=false;
+            if(seatDown&&seatShare>=1)
+            {
+                if(want>.4f){seatDown=false;eats=false;}
+                else if(pressed)
+                {
+                    if(trayAt==TrayAt.Table&&order!=null&&order.Now==TownOrder.State.Served)eats=!eats;
+                    else if(seatOn.Arg==1&&indoor?.Site?.Sort==SpatialCityVenues.Sort.Church)prays=!prays;
+                    else if(CanCall)CallClerk();else seatDown=false;
+                }
+            }
+            seatShare=Mathf.MoveTowards(seatShare,seatDown?1:0,dt/1.05f);float k=seatShare*seatShare*(3-2*seatShare);var way=new TrafficVector(seatOn.Way.x,seatOn.Way.z).Normalized;var place=new TrafficVector(seatOn.At.x,seatOn.At.z)+way*.05;
+            foot.Position=foot.Before=seatFrom+(place-seatFrom)*k;foot.Heading=foot.HeadingBefore=seatTurned+Math.IEEERemainder(way.Angle-seatTurned,2*Math.PI)*Math.Min(1,k*1.6);foot.Velocity=default;foot.Speed=foot.SpeedBefore=0;footView.Seat=seatShare;footView.Stoop=prays?24:0;
+            if(seatDown&&seatShare>=1&&trayAt==TrayAt.Hands)PutTray();
+            if(!seatDown&&seatShare<=0)
+            {
+                // Whoever has eaten takes the tray along; a meal that is not finished as well.
+                if(trayAt==TrayAt.Table&&order!=null){trayAt=TrayAt.Hands;Toast(UiIcon.Mark,Say("식판은 반납하는 곳에 돌려주세요","Please return the tray"));}
+                seatOn=null;footView.Seat=0;prays=false;
+            }
+            return true;
+        }
+        private void PutTray()
+        {
+            Indoor.Thing table=null;float best=1.5f*1.5f;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Table&&t.Room==seatOn.Room&&Math.Abs(t.At.y-seatOn.At.y)<1.2f){float d=Flat(t.At-seatOn.At);if(d<best&&Vector3.Dot(t.At-seatOn.At,seatOn.Way)>0){best=d;table=t;}}
+            var p=table!=null?Vector3.Lerp(new Vector3(seatOn.At.x,0,seatOn.At.z),new Vector3(table.At.x,0,table.At.z),.80f)+Vector3.up*(table.At.y+.012f):new Vector3(seatOn.At.x,seatOn.At.y+.60f,seatOn.At.z)+seatOn.Way*.34f;
+            if(order.Now==TownOrder.State.Ready)order.Serve();trayAt=TrayAt.Table;tray.transform.localPosition=p;tray.transform.localRotation=Quaternion.LookRotation(new Vector3(seatOn.Way.x,0,seatOn.Way.z));FootNoise(FootSound.Kind.Tin,.18f);eats=false;
+        }
+        // One bite: down to the dish, up to the mouth, and back. The same for a snack out of the bag, standing or at the wheel.
+        private const float BiteLong=1.75f;
+        private float biteTime=-1;
+        private int biteTurn,biteOf=-1;
+        private TownOrder snack;
+        private TownItem held;
+        private GameObject heldThing;
+        private int mealsEaten;
+        private void Hold(TownItem item,bool spoon)
+        {
+            if(held==item&&heldThing!=null)return;if(heldThing!=null)Destroy(heldThing);held=item;heldThing=item==null?null:RoomThing("In the hand",spoon?SpoonMesh():FoodMesh(item.Shape));
+        }
+        private void StepBites(float dt)
+        {
+            var meal=snack??(eats&&trayAt==TrayAt.Table?order:null);
+            if(meal==null){if(biteTime>=0&&snack==null){biteTime=-1;Hold(null,false);if(OnFoot)placeAim=null;}return;}
+            if(biteTime<0){biteOf=meal.Next(biteTurn++);if(biteOf<0){eats=false;return;}biteTime=0;}
+            var item=meal.Items[biteOf];float was=biteTime;biteTime+=dt;float t=biteTime/BiteLong;bool sits=OnFoot&&seatOn!=null;Hold(item,item.Bowl&&snack==null);
+            var mouth=sits?new Vector3(.05f,1.10f,.20f):new Vector3(.055f,1.475f,.165f);var rest=snack!=null?new Vector3(.19f,1.08f,.29f):new Vector3(.12f,.86f,.42f);
+            if(snack==null&&tray!=null){var d=dishes[biteOf].position;var l=transform.InverseTransformPoint(d);var from=footView.InFront(Vector3.zero);var turn=Quaternion.Inverse(Quaternion.LookRotation(seatOn.Way));rest=turn*(l-from)+Vector3.up*.05f;}
+            float up=Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.22f)/.25f))*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.68f)/.26f)));if(OnFoot)placeAim=Vector3.Lerp(rest,mouth,up);carBite=up;
+            if(was/BiteLong<.56f&&t>=.56f){meal.Bite(biteOf);if(item.Shape==TownItem.Look.Cola||item.Shape==TownItem.Look.Beer)FootNoise(FootSound.Kind.Hiss,.10f);else FootNoise(FootSound.Kind.Soft,.12f);}
+            // It gets smaller in the hand and on the tray.
+            float left=meal.Left(biteOf);Vector3 Size(float k)=>item.Drunk?Vector3.one:item.Bowl?new Vector3(1,Mathf.Max(.45f,k),1):Vector3.one*(.35f+.65f*k);
+            if(snack==null&&biteOf<dishes.Count){bool lifted=!item.Bowl&&t>.18f&&t<.94f&&(left>0||item.Drunk);dishes[biteOf].localScale=Size(left);if(dishes[biteOf].gameObject.activeSelf==(lifted||left<=0&&!item.Bowl&&!item.Drunk))dishes[biteOf].gameObject.SetActive(!(lifted||left<=0&&!item.Bowl&&!item.Drunk));if(heldThing!=null)heldThing.SetActive(item.Bowl?t>.05f&&t<.97f:lifted);}
+            if(heldThing!=null&&footView!=null){footView.Palm(out var palm,out var ahead);heldThing.transform.localPosition=palm+(OnFoot?Vector3.down*.02f:Vector3.zero);heldThing.transform.localRotation=Quaternion.LookRotation(ahead);if(snack!=null||!item.Bowl){heldThing.transform.localScale=Size(left);if(left<=0&&!item.Drunk&&heldThing.activeSelf)heldThing.SetActive(false);}}
+            if(biteTime<BiteLong)return;biteTime=-1;
+            if(meal.Now==TownOrder.State.Eaten)
+            {
+                mealsEaten++;eats=false;Hold(null,false);if(OnFoot)placeAim=null;carBite=0;Toast(UiIcon.Mark,item.Shape==TownItem.Look.Medicine?Say("약을 먹었습니다","You took the medicine"):Say("잘 먹었습니다","That was good"));if(item.Shape==TownItem.Look.Medicine)healed=true;
+                if(snack!=null)snack=null;
+            }
+        }
+        private float carBite;
+        // The hand of the driver goes to the mouth with what is eaten at the wheel.
+        private void EatAtWheel(ref DriverBody body)
+        {
+            if(snack==null)return;body.Touch=1;var eye=DriverSeat.Middle;var mouth=eye+new Vector3(.05f,-.10f,.16f);var rest=eye+new Vector3(.24f,-.30f,.34f);body.Screen=Vector3.Lerp(rest,mouth,carBite)-new Vector3(-.055f,-.045f,-.165f);
+        }
+
+        // ---- The clerk comes to the table ----
+
+        private int clerkGuest=-1,clerkRoom,clerkStep;
+        private Vector3 clerkHome,clerkAt;
+        private double clerkFacing,clerkStride;
+        private List<Vector3> clerkWay;
+        private Action clerkThere;
+        private bool clerkBusy,clerkCarries;
+        private const float ClerkPace=1.35f;
+        private bool CanCall=>order==null&&seatOn!=null&&seatOn.Room>=0&&MenuHere!=null&&TableBy(seatOn)&&indoor.Site!=null&&indoor.Site.Design.Food&&!clerkBusy;
+        private bool TableBy(Indoor.Thing seat){foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Table&&t.Room==seat.Room&&Flat(t.At-seat.At)<1.7f)return true;return false;}
+        private bool FindClerk(out Indoor.Thing clerk)
+        {
+            clerk=null;float best=float.MaxValue;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Staff&&t.Room==seatOn.Room&&Flat(t.At-seatOn.At)<best){best=Flat(t.At-seatOn.At);clerk=t;}if(clerk==null)return false;
+            clerkGuest=-1;var all=SpatialCityScenery.Guests;float near=.6f;for(int i=0;i<all.Count;i++)if(all[i].Staff){float d=(all[i].Position-clerk.At).magnitude;if(d<near){near=d;clerkGuest=i;clerkHome=all[i].Position;clerkFacing=all[i].Heading;}}return clerkGuest>=0;
+        }
+        private bool SendClerk(Action there)
+        {
+            if(!FindClerk(out _))return false;var way=indoor.Route(seatOn.Room,clerkHome,seatOn.At+Vector3.Cross(Vector3.up,seatOn.Way)*.55f);if(way==null||way.Count==0)return false;
+            clerkRoom=seatOn.Room;clerkWay=way;clerkStep=0;clerkAt=clerkHome;clerkStride=0;clerkThere=there;clerkBusy=true;return true;
+        }
+        private void CallClerk()
+        {
+            FootNoise(FootSound.Kind.Bell,.22f);var seat=seatOn;Toast(UiIcon.Mark,Say("직원을 불렀습니다","The clerk is coming"));
+            void Open()=>OrderPanel(MenuHere,Say("직원: 주문하시겠어요?","Clerk: what would you like?"),seat,true,SendHome);if(!SendClerk(Open))Open();
+        }
+        private bool SendFood()
+        {
+            if(!SendClerk(()=>{clerkCarries=false;if(order!=null&&trayAt==TrayAt.Clerk&&seatOn!=null){PutTray();Toast(UiIcon.Mark,Say("직원: 맛있게 드세요","Clerk: enjoy your meal"));}else if(trayAt==TrayAt.Clerk){trayAt=TrayAt.Counter;}SendHome();}))return false;
+            LayTray();trayAt=TrayAt.Clerk;clerkCarries=true;return true;
+        }
+        private void SendHome()
+        {
+            if(!clerkBusy)return;var way=indoor?.Route(clerkRoom,clerkAt,clerkHome);clerkThere=()=>{cityView.FreeGuest(clerkGuest);clerkBusy=false;};if(way==null||way.Count==0){clerkThere();clerkThere=null;return;}clerkWay=way;clerkWay.Add(clerkHome);clerkStep=0;
+        }
+        private void StepClerk(float dt)
+        {
+            if(!clerkBusy)return;if(orderHouse!=null&&indoor==null){FreeClerk();return;}
+            if(clerkWay!=null&&clerkStep<clerkWay.Count)
+            {
+                var d=clerkWay[clerkStep]-clerkAt;d.y=0;float far=d.magnitude,step=ClerkPace*dt;if(far>.02f){double to=Math.Atan2(d.z,d.x);clerkFacing+=Math.IEEERemainder(to-clerkFacing,2*Math.PI)*Math.Min(1,dt*8);}
+                if(far<=step){clerkAt=new Vector3(clerkWay[clerkStep].x,clerkAt.y,clerkWay[clerkStep].z);clerkStep++;}else clerkAt+=d*(step/far);clerkStride+=step/FootPose.Cycle(ClerkPace);
+                cityView.SendGuest(clerkGuest,new CityView.Errand{At=clerkAt,Heading=clerkFacing,Stride=clerkStride,Speed=ClerkPace});
+                if(clerkStep>=clerkWay.Count){var there=clerkThere;clerkWay=null;var me=FootStands-clerkAt;clerkFacing=Math.Atan2(me.z,me.x);cityView.SendGuest(clerkGuest,new CityView.Errand{At=clerkAt,Heading=clerkFacing});clerkThere=null;there?.Invoke();}
+            }
+            if(clerkCarries&&tray!=null){var ahead=new Vector3((float)Math.Cos(clerkFacing),0,(float)Math.Sin(clerkFacing));tray.transform.localPosition=clerkAt+ahead*.40f+Vector3.up*1.02f;tray.transform.localRotation=Quaternion.LookRotation(ahead);}
+        }
+        private void FreeClerk(){if(clerkGuest>=0)cityView?.FreeGuest(clerkGuest);clerkBusy=clerkCarries=false;clerkWay=null;clerkThere=null;}
+
+        // ---- Shelves, basket and bag ----
+
+        private readonly List<TownItem> basket=new List<TownItem>(),bag=new List<TownItem>();
+        private bool cartOut;
+        private GameObject cart;
+        private int BasketMost=>cartOut?30:10;
+        private int BasketSum{get{int won=0;foreach(var i in basket)won+=i.Won;return won;}}
+        private bool HasTill{get{foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Checkout||t.What==ShopRooms.Use.SelfCheckout||t.What==ShopRooms.Use.Staff&&indoor.Shop!=null)return true;return false;}}
+        private void ShelfPanel(Indoor.Thing t)
+        {
+            var goods=TownMenus.Shelf(t.Arg,Here.Fit);if(indoor.Site!=null&&(indoor.Site.Sort==SpatialCityVenues.Sort.School||indoor.Site.Sort==SpatialCityVenues.Sort.Middle||indoor.Site.Sort==SpatialCityVenues.Sort.High||indoor.Site.Sort==SpatialCityVenues.Sort.University)){Toast(UiIcon.Mark,Say("책을 꺼내 읽었습니다","You read for a while"));reachFor=1.2f;return;}
+            Panel(Say("진열대","Shelf"),()=>
+            {
+                foreach(var g in goods){var item=g;int n=0;foreach(var b in basket)if(b==item)n++;Button(g.Name(PlayerKorean)+(n>0?" ×"+n:""),Won(g.Won),()=>{if(basket.Count>=BasketMost){Toast(UiIcon.Mark,Say("더 담을 수 없습니다","The basket is full"));return;}basket.Add(item);reachFor=.6f;FootNoise(FootSound.Kind.Soft,.16f);});}
+                if(basket.Count>0){Button(Say("마지막 상품 빼기","Put the last back"),"",()=>basket.RemoveAt(basket.Count-1));if(!HasTill)Button(Say("계산하기","Pay"),Won(BasketSum),()=>PayBasket(false));Line(Say("장바구니 ","Basket ")+basket.Count,Won(BasketSum));}Close(Say("그만 보기","Done"));
+            });
+        }
+        private void PayBasket(bool self)
+        {
+            if(tried>=0){Panel(Say("입어 본 옷","What you are wearing"),()=>{Button(Say("구입하기","Buy it"),Won(59000),()=>{if(Afford(59000,Say("옷","Clothes"))){worn=tried;tried=-1;ClosePanel();}});Close();});return;}
+            if(basket.Count==0){Toast(UiIcon.Mark,Say("계산할 상품이 없습니다","Nothing to pay for"));return;}
+            Panel(self?Say("셀프 계산대","Self checkout"):Say("계산대","Till"),()=>
+            {
+                Button(Say("카드로 결제","Pay by card"),Won(BasketSum),()=>{int n=basket.Count;if(!Afford(BasketSum,Say("상품 ","Goods ")+n))return;bag.AddRange(basket);basket.Clear();ClosePanel();});
+                Button(Say("현금으로 결제","Pay in cash"),Won(wallet.Cash),()=>{if(!wallet.PayCash(BasketSum)){Toast(UiIcon.Warning,Say("현금이 부족합니다","Not enough cash"));return;}FootNoise(FootSound.Kind.Paid,.3f);bag.AddRange(basket);basket.Clear();ClosePanel();});
+                var seen=new List<TownItem>();foreach(var i in basket)if(!seen.Contains(i)&&seen.Count<7){seen.Add(i);int n=0;foreach(var q in basket)if(q==i)n++;Line(i.Name(PlayerKorean)+" ×"+n,Won(i.Won*n));}Line(Say("합계","Sum"),Won(BasketSum));Close();
+            });
+        }
+        private void OpenBag()
+        {
+            if(bag.Count==0){Toast(UiIcon.Mark,Say("가방이 비어 있습니다","Your bag is empty"));return;}
+            Panel(Say("가방","Bag"),()=>
+            {
+                var seen=new List<TownItem>();foreach(var i in bag)if(!seen.Contains(i)&&seen.Count<10){seen.Add(i);var item=i;int n=0;foreach(var q in bag)if(q==i)n++;Button(i.Name(PlayerKorean)+(n>1?" ×"+n:""),i.Drunk?Say("마시기","Drink"):i.Eaten?Say("먹기","Eat"):Say("보기","Look"),()=>
+                {if(!item.Eaten){Toast(UiIcon.Mark,item.Name(PlayerKorean)+Say(" · 잘 가지고 있습니다"," · safe in your bag"));return;}if(snack!=null||trayAt==TrayAt.Hands)return;bag.Remove(item);DropDrink();snack=new TownOrder();snack.Add(item);snack.Place(new TownWallet(),0);snack.Step(1e9);snack.Serve();biteTime=-1;Hold(null,false);ClosePanel();});}
+                Close();
+            });
+        }
+        private void ShowCart()
+        {
+            if(cartOut&&cart==null){if(cartMesh==null)cartMesh=CartShape();cart=RoomThing("Trolley",cartMesh);}if(cart==null)return;if(cart.activeSelf!=cartOut)cart.SetActive(cartOut);if(!cartOut)return;
+            cart.transform.localPosition=footView.InFront(new Vector3(0,0,.78f));cart.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading)));if(reachFor<=0&&!InShop)placeAim=new Vector3(.18f,1.02f,.34f);
+        }
+
+        // ---- Bank, hospital, police ----
+
+        private int queueNumber,queueDesk=-1;
+        private double queueAt;
+        private Indoor queueHouse;
+        private bool healed=true,prescribed,insured;
+        private int fallsSeen;
+        private void TakeNumber()
+        {
+            if(queueHouse==indoor&&queueNumber>0){Toast(UiIcon.Mark,Say("대기번호 ","Number ")+queueNumber);return;}
+            queueNumber=20+(int)(VenueNow*7)%70;queueDesk=-1;queueHouse=indoor;queueAt=VenueNow+6+queueNumber%5;reachFor=.8f;FootNoise(FootSound.Kind.Click,.25f);Toast(UiIcon.Mark,Say("대기번호 ","Number ")+queueNumber+Say(" · 잠시 앉아 기다리세요"," · please take a seat"));
+        }
+        private void StepQueue()
+        {
+            if(queueNumber==0||queueDesk>=0||VenueNow<queueAt)return;if(queueHouse!=indoor){if(VenueNow>queueAt+120)queueNumber=0;return;}
+            bool sick=indoor.Site?.Sort==SpatialCityVenues.Sort.Hospital;queueDesk=queueNumber%(sick?2:3);FootNoise(FootSound.Kind.Bell,.32f);Toast(UiIcon.Mark,queueNumber+Say("번 손님, ",": ")+(sick?Say("진료실 ","room "):Say("창구 ","counter "))+(queueDesk+1)+Say("번으로 오세요"," please"));
+        }
+        private bool Called(int desk)
+        {
+            if(queueHouse!=indoor||queueNumber==0){Toast(UiIcon.Mark,indoor.Site?.Sort==SpatialCityVenues.Sort.Hospital?Say("먼저 접수해 주세요","Please register first"):Say("먼저 번호표를 뽑아 주세요","Please take a number first"));return false;}
+            if(queueDesk<0){Toast(UiIcon.Mark,Say("아직 차례가 아닙니다 · ","Not your turn yet · ")+queueNumber+Say("번","")) ;return false;}
+            if(desk!=queueDesk){Toast(UiIcon.Mark,(queueDesk+1)+Say("번으로 가 주세요"," is yours"));return false;}return true;
+        }
+        private void Teller(Indoor.Thing t)
+        {
+            if(!Called(t.Arg))return;Panel(Say("두레은행 창구","Bank counter"),()=>
+            {
+                foreach(int won in new[]{100000,500000}){int w=won;Button(Say("현금 찾기","Withdraw"),Won(w),()=>Money(wallet.Withdraw(w)));}Button(Say("현금 모두 맡기기","Pay in all cash"),Won(wallet.Cash),()=>Money(wallet.Deposit(wallet.Cash)));
+                Button(Say("대출받기","Borrow"),Won(1000000),()=>Money(wallet.Borrow(1000000)));if(wallet.Loan>0)Button(Say("대출 갚기","Pay back"),Won(wallet.Loan),()=>Money(wallet.Repay()>0));MoneyLines();Close();
+            },()=>{queueNumber=0;queueDesk=-1;});
+        }
+        private void CashMachine()=>Panel("ATM",()=>{foreach(int won in new[]{10000,50000,100000,300000}){int w=won;Button(Say("찾기","Withdraw"),Won(w),()=>Money(wallet.Withdraw(w)));}Button(Say("입금","Pay in"),Won(wallet.Cash),()=>Money(wallet.Deposit(wallet.Cash)));MoneyLines();Close();});
+        private void Money(bool done){if(done)FootNoise(FootSound.Kind.Paid,.28f);else Toast(UiIcon.Warning,Say("처리할 수 없습니다","That is not possible"));}
+        private void MoneyLines(){Line(Say("계좌","Account"),Won(wallet.Account));Line(Say("현금","Cash"),Won(wallet.Cash));if(wallet.Loan>0)Line(Say("대출","Loan"),Won(wallet.Loan));}
+        private void Reception()
+        {
+            if(queueHouse==indoor&&queueNumber>0){Toast(UiIcon.Mark,Say("접수되었습니다 · 대기번호 ","Registered · number ")+queueNumber);return;}
+            Panel(Say("접수·수납","Reception"),()=>{Button(Say("진료 접수","Register"),Won(5000),()=>{if(!Afford(5000,Say("진료비","Consultation")))return;ClosePanel();TakeNumber();});Close();});
+        }
+        private void Doctor(Indoor.Thing t)
+        {
+            if(!Called(t.Arg))return;int falls=foot.Falls+fallsSeen;bool hurt=falls>0;string found=hurt?Say("넘어져 생긴 타박상입니다. 약을 드시고 무리하지 마세요","Bruises from a fall. Take the medicine and rest"):Say("건강합니다. 가벼운 피로에는 비타민이 좋습니다","You are healthy. Vitamins help when you are tired");
+            Panel(Say("의사: 어디가 불편하세요?","Doctor: what is wrong?"),()=>{Button(Say("진찰받기","Be examined"),"",()=>{prescribed=true;Toast(UiIcon.Mark,Say("의사: ","Doctor: ")+found);ClosePanel();});Close();},()=>{queueNumber=0;queueDesk=-1;});
+        }
+        private void Medicine(){if(!prescribed){Toast(UiIcon.Mark,Say("처방전이 필요합니다","You need a prescription"));return;}if(!Afford(4500,Say("처방약","Medicine")))return;prescribed=false;bag.Add(new TownItem("처방약","Prescribed medicine",4500,TownItem.Look.Medicine));reachFor=.8f;}
+        private void DeskPanel()
+        {
+            var sort=indoor.Site?.Sort;
+            if(sort==SpatialCityVenues.Sort.Police)
+            {
+                Panel(Say("경찰서 민원실","Police desk"),()=>
+                {
+                    int broken=0;foreach(var w in Damage(out _))if(w.Id!="Check")broken++;Button(Say("교통사고 접수","Report an accident"),insured?Say("접수됨","Done"):"",()=>{if(broken==0){Toast(UiIcon.Mark,Say("경찰: 차에 이상이 없습니다","Officer: your car is fine"));return;}insured=true;Toast(UiIcon.Mark,Say("사고 확인서를 받았습니다 · 수리비의 절반을 보험이 냅니다","Accident report · insurance pays half of the repair"));ClosePanel();});
+                    Button(Say("분실물 찾기","Lost property"),"",()=>{if(lostTaken){Toast(UiIcon.Mark,Say("맡겨진 물건이 없습니다","Nothing of yours"));return;}lostTaken=true;wallet.Deposit(0);bag.Add(new TownItem("찾은 우산","Found umbrella",0,TownItem.Look.Box));Toast(UiIcon.Mark,Say("잃어버린 우산을 찾았습니다","Your lost umbrella"));ClosePanel();});
+                    Button(Say("병원 가는 길","Way to the hospital"),"",()=>{ClosePanel();if(TownGoal("Hospital",out var at))GuideTo(at);});Button(Say("역 가는 길","Way to the station"),"",()=>{ClosePanel();if(TownGoal("Metro",out var at))GuideTo(at);});Close();
+                });return;
+            }
+            if(sort==SpatialCityVenues.Sort.Bank){Panel(Say("대출 상담","Loans"),()=>{Button(Say("대출받기","Borrow"),Won(1000000),()=>Money(wallet.Borrow(1000000)));Button(Say("갚기","Pay back"),Won(wallet.Loan),()=>Money(wallet.Repay()>0));MoneyLines();Close();});return;}
+            Toast(UiIcon.Mark,sort==SpatialCityVenues.Sort.Metro?Say("역무원: 승차권은 발매기에서 사실 수 있습니다","Staff: tickets are sold at the machines"):sort==SpatialCityVenues.Sort.Fire?Say("소방관: 연습용 인형으로 심폐소생술을 해 보세요","Fire fighter: try CPR on the doll"):Say("관리실: 엘리베이터는 안쪽에 있습니다","Porter: the lift is at the back"));
+        }
+        private bool lostTaken;
+
+        // ---- Fire station: thirty presses at the right pace, here ten ----
+
+        private bool cprOn;
+        private float cprSince;
+        private readonly List<float> cprBeats=new List<float>();
+        private bool CprStep(float dt,bool pressed)
+        {
+            if(!cprOn)return false;float want=(float)footWish.Length;footWish=default;footRun=false;cprSince+=dt;footView.Stoop=52;float push=cprBeats.Count==0?1:Mathf.Clamp01(cprSince/.25f);placeAim=new Vector3(.02f,.30f+.10f*push,.55f);
+            if(want>.4f||cprSince>6){cprOn=false;placeAim=null;return true;}if(!pressed)return true;FootNoise(FootSound.Kind.Click,.3f);if(cprBeats.Count>0||cprSince>0)cprBeats.Add(cprSince);cprSince=0;
+            if(cprBeats.Count<11)return true;float sum=0;for(int i=1;i<cprBeats.Count;i++)sum+=cprBeats[i];float pace=60*(cprBeats.Count-1)/Mathf.Max(.1f,sum);cprOn=false;placeAim=null;
+            Toast(UiIcon.Mark,Say("1분에 ","")+pace.ToString("0")+Say("회 · "," a minute · ")+(pace<95?Say("조금 더 빠르게","a little faster"):pace>125?Say("조금 더 천천히","a little slower"):Say("정확한 속도입니다","just right")));return true;
+        }
+        private void TruckPanel()=>Panel(Say("소방차","Fire engine"),()=>{Button(Say("사이렌 울려 보기","Sound the siren"),"",()=>StartCoroutine(Siren()));Button(Say("장비 보기","Equipment"),"",()=>Toast(UiIcon.Mark,Say("호스 200 m · 사다리 8 m · 물 3,000 L","Hose 200 m · ladder 8 m · water 3,000 L")));Close();});
+        private System.Collections.IEnumerator Siren(){for(int i=0;i<8;i++){Note(i%2==0?9:5,.5f);yield return new WaitForSeconds(.42f);}}
+
+        // ---- Garage ----
+
+        private void GarageDesk(){Damage(out bool here);if(here)Estimate();else Toast(UiIcon.Engine,Say("정비소 앞마당에 차를 세워 주세요","Park your car in front of the garage"));}
+
+        // ---- Lifts, homes ----
+
+        private string fadeText;
+        private System.Collections.IEnumerator Fade(string text,float wait,Action middle,FootSound.Kind? sound=null)
+        {
+            mending=true;fadeText=text;for(float t=0;t<.45f;t+=Time.unscaledDeltaTime){mendDark=t/.45f;yield return null;}mendDark=1;middle?.Invoke();if(sound.HasValue)FootNoise(sound.Value,.35f);for(float t=0;t<wait;t+=Mathf.Min(.1f,Time.unscaledDeltaTime))yield return null;
+            for(float t=0;t<.5f;t+=Time.unscaledDeltaTime){mendDark=1-t/.5f;yield return null;}mendDark=0;mending=false;fadeText=null;
+        }
+        private void Appear(Vector3 at,Vector3 way)
+        {
+            foot.Position=foot.Before=new TrafficVector(at.x,at.z);footY=at.y;foot.Heading=foot.HeadingBefore=Math.Atan2(way.z,way.x);foot.Velocity=default;foot.Speed=foot.SpeedBefore=0;footCamera.Behind(foot.Heading);footView.Settle();FindHouse();
+        }
+        private void Lift()
+        {
+            var stops=new List<(string Name,Indoor.Thing At)>();foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Elevator&&!stops.Exists(q=>q.At.Room==t.Room)){var r=indoor.Rooms[t.Room];stops.Add((r.Fit==ShopRooms.Fit.Home?Say("우리 집","Home"):Say("1층","Ground floor"),t));}
+            int upper=indoor.Rooms.Count>1&&indoor.Rooms[1].Down?1:-1;
+            Panel(Say("엘리베이터","Lift"),()=>
+            {
+                foreach(var s in stops){var stop=s;if(stop.At.Room==inRoom)Line(Say("지금 있는 층","You are at"),stop.Name);else Button(stop.Name,stop.At.Room>0?Say("6층","6th floor"):"",()=>Ride(stop.At.At,stop.At.Way*-1));}
+                if(upper>0&&inRoom==0){var r=indoor.Rooms[1];Button(Say("2층 푸드코트","Food court"),Say("2층","1st floor"),()=>Ride(r.At(ShopRooms.StairWide+1.2f,r.D-4.4f),r.Turn(Vector3.back)));}Close();
+            });
+            void Ride(Vector3 at,Vector3 way){ClosePanel();StartCoroutine(Fade(Say("엘리베이터를 타고 이동합니다","Going up and down"),1.2f,()=>Appear(at,way),FootSound.Kind.Bell));}
+        }
+        private void Sleep(Indoor.Thing t)
+        {
+            if(t.Arg==1){StartCoroutine(Fade(Say("잠시 누워 쉬었습니다","A short rest"),1.8f,()=>healed=true));return;}
+            Panel(Say("침대","Bed"),()=>{Button(Say("아침까지 자기","Sleep till morning"),"07:00",()=>{ClosePanel();StartCoroutine(Fade(Say("푹 자고 아침이 되었습니다","Good morning"),2.4f,()=>SetHour(7)));});Button(Say("저녁까지 낮잠","Nap till evening"),"18:30",()=>{ClosePanel();StartCoroutine(Fade(Say("저녁이 되었습니다","It is evening"),2,()=>SetHour(18.5)));});Close();});
+        }
+        private int worn=CityView.PlayersOwn,tried=-1;
+        private static readonly int[] Looks={10,4,17,2,8,13,21,6};
+        private void WardrobePanel(bool shop)
+        {
+            if(tried<0)worn=footFigure;var people=CityView.Figures();if(people==null)return;Panel(shop?Say("입어 보기","Try on"):Say("옷장","Wardrobe"),()=>
+            {
+                for(int i=0;i<Looks.Length;i++){int look=Looks[i]%people.People.Length;Button(Say("옷차림 ","Look ")+(i+1),look==footFigure?Say("입고 있음","On"):"",()=>{if(look==footFigure)return;Dress(look);if(shop)tried=look==worn?-1:look;else worn=look;FootNoise(FootSound.Kind.Soft,.2f);});}
+                if(shop&&tried>=0)Line(Say("계산대에서 구입할 수 있습니다","Buy it at the till"),Won(59000));Close();
+            });
+        }
+        private void FridgePanel()=>Panel(Say("냉장고","Fridge"),()=>{foreach(var i in TownMenus.Fridge){var item=i;Button(i.Name(PlayerKorean),Say("꺼내기","Take"),()=>{if(bag.Count>=24)return;bag.Add(item);reachFor=.6f;Toast(UiIcon.Mark,item.Name(PlayerKorean)+Say(" · B 키로 먹기"," · B to eat"));});}Close();});
+        private bool tvOn;
+        private readonly GameObject[] televisions=new GameObject[4];
+        private void StepTelevision()
+        {
+            bool on=tvOn&&Here?.Fit==ShopRooms.Fit.Home;int show=on?(int)(VenueNow/2.4)%4:-1;
+            for(int i=0;i<4;i++)
+            {
+                if(show==i&&televisions[i]==null){if(televisionMeshes[i]==null){var b=new Inks();b.Picture(new Vector3(-.72f,.58f,0),new Vector3(-.72f,1.37f,0),new Vector3(.72f,1.37f,0),new Vector3(.72f,.58f,0),Vector3.forward,42,i,2,2.1f);televisionMeshes[i]=b.Make("Television");}televisions[i]=RoomThing("Television",televisionMeshes[i]);}
+                if(televisions[i]==null)continue;if(televisions[i].activeSelf!=(show==i))televisions[i].SetActive(show==i);if(show!=i)continue;var r=Here;televisions[i].transform.localPosition=r.At(r.W-.3f-.03f,3.4f);televisions[i].transform.localRotation=Quaternion.LookRotation(r.Turn(Vector3.left));
+            }
+        }
+
+        // ---- Station ----
+
+        private bool ticket;
+        private readonly GameObject[] flaps=new GameObject[3];
+        private readonly StaticBoxContact[] flapBoxes=new StaticBoxContact[3];
+        private void CloseGates()
+        {
+            var r=indoor.Rooms[0];indoor.Shut.Clear();if(flapMesh==null){var b=new Inks();b.Box(16,-.02f,.02f,.55f,.95f,-.33f,.33f);flapMesh=b.Make("Gate");}
+            for(int i=0;i<3;i++){float z=3.475f+i*.95f;var p=r.At(3.6f,z);bool alongX=Math.Abs(r.Right.x)>.5f;float hx=alongX?.05f:.36f,hz=alongX?.36f:.05f;flapBoxes[i]=new StaticBoxContact(new Vector3(p.x-hx,p.y,p.z-hz),new Vector3(p.x+hx,p.y+1.1f,p.z+hz));indoor.Shut.Add(flapBoxes[i]);if(flaps[i]!=null)Destroy(flaps[i]);flaps[i]=RoomThing("Gate",flapMesh);flaps[i].transform.localPosition=p;flaps[i].transform.localRotation=Quaternion.LookRotation(r.Into);}
+        }
+        private void Gate(Indoor.Thing t,bool inwards)
+        {
+            if(inwards&&!ticket){Toast(UiIcon.Warning,Say("승차권이 필요합니다","You need a ticket"));FootNoise(FootSound.Kind.Tin,.2f);return;}
+            var r=indoor.Rooms[0];r.Local(t.At.x,t.At.z,out float x,out float z);int k=t.Arg;if(k>2)k=2;indoor.Shut.Remove(flapBoxes[k]);if(flaps[k]!=null)flaps[k].SetActive(false);FootNoise(FootSound.Kind.Bell,.28f);var over=r.At(inwards?2.6f:4.7f,z);var face=r.Turn(inwards?Vector3.left:Vector3.right);
+            WalkAlong(face,()=>{if(inwards)ticketUsed=true;else{ticket=false;ticketUsed=false;}if(!indoor.Shut.Contains(flapBoxes[k]))indoor.Shut.Add(flapBoxes[k]);if(flaps[k]!=null)flaps[k].SetActive(true);},over);
+        }
+        private bool ticketUsed;
+        private void TicketPanel()=>Panel(Say("승차권 발매기","Ticket machine"),()=>{Button(Say("1회용 승차권","Single ticket"),Won(1500),()=>{if(ticket){Toast(UiIcon.Mark,Say("승차권이 있습니다","You have a ticket"));return;}if(!Afford(1500,Say("승차권","Ticket")))return;ticket=true;ticketUsed=false;reachFor=.8f;ClosePanel();});Close();});
+        private const double TrainRound=36,TrainStays=16;
+        private GameObject train;
+        private double TrainClock=>VenueNow%TrainRound;
+        private bool TrainStands=>TrainClock>4&&TrainClock<4+TrainStays;
+        private void StepTrain()
+        {
+            var r=Here;bool there=r?.Fit==ShopRooms.Fit.Platform&&TrainClock<8+TrainStays;if(!there){if(train!=null&&train.activeSelf)train.SetActive(false);return;}
+            if(train==null){if(trainMesh==null)trainMesh=TrainShape(r.W-.2f);train=RoomThing("Train",trainMesh);}if(!train.activeSelf){train.SetActive(true);if(TrainClock<1)FootNoise(FootSound.Kind.Bell,.3f);}
+            // It comes out of one wall and leaves through the other.
+            double t=TrainClock;float s=t<4?1-Mathf.Pow(1-(float)t/4,2):t>4+TrainStays?1-Mathf.Pow((float)(t-4-TrainStays)/4,2):1;s=Mathf.Max(.002f,s);bool leaves=t>4+TrainStays;train.transform.localRotation=Quaternion.LookRotation(r.Into);
+            train.transform.localPosition=r.At(leaves?r.W-.1f-(r.W-.2f)*s:.1f,r.D-1.75f);train.transform.localScale=new Vector3(s,1,1);
+        }
+        private void TrainPanel()
+        {
+            if(!TrainStands){Toast(UiIcon.Mark,Say("열차가 곧 들어옵니다 · ","The train comes in ")+Math.Ceiling((TrainRound+4-TrainClock)%TrainRound).ToString("0")+Say("초"," s"));return;}
+            var here=indoor.Site;var stops=new List<SpatialCityVenues.Site>();foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Metro&&s!=here)stops.Add(s);
+            Panel(Say("어디로 갈까요?","Where to?"),()=>{foreach(var s in stops){var to=s;Button(StationName(s),Far((s.Middle-here.Middle).magnitude),()=>{ClosePanel();StartCoroutine(Fade(StationName(to)+Say("으로 가는 중입니다"," is the next stop"),2.6f,()=>{var other=HouseOf(to);var r=other.Rooms[1];indoor=null;footY=r.Corner.y;Appear(r.At(r.W*.5f,r.D-4.6f),r.Turn(Vector3.back));Toast(UiIcon.Mark,StationName(to)+Say("에 도착했습니다"," · here we are"));},FootSound.Kind.Bell));});}Close();});
+        }
+        private string StationName(SpatialCityVenues.Site s)
+        {
+            double x=s.Middle.x-SpatialCity.MiddleX,z=s.Middle.z-SpatialCity.MiddleZ;string side=Math.Abs(x)<70&&Math.Abs(z)<70?Say("중앙","Central"):Math.Abs(x)>Math.Abs(z)?x>0?Say("동쪽","East"):Say("서쪽","West"):z>0?Say("북쪽","North"):Say("남쪽","South");
+            int n=0;foreach(var o in SpatialCityVenues.All){if(o==s)break;if(o.Sort==SpatialCityVenues.Sort.Metro)n++;}return side+" "+Say("벡터역 ","Vector station ")+(n+1);
+        }
+
+        // ---- Church and school ----
+
+        private readonly Dictionary<int,AudioClip> notes=new Dictionary<int,AudioClip>();
+        private void Note(int step,float gain)
+        {
+            if(soundMuted||Application.isBatchMode)return;FootNoise(FootSound.Kind.Soft,.001f);if(footVoice==null)return;if(!notes.TryGetValue(step,out var clip)||clip==null)
+            {const int rate=24000;var data=new float[(int)(rate*1.1f)];double f=261.63*Math.Pow(2,new[]{0,2,4,5,7,9,11,12,14,16}[step]/12.0);for(int i=0;i<data.Length;i++){double t=i/(double)rate;data[i]=(float)((Math.Sin(2*Math.PI*f*t)+.4*Math.Sin(4*Math.PI*f*t)*Math.Exp(-2*t)+.2*Math.Sin(6*Math.PI*f*t)*Math.Exp(-4*t))*.3*Math.Exp(-3.2*t)*Math.Min(1,t*200));}clip=AudioClip.Create("Note",data.Length,1,rate,false);clip.SetData(data,0);notes[step]=clip;}
+            footVoice.PlayOneShot(clip,gain);
+        }
+        private void PianoPanel()=>Panel(Say("피아노","Piano"),()=>{string[] k={"도","레","미","파","솔","라","시","도"},e={"C","D","E","F","G","A","B","C"};for(int i=0;i<8;i++){int n=i;Button(Say(k[i],e[i]),i==7?"↑":"",()=>{Note(n,.6f);reachFor=.35f;});}Close();});
+        private void DonatePanel()=>Panel(Say("헌금함","Offertory box"),()=>{foreach(int won in new[]{1000,5000,10000}){int w=won;Button(Say("현금","Cash"),Won(w),()=>{if(!wallet.PayCash(w)){Toast(UiIcon.Warning,Say("현금이 부족합니다","Not enough cash"));return;}reachFor=.7f;Toast(UiIcon.Mark,Say("감사합니다","Thank you"));});}Line(Say("가진 현금","Cash"),Won(wallet.Cash));Close();});
+        private int solved;
+        private void BoardPanel()
+        {
+            var d=new System.Random(Environment.TickCount);bool hard=indoor.Site?.Sort==SpatialCityVenues.Sort.University||indoor.Site?.Sort==SpatialCityVenues.Sort.High;int a=d.Next(hard?12:3,hard?25:13),b=d.Next(hard?6:3,hard?16:13),right=hard?a*b:a+b,at=d.Next(4);var answers=new int[4];for(int i=0;i<4;i++)answers[i]=right+(i-at)*(hard?b:1+d.Next(1,3));
+            for(int i=0;i<4;i++)if(i!=at&&answers[i]==right)answers[i]+=17;
+            Panel(a+(hard?" × ":" + ")+b+" = ?",()=>{for(int i=0;i<4;i++){int n=i;Button(answers[i].ToString(),"",()=>{bool good=answers[n]==right;if(good)solved++;reachFor=.8f;FootNoise(good?FootSound.Kind.Bell:FootSound.Kind.Tin,.25f);Toast(good?UiIcon.Mark:UiIcon.Warning,good?Say("정답입니다 · 맞힌 문제 ","Right · solved ")+solved:Say("다시 생각해 보세요","Think again"));if(good)ClosePanel();});}Close();});
+        }
+
+        // ---- By car: order, pay, fetch ----
+
+        private DriveThru drive;
+        private DriveThru.Stop driveAt;
+        private SpatialCityVenues.Site driveSite;
+        private GameObject driveBag;
+        // True when the key was for the lane.
+        private bool UpdateDriveThru(bool pressed)
+        {
+            driveAt=DriveThru.Stop.None;if(!CityActive||cityLife==null||spatialSession==null||OnFoot)return false;float dt=Mathf.Min(Time.deltaTime,.1f);StepBites(dt);ShowBag();
+            var center=spatialSession.Center;driveSite=null;foreach(var s in SpatialCityVenues.All)if(s.Lot&&Flat(s.OnLot(12,0)-center)<900)driveSite=s;
+            if(drive!=null&&(driveSite!=drive.Site)&&Flat(drive.Site.OnLot(12,0)-center)>60*60)drive=null;
+            if(InShop){Choose(pressed);return true;}
+            if(Input.GetKeyDown(KeyCode.B)&&!menuCheck&&SpatialSpeed<25){OpenBag();return true;}
+            if(driveSite==null)return false;if(drive==null||drive.Site!=driveSite)drive=new DriveThru{Site=driveSite};drive.Order?.Step(VenueNow);
+            if(SpatialSpeed>.35f)return false;driveAt=DriveThru.Where(driveSite,center,spatialSession.Heading);if(!pressed||driveAt==DriveThru.Stop.None)return false;FootNoise(FootSound.Kind.Bell,.2f);
+            switch(driveAt)
+            {
+                case DriveThru.Stop.Order:
+                    if(drive.Order!=null&&drive.Order.Items.Count>0){Toast(UiIcon.Mark,Say("주문했습니다. 앞으로 이동해 주세요","You have ordered. Please drive on"));return true;}
+                    var mine=new TownOrder{ToGo=true};Panel(Say("드라이브스루: 주문 도와드리겠습니다","Drive-thru: your order, please"),()=>
+                    {
+                        foreach(var item in TownMenus.Burger){var it=item;int n=mine.Count(item);Button(item.Name(PlayerKorean)+(n>0?" ×"+n:""),Won(item.Won),()=>{if(mine.Add(it))FootNoise(FootSound.Kind.Click,.2f);});}
+                        if(mine.Items.Count>0){Button(Say("하나 빼기","One less"),"",()=>mine.Remove());Button(Say("주문 끝내기","That is all"),Won(mine.Sum),()=>{drive.Order=mine;drive.Next=DriveThru.Stop.Pay;Toast(UiIcon.Mark,Say("다음 창구에서 계산해 주세요","Please pay at the next window"));ClosePanel();});Line(Say("담은 음식 ","Dishes ")+mine.Items.Count,Won(mine.Sum));}Close();
+                    });break;
+                case DriveThru.Stop.Pay:
+                    if(drive.Order==null){Toast(UiIcon.Mark,Say("먼저 메뉴판 앞에서 주문해 주세요","Please order at the board first"));break;}if(drive.Order.Now!=TownOrder.State.Choosing){Toast(UiIcon.Mark,Say("계산했습니다. 다음 창구에서 받아 주세요","Paid. Fetch it at the next window"));break;}
+                    Panel(Say("계산 창구","Pay here"),()=>{Button(Say("카드 결제","Pay by card"),Won(drive.Order.Sum),()=>{int won=drive.Order.Sum;if(!drive.Order.Place(wallet,VenueNow)){Toast(UiIcon.Warning,Say("잔액이 부족합니다","Not enough money"));return;}spent+=won;FootNoise(FootSound.Kind.Paid,.3f);drive.Next=DriveThru.Stop.Fetch;habits.Touch();Toast(UiIcon.Mark,Say("감사합니다. 다음 창구에서 받아 주세요","Thank you. Fetch it at the next window"));ClosePanel();});Button(Say("주문 취소","Cancel"),"",()=>{drive.Order=null;drive.Next=DriveThru.Stop.Order;ClosePanel();});Line(Say("합계","Sum"),Won(drive.Order.Sum));Close();});break;
+                default:
+                    if(drive.Order==null||drive.Order.Now==TownOrder.State.Choosing){Toast(UiIcon.Mark,Say("먼저 주문과 계산을 해 주세요","Please order and pay first"));break;}
+                    if(drive.Order.Now==TownOrder.State.Cooking){Toast(UiIcon.Mark,Say("거의 다 됐습니다 · ","Almost ready · ")+Math.Ceiling(drive.Order.ReadyAt-VenueNow).ToString("0")+Say("초"," s"));break;}
+                    foreach(var i in drive.Order.Items)bag.Add(i);habits.Touch();driveMeals++;drive=null;carBag=true;Toast(UiIcon.Mark,Say("주문하신 음식입니다 · B 키로 차에서 먹을 수 있습니다","Here you are · B to eat in the car"));break;
+            }
+            return true;
+        }
+        private int driveMeals;
+        private bool carBag;
+        // The bag stands on the seat beside the driver.
+        private void ShowBag()
+        {
+            bool shown=carBag&&bag.Count>0&&carView!=null;if(bag.Count==0)carBag=false;if(!shown){if(driveBag!=null&&driveBag.activeSelf)driveBag.SetActive(false);return;}
+            if(driveBag==null)driveBag=RoomThing("Paper bag",BagMesh());if(!driveBag.activeSelf)driveBag.SetActive(true);carView.Cabin(out var at,out var turn);driveBag.transform.localPosition=at+turn*new Vector3(.38f,.53f,.10f);driveBag.transform.localRotation=turn;
+        }
+
+        // ---- Shapes: small things out of the colours of Goods.png, lit like the rooms ----
+
+        private sealed class Inks
+        {
+            private readonly List<Vector3> v=new List<Vector3>(),n=new List<Vector3>(),u=new List<Vector3>();private readonly List<int> t=new List<int>();
+            private static Vector3 Ink(int i)=>new Vector3(7/8f+(i%8+.5f)/64,1-7/8f-(i/8+.5f)/64,0);
+            public void Add(int ink,MapBuilder b){var m=b.ToMesh();int first=v.Count;var at=Ink(ink);for(int i=0;i<m.Vertices.Length;i++){v.Add(m.Vertices[i]);n.Add(m.Normals[i]);u.Add(new Vector3(at.x,at.y,.95f+.30f*m.Normals[i].y+.08f*m.Normals[i].x));}foreach(int i in m.High)t.Add(first+i);}
+            public void Box(int ink,float x0,float x1,float y0,float y1,float z0,float z1){var b=new MapBuilder();b.Box(x0,x1,y0,y1,z0,z1,true);Add(ink,b);}
+            public void Rod(int ink,Vector3 a,Vector3 c,float ra,float rb,int sides=14){var b=new MapBuilder();b.Rod(a,c,ra,rb,sides);Add(ink,b);}
+            // Part i of n by n of a cell; the corners from the lower left upwards and round.
+            public void Picture(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 way,int cell,int i,int parts,float light)
+            {
+                float s=1f/(8*parts),u0=cell%8/8f+i%parts*s+.001f,v0=1-cell/8/8f-(i/parts+1)*s+.001f,u1=u0+s-.002f,v1=v0+s-.002f;var m=new MapBuilder();m.Quad(a,b,c,d,way,new Vector3(u0,v0,light),new Vector3(u0,v1,light),new Vector3(u1,v1,light),new Vector3(u1,v0,light));
+                var q=m.ToMesh();int first=v.Count;v.AddRange(q.Vertices);n.AddRange(q.Normals);u.AddRange(q.Uv);foreach(int k in q.High)t.Add(first+k);
+            }
+            public Mesh Make(string name){var m=new Mesh{name=name};m.SetVertices(v);m.SetNormals(n);m.SetUVs(0,u);m.SetTriangles(t,0);m.RecalculateBounds();return m;}
+        }
+        private GameObject RoomThing(string name,Mesh mesh)
+        {
+            var g=new GameObject(name);g.transform.SetParent(transform,false);g.AddComponent<MeshFilter>().sharedMesh=mesh;var r=g.AddComponent<MeshRenderer>();r.sharedMaterial=cityView?.RoomLook!=null?cityView.RoomLook:PlaceMaterial("Plain food",new Color(.8f,.6f,.4f),.3f,0);r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;venueThings.Add(g);return g;
+        }
+        private readonly List<GameObject> venueThings=new List<GameObject>();
+        private Mesh TrayMesh(){if(trayMesh==null){var b=new Inks();b.Box(9,-.21f,.21f,0,.010f,-.15f,.15f);foreach(float s in new[]{-1f,1f}){b.Box(8,s*.21f-.006f,s*.21f+.006f,0,.026f,-.156f,.156f);b.Box(8,-.21f,.21f,0,.026f,s*.15f-.006f,s*.15f+.006f);}b.Box(0,-.19f,-.08f,.010f,.012f,-.13f,-.02f);trayMesh=b.Make("Tray");}return trayMesh;}
+        private Mesh SpoonMesh(){if(spoonMesh==null){var b=new Inks();b.Rod(43,new Vector3(0,0,-.05f),new Vector3(-.02f,.02f,.09f),.004f,.004f,6);b.Rod(43,new Vector3(-.02f,.016f,.105f),new Vector3(-.02f,.026f,.105f),.012f,.018f,10);spoonMesh=b.Make("Spoon");}return spoonMesh;}
+        private Mesh BagMesh(){if(bagMesh==null){var b=new Inks();b.Box(10,-.11f,.11f,0,.27f,-.07f,.07f);b.Box(16,-.112f,.112f,.10f,.17f,-.072f,.072f);b.Box(9,-.105f,.105f,.27f,.30f,-.03f,.03f);bagMesh=b.Make("Paper bag");}return bagMesh;}
+        private Mesh CartShape(){var b=new Inks();b.Box(44,-.25f,.25f,.16f,.20f,-.42f,.42f);b.Box(43,-.25f,.25f,.45f,.47f,-.42f,.42f);foreach(float s in new[]{-1f,1f}){for(int i=0;i<4;i++)b.Box(43,s*.25f-.006f,s*.25f+.006f,.52f+i*.12f,.535f+i*.12f,-.42f,.42f);for(int i=0;i<4;i++)b.Box(43,-.25f,.25f,.52f+i*.12f,.535f+i*.12f,s*.42f-.006f,s*.42f+.006f);foreach(float z in new[]{-.4f,.4f}){b.Rod(43,new Vector3(s*.25f,.2f,z),new Vector3(s*.25f,.92f,z),.009f,.009f,6);b.Rod(7,new Vector3(s*.21f-.014f,.055f,z*.9f),new Vector3(s*.21f+.014f,.055f,z*.9f),.055f,.055f,12);}}b.Box(16,-.26f,.26f,.99f,1.03f,-.47f,-.43f);return b.Make("Trolley");}
+        private static Mesh TrainShape(float wide)
+        {
+            var b=new Inks();b.Box(43,0,wide,.10f,3.0f,-1.2f,1.25f);b.Box(21,0,wide,.72f,.86f,-1.215f,-1.2f);b.Box(21,0,wide,2.62f,2.74f,-1.215f,-1.2f);for(float x=.6f;x+2.4f<wide;x+=3.6f){b.Box(47,x,x+1.25f,1.05f,2.15f,-1.212f,-1.2f);b.Box(44,x+1.65f,x+2.95f,.14f,2.35f,-1.218f,-1.2f);foreach(float d in new[]{1.75f,2.34f})b.Box(48,x+d,x+d+.5f,1.1f,2.1f,-1.224f,-1.216f);}return b.Make("Train");
+        }
+        private Mesh FoodMesh(TownItem.Look look)
+        {
+            if(foodMeshes.TryGetValue(look,out var known)&&known!=null)return known;var b=new Inks();Vector3 V(float y,float x=0,float z=0)=>new Vector3(x,y,z);
+            void Bowl(int outside,int rim,int picture){b.Rod(outside,V(0),V(.045f),.040f,.066f,20);b.Rod(rim,V(.045f),V(.050f),.068f,.068f,20);b.Picture(new Vector3(-.058f,.0515f,-.058f),new Vector3(-.058f,.0515f,.058f),new Vector3(.058f,.0515f,.058f),new Vector3(.058f,.0515f,-.058f),Vector3.up,54,picture,2,1.15f);}
+            switch(look)
+            {
+                case TownItem.Look.Burger:b.Rod(17,V(0),V(.018f),.046f,.050f,18);b.Rod(8,V(.018f),V(.034f),.050f,.050f,18);b.Rod(19,V(.034f),V(.038f),.051f,.051f,4);b.Rod(21,V(.038f),V(.045f),.054f,.052f,14);b.Rod(16,V(.045f),V(.051f),.046f,.046f,18);b.Rod(17,V(.051f),V(.070f),.051f,.046f,18);b.Rod(17,V(.070f),V(.083f),.046f,.022f,18);break;
+                case TownItem.Look.Fries:b.Box(16,-.035f,.035f,0,.07f,-.018f,.018f);for(int i=0;i<12;i++)b.Box(19,-.031f+i%6*.0105f,-.024f+i%6*.0105f,.03f,.095f+(i*7%5)*.007f,-.012f+i/6*.014f,-.005f+i/6*.014f);break;
+                case TownItem.Look.Cola:b.Rod(16,V(0),V(.115f),.028f,.038f,18);b.Rod(0,V(.115f),V(.121f),.040f,.040f,18);b.Rod(0,V(.121f),V(.165f,.012f),.0035f,.0035f,6);break;
+                case TownItem.Look.Coffee:b.Rod(0,V(0),V(.10f),.027f,.038f,18);b.Rod(8,V(.03f),V(.075f),.0315f,.0365f,18);b.Rod(7,V(.10f),V(.109f),.040f,.037f,18);break;
+                case TownItem.Look.Beer:b.Rod(40,V(0),V(.12f),.036f,.038f,18);b.Rod(1,V(.12f),V(.145f),.039f,.036f,18);b.Rod(43,V(.035f,.06f),V(.10f,.06f),.008f,.008f,8);break;
+                case TownItem.Look.Water:b.Rod(52,V(0),V(.13f),.030f,.030f,16);b.Rod(28,V(.05f),V(.09f),.0305f,.0305f,16);b.Rod(52,V(.13f),V(.155f),.030f,.013f,16);b.Rod(0,V(.155f),V(.17f),.014f,.014f,12);break;
+                case TownItem.Look.Ice:b.Rod(9,V(0),V(.075f),.006f,.027f,14);b.Rod(1,V(.075f),V(.10f),.032f,.028f,14);b.Rod(1,V(.10f),V(.125f),.026f,.004f,14);break;
+                case TownItem.Look.Cake:b.Rod(0,V(0),V(.006f),.062f,.065f,20);b.Box(10,-.035f,.035f,.006f,.022f,-.028f,.028f);b.Box(1,-.035f,.035f,.022f,.030f,-.028f,.028f);b.Box(10,-.035f,.035f,.030f,.044f,-.028f,.028f);b.Box(0,-.036f,.036f,.044f,.054f,-.029f,.029f);b.Rod(16,V(.054f),V(.069f),.009f,.005f,10);break;
+                case TownItem.Look.Bread:for(int i=-3;i<=3;i++){float r=.026f-.0045f*Math.Abs(i);b.Rod(i%2==0?17:9,new Vector3(i*.017f-.009f,.026f,.0014f*i*i),new Vector3(i*.017f+.009f,.026f,.0014f*i*i),r,r,10);}break;
+                case TownItem.Look.Stew:Bowl(7,47,0);break;case TownItem.Look.Rice:Bowl(43,43,1);break;case TownItem.Look.Noodles:Bowl(0,28,2);break;
+                case TownItem.Look.Gimbap:for(int i=0;i<5;i++){float x=(i-2)*.024f;b.Rod(7,new Vector3(x-.010f,.022f,0),new Vector3(x+.010f,.022f,0),.022f,.022f,14);b.Rod(0,new Vector3(x-.0106f,.022f,0),new Vector3(x+.0106f,.022f,0),.018f,.018f,14);b.Rod(17,new Vector3(x-.0112f,.022f,0),new Vector3(x+.0112f,.022f,0),.008f,.008f,10);}break;
+                case TownItem.Look.Chicken:b.Rod(0,V(0),V(.008f),.068f,.072f,20);for(int i=0;i<6;i++){double a=i*1.05;var p=new Vector3((float)Math.Cos(a)*.034f,.010f+(i%2)*.012f,(float)Math.Sin(a)*.034f);b.Rod(i%2==0?17:9,p,p+new Vector3(.012f,.026f,.004f),.019f,.013f,9);}break;
+                case TownItem.Look.Fruit:b.Rod(16,V(0),V(.022f),.018f,.036f,14);b.Rod(16,V(.022f),V(.045f),.036f,.036f,14);b.Rod(16,V(.045f),V(.066f),.036f,.016f,14);b.Rod(8,V(.060f),V(.082f,.004f),.003f,.002f,5);break;
+                case TownItem.Look.Snack:b.Box(17,-.055f,.055f,0,.15f,-.018f,.018f);b.Box(19,-.05f,.05f,.05f,.11f,-.0195f,.0195f);break;
+                case TownItem.Look.Medicine:b.Box(0,-.03f,.03f,0,.045f,-.012f,.012f);b.Box(21,-.031f,.031f,.012f,.028f,-.013f,.013f);break;
+                default:b.Box(9,-.06f,.06f,0,.10f,-.04f,.04f);break;
+            }
+            return foodMeshes[look]=b.Make(look.ToString());
+        }
+
+        // ---- The display ----
+
+        private string VenuePrompt()
+        {
+            if(cprOn)return Say("박자에 맞춰 누르기 ","Press in time ")+cprBeats.Count+" / 11";
+            if(seatOn!=null){if(seatShare<1)return null;if(trayAt==TrayAt.Table&&order?.Now==TownOrder.State.Served)return eats?Say("잠시 멈추기","Pause"):Say("먹기","Eat");if(seatOn.Arg==1&&indoor?.Site?.Sort==SpatialCityVenues.Sort.Church)return prays?Say("기도 마치기","Finish"):Say("기도하기","Pray");return CanCall?Say("직원 불러 주문하기","Call the clerk"):Say("일어나기","Stand up");}
+            return thingNear!=null?ThingText(thingNear):null;
+        }
+        private void DrawVenueNote(float w)
+        {
+            if(menuLabel==null)return;var lines=new List<(string Left,string Right)>();
+            if(OnFoot&&(inRoom>=0||InShop)||drive!=null&&driveSite!=null)lines.Add((Say("계좌","Account"),Won(wallet.Account)));if(lines.Count>0)lines.Add((Say("현금","Cash"),Won(wallet.Cash)));if(basket.Count>0)lines.Add((Say("장바구니 ","Basket ")+basket.Count,Won(BasketSum)));
+            if(queueNumber>0&&queueHouse==indoor&&OnFoot)lines.Add((Say("대기번호 ","Number ")+queueNumber,queueDesk<0?Say("대기 중","waiting"):(queueDesk+1)+Say("번 호출"," calls")));var o=drive?.Order??order;
+            if(o!=null&&o.Number>0&&(o.Now==TownOrder.State.Cooking||o.Now==TownOrder.State.Ready))lines.Add((Say("주문 ","Order ")+o.Number,o.Now==TownOrder.State.Ready?Say("나왔습니다","ready"):Say("조리 중 ","cooking ")+Math.Ceiling(Math.Max(0,o.ReadyAt-VenueNow)).ToString("0")+Say("초"," s")));if(ticket)lines.Add((Say("승차권","Ticket"),ticketUsed?Say("사용 중","in use"):"1"));
+            if(lines.Count==0)return;float x=w-246,y=22;UiBox(x,y,224,14+lines.Count*26,UiPanel,10);y+=7;foreach(var l in lines){UiLabel(Scaled(x+14,y,120,26),l.Left,menuLabel,UiMuted);UiLabel(Scaled(x+90,y,120,26),l.Right,menuRight,UiText);y+=26;}
+        }
+        private void DrawDriveThru(float w,float h)
+        {
+            if(OnFoot||!CityActive)return;if(driveSite!=null)DrawVenueNote(w);if(InShop){DrawChoices(w,h);return;}if(driveSite==null)return;
+            if(driveAt!=DriveThru.Stop.None){Prompt(w,h-110,driveAt==DriveThru.Stop.Order?Say("드라이브스루 주문하기","Order here"):driveAt==DriveThru.Stop.Pay?Say("계산하기","Pay here"):Say("음식 받기","Fetch your food"));return;}
+            if(drive==null)return;string next=drive.Next==DriveThru.Stop.Order?Say("메뉴판 옆에 차를 세우세요","Stop beside the board"):drive.Next==DriveThru.Stop.Pay?Say("다음: 계산 창구","Next: the window to pay"):Say("다음: 음식 받는 창구","Next: the window for the food");float wide=menuLabel.CalcSize(new GUIContent(next)).x/menuScale+36;UiBox(w*.5f-wide*.5f,24,wide,36,UiPanel,10);UiLabel(Scaled(w*.5f-wide*.5f,24,wide,35),next,menuValue,UiText);
+        }
+
+        // ---- The end ----
+
+        private void ReleaseVenues()
+        {
+            FreeClerk();if(footWorld!=null)footWorld.House=null;indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;if(foot!=null)fallsSeen+=foot.Falls;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
+        }
+        private void ForgetVenues()
+        {
+            houses.Clear();indoor=null;drive=null;order=null;foreach(var g in venueThings)if(g!=null)Destroy(g);venueThings.Clear();tray=heldThing=cart=train=driveBag=null;for(int i=0;i<4;i++)televisions[i]=null;for(int i=0;i<3;i++)flaps[i]=null;trayAt=TrayAt.None;queueNumber=0;queueHouse=orderHouse=null;
+        }
+    }
+}
+#endif

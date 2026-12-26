@@ -77,13 +77,23 @@ namespace VectorLab.Research
                 int target=!gameSettings.VSync&&gameSettings.FrameLimit>0?gameSettings.FrameLimit:AutoScaleTarget;
                 if(autoScale.Next(gpuMs,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
             }
-            if(drivingCamera!=null)GraphicsRenderer?.Surround(cityFixed||OnFoot||solver==null?drivingCamera.transform.position:transform.TransformPoint(DrivingCenter),dt);
+            if(drivingCamera!=null)GraphicsRenderer?.Surround(SurroundedAt(),dt);
             countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}
             if(countedTime<.5f)return;
             shownFps=countedFrames/countedTime;
             fpsText=FormattableString.Invariant($"{shownFps:F0} FPS   GPU {(countedGpu>0?(shownGpu/countedGpu).ToString("F1",System.Globalization.CultureInfo.InvariantCulture):"-")} ms   {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale)*100:F0}%");
             countedTime=0;countedFrames=countedGpu=0;shownGpu=0;
         }
+        // Light that bounces takes its colour from what stands around here. So it belongs to the person or the car, never to the eye:
+        // else walls turn red as soon as the eye swings past a red post. In a workshop its middle, away from the posts.
+        private Vector3 SurroundedAt()
+        {
+            if(tourPerson is Vector3 there)return Room(there);
+            if(cityFixed||solver==null)return drivingCamera.transform.position;
+            return Room(OnFoot&&footView!=null?transform.TransformPoint(footView.InFront(Vector3.zero))+Vector3.up*.9f:transform.TransformPoint(DrivingCenter));
+            Vector3 Room(Vector3 at)=>CityActive&&SpatialCityStation.InWorkshop(at,out var middle)?middle+Vector3.up*.6f:at;
+        }
+        private Vector3? tourPerson;
         private void DrawFrameCounter()
         {
             if(!gameSettings.ShowFps||Event.current.type!=EventType.Repaint)return;

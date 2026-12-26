@@ -41,7 +41,7 @@ namespace VectorLab.Research
         public static void Use(Plan next)
         {
             if(next==Current)return;
-            Choose(next);SpatialCityParking.Relay();SpatialCityStation.Relay();SpatialCityPlaces.Forget();SpatialCityScenery.Forget();
+            Choose(next);SpatialCityParking.Relay();SpatialCityVenues.Forget();SpatialCityStation.Relay();SpatialCityPlaces.Forget();SpatialCityScenery.Forget();
         }
         private static void Choose(Plan next)
         {

@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VectorLab.Research;
+
+namespace VectorLab
+{
+    // The larger places of the towns: all of them are there, one gets to everything in them on foot, and what they offer works.
+    public static class VenueChecks
+    {
+        private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Venues: "+message);}
+        private static string F(FormattableString s)=>FormattableString.Invariant(s);
+        public static void Places(){There();SpatialCity.Use(SpatialCity.Plan.Seoul);try{There();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        private static void There()
+        {
+            var all=SpatialCityVenues.All;var count=new Dictionary<SpatialCityVenues.Sort,int>();foreach(var s in all)count[s.Sort]=count.TryGetValue(s.Sort,out int n)?n+1:1;string missing="";
+            foreach(var d in SpatialCityVenues.Designs)if(!count.TryGetValue(d.Sort,out int n)||n<d.Count)missing+=" "+d.Sort+" "+n+"/"+d.Count;
+            Require(missing=="","Some have no place in "+SpatialCity.Current+":"+missing);var houses=SpatialCityScenery.Buildings;int own=0,blocked=0,points=0;string bad="";
+            foreach(var h in houses)if(h.Venue!=null)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
+            foreach(var s in all)
+            {
+                foreach(var h in houses)if(h.Venue!=s&&h.Solid)Require(h.X1<=s.GX0+.01f||h.X0>=s.GX1-.01f||h.Z1<=s.GZ0+.01f||h.Z0>=s.GZ1-.01f,F($"{s.Sort} is built into another house at {s.Middle}"));
+                Require(SpatialCityStation.Of(s.Middle.x,s.Middle.z,2)<0,"On a station: "+s.Sort);
+                var world=new FootWorld(field:SpatialCityScenery.CreateField()){House=new Indoor(s)};var seen=new HashSet<int>();
+                foreach(var (at,along,half,high,glass) in world.House.Doors)
+                {
+                    // From the pavement through the door.
+                    float yard=s.Side==0?s.X0-s.GX0:s.Side==1?s.GX1-s.X1:s.Side==2?s.Z0-s.GZ0:s.GZ1-s.Z1;for(float o=-(yard+.2f);o<1;o+=.1f){var p=at+s.Into*o;Require(Free(world,p.x,p.z,SpatialCityScenery.Base+.02),F($"The way into {s.Sort} is blocked {o:F1} m from the door at {p}"));}
+                }
+                for(int room=0;room<world.House.Rooms.Count;room++)
+                {
+                    var r=world.House.Rooms[room];Vector3 from=r.At(s.Design.Doors[0].X,.6f);if(r.Down)from=r.At(ShopRooms.StairWide*.5f,ShopRooms.StairFrom+ShopRooms.StairLong+.5f);if(room>0&&!r.Down)foreach(var t in world.House.Things)if(t.Room==room&&t.What==ShopRooms.Use.Elevator)from=t.At;
+                    var reached=Flood(world,r,from,out const_ g);if(reached==null){bad+=F($"\n{s.Sort} {r.Fit}: no room to stand where one comes in");continue;}
+                    if(r.Up){bool foot=Reached(reached,g,ShopRooms.StairWide*.5f,ShopRooms.StairFrom-.5f,.3f);if(!foot)bad+=F($"\n{s.Sort} {r.Fit}: no way to the stairs");}
+                    foreach(var t in world.House.Things)
+                    {
+                        if(t.Room!=room||t.What==ShopRooms.Use.Staff||t.Taken)continue;points++;r.Local(t.At.x,t.At.z,out float a,out float b);float reach=t.What==ShopRooms.Use.Seat?1.05f:t.What==ShopRooms.Use.Table?1.3f:t.What==ShopRooms.Use.Rack?.6f:.4f;
+                        if(!Reached(reached,g,a,b,reach)){blocked++;if(blocked<60)bad+=F($"\n{s.Sort} {r.Fit}: {t.What} at {a:F1} {b:F1} of {r.W:F1} {r.D:F1}");}
+                    }
+                }
+            }
+            Require(bad=="",F($"{blocked} of {points} out of reach in {SpatialCity.Current}:")+bad);
+            Debug.Log(F($"VECTOR LAB VENUES PASS | {SpatialCity.Current}: {all.Length} places of {count.Count} kinds, {points} things to use within reach"));
+        }
+        // One goes into an ordinary shop as well, and comes to its clerk and its chairs.
+        public static void Shops()
+        {
+            int shops=0,things=0,far=0;string bad="";var lost=new SortedDictionary<string,int>();var cut=new SortedDictionary<string,int>();var field=SpatialCityScenery.CreateField();var wide=new HashSet<int>();var deep=new HashSet<int>();int k=0;
+            foreach(var p in SpatialCityPlaces.All)
+            {
+                if(p.Kind!=SpatialCityPlaces.Kind.Shop)continue;wide.Add((int)((p.Room.R-p.Room.L)*2));deep.Add((int)(p.Room.Depth*4));if(k++%5!=0)continue;shops++;var world=new FootWorld(field:field){House=new Indoor(p)};var r=world.House.Rooms[0];r.Local(p.Door.x,p.Door.z,out float a,out _);
+                for(float o=-.75f;o<.6f;o+=.1f){var q=r.At(a,o);if(!Free(world,q.x,q.z,SpatialCityScenery.Base+.02)){bad+=F($"\n{r.Fit} at {p.Door}: the door is blocked at {o:F1}, room {r.W:F1} {r.D:F1} in {p.House.X0} {p.House.X1} {p.House.Z0} {p.House.Z1} venue {p.House.Venue?.Sort} shops {p.House.Shops} by {What(field,q)}");break;}}
+                var reached=Flood(world,r,r.At(a,.5f),out const_ g);if(reached==null){bad+=F($"\n{r.Fit} at {p.Door}: no room inside");continue;}
+                foreach(var t in world.House.Things){if(t.What==ShopRooms.Use.Table||t.Taken)continue;things++;r.Local(t.At.x,t.At.z,out float x,out float z);if(!Reached(reached,g,x,z,t.What==ShopRooms.Use.Staff?2.2f:t.What==ShopRooms.Use.Seat?1.05f:.75f)){far++;string key=r.Fit+" "+t.What;lost[key]=lost.TryGetValue(key,out int c0)?c0+1:1;}else{string key=r.Fit+" "+t.What;cut[key]=cut.TryGetValue(key,out int c1)?c1+1:1;}}
+            }
+            Require(bad=="","Shops one cannot enter:"+bad);string which="";foreach(var q in lost)which+=F($"\n{q.Key} {q.Value} lost, {(cut.TryGetValue(q.Key,out int c2)?c2:0)} reached");Require(far<things*.12f,F($"{far} of {things} things in the shops are out of reach{which}"));Require(wide.Count>=5&&deep.Count>=5,F($"Shops differ in size: {wide.Count} widths, {deep.Count} depths"));
+            Debug.Log(F($"VECTOR LAB SHOPS PASS | {shops} shops entered, {things-far} of {things} things within reach, {wide.Count} widths, {deep.Count} depths"));
+        }
+        private static string What(SpatialObstacleField field,Vector3 q)
+        {var near=new int[SpatialObstacleField.Slots];int n=field.Select(q.x,q.z,.6f,near);string all="";for(int i=0;i<n;i++){var b=field.Box(near[i]);if(b.Max.y>.4f&&b.Min.x-.35<q.x&&b.Max.x+.35>q.x&&b.Min.z-.35<q.z&&b.Max.z+.35>q.z)all+=F($"[{b.Min} {b.Max}]");}return all;}
+        // Buying, cooking, eating, and the money for it.
+        public static void Trade()
+        {
+            var w=new TownWallet();int all=w.Account+w.Cash;Require(w.Withdraw(100000)&&w.Account+w.Cash==all&&!w.Withdraw(int.MaxValue)&&w.Deposit(50000)&&!w.Deposit(1000000000)&&!w.Pay(-5)&&!w.PayCash(-1),"Money moves and does not appear");
+            Require(w.Borrow(1000000)&&w.Loan==1000000&&!w.Borrow(TownWallet.MostLoan)&&w.Repay()==1000000&&w.Loan==0&&w.Account+w.Cash==all,"A loan is paid back");
+            foreach(ShopRooms.Fit fit in Enum.GetValues(typeof(ShopRooms.Fit)))
+            {
+                var menu=TownMenus.Of(fit);if(menu==null)continue;foreach(var item in menu)
+                {
+                    Require(item.Eaten&&item.Won>0&&item.Korean!=""&&item.English!="","Sold and eaten: "+item.English);var o=new TownOrder();Require(!o.Place(w,0)&&o.Add(item)&&o.Add(menu[0]),"An empty order is none");int before=w.Account,sum=o.Sum;Require(o.Place(w,10)&&w.Account==before-sum&&!o.Add(item)&&!o.Place(w,10),"Paid once");
+                    Require(!o.Step(10.5)&&!o.Serve()&&o.ReadyAt<40&&o.Step(o.ReadyAt)&&!o.Step(99)&&o.Serve(),"It takes its time in the kitchen");int bites=0;for(int turn=0;turn<60&&o.Now==TownOrder.State.Served;turn++){int i=o.Next(turn);float left=o.Left(i);o.Bite(i);bites++;Require(o.Left(i)<left,"Every bite counts");}
+                    Require(o.Now==TownOrder.State.Eaten&&bites==item.Bites+menu[0].Bites&&o.Next(0)<0,"Eaten up: "+item.English);w.Deposit(0);if(w.Account<100000)w.Borrow(1000000);
+                }
+            }
+            var poor=new TownWallet();while(poor.Pay(500000)){}var dear=new TownOrder();for(int i=0;i<6;i++)dear.Add(TownMenus.Pub[0]);while(poor.Pay(10000)){}Require(!dear.Add(TownMenus.Pub[1])&&!dear.Place(poor,0)&&dear.Now==TownOrder.State.Choosing,"No food without money");
+            foreach(int sheet in new[]{16,17,18,19,20,21,22,23,24,26,27,28,30,32,35,56})foreach(var item in TownMenus.Shelf(sheet,ShopRooms.Fit.Market))Require(item.Won>0,"Goods have a price");
+            Debug.Log(F($"VECTOR LAB TRADE PASS | {w.Spent} won spent, {TownMenus.Burger.Length+TownMenus.Coffee.Length+TownMenus.Korean.Length+TownMenus.Kitchen.Length} dishes and more"));
+        }
+        // The lane of the burger house: wide enough for the car, level, open to the street, and a clerk gets to every table.
+        public static void Lanes(){Lane();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Lane();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        private static void Lane()
+        {
+            var terrain=SpatialTerrain.CreateCity();var field=SpatialCityScenery.CreateField();var near=new int[SpatialObstacleField.Slots];int lots=0,seats=0,served=0;double least=9;
+            foreach(var s in SpatialCityVenues.All)
+            {
+                if(s.Lot)
+                {
+                    lots++;var line=DriveThru.Line(s);var stops=new HashSet<DriveThru.Stop>();for(int i=0;i+1<line.Length;i++)
+                    {
+                        var d=line[i+1]-line[i];float l=d.magnitude;var way=d/l;var side=new Vector3(way.z,0,-way.x);for(float t=0;t<l;t+=.25f)
+                        {
+                            var c=line[i]+way*t;stops.Add(DriveThru.Where(s,c,way));double slopeMost=0;foreach(float a in new[]{-2.3f,0,2.3f})foreach(float b in new[]{-.95f,0,.95f})
+                            {
+                                var p=c+way*a+side*b;terrain.Height(p.x,p.z,out double dx,out double dz);if(s.Kerb-p.x>.7f)slopeMost=Math.Max(slopeMost,Math.Sqrt(dx*dx+dz*dz));int n=field.Select(p.x,p.z,1.2f,near);
+                                for(int k=0;k<n;k++){var box=field.Box(near[k]);if(box.Max.y<.3f)continue;double ex=Math.Max(0,Math.Max(box.Min.x-p.x,p.x-box.Max.x)),ez=Math.Max(0,Math.Max(box.Min.z-p.z,p.z-box.Max.z)),gap=Math.Sqrt(ex*ex+ez*ez);if(s.Kerb-p.x<0)continue;least=Math.Min(least,gap);Require(gap>.12,F($"Something in the lane at {p}: {box.Min} to {box.Max}, side {b}"));}
+                            }
+                            Require(slopeMost<.12,F($"The lane is level at {c}: {slopeMost:F2}"));
+                        }
+                    }
+                    Require(stops.Count==4,"All three stops lie on the way: "+stops.Count);
+                }
+                if(!s.Design.Food)continue;var house=new Indoor(s);
+                for(int room=0;room<house.Rooms.Count;room++)
+                {
+                    Indoor.Thing clerk=null;foreach(var t in house.Things)if(t.Room==room&&t.What==ShopRooms.Use.Staff)clerk=t;if(clerk==null)continue;
+                    foreach(var t in house.Things)if(t.Room==room&&t.What==ShopRooms.Use.Seat){seats++;var way=house.Route(room,clerk.At,t.At);if(way!=null&&(way[way.Count-1]-t.At).magnitude<1.5f)served++;}
+                }
+            }
+            Require(lots==2,"Two burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
+        }
+        // Up the stairs and down again on foot, step by step as the game does it.
+        public static void Stairs()
+        {
+            int climbed=0;foreach(var s in SpatialCityVenues.All)
+            {
+                var house=new Indoor(s);var r=house.Rooms[0];if(!r.Up)continue;double y=r.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
+                var world=new FootWorld(Ground,SpatialCityScenery.CreateField()){House=house};var from=r.At(.8f,.8f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(r.Into.z,r.Into.x));float top=house.Rooms[1].Corner.y;
+                void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Length<.15?default:d.Normalized,false,world);y=Ground(p.Position.X,p.Position.Z);}}
+                Go(r.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top)<.05,F($"Up the stairs of {s.Sort}: at {y:F2} m of {top:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));Go(r.At(.8f,.7f),11);Require(Math.Abs(y-r.Corner.y)<.05,F($"Down the stairs of {s.Sort}: at {y:F2}"));climbed++;
+            }
+            Require(climbed>8,"Houses with two storeys: "+climbed);Debug.Log(F($"VECTOR LAB STAIRS PASS | {climbed} houses climbed on foot"));
+        }
+        private struct const_{public float Step;public int NX,NZ;}
+        private static bool Free(FootWorld w,double x,double z,double y){foreach(var b in w.Solids(new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,y))if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,out _,out _))return false;return true;}
+        private static bool[] Flood(FootWorld w,Indoor.Room r,Vector3 from,out const_ g)
+        {
+            const float step=.1f;g=new const_{Step=step,NX=(int)(r.W/step)+1,NZ=(int)(r.D/step)+1};int nx=g.NX,nz=g.NZ;var seen=new bool[nx*nz];var state=new sbyte[nx*nz];double y=r.Corner.y;
+            bool Open(int i,int k){int c=i+k*nx;if(state[c]==0){var p=r.At(i*step,k*step);state[c]=(sbyte)(!((r.Up||r.Down)&&Indoor.Room.OnStairs(i*step,k*step))&&Free(w,p.x,p.z,y)?1:-1);}return state[c]>0;}
+            r.Local(from.x,from.z,out float a,out float b);int s0=-1;for(int i=-4;i<=4&&s0<0;i++)for(int k=-4;k<=4;k++){int x=(int)(a/step)+i,z=(int)(b/step)+k;if(x>=0&&z>=0&&x<nx&&z<nz&&Open(x,z)){s0=x+z*nx;break;}}if(s0<0)return null;
+            var next=new Queue<int>();next.Enqueue(s0);seen[s0]=true;while(next.Count>0){int c=next.Dequeue(),x=c%nx,z=c/nx;foreach(var (i,k) in new[]{(1,0),(-1,0),(0,1),(0,-1)}){int q=x+i,v=z+k;if(q<0||v<0||q>=nx||v>=nz||seen[q+v*nx]||!Open(q,v))continue;seen[q+v*nx]=true;next.Enqueue(q+v*nx);}}
+            return seen;
+        }
+        private static bool Reached(bool[] seen,const_ g,float a,float b,float reach)
+        {int n=(int)(reach/g.Step)+1,x=(int)(a/g.Step),z=(int)(b/g.Step);for(int i=-n;i<=n;i++)for(int k=-n;k<=n;k++){int q=x+i,v=z+k;if(q<0||v<0||q>=g.NX||v>=g.NZ||!seen[q+v*g.NX])continue;float dx=q*g.Step-a,dz=v*g.Step-b;if(dx*dx+dz*dz<=reach*reach)return true;}return false;}
+    }
+}

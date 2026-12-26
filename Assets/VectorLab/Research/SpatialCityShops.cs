@@ -15,16 +15,20 @@ namespace VectorLab.Research
             // The window, and the room behind it, along the wall.
             public float L,R,Lo,Hi,Inner,Depth;
             public bool DoorLeft;
-            public ShopRooms.Fit Fit=>(ShopRooms.Fit)fits[Sign];
+            // A hall of one of the larger places.
+            public SpatialCityVenues.Hall Hall;
+            public ShopRooms.Fit Fit=>Hall!=null?Hall.Fit:(ShopRooms.Fit)fits[Sign];
+            public float Y=>Hall!=null?Hall.Y:0;
+            public float Tall=>Hall!=null?Hall.Tall:ShopRooms.High;
             private bool Turned=>Side==0||Side==3;
             public Vector3 Into=>MapBuilder.Normal(Side)*-1;
             private Vector3 Right=>Side<2?new Vector3(0,0,Turned?-1:1):new Vector3(Turned?-1:1,0,0);
             // Left corner of the floor for somebody who looks in.
-            public Vector3 Corner{get{float a=Turned?Hi:Lo;return Side<2?new Vector3(Inner,Base+.02f,a):new Vector3(a,Base+.02f,Inner);}}
-            public Vector3 Middle{get{float a=(L+R)*.5f;return Side<2?new Vector3(Inner,Base+1.4f,a):new Vector3(a,Base+1.4f,Inner);}}
+            public Vector3 Corner{get{float a=Turned?Hi:Lo;return Side<2?new Vector3(Inner,Base+.02f+Y,a):new Vector3(a,Base+.02f+Y,Inner);}}
+            public Vector3 Middle{get{float a=(L+R)*.5f;return Side<2?new Vector3(Inner,Base+1.4f+Y,a):new Vector3(a,Base+1.4f+Y,Inner);}}
             public Vector3 At(float x,float z)=>Corner+Right*x+Into*z;
             public Vector3 Turn(Vector3 way)=>Right*way.x+Into*way.z;
-            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Hi-Lo,Depth,DoorLeft!=Turned,Seed,Sign,plan);
+            public ShopRooms Fill(bool plan=false)=>Hall!=null?Hall.Fill(plan):new ShopRooms(Fit,Hi-Lo,Depth,DoorLeft!=Turned,Seed,Sign,plan);
         }
         private static readonly List<ShopSpace> rooms=new List<ShopSpace>();
         public static IReadOnlyList<ShopSpace> Rooms=>rooms;
@@ -42,11 +46,11 @@ namespace VectorLab.Research
             return entrance?ShopKinds-Lobbies+h.Seed%Lobbies:d.Index(ShopKinds-Lobbies);
         }
         private static bool DoorLeft(Building h,int side,int s)
-        {int count=CountOf(h,side);if(Yields(h,side,s,count))return s!=0;return new Dice(h.Seed*37+side*101+s).Next()<.5f;}
+        {int count=CountOf(h,side);if(count==1&&side>1&&Corner(h,side,true)!=Corner(h,side,false))return Corner(h,side,false);if(Yields(h,side,s,count))return s!=0;return new Dice(h.Seed*37+side*101+s).Next()<.5f;}
         private static ShopSpace RoomOf(Building h,int side,int s)
         {
             var (count,plane,from,wide)=Front(h,side);float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f,half=(side<2?h.X1-h.X0:h.Z1-h.Z0)*.5f-.5f;
-            var room=new ShopSpace{Side=side,Sign=SignOf(h,side,s),Seed=h.Seed*37+side*101+s,L=l,R=r,Lo=l,Hi=r,Inner=plane+(side%2==0?.3f:-.3f),Depth=Math.Max(2.4f,Math.Min(RoomDeep,half)),DoorLeft=DoorLeft(h,side,s)};
+            var room=new ShopSpace{Side=side,Sign=SignOf(h,side,s),Seed=h.Seed*37+side*101+s,L=l,R=r,Lo=l,Hi=r,Inner=plane+(side%2==0?.3f:-.3f),Depth=Math.Max(2.4f,Math.Min(RoomDeep+((h.Seed/11+s)%5-1)*.55f,half)),DoorLeft=DoorLeft(h,side,s)};
             bool low=s==0&&Corner(h,side,true),high=s==count-1&&Corner(h,side,false);
             if(side<2){if(low||high)room.Depth=CornerDeep;}
             else{float cut=CornerDeep+.42f-.24f;if(low)room.Lo=Math.Min(l+cut,r-2.2f);if(high&&!low)room.Hi=Math.Max(r-cut,l+2.2f);}
@@ -136,7 +140,7 @@ namespace VectorLab.Research
             foreach(var p in m.Fill(true).Spots)
             {
                 var at=m.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;
-                var way=m.Turn(p.Way);double turn=p.Kind==TownPeople.Kind.Sit?0:dice.Range(-.3f,.3f);guests.Add(new Guest(at,Math.Atan2(way.z,way.x)+turn,(int)(dice.Next()*997),p.Kind));
+                var way=m.Turn(p.Way);double turn=p.Kind==TownPeople.Kind.Sit?0:dice.Range(-.3f,.3f);guests.Add(new Guest(at,Math.Atan2(way.z,way.x)+turn,(int)(dice.Next()*997),p.Kind,p.Staff));
             }
             const float low=Base+.02f,top=Base+3.03f,over=Base+2.40f;
             void Bar(float a0,float a1,float y0,float y1,float d0=-.045f,float d1=.045f)=>Clad(b,side,inner,a0,a1,y0,y1,d0,d1,frame);

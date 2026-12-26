@@ -149,7 +149,7 @@ namespace VectorLab
             foreach(var piece in SpatialCityScenery.CreateMeshes())
             {
                 if(piece.Part!=SpatialCityScenery.Part.LineWhite&&piece.Part!=SpatialCityScenery.Part.LineYellow)continue;var v=piece.Mesh.Vertices;
-                for(int i=0;i+3<v.Length;i+=4){double a=(v[i+1]-v[i]).magnitude,b=(v[i+2]-v[i+1]).magnitude;int cm=(int)Math.Round(Math.Min(a,b)*100);widths[cm]=widths.TryGetValue(cm,out int n)?n+1:1;if(cm>100)bad++;}
+                for(int i=0;i+3<v.Length;i+=4){double a=(v[i+1]-v[i]).magnitude,b=(v[i+2]-v[i+1]).magnitude;if(piece.Mesh.Normals[i].y<.9f||Math.Min(a,b)<.03)continue;int cm=(int)Math.Round(Math.Min(a,b)*100);widths[cm]=widths.TryGetValue(cm,out int n)?n+1:1;if(cm>100)bad++;}
             }
             var log=new System.Text.StringBuilder();foreach(var w in widths)if(w.Value>=20)log.Append(F($" {w.Key} cm x{w.Value}"));
             // What they fill of the driver's view, who sits 1.11 m above the road.
