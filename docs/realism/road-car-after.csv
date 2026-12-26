@@ -1,0 +1,158 @@
+quantity,value
+1 body bounce Hz,1.5555
+1 centre of mass height m,0.7315
+1 creep in 5 s m,0.0002
+1 damping ratio,0.4734
+1 front load share,0.5625
+1 loads / weight,1.0000
+1 pitch deg,0.0773
+1 right load share,0.5000
+1 roll deg,0.0000
+1 track front m,1.4400
+1 track rear m,1.4400
+1 wheelbase m,3.3020
+2 drift in 200 m, m,0.0001
+2 heading change deg,0.0000
+2 inner rear wheel circle m left,8.6522
+2 inner rear wheel circle m right,8.6522
+2 junction floored tail out deg,0.0000
+2 junction speed after 5 s,8.5681
+2 lock deg left,35.0000
+2 lock deg right,35.0000
+2 turning circle m left,13.2944
+2 turning circle m right,13.2944
+3 coasting at 010 km/h m/s2,0.7157
+3 coasting at 020 km/h m/s2,0.5806
+3 coasting at 040 km/h m/s2,0.3542
+3 coasting at 060 km/h m/s2,0.3100
+3 coasting at 080 km/h m/s2,0.3264
+3 coasting at 100 km/h m/s2,0.3892
+3 coasting at 120 km/h m/s2,0.4640
+3 moves after stop m,0.0029
+3 neutral at 040 km/h m/s2,0.1478
+3 neutral at 080 km/h m/s2,0.2194
+4 0-050 km/h s,2.4000
+4 0-080 km/h s,4.3000
+4 0-096.56 km/h s,5.7333
+4 0-100 km/h s,6.0500
+4 0-120 km/h s,8.0167
+4 0-160 km/h s,13.4833
+4 0-200 km/h s,21.9250
+4 80-120 km/h s,3.9667
+4 cruising at 80 gear,4.0000
+4 cruising at 80 rpm,2373.8792
+4 gentle downs,0.0000
+4 gentle shift 1-2 km/h,31.8141
+4 gentle shift 2-3 km/h,55.9582
+4 gentle shift 3-4 km/h,86.2439
+4 gentle shift 4-5 km/h,115.2461
+4 kickdown answer s,0.2417
+4 most g,0.5993
+4 quarter mile km/h,164.3973
+4 quarter mile s,14.2083
+4 shift 1-2 at km/h,50.9652
+4 shift 1-2 at rpm,5677.5567
+4 shift 2-3 at km/h,91.8364
+4 shift 2-3 at rpm,5830.6251
+4 shift 3-4 at km/h,143.1822
+4 shift 3-4 at rpm,5874.5010
+4 shift 4-5 at km/h,192.5473
+4 shift 4-5 at rpm,5889.0485
+5 a third of the pedal m/s2,4.1992
+5 dive deg,1.3838
+5 dive deg no ABS,1.3843
+5 mean deceleration m/s2,9.5471
+5 mean deceleration m/s2 no ABS,10.0089
+5 most g,1.0326
+5 most g no ABS,1.0325
+5 rolls back m/s,0.0257
+5 rolls back m/s no ABS,0.0251
+5 stop from 100 m,39.8562
+5 stop from 100 m no ABS,38.6346
+5 to 0.6 g s,0.0917
+5 to 0.6 g s no ABS,0.0917
+5 turned deg,0.0000
+5 turned deg no ABS,0.0001
+6 full lock g at 080,0.8588
+6 full lock g at 120,0.8591
+6 full lock slide deg at 080,4.4877
+6 full lock slide deg at 120,5.5424
+6 full throttle slide deg at 080,4.1176
+6 full throttle slide deg at 120,5.5794
+6 lift off slide deg at 080,4.3110
+6 lift off slide deg at 120,5.6443
+6 most body slide deg at 080,4.4584
+6 most body slide deg at 120,5.5424
+6 most g at 080,0.8632
+6 most g at 120,0.8885
+6 roll deg/g at 080,5.8687
+6 roll deg/g at 120,5.8561
+6 understeer deg/g at 080,2.8429
+6 understeer deg/g at 120,2.8231
+7 most g 1.5A left,0.4351
+7 most g 1.5A right,0.4351
+7 most g 3.0A left,0.8598
+7 most g 3.0A right,0.8598
+7 most g 5.0A left,0.9348
+7 most g 5.0A right,0.9348
+7 most g 6.5A left,0.9345
+7 most g 6.5A right,0.9345
+7 most slide deg 1.5A left,2.6103
+7 most slide deg 1.5A right,2.6102
+7 most slide deg 3.0A left,4.9076
+7 most slide deg 3.0A right,4.9076
+7 most slide deg 5.0A left,5.1527
+7 most slide deg 5.0A right,5.1528
+7 most slide deg 6.5A left,5.1403
+7 most slide deg 6.5A right,5.1408
+7 moved aside at 1.07 s m 1.5A left,0.8768
+7 moved aside at 1.07 s m 1.5A right,0.8768
+7 moved aside at 1.07 s m 3.0A left,1.7429
+7 moved aside at 1.07 s m 3.0A right,1.7429
+7 moved aside at 1.07 s m 5.0A left,2.2647
+7 moved aside at 1.07 s m 5.0A right,2.2647
+7 moved aside at 1.07 s m 6.5A left,2.3615
+7 moved aside at 1.07 s m 6.5A right,2.3614
+7 steering for 0.3 g deg,2.0933
+7 yaw answer s,0.3167
+7 yaw left after 1 s 1.5A left,0.0206
+7 yaw left after 1 s 1.5A right,0.0206
+7 yaw left after 1 s 3.0A left,0.0158
+7 yaw left after 1 s 3.0A right,0.0158
+7 yaw left after 1 s 5.0A left,0.0166
+7 yaw left after 1 s 5.0A right,0.0166
+7 yaw left after 1 s 6.5A left,0.0186
+7 yaw left after 1 s 6.5A right,0.0187
+7 yaw left after 1.75 s 1.5A left,0.0018
+7 yaw left after 1.75 s 1.5A right,0.0018
+7 yaw left after 1.75 s 3.0A left,0.0017
+7 yaw left after 1.75 s 3.0A right,0.0016
+7 yaw left after 1.75 s 5.0A left,0.0003
+7 yaw left after 1.75 s 5.0A right,0.0003
+7 yaw left after 1.75 s 6.5A left,0.0002
+7 yaw left after 1.75 s 6.5A right,0.0002
+7 yaw overshoot,0.1118
+8 curve kept hard,0.8869
+8 curve kept lightly,1.5422
+8 deceleration m/s2 hard,8.5297
+8 deceleration m/s2 lightly,4.1870
+8 most combined g hard,1.0128
+8 most combined g lightly,0.7451
+8 most slide deg hard,2.9308
+8 most slide deg lightly,3.6665
+8 stops in s hard,2.2417
+8 stops in s lightly,4.5667
+9 even 0.3 braking m/s2,2.6734
+9 even 1.0 braking m/s2,8.2250
+9 split aside m,0.1549
+9 split aside m no ABS,0.5110
+9 split braking m/s2,5.3646
+9 split braking m/s2 no ABS,8.1412
+9 split most turned deg,4.4405
+9 split most turned deg no ABS,65.1006
+9 split start m/s after 4 s,5.9783
+9 split start m/s after 4 s no TCS,6.1572
+9 split start turned deg,0.0500
+9 split start turned deg no TCS,0.2075
+9 split wheel spin m/s,0.1679
+9 split wheel spin m/s no TCS,32.4452

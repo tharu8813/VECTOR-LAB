@@ -6,16 +6,44 @@ namespace VectorLab.Research
     // Input shaping and camera presentation only. Never modifies solver state.
     public static class RefinedDrivingHandling
     {
-        public const float MaximumSteering=26f;
-        public static float SteeringLimit(float speed)
+        public const float MaximumSteering=26f,DefaultSteeringRate=100f,NeutralSteeringRate=150f,MaximumResearchSteeringRate=200f;
+        public static float SteeringLimit(float speed,float full=MaximumSteering)
         {
             float t=Mathf.Clamp01((Mathf.Abs(speed)-4f)/14f);
-            return MaximumSteering+(11f-MaximumSteering)*t*t*(3-2*t);
+            return full+(11f-full)*t*t*(3-2*t);
         }
-        public static float SteeringStep(float current,float input,float speed,float dt)
+        // A keyboard always asks for full lock. On the road full input means
+        // a .8 g request on plain tyres: the turn geometry for the 3.3 m wheelbase plus the
+        // understeer of RoadFrontStiffness. The pad limit still applies.
+        public const double RoadFrontStiffness=.65,RoadLateralG=.8;
+        // Road cars have the wider tyres and the lighter brakes at the back, so that
+        // the front gives way first and the car runs wide instead of spinning.
+        public const double RoadFrontGrip=.92,RoadRearGrip=1.15,RoadFrontBrake=1.7,RoadRearBrake=.8;
+        public static float RoadSteeringLimit(float speed,double tireGrip=1,float full=MaximumSteering)
         {
+            double v=Math.Max(1,Math.Abs(speed));
+            // Nobody throws a car about at 180 km/h.
+            double calm=1-.2*Math.Max(0,Math.Min(1,(v-35)/15));
+            return Math.Min(SteeringLimit(speed,full),(float)(RoadLateralG*calm*tireGrip*(3.3*9.81/(v*v)+
+                (1/RoadFrontStiffness-1)/RefinedTireFriction.LateralGain)*180/Math.PI));
+        }
+        // Explicit bounded research override of non-neutral slew only.
+        public static float SteeringStep(float current,float input,float speed,float dt,float nonNeutralRate)
+        {
+            if(!(nonNeutralRate>=DefaultSteeringRate&&nonNeutralRate<=MaximumResearchSteeringRate))
+                throw new ArgumentException("Invalid research steering rate");
             float target=Mathf.Clamp(input,-1,1)*SteeringLimit(speed);
-            float rate=Mathf.Abs(input)<.001f?150f:100f;
+            float rate=Mathf.Abs(input)<.001f?NeutralSteeringRate:nonNeutralRate;
+            float delta=target-current;
+            return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
+        }
+        public static float SteeringStep(float current,float input,float speed,float dt,bool road=false,double tireGrip=1,float full=MaximumSteering)
+        {
+            float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed,tireGrip,full):SteeringLimit(speed));
+            // On the road the wheel turns about as fast as hands can turn it.
+            // Back to the middle it helps by itself, however much of the way is asked for.
+            bool back=Mathf.Abs(input)<.001f||road&&(target*current<0||Mathf.Abs(target)<Mathf.Abs(current));
+            float rate=back?(road?70f:NeutralSteeringRate):road?45f:DefaultSteeringRate;
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
         }
@@ -43,7 +71,8 @@ namespace VectorLab.Research
             // with rear capacity, not a discontinuous steering mode change.
             return (float)(command*fade*(.5+.5*rearGrip));
         }
-        public enum CameraMode { Chase, Near, Overhead }
+        // The driver's seat hangs on the drawn car; until there is one it is the chase view.
+        public enum CameraMode { Chase, Near, Overhead, Driver }
         public readonly struct CameraPose
         {
             public readonly Vector3 Position,Look;
@@ -54,9 +83,12 @@ namespace VectorLab.Research
         {
             heading.y=0;
             heading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
-            float t=Mathf.Clamp01(Mathf.Abs(speed)/18f);
-            float distance=7+2*t,height=3.4f+.6f*t,look=1.5f+1.5f*t,fov=48+10*t;
-            if(mode==CameraMode.Near){distance=4.5f+t;height=2.2f;look=1.8f+1.5f*t;fov=55+8*t;}
+            // Most of it in town, the last of it only on a fast road, so that speed goes on being felt.
+            float t=Mathf.Clamp01(Mathf.Abs(speed)/42f);t*=2-t;
+            // Close behind and hardly higher than the roof: the car stands large in the lower half, the road ahead over it.
+            // Always as far away; only the view gets a little wider with speed.
+            float distance=5.3f,height=.74f,look=2.6f,fov=52+5.8f*t;
+            if(mode==CameraMode.Near){distance=4.3f;height=.95f;look=2.8f;fov=57+5.4f*t;}
             else if(mode==CameraMode.Overhead){distance=4;height=11;look=1;fov=55;}
             Vector3 anchor=center+Vector3.up*.6f;
             return new CameraPose(anchor-heading*distance+Vector3.up*height,anchor+heading*look,fov);

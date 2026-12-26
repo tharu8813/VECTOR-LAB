@@ -36,8 +36,12 @@ namespace VectorLab.Research
         {
             public readonly int LeftBeam, RightBeam;
             public readonly float Stiffness;
-            public BendSpec(int leftBeam, int rightBeam, float stiffness)
-            { LeftBeam = leftBeam; RightBeam = rightBeam; Stiffness = stiffness; }
+            // Optional: angle in radians a fold may spring back by, rate at
+            // which anything beyond it becomes permanent, and N*m*s/rad.
+            public readonly float YieldAngle, PlasticRate, Damping;
+            public bool Folds => PlasticRate > 0 || Damping > 0;
+            public BendSpec(int leftBeam, int rightBeam, float stiffness, float yieldAngle = 0, float plasticRate = 0, float damping = 0)
+            { LeftBeam = leftBeam; RightBeam = rightBeam; Stiffness = stiffness; YieldAngle = yieldAngle; PlasticRate = plasticRate; Damping = damping; }
         }
 
         private readonly struct BendJoint
@@ -217,6 +221,8 @@ namespace VectorLab.Research
         public Vector3 FaceContactSupportImpulse { get; private set; }
         public double FaceContactCorrectionDistance { get; private set; }
         private readonly bool constrainRestingContact;
+        // Any number of frictionless boxes, next to an unconstrained plane.
+        private readonly bool constrainBoxRestingContact;
         private readonly bool coupledRestingContact;
         private readonly bool velocityRestingContact,auditDiscreteStages,predictiveRestingContact;
         public double VelocityConstraintKineticLoss { get; private set; }
@@ -229,7 +235,7 @@ namespace VectorLab.Research
         public double CrushStageResidual { get; private set; }
         public double StageResidualSum=>ConstitutiveStageResidual+DriftStageResidual+ContactStageResidual+CrushStageResidual;
         private double StageEnergy()=>FrozenPotential()+CrushAbsorbedWork()+TotalContactKineticLoss+
-            AxialDampingLoss+AxialPlasticLoss+FractureEnergyLoss-ContactProjectionEnergy+PreciseKineticEnergy();
+            AxialDampingLoss+AxialPlasticLoss+BendDampingLoss+BendPlasticLoss+FractureEnergyLoss-ContactProjectionEnergy+PreciseKineticEnergy();
         private double PreciseKineticEnergy()
         {
             double total=0;
@@ -286,17 +292,21 @@ namespace VectorLab.Research
         public double FractureEnergyLoss { get; private set; }
         // Signed change in frozen-state structural potential during contact projection.
         public double ContactProjectionEnergy { get; private set; }
+        // The only energy term whose cost grows with contacts. Nothing in the
+        // motion depends on it, so the game leaves it out; the balance is then unavailable.
+        public bool TrackProjectionEnergy { get; set; }=true;
         public double ContactNormalLoss => TotalContactKineticLoss-ContactFrictionLoss;
         public double EnergyBalanceResidual()
         {
             if(!trackEnergy) throw new InvalidOperationException("Energy tracking is disabled.");
+            if(!TrackProjectionEnergy) throw new InvalidOperationException("Projection energy is not tracked.");
             return MechanicalEnergy()+CrushAbsorbedWork()+TotalContactKineticLoss+
-                AxialDampingLoss+AxialPlasticLoss+FractureEnergyLoss-
+                AxialDampingLoss+AxialPlasticLoss+BendDampingLoss+BendPlasticLoss+FractureEnergyLoss-
                 AppliedImpulseWork-AppliedLoadWork-GravityWork-ContactProjectionEnergy-initialTrackedEnergy;
         }
 
         private readonly StaticPlaneContact[] planes;
-        private readonly StaticBoxContact[] boxes;
+        private readonly StaticBoxContact[] boxes,worldBoxes;
         private readonly bool continuousStaticContact;
         private readonly bool continuousSelfContact;
         private readonly long[] sweptSelfPairs;
@@ -312,7 +322,7 @@ namespace VectorLab.Research
         // Immutable contact geometry for read-only visualization/debugging.
         public int PlaneCount => planes.Length;
         public StaticPlaneContact PlaneGeometry(int i)=>planes[i];
-        public StaticBoxContact BoxGeometry(int i)=>boxes[i];
+        public StaticBoxContact BoxGeometry(int i)=>worldBoxes[i];
         public long BoxContactImpulseCount { get; private set; }
         public long PlaneContactImpulseCount { get; private set; }
         public Vector3 BoxContactImpulse { get; private set; }
@@ -332,6 +342,31 @@ namespace VectorLab.Research
         public long SelfContactImpulseCount { get; private set; }
 
         public Vector3 ContactImpulse { get; private set; }
+        // A crash adds thousands of tiny impulses to a large float sum; the
+        // carry keeps what each addition would round away.
+        private Vector3 contactImpulseCarry,staticConstraintCarry,boxImpulseCarry,planeImpulseCarry;
+        // The same for motion. A slow sideways creep is smaller than the last
+        // digit of a position and was dropped every substep; a vibrating car
+        // hid that, a well damped one slowly left its line.
+        private Vector3[] positionCarry,velocityCarry;
+        public bool CarryMotionRounding
+        {
+            get=>positionCarry!=null;
+            set
+            {
+                if(value==CarryMotionRounding)return;
+                positionCarry=value?new Vector3[nodes.Length]:null;velocityCarry=value?new Vector3[nodes.Length]:null;
+            }
+        }
+        private void Move(int i,Vector3 change)
+        {
+            if(positionCarry!=null)positions[i]=AddCarried(positions[i],change,ref positionCarry[i]);
+            else positions[i]+=change;
+        }
+        private static Vector3 AddCarried(Vector3 sum,Vector3 value,ref Vector3 carry)
+        {
+            var y=value-carry;var next=sum+y;carry=(next-sum)-y;return next;
+        }
         public double ContactKineticLoss { get; private set; }
         public Vector3 ContactFrictionImpulse { get; private set; }
         public double ContactFrictionLoss { get; private set; }
@@ -367,6 +402,14 @@ namespace VectorLab.Research
                 axialGeometryKernel=value;
             }
         }
+        // Whole axial force pass. Ignored while another axial experiment is
+        // active, because those need the full loop.
+        public IAxialForceKernel AxialForceKernel { get; set; }
+        // Hard crashes can crush a panel triangle to zero area or a rail past
+        // its validated stroke. Off keeps the strict research behavior, which
+        // stops and asks for a reset.
+        public bool ContinueThroughSevereDamage { get; set; }
+        public long AxialForceKernelPasses { get; private set; }
         private readonly System.Threading.Tasks.ParallelOptions axialParallelOptions;
         private readonly Action<int> axialGeometryChunk;
         public int AxialGeometryWorkers { get; }
@@ -400,10 +443,18 @@ namespace VectorLab.Research
         private readonly long[] profileTicks=new long[15];
         public bool StageProfilingEnabled { get; set; }
         // Only skip discrete face/static sweeps after an unchanged complete
-        // non-restitution pass. Never shorten active contact or self sweeps.
+        // pass. Never shorten active contact or self sweeps.
         public bool SkipUnchangedContactSweeps { get; set; }
         public long UnchangedContactSweepsSkipped { get; private set; }
         public bool RejectSeparatedStaticBoxes { get; set; }
+        // Nodes near any plane or box, and the node/box pairs that can touch.
+        // Otherwise every contact sweep tests every node against all of them.
+        public bool CullStaticPairs { get; set; }
+        private const float StaticPairMargin=.25f;
+        private int[] staticNodes,boxPairNodes,boxPairBoxes,nearBoxes;
+        private int staticNodeCount,boxPairCount;
+        private float staticPairAge,staticPairLife=-1;
+        public long StaticPairBuilds { get; private set; }
         public bool RejectSeparatedStaticPlanes { get; set; }
         public long StaticPlaneSeparatedRejected { get; private set; }
         public long StaticPlaneExactQueries { get; private set; }
@@ -462,10 +513,181 @@ namespace VectorLab.Research
             return sum;
         }
         public bool BendActive(int i) => !broken[bends[i].Spec.LeftBeam] && !broken[bends[i].Spec.RightBeam];
-        public Vector3 Position(int i) => positions[i];
+        public Vector3 Position(int i) => positions[i]+Origin;
+        // Floats get coarser away from zero, and the stiff engine casings turn
+        // that rounding into shaking. Internal positions are relative to this
+        // point; Position and BoxGeometry stay in world coordinates.
+        public Vector3 Origin { get; private set; }
+        public Vector3 LocalPosition(int i) => positions[i];
+        // Between ticks only; box count and contact settings stay as built.
+        internal void ReplaceBox(int i,StaticBoxContact world)
+        {
+            if(world==null||world.StaticFriction!=boxes[i].StaticFriction||world.KineticFriction!=boxes[i].KineticFriction||world.Restitution!=boxes[i].Restitution)
+                throw new ArgumentException("Replacement box needs the same material");
+            worldBoxes[i]=world;boxes[i]=world.Relative(Origin);
+            movingBoxTime=0;if(boxReceived!=null)boxReceived[i]=Vector3.zero;
+            if(world.Velocity!=Vector3.zero){movingBoxes=true;boxReceived??=new Vector3[boxes.Length];}
+        }
+        // Boxes that move keep their speed until they are replaced before the next tick.
+        // What the car gave each of them since then, in Ns.
+        private bool movingBoxes;
+        internal bool HasMovingBoxes=>movingBoxes;
+        private float movingBoxTime;
+        private Vector3[] boxReceived;
+        internal Vector3 BoxReceived(int i)=>boxReceived==null?Vector3.zero:boxReceived[i];
+        internal Vector3 BoxShift(StaticBoxContact box)=>box.Velocity*movingBoxTime;
+        // The whole car turned about the vertical through the origin, by quarters to the left. Only before the first tick.
+        internal void Face(int quarters)
+        {
+            if(ElapsedTime!=0)throw new InvalidOperationException("Only at rest");
+            for(int i=0;i<positions.Length;i++)positions[i]=Quarter(positions[i],quarters);
+        }
+        internal static Vector3 Quarter(Vector3 p,int quarters){for(int k=quarters&3;k>0;k--)p=new Vector3(-p.z,p.y,p.x);return p;}
+        // Turned about a place and carried to another one, as it stands, and moving from there on.
+        internal static Vector3 Turned(Vector3 p,float sine,float cosine)=>new Vector3(p.x*cosine+p.z*sine,p.y,-p.x*sine+p.z*cosine);
+        internal void Put(Vector3 about,float sine,float cosine,Vector3 to,Vector3 speed)
+        {
+            if(planes.Length!=0)throw new InvalidOperationException("Only on a road");
+            var origin=new Vector3((float)Math.Round(to.x/128)*128,0,(float)Math.Round(to.z/128)*128);about-=Origin;to-=origin;Origin=origin;
+            for(int i=0;i<positions.Length;i++){positions[i]=Turned(positions[i]-about,sine,cosine)+to;velocities[i]=Turned(velocities[i],sine,cosine)+speed;}
+            if(positionCarry!=null){Array.Clear(positionCarry,0,positionCarry.Length);Array.Clear(velocityCarry,0,velocityCarry.Length);}
+            for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
+            // Nothing found near the old place counts here.
+            staticPairAge=0;staticPairLife=-1;if(patchValid!=null)Array.Clear(patchValid,0,patchValid.Length);if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
+        }
+        // The whole car to another place of the map, as it is.
+        internal void Relocate(Vector3 by)
+        {
+            foreach(var plane in planes)
+                if(Vector3.Dot(plane.Normal,by)!=0)throw new ArgumentException("Only along the contact planes");
+            Origin+=by;for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
+        }
+        internal void ShiftOrigin(Vector3 delta)
+        {
+            foreach(var plane in planes)
+                if(Vector3.Dot(plane.Normal,delta)!=0)throw new ArgumentException("Origin can only move along the contact planes");
+            Origin+=delta;
+            for(int i=0;i<positions.Length;i++)positions[i]-=delta;
+            for(int i=0;i<boxes.Length;i++)boxes[i]=worldBoxes[i].Relative(Origin);
+        }
         public Vector3 Velocity(int i) => velocities[i];
+        public float InverseNodeMass(int i) => InverseMass(i);
         public float OriginalLength(int i) => originalLengths[i];
         public float RestLength(int i) => restLengths[i];
+        // Permanent fold of a joint in radians; zero is straight.
+        private float[] foldAngles;
+        // |u+v|^2 at the yield angle: below it a straight joint cannot fold.
+        private float[] foldLimits;
+        public float FoldAngle(int i) => foldAngles[i];
+        public double BendPlasticLoss { get; private set; }
+        public double BendDampingLoss { get; private set; }
+        private bool damaged;
+        // Any broken beam or folded joint since the last reset.
+        public bool Damaged => damaged;
+        private int[] settleParent;
+        private bool[] settleAttached;
+        private long settleRevision = -1;
+        private int settleRoot = -1;
+        // Torn joints and folded sheets rub where the model has free hinges.
+        // Takes that part of the motion of everything still attached to the
+        // root node away which is not motion of the whole: the rigid velocity
+        // and spin, and so both momenta, stay the same.
+        public void SettleDamage(int root, float rate, float dt, bool whole = false)
+        {
+            if (root < 0 || root >= nodes.Length || !Finite(rate) || rate < 0 || !Finite(dt) || dt < 0) throw new ArgumentException("Invalid settling");
+            if (!damaged && !whole || rate == 0 || dt == 0) return;
+            if (settleParent == null) { settleParent = new int[nodes.Length]; settleAttached = new bool[nodes.Length]; }
+            if (settleRevision != TopologyRevision || settleRoot != root)
+            {
+                for (int i = 0; i < nodes.Length; i++) settleParent[i] = i;
+                for (int i = 0; i < beams.Length; i++) if (!broken[i]) settleParent[SettleRoot(beams[i].A)] = SettleRoot(beams[i].B);
+                for (int i = 0; i < nodes.Length; i++) settleAttached[i] = !nodes[i].Fixed && SettleRoot(i) == SettleRoot(root);
+                settleRevision = TopologyRevision; settleRoot = root;
+            }
+            double mass = 0, cx = 0, cy = 0, cz = 0, vx = 0, vy = 0, vz = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!settleAttached[i]) continue;
+                double m = nodes[i].Mass; var p = positions[i]; var v = velocities[i]; mass += m;
+                cx += m * p.x; cy += m * p.y; cz += m * p.z; vx += m * v.x; vy += m * v.y; vz += m * v.z;
+            }
+            if (mass <= 0) return;
+            cx /= mass; cy /= mass; cz /= mass; vx /= mass; vy /= mass; vz /= mass;
+            double lx = 0, ly = 0, lz = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!settleAttached[i]) continue;
+                double m = nodes[i].Mass, x = positions[i].x - cx, y = positions[i].y - cy, z = positions[i].z - cz;
+                double u = velocities[i].x - vx, v = velocities[i].y - vy, w = velocities[i].z - vz;
+                lx += m * (y * w - z * v); ly += m * (z * u - x * w); lz += m * (x * v - y * u);
+                xx += m * (y * y + z * z); yy += m * (x * x + z * z); zz += m * (x * x + y * y);
+                xy -= m * x * y; xz -= m * x * z; yz -= m * y * z;
+            }
+            double a = yy * zz - yz * yz, b = xz * yz - xy * zz, c = xy * yz - xz * yy, determinant = xx * a + xy * b + xz * c;
+            // A few nodes in a line have no defined spin.
+            if (!(determinant > 1e-9 * xx * yy * zz)) return;
+            double wx = (a * lx + b * ly + c * lz) / determinant;
+            double wy = (b * lx + (xx * zz - xz * xz) * ly + (xy * xz - xx * yz) * lz) / determinant;
+            double wz = (c * lx + (xy * xz - xx * yz) * ly + (xx * yy - xy * xy) * lz) / determinant;
+            double keep = Math.Exp(-(double)rate * dt), loss = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!settleAttached[i]) continue;
+                double x = positions[i].x - cx, y = positions[i].y - cy, z = positions[i].z - cz;
+                double rx = vx + wy * z - wz * y, ry = vy + wz * x - wx * z, rz = vz + wx * y - wy * x;
+                double u = velocities[i].x - rx, v = velocities[i].y - ry, w = velocities[i].z - rz;
+                double before = trackEnergy ? NodeKineticEnergy(i) : 0;
+                velocities[i] = new Vector3((float)(rx + keep * u), (float)(ry + keep * v), (float)(rz + keep * w));
+                if (trackEnergy) loss += before - NodeKineticEnergy(i);
+            }
+            BendDampingLoss += loss;
+        }
+        private int SettleRoot(int i) { while (settleParent[i] != i) i = settleParent[i] = settleParent[settleParent[i]]; return i; }
+        private static double BendAngle(Vector3 u, Vector3 v) => 2 * Math.Asin(Math.Min(1, .5 * Math.Sqrt((u + v).sqrMagnitude)));
+        // k(1 - cos(angle - fold)); the straight form is more accurate near rest.
+        private double BendPotential(int i, Vector3 u, Vector3 v)
+        {
+            var spec = bends[i].Spec;
+            if (foldAngles[i] == 0) return .5 * spec.Stiffness * (u + v).sqrMagnitude;
+            double s = Math.Sin(.5 * (BendAngle(u, v) - foldAngles[i]));
+            return 2 * spec.Stiffness * s * s;
+        }
+        private void FoldForces(int i, float la, float lc, Vector3 u, Vector3 v, float h, out Vector3 fa, out Vector3 fc)
+        {
+            var joint = bends[i]; var spec = joint.Spec;
+            if (foldAngles[i] == 0)
+            {
+                // Never folded and not about to: the same forces without any
+                // trigonometry. This is every joint of an undamaged car.
+                float open = (u + v).sqrMagnitude;
+                if (open <= foldLimits[i])
+                {
+                    float c = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f);
+                    Vector3 p = (v - c * u) / la, q = (u - c * v) / lc;
+                    float turn = Vector3.Dot(p, velocities[joint.A] - velocities[joint.B]) + Vector3.Dot(q, velocities[joint.C] - velocities[joint.B]);
+                    float drag = spec.Damping * turn / Mathf.Max(.5f * open * (2 - .5f * open), 4e-6f);
+                    if (trackEnergy) BendDampingLoss += (double)drag * turn * h;
+                    fa = -(spec.Stiffness + drag) * p; fc = -(spec.Stiffness + drag) * q;
+                    return;
+                }
+            }
+            double angle = BendAngle(u, v), bent = angle - foldAngles[i], excess = Math.Abs(bent) - spec.YieldAngle;
+            if (excess > 0 && spec.PlasticRate > 0)
+            {
+                double before = trackEnergy ? BendPotential(i, u, v) : 0;
+                foldAngles[i] = (float)Math.Max(0, foldAngles[i] + Math.Sign(bent) * excess * (1 - Math.Exp(-spec.PlasticRate * h)));
+                bent = angle - foldAngles[i];damaged = true;
+                if (trackEnergy) BendPlasticLoss += Math.Max(0, before - BendPotential(i, u, v));
+            }
+            // Gradient of the angle. Its direction fades out where the joint
+            // is straight and has none.
+            float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f), sine = Mathf.Max((float)Math.Sin(angle), .002f);
+            Vector3 ga = (v - cosine * u) / (la * sine), gc = (u - cosine * v) / (lc * sine);
+            float rate = Vector3.Dot(ga, velocities[joint.A] - velocities[joint.B]) + Vector3.Dot(gc, velocities[joint.C] - velocities[joint.B]);
+            if (trackEnergy) BendDampingLoss += (double)spec.Damping * rate * rate * h;
+            float moment = spec.Stiffness * (float)Math.Sin(bent) + spec.Damping * rate;
+            fa = -moment * ga; fc = -moment * gc;
+        }
         public bool IsBroken(int i) => broken[i];
         // Monotonic invalidation token, including reset even at equal broken counts.
         public long TopologyRevision { get; private set; }
@@ -506,14 +728,14 @@ namespace VectorLab.Research
             float strain=(length-originalLengths[i])/originalLengths[i];
             float force=BeamAxialForce(i);
             double before=trackEnergy?AxialEnergy(i,length)+BendingEnergy()+TwistEnergy():0;
-            broken[i]=true;TopologyRevision++;
+            broken[i]=true;damaged=true;TopologyRevision++;
             double loss=trackEnergy?Math.Max(0,before-BendingEnergy()-TwistEnergy()):0;
             if(trackEnergy) FractureEnergyLoss+=loss;
             failures[i]=new BeamFailure(cause,ElapsedTime,strain,force,loss);
             return true;
         }
 
-        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false, bool directPatchValidation = false)
+        public NodeBeamSolver(NodeSpec[] nodeSpecs, BeamSpec[] beamSpecs, BendSpec[] bendSpecs = null, CrushSpec[] compressionSpecs = null, TwistSpec[] twistSpecs = null, StaticPlaneContact[] contactPlanes = null, SelfContactSettings selfContactSettings = null, StaticBoxContact[] contactBoxes = null, bool continuousStaticContact = false, bool continuousSelfContact = false, bool trackEnergy = false, bool constrainRestingContact = false, NodeFaceContact.Spec[] surfaceContacts = null, bool continuousFaceContact = false, bool coupledRestingContact = false, bool velocityRestingContact = false, bool auditDiscreteStages = false, bool predictiveRestingContact = false, bool rejectDiscreteFaceBounds = false, bool localFaceProjectionEnergy = false, bool localStaticSelfProjectionEnergy = false, bool cacheFaceTravel = false, bool cacheFaceBounds = false, int axialGeometryWorkers = 1, bool cachePatchBounds = false, bool groupFaceTravel = false, bool directPatchValidation = false, bool constrainBoxRestingContact = false)
         {
             if (nodeSpecs == null || nodeSpecs.Length == 0 || beamSpecs == null)
                 throw new ArgumentException("Nodes and beam list are required.");
@@ -526,7 +748,10 @@ namespace VectorLab.Research
             this.directPatchValidation=directPatchValidation;
             if(cachePatchBounds&&(!cacheFaceBounds||continuousFaceContact))throw new ArgumentException("Patch bounds require discrete triangle bounds cache.");
             if(groupFaceTravel&&(!cacheFaceTravel||continuousFaceContact))throw new ArgumentException("Grouped travel requires discrete travel cache.");
-            this.constrainRestingContact=constrainRestingContact;
+            if(constrainBoxRestingContact&&(constrainRestingContact||coupledRestingContact||continuousStaticContact))
+                throw new ArgumentException("Box resting constraint is a separate discrete contact mode.");
+            this.constrainBoxRestingContact=constrainBoxRestingContact;
+            this.constrainRestingContact=constrainRestingContact||constrainBoxRestingContact;
             this.coupledRestingContact=coupledRestingContact;
             this.velocityRestingContact=velocityRestingContact;
             this.auditDiscreteStages=auditDiscreteStages;
@@ -541,7 +766,7 @@ namespace VectorLab.Research
                 continuousSelfContact||continuousFaceContact||surfaceContacts==null||surfaceContacts.Length==0))
                 throw new ArgumentException("Coupled resting constraints require discrete static and face contacts.");
             faceReactions=coupledRestingContact?new Vector3[nodeSpecs.Length]:null;
-            constraintReactions=constrainRestingContact&&trackEnergy?new Vector3[nodeSpecs.Length]:null;
+            constraintReactions=this.constrainRestingContact&&trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartPositions=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyStartVelocities=trackEnergy?new Vector3[nodeSpecs.Length]:null;
             energyContactSeen=trackEnergy?new bool[nodeSpecs.Length]:null;
@@ -718,6 +943,7 @@ namespace VectorLab.Research
                         throw new ArgumentException("Initial node overlaps a contact plane.");
             }
             boxes = contactBoxes == null ? Array.Empty<StaticBoxContact>() : (StaticBoxContact[])contactBoxes.Clone();
+            worldBoxes=(StaticBoxContact[])boxes.Clone();
             this.continuousStaticContact = continuousStaticContact;
             if (continuousStaticContact && boxes.Length > 0)
                 foreach (var node in nodes)
@@ -731,6 +957,9 @@ namespace VectorLab.Research
                     if (box.Clearance(node.Position, node.Radius) < -1e-6f)
                         throw new ArgumentException("Initial node overlaps a contact box.");
             }
+            if(constrainBoxRestingContact)
+                foreach(var box in boxes)
+                    if(box.StaticFriction!=0)throw new ArgumentException("Box resting constraint requires frictionless boxes.");
             if(constrainRestingContact)
             {
                 if(planes.Length+boxes.Length!=1 ||
@@ -778,13 +1007,15 @@ namespace VectorLab.Research
                 stiffnessSum[spec.A] += Mathf.Max(spec.Elastic,spec.TensionStiffness); stiffnessSum[spec.B] += Mathf.Max(spec.Elastic,spec.TensionStiffness);
             }
             bends = new BendJoint[bendSpecs?.Length ?? 0];
+            foldAngles = new float[bends.Length];foldLimits = new float[bends.Length];
             var bendPairs = new System.Collections.Generic.HashSet<long>();
             for (int i = 0; i < bends.Length; i++)
             {
                 var spec = bendSpecs[i];
                 int l = spec.LeftBeam, r = spec.RightBeam;
                 if (l < 0 || l >= beams.Length || r < 0 || r >= beams.Length || l == r ||
-                    !Finite(spec.Stiffness) || spec.Stiffness <= 0f)
+                    !Finite(spec.Stiffness) || spec.Stiffness <= 0f || !Finite(spec.YieldAngle) || spec.YieldAngle < 0f ||
+                    !Finite(spec.PlasticRate) || spec.PlasticRate < 0f || !Finite(spec.Damping) || spec.Damping < 0f)
                     throw new ArgumentException("Invalid bending joint.");
                 long key = ((long)Math.Min(l, r) << 32) | (uint)Math.Max(l, r);
                 if (!bendPairs.Add(key)) throw new ArgumentException("Duplicate bending joint.");
@@ -797,6 +1028,8 @@ namespace VectorLab.Research
                 if (a == c || (u + v).sqrMagnitude > 1e-8f)
                     throw new ArgumentException("Only initially straight bending joints are supported.");
                 bends[i] = new BendJoint(spec, a, b, c);
+                double limit = 2 * Math.Sin(.5 * Math.Min(spec.YieldAngle, Math.PI));
+                foldLimits[i] = spec.PlasticRate > 0 ? (float)(limit * limit) : float.PositiveInfinity;
                 // Conservative initial rate estimate; active joints also check
                 // current lengths before applying forces. Not a stability proof.
                 float minLength = Mathf.Min(originalLengths[l], originalLengths[r]);
@@ -954,7 +1187,7 @@ namespace VectorLab.Research
             }
             foreach(var face in faceContacts)
             {
-                var g=NodeFaceContact.ClosestGeometry(positions[face.Node],positions[face.A],positions[face.B],positions[face.C]);
+                var g=NodeFaceContact.ClosestGeometry(positions[face.Node],positions[face.A],positions[face.B],positions[face.C],ContinueThroughSevereDamage);
                 maximum=Mathf.Max(maximum,nodes[face.Node].Radius-g.Distance);
             }
             return maximum;
@@ -986,8 +1219,10 @@ namespace VectorLab.Research
         {
             Array.Clear(profileTicks,0,profileTicks.Length);
             UnchangedContactSweepsSkipped=0;
-            StaticBoxBoundsRejected=StaticBoxExactQueries=0;
+            StaticBoxBoundsRejected=StaticBoxExactQueries=StaticPairBuilds=0;staticPairAge=0;staticPairLife=-1;
             StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
+            Origin=Vector3.zero;Array.Copy(worldBoxes,boxes,boxes.Length);
+            travelSplit=1;travelSplitHold=0;TravelSplitSubsteps=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
@@ -995,11 +1230,13 @@ namespace VectorLab.Research
             Array.Clear(broken, 0, broken.Length);TopologyRevision++;
             Array.Clear(failures,0,failures.Length);ElapsedTime=0;
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
+            Array.Clear(foldAngles, 0, foldAngles.Length);BendPlasticLoss=BendDampingLoss=0;
             foreach (var element in crush) element.Reset();
             Array.Clear(nodeStaticImpulses,0,nodeStaticImpulses.Length);
             Array.Clear(nodeConstraintImpulses,0,nodeConstraintImpulses.Length);
             Array.Clear(nodeStaticHits,0,nodeStaticHits.Length);
-            ContactImpulse = Vector3.zero; ContactKineticLoss = 0;
+            if(positionCarry!=null){Array.Clear(positionCarry,0,positionCarry.Length);Array.Clear(velocityCarry,0,velocityCarry.Length);}
+            ContactImpulse = contactImpulseCarry = staticConstraintCarry = boxImpulseCarry = planeImpulseCarry = Vector3.zero;damaged=false; ContactKineticLoss = 0;
             ContactFrictionImpulse = Vector3.zero; ContactFrictionLoss = 0;
             ContactCorrectionDistance = 0; ContactImpulseCount = 0; BoxContactImpulseCount = 0; PlaneContactImpulseCount = 0;
             BoxContactImpulse=PlaneContactImpulse=Vector3.zero;
@@ -1089,7 +1326,7 @@ namespace VectorLab.Research
             // Conservative explicit-integration guard, not a proof of nonlinear stability.
             if (!PassesMaterialStepGuard(h))
                 throw new ArgumentException("Substep too large for configured stiffness/damping.");
-            for (int s = 0; s < substeps; s++) { Integrate(h, gravity); ElapsedTime+=h; }
+            for (int s = 0; s < substeps; s++) { IntegrateSplit(h, gravity); ElapsedTime+=h; if(movingBoxes)movingBoxTime+=h; }
         }
 
         private void PrepareAxialGeometryChunk(int chunk)
@@ -1118,7 +1355,7 @@ namespace VectorLab.Research
                 Array.Clear(energyContactSeen,0,energyContactSeen.Length);
             }
             double stageStart=auditDiscreteStages?StageEnergy():0;
-            double dampingStart=AxialDampingLoss;
+            double dampingStart=AxialDampingLoss+BendDampingLoss;
             for (int i = 0; i < nodes.Length; i++) forces[i] = nodes[i].Mass * gravity + appliedLoads[i];
             ProfileMark(ref materialProfile,ProfileStage.MaterialSetup);
             if(axialGeometryKernel!=null&&beams.Length>0)
@@ -1131,8 +1368,26 @@ namespace VectorLab.Research
                 System.Threading.Tasks.Parallel.For(0,AxialGeometryWorkers,axialParallelOptions,axialGeometryChunk);
                 AxialGeometryBatches++;
             }
+            var forceKernel=axialGeometryKernel!=null||axialGeometryChunk!=null?null:AxialForceKernel;
+            AxialForceArrays kernelData=default;
+            if(forceKernel!=null)
+            {
+                kernelData=new AxialForceArrays
+                {
+                    Beams=beams,Positions=positions,Velocities=velocities,Initial=initialDirections,Forces=forces,
+                    Original=originalLengths,Rest=restLengths,Broken=broken,CacheBend=reuseBendGeometry,TrackEnergy=trackEnergy,Step=h,
+                    BendLengths=bendCachedLengths,BendAxes=bendCachedAxes
+                };
+                AxialForceKernelPasses++;
+            }
             for (int i = 0; i < beams.Length; i++)
             {
+                if(forceKernel!=null)
+                {
+                    double loss=AxialDampingLoss;
+                    i=forceKernel.Run(i,in kernelData,ref loss);AxialDampingLoss=loss;
+                    if(i>=beams.Length)break;
+                }
                 if (broken[i]) continue;
                 var b = beams[i];
                 float length;Vector3 axis;
@@ -1217,8 +1472,13 @@ namespace VectorLab.Research
                 float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f);
                 // U = k(1 + u dot v); F = -gradient(U). No singular acos
                 // derivative at the straight rest configuration.
-                Vector3 fa = -joint.Spec.Stiffness / la * (v - cosine * u);
-                Vector3 fc = -joint.Spec.Stiffness / lc * (u - cosine * v);
+                Vector3 fa,fc;
+                if(joint.Spec.Folds)FoldForces(i,la,lc,u,v,h,out fa,out fc);
+                else
+                {
+                    fa = -joint.Spec.Stiffness / la * (v - cosine * u);
+                    fc = -joint.Spec.Stiffness / lc * (u - cosine * v);
+                }
                 forces[joint.A] += fa; forces[joint.C] += fc;
                 forces[joint.B] -= fa + fc;
             }
@@ -1234,10 +1494,11 @@ namespace VectorLab.Research
             ProfileMark(ref materialProfile,ProfileStage.TwistForces);
             // Damping is accumulated during force assembly but belongs to
             // the subsequent kick/drift stage, not the material update.
-            double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss-dampingStart):0;
+            double stageMaterial=auditDiscreteStages?StageEnergy()-(AxialDampingLoss+BendDampingLoss-dampingStart):0;
             if(auditDiscreteStages)ConstitutiveStageResidual+=stageMaterial-stageStart;
             ProfileMark(ref materialProfile,ProfileStage.MaterialAudit);
             ProfileMark(ref profile,ProfileStage.Material);
+            if(CullStaticPairs)UpdateStaticPairs(h);
             if(velocityRestingContact)
             {
                 BuildRestingRows(.02f);
@@ -1245,6 +1506,7 @@ namespace VectorLab.Research
                 Array.Clear(constraintReactions,0,constraintReactions.Length);
             }
             else if(coupledRestingContact) ApplyCoupledRestingConstraints(h);
+            else if(constrainBoxRestingContact) ApplyBoxRestingConstraints(h);
             else if(constrainRestingContact) ApplyRestingForceConstraints(h);
             ProfileMark(ref profile,ProfileStage.Resting);
             if(!continuousFaceContact) GuardFaceTravel(h);
@@ -1252,14 +1514,15 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
             {
                 if (nodes[i].Fixed) continue;
-                velocities[i] += forces[i] * (h / nodes[i].Mass);
+                if (velocityCarry != null) velocities[i] = AddCarried(velocities[i], forces[i] * (h / nodes[i].Mass), ref velocityCarry[i]);
+                else velocities[i] += forces[i] * (h / nodes[i].Mass);
                 if (!continuousSelfContact && selfContact != null && nodes[i].Radius > 0 &&
                     velocities[i].magnitude * h > .5f * nodes[i].Radius)
                     throw new InvalidOperationException("Self-contact travel exceeds half radius; reset and use smaller substeps.");
                 if (!continuousSelfContact&&!continuousFaceContact&&!velocityRestingContact)
                 {
                     if (continuousStaticContact) DriftWithStaticSweep(i, h);
-                    else positions[i] += velocities[i] * h;
+                    else Move(i, velocities[i] * h);
                 }
                 if (!Finite(positions[i]) || !Finite(velocities[i]))
                     throw new InvalidOperationException("Non-finite integration state; reset required.");
@@ -1298,7 +1561,7 @@ namespace VectorLab.Research
             {
                 var spec = crushSpecs[i];
                 double length = Vector3.Distance(positions[spec.A], positions[spec.B]);
-                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length));
+                crush[i].SetCompression(Math.Max(0, crushLengths[i] - length),ContinueThroughSevereDamage);
             }
             if(auditDiscreteStages)CrushStageResidual+=StageEnergy()-stageContact;
             ProfileMark(ref profile,ProfileStage.Ledger);
@@ -1339,7 +1602,7 @@ namespace VectorLab.Research
                 foreach(int index in group)
                 {
                     var f=faceContacts[index];
-                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
+                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C],ContinueThroughSevereDamage);
                     if(selected<0||g.Distance<closest.Distance){selected=index;closest=g;}
                 }
                 var face=faceContacts[selected];
@@ -1406,7 +1669,7 @@ namespace VectorLab.Research
                 Vector3 reaction=row.Normal*(float)row.Lambda;
                 if(row.A<0)
                 {
-                    StaticConstraintImpulse+=reaction*h;nodeConstraintImpulses[row.I]+=reaction*h;
+                    StaticConstraintImpulse=AddCarried(StaticConstraintImpulse,reaction*h,ref staticConstraintCarry);nodeConstraintImpulses[row.I]+=reaction*h;
                     StaticConstraintCount++;
                     if(trackEnergy)constraintReactions[row.I]+=reaction;
                 }
@@ -1507,19 +1770,102 @@ namespace VectorLab.Research
                     normal=planes[0].Normal;
                 }
                 else if(!boxes[0].TryRestingFace(positions[i],nodes[i].Radius,contactTolerance,out normal)) continue;
-                if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance) continue;
-                float inward=Vector3.Dot(forces[i],normal);
-                if(inward>=0) continue;
-                Vector3 reaction=-inward*normal;
-                // Use the actual rounded force increment for the impulse ledger.
-                Vector3 previous=forces[i];
-                forces[i]+=reaction;
-                reaction=forces[i]-previous;
-                StaticConstraintImpulse+=reaction*h;
-                nodeConstraintImpulses[i]+=reaction*h;
-                StaticConstraintCount++;
-                if(trackEnergy) constraintReactions[i]=reaction;
+                ConstrainRestingNode(i,normal,h,speedTolerance);
             }
+        }
+        // Same reaction for every box face, but without the single-obstacle
+        // restriction: a driving scene also has a frictional road plane.
+        // Driving coordinates reach tens of meters, where a float position
+        // cannot hold the 1e-6 coupon tolerance, so scale it by coordinate.
+        private void ApplyBoxRestingConstraints(float h)
+        {
+            if(trackEnergy) Array.Clear(constraintReactions,0,constraintReactions.Length);
+            if(CullStaticPairs)
+            {
+                for(int k=0;k<boxPairCount;k++)ConstrainBoxNode(boxPairNodes[k],boxes[boxPairBoxes[k]],h);
+                return;
+            }
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(nodes[i].Fixed) continue;
+                foreach(var box in boxes)ConstrainBoxNode(i,box,h);
+            }
+        }
+        private void ConstrainBoxNode(int i,StaticBoxContact box,float h)
+        {
+            if(movingBoxes&&box.Velocity!=Vector3.zero)return;
+            var p=positions[i];
+            float tolerance=1e-6f+2.4e-7f*Mathf.Max(Mathf.Abs(p.x),Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.z)));
+            float reach=nodes[i].Radius+tolerance;
+            if(box.Min.x-p.x>reach||p.x-box.Max.x>reach||box.Min.y-p.y>reach||p.y-box.Max.y>reach||
+                box.Min.z-p.z>reach||p.z-box.Max.z>reach)return;
+            if(!box.TryRestingFace(p,nodes[i].Radius,tolerance,out var normal)||Middle.HasValue&&StaticBoxContact.Traps(p,normal,Middle.Value))return;
+            ConstrainRestingNode(i,normal,h,1e-6f);
+        }
+        // The margin is far beyond the travel and projection possible while the
+        // list is in use: rebuilt after 1 ms, or every substep above 100 m/s.
+        // Comparisons are written so that a NaN keeps the node or pair, which
+        // then reaches the original validation.
+        private void UpdateStaticPairs(float h)
+        {
+            staticPairAge+=h;
+            if(staticPairAge<=staticPairLife)return;
+            staticPairAge=h;
+            if(staticNodes==null)
+            {
+                staticNodes=new int[nodes.Length];nearBoxes=new int[boxes.Length];
+                boxPairNodes=new int[nodes.Length*boxes.Length];boxPairBoxes=new int[nodes.Length*boxes.Length];
+            }
+            int near=0;float fastest=0;
+            if(boxes.Length>0)
+            {
+                float ax=float.PositiveInfinity,ay=ax,az=ax,bx=float.NegativeInfinity,by=bx,bz=bx;
+                for(int i=0;i<positions.Length;i++)
+                {
+                    var p=positions[i];float r=nodes[i].Radius+StaticPairMargin;
+                    ax=Math.Min(ax,p.x-r);ay=Math.Min(ay,p.y-r);az=Math.Min(az,p.z-r);
+                    bx=Math.Max(bx,p.x+r);by=Math.Max(by,p.y+r);bz=Math.Max(bz,p.z+r);
+                }
+                for(int b=0;b<boxes.Length;b++)
+                {
+                    var lo=boxes[b].Min;var hi=boxes[b].Max;if(movingBoxes){var shift=BoxShift(boxes[b]);lo+=shift;hi+=shift;}
+                    if(lo.x>bx||hi.x<ax||lo.y>by||hi.y<ay||lo.z>bz||hi.z<az)continue;
+                    nearBoxes[near++]=b;
+                }
+            }
+            staticNodeCount=boxPairCount=0;
+            for(int i=0;i<nodes.Length;i++)
+            {
+                if(nodes[i].Fixed)continue;
+                var p=positions[i];float r=nodes[i].Radius+StaticPairMargin;bool use=false;
+                fastest=Math.Max(fastest,velocities[i].sqrMagnitude);
+                foreach(var plane in planes)
+                    if(!(Vector3.Dot(plane.Normal,p)-plane.Offset>r)){use=true;break;}
+                for(int k=0;k<near;k++)
+                {
+                    var lo=boxes[nearBoxes[k]].Min;var hi=boxes[nearBoxes[k]].Max;if(movingBoxes){var shift=BoxShift(boxes[nearBoxes[k]]);lo+=shift;hi+=shift;}
+                    if(lo.x-p.x>r||p.x-hi.x>r||lo.y-p.y>r||p.y-hi.y>r||lo.z-p.z>r||p.z-hi.z>r)continue;
+                    boxPairNodes[boxPairCount]=i;boxPairBoxes[boxPairCount++]=nearBoxes[k];use=true;
+                }
+                if(use)staticNodes[staticNodeCount++]=i;
+            }
+            staticPairLife=fastest<=1e4f?1e-3f:0;
+            StaticPairBuilds++;
+        }
+        private void ConstrainRestingNode(int i,Vector3 normal,float h,float speedTolerance)
+        {
+            if(Mathf.Abs(Vector3.Dot(velocities[i],normal))>speedTolerance) return;
+            float inward=Vector3.Dot(forces[i],normal);
+            if(inward>=0) return;
+            Vector3 reaction=-inward*normal;
+            // Use the actual rounded force increment for the impulse ledger.
+            Vector3 previous=forces[i];
+            forces[i]+=reaction;
+            reaction=forces[i]-previous;
+            StaticConstraintImpulse=AddCarried(StaticConstraintImpulse,reaction*h,ref staticConstraintCarry);
+            nodeConstraintImpulses[i]+=reaction*h;
+            StaticConstraintCount++;
+            if(trackEnergy) constraintReactions[i]+=reaction;
         }
 
         private void RecordSelfContact(int a,int b,SpherePairContact.Result result)
@@ -1548,7 +1894,7 @@ namespace VectorLab.Research
             for (int i = 0; i < nodes.Length; i++)
                 if (!nodes[i].Fixed)
                 {
-                    positions[i] += velocities[i] * seconds;
+                    Move(i,velocities[i]*seconds);
                     if (!Finite(positions[i])) throw new InvalidOperationException("Nonfinite swept drift; reset required.");
                 }
         }
@@ -1645,7 +1991,7 @@ namespace VectorLab.Research
                 else if(faceIndex>=0)
                 {
                     var f=faceContacts[faceIndex];
-                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C]);
+                    var g=NodeFaceContact.ClosestGeometry(positions[f.Node],positions[f.A],positions[f.B],positions[f.C],ContinueThroughSevereDamage);
                     if(g.Distance>nodes[f.Node].Radius+4e-6f||g.Distance<=1e-7f||
                         !ApplyFaceResponse(faceIndex,g,Mathf.Max(0,nodes[f.Node].Radius-g.Distance),true))
                         FailFaceDrift(remaining*(float)(1-earliest),"Candidate response ambiguous");
@@ -1737,7 +2083,7 @@ namespace VectorLab.Research
             {
                 if(!FindStaticHit(i,remaining,out var hit))
                 {
-                    positions[i]+=velocities[i]*remaining;
+                    Move(i,velocities[i]*remaining);
                     return;
                 }
                 positions[i]+=velocities[i]*(remaining*(float)hit.Time);
@@ -1750,9 +2096,10 @@ namespace VectorLab.Research
         private void RecordStaticContact(int i, StaticPlaneContact.Result result, bool box,float startClearance)
         {
             bool projected=trackEnergy&&(positions[i].x!=result.Position.x||positions[i].y!=result.Position.y||positions[i].z!=result.Position.z);
-            double before=projected?StaticProjectionPotential(i):0;
+            bool measured=projected&&TrackProjectionEnergy;
+            double before=measured?StaticProjectionPotential(i):0;
             positions[i] = result.Position;
-            if(projected) ContactProjectionEnergy+=StaticProjectionPotential(i)-before;
+            if(measured) ContactProjectionEnergy+=StaticProjectionPotential(i)-before;
             velocities[i] = result.Velocity;
             if(trackEnergy)
             {
@@ -1769,7 +2116,7 @@ namespace VectorLab.Research
                 }
                 if(projected||result.Impulse.sqrMagnitude>0) energyContactSeen[i]=true;
             }
-            ContactImpulse += result.Impulse;
+            ContactImpulse = AddCarried(ContactImpulse,result.Impulse,ref contactImpulseCarry);
             nodeStaticImpulses[i]+=result.Impulse;
             ContactKineticLoss += result.KineticLoss;
             ContactFrictionImpulse += result.FrictionImpulse;
@@ -1779,8 +2126,8 @@ namespace VectorLab.Research
             {
                 ContactImpulseCount++;
                 nodeStaticHits[i]++;
-                if (box){BoxContactImpulseCount++;BoxContactImpulse+=result.Impulse;}
-                else{PlaneContactImpulseCount++;PlaneContactImpulse+=result.Impulse;}
+                if (box){BoxContactImpulseCount++;BoxContactImpulse=AddCarried(BoxContactImpulse,result.Impulse,ref boxImpulseCarry);}
+                else{PlaneContactImpulseCount++;PlaneContactImpulse=AddCarried(PlaneContactImpulse,result.Impulse,ref planeImpulseCarry);}
             }
         }
 
@@ -1788,8 +2135,10 @@ namespace VectorLab.Research
         {
             long profile=ProfileStart();bool changed=false;
             if(SkipUnchangedContactSweeps&&planes.Length==0&&boxes.Length==0)return false;
-            for (int i = 0; i < nodes.Length; i++)
+            int pair=0,count=CullStaticPairs?staticNodeCount:nodes.Length;
+            for (int n = 0; n < count; n++)
             {
+                int i=CullStaticPairs?staticNodes[n]:n;
                 if (nodes[i].Fixed) continue;
                 foreach (var plane in planes)
                 {
@@ -1802,20 +2151,41 @@ namespace VectorLab.Research
                             result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z;
                     RecordStaticContact(i,result,false,trackEnergy?plane.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
                 }
-                foreach (var box in boxes)
-                {
-                    if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
-                        nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
-                    {StaticBoxBoundsRejected++;continue;}
-                    StaticBoxExactQueries++;
-                    var result=box.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
-                    if(SkipUnchangedContactSweeps)
-                        changed|=result.Correction!=0||result.Impulse.sqrMagnitude!=0||
-                            result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z;
-                    RecordStaticContact(i,result,true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
-                }
+                // Pairs are sorted by node, so the contact order is unchanged.
+                if(CullStaticPairs)
+                    for(;pair<boxPairCount&&boxPairNodes[pair]==i;pair++)
+                        changed|=ResolveStaticBox(i,boxPairBoxes[pair],allowRestitution);
+                else for(int b=0;b<boxes.Length;b++)
+                    changed|=ResolveStaticBox(i,b,allowRestitution);
             }
             ProfileMark(ref profile,ProfileStage.StaticSweep);
+            return changed;
+        }
+        // Seen from the box, then turned back into the world.
+        // Middle of the car in the solver's own frame. When set, boxes do not hold parts that have got behind them.
+        internal Vector3? Middle { get; set; }
+        private bool ResolveMovingBox(int i,int b,StaticBoxContact box,bool allowRestitution)
+        {
+            var shift=BoxShift(box);var p=positions[i]-shift;var v=velocities[i]-box.Velocity;
+            if(box.RejectSeparated(p,v,nodes[i].Mass,nodes[i].Radius,false,Vector3.zero)||Middle.HasValue&&box.Traps(p,nodes[i].Radius,Middle.Value-shift))return false;
+            var r=box.Resolve(p,v,nodes[i].Mass,nodes[i].Radius,allowRestitution);
+            if(r.Correction==0&&r.Impulse.sqrMagnitude==0)return false;
+            boxReceived[b]-=r.Impulse;
+            RecordStaticContact(i,new StaticPlaneContact.Result(r.Position+shift,r.Velocity+box.Velocity,r.Impulse,r.KineticLoss,r.Correction,
+                r.FrictionImpulse,r.FrictionKineticLoss,r.Sticking),true,float.PositiveInfinity);
+            return true;
+        }
+        private bool ResolveStaticBox(int i,int b,bool allowRestitution)
+        {
+            var box=boxes[b];if(movingBoxes&&box.Velocity!=Vector3.zero)return ResolveMovingBox(i,b,box,allowRestitution);
+            if(RejectSeparatedStaticBoxes&&box.RejectSeparated(positions[i],velocities[i],nodes[i].Mass,
+                nodes[i].Radius,trackEnergy,trackEnergy?energyStartPositions[i]:Vector3.zero))
+            {StaticBoxBoundsRejected++;return false;}
+            StaticBoxExactQueries++;if(Middle.HasValue&&box.Traps(positions[i],nodes[i].Radius,Middle.Value))return false;
+            var result=box.Resolve(positions[i], velocities[i], nodes[i].Mass,nodes[i].Radius,allowRestitution);
+            bool changed=SkipUnchangedContactSweeps&&(result.Correction!=0||result.Impulse.sqrMagnitude!=0||
+                result.Velocity.x!=velocities[i].x||result.Velocity.y!=velocities[i].y||result.Velocity.z!=velocities[i].z);
+            RecordStaticContact(i,result,true,trackEnergy?box.Clearance(energyStartPositions[i],nodes[i].Radius):float.PositiveInfinity);
             return changed;
         }
 
@@ -1832,8 +2202,8 @@ namespace VectorLab.Research
                 foreach(var pair in faceTravelPairs)
                 {
                     FaceTravelPairChecks++;
-                    if((facePredictedVelocities[pair.Node]-facePredictedVelocities[pair.Vertex]).magnitude*h>.25f*nodes[pair.Node].Radius)
-                        throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                    float travel=(facePredictedVelocities[pair.Node]-facePredictedVelocities[pair.Vertex]).magnitude*h;
+                    if(travel>.25f*nodes[pair.Node].Radius)ExcessTravel(travel/(.25f*nodes[pair.Node].Radius));
                 }
                 return;
             }
@@ -1841,8 +2211,7 @@ namespace VectorLab.Research
             {
                 Vector3 v=PredictedVelocity(face.Node,h);FaceTravelVelocityEvaluations++;
                 float bound=.25f*nodes[face.Node].Radius;
-                if(ExceedsFaceTravel(v,face.A,h,bound)||ExceedsFaceTravel(v,face.B,h,bound)||ExceedsFaceTravel(v,face.C,h,bound))
-                    throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                CheckFaceTravel(v,face.A,h,bound);CheckFaceTravel(v,face.B,h,bound);CheckFaceTravel(v,face.C,h,bound);
             }
         }
 
@@ -1879,16 +2248,42 @@ namespace VectorLab.Research
                 foreach(int vertex in vertices)
                 {
                     FaceTravelPairChecks++;
-                    if((v-facePredictedVelocities[vertex]).magnitude*h>.25f*radius)
-                        throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+                    float travel=(v-facePredictedVelocities[vertex]).magnitude*h;
+                    if(travel>.25f*radius)ExcessTravel(travel/(.25f*radius));
                 }
             }
         }
 
-        private bool ExceedsFaceTravel(Vector3 v,int vertex,float h,float bound)
+        private void CheckFaceTravel(Vector3 v,int vertex,float h,float bound)
         {
             FaceTravelPairChecks++;FaceTravelVelocityEvaluations++;
-            return (v-PredictedVelocity(vertex,h)).magnitude*h>bound;
+            float travel=(v-PredictedVelocity(vertex,h)).magnitude*h;
+            if(travel>bound)ExcessTravel(travel/bound);
+        }
+        // Parts crushed at very high speed can outrun the contact bound. In
+        // severe-damage mode the next substeps are split instead of stopping.
+        // Runs that never exceed the bound are untouched.
+        private const int MaxTravelSplit=8,TravelSplitHold=32;
+        private float excessTravel;
+        private int travelSplit=1,travelSplitHold;
+        public long TravelSplitSubsteps { get; private set; }
+        private void ExcessTravel(float ratio)
+        {
+            if(!ContinueThroughSevereDamage)
+                throw new InvalidOperationException("Face contact relative travel exceeds quarter radius; reset and reduce substep.");
+            excessTravel=Math.Max(excessTravel,ratio);
+        }
+        private void IntegrateSplit(float h,Vector3 gravity)
+        {
+            int parts=travelSplit;float worst=0;
+            for(int p=0;p<parts;p++){excessTravel=0;Integrate(h/parts,gravity);worst=Math.Max(worst,excessTravel);}
+            if(parts>1)TravelSplitSubsteps++;
+            if(worst>0)
+            {
+                travelSplit=(int)Math.Min(MaxTravelSplit,Math.Ceiling(Math.Min(MaxTravelSplit,1.25*worst*parts)));
+                travelSplitHold=TravelSplitHold;
+            }
+            else if(parts>1&&--travelSplitHold<=0)travelSplit=1;
         }
 
         private float InverseMass(int i)=>nodes[i].Fixed?0:1f/nodes[i].Mass;
@@ -1897,8 +2292,98 @@ namespace VectorLab.Research
             if(nodes[i].Fixed) FaceContactSupportImpulse-=impulse;
             else velocities[i]+=impulse*InverseMass(i);
         }
+        // Faces near enough to touch their node. The list holds until parts have
+        // moved NearFaceTravel against each other, whatever moved them, so far
+        // faces are skipped without changing a single contact.
+        public bool CullFaceContacts { get; set; }
+        public long NearFaceBuilds { get; private set; }
+        public int NearFaceCount { get; private set; }
+        private const float NearFaceTravel=.05f;
+        // Rounding of the travel itself, on top of the bounds' own margin.
+        private const float NearFaceMargin=NearFaceTravel+.001f;
+        private int[] faceNodes,nearGroups,nearStarts,nearFaces;
+        private Vector3[] nearOrigins;
+        private Vector3 nearLow,nearHigh;
+        private int nearGroupCount=-1;
+        private void BuildNearFaces()
+        {
+            if(faceNodes==null)
+            {
+                var used=new System.Collections.Generic.SortedSet<int>();
+                foreach(var f in faceContacts){used.Add(f.Node);used.Add(f.A);used.Add(f.B);used.Add(f.C);}
+                faceNodes=new int[used.Count];used.CopyTo(faceNodes);
+                nearOrigins=new Vector3[nodes.Length];
+                nearGroups=new int[faceGroups.Length];nearStarts=new int[faceGroups.Length+1];nearFaces=new int[faceContacts.Length];
+            }
+            foreach(int i in faceNodes)nearOrigins[i]=positions[i];
+            nearLow=nearHigh=Vector3.zero;nearGroupCount=0;int count=0;
+            for(int g=0;g<faceGroups.Length;g++)
+            {
+                int first=count;
+                foreach(int index in faceGroups[g])
+                {
+                    var f=faceContacts[index];
+                    if(!NodeFaceContact.Apart(positions[f.Node],positions[f.A],positions[f.B],positions[f.C],nodes[f.Node].Radius+NearFaceMargin))
+                        nearFaces[count++]=index;
+                }
+                if(count==first)continue;
+                nearGroups[nearGroupCount]=g;nearStarts[nearGroupCount++]=first;
+            }
+            nearStarts[nearGroupCount]=NearFaceCount=count;NearFaceBuilds++;
+        }
+        private void AddNearTravel(int i)
+        {
+            Vector3 p=positions[i],o=nearOrigins[i];float x=p.x-o.x,y=p.y-o.y,z=p.z-o.z;
+            // Math.Min and Max keep a nonfinite value, which then forces a new list.
+            nearLow.x=Math.Min(nearLow.x,x);nearLow.y=Math.Min(nearLow.y,y);nearLow.z=Math.Min(nearLow.z,z);
+            nearHigh.x=Math.Max(nearHigh.x,x);nearHigh.y=Math.Max(nearHigh.y,y);nearHigh.z=Math.Max(nearHigh.z,z);
+        }
+        private bool NearFacesHold=>nearHigh.x-nearLow.x<=NearFaceTravel&&nearHigh.y-nearLow.y<=NearFaceTravel&&nearHigh.z-nearLow.z<=NearFaceTravel;
+        private void UpdateNearFaces()
+        {
+            if(nearGroupCount<0){BuildNearFaces();return;}
+            nearLow=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);nearHigh=-nearLow;
+            foreach(int i in faceNodes)AddNearTravel(i);
+            if(!NearFacesHold)BuildNearFaces();
+        }
+        private bool ResolveNearFaceSweep(bool allowRestitution)
+        {
+            long profile=ProfileStart();bool changed=false;
+            UpdateNearFaces();
+            for(int n=0;n<nearGroupCount;n++)
+            {
+                int selected=-1;
+                NodeFaceContact.Closest g=default;
+                for(int k=nearStarts[n];k<nearStarts[n+1];k++)
+                {
+                    int index=nearFaces[k];var candidate=faceContacts[index];float radius=nodes[candidate.Node].Radius;
+                    Vector3 p=positions[candidate.Node],a0=positions[candidate.A],b0=positions[candidate.B],c0=positions[candidate.C];
+                    if(NodeFaceContact.Apart(p,a0,b0,c0,radius)||NodeFaceContact.OffPlane(p,a0,b0,c0,radius)){DiscreteFaceBoundsRejected++;continue;}
+                    DiscreteFaceGeometryQueries++;
+                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0,true);
+                    if(selected<0||q.Distance<g.Distance){selected=index;g=q;}
+                }
+                if(selected<0)continue;
+                var f=faceContacts[selected];
+                float depth=nodes[f.Node].Radius-g.Distance;
+                // Exactly on the face there is no side to push to; the next substep has one.
+                if(depth<0||g.Distance<=1e-7f)continue;
+                bool impulse=ApplyFaceResponse(selected,g,depth,allowRestitution);
+                changed|=depth>0||impulse;
+                if(depth<=0)continue;
+                AddNearTravel(f.Node);AddNearTravel(f.A);AddNearTravel(f.B);AddNearTravel(f.C);
+                if(NearFacesHold)continue;
+                // Go on after this group in the new list.
+                int done=nearGroups[n];BuildNearFaces();
+                n=-1;while(n+1<nearGroupCount&&nearGroups[n+1]<=done)n++;
+            }
+            ProfileMark(ref profile,ProfileStage.FaceSweep);
+            return changed;
+        }
         private bool ResolveFaceSweep(bool allowRestitution)
         {
+            if(CullFaceContacts&&ContinueThroughSevereDamage&&rejectDiscreteFaceBounds&&!continuousFaceContact)
+                return ResolveNearFaceSweep(allowRestitution);
             long profile=ProfileStart();bool changed=false;
             // Static/self contact and drift can move vertices between sweeps.
             if(faceBoundsValid!=null)Array.Clear(faceBoundsValid,0,faceBoundsValid.Length);
@@ -1933,7 +2418,7 @@ namespace VectorLab.Research
                     if(rejectDiscreteFaceBounds&&RejectFaceBounds(index,p,a0,b0,c0,nodes[candidate.Node].Radius))
                     {DiscreteFaceBoundsRejected++;continue;}
                     DiscreteFaceGeometryQueries++;
-                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0);
+                    var q=NodeFaceContact.ClosestGeometry(p,a0,b0,c0,ContinueThroughSevereDamage);
                     if(selected<0||q.Distance<g.Distance)
                     {selected=index;g=q;}
                 }
@@ -1943,7 +2428,11 @@ namespace VectorLab.Research
                 float depth=nodes[i].Radius-g.Distance;
                 if(depth<0)continue;
                 if(g.Distance<=1e-7f)
+                {
+                    // Exactly on the face there is no side to push to; the next substep has one.
+                    if(ContinueThroughSevereDamage)continue;
                     throw new InvalidOperationException("Ambiguous closest contact normal; reset required.");
+                }
                 if(prefiltered)
                 {
                     // The response moves only these four nodes.
@@ -1994,10 +2483,10 @@ namespace VectorLab.Research
                         // The bounded finite union contains every vertex.
                         // Union separation already implies member separation;
                         // do not repeat the member AABB calculation.
-                        NodeFaceContact.ValidateSeparatedTriangle(positions[f.A],positions[f.B],positions[f.C]);
+                        NodeFaceContact.ValidateSeparatedTriangle(positions[f.A],positions[f.B],positions[f.C],ContinueThroughSevereDamage);
                         PatchDirectValidationFaces++;
                     }
-                    else if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius))
+                    else if(!NodeFaceContact.RejectDiscreteBounds(point,positions[f.A],positions[f.B],positions[f.C],radius,ContinueThroughSevereDamage))
                         return false;
                 }
                 patchValidated[id]=true;
@@ -2007,12 +2496,12 @@ namespace VectorLab.Research
 
         private bool RejectFaceBounds(int index,Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
         {
-            if(faceBoundsCache==null)return NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius);
+            if(faceBoundsCache==null)return NodeFaceContact.RejectDiscreteBounds(p,a,b,c,radius,ContinueThroughSevereDamage);
             int id=faceBoundsIds[index];
             if(!faceBoundsValid[id])
             {faceBoundsCache[id]=new NodeFaceContact.DiscreteBounds(a,b,c);faceBoundsValid[id]=true;FaceBoundsBuilds++;}
             else FaceBoundsReuses++;
-            return faceBoundsCache[id].Reject(p,a,b,c,radius);
+            return faceBoundsCache[id].Reject(p,a,b,c,radius,ContinueThroughSevereDamage);
         }
         private void InvalidateFaceBounds(int node)
         {
@@ -2033,13 +2522,14 @@ namespace VectorLab.Research
             double effective=wi+(double)wa*w.x*w.x+(double)wb*w.y*w.y+(double)wc*w.z*w.z;
             if(depth>0)
             {
-                double before=trackEnergy?FaceProjectionPotential(faceIndex):0;
+                bool measured=trackEnergy&&TrackProjectionEnergy;
+                double before=measured?FaceProjectionPotential(faceIndex):0;
                 Vector3 correction=n*(float)(depth/effective);
                 positions[i]+=correction*wi;
                 positions[a]-=correction*(wa*w.x);
                 positions[b]-=correction*(wb*w.y);
                 positions[c]-=correction*(wc*w.z);
-                if(trackEnergy) ContactProjectionEnergy+=FaceProjectionPotential(faceIndex)-before;
+                if(measured) ContactProjectionEnergy+=FaceProjectionPotential(faceIndex)-before;
                 FaceContactCorrectionDistance+=depth;
             }
             float vn=Vector3.Dot(velocities[i]-(velocities[a]*w.x+velocities[b]*w.y+velocities[c]*w.z),n);
@@ -2076,11 +2566,12 @@ namespace VectorLab.Research
                     if(selfContact!=null) ResolveSelfContactSweep(!continuousFaceContact&&i==0);
                     bool faceChanged=ResolveFaceSweep(!continuousFaceContact&&i==0);
                     bool staticChanged=ResolveStaticSweep(false);
-                    // After a complete non-restitution pass with no projection
-                    // or impulse, further identical passes see identical state.
+                    // After a complete pass with no projection or impulse, further
+                    // passes see identical state. That holds for the restitution
+                    // pass too: restitution only acts through an impulse.
                     // Keep the original iteration budget whenever contact is active.
                     if(SkipUnchangedContactSweeps&&!continuousFaceContact&&!continuousSelfContact&&selfContact==null&&
-                        i>=1&&!faceChanged&&!staticChanged)
+                        !faceChanged&&!staticChanged)
                     {
                         UnchangedContactSweepsSkipped+=iterations-i-1;
                         break;
@@ -2110,9 +2601,10 @@ namespace VectorLab.Research
 
         public Vector3 Momentum()
         {
-            Vector3 sum = Vector3.zero;
-            for (int i = 0; i < nodes.Length; i++) sum += nodes[i].Mass * velocities[i];
-            return sum;
+            double x = 0, y = 0, z = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {double m = nodes[i].Mass; var v = velocities[i]; x += m * v.x; y += m * v.y; z += m * v.z;}
+            return new Vector3((float)x, (float)y, (float)z);
         }
 
         public Vector3 AngularMomentum(Vector3 origin)
@@ -2132,8 +2624,7 @@ namespace VectorLab.Research
                 var j = bends[i];
                 Vector3 u = (positions[j.A] - positions[j.B]).normalized;
                 Vector3 v = (positions[j.C] - positions[j.B]).normalized;
-                // Equivalent to k(1 + cos(theta)), more accurate near straight.
-                sum += .5 * j.Spec.Stiffness * (u + v).sqrMagnitude;
+                sum += BendPotential(i, u, v);
             }
             return sum;
         }
@@ -2243,7 +2734,7 @@ namespace VectorLab.Research
                 {
                     int i=id-bendStart;if(!BendActive(i))continue;var j=bends[i];
                     Vector3 u=(positions[j.A]-positions[j.B]).normalized,v=(positions[j.C]-positions[j.B]).normalized;
-                    bend+=.5*j.Spec.Stiffness*(u+v).sqrMagnitude;
+                    bend+=BendPotential(i,u,v);
                 }
                 else
                 {

@@ -59,9 +59,11 @@ namespace VectorLab.Research
         {
             public readonly int Gear;
             public readonly double Throttle,Engagement,MaxDriveWheelTorque;
+            public readonly CarSpec Car;
             public readonly bool IgnitionSimulation,StarterRequested,DrivetrainLosses;
-            public Control(int gear,double throttle,double engagement,double maxDriveWheelTorque,bool ignitionSimulation=false,bool starterRequested=false,bool drivetrainLosses=false)
+            public Control(int gear,double throttle,double engagement,double maxDriveWheelTorque,bool ignitionSimulation=false,bool starterRequested=false,bool drivetrainLosses=false,CarSpec car=null)
             {
+                Car=car;
                 RefinedDrivingPowertrain.SignedOverallRatio(gear);
                 if(!Finite(throttle)||throttle<0||throttle>1||!Finite(engagement)||engagement<0||engagement>1||
                     !Finite(maxDriveWheelTorque)||maxDriveWheelTorque<0||maxDriveWheelTorque>RefinedWheelRotation.MaximumTorque)
@@ -73,19 +75,20 @@ namespace VectorLab.Research
             }
         }
         public static Result Step(double engine,double left,double right,int gear,double throttle,double engagement,double dt,
-            double maxDriveWheelTorque=RefinedWheelRotation.MaximumTorque,bool running=true,bool starter=false,bool drivetrainLosses=false)
+            double maxDriveWheelTorque=RefinedWheelRotation.MaximumTorque,bool running=true,bool starter=false,bool drivetrainLosses=false,CarSpec car=null)
         {
             if(!Finite(engine)||engine<0||engine>10000||!Finite(left)||Math.Abs(left)>2000||
                 !Finite(right)||Math.Abs(right)>2000||!Finite(throttle)||throttle<0||throttle>1||
                 !Finite(engagement)||engagement<0||engagement>1||!Finite(dt)||dt<=0||dt>1.0/480+1e-9||
                 !Finite(maxDriveWheelTorque)||maxDriveWheelTorque<0||maxDriveWheelTorque>RefinedWheelRotation.MaximumTorque)
                 throw new ArgumentException("Invalid engine/clutch operating point");
-            double ratio=RefinedDrivingPowertrain.SignedOverallRatio(gear);
+            car=car??CarSpec.Sedan;
+            double ratio=RefinedDrivingPowertrain.SignedOverallRatio(gear,car);
             double rpm=engine/RpmToRadians;
             // Fuel torque tapers to zero near redline. Overrun may still
             // back-drive the crank above redline: never erase that energy.
             double limiter=Clamp((RefinedDrivingPowertrain.RedlineRpm-rpm)/500,0,1);
-            double combustionTorque=180*Clamp(1-.45*Math.Abs(rpm-3500)/3500,.45,1)*throttle*limiter;
+            double combustionTorque=car.FrameTorque(rpm)*throttle*limiter;
             double dragTorque=12+.025*engine;
             // Explicit automatic idle assist, including recovery from zero.
             // Not a starter/ignition/stall simulation.
@@ -102,7 +105,7 @@ namespace VectorLab.Research
             double dragLoss=drag*driven-.5*drag*drag/EngineInertia;
             double mismatch=ratio==0?0:pre-ratio*(left+right)*.5;
             double inverse=1/EngineInertia+ratio*ratio/(2*WheelInertia);
-            double clutch=ratio==0?0:Math.Sign(mismatch)*Math.Min(Math.Abs(mismatch)/inverse,ClutchCapacity*engagement*dt);
+            double clutch=ratio==0?0:Math.Sign(mismatch)*Math.Min(Math.Abs(mismatch)/inverse,car.FrameClutchCapacity*engagement*dt);
             // One-way crank rotation guard; no hard speed clamp or hidden
             // energy injection. Negative impulse is allowed for engine braking.
             clutch=Math.Min(clutch,pre*EngineInertia);

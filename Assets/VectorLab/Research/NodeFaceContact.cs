@@ -30,7 +30,9 @@ namespace VectorLab.Research
         }
         // Orthogonal projection in the triangle plane; barycentric weights
         // define the contact point and distribute impulse to moving vertices.
-        public static bool TryGeometry(Vector3 p,Vector3 a,Vector3 b,Vector3 c,out Geometry geometry)
+        // A triangle crushed flat has no plane. With allowCollapsed it counts as
+        // its edges instead of stopping the simulation.
+        public static bool TryGeometry(Vector3 p,Vector3 a,Vector3 b,Vector3 c,out Geometry geometry,bool allowCollapsed=false)
         {
             geometry=default;
             Vector3 ab=b-a,ac=c-a,ap=p-a;
@@ -39,7 +41,10 @@ namespace VectorLab.Research
             double determinant=Dot(cross,cross);
             if(double.IsNaN(determinant)||double.IsInfinity(determinant)||
                 determinant<1e-16||determinant<1e-10*aa*bb)
+            {
+                if(allowCollapsed&&determinant<=double.MaxValue)return false;
                 throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
+            }
             Vector3 normal=cross/(float)Math.Sqrt(determinant);
             double u=(Dot(ap,ab)*bb-Dot(ap,ac)*abac)/determinant;
             double v=(Dot(ap,ac)*aa-Dot(ap,ab)*abac)/determinant;
@@ -63,10 +68,10 @@ namespace VectorLab.Research
         }
         // Keep TryGeometry as an interior projection query. For actual
         // contact, use the closest point over the entire closed triangle.
-        public static Closest ClosestGeometry(Vector3 p,Vector3 a,Vector3 b,Vector3 c)
+        public static Closest ClosestGeometry(Vector3 p,Vector3 a,Vector3 b,Vector3 c,bool allowCollapsed=false)
         {
             Vector3 weights,point;
-            if(TryGeometry(p,a,b,c,out var g))
+            if(TryGeometry(p,a,b,c,out var g,allowCollapsed))
             {
                 weights=g.Weights;
                 point=a*weights.x+b*weights.y+c*weights.z;
@@ -92,24 +97,44 @@ namespace VectorLab.Research
         // when separated on one axis by more than radius + roundoff margin.
         // Unusually large/nonfinite coordinates fall back to exact geometry.
         // Preserve the original degenerate-face rejection even for far faces.
-        internal static bool RejectDiscreteBounds(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+        internal static bool RejectDiscreteBounds(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius,bool allowCollapsed=false)
         {
             if(!Bounded(p)||!Bounded(a)||!Bounded(b)||!Bounded(c)||!Finite(radius)||radius>1000)return false;
             double pad=(double)radius+.002;
             if(!Separated(p.x,a.x,b.x,c.x,pad)&&!Separated(p.y,a.y,b.y,c.y,pad)&&!Separated(p.z,a.z,b.z,c.z,pad))return false;
-            ValidateSeparatedTriangle(a,b,c);
+            ValidateSeparatedTriangle(a,b,c,allowCollapsed);
             return true;
+        }
+
+        // The same bounds test alone, for contacts that go on with collapsed faces.
+        internal static bool Apart(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+        {
+            double pad=(double)radius+.002;
+            return (Separated(p.x,a.x,b.x,c.x,pad)||Separated(p.y,a.y,b.y,c.y,pad)||Separated(p.z,a.z,b.z,c.z,pad))&&
+                Bounded(p)&&Bounded(a)&&Bounded(b)&&Bounded(c);
+        }
+
+        // Farther from the triangle's plane than the sphere reaches. False when unsure.
+        internal static bool OffPlane(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+        {
+            double abx=(double)b.x-a.x,aby=(double)b.y-a.y,abz=(double)b.z-a.z,acx=(double)c.x-a.x,acy=(double)c.y-a.y,acz=(double)c.z-a.z;
+            double x=aby*acz-abz*acy,y=abz*acx-abx*acz,z=abx*acy-aby*acx,area=x*x+y*y+z*z;
+            double h=((double)p.x-a.x)*x+((double)p.y-a.y)*y+((double)p.z-a.z)*z,reach=(double)radius+.002;
+            return area>1e-10&&h*h>reach*reach*area&&Bounded(p)&&Bounded(a)&&Bounded(b)&&Bounded(c);
         }
 
         // Call only after finite bounded geometry and separation have
         // been established by a conservative triangle/union bound.
-        internal static void ValidateSeparatedTriangle(Vector3 a,Vector3 b,Vector3 c)
+        internal static void ValidateSeparatedTriangle(Vector3 a,Vector3 b,Vector3 c,bool allowCollapsed=false)
         {
             Vector3 ab=b-a,ac=c-a,cross=Vector3.Cross(ab,ac);
             double aa=Dot(ab,ab),bb=Dot(ac,ac),determinant=Dot(cross,cross);
             if(double.IsNaN(determinant)||double.IsInfinity(determinant)||
                 determinant<1e-16||determinant<1e-10*aa*bb)
+            {
+                if(allowCollapsed&&determinant<=double.MaxValue)return;
                 throw new InvalidOperationException("Degenerate triangle contact face; reset required.");
+            }
         }
         // Cache only query-independent data. Keep ordered vertices so
         // the determinant uses the same floating-point operation order.
@@ -123,14 +148,14 @@ namespace VectorLab.Research
                 min=new Vector3(Math.Min(a.x,Math.Min(b.x,c.x)),Math.Min(a.y,Math.Min(b.y,c.y)),Math.Min(a.z,Math.Min(b.z,c.z)));
                 max=new Vector3(Math.Max(a.x,Math.Max(b.x,c.x)),Math.Max(a.y,Math.Max(b.y,c.y)),Math.Max(a.z,Math.Max(b.z,c.z)));
             }
-            internal bool Reject(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius)
+            internal bool Reject(Vector3 p,Vector3 a,Vector3 b,Vector3 c,float radius,bool allowCollapsed=false)
             {
                 if(!bounded||!Bounded(p)||!Finite(radius)||radius>1000)return false;
                 double pad=(double)radius+.002;
                 if(!Outside(p.x,min.x,max.x,pad)&&!Outside(p.y,min.y,max.y,pad)&&!Outside(p.z,min.z,max.z,pad))return false;
                 if(!validated)
                 {
-                    ValidateSeparatedTriangle(a,b,c);
+                    ValidateSeparatedTriangle(a,b,c,allowCollapsed);
                     validated=true;
                 }
                 return true;
@@ -150,7 +175,10 @@ namespace VectorLab.Research
                 (double)p.z-max.z>pad||min.z-(double)p.z>pad;
         }
 
-        private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=1000&&Math.Abs(v.y)<=1000&&Math.Abs(v.z)<=1000;
+        // Coordinates are floats, so the closest point is off by up to about
+        // 1.1 mm at 4 km, still inside the 2 mm margin of the bounds above.
+        internal const float CoordinateLimit=4096;
+        private static bool Bounded(Vector3 v)=>Math.Abs(v.x)<=CoordinateLimit&&Math.Abs(v.y)<=CoordinateLimit&&Math.Abs(v.z)<=CoordinateLimit;
         private static bool Separated(float p,float a,float b,float c,double pad)=>
             (double)p-Math.Max(a,Math.Max(b,c))>pad||Math.Min(a,Math.Min(b,c))-(double)p>pad;
 
@@ -158,7 +186,8 @@ namespace VectorLab.Research
             ref double best,ref Vector3 point,ref Vector3 weights)
         {
             Vector3 ab=b-a;
-            double t=Math.Max(0,Math.Min(1,Dot(p-a,ab)/Dot(ab,ab)));
+            double length=Dot(ab,ab);
+            double t=length>0?Math.Max(0,Math.Min(1,Dot(p-a,ab)/length)):0;
             Vector3 q=a+ab*(float)t;
             double distance=Dot(p-q,p-q);
             if(distance>=best)return;

@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // The same box definitions are consumed by the solver and renderer.
     public sealed class RefinedDrivingTrack
     {
-        public enum Mode { Free, Braking, Slalom, Frontal, Offset }
+        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway, Meadow, City, Circuit }
         public enum MarkKind { White, Yellow, Orange, Blue }
         public enum DriftCourse { None, Skidpad, FigureEight, Slalom }
         public readonly struct Mark
@@ -19,7 +19,30 @@ namespace VectorLab.Research
             public Mark(float x,float z,float width,float length,MarkKind kind,float yaw=0)
             {Center=new Vector3(x,.008f,z);Size=new Vector3(width,.012f,length);Kind=kind;Yaw=yaw;}
         }
+        // Visual ground pieces; asphalt pieces are also the full-grip area.
+        public readonly struct Strip
+        {
+            public readonly Vector3 Center,Size;
+            public readonly bool Grass;
+            public Strip(float minX,float maxX,float minZ,float maxZ,bool grass=false)
+            {
+                const float depth=.16f;
+                Center=new Vector3((minX+maxX)*.5f,(grass?-.02f:0)-depth*.5f,(minZ+maxZ)*.5f);
+                Size=new Vector3(maxX-minX,depth,maxZ-minZ);Grass=grass;
+            }
+        }
         public const float HalfWidth=40,MinZ=-35,MaxZ=125;
+        public const float RunwayLength=3000,RunwayHalfWidth=22.5f,RunwayBrakeZ=2700;
+        // Asphalt around the test pad and the crash area; the courses keep to the small pad in its middle.
+        public const float WideHalfWidth=300,WideMinZ=-250,WideMaxZ=550;
+        public const float AirfieldHalfWidth=450,AirfieldMargin=350;
+        public readonly bool Wide;
+        // Area this track may be driven in; the pad constants unless it is larger.
+        public readonly float BoundHalfWidth=HalfWidth,BoundMinZ=MinZ,BoundMaxZ=MaxZ;
+        public readonly Strip[] Strips;
+        // Null means the plain flat pad.
+        public readonly SpatialTerrain Terrain;
+        public RefinedSpatialRoad CreateRoad()=>Terrain==null?null:new RefinedSpatialRoad(Terrain);
         public readonly Mode Scenario;
         public readonly string Name,Instruction;
         public readonly StaticBoxContact[] Obstacles;
@@ -30,19 +53,37 @@ namespace VectorLab.Research
         public Vector3 CoursePoint(int i)=>path[i];
         public const float CourseHalfWidth=3;
         public const float SlalomAmplitude=4,SlalomWavelength=32;
-        public RefinedDrivingTrack(Mode mode,DriftCourse course=DriftCourse.None)
+        public RefinedDrivingTrack(Mode mode,DriftCourse course=DriftCourse.None,bool wide=false)
         {
             if((int)course<0||(int)course>3||course!=DriftCourse.None&&mode!=Mode.Free)throw new ArgumentException("Invalid drift course");
-            Scenario=mode;Course=course;
+            if(wide&&mode!=Mode.Free&&mode!=Mode.CrashArea)throw new ArgumentException("Only the pad has two sizes");
+            Scenario=mode;Course=course;Wide=wide;
+            if(wide){BoundHalfWidth=WideHalfWidth;BoundMinZ=WideMinZ;BoundMaxZ=WideMaxZ;}
+            if(mode==Mode.Runway){BoundHalfWidth=AirfieldHalfWidth;BoundMinZ=-AirfieldMargin;BoundMaxZ=RunwayLength+AirfieldMargin;}
+            if(mode==Mode.Circuit){BoundHalfWidth=Circuit.BoundHalfWidth-5;BoundMinZ=Circuit.BoundMinZ+5;BoundMaxZ=Circuit.BoundMaxZ-5;}
+            if(mode==Mode.Meadow){BoundHalfWidth=SpatialMeadow.HalfSize-5;BoundMinZ=-BoundHalfWidth;BoundMaxZ=BoundHalfWidth;}
+            if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.EdgeMinX,SpatialCity.EdgeMaxX)+15;BoundMinZ=(float)SpatialCity.EdgeMinZ-15;BoundMaxZ=(float)SpatialCity.EdgeMaxZ+15;if(SpatialCityHill.Here)BoundMaxZ=Math.Max(BoundMaxZ,(float)(SpatialCityHill.PeakZ+SpatialCityHill.Round+12));}
+            float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
+            var strips=new List<Strip>();
             var marks=new List<Mark>();
             var boxes=new List<StaticBoxContact>();
             void Line(float x,float z,float width,float length,MarkKind kind=MarkKind.White)
                 =>marks.Add(new Mark(x,z,width,length,kind));
             // Continuous painted safety boundary, not a physical barrier.
-            Line(-HalfWidth+.3f,(MinZ+MaxZ)*.5f,.16f,MaxZ-MinZ,MarkKind.Yellow);
-            Line(HalfWidth-.3f,(MinZ+MaxZ)*.5f,.16f,MaxZ-MinZ,MarkKind.Yellow);
-            Line(0,MinZ+.3f,2*HalfWidth,.16f,MarkKind.Yellow);
-            Line(0,MaxZ-.3f,2*HalfWidth,.16f,MarkKind.Yellow);
+            // Flat paint would cut through the meadow's hills.
+            if(mode!=Mode.Meadow&&mode!=Mode.City&&mode!=Mode.Circuit)
+            {
+            Line(-halfWidth+.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
+            Line(halfWidth-.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
+            Line(0,minZ+.3f,2*halfWidth,.16f,MarkKind.Yellow);
+            Line(0,maxZ-.3f,2*halfWidth,.16f,MarkKind.Yellow);
+            }
+            // A grid of lines gives the wide asphalt a scale.
+            if(wide)
+            {
+                for(int x=-200;x<=200;x+=100)if(x!=0)Line(x,(minZ+maxZ)*.5f,.15f,maxZ-minZ-4);
+                for(int z=-200;z<maxZ;z+=100)if(z!=0)Line(0,z,2*halfWidth-4,.15f);
+            }
             switch(mode)
             {
                 case Mode.Free:
@@ -73,6 +114,51 @@ namespace VectorLab.Research
                     Lane(5);
                     boxes.Add(new StaticBoxContact(new Vector3(0,0,38),new Vector3(2.5f,2,39)));
                     Line(1.25f,36,2.5f,.3f,MarkKind.Yellow);
+                    break;
+                case Mode.CrashArea:
+                    Name="Crash test area";Instruction="Wall ahead at 38 m, poles left, narrow barrier right, jump and bridge ramps far right, tilt ramp far left.";
+                    boxes.Add(new StaticBoxContact(new Vector3(-5,0,38),new Vector3(5,2,39)));
+                    for(int i=0;i<3;i++)boxes.Add(new StaticBoxContact(new Vector3(-12.22f,0,20+15*i),new Vector3(-11.78f,2,20.44f+15*i)));
+                    boxes.Add(new StaticBoxContact(new Vector3(-23,0,10),new Vector3(-22,2,60)));
+                    boxes.Add(new StaticBoxContact(new Vector3(10,0,75),new Vector3(12.5f,2,76)));
+                    Line(0,36,10,.3f,MarkKind.Yellow);Line(11.25f,73,2.5f,.3f,MarkKind.Yellow);
+                    for(int z=0;z<=30;z+=10)Line(0,z,.12f,3);
+                    Terrain=new SpatialTerrain(new[]{
+                        new SpatialTerrain.Ramp(20,2.5,40,1.2,10,2,2),      // jump
+                        new SpatialTerrain.Ramp(31,2.5,40,1.2,12,10,12),    // bridge
+                        new SpatialTerrain.Ramp(-31,.6,40,.8,8,4,8)});      // one side only
+                    break;
+                case Mode.Meadow:
+                    Name="Meadow";Instruction="1 km of hills. Follow the dirt road or cut across the slippery grass.";
+                    Terrain=SpatialTerrain.CreateMeadow();
+                    break;
+                case Mode.Circuit:
+                    Name="Circuit";Instruction="Racing circuit, clockwise. Laps are timed at the line under the gantry.";
+                    Terrain=SpatialTerrain.CreateCircuit();
+                    break;
+                case Mode.City:
+                    Name="Town";Instruction="Town centre with traffic, signals and people on foot. Keep right and mind the crossings.";
+                    Terrain=SpatialTerrain.CreateCity();marks.AddRange(SpatialCityScenery.CreateMarks());
+                    break;
+                case Mode.Runway:
+                    Name="Runway";Instruction="3 km straight, yellow line every 500 m. Brake from top speed at the orange line (2,700 m).";
+                    strips.Add(new Strip(-halfWidth,halfWidth,minZ,maxZ,grass:true));
+                    strips.Add(new Strip(-RunwayHalfWidth,RunwayHalfWidth,-30,RunwayLength+30));
+                    strips.Add(new Strip(SpatialRunwayScenery.ApronMinX,-RunwayHalfWidth,SpatialRunwayScenery.ApronMinZ,SpatialRunwayScenery.ApronMaxZ));
+                    // Parallel taxiway with four links to drive back on.
+                    strips.Add(new Strip(60,78,-30,RunwayLength+30));
+                    Line(69,RunwayLength*.5f,.3f,RunwayLength+40,MarkKind.Yellow);
+                    foreach(float z in new[]{0f,1000f,2000f,RunwayLength})
+                    {strips.Add(new Strip(RunwayHalfWidth,60,z-12,z+12));Line(45,z,48,.3f,MarkKind.Yellow);}
+                    foreach(int side in new[]{-1,1})
+                    {
+                        Line(side*(RunwayHalfWidth-1),RunwayLength*.5f,.9f,RunwayLength);
+                        for(int i=0;i<4;i++)foreach(float z in new[]{25f,RunwayLength-25})
+                            Line(side*(4+4*i),z,1.8f,30);
+                    }
+                    for(int z=75;z<RunwayLength-60;z+=60)Line(0,z,.9f,30);
+                    for(int z=500;z<RunwayLength;z+=500)Line(0,z,2*RunwayHalfWidth-3,.6f,MarkKind.Yellow);
+                    Line(0,RunwayBrakeZ,2*RunwayHalfWidth-3,1.5f,MarkKind.Orange);
                     break;
                 default:throw new ArgumentOutOfRangeException(nameof(mode));
             }
@@ -113,8 +199,15 @@ namespace VectorLab.Research
                 marks.Add(new Mark(center.x,center.z,.18f,d.magnitude+.02f,MarkKind.Blue,
                     (float)(Math.Atan2(d.x,d.z)*180/Math.PI)));
             }
-            Line(0,4,3,.18f,MarkKind.Blue);
-            Obstacles=boxes.ToArray();Markings=marks.ToArray();
+            if(mode!=Mode.Circuit)Line(0,4,3,.18f,MarkKind.Blue);
+            if(mode==Mode.Runway)
+            {
+                var paved=new List<SpatialTerrain.Area>();
+                foreach(var s in strips)
+                    if(!s.Grass)paved.Add(new SpatialTerrain.Area(s.Center.x-s.Size.x*.5,s.Center.x+s.Size.x*.5,s.Center.z-s.Size.z*.5,s.Center.z+s.Size.z*.5));
+                Terrain=new SpatialTerrain(paved:paved.ToArray());
+            }
+            Obstacles=boxes.ToArray();Markings=marks.ToArray();Strips=strips.ToArray();
             void Lane(float half)
             {
                 Line(-half,52,.15f,112);Line(half,52,.15f,112);
@@ -135,7 +228,7 @@ namespace VectorLab.Research
             }
             return (float)Math.Sqrt(best);
         }
-        public bool Contains(Vector3 point)=>Math.Abs(point.x)<=HalfWidth&&point.z>=MinZ&&point.z<=MaxZ;
+        public bool Contains(Vector3 point)=>Math.Abs(point.x)<=BoundHalfWidth&&point.z>=BoundMinZ&&point.z<=BoundMaxZ;
     }
 
     // Observational telemetry: no forces, rewards, lap counting or steering.
@@ -443,18 +536,34 @@ namespace VectorLab.Research
     public sealed class SpatialDriftEntry
     {
         public enum Phase { Approach, Initiate, Sustain, Recover, Cooldown, Invalid, Prepare, Observe }
+        public enum ObserveFeedbackComponents { Both, SlipOnly, YawOnly }
         public const double EntryMinimumSpeed=6,EntryMaximumSpeed=12,EntryMaximumSeconds=.16,
             SustainMaximumSeconds=1.5,RecoveryMinimumSeconds=.2,RecoveryMaximumSeconds=1,
             CooldownSeconds=.6,EntrySlipDegrees=8,StableSlipDegrees=4,StableYaw=.35;
         public readonly struct Tuning
         {
-            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed;
-            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed)
+            public readonly double PrepareSeconds,PulseSeconds,ObserveSeconds,TurnBias,ObserveMinimumSpeed,ObserveThrottleScale,ObserveSteerGain,ProactiveReleaseSpeed,PulseTurnBias;
+            public readonly bool ReverseObserveCorrection;
+            public readonly ObserveFeedbackComponents ObserveComponents;
+            public readonly double ObserveCorrectionCap,ObserveTaperStartSeconds,ObserveLateGainStartSeconds;
+            public Tuning(double prepareSeconds,double pulseSeconds,double observeSeconds,double turnBias,double observeMinimumSpeed=EntryMinimumSpeed,
+                double observeThrottleScale=.35,double observeSteerGain=0,double proactiveReleaseSpeed=EntryMinimumSpeed,double? pulseTurnBias=null,bool reverseObserveCorrection=false,ObserveFeedbackComponents observeComponents=ObserveFeedbackComponents.Both,double observeCorrectionCap=MaximumObserveSteerCorrection,double observeTaperStartSeconds=0,double observeLateGainStartSeconds=0)
             {
-                if(!(prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
-                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed))
+                double pulseBias=pulseTurnBias??turnBias;
+                if(!((observeLateGainStartSeconds==0||(observeLateGainStartSeconds>=.05&&observeLateGainStartSeconds<observeSeconds&&
+                    observeSteerGain>0&&observeSteerGain<1.6&&observeComponents==ObserveFeedbackComponents.SlipOnly&&reverseObserveCorrection&&observeTaperStartSeconds==0))&&
+                    (observeTaperStartSeconds==0||(observeTaperStartSeconds>=.05&&observeTaperStartSeconds<observeSeconds&&observeSteerGain>0))&&
+                    observeCorrectionCap>=MaximumObserveSteerCorrection&&observeCorrectionCap<=MaximumExperimentalObserveSteerCorrection&&
+                    (observeCorrectionCap==MaximumObserveSteerCorrection||(observeSeconds>0&&observeSteerGain>0))&&pulseBias>=0&&pulseBias<=.35&&prepareSeconds>=0&&prepareSeconds<=.3&&pulseSeconds>=.08&&pulseSeconds<=.32&&
+                    observeSeconds>=0&&observeSeconds<=.35&&turnBias>=0&&turnBias<=.35&&observeMinimumSpeed>=5.5&&observeMinimumSpeed<=EntryMinimumSpeed&&
+                    observeThrottleScale>=.35&&observeThrottleScale<=1&&observeSteerGain>=0&&observeSteerGain<=1.6&&
+                    proactiveReleaseSpeed>=EntryMinimumSpeed&&proactiveReleaseSpeed<=7&&
+                    (proactiveReleaseSpeed==EntryMinimumSpeed||observeSeconds>0)&&
+                    (observeComponents==ObserveFeedbackComponents.Both||
+                     ((observeComponents==ObserveFeedbackComponents.SlipOnly||observeComponents==ObserveFeedbackComponents.YawOnly)&&observeSteerGain>0&&observeSeconds>0))))
                     throw new ArgumentException("Invalid drift entry tuning");
                 PrepareSeconds=prepareSeconds;PulseSeconds=pulseSeconds;ObserveSeconds=observeSeconds;TurnBias=turnBias;ObserveMinimumSpeed=observeMinimumSpeed;
+                ObserveThrottleScale=observeThrottleScale;ObserveSteerGain=observeSteerGain;ProactiveReleaseSpeed=proactiveReleaseSpeed;PulseTurnBias=pulseBias;ReverseObserveCorrection=reverseObserveCorrection;ObserveComponents=observeComponents;ObserveCorrectionCap=observeCorrectionCap;ObserveTaperStartSeconds=observeTaperStartSeconds;ObserveLateGainStartSeconds=observeLateGainStartSeconds;
             }
             public static Tuning Original=>new Tuning(0,EntryMaximumSeconds,0,.15);
         }
@@ -463,7 +572,7 @@ namespace VectorLab.Research
         public SpatialDriftEntry(Tuning tuning)
         {
             // Revalidate default(struct) as well as explicitly constructed values.
-            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed);
+            Settings=new Tuning(tuning.PrepareSeconds,tuning.PulseSeconds,tuning.ObserveSeconds,tuning.TurnBias,tuning.ObserveMinimumSpeed,tuning.ObserveThrottleScale,tuning.ObserveSteerGain,tuning.ProactiveReleaseSpeed,tuning.PulseTurnBias,tuning.ReverseObserveCorrection,tuning.ObserveComponents,tuning.ObserveCorrectionCap,tuning.ObserveTaperStartSeconds,tuning.ObserveLateGainStartSeconds);
         }
         [Flags]
         public enum Blocker { None=0,Course=1,GateRecovery=2,ParkingUnavailable=4,Brake=8,LowSpeed=16,HighSpeed=32,
@@ -476,7 +585,15 @@ namespace VectorLab.Research
         public int Sustains { get; private set; }
         public int Recoveries { get; private set; }
         public double PhaseSeconds=>elapsed;
-        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;}
+        public const double MaximumObserveSteerCorrection=.20,MaximumExperimentalObserveSteerCorrection=.35;
+        public double LastObserveRawCorrection { get; private set; }
+        public double LastObserveCappedCorrection { get; private set; }
+        public double LastObserveTaperFactor { get; private set; }
+        public double LastObserveEffectiveGain { get; private set; }
+        public bool LastObserveCapLimited { get; private set; }
+        public double LastObserveSteerCorrection { get; private set; }
+        public bool LastProactiveRelease { get; private set; }
+        public void Reset(){State=Phase.Approach;elapsed=0;direction=0;Attempts=Sustains=Recoveries=0;LastBlockers=Blocker.None;LastObserveSteerCorrection=LastObserveRawCorrection=LastObserveCappedCorrection=0;LastObserveCapLimited=false;LastObserveTaperFactor=0;LastObserveEffectiveGain=0;LastProactiveRelease=false;}
         private void Enter(Phase phase)
         {
             State=phase;elapsed=0;
@@ -491,6 +608,7 @@ namespace VectorLab.Research
         {
             if(!(dt>0&&dt<=.05))throw new ArgumentException("Invalid drift entry timestep");
             var input=plan.Input;
+            LastObserveSteerCorrection=LastObserveRawCorrection=LastObserveCappedCorrection=0;LastObserveCapLimited=false;LastObserveTaperFactor=0;LastObserveEffectiveGain=0;LastProactiveRelease=false;
             if(!enabled){Reset();return input;}
             if(State==Phase.Invalid||!healthy||!Finite(curvature)||!Finite(forward)||!Finite(lateral)||!Finite(yaw)||
                 Math.Abs(curvature)>1||Math.Abs(forward)>300||Math.Abs(lateral)>300||Math.Abs(yaw)>20||
@@ -539,16 +657,51 @@ namespace VectorLab.Research
                     else Enter(Phase.Recover);
                 }
                 else if(compatible)Enter(Phase.Sustain);
+                // Release early while still at or above the original speed floor.
+                // This is a bounded experimental policy, not added braking or traction.
+                else if(Settings.ProactiveReleaseSpeed>EntryMinimumSpeed&&forward<=Settings.ProactiveReleaseSpeed)
+                {LastProactiveRelease=true;Enter(Phase.Observe);}
                 else if(elapsed+dt>Settings.PulseSeconds+1e-9)Enter(Settings.ObserveSeconds>0?Phase.Observe:Phase.Recover);
                 else return new RefinedSpatialDrivingSession.Input(0,0,0,
-                    (float)Clamp(input.Steer+direction*Settings.TurnBias,-1,1),parkingBrake:true);
+                    (float)Clamp(input.Steer+direction*Settings.PulseTurnBias,-1,1),parkingBrake:true);
             }
             if(State==Phase.Observe)
             {
                 if(!observeEnvelope||turn!=direction||danger)Enter(Phase.Recover);
                 else if(envelope&&compatible)Enter(Phase.Sustain);
                 else if(elapsed+dt>Settings.ObserveSeconds+1e-9)Enter(Phase.Recover);
-                else return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal*.35f,0,0,input.Steer);
+                else
+                {
+                    // Compare restoration of the existing speed-governed drive
+                    // request and a bounded slip/yaw correction. Never increase
+                    // throttle above the baseline request or keep parking on.
+                    double targetSlip=-direction*SpatialDriftFeedback.TargetSlipDegrees*Math.PI/180;
+                    double targetYaw=Clamp(forward*curvature,-.8,.8);
+                    // Bounded research-only late slip gain: retain the existing cap,
+                    // sign, gate fade and actuator; never boost the yaw term.
+                    LastObserveEffectiveGain=Settings.ObserveLateGainStartSeconds>0&&elapsed>=Settings.ObserveLateGainStartSeconds?1.6:Settings.ObserveSteerGain;
+                    double slipTerm=Settings.ObserveComponents==ObserveFeedbackComponents.YawOnly?0:LastObserveEffectiveGain*(slip*Math.PI/180-targetSlip);
+                    double yawTerm=Settings.ObserveComponents==ObserveFeedbackComponents.SlipOnly?0:.35*(yaw-targetYaw);
+                    double raw=Settings.ObserveSteerGain==0?0:(slipTerm-yawTerm)*(.5+.5*rearGrip);
+                    double correction=Clamp(raw,-Settings.ObserveCorrectionCap,Settings.ObserveCorrectionCap);
+                    LastObserveCapLimited=Math.Abs(raw)>Settings.ObserveCorrectionCap;
+                    // Research-only polarity comparison: invert the complete bounded
+                    // slip/yaw correction, not the baseline steering or physical forces.
+                    if(Settings.ReverseObserveCorrection){correction=-correction;raw=-raw;}
+                    LastObserveRawCorrection=raw;LastObserveCappedCorrection=correction;
+                    // Optional research-only temporal fade after the common cap.
+                    // Preserve the initial command, angle/slew limits and all phase guards.
+                    LastObserveTaperFactor=Settings.ObserveTaperStartSeconds==0?1:
+                        Clamp((Settings.ObserveSeconds-elapsed)/(Settings.ObserveSeconds-Settings.ObserveTaperStartSeconds),0,1);
+                    correction*=LastObserveTaperFactor;
+                    // Fade extra steer as the path approaches its gate recovery
+                    // boundary. Existing gate and service-brake interlocks win.
+                    if(Settings.ObserveSteerGain>0)
+                        correction*=Clamp(1-plan.CrossTrack/(SpatialCourseDriver.GateRadius*.65),0,1);
+                    float steer=(float)Clamp(input.Steer+correction,-1,1);
+                    LastObserveSteerCorrection=(double)steer-input.Steer;
+                    return new RefinedSpatialDrivingSession.Input(input.ThrottlePedal*(float)Settings.ObserveThrottleScale,0,0,steer);
+                }
             }
             if(State==Phase.Sustain)
             {

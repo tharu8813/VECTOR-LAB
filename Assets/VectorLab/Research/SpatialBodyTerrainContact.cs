@@ -37,7 +37,8 @@ namespace VectorLab.Research
             float depth=radius-Vector3.Dot(position-surface.Point,surface.Normal);
             if(depth<=0)return default;
             float speed=Vector3.Dot(velocity,surface.Normal);
-            float acceleration=Mathf.Clamp(Frequency*Frequency*depth-2*DampingRatio*Frequency*speed,0,MaxAcceleration);
+            // The spring ends at the cap as well, so that a body pressed in deep is damped on its way out and not thrown up.
+            float acceleration=Mathf.Clamp(Mathf.Min(Frequency*Frequency*depth,MaxAcceleration)-2*DampingRatio*Frequency*speed,0,MaxAcceleration);
             var impulse=surface.Normal*(mass*acceleration*dt);
             // Signed kinetic work, not a dissipation counter. Elastic recovery
             // may do positive work. Solver.ApplyImpulse audits actual work too.
@@ -74,16 +75,18 @@ namespace VectorLab.Research
             return mass*(x<=capDepth?.5*k*x*x:
                 .5*k*capDepth*capDepth+MaxAcceleration*(x-capDepth));
         }
+        // Obstacle boxes are separate solids resolved inside the solver, so they
+        // do not duplicate the road reaction. A solver plane would.
         public static double StoredEnergy(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road)
         {
             if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
-                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0||solver.BoxCount!=0)
+                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0)
                 throw new ArgumentException("Body terrain requires a matching road-only solver");
             double total=0;
             for(int i=0;i<model.NodeCount;i++)
             {
                 var node=model.Node(i);if(node.Fixed)continue;
-                var p=solver.Position(i);var primary=road.ContactAt(p);
+                var p=solver.LocalPosition(i);var primary=road.ContactAt(p,solver.Origin);
                 total+=ElasticEnergy(node.Mass,node.Radius-Vector3.Dot(p-primary.Point,primary.Normal));
                 if(road.TryAdditionalCurbContact(p,out var extra))
                     total+=ElasticEnergy(node.Mass,node.Radius-Vector3.Dot(p-extra.Point,extra.Normal));
@@ -95,16 +98,28 @@ namespace VectorLab.Research
         public static Result Apply(RefinedFrontChassis model,NodeBeamSolver solver,RefinedSpatialRoad road,float dt)
         {
             if(model==null||solver==null||road==null||!road.UseBodyTerrainContact||
-                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0||solver.BoxCount!=0)
+                solver.NodeCount!=model.NodeCount||solver.PlaneCount!=0)
                 throw new ArgumentException("Body terrain requires a matching road-only solver");
             Vector3 total=Vector3.zero,friction=Vector3.zero;
             int hits=0;double work=0,loss=0;float depth=0;
+            // Most of the body is well above the ground. One tangent plane
+            // under the car with a curvature margin rules those parts out.
+            const double reach=4;
+            var center=solver.LocalPosition(14);double groundY=0,slopeX=0,slopeZ=0,curvature=0;
+            bool bounded=road.Terrain!=null&&road.Terrain.TryLocalPlane((double)center.x+solver.Origin.x,(double)center.z+solver.Origin.z,
+                reach,out groundY,out slopeX,out slopeZ,out curvature);
             for(int i=0;i<model.NodeCount;i++)
             {
                 var node=model.Node(i);
                 if(node.Fixed)continue;
-                var position=solver.Position(i);var velocity=solver.Velocity(i);
-                var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position),dt,road.BodyTerrainFriction);
+                var position=solver.LocalPosition(i);
+                if(bounded)
+                {
+                    double ox=position.x-center.x,oz=position.z-center.z,away=Math.Sqrt(ox*ox+oz*oz)+node.Radius;
+                    if(away<reach&&position.y-node.Radius*1.1-.005>groundY+slopeX*ox+slopeZ*oz+.5*curvature*away*away)continue;
+                }
+                var velocity=solver.Velocity(i);
+                var primary=Evaluate(position,velocity,node.Mass,node.Radius,road.ContactAt(position,solver.Origin),dt,road.BodyTerrainFriction);
                 if(primary.Hits>0)solver.ApplyImpulse(i,primary.Impulse);
                 total+=primary.Impulse;hits+=primary.Hits;work+=primary.Work;
                 friction+=primary.FrictionImpulse;loss+=primary.FrictionLoss;

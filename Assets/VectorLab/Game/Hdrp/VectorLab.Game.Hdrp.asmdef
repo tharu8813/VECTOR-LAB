@@ -1,0 +1,18 @@
+{
+    "name": "VectorLab.Game.Hdrp",
+    "rootNamespace": "VectorLab.Game",
+    "references": [
+        "VectorLab.Research",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.HighDefinition.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

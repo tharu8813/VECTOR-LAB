@@ -192,7 +192,9 @@ namespace VectorLab
                     PlayerSettings.SetIl2CppCompilerConfiguration(target,parsed);
                 }
                 Debug.Log("VECTOR LAB PLAYER BACKEND | "+PlayerSettings.GetScriptingBackend(target));
-                report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,BuildOptions.StrictMode);
+                // VECTOR_LAB_DEVELOPMENT=1: a player that tells where its time goes (-vector-markers).
+                var options=BuildOptions.StrictMode|(Environment.GetEnvironmentVariable("VECTOR_LAB_DEVELOPMENT")=="1"?BuildOptions.Development:0);
+                report=BuildPipeline.BuildPlayer(new[]{path},exe,BuildTarget.StandaloneWindows64,options);
                 }
                 finally
                 {

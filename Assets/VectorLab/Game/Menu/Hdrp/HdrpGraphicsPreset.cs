@@ -1,0 +1,163 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+using VectorLab.Game.Menu;
+using VectorLab.Research;
+
+namespace VectorLab.Game
+{
+    // Turns the player's choices into camera features, shadow limits and the
+    // rendered resolution.
+    public sealed class HdrpGraphicsPreset:IGraphicsPresetRenderer
+    {
+        private Volume volume;
+        private VolumeProfile profile;
+        private HDShadowSettings shadows;
+        private VisualEnvironment sky;
+        private ScreenSpaceReflection reflections;
+        private RayTracingSettings rays;
+        private HDAdditionalLightData sun;
+        private int sunLevel,sunSize;
+        private bool sunOwnSize;
+        private static float percent=100;
+        // Whether the player wants the clouds of a fair sky, and with a body.
+        public static bool FairClouds { get; private set; }=true;
+        public static bool SolidClouds { get; private set; }
+        // Whether walls and ground throw light: then less of it has to be made up.
+        public static bool Bounced { get; private set; }
+        // Whether lamps and the sun light up the mist.
+        public static bool Shafts=>Mist!=DetailLevel.Off;
+        public static DetailLevel Mist { get; private set; }
+        // How many lamps of the map throw shadows, and the camera they are chosen for.
+        public static int ShadowLamps { get; private set; }
+        public static Camera Eye { get; private set; }
+        private MotionBlur blur;
+        private GlobalIllumination glow;
+        private readonly HdrpSurroundings around=new HdrpSurroundings();
+        private readonly GroundMist mist=new GroundMist();
+        public void Surround(Vector3 at,float dt){around.Follow(at,dt);mist.Follow(at,dt);}
+        private float mirror=1;
+        private bool tracing;
+        public void Mirror(float share){mirror=share;ShowMirror();}
+        // At first only the smoothest things reflect the scene, in full rain all that are smooth enough.
+        private void ShowMirror()
+        {
+            if(reflections==null)return;float share=tracing?1:mirror;
+            reflections.minSmoothness=Mathf.Lerp(.98f,.55f,share);reflections.smoothnessFadeStart=Mathf.Lerp(1,.7f,share);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Install()
+        {
+            if(!RenderMaterials.IsHdrp)return;
+            var renderer=new HdrpGraphicsPreset();RefinedSkinPreview.GraphicsRenderer=renderer;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if(renderer.RayTracing)RayTracingQuit.Install();
+#endif
+            DynamicResolutionHandler.SetDynamicResScaler(()=>percent,DynamicResScalePolicyType.ReturnsPercentage);
+        }
+        // Direct3D 12 only, on cards that trace rays.
+        public bool RayTracing=>SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12&&SystemInfo.supportsRayTracing&&
+            GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset asset&&asset.currentPlatformRenderPipelineSettings.supportRayTracing;
+        public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
+        // Without the last steps of the picture: the mirror's glass goes through them with the rest of the scene.
+        public void ApplyMirror(Camera mirror,Camera camera)
+        {
+            if(!mirror.TryGetComponent<HDAdditionalCameraData>(out var data))data=mirror.gameObject.AddComponent<HDAdditionalCameraData>();
+            if(camera.TryGetComponent<HDAdditionalCameraData>(out var own))own.CopyTo(data);
+            data.antialiasing=HDAdditionalCameraData.AntialiasingMode.None;data.allowDynamicResolution=false;data.customRenderingSettings=true;
+            foreach(var field in new[]{FrameSettingsField.Postprocess,FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.ContactShadows,FrameSettingsField.MotionVectors,FrameSettingsField.RayTracing,
+                FrameSettingsField.Volumetrics,FrameSettingsField.VolumetricClouds,FrameSettingsField.Bloom,FrameSettingsField.MotionBlur,FrameSettingsField.Refraction,FrameSettingsField.Distortion})
+            {data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;data.renderingPathCustomFrameSettings.SetEnabled(field,false);}
+        }
+        public void CabinLight(Light light,float candela)
+        {
+            if(!light.TryGetComponent<HDAdditionalLightData>(out var data))
+            {data=light.gameObject.AddHDLight(LightType.Point);data.EnableShadows(false);data.affectsVolumetric=false;data.affectSpecular=false;light.range=1.35f;data.shapeRadius=.25f;}
+            light.lightUnit=LightUnit.Candela;light.intensity=candela;
+        }
+        public void Apply(GraphicsOptions picture,Camera camera,bool rain)
+        {
+            if(camera==null)return;Eye=camera;ShadowLamps=picture.Shadows==DetailLevel.High?2:picture.Shadows==DetailLevel.Medium?1:0;
+            if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
+            data.antialiasing=picture.AntiAliasing==AntiAliasing.Off?HDAdditionalCameraData.AntialiasingMode.None:
+                picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:
+                picture.AntiAliasing==AntiAliasing.Temporal?HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            // Moving things carry their motion with them; only sheet metal that is just bending does not, and there the older picture is dropped.
+            data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.45f;data.taaHistorySharpening=.3f;data.taaAntiFlicker=.5f;data.taaMotionVectorRejection=.35f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.85f;
+            data.SMAAQuality=HDAdditionalCameraData.SMAAQualityLevel.High;
+            data.allowDynamicResolution=picture.AutoScale||picture.Scale<1;
+            data.customRenderingSettings=true;
+            void Feature(FrameSettingsField field,bool on)
+            {
+                data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;
+                data.renderingPathCustomFrameSettings.SetEnabled(field,on);
+            }
+            bool traced=picture.RayTracing&&RayTracing;
+            // Wet streets mirror what the camera sees; small computers do without.
+            bool mirrored=!traced&&rain&&picture.AmbientOcclusion;
+            Mist=picture.Mist;SolidClouds=picture.Clouds==CloudStyle.Solid&&GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset made&&made.currentPlatformRenderPipelineSettings.supportVolumetricClouds;
+            Feature(FrameSettingsField.VolumetricClouds,SolidClouds);Feature(FrameSettingsField.Volumetrics,Shafts);Feature(FrameSettingsField.MotionBlur,picture.MotionBlur);
+            Feature(FrameSettingsField.ContactShadows,picture.ContactShadows);
+            // Only the ambient occlusion looks back at earlier frames.
+            Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced||mirrored);
+            Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced||mirrored);
+            Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(Bounced||picture.MotionBlur||picture.AntiAliasing==AntiAliasing.Temporal)Feature(FrameSettingsField.MotionVectors,true);
+            bool lowSpec=picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
+            Feature(FrameSettingsField.Bloom,picture.Bloom);Feature(FrameSettingsField.LensFlareScreenSpace,picture.Bloom&&picture.Mist!=DetailLevel.Off);around.Set(picture.Surroundings);
+            Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
+            Feature(FrameSettingsField.Refraction,!lowSpec);Feature(FrameSettingsField.Distortion,!lowSpec);
+            Feature(FrameSettingsField.SubsurfaceScattering,!lowSpec);Feature(FrameSettingsField.Decals,!lowSpec);
+            Feature(FrameSettingsField.TransparentPrepass,!lowSpec);Feature(FrameSettingsField.TransparentPostpass,!lowSpec);
+            Feature(FrameSettingsField.LowResTransparent,lowSpec);
+            if(volume==null)
+            {
+                profile=ScriptableObject.CreateInstance<VolumeProfile>();shadows=profile.Add<HDShadowSettings>();sky=profile.Add<VisualEnvironment>();
+                reflections=profile.Add<ScreenSpaceReflection>(true);rays=profile.Add<RayTracingSettings>();
+                reflections.tracing.value=RayCastingMode.RayTracing;reflections.mode.value=RayTracingMode.Performance;reflections.quality.levelAndOverride=(0,true);
+                // Paint, chrome, glass-like lamps and rims; not asphalt, rubber or grass.
+                reflections.rayLength=120;reflections.fullResolution=true;
+                // Looks back at earlier frames, but without holding on to them: the bending of the body has no motion vectors.
+                reflections.denoise=true;reflections.denoiserAntiFlickeringStrength=0;
+                rays.cullingDistance.Override(300);
+                glow=profile.Add<GlobalIllumination>();glow.tracing.Override(RayCastingMode.RayMarching);glow.rayMiss.Override(RayMarchingFallbackHierarchy.ReflectionProbesAndSky);
+                glow.quality.levelAndOverride=(0,true);glow.denoiseSS=true;glow.depthBufferThickness.Override(.12f);
+                // An open shutter of a third of the frame, and never far.
+                blur=profile.Add<MotionBlur>();blur.intensity.Override(.35f);blur.maximumVelocity.Override(90);blur.minimumVelocity.Override(2.5f);blur.quality.levelAndOverride=(1,false);
+                // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
+                var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.16f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
+                lens.firstFlareIntensity.Override(0);lens.secondaryFlareIntensity.Override(0);lens.warpedFlareIntensity.Override(0);lens.samples.Override(2);lens.vignetteEffect.Override(1);
+                lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.35f));lens.streaksLength.Override(.22f);lens.streaksThreshold.Override(.5f);
+                volume=new GameObject("Graphics options").AddComponent<Volume>();
+                volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
+            }
+            bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
+            // The first steps are small and sharp; the last one, for the houses far away, fades out at its end.
+            float far=(low?140:reduced?280:450)*picture.Distance;shadows.maxShadowDistance.Override(far);shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
+            shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(110/far);
+            shadows.cascadeShadowBorder0.Override(.08f);shadows.cascadeShadowBorder1.Override(low?.2f:.08f);shadows.cascadeShadowBorder2.Override(reduced?.2f:.08f);shadows.cascadeShadowBorder3.Override(.2f);
+            sky.cloudType.Override(0);sky.active=picture.Clouds==CloudStyle.Off;FairClouds=picture.Clouds!=CloudStyle.Off;tracing=traced;ShowMirror();
+            RenderMaterials.Mirrors(!mirrored);
+            blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
+            glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
+            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?32:picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=true;
+            reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
+            SizeSunShadow(low?512:reduced?1024:0);
+        }
+        // Zero gives back the size the scene was made with.
+        private void SizeSunShadow(int size)
+        {
+            if(sun==null)
+            {
+                foreach(var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if(light.type==LightType.Directional&&light.name!=HdrpDaytimeRenderer.MoonName&&light.TryGetComponent(out sun))break;
+                if(sun==null)return;
+                sunOwnSize=sun.shadowResolution.useOverride;sunLevel=sun.shadowResolution.level;sunSize=sun.shadowResolution.@override;
+            }
+            sun.SetShadowResolutionOverride(size>0||sunOwnSize);
+            if(size>0)sun.SetShadowResolution(size);
+            else if(sunOwnSize)sun.SetShadowResolution(sunSize);
+            else sun.SetShadowResolutionLevel(sunLevel);
+        }
+    }
+}

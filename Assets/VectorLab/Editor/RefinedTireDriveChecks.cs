@@ -140,7 +140,25 @@ namespace VectorLab
                 var tick=rig.StepDriven(Dt,steps,new float[4],c);
                 Require(Finite(tick.GroundImpulse)&&rig.Solver.ElapsedTime>0,"Track solver integration tick");
             }
-            Debug.Log("VECTOR LAB DRIVING TRACK PASS | five scenario layouts | bounds | exact obstacles | solver integration");
+            var runway=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway);
+            Require(runway.Obstacles.Length==0&&runway.Strips.Length==8&&runway.Contains(new Vector3(0,0,3000))&&
+                runway.Contains(new Vector3(440,0,3300))&&!runway.Contains(new Vector3(0,0,3351))&&!runway.Contains(new Vector3(451,0,0)),"Runway bounds");
+            foreach(var strip in runway.Strips)
+                Require(runway.Contains(strip.Center-strip.Size*.5f)&&runway.Contains(strip.Center+strip.Size*.5f)&&
+                    strip.Center.y+strip.Size.y*.5f<=1e-6f,"Runway surface within bounds");
+            foreach(var mark in runway.Markings)
+                Require(runway.Contains(mark.Center-mark.Size*.5f)&&runway.Contains(mark.Center+mark.Size*.5f),"Runway paint within bounds");
+            // Several obstacles are supported only by the spatial vehicle.
+            var area=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea);
+            foreach(var mark in area.Markings)
+                Require(mark.Size.x>0&&mark.Size.z>0&&area.Contains(mark.Center),"Crash area paint within pad");
+            foreach(var box in area.Obstacles)
+                Require(area.Contains(box.Min)&&area.Contains(box.Max)&&box.Min.y==0&&box.StaticFriction==0,"Crash area obstacle within pad");
+            var session=new RefinedSpatialDrivingSession(breakable:true,obstacles:area.Obstacles);
+            session.Step(new RefinedSpatialDrivingSession.Input(gas:true));
+            Require(area.Obstacles.Length==6&&session.Rig.ObstacleCount==6&&session.LastTick.ObstacleHubHits==0&&
+                session.LastTick.ObstacleBodyImpulse.sqrMagnitude==0,"Crash area starts clear");
+            Debug.Log("VECTOR LAB DRIVING TRACK PASS | five scenario layouts and crash area | bounds | exact obstacles | solver integration");
         }
         private static void CheckDrivingHud()
         {
@@ -184,7 +202,7 @@ namespace VectorLab
             var top=RefinedDrivingHandling.CameraTarget(center,Vector3.forward,0,RefinedDrivingHandling.CameraMode.Overhead);
             var turn=RefinedDrivingHandling.CameraTarget(center,Vector3.right,0,RefinedDrivingHandling.CameraMode.Chase);
             var fallback=RefinedDrivingHandling.CameraTarget(center,Vector3.zero,0,RefinedDrivingHandling.CameraMode.Chase);
-            Require(fast.Position.z<slow.Position.z&&fast.Fov>slow.Fov&&fast.Look.z>slow.Look.z,"Speed-dependent chase framing");
+            Require((fast.Position-slow.Position).magnitude<1e-5f&&(fast.Look-slow.Look).magnitude<1e-5f&&fast.Fov>slow.Fov,"The chase camera keeps its distance and only widens with speed");
             Require(near.Position.z>slow.Position.z&&top.Position.y>slow.Position.y,"Distinct camera modes");
             Require(turn.Position.x<center.x&&turn.Look.x>center.x&&Math.Abs(turn.Position.z-center.z)<1e-6f&&
                 fallback.Position.Equals(slow.Position),"Heading-relative and fallback camera");
@@ -194,11 +212,6 @@ namespace VectorLab
         }
         private static void CheckDrivingSound()
         {
-            Require(Math.Abs(RefinedDrivingSound.EnginePitch(2400)-1)<1e-6&&
-                RefinedDrivingSound.EnginePitch(850)<1&&RefinedDrivingSound.EnginePitch(6500)>2&&
-                RefinedDrivingSound.EnginePitch(1e9)==3,"RPM pitch mapping");
-            Require(RefinedDrivingSound.EngineGain(750,false)>RefinedDrivingSound.EngineGain(0,false)&&
-                RefinedDrivingSound.EngineGain(750,true)<RefinedDrivingSound.EngineGain(750,false),"Load and shift gain");
             Require(RefinedDrivingSound.TireGain(0,Dt,8)==0&&RefinedDrivingSound.TireGain(100,Dt,0)==0&&
                 RefinedDrivingSound.TireGain(100,Dt,8)>RefinedDrivingSound.TireGain(10,Dt,8),"Tire dissipation gain");
             Require(RefinedDrivingSound.ImpactGain(20)==0&&RefinedDrivingSound.ImpactGain(200)>0&&
@@ -208,8 +221,7 @@ namespace VectorLab
             {
                 var pcm=RefinedDrivingSound.Generate(kind);
                 var repeat=RefinedDrivingSound.Generate(kind);
-                int expected=kind==RefinedDrivingSound.Kind.Engine||kind==RefinedDrivingSound.Kind.Tire?24000:
-                    kind==RefinedDrivingSound.Kind.Impact?14400:4800;
+                int expected=(int)(RefinedDrivingSound.SampleRate*RefinedDrivingSound.Seconds(kind));
                 Require(pcm.Length==expected&&repeat.Length==expected,"PCM duration");
                 double energy=0;
                 for(int i=0;i<pcm.Length;i++)
@@ -220,7 +232,7 @@ namespace VectorLab
                 Require(energy>1,"Audible PCM");
                 Require(Math.Abs(pcm[0]-pcm[pcm.Length-1])<.1f,"PCM seam");
             }
-            Debug.Log("VECTOR LAB DRIVING SOUND PASS | four deterministic PCM clips | bounded pitch and gain");
+            Debug.Log("VECTOR LAB DRIVING SOUND PASS | six deterministic PCM clips | bounded gain");
         }
         private static void CheckCoupledGuardCache()
         {
@@ -765,7 +777,8 @@ namespace VectorLab
             // 1. Integrated driving: launch, steering and braking.
             var plain=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
             var fast=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip);
-            fast.Rig.Solver.FaceSweepPrefilter=prefilter;
+            // The near-face list replaces the prefilter; plain keeps it, so both are compared.
+            fast.Rig.Solver.CullFaceContacts=false;fast.Rig.Solver.FaceSweepPrefilter=prefilter;
             for(int t=0;t<180;t++)
             {
                 var input=t<90?new RefinedSpatialDrivingSession.Input(gas:true):
@@ -869,6 +882,10 @@ namespace VectorLab
             var solver=rig.Solver;
             float subframeSag=0;
             foreach(int node in new[]{88,89})subframeSag=Math.Max(subframeSag,rig.Model.Node(node).Position.y-solver.Position(node).y);
+            float bodyDrop=0,transmissionDrop=0;
+            foreach(int node in new[]{14,15,28,29})bodyDrop+=(rig.Model.Node(node).Position.y-solver.Position(node).y)/4;
+            for(int node=98;node<106;node++)transmissionDrop+=(rig.Model.Node(node).Position.y-solver.Position(node).y)/8;
+            Require(Math.Abs(transmissionDrop-bodyDrop)<.02f,"Driving supports hold the transmission at idle: "+(transmissionDrop-bodyDrop));
             long idleFaceImpulses=0;
             for(int i=0;i<solver.FaceContactCount;i++)idleFaceImpulses+=solver.FaceImpulseCount(i);
             Require(rig.Model.DrivingSupports&&subframeSag<.02f&&idleFaceImpulses==0,
@@ -1053,8 +1070,8 @@ namespace VectorLab
             var isolated=new NodeBeamSolver(nodes,Array.Empty<NodeBeamSolver.BeamSpec>(),surfaceContacts:faces);
             isolated.SkipUnchangedContactSweeps=true;
             isolated.Step(Dt,1,Vector3.zero);
-            Require(isolated.UnchangedContactSweepsSkipped==2&&isolated.DiscreteFaceGeometryQueries==2,
-                "Separated face skips exactly two redundant passes");
+            Require(isolated.UnchangedContactSweepsSkipped==3&&isolated.DiscreteFaceGeometryQueries==1,
+                "Separated face skips exactly three redundant passes");
             bool rejected=false;
             try{clear.Step(Dt*.5f,4,road);}catch(ArgumentException){rejected=true;}
             Require(rejected&&clear.MaterialGuardEvaluations==2,"Changed duration rechecks material guard");

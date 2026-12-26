@@ -1,0 +1,56 @@
+# Shops of the town, every name made up.
+# type|fit|goods|back|ink|accent|font|name|small text
+# type: P lit panel, M letters on metal, W letters on wood slats, D letters on dark panel, S letters on stone
+# fit: con cafe book food desk wear flower pharm mart bakery hair pub wash optic snack lobby (entrance of the house, always last)
+P|pharm|7|0b6b3a|ffffff|d8f0df|m|해오름약국|처방 · 조제
+W|cafe|1|2d211a|fff1d6|c98f4a|s|별빛커피|roasters
+P|con|0|f4f8f4|0f7a37|f07c1c|m|초록편의점|24H
+D|book|2|22344c|f4ead0|e7c86a|b|한솔서점|책 · 문구
+P|snack|3|d8341f|fff3d6|ffc62b|g|달토끼분식|떡볶이 · 김밥 · 튀김
+P|desk|4|f4f8fb|1c6fae|52b4dc|m|웃는치과의원|2F
+M|food|3|e9e4da|7a1912|b0231a|k|푸른바다횟집|활어 · 모둠회
+W|bakery|1|8a4a22|fff0d0|efb55b|b|우리빵집|매일 굽는 빵
+S|flower|6|d9d2c6|3b5a34|8a2d5a|b|산들꽃집|flower
+P|desk|4|f5c500|231f1a|c42a1d|m|행운부동산|매매 · 전세 · 월세
+D|food|3|4a1410|f8e0b0|e3a83a|k|명가설렁탕|since 1987
+P|con|0|1c6fb0|ffffff|ffd23a|m|코끼리문구|학용품 · 복사
+D|optic|4|f2f2f0|17191d|d23a2c|m|맑은안경|안경 · 렌즈
+W|food|3|3a4030|f6e8c8|d79a3a|k|모퉁이식당|백반 · 찌개
+D|hair|4|17161a|f1cadb|c75f96|b|고운머리방|HAIR
+P|wash|4|f4f8fb|1d5f9c|6fbbe0|m|늘봄세탁소|드라이클리닝
+P|mart|6|2f8a34|ffffff|f3c32a|m|싱싱과일|산지 직송
+D|pub|3|151413|ffb838|b5341c|k|청춘호프|생맥주 · 안주
+P|pub|3|c42019|ffe14a|ffffff|m|황금치킨|포장 · 배달
+M|wear|5|20262e|ffffff|e23a2c|i|온달스포츠|SPORTS
+S|wear|5|e6dfd4|3a2c28|b07f5c|b|나래옷집|women's wear
+P|snack|3|f28a1c|ffffff|2f7a2f|g|새벽김밥|포장됩니다
+P|mart|0|10509c|ffffff|ffd21a|m|큰길마트|식자재 할인
+M|cafe|1|f0ece4|35281f|8d6a48|b|다온카페|coffee & dessert
+S|desk|4|efe6df|5a3a22|7fa050|b|바른한의원|3F
+W|cafe|1|4a5438|f6efdc|c9a254|k|도란도란찻집|전통차
+D|book|2|1d2a38|f7edd8|dcb65a|b|구름책방|헌책 삽니다
+P|desk|4|fbe9f0|b0356a|d9a441|g|반짝네일|NAIL
+M|hair|4|f3f1ee|1f1d1c|a8854a|b|살롱드봄|hair & scalp
+W|bakery|1|efe3cd|5a321a|c07a35|b|밀밭제과|BAKERY
+P|con|0|5b2a86|ffffff|ffcf2e|m|모아24|편의점
+D|food|3|1b1b1b|fff4e0|d8392b|k|돌담갈비|숯불구이
+M|food|3|f6efe2|a22417|d79a3a|m|손칼국수|직접 뽑는 면
+P|pharm|7|f7fbff|0d7d5a|e23a2c|m|온누리봄약국|약
+S|wear|5|2b2b2e|e9d9b8|c9a45a|b|아뜰리에 린|tailor
+D|optic|4|0f2036|ffffff|49b6e8|m|바다안경원|EYEWEAR
+P|optic|4|ffffff|d1187f|231f20|m|통하는모바일|휴대폰 성지
+W|flower|6|4c3a2a|f5ead6|89a860|b|화분가게 초록|plants
+P|snack|3|ffd338|7a1d12|d8341f|g|엄마손만두|찐만두 · 왕만두
+D|pub|3|2a1a12|ffd48a|d9822b|k|골목포차|안주 일절
+P|wash|4|19a0c8|ffffff|ffe14a|m|버블코인빨래방|24H 셀프
+M|cafe|1|d7e2dc|1f4a3c|c08a4a|s|오후세시|afternoon
+P|food|3|7a1510|ffe9b8|f0b93a|k|원조순대국|24시간 영업
+S|desk|4|c9ccd0|1c2c44|3c6ea8|m|푸른세무회계|TAX
+M|book|2|efece4|2b4a6b|d0a13c|m|동네만화방|만화 · 보드게임
+P|pub|3|102c5c|ffe9a0|e23a2c|m|바삭통닭|옛날 통닭
+W|food|3|2f241c|fbe6c0|b5341c|k|온기국밥|돼지국밥
+D|bakery|1|3a1f2c|ffd9e3|e0819f|s|슈가베어|cake & cookies
+S|lobby|4|3a3c40|f0ead8|c9a24a|b|한빛빌딩|HANBIT
+D|lobby|4|e6e4df|2a2c30|8a6a24|m|대성타워|DAESUNG
+S|lobby|4|b8b0a2|3a2c20|7a5a34|b|미래프라자|MIRAE
+D|lobby|4|24303c|ffffff|9ab8d0|m|중앙빌딩|JUNGANG

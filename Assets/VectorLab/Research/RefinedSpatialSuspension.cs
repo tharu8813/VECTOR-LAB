@@ -11,6 +11,7 @@ namespace VectorLab.Research
         private const int Slices=RefinedUnsprungSuspension.CouplingSlices;
         private const float G=RefinedSuspensionSupport.Gravity;
         private readonly RefinedSuspensionSupport layout;
+        internal void EaseSprings(CarSpec to,float share)=>layout.Ease(to,share);
         private readonly RefinedComponentGraph graph;
         private readonly SpatialPowertrainStructure powertrainStructure;
         public SpatialPowertrainStructure.Status? StructuralPowertrain=>powertrainStructure?.Read();
@@ -39,7 +40,8 @@ namespace VectorLab.Research
         // Fixed tick-start reference (cabin midpoint, NOT mass center) and
         // horizontal body heading. Moments are hub-applied traction only.
         public bool CaptureTireYawLedger { get; set; }
-        public Vector3 LastTireYawOrigin { get; private set; }
+        private Vector3 tireYawOrigin;
+        public Vector3 LastTireYawOrigin=>tireYawOrigin+Solver.Origin;
         public Vector3 LastTireYawHeading { get; private set; }
         public readonly struct TireYawLedger
         {
@@ -84,17 +86,19 @@ namespace VectorLab.Research
         public TransferLedger LastTransferYaw(RefinedSuspensionSupport.Corner c)=>transferYaw[Index(c)];
         // Orbital momentum about the supplied fixed reference, not rigid
         // body inertia times cabin yaw rate. Wheels are point hub masses.
-        public double BodyOrbitalYaw(Vector3 origin)
+        public double BodyOrbitalYaw(Vector3 origin)=>LocalBodyYaw(origin-Solver.Origin);
+        private double LocalBodyYaw(Vector3 origin)
         {
             double total=0;
             for(int i=0;i<Model.NodeCount;i++)
             {
                 var n=Model.Node(i);
-                if(!n.Fixed)total+=Vector3.Cross(Solver.Position(i)-origin,Solver.Velocity(i)*n.Mass).y;
+                if(!n.Fixed)total+=Vector3.Cross(Solver.LocalPosition(i)-origin,Solver.Velocity(i)*n.Mass).y;
             }
             return total;
         }
-        public double HubOrbitalYaw(Vector3 origin)
+        public double HubOrbitalYaw(Vector3 origin)=>LocalHubYaw(origin-Solver.Origin);
+        private double LocalHubYaw(Vector3 origin)
         {
             double total=0;
             for(int i=0;i<4;i++)total+=Vector3.Cross(hub[i]-origin,velocity[i]*WheelMass).y;
@@ -118,7 +122,7 @@ namespace VectorLab.Research
         }
         public OrbitalYawAudit LastOrbitalYawAudit { get; private set; }
         private void ClearTireYaw()
-        {Array.Clear(tireYaw,0,4);Array.Clear(transferYaw,0,4);LastTireYawOrigin=LastTireYawHeading=Vector3.zero;LastOrbitalYawAudit=default;}
+        {Array.Clear(tireYaw,0,4);Array.Clear(transferYaw,0,4);tireYawOrigin=LastTireYawHeading=Vector3.zero;LastOrbitalYawAudit=default;}
         public bool ExperimentalSlidingGrip { get; }
         public bool ExperimentalSlidingGripAssist { get; }
         public double LastAssistMinimumGripFactor { get; private set; }=1;
@@ -203,6 +207,23 @@ namespace VectorLab.Research
             return guardMinimum;
         }
         private const double WheelInertia=RefinedWheelRotation.DefaultInertia,Radius=RefinedUnsprungSuspension.Radius;
+#if VECTOR_LAB_RESEARCH_HARNESS
+        private bool researchSeedClosed;
+        // Initial condition only: no torque injection during a simulated tick.
+        internal double SeedResearchRollingSpin()
+        {
+            if(researchSeedClosed||DetachedWheelCount!=0||BrokenGuideCount!=0)throw new InvalidOperationException("Rolling spin seed requires a fresh rig");
+            var values=new double[4];double energy=0;
+            for(int i=0;i<4;i++)
+            {
+                var corner=(RefinedSuspensionSupport.Corner)i;
+                double speed=Vector3.Dot(velocity[i],WheelHeading(corner));
+                if(!(speed>=0&&speed<=12)||spin[i]!=0)throw new InvalidOperationException("Invalid initial rolling spin state");
+                values[i]=speed/TireRadius(i);energy+=.5*WheelInertia*values[i]*values[i];
+            }
+            Array.Copy(values,spin,4);researchSeedClosed=true;return energy;
+        }
+#endif
         public const float GuideStiffness=120000f,GuideDamping=1200f,GuideMaxForce=20000f;
         public float GuideStiffnessScale { get; }
         private readonly float guideStiffness,guideDamping;
@@ -237,6 +258,146 @@ namespace VectorLab.Research
             public readonly float Strain;
             public readonly double Time;
             public GuideFailure(FailureCause cause,float strain,double time){Cause=cause;Strain=strain;Time=time;}
+        }
+        // For driving: links first bend and leave the wheel crooked, and only a very hard blow tears them;
+        // a wheel that is off is a solid disc instead of an upright rolling point.
+        public bool HubsBend;
+        // LinkForce is what one link carries before it gives way, N.
+        public const float LinkBends=.05f,LinkTears=.45f,LinkForce=75000;
+        // Wheel turned out by bent links (radians) at most, and by a torn one.
+        public const float BentToe=.16f,TornToe=.26f;
+        private readonly float[] toe=new float[4],lean=new float[4];
+        private readonly SpatialLooseWheel[] loose=new SpatialLooseWheel[4];
+        private readonly Vector3[] looseKick=new Vector3[4],looseShift=new Vector3[4];
+        public SpatialLooseWheel Loose(int i)=>loose[i];
+        // Turned to the right, radians.
+        public float Toe(RefinedSuspensionSupport.Corner c)=>toe[Index(c)];
+        // How far a wheel that still hangs on its links can go against the body: up to the bump stop,
+        // inwards, outwards and along the car. Without this a hard blow folded it under the floor.
+        public const float LeastStrut=.17f,MostInwards=.09f,MostOutwards=.14f,MostAlong=.26f;
+        // How far a hub drops below its place at rest before the damper holds it.
+        public const float Rebound=.09f;
+        // What the stops held back in the last tick, N s; more than this in one tick shears a link off.
+        public const float StopShears=125;
+        private readonly float[] stopped=new float[4];
+        private readonly double[] sheared=new double[4];
+        public float HardestStop { get; private set; }
+        // Jammed: the tire presses on the cabin as well. Then the stops only hold and do not push back, or the two would shake
+        // the wheel between them until it came off a car that had long been standing.
+        private void HoldHub(int i,float dt,bool jammed)
+        {
+            if(detached[i])return;
+            var c=(RefinedSuspensionSupport.Corner)i;int a=layout.MountNode(c,0),b=layout.MountNode(c,1),d=upperMounts[i,0],e=upperMounts[i,1];
+            if(!graph.IsAttached(a)||!graph.IsAttached(b))return;
+            // All in the frame of the body's own cabin: a car on its side or its roof keeps its wheels as well.
+            var ahead=RailForward(i);var up=Attitude().Up;var side=Vector3.Cross(up,ahead);if(side.sqrMagnitude<1e-4f)return;side=side.normalized;if(i%2==0)side=side*-1;
+            var fore=Vector3.Cross(up,side).normalized;if(Vector3.Dot(fore,ahead)<0)fore=fore*-1;
+            // The four places on the body that hold it, taken as one stiff piece that reaches down to the hub: what the hub
+            // gets, the body gives at the same point. Given at the top of the strut instead, both made a couple that turned a wreck for ever.
+            var held=new Mount(Solver,a,b,d,e);if(!held.Sound)return;
+            for(int k=0;k<3;k++)
+            {
+                var way=k==0?up*-1:k==1?side:fore;float off=Vector3.Dot(hub[i]-StrutTop(i,Solver.LocalPosition),way),over;Vector3 push;
+                // Down to the end of the damper, up to the bump stop.
+                float longest=freeLength[i]-layout.RestCompression(c)+Rebound;bool slack=k==0&&off>longest;
+                if(slack){over=off-longest;push=way*-1;}else if(k==0){over=LeastStrut-off;push=way;}
+                else
+                {
+                    float most=k==1?MostOutwards:MostAlong,least=k==1?-MostInwards:-MostAlong;
+                    if(off>most){over=off-most;push=way*-1;}else{over=least-off;push=way;}
+                }
+                if(over<=0)continue;
+                float free=1/WheelMass+held.Gives(hub[i],push);
+                float apart=Vector3.Dot(velocity[i]-held.Velocity(hub[i]),push),wish=jammed?0:Math.Min(over*40,2.5f);
+                if(apart>=wish)continue;
+                var j=push*((wish-apart)/free);velocity[i]+=j/WheelMass;if(!slack)stopped[i]+=j.magnitude;
+                held.Push(hub[i],j*-1);
+            }
+        }
+        // Four nodes as one stiff piece: how a point of it moves and gives, and an impulse on such a point shared among them.
+        // Neither push nor turn is lost or made.
+        private struct Mount
+        {
+            private readonly NodeBeamSolver solver;private readonly int a,b,c,d;private readonly float mass;private readonly Vector3 middle;
+            private Vector3 speed,turn;
+            // The inverse of its inertia, by rows.
+            private readonly Vector3 row0,row1,row2;
+            public readonly bool Sound;
+            private int Node(int k)=>k==0?a:k==1?b:k==2?c:d;
+            public Mount(NodeBeamSolver solver,int a,int b,int c,int d)
+            {
+                this.solver=solver;this.a=a;this.b=b;this.c=c;this.d=d;mass=0;middle=speed=turn=row0=row1=row2=Vector3.zero;Sound=false;
+                for(int k=0;k<4;k++){int n=k==0?a:k==1?b:k==2?c:d;float inverse=solver.InverseNodeMass(n);if(inverse<=0)return;float m=1/inverse;mass+=m;middle+=solver.LocalPosition(n)*m;speed+=solver.Velocity(n)*m;}
+                middle=middle/mass;speed=speed/mass;
+                double xx=0,yy=0,zz=0,xy=0,xz=0,yz=0;var spin=Vector3.zero;
+                for(int k=0;k<4;k++)
+                {
+                    int n=k==0?a:k==1?b:k==2?c:d;float m=1/solver.InverseNodeMass(n);var p=solver.LocalPosition(n)-middle;
+                    xx+=m*(p.y*p.y+p.z*p.z);yy+=m*(p.x*p.x+p.z*p.z);zz+=m*(p.x*p.x+p.y*p.y);xy-=m*p.x*p.y;xz-=m*p.x*p.z;yz-=m*p.y*p.z;spin+=Vector3.Cross(p,solver.Velocity(n))*m;
+                }
+                double c00=yy*zz-yz*yz,c01=xz*yz-xy*zz,c02=xy*yz-xz*yy,det=xx*c00+xy*c01+xz*c02,size=(xx+yy+zz)/3;
+                if(!(det>1e-5*size*size*size))return;
+                row0=new Vector3((float)(c00/det),(float)(c01/det),(float)(c02/det));row1=new Vector3((float)(c01/det),(float)((xx*zz-xz*xz)/det),(float)((xy*xz-xx*yz)/det));
+                row2=new Vector3((float)(c02/det),(float)((xy*xz-xx*yz)/det),(float)((xx*yy-xy*xy)/det));turn=new Vector3(Vector3.Dot(row0,spin),Vector3.Dot(row1,spin),Vector3.Dot(row2,spin));Sound=true;
+            }
+            private Vector3 Turned(Vector3 by)=>new Vector3(Vector3.Dot(row0,by),Vector3.Dot(row1,by),Vector3.Dot(row2,by));
+            public Vector3 Velocity(Vector3 at)=>speed+Vector3.Cross(turn,at-middle);
+            public float Gives(Vector3 at,Vector3 way){var arm=Vector3.Cross(at-middle,way);return 1/mass+Vector3.Dot(arm,Turned(arm));}
+            public void Push(Vector3 at,Vector3 impulse)
+            {
+                var go=impulse/mass;var spin=Turned(Vector3.Cross(at-middle,impulse));speed+=go;turn+=spin;
+                for(int k=0;k<4;k++){int n=Node(k);solver.ApplyImpulse(n,(go+Vector3.Cross(spin,solver.LocalPosition(n)-middle))/solver.InverseNodeMass(n));}
+            }
+        }
+        private readonly float[,] bentLength=new float[4,2];
+        private void Bend(int i,int slot,float length)
+        {
+            float first=guideRestLength[i,slot],give=length-bentLength[i,slot],most=LinkBends*first;
+            if(Math.Abs(give)>most)bentLength[i,slot]+=give-Math.Sign(give)*most;
+        }
+        private void Skew(int i)
+        {
+            // Slot 1 lies ahead at the front, slot 0 at the rear.
+            int ahead=i<2?1:0;float Out(int slot)=>guideFailures[i,slot].Cause!=FailureCause.None?0:bentLength[i,slot]-guideRestLength[i,slot];
+            bool torn=guideFailures[i,0].Cause!=FailureCause.None||guideFailures[i,1].Cause!=FailureCause.None;
+            // Outwards at the front end turns a left wheel to the left.
+            float away=(Out(ahead)-Out(1-ahead))/.35f,aim=torn?guideFailures[i,ahead].Cause!=FailureCause.None?TornToe:-TornToe:Mathf.Clamp(away,-BentToe,BentToe);
+            float tilt=torn?.17f:Mathf.Clamp(-(Out(0)+Out(1))*.6f,-.09f,.12f);
+            aim*=i%2==0?-1:1;const float step=.03f;toe[i]+=Mathf.Clamp(aim-toe[i],-step,step);lean[i]+=Mathf.Clamp(tilt-lean[i],-step,step);
+        }
+        // What the wheels that came off do; call after every tick. The box of the car keeps them out of its body.
+        internal void MoveLooseWheels(RefinedSpatialRoad road,SpatialObstacleField field,int[] near,Vector3 center,float dt)
+        {
+            for(int i=0;i<4;i++)
+            {
+                var w=loose[i];if(w==null)continue;
+                w.Push(looseKick[i],looseShift[i]);looseKick[i]=looseShift[i]=Vector3.zero;
+                var a=Attitude();var right=Vector3.Cross(a.Up,a.Forward).normalized;var middle=center+a.Up*.02f-a.Forward*.1f;var half=new Vector3(.62f,.3f,1.75f);
+                var carSpeed=Solver.Momentum()/Mathf.Max(1,TotalMass-4*WheelMass);
+                if(w.Still>=60&&carSpeed.sqrMagnitude>.04f&&(w.Place-center).sqrMagnitude<16)w.Wake();
+                if(!w.Clear)
+                {
+                    var d=w.Place-middle;float reach=w.Reach(right);
+                    w.Clear=Math.Abs(Vector3.Dot(d,right))>half.x+reach||Math.Abs(Vector3.Dot(d,a.Forward))>half.z+(float)Radius||Math.Abs(Vector3.Dot(d,a.Up))>half.y+(float)Radius;
+                }
+                int count=field!=null?field.Select(w.Place.x,w.Place.z,2,near):obstacles.Length;
+                w.Step(dt,at=>
+                {
+                    if(road==null)return(new Vector3(at.x,0,at.z),Vector3.up);
+                    if(road.Terrain==null){var s=road.At(at);return(s.Point,s.Normal);}
+                    double y=road.Terrain.Height(at.x,at.y,at.z,out double dx,out double dz);
+                    return(new Vector3(at.x,(float)y,at.z),new Vector3((float)-dx,1,(float)-dz).normalized);
+                },wheel=>
+                {
+                    for(int b=0;b<count;b++)
+                    {
+                        var box=field!=null?field.Box(near[b]):worldObstacles[b];if(box==null)continue;
+                        wheel.Box((box.Min+box.Max)*.5f,(box.Max-box.Min)*.5f,new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1),box.Velocity);
+                    }
+                    if(wheel.Clear)wheel.Box(middle,half,right,a.Up,a.Forward,carSpeed);
+                });
+                hub[i]=w.Place-Solver.Origin;velocity[i]=w.Speed;spin[i]=w.Spin;detachedForward[i]=w.Ahead;detachedVisualPose[i]=w.Pose;
+            }
         }
         private readonly GuideFailure[,] guideFailures=new GuideFailure[4,2];
         private readonly bool[] detached=new bool[4];
@@ -351,7 +512,7 @@ namespace VectorLab.Research
                     int j=assistReferenceNodes[b];
                     double nominal=assistNominalLengths[pair++];
                     if(!ReuseAssistSamples){LastAssistNominalEvaluations++;nominal=(Model.Node(i).Position-Model.Node(j).Position).magnitude;}
-                    double current=(Solver.Position(i)-Solver.Position(j)).magnitude;
+                    double current=(Solver.LocalPosition(i)-Solver.LocalPosition(j)).magnitude;
                     if(!SpatialAssistFailsafe.ReferenceLengthValid(current,nominal))return false;
                 }
             }
@@ -431,15 +592,26 @@ namespace VectorLab.Research
         public bool ExperimentalAbs { get; }
         public bool ExperimentalTcs { get; }
         public bool TcsLaunchCompensation { get; }
+        // Road cars pull away with all the grip there is; the research car keeps its first controller.
+        public bool TcsWholeFriction { get; set; }
+        // Sliding on purpose: the driven wheels may turn this share faster than the road passes, instead of just not slipping. 0 is off.
+        public double WheelspinShare { get; set; }
         public double PhysicalEngineOmega { get; private set; }=SpatialEngineClutch.IdleOmega;
         public bool PhysicalEngineRunning { get; private set; }=true;
         private double lowEngineSpeedSeconds;
         public int BrokenGuideCount { get; private set; }
         public int DetachedWheelCount { get; private set; }
+        // Slices in which a tire pressed on the cabin since the last reset.
+        public int WheelCabinHits { get; private set; }
+        public double WheelCabinImpulse { get; private set; }
+        public float WheelCabinClearance(RefinedSuspensionSupport.Corner c)
+        {int i=Index(c);return SpatialWheelCabinContact.Clearance(Solver,hub[i],WheelAxis(i),TireRadius(i));}
         public bool Guided { get; }
         public bool GroundContact { get; }
         public NodeBeamSolver Solver { get; }
         public RefinedFrontChassis Model { get; }
+        // For driving: the sheets of a whole car do not ring either, and pushing against something does not keep them swinging.
+        public bool SteadyBody;
         public float TotalMass=>layout.TotalMass+4*WheelMass;
         public readonly struct Sample
         {
@@ -498,10 +670,10 @@ namespace VectorLab.Research
         public BodyAttitude Attitude()
         {
             // Central cabin rings, not deforming bumper tips or wheel hubs.
-            Vector3 front=(Solver.Position(21)+Solver.Position(22))*.5f;
-            Vector3 rear=(Solver.Position(7)+Solver.Position(8))*.5f;
-            Vector3 right=(Solver.Position(8)+Solver.Position(15)+Solver.Position(22))/3f;
-            Vector3 left=(Solver.Position(7)+Solver.Position(14)+Solver.Position(21))/3f;
+            Vector3 front=(Solver.LocalPosition(21)+Solver.LocalPosition(22))*.5f;
+            Vector3 rear=(Solver.LocalPosition(7)+Solver.LocalPosition(8))*.5f;
+            Vector3 right=(Solver.LocalPosition(8)+Solver.LocalPosition(15)+Solver.LocalPosition(22))/3f;
+            Vector3 left=(Solver.LocalPosition(7)+Solver.LocalPosition(14)+Solver.LocalPosition(21))/3f;
             return MeasureAttitude(front,rear,right,left);
         }
         public WheelLoads InstantaneousLoads(float[] groundHeights)
@@ -539,6 +711,11 @@ namespace VectorLab.Research
             public readonly int EngineStalls,EngineStarts,EngineStarterSlices;
             public readonly double FrontAligningImpulse,FrontLeftCurbImpulse,FrontRightCurbImpulse;
             public readonly float AttachedFrontLeftLoad,AttachedFrontRightLoad;
+            // Hub share is already inside GroundImpulse (like curb reactions),
+            // body share inside BodyContactImpulse. Do not add them again.
+            public readonly Vector3 ObstacleHubImpulse,ObstacleBodyImpulse;
+            public readonly int ObstacleHubHits;
+            public readonly double ObstacleHubLoss;
             public Tick(Vector3 spring,Vector3 ground,Vector3 gravity,Vector3 guide=default,Vector3 tire=default,double driveWork=0,double tireLoss=0,double brakeLoss=0,double angular=0,WheelLoads meanLoads=default,Vector3 bodyContact=default,double differentialLoss=0,double rearInput=0,double rejected=0,double differentialResidual=0,int curbCcdHits=0,double curbCcdLoss=0,Vector3 bodyTerrainImpulse=default,int bodyTerrainHits=0,double bodyTerrainWork=0,float bodyTerrainMaxPenetration=0,Vector3 bodyTerrainFrictionImpulse=default,double bodyTerrainFrictionLoss=0,
                 bool bodyTerrainEnergyAudited=false,double bodyTerrainElasticStart=0,double bodyTerrainElasticEnd=0,double bodyTerrainMaxPositiveSliceResidual=0,
                 int absWheelMask=0,int absInterventions=0,double absReleasedAngularImpulse=0,
@@ -548,8 +725,10 @@ namespace VectorLab.Research
                 double engineStarterWork=0,int engineStalls=0,int engineStarts=0,int engineStarterSlices=0,double engineGearLoss=0,double engineFinalDriveLoss=0,
                 double frontAligningImpulse=0,double frontLeftCurbImpulse=0,double frontRightCurbImpulse=0,
                 float attachedFrontLeftLoad=0,float attachedFrontRightLoad=0,double pressureRollingLoss=0,
-                double pressureElasticBefore=0,double pressureElasticAfter=0)
-            {FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
+                double pressureElasticBefore=0,double pressureElasticAfter=0,
+                Vector3 obstacleHubImpulse=default,int obstacleHubHits=0,double obstacleHubLoss=0,Vector3 obstacleBodyImpulse=default)
+            {ObstacleHubImpulse=obstacleHubImpulse;ObstacleHubHits=obstacleHubHits;ObstacleHubLoss=obstacleHubLoss;ObstacleBodyImpulse=obstacleBodyImpulse;
+                FrontAligningImpulse=frontAligningImpulse;FrontLeftCurbImpulse=frontLeftCurbImpulse;FrontRightCurbImpulse=frontRightCurbImpulse;
                 AttachedFrontLeftLoad=attachedFrontLeftLoad;AttachedFrontRightLoad=attachedFrontRightLoad;PressureRollingLoss=pressureRollingLoss;
                 PressureElasticBefore=pressureElasticBefore;PressureElasticAfter=pressureElasticAfter;
                 EngineGearLoss=engineGearLoss;EngineFinalDriveLoss=engineFinalDriveLoss;
@@ -575,8 +754,14 @@ namespace VectorLab.Research
             SpatialBrakeHydraulics.State initialCircuitA=default,SpatialBrakeHydraulics.State initialCircuitB=default,
             bool experimentalBrakeFluid=false,SpatialBrakeFluid.State initialFluidA=default,SpatialBrakeFluid.State initialFluidB=default,
             bool experimentalBrakePressure=false,bool experimentalAbsValve=false,bool experimentalEbd=false,bool experimentalEsc=false,bool experimentalRsc=false,bool experimentalRscBrake=false,bool experimentalAssistStabilization=false,bool experimentalAssistFailsafe=false,bool experimentalRscRoadFrame=false,bool experimentalEscRoadFrame=false,RefinedSpatialRoad initialRoad=null,bool settleInitialRoad=false,bool experimentalLowSpeedTraction=false,bool experimentalLowSpeedBrakeCoupling=false,bool experimentalMechanicalParking=false,
-            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true)
+            SpatialMechanicalParkingBrake.State initialParkingLeft=default,SpatialMechanicalParkingBrake.State initialParkingRight=default,bool experimentalSlidingGrip=false,bool experimentalSlidingGripAssist=false,bool experimentalLsdCondition=false,SpatialLsdCondition.State initialLsdCondition=default,bool experimentalDriftMode=false,bool startInDriftMode=true,
+            StaticBoxContact[] obstacles=null,bool yieldingStructure=false,CarSpec car=null)
         {
+            // Null or empty keeps the original solver construction and hub path.
+            this.obstacles=obstacles==null?Array.Empty<StaticBoxContact>():(StaticBoxContact[])obstacles.Clone();
+            worldObstacles=(StaticBoxContact[])this.obstacles.Clone();hubReceived=new Vector3[this.obstacles.Length];
+            foreach(var box in this.obstacles)if(box==null)throw new ArgumentException("Null obstacle");
+            var solverBoxes=this.obstacles.Length>0?this.obstacles:null;
             ExperimentalLoadSensitivity=experimentalLoadSensitivity;ExperimentalTireRelaxation=experimentalTireRelaxation;
             ExperimentalSlidingGrip=experimentalSlidingGrip;
             if(!experimentalLsdCondition&&(initialLsdCondition.Heat!=0||initialLsdCondition.Wear!=0))
@@ -650,7 +835,7 @@ namespace VectorLab.Research
             if(!Finite(initialRollDegrees)||Math.Abs(initialRollDegrees)>180||!Finite(initialClearance)||initialClearance<0||initialClearance>2||
                 (!groundContact&&(initialRollDegrees!=0||initialClearance!=0)))throw new ArgumentException("Invalid spatial initial pose");
             Guided=guided;GroundContact=groundContact;
-            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale,drivingSupports:drivingSupports);
+            var model=new RefinedFrontChassis(refineCabinSkin:true,bodyMassScale:RefinedUnsprungSuspension.MassNeutralBodyScale,drivingSupports:drivingSupports,yieldingStructure:yieldingStructure);
             Model=model;
             if(ExperimentalAssistFailsafe)
             {
@@ -659,7 +844,7 @@ namespace VectorLab.Research
                 for(int b=a+1;b<assistReferenceNodes.Length;b++)
                     assistNominalLengths[pair++]=(model.Node(assistReferenceNodes[a]).Position-model.Node(assistReferenceNodes[b]).Position).magnitude;
             }
-            layout=new RefinedSuspensionSupport(model);
+            layout=new RefinedSuspensionSupport(model,car);
             for(int i=0;i<4;i++)
             {
                 var c=(RefinedSuspensionSupport.Corner)i;
@@ -672,7 +857,7 @@ namespace VectorLab.Research
                 }
                 var mount=StrutTop(i,n=>model.Node(n).Position);
                 float preload=layout.RestCompression(c);
-                float load=preload*RefinedSuspensionSupport.SpringRate;
+                float load=preload*layout.Spring;
                 restHub[i]=new Vector3(mount.x,RefinedUnsprungSuspension.Radius-(load+WheelMass*G)/RefinedUnsprungSuspension.TireRate,mount.z);
                 float length=mount.y-restHub[i].y;
                 if(length<=.001f)throw new InvalidOperationException("Invalid spatial strut rest geometry");
@@ -703,7 +888,8 @@ namespace VectorLab.Research
                     for(int i=0;i<4;i++)restHub[i]=rotation*restHub[i]+Vector3.up*lift;
                 }
                 Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
-                    drivingGround:true,drivingRollDegrees:initialRollDegrees,drivingLift:lift);
+                    drivingGround:true,drivingRollDegrees:initialRollDegrees,drivingLift:lift,drivingBoxes:solverBoxes,constrainDrivingBoxes:solverBoxes!=null);
+                if(solverBoxes!=null)Solver.RejectSeparatedStaticBoxes=true;
                 Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else if(initialRoad!=null&&initialRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&initialRoad.Shape!=RefinedSpatialRoad.Profile.Curb)
@@ -729,20 +915,62 @@ namespace VectorLab.Research
                 }
                 else for(int i=0;i<4;i++)restHub[i]=pose.Transform(restHub[i]);
                 Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,
-                    roadPose:true,drivingRollDegrees:pose.Roll,drivingPitchDegrees:pose.Pitch,drivingLift:pose.Lift);
+                    roadPose:true,drivingRollDegrees:pose.Roll,drivingPitchDegrees:pose.Pitch,drivingLift:pose.Lift,drivingBoxes:solverBoxes,constrainDrivingBoxes:solverBoxes!=null);
+                Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
+            }
+            else if(solverBoxes!=null)
+            {
+                // Same options as the preset below plus the obstacle boxes.
+                Solver=model.CreateSolver(optimized:true,cachePatchBounds:true,groupFaceTravel:true,roadPose:true,drivingBoxes:solverBoxes,constrainDrivingBoxes:solverBoxes!=null);
                 Solver.RejectSeparatedStaticBoxes=true;Solver.RejectSeparatedStaticPlanes=true;Solver.ReuseBendGeometry=true;
             }
             else Solver=model.CreateSolverForPreset(RefinedFrontChassis.SolverPreset.FastResearchBendReuse);
+            Solver.CullStaticPairs=true;Solver.CullFaceContacts=true;Solver.ContinueThroughSevereDamage=true;Solver.CarryMotionRounding=true;
             graph=new RefinedComponentGraph(model,Solver);
             if(experimentalStructuralPowertrain)powertrainStructure=new SpatialPowertrainStructure(model,Solver,graph);
             Reset();
+            for(int i=0;i<4;i++)foreach(var box in this.obstacles)
+                if(SpatialWheelObstacleContact.Clearance(box,hub[i],WheelAxis(i),(float)Radius)<-1e-6f)
+                    throw new ArgumentException("Initial wheel overlaps an obstacle");
+        }
+        private readonly StaticBoxContact[] obstacles,worldObstacles;
+        public int ObstacleCount=>obstacles.Length;
+        internal StaticBoxContact Obstacle(int i)=>worldObstacles[i];
+        // Body and wheels together, since the box was last placed.
+        internal Vector3 ObstacleReceived(int i)=>Solver.BoxReceived(i)+hubReceived[i];
+        private readonly Vector3[] hubReceived;
+        private Vector3 HitMovingBox(int i,int b,StaticBoxContact box,Vector3 axis)
+        {
+            var shift=Solver.BoxShift(box);
+            var contact=SpatialWheelObstacleContact.Resolve(box,hub[i]-shift,velocity[i]-box.Velocity,WheelMass,axis,TireRadius(i),loose[i]==null&&Solver.Middle.HasValue?Solver.Middle.Value-shift:(Vector3?)null);
+            if(contact.Correction==0&&contact.Impulse.sqrMagnitude==0)return Vector3.zero;
+            hub[i]=contact.Position+shift;velocity[i]=contact.Velocity+box.Velocity;hubReceived[b]-=contact.Impulse;
+            return contact.Impulse;
+        }
+        internal void ReplaceObstacle(int i,StaticBoxContact world)
+        {
+            Solver.ReplaceBox(i,world);
+            worldObstacles[i]=world;obstacles[i]=world.Relative(Solver.Origin);hubReceived[i]=Vector3.zero;
+        }
+        // Axle direction of the unsteered wheel. Detached wheels keep the last
+        // attached heading, like the visual pose.
+        private Vector3 WheelAxis(int i)
+        {
+            var forward=detached[i]?detachedForward[i]:RailForward(i);
+            if(loose[i]!=null)return loose[i].Axle;
+            var axis=Vector3.Cross(Vector3.up,forward);
+            return axis.sqrMagnitude>1e-8f?axis.normalized:Vector3.right;
         }
         public void Reset()
         {
             Solver.Reset();graph.Refresh();powertrainStructure?.Invalidate();
+#if VECTOR_LAB_RESEARCH_HARNESS
+            researchSeedClosed=false;
+#endif
             DriftModeActive=initialDriftMode;
             LsdCondition=initialLsdCondition;LastLsdCondition=default;LastLsdAppliedFactor=1;
             Array.Clear(tireDiagnostics,0,4);ClearTireYaw();
+            Array.Copy(worldObstacles,obstacles,obstacles.Length);
             Array.Copy(restHub,hub,4);Array.Clear(velocity,0,4);Array.Clear(spin,0,4);Array.Clear(tireRelaxation,0,4);for(int i=0;i<4;i++)ResetSlidingGrip(i);
             LastLowSpeedContacts=LastLowSpeedSaturated=0;LastLowSpeedPeakWeight=0;ResetCoupledBrakeDiagnostics();
             Array.Clear(tireCondition,0,4);Array.Clear(lastTireCondition,0,4);Array.Clear(tireConditionLoss,0,4);
@@ -765,10 +993,42 @@ namespace VectorLab.Research
             Array.Clear(lastBrakeThermal,0,4);Array.Clear(brakeThermalLoss,0,4);
             Array.Clear(guideFailures,0,guideFailures.Length);Array.Clear(detached,0,4);
             Array.Clear(detachedForward,0,4);Array.Clear(detachedVisualPose,0,4);
-            BrokenGuideCount=DetachedWheelCount=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
+            Array.Clear(toe,0,4);Array.Clear(lean,0,4);Array.Clear(loose,0,4);Array.Clear(looseKick,0,4);Array.Clear(looseShift,0,4);Array.Copy(guideRestLength,bentLength,bentLength.Length);
+            BrokenGuideCount=DetachedWheelCount=WheelCabinHits=0;Array.Clear(stopped,0,4);Array.Clear(sheared,0,4);HardestStop=0;WheelCabinImpulse=0;PhysicalEngineOmega=SpatialEngineClutch.IdleOmega;
             PhysicalEngineRunning=true;lowEngineSpeedSeconds=0;
         }
-        public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)];
+        public Vector3 HubPosition(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]+Solver.Origin;
+        // Hubs, guides and obstacles follow the solver's origin. Flat ground
+        // and terrain only: the analytic test roads reject a moved origin.
+        internal void Face(int quarters){Solver.Face(quarters);for(int i=0;i<4;i++)hub[i]=NodeBeamSolver.Quarter(hub[i],quarters);}
+        internal void Put(Vector3 about,float sine,float cosine,Vector3 to,Vector3 speed,float rolling)
+        {
+            for(int i=0;i<4;i++)
+            {
+                hub[i]=NodeBeamSolver.Turned(hub[i]+Solver.Origin-about,sine,cosine)+to;velocity[i]=NodeBeamSolver.Turned(velocity[i],sine,cosine)+speed;
+                spin[i]=rolling/TireRadius(i);tireRelaxation[i].Reset();ResetSlidingGrip(i);
+            }
+            Solver.Put(about,sine,cosine,to,speed);for(int i=0;i<4;i++)hub[i]-=Solver.Origin;
+            for(int i=0;i<obstacles.Length;i++)obstacles[i]=worldObstacles[i].Relative(Solver.Origin);
+        }
+        // The whole car, body and wheels, gets this speed more, and turns by so many radians a second.
+        internal void Throw(Vector3 speed,Vector3 turn,Vector3 about)
+        {
+            for(int i=0;i<Model.NodeCount;i++)if(!Model.Node(i).Fixed)Solver.ApplyImpulse(i,(speed+Vector3.Cross(turn,Solver.LocalPosition(i)-about))*Model.Node(i).Mass);
+            for(int i=0;i<4;i++)velocity[i]+=speed+Vector3.Cross(turn,hub[i]-about);
+        }
+        internal void Relocate(Vector3 by)
+        {
+            if(by.y!=0)throw new ArgumentException("Horizontal only");
+            Solver.Relocate(by);for(int i=0;i<obstacles.Length;i++)obstacles[i]=worldObstacles[i].Relative(Solver.Origin);
+        }
+        internal void ShiftOrigin(Vector3 delta)
+        {
+            if(delta.y!=0)throw new ArgumentException("Horizontal origin shift only");
+            Solver.ShiftOrigin(delta);
+            for(int i=0;i<4;i++)hub[i]-=delta;
+            for(int i=0;i<obstacles.Length;i++)obstacles[i]=worldObstacles[i].Relative(Solver.Origin);
+        }
         public Vector3 HubVelocity(RefinedSuspensionSupport.Corner c)=>velocity[Index(c)];
         public double AngularSpeed(RefinedSuspensionSupport.Corner c)=>spin[Index(c)];
         public double Rpm(RefinedSuspensionSupport.Corner c)=>AngularSpeed(c)*60/(2*Math.PI);
@@ -787,14 +1047,30 @@ namespace VectorLab.Research
             int i=Index(c);
             return detached[i]?detachedVisualPose[i]:AttachedWheelPose(i);
         }
-        private SpatialWheelPose AttachedWheelPose(int i)=>
-            SpatialWheelPose.FromGeometry(RailForward(i),StrutTop(i,Solver.Position)-hub[i]);
+        private SpatialWheelPose AttachedWheelPose(int i)
+        {
+            var pose=SpatialWheelPose.FromGeometry(RailForward(i),StrutTop(i,Solver.LocalPosition)-hub[i]);
+            if(toe[i]==0&&lean[i]==0)return pose;
+            // The top leans in.
+            float inward=i%2==0?1:-1;
+            return SpatialWheelPose.FromGeometry(pose.Forward*(float)Math.Cos(toe[i])+pose.Right*(float)Math.Sin(toe[i]),pose.Up+pose.Right*(lean[i]*inward));
+        }
+        // How far the middle of a tire stays off the ground: its radius, and less once the car lies on its side,
+        // where the flat side of the wheel meets the ground.
+        private float Standing(int i,Vector3 strut,Vector3 normal)
+        {
+            float radius=TireRadius(i);if(!HubsBend||Vector3.Dot(strut,normal)>.7f)return radius;
+            var axle=Vector3.Cross(Attitude().Up,RailForward(i));if(axle.sqrMagnitude<1e-4f)return radius;
+            float flat=Math.Abs(Vector3.Dot(axle.normalized,normal));if(flat<=.6f)return radius;
+            float share=Mathf.Clamp01((flat-.6f)/.25f);share=share*share*(3-2*share);
+            return radius+(radius*(float)Math.Sqrt(Math.Max(0,1-flat*flat))+SpatialLooseWheel.HalfWidth*flat-radius)*share;
+        }
         // Effective rolling contact arm, not a mesh collision or independent camber state.
         private float TireRadius(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Radius(tirePressure[i]):(float)Radius;
         private float TireRate(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Rate(tirePressure[i]):RefinedUnsprungSuspension.TireRate;
         private float TireDamping(int i)=>ExperimentalPressureMechanics?SpatialTirePressureMechanics.Damping(tirePressure[i]):RefinedUnsprungSuspension.TireDamping;
         public float EffectiveTireRadius(RefinedSuspensionSupport.Corner c)=>TireRadius(Index(c));
-        public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>hub[Index(c)]-Vector3.up*TireRadius(Index(c));
+        public Vector3 ContactPoint(RefinedSuspensionSupport.Corner c)=>HubPosition(c)-Vector3.up*TireRadius(Index(c));
         public Vector3 Momentum()
         {
             var p=Solver.Momentum();
@@ -813,7 +1089,7 @@ namespace VectorLab.Research
             for(int i=0;i<3;i++)
             {
                 if(!graph.IsAttached(a[i])||!graph.IsAttached(b[i]))throw new InvalidOperationException("Detached body torque reference");
-                var r=Solver.Position(b[i])-Solver.Position(a[i]);lever[i]=r;
+                var r=Solver.LocalPosition(b[i])-Solver.LocalPosition(a[i]);lever[i]=r;
                 x+=Vector3.right*r.sqrMagnitude-r*r.x;
                 y+=Vector3.up*r.sqrMagnitude-r*r.y;
                 z+=Vector3.forward*r.sqrMagnitude-r*r.z;
@@ -846,7 +1122,7 @@ namespace VectorLab.Research
         {
             var c=(RefinedSuspensionSupport.Corner)i;
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
-            return Solver.Position(i<2?b:a)-Solver.Position(i<2?a:b);
+            return Solver.LocalPosition(i<2?b:a)-Solver.LocalPosition(i<2?a:b);
         }
         private void RecordFailure(int i,int slot,FailureCause cause,float strain)
         {
@@ -859,6 +1135,14 @@ namespace VectorLab.Research
                 detachedForward[i]=RailForward(i).normalized;
                 detachedVisualPose[i]=AttachedWheelPose(i);
                 tireRelaxation[i].Reset();ResetSlidingGrip(i);detached[i]=true;DetachedWheelCount++;
+                if(HubsBend)
+                {
+                    var pose=detachedVisualPose[i];
+                    // The side that tore last drags on it and tips it over.
+                    float tip=(slot==0?1:-1)*1.1f+(float)Math.Sin(i*2.3+Solver.ElapsedTime)*.5f;
+                    loose[i]=new SpatialLooseWheel(WheelMass,(float)WheelInertia,TireRadius(i),hub[i]+Solver.Origin,velocity[i],pose.Right,pose.Forward,(float)spin[i],
+                        pose.Up*tip+pose.Forward*(i%2==0?-.9f:.9f));
+                }
             }
         }
         public bool BreakGuide(RefinedSuspensionSupport.Corner c,int slot)
@@ -881,8 +1165,16 @@ namespace VectorLab.Research
                 if(guideFailures[i,slot].Cause!=FailureCause.None)continue;
                 var g=EvaluateGuide((RefinedSuspensionSupport.Corner)i,slot);
                 float strain=g.Extension/g.RestLength;
+                if(HubsBend&&g.Attached){strain=g.Length/guideRestLength[i,slot]-1;Bend(i,slot,g.Length);}
                 if(!g.Attached)RecordFailure(i,slot,FailureCause.AnchorLost,strain);
-                else if(Math.Abs(strain)>=GuideBreakStrain)RecordFailure(i,slot,FailureCause.Overstrain,strain);
+                else if(Math.Abs(strain)>=(HubsBend?LinkTears:GuideBreakStrain))RecordFailure(i,slot,FailureCause.Overstrain,strain);
+            }
+            if(HubsBend)for(int i=0;i<4;i++)
+            {
+                float held=stopped[i];stopped[i]=0;HardestStop=Math.Max(HardestStop,held);if(detached[i])continue;
+                if(held>StopShears&&Solver.ElapsedTime>=sheared[i])
+                {int slot=guideFailures[i,1].Cause==FailureCause.None?1:0;sheared[i]=Solver.ElapsedTime+.8;RecordFailure(i,slot,FailureCause.Overstrain,held/StopShears);if(detached[i])continue;}
+                Skew(i);
             }
         }
         public GuideSample EvaluateGuide(RefinedSuspensionSupport.Corner c,int slot)
@@ -890,9 +1182,9 @@ namespace VectorLab.Research
             int i=Index(c);
             if(slot<0||slot>1)throw new ArgumentOutOfRangeException(nameof(slot));
             int a=layout.MountNode(c,slot),b=layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot);
-            var anchor=Solver.Position(a)*(1-InboardWeight)+Solver.Position(b)*InboardWeight;
+            var anchor=Solver.LocalPosition(a)*(1-InboardWeight)+Solver.LocalPosition(b)*InboardWeight;
             var anchorVelocity=Solver.Velocity(a)*(1-InboardWeight)+Solver.Velocity(b)*InboardWeight;
-            var delta=anchor-hub[i];float length=delta.magnitude,rest=guideRestLength[i,slot];
+            var delta=anchor-hub[i];float length=delta.magnitude,rest=bentLength[i,slot];
             if(!Finite(length)||!Finite(anchorVelocity)||!Finite(velocity[i]))throw new InvalidOperationException("Invalid guide state");
             bool attached=Guided&&!detached[i]&&guideFailures[i,slot].Cause==FailureCause.None&&graph.IsAttached(a)&&graph.IsAttached(b)&&
                 graph.IsAttached(layout.MountNode(c,0))&&graph.IsAttached(layout.MountNode(c,1));
@@ -903,7 +1195,7 @@ namespace VectorLab.Research
             {
                 var axis=delta/length;
                 float rate=Vector3.Dot(anchorVelocity-velocity[i],axis);
-                float tension=Mathf.Clamp(guideStiffness*(length-rest)+guideDamping*rate,-GuideMaxForce,GuideMaxForce);
+                float most=HubsBend?LinkForce:GuideMaxForce,tension=Mathf.Clamp(guideStiffness*(length-rest)+guideDamping*rate,-most,most);
                 force=axis*tension;
                 if(!Finite(force))throw new InvalidOperationException("Invalid guide force");
             }
@@ -915,19 +1207,28 @@ namespace VectorLab.Research
             if(!Finite(groundHeight))throw new ArgumentException("Invalid ground height");
             return EvaluateSurface(c,new RefinedSpatialRoad.Sample(new Vector3(hub[i].x,groundHeight,hub[i].z),Vector3.up,1));
         }
+        // Pressed deeper than any road does it, the walls of a tire fold and rub and give back little of what they took.
+        // Without it a car that came down on tires whose springs were at their end was thrown up again as by a trampoline.
+        public const float TireFolds=.04f,TireFoldDamping=400000f,MostFoldDamping=14000f;
+        private float TirePush(int i,float pressed,float leaving)
+        {
+            float damping=TireDamping(i),spring=TireRate(i)*pressed;
+            // The damping counts from the most a tire can bear, not from what its spring would have pushed so far down.
+            if(HubsBend&&pressed>TireFolds){damping+=Mathf.Min(MostFoldDamping,TireFoldDamping*(pressed-TireFolds));spring=Mathf.Min(spring,RefinedUnsprungSuspension.MaxTireForce);}
+            return Mathf.Clamp(spring-damping*leaving,0,RefinedUnsprungSuspension.MaxTireForce);
+        }
         public Sample EvaluateRoad(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad road)
         {
             if(road==null)throw new ArgumentNullException(nameof(road));
             int i=Index(c);
-            var surface=road.ContactAt(hub[i]);
+            var surface=road.ContactAt(hub[i],Solver.Origin);
             var extra=Vector3.zero;
             if(road.TryAdditionalCurbContact(hub[i],out var curb))
             {
                 float penetration=TireRadius(i)-Vector3.Dot(hub[i]-curb.Point,curb.Normal);
                 if(penetration>0)
                 {
-                    float force=Mathf.Clamp(TireRate(i)*penetration-
-                        TireDamping(i)*Vector3.Dot(velocity[i],curb.Normal),0,RefinedUnsprungSuspension.MaxTireForce);
+                    float force=TirePush(i,penetration,Vector3.Dot(velocity[i],curb.Normal));
                     extra=curb.Normal*force;
                 }
             }
@@ -940,7 +1241,7 @@ namespace VectorLab.Research
         {
             var position=hub[i];
             var primary=road==null?new RefinedSpatialRoad.Sample(new Vector3(position.x,groundHeights[i],position.z),Vector3.up,1):
-                road.ContactAt(position);
+                road.ContactAt(position,Solver.Origin);
             double distance=Vector3.Dot(position-primary.Point,primary.Normal);
             before=SpatialTirePressureMechanics.ElasticEnergy(previous,distance);
             after=SpatialTirePressureMechanics.ElasticEnergy(next,distance);
@@ -957,7 +1258,7 @@ namespace VectorLab.Research
         {
             int i=Index(c);
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
-            var mount=StrutTop(i,Solver.Position);
+            var mount=StrutTop(i,Solver.LocalPosition);
             var mountVelocity=StrutTop(i,Solver.Velocity);
             var delta=mount-hub[i];float length=delta.magnitude;
             bool attached=!detached[i]&&graph.IsAttached(a)&&graph.IsAttached(b)&&
@@ -967,11 +1268,10 @@ namespace VectorLab.Research
             var axis=length>=1e-5f?delta/length:Vector3.zero;
             float raw=freeLength[i]-length,compression=Mathf.Clamp(raw,0,RefinedSuspensionSupport.MaxCompression);
             float compressionRate=Vector3.Dot(velocity[i]-mountVelocity,axis);
-            float force=attached&&raw>0?Mathf.Clamp(RefinedSuspensionSupport.SpringRate*compression+
-                RefinedSuspensionSupport.Damping*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
-            float penetration=TireRadius(i)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
-            float ground=penetration>0?Mathf.Clamp(TireRate(i)*penetration-
-                TireDamping(i)*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
+            float force=attached&&raw>0?Mathf.Clamp(layout.Spring*compression+
+                layout.Damper*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
+            float penetration=Standing(i,axis,surface.Normal)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
+            float ground=penetration>0?TirePush(i,penetration,Vector3.Dot(velocity[i],surface.Normal)):0;
             if(!Finite(force)||!Finite(ground)||!Finite(extraGroundForce))throw new InvalidOperationException("Invalid spatial force");
             return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip,extraGroundForce);
         }
@@ -994,6 +1294,11 @@ namespace VectorLab.Research
             double angle=command.SteerDegrees*Math.PI/180;
             if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
             double speed=Vector3.Dot(velocity[i],forward);
+            if(WheelspinShare>0)
+            {
+                double way=Math.Sign(requested),along=Math.Max(0,way*speed),rim=Math.Max(along+3,along/(1-WheelspinShare));
+                return way*Math.Min(Math.Abs(requested),Math.Max(0,(rim/TireRadius(i)-way*spin[i])*WheelInertia/h));
+            }
             double surface=EffectiveTireSurface(i,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip));
             if(ExperimentalSlidingGripAssist)
             {
@@ -1003,7 +1308,7 @@ namespace VectorLab.Research
                 surface*=factor;
             }
             return SpatialTcsController.Limit(speed,spin[i],TireRadius(i),WheelInertia,
-                requested,support.GroundForce,surface,h,TcsLaunchCompensation,driftSliceAllowance);
+                requested,support.GroundForce,surface,h,TcsLaunchCompensation,driftSliceAllowance,TcsWholeFriction);
         }
         private SpatialEscController.Result EvaluateEsc(RefinedTireDrive.Command[] commands,out bool valid)
         {
@@ -1018,8 +1323,8 @@ namespace VectorLab.Research
                 {
                     int node=layout.MountNode(c,j);
                     if(!graph.IsAttached(node))return default;
-                    if(i<2){front+=Solver.Position(node)*.25f;fv+=Solver.Velocity(node)*.25f;}
-                    else{rear+=Solver.Position(node)*.25f;rv+=Solver.Velocity(node)*.25f;}
+                    if(i<2){front+=Solver.LocalPosition(node)*.25f;fv+=Solver.Velocity(node)*.25f;}
+                    else{rear+=Solver.LocalPosition(node)*.25f;rv+=Solver.Velocity(node)*.25f;}
                 }
                 if(ExperimentalAssistFailsafe&&ReuseAssistSamples)
                 {
@@ -1081,8 +1386,8 @@ namespace VectorLab.Research
             try{attitude=Attitude();}catch(ArgumentException){return default;}
             var forward=attitude.Forward;forward.y=0;
             if(forward.sqrMagnitude<.25f)return default;
-            var span=(Solver.Position(8)+Solver.Position(15)+Solver.Position(22)-
-                Solver.Position(7)-Solver.Position(14)-Solver.Position(21))/3f;
+            var span=(Solver.LocalPosition(8)+Solver.LocalPosition(15)+Solver.LocalPosition(22)-
+                Solver.LocalPosition(7)-Solver.LocalPosition(14)-Solver.LocalPosition(21))/3f;
             var deltaVelocity=(Solver.Velocity(8)+Solver.Velocity(15)+Solver.Velocity(22)-
                 Solver.Velocity(7)-Solver.Velocity(14)-Solver.Velocity(21))/3f;
             double width=Vector3.Dot(span,attitude.Right);
@@ -1137,6 +1442,20 @@ namespace VectorLab.Research
             }
             return SpatialRscController.SelectBrake(LastRsc,supported,available,ExperimentalAssistStabilization,rscHeldMask);
         }
+        // Tire force scales with load, so equal front and rear tires make a
+        // neutral car that stops straightening itself above about 30 m/s. A
+        // softer front response gives road-car understeer (about 3.9 deg/g at
+        // .65) without changing the grip limit. 1 keeps the research tires.
+        private double frontLateralStiffness=1;
+        public double FrontLateralStiffness
+        {
+            get=>frontLateralStiffness;
+            set
+            {
+                if(!(value>=.5&&value<=1))throw new ArgumentOutOfRangeException(nameof(value));
+                frontLateralStiffness=value;
+            }
+        }
         private RefinedTireDrive.Result ApplyTire(int i,Sample support,RefinedTireDrive.Command command,float h,out double absReleased,out double aligningImpulse,out double rollingLoss)
         {
             absReleased=0;aligningImpulse=0;rollingLoss=0;
@@ -1146,7 +1465,7 @@ namespace VectorLab.Research
             forward-=normal*Vector3.Dot(forward,normal);
             bool valid=forward.sqrMagnitude>1e-6f;
             forward=valid?forward.normalized:Vector3.zero;
-            double angle=detached[i]?0:command.SteerDegrees*Math.PI/180;
+            double angle=detached[i]?0:command.SteerDegrees*Math.PI/180+toe[i];
             if(angle!=0)
                 forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
             var right=Vector3.Cross(normal,forward);
@@ -1168,7 +1487,8 @@ namespace VectorLab.Research
                 }
                 else ResetSlidingGrip(i);
             }
-            var tire=RefinedTireFriction.Evaluate(u,v,w,load,radius,surface);
+            double lateralStiffness=i<2?FrontLateralStiffness:1;
+            var tire=RefinedTireFriction.Evaluate(u,v,w,load,radius,surface,lateralStiffness);
             double inverse=1.0/WheelMass,slip=radius*w-u,rollingInverse=inverse+radius*radius/WheelInertia;
             double jx=tire.LongitudinalForce*h,jy=tire.LateralForce*h;
             jx=Math.Sign(jx)*Math.Min(Math.Abs(jx),Math.Abs(slip)/rollingInverse);
@@ -1180,7 +1500,7 @@ namespace VectorLab.Research
                 var pose=AttachedWheelPose(i);
                 var axle=pose.Right*(float)Math.Cos(angle)-pose.Forward*(float)Math.Sin(angle);
                 double lean=-Vector3.Dot(axle,normal);
-                var experimental=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,h,inverse,rollingInverse);
+                var experimental=SpatialCamberTraction.Evaluate(u,v,slip,tire,load,surface,lean,h,inverse,rollingInverse,lateralStiffness);
                 jx=experimental.Longitudinal;jy=experimental.Lateral;
             }
             if(ExperimentalTireRelaxation&&support.Attached&&!detached[i])
@@ -1316,7 +1636,7 @@ namespace VectorLab.Research
                 !Finite(brakeLoss)||brakeLoss< -1e-7||!Finite(residual))throw new InvalidOperationException("Spatial tire audit failed");
             tireDiagnostics[i]=new TireSliceDiagnostic(valid,support.Attached&&!detached[i],h,load,surface,
                 ExperimentalSlidingGrip?gripFactor[i]:1,radius,u,v,drivenSpin,w,jx,jy,mechanicalLoss);
-            if(CaptureTireYawLedger)tireYaw[i]=tireYaw[i].Add(LastTireYawOrigin,hub[i],
+            if(CaptureTireYawLedger)tireYaw[i]=tireYaw[i].Add(tireYawOrigin,hub[i],
                 forward*(float)jx,right*(float)jy,load*h);
             velocity[i]+=impulse/WheelMass;spin[i]=w;
             return new RefinedTireDrive.Result(impulse,driveWork,contactLoss,brakeLoss,residual);
@@ -1377,6 +1697,9 @@ namespace VectorLab.Research
             float h=dt/Slices;int inner=substeps/Slices;
             int minimum=CachedMaterialMinimum(h);
             if(minimum==0||inner<minimum)throw new ArgumentException("Spatial material step guard");
+#if VECTOR_LAB_RESEARCH_HARNESS
+            researchSeedClosed=true;
+#endif
             bool captureYaw=CaptureTireYawLedger&&commands!=null;
             // Only vertical normal/gravity forces can be excluded from yaw
             // without measuring their application points. Conservatively
@@ -1386,10 +1709,10 @@ namespace VectorLab.Research
             double bodyYawStart=0,hubYawStart=0;
             if(captureYaw)
             {
-                LastTireYawOrigin=(Solver.Position(14)+Solver.Position(15))*.5f;
+                tireYawOrigin=(Solver.LocalPosition(14)+Solver.LocalPosition(15))*.5f;
                 var heading=Attitude().Forward;heading.y=0;
                 LastTireYawHeading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
-                bodyYawStart=BodyOrbitalYaw(LastTireYawOrigin);hubYawStart=HubOrbitalYaw(LastTireYawOrigin);
+                bodyYawStart=LocalBodyYaw(tireYawOrigin);hubYawStart=LocalHubYaw(tireYawOrigin);
             }
             Vector3 spring=Vector3.zero,ground=Vector3.zero,gravity=Vector3.zero,guide=Vector3.zero,tireImpulse=Vector3.zero;
             double driveWork=0,tireLoss=0,brakeLoss=0,angular=0,differentialLoss=0,rearInput=0,rejected=0,differentialResidual=0;
@@ -1425,6 +1748,8 @@ namespace VectorLab.Research
             float fl=0,fr=0,rl=0,rr=0,attachedFl=0,attachedFr=0;
             double frontAligning=0,frontLeftCurb=0,frontRightCurb=0;
             var contactBefore=Solver.ContactImpulse;
+            var boxBefore=Solver.BoxContactImpulse;var constraintBefore=Solver.StaticConstraintImpulse;
+            Vector3 obstacleHub=Vector3.zero;int obstacleHubHits=0;double obstacleHubLoss=0;
             bool audit=road!=null&&road.AuditBodyTerrainEnergy;
             double elasticStart=audit?SpatialBodyTerrainContact.StoredEnergy(Model,Solver,road):0;
             double elasticPrevious=elasticStart,maxPositiveSliceResidual=0;
@@ -1523,7 +1848,7 @@ namespace VectorLab.Research
                         }
                         else if(ExperimentalAssistStabilization){escRelease.Reset();rscRelease.Reset();}
                         bool starter=available&&c.IgnitionSimulation&&!firing&&c.StarterRequested;
-                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter,c.DrivetrainLosses);
+                        var candidate=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,c.MaxDriveWheelTorque,firing,starter,c.DrivetrainLosses,c.Car);
                         var actual=candidate;
                         double requested=candidate.WheelImpulse/h;
                         // TCS limits positive engine-to-wheel transfer only.
@@ -1535,7 +1860,7 @@ namespace VectorLab.Research
                             double limit=Math.Min(Math.Abs(left),Math.Abs(right));
                             if(limit<Math.Abs(requested))
                             {
-                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,limit,firing,starter,c.DrivetrainLosses);
+                                actual=SpatialEngineClutch.Step(PhysicalEngineOmega,spin[2],spin[3],c.Gear,throttle,engagement,h,limit,firing,starter,c.DrivetrainLosses,c.Car);
                                 double cut=candidate.WheelImpulse-actual.WheelImpulse;
                                 if(Math.Abs(cut)>0)
                                 {
@@ -1604,7 +1929,7 @@ namespace VectorLab.Research
                     Solver.ApplyImpulse(layout.MountNode(c,1),lowerShare);
                     Solver.ApplyImpulse(upperMounts[i,0],upperShare);
                     Solver.ApplyImpulse(upperMounts[i,1],upperShare);
-                    if(CaptureTireYawLedger&&commands!=null)transferYaw[i]=transferYaw[i].Add(LastTireYawOrigin,samples[i].Mount,hub[i],j,false);
+                    if(CaptureTireYawLedger&&commands!=null)transferYaw[i]=transferYaw[i].Add(tireYawOrigin,samples[i].Mount,hub[i],j,false);
                     // Equal and opposite central strut impulses, plus external gravity and normal support.
                     var guideHub=Vector3.zero;
                     if(Guided)for(int slot=0;slot<2;slot++)
@@ -1614,10 +1939,23 @@ namespace VectorLab.Research
                         var impulse=g.ForceOnHub*h;
                         Solver.ApplyImpulse(layout.MountNode(c,slot),-impulse*(1-InboardWeight));
                         Solver.ApplyImpulse(layout.MountNode((RefinedSuspensionSupport.Corner)(i^1),slot),-impulse*InboardWeight);
-                        if(CaptureTireYawLedger&&commands!=null)transferYaw[i]=transferYaw[i].Add(LastTireYawOrigin,g.Anchor,hub[i],-impulse,true);
+                        if(CaptureTireYawLedger&&commands!=null)transferYaw[i]=transferYaw[i].Add(tireYawOrigin,g.Anchor,hub[i],-impulse,true);
                         guideHub+=impulse;guide-=impulse;
                     }
                     velocity[i]+=(roadImpulse-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
+                    // Before it moves, with all else that pushes it. Held only afterwards, a wheel that bent links press against its
+                    // stop went a little further than its speed in every slice, and a wreck in the air began to turn by itself.
+                    bool jammed=false;
+                    if(Model.YieldingStructure)
+                    {
+                        var cabin=SpatialWheelCabinContact.Resolve(Solver,hub[i],velocity[i],WheelMass,WheelAxis(i),TireRadius(i),h);
+                        if(cabin.Clearance<0)
+                        {
+                            jammed=true;
+                            if(loose[i]!=null){looseKick[i]+=cabin.Impulse;looseShift[i]+=cabin.Position-hub[i];}
+                            hub[i]=cabin.Position;velocity[i]=cabin.Velocity;WheelCabinHits++;WheelCabinImpulse+=cabin.Impulse.magnitude;}
+                    }
+                    if(HubsBend)HoldHub(i,h,jammed);
                     if(commands!=null)
                     {
                         var command=commands[i];
@@ -1662,6 +2000,22 @@ namespace VectorLab.Research
                         ccdHits++;ccdLoss+=response.KineticLoss;
                     }
                     else hub[i]+=velocity[i]*h;
+                    if(obstacles.Length>0)
+                    {
+                        // Frictionless, inelastic endpoint contact. The hub is
+                        // pushed to the face; the guides and strut carry the
+                        // reaction into the body on the next slices.
+                        var axis=WheelAxis(i);
+                        for(int b=0;b<obstacles.Length;b++)
+                        {
+                            var box=obstacles[b];if(box.Velocity!=Vector3.zero){obstacleHub+=HitMovingBox(i,b,box,axis);continue;}
+                            var contact=SpatialWheelObstacleContact.Resolve(box,hub[i],velocity[i],WheelMass,axis,TireRadius(i),loose[i]==null?Solver.Middle:null);
+                            if(contact.Correction==0&&contact.Impulse.sqrMagnitude==0)continue;
+                            hub[i]=contact.Position;velocity[i]=contact.Velocity;
+                            roadImpulse+=contact.Impulse;
+                            obstacleHub+=contact.Impulse;obstacleHubHits++;obstacleHubLoss+=contact.KineticLoss;
+                        }
+                    }
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=roadImpulse;
                 }
@@ -1820,17 +2174,40 @@ namespace VectorLab.Research
                 {
                     tractionYaw+=tireYaw[i].Yaw;bodyReactionYaw+=transferYaw[i].BodyYaw;hubReactionYaw+=transferYaw[i].HubYaw;
                 }
-                yawEligible&=ccdHits==0&&bodyTerrainHits==0&&
-                    (Solver.ContactImpulse-contactBefore).sqrMagnitude==0;
-                LastOrbitalYawAudit=new OrbitalYawAudit(yawEligible,BodyOrbitalYaw(LastTireYawOrigin)-bodyYawStart,
-                    HubOrbitalYaw(LastTireYawOrigin)-hubYawStart,tractionYaw,bodyReactionYaw,hubReactionYaw);
+                yawEligible&=ccdHits==0&&bodyTerrainHits==0&&obstacleHubHits==0&&
+                    (Solver.ContactImpulse-contactBefore).sqrMagnitude==0&&
+                    (Solver.StaticConstraintImpulse-constraintBefore).sqrMagnitude==0;
+                LastOrbitalYawAudit=new OrbitalYawAudit(yawEligible,LocalBodyYaw(tireYawOrigin)-bodyYawStart,
+                    LocalHubYaw(tireYawOrigin)-hubYawStart,tractionYaw,bodyReactionYaw,hubReactionYaw);
+            }
+            var bodyContact=Solver.ContactImpulse-contactBefore+bodyTerrain;var obstacleBody=Vector3.zero;
+            if(obstacles.Length>0)
+            {
+                // Sustained box pressure is a constraint force, not an impact.
+                var held=Solver.StaticConstraintImpulse-constraintBefore;
+                bodyContact+=held;obstacleBody=Solver.BoxContactImpulse-boxBefore+held;
+            }
+            if(Model.YieldingStructure)
+            {
+                float pushed=obstacleBody.magnitude;
+                if(!Solver.HasMovingBoxes&&pushed>0&&Vector3.Dot(Solver.Momentum(),obstacleBody)>0)
+                {
+                    // Crumpled metal pushes back with only a part of the force that crumpled it. The obstacle gives that much less.
+                    var less=obstacleBody*-RefinedFrontChassis.Unloading;var by=less/(TotalMass-(detached[0]?WheelMass:0)-(detached[1]?WheelMass:0)-(detached[2]?WheelMass:0)-(detached[3]?WheelMass:0));
+                    for(int i=0;i<Solver.NodeCount;i++)Solver.ApplyImpulse(i,by*Model.Node(i).Mass);
+                    for(int i=0;i<4;i++)if(!detached[i])velocity[i]+=by;
+                    obstacleBody+=less;bodyContact+=less;
+                }
+                if(SteadyBody)Solver.SettleDamage(14,RefinedFrontChassis.SteadyRate/(1+pushed/RefinedFrontChassis.SteadyImpulse),dt,true);
+                else if(pushed<RefinedFrontChassis.SettleImpulse)Solver.SettleDamage(14,RefinedFrontChassis.SettleRate,dt);
             }
             return new Tick(spring,ground,gravity,guide,tireImpulse,driveWork,tireLoss,brakeLoss,angular,
-                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),Solver.ContactImpulse-contactBefore+bodyTerrain,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
+                new WheelLoads(fl/Slices,fr/Slices,rl/Slices,rr/Slices),bodyContact,differentialLoss,rearInput,rejected,differentialResidual,ccdHits,ccdLoss,
                 bodyTerrain,bodyTerrainHits,bodyTerrainWork,bodyTerrainDepth,bodyTerrainFriction,bodyTerrainFrictionLoss,
                 audit,elasticStart,elasticPrevious,maxPositiveSliceResidual,absMask,absInterventions,absReleased,
                 tcsMask,tcsInterventions,tcsCut,tcsRejected,engine.HasValue,combustion,engineDrag,clutchLoss,engineResidual,engineMaxSliceResidual,starterWork,stalls,starts,starterSlices,gearLoss,finalDriveLoss,
-                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss,pressureElasticBefore,pressureElasticAfter);
+                frontAligning,frontLeftCurb,frontRightCurb,attachedFl/Slices,attachedFr/Slices,pressureRollingLoss,pressureElasticBefore,pressureElasticAfter,
+                obstacleHub,obstacleHubHits,obstacleHubLoss,obstacleBody);
         }
     }
 }

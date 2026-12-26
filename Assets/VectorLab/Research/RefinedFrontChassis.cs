@@ -55,23 +55,54 @@ namespace VectorLab.Research
             return triangles[2+(int)p][i];
         }
         // Opt-in driving supports. Under 1 g the original crash model (always
-        // run without gravity) has two soft spots:
+        // run without gravity) has three soft spots:
         // - front subframe nodes 88/89 are linked only by beams in the rail
         //   plane (y=0.35), so they have no first-order vertical stiffness and
         //   sag ~12 cm, oscillating, with the engine mounted on them;
         // - the four engine mounts are nearly horizontal, so the engine sags
-        //   ~5 cm onto the underbody panel and rests on it.
+        //   ~5 cm onto the underbody panel and rests on it;
+        // - the four transmission mounts are nearly horizontal too, so the
+        //   transmission sags 13-20 cm onto them.
         // Driving adds two diagonal braces per subframe node to the pillar nodes
         // above the front rail (subframe beam material) and four upper engine
         // mounts from the engine's top corners to the pillar nodes at y=1.25,
-        // front and rear symmetric (engine mount material). Appended after all
+        // front and rear symmetric (engine mount material), and four upper
+        // transmission mounts likewise (transmission mount material). Appended after all
         // existing beams; crash research models keep the original topology.
         public bool DrivingSupports { get; }
-        public const int DrivingSupportCount=8;
+        public const int DrivingSupportCount=12;
         private static readonly int[,] drivingSupportBeams=
-            {{88,32},{88,41},{89,33},{89,42},{92,30},{93,31},{96,41},{97,42}};
-        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false)
+            {{88,32},{88,41},{89,33},{89,42},{92,30},{93,31},{96,41},{97,42},
+             {100,16},{101,17},{104,30},{105,31}};
+        public bool YieldingStructure { get; }
+        // The engine casings, subframe and mounts were purely elastic up to
+        // fracture and gave up to 40% of a crash back as rebound. The yield
+        // strains sit above the peaks of hard driving and jumps (.17% in the
+        // casings, 1.6% elsewhere), so only crashes bend them. Tuned to the
+        // rebound of real cars, not to measured material data.
+        public const float CasingStiffness=1e6f,CasingYield=.03f,StructureYield=.13f,StructurePlasticRate=1000,StructureMaxPlasticStrain=.2f;
+        // Sheet metal keeps a fold and does not flap. The elastic skin and weakly
+        // damped frame kept swinging for seconds after a crash, like jelly.
+        // Folds past these angles (radians) stay; bending stiffness is in
+        // N*m/rad, damping relative to critical. Tuned by eye and settling time.
+        public const float SkinBend=1000,SkinFold=.06f,FrameBendScale=20,FrameFold=.05f,FoldDamping=.4f,BeamDamping=.4f,MountDampingScale=8;
+        // Highest damping rate per second a node may get: what 110 of the
+        // session's 112 substeps per tick can integrate. More would cost
+        // extra substeps for the whole car (1.8 to 6.5 ms per tick, measured).
+        public const float DampingRateLimit=3300;
+        // Rate per second at which a damaged car's rattling dies away, once
+        // the obstacle pushes less than the impulse per tick (about 1 g).
+        public const float SettleRate=20,SettleImpulse=100;
+        // With SteadyBody: always, and the less the harder something pushes, so that a blow still bends what it hits.
+        public const float SteadyRate=80,SteadyImpulse=130,Unloading=.6f;
+        // Crush rails of the driven car against those of the test chassis. A wall
+        // at 30 km/h dents the front by about 2 cm, at 50 by 10, at 65 by 17 and at 100 by 34:
+        // less than real cars show, chosen by feel. A slow knock leaves hardly a mark.
+        // Their stiffness keeps the stronger rails from storing the hit like springs.
+        public const float RailStrength=18,RailHardening=25,RailStiffness=22,SheetStrength=16,FoldStrength=1.35f,CabinYield=.09f;
+        public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
+            YieldingStructure=yieldingStructure;
             DrivingSupports=drivingSupports;
             if(float.IsNaN(frontBendScale)||float.IsInfinity(frontBendScale)||frontBendScale<.25f||frontBendScale>4f)
                 throw new ArgumentOutOfRangeException(nameof(frontBendScale));
@@ -107,7 +138,12 @@ namespace VectorLab.Research
                 js.Add(new NodeBeamSolver.BendSpec(oldToNew[j.LeftBeam],oldToNew[j.RightBeam],j.Stiffness));
             }
             crush=new NodeBeamSolver.CrushSpec[original.CrushCount];
-            for(int i=0;i<crush.Length;i++)crush[i]=original.Crush(i);
+            for(int i=0;i<crush.Length;i++)
+            {
+                var q=original.Crush(i);
+                crush[i]=yieldingStructure?new NodeBeamSolver.CrushSpec(q.A,q.B,q.Elastic*RailStiffness,q.Yield*RailStrength,q.Hardening*RailHardening,
+                    q.DenseStart,q.DenseHardening*RailStrength,q.Stroke,q.TensionStiffness):q;
+            }
             // Retain all coarse exterior nodes and their original mounts.
             // New nodes only fill in the intervening grid points.
             for(int k=0;k<(RefineCabinSkin?5:2);k++)
@@ -241,18 +277,61 @@ namespace VectorLab.Research
                     if(index<0)throw new InvalidOperationException("Missing driving support template beam");
                     return index;
                 }
-                var subframe=bs[Find(88,28)];var mount=bs[Find(90,28)];
+                var subframe=bs[Find(88,28)];var mount=bs[Find(90,28)];var gearbox=bs[Find(98,14)];
                 for(int i=0;i<DrivingSupportCount;i++)
                 {
                     int lower=drivingSupportBeams[i,0],upper=drivingSupportBeams[i,1];
                     var lp=ns[lower].Position;var up=ns[upper].Position;
                     if(ns[lower].Fixed||ns[upper].Fixed||up.y<lp.y+.4f||Math.Abs(up.x)<Math.Abs(lp.x)||Math.Sign(up.x)!=Math.Sign(lp.x))
                         throw new InvalidOperationException("Unexpected driving support geometry");
-                    var t=i<4?subframe:mount;
+                    var t=i<4?subframe:i<8?mount:gearbox;
                     bs.Add(new NodeBeamSolver.BeamSpec(lower,upper,t.Stiffness,t.Damping,t.YieldStrain,t.BreakStrain,
                         t.PlasticRate,t.MaxPlasticStrain,t.TensionOnly));
                 }
             }
+            if(yieldingStructure)
+            {
+                // Sheets and what holds them: bumper beam, edges and inner panels that the plain grid does not have.
+                for(int i=0;i<bs.Count;i++)
+                {
+                    var b=bs[i];if(b.TensionOnly||b.Stiffness<79000||b.Stiffness>121000)continue;
+                    bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,b.Damping,b.YieldStrain*(b.PlasticRate>0?SheetStrength:1),b.BreakStrain,b.PlasticRate,b.MaxPlasticStrain);
+                }
+                var added=new float[bs.Count];var own=new float[ns.Count];var extra=new float[ns.Count];
+                for(int i=0;i<bs.Count;i++)
+                {
+                    var b=bs[i];own[b.A]+=b.Damping;own[b.B]+=b.Damping;
+                    if(b.TensionOnly)continue;
+                    float ma=ns[b.A].Mass,mb=ns[b.B].Mass;
+                    float damping=Math.Max(b.Damping,2*BeamDamping*(float)Math.Sqrt(b.Stiffness*ma*mb/(ma+mb)));
+                    bool Powertrain(int n)=>n>=IntegratedPowertrainChassis.EngineStart&&n<IntegratedPowertrainChassis.EngineStart+16;
+                    if(Powertrain(b.A)!=Powertrain(b.B))damping*=MountDampingScale;
+                    added[i]=damping-b.Damping;extra[b.A]+=added[i];extra[b.B]+=added[i];
+                }
+                // Share of the wish each node can take.
+                float Share(int n)=>extra[n]<=0?1:Mathf.Clamp((.5f*DampingRateLimit*ns[n].Mass-own[n])/extra[n],0,1);
+                for(int i=0;i<bs.Count;i++)
+                {
+                    var b=bs[i];
+                    if(b.TensionOnly)continue;
+                    float damping=b.Damping+added[i]*Math.Min(Share(b.A),Share(b.B));
+                    if(b.PlasticRate>0)bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.YieldStrain,b.BreakStrain,StructurePlasticRate,b.MaxPlasticStrain);
+                    else bs[i]=new NodeBeamSolver.BeamSpec(b.A,b.B,b.Stiffness,damping,b.Stiffness<CasingStiffness?StructureYield:b.A<35&&b.B<35?CabinYield:CasingYield,
+                        b.BreakStrain,StructurePlasticRate,StructureMaxPlasticStrain);
+                }
+            }
+            if(yieldingStructure)
+                for(int i=0;i<js.Count;i++)
+                {
+                    var j=js[i];var l=bs[j.LeftBeam];var r=bs[j.RightBeam];
+                    int middle=l.A==r.A||l.A==r.B?l.A:l.B,a=l.A==middle?l.B:l.A,c=r.A==middle?r.B:r.A;
+                    bool skin=j.Stiffness<100;float k=skin?SkinBend*FoldStrength:j.Stiffness*FrameBendScale;
+                    double la=(ns[a].Position-ns[middle].Position).magnitude,lc=(ns[c].Position-ns[middle].Position).magnitude;
+                    // Inertia of the fold: both ends against the middle.
+                    double inverse=1/(ns[a].Mass*la*la)+1/(ns[c].Mass*lc*lc)+(1/la+1/lc)*(1/la+1/lc)/ns[middle].Mass;
+                    js[i]=new NodeBeamSolver.BendSpec(j.LeftBeam,j.RightBeam,k,skin?SkinFold:FrameFold,StructurePlasticRate,
+                        (float)(2*FoldDamping*Math.Sqrt(k/inverse)));
+                }
             nodes=ns.ToArray();beams=bs.ToArray();bends=js.ToArray();faces=fs.ToArray();
             if(NodeCount!=(RefineCabinSkin?186:138)||BeamCount!=baseBeams+(DrivingSupports?DrivingSupportCount:0)||
                 BendCount!=(RefineCabinSkin?165:93)||FaceCount!=(RefineCabinSkin?1260:876))
@@ -300,7 +379,7 @@ namespace VectorLab.Research
             }
         }
 
-        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false,float drivingRollDegrees=0,float drivingLift=0,float drivingPitchDegrees=0,bool roadPose=false)
+        public NodeBeamSolver CreateSolver(bool frontalWall=false,bool optimized=false,int sideObstacle=0,bool roofStriker=false,bool strikerContact=true,SolverOptimizations? optimizationOverride=null,int axialGeometryWorkers=1,bool cachePatchBounds=false,bool groupFaceTravel=false,bool directPatchValidation=false,StaticBoxContact[] drivingBoxes=null,bool drivingGround=false,float drivingRollDegrees=0,float drivingLift=0,float drivingPitchDegrees=0,bool roadPose=false,bool constrainDrivingBoxes=false)
         {
             if(sideObstacle< -1||sideObstacle>1||(frontalWall&&sideObstacle!=0)||(roofStriker&&(frontalWall||sideObstacle!=0)))
                 throw new ArgumentException("Choose one obstacle mode.");
@@ -314,6 +393,7 @@ namespace VectorLab.Research
             if(drivingBoxes!=null&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Choose one obstacle mode.");
             if(drivingGround&&(frontalWall||sideObstacle!=0||roofStriker))throw new ArgumentException("Driving ground is not a research impact mode.");
             if(drivingGround)planes=new[]{new StaticPlaneContact(Vector3.up,0,.05f,.5f,staticFriction:.55f,kineticFriction:.4f)};
+            if(constrainDrivingBoxes&&(drivingBoxes==null||!(drivingGround||roadPose)))throw new ArgumentException("Box constraint requires a driving pose with boxes");
             StaticBoxContact[] boxes=drivingBoxes;
             if(sideObstacle!=0)
             {
@@ -330,7 +410,7 @@ namespace VectorLab.Research
             if(float.IsNaN(drivingRollDegrees)||float.IsInfinity(drivingRollDegrees)||Math.Abs(drivingRollDegrees)>180||
                 float.IsNaN(drivingLift)||float.IsInfinity(drivingLift)||drivingLift<(roadPose?-2:0)||drivingLift>10||
                 float.IsNaN(drivingPitchDegrees)||float.IsInfinity(drivingPitchDegrees)||Math.Abs(drivingPitchDegrees)>30||
-                (roadPose&&(drivingGround||frontalWall||sideObstacle!=0||roofStriker||drivingBoxes!=null))||
+                (roadPose&&(drivingGround||frontalWall||sideObstacle!=0||roofStriker))||
                 (!roadPose&&drivingPitchDegrees!=0)||(!drivingGround&&!roadPose&&(drivingRollDegrees!=0||drivingLift!=0)))
                 throw new ArgumentException("Invalid driving initial pose");
             var pose=nodes;
@@ -367,10 +447,14 @@ namespace VectorLab.Research
                 }
             }
             return new NodeBeamSolver(pose,beams,bendSpecs:bends,compressionSpecs:crush,
-                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,constrainRestingContact:!drivingGround&&(frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0)),
+                trackEnergy:true,surfaceContacts:contacts,contactPlanes:planes,contactBoxes:boxes,
+                // The coupon constraint supports exactly one static contact. Driving
+                // poses use the box-only variant next to the road plane.
+                constrainRestingContact:!drivingGround&&!roadPose&&(frontalWall||sideObstacle!=0||(drivingBoxes!=null&&drivingBoxes.Length>0)),
                 rejectDiscreteFaceBounds:Has(SolverOptimizations.Bounds),localFaceProjectionEnergy:Has(SolverOptimizations.LocalFaceEnergy),
                 localStaticSelfProjectionEnergy:Has(SolverOptimizations.LocalStaticSelfEnergy),cacheFaceTravel:Has(SolverOptimizations.TravelCache),cacheFaceBounds:Has(SolverOptimizations.BoundsCache),
-                axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation);
+                axialGeometryWorkers:axialGeometryWorkers,cachePatchBounds:cachePatchBounds,groupFaceTravel:groupFaceTravel,directPatchValidation:directPatchValidation,
+                constrainBoxRestingContact:constrainDrivingBoxes);
         }
     }
 }

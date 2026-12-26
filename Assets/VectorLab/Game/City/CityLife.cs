@@ -1,0 +1,673 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // Traffic, signals and people of the town. Fixed steps from one seed, so the
+    // same drive meets the same town. The player's car takes part as one more car.
+    public sealed partial class CityLife
+    {
+        public const double Dt=.025;
+        // Ticks of the car's own simulation for one step here.
+        public const int TicksPerStep=3;
+
+        // What the player drives, as a number in the list of cars.
+        public int PlayerModel { get; private set; }
+        public void PlayerDrives(int model){if(model<0)return;PlayerModel=model;var car=CarCatalog.All[model];Player.Length=car.Length;Player.Width=car.Width;}
+        public enum Kind { Saloon, Sedan, Taxi, Van }
+        public sealed partial class Car
+        {
+            public TrafficVehicle Body;
+            public Kind Kind;
+            // Number in TownFleet.Models.
+            public int Model=TownFleet.Saloon;
+            public int Colour;
+            public TrafficVector Before;
+            public double HeadingBefore;
+            // Hit by the player: it slides on its own until it stands.
+            public bool Loose;
+            // Left at the kerb, facing that way. Nobody in the traffic counts it until it is hit.
+            public bool Parked,Owned;
+            public TrafficVector Home;
+            // The height it stands at, which tells the storey in the car park.
+            public double Ground;
+            public double HomeHeading;
+            public TrafficVector Velocity;
+            public double Spin,Rest;
+            public float WheelTurn;
+            // Knocks in the car's own frame, newest last.
+            public readonly List<(Vector3 At,Vector3 Push)> Dents=new List<(Vector3,Vector3)>();
+            // Its real body while the player is near, how it looked when it gave that up, and whether it stays bent.
+            public TownRig Rig;
+            public TownRig.State LastRig;
+            public bool Crumpled;
+            // How far its ends are pushed in when it gave up its body, m: front, rear.
+            public float Nose,Tail;
+            public bool LampsGone(bool ahead)=>(ahead?Rig!=null?Rig.Pushed[0]:Nose:Rig!=null?Rig.Pushed[1]:Tail)>.1f;
+            // After an accident.
+            public Trouble Trouble;
+            public double Blow;internal double Since,Patience;
+            internal int Tries;
+            internal float Away;
+            public bool Braking=>!Empty&&(Body.Acceleration<-.6||Body.Speed<.3);
+        }
+        public enum Doing { Walk, Wait, Cross, Dodge, Down, Rise, Aboard }
+        public sealed partial class Person
+        {
+            public TrafficVector Position,Before,Velocity;
+            public double Heading,HeadingBefore,Pace,Stride,StrideBefore,Since;
+            public Doing Doing;
+            // Seconds left of walking faster after a horn.
+            public double Pushed,Hurry;
+            public int Look;
+            // Where they are: block and which corner they go to next, clockwise or not.
+            internal int Block,Corner,Way;
+            // How far from the kerb they like to walk, 0 to 1 across the pavement.
+            internal double Side;
+            internal readonly List<Goal> Path=new List<Goal>();
+            internal int Slot=-1;
+            // 0 upright, 1 lying.
+            public double Lying;
+            // Where the head is turned, in radians from straight ahead, positive to the left.
+            public double Gaze,GazeBefore;
+            // Something loud: they turn their heads there for a while.
+            internal TrafficVector Alarm;
+            internal double AlarmUntil=-1;
+            internal void Startle(TrafficVector at,double now){if(AlarmUntil<now){Alarm=at;AlarmUntil=now+1.4+Look%5*.3;}}
+            internal double GazeWish;
+            internal bool SeenLeft,SeenRight;
+            // The crossing they are at or on, since when, when they are ready to decide, and seconds held up on the road.
+            internal Crosswalk On;
+            internal double Arrived=-1,Ready,NextLook,Held;
+            // Seconds they like to have left before a car arrives.
+            internal double Margin=1.5;
+            // The car they last decided about.
+            internal int Mind=-1;
+            private readonly Watched[] watched=new Watched[4];
+            internal void Forget(){for(int i=0;i<watched.Length;i++)watched[i]=default;Mind=-1;}
+            // Keeps an eye on that car and tells how hard it has been slowing down, in m/s2, as seen over half a second and more.
+            internal double Seen(TrafficVehicle car,double now)
+            {
+                int free=0;double oldest=double.PositiveInfinity;
+                for(int i=0;i<watched.Length;i++)
+                {
+                    if(watched[i].Car!=car){if(watched[i].Since<oldest){oldest=watched[i].Since;free=i;}continue;}
+                    double past=now-watched[i].Since;if(past<.55)return watched[i].Slowing;
+                    watched[i].Slowing=(watched[i].Speed-car.Speed)/past;watched[i].Speed=car.Speed;watched[i].Since=now;return watched[i].Slowing;
+                }
+                watched[free]=new Watched{Car=car,Speed=car.Speed,Since=now};return 0;
+            }
+        }
+        internal struct Goal{public TrafficVector P;public SpatialCity.Crossing At;public bool Gate,Along,OnRoad,Peek,Board;public double Facing;public Crosswalk Over;public double Bay;public Act Do;public SpatialCityPlaces.Place Place;public double Stay;
+            // Through a door (1 in, -1 out), inside a house, the end of an errand; and a chair to sit on.
+            public int Into;public bool Inside,Home,Eats;public TrafficVector Chair;public double Raise;public bool Plain=>!Gate&&Do==Act.None&&Into==0&&!Inside&&!Home&&!OnRoad;}
+
+        public readonly TrafficWorld World;
+        public readonly List<Car> Cars=new List<Car>();
+        public readonly List<Person> People=new List<Person>();
+        public readonly TrafficVehicle Player;
+        private readonly TrafficRandom random;
+        private readonly TrafficVehicle[] walkers=new TrafficVehicle[200];
+        private readonly SpatialObstacleField solids;
+        private readonly int[] hits=new int[4];
+        public TownPoles Poles{get;private set;}
+        // The field the player's car meets, so that broken poles leave it too.
+        private SpatialObstacleField met;
+        private int tick;
+        public int Knocks { get; private set; }
+        public int Fallen { get; private set; }
+        // Ticks of the drive since the last step here.
+        public int Tick=>tick;
+        public float Alpha=>tick/(float)TicksPerStep;
+
+        // The same streets the map draws. Traffic coordinates are x and z in metres.
+        public static RoadNetwork Streets()
+        {
+            // Crossings keep their numbers.
+            var b=new RoadNetworkBuilder();
+            foreach(var c in SpatialCity.Crossings)
+            {
+                // Long enough for people to get over the road they cross meanwhile.
+                double Green(double half)=>!c.Arrows?20:c.OnRing?26:Math.Max(24,Math.Ceiling(2*half/WalkPace)+11);
+                b.Node(c.X,c.Z,c.Signalled?IntersectionControl.Signal:c.Arms==2?IntersectionControl.None:IntersectionControl.Priority,(c.Id*23+7)%50,Green(c.HalfX),Green(c.HalfZ),c.Arrows?12:0);
+            }
+            int Rank(SpatialCity.Road road)=>road==SpatialCity.Road.Boulevard?6:road==SpatialCity.Road.Main?5:road==SpatialCity.Road.Ring?4:road==SpatialCity.Road.Avenue?3:road==SpatialCity.Road.Lane?0:1;
+            void Connect(int from,int to,SpatialCity.Road road,bool rim,TrafficVector[] middle)=>
+                b.Connect(from,to,SpatialCity.Limit(road),SpatialCity.Lanes(road),rim?2:Rank(road),SpatialCity.Bay(road),SpatialCity.Width(road),middle);
+            foreach(var l in SpatialCity.Links)
+            {
+                // The streets around the town go before those that end there.
+                var ends=l.AlongZ?SpatialCity.RoadX:SpatialCity.RoadZ;
+                Connect(l.A.Id,l.B.Id,l.Kind,l.At==ends[0]||l.At==ends[ends.Length-1],null);
+            }
+            foreach(var l in SpatialCity.Bends)
+            {
+                var middle=new List<TrafficVector>();
+                for(double s=Math.Floor(l.From/7)*7+7;s<l.To;s+=7)
+                {
+                    if(SpatialCity.RingCurvature(s)==0&&SpatialCity.RingCurvature(s-7)==0&&SpatialCity.RingCurvature(s+7)==0)continue;
+                    SpatialCity.RingPoint(s,0,out double x,out double z,out _,out _);middle.Add(new TrafficVector(x,z));
+                }
+                Connect(l.A.Id,l.B.Id,SpatialCity.Road.Ring,false,middle.Count>0?middle.ToArray():null);
+            }
+            if(SpatialCityHill.Here)
+            {
+                // Up the hill, once round the foot of the tower and down again.
+                var way=new List<TrafficVector>();var points=SpatialCityHill.Points;var end=points[points.Length-1];int gate=Array.FindIndex(SpatialCity.Crossings,c=>c.OnRing&&c.X==SpatialCityHill.GateX&&c.Z==SpatialCityHill.GateZ);
+                for(int i=14;i<points.Length-9;i+=2)way.Add(new TrafficVector(points[i].X,points[i].Z));
+                int top=b.Node(end.X,end.Z,IntersectionControl.None);b.Loop(top,30,new TrafficVector(SpatialCityHill.PeakX,SpatialCityHill.PeakZ));b.Connect(gate,top,8.3,1,0,0,SpatialCityHill.Lane,way.ToArray());
+            }
+            return b.Build();
+        }
+        // As many as the town needs when no number is given.
+        public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
+        {
+            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?620:320;
+            World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
+            Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
+            for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
+            footWaits=World.AddExternal(Away(300),0,0);footWaits.Walker=footWaits.Waiting=true;footWaits.Length=footWaits.Width=.6;
+            Sight=new CitySight(this);World.Sight=Sight;LayCrosswalks();
+            int first=World.Vehicles.Count;World.Populate(cars);
+            for(int i=first;i<World.Vehicles.Count;i++)
+            {
+                var v=World.Vehicles[i];
+                // Nobody stands where the player starts.
+                if(Math.Abs(v.Position.X)<9&&Math.Abs(v.Position.Z)<16)FarPlace(v,30);
+                double t=random.Next();var car=new Car{Body=v,Kind=t<.42?Kind.Saloon:t<.70?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van,Colour=random.Index(8),Before=v.Position,HeadingBefore=v.Heading};
+                car.Model=TownFleet.Pick(car.Kind,i,car.Colour);var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;if(car.Kind==Kind.Van)v.Eye=1.6;
+                Cars.Add(car);
+            }
+            for(int i=0;i<people;i++)People.Add(NewPerson(i));
+            foreach(var car in Cars)Suit(car);
+            LayPeople(seed);if(!parked){LayErrands(seed);LayDays(seed);return;}var dice=new TrafficRandom(seed+200);
+            foreach(var bay in SpatialCityScenery.CreateBays())
+            {
+                if(dice.Next()>.58)continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
+                var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
+                var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
+            }
+            LayParks(seed);LayErrands(seed);LayDays(seed);
+        }
+        private double wetness;
+        // Water on the streets, 0 to 1: people drive with more care and slide further.
+        public double Wetness{get=>wetness;set{wetness=value;World.Caution=1-.14*value;}}
+        public bool Wet{get=>wetness>0;set=>Wetness=value?1:0;}
+        private static void Park(Car car)
+        {
+            car.Body=new TrafficVehicle{External=true,Position=car.Home,Heading=car.HomeHeading,Length=TownFleet.Models[car.Model].Length,Width=TownFleet.Models[car.Model].Width};
+            car.Before=car.Home;car.HeadingBefore=car.HomeHeading;car.Loose=car.Parked=true;car.Velocity=default;car.Spin=car.Rest=0;car.Dents.Clear();
+        }
+        // From now on drivers have to look out for it.
+        private void Wake(Car car){if(!car.Parked)return;car.Parked=false;car.Rest=0;World.Join(car.Body);}
+        private static TrafficVector Away(int slot)=>new TrafficVector(5000+60*slot,5000);
+
+        // ---- signals ----
+
+        // For drivers in z (along) or x, or for their left turns, and how long this colour has lasted.
+        public SignalColor Signal(SpatialCity.Crossing at,bool along,out double since,bool left=false)
+        {
+            var x=World.Network.Intersections[at.Id];double cycle=0;foreach(var p in x.Phases)cycle+=p.Duration;
+            double t=(World.Time+x.SignalOffset)%cycle;since=t;
+            foreach(var p in x.Phases)
+            {
+                bool mine=PhaseAlong(p)==along&&p.Left==left;
+                if(t<p.Duration)
+                {
+                    if(!mine){since=t;return SignalColor.Red;}
+                    since=t<p.Green?t:t<p.Green+p.Yellow?t-p.Green:t-p.Green-p.Yellow;
+                    return t<p.Green?SignalColor.Green:t<p.Green+p.Yellow?SignalColor.Yellow:SignalColor.Red;
+                }
+                t-=p.Duration;
+            }
+            return SignalColor.Red;
+        }
+
+        private bool PhaseAlong(SignalPhase p)
+        {foreach(int c in p.Connectors)return Math.Abs(World.Network.Lanes[c].StartDirection.Z)>.7;return false;}
+        // People start in the first part of the green; then the figure blinks while the last ones finish.
+        public enum Walk { Stop, Go, Blink }
+        private const double WalkPace=1.15;
+        private double GreenFor(SpatialCity.Crossing at,bool along)
+        {foreach(var p in World.Network.Intersections[at.Id].Phases)if(!p.Left&&PhaseAlong(p)==along)return p.Green;return 20;}
+        public Walk WalkSignal(SpatialCity.Crossing at,bool along)
+        {
+            if(Signal(at,along,out double t)!=SignalColor.Green)return Walk.Stop;
+            // People walk along the green, over the road that waits.
+            double cross=2*(along?at.HalfZ:at.HalfX)/WalkPace+1,end=GreenFor(at,along)-1;
+            return t<1?Walk.Stop:t<end-cross?Walk.Go:t<end?Walk.Blink:Walk.Stop;
+        }
+
+        // Free road in front of the player on the northbound lane, for scripted drives.
+        public float RoomAhead()
+        {
+            double nose=Player.Position.Z+Player.Length*.5,room=double.PositiveInfinity;
+            foreach(var v in World.Vehicles)if(v!=Player&&Math.Abs(v.Position.X-Player.Position.X)<2.2&&v.Position.Z>nose-1)room=Math.Min(room,v.Position.Z-v.Length*.5-nose-1);
+            foreach(var c in SpatialCity.Crossings)
+            {
+                if(c.X!=SpatialCity.RoadX[SpatialCity.AvenueX])continue;double line=c.Z-c.Stop-nose;
+                // The drive ends where the avenue meets the ring.
+                if(c.OnRing){if(c.Z>0)room=Math.Min(room,line-4);continue;}
+                if(c.Signalled&&line>-1&&Signal(c,true,out _)!=SignalColor.Green&&!(line<Player.Speed*1.2&&Player.Speed>4))room=Math.Min(room,line);
+            }
+            return (float)room;
+        }
+
+        // ---- the player ----
+
+        public struct Contact{public int Car;public Vector3 Offset;}
+        private readonly int[] slotCar=new int[16];
+        // Places the nearest cars as moving boxes around the player's car, before its tick.
+        public void Before(RefinedSpatialDrivingSession session)
+        {
+            for(int s=0;s<session.MovingSlots;s++)slotCar[s]=-1;besidePlayer??=car=>true;keepPlayer??=(slot,k)=>slotCar[slot]=k;Surround(session,besidePlayer,keepPlayer);BeginBodies();
+        }
+        // Of the frame that all cars share. Blows are worked out on it, so what one car gives another is
+        // turned from the weight of the one into that of the other: momentum is kept as the real cars have it.
+        // What poles bear is measured on the frame itself.
+        public const double CarMass=CarSpec.FrameMass,CarInertia=2600;
+        public static double Kilograms(Car car)=>Weight(car)*CarMass;
+        private static double Weight(Car car)=>CarCatalog.All[car.Model].Spec.MassRatio;
+        private static Vector3 Passed(Vector3 push,double from,double to)=>push*(float)(from/to);
+        // Reads the pushes of that tick, then moves the town on.
+        public void After(RefinedSpatialDrivingSession session)
+        {
+            EndBodies(session);driven=session.Rig.SprungMass;
+            for(int s=0;s<session.MovingSlots;s++)
+            {
+                if(slotCar[s]<0)continue;
+                var push=session.MovingReceived(s);push.y=0;if(push.sqrMagnitude<.25f)continue;Meet(session,Cars[slotCar[s]],push);
+            }
+            double angle=Math.Atan2(session.Heading.z,session.Heading.x);
+            met=session.ObstacleField;
+            if(met!=null)for(int s=0;s<SpatialObstacleField.Slots;s++)if(session.SolidIn(s)>=0&&!met.Removed(session.SolidIn(s)))Poles.Push(session.SolidIn(s),session.SolidReceived(s),1/120.0,met);
+            Poles.ClearCars();
+            if(Poles.Fallen.Count>0)
+            {
+                var here=session.Center;var pace=session.Rig.Solver.Momentum()/session.Rig.SprungMass;Poles.Car(new TrafficVector(here.x,here.z),angle,new TrafficVector(pace.x,pace.z),Player.YawRate);
+                foreach(var car in Cars){Pose(car,Alpha,out var at,out double way,out var speed);double dx=at.X-here.x,dz=at.Z-here.z;if(dx*dx+dz*dz<3600)Poles.Car(at,way,speed,car.Loose?car.Spin:car.Body.YawRate);}
+            }
+            Poles.Step();
+            foreach(var car in Cars)if(car.Loose&&!car.Parked&&car.Rig==null)Slide(car,1/120.0);
+            if(++tick<TicksPerStep)return;
+            tick=0;var c=session.Center;double turned=Math.IEEERemainder(angle-Player.Heading,2*Math.PI);
+            Player.YawRate=turned/Dt;Player.Heading=angle;Player.Position=new TrafficVector(c.x,c.z);
+            double now=session.ForwardSpeed;Player.Acceleration=TrafficMath.Clamp((now-Player.Speed)/Dt,-12,12);Player.Speed=Math.Max(0,now);
+            Step();
+        }
+        // One blow stays one dent while the cars are still pressed together.
+        private void Dent(Car car,Vector3 at,Vector3 push)
+        {
+            int last=car.Dents.Count-1;
+            if(last>=0&&(car.Dents[last].At-at).magnitude<.5f)car.Dents[last]=((car.Dents[last].At),car.Dents[last].Push+push);
+            else if(last<11){car.Dents.Add((at,push));Knocks++;}
+        }
+        // Stands a car somewhere, for pictures of a crash.
+        public void Stand(int index,double x,double z,double heading)
+        {var car=Cars[index];LetGo(car);car.Velocity=default;car.Spin=0;car.Body.Speed=0;car.Body.Position=car.Before=new TrafficVector(x,z);car.Body.Heading=car.HeadingBefore=heading;}
+        private void LetGo(Car car)
+        {
+            Pose(car,Alpha,out var p,out double heading,out var v);
+            car.Loose=true;car.Velocity=v;car.Spin=car.Body.YawRate;car.Rest=0;World.Release(car.Body);
+            car.Body.Position=car.Before=p;car.Body.Heading=car.HeadingBefore=heading;
+        }
+        // Locked wheels: friction against the slide and the spin, and walls stop it.
+        private void Slide(Car car,double h)
+        {
+            var b=car.Body;double v=car.Velocity.Length,grip=(7-2*wetness)*h;var was=b.Position;
+            car.Velocity=v>grip?car.Velocity*(1-grip/v):new TrafficVector(0,0);
+            double turn=6*h;car.Spin=Math.Abs(car.Spin)>turn?car.Spin-Math.Sign(car.Spin)*turn:0;
+            b.Position+=car.Velocity*h;b.Heading+=car.Spin*h;
+            if(v>.05)
+            {
+                var f=b.Forward;
+                foreach(int a in Ends)foreach(int s in Ends)
+                {
+                    var corner=b.Position+f*(a*b.Length*.5)+f.Left*(s*b.Width*.5);
+                    int met=solids.Select(corner.X,corner.Z,.01f,hits);if(met==0)continue;
+                    int stand=SpatialCityScenery.StandOf(hits[0]);
+                    if(stand>=0&&v*CarMass>SpatialCityScenery.Stands[stand].Limit*1.5)
+                    {
+                        // Through it, at the price of the blow it took.
+                        double loss=SpatialCityScenery.Stands[stand].Limit/CarMass;Dent(car,new Vector3(-s*(float)b.Width*.45f,.6f,a*(float)b.Length*.45f),new Vector3(0,0,-a*(float)loss*900));
+                        Poles.Break(stand,new Vector3((float)car.Velocity.X,0,(float)car.Velocity.Z)*(float)(CarMass*.1),this.met);car.Velocity=car.Velocity*Math.Max(0,1-loss/v);break;
+                    }
+                    if(v>2)Dent(car,new Vector3(-s*(float)b.Width*.45f,.6f,a*(float)b.Length*.45f),new Vector3(s*(float)v*300,0,-a*(float)v*600));
+                    b.Position=was;car.Velocity=car.Velocity*-.12;car.Spin*=.3;break;
+                }
+                foreach(var other in Cars)
+                {
+                    if(other==car||!TrafficVehicle.Overlap(b,other.Body)||Math.Abs(other.Ground-car.Ground)>1.7)continue;
+                    var to=other.Body.Position-b.Position;to=to.Normalized;
+                    var theirs=other.Loose?other.Velocity:other.Body.Velocity;double closing=TrafficVector.Dot(car.Velocity-theirs,to);if(closing<=.3)continue;
+                    if(!other.Loose)LetGo(other);Wake(other);
+                    // The light one gives way.
+                    double share=Weight(car)/(Weight(car)+Weight(other));car.Velocity-=to*(closing*1.1*(1-share));other.Velocity+=to*(closing*1.1*share);
+                    var of=other.Body.Forward;Dent(other,new Vector3((float)(TrafficVector.Dot(to,of.Left)*other.Body.Width*.45),.6f,(float)(-TrafficVector.Dot(to,of)*other.Body.Length*.45)),
+                        new Vector3((float)-TrafficVector.Dot(to,of.Left),0,(float)TrafficVector.Dot(to,of))*(float)(closing*CarMass*share));
+                }
+            }
+            if(SpatialCityParking.Inside(b.Position.X,b.Position.Z))car.Ground=SpatialCity.Height(b.Position.X,car.Ground,b.Position.Z,out _,out _);else car.Ground=SpatialCityHill.Rise(b.Position.X,b.Position.Z);
+            b.Speed=car.Velocity.Length;b.YawRate=car.Spin;b.Acceleration=0;car.Before=b.Position;car.HeadingBefore=b.Heading;
+        }
+        private static readonly int[] Ends={-1,1};
+
+        // ---- one step ----
+
+        // The player sounds the horn: people on the road ahead get a move on. Gives back how many.
+        public int Honk()
+        {
+            // Whoever sleeps at a green light before them wakes up.
+            var f=TrafficVector.FromAngle(Player.Heading);foreach(var car in Cars)
+            {
+                if(car.Loose||car.Body.Driver==null)continue;var to=car.Body.Position-Player.Position;double ahead=TrafficVector.Dot(to,f);
+                if(ahead>0&&ahead<28&&Math.Abs(TrafficVector.Dot(to,f.Left))<5)car.Body.Driver.Hear();
+            }
+            crowd.Clear();foreach(var person in People)crowd.Add(person.Position);return Sounded(Player);
+        }
+        public void Step()
+        {
+            foreach(var rig in active)Sync(rig.Car);ChooseBodies();Troubles();
+            foreach(var car in Cars)if(!car.Loose){car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
+            foreach(var person in People){Glance(person);person.Before=person.Position;person.HeadingBefore=person.Heading;person.StrideBefore=person.Stride;person.SeatBefore=person.Seat;person.BoardingBefore=person.Boarding;person.DepthBefore=person.Depth;}
+            steps++;Follow();Follow();
+            // Only people nearby and cars off their lanes matter to somebody on foot.
+            loose.Clear();standing.Clear();foreach(var car in Cars){standing.Add(car.Body.Position);if(car.Loose&&!car.Parked)loose.Add(car);}
+            crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
+            Sight.Gather();Crashes();
+            foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
+            GatherCrosswalks();RunErrands();World.Step();Horns();
+            foreach(var car in Cars)
+            {
+                car.WheelTurn=(float)((car.WheelTurn+car.Body.Speed*Dt/.33)%(2*Math.PI));
+                if(!car.Loose)continue;
+                car.Rest=car.Body.Speed<.1?car.Rest+Dt:0;
+                if(car.Owned)
+                {
+                    // Somebody has it mended and parks it again.
+                    if(!car.Parked&&car.Rest>12&&Now(20)&&Unseen(car.Body.Position,90)&&Unseen(car.Home,90)&&OutOfSight(car.Body.Position)&&OutOfSight(car.Home)&&Free(car))
+                    {Mend(car);car.Body.Position=Away(60);car.Body.Speed=car.Body.YawRate=0;Park(car);}
+                    continue;
+                }
+                // Towed away once the player has left.
+                if(car.Rest>12&&Now(20)&&Unseen(car.Body.Position,90)&&OutOfSight(car.Body.Position)&&FarPlace(car.Body,110))
+                {Mend(car);Suit(car);car.Loose=false;car.Spin=0;car.Velocity=default;car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
+            }
+        }
+        private int steps;
+        // Costly looks only now and then.
+        private bool Now(int every)=>steps%every==0;
+        private bool Free(Car car){foreach(var other in World.Vehicles)if(other!=car.Body&&(other.Position-car.Home).Length<6)return false;return true;}
+        // A free piece of road at least that far from the player.
+        private bool FarPlace(TrafficVehicle car,double far)
+        {
+            for(int tries=0;tries<60;tries++)
+            {
+                var lane=World.Network.Lanes[random.Index(World.Network.Lanes.Count)];if(lane.IsConnector||lane.Length<45)continue;
+                double s=random.Range(8,lane.Length-25);var p=lane.PointAt(s);if(!Unseen(p,far)||far>=90&&!OutOfSight(p))continue;
+                bool free=true;foreach(var other in World.Vehicles)if(other!=car&&(other.Position-p).Length<14)free=false;
+                if(!free)continue;
+                World.Return(car,lane.Id,s);return true;
+            }
+            return false;
+        }
+        public static void Pose(Car car,double alpha,out TrafficVector p,out double heading,out TrafficVector v)
+        {
+            if(car.Rig!=null){p=new TrafficVector(car.Rig.Center.x,car.Rig.Center.z);heading=car.Rig.Heading;v=new TrafficVector(car.Rig.Velocity.x,car.Rig.Velocity.z);return;}
+            if(car.Loose){p=car.Body.Position;heading=car.Body.Heading;v=car.Velocity;return;}
+            var step=car.Body.Position-car.Before;p=car.Before+step*alpha;heading=car.HeadingBefore+Math.IEEERemainder(car.Body.Heading-car.HeadingBefore,2*Math.PI)*alpha;v=step*(1/Dt);
+        }
+
+        // ---- people ----
+
+        // Corner 0 is at low x and z, then on around the block against the clock seen on a map with z up.
+        private static TrafficVector CornerPoint(int block,int corner,double side)
+        {
+            var b=SpatialCity.Blocks[block];side=Math.Max(1.5,b.Walk*(.2+.6*side));
+            return new TrafficVector(corner==0||corner==3?b.X0+side:b.X1-side,corner<2?b.Z0+side:b.Z1-side);
+        }
+        private Person NewPerson(int number)
+        {
+            var p=new Person{Side=random.Next(),Pace=random.Range(1.1,1.65),Look=number,Stride=random.Next(),Margin=random.Range(.9,2.2)};
+            // Half of them in the old centre, where the player starts.
+            do p.Block=random.Index(SpatialCity.Blocks.Length);while(number%2==0&&SpatialCity.Blocks[p.Block].Use!=SpatialCity.District.Centre);
+            Set(p);return p;
+        }
+        // Somewhere along the pavement of their block.
+        private void Set(Person p)
+        {
+            p.Corner=random.Index(4);p.Way=random.Next()<.5?1:3;
+            var a=CornerPoint(p.Block,(p.Corner+4-p.Way)%4,p.Side);var b=CornerPoint(p.Block,p.Corner,p.Side);
+            p.Position=p.Before=TrafficVector.Lerp(a,b,random.Range(.1,.9));p.Path.Clear();p.Path.Add(new Goal{P=b});
+            p.Heading=p.HeadingBefore=(b-a).Angle;p.Doing=Doing.Walk;p.Velocity=default;p.Hurry=0;p.On=null;p.Arrived=-1;p.Held=0;Well(p);
+        }
+        // The town is larger than the people it needs: whoever is far out of sight walks on
+        // in the streets just beyond sight of the player, so that every district is alive.
+        public const double Seen=175,Crowd=135;
+        private int next;
+        private void Follow()
+        {
+            var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
+            next=(next+1)%People.Count;var p=People[next];if(p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise)||(p.Position-you).Length<Seen+70)return;
+            int near=0;foreach(var q in People)if((q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
+            if(near>=Crowd)return;
+            for(int tries=0;tries<12;tries++)
+            {
+                var b=SpatialCity.Blocks[random.Index(SpatialCity.Blocks.Length)];if(b.Walk<3&&random.Next()<.45)continue;
+                int corner=random.Index(4);var at=TrafficVector.Lerp(CornerPoint(b.Id,corner,p.Side),CornerPoint(b.Id,(corner+1)%4,p.Side),random.Range(.1,.9));
+                double far=(at-you).Length;if(far<Seen+5||far>Seen+55)continue;
+                p.Block=b.Id;p.Corner=corner;p.Way=3;if(random.Next()<.5){p.Corner=(corner+1)%4;p.Way=1;}
+                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Quit(p);Well(p);if(p.With!=null)Join(p.With);return;
+            }
+        }
+        private void Plan(Person p)
+        {
+            // At a corner: go on around the block, or over one of the two streets where there is a signal.
+            if(Intend(p))return;
+            var b=SpatialCity.Blocks[p.Block];int sx=p.Corner==1||p.Corner==2?-1:1,sz=p.Corner>=2?-1:1;
+            var c=SpatialCity.CrossingAt(sx<0?b.I1:b.I0,sz<0?b.J1:b.J0);bool overX=random.Next()<.5;// walks in x, over the street that runs in z
+            var over=c==null?null:CrosswalkAt(c,overX?sz>0?1:3:sx>0?0:2);if(over!=null&&random.Next()<.62)
+            {
+                double middle=c.CrosswalkMiddle+random.Range(-1.3,1.3),hx=c.HalfX+.55,hz=c.HalfZ+.55;
+                TrafficVector from=overX?new TrafficVector(c.X+sx*hx,c.Z+sz*middle):new TrafficVector(c.X+sx*middle,c.Z+sz*hz),to=overX?new TrafficVector(c.X-sx*hx,from.Z):new TrafficVector(from.X,c.Z-sz*hz);
+                var other=SpatialCity.BlockAt(to.X,to.Z);
+                if(other!=null)
+                {
+                    // Around the rounded corner the kerb lies further back.
+                    var back=overX?new TrafficVector(sx*.1,0):new TrafficVector(0,sz*.1);
+                    while(SpatialCity.Curb(from.X,from.Z,out _,out _)>-.45)from+=back;while(SpatialCity.Curb(to.X,to.Z,out _,out _)>-.45)to-=back;
+                    p.Path.Add(new Goal{P=from,Gate=true,At=c,Along=!overX,Over=over,Bay=SpatialCity.Bay(overX?c.AlongZ:c.AlongX)});p.Path.Add(new Goal{P=to,OnRoad=true});p.Block=other.Id;
+                    // The two corners of the side they arrive at, first the one at low coordinates.
+                    int low=overX?sx>0?1:0:sz>0?3:0,high=overX?sx>0?2:3:sz>0?2:1,towards=random.Next()<.5?low:high,start=towards==low?high:low;
+                    p.Corner=towards;p.Way=(towards-start+4)%4;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});return;
+                }
+            }
+            p.Corner=(p.Corner+p.Way)%4;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});Whim(p,p.Path[0].P);
+        }
+        private void Move(Person p)
+        {
+            Heals(p);if(Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            if(p.Doing==Doing.Down)
+            {
+                p.Lying=Math.Min(1,p.Lying+Dt/FootPlayer.FallTime);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
+                p.Position+=p.Velocity*Dt;
+                if(p.Since>(p.Hurt==null?4.5:Wounds.Lies(p.Hurt.Now,4.5))){p.Doing=Doing.Rise;p.Since=0;}
+                Register(p,true);return;
+            }
+            if(p.Doing==Doing.Rise)
+            {
+                p.Lying=Math.Max(0,p.Lying-Dt/FootPlayer.RiseTime);
+                // Off the road by the shortest way, then on as planned.
+                if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;p.Path.Insert(0,Off(p));}
+                Register(p,true);return;
+            }
+            if(!p.Within&&Struck(p)){if(p.Act!=Act.None)End(p);return;}
+            if(p.Act!=Act.None&&Stays(p))return;if(p.Seat>0)p.Seat=Math.Max(0,p.Seat-Dt/.6);
+            if(Together(p))return;if(p.Ride==null&&(steps+p.Look)%20==0){Meet(p);if(p.Act!=Act.None)return;}
+            if(p.Path.Count==0)Plan(p);
+            if(p.Path.Count==0)return;var goal=p.Path[0];var to=goal.P-p.Position;double left=to.Length;bool rolls=p.Bike!=null&&p.Bike.On&&p.Hurt==null,swift=rolls||Running(p);
+            if(left<(goal.Inside?.2:swift&&goal.Plain?rolls?1.1:.7:.35))
+            {
+                if(goal.Gate&&!Decide(p,goal))
+                {
+                    p.Doing=Doing.Wait;Turn(p,(p.Path[1].P-p.Position).Angle);Walkers(p,default);Register(p,true,true);
+                    if(!Threat(p,out var step))return;
+                    p.Position+=step*Dt;return;
+                }
+                if(goal.Into!=0)Pass(p,goal.Into);if(goal.Do==Act.Enter){p.Path.RemoveAt(0);Enter(p);return;}if(goal.Home){p.Path.RemoveAt(0);Home(p);return;}
+                if(goal.Do!=Act.None){if(goal.Do==Act.Stare){p.On=null;p.Doing=Doing.Walk;}p.Path.RemoveAt(0);Begin(p,goal);return;}
+                p.Path.RemoveAt(0);if(!goal.Gate)p.On=null;p.Doing=p.Path.Count>0&&p.Path[0].OnRoad?Doing.Cross:Doing.Walk;Register(p,p.Doing==Doing.Cross);return;
+            }
+            p.Doing=goal.OnRoad?Doing.Cross:Doing.Walk;
+            double pace=PaceOf(p);
+            // On wheels slower before a corner and before a place to stop.
+            if(rolls){double next=goal.Plain&&p.Path.Count>1?Math.Max(1.7,pace*TrafficVector.Dot(to*(1/left),(p.Path[1].P-goal.P).Normalized)):.9;pace=Math.Min(pace,next+left*.8);}
+            var wish=to*(1/left)*pace;if(p.Within){Inside(p,wish);return;}if(rolls)Steer(p,ref wish);
+            // Drink: from one side to the other, and a stop now and then.
+            if(!goal.OnRoad&&Tipsy(p)){double t=World.Time+p.Look*1.7;wish+=wish.Normalized.Left*(Math.Sin(t*1.25)*.42+Math.Sin(t*.47)*.3);if(Math.Sin(t*.31)>.93)wish=wish*.12;}
+            // Hurry when the figure blinks, and step around others.
+            if(goal.OnRoad)wish=wish*1.18;
+            if(goal.Peek)wish=wish*.7;
+            bool held=goal.OnRoad&&!goal.Peek&&p.On!=null&&Hold(p);
+            if(p.Hurry>0){p.Hurry-=Dt;if(goal.OnRoad&&!swift)wish=wish*1.45;}
+            if(held)wish=default;
+            // A little further than they react, since some have moved in this step already.
+            crowd.Query(p.Position,1.7,close);
+            foreach(int id in close)
+            {
+                var other=People[id];if(other==p||other.Within)continue;
+                var gap=p.Position-other.Position;double d=gap.SquareLength;if(d>1.7||d<1e-6)continue;
+                d=Math.Sqrt(d);wish+=gap*((1.3-d)*1.1/d);
+                // Two who meet head on both give way to their right.
+                if(TrafficVector.Dot(gap,wish)<0)wish+=wish.Normalized.Left*(-.7*(1.3-d));
+            }
+            GiveWay(p,ref wish);
+            if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
+            p.Pushed=TrafficMath.Clamp(p.Pushed-Dt,0,6);
+            bool amid=goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish,Cars[id]==p.Ride?.5:.75);foreach(int id in close)Apart(Cars[id].Body,p,ref wish,Cars[id]==p.Ride?.46:.62);}
+            if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
+            {
+                // In a crowd nobody is pushed off the kerb.
+                double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz)+(swift?.75:.35);var road=new TrafficVector(ox,oz);
+                if(edge>0){double onto=TrafficVector.Dot(wish,road);if(onto>-.6)wish-=road*(onto+.6);}
+            }
+            Walkers(p,wish);if(amid)foreach(int id in close)Beside(Cars[id].Body,p);Register(p,goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position),goal.Peek);
+        }
+        // Nobody walks through a car that stands on the crossing: along its side to the nearer end.
+        // Along their own car they keep close to it, away from the traffic.
+        private static void Around(TrafficVehicle car,Person p,ref TrafficVector wish,double room=.75)
+        {
+            // Who has pushed against it for a while without getting past walks right round it, all of them the same way.
+            if(p.Pushed>3&&p.Path.Count>0&&Between(car,p.Position,p.Path[0].P))
+            {
+                var r=p.Position-car.Position;var h=car.Forward;double x=TrafficVector.Dot(r,h),y=TrafficVector.Dot(r,h.Left),ex=Math.Abs(x)-car.Length*.5-.6,ey=Math.Abs(y)-car.Width*.5-.6;
+                if(ex<.5&&ey<.5){p.Pushed+=Dt;var face=ey>ex?h.Left*(y>=0?1:-1):h*(x>=0?1:-1);wish=face.Left*1.2+face*TrafficMath.Clamp(-Math.Max(ex,ey)*2,-.8,.8);return;}
+            }
+            var d=p.Position-car.Position;if(d.SquareLength>16)return;
+            var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-room,el=Math.Abs(l)-car.Width*.5-room;
+            if(ea>0||el>0)return;
+            bool side=el>ea;var outward=side?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);double into=TrafficVector.Dot(wish,outward);
+            if(into>=0)return;
+            p.Pushed+=Dt*2;wish-=outward*into;var along=side?f*(a>=0?1:-1):f.Left*(l>=0?1:-1);
+            if(wish.Length<.5)wish=along*1.1;
+            if(Math.Max(ea,el)<-.3)wish+=outward*.8;
+        }
+        // A car that stands is as hard as a wall: whoever comes against it slides along it.
+        private static void Beside(TrafficVehicle car,Person p)
+        {
+            if(car.Speed>.6)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
+            var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);p.Position+=outward*Math.Min(-Math.Max(ea,el),2.5*Dt);double into=TrafficVector.Dot(p.Velocity,outward);if(into<0)p.Velocity-=outward*into;
+        }
+        // On the way round one car nobody walks into the next.
+        private static void Apart(TrafficVehicle car,Person p,ref TrafficVector wish,double room=.62)
+        {
+            var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-room,el=Math.Abs(l)-car.Width*.5-room;if(ea>0||el>0)return;
+            var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);double into=TrafficVector.Dot(wish,outward);if(into<.25)wish+=outward*(.25-into);
+        }
+        private static bool Between(TrafficVehicle car,TrafficVector from,TrafficVector to)
+        {
+            var way=to-from;double l=Math.Min(way.Length,9);way=way.Normalized;
+            for(double s=.2;s<l;s+=.3){var d=from+way*s-car.Position;if(Math.Abs(TrafficVector.Dot(d,car.Forward))<car.Length*.5+.35&&Math.Abs(TrafficVector.Cross(car.Forward,d))<car.Width*.5+.35)return true;}
+            return false;
+        }
+        private static void Turn(Person p,double angle)
+        {double d=Math.IEEERemainder(angle-p.Heading,2*Math.PI);p.Heading+=TrafficMath.Clamp(d,-6*Dt,6*Dt);}
+        private static void Walkers(Person p,TrafficVector wish)
+        {
+            if(p.Hurt!=null)wish=Lame(p,wish);
+            // Nobody in the street is an athlete.
+            double fast=wish.Length;if(fast>3.7&&(p.Bike==null||!p.Bike.On))wish*=3.7/fast;
+            var change=wish-p.Velocity;double most=8*Dt;double c=change.Length;p.Velocity+=c>most?change*(most/c):change;
+            double v=p.Velocity.Length;if(v>.15)Turn(p,p.Velocity.Angle);
+            p.Position+=p.Velocity*Dt;
+            // Two steps to a stride, longer ones when faster.
+            p.Stride+=v*Dt/FootPose.Cycle(v);
+        }
+        // Between shelves and tables: close by the way that was found, and only a little aside for others.
+        private void Inside(Person p,TrafficVector wish)
+        {
+            var aside=default(TrafficVector);crowd.Query(p.Position,.9,close);foreach(int id in close){var other=People[id];if(other==p||!other.Within||other.Seat>0||other.Act==Act.Away||Math.Abs(other.Depth-p.Depth)>1.5)continue;var gap=p.Position-other.Position;double d=gap.Length;if(d>.62||d<1e-3)continue;aside+=gap*((.62-d)*.9/d);if(TrafficVector.Dot(gap,wish)<0)aside+=wish.Normalized.Left*(-.35*(.62-d));}
+            double most=.22,a=aside.Length;if(a>most)aside=aside*(most/a);if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.7&&d>1e-3){if(TrafficVector.Dot(gap,wish)<0)wish=wish*.25;aside+=gap*((.7-d)*.6/d);}}
+            p.Doing=Doing.Walk;Walkers(p,wish+aside);Sink(p);Register(p,false);
+        }
+        // On a bicycle: round those ahead in good time, and slowly past them.
+        private void Steer(Person p,ref TrafficVector wish)
+        {
+            var f=wish.Normalized;crowd.Query(p.Position,5,close);double slow=1;foreach(int id in close){var other=People[id];if(other==p||other.Within)continue;var to=other.Position-p.Position;double ahead=TrafficVector.Dot(to,f),side=TrafficVector.Dot(to,f.Left);if(ahead<.2||ahead>4.5||Math.Abs(side)>1.1)continue;slow=Math.Min(slow,.35+.13*ahead);wish+=f.Left*((side>=0?-1:1)*(1.1-Math.Abs(side))*1.3);}
+            wish=wish*slow;
+        }
+        // A car that comes at them within the next second or so: jump out of its path.
+        private bool Threat(Person p,out TrafficVector away)
+        {
+            away=default;if(Comes(Player,p,ref away))return true;
+            foreach(var car in loose)if(Comes(car.Body,p,ref away))return true;
+            return false;
+        }
+        private static bool Comes(TrafficVehicle car,Person p,ref TrafficVector away)
+        {
+            if(car.Speed<2)return false;
+            var way=car.Driver!=null&&car.External?car.Forward:car.Forward;var d=p.Position-car.Position;double ahead=TrafficVector.Dot(d,way),side=TrafficVector.Cross(way,d);
+            if(ahead<-1||ahead>car.Speed*1.25+3||Math.Abs(side)>car.Width*.5+.7)return false;
+            away=way.Left*((side>=0?1:-1)*3.6)+way*.4;return true;
+        }
+        private bool Struck(Person p)
+        {
+            if(p.Act==Act.Away)return false;
+            if(Poles.Fallen.Count>0&&Poles.Hits(p.Position,out var blow))
+            {Hurts(p,blow.Length*2,120,default);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=blow;if(blow.Length>.3)p.Heading=blow.Angle;Register(p,true);return true;}
+            TrafficVehicle by=null;double mass=driven;if(Touches(Player,p))by=Player;else{standing.Query(p.Position,4,close);foreach(int id in close)if(Cars[id].Loose&&Touches(Cars[id].Body,p)){by=Cars[id].Body;mass=Kilograms(Cars[id]);break;}}
+            if(by==null)return false;
+            var f=by.Forward;double side=TrafficVector.Cross(f,p.Position-by.Position);
+            if(by.Speed<1.2)
+            {
+                // Merely in the way: step aside.
+                p.Position+=f.Left*((side>=0?1:-1)*1.5*Dt)+(p.Position-by.Position).Normalized*(1.2*Dt);p.Velocity=default;Register(p,true);return true;
+            }
+            Hurts(p,by.Speed,mass,by.Position);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,by.Speed*.75)+f.Left*((side>=0?1:-1)*1.6);
+            p.Heading=by.Heading;Register(p,true);return true;
+        }
+        private static bool Touches(TrafficVehicle car,Person p)
+        {
+            var d=p.Position-car.Position;if(d.SquareLength>16)return false;
+            return Math.Abs(TrafficVector.Dot(d,car.Forward))<car.Length*.5+.2&&Math.Abs(TrafficVector.Cross(car.Forward,d))<car.Width*.5+.2;
+        }
+        private static TrafficVector Pavement(TrafficVector p)
+        {
+            double d=SpatialCity.Curb(p.X,p.Z,out double gx,out double gz);
+            return d<-1?p:new TrafficVector(p.X-gx*(d+1.4),p.Z-gz*(d+1.4));
+        }
+        // Drivers only need to know about those on the road.
+        private void Register(Person p,bool road,bool waiting=false)
+        {
+            if(!road){if(p.Slot>=0){walkers[p.Slot].Position=Away(p.Slot);walkers[p.Slot].Speed=0;taken[p.Slot]=false;p.Slot=-1;}return;}
+            if(p.Slot<0){p.Slot=Array.IndexOf(taken,false);if(p.Slot<0)return;taken[p.Slot]=true;}
+            var w=walkers[p.Slot];w.Waiting=waiting;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
+        }
+        private readonly bool[] taken=new bool[200];
+        private readonly List<Car> loose=new List<Car>();
+        private readonly TrafficSpatialHash crowd=new TrafficSpatialHash(6),standing=new TrafficSpatialHash(12);
+        private readonly List<int> close=new List<int>();
+    }
+}

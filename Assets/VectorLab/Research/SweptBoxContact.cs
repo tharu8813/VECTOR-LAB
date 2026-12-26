@@ -21,6 +21,11 @@ namespace VectorLab.Research
             if (box==null || !Finite(start) || !Finite(delta) || !Finite(radius) || radius<=0)
                 throw new ArgumentException("Invalid swept box state.");
             if (delta==Vector3.zero) return false;
+            if(box.Own!=null)
+            {
+                if(!TryHit(box.Own,box.Place(start),box.Into(delta),radius,out var own))return false;
+                hit=new Hit(own.Time,box.Back(own.Normal));return true;
+            }
             double lo=0,hi=1;
             for(int axis=0;axis<3;axis++)
             {

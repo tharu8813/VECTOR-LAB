@@ -6,11 +6,19 @@
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Deterministic>true</Deterministic>
+    <DefineConstants>$(DefineConstants);VECTOR_LAB_RESEARCH_HARNESS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="UnityMathShim.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="../../Assets/VectorLab/Research/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/Traffic/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/Menu/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/Effects/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/Cars/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/City/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/Foot/*.cs" />
+    <Compile Include="../../Assets/VectorLab/Game/Fuel/*.cs" />
     <Compile Include="../../Assets/VectorLab/Editor/*Checks.cs"
              Exclude="../../Assets/VectorLab/Editor/DrivingChecks.cs" />
   </ItemGroup>

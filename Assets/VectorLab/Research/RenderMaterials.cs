@@ -48,11 +48,40 @@ namespace VectorLab.Research
             if(material.HasProperty("_UnlitColor"))material.SetColor("_UnlitColor",color);
             if(material.HasProperty("_Color"))material.SetColor("_Color",color);
         }
+        // Glow in screen brightness: 1 is white at any exposure. HDRP only.
+        public static void SetGlow(Material material,Color color)
+        {
+            if(material==null||!material.HasProperty("_EmissiveExposureWeight"))return;
+            material.SetFloat("_EmissiveExposureWeight",0);material.SetColor("_EmissiveColor",color);
+        }
         public static Material Create(Shader shader,string name,Color color)
         {
             var material=new Material(shader){name=name};
             SetColor(material,color);
+            // A material made while running lacks the marks that let HDRP reflect on it.
+            if(IsHdrp&&material.HasProperty("_StencilRefDepth"))
+            {
+                foreach(var mark in new[]{("_StencilWriteMaskDepth",9),("_StencilWriteMaskGBuffer",15),("_StencilWriteMaskMV",41)})
+                    material.SetFloat(mark.Item1,mark.Item2);
+                Mark(material);made.RemoveAll(m=>m==null);made.Add(material);
+            }
             return material;
+        }
+        // Curved bodies would find themselves in reflections that only know the
+        // picture on the screen. Then these materials keep to the sky; the ground does not.
+        private static readonly System.Collections.Generic.List<Material> made=new System.Collections.Generic.List<Material>();
+        private static bool mirrors=true;
+        public static void Mirrors(bool on)
+        {
+            if(mirrors==on)return;mirrors=on;
+            foreach(var material in made)if(material!=null)Mark(material);
+        }
+        // For a copy of a saved material on a curved body.
+        public static void Adopt(Material material){if(!IsHdrp||!material.HasProperty("_StencilRefDepth"))return;Mark(material);made.RemoveAll(m=>m==null);made.Add(material);}
+        private static void Mark(Material material)
+        {
+            int trace=mirrors?8:0;
+            material.SetFloat("_StencilRefDepth",trace);material.SetFloat("_StencilRefGBuffer",2+trace);material.SetFloat("_StencilRefMV",32+trace);
         }
     }
 }

@@ -47,9 +47,11 @@ namespace VectorLab.Research
         // Prescribed displacement; exact monotonic return to piecewise-linear
         // yield envelope. Unloading/reloading below yield leaves plastic state.
         // A force-free gap remains until the permanent compression is reached.
-        public void SetCompression(double value)
+        // Beyond the validated stroke the same envelope keeps hardening, but
+        // only when the caller accepts that extrapolation.
+        public void SetCompression(double value,bool allowOverstroke=false)
         {
-            if (!Nonnegative(value) || value > stroke)
+            if (!Nonnegative(value) || value > stroke && !allowOverstroke)
                 throw new ArgumentOutOfRangeException(nameof(value), "Outside validated crush stroke.");
             double p = PermanentCompression;
             double trial = elastic * (value - p);

@@ -12,8 +12,9 @@ namespace VectorLab.Research.Burst
     public sealed unsafe class BurstFaceSweepPrefilter:IFaceSweepPrefilter
     {
         public static readonly BurstFaceSweepPrefilter Instance=new BurstFaceSweepPrefilter();
-        private byte[] patchState=Array.Empty<byte>();
-        private Vector3[] patchLo=Array.Empty<Vector3>(),patchHi=Array.Empty<Vector3>();
+        // One set for each thread: the cars of the traffic step beside the player's.
+        [ThreadStatic] private static byte[] patchState;
+        [ThreadStatic] private static Vector3[] patchLo,patchHi;
 
         // Game code and players use the Burst prefilter for every driving session.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -23,7 +24,7 @@ namespace VectorLab.Research.Burst
         {
             if(layout==null||positions==null||separated==null||separated.Length<layout.GroupCount)
                 throw new ArgumentException("Invalid face sweep prefilter arguments");
-            if(patchState.Length<layout.PatchCount)
+            if(patchState==null||patchState.Length<layout.PatchCount)
             {patchState=new byte[layout.PatchCount];patchLo=new Vector3[layout.PatchCount];patchHi=new Vector3[layout.PatchCount];}
             fixed(Vector3* p=positions)
             fixed(byte* outFlags=separated,state=patchState)

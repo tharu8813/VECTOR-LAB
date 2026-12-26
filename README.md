@@ -65,7 +65,7 @@ Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하
 
 조향은 4 m/s 이하에서 최대 26도, 18 m/s 이상에서 최대 11도로 부드럽게 제한되며 키를 놓으면 빠르게 중앙으로 복귀한다. C 키로 Chase(기본 추적), Near(근접 추적), Overhead(상단 추적)를 순환한다. 기본 추적은 속도에 따라 거리 7–9m, FOV 48–58도, 전방 주시점을 조절한다. 카메라 위치와 주시점은 별도로 시간 기반 보간하며 차량 초기화 시 즉시 재배치한다. 카메라와 벽의 가림/관통 방지, 실제 조작감 및 렌더링은 아직 검증하지 않았다.
 
-주행 사운드는 외부 녹음 없이 24kHz 모노 PCM으로 생성된다. 4기통 4행정 기반 엔진음은 RPM으로 피치, 후륜 토크 및 변속 상태로 볼륨을 조절한다. 타이어 마찰음은 타이어 접촉 에너지 손실과 주행 속도에, 충돌음은 실제 고정 상자 충돌 충격량 변화에 연동된다. 기어 변경 시 짧은 변속음을 재생한다. M 키로 음소거하며 일시정지/초기화 시 재생을 정리한다. 배치 모드에서는 오디오 장치를 사용하지 않으며 오디오 재생 초기화 실패는 주행을 중단하지 않는다. 실제 청감, 믹싱 및 Unity 오디오 장치 재생 검증은 미완료다.
+주행 사운드는 외부 녹음 없이 만든다. 엔진(차종별 기통 수), 노면, 타이어 미끄러짐, 바람, 금속 긁힘은 `DrivingSynth`가 차의 상태에 맞춰 실시간으로 합성하고, 충돌, 유리, 변속 소리는 48kHz 모노 PCM으로 미리 만든다. M 키로 음소거하며 일시정지/초기화 시 재생을 정리한다. 배치 모드에서는 오디오 장치를 사용하지 않으며 오디오 재생 초기화 실패는 주행을 중단하지 않는다. 실제 청감, 믹싱 및 Unity 오디오 장치 재생 검증은 미완료다.
 
 추가 물리 최적화는 고정된 바퀴 마운트 인덱스/역질량, 반복 조향각의 삼각함수, 동일한 물리 틱 길이의 재료 안전 하한 계산을 재사용한다. 변형된 마운트 위치·속도와 타이어 접촉은 매 결합 슬라이스에서 다시 계산하며 120Hz, 4개 결합 슬라이스, 최소 112 서브스텝 및 에너지 추적을 유지한다. 연구 하네스의 `Logs/ResearchHarness/refined-tire-drive-timing.csv`에는 전진/제동/후진/무마찰/공중/횡미끄럼별 실제 결합 틱 평균, p95, 최대 시간과 120Hz(8.333ms) 예산 충족 여부를 기록한다. 시간은 진단 지표이며 CI 합격 조건을 완화하거나 실제 Unity FPS를 보장하지 않는다.
 
@@ -83,7 +83,7 @@ Unity 상단 메뉴 **Vector Lab → Open Softbody Driving Alpha** 를 선택하
 
 Unity 메뉴 **Vector Lab > Open Spatial Driving Experiment**로 별도 `Assets/VectorLab/SpatialDriving.unity` 씬을 생성/열고 Play한다. 기존 `Open Softbody Driving Alpha`는 그대로 남는다. 실험 씬은 평지 자유 주행만 제공하며 벽 충돌 시나리오 및 경사/요철 렌더링은 다음 단계다. 기존 세단 스킨은 같은 공간 모델의 실제 차체 노드에 바인딩하고, 네 바퀴 위치는 별도 시각 오프셋 없이 실제 XYZ 허브 좌표에 맞춘다. 분리된 바퀴도 표시한다. 바퀴 자세는 아직 평면 레일 방향과 스칼라 회전으로 표현한다.
 
-- WASD/방향키: 운전, Space: 제동, R: 초기화, P: 일시 정지, C: 카메라, M: 소리, B: 구조 노드 연결, F3: 계측, F9: 진단 파일.
+- WASD/방향키: 운전, Space: 제동, R: 초기화, P: 일시 정지, C: 카메라, 마우스 또는 오른쪽 스틱: 화면 돌리기, 휠: 거리, M: 소리, F3: 개발용 화면(한 번 더 누르면 계측), F9: 진단 파일. B(구조 노드 연결)와 아래의 시험 키는 개발용 화면이 켜져 있을 때만 쓴다.
 - F5: Open/LimitedSlip/Locked 순환(초기화), F6: 가이드 파손 활성화/비활성화(초기화, 기본 OFF).
 - **Vector Lab > Build Windows Spatial Experiment**는 별도 `Builds/SpatialDriving/` 하위 폴더에 Windows 실행 파일을 생성한다. 기존 알파용 ZIP 스크립트는 바꾸지 않았다.
 - 생성한 실행 파일을 `-batchmode -nographics -vector-spatial-startup-check -logFile spatial-startup.log` 옵션으로 실행하면 실제 씬 초기화, 메시 계층, 72개의 가속 틱과 네 허브의 시각 좌표 일치를 검사하고 PASS/FAIL 및 종료 코드를 기록한다.
@@ -201,35 +201,4 @@ $editor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe'
 
 `Assets/VectorLab/Research`에 기존 차량과 분리된 노드·빔 실험 모듈이 있다. Unity Editor를 닫고 `scripts/verify-unity.ps1`을 실행하면 연구 및 기존 주행 검사를 순서대로 실행한다. `-BuildImpact`를 추가하면 Windows 충돌 플레이어 검사도 실행한다. 현재 연구 모듈의 Unity 실행 결과는 아직 확인되지 않았다. [연구 구조와 한계](docs/node-beam-research.md)
 
-## 웹 비교용 프로토타입
-
-Node.js 24 LTS와 npm, 최신 Chromium 계열 브라우저를 사용한다. 현재 외부 npm 의존성은 없다.
-
-```bash
-npm ci
-npm run dev
-```
-
-http://127.0.0.1:5173 에 접속한다. ES module 구조이므로 index.html을 직접 더블클릭하지 않는다.
-
-```bash
-npm run verify
-npm run preview
-```
-
-verify는 구문 검사, 단위 테스트, 정적 빌드를 수행한다. 배포 파일은 dist/이며 preview는 4173 포트를 사용한다. PORT 환경 변수로 변경 가능하다. 정적 호스팅에 배포할 수 있지만 자동 공개 배포는 설정하지 않았다.
-
-### 웹 구조
-
-- src/main.js: 기존 시뮬레이션과 Canvas 렌더링/UI 연결부 (이전 단계)
-- src/core/math.js: 벡터/쿼터니언
-- src/vehicle/config.js: 기존 차량 파라미터
-- src/assets/: GLB 파서 및 기본 모델
-- scripts/: 개발 서버, 정적 빌드, 구문 검증
-- test/: Node 내장 테스트
-- legacy/v0.2/index.html: 변경 없는 원본
-- docs/: 아키텍처, 개발 로드맵, 에셋 정책
-
-기존 프로토타입은 legacy에서 독립 실행할 수 있다.
-
-[Unity 기준값과 로드맵](docs/roadmap.md) · [웹 개발 구조](docs/architecture.md) · [에셋 정책](docs/assets.md)
+[Unity 기준값과 로드맵](docs/roadmap.md) · [에셋 정책](docs/assets.md)
