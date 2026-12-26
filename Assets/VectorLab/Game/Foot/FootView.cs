@@ -25,7 +25,8 @@ namespace VectorLab.Research
         private bool wasSits,wasDown;
         // How long they have been standing about, and what they do meanwhile.
         private double stood;private TownPeople.Kind idle;
-        private float exertion,lookYawSmooth,lookPitchSmooth;
+        private readonly Breath breath=new Breath();
+        private float lookYawSmooth,lookPitchSmooth;
         public FootView(TownPeople all,int person,Transform parent,Func<string,Color,Material> make)
         {
             this.make=make;this.all=all;who=all.People[person];pose=new FootPose(all,who);stance=new FootStance(pose);
@@ -164,7 +165,7 @@ namespace VectorLab.Research
         public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1,double lookYaw=0,double lookPitch=0)
         {
             if(!root.activeSelf)root.SetActive(true);
-            exertion=Mathf.MoveTowards(exertion,speed>3.2?1:0,dt*(speed>3.2?.45f:.18f));
+            breath.Step(speed,dt);
             lookYawSmooth=Mathf.Lerp(lookYawSmooth,(float)lookYaw,1-Mathf.Exp(-dt*7f));
             lookPitchSmooth=Mathf.Lerp(lookPitchSmooth,(float)lookPitch,1-Mathf.Exp(-dt*7f));
             bool sits=Seat>0&&lying<=0;
@@ -179,7 +180,7 @@ namespace VectorLab.Research
             if(lying>0)ease.Reset();else ease.Apply(turns,ref pelvis,dt);
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
             if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);sinks=lying>0||sits?0:Mathf.MoveTowards(sinks,Sink,dt*.45f);pose.Sink(turns,ref pelvis,sinks);
-            if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,exertion,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
+            if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,breath,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
             limps=lying>0?0:Mathf.MoveTowards(limps,(float)Limp,dt*.8f);if(lying<=0&&!sits)pose.Limp(turns,ref pelvis,stride,speed,limps*Math.Max(0,1-Stoop/20),1,!handAim.HasValue&&!grips&&!holds&&!rain);
             Close(0,Mathf.Max(holds?.55f:0,gripShare*.86f));if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;

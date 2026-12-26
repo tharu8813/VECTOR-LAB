@@ -36,9 +36,21 @@ namespace VectorLab
             }
             private int held;
         }
+        // Out of breath after a run, an hour into the game: the chest goes up and down a few times and does not shake.
+        private static string OutOfBreath()
+        {
+            const double dt=1/60.0;var local=new TownPeople.Turn[TownPeople.Bones];var breath=new Breath();double seconds=3600,last=0,way=0,fastest=0;int turns=0;
+            for(int f=0;f<16*60;f++)
+            {
+                double speed=f<240?FootPlayer.Run:0;seconds+=dt;breath.Step(speed,dt);for(int i=0;i<local.Length;i++)local[i]=TownPeople.Turn.None;var hip=Vector3.zero;
+                FootPose.BreatheAndLook(local,ref hip,seconds,speed,breath,0,0);var chest=local[(int)TownPeople.Bone.Spine]*local[(int)TownPeople.Bone.Spine2]*Vector3.up;
+                double lean=Math.Atan2(chest.z,chest.y)*180/Math.PI,step=lean-last;if(f>0){fastest=Math.Max(fastest,Math.Abs(step)/dt);if(step*way<0)turns++;way=step;}last=lean;
+            }
+            string text=F($" | out of breath: chest at most {fastest:F1} degrees/s, {turns} times back or forth in 16 s");Require(breath.Exertion==0&&fastest<15&&turns>=8&&turns<20,"The chest shakes"+text);return text;
+        }
         public static void Run()
         {
-            var all=TownPeople.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/People/People.bytes"));var east=new TrafficVector(1,0);string text="";
+            var all=TownPeople.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/People/People.bytes"));var east=new TrafficVector(1,0);string text=OutOfBreath();
             foreach(int person in new[]{10,4})
             {
                 // Off and away, and to rest at twelve moments of the stride.

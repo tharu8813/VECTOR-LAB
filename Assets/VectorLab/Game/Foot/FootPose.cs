@@ -5,6 +5,20 @@ using Bone=VectorLab.Research.TownPeople.Bone;
 
 namespace VectorLab.Research
 {
+    // How hard somebody breathes. The breath goes on from where it is when it gets faster or
+    // slower: time multiplied by a rate that changes would run through many breaths at once.
+    public sealed class Breath
+    {
+        // 0 at rest to 1 after a long run.
+        public double Exertion { get; private set; }
+        // Breaths drawn so far.
+        public double Drawn { get; private set; }
+        public void Step(double speed,double dt)
+        {
+            bool runs=speed>3.2;Exertion=Math.Max(0,Math.Min(1,Exertion+(runs?.45:-.18)*dt));Drawn+=(.28+Exertion*.38)*dt;
+        }
+    }
+
     // Adds two things to the recorded standing and walking of the town's people:
     // the recorded runs, for the player only, and feet that reach
     // the ground where it is higher or lower than under the body.
@@ -83,12 +97,11 @@ namespace VectorLab.Research
         }
         // Subtle life while standing or walking: breathing chest/shoulders, gentle idle weight shift,
         // and natural head/neck gaze following the player's camera direction.
-        public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,double exertion,double lookYawDeg,double lookPitchDeg)
+        public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,Breath breath,double lookYawDeg,double lookPitchDeg)
         {
             double idle=Math.Max(0,1-speed/.35);
-            double breathRate=.28+exertion*.38;
-            double breathAmp=.75+exertion*1.35;
-            double b=Math.Sin(seconds*breathRate*Math.PI*2);
+            double breathAmp=.75+breath.Exertion*1.35;
+            double b=Math.Sin(breath.Drawn*Math.PI*2);
             local[(int)Bone.Spine]=Turn.About(0,-b*breathAmp*.45)*local[(int)Bone.Spine];
             local[(int)Bone.Spine2]=Turn.About(0,-b*breathAmp*.75)*local[(int)Bone.Spine2];
             local[(int)Bone.LeftClavicle]=Turn.About(2,-b*breathAmp*.55)*local[(int)Bone.LeftClavicle];
