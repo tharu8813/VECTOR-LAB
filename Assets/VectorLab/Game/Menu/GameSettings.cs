@@ -17,6 +17,8 @@ namespace VectorLab.Game.Menu
     public enum GearMode { Automatic, Lever, Manual }
     // Figures at the lower right, or the round dials of a car in the middle.
     public enum InstrumentStyle { Compact, Cluster }
+    // The list of controls beside the road: for a while whenever something new can be done, all the time, or never.
+    public enum HintStyle { WhenNeeded, Always, Never }
     public enum MenuLanguage { Auto, Korean, English }
 
     // Everything the player can choose. Independent of Unity: keys are Unity
@@ -66,6 +68,9 @@ namespace VectorLab.Game.Menu
         // Whether the camera looks a little where the car slides to.
         public bool SlideView=true;
         public InstrumentStyle Instruments;
+        public HintStyle Hints;
+        // Menus and cameras change without gliding there, for people whom that makes unwell.
+        public bool CalmMotion;
         // The driver's seat: angle of the view from bottom to top, degrees; the screen and how far the eyes are from it;
         // centimetres and degrees of the seat, its back and the driver; the outer mirrors, degrees further out.
         public readonly struct Span{public readonly float Least,Most,Usual,Step;public Span(float least,float most,float usual,float step){Least=least;Most=most;Usual=usual;Step=step;}}
@@ -228,7 +233,7 @@ namespace VectorLab.Game.Menu
             Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));Line("guideVoice",Flag(GuideVoice));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
-            Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
+            Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("hints",MenuJson.Quote(Hints.ToString()));Line("calmMotion",Flag(CalmMotion));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
             Line("seatView",Number(SeatView));Line("screenInches",Number(ScreenInches));Line("screenAway",Number(ScreenAway));Line("seatSlide",Number(SeatSlide));Line("seatHeight",Number(SeatHeight));
             Line("seatLean",Number(SeatLean));Line("eyeHeight",Number(EyeHeight));Line("mirrorsOut",Number(MirrorsOut));
             Line("gears",MenuJson.Quote(Gears.ToString()));
@@ -288,6 +293,8 @@ namespace VectorLab.Game.Menu
             if(Has("speedView",out item))bad|=!Ranged(item,0,1,ref settings.SpeedView);
             if(Has("slideView",out item))bad|=!Flagged(item,ref settings.SlideView);
             if(Has("instruments",out item))bad|=!Named(item,ref settings.Instruments);
+            if(Has("hints",out item))bad|=!Named(item,ref settings.Hints);
+            if(Has("calmMotion",out item))bad|=!Flagged(item,ref settings.CalmMotion);
             if(Has("cameraShake",out item))bad|=!Ranged(item,0,MaxCameraShake,ref settings.CameraShake);
             if(Has("cameraSpeed",out item))bad|=!Ranged(item,MinCameraSpeed,MaxCameraSpeed,ref settings.CameraSpeed);
             if(Has("invertCamera",out item))bad|=!Flagged(item,ref settings.InvertCamera);

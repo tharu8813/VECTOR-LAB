@@ -195,6 +195,8 @@ namespace VectorLab.Game.Menu
                 case "InvertCamera":Settings.InvertCamera=!Settings.InvertCamera;break;
                 case "SlideView":Settings.SlideView=!Settings.SlideView;break;
                 case "Instruments":Settings.Instruments=Settings.Instruments==InstrumentStyle.Compact?InstrumentStyle.Cluster:InstrumentStyle.Compact;break;
+                case "Hints":Settings.Hints=(HintStyle)(((int)Settings.Hints+direction+3)%3);break;
+                case "CalmMotion":Settings.CalmMotion=!Settings.CalmMotion;break;
                 case "UiScale":
                     int most=GameSettings.UiScales.Length-1;
                     Settings.UiScale=GameSettings.UiScales[Math.Max(0,Math.Min(most,Array.IndexOf(GameSettings.UiScales,Settings.UiScale)+direction))];break;
@@ -328,8 +330,10 @@ namespace VectorLab.Game.Menu
                     Heading("Head.Screen");
                     Add("Language",Text("Language"),RowKind.Choice,Text(Settings.Language==MenuLanguage.Auto?"Automatic":Settings.Language.ToString()));
                     Add("Instruments",Text("Instruments"),RowKind.Choice,Text("Instruments."+Settings.Instruments));
+                    Add("Hints",Text("Hints"),RowKind.Choice,Text("Hints."+Settings.Hints));
                     Add("UiScale",Text("UiScale"),RowKind.Choice,Percent(Settings.UiScale));
                     Add("Units",Text("Units"),RowKind.Choice,Settings.Mph?"mph":"km/h");
+                    Toggle("CalmMotion",Settings.CalmMotion);
                     Heading("Head.Sound");
                     Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);Add("Chimes",Text("Chimes"),RowKind.Slider,Settings.Chimes==0?Text("Off"):Percent(Settings.Chimes),fraction:Settings.Chimes);
                     Add("RadioVolume",Text("RadioVolume"),RowKind.Slider,Settings.RadioVolume==0?Text("Off"):Percent(Settings.RadioVolume),fraction:Settings.RadioVolume);Toggle("GuideVoice",Settings.GuideVoice);Toggle("Captions",Settings.Captions);break;

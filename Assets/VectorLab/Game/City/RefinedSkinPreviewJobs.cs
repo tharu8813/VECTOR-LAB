@@ -197,9 +197,9 @@ namespace VectorLab.Research
 
             const float cw=292f,ch=84f;
             float x=24f,y=24f;
-            UiBox(x,y,cw,ch,new Color(.045f,.055f,.072f,.82f),10);
+            UiBox(x,y,cw,ch,UiPanel);
             Color accent=jobTimeLeft<8f?UiSerious:jobTimeLeft<18f?UiCaution:UiMark;
-            UiOutline(x,y,cw,ch,new Color(accent.r,accent.g,accent.b,.55f),10,1.2f);
+            UiBox(x,y,3,ch,accent,0);
 
             var alignState=stateStyle.alignment;var alignLabel=menuLabel.alignment;
             stateStyle.alignment=TextAnchor.MiddleLeft;

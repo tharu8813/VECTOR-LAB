@@ -29,7 +29,7 @@ namespace VectorLab.Research
             frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
             RenderCapture.Save(frame,Path.Combine(folder,name+".png"));Destroy(frame);
         }
-        private IEnumerator MenuCheckLoaded(){do yield return null;while(menuLoad!=null);}
+        private IEnumerator MenuCheckLoaded(){do yield return null;while(Travelling);}
         private IEnumerator MenuCheck()
         {
             var args=Environment.GetCommandLineArgs();
@@ -42,13 +42,13 @@ namespace VectorLab.Research
             MenuCheckGo("Car");yield return MenuCheckPicture(folder,"01-main-car");
             MenuCheckRequire(completed==still&&still==0&&!running,"Main menu stands still");
             MenuCheckRequire(carView!=null&&carName=="Gourami","A new player gets the first car");
-            MenuCheckGo("Car");menu.Adjust(1);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest)yield return null;
+            MenuCheckGo("Car");menu.Adjust(1);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest||BuildingScene)yield return null;
             MenuCheckRequire(carView==null&&sedanObject!=null&&!running,"The sedan replaces it behind the menu");
             yield return MenuCheckPicture(folder,"01-main-sedan");menu.Adjust(1);
             MenuCheckGo("Map");while(gameSettings.LastMap!="Meadow")menu.Adjust(1);
             MenuCheckGo("Time");menu.Adjust(1);
             MenuCheckRequire(TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time of day follows the menu");
-            float wait=Time.unscaledTime+1;while(Time.unscaledTime<wait)yield return null;
+            float wait=Time.unscaledTime+1;while(Time.unscaledTime<wait||BuildingScene)yield return null;
             MenuCheckRequire(spatialMap==SpatialMap.Meadow&&carView!=null&&completed==0&&!running,"The scene follows the chosen map and stands still");
             yield return MenuCheckPicture(folder,"02-main-evening");
             MenuCheckGo("Weather");menu.Adjust(1);
@@ -56,7 +56,7 @@ namespace VectorLab.Research
             for(int i=0;i<40;i++)yield return null;yield return MenuCheckPicture(folder,"02-main-rain");menu.Adjust(1);
             MenuCheckRequire(weather.Mode==Weather.Changing&&!Raining,"Changing weather begins dry");yield return MenuCheckPicture(folder,"02-main-changing");menu.Adjust(1);
             MenuCheckRequire(!Raining&&!spatialSession.Road.Terrain.Wet,"And stops again");
-            MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);
+            MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);while(BuildingScene)yield return null;
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
             MenuCheckGo("Flow");menu.Adjust(-1);MenuCheckRequire(gameSettings.Flow==TimeFlow.HalfHour&&hour==SpatialSkyClock.EveningHour,"The clock waits for the drive");yield return MenuCheckPicture(folder,"03-settings-flow");
             MenuCheckGo("CameraSpeed");menu.Drag(1);menu.Show(MenuPage.General);

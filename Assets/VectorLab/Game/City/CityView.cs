@@ -174,7 +174,8 @@ namespace VectorLab.Research
         {
             if(parts.TryGetValue(pole.Number,out var list))foreach(var part in list)
             {
-                var mesh=part.Renderer.GetComponent<MeshFilter>().sharedMesh;var vertices=mesh.vertices;
+                // The town's own shape stays whole for the next time it is built.
+                var filter=part.Renderer.GetComponent<MeshFilter>();var mesh=filter.sharedMesh;if(!meshes.Contains(mesh)){mesh=UnityEngine.Object.Instantiate(mesh);meshes.Add(mesh);filter.sharedMesh=mesh;}var vertices=mesh.vertices;
                 for(int i=0;i<part.Count;i++)vertices[part.First+i]=vertices[part.First];
                 mesh.vertices=vertices;part.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;
             }

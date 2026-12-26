@@ -32,7 +32,7 @@ namespace VectorLab.Research
         private void DrawInstruments()
         {
             if(Event.current.type!=EventType.Repaint)return;
-            var matrix=GUI.matrix;var color=GUI.color;var content=GUI.contentColor;
+            var matrix=GUI.matrix;var color=GUI.color;var content=GUI.contentColor;float keep=uiAlpha;
             try
             {
                 GUI.matrix=Matrix4x4.identity;GUI.color=Color.white;GUI.contentColor=Color.white;
@@ -46,21 +46,23 @@ namespace VectorLab.Research
                 }
                 if(solver==null||failed)return;
                 NoteChanges();DrawFootFade();DrawMending();
-                bool dashboard=DrawDashboard();
+                // The screens in the car do not fade with the display.
+                uiAlpha=1;bool dashboard=DrawDashboard();uiAlpha=keep*(menu!=null?HudShare:1);float hud=menu==null?showDrivingHud?1:0:motion.To("hudOn",0,showDrivingHud?1:0,11);
                 if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
                 DrawCaptions((CityMap||CircuitActive)&&showDrivingHud?28+MapWide+16:14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
-                if(!showDrivingHud){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
+                if(!showDrivingHud&&hud<.02f){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
+                uiAlpha*=hud;
                 bool map=!InShop&&(DrawSmallMap(h)||DrawCircuitMap(h));float left=map?28+MapWide+16:28;
                 if(OnFoot){DrawFoot(w,h,left);DrawJobHud(w,h);if(menu!=null)DrawGuideList(w,h,true);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
                 DrawStationMark(w,h);DrawDriveThru(w,h);DrawJobHud(w,h);
-                if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);
+                if(!dashboard){if(compact)DrawCompact(w-40,h-32);else DrawCluster(w*.5f,h);}
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));DrawLap(w*.5f,Mathf.Max(under,24));
                 DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));
                 DrawDamage(left,h-120);
                 if(menu!=null)DrawGuideList(w,h,false);
             }
-            finally{GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
+            finally{uiAlpha=keep;GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
         }
 
         // ---- Cluster ----
@@ -219,14 +221,16 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
             UiBox(x+16+(width-18)*at,y-1,4,10,hot?UiSerious:UiText,2);
         }
         // Every lamp keeps its place and is dark while there is nothing to say, as in a car.
-        private void DrawLamps(float middle,float y)
+        // Beside the road only those that have something to say are shown.
+        private void DrawLamps(float middle,float y,bool litOnly=false)
         {
+            float dark=litOnly?0:.1f;
             if(spatialSession==null)return;
             var assists=new SpatialAssistHudData(spatialSession);var power=new SpatialPowertrainHudData(spatialSession);
             const float size=17,pitch=20;bool drift=spatialSession.DriftModeAvailable;
             float x=middle-(drift?8:7)*pitch*.5f+1.5f;var green=new Color(.25f,.88f,.42f);
-            UiPicture(UiIcon.SignalLeft,middle-112,y-1,20,controls.LeftLit?green:new Color(1,1,1,.1f));UiPicture(UiIcon.SignalRight,middle+92,y-1,20,controls.RightLit?green:new Color(1,1,1,.1f));
-            void Lamp(UiIcon icon,bool on,Color color){UiPicture(icon,x,y,size,on?color:new Color(1,1,1,.1f));x+=pitch;}
+            UiPicture(UiIcon.SignalLeft,middle-112,y-1,20,controls.LeftLit?green:new Color(1,1,1,dark));UiPicture(UiIcon.SignalRight,middle+92,y-1,20,controls.RightLit?green:new Color(1,1,1,dark));
+            void Lamp(UiIcon icon,bool on,Color color){UiPicture(icon,x,y,size,on?color:new Color(1,1,1,dark));x+=pitch;}
             void Assist(UiIcon icon,SpatialAssistHudData.Lamp lamp)=>
                 Lamp(icon,lamp==SpatialAssistHudData.Lamp.Active||lamp==SpatialAssistHudData.Lamp.Fault,lamp==SpatialAssistHudData.Lamp.Fault?UiSerious:UiCaution);
             if(controls.Shining==CarControls.Beam.High)Lamp(UiIcon.HighBeam,true,new Color(.35f,.6f,1));else Lamp(UiIcon.Lights,HeadlightsOn,green);
@@ -272,10 +276,11 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
         {
             float left=toastUntil-Time.unscaledTime;
             if(left<=0||toastText=="")return;
-            float alpha=Mathf.Clamp01(left*4),width=menuLabel.CalcSize(new GUIContent(toastText)).x/menuScale+62;
-            var panel=UiPanel;panel.a*=alpha;UiBox(middle-width*.5f,y,width,36,panel,18);
-            UiPicture(toastIcon,middle-width*.5f+14,y+8,20,new Color(UiMark.r,UiMark.g,UiMark.b,alpha));
-            UiLabel(Scaled(middle-width*.5f+42,y,width-50,35),toastText,menuLabel,new Color(UiText.r,UiText.g,UiText.b,alpha));
+            // Up into its place, and away again.
+            float came=motion.Still?1:UiMotion.Out((ToastSeconds-left)/.28f),alpha=came*Mathf.Clamp01(left*4),width=menuLabel.CalcSize(new GUIContent(toastText)).x/menuScale+58,x=middle-width*.5f;if(!Calm)y+=10*(1-came);
+            var panel=UiPanel;panel.a*=alpha;UiBox(x,y,width,36,panel);
+            UiPicture(toastIcon,x+14,y+8,20,new Color(UiMark.r,UiMark.g,UiMark.b,alpha));
+            UiLabel(Scaled(x+42,y,width-46,35),toastText,menuLabel,new Color(UiText.r,UiText.g,UiText.b,alpha));
         }
         // The car from above, once something is broken: lost wheels and a failed engine in red.
         private void DrawDamage(float x,float y)

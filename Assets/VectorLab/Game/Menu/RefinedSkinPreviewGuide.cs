@@ -19,29 +19,31 @@ namespace VectorLab.Research
         // The same place in every view. Right and bottom are its edges.
         private void DrawCompact(float right,float bottom)
         {
-            const float width=300,height=134;float left=right-width,top=bottom-height;
+            // Straight on the picture, over a shadow without an edge: nothing square hides the road.
+            const float width=292,height=128;float left=right-width,top=bottom-height;
             var v=solver.Momentum()/SprungMass;double speed=new Vector3(v.x,0,v.z).magnitude;
             var data=new RefinedDrivingHudData(speed,powertrain.EngineRpm,powertrain.Gear,0,0,0,steering,1);
             shownRevs=Mathf.Lerp(shownRevs,(float)powertrain.EngineRpm,1-Mathf.Exp(-14*Time.unscaledDeltaTime));
             if(speed>2)departed=true;
-            UiBox(left,top,width,height,new Color(.05f,.06f,.075f,.72f),14);
-            DrawLamps(left+width*.5f,top+9);
+            UiShadow(left-150,top-90,width+300,height+190,.66f);UiShadow(left-40,top-30,width+120,height+90,.45f);
+            DrawLamps(left+width*.5f,top-4,true);
             // Gear with its state in words where the figure alone does not say it.
             bool off=!controls.EngineOn||spatialSession!=null&&spatialSession.ExperimentalIgnition&&!spatialSession.Rig.PhysicalEngineRunning,shifting=powertrain.Shifting&&powertrain.Gear!=0;
             var lever=powertrain.Lever;bool park=lever==RefinedDrivingPowertrain.GearLever.Park,neutral=lever.HasValue?lever==RefinedDrivingPowertrain.GearLever.Neutral:powertrain.ManualTransmission&&powertrain.Gear==0,reverse=powertrain.Gear<0;
             string gear=park?"P":neutral?"N":reverse?"R":lever.HasValue&&!powertrain.Holding?"D"+Mathf.Max(1,powertrain.Gear):powertrain.Holding?"M"+powertrain.Gear:data.Gear;
-            string state=off?"Gear.Off":shifting?"Gear.Shifting":park?"Gear.Park":neutral?"Gear.Neutral":reverse?"Gear.Reverse":null;
-            UiOutline(left+18,top+40,58,44,off?UiSerious:shifting?UiCaution:UiMuted,8,1.5f);
-            UiLabel(Scaled(left+18,top+40,58,43),gear,gearStyle,shifting?UiCaution:off?UiMuted:UiMark);
-            if(state!=null)UiLabel(Scaled(left+2,top+86,90,18),PlayerText(state),stateStyle,off?UiSerious:UiText);
-            UiLabel(Scaled(left+90,top+28,width-90-62,72),ShownSpeed(speed,data.SpeedKmh).ToString(),bigStyle,UiText);
-            UiLabel(Scaled(right-56,top+70,44,18),SpeedUnit,unitStyle,UiMuted);
-            DrawFuelGauge(left+124,top+96,92);
-            // Revolutions as a thin line with its red end.
-            float x=left+18,y=top+112,long_=width-36,red=(float)(RefinedDrivingPowertrain.RedlineRpm/MaxRevs),at=Mathf.Clamp01(shownRevs/MaxRevs);
-            UiBox(x,y,long_,6,new Color(1,1,1,.14f),3);UiBox(x+long_*red,y,long_*(1-red),6,new Color(1,.33f,.27f,.45f),3);
-            if(at>.01f)UiBox(x,y,Mathf.Max(6,long_*at),6,at>=red?UiSerious:UiText,3);
-            for(int i=1;i<8;i++)UiBox(x+long_*i/8f-.5f,y-4,1,3,UiMuted,0);
+            string state=off?"Gear.Off":park?"Gear.Park":neutral?"Gear.Neutral":reverse?"Gear.Reverse":null;
+            // A new gear lands with a small nod.
+            if(gear!=gearShown){if(gearShown!="")motion.Set("gear",0,1);gearShown=gear;}float nod=Calm?0:motion.To("gear",0,0,11);
+            float red=(float)(RefinedDrivingPowertrain.RedlineRpm/MaxRevs),at=Mathf.Clamp01(shownRevs/MaxRevs);bool high=at>=red;
+            UiOver(Scaled(left,top+44-6*nod,70,44),gear,gearLarge,off?UiMuted:shifting?UiCaution:UiMark);
+            if(state!=null)UiOver(Scaled(left+1,top+84,120,18),PlayerText(state),stateLeft,off?UiSerious:UiMuted);
+            UiOver(Scaled(left+60,top+20,width-60-44,80),ShownSpeed(speed,data.SpeedKmh).ToString(),bigStyle,UiText);
+            UiOver(Scaled(right-36,top+69,40,18),SpeedUnit,unitLeft,UiMuted);
+            DrawFuelGauge(right-92,top+94,92);
+            // Revolutions as a fine line with its red end.
+            float x=left,y=top+116,share=red*width;
+            UiBox(x,y,share-2,3,new Color(1,1,1,.26f),0);UiBox(x+share,y,width-share,3,new Color(1,.33f,.27f,.55f),0);
+            if(at>.005f)UiBox(x,y-(high?1:0),Mathf.Max(2,width*at),high?5:3,high?UiSerious:UiText,0);
         }
 
         // ---- What happened, and what to do ----
@@ -56,11 +58,16 @@ namespace VectorLab.Research
             return helpText=string.Format(PlayerText("Help."+help),helpPad?Pad(padProfile.StarterButton):Key(DriveKey.Starter),Key(DriveKey.LeverOn),Key(DriveKey.LeverBack),
                 helpPad?Pad(gameSettings.PadButton(PadAction.Pause))+" →":Key(DriveKey.Reset),helpPad?Pad(gameSettings.PadButton(PadAction.ParkingBrake)):Key(DriveKey.ParkingBrake));
         }
+        private string gearShown="";
+        // Comes down from the edge when it is new; what is told once stays where it is.
+        private readonly System.Collections.Generic.Dictionary<string,(float From,int Frame)> bannerSince=new System.Collections.Generic.Dictionary<string,(float,int)>();
         private float Banner(float middle,float y,UiIcon icon,string text,Color color)
         {
-            float width=Mathf.Max(260,menuLabel.CalcSize(new GUIContent(text)).x/menuScale+66);
-            UiBox(middle-width*.5f,y,width,38,UiPanel,8);UiPicture(icon,middle-width*.5f+12,y+8,22,color);
-            UiLabel(Scaled(middle-width*.5f+44,y,width-56,37),text,menuLabel,UiText);return y+44;
+            if(!bannerSince.TryGetValue(text,out var since)||since.Frame<Time.frameCount-2)since.From=motion.Now;bannerSince[text]=(since.From,Time.frameCount);
+            float t=motion.Still||menu==null?1:UiMotion.Out((motion.Now-since.From)/.34f),keep=uiAlpha;uiAlpha*=t;
+            float width=Mathf.Max(240,menuLabel.CalcSize(new GUIContent(text)).x/menuScale+62),x=middle-width*.5f,at=y-(Calm?0:12*(1-t));
+            UiBox(x,at,width,38,UiPanel);UiBox(x,at,3,38,color,0);UiPicture(icon,x+14,at+8,22,color);
+            UiLabel(Scaled(x+46,at,width-56,37),text,menuLabel,UiText);uiAlpha=keep;return y+42;
         }
         private float DrawHelp(float middle,float y)
         {
@@ -189,8 +196,8 @@ namespace VectorLab.Research
         private float DrawPadIconAt(float x,float y,PadIcon icon,float size=22f)
         {
             var tex=GetPadIcon(icon);
-            GUI.color=Color.white;
-            GUI.DrawTexture(Scaled(x,y,size,size),tex);
+            GUI.color=new Color(1,1,1,uiAlpha);
+            GUI.DrawTexture(Scaled(x,y,size,size),tex);GUI.color=Color.white;
             string g=PadIconGlyph(icon);
             if(g!=null)
             {
@@ -210,7 +217,7 @@ namespace VectorLab.Research
 
         private void DrawGuideList(float w,float h,bool foot)
         {
-            if(radialOpen||InShop||menuCheck)return;
+            if(radialOpen||InShop||menuCheck&&!uiFilm||gameSettings.Hints==HintStyle.Never&&!padDownChord)return;
             if(Mathf.Abs(DrivingForwardSpeed)>2)departed=true;
             bool pad=menuPadUsed,kr=PlayerKorean;
             string Key(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),kr);
@@ -379,17 +386,20 @@ namespace VectorLab.Research
                 }
             }
 
-            const float cardW=238f,rowH=28f,padX=12f,headerH=26f;
+            // For a while when there is something new to do; standing about, or with the buttons held, for as long as that lasts.
+            if(header!=hintNext){hintNext=header;hintNextAt=motion.Now;}
+            if(hintNext!=hintNow&&(hintNow==""||padDownChord||motion.Now-hintNextAt>.7f)){hintNow=hintNext;hintAt=motion.Now;}
+            bool wanted=padDownChord||gameSettings.Hints==HintStyle.Always||motion.Now-hintAt<9;float seen=motion.To("hints",0,wanted?1:0,padDownChord?20:7,0);if(seen<.01f)return;
+            float before=uiAlpha;uiAlpha*=seen;
+            const float cardW=238f,rowH=27f,padX=12f,headerH=26f;
             float cardH=headerH+rows.Count*rowH+10f;
             bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
-            float right=w-24f;
-            float bottom=foot?h-30f:h-(compact?174f:208f);
+            float right=w-28f+(Calm?0:14*(1-seen));
+            float bottom=foot?h-30f:h-(compact?184f:208f);
             float top=Mathf.Max(110f,bottom-cardH);
             float left=right-cardW;
 
-            UiBox(left,top,cardW,cardH,new Color(.045f,.055f,.072f,padDownChord?.86f:.66f),10);
-            if(padDownChord)UiOutline(left,top,cardW,cardH,new Color(UiMark.r,UiMark.g,UiMark.b,.6f),10,1.2f);
-            else UiOutline(left,top,cardW,cardH,new Color(1,1,1,.10f),10,1f);
+            UiBox(left,top,cardW,cardH,new Color(UiPanel.r,UiPanel.g,UiPanel.b,padDownChord?.88f:.60f));if(padDownChord)UiBox(left,top,cardW,2,UiMark,0);
 
             var alignState=stateStyle.alignment;
             stateStyle.alignment=TextAnchor.MiddleLeft;
@@ -415,15 +425,16 @@ namespace VectorLab.Research
                 else
                 {
                     float kw=Mathf.Max(26f,menuKey.CalcSize(new GUIContent(r.KeyText)).x/menuScale+12f);
-                    UiBox(ix,ry+4,kw,20,new Color(1,1,1,.13f),5);
+                    UiOutline(ix,ry+4,kw,20,new Color(1,1,1,.36f),3,1);
                     UiLabel(Scaled(ix,ry+4,kw,20),r.KeyText,menuKey,UiText);
                     ix+=kw+8f;
                 }
                 UiLabel(Scaled(ix,ry+2,left+cardW-padX-ix,24),r.Label,stateStyle,UiText);
                 ry+=rowH;
             }
-            stateStyle.alignment=alignState;
+            stateStyle.alignment=alignState;uiAlpha=before;
         }
+        private string hintNow="",hintNext="";private float hintAt,hintNextAt;
 
         // ---- Test lab and signs ----
 

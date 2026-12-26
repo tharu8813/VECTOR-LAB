@@ -19,8 +19,6 @@ namespace VectorLab.Research
         private readonly KeyCode[] keyCodes=new KeyCode[GameSettings.KeyCount],secondKeyCodes=new KeyCode[GameSettings.KeyCount];
         private bool keyCodesReady,menuReady,menuDirty,menuPadUsed,menuCheck;
         private float menuSaveIn,menuCaptureUntil,menuOrbit,menuMapIn;
-        private Action menuLoad;
-        private int menuLoadFrame;
         private readonly MenuRepeat menuUp=new MenuRepeat(),menuSide=new MenuRepeat(),menuPadUp=new MenuRepeat(),menuPadSide=new MenuRepeat(),menuStickUp=new MenuRepeat(),menuStickSide=new MenuRepeat();
         private readonly SteeringInput steeringInput=new SteeringInput();
         private readonly float[] menuAxisRest=new float[SpatialGamepadProfile.AxisCount],menuAxisNow=new float[SpatialGamepadProfile.AxisCount];
@@ -48,7 +46,7 @@ namespace VectorLab.Research
             if(Application.isBatchMode)return;
             string folder=Application.persistentDataPath;
             int check=Array.IndexOf(args,MenuCheckFlag);
-            menuCheck=check>=0&&check+1<args.Length;
+            menuCheck=check>=0&&check+1<args.Length;uiFilm=menuCheck&&Array.IndexOf(args,"-vector-ui-film")>=0;
             if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
@@ -77,22 +75,12 @@ namespace VectorLab.Research
             {
                 menuReady=true;gamepadEnabled=true;
                 ApplyMenuSettings();
-                // A size given on the command line, or by the check, wins for this run.
-                bool sized=menuCheck;
-                foreach(string arg in Environment.GetCommandLineArgs())sized|=arg.StartsWith("-screen-",StringComparison.Ordinal);
-                if(!sized&&(gameSettings.Width>0||gameSettings.Fullscreen))ApplyDisplay();
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);
-                if(menuCheck)StartCoroutine(MenuCheck());
+                if(menuCheck)StartCoroutine(uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
-            if(menuLoad!=null)
-            {
-                // The message has been on the screen for a frame before the long step.
-                if(Time.frameCount>menuLoadFrame+1){var load=menuLoad;menuLoad=null;load();}
-                return true;
-            }
             if(padDraft!=null){HoldMouse(false);return false;}
             if(!menu.Open)
             {
@@ -108,9 +96,9 @@ namespace VectorLab.Research
             }
             if(!menuCheck)ReadMenuInput();
             // The scene behind the main menu becomes the chosen map, once the choice rests.
-            if(menu.Page!=MenuPage.Main||menuLoad!=null||MapNames[(int)spatialMap]==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.3f;
+            if(menu.Page!=MenuPage.Main||journey!=null||MapNames[(int)spatialMap]==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
-            {spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);carName=gameSettings.LastCar;ResetPreview();PausePreview();}
+                ChangeSceneBehindMenu();
             return true;
         }
         // Somebody typing on this computer does not disturb the menu check.
@@ -206,32 +194,31 @@ namespace VectorLab.Research
         }
         private void CloseMenu()
         {
-            menu.Close();Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
+            menu.Close();menuShotReady=false;Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
             if(menuDirty)SaveMenuSettings();
         }
         // Gears and driving aids are part of the car since its last reset.
         private bool OptionsBuilt=>spatialSession!=null&&powertrain.ManualTransmission==spatialManualTransmission&&
             spatialSession.Rig.ExperimentalAbs==spatialAbs&&spatialSession.Rig.ExperimentalTcs==spatialTcs;
-        private void LoadThen(Action step){menuLoad=step;menuLoadFrame=Time.frameCount;}
-        public void StartDriving()=>LoadThen(()=>
+        public void StartDriving()
         {
+            if(journey!=null)return;
             var map=(SpatialMap)Enum.Parse(typeof(SpatialMap),GameMenu.Known(MapNames,gameSettings.LastMap));
             // The map behind the main menu is ready to drive.
-            bool ready=map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume&&OptionsBuilt;
-            CloseMenu();cameraOrbit.Center();
-            if(ready)RunPreview();else{spatialMap=map;carName=gameSettings.LastCar;ResetPreview();}
-        });
+            bool ready=!BuildingScene&&map==spatialMap&&carName==gameSettings.LastCar&&completed==0&&CanResume&&OptionsBuilt;
+            if(ready&&(cameraMode!=RefinedDrivingHandling.CameraMode.Driver||motion.Still)){CloseMenu();cameraOrbit.Center();Intro(true);RunPreview();return;}
+            if(ready){Travel(SceneCurtain.Kind.Blink,null,()=>{CloseMenu();cameraOrbit.Center();RunPreview();},false);return;}
+            Travel(SceneCurtain.Kind.Travel,()=>{spatialMap=map;carName=gameSettings.LastCar;},()=>{CloseMenu();cameraOrbit.Center();if(!failed)Intro();});
+        }
         public void Resume(){if(!CanResume)return;CloseMenu();cameraSnap=false;RunPreview();}
-        public void ResetCar()=>LoadThen(()=>{CloseMenu();cameraOrbit.Center();ResetPreview();});
-        public void ToMainMenu()=>LoadThen(()=>{ResetPreview();SettleClock();OpenMenu(MenuPage.Main);});
+        public void ResetCar()=>Travel(SceneCurtain.Kind.Again,null,()=>{CloseMenu();cameraOrbit.Center();});
+        public void ToMainMenu()=>Travel(SceneCurtain.Kind.Travel,null,()=>{SettleClock();OpenMenu(MenuPage.Main);});
         public void Quit(){if(menuDirty)SaveMenuSettings();StopVirtualFeedback("Quit");Application.Quit();}
         public void SettingsChanged()
         {
             ApplyMenuSettings();MarkMenuDirty();
             // The light behind the main menu follows the choice.
-            if(menu.Page==MenuPage.Main&&WeatherNames[(int)weather.Mode]!=gameSettings.LastWeather)SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
-            if(menu.Page==MenuPage.Main&&TimeNames[(int)TimeOfDay]!=gameSettings.LastTime)
-                SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
+            if(menu.Page==MenuPage.Main&&!BuildingScene)FollowMenuSky();
         }
         public void ApplyDisplay()
         {
@@ -251,7 +238,7 @@ namespace VectorLab.Research
         }
         private void PadDrivingActions()
         {
-            if(PadPressed(PadAction.Reset))ResetPreview();
+            if(PadPressed(PadAction.Reset))AskReset();
             if(PadPressed(PadAction.Camera))CycleDrivingCamera();
             if(OnFoot)return;
             if(PadPressed(PadAction.Lights))SwitchLights();
@@ -282,7 +269,7 @@ namespace VectorLab.Research
             int turn=(Input.GetKeyDown(KeyCode.E)||pressed==5?1:0)-(Input.GetKeyDown(KeyCode.Q)||pressed==4?1:0);
             if(turn!=0)menu.Turn(turn);
             if(down+padDown!=0)menu.Move(down+padDown);
-            if(side+padSide!=0)menu.Adjust(side+padSide);
+            if(side+padSide!=0){menuTurned=side+padSide>0?1:-1;menu.Adjust(side+padSide);}
             if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pressed==confirm)MenuSubmit();
             else if(Input.GetKeyDown(KeyCode.Escape)||pressed==back||menu.Page==MenuPage.Town&&KeyPressed(DriveKey.Navigation)||menu.Page==MenuPage.Pause&&(KeyPressed(DriveKey.Pause)||pressed==gameSettings.PadButton(PadAction.Pause)))menu.Cancel();
         }
@@ -352,17 +339,36 @@ namespace VectorLab.Research
         private bool MenuCamera(Vector3 center,Vector3 heading)
         {
             if(menu==null||drivingCamera==null||!menu.Open||spatialSession==null||running||!MenuOverScene)return false;
-            menuOrbit+=Time.unscaledDeltaTime*4;
+            menuOrbit+=Time.unscaledDeltaTime;
             heading.y=0;heading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
-            var from=Quaternion.Euler(0,35+18*Mathf.Sin(menuOrbit*Mathf.Deg2Rad*2),0)*heading;
-            var look=center+Vector3.up*.35f;var position=center+from*8f+Vector3.up*1.6f;
+            // Every choice has its own shot: the car close and low, the place from further off, the sky above.
+            string on=menu.Page==MenuPage.Main&&menu.Rows.Count>0?menu.Rows[menu.Focus].Id:"";
+            var shot=on=="Car"?new Vector4(52,6.6f,1.05f,0):on=="Map"?new Vector4(18,13.5f,3.1f,.5f):on=="Time"||on=="Weather"?new Vector4(30,10.5f,.75f,1.9f):on=="Start"?new Vector4(38,7.6f,1.35f,0):new Vector4(66,9.2f,1.9f,.2f);
+            float lens=on=="Map"?48:on=="Time"||on=="Weather"?50:on=="Car"?38:42;
+            if(!menuShotReady||motion.Still||Calm)
+            {
+                // At first from a little further away.
+                bool open=!motion.Still&&!Calm&&!menuShotReady;menuShot=shot;menuLens=lens;menuShotReady=true;menuShotGo=default;menuLensGo=0;if(open){menuShot.x+=26;menuShot.y+=3.2f;menuShot.z+=.7f;}
+            }
+            float dt=Mathf.Min(Time.unscaledDeltaTime,.05f);
+            if(dt>0)for(int i=0;i<4;i++){float go=menuShotGo[i];menuShot[i]=Mathf.SmoothDamp(menuShot[i],shot[i],ref go,.62f,Mathf.Infinity,dt);menuShotGo[i]=go;}
+            if(dt>0)menuLens=Mathf.SmoothDamp(menuLens,lens,ref menuLensGo,.62f,Mathf.Infinity,dt);
+            // In the town from the road: on the other side stand trees and awnings.
+            float sway=Calm?0:5*Mathf.Sin(menuOrbit*.16f),side=cityLife!=null?-1:1;
+            var from=Quaternion.Euler(0,(menuShot.x+sway)*side,0)*heading;var look=center+Vector3.up*(.35f+menuShot.w);var position=center+from*menuShot.y+Vector3.up*(menuShot.z+(Calm?0:.08f*Mathf.Sin(menuOrbit*.23f)));
             // Aim left of the car on the screen, where the menu is.
-            look-=Vector3.Cross(Vector3.up,(look-position).normalized)*2.35f;
-            var pose=RefinedDrivingHandling.ConstrainCamera(new RefinedDrivingHandling.CameraPose(position,look,42),spatialSession.Road);
+            look-=Vector3.Cross(Vector3.up,(look-position).normalized)*(menuShot.y*.29f);
+            if(cityLife!=null)
+            {
+                var head=center+Vector3.up*.9f;float free=Mathf.Min(SpatialCityScenery.Sight(head,position),SpatialCityParking.Sight(head,position,.2f));if(free<1)position=head+(position-head)*Mathf.Max(.35f,free);
+            }
+            var pose=RefinedDrivingHandling.ConstrainCamera(new RefinedDrivingHandling.CameraPose(position,look,menuLens),spatialSession.Road);
+            viewShown=CameraMoves.Into(pose.Position,pose.Look,pose.Fov,center,heading);
             drivingCamera.transform.position=transform.TransformPoint(pose.Position);
             drivingCamera.transform.LookAt(transform.TransformPoint(pose.Look));drivingCamera.fieldOfView=pose.Fov;
             cameraSnap=true;return true;
         }
+        private Vector4 menuShot,menuShotGo;private float menuLens,menuLensGo;private bool menuShotReady;
         // Main menu, and its settings; the pause menu keeps the driving view.
         private bool MenuOverScene=>Time.timeScale!=0;
 
@@ -370,7 +376,7 @@ namespace VectorLab.Research
         {
             if(menuDirty)SaveMenuSettings();
             if(menu!=null)Time.timeScale=1;
-            HoldMouse(false);ReleaseUi();
+            HoldMouse(false);ReleaseScenes();ReleaseUi();
         }
     }
 }

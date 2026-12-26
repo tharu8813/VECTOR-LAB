@@ -212,7 +212,7 @@ namespace VectorLab.Research
             mapPicture=Sized(mapPicture,"Small map",MapWide,MapTall);
             var me=MapPlace;var up=MapForward;float metres=MapMetres(OnFoot?0:Mathf.Abs(DrivingForwardSpeed));var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
             Onto(mapPicture,()=>PaintTown(0,0,MapWide,MapTall,centre,up,metres,false));
-            GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),mapPicture,ScaleMode.StretchToFill,false,0,Color.white,0,12*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
+            GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),mapPicture,ScaleMode.StretchToFill,false,0,new Color(1,1,1,uiAlpha),0,3*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
             // North on the rim.
             var n=new Vector2(up.x==0&&up.y==0?0:-up.x,up.y);float k=Mathf.Min((MapWide*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.x)),(MapTall*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.y)));
             float nx=x+MapWide*.5f+n.x*k,ny=y+MapTall*.5f-n.y*k;UiBox(nx-9,ny-9,18,18,new Color(.05f,.06f,.08f,.85f),9);UiLabel(Scaled(nx-9,ny-9,18,17),"N",unitStyle,UiText);
@@ -243,7 +243,7 @@ namespace VectorLab.Research
             if(!bigReady){bigReady=true;var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigMetres=1.1f;}
             if(Painting)
             {
-                HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(UiInk.r,UiInk.g,UiInk.b,.93f));UiLabel(Scaled(MenuLeft,30,500,44),menu.Text("Town"),menuHeading,UiText);
+                Dim(.93f);UiLabel(Scaled(MenuLeft,30,500,44),menu.Text("Town"),menuHeading,UiText);
                 UiLabel(Scaled(x,34,wide,40),menu.Text("TownHint"),menuLabel,UiMuted);
             }
             float y=top;
@@ -252,8 +252,9 @@ namespace VectorLab.Research
                 if(i==half)y=top;float left=i<half?MenuLeft:MenuLeft+column+8;var row=menu.Rows[i];bool focus=i==menu.Focus;if(RowMouse(i,Scaled(left,y,column,cell),default,default))return;
                 if(Painting)
                 {
-                    UiBox(left,y,column,cell,focus?UiMark:UiPanel,8);UiLabel(Scaled(left+12,y,column-90,cell-1),row.Label,menuLabel,focus?UiInk:UiText);
-                    if(row.Value!="")UiLabel(Scaled(left+column-86,y,76,cell-1),row.Value,menuRight,focus?UiInk:UiMuted);
+                    float a=Entered(i%Mathf.Max(1,half)),lit=motion.To("lit",i,focus?1:0,18,0);UiGlow(left,y,column,cell,new Color(1,1,1,.11f*lit*a));UiBox(left,y+cell*.5f*(1-lit),3,cell*lit,new Color(UiMark.r,UiMark.g,UiMark.b,a),0);Line(left,y+cell+2,column,a);
+                    UiLabel(Scaled(left+12,y,column-90,cell-1),row.Label,menuLabel,new Color(UiText.r,UiText.g,UiText.b,a*Mathf.Lerp(.78f,1,lit)));
+                    if(row.Value!="")UiLabel(Scaled(left+column-80,y,76,cell-1),row.Value,menuRight,new Color(UiMuted.r,UiMuted.g,UiMuted.b,a));
                 }
                 y+=pitch;
             }
@@ -262,7 +263,7 @@ namespace VectorLab.Research
             if(CityMap)
             {
                 bigPicture=Sized(bigPicture,"Large map",wide,tall);var up=Vector2.up;Onto(bigPicture,()=>PaintTown(0,0,wide,tall,bigCentre,up,bigMetres,true));
-                GUI.DrawTexture(area,bigPicture,ScaleMode.StretchToFill,false,0,Color.white,0,14*menuScale);
+                GUI.DrawTexture(area,bigPicture,ScaleMode.StretchToFill,false,0,new Color(1,1,1,uiAlpha),0,3*menuScale);
             }
             UiOutline(x,top,wide,tall,MapRim,14,1.5f);DrawMenuKeys(h,false);
         }

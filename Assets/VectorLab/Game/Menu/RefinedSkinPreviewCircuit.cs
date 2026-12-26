@@ -16,7 +16,7 @@ namespace VectorLab.Research
 
         // ---- Drawing ----
 
-        private void CreateCircuit(Func<string,SpatialDrivingRoadPreset.SurfaceMesh,Material,Transform,Renderer> piece)
+        private IEnumerator<Loading> CreateCircuit(Func<string,SpatialDrivingRoadPreset.SurfaceMesh,Material,Transform,Renderer> piece,bool staged)
         {
             roadObject=new GameObject("Circuit (visual only)");roadObject.transform.SetParent(transform,false);
             spatialLowGripMaterial=MapMaterial("Grass","Circuit grass",new Color(.21f,.31f,.13f));
@@ -36,9 +36,11 @@ namespace VectorLab.Research
                 {CircuitScenery.Part.Leaves,Plain("LeafClump","Circuit leaves",new Color(.17f,.34f,.14f))},
             };
             var lamp=MakeMaterial("Circuit lamps",new Color(.1f,1,.3f),true);mapMaterials.Add(lamp);look.Add(CircuitScenery.Part.Lamp,lamp);windowMaterial=look[CircuitScenery.Part.Glass];
-            foreach(var p in CircuitScenery.CreateMeshes())
-            {var drawn=piece("Circuit "+p.Part,p.Mesh,look[p.Part],null);if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;}
-            mapLights.Clear();mapLightFull.Clear();if(DaytimeRenderer==null)return;
+            List<CircuitScenery.Piece> meshes=null;int done=0;
+            var making=Beside(staged,()=>meshes=new List<CircuitScenery.Piece>(CircuitScenery.CreateMeshes()));while(!making.IsCompleted)yield return new Loading("Scenery",.4f,true);making.GetAwaiter().GetResult();
+            foreach(var p in meshes)
+            {yield return new Loading("Scenery",.6f+.3f*done++/meshes.Count);var drawn=piece("Circuit "+p.Part,p.Mesh,look[p.Part],null);if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;}
+            mapLights.Clear();mapLightFull.Clear();if(DaytimeRenderer==null)yield break;
             // Under the roofs on both sides of the main straight.
             foreach(float z in new[]{-90f,0,90})
             {

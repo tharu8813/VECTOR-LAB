@@ -284,6 +284,7 @@ internal static class Program
         yield return ("course-signs",VectorLab.DrivingUxChecks.Signs);
         yield return ("camera-follow",VectorLab.ControlsChecks.Follow);
         yield return ("camera-shake",VectorLab.ControlsChecks.Shake);
+        yield return ("screen-motion",VectorLab.ScreenMotionChecks.Run);
         yield return ("control-settings",VectorLab.ControlsChecks.Settings);
         yield return ("rain-traffic",VectorLab.WeatherChecks.Traffic);
         yield return ("traffic-network",VectorLab.TrafficChecks.Network);

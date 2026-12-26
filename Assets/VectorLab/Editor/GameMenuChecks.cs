@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
-                Volume=.35f,Chimes=.45f,RadioVolume=.25f,LastStation="https://a.test/x",Captions=true,GuideVoice=false,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
+                Volume=.35f,Chimes=.45f,RadioVolume=.25f,LastStation="https://a.test/x",Captions=true,GuideVoice=false,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,Hints=HintStyle.Never,CalmMotion=true,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
                 SeatView=42,ScreenInches=32,ScreenAway=85,SeatSlide=-5,SeatHeight=3,SeatLean=4,EyeHeight=-2,MirrorsOut=6};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
@@ -244,7 +244,7 @@ namespace VectorLab
             foreach(var tab in new[]{MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
             Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");
             menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume","Chimes","RadioVolume","GuideVoice","Captions"})Go(menu,id);
-            Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.5f,"Largest texts");Go(menu,"Captions");Require(!s.Captions&&menu.Note!="","No subtitles at first");menu.Submit();Require(s.Captions,"Subtitles on");
+            Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.5f,"Largest texts");Go(menu,"Hints");menu.Adjust(1);Require(s.Hints==HintStyle.Always&&menu.Note!="","Hints all the time");Go(menu,"CalmMotion");menu.Submit();Require(s.CalmMotion&&menu.Note!="","Less motion");menu.Submit();Go(menu,"Captions");Require(!s.Captions&&menu.Note!="","No subtitles at first");menu.Submit();Require(s.Captions,"Subtitles on");
             Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
             menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
             Go(menu,"Units");menu.Adjust(1);Require(s.Mph,"mph");menu.Show(MenuPage.Driving);
