@@ -144,14 +144,17 @@ namespace VectorLab.Research
             float reach=1f+.35f*Math.Min(1.6f,impulse.magnitude/1500);
             for(int pass=0;pass<2;pass++)
             {
-                if(pass==1&&total<=0){for(int i=0;i<Model.NodeCount;i++)solver.ApplyImpulse(i,impulse*(Model.Node(i).Mass/Session.Rig.SprungMass));return;}
+                if(pass==1&&total<=0){for(int i=0;i<Model.NodeCount;i++)solver.ApplyImpulse(i,impulse*(Model.Node(i).Mass/Session.Rig.SprungMass));Follow();return;}
                 for(int i=0;i<Model.NodeCount;i++)
                 {
                     var d=solver.Position(i)-at;d.y*=.6f;float q=1-d.sqrMagnitude/(reach*reach);if(q<=0)continue;float w=q*Model.Node(i).Mass;
                     if(pass==0)total+=w;else solver.ApplyImpulse(i,impulse*(w/total));
                 }
             }
+            Follow();
         }
+        // Its speed right after a push, so that nobody meets it as it was before.
+        public void Follow(){Velocity=Session.Rig.Solver.Momentum()/Session.Rig.SprungMass;}
         // Moves of the nodes against the cabin, for a finer skin: copies the pose of this tick.
         public void CopyNodes(Vector3[] into){for(int i=0;i<into.Length;i++)into[i]=Session.Rig.Solver.Position(i);}
         public RefinedComponentGraph Parts=>parts;

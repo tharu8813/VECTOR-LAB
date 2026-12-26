@@ -255,6 +255,7 @@ internal static class Program
         yield return ("dent-probe",VectorLab.BodyWobbleChecks.DentProbe);
         yield return ("town-body",VectorLab.TownBodyChecks.Alone);
         yield return ("town-kinds",VectorLab.TownKindsChecks.Run);
+        yield return ("town-weights",VectorLab.TownWeightChecks.Run);
         yield return ("town-body-cost",VectorLab.TownBodyChecks.Cost);
         yield return ("town-body-traffic",VectorLab.TownBodyChecks.Traffic);
         yield return ("town-body-crash",VectorLab.TownBodyChecks.Crash);

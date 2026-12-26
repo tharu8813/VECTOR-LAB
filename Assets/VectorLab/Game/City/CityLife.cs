@@ -255,7 +255,12 @@ namespace VectorLab.Research
         {
             for(int s=0;s<session.MovingSlots;s++)slotCar[s]=-1;besidePlayer??=car=>true;keepPlayer??=(slot,k)=>slotCar[slot]=k;Surround(session,besidePlayer,keepPlayer);BeginBodies();
         }
-        public const double CarMass=1500,CarInertia=2600;
+        // Of the frame that all cars share. Blows are worked out on it, so what one car gives another is
+        // turned from the weight of the one into that of the other: momentum is kept as the real cars have it.
+        // What poles bear is measured on the frame itself.
+        public const double CarMass=CarSpec.FrameMass,CarInertia=2600;
+        private static double Weight(Car car)=>CarCatalog.All[car.Model].Spec.MassRatio;
+        private static Vector3 Passed(Vector3 push,double from,double to)=>push*(float)(from/to);
         // Reads the pushes of that tick, then moves the town on.
         public void After(RefinedSpatialDrivingSession session)
         {
@@ -263,7 +268,7 @@ namespace VectorLab.Research
             for(int s=0;s<session.MovingSlots;s++)
             {
                 if(slotCar[s]<0)continue;
-                var push=session.MovingReceived(s);push.y=0;if(push.sqrMagnitude<.25f)continue;Struck(Cars[slotCar[s]],push,session.Center);
+                var push=session.MovingReceived(s);push.y=0;if(push.sqrMagnitude<.25f)continue;Meet(session,Cars[slotCar[s]],push);
             }
             double angle=Math.Atan2(session.Heading.z,session.Heading.x);
             met=session.ObstacleField;
@@ -328,9 +333,10 @@ namespace VectorLab.Research
                     var to=other.Body.Position-b.Position;to=to.Normalized;
                     var theirs=other.Loose?other.Velocity:other.Body.Velocity;double closing=TrafficVector.Dot(car.Velocity-theirs,to);if(closing<=.3)continue;
                     if(!other.Loose)LetGo(other);Wake(other);
-                    car.Velocity-=to*(closing*.55);other.Velocity+=to*(closing*.55);
+                    // The light one gives way.
+                    double share=Weight(car)/(Weight(car)+Weight(other));car.Velocity-=to*(closing*1.1*(1-share));other.Velocity+=to*(closing*1.1*share);
                     var of=other.Body.Forward;Dent(other,new Vector3((float)(TrafficVector.Dot(to,of.Left)*other.Body.Width*.45),.6f,(float)(-TrafficVector.Dot(to,of)*other.Body.Length*.45)),
-                        new Vector3((float)-TrafficVector.Dot(to,of.Left),0,(float)TrafficVector.Dot(to,of))*(float)(closing*CarMass*.5));
+                        new Vector3((float)-TrafficVector.Dot(to,of.Left),0,(float)TrafficVector.Dot(to,of))*(float)(closing*CarMass*share));
                 }
             }
             if(SpatialCityParking.Inside(b.Position.X,b.Position.Z))car.Ground=SpatialCity.Height(b.Position.X,car.Ground,b.Position.Z,out _,out _);else car.Ground=0;

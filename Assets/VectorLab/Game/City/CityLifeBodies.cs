@@ -160,7 +160,7 @@ namespace VectorLab.Research
                 for(int s=0;s<rig.Session.MovingSlots;s++)
                 {
                     int k=rigSlots[i,s];if(k<0)continue;var push=rig.Session.MovingReceived(s);push.y=0;if(push.sqrMagnitude<.25f)continue;
-                    Shock(rig.Car,push.magnitude);Struck(Cars[k],push,rig.Center);
+                    push=Meet(rig.Session,Cars[k],push);rig.Follow();Shock(rig.Car,push.magnitude);
                 }
                 if(met!=null)for(int s=0;s<SpatialObstacleField.Slots;s++)
                 {
@@ -169,7 +169,22 @@ namespace VectorLab.Research
                 }
             }
         }
-        // Another car pushed this one, Ns, from over there.
+        // Steel gives way: whoever is struck leaves the other by no more than this, m/s.
+        private const double Rebound=1;
+        // What the body of one car gave to another in a tick, Ns for its frame. A light car is quicker than the heavy one that
+        // pushes it before that one can feel it; what would throw it off too fast goes back to where it came from. Gives back what was passed on.
+        private Vector3 Meet(RefinedSpatialDrivingSession by,Car car,Vector3 push)
+        {
+            double size=push.magnitude,mine=by.Car.MassRatio,theirs=Weight(car),gain=mine/(theirs*CarMass);var n=push/(float)size;Pose(car,Alpha,out _,out _,out var v);
+            var solver=by.Rig.Solver;var pace=solver.Momentum()/by.Rig.SprungMass;double apart=v.X*n.x+v.Z*n.z-pace.x*n.x-pace.z*n.z,over=apart+size*gain-Math.Max(apart,Rebound);
+            if(over>0)
+            {
+                double back=Math.Min(size,over/(gain+1/CarMass));size-=back;var model=by.Rig.Model;
+                for(int i=0;i<model.NodeCount;i++)solver.ApplyImpulse(i,n*(float)(back*model.Node(i).Mass/by.Rig.SprungMass));
+            }
+            push=n*(float)size;Struck(car,Passed(push,mine,theirs),by.Center);return push;
+        }
+        // Another car pushed this one, Ns for the frame's mass, from over there.
         private void Struck(Car car,Vector3 push,Vector3 from)
         {
             if(!car.Loose)
