@@ -20,7 +20,9 @@ namespace VectorLab.Research
             // Fronts of shops and what stands before them, letters on signs and on windows.
             Storefront, Letters, WindowText,
             // Tyre tracks, oil and mended places on the roads.
-            Wear }
+            Wear,
+            // Old stones on the paths of the parks.
+            Cobbles }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.

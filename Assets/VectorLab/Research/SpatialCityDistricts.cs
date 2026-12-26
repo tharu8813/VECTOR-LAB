@@ -249,14 +249,14 @@ namespace VectorLab.Research
         {
             float mx=(x0+x1)*.5f,mz=(z0+z1)*.5f,y=Base+.01f;bool large=x1-x0>150;
             // Two paths that cross, and a pond in one half of the large one.
-            sheets.Add((mx-2.4f,mx+2.4f,z0,z1,y,Part.Pavement));sheets.Add((x0,x1,mz-2.2f,mz+2.2f,y,Part.Pavement));
+            sheets.Add((mx-2.4f,mx+2.4f,z0,z1,y,Part.Cobbles));sheets.Add((x0,x1,mz-2.2f,mz+2.2f,y,Part.Cobbles));
             Pool(mx,mz,4.2f);float px=x0+(x1-x0)*.24f,pz=z0+(z1-z0)*.72f,pr=large?16:0;
             if(large)
             {
-                Pool(px,pz,pr);Pavilion(px+pr+7,pz,3.2f);sheets.Add((px+pr+1,px+pr+13,pz-5,pz+5,y,Part.Pavement));
+                Pool(px,pz,pr);Pavilion(px+pr+7,pz,3.2f);sheets.Add((px+pr+1,px+pr+13,pz-5,pz+5,y,Part.Cobbles));
                 // A field to play on, and a second path.
                 sheets.Add((mx+16,x1-14,z0+10,mz-9,y,Part.Sand));Goal(mx+17.5f,(z0+10+mz-9)*.5f,1);Goal(x1-15.5f,(z0+10+mz-9)*.5f,-1);
-                sheets.Add((mx+(x1-mx)*.5f-1.5f,mx+(x1-mx)*.5f+1.5f,mz,z1,y,Part.Pavement));
+                sheets.Add((mx+(x1-mx)*.5f-1.5f,mx+(x1-mx)*.5f+1.5f,mz,z1,y,Part.Cobbles));
             }
             for(int k=0;k<(large?230:46);k++)
             {
@@ -293,7 +293,7 @@ namespace VectorLab.Research
         }
         private static void Garden(float x0,float x1,float z0,float z1)
         {
-            float mz=(z0+z1)*.5f,y=Base+.01f;sheets.Add((x0,x1,mz-1.6f,mz+1.6f,y,Part.Pavement));foreach(float p in new[]{.3f,.7f})sheets.Add((x0+(x1-x0)*p-1.3f,x0+(x1-x0)*p+1.3f,z0,z1,y,Part.Pavement));
+            float mz=(z0+z1)*.5f,y=Base+.01f;sheets.Add((x0,x1,mz-1.6f,mz+1.6f,y,Part.Cobbles));foreach(float p in new[]{.3f,.7f})sheets.Add((x0+(x1-x0)*p-1.3f,x0+(x1-x0)*p+1.3f,z0,z1,y,Part.Cobbles));
             PathLamps(true,mz,x0,x1,2.1f);float px=x0+(x1-x0)*.5f;Pavilion(px,z1-9,2.6f);sheets.Add((px-9,px+9,z0+4,mz-4,y,Part.Sand));
             // Swings and a slide.
             foreach(float s in new[]{-6.5f,-2.5f})foreach(float e in new[]{-1f,1f})bars.Add((new Vector3(px+s+e*.05f,Base,z0+10+e),new Vector3(px+s,Base+2.3f,z0+10),.05f,.05f,Part.RoofRed,6));

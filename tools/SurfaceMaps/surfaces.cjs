@@ -1,4 +1,6 @@
 // Pictures for the ground, buildings and trees: node surfaces.cjs <folder> [name...]
+// Some take their grain from photographs of ambientcg.com (CC0, see docs/assets.md):
+// raw.ps1 turns each .jpg into <name>.raw, and PHOTOS names the folder with them.
 // Everything repeats without a seam. "Detail" pictures hold the close-up grain
 // the way HDRP/Lit reads it: brightness, normal y, smoothness, normal x.
 const fs=require("fs"),path=require("path"),zlib=require("zlib");
@@ -71,6 +73,15 @@ class Canvas{
       const k=(Math.abs(t)<.07?1.25:t>0?1.06:.9)*(.92+.12*s);this.dot(p,q,[c[0]*k,c[1]*k,c[2]*k]);
     }
   }
+  // A leaf cut out of a photograph, seen from the side as much as "thin" says.
+  stamp(x,y,a,l,thin,kind,c){
+    const W=this.W,H=this.H;x*=W;y*=H;l*=W;const ca=Math.cos(a),sa=Math.sin(a),{p,o}=kind;
+    for(let q=Math.floor(y-l);q<=y+l;q++)for(let r=Math.floor(x-l);r<=x+l;r++){
+      const s=((r+.5-x)*ca+(q+.5-y)*sa)/l,t=(-(r+.5-x)*sa+(q+.5-y)*ca)/(l*thin);if(Math.abs(s)>1||Math.abs(t)>1)continue;
+      const px=Math.floor(kind.x+t*kind.r),py=Math.floor(kind.y+s*kind.r);if(o.lum(px,py)<.5)continue;
+      const k=p.get(px,py),f=(t>0?1.07:.91)*(.94+.10*s);this.dot(r,q,[c[0]*f*k[0]/kind.mean[0],c[1]*f*k[1]/kind.mean[1],c[2]*f*(.5+.5*k[2]/kind.mean[2])]);
+    }
+  }
   save(name){
     const {w,h}=this,o=new Float32Array(w*h*4);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -90,13 +101,16 @@ function relief(name,w,h,metresX,metresY,m,step=5){
   save(name,w,h,c);save(name+"Normal",w,h,o);
 }
 function front(name,o){
-  const n=1024,m=new Float32Array(n*n*5),mask=new Float32Array(n*n*4),night=new Float32Array(n*n*4);
+  const n=o.brick?2048:1024,m=new Float32Array(n*n*5),mask=new Float32Array(n*n*4),night=new Float32Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const u=(x+.5)/n,v=(y+.5)/n,i=Math.floor(u*4),j=Math.floor(v*4),X=(u*4-i)*3.2,Y=(v*4-j)*3.3,q=y*n+x;
     const dirt=fbm(u,v,5,5,5,11),run=fbm(u,v,60,4,3,23),grit=hash(x,y,9),id=hash(i,j,o.wall[0]*1000|0),id2=hash(i,j,77);
     let c=o.wall.map(k=>k*(.90+.22*(dirt-.5)+.10*(run-.5)+.05*(grit-.5))),h=0,shine=.25,metal=0,light=[0,0,0],ao=1;
-    if(o.brick){const by=Y/.075,row=Math.floor(by),bx=X/.215+(row&1)*.5,col=Math.floor(bx),e=Math.min((by-row)*.075,(1-by+row)*.075,(bx-col)*.215,(1-bx+col)*.215),t=hash(wrap(col+i*15,60),row+j*44,3),k=smooth(.003,.009,e);
-      c=mix3([.50,.47,.43],o.wall.map(a=>a*(.72+.55*t)*(.9+.2*(grit-.5))),k);h=.006*k;}
+    if(o.brick){
+      // Five by eleven photographs of 2.4 by 1.2 m. The fine grain of the same bricks lies over them as BrickDetail.
+      // The joints of the photograph are nearly as dark as its bricks: pale ones can be told apart across a street.
+      const p=photo("Bricks105"),b=p.at(u*5,v*11,5),up=smooth(.70,.78,photo("Bricks105","Displacement").at(u*5,v*11,5)[1]),l=(b[0]*.3+b[1]*.59+b[2]*.11)/.605,f=.93+.24*(dirt-.5)+.12*(run-.5);
+      c=b.map((a,q)=>mix([.56,.53,.48][q]*(.55+.45*l),a*[.60,.44,.45][q]*Math.pow(l,.9),up)*f);}
     if(o.tile){const e=Math.min(Math.abs(((X/.64)%1)-.5),1)*0+Math.min((X/.64%1)*.64,(1-X/.64%1)*.64,(Y/.33%1)*.33,(1-Y/.33%1)*.33),k=smooth(.004,.010,e);c=c.map(a=>a*(.72+.28*k)*(.95+.1*hash(Math.floor(X/.64)+i*5,Math.floor(Y/.33)+j*10,4)));h=.004*k;shine=.42;}
     const inX=X>o.x0&&X<o.x1,inY=Y>o.y0&&Y<o.y1;
     if(o.band&&!inY){c=c.map(a=>a*.97);const e=Math.min((X/1.6%1)*1.6,(1-X/1.6%1)*1.6);h=.01*smooth(.008,.016,e);c=c.map(a=>a*(.8+.2*smooth(.006,.014,e)));}
@@ -119,10 +133,43 @@ function front(name,o){
       }
       if(o.rail&&Y<o.y0+.95&&Y>o.y0+.05){const bar=Math.abs((X/.16%1)-.5)*.16;if(bar<.012||Y>o.y0+.90){c=[.60,.61,.61];h=-.01;shine=.5;metal=.4;light=[0,0,0];}}
     }
-    m.set([c[0]*mix(1,ao,.35),c[1]*mix(1,ao,.35),c[2]*mix(1,ao,.35),h,shine],q*5);mask.set([metal,ao,1,shine],q*4);night.set([...light,1],q*4);
+    m.set([c[0]*mix(1,ao,.35),c[1]*mix(1,ao,.35),c[2]*mix(1,ao,.35),h,shine],q*5);mask.set([metal,ao,inX&&inY||o.sill&&h>.04?0:1,shine],q*4);night.set([...light,1],q*4);
   }
   relief(name,n,n,12.8,13.2,m);save(name+"Mask",n,n,mask);save(name+"Lights",n,n,night);
 }
+// A photograph of a surface; v = 0 is its lower edge, as in the pictures here.
+const photos={};
+function photo(name,kind="Color"){
+  const key=name+"_2K-JPG_"+kind;if(photos[key])return photos[key];
+  if(!process.env.PHOTOS)throw new Error("PHOTOS must name the folder with "+key+".raw");
+  const b=fs.readFileSync(path.join(process.env.PHOTOS,key+".raw")),w=b.readInt32LE(0),h=b.readInt32LE(4);
+  const px=(x,y)=>8+((h-1-wrap(y,h))*w+wrap(x,w))*4,get=(x,y)=>{const i=px(x,y);return [b[i+2]/255,b[i+1]/255,b[i]/255];};
+  const lum=(x,y)=>{const i=px(x,y);return (b[i+2]*.3+b[i+1]*.59+b[i]*.11)/255;};
+  // The mean of a patch of that many pixels around a place.
+  const at=(u,v,s=1)=>{const x0=Math.round(u*w-s/2),y0=Math.round(v*h-s/2),n=Math.max(1,Math.round(s)),o=[0,0,0];for(let j=0;j<n;j++)for(let i=0;i<n;i++){const c=get(x0+i,y0+j);o[0]+=c[0];o[1]+=c[1];o[2]+=c[2];}return o.map(c=>c/n/n);};
+  const mean=[0,0,0];let n=0;for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){const c=get(x,y);mean[0]+=c[0];mean[1]+=c[1];mean[2]+=c[2];n++;}
+  return photos[key]={w,h,get,lum,at,mean:mean.map(c=>c/n)};
+}
+// Brightness blurred over a box of that many pixels, across the edges.
+function blurred(p,size){
+  const {w,h}=p,r=size>>1,n=2*r+1;let a=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)a[y*w+x]=p.lum(x,y);
+  const o=new Float32Array(w*h);
+  for(let y=0;y<h;y++){let s=0;for(let i=-r;i<=r;i++)s+=a[y*w+wrap(i,w)];for(let x=0;x<w;x++){o[y*w+x]=s/n;s+=a[y*w+wrap(x+r+1,w)]-a[y*w+wrap(x-r,w)];}}
+  for(let x=0;x<w;x++){let s=0;for(let i=-r;i<=r;i++)s+=o[wrap(i,h)*w+x];for(let y=0;y<h;y++){a[y*w+x]=s/n;s+=o[wrap(y+r+1,h)*w+x]-o[wrap(y-r,h)*w+x];}}
+  return a;
+}
+// The grain of a photograph for a surface that is about that bright. HDRP/Lit squares the
+// brightness of a detail picture and moves towards black or white by it: this is the way back.
+// What is wider than "even" pixels stays out, for it would show the repeats.
+function photoDetail(name,from,bright,{even=512,contrast=1,shine=.5,relief=1}={}){
+  const p=photo(from),q=photo(from,"NormalGL"),r=photo(from,"Roughness"),{w,h}=p,base=blurred(p,even),o=new Float32Array(w*h*4),rough=r.mean[1];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const k=1+(p.lum(x,y)/base[y*w+x]-1)*contrast,d=k<1?-Math.sqrt(1-Math.max(k,0)):Math.sqrt(Math.min(1,bright*(k-1)/(1-bright))),n=q.get(x,y);
+    o.set([d*.5+.5,(n[1]-.5)*relief+.5,.5-(r.get(x,y)[1]-rough)*shine,(n[0]-.5)*relief+.5],(y*w+x)*4);
+  }
+  save(name,w,h,o);
+}
+function photoNormal(name,from){const p=photo(from,"NormalGL"),{w,h}=p,o=new Float32Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++)o.set([...p.get(x,y),1],(y*w+x)*4);save(name,w,h,o);}
 const all={
   // 24 m of worn runway: paving lanes, patches, tar lines and stains.
   Asphalt(){color("Asphalt",2048,2048,(u,v)=>{
@@ -132,17 +179,18 @@ const all={
     const pale=smooth(.62,.8,fbm(u,v,9,9,4,65));g+=.035*pale;
     const oil=smooth(.74,.92,fbm(u,v,7,7,5,77));g=mix(g,g*.94,oil);
     return [g*1.0,g*.995,g*.975];});},
-  // 1.5 m of stones in bitumen.
-  AsphaltDetail(){detail("AsphaltDetail",1024,1.5,(u,v)=>{
-    const a=cells(u,v,110,110,3),b=cells(u,v,190,190,9),s=1-smooth(.15,.6,a[0]),t=1-smooth(.15,.55,b[0]);
-    const h=Math.max(s*(.55+.45*a[2]),t*.55*b[2]),pit=smooth(.62,.75,fbm(u,v,24,24,3,5));
-    return [h*.0026-.0016*pit,.42+.20*h*(.4+a[2])-.10*pit+.05*(noise(u,v,60,60,2)-.5),.5+.10*h-.1*pit];});},
+  // 3.2 m of bitumen, from a photograph.
+  AsphaltDetail(){photoDetail("AsphaltDetail","Asphalt033",.31,{even:200,contrast:2.4,shine:.8,relief:1.3});},
   // 12 m of cast slabs, 6 m each.
   Concrete(){color("Concrete",1024,1024,(u,v)=>{
     const cloud=fbm(u,v,4,4,6,4),fine=fbm(u,v,40,40,3,14),x=Math.abs(((u*2)%1)-.5)*6,y=Math.abs(((v*2)%1)-.5)*6;
-    let g=.60+.15*(cloud-.5)+.08*(fine-.5)+.03*(hash(Math.floor(u*2),Math.floor(v*2),8)-.5);
+    // The trowel left its marks: a photograph, wide enough to look different in every slab.
+    const p=photo("Concrete034"),cast=p.at(u*1.5+.13,v*3,3)[1]/p.mean[1]-1;
+    let g=.60+.13*(cloud-.5)+.05*(fine-.5)+.55*cast+.03*(hash(Math.floor(u*2),Math.floor(v*2),8)-.5);
     const joint=1-smooth(.012,.03,3-Math.max(x,y));g*=1-.45*joint;g*=1-.12*smooth(2.4,3,Math.max(x,y));
     const stain=smooth(.60,.78,fbm(u,v,6,3,4,40));g*=1-.16*stain;return [g,g*.985,g*.95];});},
+  // 3.2 by 1.6 m of cast concrete, from a photograph; ConcreteDetail is plain grain for sand and rock.
+  CastDetail(){photoDetail("CastDetail","Concrete034",.60,{even:400,contrast:1.35,shine:.6});},
   ConcreteDetail(){detail("ConcreteDetail",512,1.5,(u,v)=>{
     const f=fbm(u,v,12,12,6,3),c=cells(u,v,34,34,6),hole=(1-smooth(.08,.16,c[0]))*(c[2]>.72?1:0);
     return [.0022*f-.0016*hole,.5+.22*(f-.5)-.18*hole,.5-.1*hole+.1*(f-.5)];});},
@@ -153,16 +201,9 @@ const all={
     let c=mix3([.255,.300,.135],[.335,.355,.180],smooth(.34,.66,big));
     c=mix3(c,[.44,.41,.235],.55*smooth(.55,.74,mid));c=mix3(c,[.20,.285,.105],.5*smooth(.60,.72,fbm(u,v,24,24,3,15)));
     c=mix3(c,[.36,.30,.215],.6*smooth(.68,.78,fbm(u,v,30,30,4,16)));
-    const k=(.80+.40*fine)*(.62+.76*tuft)*(.80+.40*leaf);return [c[0]*k,c[1]*k,c[2]*k];});},
-  // 2.5 m of blades lying over each other.
-  GrassDetail(){
-    const n=1024,h=new Float32Array(n*n),t=new Float32Array(n*n).fill(.22),r=randoms(5);
-    for(let i=0;i<26000;i++){
-      let x=r()*n,y=r()*n,a=r()*6.283;const l=18+r()*44,bend=(r()-.5)*.05,z=.35+.65*i/26000,shade=.28+.50*r();
-      for(let s=0;s<l;s+=.6){a+=bend*.6;x+=Math.cos(a)*.6;y+=Math.sin(a)*.6;const w=1.7*(1-s/l)+.4;
-        for(let o=-w;o<=w;o+=.6){const q=wrap(Math.round(y+Math.cos(a)*o),n)*n+wrap(Math.round(x-Math.sin(a)*o),n);h[q]=z*(1-.35*Math.abs(o)/w)*Math.sin(Math.PI*(.15+.85*s/l));t[q]=shade*(1-.18*Math.abs(o)/w);}}
-    }
-    detail("GrassDetail",n,2.5,(u,v)=>{const q=Math.floor(v*n)*n+Math.floor(u*n);return [h[q]*.007,t[q]+.10*(noise(u,v,9,9,3)-.5),.5];});},
+    const k=(.80+.40*fine)*(.76+.48*tuft)*(.88+.24*leaf);return [c[0]*k,c[1]*k,c[2]*k];});},
+  // 2.2 m of lawn, from a photograph.
+  GrassDetail(){photoDetail("GrassDetail","Grass005",.32,{even:300,contrast:1.35,shine:.3});},
   // Across the 9.2 m wide strip, 18.4 m along. The edge is ragged.
   DirtRoad(){color("DirtRoad",1024,2048,(u,v)=>{
     const x=(u-.5)*9.2,wander=.35*(noise(.5,v,1,3,5)-.5),d=Math.abs(x+wander);
@@ -188,7 +229,8 @@ const all={
     if(sheet>.04&&sheet<.07&&Math.abs(rib-.65)<.1)g*=.75;
     return [g,g*.995,g*.98];});},
   CladdingNormal(){detail("CladdingNormal",1024,6,(u,v)=>{const rib=(u*24)%1;return [-.028*smooth(0,.08,rib)*smooth(.32,.24,rib)+.0006*fbm(u,v,30,30,2,1),0,0];},true);},
-  Bark(){color("Bark",512,512,(u,v)=>{const w=u+.05*(fbm(u,v,3,5,3,8)-.5),r=Math.abs(2*fbm(w,v,18,3,4,3)-1),f=fbm(u,v,30,18,3,4);const g=(.62+.34*smooth(0,.42,r))*(.62+.62*f);return [.40*g,.36*g,.31*g];});},
+  // 0.8 by 1.6 m of bark, from a photograph.
+  Bark(){const p=photo("Bark001"),b=blurred(p,512),m=p.mean[1];color("Bark",p.w,p.h,(u,v)=>{const x=Math.floor(u*p.w),y=Math.floor(v*p.h),k=.62*m/b[y*p.w+x]+.12;return p.get(x,y).map((c,i)=>c*k*[1.02,.95,.85][i]);});photoNormal("BarkNormal","Bark001");},
   // A fir branch: the stem runs up the middle.
   FirBranch(){
     const p=new Canvas(512,512,[.13,.19,.085]),r=randoms(9);
@@ -203,12 +245,18 @@ const all={
     twig(.5,.86,Math.PI/2,.10,false);p.line(.5,0,.5,.92,.007,.002,[.25,.18,.115]);p.save("FirBranch");},
   // Four bunches of broad leaves: in the shade, two in the light, a thin yellowish one.
   LeafClump(){
-    const p=new Canvas(1024,1024,[.17,.215,.085]),r=randoms(21),kinds=[[.62,300,[1,1,1.05]],[1,250,[1,1,1]],[1.22,230,[1.04,1,.92]],[1.08,150,[1.32,1.08,.9]]];
+    // Six leaves of a photograph, each in its own cell.
+    const from=photo("LeafSet009"),holes=photo("LeafSet009","Opacity"),leaves=[];
+    for(let j=0;j<2;j++)for(let i=0;i<3;i++){
+      let x0=1e9,x1=0,y0=1e9,y1=0,n=0,s=[0,0,0];const cw=from.w/3,ch=from.h/2;
+      for(let y=Math.floor(j*ch);y<(j+1)*ch-1;y+=2)for(let x=Math.floor(i*cw);x<(i+1)*cw-1;x+=2)if(holes.lum(x,y)>.5){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);const c=from.get(x,y);s=s.map((a,q)=>a+c[q]);n++;}
+      leaves.push({p:from,o:holes,x:(x0+x1)/2,y:(y0+y1)/2,r:Math.max(x1-x0,y1-y0)/2,mean:s.map(a=>a/n)});}
+    const p=new Canvas(2048,2048,[.17,.215,.085]),r=randoms(21),kinds=[[.62,300,[1,1,1.05]],[1,250,[1,1,1]],[1.22,230,[1.04,1,.92]],[1.08,150,[1.32,1.08,.9]]];
     kinds.forEach(([k,n,tint],q)=>{
       const x0=q%2*.5+.25,y0=(q>>1)*.5+.25;
       for(let i=0;i<9;i++){const a=r()*6.283,l=.11+.10*r();p.line(x0,y0,x0+Math.cos(a)*l,y0+Math.sin(a)*l,.0032,.0012,[.20,.16,.115]);}
       for(let i=0;i<n;i++){const z=i/n,a=r()*6.283,d=.215*Math.sqrt(r())*(.86+.14*Math.sin(3*a+q*2+1)),g=k*(.45+.6*z)*(.75+.5*r()),b=r();
-        p.leaf(x0+Math.cos(a)*d,y0+Math.sin(a)*d,r()*6.283,.017+.010*r(),.0075+.004*r(),[(.190+.075*b)*g*tint[0],(.262+.03*b)*g*tint[1],.095*g*tint[2]]);}});
+        p.stamp(x0+Math.cos(a)*d,y0+Math.sin(a)*d,r()*6.283,.017+.009*r(),.45+.5*r(),leaves[Math.floor(r()*6)],[(.190+.075*b)*g*tint[0],(.262+.03*b)*g*tint[1],.095*g*tint[2]]);}});
     p.save("LeafClump");},
   // 60 m of far forest edge, 15 m high.
   TreeLine(){
@@ -249,6 +297,7 @@ const all={
   // with its relief, its metal and shine, and its windows lit at night.
   Office(){front("Office",{wall:[.60,.58,.54],x0:.16,x1:3.04,y0:.95,y1:2.85,bars:3,glass:[.12,.17,.20],band:1,lit:.42});},
   Brick(){front("Brick",{wall:[.47,.24,.17],x0:.75,x1:2.45,y0:.9,y1:2.55,bars:2,glass:[.13,.16,.17],brick:1,sill:1,lit:.38});},
+  BrickDetail(){photoDetail("BrickDetail","Bricks105",.45,{even:9,contrast:1.2,shine:.5});},
   Tile(){front("Tile",{wall:[.72,.70,.65],x0:.5,x1:2.7,y0:.85,y1:2.6,bars:2,glass:[.12,.16,.19],tile:1,sill:1,lit:.4});},
   Glass(){front("Glass",{wall:[.20,.23,.26],x0:.05,x1:3.15,y0:.06,y1:3.24,bars:2,glass:[.12,.165,.19],spandrel:1,lit:.35});},
   Apartment(){front("Apartment",{wall:[.80,.78,.72],x0:.22,x1:2.98,y0:.42,y1:2.82,bars:3,glass:[.15,.19,.21],rail:1,lit:.5});},
@@ -266,6 +315,8 @@ const all={
     }
     relief("Pavers",n,n,2,2,m);
   },
+  // 1 by 2 m of old stones with moss between, for the paths of the parks, from a photograph.
+  Cobbles(){const p=photo("PavingStones138");color("Cobbles",p.w,p.h,(u,v)=>{const c=p.get(Math.floor(u*p.w),Math.floor(v*p.h)),g=c[0]*.3+c[1]*.59+c[2]*.11,moss=smooth(.03,.16,c[1]-c[2]);return c.map(a=>mix(a,g,.35+.3*moss)*(.66-.10*moss));});photoNormal("CobblesNormal","PavingStones138");},
   // Leather, 25 cm of it: pebbles with creases between.
   Leather(){
     const n=1024,m=new Float32Array(n*n*5);

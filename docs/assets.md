@@ -40,3 +40,18 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 - Full notes: `Assets/VectorLab/Game/City/Fleet-license.txt`; it has to travel with every release.
 - Changes: see the end of that file. Decals with writing were left out.
 - Result: `Fleet.bytes` (SHA-256 `d92fa5cae8709bae0858e753ff38fcfc5fd1024da3f67f96f9861764b72be983`) and `Props.bytes` (`3e44028bb77b916bc981e4add0d213d7a2d559f7fc06b9212a8e82b3d87132f5`) with their pictures in `Assets/VectorLab/Game/City/Resources/Fleet/`, made by `make.cjs`, `props.cjs` and `jpg.ps1` in `tools/FleetImport` with `VECTOR_FLEET` naming the folder of the unpacked downloads. +X right, +Y up from the ground, +Z forward, metres.
+
+## Photographed surfaces (ground, walls and trees)
+
+- Source: [ambientCG](https://ambientcg.com), 2K-JPG packages, downloaded on 2026-12-26. Zip SHA-256:
+  - Asphalt033 `ad7193b7635b1c7e20c1b70e3d55d0cf68166dd98c7b4c43850d13ffa1ac1b42`
+  - Bark001 `bb7b274ed01fa4ec0a5df3d6ce6aa2bd613831f88fe6a747c54f7f3f9a92cc85`
+  - Bricks105 `15056e8914909386c38a5d8e9a90b42f6bfae2749d2543a7bb423ff0ecf78060`
+  - Concrete034 `fafd7cd3aee2b703abbb12b7810ef565ab76ac7ea3b1ea9a73b088e423e670b3`
+  - Grass005 `89183d8dceabc3c23a26978f426e1662143dd2f84f1dc3586a1592d101e5234b`
+  - LeafSet009 `10768ea431448f81285e6e0348c8e95cb3c22ddc3c1d1439b3ae29b0e54217cc`
+  - PavingStones138 `fe4eba57099a904f120a23041ef0caa3d20cf2a48191594ca1bb3479493561ee`
+- License: CC0 1.0, nothing has to be named; we thank them anyway.
+- Use: grain of roads (Asphalt033), brick fronts (Bricks105), concrete, gutters, plastered fronts and paving blocks (Concrete034), lawns (Grass005), trunks (Bark001), leaves (LeafSet009), paths of the parks (PavingStones138).
+- Changes: colours toned to the town, wide spots evened out so that repeats do not show, most of them turned into HDRP detail pictures over our own wide pictures, leaves cut out and put together in bunches.
+- Result: `AsphaltDetail`, `Brick*`, `CastDetail`, `Concrete`, `GrassDetail`, `Bark*`, `LeafClump` and `Cobbles*` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, made by `tools/SurfaceMaps/raw.ps1` for each .jpg and then `node tools/SurfaceMaps/surfaces.cjs <Surfaces folder> <Name...>` with `PHOTOS` naming the folder of the .raw files.

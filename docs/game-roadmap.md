@@ -344,6 +344,7 @@
 | 도시의 사람들 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), 어른 16명과 걷기·달리기·서 있기·통화·대화·앉기 동작 | MIT, 변경함. 라이선스 전문 `Assets/VectorLab/Game/City/Rocketbox-license.txt`를 배포본에 함께 넣어야 한다. |
 | 소화전, 쓰레기통, 배전함, 화분, 맨홀 뚜껑 | [Poly Haven](https://polyhaven.com/models) | CC0, 변경함. `Assets/VectorLab/Game/City/Resources/Street/` |
 | 교통 차량 12종, 주유기와 주유건, 우산 | Sketchfab: Generic passenger car pack과 Generic civil service vehicles pack(Comrade1280), Fuel dispenser(Horrd), Elegant umbrella(Araon) | CC BY 4.0, 변경함. `Assets/VectorLab/Game/City/Fleet-license.txt`를 배포본에 함께 넣어야 한다. 자세한 내용은 `docs/assets.md` |
+| 도로, 벽돌, 콘크리트, 잔디, 나무껍질, 나뭇잎, 공원 돌길의 사진 재질 7종 | [ambientCG](https://ambientcg.com) | CC0, 변경함. 이름과 해시는 `docs/assets.md` |
 
 ## 주요 위험
 

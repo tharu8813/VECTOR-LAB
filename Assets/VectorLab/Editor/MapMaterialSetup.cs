@@ -71,23 +71,25 @@ namespace VectorLab
                 // Both sides take the light of the crown, not of the single leaf card.
                 if(twoSided){material.SetFloat("_DoubleSidedEnable",1);material.SetFloat("_DoubleSidedNormalMode",2);}
             }
-            Make("Asphalt","Asphalt",24,.30f,"AsphaltDetail",1.5f);
-            var wet=Make("WetAsphalt","Asphalt",24,1,"AsphaltDetail",1.5f);wet.SetTexture("_MaskMap",Picture("PuddleMask"));wet.SetColor("_BaseColor",new Color(.52f,.53f,.55f));
+            Make("Asphalt","Asphalt",24,.30f,"AsphaltDetail",3.2f);
+            var wet=Make("WetAsphalt","Asphalt",24,1,"AsphaltDetail",3.2f);wet.SetTexture("_MaskMap",Picture("PuddleMask"));wet.SetColor("_BaseColor",new Color(.52f,.53f,.55f));
             wet.SetFloat("_DetailAlbedoScale",.8f);wet.SetFloat("_DetailNormalScale",.55f);wet.SetFloat("_DetailSmoothnessScale",.5f);
-            Make("Concrete","Concrete",12,.28f,"ConcreteDetail",1.5f);
-            var turf=Make("Grass","Grass",48,.08f,"GrassDetail",2.5f);turf.SetFloat("_DetailAlbedoScale",1.5f);turf.SetColor("_BaseColor",new Color(.86f,.80f,.80f));
+            // The photograph of cast concrete is twice as wide as it is high.
+            void Cast(Material m,float wide,float high){m.SetTexture("_DetailMap",Picture("CastDetail"));m.SetTextureScale("_DetailMap",new Vector2(wide,high));}
+            Cast(Make("Concrete","Concrete",12,.28f,"CastDetail"),1/3.2f,1/1.6f);
+            var turf=Make("Grass","Grass",48,.08f,"GrassDetail",2.2f);turf.SetColor("_BaseColor",new Color(.86f,.80f,.80f));
             var road=Make("DirtRoad","DirtRoad",0,.14f,"GravelDetail");road.SetTextureScale("_DetailMap",new Vector2(4.6f,9.2f));Cut(road,false);
             // The same roads with water on them: the mask says where it stands. The game draws the masks in between.
             Material Wet(string name,string picture,string mask,float metres,string detail,Vector2 detailScale)
             {var m=Make(name,picture,metres,1,detail);m.SetTexture("_MaskMap",Picture(mask));m.SetTextureScale("_DetailMap",detailScale);return m;}
             Cut(Wet("WetDirtRoad","DirtRoad","DirtPuddleMask",0,"GravelDetail",new Vector2(4.6f,9.2f)),false);
-            Make("Gutter","Gutter",0,.24f,"ConcreteDetail").SetTextureScale("_DetailMap",new Vector2(.17f,5.3f));
-            Wet("WetGutter","Gutter","GutterMask",0,"ConcreteDetail",new Vector2(.17f,5.3f));
+            Cast(Make("Gutter","Gutter",0,.24f,"CastDetail"),.08f,5);
+            Wet("WetGutter","Gutter","GutterMask",0,"CastDetail",new Vector2(.08f,5));
             // Lacquer over metal flakes: a dull metallic coat under a clear one.
             var lacquer=Make("CarPaint","Paint",0,.58f,metallic:.5f);lacquer.SetTexture("_BaseColorMap",null);lacquer.SetFloat("_CoatMask",1);
             Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
-            Make("Bark","Bark",1.2f,.12f);Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
-            Make("Paint","Paint",4,.34f,"AsphaltDetail",1.5f);
+            Make("Bark","Bark",.8f,.12f,normal:"BarkNormal").SetTextureScale("_BaseColorMap",new Vector2(1/.8f,1/1.6f));Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
+            Make("Paint","Paint",4,.34f,"AsphaltDetail",3.2f);
             Cut(Make("FirBranch","FirBranch",0,.18f),true);Cut(Make("LeafClump","LeafClump",0,.04f),true);var edge=Make("TreeLine","TreeLine",0,.03f);edge.SetColor("_BaseColor",new Color(.80f,.74f,.76f));Cut(edge,true);
             Make("Blade","Blade",0,.16f);
             foreach(string film in new[]{"Rubber","Wear"}){var rubber=Make(film,film,0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);}
@@ -95,7 +97,9 @@ namespace VectorLab
             foreach(string name in new[]{"Office","Brick","Tile","Glass","Apartment"})
             {
                 var front=Make(name,name,0,1,normal:name+"Normal");front.SetTexture("_MaskMap",Picture(name+"Mask"));
-                front.SetTexture("_EmissiveColorMap",Picture(name+"Lights"));front.SetColor("_EmissiveColor",Color.black);
+                // Bricks lie where the picture has them: five by eleven photographs. The others are cast or plastered.
+                if(name=="Brick"){front.SetTexture("_DetailMap",Picture("BrickDetail"));front.SetTextureScale("_DetailMap",new Vector2(5,11));}else if(name!="Glass")Cast(front,4,8);
+                front.SetFloat("_LinkDetailsWithBase",0);front.SetTexture("_EmissiveColorMap",Picture(name+"Lights"));front.SetColor("_EmissiveColor",Color.black);
             }
             foreach(var lit in new[]{("Shop",.88f),("Sign",.45f),("Banner",.45f)})
             {var material=Make(lit.Item1,lit.Item1,0,lit.Item2);material.SetTexture("_EmissiveColorMap",Picture(lit.Item1=="Sign"?"SignLights":lit.Item1));material.SetColor("_EmissiveColor",Color.black);}
@@ -103,7 +107,8 @@ namespace VectorLab
             Cut(Make("Storefront","Storefront",0,.42f),false);Cut(Make("WindowText","WindowText",0,.3f),false);Picture("Goods");
             Texture2D Things(string file){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(Street+file);if(t==null)throw new InvalidOperationException("Missing picture "+file);return t;}
             var things=Make("Street","Paint",0,1);things.SetTexture("_BaseColorMap",Things("Street.jpg"));things.SetTexture("_NormalMap",Things("StreetNormal.jpg"));things.SetTexture("_MaskMap",Things("StreetMask.png"));
-            Make("Pavers","Pavers",2,.26f,normal:"PaversNormal");
+            var blocks=Make("Pavers","Pavers",2,.26f,"CastDetail",normal:"PaversNormal");Cast(blocks,1/2f,1);blocks.SetFloat("_DetailNormalScale",.8f);
+            Make("Cobbles","Cobbles",1,.22f,normal:"CobblesNormal").SetTextureScale("_BaseColorMap",new Vector2(1,.5f));
             Make("Leather","Leather",.25f,.42f,normal:"LeatherNormal");Make("SeatPleats","SeatPleats",1,.42f,normal:"SeatPleatsNormal");
             Make("Sand","Sand",24,.08f,"ConcreteDetail",1.3f);Make("RoadSign","RoadSign",0,.5f);Make("Forest","Forest",64,.06f,normal:"ForestNormal");
             var cloth=Make("Awning","Awning",0,.12f);cloth.SetFloat("_DoubleSidedEnable",1);
