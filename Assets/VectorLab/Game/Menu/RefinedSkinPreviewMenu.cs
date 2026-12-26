@@ -99,10 +99,10 @@ namespace VectorLab.Research
                 RememberDriving();
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
-                if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
-                {OpenMenu(MenuPage.Pause);return true;}
+                if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||!radialOpen&&PadPressed(PadAction.Pause))
+                {radialOpen=false;OpenMenu(MenuPage.Pause);return true;}
                 if(KeyPressed(DriveKey.Navigation)&&HasTown){OpenTownMap();return true;}
-                PadDrivingActions();ReadLook();
+                if(!UpdateRadialMenu()){PadDrivingActions();ReadLook();}
                 return false;
             }
             if(!menuCheck)ReadMenuInput();

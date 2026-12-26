@@ -101,27 +101,161 @@ namespace VectorLab.Research
                 (driftPractice.Total>0?"   ·   "+Timed("Drift.Total",driftPractice.Total):""),stateStyle,UiMuted);
         }
 
-        // ---- Before the first metre ----
+        // ---- Contextual controls guide ----
 
-        // One line with the player's own keys; gone once the car has moved off. All keys are in the pause menu.
+        // Compact, situation-aware key guide at the lower left: adapts to keyboard/gamepad,
+        // on-foot vs driving, stopped vs moving, rain, night, and driver-seat view.
         private void DrawHint(float x,float y)
         {
-            if(Mathf.Abs(DrivingForwardSpeed)>2){departed=true;return;}
-            bool pad=menuPadUsed;string Key(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),PlayerKorean);
-            bool second=!pad&&(powertrain.ManualTransmission||powertrain.Lever.HasValue);
-            UiBox(x-12,y-(second?38:6),pad?800:720,second?68:36,new Color(.05f,.06f,.075f,.6f),8);
-            if(powertrain.ManualTransmission&&!pad)UiKey(x,y-32,"1–6",PlayerText("GearHint"));
-            else if(powertrain.Lever.HasValue&&!pad)UiKey(x,y-32,Key(DriveKey.LeverBack)+"  "+Key(DriveKey.LeverOn),PlayerText("LeverHint"));
-            if(pad)
+            if(radialOpen||InShop||menuCheck)return;
+            if(Mathf.Abs(DrivingForwardSpeed)>2)departed=true;
+            bool pad=menuPadUsed,kr=PlayerKorean;
+            string Key(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),kr);
+            string Pad(PadAction act)=>MenuText.PadButton(gameSettings.PadButton(act),kr);
+            string RadialBadge()=>kr?"↑ 원형메뉴":"D-Up Wheel";
+            string RadialLabel()=>kr?"단축 메뉴":"Quick menu";
+
+            var items=new System.Collections.Generic.List<(string Key,string Label)>(5);
+            if(OnFoot)
             {
-                float at=UiKey(x,y,MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),PlayerKorean),PlayerText("Axis.1"));
-                at=UiKey(at,y,MenuText.PadAxis(GameSettings.AxisOf(padProfile,2),PlayerKorean),PlayerText(powertrain.ManualTransmission?"Axis.2":"BrakeBack"));
-                at=UiKey(at,y,MenuText.PadButton(gameSettings.PadButton(PadAction.Camera),PlayerKorean),PlayerText("Key.Camera"));
-                // The reset has no button of its own unless the player gave it one; the pause menu has it.
-                UiKey(at,y,MenuText.PadButton(gameSettings.PadButton(PadAction.Pause),PlayerKorean),PlayerText("Key.Pause"));return;
+                if(pad)
+                {
+                    items.Add((kr?"L스틱":"L-Stick",kr?"이동":"Move"));
+                    items.Add((Pad(PadAction.Foot),kr?"탑승 / 내리기":"Board"));
+                    items.Add((RadialBadge(),kr?"가방 · 지도":"Bag · Map"));
+                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                }
+                else
+                {
+                    items.Add((Key(DriveKey.Forward)+Key(DriveKey.Left)+Key(DriveKey.Reverse)+Key(DriveKey.Right),kr?"이동":"Move"));
+                    items.Add(("Shift",kr?"달리기":"Run"));
+                    items.Add((Key(DriveKey.Foot),kr?"상호작용 / 탑승":"Use / Board"));
+                    items.Add(("B",PlayerText("Radial.Bag")));
+                    items.Add((Key(DriveKey.Navigation),kr?"지도":"Map"));
+                }
             }
-            float next=UiKey(x,y,Key(DriveKey.Forward),PlayerText("Key.Forward"));next=UiKey(next,y,Key(DriveKey.Reverse),PlayerText("Key.Reverse"));next=UiKey(next,y,Key(DriveKey.Brake),PlayerText("Key.Brake"));
-            next=UiKey(next,y,Key(DriveKey.Camera),PlayerText("Key.Camera"));UiKey(next,y,Key(DriveKey.Reset),PlayerText("Key.Reset"));
+            else if(Mathf.Abs(DrivingForwardSpeed)<1.5f)
+            {
+                if(!controls.EngineOn)
+                {
+                    if(pad)
+                    {
+                        items.Add((MenuText.PadButton(padProfile.StarterButton,kr),PlayerText("Key.Starter")));
+                        items.Add((Pad(PadAction.Foot),kr?"하차":"Exit"));
+                        items.Add((RadialBadge(),RadialLabel()));
+                        items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                    }
+                    else
+                    {
+                        items.Add((Key(DriveKey.Starter),PlayerText("Key.Starter")));
+                        items.Add((Key(DriveKey.Power),kr?"전원":"Power"));
+                        items.Add((Key(DriveKey.Foot),kr?"하차":"Exit"));
+                        items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                    }
+                }
+                else if(pad)
+                {
+                    items.Add((MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),kr),PlayerText("Axis.1")));
+                    items.Add((MenuText.PadAxis(GameSettings.AxisOf(padProfile,2),kr),PlayerText(powertrain.ManualTransmission?"Axis.2":"BrakeBack")));
+                    items.Add((Pad(PadAction.ParkingBrake),PlayerText("Key.ParkingBrake")));
+                    items.Add((RadialBadge(),RadialLabel()));
+                    items.Add((Pad(PadAction.Foot),kr?"하차":"Exit"));
+                }
+                else
+                {
+                    items.Add((Key(DriveKey.Forward)+"/"+Key(DriveKey.Reverse),kr?"가속/후진":"Drive"));
+                    items.Add((Key(DriveKey.Brake),PlayerText("Key.Brake")));
+                    items.Add((Key(DriveKey.ParkingBrake),PlayerText("Key.ParkingBrake")));
+                    items.Add((Key(DriveKey.Foot),kr?"하차":"Exit"));
+                    items.Add((Key(DriveKey.Navigation),kr?"지도":"Map"));
+                }
+            }
+            else if(Raining&&controls.Wiping==CarControls.Wipers.Off)
+            {
+                if(pad)
+                {
+                    items.Add((kr?"↓":"D-Down",PlayerText("Key.Wipers")));
+                    items.Add((Pad(PadAction.Lights),PlayerText("Key.Lights")));
+                    items.Add((RadialBadge(),kr?"워셔 · 성에":"Wash · Defrost"));
+                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                }
+                else
+                {
+                    items.Add((Key(DriveKey.Wipers),PlayerText("Key.Wipers")));
+                    items.Add((Key(DriveKey.Washer),PlayerText("Key.Washer")));
+                    items.Add((Key(DriveKey.Defroster),PlayerText("Key.Defroster")));
+                    items.Add((Key(DriveKey.Lights),PlayerText("Key.Lights")));
+                }
+            }
+            else if(skyLook.Dark>.35f||skyLook.Lamps>.5f)
+            {
+                if(pad)
+                {
+                    items.Add((Pad(PadAction.Lights),PlayerText("Key.Lights")));
+                    items.Add((kr?"←/→":"D-Left/Right",kr?"방향지시등":"Signals"));
+                    items.Add((RadialBadge(),kr?"상향등 · 메뉴":"Beam · Menu"));
+                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                }
+                else
+                {
+                    items.Add((Key(DriveKey.Lights),PlayerText("Key.Lights")));
+                    items.Add((Key(DriveKey.HighBeam),PlayerText("Key.HighBeam")));
+                    items.Add((Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
+                    items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                }
+            }
+            else if(InDriverSeat)
+            {
+                if(pad)
+                {
+                    items.Add((kr?"R스틱":"R-Stick",kr?"시선":"Look"));
+                    items.Add((kr?"←/→":"D-Left/Right",kr?"방향지시등":"Signals"));
+                    items.Add((RadialBadge(),kr?"라디오 · 창문":"Radio · Win"));
+                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                }
+                else
+                {
+                    items.Add((Key(DriveKey.LookLeft)+"/"+Key(DriveKey.LookRight),kr?"좌우 살피기":"Look"));
+                    items.Add((Key(DriveKey.Radio),kr?"라디오":"Radio"));
+                    items.Add((Key(DriveKey.WindowPick)+"/"+Key(DriveKey.WindowDown)+"/"+Key(DriveKey.WindowUp),kr?"창문":"Windows"));
+                    items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                }
+            }
+            else
+            {
+                if(pad)
+                {
+                    items.Add((kr?"←/→":"D-Left/Right",kr?"방향지시등":"Signals"));
+                    items.Add((kr?"↓":"D-Down",PlayerText("Key.Wipers")));
+                    items.Add((RadialBadge(),RadialLabel()));
+                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                }
+                else
+                {
+                    items.Add((Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
+                    items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                    items.Add((Key(DriveKey.Navigation),kr?"지도":"Map"));
+                    items.Add(("B",PlayerText("Radial.Bag")));
+                    items.Add((Key(DriveKey.Pause),PlayerText("Key.Pause")));
+                }
+            }
+
+            bool second=!OnFoot&&!pad&&Mathf.Abs(DrivingForwardSpeed)<1.5f&&(powertrain.ManualTransmission||powertrain.Lever.HasValue);
+            float total=16;
+            foreach(var it in items)
+            {
+                float kw=Mathf.Max(26,stateStyle.CalcSize(new GUIContent(it.Key)).x/menuScale+14);
+                float lw=stateStyle.CalcSize(new GUIContent(it.Label)).x/menuScale;
+                total+=kw+lw+22;
+            }
+            UiBox(x-12,y-(second?38:6),Mathf.Max(total,second?420:260),second?68:36,new Color(.05f,.06f,.075f,.62f),8);
+            if(second)
+            {
+                if(powertrain.ManualTransmission)UiKey(x,y-32,"1–6",PlayerText("GearHint"));
+                else if(powertrain.Lever.HasValue)UiKey(x,y-32,Key(DriveKey.LeverBack)+"  "+Key(DriveKey.LeverOn),PlayerText("LeverHint"));
+            }
+            float at=x;
+            foreach(var it in items)at=UiKey(at,y,it.Key,it.Label);
         }
 
         // ---- Test lab and signs ----

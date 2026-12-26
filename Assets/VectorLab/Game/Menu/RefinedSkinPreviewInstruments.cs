@@ -51,14 +51,14 @@ namespace VectorLab.Research
                 DrawCaptions((CityMap||CircuitActive)&&showDrivingHud?28+MapWide+16:14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
                 if(!showDrivingHud){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
                 bool map=!InShop&&(DrawSmallMap(h)||DrawCircuitMap(h));float left=map?28+MapWide+16:28;
-                if(OnFoot){DrawFoot(w,h,left);return;}
+                if(OnFoot){DrawFoot(w,h,left);if(menu!=null)DrawHint(left,h-46);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
                 DrawStationMark(w,h);DrawDriveThru(w,h);
                 if(compact)DrawCompact(w-28,h-24);else if(!dashboard)DrawCluster(w*.5f,h);
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));DrawLap(w*.5f,Mathf.Max(under,24));
                 DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));
-                DrawDamage(left,h-(departed||menu==null?120:170));
-                if(!departed&&menu!=null)DrawHint(left,h-46);
+                DrawDamage(left,h-(menu==null?120:170));
+                if(menu!=null)DrawHint(left,h-46);
             }
             finally{GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
         }

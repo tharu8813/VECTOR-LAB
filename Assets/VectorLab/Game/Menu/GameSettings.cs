@@ -28,7 +28,7 @@ namespace VectorLab.Game.Menu
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
-            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","End","PageDown","PageUp","LeftBracket","RightBracket","Insert","Home","Delete","BackQuote","Tab","F","R","C","Y","T","J","H","M","P"};
+            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","Alpha7","Alpha8","Alpha9","LeftBracket","RightBracket","N","Equals","Backspace","BackQuote","Tab","F","R","C","Y","T","J","H","M","P"};
         private static readonly int[] DefaultPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;
@@ -93,20 +93,21 @@ namespace VectorLab.Game.Menu
             string arrow=Arrow(key);
             return arrow!=null&&Array.IndexOf(keys,arrow)<0?arrow:null;
         }
-        // Keys with a fixed task: menu, gears, clutch and the test functions.
+        // Keys with a fixed task: menu, manual gears 0-6, clutch, bag and test functions.
         public static bool Reserved(string key)
         {
-            if(string.IsNullOrEmpty(key)||key=="None"||key=="Escape"||key=="Minus"||key=="KeypadMinus"||key=="B"||key=="N"||key=="V"||
+            if(string.IsNullOrEmpty(key)||key=="None"||key=="Escape"||key=="Minus"||key=="KeypadMinus"||key=="B"||
                 key.EndsWith("Shift",StringComparison.Ordinal)||key.EndsWith("Control",StringComparison.Ordinal)||
                 key.StartsWith("Mouse",StringComparison.Ordinal)||key.StartsWith("Joystick",StringComparison.Ordinal))return true;
-            foreach(string prefix in new[]{"F","Alpha","Keypad"})
+            if(key.Length==6&&key.StartsWith("Alpha",StringComparison.Ordinal)&&key[5]>='0'&&key[5]<='6')return true;
+            foreach(string prefix in new[]{"F","Keypad"})
                 if(key.Length>prefix.Length&&key.StartsWith(prefix,StringComparison.Ordinal)&&char.IsDigit(key[prefix.Length]))return true;
             return false;
         }
         private static bool Added(DriveKey key)=>key>=DriveKey.GearUp&&key<=DriveKey.LeverOn||key>=DriveKey.HighBeam&&key<=DriveKey.Foot;
         private static string Spare(string[] used)
         {
-            foreach(string key in new[]{"F","LeftBracket","RightBracket","Semicolon","Quote","Backslash","Equals","BackQuote","Insert","Delete","Home","End","PageUp","PageDown","Tab","CapsLock"})
+            foreach(string key in new[]{"F","V","N","Alpha7","Alpha8","Alpha9","Equals","Backspace","LeftBracket","RightBracket","Semicolon","Quote","Backslash","BackQuote","Tab","CapsLock","Insert","Delete","Home","End","PageUp","PageDown"})
                 if(Array.IndexOf(used,key)<0)return key;
             for(char c='A';c<='Z';c++){string key=c.ToString();if(Array.IndexOf(used,key)<0&&!Reserved(key))return key;}
             return "";
@@ -318,6 +319,12 @@ namespace VectorLab.Game.Menu
                         if(given[i]||!Added((DriveKey)i))continue;
                         for(int k=0;k<KeyCount;k++)if(k!=i&&(given[k]||k<i)&&read[k]==read[i]){read[i]=Spare(read);break;}
                     }
+                    // Upgrade untouched full-size nav-cluster defaults (Insert/Home/Delete/End/PageUp/PageDown) to 75%-friendly keys.
+                    (DriveKey Key,string Old,string New)[] compact={
+                        (DriveKey.WindowPick,"End","Alpha7"),(DriveKey.WindowDown,"PageDown","Alpha8"),(DriveKey.WindowUp,"PageUp","Alpha9"),
+                        (DriveKey.Radio,"Insert","N"),(DriveKey.RadioNext,"Home","Equals"),(DriveKey.RadioBack,"Delete","Backspace")};
+                    foreach(var m in compact)
+                        if(read[(int)m.Key]==m.Old&&Array.IndexOf(read,m.New)<0)read[(int)m.Key]=m.New;
                     if(new HashSet<string>(read,StringComparer.Ordinal).Count==KeyCount)settings.keys=read;else bad=true;
                 }
                 else bad=true;

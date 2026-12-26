@@ -2915,7 +2915,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();}DrawFrameCounter();return;}
+            if(drivingMode&&Application.isPlaying){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawRadialMenu();}DrawFrameCounter();return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
