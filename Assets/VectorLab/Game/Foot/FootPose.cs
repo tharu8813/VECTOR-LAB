@@ -57,10 +57,47 @@ namespace VectorLab.Research
             // The head stays level.
             Add(Bone.Neck,-forward*.4,-left*.35,gaze*.3);Add(Bone.Head,-forward*.4,-left*.35,gaze*.45);
         }
+        // Subtle life while standing or walking: breathing chest/shoulders, gentle idle weight shift,
+        // and natural head/neck gaze following the player's camera direction.
+        public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,double exertion,double lookYawDeg,double lookPitchDeg)
+        {
+            double idle=Math.Max(0,1-speed/.35);
+            double breathRate=.28+exertion*.38;
+            double breathAmp=.75+exertion*1.35;
+            double b=Math.Sin(seconds*breathRate*Math.PI*2);
+            local[(int)Bone.Spine]=Turn.About(0,-b*breathAmp*.45)*local[(int)Bone.Spine];
+            local[(int)Bone.Spine2]=Turn.About(0,-b*breathAmp*.75)*local[(int)Bone.Spine2];
+            local[(int)Bone.LeftClavicle]=Turn.About(2,-b*breathAmp*.55)*local[(int)Bone.LeftClavicle];
+            local[(int)Bone.RightClavicle]=Turn.About(2,b*breathAmp*.55)*local[(int)Bone.RightClavicle];
+            if(idle>0)
+            {
+                double sway=Math.Sin(seconds*.17*Math.PI*2)*idle;
+                pelvis.x+=(float)(sway*.009);
+                local[(int)Bone.Pelvis]=Turn.About(2,sway*.85)*local[(int)Bone.Pelvis];
+                local[(int)Bone.Spine]=Turn.About(2,-sway*.55)*local[(int)Bone.Spine];
+            }
+            double yaw=Math.Max(-42,Math.Min(42,lookYawDeg));
+            double pitch=Math.Max(-16,Math.Min(16,lookPitchDeg));
+            if(Math.Abs(yaw)>.2||Math.Abs(pitch)>.2)
+            {
+                local[(int)Bone.Spine2]=Turn.About(1,yaw*.15)*Turn.About(0,pitch*.12)*local[(int)Bone.Spine2];
+                local[(int)Bone.Neck]=Turn.About(1,yaw*.35)*Turn.About(0,pitch*.33)*local[(int)Bone.Neck];
+                local[(int)Bone.Head]=Turn.About(1,yaw*.50)*Turn.About(0,pitch*.55)*local[(int)Bone.Head];
+            }
+        }
         // The right hand to a place in the frame of the figure, as far as the arm reaches; share blends from the arm as it hangs.
         public void Hand(Turn[] local,Vector3 pelvis,Vector3 target,float share)
         {
-            if(share<=0)return;Unroll(local,world);Reach(pelvis);const int a=(int)Bone.RightUpperArm,b=a+1,c=a+2;target=at[c]+(target-at[c])*share;
+            if(share<=0)return;Unroll(local,world);Reach(pelvis);
+            const int clav=(int)Bone.RightClavicle,a=(int)Bone.RightUpperArm,b=a+1,c=a+2;
+            Vector3 dest=at[c]+(target-at[c])*share;
+            // Subtle anatomical clavicle follow-through before solving the 2-bone arm IK.
+            Vector3 toTarget=(dest-at[a]).normalized;
+            float lift=Mathf.Clamp(toTarget.y,-.4f,.85f)*14f*share;
+            float reachFwd=Mathf.Clamp(toTarget.z,-.3f,.9f)*10f*share;
+            local[clav]=Turn.About(1,-reachFwd)*Turn.About(2,lift)*local[clav];
+            Unroll(local,world);Reach(pelvis);
+            target=at[c]+(target-at[c])*share;
             Vector3 root=at[a],way=target-root;float l1=(at[b]-root).magnitude,l2=(at[c]-at[b]).magnitude,far=way.magnitude;if(far<1e-4f)return;way=way/far;float r=Math.Max(Math.Abs(l1-l2)+.05f,Math.Min((l1+l2)*.99f,far));
             var old=(at[c]-root).normalized;var elbow=(at[b]-root)-old*Vector3.Dot(at[b]-root,old);var pole=elbow.normalized*(1-share)+(Vector3.down+new Vector3(.55f,0,-.35f))*share;pole=(pole-way*Vector3.Dot(pole,way)).normalized;
             float along=(l1*l1+r*r-l2*l2)/(2*r),aside=(float)Math.Sqrt(Math.Max(0,l1*l1-along*along));var bent=way*along+pole*aside;

@@ -103,6 +103,7 @@ namespace VectorLab.Research
                 {radialOpen=false;OpenMenu(MenuPage.Pause);return true;}
                 if(KeyPressed(DriveKey.Navigation)&&HasTown){OpenTownMap();return true;}
                 if(!UpdateRadialMenu()){PadDrivingActions();ReadLook();}
+                UpdateJobs();
                 return false;
             }
             if(!menuCheck)ReadMenuInput();

@@ -66,8 +66,9 @@ namespace VectorLab.Research
                 target*=TrafficMath.Clamp(1-1.1*Math.Max(0,dx*f.X+dz*f.Z),.4,1);
             }
             bool led=false;double forward=0,round=double.NaN;if(Steps!=null)led=Steps.Guide(this,asked,off,run,target,effort,bumped,out forward,out round);
-            // The faster, the wider the bend.
-            double most=Math.Min(TurnRate,Grip/Math.Max(.5,pace)),spin=TrafficMath.Clamp(off*7,-most,most);
+            // The faster, the wider the bend; nimble pivot when turning from a standstill.
+            double pivot=pace<.9?TurnRate+(7.6-TurnRate)*(1-pace/.9):TurnRate;
+            double most=Math.Min(pivot,Grip/Math.Max(.5,pace)),spin=TrafficMath.Clamp(off*7.5,-most,most);
             if(led&&!double.IsNaN(round))Spin=round;else Spin+=TrafficMath.Clamp(spin-Spin,-26*Dt,26*Dt);Heading=Math.IEEERemainder(Heading+Spin*Dt,2*Math.PI);
             var ahead=TrafficVector.FromAngle(Heading);double along=effort,was=along;var aside=bumped?default:Velocity-ahead*TrafficVector.Dot(Velocity,ahead);double slip=aside.Length,hold=9*Dt;
             double gain=(run?RunStart:WalkStart)*(1-.35*Math.Min(1,along/Run)),brake=along>Walk+.2?RunStop:WalkStop;

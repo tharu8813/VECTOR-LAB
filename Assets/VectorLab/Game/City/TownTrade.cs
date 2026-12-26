@@ -12,6 +12,8 @@ namespace VectorLab.Research
         public int Cash{get;private set;}=60000;
         public int Loan{get;private set;}
         public int Spent{get;private set;}
+        public int Earned{get;private set;}
+        public void Earn(int won){if(won<=0)return;Account+=won;Earned+=won;}
         // With the card, and with cash when the account has not enough. False when neither has.
         public bool Pay(int won){if(won<0)return false;if(Account>=won)Account-=won;else if(Cash>=won)Cash-=won;else return false;Spent+=won;return true;}
         public bool PayCash(int won){if(won<0||Cash<won)return false;Cash-=won;Spent+=won;return true;}

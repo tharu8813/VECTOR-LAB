@@ -132,7 +132,7 @@ namespace VectorLab.Research
                     if(PadButtonDown(0,6)&&!mending&&SpatialSpeed<25)OpenBag();
                     if(PadButtonDown(0,7)&&HasTown)OpenTownMap();
                     if(PadButtonDown(0,8))showDrivingHud=!showDrivingHud;
-                    if(PadButtonDown(0,9)&&spatialDrivingMode)SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
+                    if(PadButtonDown(0,9))ToggleCityJob();
                 }
                 return true;
             }

@@ -239,6 +239,7 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(PadIcon.DDown,PadIcon.RB,PlayerText("Key.Drift")));
                     rows.Add(new GuideRow(PadIcon.DDown,PadIcon.View,PlayerText("Radial.Bag")));
                     rows.Add(new GuideRow(PadIcon.DDown,PadIcon.Menu,kr?"지도 / 길 안내":"Map"));
+                    if(CityMap)rows.Add(new GuideRow(PadIcon.DDown,PadIcon.RS,JobActive?(kr?"의뢰 취소":"Cancel job"):(kr?"배달/택시 의뢰":"Start job")));
                 }
             }
             else if(foot)
@@ -373,8 +374,8 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
                     rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
                     rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
+                    if(CityMap)rows.Add(new GuideRow("V",JobActive?(kr?"의뢰 취소":"Cancel job"):(kr?"배달/택시 의뢰":"Start job")));
                     rows.Add(new GuideRow("B",PlayerText("Radial.Bag")));
-                    rows.Add(new GuideRow(Key(DriveKey.Pause),PlayerText("Key.Pause")));
                 }
             }
 

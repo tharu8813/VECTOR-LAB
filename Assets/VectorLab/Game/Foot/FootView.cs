@@ -21,6 +21,10 @@ namespace VectorLab.Research
         private Transform umbrella;
         private readonly List<Material> materials=new List<Material>();
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
+        private readonly TownPeople.Turn[] smoothTurns=new TownPeople.Turn[TownPeople.Bones];
+        private Vector3 smoothPelvis;
+        private bool smoothReady,wasSits;
+        private float exertion,lookYawSmooth,lookPitchSmooth;
         public FootView(TownPeople all,int person,Transform parent,Func<string,Color,Material> make)
         {
             this.make=make;this.all=all;who=all.People[person];pose=new FootPose(all,who);stance=new FootStance(pose);
@@ -72,7 +76,7 @@ namespace VectorLab.Research
             float k=glow*.62f;for(int i=0;i<2;i++)RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
         }
         // At once at the height of where it is put.
-        public void Settle()=>stance.Reset();
+        public void Settle(){stance.Reset();smoothReady=false;}
         public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;
         private Vector3? handAim;
@@ -115,24 +119,40 @@ namespace VectorLab.Research
             if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place,body,entering);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
-            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;Place(pelvis,head);
+            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;smoothReady=false;Place(pelvis,head,0);
         }
         private void Close(float left,float right){renderer.SetBlendShapeWeight(0,left*100);renderer.SetBlendShapeWeight(1,right*100);}
-        private void Place(Vector3 pelvis,bool head)
+        private void Place(Vector3 pelvis,bool head,float dt=0,bool slowBlend=false)
         {
-            Hip=root.transform.localPosition+root.transform.localRotation*pelvis;
-            bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+            if(!smoothReady||dt<=0)
+            {
+                smoothPelvis=pelvis;
+                for(int i=0;i<bones.Length;i++)smoothTurns[i]=turns[i];
+                smoothReady=true;
+            }
+            else
+            {
+                float k=1-Mathf.Exp(-dt*(slowBlend?11f:20f));
+                smoothPelvis=Vector3.Lerp(smoothPelvis,pelvis,k);
+                for(int i=0;i<bones.Length;i++)smoothTurns[i]=TownPeople.Turn.Blend(smoothTurns[i],turns[i],k);
+            }
+            Hip=root.transform.localPosition+root.transform.localRotation*smoothPelvis;
+            bones[0].localPosition=smoothPelvis;for(int i=0;i<bones.Length;i++){var t=smoothTurns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             // The driver does not see the own head from inside.
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
         }
         // Gives back the height of the ground the figure stands on, smoothed over kerbs.
-        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1)
+        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1,double lookYaw=0,double lookPitch=0)
         {
             if(!root.activeSelf)root.SetActive(true);
+            exertion=Mathf.MoveTowards(exertion,speed>3.2?1:0,dt*(speed>3.2?.45f:.18f));
+            lookYawSmooth=Mathf.Lerp(lookYawSmooth,(float)lookYaw,1-Mathf.Exp(-dt*7f));
+            lookPitchSmooth=Mathf.Lerp(lookPitchSmooth,(float)lookPitch,1-Mathf.Exp(-dt*7f));
             pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);bool? standL=null,standR=null;
             bool sits=Seat>0&&lying<=0;if(sits)all.Pose(who,stride,0,seconds,0,turns,out pelvis,TownPeople.Kind.Idle,false,Seat);
             if(steps!=null&&!sits){steps.Lay(turns,ref pelvis,part,lying);lean*=1-steps.Share(part);if(lying<=0&&steps.Stands(out bool onL,out bool onR)){standL=onL;standR=onR;}}
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
+            if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,exertion,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
             Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;
             // One hand cannot hold two things.
@@ -147,7 +167,8 @@ namespace VectorLab.Research
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
             root.transform.localPosition=new Vector3((float)x,body,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-            Place(pelvis,true);
+            bool transitioning=sits!=wasSits;wasSits=sits;
+            Place(pelvis,true,dt,transitioning||sits);
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
             float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=away>.55f;
             // Nor should the cloth fill the picture.
