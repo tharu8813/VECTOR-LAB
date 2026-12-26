@@ -229,7 +229,7 @@ namespace VectorLab.Game.Menu
             Line("graphics",MenuJson.Quote(Graphics.ToString()));
             var picture=new List<string>();
             void Part(string name,string value)=>picture.Add("\n    "+MenuJson.Quote(name)+": "+value);
-            Part("scale",Number(Picture.Scale));Part("autoScale",Flag(Picture.AutoScale));Part("antiAliasing",MenuJson.Quote(Picture.AntiAliasing.ToString()));
+            Part("scale",Number(Picture.Scale));Part("distance",Number(Picture.Distance));Part("autoScale",Flag(Picture.AutoScale));Part("antiAliasing",MenuJson.Quote(Picture.AntiAliasing.ToString()));
             Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
             Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",Flag(Picture.Clouds));Part("bloom",Flag(Picture.Bloom));Part("motionBlur",Flag(Picture.MotionBlur));Part("lightShafts",Flag(Picture.LightShafts));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
             Line("picture","{"+string.Join(",",picture)+"\n  }");
@@ -409,6 +409,9 @@ namespace VectorLab.Game.Menu
                 case "scale":
                     if(!Ranged(value,GraphicsOptions.MinScale,1,ref p.Scale))return false;
                     p.Scale=(float)Math.Round(p.Scale*20)/20;return true;
+                case "distance":
+                    if(!Ranged(value,GraphicsOptions.MinDistance,GraphicsOptions.MaxDistance,ref p.Distance))return false;
+                    p.Distance=(float)Math.Round(p.Distance*20)/20;return true;
                 case "autoScale":return Flagged(value,ref p.AutoScale);
                 case "antiAliasing":return Named(value,ref p.AntiAliasing);
                 case "shadows":return Named(value,ref p.Shadows);

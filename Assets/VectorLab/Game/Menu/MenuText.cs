@@ -304,6 +304,8 @@ namespace VectorLab.Game.Menu
             {"ChangeRow",new[]{"변경","Change"}},
             {"Tabs",new[]{"탭 이동","Change page"}},
             {"Cancel",new[]{"취소","Cancel"}},
+            {"Distance",new[]{"가시 거리","View distance"}},
+            {"DistanceHint",new[]{"차, 시민, 나무, 간판과 건물 그림자가 보이는 거리입니다. 높일수록 멀리까지 보이고 느려집니다. 건물은 언제나 끝까지 보입니다","How far away cars, people, trees, signs and the shadows of houses are seen. Higher sees farther and is slower. Houses are always seen"}},
             {"Scale",new[]{"렌더링 해상도","Render resolution"}},
             {"AutoScale",new[]{"렌더링 해상도 자동 조절","Automatic scaling"}},
             {"AntiAliasing",new[]{"가장자리 다듬기","Anti-aliasing"}},

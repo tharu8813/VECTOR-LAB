@@ -148,6 +148,7 @@ namespace VectorLab.Game.Menu
             else if(id=="SpeedView")Settings.SpeedView=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraShake")Settings.CameraShake=(float)Math.Round(fraction*GameSettings.MaxCameraShake*20)/20;
             else if(id=="Rumble")Settings.Rumble=(float)Math.Round(fraction*20)/20;
+            else if(id=="Distance")Settings.OwnPicture().Distance=(float)Math.Round((GraphicsOptions.MinDistance+fraction*DistanceSpan)*20)/20;
             else if(id=="Scale")Settings.OwnPicture().Scale=(float)Math.Round((GraphicsOptions.MinScale+fraction*(1-GraphicsOptions.MinScale))*20)/20;
             else Settings.SteeringSensitivity=(float)Math.Round((GameSettings.MinSensitivity+fraction*(GameSettings.MaxSensitivity-GameSettings.MinSensitivity))*20)/20;
             Changed();
@@ -158,7 +159,7 @@ namespace VectorLab.Game.Menu
             var row=rows[Focus];direction=Math.Sign(direction);
             if(!row.Enabled)return;
             if(row.Kind==RowKind.Slider&&Page==MenuPage.Seat){float now=SeatValue(row.Id,out var span);Slide(row.Id,Math.Max(0,Math.Min(1,(now+direction*span.Step-span.Least)/(span.Most-span.Least))));return;}
-            if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*(row.Id=="Scale"?.1f:.05f))));return;}
+            if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*(row.Id=="Scale"?.1f:row.Id=="Distance"?.1f/DistanceSpan:.05f))));return;}
             if(row.Kind!=RowKind.Choice&&row.Kind!=RowKind.Toggle)return;
             switch(row.Id)
             {
@@ -379,6 +380,7 @@ namespace VectorLab.Game.Menu
                     Add("Scale",Text("Scale"),RowKind.Slider,Percent(own.Scale),fraction:(own.Scale-GraphicsOptions.MinScale)/(1-GraphicsOptions.MinScale));
                     Toggle("AutoScale",own.AutoScale);
                     Add("AntiAliasing",Text("AntiAliasing"),RowKind.Choice,own.AntiAliasing==AntiAliasing.Off?Text("Off"):Text("AntiAliasing."+own.AntiAliasing));
+                    Add("Distance",Text("Distance"),RowKind.Slider,Percent(own.Distance),fraction:(own.Distance-GraphicsOptions.MinDistance)/DistanceSpan);
                     Add("Shadows",Text("Shadows"),RowKind.Choice,Level(own.Shadows));
                     Add("Textures",Text("Textures"),RowKind.Choice,Level(own.Textures));
                     Add("Grass",Text("Grass"),RowKind.Choice,Level(own.Grass));
@@ -425,6 +427,7 @@ namespace VectorLab.Game.Menu
         }
         // As the hand meets them.
         private static readonly PadAction[] PadOrder={PadAction.CarMenu,PadAction.LifeMenu,PadAction.ParkingBrake,PadAction.Foot,PadAction.Camera,PadAction.Horn,PadAction.LookAhead,PadAction.Pause,PadAction.Lights,PadAction.Reset};
+        private const float DistanceSpan=GraphicsOptions.MaxDistance-GraphicsOptions.MinDistance;
         private static string Percent(float value)=>((int)Math.Round(value*100)).ToString(System.Globalization.CultureInfo.InvariantCulture)+"%";
     }
 }

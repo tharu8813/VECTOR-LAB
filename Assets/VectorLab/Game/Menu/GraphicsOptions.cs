@@ -24,6 +24,9 @@ namespace VectorLab.Game.Menu
         public bool Mirrors=true;
         // Light that walls and ground throw on what is near them, and what paint and glass mirror of the surroundings.
         public DetailLevel BounceLight=DetailLevel.Low,Surroundings=DetailLevel.Medium;
+        // How far away cars, people, street things and the shadows of houses are drawn, against what is usual.
+        public const float MinDistance=.5f,MaxDistance=2;
+        public float Distance=1;
         // Costly and only on some graphics cards, so only the preset for pictures turns it on.
         public bool RayTracing;
 
@@ -31,13 +34,13 @@ namespace VectorLab.Game.Menu
         {
             switch(preset)
             {
-                case GraphicsPreset.Lowest:return new GraphicsOptions{Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
+                case GraphicsPreset.Lowest:return new GraphicsOptions{Distance=.65f,Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
                     Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false,Mirrors=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Low:return new GraphicsOptions{Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
+                case GraphicsPreset.Low:return new GraphicsOptions{Distance=.8f,Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
                     Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Medium:return new GraphicsOptions{Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,LightShafts=false,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
-                case GraphicsPreset.Ultra:return new GraphicsOptions{BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
-                case GraphicsPreset.Cinematic:return new GraphicsOptions{BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
+                case GraphicsPreset.Medium:return new GraphicsOptions{Distance=.95f,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,LightShafts=false,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
+                case GraphicsPreset.Ultra:return new GraphicsOptions{Distance=1.3f,BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
+                case GraphicsPreset.Cinematic:return new GraphicsOptions{Distance=1.6f,BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
                 default:return new GraphicsOptions();
             }
         }

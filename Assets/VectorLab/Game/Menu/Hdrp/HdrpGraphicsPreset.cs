@@ -125,7 +125,7 @@ namespace VectorLab.Game
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             // The first steps are small and sharp; the last one, for the houses far away, fades out at its end.
-            float far=low?140:reduced?280:450;shadows.maxShadowDistance.Override(far);shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
+            float far=(low?140:reduced?280:450)*picture.Distance;shadows.maxShadowDistance.Override(far);shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
             shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(110/far);
             shadows.cascadeShadowBorder0.Override(.08f);shadows.cascadeShadowBorder1.Override(low?.2f:.08f);shadows.cascadeShadowBorder2.Override(reduced?.2f:.08f);shadows.cascadeShadowBorder3.Override(.2f);
             sky.cloudType.Override(0);sky.active=!picture.Clouds;FairClouds=picture.Clouds;tracing=traced;ShowMirror();

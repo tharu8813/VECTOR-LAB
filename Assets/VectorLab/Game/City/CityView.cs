@@ -68,8 +68,9 @@ namespace VectorLab.Research
         public static float DetailScale=1f;
         // The eye of the picture; who is moved in the town does not appear before it.
         public static Camera Watcher;
-        // Things far away cost little: small computers see nearly as far.
-        private static float Far(float most)=>most*Mathf.Lerp(.65f,1,Mathf.InverseLerp(.45f,1,DetailScale));
+        // The view distance the player chose.
+        public static float ViewScale=1;
+        private static float Far(float most)=>most*ViewScale;
         public static bool ShopLightsEnabled=true;
         private readonly List<(Renderer Drawn,Vector3 Center,float Reach,float Cast)> small=new List<(Renderer,Vector3,float,float)>();
         private int turn;

@@ -68,7 +68,8 @@ namespace VectorLab.Research
             bool medium=!lowest&&!low&&picture.Shadows==DetailLevel.Medium;
             // High and better keep what the project is set to.
             if(ownLodBias<0){ownLodBias=QualitySettings.lodBias;ownFiltering=QualitySettings.anisotropicFiltering;}
-            QualitySettings.lodBias=lowest?.55f:low?.75f:medium?ownLodBias*.7f:ownLodBias;
+            QualitySettings.lodBias=(lowest?.55f:low?.75f:medium?ownLodBias*.7f:ownLodBias)*(lowest||low||medium?Mathf.Max(1,picture.Distance):picture.Distance);
+            CityView.ViewScale=picture.Distance;
             QualitySettings.anisotropicFiltering=lowest?AnisotropicFiltering.Disable:low?AnisotropicFiltering.Enable:ownFiltering;
             CityView.DetailScale=lowest?.45f:low?.70f:medium?.90f:1f;
             CityView.ShopLightsEnabled=!lowest&&!low;
