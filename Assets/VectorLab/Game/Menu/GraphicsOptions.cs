@@ -31,7 +31,7 @@ namespace VectorLab.Game.Menu
         {
             switch(preset)
             {
-                case GraphicsPreset.Lowest:return new GraphicsOptions{Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Low,
+                case GraphicsPreset.Lowest:return new GraphicsOptions{Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
                     Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false,Mirrors=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
                 case GraphicsPreset.Low:return new GraphicsOptions{Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
                     Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};

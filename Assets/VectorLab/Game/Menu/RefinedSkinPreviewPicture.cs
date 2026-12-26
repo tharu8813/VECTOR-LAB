@@ -34,6 +34,7 @@ namespace VectorLab.Research
         private float gpuMs,shownFps,shownGpu,countedTime;
         private int countedFrames,countedGpu;
         private bool pictureAsked,pictureApplied;
+        private float baseFarClip=-1;
         private string fpsText="";
 
         // -vector-graphics <preset> and -vector-graphics-set name=value,... for runs without the menu.
@@ -61,6 +62,18 @@ namespace VectorLab.Research
             autoScale.Reset(picture.Scale);
             GraphicsRenderer?.SetScale(picture.Scale);GraphicsRenderer?.Apply(picture,drivingCamera,RoadWet);carView?.RenewMirrors();
             QualitySettings.globalTextureMipmapLimit=picture.Textures==DetailLevel.High?0:picture.Textures==DetailLevel.Medium?1:2;
+            bool lowest=picture.Shadows==DetailLevel.Off&&!picture.AmbientOcclusion;
+            bool low=!lowest&&picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
+            bool medium=!lowest&&!low&&picture.Shadows==DetailLevel.Medium;
+            QualitySettings.lodBias=lowest?.55f:low?.75f:medium?.90f:1f;
+            QualitySettings.anisotropicFiltering=lowest?AnisotropicFiltering.Disable:AnisotropicFiltering.Enable;
+            CityView.DetailScale=lowest?.45f:low?.70f:medium?.90f:1f;
+            CityView.ShopLightsEnabled=!lowest&&!low;
+            if(drivingCamera!=null)
+            {
+                if(baseFarClip<0)baseFarClip=drivingCamera.farClipPlane;
+                drivingCamera.farClipPlane=lowest?Mathf.Min(baseFarClip,300f):low?Mathf.Min(baseFarClip,460f):baseFarClip;
+            }
             QualitySettings.vSyncCount=gameSettings.VSync?1:0;
             Application.targetFrameRate=gameSettings.VSync||gameSettings.FrameLimit==0?-1:gameSettings.FrameLimit;
             meadowGrass?.SetReach(GrassReach);
@@ -75,7 +88,9 @@ namespace VectorLab.Research
             if(pictureApplied&&gameSettings.Picture.AutoScale)
             {
                 int target=!gameSettings.VSync&&gameSettings.FrameLimit>0?gameSettings.FrameLimit:AutoScaleTarget;
-                if(autoScale.Next(gpuMs,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
+                // Some integrated GPU drivers report 0 for gpuFrameTime; fall back to wall-clock frame time while driving.
+                float measured=gpuMs>0?gpuMs:(running&&Time.timeScale>0?Mathf.Min(dt*1000f,100f):0);
+                if(autoScale.Next(measured,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
             }
             if(drivingCamera!=null)GraphicsRenderer?.Surround(SurroundedAt(),dt);
             countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}

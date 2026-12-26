@@ -60,6 +60,9 @@ namespace VectorLab.Research
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
         // Small things of the town that are hidden far away.
+        // Scaled down on low-spec / integrated GPUs; stays 1.0 on High and above.
+        public static float DetailScale=1f;
+        public static bool ShopLightsEnabled=true;
         private readonly List<(Renderer Drawn,Vector3 Center,float Reach)> small=new List<(Renderer,Vector3,float)>();
         private int turn;
 
@@ -345,7 +348,7 @@ namespace VectorLab.Research
             bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
-                var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;bool near=dx*dx+dz*dz<reach*reach;if(drawn.enabled!=near)drawn.enabled=near;
+                var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;float r=reach*DetailScale;bool near=dx*dx+dz*dz<r*r;if(drawn.enabled!=near)drawn.enabled=near;
             }
             foreach(var lamp in lamps)
             {

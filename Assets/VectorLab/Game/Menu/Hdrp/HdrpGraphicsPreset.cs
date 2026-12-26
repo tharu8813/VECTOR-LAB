@@ -96,8 +96,13 @@ namespace VectorLab.Game
             Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced||mirrored);
             Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced||mirrored);
             Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(Bounced||picture.MotionBlur||picture.AntiAliasing==AntiAliasing.Temporal)Feature(FrameSettingsField.MotionVectors,true);
+            bool lowSpec=picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
             Feature(FrameSettingsField.Bloom,picture.Bloom);around.Set(picture.Surroundings);
             Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
+            Feature(FrameSettingsField.Refraction,!lowSpec);Feature(FrameSettingsField.Distortion,!lowSpec);
+            Feature(FrameSettingsField.SubsurfaceScattering,!lowSpec);Feature(FrameSettingsField.Decals,!lowSpec);
+            Feature(FrameSettingsField.TransparentPrepass,!lowSpec);Feature(FrameSettingsField.TransparentPostpass,!lowSpec);
+            Feature(FrameSettingsField.LowResTransparent,lowSpec);
             if(volume==null)
             {
                 profile=ScriptableObject.CreateInstance<VolumeProfile>();shadows=profile.Add<HDShadowSettings>();sky=profile.Add<VisualEnvironment>();
@@ -116,14 +121,14 @@ namespace VectorLab.Game
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
-            shadows.maxShadowDistance.Override(low?40:80);shadows.cascadeShadowSplitCount.Override(low?1:2);shadows.active=reduced;
+            shadows.maxShadowDistance.Override(low?32:80);shadows.cascadeShadowSplitCount.Override(low?1:2);shadows.active=reduced;
             sky.cloudType.Override(0);sky.active=!picture.Clouds;FairClouds=picture.Clouds;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
             blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
             glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?32:picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=true;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
-            SizeSunShadow(low?1024:reduced?1024:0);
+            SizeSunShadow(low?512:reduced?1024:0);
         }
         // Zero gives back the size the scene was made with.
         private void SizeSunShadow(int size)

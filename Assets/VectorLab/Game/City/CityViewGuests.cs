@@ -64,18 +64,19 @@ namespace VectorLab.Research
         private void DrawGuests(Vector3 eye,bool jump)
         {
             if(figures==null)return;
+            float guestScale=Mathf.Lerp(.55f,1f,DetailScale),farGuest=FarGuest*guestScale,dropGuest=DropGuest*guestScale;
             var all=SpatialCityScenery.Guests;int room=jump?200:1;
             for(int i=0;i<all.Count;i++)
             {
                 var g=all[i];float dx=g.Position.x-eye.x,dz=g.Position.z-eye.z,away=(float)Math.Sqrt(dx*dx+dz*dz);bool there=guests.TryGetValue(i,out var d);
                 if(!there)
                 {
-                    if(away>FarGuest||room--<=0)continue;
+                    if(away>farGuest||room--<=0)continue;
                     d=Show(new CityLife.Person{Look=g.Look});d.Renderer.sharedMaterials=Indoors(d);d.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;d.Root.name="Guest";d.Root.transform.localPosition=g.Position;
                     d.Root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(g.Heading),0,(float)Math.Sin(g.Heading)));guests.Add(i,d);
                 }
-                if(away>DropGuest){UnityEngine.Object.Destroy(d.Root);guests.Remove(i);continue;}
-                bool seen=away<FarGuest+5;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)continue;
+                if(away>dropGuest){UnityEngine.Object.Destroy(d.Root);guests.Remove(i);continue;}
+                bool seen=away<farGuest+5;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)continue;
                 int level=away<7?0:away<16?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 // Behind walls and behind the eye nobody needs to breathe.
                 if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
