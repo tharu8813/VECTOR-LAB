@@ -30,6 +30,7 @@ namespace VectorLab.Research
             var elbow=shoulder+d*along+pole*off;
             var first=Between(a,elbow-shoulder);local[upper]=chest.Back*first;
             var second=Between(b,goal-elbow);local[fore]=first.Back*second;
+            ArmRoom.Of(p).Keep(local,pelvis,false);elbow=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.RightForearm,out _);goal=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.RightHand,out _);
             palm=goal+(goal-elbow).normalized*.075f;var head=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.Head,out _);
             way=(head+new Vector3(.05f,.47f,.05f)-palm).normalized;
         }

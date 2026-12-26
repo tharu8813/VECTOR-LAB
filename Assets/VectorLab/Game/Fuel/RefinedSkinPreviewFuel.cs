@@ -22,9 +22,13 @@ namespace VectorLab.Research
         private bool flapReady;
         private float flapOpen,fuelShown;
         private readonly System.Collections.Generic.List<Mesh> fuelMeshes=new System.Collections.Generic.List<Mesh>();
-        private GameObject fuelRoot,fuelLid,fuelHole,fuelNozzle;
+        private GameObject fuelRoot,fuelLid,fuelNozzle;
+        // Seconds left to walk to where the feet belong; how far the nozzle is on its way into the neck, 0 to 1; it rests in the neck.
+        private float fuelStand,fuelIn,fuelWaits,fuelFlapHand,fuelLean,fuelSettle;
+        private bool fuelRests,fuelPosed,fuelLeft,fuelBends;
+        private NozzleHold.Pose fuelLast;
         private LineRenderer fuelHose;
-        private readonly Vector3[] hosePoints=new Vector3[22];
+        private readonly Vector3[] hosePoints=new Vector3[40];
         private AudioSource fuelVoice;
         private Vector3 snatchFrom;
         private bool fuelHoldsCar;
@@ -47,7 +51,7 @@ namespace VectorLab.Research
             }
             else fuelHoldsCar=false;
         }
-        private void ResetFuel(){fuel.Set(FuelTank.Start);fuelVisit.Reset();flapOpen=0;fuelToldLow=fuelToldEmpty=fuelTrigger=false;fuelReceipt=-99;}
+        private void ResetFuel(){fuel.Set(FuelTank.Start);fuelVisit.Reset();flapOpen=fuelStand=fuelIn=fuelWaits=fuelFlapHand=fuelLean=fuelSettle=0;fuelRests=fuelPosed=false;fuelToldLow=fuelToldEmpty=fuelTrigger=false;fuelReceipt=-99;}
         private GameObject fuelGap,fuelLining;
         // Pieces that lie on the bodywork, by the triangle under each of their corners: they bend with it.
         private readonly List<(Mesh Mesh,(int A,int B,int C,float J,float K)[] On,float Above,float Along)> flapSkins=new List<(Mesh,(int,int,int,float,float)[],float,float)>();
@@ -107,12 +111,32 @@ namespace VectorLab.Research
         {
             if(!flapReady)
             {
-                // The outermost place of the body there.
-                flapReady=true;flapPlace=carView.Model.Flap;float best=0;var body=carView.Model.Body;
-                for(int i=0;i<body.Vertices.Length;i++){var v=body.Vertices[i];if(v.x<best&&Math.Abs(v.y-flapPlace.y)<.12f&&Math.Abs(v.z-flapPlace.z)<.14f)best=v.x;}
-                if(best<-.5f)flapPlace.x=best-.002f;
+                flapReady=true;flapPlace=carView.Filler?.Middle??carView.Model.Flap;
             }
-            carView.Cabin(out var origin,out var turn);outward=turn*Vector3.left;return origin+turn*flapPlace;
+            carView.Cabin(out var origin,out var turn);outward=turn*FlapOut;return origin+turn*(flapPlace+carView.FillerMoved);
+        }
+        private Vector3 FlapOut=>carView.Filler?.Out??Vector3.left;
+        // The nozzle with its spout so deep in the neck, on the map.
+        private NozzleHold.Pose NozzleIn(float deep)
+        {
+            var at=FlapNow(out var outward);carView.Cabin(out _,out var turn);var f=carView.Filler;
+            return f==null?NozzleHold.In(at,(outward*-1+Vector3.down*.5f).normalized,deep):NozzleHold.In(at+turn*(f.Mouth-f.Middle),turn*f.Way,deep);
+        }
+        // Where the feet belong to reach the filler with the right hand, and the way to look.
+        private TrafficVector FuelSpot(out TrafficVector look)
+        {
+            var handle=NozzleIn(NozzleHold.Depth).Handle;FlapNow(out var o);var flat=new Vector3(o.x,0,o.z).normalized;var right=Vector3.Cross(Vector3.up,flat*-1);
+            var p=handle+flat*NozzleHold.Stand(footView.Who,FuelHandle(handle))-right*NozzleHold.Aside;look=new TrafficVector(-flat.x,-flat.z);return new TrafficVector(p.x,p.z);
+        }
+        private double FuelHandle(Vector3 handle)=>handle.y-FootGround(foot.Position.X,foot.Position.Z);
+        // Goes there by itself, unless the player walks.
+        private void StandAtFlap()
+        {
+            fuelPosed=false;if(footView==null||!fuelAtFlap)return;var spot=FuelSpot(out var look);var gap=spot-foot.Position;double far=gap.Length,off=Math.IEEERemainder(look.Angle-foot.Heading,2*Math.PI);
+            fuelPosed=far<.30&&Math.Abs(off)<.6;if(fuelStand<=0)return;fuelStand-=Time.deltaTime;if(footWish.Length>.3||!footWorld.Free(spot)){fuelStand=0;return;}
+            footRun=false;footWish=default;if(far>.13){footWish=gap*(Math.Min(.8,far*1.5+.2)/far);fuelPosed=false;return;}
+            // The last bit is a shift of the weight.
+            if(foot.Speed<.25)foot.Position+=gap*Math.Min(1,Time.deltaTime*4);if(Math.Abs(off)>.07){footWish=look*.06;fuelPosed=false;return;}if(far<.03)fuelStand=0;
         }
         // Once a frame on foot, before the keys of the door. True when the key was for the pump.
         private bool UpdateFuel(bool pressed)
@@ -122,6 +146,7 @@ namespace VectorLab.Research
             {var p=SpatialCityStation.Pumps[k];if((foot.Position-new TrafficVector(p.x,p.z)).Length<PumpReach)fuelPump=k;}
             var flap=FlapNow(out _);var hub=SpatialCityStation.Pumps[Math.Max(0,fuelVisit.Pump)];
             fuelAtFlap=footWorld.Car.Velocity.Length<.3&&(foot.Position-new TrafficVector(flap.x,flap.z)).Length<FlapReach;
+            StandAtFlap();
             if(fuelVisit.Choosing)
             {
                 // The choice takes the keys that turn.
@@ -135,6 +160,7 @@ namespace VectorLab.Research
                 footRun=false;
             }
             fuelTrigger=fuelVisit.Nozzle==FuelVisit.Place.Car&&(Input.GetKey(KeyCode.Space)||Input.GetMouseButton(0)||gamepadEnabled&&gamepadArmed&&padThrottle>.4f)||fuelScript;
+            if(fuelTrigger){if(!fuelPosed&&fuelStand<=0&&fuelAtFlap)fuelStand=3;fuelTrigger=fuelRests&&fuelPosed&&footView!=null&&footView.GripMiss<.08f;}
             if(!pressed)return false;
             var act=fuelVisit.Do(fuelPump,fuelAtFlap,controls.EngineOn);
             switch(act)
@@ -145,6 +171,7 @@ namespace VectorLab.Research
                 case FuelVisit.Act.EngineOff:Toast(UiIcon.Ignition,PlayerText("FuelEngineOff"));break;
                 case FuelVisit.Act.Confirm:FootNoise(FootSound.Kind.Click,.4f);Toast(UiIcon.Fuel,PlayerText("FuelApproved"));break;
                 case FuelVisit.Act.HangUp:FootNoise(FootSound.Kind.Click,.6f);if(!fuelVisit.Paid)fuelReceipt=Time.unscaledTime;break;
+                case FuelVisit.Act.OpenFlap:case FuelVisit.Act.ShutFlap:case FuelVisit.Act.Insert:case FuelVisit.Act.Remove:fuelStand=3.5f;fuelWaits=0;if(act!=FuelVisit.Act.Insert)FootNoise(FootSound.Kind.Click,.4f);break;
                 default:FootNoise(FootSound.Kind.Click,act==FuelVisit.Act.Pay?.2f:.5f);break;
             }
             return true;
@@ -158,33 +185,31 @@ namespace VectorLab.Research
         {
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
             Application.runInBackground=true;System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;footOutSince=-99;
-            spatialSession.Relocate(SpatialCityStation.StartX,SpatialCityStation.StartZ);cameraSnap=true;fuel.Set(8.5);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-01-low");
-            scriptedDrive=true;bool there=false;int limitTicks=completed+120*100;bool half=false;
-            while(!there&&completed<limitTicks)
-            {
-                SpatialCityStation.DriveIn(DrivingCenter,spatialSession.Heading,DrivingForwardSpeed,out scriptedThrottle,out scriptedBrake,out scriptedSteer,out there);
-                // Lets the cars on the other side of the street pass before it turns across.
-                var me=DrivingCenter;if(me.x>293&&cityLife!=null)foreach(var car in cityLife.Cars)
-                    if(!car.Parked&&Math.Abs(car.Body.Position.X-291.5)<4&&car.Body.Position.Z>me.z-3&&car.Body.Position.Z<me.z+34){scriptedThrottle=0;scriptedBrake=.6f;}
-                if(!half&&DrivingCenter.x<288){half=true;yield return MenuCheckPicture(folder,"fuel-02-in");}yield return null;
-            }
-            scriptedThrottle=scriptedSteer=0;scriptedBrake=1;MenuCheckRequire(there,"Drives to the pump "+DrivingCenter);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-03-there");
+            // Beside the pump of the first station; the way in is driven by the check of the station itself.
+            var bay=SpatialCityStation.Sites[0].Move(SpatialCityStation.BayX,0,SpatialCityStation.StopZ);spatialSession.Relocate(bay.x,bay.z);cameraSnap=true;fuel.Set(8.5);yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-01-low");
+            scriptedDrive=true;scriptedThrottle=scriptedSteer=0;scriptedBrake=1;yield return Wait(.5f);yield return MenuCheckPicture(folder,"fuel-03-there");
             fuel.Set(60);AskFoot();for(int end=completed+120*8;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out at the pump");if(!OnFoot){Debug.LogError("VECTOR LAB FUEL CHECK FAIL | "+menuCheckError);yield break;}
             System.Collections.IEnumerator Go(double x,double z,Func<bool> done,string what)
             {
                 var to=new TrafficVector(x,z);for(int end=completed+120*14;completed<end&&!((to-foot.Position).Length<.16||(to-foot.Position).Length<.5&&done());){footScript=((to-foot.Position).Normalized*Math.Min(1,(to-foot.Position).Length*1.6+.25),false);yield return null;}
                 footScript=(default,false);yield return Wait(.6f);MenuCheckRequire(done(),what+" at "+foot.Position.X.ToString("F2")+" "+foot.Position.Z.ToString("F2"));
             }
+            // From behind, from the front and from above, near.
+            System.Collections.IEnumerator Close(string name)
+            {
+                var at=FlapNow(out var o);var back=-spatialSession.Heading;foreach(var (n,eye,aim) in new[]{("a",o*.55f+back*2.1f+Vector3.up*.75f,o*.35f+Vector3.up*.15f),("b",o*.75f-back*1.7f+Vector3.up*.7f,o*.3f+Vector3.up*.1f),("c",o*1.0f+back*.75f+Vector3.up*.45f,Vector3.zero)})
+                {cityEye=at+eye;cityAim=at+aim;cityFixed=true;cameraSnap=true;yield return MenuCheckPicture(folder,name+"-"+n);}cityFixed=false;cameraSnap=true;
+            }
             FuelVisit.Act Now()=>fuelVisit.Next(fuelPump,fuelAtFlap,controls.EngineOn);
             const int Mine=2;var pump=SpatialCityStation.Pumps[Mine];var flap=FlapNow(out _);double alley=(pump.x+.55+flap.x)*.5;
             footScript=(default,false);yield return Go(alley,pump.z+.25,()=>fuelPump==Mine,"At the pump");yield return MenuCheckPicture(folder,"fuel-04-pump");
             if(controls.EngineOn){MenuCheckRequire(Now()==FuelVisit.Act.EngineOff,"The engine must be off");UpdateFuel(true);TurnKey();yield return Wait(.3f);}
             MenuCheckRequire(!controls.EngineOn&&Now()==FuelVisit.Act.Pay,"Pays first: "+Now());UpdateFuel(true);yield return null;yield return MenuCheckPicture(folder,"fuel-05-choose");UpdateFuel(true);
-            yield return Wait(.4f);MenuCheckRequire(Now()==FuelVisit.Act.Take,"Then the nozzle: "+Now());UpdateFuel(true);yield return Wait(.8f);yield return MenuCheckPicture(folder,"fuel-06-nozzle");
-            yield return Go(flap.x-.55,flap.z,()=>fuelAtFlap,"At the flap");foot.Heading=foot.HeadingBefore=0;MenuCheckRequire(Now()==FuelVisit.Act.OpenFlap,"Opens the flap: "+Now());UpdateFuel(true);yield return Wait(.7f);yield return MenuCheckPicture(folder,"fuel-07-flap");
-            MenuCheckRequire(Now()==FuelVisit.Act.Insert,"Puts it in: "+Now());UpdateFuel(true);fuelScript=true;yield return Wait(4);MenuCheckRequire(fuelVisit.Flow>.5&&fuelVisit.Litres>1.5,"Pours: "+fuelVisit.Litres);yield return MenuCheckPicture(folder,"fuel-08-pour");
+            yield return Wait(.4f);MenuCheckRequire(Now()==FuelVisit.Act.Take,"Then the nozzle: "+Now());UpdateFuel(true);yield return Wait(.8f);yield return MenuCheckPicture(folder,"fuel-06-nozzle");yield return Close("fuel-06-nozzle");
+            yield return Go(flap.x-.55,flap.z,()=>fuelAtFlap,"At the flap");foot.Heading=foot.HeadingBefore=0;MenuCheckRequire(Now()==FuelVisit.Act.OpenFlap,"Opens the flap: "+Now());UpdateFuel(true);yield return Wait(.5f);yield return Close("fuel-07-hand");for(int end=completed+120*8;completed<end&&flapOpen<1;)yield return null;MenuCheckRequire(flapOpen>=1,"The flap is open");yield return Wait(.4f);yield return MenuCheckPicture(folder,"fuel-07-flap");yield return Close("fuel-07-open");
+            MenuCheckRequire(Now()==FuelVisit.Act.Insert,"Puts it in: "+Now());UpdateFuel(true);yield return Wait(.9f);yield return Close("fuel-07-lined-up");for(int end=completed+120*8;completed<end&&!fuelRests;)yield return null;MenuCheckRequire(fuelRests,"The nozzle is in");fuelScript=true;yield return Wait(4);MenuCheckRequire(fuelVisit.Flow>.5&&fuelVisit.Litres>1.5,"Pours: "+fuelVisit.Litres);MenuCheckRequire(fuelVisit.Flow>0&&footView.GripMiss<.03f,"The hand is on the handle: "+footView.GripMiss.ToString("F3"));yield return MenuCheckPicture(folder,"fuel-08-pour");yield return Close("fuel-08-pour");
             for(int end=completed+120*30;completed<end&&!fuelVisit.Stopped;)yield return null;fuelScript=false;MenuCheckRequire(fuelVisit.Stopped&&fuel.Litres>FuelTank.Capacity-.05,"Stops by itself when full: "+fuel.Litres);yield return Wait(.3f);yield return MenuCheckPicture(folder,"fuel-09-full");
-            MenuCheckRequire(Now()==FuelVisit.Act.Remove,"Takes it out: "+Now());UpdateFuel(true);yield return Wait(.4f);
+            MenuCheckRequire(Now()==FuelVisit.Act.Remove,"Takes it out: "+Now());UpdateFuel(true);yield return Wait(2.2f);yield return Close("fuel-09-out");
             yield return Go(alley,pump.z+.25,()=>fuelPump==Mine,"Back at the pump");
             MenuCheckRequire(Now()==FuelVisit.Act.HangUp,"Hangs it up: "+Now());UpdateFuel(true);yield return Wait(.3f);yield return MenuCheckPicture(folder,"fuel-10-receipt");
             yield return Go(flap.x-.55,flap.z,()=>fuelAtFlap,"At the flap again");MenuCheckRequire(Now()==FuelVisit.Act.ShutFlap,"Shuts the flap: "+Now());UpdateFuel(true);yield return Wait(.6f);
@@ -211,18 +236,15 @@ namespace VectorLab.Research
                 {var b=new MapBuilder();make(b);var data=b.ToMesh();var m=new Mesh{name=name,vertices=data.Vertices,normals=data.Normals,triangles=data.High};m.RecalculateBounds();return m;}
                 var black=new Color(.03f,.03f,.035f);var plastic=FuelMaterial("Fuel plastic",black);var metal=FuelMaterial("Fuel metal",new Color(.6f,.6f,.62f));
                 if(metal.HasProperty("_Metallic"))metal.SetFloat("_Metallic",.9f);
-                // The bowl behind the lid with its raised rim, the metal neck and the dark hole in it. Points along y.
-                fuelHole=Part(fuelRoot.transform,"Fuel filler",plastic,Turned("Fuel bowl",b=>{b.Rod(new Vector3(0,-.004f,0),new Vector3(0,.002f,0),.068f,.066f,36);b.Rod(new Vector3(0,.002f,0),new Vector3(0,.006f,0),.046f,.041f,30);}));
-                Part(fuelHole.transform,"Neck",metal,Turned("Fuel neck",b=>b.Rod(new Vector3(0,.006f,0),new Vector3(0,.018f,0),.031f,.030f,30)));
-                Part(fuelHole.transform,"Hole",FuelMaterial("Fuel hole",new Color(.004f,.004f,.004f)),Turned("Fuel hole",b=>b.Rod(new Vector3(0,.018f,0),new Vector3(0,.0186f,0),.024f,.024f,26)));
                 fuelLid=new GameObject("Fuel flap");fuelLid.transform.SetParent(fuelRoot.transform,false);var paint=carView.Paint;
                 Part(fuelLid.transform,"Fuel lid",paint!=null?paint:FuelMaterial("Fuel lid",new Color(.5f,.5f,.5f)),FlapSkin("Fuel lid",0,.0765f,.0016f,-.08f));
                 fuelGap=Part(fuelRoot.transform,"Fuel gap",plastic,FlapSkin("Fuel gap",.0755f,.0792f,.0007f,0));
                 // Inside of the lid: its lining, the arm of the hinge and the cap in its holder.
                 fuelLining=Part(fuelLid.transform,"Lining",plastic,Turned("Fuel lining",b=>
                 {
-                    b.Rod(new Vector3(.003f,0,-.08f),new Vector3(.006f,0,-.08f),.070f,.066f,36);b.Rod(new Vector3(.008f,0,-.03f),new Vector3(.020f,0,.004f),.009f,.009f,10);
-                    b.Rod(new Vector3(.006f,0,-.085f),new Vector3(.024f,0,-.085f),.034f,.032f,28);b.Box(.024f,.036f,-.028f,.028f,-.090f,-.080f);
+                    // Square to the way out of the wing, just under the skin of the lid.
+                    var o=FlapOut;var c=new Vector3(0,0,-.08f);var side=Vector3.Cross(Vector3.up,o).normalized;b.Rod(c-o*.0035f,c-o*.0065f,.0735f,.070f,40);b.Rod(c+side*(side.z>0?.045f:-.045f)-o*.009f,new Vector3(0,0,.004f)-o*.022f,.009f,.009f,10);
+                    b.Rod(c-o*.0065f,c-o*.026f,.034f,.032f,28);b.Rod(c-o*.030f+Vector3.up*.024f,c-o*.030f+Vector3.down*.024f,.0055f,.0055f,10);
                 }));
                 var tool=CityView.Things()?.Find("Nozzle")?.Body;fuelNozzle=new GameObject("Nozzle");fuelNozzle.transform.SetParent(fuelRoot.transform,false);
                 if(tool!=null)
@@ -235,38 +257,78 @@ namespace VectorLab.Research
                 fuelHose.widthMultiplier=.030f;fuelHose.numCornerVertices=3;fuelHose.sharedMaterial=FuelMaterial("Hose",black);
             }
             fuelRoot.SetActive(true);BendFlap();var flap=FlapNow(out var outward);carView.Cabin(out _,out var turn);
-            flapOpen=Mathf.MoveTowards(flapOpen,fuelVisit.Flap?1:0,dt*2.6f);float open=flapOpen*flapOpen*(3-2*flapOpen);
-            // Rounded wing: the lid leans in a little at the top.
-            fuelHole.transform.localPosition=flap+outward*.001f;fuelHole.transform.localRotation=turn*Quaternion.Euler(0,0,90);fuelHole.SetActive(open>.02f);
-            fuelLid.transform.localPosition=flap+turn*new Vector3(0,0,.08f);fuelLid.transform.localRotation=turn*Quaternion.Euler(0,-105*open,0);
-            fuelLid.SetActive(open>.02f||CityActive);fuelLining.SetActive(open>.02f);
+            WorkFlap(dt,flap,turn);DrawFigures();HoldNozzle(dt);if(foot==null||boardWay!=0)LayNozzle(dt);
+        }
+        // The left hand opens and shuts the flap; it turns about its front edge.
+        private void WorkFlap(float dt,Vector3 flap,Quaternion turn)
+        {
+            float to=fuelVisit.Flap?1:0;bool moves=flapOpen!=to,by=moves&&OnFoot&&fuelAtFlap&&footView!=null&&(fuelPosed||fuelStand>0);var axis=Vector3.Cross(FlapOut,Vector3.back).normalized;if(axis.y<0)axis*=-1;
+            if(!by)fuelFlapHand=0;else if(fuelPosed)fuelFlapHand+=dt;
+            if(moves&&(!by||fuelFlapHand>.42f))flapOpen=Mathf.MoveTowards(flapOpen,to,dt*1.7f);float open=flapOpen*flapOpen*(3-2*flapOpen);
+            var swing=turn*Quaternion.AngleAxis(105*open,axis);var hinge=flap+turn*new Vector3(0,0,.08f);
+            fuelLid.transform.localPosition=hinge;fuelLid.transform.localRotation=swing;fuelLid.SetActive(open>.02f||CityActive);fuelLining.SetActive(open>.02f);carView.OpenFiller(open>.02f);
             fuelGap.transform.localPosition=flap;fuelGap.transform.localRotation=turn;fuelGap.SetActive(CityActive);
-            DrawFigures();
+            // The wrist stays a hand's length away from the edge the fingers are on.
+            bool hand=by&&fuelPosed;if(hand)footView.LeftHand(hinge+swing*new Vector3(0,0,-.155f)+turn*FlapOut*.13f+Vector3.up*.05f);else if(fuelLeft)footView.LeftHand(null);fuelLeft=hand;
+        }
+        // What the right hand does with the nozzle.
+        private void HoldNozzle(float dt)
+        {
             bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
-            if(footView!=null)footView.Hand(PlaceHand);
-            if(!out_){cityView?.TakeNozzle(-1,false);PumpNoise(0);return;}
-            var pump=SpatialCityStation.Pumps[fuelVisit.Pump];Vector3 end;Quaternion hold;
-            if(fuelVisit.Nozzle==FuelVisit.Place.Car)
+            if(footView!=null)footView.Hand(out_&&!fuelRests?(Vector3?)null:PlaceHand);
+            void Bent(float lean,float sink)
             {
-                hold=Quaternion.LookRotation(-outward+Vector3.down*.35f,Vector3.up);end=flap+outward*.13f+Vector3.up*.045f;
-                if(OnFoot&&fuelAtFlap&&footView!=null&&(fuelTrigger||fuelShown>0))footView.Hand(end-hold*Vector3.forward*.18f+Vector3.up*.02f);
+                if(footView==null)return;fuelLean=Mathf.MoveTowards(fuelLean,lean,dt*50);if(fuelLean>0){footView.Stoop=fuelLean;fuelBends=true;}else if(fuelBends){fuelBends=false;footView.Stoop=0;}footView.Sink=sink;
             }
-            else
+            if(!out_){fuelRests=false;fuelIn=fuelWaits=fuelSettle=0;footView?.LetGo();Bent(0,0);cityView?.TakeNozzle(-1,false);PumpNoise(0);return;}
+            void Take(NozzleHold.Pose p){NozzleHold.Aslant(p.Forward,p.Up*-1,NozzleHold.Slant,out var way,out var along);footView.Grasp(p.Handle,way,along,NozzleHold.BarRadius);}
+            bool car=fuelVisit.Nozzle==FuelVisit.Place.Car,there=OnFoot&&boardWay==0&&footView!=null&&fuelAtFlap,still=footWish.Length<.3;
+            if(!there&&!fuelRests&&car)fuelRests=true;
+            float deep=Mathf.Lerp(NozzleHold.Before,NozzleHold.Depth,Mathf.SmoothStep(0,1,(fuelIn-.4f)/.6f));var low=NozzleIn(NozzleHold.Depth).Handle;bool busy=false;
+            if(car&&!fuelRests)
             {
-                footView.Palm(out end,out var ahead);if(fuelAtFlap)footView.Hand(flap+outward*.42f+Vector3.up*.03f);else footView.Hand(footView.InFront(new Vector3(.30f,.98f,.30f)));
-                hold=Quaternion.LookRotation(ahead+Vector3.down*.15f,Vector3.up);end+=hold*Vector3.forward*.17f;
+                // Lined up before the neck, then in.
+                if((fuelPosed||fuelStand<=0)&&flapOpen>.95f){busy=true;fuelIn=Mathf.Min(1,fuelIn+dt/(fuelIn<.4f?1.35f:.95f));Take(NozzleIn(deep));if(fuelIn>=1&&((fuelWaits+=dt)>.6f||footView.GripMiss<.015f)){fuelRests=true;fuelSettle=1;fuelWaits=0;FootNoise(FootSound.Kind.Click,.35f);}}
             }
-            fuelNozzle.transform.localPosition=end;fuelNozzle.transform.localRotation=hold;
+            else if(!car&&fuelRests)
+            {
+                // The hand first goes to it.
+                busy=there;if(!there)fuelRests=false;else if(fuelPosed||fuelStand<=0){Take(NozzleIn(NozzleHold.Depth));if((fuelWaits+=dt)>1||footView.GripMiss<.02f){fuelRests=false;fuelIn=1;fuelWaits=0;}}
+            }
+            else if(!car&&fuelIn>0)
+            {
+                fuelIn=there&&still?Mathf.Max(0,fuelIn-dt/.8f):0;if(fuelIn>.4f){busy=true;Take(NozzleIn(deep));}
+            }
+            else if(car){busy=there&&fuelPosed&&still;if(busy)Take(NozzleIn(NozzleHold.Depth));else footView?.LetGo();}
+            if(footView!=null&&!busy&&!fuelRests)footView.Grasp(NozzleHold.CarryBar,CarryWay(out var fingers),fingers,NozzleHold.BarRadius,true);
+            double handle=OnFoot&&foot!=null?FuelHandle(low):1;Bent(busy?NozzleHold.Lean(footView.Who,handle):0,busy?NozzleHold.Sink(footView.Who,handle):0);PumpNoise(fuelVisit.Flow>0?1:0);
+        }
+        private static Vector3 CarryWay(out Vector3 along){NozzleHold.Aslant(NozzleHold.CarryForward,NozzleHold.CarryDown,NozzleHold.Slant*.5,out var way,out along);return way;}
+        // The nozzle in the neck, or in the hand as that was drawn, and its hose.
+        private void LayNozzle(float dt)
+        {
+            if(fuelRoot==null||!fuelVisit.Busy||carView==null)return;var p=NozzleIn(NozzleHold.Depth);
+            if(!fuelRests&&footView!=null)
+            {
+                footView.Held(NozzleHold.BarRadius,out var bar,out var way,out var along);bool carried=fuelIn<=.0f;double a=(carried?NozzleHold.Slant*.5:NozzleHold.Slant);fuelSlant=Mathf.MoveTowards(fuelSlant,(float)a,dt*90);
+                float c=Mathf.Cos(fuelSlant*Mathf.Deg2Rad),s=Mathf.Sin(fuelSlant*Mathf.Deg2Rad);p=new NozzleHold.Pose{Forward=way*c+along*s,Up=way*s-along*c};p.At=bar-p.Point(NozzleHold.Bar);
+            }
+            else if(fuelSettle>0){fuelSettle=Mathf.Max(0,fuelSettle-dt*7);p.At=Vector3.Lerp(p.At,fuelLast.At,fuelSettle);p.Forward=Vector3.Slerp(p.Forward,fuelLast.Forward,fuelSettle);p.Up=Vector3.Slerp(p.Up,fuelLast.Up,fuelSettle);}
+            if(!fuelRests)fuelLast=p;fuelNozzle.transform.localPosition=p.At;fuelNozzle.transform.localRotation=Quaternion.LookRotation(p.Forward,p.Up);
             // From the top of the pump on the side of the nozzle, hanging through.
-            float side=Math.Sign(end.x-pump.x);if(side==0)side=1;cityView?.TakeNozzle(fuelVisit.Pump,side>0);
-            var top=new Vector3(pump.x+side*.08f,(float)SpatialCity.CurbHeight+SpatialCityStation.Island+1.92f,pump.z+.565f);var tail=end-hold*Vector3.forward*.36f;
-            float gap=(tail-top).magnitude,slack=Mathf.Sqrt(Mathf.Max(0,(HoseLength+1)*(HoseLength+1)-gap*gap))*.42f;
+            var pump=SpatialCityStation.Pumps[fuelVisit.Pump];float side=Math.Sign(p.At.x-pump.x);if(side==0)side=1;cityView?.TakeNozzle(fuelVisit.Pump,side>0);
+            var top=new Vector3(pump.x+side*.08f,(float)SpatialCity.CurbHeight+SpatialCityStation.Island+1.92f,pump.z+.565f);var tail=p.Point(new Vector3(0,0,-.36f));var aside=Vector3.Cross(Vector3.up,new Vector3(p.Forward.x,0,p.Forward.z)).normalized;var back=tail+aside*.15f+Vector3.down*.30f-p.Forward*.06f;var me=OnFoot&&foot!=null?new Vector2((float)foot.Position.X,(float)foot.Position.Z):new Vector2(1e6f,0);
+            float gap=(back-top).magnitude,slack=Mathf.Sqrt(Mathf.Max(0,(HoseLength+1)*(HoseLength+1)-gap*gap))*.42f;
             for(int i=0;i<hosePoints.Length;i++)
             {
-                float t=i/(hosePoints.Length-1f);var p=Vector3.Lerp(top,tail,t)+Vector3.down*(4*t*(1-t)*slack);p.y=Mathf.Max(p.y,(float)FootGround(p.x,p.z)+.018f);hosePoints[i]=p;
+                // It leaves the handle straight and then hangs.
+                float t=i/(hosePoints.Length-1f),end=Mathf.InverseLerp(.80f,1,t);var q=Vector3.Lerp(top,back,t)+Vector3.down*(4*t*(1-t)*slack);q=Vector3.Lerp(q,tail,end*end*(3-2*end));
+                // Round whoever holds it, not through them.
+                var off=new Vector2(q.x,q.z)-me;float near=off.magnitude;if(near<.27f&&q.y<1.5f&&t<.985f){var by=near>.02f?off/near:new Vector2(aside.x,aside.z);by=(by+new Vector2(aside.x,aside.z)*.6f).normalized;var to=me+by*.27f;q.x=to.x;q.z=to.y;}q.y=Mathf.Max(q.y,(float)FootGround(q.x,q.z)+.018f);hosePoints[i]=q;
             }
-            fuelHose.SetPositions(hosePoints);PumpNoise(fuelVisit.Flow>0?1:0);
+            fuelHose.SetPositions(hosePoints);
         }
+        private float fuelSlant=(float)NozzleHold.Slant*.5f;
         // What the four pumps show: won and litres, on both faces.
         private string fuelText;
         private Mesh fuelFigures;

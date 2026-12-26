@@ -89,10 +89,10 @@ namespace VectorLab.Research
                     d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,sent?errand.Kind:g.Kind,sent?0:-1,0,false,step,d.Ground,turns,out pelvis);
                     if(sent)Stand(d,errand.At,d.Motion.Facing);
                 }
-                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,sent?errand.Kind:g.Kind,false,sent?0:-1);
+                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,sent?errand.Kind:g.Kind,false,sent?0:-1);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
+                if(sent&&errand.Reach>.001f){if(!lidPoses.TryGetValue(-1-i,out var arm))lidPoses.Add(-1-i,arm=new FootPose(figures,d.Look));arm.Hand(turns,pelvis,Quaternion.Inverse(d.Root.transform.localRotation)*(errand.Hand-d.Root.transform.localPosition)/d.Scale,errand.Reach);}
                 d.Moving=near;ShowPhone(d,g.Kind);
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
-                if(sent&&errand.Reach>.001f)ReachOut(d,errand.Hand,errand.Reach);
             }
         }
     }

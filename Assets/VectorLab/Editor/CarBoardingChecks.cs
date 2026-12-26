@@ -53,7 +53,7 @@ namespace VectorLab
                     if(i>0){float pace=120*(float)CarBoarding.Pace(t),v=(h-a).magnitude*pace,w=Math.Max((l-b).magnitude,(r-c).magnitude)*pace;if(v>headMost){headMost=v;headAt=t;}if(w>handMost){handMost=w;handAt=t;}}
                     if(t>.5&&t<1)opens=Math.Min(opens,(l-way.OnDoor(CarBoarding.Handle,door)).magnitude);if(t>1.4&&t<1.6)sits=Math.Min(sits,(l-CarBoarding.Seat).magnitude);if(t>1.2&&t<1.7)takes=Math.Min(takes,(r-way.OnDoor(CarBoarding.Handle,door)).magnitude);
                     if(t>.5&&t<.95)Fingers(l,TownPeople.Bone.LeftHand,way.LeftGrip,t);if(t>1.25&&t<1.7)Fingers(r,TownPeople.Bone.RightHand,way.RightGrip,t);
-                    if(t>2.6&&t<3.05)shuts=Math.Min(shuts,entering>0?(r-way.OnDoor(CarBoarding.Outer,door)).magnitude:(l-way.OnDoor(CarBoarding.Edge,door)).magnitude);a=h;b=l;c=r;
+                    if(t>2.6&&t<3.05)shuts=Math.Min(shuts,entering>0?(r-way.OnDoor(CarBoarding.Outer,door)).magnitude:Math.Min((l-way.OnDoor(CarBoarding.Edge,door)).magnitude,(r-way.OnDoor(CarBoarding.Edge,door)).magnitude));a=h;b=l;c=r;
                 }
                 text+=F($" | {(entering>0?"in":"out")}: head up to {headMost:F1} m/s at {headAt:F2} s, hands {handMost:F1} at {handAt:F2} s, off the handle {opens*100:F0}, seat {sits*100:F0}, door {takes*100:F0}, outside {shuts*100:F0} cm");
                 Require(headMost<2.4f&&handMost<4.2f,"No jump: "+text);Require(opens<.03f&&sits<.05f&&takes<.03f&&shuts<.06f,"The hands reach the door and the seat: "+text);

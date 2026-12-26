@@ -13,6 +13,8 @@ namespace VectorLab.Research
         // Below this gain a hit is only a knock.
         public const float CrashGain=.34f;
         private static double Unit(double x)=>double.IsNaN(x)||double.IsInfinity(x)?0:Math.Max(0,Math.Min(1,x));
+        // The click of the indicators. Seen from outside, where the sounds of the cabin are faint, the driver still has to hear it.
+        public static double RelayGain(double inside)=>.46*(2.6+(1-2.6)*Math.Max(0,Math.Min(1,inside)));
         public static float TireGain(double energyPerTick,double dt,double speed)
         {
             if(dt<=0||double.IsNaN(dt)||double.IsInfinity(dt))return 0;
@@ -20,7 +22,7 @@ namespace VectorLab.Research
         }
         public static float ImpactGain(double impulse)=>impulse<45?0:(float)(.8*Math.Sqrt(Unit(impulse/2400)));
         public static double Seconds(Kind kind)=>kind==Kind.Knock?.4:kind==Kind.Crash?1.3:kind==Kind.Crush?1.5:kind==Kind.Shift?.16:kind==Kind.GlassCrack?.35:kind==Kind.GlassBreak?1.4:
-            kind==Kind.RelayOn||kind==Kind.RelayOff?.06:kind==Kind.Lever?.14:kind==Kind.Ratchet?.42:kind==Kind.Wiper?.62:kind==Kind.Kerb?.32:kind==Kind.Starter?CarControls.CrankSeconds+.05:
+            kind==Kind.RelayOn||kind==Kind.RelayOff?.09:kind==Kind.Lever?.14:kind==Kind.Ratchet?.42:kind==Kind.Wiper?.62:kind==Kind.Kerb?.32:kind==Kind.Starter?CarControls.CrankSeconds+.05:
             kind==Kind.Reverse?.75:kind==Kind.SensorRear||kind==Kind.SensorFront?.085:kind==Kind.Chime?.85:kind==Kind.Buckle?.12:kind==Kind.Notice?.6:kind==Kind.Alert?.95:kind==Kind.Collision?.8:
             kind==Kind.Welcome?1.5:kind==Kind.Goodbye?1.2:kind==Kind.Lock?.16:.3;
         // Half tones over the keynote with which each car greets; the farewell takes the same way back. The first is the first car's.
@@ -70,8 +72,8 @@ namespace VectorLab.Research
                     for(int i=0;i<130;i++){double at=.95*Math.Pow(Next(),1.8);Strike(at,Between(2300,9800),Between(26,95),Between(.05,.34)*(1-.75*at),.06);}
                     break;
             }
-            if(kind==Kind.RelayOn){Strike(0,3100,420,1,.35);Strike(.001,1250,260,.6,.3);}
-            else if(kind==Kind.RelayOff){Strike(0,2300,420,1,.35);Strike(.001,930,260,.7,.3);}
+            if(kind==Kind.RelayOn){Strike(0,3100,420,1,.35);Strike(.001,1250,260,.6,.3);Strike(.0015,560,105,.42,.25);}
+            else if(kind==Kind.RelayOff){Strike(0,2300,420,1,.35);Strike(.001,930,260,.7,.3);Strike(.0015,430,95,.46,.25);}
             else if(kind==Kind.Lever){Strike(0,210,75,1,.4);Strike(.02,900,120,.5,.5);Strike(.055,170,70,.7,.4);}
             else if(kind==Kind.Ratchet)for(int i=0;i<9;i++){Strike(.035*i,1500+60*i,170,.7,.5);Strike(.035*i,420+18*i,120,.6,.5);}
             else if(kind==Kind.Wiper)

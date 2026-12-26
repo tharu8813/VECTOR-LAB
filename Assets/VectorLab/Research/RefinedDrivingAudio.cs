@@ -73,7 +73,7 @@ namespace VectorLab.Research
             cracked=heard.CrackedWindows;broken=heard.BrokenWindows;
             if(shifted)Play(RefinedDrivingSound.Kind.Shift,.07,.08,Gearbox,through:.7);
             if(controls==null)return;
-            if(clicks>=0&&controls.Clicks!=clicks)Play(controls.Clicks%2==1?RefinedDrivingSound.Kind.RelayOn:RefinedDrivingSound.Kind.RelayOff,.14,.01,new DrivingSynth.Place(-.36,.6),within:true);
+            if(clicks>=0&&controls.Clicks!=clicks)Play(controls.Clicks%2==1?RefinedDrivingSound.Kind.RelayOn:RefinedDrivingSound.Kind.RelayOff,state.Away>.01?.14:RefinedDrivingSound.RelayGain(state.Inside),.01,new DrivingSynth.Place(-.36,.6),within:true);
             if(strokes>=0&&controls.Strokes!=strokes)
             {
                 // To one side and back again.

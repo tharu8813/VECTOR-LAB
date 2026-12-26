@@ -144,6 +144,7 @@ internal static class Program
         yield return ("cabin-balance",VectorLab.DrivingSynthChecks.Cabin);
         yield return ("driving-one-side-kerb",VectorLab.DrivingSoundEventChecks.Kerb);
         yield return ("driving-sound-places",VectorLab.DrivingPlaceChecks.Run);
+        yield return ("sound-relay",VectorLab.DrivingPlaceChecks.Relay);
         yield return ("sound-captions",VectorLab.DrivingSoundEventChecks.Captions);
         yield return ("map-horizon",VectorLab.MapHorizonChecks.Run);
         yield return ("headlight-damage",VectorLab.DrivingEffectsChecks.Headlights);
@@ -274,6 +275,9 @@ internal static class Program
         yield return ("landing-probe",VectorLab.LandingChecks.Probe);
         yield return ("shop-rooms-clear",VectorLab.TownEdgeChecks.Rooms);
         yield return ("far-town",VectorLab.TownEdgeChecks.Beyond);
+        yield return ("foot-arms",VectorLab.ArmRoomChecks.Run);
+        yield return ("car-filler",VectorLab.FuelFillerChecks.Run);
+        yield return ("car-fuel-hold",VectorLab.FuelHoldChecks.Run);
         yield return ("landing",VectorLab.LandingChecks.Run);
         yield return ("rolled-car",VectorLab.RolledCarChecks.Run);
         yield return ("wreck-rest",VectorLab.WreckRestChecks.Run);

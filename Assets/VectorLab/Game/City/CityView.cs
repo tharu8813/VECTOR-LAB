@@ -518,7 +518,7 @@ namespace VectorLab.Research
             if(made[step]==null)
             {
                 if(baked>=3)return false;baked++;
-                figures.Pose(d.Look,(step+.5)/Steps,step<Steps?1.35:0,0,0,turns,out var hip,TownPeople.Kind.Idle,false,step==Sitting?1:step==Standing?0:-1);
+                figures.Pose(d.Look,(step+.5)/Steps,step<Steps?1.35:0,0,0,turns,out var hip,TownPeople.Kind.Idle,false,step==Sitting?1:step==Standing?0:-1);ArmRoom.Of(d.Look).Keep(turns,hip);
                 d.Bones[0].localPosition=hip;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
                 var mesh=new Mesh{name=d.Look.Name+" still "+step};meshes.Add(mesh);d.Renderer.sharedMesh=d.Meshes[d.Meshes.Length-1];d.Level=-1;d.Renderer.BakeMesh(mesh,true);mesh.RecalculateBounds();mesh.UploadMeshData(true);made[step]=mesh;
             }
@@ -565,7 +565,7 @@ namespace VectorLab.Research
                 heading=d.Motion.Facing;facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             }
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
-            d.Moving=near;ShowPhone(d,kind);ShowParcel(d,q.Carries&&!down);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,gaze);
+            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;ShowPhone(d,kind);ShowParcel(d,q.Carries&&!down);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}
@@ -576,7 +576,7 @@ namespace VectorLab.Research
             d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
         }
         // Metres within which somebody can tell how the feet are set.
-        private const float NearPerson=34;
+        private const float NearPerson=34,NearArms=70;
         private UmbrellaView umbrellas;
         public void Release()
         {

@@ -91,8 +91,8 @@ namespace VectorLab.Research
             if(fright>.01&&sit<=0)Flinch(turns,(float)fright,doing==TownPeople.Kind.Umbrella);
             limps+=Math.Max(-.8*dt,Math.Min(.8*dt,Limp-limps));if(sit<=0)pose.Limp(turns,ref pelvis,stride,shown,limps,Lame,doing==TownPeople.Kind.Idle||doing==TownPeople.Kind.Waiting||doing==TownPeople.Kind.Look);
             // At a table the feet are where the chair has them.
-            if(sit>0||doing==TownPeople.Kind.Sit||seat<0&&(doing==TownPeople.Kind.Talk||doing==TownPeople.Kind.Listen)){stance.Reset();return(float)ground(x,z);}
-            stance.Stand(x,z,heading,speed,0,dt,ground,turns,ref pelvis);return stance.Body;
+            if(sit>0||doing==TownPeople.Kind.Sit||seat<0&&(doing==TownPeople.Kind.Talk||doing==TownPeople.Kind.Listen)){stance.Reset();ArmRoom.Of(who).Keep(turns,pelvis);return(float)ground(x,z);}
+            stance.Stand(x,z,heading,speed,0,dt,ground,turns,ref pelvis);ArmRoom.Of(who).Keep(turns,pelvis);return stance.Body;
         }
         // Shoulders up, hands before the body.
         private static void Flinch(Turn[] local,float k,bool oneHand)

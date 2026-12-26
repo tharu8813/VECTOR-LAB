@@ -37,7 +37,7 @@ namespace VectorLab.Research
                     d.Ground=(a,b)=>{if(place==null||!who.OnStairs)return level0/size;var g=new Vector3((float)(a*size),0,(float)(b*size))-place.Corner;return place.At(0,0,place.LevelY(1)+life.Height(who,Vector3.Dot(g,place.Right),Vector3.Dot(g,place.Into))).y/size;};
                     if(!d.Moving)d.Motion.Reset();at.y=d.Motion.Pose(at.x/size,at.z/size,heading,p.Stride,pace,clock+p.Look*2.9,0,false,kind,seated,0,false,step,d.Ground,turns,out pelvis)*d.Scale;heading=d.Motion.Facing;
                 }
-                else figures.Pose(d.Look,p.Stride,pace,clock+p.Look*2.9,0,turns,out pelvis,kind,false,seated);
+                else figures.Pose(d.Look,p.Stride,pace,clock+p.Look*2.9,0,turns,out pelvis,kind,false,seated);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
                 d.Moving=near;ShowPhone(d,kind);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
             foreach(var p in gonePassengers){if(passengers.TryGetValue(p,out var d)&&d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Remove(p);}gonePassengers.Clear();

@@ -84,6 +84,7 @@ namespace VectorLab.Research
         private CarBoarding boarding;
         private CarModel.Hinged boardingDoor;
         private Vector3? handAim;
+        // In the frame of the figure, so that the hand goes along with whoever walks and glides from one aim to the next.
         private Vector3 handAt;
         private float handShare;
         // Where the right hand should go, in the frame the figure stands in; null lets it hang.
@@ -91,6 +92,26 @@ namespace VectorLab.Research
         // The left one, when both are needed.
         private Vector3? leftAim;private Vector3 leftAt;private float leftShare;
         public void LeftHand(Vector3? aim)=>leftAim=aim;
+        // The right hand round a bar: where its middle is, the way it runs to the thumb and the way of the fingers; in the frame of the figure when carried.
+        private bool grips,gripOwn;
+        private Vector3 gripAt,gripWay,gripAlong,gripNow,gripWayNow,gripAlongNow;
+        private float gripShare,gripRadius;
+        private GripHand gripHand;
+        public float GripMiss { get; private set; }
+        public float GripShare=>gripShare;
+        public TownPeople.Person Who=>who;
+        // Knees bent that far, m.
+        public float Sink;
+        private float sinks,stoops;
+        public void Grasp(Vector3 bar,Vector3 way,Vector3 along,float radius,bool own=false){grips=true;gripOwn=own;gripAt=bar;gripWay=way;gripAlong=along;gripRadius=radius;}
+        public void LetGo()=>grips=false;
+        // Where the thing in the closed right hand is as drawn last: the middle of its bar, the way to the thumb and the way of the fingers.
+        public void Held(float radius,out Vector3 bar,out Vector3 way,out Vector3 along)
+        {
+            gripHand??=new GripHand(who,who.Shapes[0],false);var hand=bones[(int)TownPeople.Bone.RightHand];var space=root.transform.parent;
+            bar=space.InverseTransformPoint(hand.TransformPoint(gripHand.Along*gripHand.BarAlong+gripHand.Palm*(GripHand.BarOut+radius-GripHand.BarRadius)));way=space.InverseTransformDirection(hand.TransformDirection(gripHand.Across));along=space.InverseTransformDirection(hand.TransformDirection(gripHand.Along));
+        }
+        private static Vector3 Nearer(Vector3 from,Vector3 to,float share,float dt)=>share<.02f?to:from+(to-from)*(1-Mathf.Exp(-11*dt));
         public Vector3 InFront(Vector3 local)=>root.transform.localPosition+root.transform.localRotation*local;
         // The palm of the right hand as it was drawn last, and the way the figure looks.
         public void Palm(out Vector3 at,out Vector3 ahead)
@@ -148,7 +169,7 @@ namespace VectorLab.Research
             lookPitchSmooth=Mathf.Lerp(lookPitchSmooth,(float)lookPitch,1-Mathf.Exp(-dt*7f));
             bool sits=Seat>0&&lying<=0;
             // Nobody stands like a post: after a while they shift about and look round.
-            stood=speed<.05&&lying<=0&&!sits&&!handAim.HasValue&&!holds&&!rain&&Math.Abs(lookYawSmooth)<25?stood+dt:0;double turn_=stood%26;
+            stood=speed<.05&&lying<=0&&!sits&&!handAim.HasValue&&!grips&&!holds&&!rain&&Math.Abs(lookYawSmooth)<25?stood+dt:0;double turn_=stood%26;
             var does=stood<9?TownPeople.Kind.Idle:turn_<13?TownPeople.Kind.Waiting:turn_<20?TownPeople.Kind.Idle:TownPeople.Kind.Look;if(does!=idle){ease.Break(does==TownPeople.Kind.Idle&&stood<=0?.35f:.8f);idle=does;}
             if(sits!=wasSits||lying<=0&&wasDown)ease.Break(.4f);wasSits=sits;wasDown=lying>0;
             pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising,idle);bool? standL=null,standR=null;
@@ -157,30 +178,39 @@ namespace VectorLab.Research
             // Before the feet are put down: what comes after may not move them any more.
             if(lying>0)ease.Reset();else ease.Apply(turns,ref pelvis,dt);
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
-            if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);
+            if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);sinks=lying>0||sits?0:Mathf.MoveTowards(sinks,Sink,dt*.45f);pose.Sink(turns,ref pelvis,sinks);
             if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,exertion,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
-            limps=lying>0?0:Mathf.MoveTowards(limps,(float)Limp,dt*.8f);if(lying<=0&&!sits)pose.Limp(turns,ref pelvis,stride,speed,limps*Math.Max(0,1-Stoop/20),1,!handAim.HasValue&&!holds&&!rain);
-            Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
+            limps=lying>0?0:Mathf.MoveTowards(limps,(float)Limp,dt*.8f);if(lying<=0&&!sits)pose.Limp(turns,ref pelvis,stride,speed,limps*Math.Max(0,1-Stoop/20),1,!handAim.HasValue&&!grips&&!holds&&!rain);
+            Close(0,Mathf.Max(holds?.55f:0,gripShare*.86f));if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;
             // One hand cannot hold two things.
-            float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue;
-            if(handAim.HasValue)handAt=handAim.Value;handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);
+            float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue&&!grips;var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));var unface=Quaternion.Inverse(face);
+            if(handAim.HasValue)handAt=Nearer(handAt,unface*(handAim.Value-stand),handShare,dt);handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);
             if(handShare>0)
             {
-                var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-                pose.Hand(turns,pelvis,Quaternion.Inverse(face)*(handAt-stand),handShare*handShare*(3-2*handShare));
+                pose.Hand(turns,pelvis,handAt,handShare*handShare*(3-2*handShare));
             }
-            if(leftAim.HasValue)leftAt=leftAim.Value;leftShare=Mathf.MoveTowards(leftShare,leftAim.HasValue&&lying<=0?1:0,dt*3.2f);
+            if(grips)
+            {
+                Vector3 to=gripOwn?gripAt:unface*(gripAt-stand),way=gripOwn?gripWay:unface*gripWay,along=gripOwn?gripAlong:unface*gripAlong;
+                gripNow=Nearer(gripNow,to,gripShare,dt);gripWayNow=Nearer(gripWayNow,way,gripShare,dt);gripAlongNow=Nearer(gripAlongNow,along,gripShare,dt);
+            }
+            gripShare=Mathf.MoveTowards(gripShare,grips&&lying<=0?1:0,dt*3.2f);GripMiss=9;
+            if(gripShare>0)
+            {
+                gripHand??=new GripHand(who,who.Shapes[0],false);float k=gripShare*gripShare*(3-2*gripShare);pose.Grip(turns,pelvis,gripNow,gripWayNow,gripAlongNow,gripHand,gripRadius,k);
+            }
+            if(leftAim.HasValue)leftAt=Nearer(leftAt,unface*(leftAim.Value-stand),leftShare,dt);leftShare=Mathf.MoveTowards(leftShare,leftAim.HasValue&&lying<=0?1:0,dt*3.2f);
             if(leftShare>0)
             {
-                var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-                pose.Hand(turns,pelvis,Quaternion.Inverse(face)*(leftAt-stand),leftShare*leftShare*(3-2*leftShare),true);
+                pose.Hand(turns,pelvis,leftAt,leftShare*leftShare*(3-2*leftShare),true);
             }
+            if(lying<=0)ArmRoom.Of(who).Keep(turns,pelvis);
             if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
             root.transform.localPosition=new Vector3((float)x,body,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-            Place(pelvis,true);
+            Place(pelvis,true);if(grips&&gripShare>.98f){Held(gripRadius,out var bar,out _,out _);GripMiss=((gripOwn?stand+face*gripAt:gripAt)-bar).magnitude;}
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
             float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=away>.55f;
             // Nor should the cloth fill the picture.

@@ -63,6 +63,12 @@ namespace VectorLab.Research
             double tilt=forward*.25;float leg=Who.Joints[(int)Bone.Pelvis].y-Who.Joints[(int)Bone.LeftFoot].y,a=(float)(tilt*Math.PI/180);pelvis+=new Vector3(0,-leg*(1-(float)Math.Cos(a)),leg*(float)Math.Sin(a));
             foreach(var b in new[]{Bone.LeftFoot,Bone.RightFoot})local[(int)b]=Turn.About(0,-tilt)*local[(int)b];
         }
+        // Bends the knees by that much; the feet stay where they are.
+        public void Sink(Turn[] local,ref Vector3 pelvis,float down)
+        {
+            if(down<=.001f)return;Unroll(local,world);Reach(pelvis);Vector3 al=at[(int)Bone.LeftFoot],ar=at[(int)Bone.RightFoot];pelvis.y-=down;pelvis.z-=down*.35f;Reach(pelvis);
+            Leg(Bone.LeftThigh,al,0,Turn.None,Turn.None);Leg(Bone.RightThigh,ar,0,Turn.None,Turn.None);Roll(world,local);
+        }
         // Spares a hurt leg, the right one for 1 and the left for -1: the body dips and leans over it while it carries, and on
         // both feet the weight stays on the other. The feet stay where they are. Who is badly hurt holds the thigh with a free hand.
         public void Limp(Turn[] local,ref Vector3 pelvis,double stride,double speed,double much,int side,bool freeHand)
@@ -120,6 +126,14 @@ namespace VectorLab.Research
             var old=(at[c]-root).normalized;var elbow=(at[b]-root)-old*Vector3.Dot(at[b]-root,old);var pole=elbow.normalized*(1-share)+(Vector3.down+new Vector3(.55f*side,0,-.35f))*share;pole=(pole-way*Vector3.Dot(pole,way)).normalized;
             float along=(l1*l1+r*r-l2*l2)/(2*r),aside=(float)Math.Sqrt(Math.Max(0,l1*l1-along*along));var bent=way*along+pole*aside;
             var one=Between(at[b]-root,bent);var two=Between(at[c]-at[b],way*r-bent);world[a]=one*world[a];world[b]=two*world[b];world[c]=two*world[c];Roll(world,local);
+            ArmRoom.Of(Who).Keep(local,pelvis,leftHand,!leftHand);
+        }
+        // The right hand round a bar: its middle, the way it runs from the little finger to the thumb, and where the fingers point before they close.
+        // Gives back how far the hand stays away from it, m.
+        public float Grip(Turn[] local,Vector3 pelvis,Vector3 bar,Vector3 way,Vector3 along,GripHand hand,float radius,float share)
+        {
+            if(share<=0)return 0;var turn=NozzleHold.To(hand.Across,hand.Along,way,along);var wrist=bar-turn*(hand.Along*hand.BarAlong+hand.Palm*(GripHand.BarOut+radius-GripHand.BarRadius));
+            Hand(local,pelvis,wrist,share);Unroll(local,world);Reach(pelvis);int c=(int)Bone.RightHand;var fore=world[c-1];local[c]=fore.Back*Turn.Blend(world[c],turn,share);return(at[c]-wrist).magnitude;
         }
         // Height of the balls of the feet when standing.
         public float Sole=>Who.Joints[(int)Bone.LeftToe].y;

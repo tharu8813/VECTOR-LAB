@@ -36,6 +36,19 @@ namespace VectorLab
             System.Threading.Tasks.Parallel.Invoke(new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=3},()=>log[0]=Directions(),()=>log[1]=Passing(),()=>log[2]=Windows(),()=>log[3]=Walls(),()=>log[4]=Tunnel(),()=>log[5]=Around());
             Debug.Log("VECTOR LAB SOUND PLACES PASS | "+string.Join(" | ",log));
         }
+        // The click of the indicators against everything else, above 1.5 kHz, where it is heard.
+        public static void Relay()
+        {
+            string text="";
+            foreach(var (name,speed,rpm,inside,least) in new[]{("standing, driver's seat",0.0,800.0,1.0,12.0),("50 km/h, driver's seat",13.9,2000,1,6),("standing, from outside",0,800,0,8),("50 km/h, from outside",13.9,2000,0,3)})
+            {
+                var state=Still;state.Speed=speed;state.Rpm=rpm;state.Load=speed>0?.25:0;state.Wheels=true;for(int i=0;i<4;i++)state.ContactAt[i]=1;state.Contact=1;state.Inside=inside;if(inside<.5){state.HeadAhead=-5.5;state.HeadUp=1.8;}
+                double Click(double gain,RefinedDrivingSound.Kind kind){var clip=RefinedDrivingSound.Generate(kind);var (l,r)=Play(state,.05,2,s=>{if(gain>0)s.Strike(clip,gain,1,new DrivingSynth.Place(-.36,.6),within:true);});return Math.Sqrt(High(l)*High(l)+High(r)*High(r));}
+                double rest=Click(0,RefinedDrivingSound.Kind.RelayOn),gain=RefinedDrivingSound.RelayGain(inside);double on=Db(Click(gain,RefinedDrivingSound.Kind.RelayOn)/rest),off=Db(Click(gain,RefinedDrivingSound.Kind.RelayOff)/rest),was=Db(Click(.14,RefinedDrivingSound.Kind.RelayOn)/rest);
+                text+=F($" | {name}: on {on:F1}, off {off:F1} dB over the rest, before {was:F1}");Require(on>least&&off>least,F($"Heard {name}: {on:F1} {off:F1}"));
+            }
+            Debug.Log("VECTOR LAB RELAY PASS"+text);
+        }
         // What is above 1.5 kHz: four steps, so that the deep part does not leak in.
         private static double High(float[] x){double e=0;var low=new double[4];for(int i=0;i<x.Length;i++){double h=x[i];for(int k=0;k<4;k++){low[k]+=(h-low[k])*.2;h-=low[k];}e+=h*h;}return Math.Sqrt(e/x.Length);}
         private static string Directions()

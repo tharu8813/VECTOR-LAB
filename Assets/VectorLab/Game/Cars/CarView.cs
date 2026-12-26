@@ -129,6 +129,26 @@ namespace VectorLab.Research
         public long Bends=>body.Skin.Bends;
         // The body without doors and lids as it was made, and its corners as they are bent now; both in the frame of Cabin.
         public CarModel.Part Shell=>body.Part;
+        // The opening of the tank; null when the bodywork has none.
+        public FuelFiller Filler { get; private set; }
+        private FuelFiller linerHole;
+        private Piece liner;
+        private bool fillerOpen;
+        // Where the wing went there since the car was made.
+        public Vector3 FillerMoved=>Filler==null?Vector3.zero:body.Skin.Vertices[Filler.Part.Vertices.Length-1]-Filler.Part.Vertices[Filler.Part.Vertices.Length-1];
+        public void OpenFiller(bool open)
+        {
+            if(Filler==null||open==fillerOpen)return;fillerOpen=open;Refill(body,Filler);if(liner!=null)Refill(liner,linerHole);
+        }
+        private void Refill(Piece piece,FuelFiller hole)
+        {
+            foreach(var list in new[]{hole.Shut,hole.Opened})foreach(int g in list)Fill(piece,g);
+        }
+        private void Fill(Piece piece,int g)
+        {
+            var hole=piece==body?Filler:piece==liner?linerHole:null;bool away=hole!=null&&(fillerOpen?hole.Shut:hole.Opened).Contains(g);
+            int count=away?0:piece.Skin.CopyTriangles(piece.Part.Groups[g].Indices,piece.Kept[g]);piece.Mesh.SetTriangles(piece.Kept[g],0,count,g,false);
+        }
         public Vector3[] ShellVertices=>body.Skin.Vertices;
         public Vector3[] ShellNormals=>body.Skin.Normals;
 
@@ -212,14 +232,15 @@ namespace VectorLab.Research
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
                 CarModel.Part cabin=null;
                 if(part!=null){var trim=panel<0?CarCabin.Join(CarCabin.Join(CarCabin.Inside(part,car.Plain,style),CarCabin.Trim(car)),car.Plain?null:CarCabin.Underbody()):CarCabin.Join(CarCabin.Door(part,panel,style),CarCabin.Frame(car,panel));cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);style.Dress(cabin);}
-                if(part!=null){var piece=Bent("Car body"+at,part,panel);var metal=new bool[part.Vertices.Length];foreach(var g in part.Groups)if(g.Role==CarModel.Role.Paint||g.Role==CarModel.Role.Trim||g.Role==CarModel.Role.Plain)foreach(int i in g.Indices)metal[i]=true;piece.Skin.MakeSheet(v=>metal[v]);piece.Worn=new float[metal.Length];piece.Way=new float[metal.Length];piece.Marks=new Color32[metal.Length];SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
+                if(part!=null&&panel<0){Filler=FuelFiller.Cut(part,FuelFiller.Place(car,part));if(Filler!=null)part=Filler.Part;}
+                if(part!=null){var piece=Bent("Car body"+at,part,panel);var metal=new bool[part.Vertices.Length];foreach(var g in part.Groups)if(g.Role==CarModel.Role.Paint||g.Role==CarModel.Role.Trim||g.Role==CarModel.Role.Plain)foreach(int i in g.Indices)metal[i]=true;piece.Skin.MakeSheet(v=>metal[v]);piece.Worn=new float[metal.Length];piece.Way=new float[metal.Length];piece.Marks=new Color32[metal.Length];SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);if(panel<0&&Filler!=null)Refill(piece,Filler);}
                 if(cabin!=null&&panel<0)
                 {
                     cabin=DriverSeat.Take(cabin,out var low,out var high);
                     Piece Seat(string name,CarModel.Part of){if(of==null)return null;var seated=Bent(name,of);SetUv(seated.Mesh,of);seated.Mesh.RecalculateTangents();return seated;}
                     cushion=Seat("Driver's seat",low);backrest=Seat("Driver's seat back",high);
                 }
-                if(cabin!=null){var piece=Bent("Car cabin"+at,cabin,panel);SetUv(piece.Mesh,cabin);piece.Mesh.RecalculateTangents();}
+                if(cabin!=null){var behind=panel<0&&Filler!=null?FuelFiller.Cut(cabin,Filler.Middle,false):null;if(behind!=null)cabin=behind.Part;var piece=Bent("Car cabin"+at,cabin,panel);if(behind!=null){liner=piece;linerHole=behind;Refill(piece,behind);}SetUv(piece.Mesh,cabin);piece.Mesh.RecalculateTangents();}
                 if(steering!=null)
                 {
                     // The plain wheel of the file makes room for a finer one.
@@ -365,8 +386,7 @@ namespace VectorLab.Research
                 if(Panels!=null&&piece.Panel>=0&&Panels[piece.Panel]==CarPanels.State.Loose)continue;
                 for(int g=0;g<piece.Kept.Length;g++)
                 {
-                    int count=piece.Skin.CopyTriangles(piece.Part.Groups[g].Indices,piece.Kept[g]);
-                    piece.Mesh.SetTriangles(piece.Kept[g],0,count,g,false);
+                    Fill(piece,g);
                 }
             }
             // Torn sheets are seen from both sides.

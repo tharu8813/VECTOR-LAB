@@ -73,6 +73,7 @@ namespace VectorLab.Research
                 new[]{3.0,3.32,e.x+r.x,r.y,e.z+r.z,0,0,.05}
             };
         }
+        private readonly Turn[] spare=new Turn[Parts];
         private void Idle(double seconds,out Vector3 pelvis)
         {
             all.Pose(who,0,0,seconds,0,world,out pelvis);for(int i=0;i<Parts;i++)idle[i]=i==0?world[0]:idle[TownPeople.Parent[i]]*world[i];
@@ -156,12 +157,14 @@ namespace VectorLab.Research
                 {
                     wheel=1-Ease((t-.02)/.42);double sit=Ease((t-.98)/.5);door_=Ease((t-.1)/.4)*(1-Ease((t-1.62)/.36));onDoor=OnDoor(Handle,angle);onDoor+=(Seat-onDoor)*(float)sit;
                     fingers=OnDoorWay(fingers,angle);face=OnDoorWay(face,angle);fingers+=(new Vector3(-.9f,-.1f,.3f)-fingers)*(float)sit;face+=(new Vector3(0,-1,0)-face)*(float)sit;
-                    double shut=Ease((t-1.95)/.5)*(1-Ease((t-2.95)/.4))*(1-entering);if(shut>0&&t>1.95){double both=Math.Max(shut,door_);onDoor=onDoor*(float)(door_/(door_+shut))+OnDoor(Edge,angle)*(float)(shut/(door_+shut));door_=both;fingers+=(OnDoorWay(new Vector3(.1f,.75f,.65f),angle)-fingers)*(float)shut;face+=(OnDoorWay(new Vector3(1,0,0),angle)-face)*(float)shut;}
+                    double shut=Ease((t-1.95)/.5)*(1-Ease((t-2.70)/.34))*(1-entering);if(shut>0&&t>1.95){double both=Math.Max(shut,door_);onDoor=onDoor*(float)(door_/(door_+shut))+OnDoor(Edge,angle)*(float)(shut/(door_+shut));door_=both;fingers+=(OnDoorWay(new Vector3(.1f,.75f,.65f),angle)-fingers)*(float)shut;face+=(OnDoorWay(new Vector3(1,0,0),angle)-face)*(float)shut;}
                 }
                 else
                 {
                     wheel=1-Ease((t-.55)/.65);door_=Ease((t-.6)/.6)*(1-Ease((t-1.75)/.45));onDoor=OnDoor(Handle,angle);
                     double outer=pull>0?entering*Ease((End-t)/.42)*Ease((t-2.45)/.4):0;if(outer>door_){door_=outer;onDoor=OnDoor(Outer,angle);fingers=new Vector3(0,.1f,1);face=new Vector3(1,0,0);}fingers=OnDoorWay(fingers,angle);face=OnDoorWay(face,angle);
+                    // It takes the door over from the left hand as that comes past, and throws it shut.
+                    double shuts=Ease((t-2.58)/.30)*(1-Ease((t-3.02)/.36))*(1-entering);if(shuts>door_){door_=shuts;onDoor=OnDoor(Edge,angle);fingers=OnDoorWay(new Vector3(.1f,.75f,.65f),angle);face=OnDoorWay(new Vector3(1,0,0),angle);}
                 }
                 if(wheel+door_<=.001)continue;
                 var hands=body_.Hands;double hold=hands==null?little:side<0?hands.Left:hands.Right;float lift=hands==null?0:(float)(side<0?hands.LeftOff:hands.RightOff);
@@ -171,6 +174,10 @@ namespace VectorLab.Research
                 var grip=side<0?LeftGrip:RightGrip;var hub=spoke*-side;var ahead_=(CarModel.SteeringColumn*.93f+hub*.36f).normalized;var palm=(hub-ahead_*Vector3.Dot(hub,ahead_)).normalized;
                 var rim=CarModel.SteeringMiddle+spoke*(side*CarCabin.RimAt((side<0?180:0)-hold+steering))-ahead_*grip.BarAlong-palm*GripHand.BarOut+(spoke*(side*.035f)-CarModel.SteeringColumn*.05f)*lift;
                 door_=Math.Min(door_,1-wheel);var target=free*(float)(1-wheel-door_)+rim*(float)wheel+onDoor*(float)door_;
+                // From the wheel to the door over the knees, not through them.
+                if(side>0&&t>.4&&t<1.3)target+=(Vector3.up*.10f+ahead*.05f)*(float)Math.Sin(Math.PI*Ease((t-.45)/.8));
+                // Having let go of the door the hand comes back round the front of the body, not through it.
+                if(side<0&&t>2.70&&door_>0)target+=(ahead*.14f-aside*.10f)*(float)Math.Sin(Math.PI*Math.Min(1,door_));
                 float shift=side>0?body_.Lever*firm:0;
                 if(shift>0){target+=(body_.Knob+new Vector3(-.01f,.045f,-.085f)-target)*shift;target.y+=.05f*(float)Math.Sin(Math.PI*shift);RightHold=1-Math.Min(1,shift*3)+Math.Max(0,shift*3-2)*.45f;}
                 // A finger on the screen, never while the lever is in the hand.
@@ -201,6 +208,10 @@ namespace VectorLab.Research
                 }
             }
             for(int i=0;i<Parts;i++)local[i]=i==0?world[0]:world[TownPeople.Parent[i]].Back*world[i];
+            if(t<=.95)return;
+            // Grows in, so that no hand jumps.
+            float grown=(float)Ease((t-.95)/.25);if(grown>=1){ArmRoom.Of(who).Keep(local,pelvis);return;}
+            Array.Copy(local,spare,Parts);ArmRoom.Of(who).Keep(spare,pelvis);for(int i=(int)Bone.LeftUpperArm;i<=(int)Bone.RightHand;i++)local[i]=Turn.Blend(local[i],spare[i],grown);
         }
         // How high the joint of the head may be, with the top of it and the hair below the roof and the frame of the door.
         public static float Ceiling(Vector3 head)
