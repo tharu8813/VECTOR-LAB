@@ -7324,7 +7324,10 @@ internal static class Program
         File.WriteAllLines("Logs/ResearchHarness/all-checks.txt",all.ConvertAll(x=>x.Name));
         Console.WriteLine(FormattableString.Invariant($"SHARE {mine} of {count} | {chosen.Count} of {all.Count} checks, about {load[mine]:F0} s"));
         using(var results=new StreamWriter("Logs/ResearchHarness/shard-results.csv"))
+        {
+            results.WriteLine("fixture,status,duration_ms");
             foreach(var (name,run) in chosen)RecordCheck(results,name,run);
+        }
         Console.WriteLine($"VECTOR LAB RESEARCH SHARE {mine}/{count} | failures={failures}");
         return failures==0?0:1;
     }
