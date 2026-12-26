@@ -58,7 +58,7 @@ namespace VectorLab.Research
                 }
                 kit[Lining].Sheet(skin,Side(into,s));
                 // Between the end of the dashboard and the door.
-                kit[Lining].Quad(Side(new Vector3(-.64f,.838f,.79f),s),Side(new Vector3(-.64f,.838f,1.12f),s),Side(new Vector3(-.86f,.838f,1.12f),s),Side(new Vector3(-.86f,.838f,.79f),s),Vector3.up);
+                kit[Lining].Quad(Side(new Vector3(-.64f,.838f,.79f),s),Side(new Vector3(-.64f,.838f,1.12f),s),Side(new Vector3(-.79f,.838f,1.12f),s),Side(new Vector3(-.845f,.838f,.79f),s),Vector3.up);
             }
         }
         // The black print round the windscreen: a solid edge, then rows of dots that get smaller.

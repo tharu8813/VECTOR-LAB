@@ -36,6 +36,12 @@ namespace VectorLab.Research
             new Stop{Name="06-carpark",Eye=new Vector3(9.4f,1.6f,-13),Aim=new Vector3(8,1.2f,6),Park=true},
             new Stop{Name="07-seat",Seat=true},
             new Stop{Name="08-car",Car=true,Eye=new Vector3(-2.7f,.75f,4.1f),Aim=new Vector3(.1f,.25f,.9f)},
+            // The paint: in rain, at dusk, close by, and on the cars of the town.
+            new Stop{Name="08-car-rain",Car=true,Rain=.8,Eye=new Vector3(-2.7f,.75f,4.1f),Aim=new Vector3(.1f,.25f,.9f)},
+            new Stop{Name="08-car-dusk",Car=true,Hour=SpatialSkyClock.EveningHour,Eye=new Vector3(-2.7f,.75f,4.1f),Aim=new Vector3(.1f,.25f,.9f)},
+            new Stop{Name="08-lacquer",Car=true,Eye=new Vector3(-1.5f,.95f,2.6f),Aim=new Vector3(-.4f,.35f,1.4f)},
+            new Stop{Name="08-lacquer-rain",Car=true,Rain=.8,Eye=new Vector3(-1.5f,.95f,2.6f),Aim=new Vector3(-.4f,.35f,1.4f)},
+            new Stop{Name="12-parked",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-326,.7f,-62)},
             new Stop{Name="09-dirt",Map=SpatialMap.Meadow,Car=true,Eye=new Vector3(1.4f,.5f,4),Aim=new Vector3(1,0,12)},
             new Stop{Name="10-meadow",Map=SpatialMap.Meadow,Car=true,Eye=new Vector3(-6,1.2f,2),Aim=new Vector3(-24,.6f,22)},
             new Stop{Name="11-night",Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
@@ -87,6 +93,7 @@ namespace VectorLab.Research
                     if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;cpu+=frameTimings[0].cpuMainThreadFrameTime;told++;}
                 }
                 if(stop.Swing)yield return SwingRound(stop.Name);
+                WhatIsAt(stop.Name);
                 yield return new WaitForEndOfFrame();
                 var look=RenderCapture.Screen(Path.Combine(folder,stop.Name+".png")).Look;string fault=look.Fault(stop.Hour==SpatialSkyClock.NightHour);shown++;if(fault!=null)bad++;
                 var counts=new System.Text.StringBuilder();for(int i=0;i<Counted.Length;i++)if(recorders[i].Valid&&recorders[i].LastValue>0)counts.Append(FormattableString.Invariant($" {Counted[i].Replace(" Count","").Replace(" Bytes"," MB")} {(Counted[i].EndsWith("Bytes",StringComparison.Ordinal)?recorders[i].LastValue/1048576.0:recorders[i].LastValue):F0},"));
@@ -95,6 +102,33 @@ namespace VectorLab.Research
             foreach(var recorder in recorders)recorder.Dispose();QualitySettings.vSyncCount=vsync;
             Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR {(bad==0&&shown>0?"PASS":"FAIL")} | {shown} pictures, {bad} bad | {gameSettings.Graphics}, {Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}"));
             Application.Quit(bad==0&&shown>0?0:1);
+        }
+        // -vector-tour-pick x,y,x,y...: names the faces of the car behind these points of the 1920 by 1080 picture, the nearest first.
+        private void WhatIsAt(string name)
+        {
+            var args=Environment.GetCommandLineArgs();int at=Array.IndexOf(args,"-vector-tour-pick");if(at<0||at+1>=args.Length)return;
+            var spots=args[at+1].Split(',');
+            for(int s=0;s+1<spots.Length;s+=2)
+            {
+                float Number(string t)=>float.Parse(t,System.Globalization.CultureInfo.InvariantCulture);
+                var ray=drivingCamera.ViewportPointToRay(new Vector3(Number(spots[s])/1920,1-Number(spots[s+1])/1080));var hits=new List<(float,string)>();
+                foreach(var filter in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+                {
+                    var r=filter.GetComponent<MeshRenderer>();var mesh=filter.sharedMesh;if(r==null||mesh==null||!mesh.isReadable||!r.enabled||mesh.vertexCount>200000||(r.bounds.center-DrivingCenter).magnitude>5||!r.bounds.IntersectRay(ray))continue;
+                    Vector3 o=filter.transform.InverseTransformPoint(ray.origin),d=filter.transform.InverseTransformVector(ray.direction);var v=mesh.vertices;var n=mesh.normals;var looks=r.sharedMaterials;
+                    for(int k=0;k<mesh.subMeshCount;k++)
+                    {
+                        var t=mesh.GetTriangles(k);
+                        for(int i=0;i<t.Length;i+=3)
+                        {
+                            Vector3 a=v[t[i]],e=v[t[i+1]]-a,f=v[t[i+2]]-a,h=Vector3.Cross(d,f);float det=Vector3.Dot(e,h);if(Mathf.Abs(det)<1e-14f)continue;
+                            var q=o-a;float x=Vector3.Dot(q,h)/det;if(x<0||x>1)continue;var c=Vector3.Cross(q,e);float y=Vector3.Dot(d,c)/det;if(y<0||x+y>1)continue;float far=Vector3.Dot(f,c)/det;if(far<=0)continue;
+                            hits.Add((far,FormattableString.Invariant($"\n  {far:F4} m {filter.name} / {(k<looks.Length&&looks[k]!=null?looks[k].name:"-")} face {Vector3.Cross(e,f).normalized:F2} normal {(n.Length>t[i]?n[t[i]]:default):F2} at {a:F3} {a+e:F3} {a+f:F3}")));
+                        }
+                    }
+                }
+                hits.Sort((a,b)=>a.Item1.CompareTo(b.Item1));var text=new System.Text.StringBuilder($"VECTOR LAB TOUR PICK | {name} {spots[s]},{spots[s+1]}");for(int i=0;i<Math.Min(6,hits.Count);i++)text.Append(hits[i].Item2);Debug.Log(text);
+            }
         }
         // Swings the eye round and back, and tells how much the still picture then goes on changing: at most in one frame, and in all.
         private System.Collections.IEnumerator SwingRound(string name)

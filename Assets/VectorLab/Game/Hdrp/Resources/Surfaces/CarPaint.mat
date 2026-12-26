@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: CarPaint
-  m_Shader: {fileID: 4800000, guid: 6e4ae4064600d784cac1e41a9e6f2e59, type: 3}
+  m_Shader: {fileID: 4800000, guid: 82d048006c3357c44a4c4f94486e706c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -182,8 +182,8 @@ Material:
     - _HeightTessCenter: 0.5
     - _InvTilingScale: 1
     - _Ior: 1.5
-    - _IridescenceMask: 1
-    - _IridescenceThickness: 1
+    - _IridescenceMask: 0
+    - _IridescenceThickness: 0
     - _LinkDetailsWithBase: 1
     - _MaterialID: 1
     - _Metallic: 0.5

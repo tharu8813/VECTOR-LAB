@@ -119,6 +119,8 @@ namespace VectorLab.Research
         private bool split;
         private const float Bead=.235f;
         private static readonly int PanesId=Shader.PropertyToID("_Panes"),LightId=Shader.PropertyToID("_Light");
+        // Metal in the paint of the player's cars.
+        private const float PaintMetal=.7f;
         public Material Paint { get; private set; }
         public Material TailLamp=>tailLamps.Count>0?tailLamps[0].Material:null;
         public int VertexCount { get{int n=0;foreach(var piece in pieces)n+=piece.Skin.VertexCount;return n;} }
@@ -143,15 +145,15 @@ namespace VectorLab.Research
                 if(made.TryGetValue(group.Name,out var known))return known;
                 // The colours in the file are linear.
                 string cloth=group.Name==CarCabin.Pleats?"SeatPleats":group.Name==CarCabin.Leather||group.Name==CarCabin.Soft||group.Name==CarCabin.Lining?"Leather":group.Name==CarCabin.Wood&&(style.Original||style.Wood)?"Veneer":null;
-                if(group.Role==CarModel.Role.Paint&&group.Texture=="")cloth="CarPaint";
+                bool ownColours=group.Name=="Body trim"&&group.Smoothness>.7f;
                 var saved=cloth!=null&&RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+cloth):null;
                 Material material;
                 // The pictures reflect a third of the light.
-                if(saved!=null&&cloth=="CarPaint")
+                if(group.Role==CarModel.Role.Paint||ownColours)
                 {
                     // Its own dullness lies under the lacquer; the file only has the shine of the whole.
-                    material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,new Color(group.R,group.G,group.B).gamma);RenderMaterials.Adopt(material);
-                    materials.Add(material);solid.Add(material);made[group.Name]=material;return material;
+                    material=CarLacquer.Make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma,PaintMetal,0,group.Texture!=""?Resources.Load<Texture2D>(group.Texture):null,ownColours);
+                    if(material!=null){if(Paint==null)Paint=material;materials.Add(material);solid.Add(material);made[group.Name]=material;return material;}
                 }
                 if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,(group.Name==CarCabin.Lining&&style.Original?new Color(.46f,.44f,.42f):new Color(group.R*3,group.G*3,group.B*3)).gamma);if(group.Name==CarCabin.Lining&&material.HasProperty("_Smoothness")){material.SetFloat("_Smoothness",.08f);if(material.HasProperty("_NormalScale"))material.SetFloat("_NormalScale",.3f);foreach(string slot in new[]{"_BaseColorMap","_NormalMap"})if(material.HasProperty(slot))material.SetTextureScale(slot,material.GetTextureScale(slot)*2.4f);}}
                 else material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);

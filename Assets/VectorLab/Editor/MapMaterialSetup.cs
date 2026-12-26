@@ -93,7 +93,7 @@ namespace VectorLab
             Cast(Make("Gutter","Gutter",0,.24f,"CastDetail"),.08f,5);
             Wet("WetGutter","Gutter","GutterMask",0,"CastDetail",new Vector2(.08f,5));
             // Lacquer over metal flakes: a dull metallic coat under a clear one.
-            var lacquer=Make("CarPaint","Paint",0,.58f,metallic:.5f);lacquer.SetTexture("_BaseColorMap",null);lacquer.SetFloat("_CoatMask",1);
+            var lacquer=Make("CarPaint","Paint",0,.58f,metallic:.5f);lacquer.SetTexture("_BaseColorMap",null);lacquer.SetFloat("_CoatMask",1);lacquer.SetFloat("_IridescenceMask",0);lacquer.SetFloat("_IridescenceThickness",0);
             Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
             Make("Bark","Bark",.8f,.12f,normal:"BarkNormal").SetTextureScale("_BaseColorMap",new Vector2(1/.8f,1/1.6f));Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
             Make("Paint","Paint",4,.34f,"AsphaltDetail",3.2f);
@@ -132,6 +132,7 @@ namespace VectorLab
             }
             // The keywords stay as they were found for the shader that it was made from.
             Shader foliage=Shader.Find("VectorLab/Foliage"),grass=Shader.Find("VectorLab/Grass");foreach(var m in leaves){int queue=m.renderQueue;m.shader=m.name=="Blade"?grass:foliage;m.renderQueue=queue;EditorUtility.SetDirty(m);}
+            {int queue=lacquer.renderQueue;lacquer.shader=Shader.Find("VectorLab/CarPaint");if(lacquer.shader==null)throw new InvalidOperationException("Missing paint shader");lacquer.renderQueue=queue;EditorUtility.SetDirty(lacquer);}
             AssetDatabase.SaveAssets();
             Debug.Log("VECTOR LAB MAP MATERIALS PASS | "+made+" materials");
         }

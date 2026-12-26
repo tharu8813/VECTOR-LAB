@@ -12,7 +12,7 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 - Source: [Gourami - Luxury Saloon](https://sketchfab.com/3d-models/gourami-luxury-saloon-bf29aca039c447ab913608e3f6818875) by Fishboe (https://sketchfab.com/ministephen), glTF download, SHA-256 of the zip `28bb7e9a7e42ed54e3bafba0e9d06a6f70c35574af611511da89d64425e30bbc`.
 - License: CC BY 4.0. This work is based on "Gourami - Luxury Saloon" by Fishboe licensed under CC-BY-4.0. Full note: `Assets/VectorLab/Game/Cars/Gourami-license.txt`. The main menu names the maker when the car row has the focus.
 - Changes: scaled to .93, wheelbase stretched to 3.3 m and overhangs shortened to fit the soft body frame, long triangles split, one wheel taken out and used four times, scene floor removed, glass made transparent, a plain cabin (seats, dashboard, steering wheel, lining) added.
-- Result: `Assets/VectorLab/Game/Cars/Resources/Gourami.bytes`, made by `node tools/CarImport/gourami.cjs <gltf folder> <output>`, SHA-256 `2d29a7127a0de70b81dd6c6043c511162725616485833bcee84d5851e7119f57`. +X right, +Y up from the ground, +Z forward, metres. Body, glass, wheel and caliper are separate parts; seven windows; no separate doors or bonnet.
+- Result: `Assets/VectorLab/Game/Cars/Resources/Gourami.bytes`, made by `node tools/CarImport/gourami.cjs <gltf folder> <output>` and then `node tools/CarImport/tuck.cjs <output>`, SHA-256 `65b5226f7fe2ec6a89b83b3b6fcb1f0c02f825beeffd92f7502617699dea5e2d`. +X right, +Y up from the ground, +Z forward, metres. Body, glass, wheel and caliper are separate parts; seven windows; no separate doors or bonnet.
 
 ## Rocketbox people (the town)
 

@@ -127,6 +127,9 @@ namespace VectorLab.Game
                 if((light.shadows!=LightShadows.None)!=main)data.EnableShadows(main);
                 if(!on)return;
                 light.transform.rotation=turn;light.intensity=lux;light.color=Color.Lerp(color,Veil,.6f*cover);data.lightDimmer=share;data.shadowDimmer=1-.45f*cover;
+                // A closed sky has no disc to mirror: its glint would shine through the pale shadows, even under the cars.
+                // It goes while the clouds draw in, before the roads are wet.
+                data.affectSpecular=cover<.35f;
                 if(data==moonData)SameShadows();
             }
             ShowClouds(look,cover);Bounce();
@@ -176,6 +179,7 @@ namespace VectorLab.Game
             if(cloudVolume==null)return;
             closedVolume.weight=cover>0?1:0;
             Shader.SetGlobalFloat("_VectorWind",1.3f*cover); // Leaves and grass sway harder under a front.
+            Shader.SetGlobalFloat("_VectorRain",Mathf.Clamp01(cover*1.4f)); // Drops stand on the paint of the cars.
             clouds.layers.Override(cover>0?CloudMapMode.Double:CloudMapMode.Single);
             clouds.layerA.opacityR.Override(HdrpGraphicsPreset.FairClouds||cover<=0?.9f*(1-cover):0);clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
             float high=High(look)*(1-cover);

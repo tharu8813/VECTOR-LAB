@@ -110,7 +110,7 @@ namespace VectorLab.Research
             this.life=life;this.make=make;dayLights=lights;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
             colours=new[]{new Color(.92f,.92f,.91f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.80f,.79f,.74f),new Color(.16f,.24f,.22f),
                 new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f)};
-            for(int i=0;i<paints.Length;i++)paints[i]=Make("Town paint "+i,colours[i],i==2||i==3||i==4?.45f:.1f,.80f);
+            for(int i=0;i<paints.Length;i++)paints[i]=Painted("Town paint "+i,i,null);
             glass=Make("Town car glass",new Color(.035f,.045f,.05f),0,.95f);dark=Make("Town car trim",new Color(.045f,.045f,.05f),0,.35f);metal=Make("Town car metal",new Color(.62f,.64f,.66f),.85f,.68f);
             tire=Make("Town tire",new Color(.05f,.05f,.052f),0,.18f);taxiSign=Make("Taxi sign",new Color(.95f,.86f,.55f),0,.5f);
             var lampPicture=Resources.Load<Texture2D>("Fleet/Lamps");lampGlass=Pictured("Town lamp glass",Color.white,lampPicture,.85f);
@@ -227,7 +227,14 @@ namespace VectorLab.Research
         private Material Paint(Body body,int colour)
         {
             if(body.Skin==null)return paints[colour];
-            if(!body.Paints.TryGetValue(colour,out var m))body.Paints[colour]=m=Pictured("Fleet paint "+colour,colours[colour],body.Skin,.80f);return m;
+            if(!body.Paints.TryGetValue(colour,out var m))body.Paints[colour]=m=Painted("Fleet paint "+colour,colour,body.Skin);return m;
+        }
+        // Silver, greys, blue and green have metal in them, black a little; white, red, beige and orange are plain. Some are due for a wash.
+        private static readonly float[] Metal={.08f,.4f,1,.9f,.8f,.25f,.15f,.6f,0,.7f},Dust={.35f,.55f,.3f,.6f,.25f,.2f,.5f,.4f,.3f,.35f};
+        private Material Painted(string name,int colour,Texture2D skin)
+        {
+            var m=CarLacquer.Make(name,colours[colour],Metal[colour],Dust[colour],skin);if(m!=null){materials.Add(m);return m;}
+            return Pictured(name,colours[colour],skin,.80f);
         }
         private static TownFleet vehicles,things;
         private static TownFleet Read(string name,ref TownFleet kept)
@@ -243,7 +250,8 @@ namespace VectorLab.Research
             // Few enough triangles to be drawn whole until far away.
             var whole=TownCar.Join(shell,e.Wheel,0);var body=Prepare(e.Body.Hubs,e.Wheel,shell,whole,whole,TownCar.Join(shell,e.Wheel,.16f));
             body.Skin=Resources.Load<Texture2D>("Fleet/"+name);body.WheelSkin=e.OwnWheel?Resources.Load<Texture2D>("Fleet/"+name+"_wheel"):body.Skin;
-            body.Trim=Pictured("Fleet trim "+name,Color.white,body.Skin,e.Body.Indices[(int)TownCar.Look.Paint].Length>0?.38f:.72f);body.Rubber=Pictured("Fleet wheel "+name,Color.white,body.WheelSkin,.36f);return body;
+            bool own=e.Body.Indices[(int)TownCar.Look.Paint].Length==0;body.Trim=own?CarLacquer.Make("Fleet body "+name,Color.white,0,.3f,body.Skin,true):null;
+            if(body.Trim!=null)materials.Add(body.Trim);else body.Trim=Pictured("Fleet trim "+name,Color.white,body.Skin,own?.72f:.38f);body.Rubber=Pictured("Fleet wheel "+name,Color.white,body.WheelSkin,.36f);return body;
         }
         private Mesh Build(TownCar shape,out int[] looks)
         {
