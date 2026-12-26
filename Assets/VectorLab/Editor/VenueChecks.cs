@@ -120,12 +120,41 @@ namespace VectorLab
         {
             int climbed=0;foreach(var s in SpatialCityVenues.All)
             {
-                var house=new Indoor(s);var r=house.Rooms[0];if(!r.Up)continue;double y=r.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
+                var house=new Indoor(s);var r=house.Rooms[0];if(s.Sunk){Under(s,house);climbed++;continue;}if(!r.Up)continue;double y=r.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
                 var world=new FootWorld(Ground,SpatialCityScenery.CreateField()){House=house};var from=r.At(.8f,.8f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(r.Into.z,r.Into.x));float top=house.Rooms[1].Corner.y;
                 void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Length<.15?default:d.Normalized,false,world);y=Ground(p.Position.X,p.Position.Z);}}
                 Go(r.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top)<.05,F($"Up the stairs of {s.Sort}: at {y:F2} m of {top:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));Go(r.At(.8f,.7f),11);Require(Math.Abs(y-r.Corner.y)<.05,F($"Down the stairs of {s.Sort}: at {y:F2}"));climbed++;
             }
+            MetroChecks.Run();Open();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Open();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}
             Require(climbed>8,"Houses with two storeys: "+climbed);Debug.Log(F($"VECTOR LAB STAIRS PASS | {climbed} houses climbed on foot"));
+        }
+        // No ground lies over the stairs to the trains, but there is some beside them.
+        private static void Open()
+        {
+            var wells=SpatialCityVenues.Wells();Require(wells.Length==3,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
+            foreach(var piece in SpatialCityScenery.CreateMeshes())
+            {
+                var v=piece.Mesh.Vertices;var t=piece.Mesh.High;for(int i=0;i<t.Length;i+=3)
+                {
+                    Vector3 a=v[t[i]],b=v[t[i+1]],c=v[t[i+2]];if(Math.Max(a.y,Math.Max(b.y,c.y))>.5f)continue;bool Holds(float x,float z){float S(Vector3 p,Vector3 q)=>(q.x-p.x)*(z-p.z)-(q.z-p.z)*(x-p.x);float s0=S(a,b),s1=S(b,c),s2=S(c,a);return s0>0&&s1>0&&s2>0||s0<0&&s1<0&&s2<0;}
+                    for(int w=0;w<wells.Length;w++){var q=wells[w];float mx=(q.X0+q.X1)*.5f+.013f,mz=(q.Z0+q.Z1)*.5f+.017f;foreach(float f in new[]{-.45f,-.2f,0,.2f,.45f}){float x=mx+(q.X1-q.X0)*f,z=mz+(q.Z1-q.Z0)*f;if(Holds(x,z))over[w]++;}if(Holds(q.X0-.33f,mz)||Holds(q.X1+.33f,mz)||Holds(mx,q.Z1+.4f)||Holds(mx,q.Z0-.4f))beside[w]++;}
+                }
+            }
+            for(int w=0;w<wells.Length;w++)Require(over[w]==0&&beside[w]>0,F($"The well at {wells[w]} in {SpatialCity.Current}: {over[w]} faces over it, {beside[w]} beside"));
+        }
+        // Down to the trains and up again; the ground leaves the stairs open, and the train and the doors fit together.
+        private static void Under(SpatialCityVenues.Site s,Indoor house)
+        {
+            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Down&&!top.Up&&low.Up&&!low.Down&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public<6,F($"One storey over the ground: {s.Public:F2}"));
+            double y=top.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
+            var world=new FootWorld(Ground,SpatialCityScenery.CreateField()){House=house};var from=top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.8f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(-top.Into.z,-top.Into.x));
+            void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Length<.15?default:d.Normalized,false,world);y=Ground(p.Position.X,p.Position.Z);}}
+            Go(top.At(.8f,.8f),11);Require(Math.Abs(y-low.Corner.y)<.05&&house.RoomAt(p.Position.X,y,p.Position.Z)==1,F($"Down the stairs: at {y:F2} m of {low.Corner.y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
+            // To every door, but not onto the track, and not through the wall under the street.
+            Go(low.At(3.2f,1.4f),4);for(int k=0;k<MetroLine.Doors;k++){var to=low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge+1.5f);Go(low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge-.9f),k==0?9:4);Go(to,1.5f);low.Local(p.Position.X,p.Position.Z,out float a,out float b);Require(b<low.D-MetroLine.Edge-.15f&&b>low.D-MetroLine.Edge-.7f&&Math.Abs(a-low.W*.5f-MetroLine.Door(k))<.5f,F($"At door {k}: {a:F2} {b:F2}"));}
+            Go(low.At(4.5f,2.5f),13);Go(low.At(2.4f,.8f),4);Go(low.At(.8f,.8f),4);Go(top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top.Corner.y)<.05,F($"Up from the trains: at {y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
+            int doors=0;foreach(var t in house.Things)if(t.What==ShopRooms.Use.Train)doors++;Require(doors==MetroLine.Doors,"Doors to the train: "+doors);
+            foreach(MetroLine.Noise n in Enum.GetValues(typeof(MetroLine.Noise))){double sum=0,peak=0;var d=MetroLine.Sound(n);foreach(float v in d){sum+=v*v;peak=Math.Max(peak,Math.Abs(v));}Require(!double.IsNaN(sum)&&Math.Sqrt(sum/d.Length)>.01&&peak<=1&&Math.Abs(d[d.Length-1]-(n==MetroLine.Noise.Rolls?d[0]:0))<(n==MetroLine.Noise.Rolls?.2:.02),F($"Sound {n}: {Math.Sqrt(sum/d.Length):F3} {peak:F2}"));}
         }
         private struct const_{public float Step;public int NX,NZ;}
         private static bool Free(FootWorld w,double x,double z,double y){foreach(var b in w.Solids(new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,y))if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,out _,out _))return false;return true;}

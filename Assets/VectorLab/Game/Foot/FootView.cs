@@ -77,6 +77,8 @@ namespace VectorLab.Research
             float k=glow*.62f;for(int i=0;i<2;i++)RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
         }
         // At once at the height of where it is put.
+        // Carried along in something that moves; everything here is told in its own numbers.
+        public void Ride(Transform by){if(root!=null&&root.transform.parent!=by)root.transform.SetParent(by,false);}
         public void Settle(){stance.Reset();ease.Reset();stood=0;idle=TownPeople.Kind.Idle;}
         public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;

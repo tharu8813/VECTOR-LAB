@@ -9,6 +9,7 @@ using VectorLab.Research;
 // Draws the shops of ShopRooms without the game.
 //   dotnet run -- <Goods.png> look <out.png>    all of them as seen from the street
 //   dotnet run -- <Goods.png> halls <out.png> <VenueSign.png> [0 from the street, 1 from the back]    the halls of the larger places
+//   dotnet run -- <Goods.png> view <out.png> <VenueSign.png> <MetroSign.png> <hall> <x,y,z,turn,tip ...>    one hall from places inside it
 //   dotnet run -- - where               where the shops near the middle of the town are
 //   dotnet run -- <Goods.png> far <Shop.png>    straight pictures for shops far away, 4 by 4
 static class Program
@@ -18,6 +19,7 @@ static class Program
     {
         if(a.Length>1&&a[1]=="where"){SpatialCityScenery.CreateMeshes();foreach(var r in SpatialCityScenery.Rooms)if(Math.Abs(r.Middle.x)<220&&Math.Abs(r.Middle.z)<220)Console.WriteLine($"{r.Fit} {r.Side} {r.Sign} {r.Middle.x:F1} {r.Middle.z:F1} w{r.Hi-r.Lo:F1} d{r.Depth:F1}");return;}
         if(a.Length>3&&a[1]=="halls"){Halls(a);return;}
+        if(a.Length>6&&a[1]=="view"){View(a);return;}
         (tex,tw,th)=Read(a[0]);bool far=a[1]=="far";int n=4,w=far?512:640,h=far?512:400;var all=new byte[w*n*h*n*3];
         Parallel.For(0,16,i=>
         {
@@ -38,6 +40,19 @@ static class Program
             var x=halls[i];var room=x.Fill();Console.WriteLine($"{i} {x.Fit}: {room.Mesh.Triangles} triangles, {room.Spots.Count} people");float W=x.Site.HallWide,D=x.Site.HallDeep;var eye=back?new Vector3(W-.6f,2.4f,D-.6f):new Vector3(W*.5f,2.1f,-2.5f);double turn=back?Math.PI+.75:0,c=Math.Cos(turn),q=Math.Sin(turn);const int s=2;float f=w*s*.5f;
             Map map=(Vector3 p,out float px,out float py,out float z)=>{var d=p-eye;z=(float)(d.x*q+d.z*c);float r=(float)(d.x*c-d.z*q);px=w*s*.5f+r*f/z;py=h*s*.47f-(d.y+z*.10f)*f/z;};
             var depth=new float[w*s*h*s];Array.Fill(depth,1e9f);var pic=new byte[w*s*h*s*3];(tex,tw,th)=goods;Draw(room.Mesh.ToMesh(),w*s,h*s,map,.3f,pic,depth);(tex,tw,th)=signs;if(room.Signs.Corners>0)Draw(room.Signs.ToMesh(),w*s,h*s,map,.3f,pic,depth);
+            for(int y=0;y<h;y++)for(int u=0;u<w;u++)for(int k=0;k<3;k++){int v=0;for(int j=0;j<s;j++)for(int m=0;m<s;m++)v+=pic[((y*s+j)*w*s+u*s+m)*3+k];all[(((i/n)*h+y)*w*n+(i%n)*w+u)*3+k]=(byte)(v/(s*s));}
+        }
+        Write(a[2],all,w*n,h*rows);
+    }
+    static void View(string[] a)
+    {
+        var goods=Read(a[0]);var signs=Read(a[3]);var boards=Read(a[4]);SpatialCityVenues.Hall hall=null;foreach(var v in SpatialCityVenues.All)foreach(var x in v.Halls)if(hall==null&&x.Fit.ToString()==a[5])hall=x;var room=hall.Fill();Console.WriteLine($"{hall.Fit}: {room.Mesh.Triangles} triangles, {room.Blocks.Count} blocks");
+        const int w=960,h=600,s=2;int count=a.Length-6,n=Math.Min(2,count),rows=(count+n-1)/n;var all=new byte[w*n*h*rows*3];
+        for(int i=0;i<count;i++)
+        {
+            var q=Array.ConvertAll(a[6+i].Split(','),t=>float.Parse(t,System.Globalization.CultureInfo.InvariantCulture));var eye=new Vector3(q[0],q[1],q[2]);double t0=q[3]*Math.PI/180,t1=q[4]*Math.PI/180,c=Math.Cos(t0),d0=Math.Sin(t0),e=Math.Cos(t1),g=Math.Sin(t1);float f=w*s*.55f;
+            Map map=(Vector3 p,out float px,out float py,out float z)=>{var d=p-eye;double ahead=d.x*d0+d.z*c,r=d.x*c-d.z*d0;z=(float)(ahead*e+d.y*g);double up=d.y*e-ahead*g;px=(float)(w*s*.5+r*f/z);py=(float)(h*s*.5-up*f/z);};
+            var depth=new float[w*s*h*s];Array.Fill(depth,1e9f);var pic=new byte[w*s*h*s*3];(tex,tw,th)=goods;Draw(room.Mesh.ToMesh(),w*s,h*s,map,.15f,pic,depth);if(room.Signs.Corners>0){(tex,tw,th)=signs;Draw(room.Signs.ToMesh(),w*s,h*s,map,.15f,pic,depth);}if(room.Boards.Corners>0){(tex,tw,th)=boards;Draw(room.Boards.ToMesh(),w*s,h*s,map,.15f,pic,depth);}
             for(int y=0;y<h;y++)for(int u=0;u<w;u++)for(int k=0;k<3;k++){int v=0;for(int j=0;j<s;j++)for(int m=0;m<s;m++)v+=pic[((y*s+j)*w*s+u*s+m)*3+k];all[(((i/n)*h+y)*w*n+(i%n)*w+u)*3+k]=(byte)(v/(s*s));}
         }
         Write(a[2],all,w*n,h*rows);

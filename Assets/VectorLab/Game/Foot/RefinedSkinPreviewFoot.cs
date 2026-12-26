@@ -210,7 +210,7 @@ namespace VectorLab.Research
             StepWounds();if(foot==null)return;
             foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
-            if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null)foot.Step(footWish,footRun,footWorld);footY=FootLevel(foot.Position.X,foot.Position.Z);cityLife?.OnFoot(foot.Position,foot.Velocity);
+            if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null)foot.Step(footWish,footRun,footWorld);footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below)cityLife?.OffFoot();else cityLife?.OnFoot(foot.Position,foot.Velocity);
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
             if(tread==footTread)return;footTread=tread;
@@ -235,18 +235,18 @@ namespace VectorLab.Research
         }
         private void ReleaseFootSounds(){foreach(var clip in footClips.Values)if(clip!=null)Destroy(clip);footClips.Clear();}
         // How far the listener is from the car, for its sounds.
-        private float CarDistance=>foot!=null&&footWorld!=null?(float)(foot.Position-footWorld.Car.At).Length:0;
+        private float CarDistance=>foot!=null&&footWorld!=null?(float)(FootMap-footWorld.Car.At).Length:0;
 
         // ---- The view ----
 
         private Vector3 FootPlace(Vector3 center)=>foot!=null?new Vector3((float)foot.Position.X,(float)FootGround(foot.Position.X,foot.Position.Z),(float)foot.Position.Z):center;
         private void DrawFootFigures()
         {
-            float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;MoveLids(dt);DrawDriver(dt);DrawFuel(dt);
+            float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;MoveLids(dt);DrawDriver(dt);DrawFuel(dt);DrawTrains();
             if(foot==null&&footFilm.Count==0)return;
             var eye=transform.InverseTransformPoint(drivingCamera.transform.position);
             foreach(var f in footFilm)f.View.Draw(f.X,f.Z,f.Heading,f.Stride,f.Speed,f.Lying,1,dt,FootGround,eye,steps:f.Steps);
-            if(foot==null)return;
+            if(foot==null)return;if(Riding)eye=Quaternion.Inverse(carrier.localRotation)*(eye-carrier.localPosition);
             if(rides)
             {
                 // The view waits where the walk begins.
@@ -270,7 +270,7 @@ namespace VectorLab.Research
             if(foot==null)return false;
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
             drivingCamera.nearClipPlane=.06f;
-            drivingCamera.transform.position=transform.TransformPoint(footCamera.Eye);drivingCamera.transform.LookAt(transform.TransformPoint(footCamera.Look));
+            var by=Riding?carrier:transform;drivingCamera.transform.position=by.TransformPoint(footCamera.Eye);drivingCamera.transform.LookAt(by.TransformPoint(footCamera.Look),by.up);
             drivingCamera.fieldOfView=footCamera.Fov;cameraSnap=true;BlendView();return true;
         }
 

@@ -34,7 +34,7 @@ namespace VectorLab.Research
         {
             Site=site;X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;var gaps=site.Design.Doors;
             foreach(var h in site.Halls)Rooms.Add(new Room{Plan=h.Fill(true),Fit=h.Fit,Corner=site.At(0,0,h.Y),Right=site.Right,Into=site.Into,W=site.HallWide,D=site.HallDeep,Tall=h.Tall,Up=h.Up,Down=h.Down,Level=h.Level});
-            Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;Build(gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);
+            Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;Build(gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);if(site.Sunk)EdgeDoors();
             foreach(var p in site.Outside)Things.Add(new Thing{What=p.What,At=p.What==ShopRooms.Use.Table?p.At:new Vector3(p.At.x,SpatialCityScenery.Base,p.At.z),Way=p.Way,Arg=p.Arg,Room=-1});
         }
         public Indoor(SpatialCityPlaces.Place shop)
@@ -43,14 +43,37 @@ namespace VectorLab.Research
             var room=new Room{Plan=s.Fill(true),Fit=s.Fit,Corner=s.Corner,Right=right,Into=s.Into,W=s.Hi-s.Lo,D=s.Depth,Tall=s.Tall};Rooms.Add(room);room.Local(shop.Door.x,shop.Door.z,out float a,out _);
             Build(new[]{new SpatialCityVenues.Gap(a,shop.Wide*.5f,2.35f)},false);
         }
+        // A car of the underground, as it stands at a stop. Whoever rides in it stays in these numbers; the car carries them along.
+        public readonly bool Carried;
+        private readonly float rim=.1f;
+        private readonly List<StaticBoxContact> leaves=new List<StaticBoxContact>();
+        public Indoor(MetroTrack track,int stop,int car)
+        {
+            Carried=true;rim=.9f;var site=track.Stops[stop];Site=site;const float h=MetroLine.Half,l=MetroLine.Car;var low=site.At(0,0,site.LevelY(1));X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;Top=low.y+3;
+            var r=new Room{Fit=ShopRooms.Fit.Carriage,Corner=site.At(site.HallWide*.5f+(car-MetroLine.Cars*.5f)*l,site.HallDeep-h*2-.2f,site.LevelY(1)),Right=site.Right,Into=site.Into,W=l,D=h*2,Tall=2.36f};Rooms.Add(r);float y=r.Corner.y;
+            void Add(List<StaticBoxContact> to,float a0,float a1,float b0,float b1,float y0,float y1)=>to.Add(Box(r,a0+l*.5f,a1+l*.5f,b0+h,b1+h,y+y0,y+y1));
+            Add(walls,-l*.5f,l*.5f,h-.06f,h+.5f,-1,3);Add(walls,-l*.5f-.2f,-l*.5f+.36f,-h-1,h,-1,3);Add(walls,l*.5f-.36f,l*.5f+.2f,-h-1,h,-1,3);float from=-l*.5f;
+            for(int k=0;k<4;k++){float d=k<3?MetroLine.DoorAt(k):0,to=k<3?d-MetroLine.DoorHalf:l*.5f;Add(walls,from,to,-h-.9f,-h+.06f,-1,3);if(k<3){Add(walls,to,d+MetroLine.DoorHalf,-h-.2f,-h+.06f,2.04f,3);Add(leaves,to,d+MetroLine.DoorHalf,-h-.045f,-h+.06f,0,2.04f);from=d+MetroLine.DoorHalf;}
+                MetroLine.Bench(k,out float a,out float b);foreach(int side in new[]{-1,1}){Add(r.Things,a,b,side<0?-h:h-MetroLine.SeatDeep,side<0?-h+MetroLine.SeatDeep:h,0,.86f);}}
+            lids.Add(Box(r,0,l,-.9f,h*2,y+2.36f,y+2.9f));
+            for(int i=0;i<MetroLine.Seats.Length;i++){var s=MetroLine.Seats[i];Things.Add(new Thing{What=ShopRooms.Use.Seat,At=r.At(s.X+l*.5f,s.Z+h),Way=r.Into*(s.Z<0?1:-1),Arg=0,Room=0});}
+            ShutDoors(true);
+        }
+        // The doors of a car, or those along the edge of a platform.
+        public void ShutDoors(bool shut)
+        {foreach(var b in leaves){bool there=Shut.Contains(b);if(shut&&!there)Shut.Add(b);else if(!shut&&there)Shut.Remove(b);}}
+        private void EdgeDoors()
+        {
+            var r=Rooms[1];float b=r.D-MetroLine.Edge;for(int k=0;k<MetroLine.Doors;k++){float c=r.W*.5f+MetroLine.Door(k);leaves.Add(Box(r,c-MetroLine.DoorHalf,c+MetroLine.DoorHalf,b-.06f,b+.06f,r.Corner.y,r.Corner.y+2.3f));}ShutDoors(true);
+        }
         private static StaticBoxContact Box(Room r,float a0,float a1,float b0,float b1,float y0,float y1)
         {var p=r.At(a0,b0);var q=r.At(a1,b1);return new StaticBoxContact(new Vector3(Math.Min(p.x,q.x),y0,Math.Min(p.z,q.z)),new Vector3(Math.Max(p.x,q.x),y1,Math.Max(p.z,q.z)));}
         private void Build(SpatialCityVenues.Gap[] gaps,bool open)
         {
-            var r=Rooms[0];r.Local(X0,Z0,out float a0,out float b0);r.Local(X1,Z1,out float a1,out float b1);if(a0>a1)(a0,a1)=(a1,a0);if(b0>b1)(b0,b1)=(b1,b0);float low=r.Corner.y;
+            var r=Rooms[0];r.Local(X0,Z0,out float a0,out float b0);r.Local(X1,Z1,out float a1,out float b1);if(a0>a1)(a0,a1)=(a1,a0);if(b0>b1)(b0,b1)=(b1,b0);float low=r.Corner.y,foot=-1;foreach(var m in Rooms)foot=Math.Min(foot,m.Corner.y-.5f);
             // Walls stop below a deck under the sky, which has a rail of its own.
             float top=open?Rooms[Rooms.Count-1].Corner.y-.02f:Top;
-            walls.Add(Box(r,a0,0,b0,b1,-1,top));walls.Add(Box(r,r.W,a1,b0,b1,-1,top));walls.Add(Box(r,0,r.W,r.D,b1,-1,top));float at=0;
+            walls.Add(Box(r,a0,0,b0,b1,foot,top));walls.Add(Box(r,r.W,a1,b0,b1,foot,top));walls.Add(Box(r,0,r.W,r.D,b1,foot,top));if(foot<-1)walls.Add(Box(r,0,r.W,-.09f,.07f,foot,low-ShopRooms.Slab));float at=0;
             foreach(var g in gaps){if(g.X-g.Half>at)walls.Add(Box(r,at,g.X-g.Half,-.09f,.07f,-1,top));walls.Add(Box(r,g.X-g.Half,g.X+g.Half,-.09f,.07f,low+g.High,top));at=g.X+g.Half;Doors.Add((r.At(g.X,0),r.Right,g.Half,g.High,g.Glass));}
             if(at<r.W)walls.Add(Box(r,at,r.W,-.09f,.07f,-1,top));
             for(int i=0;i<Rooms.Count;i++)
@@ -74,7 +97,7 @@ namespace VectorLab.Research
         // Gates that are shut at the moment.
         public readonly List<StaticBoxContact> Shut=new List<StaticBoxContact>();
         // Is that solid the house itself, or a tower that rises out of it?
-        public bool Is(StaticBoxContact b)=>b.Min.x>X0-.01f&&b.Max.x<X1+.01f&&b.Min.z>Z0-.01f&&b.Max.z<Z1+.01f&&b.Max.y>SpatialCityScenery.Base+2;
+        public bool Is(StaticBoxContact b)=>Carried||b.Min.x>X0-.01f&&b.Max.x<X1+.01f&&b.Min.z>Z0-.01f&&b.Max.z<Z1+.01f&&b.Max.y>SpatialCityScenery.Base+2;
         public int RoomAt(double x,double y,double z){int best=-1;float high=float.MinValue;for(int i=0;i<Rooms.Count;i++){var r=Rooms[i];if(r.Corner.y<=y+.7&&r.Corner.y>high&&r.Holds(x,z)){high=r.Corner.y;best=i;}}return best;}
         // The floor under somebody at a height, NaN outside.
         public double Floor(double x,double y,double z)
@@ -82,7 +105,7 @@ namespace VectorLab.Research
             double best=double.NaN,low=double.NaN;void Try(double f){if(double.IsNaN(low)||f<low)low=f;if(f<=y+.62&&(double.IsNaN(best)||f>best))best=f;}
             foreach(var r in Rooms)
             {
-                r.Local(x,z,out float a,out float b);if(a<0||a>r.W||b<-.1f||b>r.D)continue;bool stairs=Room.OnStairs(a,b);
+                r.Local(x,z,out float a,out float b);if(a<0||a>r.W||b<-rim||b>r.D)continue;bool stairs=Room.OnStairs(a,b);
                 if(!(r.Down&&stairs))Try(r.Corner.y);if(r.Up&&stairs)Try(r.Corner.y+r.Rise(b));
             }
             return double.IsNaN(best)?low:best;

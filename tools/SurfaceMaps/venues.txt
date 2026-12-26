@@ -8,7 +8,7 @@ P|desk|4|b51a17|ffffff|ffd257|k|벡터소방서|119
 P|desk|4|20252b|ffcf2b|e24a2a|k|으뜸카센터|정비 · 타이어
 P|desk|4|dfe6df|2e4a38|7aa05c|b|햇살마을아파트|101동
 P|desk|4|1b1d22|e9d7ae|c39a52|b|센트럴오피스텔|주상복합
-P|desk|4|1a4fa0|ffffff|7fc2ff|b|벡터역|지하철 1호선
+P|desk|4|1a4fa0|ffffff|7fc2ff|m|지하철 1호선|SUBWAY LINE 1
 P|desk|4|efe9dd|4a2d1c|a2793f|s|소망교회|CHURCH
 P|desk|4|f7e9b8|2f6b2e|e88a2a|g|새싹초등학교|ELEMENTARY
 P|desk|4|dbe7f2|1d3e68|4f86bd|b|한솔중학교|MIDDLE SCHOOL

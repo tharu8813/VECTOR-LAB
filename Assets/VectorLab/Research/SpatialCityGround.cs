@@ -9,8 +9,17 @@ namespace VectorLab.Research
     public static partial class SpatialCityScenery
     {
         private const float Stone=.16f;
-        private static void Flat(MapBuilder b,float x0,float x1,float z0,float z1,float y)=>
+        // The ground is open where stairs lead down to the trains.
+        private static (float X0,float X1,float Z0,float Z1)[] wells=Array.Empty<(float,float,float,float)>();
+        private static void Flat(MapBuilder b,float x0,float x1,float z0,float z1,float y)
+        {
+            if(y<Base+.1f)foreach(var w in wells)
+            {
+                if(x1<=w.X0||x0>=w.X1||z1<=w.Z0||z0>=w.Z1)continue;float a=Math.Max(x0,w.X0),c=Math.Min(x1,w.X1);
+                if(a>x0)Flat(b,x0,a,z0,z1,y);if(c<x1)Flat(b,c,x1,z0,z1,y);if(w.Z0>z0)Flat(b,a,c,z0,w.Z0,y);if(w.Z1<z1)Flat(b,a,c,w.Z1,z1,y);return;
+            }
             b.Quad(new Vector3(x0,y,z0),new Vector3(x0,y,z1),new Vector3(x1,y,z1),new Vector3(x1,y,z0),Vector3.up);
+        }
         private static void Ground(Func<Part,float,float,MapBuilder> on)
         {
             // Asphalt under everything up to the far side of the ring.

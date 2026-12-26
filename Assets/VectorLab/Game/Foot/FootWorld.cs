@@ -44,9 +44,11 @@ namespace VectorLab.Research
             return new Hull{At=new TrafficVector(c.x,c.z)-f*(crush*.5),Velocity=new TrafficVector(v.x,v.z),Heading=angle,HalfLength=2.45-crush*.5,HalfWidth=.96,Own=true,Y=c.y-.5};
         }
         // Cars around a point, where they are at this tick of the drive.
+        // Under the ground no car of the street is in the way.
+        public bool Below;
         public void Gather(TrafficVector at,Hull own)
         {
-            Car=own;Hulls.Clear();bool storeys=SpatialCityParking.Inside(at.X,at.Z,8)&&Life!=null;double here=storeys?Ground(at.X,at.Z):0;
+            Car=own;Hulls.Clear();if(Below)return;bool storeys=SpatialCityParking.Inside(at.X,at.Z,8)&&Life!=null;double here=storeys?Ground(at.X,at.Z):0;
             OtherStorey=storeys&&Math.Abs(own.Y-here)>1.7;if(!OtherStorey)Hulls.Add(own);if(Life==null)return;
             foreach(var car in Life.Cars)
             {

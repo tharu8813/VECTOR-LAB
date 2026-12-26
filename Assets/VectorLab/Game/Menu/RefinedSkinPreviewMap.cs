@@ -21,7 +21,7 @@ namespace VectorLab.Research
         private RenderTexture mapPicture,bigPicture;
         private bool CityMap=>CityActive&&townMap!=null&&cityLife!=null;
         private bool Guiding=>guide!=null&&guide.Active;
-        private TrafficVector MapPlace{get{if(OnFoot)return foot.Position;var c=DrivingCenter;return new TrafficVector(c.x,c.z);}}
+        private TrafficVector MapPlace{get{if(OnFoot)return FootMap;var c=DrivingCenter;return new TrafficVector(c.x,c.z);}}
         private Vector2 MapForward{get{var f=OnFoot?footCamera.Forward:DriveForward();return new Vector2(f.x,f.z).normalized;}}
 
         // ---- Once a frame ----

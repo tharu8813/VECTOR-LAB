@@ -156,26 +156,6 @@ namespace VectorLab.Research
             Hall(1,5,4,8);float f=Free,z=D-2.6f;int n=3;float w=(W-f-.6f)/n;for(int i=0;i<n;i++){float x0=f+.3f+i*w;Serve(x0+.1f,x0+w-.3f,z,i==0?12:i==1?6:7,i==1?11:10,i==1?41:40,true);}
             Kiosk(f+1.2f,z-3.0f,0,Use.Kiosk);Kiosk(f+2.2f,z-3.0f,0,Use.Kiosk);Label(-.5f,2.0f,0,1.5f,22);Dining(f+3.6f,W-.8f,.9f,z-2.4f,11,Orange,true,.4f);Tray(W-.75f,z-1.6f,3);Green_(f+.4f,.6f,1.6f);
         }
-        private void HallMetro()
-        {
-            Hall(2,1,1,8);const float x=3.6f;
-            // The fence with its gates; behind it the stairs go up to the trains.
-            float[] gates={3.0f,3.95f,4.9f,5.85f};void Fence(float z0,float z1){Put(x,(z0+z1)*.5f,2);float a=(z1-z0)*.5f;Solid(-a,a,0,1.2f,-.03f,.03f);ghost=true;Box(-a,a,1.06f,1.12f,-.03f,.03f,Ink(Steel));Box(-a,a,.1f,1.06f,-.006f,.006f,Ink(51));for(float q=-a;q<=a+.01f;q+=a*2/Math.Max(1,(int)(a*2/1.2f)))Box(q-.02f,q+.02f,0,1.1f,-.02f,.02f,Ink(Steel));ghost=false;}
-            Fence(.05f,2.88f);Fence(5.97f,D-.05f);for(int i=0;i<4;i++){Put(x,gates[i],2);Box(-.12f,.12f,0,1.02f,-.7f,.7f,Ink(Silver),Ink(White));Front(-.09f,.09f,.9f,1.0f,.704f,Ink(i==3?Red:Green),1,1.7f);Box(-.1f,.1f,1.02f,1.05f,.25f,.6f,Ink(Navy));}
-            for(int i=0;i<3;i++){float z=(gates[i]+gates[i+1])*.5f;Points.Add(new Point(i==2?Use.GateOut:Use.GateIn,new Vector3(i==2?x-1.0f:x+1.0f,0,z),i==2?Vector3.right:Vector3.left,i));}
-            Hanging(x,4.4f,Tall-.5f,2.4f,36,2);for(int i=0;i<4;i++)Kiosk(8.5f+i*1.3f,D-.35f,0,Use.TicketMachine,i,Navy);Put(10.4f,D-.03f,0);Label(0,2.25f,.02f,2.6f,35);
-            Office(W-2.4f,D-3.2f,3,Use.Desk);SideWall(false,1,8);Frame(1,3.4f,1.0f,2.5f,Cell(61),Silver,1.1f);Poster(4.6f,1.7f,1);Poster(5.7f,1.7f,3);
-            Bank(12,5.2f,0,5,Steel);Bank(17,5.2f,0,5,Steel);Person(12,5.2f,ToStreet,TownPeople.Kind.Text);Person(14.6f,D-2.2f,ToStreet,TownPeople.Kind.Text);Hanging(W*.5f,2,Tall-.5f,2.2f,37);
-        }
-        private void HallPlatform()
-        {
-            Hall(2,1,1,8);float z=D-3.4f;ghost=true;
-            // The track in its trough, the yellow blocks for the blind, and doors of glass along the edge.
-            Put(W*.5f,z,0);float a=W*.5f;for(float x=-a;x<a-.01f;x+=1){Box(x,x+1,0,.012f,.55f,.85f,Ink(19));}Put(W*.5f,z,0);Panel2(-a,a,.0f,Tall,-3.35f,2);Front(-a,a,2.5f,Tall,.02f,Ink(Graphite));Front(-a,a,2.56f,2.72f,.024f,Ink(Navy),1,1.2f);
-            ghost=false;for(float x=StairWide+.8f;x<W-2.5f;x+=3.6f){Put(x+1.8f,z,0);Solid(-1.8f,1.8f,0,2.5f,-.05f,.05f);ghost=true;foreach(float e in new[]{-1.8f,-.75f,.75f,1.74f})Box(e-.03f,e+.03f,0,2.5f,-.05f,.05f,Ink(Steel));Box(-1.8f,1.8f,2.4f,2.5f,-.05f,.05f,Ink(Steel));Box(-1.8f,-.75f,0,.9f,-.02f,.02f,Ink(Silver));Box(.75f,1.8f,0,.9f,-.02f,.02f,Ink(Silver));ghost=false;At(Use.Train,0,.9f,(int)x);}
-            Solid(-30,30,0,2.4f,-.06f,.02f);for(int i=0;i<3;i++)Bank(6+i*6,z-4.6f,1,4,Steel);Person(6,z-4.6f,ToBack,TownPeople.Kind.Text);Person(13,z-1.3f,ToBack,TownPeople.Kind.Waiting);Person(18,z-1.5f,ToBack,TownPeople.Kind.Text);for(int i=0;i<2;i++)Hanging(8+i*8,z-2.4f,Tall-.55f,2.4f,9);
-            SideWall(false,1,z-1);Frame(1,3.4f,1,2.5f,Cell(61),Silver,1.1f);Poster(5,1.7f,0);
-        }
         private void HallChurch()
         {
             ambient=.5f;Hall(0,4,5,9);float m=W*.5f;for(int k=0;k<8;k++)foreach(int s in new[]{-1,1})

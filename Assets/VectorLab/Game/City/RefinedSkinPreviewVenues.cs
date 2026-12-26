@@ -27,7 +27,7 @@ namespace VectorLab.Research
         private Indoor HouseOf(object key){if(!houses.TryGetValue(key,out var h)){h=key is SpatialCityVenues.Site s?new Indoor(s):new Indoor((SpatialCityPlaces.Place)key);houses.Add(key,h);}return h;}
         private void FindHouse()
         {
-            var at=FootStands;Indoor next=null;int site=SpatialCityVenues.Of(at.x,at.z,3);
+            if(Riding)return;var at=FootStands;Indoor next=null;int site=SpatialCityVenues.Of(at.x,at.z,3);
             if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
             else if(indoor?.Shop!=null&&indoor.Rooms[0].Holds(at.x,at.z,.4f))next=indoor;
             else{var shop=SpatialCityPlaces.Near(at.x,at.z,5,p=>p.Kind==SpatialCityPlaces.Kind.Shop);if(shop!=null)next=HouseOf(shop);}
@@ -97,7 +97,7 @@ namespace VectorLab.Research
                 case ShopRooms.Use.Doctor:return Say("진료받기","See the doctor");case ShopRooms.Use.Medicine:return Say("약 받기","Get medicine");case ShopRooms.Use.Cpr:return Say("심폐소생술 연습하기","Practise CPR");case ShopRooms.Use.Truck:return Say("소방차 살펴보기","Look at the fire engine");
                 case ShopRooms.Use.Mender:return Say("차 수리 맡기기","Have the car repaired");case ShopRooms.Use.Elevator:return Say("엘리베이터 타기","Take the lift");case ShopRooms.Use.Bed:return t.Arg==1?Say("누워서 쉬기","Lie down"):Say("잠자기","Sleep");case ShopRooms.Use.Wardrobe:return Say("옷 갈아입기","Change clothes");
                 case ShopRooms.Use.Fridge:return Say("냉장고 열기","Open the fridge");case ShopRooms.Use.Tv:return Say(tvOn?"텔레비전 끄기":"텔레비전 켜기",tvOn?"Turn the television off":"Turn the television on");case ShopRooms.Use.Shower:return Say("샤워하기","Take a shower");case ShopRooms.Use.Toilet:return Say("화장실 쓰기","Use the toilet");case ShopRooms.Use.Sink:return Say("손 씻기","Wash your hands");
-                case ShopRooms.Use.TicketMachine:return Say("승차권 사기","Buy a ticket");case ShopRooms.Use.GateIn:return Say("개찰구 들어가기","Go through the gate");case ShopRooms.Use.GateOut:return Say("개찰구 나가기","Leave through the gate");case ShopRooms.Use.Train:return Say("열차 타기","Take the train");
+                case ShopRooms.Use.TicketMachine:return Say("승차권 사기","Buy a ticket");case ShopRooms.Use.GateIn:return Say("개찰구 들어가기","Go through the gate");case ShopRooms.Use.GateOut:return Say("개찰구 나가기","Leave through the gate");case ShopRooms.Use.Train:return TrainStands?Say("열차 타는 곳","Board here"):Say("열차 시간 보기","See when the train comes");
                 case ShopRooms.Use.Piano:return Say("피아노 치기","Play the piano");case ShopRooms.Use.Donate:return Say("헌금하기","Give money");case ShopRooms.Use.Board:return Say("칠판 문제 풀기","Solve what is on the board");case ShopRooms.Use.Fitting:return Say("옷 입어 보기","Try something on");case ShopRooms.Use.Cart:return Say(cartOut?"카트 돌려놓기":"카트 꺼내기",cartOut?"Put the trolley back":"Take a trolley");
                 default:return Say("살펴보기","Look");
             }
@@ -115,7 +115,7 @@ namespace VectorLab.Research
                 case ShopRooms.Use.Mender:GarageDesk();break;case ShopRooms.Use.Elevator:Lift();break;case ShopRooms.Use.Bed:Sleep(t);break;case ShopRooms.Use.Wardrobe:WardrobePanel(false);break;case ShopRooms.Use.Fitting:WardrobePanel(true);break;case ShopRooms.Use.Fridge:FridgePanel();break;
                 case ShopRooms.Use.Tv:tvOn=!tvOn;FootNoise(FootSound.Kind.Click,.25f);break;case ShopRooms.Use.Shower:StartCoroutine(Fade(Say("따뜻한 물로 씻었습니다","A warm shower"),2.2f,null,FootSound.Kind.Hiss));break;
                 case ShopRooms.Use.Toilet:StartCoroutine(Fade(Say("개운합니다","That is better"),1.4f,null,FootSound.Kind.Hiss));break;case ShopRooms.Use.Sink:reachFor=1.6f;FootNoise(FootSound.Kind.Hiss,.3f);Toast(UiIcon.Mark,Say("손을 씻었습니다","Clean hands"));break;
-                case ShopRooms.Use.TicketMachine:TicketPanel();break;case ShopRooms.Use.GateIn:Gate(t,true);break;case ShopRooms.Use.GateOut:Gate(t,false);break;case ShopRooms.Use.Train:TrainPanel();break;case ShopRooms.Use.Piano:PianoPanel();break;case ShopRooms.Use.Donate:DonatePanel();break;case ShopRooms.Use.Board:BoardPanel();break;
+                case ShopRooms.Use.TicketMachine:TicketPanel();break;case ShopRooms.Use.GateIn:Gate(t,true);break;case ShopRooms.Use.GateOut:Gate(t,false);break;case ShopRooms.Use.Train:TrainPanel(t);break;case ShopRooms.Use.Piano:PianoPanel();break;case ShopRooms.Use.Donate:DonatePanel();break;case ShopRooms.Use.Board:BoardPanel();break;
                 case ShopRooms.Use.Cart:cartOut=!cartOut;FootNoise(FootSound.Kind.Tin,.3f);break;
             }
         }
@@ -138,7 +138,7 @@ namespace VectorLab.Research
         private GameObject tray;
         private readonly List<Transform> dishes=new List<Transform>();
         private readonly Dictionary<TownItem.Look,Mesh> foodMeshes=new Dictionary<TownItem.Look,Mesh>();
-        private Mesh trayMesh,spoonMesh,cartMesh,trainMesh,flapMesh,bagMesh;
+        private Mesh trayMesh,spoonMesh,cartMesh,flapMesh,bagMesh;
         private readonly Mesh[] televisionMeshes=new Mesh[4];
         private bool OrderOpen=>order!=null&&order.Now!=TownOrder.State.Eaten;
         private void OrderPanel(TownItem[] menu,string title,Indoor.Thing at,bool table,Action end=null)
@@ -510,29 +510,6 @@ namespace VectorLab.Research
         }
         private bool ticketUsed;
         private void TicketPanel()=>Panel(Say("승차권 발매기","Ticket machine"),()=>{Button(Say("1회용 승차권","Single ticket"),Won(1500),()=>{if(ticket){Toast(UiIcon.Mark,Say("승차권이 있습니다","You have a ticket"));return;}if(!Afford(1500,Say("승차권","Ticket")))return;ticket=true;ticketUsed=false;reachFor=.8f;ClosePanel();});Close();});
-        private const double TrainRound=36,TrainStays=16;
-        private GameObject train;
-        private double TrainClock=>VenueNow%TrainRound;
-        private bool TrainStands=>TrainClock>4&&TrainClock<4+TrainStays;
-        private void StepTrain()
-        {
-            var r=Here;bool there=r?.Fit==ShopRooms.Fit.Platform&&TrainClock<8+TrainStays;if(!there){if(train!=null&&train.activeSelf)train.SetActive(false);return;}
-            if(train==null){if(trainMesh==null)trainMesh=TrainShape(r.W-.2f);train=RoomThing("Train",trainMesh);}if(!train.activeSelf){train.SetActive(true);if(TrainClock<1)FootNoise(FootSound.Kind.Bell,.3f);}
-            // It comes out of one wall and leaves through the other.
-            double t=TrainClock;float s=t<4?1-Mathf.Pow(1-(float)t/4,2):t>4+TrainStays?1-Mathf.Pow((float)(t-4-TrainStays)/4,2):1;s=Mathf.Max(.002f,s);bool leaves=t>4+TrainStays;train.transform.localRotation=Quaternion.LookRotation(r.Into);
-            train.transform.localPosition=r.At(leaves?r.W-.1f-(r.W-.2f)*s:.1f,r.D-1.75f);train.transform.localScale=new Vector3(s,1,1);
-        }
-        private void TrainPanel()
-        {
-            if(!TrainStands){Toast(UiIcon.Mark,Say("열차가 곧 들어옵니다 · ","The train comes in ")+Math.Ceiling((TrainRound+4-TrainClock)%TrainRound).ToString("0")+Say("초"," s"));return;}
-            var here=indoor.Site;var stops=new List<SpatialCityVenues.Site>();foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Metro&&s!=here)stops.Add(s);
-            Panel(Say("어디로 갈까요?","Where to?"),()=>{foreach(var s in stops){var to=s;Button(StationName(s),Far((s.Middle-here.Middle).magnitude),()=>{ClosePanel();StartCoroutine(Fade(StationName(to)+Say("으로 가는 중입니다"," is the next stop"),2.6f,()=>{var other=HouseOf(to);var r=other.Rooms[1];indoor=null;footY=r.Corner.y;Appear(r.At(r.W*.5f,r.D-4.6f),r.Turn(Vector3.right));Toast(UiIcon.Mark,StationName(to)+Say("에 도착했습니다"," · here we are"));},FootSound.Kind.Bell));});}Close();});
-        }
-        private string StationName(SpatialCityVenues.Site s)
-        {
-            double x=s.Middle.x-SpatialCity.MiddleX,z=s.Middle.z-SpatialCity.MiddleZ;string side=Math.Abs(x)<70&&Math.Abs(z)<70?Say("중앙","Central"):Math.Abs(x)>Math.Abs(z)?x>0?Say("동쪽","East"):Say("서쪽","West"):z>0?Say("북쪽","North"):Say("남쪽","South");
-            int n=0;foreach(var o in SpatialCityVenues.All){if(o==s)break;if(o.Sort==SpatialCityVenues.Sort.Metro)n++;}return side+" "+Say("벡터역 ","Vector station ")+(n+1);
-        }
 
         // ---- Church and school ----
 
@@ -637,6 +614,8 @@ namespace VectorLab.Research
             private static Vector3 Ink(int i)=>new Vector3(7/8f+(i%8+.5f)/64,1-7/8f-(i/8+.5f)/64,0);
             public void Add(int ink,MapBuilder b){var m=b.ToMesh();int first=v.Count;var at=Ink(ink);for(int i=0;i<m.Vertices.Length;i++){v.Add(m.Vertices[i]);n.Add(m.Normals[i]);u.Add(new Vector3(at.x,at.y,.95f+.30f*m.Normals[i].y+.08f*m.Normals[i].x));}foreach(int i in m.High)t.Add(first+i);}
             public void Box(int ink,float x0,float x1,float y0,float y1,float z0,float z1){var b=new MapBuilder();b.Box(x0,x1,y0,y1,z0,z1,true);Add(ink,b);}
+            // Something that gives light by itself.
+            public void Glow(int ink,float x0,float x1,float y0,float y1,float z0,float z1,float light){int first=u.Count;Box(ink,x0,x1,y0,y1,z0,z1);for(int i=first;i<u.Count;i++)u[i]=new Vector3(u[i].x,u[i].y,light);}
             public void Rod(int ink,Vector3 a,Vector3 c,float ra,float rb,int sides=14){var b=new MapBuilder();b.Rod(a,c,ra,rb,sides);Add(ink,b);}
             // Part i of n by n of a cell; the corners from the lower left upwards and round.
             public void Picture(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 way,int cell,int i,int parts,float light)
@@ -655,10 +634,6 @@ namespace VectorLab.Research
         private Mesh SpoonMesh(){if(spoonMesh==null){var b=new Inks();b.Rod(43,new Vector3(0,0,-.05f),new Vector3(-.02f,.02f,.09f),.004f,.004f,6);b.Rod(43,new Vector3(-.02f,.016f,.105f),new Vector3(-.02f,.026f,.105f),.012f,.018f,10);spoonMesh=b.Make("Spoon");}return spoonMesh;}
         private Mesh BagMesh(){if(bagMesh==null){var b=new Inks();b.Box(10,-.11f,.11f,0,.27f,-.07f,.07f);b.Box(16,-.112f,.112f,.10f,.17f,-.072f,.072f);b.Box(9,-.105f,.105f,.27f,.30f,-.03f,.03f);bagMesh=b.Make("Paper bag");}return bagMesh;}
         private Mesh CartShape(){var b=new Inks();b.Box(44,-.25f,.25f,.16f,.20f,-.42f,.42f);b.Box(43,-.25f,.25f,.45f,.47f,-.42f,.42f);foreach(float s in new[]{-1f,1f}){for(int i=0;i<4;i++)b.Box(43,s*.25f-.006f,s*.25f+.006f,.52f+i*.12f,.535f+i*.12f,-.42f,.42f);for(int i=0;i<4;i++)b.Box(43,-.25f,.25f,.52f+i*.12f,.535f+i*.12f,s*.42f-.006f,s*.42f+.006f);foreach(float z in new[]{-.4f,.4f}){b.Rod(43,new Vector3(s*.25f,.2f,z),new Vector3(s*.25f,.92f,z),.009f,.009f,6);b.Rod(7,new Vector3(s*.21f-.014f,.055f,z*.9f),new Vector3(s*.21f+.014f,.055f,z*.9f),.055f,.055f,12);}}b.Box(16,-.26f,.26f,.99f,1.03f,-.47f,-.43f);return b.Make("Trolley");}
-        private static Mesh TrainShape(float wide)
-        {
-            var b=new Inks();b.Box(43,0,wide,.10f,3.0f,-1.2f,1.25f);b.Box(21,0,wide,.72f,.86f,-1.215f,-1.2f);b.Box(21,0,wide,2.62f,2.74f,-1.215f,-1.2f);for(float x=.6f;x+2.4f<wide;x+=3.6f){b.Box(47,x,x+1.25f,1.05f,2.15f,-1.212f,-1.2f);b.Box(44,x+1.65f,x+2.95f,.14f,2.35f,-1.218f,-1.2f);foreach(float d in new[]{1.75f,2.34f})b.Box(48,x+d,x+d+.5f,1.1f,2.1f,-1.224f,-1.216f);}return b.Make("Train");
-        }
         private Mesh FoodMesh(TownItem.Look look)
         {
             if(foodMeshes.TryGetValue(look,out var known)&&known!=null)return known;var b=new Inks();Vector3 V(float y,float x=0,float z=0)=>new Vector3(x,y,z);
@@ -712,11 +687,11 @@ namespace VectorLab.Research
 
         private void ReleaseVenues()
         {
-            FreeClerk();FreeWindows();if(footWorld!=null)footWorld.House=null;indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
+            EndRide();ShowMetro(false);FreeClerk();FreeWindows();if(footWorld!=null){footWorld.House=null;footWorld.Below=false;}indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
         }
         private void ForgetVenues()
         {
-            houses.Clear();indoor=null;drive=null;order=null;foreach(var g in venueThings)if(g!=null)Destroy(g);venueThings.Clear();tray=heldThing=cart=train=driveBag=null;for(int i=0;i<4;i++)televisions[i]=null;for(int i=0;i<3;i++)flaps[i]=null;trayAt=TrayAt.None;queueNumber=0;queueHouse=orderHouse=null;
+            houses.Clear();indoor=null;drive=null;order=null;foreach(var g in venueThings)if(g!=null)Destroy(g);venueThings.Clear();tray=heldThing=cart=driveBag=null;ForgetMetro();for(int i=0;i<4;i++)televisions[i]=null;for(int i=0;i<3;i++)flaps[i]=null;trayAt=TrayAt.None;queueNumber=0;queueHouse=orderHouse=null;
         }
     }
 }

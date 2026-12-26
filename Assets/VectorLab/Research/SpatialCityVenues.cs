@@ -71,9 +71,12 @@ namespace VectorLab.Research
             // From the left, up, and into the house, all from the corner of the hall.
             public Vector3 At(float x,float z,float y=0)=>Corner+Right*x+Into*z+Vector3.up*y;
             public Vector3 Turn(Vector3 way)=>Right*way.x+Into*way.z;
-            public float LevelY(int level)=>level*(Design.Tall+ShopRooms.Slab);
+            // The station lies under the ground, its trains one storey below the street.
+            public bool Sunk=>Sort==Sort.Metro;
+            public int Storeys=>Design.Roof==Roof.Deck||Sunk?1:Design.Halls.Length;
+            public float LevelY(int level)=>(Sunk?-level:level)*(Design.Tall+ShopRooms.Slab);
             // Height of what belongs to the public; the floors above begin there.
-            public float Public=>.02f+(Design.Roof==Roof.Deck?1:Design.Halls.Length)*(Design.Tall+ShopRooms.Slab);
+            public float Public=>.02f+Storeys*(Design.Tall+ShopRooms.Slab);
             public Vector3 Door=>At(Design.Doors[Design.Doors.Length>2?2:0].X,-.9f);
             public Vector3 Middle=>new Vector3((X0+X1)*.5f,0,(Z0+Z1)*.5f);
             // Everything it covers, with the ground before it.
@@ -90,7 +93,7 @@ namespace VectorLab.Research
             public Hall[] Halls{get{if(halls==null)halls=Make();return halls;}}
             private Hall[] Make()
             {
-                var list=new List<Hall>();var d=Design;for(int i=0;i<d.Halls.Length;i++)list.Add(new Hall(this,i,d.Halls[i],LevelY(i),i==0?d.Tall:d.Tall,i+1<d.Halls.Length,i>0));
+                var list=new List<Hall>();var d=Design;for(int i=0;i<d.Halls.Length;i++)list.Add(new Hall(this,i,d.Halls[i],LevelY(i),d.Tall,Sunk?i>0:i+1<d.Halls.Length,Sunk?i+1<d.Halls.Length:i>0));
                 // Somebody lives further up.
                 if(Sort==Sort.Flats)list.Add(new Hall(this,1,ShopRooms.Fit.Home,Public+4*SpatialCityScenery.FloorHeight+.02f,SpatialCityScenery.FloorHeight-ShopRooms.Slab,false,false));
                 return list.ToArray();
@@ -100,7 +103,7 @@ namespace VectorLab.Research
         {
             public readonly Site Site;public readonly int Level;public readonly ShopRooms.Fit Fit;public readonly float Y,Tall;public readonly bool Up,Down;
             public Hall(Site site,int level,ShopRooms.Fit fit,float y,float tall,bool up,bool down){Site=site;Level=level;Fit=fit;Y=y;Tall=tall;Up=up;Down=down;}
-            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Site.HallWide,Site.HallDeep,Tall,Site.Seed+Level*31,Site.Design.Sign,Up,Down,plan);
+            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Site.HallWide,Site.HallDeep,Tall,Site.Seed+Level*31,Site.Sunk?MetroLine.Stop(Site):Site.Design.Sign,Up,Down,plan);
         }
         private static Site[] all;
         private static bool laying;
@@ -109,6 +112,11 @@ namespace VectorLab.Research
         // Which one a place belongs to, -1 for none.
         public static int Of(double x,double z,double room=0){var list=All;for(int i=0;i<list.Length;i++){var s=list[i];if(x>s.GX0-room&&x<s.GX1+room&&z>s.GZ0-room&&z<s.GZ1+room)return i;}return -1;}
         public static Site Of(SpatialCityScenery.Building h)=>h.Venue;
+        // Where stairs go down into the ground, as they lie on the map.
+        public static (float X0,float X1,float Z0,float Z1)[] Wells()
+        {
+            var list=new List<(float,float,float,float)>();foreach(var s in All){if(!s.Sunk)continue;var p=s.At(0,ShopRooms.StairFrom);var q=s.At(ShopRooms.StairWide,ShopRooms.StairFrom+ShopRooms.StairLong);list.Add((Math.Min(p.x,q.x),Math.Max(p.x,q.x),Math.Min(p.z,q.z),Math.Max(p.z,q.z)));}return list.ToArray();
+        }
         public static Site Nearest(Sort sort,double x,double z){Site found=null;double best=double.MaxValue;foreach(var s in All){double dx=s.Door.x-x,dz=s.Door.z-z,d=dx*dx+dz*dz;if(s.Sort==sort&&d<best){best=d;found=s;}}return found;}
 
         private static bool Taken(float x0,float x1,float z0,float z1,float room)
@@ -229,7 +237,7 @@ namespace VectorLab.Research
         {
             var s=h.Venue;var d=s.Design;int side=s.Side;float plane=s.Plane,a0=s.A0,a1=s.A1,cx=(h.X0+h.X1)*.5f,cz=(h.Z0+h.Z1)*.5f,upper=Base+s.Public,top=h.Top,sign=side%2==0?-1:1;MapBuilder B(Part p)=>on(p,cx,cz);var shop=B(Part.Storefront);
             bool turned=side==0||side==3;float inner=plane-sign*SpatialCityVenues.Front;float Along(float x)=>turned?a1-SpatialCityVenues.Sides-x:a0+SpatialCityVenues.Sides+x;
-            var dice=new Dice(h.Seed);int levels=d.Roof==SpatialCityVenues.Roof.Deck?1:d.Halls.Length;
+            var dice=new Dice(h.Seed);int levels=s.Storeys;
             foreach(var hall in s.Halls)
             {
                 var room=new ShopSpace{Side=side,Sign=d.Sign,Seed=s.Seed+hall.Level,L=a0+SpatialCityVenues.Sides,R=a1-SpatialCityVenues.Sides,Lo=a0+SpatialCityVenues.Sides,Hi=a1-SpatialCityVenues.Sides,Inner=inner,Depth=s.HallDeep,Hall=hall};rooms.Add(room);if(hall.Level<levels)FarHall(room,B(Part.Shop));
@@ -310,7 +318,6 @@ namespace VectorLab.Research
                     B(Part.Trim).Disc(On(side,plane,mid,.14f,h.Top-1.3f),MapBuilder.Normal(side),1.0f,28);B(Part.Dark).Ledge(side,plane,mid-.03f,mid+.03f,h.Top-1.3f,h.Top-.62f,.145f,.16f);B(Part.Dark).Ledge(side,plane,mid-.5f,mid,h.Top-1.33f,h.Top-1.27f,.145f,.16f);break;
                 case SpatialCityVenues.Sort.Metro:
                     foreach(float e in new[]{s.A0+1.2f,s.A1-1.2f}){B(Part.Metal).Rod(On(side,plane,e,1.2f,Base),On(side,plane,e,1.2f,Base+4.6f),.09f,.09f,10);B(Part.Panel).Ledge(side,plane,e-.7f,e+.7f,Base+3.6f,Base+4.7f,1.1f,1.3f);VenueName(B(Part.VenueSign),side,plane+sign*1.306f,e,Base+4.15f,1.3f,9);}
-                    // The bridge of the trains goes on at both ends of the hall.
                     break;
                 case SpatialCityVenues.Sort.Garage:
                     for(int k=0;k<4;k++)B(Part.Dark).Rod(On(side,plane,Along(15.0f),.5f,Base+k*.22f),On(side,plane,Along(15.0f),.5f,Base+k*.22f+.2f),.33f,.33f,14);break;
