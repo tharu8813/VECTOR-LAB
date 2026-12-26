@@ -216,10 +216,22 @@ namespace VectorLab.Research
             Hall(0,5,4,8);float f=Free;Back(f+2,W-2);Blackboard(1,length*.48f,0,true);Frame(length*.52f,length-1,.9f,Tall-.4f,Cell(42),White,1.3f);Put(W*.5f,D-2.0f,0);Box(-.6f,.6f,0,1.1f,-.3f,.3f,Cell(6));Person(W*.5f+1.2f,D-1.6f,ToStreet,TownPeople.Kind.Idle,true);
             for(int k=0;k<5;k++)for(int b=0;b<3;b++){float w=(W-f-3.6f)/3,x=f+1.2f+b*(w+.8f)+w*.5f-.4f,z=D-4.6f-k*1.75f;Put(x,z,0);Box(-w*.5f,w*.5f,.68f,.72f,-.25f,.25f,Cell(11),1,true);Box(-w*.5f,w*.5f,.1f,.68f,-.25f,-.22f,Cell(6));int n=(int)(w/.75f);for(int i=0;i<n;i++){float a=(i-(n-1)*.5f)*.75f;Put(x+a,z-.6f,2);Chair(0,0,-1,Navy,Graphite);if(R()<.3f)Person(x+a,z-.6f,ToBack,TownPeople.Kind.Sit);}}
         }
+        // Burger, chips, a drink or ice cream out of flat colours, on the board above the counter.
+        private void Meal(int kind,float x)
+        {
+            void Flat(float at,float half,float y0,float y1,int ink)=>Front(at-half,at+half,y0,y1,-.19f,Ink(ink),1,1.25f);
+            switch(kind)
+            {
+                case 1:Flat(x,.13f,2.38f,2.60f,Gold);for(int k=0;k<6;k++)Flat(x-.11f+k*.044f,.015f,2.60f,2.71f+k*5%3*.035f,Cream);break;
+                case 2:for(int k=0;k<6;k++)Flat(x,.085f+k*.008f,2.38f+k*.05f,2.43f+k*.05f,White);Flat(x,.145f,2.68f,2.71f,Steel);Flat(x+.03f,.010f,2.71f,2.84f,White);break;
+                case 3:for(int k=0;k<5;k++)Flat(x,.02f+k*.018f,2.38f+k*.045f,2.425f+k*.045f,MidWood);for(int k=0;k<4;k++)Flat(x,.115f-k*.026f,2.605f+k*.055f,2.66f+k*.055f,White);break;
+                default:Flat(x,.21f,2.40f,2.46f,LightWood);Flat(x,.225f,2.46f,2.52f,DarkWood);Flat(x,.24f,2.52f,2.55f,Gold);Flat(x,.25f,2.55f,2.59f,Green);for(int k=0;k<4;k++)Flat(x,.225f-k*k*.017f,2.59f+k*.05f,2.64f+k*.05f,LightWood);break;
+            }
+        }
         private void HallBurger()
         {
             Hall(3,10,12,8);float f=Free,z=D-3.2f;Serve(f+.2f,W-.4f,z,12,10,-1);Put((f+.2f+W-.4f)*.5f,z,0);float a=(W-.4f-(f+.2f))*.5f;ghost=true;
-            Box(-a+.04f,a-.04f,2.92f,3.02f,-.21f,-.18f,Ink(Red));for(float b=-a+.14f;b+1.35f<a;b+=1.48f){int k=(int)Math.Floor((b+a)/1.48f);Front(b,b+1.36f,2.30f,2.90f,-.20f,Ink(k%2==0?Red:Graphite),1,1.05f);Front(b+.08f,b+.68f,2.38f,2.84f,-.19f,Of(54,k%4,2).Cut(.06f,.16f,.94f,.84f),1,1.2f);for(int r=0;r<4;r++)Front(b+.76f,b+1.26f,2.76f-r*.11f,2.80f-r*.11f,-.19f,Ink(r==0?Warm:White),1,1.25f);}ghost=false;
+            Box(-a+.04f,a-.04f,2.92f,3.02f,-.21f,-.18f,Ink(Red));for(float b=-a+.14f;b+1.35f<a;b+=1.48f){int k=(int)Math.Floor((b+a)/1.48f);Front(b,b+1.36f,2.30f,2.90f,-.20f,Ink(k%2==0?Red:Graphite),1,1.05f);Meal(k%4,b+.38f);for(int r=0;r<4;r++)Front(b+.76f,b+1.26f,2.76f-r*.11f,2.80f-r*.11f,-.19f,Ink(r==0?Warm:White),1,1.25f);}ghost=false;
             for(int i=0;i<3;i++)Kiosk(f+1.0f+i*.95f,z-3.0f,0,Use.Kiosk,i,Red);Label(-.95f,2.0f,0,1.6f,22);Person(f+4.4f,z-1.3f,ToBack,TownPeople.Kind.Waiting);
             Dining(W*.5f+1.4f,W-.5f,.8f,z-1.9f,10,Red,true,.4f);Tray(W-.7f,z-1.5f,3);Put(W-.03f,3.2f,3);Poster(-.6f,1.75f,0);Poster(.6f,1.75f,3);Green_(f+.2f,.6f);
         }

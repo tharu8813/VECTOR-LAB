@@ -248,7 +248,7 @@ namespace VectorLab.Research
             var meal=snack??(eats&&trayAt==TrayAt.Table?order:null);
             if(meal==null){if(biteTime>=0&&snack==null){biteTime=-1;Hold(null,false);if(OnFoot)placeAim=null;}return;}
             if(biteTime<0){biteOf=meal.Next(biteTurn++);if(biteOf<0){eats=false;return;}biteTime=0;}
-            var item=meal.Items[biteOf];float was=biteTime;biteTime+=dt;float t=biteTime/BiteLong;bool sits=OnFoot&&seatOn!=null;Hold(item,item.Bowl&&snack==null);
+            var item=meal.Items[biteOf];float was=biteTime;biteTime+=dt;if(biteHeld)biteTime=Mathf.Min(biteTime,BiteLong*.6f);float t=biteTime/BiteLong;bool sits=OnFoot&&seatOn!=null;Hold(item,item.Bowl&&snack==null);
             var mouth=sits?new Vector3(.05f,1.10f,.20f):new Vector3(.055f,1.475f,.165f);var rest=snack!=null?new Vector3(.19f,1.08f,.29f):new Vector3(.12f,.86f,.42f);
             if(snack==null&&tray!=null){var d=dishes[biteOf].position;var l=transform.InverseTransformPoint(d);var from=footView.InFront(Vector3.zero);var turn=Quaternion.Inverse(Quaternion.LookRotation(seatOn.Way));rest=turn*(l-from)+Vector3.up*.05f;}
             float up=Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.22f)/.25f))*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.68f)/.26f)));if(OnFoot)placeAim=Vector3.Lerp(rest,mouth,up);carBite=up;
@@ -265,10 +265,12 @@ namespace VectorLab.Research
             }
         }
         private float carBite;
+        // For pictures: stays at the mouth.
+        private bool biteHeld;
         // The hand of the driver goes to the mouth with what is eaten at the wheel.
         private void EatAtWheel(ref DriverBody body)
         {
-            if(snack==null)return;body.Touch=1;var eye=DriverSeat.Middle;var mouth=eye+new Vector3(.05f,-.10f,.16f);var rest=eye+new Vector3(.24f,-.30f,.34f);body.Screen=Vector3.Lerp(rest,mouth,carBite)-new Vector3(-.055f,-.045f,-.165f);
+            if(snack==null)return;body.Touch=1;var eye=DriverSeat.Middle;var mouth=eye+new Vector3(.05f,-.17f,.24f);var rest=eye+new Vector3(.24f,-.30f,.34f);body.Screen=Vector3.Lerp(rest,mouth,carBite)-new Vector3(-.055f,-.045f,-.165f);
         }
 
         // ---- The clerk comes to the table ----
@@ -530,7 +532,7 @@ namespace VectorLab.Research
         {
             if(!TrainStands){Toast(UiIcon.Mark,Say("열차가 곧 들어옵니다 · ","The train comes in ")+Math.Ceiling((TrainRound+4-TrainClock)%TrainRound).ToString("0")+Say("초"," s"));return;}
             var here=indoor.Site;var stops=new List<SpatialCityVenues.Site>();foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Metro&&s!=here)stops.Add(s);
-            Panel(Say("어디로 갈까요?","Where to?"),()=>{foreach(var s in stops){var to=s;Button(StationName(s),Far((s.Middle-here.Middle).magnitude),()=>{ClosePanel();StartCoroutine(Fade(StationName(to)+Say("으로 가는 중입니다"," is the next stop"),2.6f,()=>{var other=HouseOf(to);var r=other.Rooms[1];indoor=null;footY=r.Corner.y;Appear(r.At(r.W*.5f,r.D-4.6f),r.Turn(Vector3.back));Toast(UiIcon.Mark,StationName(to)+Say("에 도착했습니다"," · here we are"));},FootSound.Kind.Bell));});}Close();});
+            Panel(Say("어디로 갈까요?","Where to?"),()=>{foreach(var s in stops){var to=s;Button(StationName(s),Far((s.Middle-here.Middle).magnitude),()=>{ClosePanel();StartCoroutine(Fade(StationName(to)+Say("으로 가는 중입니다"," is the next stop"),2.6f,()=>{var other=HouseOf(to);var r=other.Rooms[1];indoor=null;footY=r.Corner.y;Appear(r.At(r.W*.5f,r.D-4.6f),r.Turn(Vector3.right));Toast(UiIcon.Mark,StationName(to)+Say("에 도착했습니다"," · here we are"));},FootSound.Kind.Bell));});}Close();});
         }
         private string StationName(SpatialCityVenues.Site s)
         {
@@ -567,7 +569,7 @@ namespace VectorLab.Research
         private bool UpdateDriveThru(bool pressed)
         {
             driveAt=DriveThru.Stop.None;if(!CityActive||cityLife==null||spatialSession==null||OnFoot)return false;float dt=Mathf.Min(Time.deltaTime,.1f);StepBites(dt);ShowBag();
-            var center=spatialSession.Center;driveSite=null;foreach(var s in SpatialCityVenues.All)if(s.Lot&&Flat(s.OnLot(12,0)-center)<900)driveSite=s;
+            var center=spatialSession.Center;driveSite=null;foreach(var s in SpatialCityVenues.All)if(s.Lot&&center.x>s.GX0-1&&center.x<s.Kerb+.5f&&center.z>s.GZ0-1&&center.z<s.GZ1+1)driveSite=s;
             if(drive!=null&&(driveSite!=drive.Site)&&Flat(drive.Site.OnLot(12,0)-center)>60*60)drive=null;
             if(InShop){Choose(pressed);return true;}
             if(Input.GetKeyDown(KeyCode.B)&&!menuCheck&&SpatialSpeed<25){OpenBag();return true;}

@@ -67,7 +67,7 @@ namespace VectorLab.Research
             }
             if(FootSwapping&&Time.unscaledTime-footSwap>=FadeOut){footChanged=true;if(OnFoot)EnterCar();else LeaveCar();}
             bool pressed=!FootSwapping&&(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot));
-            if(!OnFoot&&boardWay==0&&UpdateDriveThru(pressed))pressed=false;if(pressed&&!OnFoot){pressed=false;AskFoot();}
+            if(!OnFoot&&boardWay==0){bool asked=pressed||placeScript;placeScript=false;if(UpdateDriveThru(asked))pressed=false;}if(pressed&&!OnFoot){pressed=false;AskFoot();}
             if(!OnFoot||boardWay!=0){fuelTrigger=false;return;}
             if(footScript.HasValue){footWish=footScript.Value.Wish;footRun=footScript.Value.Run;UpdateFuel(false);UpdatePlaces(placeScript);placeScript=false;return;}
             float ahead=(KeyHeld(DriveKey.Forward)?1:0)-(KeyHeld(DriveKey.Reverse)?1:0),side=(KeyHeld(DriveKey.Right)?1:0)-(KeyHeld(DriveKey.Left)?1:0);

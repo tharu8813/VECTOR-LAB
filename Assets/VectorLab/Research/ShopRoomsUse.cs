@@ -25,7 +25,8 @@ namespace VectorLab.Research
         // Something in the way of legs and belly, in the frame that is set.
         private void Solid(float a0,float a1,float y0,float y1,float w0,float w1)
         {
-            if(ghost||y1+o.y<.36f||y0+o.y>1.6f)return;var p=P(a0,0,w0);var q=P(a1,0,w1);float x0=Math.Min(p.x,q.x),x1=Math.Max(p.x,q.x),z0=Math.Min(p.z,q.z),z1=Math.Max(p.z,q.z);y0+=o.y;y1+=o.y;
+            // Large things overhead, such as a wall above a door or a menu board, only stop the camera.
+            bool overhead=y0+o.y>1.95f&&y1-y0>.4f&&Math.Abs(a1-a0)>.8f;if(ghost||y1+o.y<.36f||y0+o.y>1.6f&&!overhead)return;var p=P(a0,0,w0);var q=P(a1,0,w1);float x0=Math.Min(p.x,q.x),x1=Math.Max(p.x,q.x),z0=Math.Min(p.z,q.z),z1=Math.Max(p.z,q.z);y0+=o.y;y1+=o.y;
             if(x1-x0<.02f&&z1-z0<.02f)return;const float e=.03f;
             foreach(var b in Blocks)if(x0>b.X0-e&&x1<b.X1+e&&z0>b.Z0-e&&z1<b.Z1+e&&y1<b.Y1+.6f&&y0>b.Y0-.6f)return;
             Blocks.Add(new Block(x0,x1,y0,y1,z0,z1));
@@ -156,7 +157,7 @@ namespace VectorLab.Research
         private void Serve(float x0,float x1,float z,int front,int top,int menu,bool kitchen=true)
         {
             Put((x0+x1)*.5f,z,0);float a=(x1-x0)*.5f;Counter(-a,a,-.3f,.3f,front,top,1.0f);ghost=true;if(kitchen)for(float b=-a;b<a-.1f;b+=2.4f){float e=Math.Min(a,b+2.4f);Front(b,e,.3f,2.5f,-(D-z)+.05f,Cell(55).Cut(0,0,(e-b)/2.4f,1),1,.95f);}
-            if(menu>=0)for(float b=-a+.1f;b+.95f<a;b+=1.05f)Front(b,b+1.0f,2.3f,2.95f,-.2f,Cell(menu).Cut(0,menu==41?.5f:.05f,1,.97f),1,1.1f);Box(-a,a,2.22f,3.0f,-.26f,-.22f,Ink(Black),1,true);ghost=false;
+            if(menu>=0)for(float b=-a+.1f;b+.95f<a;b+=1.05f)Front(b,b+1.0f,2.3f,2.95f,-.2f,Cell(menu).Cut(0,menu==41?.5f:.05f,1,.97f),1,1.1f);ghost=false;Box(-a,a,2.22f,3.0f,-.26f,-.22f,Ink(Black),1,true);
             Person((x0+x1)*.5f-a*.45f,z+.75f,Vector3.back,TownPeople.Kind.Idle,true);Put((x0+x1)*.5f,z,0);Label(a-.75f,1.82f,.28f,1.3f,23);foreach(float s in new[]{a-1.35f,a-.15f})Box(s-.012f,s+.012f,1.04f,1.75f,.26f,.28f,Ink(Steel));At(Use.Pickup,a-.75f,.85f);
         }
         private void Dining(float x0,float x1,float z0,float z1,int top,int seat,bool food,float busy=.35f)

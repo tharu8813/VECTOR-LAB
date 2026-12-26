@@ -419,7 +419,8 @@ namespace VectorLab.Game.Traffic
                 {
                     other.HalfExtents(direction,out double along,out double across);
                     gap=s-along-Car.Length*.5;speed=TrafficVector.Dot(other.Velocity,direction);
-                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+margin;
+                    // Nobody squeezes past somebody on foot while changing lanes: a good metre, or they wait.
+                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+(changing&&other.Walker&&!granted?Math.Max(margin,1.15):margin);
                     // A car that signals into my lane is my leader before it arrives.
                     bool merging=other.Driver!=null&&other.Driver.Changing&&other.Lane==Car.Lane&&gap>-1;
                     // The one ahead in the lane this car is moving into is its leader from the start.
