@@ -145,12 +145,13 @@ namespace VectorLab.Research
         // Gamepads come from Windows itself, wheels and other devices from Unity.
         private readonly XInputPads xinputPads=new XInputPads();
         private bool padDirect;
+        private bool PadFocus=>Application.isFocused||xinputPads.Pretend.HasValue;
         private string padReported;
         private string PadIdentity(SpatialGamepadProfile profile,string[] names)=>xinputPads.Choose(profile,names);
         // Once a frame, before anything reads the gamepad.
         private void PollPads()
         {
-            xinputPads.Poll(Time.realtimeSinceStartupAsDouble,Application.isFocused);
+            xinputPads.Poll(Time.realtimeSinceStartupAsDouble,PadFocus);
             LoadPadProfile();
             var names=Input.GetJoystickNames();
             string identity=PadIdentity(padDraft??padProfile,names);padDirect=identity==XInputPads.Identity;
@@ -172,7 +173,7 @@ namespace VectorLab.Research
             padProfileLoaded=true;
             SpatialGamepadProfile.TryDecode(PlayerPrefs.GetString(PadProfileKey,""),out padProfile);MenuPadProfile();
             float strength=PlayerPrefs.GetFloat(RumbleStrengthKey,(float)SpatialGamepadRumble.DefaultStrength);
-            rumbleStrength=strength>=0&&strength<=1?strength:(float)SpatialGamepadRumble.DefaultStrength;
+            rumbleStrength=menu!=null?gameSettings.Rumble:strength>=0&&strength<=1?strength:(float)SpatialGamepadRumble.DefaultStrength;
         }
         private void OpenPadSettings()
         {
@@ -190,7 +191,7 @@ namespace VectorLab.Research
                     ffbProfiles=ffbProfilesDraft.Copy();virtualProfile=virtualProfileDraft;
                     PlayerPrefs.SetString(FfbProfileKey,ffbProfiles.Encode());
                 }
-                rumbleStrength=rumbleStrengthDraft;PlayerPrefs.SetFloat(RumbleStrengthKey,rumbleStrength);
+                rumbleStrength=rumbleStrengthDraft;PlayerPrefs.SetFloat(RumbleStrengthKey,rumbleStrength);gameSettings.Rumble=rumbleStrength;
                 PlayerPrefs.SetString(PadProfileKey,padProfile.Encode());PlayerPrefs.Save();PadProfileChanged();
             }
             ffbProfilesDraft=null;virtualProfileDraft=default;
@@ -258,7 +259,7 @@ namespace VectorLab.Research
         {gamepadArmed=false;gamepadConnected=false;padDevice=null;padThrottle=padBrake=padClutch=padSteer=0;padReverse=padStarter=false;hPattern.Reset();spatialSession?.ResetForceFeedback();StopVirtualFeedback("Input cleared");}
         private void SampleGamepad()
         {
-            if(!gamepadEnabled||!Application.isFocused){ClearGamepad();return;}
+            if(!gamepadEnabled||!PadFocus){ClearGamepad();return;}
             LoadPadProfile();
             var profile=padProfile;
             string device=PadIdentity(profile,Input.GetJoystickNames());
@@ -297,14 +298,14 @@ namespace VectorLab.Research
                 else
                 {
                     bool upEdge=PadButtonDown(profile.ButtonDevice,profile.UpButton),downEdge=PadButtonDown(profile.ButtonDevice,profile.DownButton);
-                    if(upEdge!=downEdge)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
+                    if(upEdge!=downEdge&&!wheelBusy)gearRequest.Request(Mathf.Clamp(powertrain.Gear+(upEdge?1:-1),-1,6));
                 }
             }
             // An automatic has its lever on the same two buttons.
-            else if(running&&powertrain.Lever.HasValue)
+            else if(running&&!OnFoot&&!wheelBusy)
             {
-                if(PadButtonDown(profile.ButtonDevice,profile.UpButton))MoveLever(1);
-                if(PadButtonDown(profile.ButtonDevice,profile.DownButton))MoveLever(-1);
+                int step=(PadButtonDown(profile.ButtonDevice,profile.UpButton)?1:0)-(PadButtonDown(profile.ButtonDevice,profile.DownButton)?1:0);
+                if(step!=0)PadGears(step,profile.ExplicitDevices);
             }
         }
         public bool IsDrivingMode=>drivingMode;
@@ -1106,7 +1107,7 @@ namespace VectorLab.Research
                         if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0+i))||Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0+i)))
                             gearRequest.Request(i);
                 }
-                if(spatialSession!=null&&!OnFoot&&KeyPressed(DriveKey.ParkingBrake))spatialParkingBrake=!spatialParkingBrake;
+                if(spatialSession!=null&&!OnFoot&&KeyPressed(DriveKey.ParkingBrake)){spatialParkingBrake=!spatialParkingBrake;handBrake.Reset();}
                 ReadControls();UpdateFoot();
                 if(!OnFoot&&KeyPressed(DriveKey.Drift))ToggleDriftMode();
                 if(spatialDrivingMode&&KeyPressed(DriveKey.Map)){AskNextMap();return;}
@@ -1164,13 +1165,13 @@ namespace VectorLab.Research
                 bool forwardKey=KeyHeld(DriveKey.Forward);
                 bool reverseKey=KeyHeld(DriveKey.Reverse);
                 bool rightKey=KeyHeld(DriveKey.Right),leftKey=KeyHeld(DriveKey.Left);
-                float gas=scriptedDrive?scriptedThrottle:Mathf.Max(forwardKey?1:0,padReverse?0:padThrottle);
-                float reverse=scriptedDrive?scriptedReverse:Mathf.Max(reverseKey?1:0,padReverse?padThrottle:0);
-                float desired=scriptedDrive?scriptedSteer:(rightKey||leftKey?(rightKey?1:0)-(leftKey?1:0):padSteer);
+                float gas=scriptedDrive?scriptedThrottle:Mathf.Max(forwardKey?1:0,padReverse?0:PadGas);
+                float reverse=scriptedDrive?scriptedReverse:Mathf.Max(reverseKey?1:0,padReverse?PadGas:0);
+                float desired=scriptedDrive?scriptedSteer:(rightKey||leftKey?(rightKey?1:0)-(leftKey?1:0):PadSteer);
                 if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
                 float signed=DrivingForwardSpeed;
-                float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,padBrake);
-                if(!scriptedDrive&&PadBacks(gas,signed)){reverse=Mathf.Max(reverse,padBrake);brake=KeyHeld(DriveKey.Brake)?1:0;}
+                float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,PadStop);
+                if(!scriptedDrive&&PadBacks(gas,signed)){reverse=Mathf.Max(reverse,PadStop);brake=KeyHeld(DriveKey.Brake)?1:0;}
                 if(OnFoot)gas=reverse=brake=desired=0;
                 // Whoever orders from the car stands still.
                 else if(InShop){gas=reverse=desired=0;brake=1;}
@@ -1928,7 +1929,7 @@ namespace VectorLab.Research
             townPieces=meshes;townPlan=SpatialCity.Current;
             yield return new Loading("Life",.76f);
             cityView=new CityView(cityLife,roadObject.transform,(name,color)=>MakeMaterial(name,color),DaytimeRenderer,look);
-            foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,o.Piece.Reach);}
+            foreach(var o in owned){cityView.Own(o.Drawn,o.Piece.Shares);cityView.Limit(o.Drawn,o.Piece.Center,o.Piece.Reach,o.Piece.Cast);}
         }
         private void CreateMapLights(Color[] colors)
         {
@@ -2959,7 +2960,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawRadialMenu();}}DrawScenes();DrawFrameCounter();return;}
+            if(drivingMode&&Application.isPlaying){StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");

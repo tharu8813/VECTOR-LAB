@@ -118,9 +118,14 @@ namespace VectorLab.Research
         // A key as a small cap with what it does beside it; gives back where the next may begin.
         private float UiKey(float x,float y,string key,string text)
         {
-            float cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(key)).x/menuScale+14);
-            UiOutline(x,y+1,cap,22,new Color(1,1,1,.36f),3,1);
-            UiLabel(Scaled(x,y,cap,23),key,menuKey,UiText);
+            float cap;
+            if(menuPadUsed&&PadNamed(key,out var icons)){cap=-3;foreach(var icon in icons){DrawPadIconAt(x+cap+3,y-1,icon,26);cap+=29;}}
+            else
+            {
+                cap=Mathf.Max(26,menuKey.CalcSize(new GUIContent(key)).x/menuScale+14);
+                UiOutline(x,y+1,cap,22,new Color(1,1,1,.36f),3,1);
+                UiLabel(Scaled(x,y,cap,23),key,menuKey,UiText);
+            }
             float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale*.86f;
             var small=menuSmall.alignment;menuSmall.alignment=TextAnchor.MiddleLeft;
             UiLabel(Scaled(x+cap+8,y,width+40,24),text,menuSmall,UiMuted);menuSmall.alignment=small;

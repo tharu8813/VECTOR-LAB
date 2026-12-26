@@ -62,18 +62,20 @@ namespace VectorLab.Research
             MenuCheckGo("CameraSpeed");menu.Drag(1);menu.Show(MenuPage.General);
             MenuCheckGo("Volume");menu.Drag(.4f);MenuCheckRequire(Mathf.Abs(AudioListener.volume-.4f)<.001f,"Volume");
             MenuCheckGo("Units");menu.Adjust(1);yield return MenuCheckPicture(folder,"03-general");
-            menu.Turn(1);MenuCheckPick("Key.Camera");yield return MenuCheckPicture(folder,"04-keys-waiting");
+            menu.Show(MenuPage.Keys);MenuCheckPick("Key.Camera");yield return MenuCheckPicture(folder,"04-keys-waiting");
             menu.CaptureKey("X");ReadyKeys();MenuCheckRequire(keyCodes[(int)DriveKey.Camera]==KeyCode.X,"New key in use");
             MenuCheckGo("ResetKeys");yield return MenuCheckPicture(folder,"05-keys-end");
-            menu.Turn(1);menuPadUsed=true;yield return MenuCheckPicture(folder,"06-gamepad");
+            menu.Turn(-1);menuPadUsed=true;yield return MenuCheckPicture(folder,"06-gamepad");
             MenuCheckPick("Action.Camera");menu.CaptureButton(1);
-            MenuCheckRequire(padProfile.ReverseButton==2&&gameSettings.PadButton(PadAction.Camera)==1,"New gamepad buttons in use");
+            MenuCheckRequire(padProfile.UpButton==6&&gameSettings.PadButton(PadAction.Camera)==1,"New gamepad buttons in use");
             menu.Cancel();menuPadUsed=false;
             var watch=System.Diagnostics.Stopwatch.StartNew();
             MenuCheckPick("Start");yield return null;yield return MenuCheckLoaded();
             double load=watch.Elapsed.TotalSeconds;
             MenuCheckRequire(!menu.Open&&spatialMap==SpatialMap.Meadow&&running&&Time.timeScale==1,"Driving on the chosen map");
-            MenuCheckRequire(!departed,"Keys are shown before the first metre");yield return MenuCheckPicture(folder,"07-start");menuPadUsed=true;yield return MenuCheckPicture(folder,"07-start-pad");menuPadUsed=false;
+            MenuCheckRequire(!departed,"Keys are shown before the first metre");yield return MenuCheckPicture(folder,"07-start");menuPadUsed=true;yield return MenuCheckPicture(folder,"07-start-pad");
+            for(int i=0;i<8;i++){wheelFilm=(i<4,i%4==0?-1:i%4*2);if(i%4==3)continue;for(int k=0;k<20;k++)yield return null;yield return MenuCheckPicture(folder,"07-wheel-"+(i<4?"car-":"trip-")+i%4);}
+            wheelFilm=null;menuPadUsed=false;
             // The real driving loop, with the throttle held by the check.
             scriptedDrive=true;scriptedThrottle=1;
             float until=Time.unscaledTime+4;while(Time.unscaledTime<until)yield return null;
@@ -120,6 +122,7 @@ namespace VectorLab.Research
             MenuCheckRequire(Vector3.Dot(ahead,DriveForward())>3,"The view turns to the front of the car");
             until=Time.unscaledTime+CameraOrbit.HoldSeconds+3;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(cameraOrbit.Yaw==0&&cameraOrbit.Pitch==0,"The view comes back while driving");
+            yield return PadCheck(folder);
             gameSettings.Instruments=InstrumentStyle.Cluster;yield return MenuCheckPicture(folder,"07-cluster");gameSettings.Instruments=InstrumentStyle.Compact;
             CycleDevelopmentHud();yield return MenuCheckPicture(folder,"07-development");CycleDevelopmentHud();CycleDevelopmentHud();
             MenuCheckRequire(PlayerInstruments,"F3 leads back to the instruments");

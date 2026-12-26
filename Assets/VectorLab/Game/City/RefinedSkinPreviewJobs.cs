@@ -181,7 +181,7 @@ namespace VectorLab.Research
 
         private void DrawJobHud(float w,float h)
         {
-            if(!JobActive||!showDrivingHud||menuCheck||InShop||radialOpen)return;
+            if(!JobActive||!showDrivingHud||menuCheck||InShop||WheelOpen)return;
             bool kr=PlayerKorean;
             var targetSite=jobStage==JobStage.Pickup?jobPickup:jobDropoff;
             var targetAt=jobStage==JobStage.Pickup?jobPickupAt:jobDropoffAt;

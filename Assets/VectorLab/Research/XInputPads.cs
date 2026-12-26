@@ -40,6 +40,8 @@ namespace VectorLab.Research
             catch(DllNotFoundException){missing=true;return false;}
             catch(EntryPointNotFoundException){missing=true;return false;}
         }
+        // For checks of the game: a pad that is not there, instead of all others.
+        public State? Pretend;
         // Once a frame.
         public void Poll(double time,bool focused)
         {
@@ -47,7 +49,8 @@ namespace VectorLab.Research
             Count=0;
             for(int i=0;i<Users;i++)
             {
-                if(present[i]||search)present[i]=read(i,out states[i]);
+                if(Pretend.HasValue){present[i]=i==0;states[i]=Pretend.Value;}
+                else if(present[i]||search)present[i]=read(i,out states[i]);
                 if(!present[i])states[i]=default;else Count++;
             }
             int user=User;

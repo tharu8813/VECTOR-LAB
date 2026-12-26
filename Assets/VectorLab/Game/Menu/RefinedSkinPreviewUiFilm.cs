@@ -49,7 +49,7 @@ namespace VectorLab.Research
             OpenMenu(MenuPage.Pause);yield return Strip("11-pause",4,.12f);MenuCheckPick("Resume");yield return Wait(.6f);
             spatialParkingBrake=true;scriptedBrake=0;scriptedThrottle=.6f;yield return Strip("12-notice",3,.12f);spatialParkingBrake=false;scriptedThrottle=0;
             OpenMenu(MenuPage.Town);yield return Wait(1);yield return Strip("12-town",1,.1f);menu.Cancel();yield return Wait(.5f);if(menu.Open)MenuCheckPick("Resume");
-            radialOpen=true;radialPick=1;yield return Wait(.5f);radialOpen=true;yield return Strip("12-radial",1,.1f);radialOpen=false;
+            wheelFilm=(true,1);yield return Wait(.5f);yield return Strip("12-radial",1,.1f);wheelFilm=(false,4);yield return Wait(.1f);yield return Strip("12-radial-trip",1,.1f);wheelFilm=null;
             AskReset();yield return Strip("13-reset",9,.3f);yield return Settled();yield return Wait(3);yield return Strip("13-stand",1,.1f);
             MenuCheckPickNow();yield return Strip("14-main",10,.4f);yield return Settled();
             Debug.Log("VECTOR LAB UI FILM DONE"+(menuCheckError==null?"":" | "+menuCheckError)+(failed?" | failed":""));Application.Quit(failed||menuCheckError!=null?1:0);

@@ -1,5 +1,6 @@
 #if UNITY_5_3_OR_NEWER
 using System.Collections.Generic;
+using System;
 using UnityEngine;
 using VectorLab.Game.Menu;
 
@@ -203,11 +204,15 @@ namespace VectorLab.Research
             UiLabel(Scaled(x,y,300,22),menu.Text("Controls"),stateLeft,mark);Line(x,y+26,width);y+=36;
             if(menuPadUsed)
             {
-                for(int i=0;i<4;i++)UiKey(x,y+i*line,MenuText.PadAxis(GameSettings.AxisOf(padProfile,i),menu.Korean),menu.Text("Axis."+i));
-                UiKey(x,y+4*line,menu.Text("RightStick"),menu.Text("LookAround"));
-                for(int i=1;i<GameSettings.PadActionCount;i++)
-                    UiKey(x+(i-1)%2*212,y+(5+(i-1)/2)*line,MenuText.PadButton(gameSettings.PadButton((PadAction)i),menu.Korean),menu.Text("Key."+(PadAction)i));
-                UiKey(x,y+8*line,menu.Text("DPad"),menu.Text("DPadHint"));y+=9*line;
+                // Sticks, triggers and the D-pad on the left, buttons on the right.
+                const float tall=31;int left=0,right=0;
+                void Left(PadIcon icon,string id){DrawPadIconAt(x,y+left*tall,icon,26);UiLabel(Scaled(x+36,y+left*tall,170,26),menu.Text(id),stateLeft,UiText);left++;}
+                void Right(int button,string id){var icon=PadIconForButton(button);if(icon==PadIcon.None)return;DrawPadIconAt(x+206,y+right*tall,icon,26);UiLabel(Scaled(x+242,y+right*tall,190,26),menu.Text(id),stateLeft,UiText);right++;}
+                for(int i=0;i<3;i++)Left(PadIconForAxis(GameSettings.AxisOf(padProfile,i)),"Axis."+i);
+                Left(PadIcon.RS,"LookAround");Left(PadIcon.DLR,"Pad.Signals");Left(PadIcon.DUp,"Key.Lights");Left(PadIcon.DDown,"Key.Hazards");
+                foreach(var action in new[]{PadAction.CarMenu,PadAction.LifeMenu,PadAction.Foot,PadAction.ParkingBrake,PadAction.Camera,PadAction.Horn,PadAction.LookAhead})Right(gameSettings.PadButton(action),action==PadAction.ParkingBrake?"Pad.Brake":"Key."+action);
+                if(gameSettings.Gears!=GearMode.Automatic){Right(padProfile.UpButton,"Profile.GearUp");Right(padProfile.DownButton,"Profile.GearDown");}
+                y+=Mathf.Max(left,right)*tall;
             }
             else
             {
@@ -225,7 +230,7 @@ namespace VectorLab.Research
             const float top=142,pitch=44,height=42;
             bool sight=menu.Page==MenuPage.Seat&&InDriverSeat&&Time.timeScale==0;
             if(Painting){Dim(sight?.42f:.86f);if(sight)UiShade(Scaled(0,0,w*1.15f,h),.80f);UiLabel(Scaled(MenuLeft,26,400,40),menu.Text("Settings"),menuHeading,UiText);}
-            float tx=MenuLeft,barX=0,barW=0;
+            float tx=MenuLeft,barX=0,barW=0;if(menuPadUsed&&Painting)DrawPadIconAt(MenuLeft-38,81,PadIcon.LB,28);
             for(int i=0;i<GameMenu.Tabs.Length;i++)
             {
                 var page=GameMenu.Tabs[i];bool here=page==menu.Page;string name=menu.Text(page.ToString());float wide=menuLabel.CalcSize(new GUIContent(name)).x/menuScale;
@@ -238,6 +243,7 @@ namespace VectorLab.Research
                 }
                 tx+=wide+36;
             }
+            if(menuPadUsed&&Painting)DrawPadIconAt(tx-22,81,PadIcon.RB,28);
             if(Painting){Line(MenuLeft,114,w-2*MenuLeft);UiBox(motion.To("tabBar",0,barX,18),113,motion.To("tabBar",1,barW,18),2,UiMark,0);}
             var rows=menu.Rows;float width=Mathf.Min(660,w-2*MenuLeft-320),note=MenuLeft+width+64;
             int visible=Mathf.Max(3,Mathf.FloorToInt((h-top-70)/pitch));
@@ -267,7 +273,51 @@ namespace VectorLab.Research
             UiBox(note,top+4,28,2,new Color(UiMark.r,UiMark.g,UiMark.b,seen),0);
             UiLabel(Scaled(note,top+18,w-MenuLeft-note,30),focus.Label,menuCard,new Color(UiText.r,UiText.g,UiText.b,seen));
             var said=menu.Rejected?UiCaution:UiMuted;UiLabel(Scaled(note,top+58,w-MenuLeft-note,220),menu.Note,menuSmall,new Color(said.r,said.g,said.b,seen));
+            if(menu.Page==MenuPage.Pad)DrawPadPicture(note,top+176,Mathf.Min(340,w-MenuLeft-note),FocusIcon(focus.Id));
             DrawMenuKeys(h,true);
+        }
+        // The button or stick a row is about.
+        private PadIcon FocusIcon(string id)
+        {
+            if(id.StartsWith("Axis.",StringComparison.Ordinal))return PadIconForAxis(GameSettings.AxisOf(padProfile,id[5]-'0'));
+            if(id.StartsWith("Action.",StringComparison.Ordinal))return PadIconForButton(gameSettings.PadButton((PadAction)Enum.Parse(typeof(PadAction),id.Substring(7))));
+            if(id.StartsWith("Profile.",StringComparison.Ordinal))return PadIconForButton(GameSettings.Button(padProfile,(GameSettings.ProfileButton)Enum.Parse(typeof(GameSettings.ProfileButton),id.Substring(8))));
+            return PadIcon.None;
+        }
+        private Texture2D padBody;
+        // Seen from above, on a field of 340 x 230; what the row is about has a ring.
+        private void DrawPadPicture(float x,float y,float width,PadIcon focus)
+        {
+            if(width<180)return;float k=width/340;
+            if(padBody==null)
+            {
+                const int w=680,h=460;var px=new Color32[w*h];
+                // Body, two grips and a waist between them, melted together.
+                float Capsule(Vector2 p,Vector2 a,Vector2 b,float r){var pa=p-a;var ba=b-a;return (pa-ba*Mathf.Clamp01(Vector2.Dot(pa,ba)/ba.sqrMagnitude)).magnitude-r;}
+                float Melt(float a,float b,float soft){float t=Mathf.Clamp01(.5f+.5f*(b-a)/soft);return Mathf.Lerp(b,a,t)-soft*t*(1-t);}
+                for(int j=0;j<h;j++)for(int i=0;i<w;i++)
+                {
+                    var p=new Vector2(Mathf.Abs((i+.5f)*.5f-170),(h-j-.5f)*.5f);
+                    float d=Melt(Capsule(p,new Vector2(0,94),new Vector2(84,86),54),Capsule(p,new Vector2(104,92),new Vector2(128,176),32),26);
+                    float body=Mathf.Clamp01(.5f-d*2),rim=Mathf.Clamp01(1.4f-Mathf.Abs(d+.8f)*1.6f);
+                    px[j*w+i]=new Color(Mathf.Lerp(.11f,.62f,rim),Mathf.Lerp(.12f,.64f,rim),Mathf.Lerp(.135f,.67f,rim),body*Mathf.Lerp(.92f,.75f,rim));
+                }
+                padBody=new Texture2D(w,h,TextureFormat.RGBA32,false){hideFlags=HideFlags.HideAndDontSave,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};padBody.SetPixels32(px);padBody.Apply(false,true);
+            }
+            void Part(PadIcon icon,float px,float py,float size,bool lit)
+            {
+                float s=size*k,cx=x+px*k,cy=y+py*k;
+                if(lit){float r=s+10*k;UiOutline(cx-r*.5f,cy-r*.5f,r,r,UiMark,r*.5f,2);}
+                DrawPadIconAt(cx-s*.5f,cy-s*.5f,icon,s);
+            }
+            void Shoulder(PadIcon icon,float px,float py)=>Part(icon,px,py,34,focus==icon);
+            if(focus==PadIcon.L3)focus=PadIcon.LS;else if(focus==PadIcon.R3)focus=PadIcon.RS;
+            Shoulder(PadIcon.LT,62,12);Shoulder(PadIcon.RT,278,12);Shoulder(PadIcon.LB,106,18);Shoulder(PadIcon.RB,234,18);
+            var old=GUI.color;GUI.color=new Color(1,1,1,uiAlpha);GUI.DrawTexture(Scaled(x,y,340*k,230*k),padBody);GUI.color=old;
+            bool cross=focus==PadIcon.DLR||focus==PadIcon.DUD||focus==PadIcon.DUp||focus==PadIcon.DDown;
+            Part(PadIcon.LS,86,78,42,focus==PadIcon.LS);Part(cross?focus:PadIcon.DPad,124,118,44,cross);Part(PadIcon.RS,214,118,42,focus==PadIcon.RS);
+            Part(PadIcon.Y,254,56,25,focus==PadIcon.Y);Part(PadIcon.A,254,102,25,focus==PadIcon.A);Part(PadIcon.X,231,79,25,focus==PadIcon.X);Part(PadIcon.B,277,79,25,focus==PadIcon.B);
+            Part(PadIcon.View,150,78,20,focus==PadIcon.View);Part(PadIcon.Menu,190,78,20,focus==PadIcon.Menu);
         }
         private float scrollShown;private string noteOf="";
         private float NoteSeen(string id){if(id!=noteOf){noteOf=id;motion.Set("note",0,.15f);}return motion.To("note",0,1,11,0);}
@@ -301,6 +351,12 @@ namespace VectorLab.Research
                     UiRound(new Rect(bar.x+bar.width*share-knob,bar.center.y-knob,knob*2,knob*2),UiText,knob);
                     UiLabel(Scaled(right-62,y,62,height-1),row.Value,menuRight,ink);break;
                 case GameMenu.RowKind.Binding:
+                    if(menu.Page==MenuPage.Pad&&PadNamed(row.Value,out var icons))
+                    {
+                        float at=right;foreach(var icon in icons){at-=28;DrawPadIconAt(at,y+7,icon,28);}
+                        if(row.Value.Length>2)UiLabel(Scaled(at-190,y,180,height-1),row.Value,menuRight,new Color(UiMuted.r,UiMuted.g,UiMuted.b,ink.a));break;
+                    }
+                    if(menu.Page==MenuPage.Pad){UiLabel(Scaled(right-240,y,240,height-1),row.Value,menuRight,ink);break;}
                     float end=right;var parts=row.Value.Split(new[]{"  /  "},System.StringSplitOptions.None);
                     for(int k=parts.Length-1;k>=0;k--)
                     {
@@ -322,7 +378,7 @@ namespace VectorLab.Research
             UiLabel(Scaled(x,y+54,width,44),row.Value,menuHeading,UiText);menuHeading.alignment=middle;
             float left=Mathf.Clamp01((menuCaptureUntil-Time.unscaledTime)/CaptureTimeout);
             UiBox(x+40,y+114,width-80,2,UiLine,0);UiBox(x+40,y+114,(width-80)*left,2,UiMark,0);
-            UiKey(x+width*.5f-46,y+140,menuPadUsed&&menu.Capture!=GameMenu.CaptureKind.Button?"B":"Esc",menu.Text("Cancel"));
+            UiKey(x+width*.5f-46,y+140,menuPadUsed&&menu.Capture!=GameMenu.CaptureKind.Button?MenuText.PadButton(1,menu.Korean):"Esc",menu.Text("Cancel"));
         }
         // Keys along the lower edge; in the settings the one for back can be clicked.
         private void DrawMenuKeys(float h,bool settings)
@@ -331,11 +387,11 @@ namespace VectorLab.Research
             if(settings&&Clicked(Scaled(MenuLeft-8,y-6,118,36))){menu.Cancel();return;}
             if(!Painting)return;
             float x=MenuLeft;bool pad=menuPadUsed;float keep=uiAlpha;uiAlpha*=.85f*Entered(6);
-            if(settings||(menu.Page==MenuPage.Pause||menu.Page==MenuPage.Town)&&CanResume)x=UiKey(x,y,pad?"B":"Esc",menu.Text("Back"));
-            if(settings)x=UiKey(x,y,pad?"LB RB":"Q E",menu.Text("Tabs"));
-            x=UiKey(x,y,pad?menu.Text("DPad"):"↑ ↓",menu.Text("MoveRows"));
-            if(menu.Page!=MenuPage.Pause&&menu.Page!=MenuPage.Town&&!pad)x=UiKey(x,y,"← →",menu.Text("ChangeRow"));
-            UiKey(x,y,pad?"A":"Enter",menu.Text("Select"));uiAlpha=keep;
+            if(settings||(menu.Page==MenuPage.Pause||menu.Page==MenuPage.Town)&&CanResume)x=UiKey(x,y,pad?MenuText.PadButton(1,menu.Korean):"Esc",menu.Text("Back"));
+            if(settings&&!pad)x=UiKey(x,y,"Q E",menu.Text("Tabs"));
+            x=UiKey(x,y,pad?MenuText.PadAxis(6,menu.Korean):"↑ ↓",menu.Text("MoveRows"));
+            if(menu.Page!=MenuPage.Pause&&menu.Page!=MenuPage.Town)x=UiKey(x,y,pad?MenuText.PadAxis(5,menu.Korean):"← →",menu.Text("ChangeRow"));
+            UiKey(x,y,pad?MenuText.PadButton(0,menu.Korean):"Enter",menu.Text("Select"));uiAlpha=keep;
         }
     }
 }

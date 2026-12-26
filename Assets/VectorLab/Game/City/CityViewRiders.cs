@@ -55,7 +55,7 @@ namespace VectorLab.Research
         {
             int look=Math.Max(0,d.Lit);var list=new Material[looks.Length];for(int i=0;i<list.Length;i++)list[i]=(TownCar.Look)looks[i]==TownCar.Look.Glass?clearGlass:Of(d.Body,looks[i],d.Paint,look/2,look%2);return list;
         }
-        private static void See(DrawnPerson who,bool seen){if(who!=null&&who.Renderer.enabled!=seen)who.Renderer.enabled=seen;}
+        private static void See(DrawnPerson who,bool seen){if(!seen&&who?.StillLook!=null&&who.StillLook.enabled)who.StillLook.enabled=false;if(who!=null&&who.Renderer.enabled!=seen)who.Renderer.enabled=seen;}
         private void Ride(DrawnCar d,int number,double alpha,Vector3 eye)
         {
             if(clearGlass==null||d.Car.Model==TownFleet.Sport)return;

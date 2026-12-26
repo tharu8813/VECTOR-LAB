@@ -136,6 +136,7 @@ internal static class Program
         yield return ("menu-settings-files",VectorLab.GameMenuChecks.Files);
         yield return ("menu-bindings",VectorLab.GameMenuChecks.Bindings);
         yield return ("menu-input",VectorLab.GameMenuChecks.Input);
+        yield return ("pad-feel",VectorLab.PadFeelChecks.Run);
         yield return ("menu-camera",VectorLab.GameMenuChecks.Camera);
         yield return ("menu-picture",VectorLab.GameMenuChecks.Picture);
         yield return ("menu-navigation",VectorLab.GameMenuChecks.Navigation);

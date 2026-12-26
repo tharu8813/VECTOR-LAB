@@ -94,7 +94,7 @@ namespace VectorLab.Research
         private void Warn(float dt)
         {
             if(spatialSession==null)return;
-            var s=new CarChimes.Seen{Ignition=controls.Ignition,EngineOn=controls.EngineOn,Reverse=powertrain.Gear<0,Drive=powertrain.Gear>0,ParkingBrake=spatialParkingBrake,LampsOn=controls.Lamps!=CarControls.Beam.Off,
+            var s=new CarChimes.Seen{Ignition=controls.Ignition,EngineOn=controls.EngineOn,Reverse=powertrain.Gear<0,Drive=powertrain.Gear>0,ParkingBrake=spatialParkingBrake&&!handBrake.Pulled,LampsOn=controls.Lamps!=CarControls.Beam.Off,
                 LowFuel=fuel.Litres<FuelTank.Low,Boarded=!OnFoot,Speed=DrivingForwardSpeed,Blow=pendingImpact};
             if(carPanels!=null)for(int i=2;i<carPanels.Count&&i<6;i++)s.DoorOpen|=carPanels[i]!=CarPanels.State.Loose&&carPanels.Angle(i)>.06f;
             VectorLab.Game.Menu.DrivingNotices.Collect(spatialSession,false,0,RefinedDrivingPowertrain.ShiftDecision.None,chimeNotices,64);

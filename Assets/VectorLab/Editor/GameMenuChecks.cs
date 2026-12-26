@@ -38,7 +38,7 @@ namespace VectorLab
                 Require(GameSettings.Decode(broken,out read)==GameSettings.Source.Broken&&read.Encode()==defaults,"Broken text gives defaults: "+broken);
             foreach(string bad in new[]{"\"volume\":7","\"volume\":\"loud\"","\"graphics\":\"Best\"","\"graphics\":\"1\"","\"vsync\":1","\"frameLimit\":77","\"language\":3","\"width\":-5,\"height\":4","\"width\":1920",
                 "\"mph\":1","\"captions\":1","\"abs\":0","\"steeringSensitivity\":0","\"keys\":[]","\"keys\":{\"Forward\":\"S\"}","\"keys\":{\"Forward\":\"Escape\"}","\"keys\":{\"Forward\":4}",
-                "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":8}","\"lastMap\":2","\"fullscreen\":null"})
+                "\"gamepadProfile\":\"4|x\"","\"gamepadButtons\":{\"Pause\":99}","\"gamepadButtons\":{\"Pause\":8,\"Lights\":8}","\"lastMap\":2","\"fullscreen\":null"})
             {
                 Require(GameSettings.Decode("{\"version\":1,"+bad+"}",out read)==GameSettings.Source.Repaired&&read.Encode()==defaults,"Unusable value gives its default: "+bad);
                 Require(GameSettings.Decode("{\"version\":1,"+bad+",\"lastTime\":\"Night\"}",out read)==GameSettings.Source.Repaired&&read.LastTime=="Night","Other values stay: "+bad);
@@ -165,6 +165,7 @@ namespace VectorLab
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
             public string StoredPadProfile=>"";
+            public bool PlainPad=>true;
             public GraphicsPreset Advised=>GraphicsPreset.Medium;
             public float ScreenAspect=>16/9f;
             public float ScreenShare=>1;
@@ -241,7 +242,7 @@ namespace VectorLab
             foreach(string id in new[]{"Gears","Abs","Tcs","Sensitivity","Flow","CameraSpeed","CameraShake","SpeedView","SlideView","InvertCamera"})Go(menu,id);
             Go(menu,"Flow");Require(s.Flow==TimeFlow.Still&&menu.Note!="","The clock stands still at first");menu.Adjust(-1);Require(s.Flow==TimeFlow.HalfHour,"Fastest clock");menu.Adjust(1);menu.Adjust(1);Require(s.Flow==TimeFlow.Real,"Real time");Go(menu,"InvertCamera");
             menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");Go(menu,"CameraShake");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraShake==0,"A still camera");for(int i=0;i<20;i++)menu.Adjust(1);Go(menu,"CameraSpeed");
-            foreach(var tab in new[]{MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
+            foreach(var tab in new[]{MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Pad,MenuPage.Keys,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
             Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");
             menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume","Chimes","RadioVolume","GuideVoice","Captions"})Go(menu,id);
             Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.5f,"Largest texts");Go(menu,"Hints");menu.Adjust(1);Require(s.Hints==HintStyle.Always&&menu.Note!="","Hints all the time");Go(menu,"CalmMotion");menu.Submit();Require(s.CalmMotion&&menu.Note!="","Less motion");menu.Submit();Go(menu,"Captions");Require(!s.Captions&&menu.Note!="","No subtitles at first");menu.Submit();Require(s.Captions,"Subtitles on");
@@ -281,8 +282,8 @@ namespace VectorLab
             menu.CaptureKey("F5");Require(menu.Rejected&&menu.Note!=""&&s.Key(DriveKey.Reverse)=="S","Refused key is explained");
             menu.Submit();menu.CaptureKey("X");Require(!menu.Rejected&&s.Key(DriveKey.Reverse)=="X"&&menu.Rows[menu.Focus].Value.StartsWith("X"),"New key shown");
             menu.Submit();menu.Cancel();Require(menu.Page==MenuPage.Keys&&menu.Capture==GameMenu.CaptureKind.None,"Cancel leaves the waiting only");
-            menu.Turn(1);Go(menu,"Action.Camera");menu.Submit();menu.CaptureButton(1);
-            Require(s.PadButton(PadAction.Camera)==1&&s.Profile("").ReverseButton==2,"Buttons change places across both lists");
+            menu.Turn(-1);Go(menu,"Rumble");menu.Adjust(-1);Require(Math.Abs(s.Rumble-.55f)<1e-6f,"Vibration");Go(menu,"Action.Camera");menu.Submit();menu.CaptureButton(1);
+            Require(s.PadButton(PadAction.Camera)==1&&s.Profile("").UpButton==6,"Buttons change places across both lists");
             Go(menu,"Axis.1");menu.Submit();menu.CaptureAxis(PadAxisCapture.None);Require(menu.Capture==GameMenu.CaptureKind.Axis,"Still waiting");
             menu.CaptureAxis(new PadAxisCapture.Result(8,SpatialGamepadProfile.PedalMode.Positive));
             Require(s.Profile("").ThrottleAxis==8&&s.Profile("").BrakeAxis==9,"Axes change places");

@@ -15,6 +15,8 @@ namespace VectorLab.Game.Menu
         // Offered sizes, smallest first.
         IReadOnlyList<(int Width,int Height)> Resolutions { get; }
         string StoredPadProfile { get; }
+        // The pad in use has the ten buttons of an ordinary one, and no more.
+        bool PlainPad { get; }
         // Graphics that suit this computer.
         GraphicsPreset Advised { get; }
         // Whether this computer can trace reflections.
@@ -58,7 +60,7 @@ namespace VectorLab.Game.Menu
         public readonly GameSettings Settings;
         private readonly List<Row> rows=new List<Row>();
         // Settings are pages side by side.
-        public static readonly MenuPage[] Tabs={MenuPage.Driving,MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Keys,MenuPage.Pad};
+        public static readonly MenuPage[] Tabs={MenuPage.Driving,MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Pad,MenuPage.Keys};
         public bool InSettings=>Page>=MenuPage.Driving;
         private readonly Dictionary<MenuPage,string> remembered=new Dictionary<MenuPage,string>();
         private MenuPage settingsFrom=MenuPage.Main;
@@ -145,6 +147,7 @@ namespace VectorLab.Game.Menu
             else if(id=="CameraSpeed")Settings.CameraSpeed=(float)Math.Round((GameSettings.MinCameraSpeed+fraction*(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed))*20)/20;
             else if(id=="SpeedView")Settings.SpeedView=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraShake")Settings.CameraShake=(float)Math.Round(fraction*GameSettings.MaxCameraShake*20)/20;
+            else if(id=="Rumble")Settings.Rumble=(float)Math.Round(fraction*20)/20;
             else if(id=="Scale")Settings.OwnPicture().Scale=(float)Math.Round((GraphicsOptions.MinScale+fraction*(1-GraphicsOptions.MinScale))*20)/20;
             else Settings.SteeringSensitivity=(float)Math.Round((GameSettings.MinSensitivity+fraction*(GameSettings.MaxSensitivity-GameSettings.MinSensitivity))*20)/20;
             Changed();
@@ -301,7 +304,7 @@ namespace VectorLab.Game.Menu
                 if(id=="Advise")return Text("AdviseHint")+" "+Text("Graphics."+host.Advised);
                 if(Page==MenuPage.Keys&&id.StartsWith("Key.",StringComparison.Ordinal))return Text("BindHint");
                 if(Page==MenuPage.Pad&&Settings.Profile(host.StoredPadProfile).ExplicitDevices)return Text("ExplicitPad");
-                if(Page==MenuPage.Pad&&id!="ResetPad")return Text("BindHint");
+                if(Page==MenuPage.Pad&&id!="ResetPad"&&id!="Rumble")return Text("BindHint");
                 return MenuText.Has(id+"Hint")?Text(id+"Hint"):"";
             }
         }
@@ -400,24 +403,28 @@ namespace VectorLab.Game.Menu
                     Add("ResetKeys",Text("ResetKeys"));break;
                 case MenuPage.Pad:
                     var profile=Settings.Profile(host.StoredPadProfile);bool single=!profile.ExplicitDevices;
+                    string Button(int button)=>host.PlainPad&&button>9?Text("PadNone"):MenuText.PadButton(button,Korean);
+                    Heading("Head.Feel");
+                    Add("Rumble",Text("Rumble"),RowKind.Slider,Settings.Rumble==0?Text("Off"):Percent(Settings.Rumble),fraction:Settings.Rumble);
                     Heading("Head.Axes");
                     for(int i=0;i<4;i++)
                         Add("Axis."+i,Text("Axis."+i),RowKind.Binding,Bound(MenuText.PadAxis(GameSettings.AxisOf(profile,i),Korean),i==0?"SteerRight":"MoveAxis"),single);
                     Heading("Head.Buttons");
+                    foreach(var action in PadOrder)
+                    {
+                        Add("Action."+action,Text("Key."+action),RowKind.Binding,Bound(Button(Settings.PadButton(action)),"PressButton"));
+                    }
                     for(int i=0;i<4;i++)
                     {
                         var button=(GameSettings.ProfileButton)i;
-                        Add("Profile."+button,Text("Profile."+button),RowKind.Binding,Bound(MenuText.PadButton(GameSettings.Button(profile,button),Korean),"PressButton"),single);
-                    }
-                    for(int i=0;i<GameSettings.PadActionCount;i++)
-                    {
-                        var action=(PadAction)i;
-                        Add("Action."+action,Text("Key."+action),RowKind.Binding,Bound(MenuText.PadButton(Settings.PadButton(action),Korean),"PressButton"));
+                        Add("Profile."+button,Text("Profile."+button),RowKind.Binding,Bound(Button(GameSettings.Button(profile,button)),"PressButton"),single);
                     }
                     Add("ResetPad",Text("ResetPad"));break;
             }
             if(Focus>=rows.Count)Focus=Math.Max(0,rows.Count-1);
         }
+        // As the hand meets them.
+        private static readonly PadAction[] PadOrder={PadAction.CarMenu,PadAction.LifeMenu,PadAction.ParkingBrake,PadAction.Foot,PadAction.Camera,PadAction.Horn,PadAction.LookAhead,PadAction.Pause,PadAction.Lights,PadAction.Reset};
         private static string Percent(float value)=>((int)Math.Round(value*100)).ToString(System.Globalization.CultureInfo.InvariantCulture)+"%";
     }
 }

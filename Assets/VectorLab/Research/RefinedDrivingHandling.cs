@@ -31,7 +31,9 @@ namespace VectorLab.Research
         {
             float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed,tireGrip,full):SteeringLimit(speed));
             // On the road the wheel turns about as fast as hands can turn it.
-            float rate=Mathf.Abs(input)<.001f?(road?70f:150f):road?45f:100f;
+            // Back to the middle it helps by itself, however much of the way is asked for.
+            bool back=Mathf.Abs(input)<.001f||road&&(target*current<0||Mathf.Abs(target)<Mathf.Abs(current));
+            float rate=back?(road?70f:150f):road?45f:100f;
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
         }

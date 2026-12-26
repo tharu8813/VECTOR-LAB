@@ -53,6 +53,8 @@ namespace VectorLab.Research
         public void SetExplicitDevices(bool enabled)
         {
             ClearCalibrations();
+            // A steering wheel has its paddles where a pad has the shoulder buttons.
+            if(enabled&&HasButtons(12,13,1,2))SetButtons(1,2,5,4);else if(!enabled&&HasButtons(1,2,5,4))SetButtons(12,13,1,2);
             SteerDevice=ThrottleDevice=BrakeDevice=ClutchDevice=ButtonDevice=ShifterDevice=enabled?1:0;
         }
         public bool UsesDevice(int slot)=>slot==SteerDevice||slot==ThrottleDevice||slot==BrakeDevice||slot==ClutchDevice||slot==ButtonDevice||(HPatternEnabled&&slot==ShifterDevice);
@@ -92,7 +94,11 @@ namespace VectorLab.Research
         }
         public enum PedalMode { Positive, Negative, SignedPositive, SignedNegative }
         public int SteerAxis=0,ThrottleAxis=9,BrakeAxis=8,ClutchAxis=4;
-        public int ReverseButton=1,StarterButton=3,UpButton=5,DownButton=4;
+        // An ordinary pad has ten buttons. It needs neither a reverse button (the brake does that) nor one for
+        // the key (that is in the menu of the car); both can still be given one.
+        public int ReverseButton=12,StarterButton=13,UpButton=1,DownButton=2;
+        public bool HasButtons(int reverse,int starter,int up,int down)=>ReverseButton==reverse&&StarterButton==starter&&UpButton==up&&DownButton==down;
+        public void SetButtons(int reverse,int starter,int up,int down){ReverseButton=reverse;StarterButton=starter;UpButton=up;DownButton=down;}
         public bool InvertSteer;
         public PedalMode ThrottleMode,BrakeMode,ClutchMode;
         public float PedalDeadzone=.05f,SteerDeadzone=.12f,SteerExponent=1f;

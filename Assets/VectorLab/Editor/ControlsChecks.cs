@@ -334,9 +334,27 @@ namespace VectorLab
             Require(s.Manual&&s.Key(DriveKey.Forward)=="E"&&s.Key(DriveKey.ParkingBrake)=="Q"&&s.Key(DriveKey.Camera)=="X"&&s.Key(DriveKey.LeverBack)=="Z","The player's keys stay");
             var buttons=new System.Collections.Generic.HashSet<int>();for(int i=0;i<GameSettings.PadActionCount;i++)Require(buttons.Add(s.PadButton((PadAction)i)),"Button twice");Require(s.PadButton(PadAction.Camera)==9,"The player's button stays");
             // A file from before one could get out: untouched buttons are the present ones, F may already be taken.
-            var fresh=new GameSettings();string older=fresh.Encode().Replace("    \"Foot\": \"F\",\n","").Replace(",\n    \"Foot\": 6","").Replace("\"Reset\": 10","\"Reset\": 6").Replace("\"Hud\": \"H\"","\"Hud\": \"F\"");
-            Require(!older.Contains("Foot")&&GameSettings.Decode(older,out var walker)==GameSettings.Source.Current&&walker.Key(DriveKey.Hud)=="F"&&walker.Key(DriveKey.Foot)!="F"&&walker.Key(DriveKey.Foot)!=""&&walker.PadButton(PadAction.Foot)==6&&walker.PadButton(PadAction.Reset)==10,"Getting out with an older file");
-            Require(GameSettings.Decode(older.Replace("\"Camera\": 2","\"Camera\": 9").Replace("\"Horn\": 9","\"Horn\": 2"),out walker)==GameSettings.Source.Current&&walker.PadButton(PadAction.Reset)==6&&walker.PadButton(PadAction.Camera)==9&&walker.PadButton(PadAction.Horn)==2&&walker.PadButton(PadAction.Foot)>9,"Buttons of one's own stay");
+            var fresh=new GameSettings();string now=fresh.Encode();int block=now.IndexOf("\"gamepadButtons\"",StringComparison.Ordinal),end=now.IndexOf('}',block)+1;
+            string With(string buttons)=>now.Substring(0,block)+"\"gamepadButtons\": {"+buttons+"}"+now.Substring(end);
+            string older=With("\"Pause\":7,\"Reset\":6,\"Camera\":2,\"ParkingBrake\":0,\"Lights\":8,\"Horn\":9").Replace("    \"Foot\": \"F\",\n","").Replace("\"Hud\": \"H\"","\"Hud\": \"F\"");
+            GameSettings walker;Require(GameSettings.Decode(older,out walker)==GameSettings.Source.Current&&walker.Key(DriveKey.Hud)=="F"&&walker.Key(DriveKey.Foot)!="F"&&walker.Key(DriveKey.Foot)!=""&&!older.Contains("Foot"),"Getting out with an older file");
+            void Usual(GameSettings one,string why)
+            {
+                for(int i=0;i<GameSettings.PadActionCount;i++)Require(one.PadButton((PadAction)i)==fresh.PadButton((PadAction)i),why+": "+(PadAction)i);
+                Require(one.Profile("").HasButtons(12,13,1,2),why+": gears");
+            }
+            const string second="\"Pause\":7,\"Reset\":10,\"Camera\":2,\"ParkingBrake\":0,\"Lights\":8,\"Horn\":9,\"Foot\":6";
+            Usual(walker,"The first buttons");GameSettings.Decode(With(second),out walker);Usual(walker,"The second buttons");
+            var before=new SpatialGamepadProfile();before.SetButtons(1,3,5,4);before.SteerDeadzone=.2f;string kept="\"gamepadProfile\": \""+before.Encode()+"\"";
+            string Profiled(string file){int at=file.IndexOf("\"gamepadProfile\"",StringComparison.Ordinal);return file.Substring(0,at)+kept+file.Substring(file.IndexOf('\n',at));}
+            Require(GameSettings.Decode(Profiled(With(second)),out walker)==GameSettings.Source.Current&&walker.Profile("").SteerDeadzone==.2f,"The sticks stay as they were");Usual(walker,"A written profile");
+            // Buttons of one's own stay, with the gears of that time; the menus take free ones.
+            Require(GameSettings.Decode(With(second.Replace("\"Camera\":2","\"Camera\":9").Replace("\"Horn\":9","\"Horn\":2")),out walker)==GameSettings.Source.Current&&walker.PadButton(PadAction.Camera)==9&&walker.PadButton(PadAction.Horn)==2&&walker.PadButton(PadAction.Foot)==6&&
+                walker.Profile("").HasButtons(1,3,5,4)&&walker.PadButton(PadAction.CarMenu)>9&&GameSettings.Decode(walker.Encode(),out var twice)==GameSettings.Source.Current&&twice.Encode()==walker.Encode(),"Buttons of one's own stay");
+            // A steering wheel keeps its paddles.
+            before.SetExplicitDevices(true);kept="\"gamepadProfile\": \""+before.Encode()+"\"";
+            Require(GameSettings.Decode(Profiled(With(second)),out walker)==GameSettings.Source.Current&&walker.Profile("").HasButtons(1,3,5,4)&&walker.PadButton(PadAction.ParkingBrake)==0,"A wheel stays");
+            var fitted=new SpatialGamepadProfile();fitted.SetExplicitDevices(true);Require(fitted.Valid&&fitted.HasButtons(1,2,5,4),"A new wheel has paddles");fitted.SetExplicitDevices(false);Require(fitted.HasButtons(12,13,1,2),"And a pad its own");
             s.Gears=GearMode.Lever;Require(GameSettings.Decode(s.Encode(),out var again)==GameSettings.Source.Current&&again.Gears==GearMode.Lever&&again.Key(DriveKey.GearUp)==s.Key(DriveKey.GearUp),"Written and read");
             foreach(DriveKey key in Enum.GetValues(typeof(DriveKey)))Require(MenuText.Has("Key."+key),"Text of "+key);
             foreach(GearMode mode in Enum.GetValues(typeof(GearMode)))Require(MenuText.Has("Gears."+mode),"Text of "+mode);

@@ -48,7 +48,7 @@ namespace VectorLab.Research
                 NoteChanges();DrawFootFade();DrawMending();
                 // The screens in the car do not fade with the display.
                 uiAlpha=1;bool dashboard=DrawDashboard();uiAlpha=keep*(menu!=null?HudShare:1);float hud=menu==null?showDrivingHud?1:0:motion.To("hudOn",0,showDrivingHud?1:0,11);
-                if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
+                if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake&&!handBrake.Pulled,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
                 DrawCaptions((CityMap||CircuitActive)&&showDrivingHud?28+MapWide+16:14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
                 if(!showDrivingHud&&hud<.02f){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
                 uiAlpha*=hud;
@@ -261,7 +261,7 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
         // A key that changes something without a trace on the screen gets a short answer.
         private void NoteChanges()
         {
-            var now=(cameraMode,controls.Lamps,spatialParkingBrake,soundMuted,TimeOfDay,spatialSession!=null&&spatialSession.DriftModeActive);
+            var now=(cameraMode,controls.Lamps,spatialParkingBrake:spatialParkingBrake&&!handBrake.Pulled,soundMuted,TimeOfDay,spatialSession!=null&&spatialSession.DriftModeActive);
             if(!toldReady||completed<2){told=now;toldReady=true;return;}
             void Say(UiIcon icon,string text)=>Toast(icon,text);
             if(now.cameraMode!=told.Camera)Say(UiIcon.Camera,PlayerText("Camera."+now.cameraMode));
@@ -276,6 +276,8 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
         {
             float left=toastUntil-Time.unscaledTime;
             if(left<=0||toastText=="")return;
+            // An open wheel has the lower half; the answer to it comes above it.
+            if(wheelSeen>.01f)y=UiHeight*.5f-292;
             // Up into its place, and away again.
             float came=motion.Still?1:UiMotion.Out((ToastSeconds-left)/.28f),alpha=came*Mathf.Clamp01(left*4),width=menuLabel.CalcSize(new GUIContent(toastText)).x/menuScale+58,x=middle-width*.5f;if(!Calm)y+=10*(1-came);
             var panel=UiPanel;panel.a*=alpha;UiBox(x,y,width,36,panel);

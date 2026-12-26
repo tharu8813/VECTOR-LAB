@@ -12,7 +12,7 @@ namespace VectorLab.Game.Menu
         Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn,
         Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Radio, RadioNext, RadioBack, Music, Navigation, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
     }
-    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot }
+    public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot, CarMenu, LifeMenu, LookAhead }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
     public enum GearMode { Automatic, Lever, Manual }
     // Figures at the lower right, or the round dials of a car in the middle.
@@ -31,7 +31,8 @@ namespace VectorLab.Game.Menu
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
             "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","Alpha7","Alpha8","Alpha9","LeftBracket","RightBracket","N","Equals","Backspace","BackQuote","Tab","F","R","C","Y","T","J","H","M","P"};
-        private static readonly int[] DefaultPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
+        // Only the first ten are on an ordinary pad. SecondPad and FirstPad are those of older versions.
+        private static readonly int[] DefaultPad={7,10,6,0,11,8,3,4,5,9},SecondPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
         public MenuLanguage Language;
         // High is the look the game had before there were presets.
@@ -65,6 +66,9 @@ namespace VectorLab.Game.Menu
         // Important sounds in words while driving.
         public bool Captions,GuideVoice=true;
         public float CameraSpeed=1,CameraShake=1,SpeedView=1,UiScale=1;
+        // The motors of the gamepad, 0 to 1. Unknown while the file has none, as before it was a setting.
+        public float Rumble=.6f;
+        public bool RumbleKnown;
         // Whether the camera looks a little where the car slides to.
         public bool SlideView=true;
         public InstrumentStyle Instruments;
@@ -134,7 +138,10 @@ namespace VectorLab.Game.Menu
         public SpatialGamepadProfile Profile(string stored)
         {
             if(PadProfile!=""&&SpatialGamepadProfile.TryDecode(PadProfile,out var profile))return profile;
-            SpatialGamepadProfile.TryDecode(stored,out profile);return profile;
+            SpatialGamepadProfile.TryDecode(stored,out profile);
+            // One stored by the test panel may still have the buttons of that time.
+            if(!profile.ExplicitDevices)for(int i=0;i<4;i++)if(Array.IndexOf(pad,Button(profile,(ProfileButton)i))>=0){var now=new SpatialGamepadProfile();profile.SetButtons(now.ReverseButton,now.StarterButton,now.UpButton,now.DownButton);break;}
+            return profile;
         }
         // Buttons of the driving profile and of the game's own actions share one pad.
         public bool SetPadAction(PadAction action,int button,SpatialGamepadProfile profile)
@@ -233,7 +240,7 @@ namespace VectorLab.Game.Menu
             Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));Line("guideVoice",Flag(GuideVoice));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
-            Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("hints",MenuJson.Quote(Hints.ToString()));Line("calmMotion",Flag(CalmMotion));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
+            Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("rumble",Number(Rumble));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("hints",MenuJson.Quote(Hints.ToString()));Line("calmMotion",Flag(CalmMotion));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
             Line("seatView",Number(SeatView));Line("screenInches",Number(ScreenInches));Line("screenAway",Number(ScreenAway));Line("seatSlide",Number(SeatSlide));Line("seatHeight",Number(SeatHeight));
             Line("seatLean",Number(SeatLean));Line("eyeHeight",Number(EyeHeight));Line("mirrorsOut",Number(MirrorsOut));
             Line("gears",MenuJson.Quote(Gears.ToString()));
@@ -295,6 +302,7 @@ namespace VectorLab.Game.Menu
             if(Has("instruments",out item))bad|=!Named(item,ref settings.Instruments);
             if(Has("hints",out item))bad|=!Named(item,ref settings.Hints);
             if(Has("calmMotion",out item))bad|=!Flagged(item,ref settings.CalmMotion);
+            if(Has("rumble",out item)){if(Ranged(item,0,1,ref settings.Rumble))settings.RumbleKnown=true;else bad=true;}
             if(Has("cameraShake",out item))bad|=!Ranged(item,0,MaxCameraShake,ref settings.CameraShake);
             if(Has("cameraSpeed",out item))bad|=!Ranged(item,MinCameraSpeed,MaxCameraSpeed,ref settings.CameraSpeed);
             if(Has("invertCamera",out item))bad|=!Flagged(item,ref settings.InvertCamera);
@@ -341,36 +349,56 @@ namespace VectorLab.Game.Menu
                 if(item is string encoded&&(encoded==""||SpatialGamepadProfile.TryDecode(encoded,out _)))settings.PadProfile=encoded;
                 else bad=true;
             }
-            if(Has("gamepadButtons",out item))
+            if(Has("gamepadButtons",out item)||settings.PadProfile!="")
             {
-                if(item is Dictionary<string,object> map)
+                var map=item as Dictionary<string,object>;
+                if(root.ContainsKey("gamepadButtons")&&map==null)bad=true;
+                else
                 {
-                    var read=(int[])settings.pad.Clone();var used=new HashSet<int>();bool distinct=true;
-                    // Buttons nobody had changed move to the present ones: getting out took that of the reset.
-                    bool own=map.ContainsKey(nameof(PadAction.Foot));
-                    for(int i=0;i<FirstPad.Length&&!own;i++)own=map.TryGetValue(((PadAction)i).ToString(),out var value)&&!(Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at)&&at==FirstPad[i]);
-                    for(int k=0;k<4&&!own;k++)own=Array.IndexOf(DefaultPad,Button(settings.Profile(""),(ProfileButton)k))>=0;
-                    if(!own){settings.pad=read;map=new Dictionary<string,object>();}
-                    // In other older files, new tasks take a free one.
-                    foreach(var added in new[]{PadAction.Horn,PadAction.Foot})
-                    {
-                        if(!own||map.ContainsKey(added.ToString()))continue;
-                        var taken=new HashSet<int>();foreach(var value in map.Values)if(Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at))taken.Add(at);
-                        for(int k=0;k<4;k++)taken.Add(Button(settings.Profile(""),(ProfileButton)k));
-                        if(added==PadAction.Foot)taken.Add(read[(int)PadAction.Horn]);
-                        for(int k=SpatialGamepadProfile.ButtonCount-1;k>=0&&taken.Contains(read[(int)added]);k--)if(!taken.Contains(k))read[(int)added]=k;
-                    }
+                    string profileBefore=settings.PadProfile;map=map??new Dictionary<string,object>();var read=(int[])settings.pad.Clone();var used=new HashSet<int>();bool distinct=true;
+                    foreach(var pair in map)if(Enum.TryParse(pair.Key,out PadAction _))bad|=!Whole(pair.Value,0,SpatialGamepadProfile.ButtonCount-1,out _);
+                    if(!map.ContainsKey(nameof(PadAction.CarMenu)))OlderPad(settings,read,ref map);
                     for(int i=0;i<PadActionCount;i++)
                     {
                         if(map.TryGetValue(((PadAction)i).ToString(),out var button))
                         {if(Whole(button,0,SpatialGamepadProfile.ButtonCount-1,out int index))read[i]=index;else bad=true;}
                         distinct&=used.Add(read[i]);
                     }
-                    if(distinct)settings.pad=read;else bad=true;
+                    if(distinct)settings.pad=read;else{bad=true;settings.PadProfile=profileBefore;}
                 }
-                else bad=true;
             }
             return version>CurrentVersion?Source.Newer:bad?Source.Repaired:version<CurrentVersion?Source.Older:Source.Current;
+        }
+        // Buttons from before the two menus of the pad. Whoever had left them alone gets the present ones;
+        // buttons of one's own, and those of a steering wheel, stay, and the new tasks take what is free.
+        private static void OlderPad(GameSettings settings,int[] read,ref Dictionary<string,object> map)
+        {
+            var profile=settings.Profile("");bool given=settings.PadProfile!="";
+            // A value that cannot be read says nothing about what the player wanted.
+            bool Same(Dictionary<string,object> file,int[] usual)
+            {
+                for(int i=0;i<PadActionCount;i++)
+                    if(file.TryGetValue(((PadAction)i).ToString(),out var value)&&Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at)&&!(i<usual.Length&&at==usual[i]))return false;
+                return true;
+            }
+            bool own=given&&(profile.ExplicitDevices||!profile.HasButtons(1,3,5,4))||!Same(map,map.ContainsKey(nameof(PadAction.Foot))?SecondPad:FirstPad);
+            if(!own)
+            {
+                map=new Dictionary<string,object>();
+                if(given){var now=new SpatialGamepadProfile();profile.SetButtons(now.ReverseButton,now.StarterButton,now.UpButton,now.DownButton);settings.PadProfile=profile.Encode();}
+                return;
+            }
+            // The buttons of the drive were the usual ones of that time.
+            if(!given){profile.SetButtons(1,3,5,4);settings.PadProfile=profile.Encode();}
+            var taken=new HashSet<int>();foreach(var value in map.Values)if(Whole(value,0,SpatialGamepadProfile.ButtonCount-1,out int at))taken.Add(at);
+            for(int k=0;k<4;k++)taken.Add(Button(profile,(ProfileButton)k));
+            for(int i=0;i<PadActionCount;i++)
+            {
+                if(map.ContainsKey(((PadAction)i).ToString()))continue;
+                int want=i<SecondPad.Length?SecondPad[i]:DefaultPad[i];
+                for(int k=SpatialGamepadProfile.ButtonCount-1;k>=0&&taken.Contains(want);k--)if(!taken.Contains(k))want=k;
+                read[i]=want;taken.Add(want);
+            }
         }
         // One part of the picture by its name in the file. Unknown names are left alone.
         public bool SetPicture(string name,object value)

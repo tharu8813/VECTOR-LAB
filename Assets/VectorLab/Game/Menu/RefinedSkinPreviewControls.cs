@@ -37,7 +37,7 @@ namespace VectorLab.Research
             if(!SimpleAutomatic||pedal<.2f){awaySeconds=0;return;}
             awaySeconds+=Dt;if(awaySeconds<.25f)return;
             if(!controls.EngineOn&&!controls.Cranking&&!EngineDead&&!fuel.Empty&&!spatialSession.ExperimentalIgnition){controls.Crank();Toast(UiIcon.Ignition,PlayerText("StartsItself"));}
-            if(spatialParkingBrake&&Mathf.Abs(speed)<=.35f){spatialParkingBrake=false;Toast(UiIcon.Parking,PlayerText("BrakeLetsGo"));}
+            if(spatialParkingBrake&&!handBrake.Pulled&&Mathf.Abs(speed)<=.35f){spatialParkingBrake=false;Toast(UiIcon.Parking,PlayerText("BrakeLetsGo"));}
         }
         // The brake of the pad, pressed anew while the car stands, drives an automatic backwards until it is let go.
         private readonly BrakeTrigger brakeTrigger=new BrakeTrigger();
@@ -52,6 +52,20 @@ namespace VectorLab.Research
             powertrain.Select(to,DrivingForwardSpeed);NoteShift();
             if(!taken&&powertrain.Lever==to)Toast(UiIcon.Lever,PlayerText("Lever."+to));
         }
+        // The two gear buttons of a pad with an automatic: the lever while standing, the gears of D on the way.
+        // The simplest automatic needs neither. A steering wheel keeps its lever on them.
+        private void PadGears(int step,bool wheel)
+        {
+            if(menu==null||wheel){if(powertrain.Lever.HasValue)MoveLever(step);return;}
+            if(gameSettings.Gears!=GearMode.Lever)return;
+            if(Mathf.Abs(DrivingForwardSpeed)<1.5f)MoveLever(step);else ShiftGear(step);
+        }
+        // What thumb and fingers mean, only for a pad in the hands.
+        private bool InHands=>menu!=null&&!padProfile.ExplicitDevices&&!padProfile.HasCalibration;
+        private float PadSteer=>InHands?PadFeel.Steer(padSteer,DrivingForwardSpeed):padSteer;
+        private float PadGas=>InHands?PadFeel.Gas(padThrottle):padThrottle;
+        private float PadStop=>InHands?PadFeel.Brake(padBrake):padBrake;
+        private readonly HandBrake handBrake=new HandBrake();
         private void ShiftGear(int step)
         {
             if(spatialSession==null)return;
@@ -103,12 +117,12 @@ namespace VectorLab.Research
         {for(int i=0;i<CarControls.Windows;i++)controls.HoldWindow(i,windowPicked==i||windowPicked==CarControls.Windows?way:0);}
         private readonly DriverHead driverHead=new DriverHead();
         private int shoulder;
-        private bool PadHeld(PadAction action)=>gamepadEnabled&&Application.isFocused&&PadButtonHeld(0,gameSettings.PadButton(action));
+        private bool PadHeld(PadAction action)=>gamepadEnabled&&PadFocus&&PadButtonHeld(0,gameSettings.PadButton(action));
         private void ReadControls()
         {
             if(spatialSession==null||!running||OnFoot){controls.LetGo();shoulder=0;return;}
             // The menu check works the switches itself.
-            if(menuCheck)return;
+            if(HandsOff)return;
             if(KeyPressed(DriveKey.GearUp))ShiftGear(1);
             if(KeyPressed(DriveKey.GearDown))ShiftGear(-1);
             if(KeyPressed(DriveKey.LeverOn))MoveLever(1);
@@ -129,20 +143,19 @@ namespace VectorLab.Research
             if(KeyPressed(DriveKey.RadioBack)){if(musicOn)TurnMusic(-1);else Touch(-1,()=>TurnRadio(-1));}
             if(KeyPressed(DriveKey.WindowPick))PickWindow();
             int window=(KeyHeld(DriveKey.WindowDown)?1:0)-(KeyHeld(DriveKey.WindowUp)?1:0);
-            bool anyPulse=false;
             for(int i=0;i<CarControls.Windows;i++)
             {
-                if(Time.unscaledTime<padWindowPulseUntil[i]){controls.HoldWindow(i,padWindowPulseDir[i]);anyPulse=true;}
+                if(Time.unscaledTime<windowPulseUntil[i])controls.HoldWindow(i,windowPulseDir[i]);
                 else if(window!=0)controls.HoldWindow(i,windowPicked==i||windowPicked==CarControls.Windows?window:0);
                 else controls.HoldWindow(i,0);
             }
-            controls.Washing=KeyHeld(DriveKey.Washer)||padWashHeld||Time.unscaledTime<radialWashUntil;
+            controls.Washing=KeyHeld(DriveKey.Washer)||washHeld||Time.unscaledTime<washUntil;
             if(KeyPressed(DriveKey.WindowDown)||KeyPressed(DriveKey.WindowUp)){if(!controls.Ignition)Toast(UiIcon.Mark,PlayerText("Window."+windowPicked)+Unpowered);}
             if(KeyPressed(DriveKey.Washer)&&(!controls.Ignition||controls.Fluid<=0))Toast(UiIcon.Wipers,controls.Ignition?PlayerText("WasherEmpty"):PlayerText("Key.Washer")+Unpowered);
             shoulder=(KeyHeld(DriveKey.LookRight)?1:0)-(KeyHeld(DriveKey.LookLeft)?1:0);
             // With the lamps off, the lever only flashes.
             controls.Flash=controls.Lamps==CarControls.Beam.Off&&KeyHeld(DriveKey.HighBeam);
-            bool horn=KeyHeld(DriveKey.Horn)||pad&&!radialOpen&&!padDownChord&&PadHeld(PadAction.Horn);
+            bool horn=KeyHeld(DriveKey.Horn)||pad&&PadHeld(PadAction.Horn);
             if(horn&&!controls.Horn)cityLife?.Honk();
             controls.Horn=horn;
         }
@@ -204,7 +217,7 @@ namespace VectorLab.Research
         {
             // Lamps, wipers and the rain on the glass outlast a new car.
             var lamps=controls.Lamps;var wiping=controls.Wiping;controls.Reset();controls.Lamps=lamps;controls.Wiping=wiping;
-            carView?.DryGlass();cabinAir.Reset(AirOutside,AirDamp);mistTold=false;cameraShake.Reset();dropsReady=false;shoulder=0;driverHead.Reset();dropAhead=dropTurn=0;padSideBefore=padUpBefore=0;tripMetres=tripSeconds=0;
+            carView?.DryGlass();cabinAir.Reset(AirOutside,AirDamp);mistTold=false;cameraShake.Reset();dropsReady=false;shoulder=0;driverHead.Reset();dropAhead=dropTurn=0;KeepDPad();handBrake.Reset();tripMetres=tripSeconds=0;
         }
 
         // ---- Driver's seat ----

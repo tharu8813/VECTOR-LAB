@@ -51,6 +51,10 @@ namespace VectorLab.Research
             new Stop{Name="13-shops",Eye=new Vector3(-184,1.7f,-150),Aim=new Vector3(-192,1.8f,-157)},
             new Stop{Name="14-towers",Eye=new Vector3(2,1.7f,20),Aim=new Vector3(-13,3.5f,40)},
             new Stop{Name="15-dusk",Hour=SpatialSkyClock.EveningHour,Eye=new Vector3(2,1.7f,-60),Aim=new Vector3(0,3,-20)},
+            // Far away: along the avenue, from over the roofs, and along it at night.
+            new Stop{Name="30-far",Eye=new Vector3(-3,2.4f,-60),Aim=new Vector3(0,2,100)},
+            new Stop{Name="31-roofs",Eye=new Vector3(-20,75,-330),Aim=new Vector3(20,0,60)},
+            new Stop{Name="32-far-night",Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-20,60,-200),Aim=new Vector3(0,2,100)},
             new Stop{Name="17-cabin",Cabin=true,Eye=new Vector3(.02f,1.10f,-.42f),Aim=new Vector3(.10f,.72f,.66f)},
             new Stop{Name="18-wheel",Cabin=true,Turned=-7,Eye=new Vector3(-.10f,1.08f,-.10f),Aim=new Vector3(-.36f,.79f,.50f)},
             new Stop{Name="19-door",Cabin=true,Eye=new Vector3(.12f,1.06f,.10f),Aim=new Vector3(.84f,.68f,.24f)},

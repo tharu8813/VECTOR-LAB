@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // nothing here feeds back into the vehicle.
     public sealed class SpatialGamepadRumble
     {
-        public const double DefaultStrength=.6,AbsPulseHz=12,ImpactDecaySeconds=.12;
+        public const double DefaultStrength=.6,AbsPulseHz=12,ImpactDecaySeconds=.12,TapDecaySeconds=.03;
         // Measured on the flat pad: steady driving changes axle load by less
         // than about 120 N per tick, and tire gain stays near .08 at launch.
         public const double LoadDeadband=150,LoadRange=600,SlipDeadband=.1,SlipRange=.2;
@@ -26,12 +26,14 @@ namespace VectorLab.Research
             public readonly double Low,High;
             public Level(double low,double high){Low=low;High=high;}
         }
-        private double impact,previousFront,previousRear,previousCurb,absTime;
+        private double tap,impact,previousFront,previousRear,previousCurb,absTime;
         private bool initialized;
         public Level Current { get; private set; }
         private static bool Finite(double v)=>!double.IsNaN(v)&&!double.IsInfinity(v);
         private static double Unit(double v)=>Math.Max(0,Math.Min(1,v));
-        public void Reset(){impact=previousFront=previousRear=previousCurb=absTime=0;initialized=false;Current=default;}
+        // A light tick under the fingers, for something chosen on the pad.
+        public void Tap(double strength){tap=Math.Max(tap,Unit(strength));}
+        public void Reset(){tap=impact=previousFront=previousRear=previousCurb=absTime=0;initialized=false;Current=default;}
         public Level Step(double dt,in Input x)
         {
             if(!Finite(dt)||dt<=0||dt>.1||!Finite(x.Speed)||!Finite(x.TireGain)||!Finite(x.ImpactImpulse)||
@@ -55,7 +57,8 @@ namespace VectorLab.Research
                 absTime+=dt;
             }
             else absTime=0;
-            return Current=new Level(Unit(Math.Max(impact,road)),Unit(Math.Max(Math.Max(slip,pulse),impact*.5)));
+            double tick=tap;tap*=Math.Exp(-dt/TapDecaySeconds);if(tap<.02)tap=0;
+            return Current=new Level(Unit(Math.Max(impact,road)),Unit(Math.Max(tick,Math.Max(Math.Max(slip,pulse),impact*.5))));
         }
     }
 

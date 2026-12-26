@@ -51,6 +51,7 @@ namespace VectorLab.Research
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
             gameSettings=menuStore.Load();
+            if(!gameSettings.RumbleKnown&&!menuCheck&&PlayerPrefs.HasKey(RumbleStrengthKey))gameSettings.Rumble=Mathf.Clamp01(PlayerPrefs.GetFloat(RumbleStrengthKey));
             // The menu check wants the same picture on every computer.
             if(menuStore.First&&!menuCheck)
             {
@@ -77,24 +78,26 @@ namespace VectorLab.Research
                 ApplyMenuSettings();
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
-                OpenMenu(MenuPage.Main);
+                OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
                 if(menuCheck)StartCoroutine(uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
-            if(padDraft!=null){HoldMouse(false);return false;}
+            if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}
+            WatchDevice();
             if(!menu.Open)
             {
                 RememberDriving();
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
-                if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||!radialOpen&&!padDownChord&&PadPressed(PadAction.Pause))
-                {radialOpen=false;OpenMenu(MenuPage.Pause);return true;}
+                if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
+                {CloseWheels();OpenMenu(MenuPage.Pause);return true;}
                 if(KeyPressed(DriveKey.Navigation)&&HasTown){OpenTownMap();return true;}
-                if(!UpdateRadialMenu()){PadDrivingActions();ReadLook();}
+                if(!UpdateWheels())PadDrivingActions();
+                ReadLook();
                 UpdateJobs();
                 return false;
             }
-            if(!menuCheck)ReadMenuInput();
+            CloseWheels();KeepDPad();if(!menuCheck)ReadMenuInput();
             // The scene behind the main menu becomes the chosen map, once the choice rests.
             if(menu.Page!=MenuPage.Main||journey!=null||MapNames[(int)spatialMap]==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
@@ -178,6 +181,7 @@ namespace VectorLab.Research
                 menuSizes.Sort();return menuSizes;
             }
         }
+        public bool PlainPad=>padDirect;
         public string StoredPadProfile=>PlayerPrefs.GetString(PadProfileKey,"");
         public GraphicsPreset Advised=>AdvisedPreset();
         public float ScreenAspect{get{var d=Display.main;return d.systemHeight>0?(float)d.systemWidth/d.systemHeight:16f/9;}}
@@ -234,15 +238,47 @@ namespace VectorLab.Research
             int button=gameSettings.PadButton(action);
             // A shift lever on the same pad keeps its buttons.
             if(padProfile.HPatternEnabled&&!padProfile.ExplicitDevices&&Array.IndexOf(padProfile.GearButtons,button)>=0)return false;
-            return Application.isFocused&&PadButtonDown(0,button);
+            // An open wheel has the face buttons to itself.
+            return PadFocus&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
         }
         private void PadDrivingActions()
         {
             if(PadPressed(PadAction.Reset))AskReset();
             if(PadPressed(PadAction.Camera))CycleDrivingCamera();
-            if(OnFoot)return;
-            if(PadPressed(PadAction.Lights))SwitchLights();
-            if(PadPressed(PadAction.ParkingBrake)&&spatialSession!=null)spatialParkingBrake=!spatialParkingBrake;
+            if(OnFoot||InShop){handBrake.Reset();KeepDPad();return;}
+            if(PadPressed(PadAction.Lights))SwitchHeadlamps();
+            if(spatialSession!=null)spatialParkingBrake=handBrake.Step(spatialParkingBrake,PadPressed(PadAction.ParkingBrake),PadHeld(PadAction.ParkingBrake),DrivingForwardSpeed);
+            // One press, one thing, at once.
+            if(!gamepadArmed||padProfile.ExplicitDevices||HandsOff)return;
+            float side=DPad(5),up=DPad(6);
+            if(Mathf.Abs(side)>.5f&&Mathf.Abs(padSideBefore)<=.5f)SwitchSignal(side<0?CarControls.Signal.Left:CarControls.Signal.Right);
+            if(Mathf.Abs(up)>.5f&&Mathf.Abs(padUpBefore)<=.5f)
+            {
+                if(up>0)SwitchHeadlamps();
+                else{controls.ToggleHazards();Toast(UiIcon.Hazards,PlayerText("Key.Hazards")+"  "+PlayerText(controls.Hazards?"On":"Off"));}
+            }
+            KeepDPad();
+        }
+        // The texts name the keys or the buttons, whichever was used last.
+        private float padQuiet;
+        // The menu check works everything itself, except while it pretends to hold a pad.
+        private bool HandsOff=>menuCheck&&!xinputPads.Pretend.HasValue;
+        private void WatchDevice()
+        {
+            if(HandsOff)return;
+            bool pad=PressedPadButton()>=0;
+            if(!padProfile.ExplicitDevices)
+            {
+                for(int i=0;i<2&&!pad;i++)pad=Mathf.Abs(PadAxis(0,i))>.5f;
+                if(padDirect)for(int i=3;i<10&&!pad;i++)pad=i!=7&&Mathf.Abs(PadAxis(0,i))>.4f;
+            }
+            if(pad){menuPadUsed=true;padQuiet=0;}
+            else
+            {
+                padQuiet+=Time.unscaledDeltaTime;
+                if(Input.anyKeyDown||padQuiet>.6f&&Mathf.Abs(Input.GetAxisRaw("Mouse X"))+Mathf.Abs(Input.GetAxisRaw("Mouse Y"))>1.5f)menuPadUsed=false;
+            }
+            if(!mouseHeld)Cursor.visible=!menuPadUsed;
         }
         private void ReadPadAxes(float[] values){for(int i=0;i<values.Length;i++)values[i]=PadAxis(0,i);}
         private int PressedPadButton()
@@ -263,8 +299,6 @@ namespace VectorLab.Research
             float stickX=PadAxis(0,0),stickY=PadAxis(0,1);bool upright=Mathf.Abs(stickY)>=Mathf.Abs(stickX);
             int padDown=-menuPadUp.Step(PadAxis(0,6),dt)+menuStickUp.Step(upright?stickY:0,dt);
             int padSide=menuPadSide.Step(PadAxis(0,5),dt)+menuStickSide.Step(upright?0:stickX,dt);
-            if(padDown!=0||padSide!=0||pressed>=0)menuPadUsed=true;
-            else if(Input.anyKeyDown)menuPadUsed=false;
             // Q and E, or the shoulder buttons, go to the next settings page.
             int turn=(Input.GetKeyDown(KeyCode.E)||pressed==5?1:0)-(Input.GetKeyDown(KeyCode.Q)||pressed==4?1:0);
             if(turn!=0)menu.Turn(turn);
@@ -296,7 +330,7 @@ namespace VectorLab.Research
 
         // ---- Looking around ----
 
-        private const int LookX=3,LookY=4,LookCenter=9;
+        private const int LookX=3,LookY=4;
         private readonly CameraOrbit cameraOrbit=new CameraOrbit();
         private int lookWait;
         private bool mouseHeld;
@@ -316,17 +350,14 @@ namespace VectorLab.Research
         }
         private void ReadLook()
         {
-            if(menuCheck)return;
+            if(HandsOff)return;
             HoldMouse(PlayerInstruments&&Application.isFocused);
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
-            float x=LookAxis(LookX),y=LookAxis(LookY);
+            float x=wheelBusy?0:LookAxis(LookX),y=wheelBusy?0:LookAxis(LookY);
             // Stick up is negative; up looks up, which takes the camera down.
             void Look(float yaw,float pitch){if(OnFoot)footCamera.Turn(yaw,pitch);else cameraOrbit.Turn(yaw,pitch);}
             Look(x*170*speed*dt,y*110*speed*dt*over);
-            bool free=true;
-            for(int i=0;i<GameSettings.PadActionCount;i++)free&=gameSettings.PadButton((PadAction)i)!=LookCenter;
-            for(int i=0;i<4;i++)free&=GameSettings.Button(padProfile,(GameSettings.ProfileButton)i)!=LookCenter;
-            if(free&&Application.isFocused&&PadButtonDown(0,LookCenter)){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Center();}
+            if(PadPressed(PadAction.LookAhead)){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Center();}
             // The first movements after catching the mouse are jumps, not the player's.
             if(!mouseHeld||lookWait-->0)return;
             Look(Input.GetAxisRaw("Mouse X")*2.4f*speed,-Input.GetAxisRaw("Mouse Y")*1.8f*speed*over);
@@ -376,7 +407,7 @@ namespace VectorLab.Research
         {
             if(menuDirty)SaveMenuSettings();
             if(menu!=null)Time.timeScale=1;
-            HoldMouse(false);ReleaseScenes();ReleaseUi();
+            HoldMouse(false);ReleaseScenes();ReleaseUi();ReleaseWheels();
         }
     }
 }

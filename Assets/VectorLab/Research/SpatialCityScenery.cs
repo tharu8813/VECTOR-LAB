@@ -284,6 +284,8 @@ namespace VectorLab.Research
             public Part Part;public SpatialDrivingRoadPreset.SurfaceMesh Mesh;public bool Far;public List<Share> Shares;
             // Small things are not worth drawing from further away than this from the middle of their tile.
             public float Reach;public Vector3 Center;
+            // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
+            public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
             public bool Flat=>Far||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite||Part==Part.Sand||Part==Part.Water;
         }
         private const float Tile=120;
@@ -297,7 +299,7 @@ namespace VectorLab.Research
             switch(part)
             {
                 case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
-                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 400;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:return 480;
+                case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 480;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:return 800;
             }
             return float.PositiveInfinity;
         }

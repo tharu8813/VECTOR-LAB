@@ -34,7 +34,7 @@ namespace VectorLab.Research
         private float gpuMs,shownFps,shownGpu,countedTime;
         private int countedFrames,countedGpu;
         private bool pictureAsked,pictureApplied;
-        private float baseFarClip=-1,ownLodBias=-1;
+        private float ownLodBias=-1;
         private AnisotropicFiltering ownFiltering;
         private string fpsText="";
 
@@ -74,8 +74,8 @@ namespace VectorLab.Research
             CityView.ShopLightsEnabled=!lowest&&!low;
             if(drivingCamera!=null)
             {
-                if(baseFarClip<0)baseFarClip=drivingCamera.farClipPlane;
-                drivingCamera.farClipPlane=lowest?Mathf.Min(baseFarClip,300f):low?Mathf.Min(baseFarClip,460f):baseFarClip;
+                // How far one sees belongs to the map: houses cost little, and nothing may end in the air.
+                CityView.Watcher=drivingCamera;
             }
             QualitySettings.vSyncCount=gameSettings.VSync?1:0;
             Application.targetFrameRate=gameSettings.VSync||gameSettings.FrameLimit==0?-1:gameSettings.FrameLimit;
