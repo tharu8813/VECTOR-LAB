@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push to the same pull request makes the older run pointless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   scripts:
     name: Scripts (Node 24)
@@ -17,11 +21,10 @@ jobs:
         with:
           node-version: '24'
       - run: node --test test/axial-benchmark.test.mjs
-  research-csharp:
-    name: Research C# diagnostic and strict energy gate (.NET 8, math shim)
+  research-selector:
+    name: Research C# selector and early profile
     runs-on: ubuntu-latest
-    # Keep the full strict gate; the growing research suite exceeded 15 min.
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -66,21 +69,53 @@ jobs:
           name: vector-lab-research-early-profile
           path: Logs/ResearchHarness/early-profile/
           if-no-files-found: warn
-      - name: Run numerical diagnostics and strict gate
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p Logs/ResearchHarness
-          dotnet run --project tools/ResearchHarness/ResearchHarness.csproj -c Release --no-build 2>&1 | tee Logs/ResearchHarness/run.log
+
+  # The full gate takes more than an hour in one piece, so it is dealt out to several machines.
+  # tools/ResearchHarness/check-seconds.csv balances the shares; a new check runs without being listed there.
+  research-share:
+    name: Research C# share ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile actual research sources
+        run: dotnet build tools/ResearchHarness/ResearchHarness.csproj -c Release -o harness
+      - name: Run this share of the diagnostics and strict gate
+        run: bash tools/ResearchHarness/shard.sh ${{ matrix.job }} ${{ strategy.job-total }} 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vector-lab-research-diagnostics
+          name: vector-lab-research-share-${{ matrix.job }}
           path: |
-            Logs/ResearchHarness/
-            Logs/NodeBeamChecks/
-            Logs/RefinedOperatingPoint/
-          if-no-files-found: warn
+            lanes/*/run.log
+            lanes/*/Logs/
+          if-no-files-found: error
+
+  research-csharp:
+    name: Research C# diagnostic and strict energy gate (.NET 8, math shim)
+    needs: [research-selector, research-share]
+    # Also after a failure: then this must fail as well instead of being skipped.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vector-lab-research-share-*
+          path: shares
+      - name: Every check ran once and passed
+        run: bash tools/ResearchHarness/gate.sh shares
+      - name: All parts succeeded
+        if: always()
+        run: test "${{ needs.research-selector.result }} ${{ needs.research-share.result }}" = "success success"
 
   ffb-native-discovery:
     name: FFB discovery (Windows x64 MSVC)

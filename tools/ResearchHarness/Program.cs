@@ -7285,6 +7285,65 @@ internal static class Program
         catch(ArgumentException){rejected=true;}
         if(!rejected)throw new InvalidOperationException("Invalid benchmark duration accepted");
     }
+    private const string Longitudinal="longitudinal-diagnostics";
+    // All that the gate without arguments runs, by name.
+    private static System.Collections.Generic.List<(string Name,Action Run)> Everything()
+    {
+        var all=new System.Collections.Generic.List<(string,Action)>();
+        NodeBeamChecks.RunEach((name,check)=>{if(name!=nameof(LongitudinalPowertrainChecks))all.Add((name,check));});
+        all.Add((Longitudinal,LongitudinalDiagnostics));
+        foreach(var (name,run) in ResearchChecks())all.Add((name,run));
+        return all;
+    }
+    // The checks are dealt out by the seconds they took before, longest first, each to the share with the least so far.
+    // check-seconds.csv only balances: a check that is not in it is run all the same.
+    private static int Shard(string text)
+    {
+        var parts=text.Split('/');
+        if(parts.Length!=2||!int.TryParse(parts[0],out int mine)||!int.TryParse(parts[1],out int count)||count<1||mine<0||mine>=count)
+        {Console.Error.WriteLine("Usage: --shard INDEX/COUNT, the index from 0");return 2;}
+        var all=Everything();var seconds=new System.Collections.Generic.Dictionary<string,double>(StringComparer.Ordinal);
+        foreach(string line in File.ReadAllLines("tools/ResearchHarness/check-seconds.csv"))
+        {
+            var cell=line.Split(',');
+            if(cell.Length==2&&double.TryParse(cell[1],NumberStyles.Float,CultureInfo.InvariantCulture,out double s))seconds[cell[0]]=s;
+        }
+        double Cost(string name)=>seconds.TryGetValue(name,out double s)?s:10;
+        var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        foreach(var item in all)if(!unique.Add(item.Name)){Console.Error.WriteLine("Two checks with one name: "+item.Name);return 2;}
+        var order=new System.Collections.Generic.List<(string Name,Action Run)>(all);
+        order.Sort((a,b)=>{int by=Cost(b.Name).CompareTo(Cost(a.Name));return by!=0?by:string.CompareOrdinal(a.Name,b.Name);});
+        var load=new double[count];var chosen=new System.Collections.Generic.List<(string Name,Action Run)>();
+        foreach(var item in order)
+        {
+            int least=0;for(int i=1;i<count;i++)if(load[i]<load[least])least=i;
+            load[least]+=Cost(item.Name);if(least==mine)chosen.Add(item);
+        }
+        Directory.CreateDirectory("Logs/ResearchHarness");
+        // For the last step, which makes sure that no check was left out.
+        File.WriteAllLines("Logs/ResearchHarness/all-checks.txt",all.ConvertAll(x=>x.Name));
+        Console.WriteLine(FormattableString.Invariant($"SHARE {mine} of {count} | {chosen.Count} of {all.Count} checks, about {load[mine]:F0} s"));
+        using(var results=new StreamWriter("Logs/ResearchHarness/shard-results.csv"))
+            foreach(var (name,run) in chosen)RecordCheck(results,name,run);
+        Console.WriteLine($"VECTOR LAB RESEARCH SHARE {mine}/{count} | failures={failures}");
+        return failures==0?0:1;
+    }
+    private static void LongitudinalDiagnostics()
+    {
+        // Diagnostic cases run before the assertion-driven suite so a
+        // regression cannot prevent collection of later solver comparisons.
+        using(var csv=new StreamWriter("Logs/ResearchHarness/longitudinal-summary.csv"))
+        {
+            csv.WriteLine("case,substeps,status,peak_ledger_relative,peak_raw_relative,min_gap_m,face_hits,face_loss_j,projection_j,material_j,drift_j,contact_j,crush_j,stage_sum_j,error,speed_m_s,frames,peak_penetration_m,peak_momentum_error_ns,broken_beams,energy_gate");
+            foreach(string mode in new[]{"open","legacy","force","velocity","predictive"})
+            foreach(int substeps in mode=="force"||mode=="predictive"?new[]{128,256,512,1024}:new[]{128,256})
+                Check($"{mode}-{substeps}",()=>Diagnostic(csv,mode,substeps));
+            foreach(int speed in new[]{6,8})
+            foreach(string mode in new[]{"open","legacy","predictive"})
+            foreach(int substeps in new[]{128,256})
+                Check($"{mode}-{speed}mps-{substeps}",()=>Diagnostic(csv,mode,substeps,speed,speed==8?10:12));
+        }
+    }
     private static void RecordCheck(StreamWriter results,string name,Action action)
     {
         int before=failures;
@@ -7378,6 +7437,8 @@ internal static class Program
             try{SpatialMixedGripChecks(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB MIXED GRIP FAIL | "+e);return 1;}
         }
+        // One share of the whole gate, for several machines at once: --shard 3/48. Every share together is everything.
+        if(args.Length==2&&args[0]=="--shard")return Shard(args[1]);
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
         if(args.Length>0)
@@ -7429,19 +7490,7 @@ internal static class Program
                 RecordCheck(results,name,check);
             });
         }
-        // Diagnostic cases run before the assertion-driven suite so a
-        // regression cannot prevent collection of later solver comparisons.
-        using(var csv=new StreamWriter("Logs/ResearchHarness/longitudinal-summary.csv"))
-        {
-            csv.WriteLine("case,substeps,status,peak_ledger_relative,peak_raw_relative,min_gap_m,face_hits,face_loss_j,projection_j,material_j,drift_j,contact_j,crush_j,stage_sum_j,error,speed_m_s,frames,peak_penetration_m,peak_momentum_error_ns,broken_beams,energy_gate");
-            foreach(string mode in new[]{"open","legacy","force","velocity","predictive"})
-            foreach(int substeps in mode=="force"||mode=="predictive"?new[]{128,256,512,1024}:new[]{128,256})
-                Check($"{mode}-{substeps}",()=>Diagnostic(csv,mode,substeps));
-            foreach(int speed in new[]{6,8})
-            foreach(string mode in new[]{"open","legacy","predictive"})
-            foreach(int substeps in new[]{128,256})
-                Check($"{mode}-{speed}mps-{substeps}",()=>Diagnostic(csv,mode,substeps,speed,speed==8?10:12));
-        }
+        LongitudinalDiagnostics();
         using(var results=new StreamWriter("Logs/ResearchHarness/research-fixture-results.csv"))
         {
             results.WriteLine("fixture,status,duration_ms");
