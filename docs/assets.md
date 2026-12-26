@@ -19,6 +19,7 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 - Changes: 81 bones joined into 22, two simpler shapes for further away, pictures shrunk to 1024 pixels, fifteen moves each for women and for men: standing (4 ways), three walks, three runs, telephone at the ear and in the hand, talking, listening, holding an umbrella and sitting, and seven that happen once: starting and stopping a walk and a run, and three turns on the spot. The fall and the way up again are our own (`PersonFall`).
 - Pictures: `node tools/PeopleImport/textures.cjs <library> <png folder>`, then `tools/PeopleImport/convert.ps1`.
 - Result: `Assets/VectorLab/Game/City/Resources/People/People.bytes`, made in Unity by `VectorLab.PeopleImport.Create` with `VECTOR_ROCKETBOX` naming the library's folders with ; between them, SHA-256 `b48b6867964a4fe8655f7b92506123cf0879f119b2d2aeaa7e54e4d2d4954a32`. +X right, +Y up from the soles, +Z forward, metres.
+- Other clothes: `<name>_body_color_2.jpg` and `_3.jpg` beside them are the same pictures with the cloth dyed, made by `node tools/PeopleImport/variants.cjs <library> <out>` and then `convert.ps1`; skin and shoes stay.
 
 ## Street furniture (the town)
 

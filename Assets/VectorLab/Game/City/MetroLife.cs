@@ -26,6 +26,8 @@ namespace VectorLab.Research
         public readonly MetroTrack Track;public readonly List<Rider> People=new List<Rider>();
         // The player, for whom they make room, and the seat they have taken.
         public bool PlayerIn,PlayerAboard;public int PlayerStop,PlayerLevel,PlayerTrain,PlayerCar,PlayerPlace=-1;public double PlayerX,PlayerZ;
+        // Somebody has gone up and out into the street: the stop, where in its numbers, which way they look, and who.
+        public Action<int,double,double,double,int> Up;
         // Counts for the checks.
         public int Boarded,Left,Missed;
         private readonly Random dice;private readonly float wide,deep;private long tickets;
@@ -86,6 +88,16 @@ namespace VectorLab.Research
         }
         private void Go(Rider p,params (double X,double Z)[] way){p.Way.Clear();foreach(var w in way)p.Way.Add((w.X,w.Z,p.Pace));}
 
+        // Somebody from the street has come down the stairs of a stop.
+        public void Arrive(int stop,int look)
+        {
+            foreach(var p in People)
+            {
+                if(p.Now!=State.Gone||p.Goal<0)continue;p.Look=look;p.Stop=stop;p.Goal=(stop+1+dice.Next(2))%3;p.Aboard=false;p.Level=1;p.OnStairs=false;p.Seat=0;p.X=1.06;p.Z=1.35;p.Heading=-Math.PI/2;p.Speed=p.Pace*.7;p.Now=State.Enter;Line(p);double row=10.25+dice.NextDouble()*.5;
+                Go(p,(1.2,.85),(2.9,1.1),(3.1,4),(3.0,row-.5),(wide*.5+MetroLine.Door(p.Door)+p.Side*.98,row));return;
+            }
+        }
+
         // ---- Every step ----
 
         public void Step(double dt,double time)
@@ -138,7 +150,7 @@ namespace VectorLab.Research
                         }
                         p.Now=State.Leave;p.Trips++;Left++;{double row=9.35-dice.NextDouble()*.5;p.Way.Clear();void To(double x,double z)=>p.Way.Add((x,z,p.Pace));To(p.X,deep-Edge-1.0);To(p.X+(p.X>4?-.5:0),row);To(3.7,row-.3);To(3.75,2.2);To(2.3,.55);To(.55,.6);To(.5,1.5);To(.5,8.9);To(1.1,9.9);To(2.55,9.5);To(2.75,5.375);To(4.9,5.375);double door=wide*.5+(dice.NextDouble()-.5)*.9;To(6.8,3.4);To(door-.6,1.2);To(door-.6,-2.4);int side=dice.Next(2)*2-1;To(wide*.5+side*13,-3.1-dice.NextDouble()*.5);}break;
                     case State.Leave:
-                        if(Walk(p,dt)){p.Now=State.Gone;p.Rest=2+dice.NextDouble()*20;p.Goal=(p.Stop+1+dice.Next(2))%3;p.Look+=11;}break;
+                        if(Walk(p,dt)){Up?.Invoke(p.Stop,p.X,p.Z,p.Heading,p.Look);p.Now=State.Gone;p.Rest=2+dice.NextDouble()*20;p.Goal=(p.Stop+1+dice.Next(2))%3;p.Look+=11;}break;
                 }
             }
         }

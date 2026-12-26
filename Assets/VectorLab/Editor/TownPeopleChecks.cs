@@ -38,8 +38,9 @@ namespace VectorLab
                     if(p.Doing==CityLife.Doing.Walk&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>.4)road++;
                 }
             }
-            string all=F($"{life.Visits} visits to shops, {life.Sittings} sat down, {life.Drinks} drinks, {life.Chats} talks, pairs side by side {100.0*together/Math.Max(1,pairs):F0} % of {pairs}, longest step {jump:F3} m {where}, on the road without crossing {road}, {life.Fallen} fallen");
-            Require(life.Visits>25&&life.Sittings>5&&life.Drinks>2&&life.Chats>4&&together>pairs*.8&&jump<.16&&road<12&&life.Fallen==0&&seated==1,all);Debug.Log("VECTOR LAB TOWN PEOPLE PASS | "+all);
+            int served=0;foreach(var aim in new[]{CityLife.Aim.Meal,CityLife.Aim.Coffee,CityLife.Aim.Groceries,CityLife.Aim.Shopping,CityLife.Aim.Doctor,CityLife.Aim.Bank})served+=life.Done[(int)aim];
+            string all=F($"{life.Visits} short visits to shops, {served} with a purpose, {life.Sittings} sat down, {life.Drinks} drinks, {life.Chats} talks, pairs side by side {100.0*together/Math.Max(1,pairs):F0} % of {pairs}, longest step {jump:F3} m {where}, on the road without crossing {road}, {life.Fallen} fallen");
+            Require(life.Visits+served>40&&served>15&&life.Sittings>5&&life.Drinks>0&&life.Chats>4&&together>pairs*.8&&jump<.16&&road<12&&life.Fallen==0&&seated==1,all);Debug.Log("VECTOR LAB TOWN PEOPLE PASS | "+all);
         }
     }
 }

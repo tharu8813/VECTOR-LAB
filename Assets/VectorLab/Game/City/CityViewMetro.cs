@@ -15,7 +15,7 @@ namespace VectorLab.Research
         public void HidePassengers(){foreach(var d in passengers.Values)if(d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Clear();}
         public void DrawPassengers(MetroLife life,Vector3 eye,Func<int,int,Transform> wagon,bool below)
         {
-            if(figures==null)return;int room=2;foreach(var p in life.People)
+            if(figures==null)return;foreach(var g in passengers.Values)ShowWorn(g,g.Renderer.enabled,false);int room=2;foreach(var p in life.People)
             {
                 bool there=passengers.TryGetValue(p,out var d);Vector3 at,real;Transform by=root.transform;SpatialCityVenues.Site site=null;
                 if(p.Now==MetroLife.State.Gone){if(there)gonePassengers.Add(p);continue;}

@@ -2284,6 +2284,7 @@ namespace VectorLab.Research
                 int visit=Array.IndexOf(args,"-vector-render-city-fuel");if(visit>=0)yield return FuelCheck(args[visit+1]);
                 visit=Array.IndexOf(args,"-vector-render-city-places");if(visit>=0)yield return PlacesCheck(args[visit+1]);
                 visit=Array.IndexOf(args,"-vector-render-city-venues");if(visit>=0)yield return VenuesCheck(args[visit+1],args[visit+2]);
+                visit=Array.IndexOf(args,"-vector-render-city-people");if(visit>=0)yield return PeopleCheck(args[visit+1],args[visit+2],visit+3<args.Length&&double.TryParse(args[visit+3],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double at)?at:15);
                 visit=Array.IndexOf(args,"-vector-render-city-drivers");if(visit>=0)yield return DriversCheck(args[visit+1]);
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}

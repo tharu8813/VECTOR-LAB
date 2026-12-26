@@ -62,7 +62,8 @@ namespace VectorLab
             }
             string what=$"{minutes} minutes: {life.Trips} trips, {life.Returns} back at the wheel, at most {most} at once, up to {far:F0} m away, longest {longest*CityLife.Dt:F0} s, {life.Parkings} parked, {life.Fillings} filled up, {life.Yards} into a car park, {life.Loadings} times to the boot and {life.Looks} under the bonnet, {opened} lids opened, {down} knocked over, {life.World.Collisions} collisions";
             Console.WriteLine("DRIVERS "+what);
-            Require(life.Trips>=12&&life.Returns>=life.Trips-most-1&&far>15,"They go somewhere and come back");Require(down==0,"Nobody is run over");Require(life.Yards>0,"Somebody uses the car parks");Require(longest*CityLife.Dt<330,"Nobody is lost");Require(life.Loadings>=3&&life.Looks>=1&&opened>=life.Looks,"They use boot and bonnet");
+            Require(life.Trips>=12&&life.Returns>=life.Trips-most-1&&far>15,"They go somewhere and come back");Require(down==0,"Nobody is run over");Require(life.Yards>0,"Somebody uses the car parks");// Some walk over several streets to eat and back again.
+            Require(longest*CityLife.Dt<840,"Nobody is lost");Require(life.Loadings>=3&&life.Looks>=1&&opened>=life.Looks,"They use boot and bonnet");
             Console.WriteLine("VECTOR LAB TOWN DRIVERS PASS | "+what);
         }
     }

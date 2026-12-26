@@ -135,6 +135,12 @@ namespace VectorLab.Research
             if(share<=0)return 0;var turn=NozzleHold.To(hand.Across,hand.Along,way,along);var wrist=bar-turn*(hand.Along*hand.BarAlong+hand.Palm*(GripHand.BarOut+radius-GripHand.BarRadius));
             Hand(local,pelvis,wrist,share);Unroll(local,world);Reach(pelvis);int c=(int)Bone.RightHand;var fore=world[c-1];local[c]=fore.Back*Turn.Blend(world[c],turn,share);return(at[c]-wrist).magnitude;
         }
+        // Both ankles to places in the frame of the figure, each foot tipped by degrees with the toes down.
+        public void Legs(Turn[] local,Vector3 pelvis,Vector3 left,Vector3 right,double tipL,double tipR)
+        {
+            Unroll(local,world);Reach(pelvis);Leg(Bone.LeftThigh,left,0,Turn.None,Turn.None);Leg(Bone.RightThigh,right,0,Turn.None,Turn.None);
+            world[(int)Bone.LeftFoot]=world[(int)Bone.LeftToe]=Turn.About(0,tipL);world[(int)Bone.RightFoot]=world[(int)Bone.RightToe]=Turn.About(0,tipR);Roll(world,local);
+        }
         // Height of the balls of the feet when standing.
         public float Sole=>Who.Joints[(int)Bone.LeftToe].y;
         public Vector3 Joint(Turn[] local,Vector3 pelvis,Bone b){Unroll(local,world);Reach(pelvis);return at[(int)b];}

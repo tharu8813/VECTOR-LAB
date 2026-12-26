@@ -328,15 +328,15 @@ namespace VectorLab
         public static void Traffic()
         {
             var life=new CityLife();double minutes=10;int crossings=0,onRed=0,waiting=0,wet=0;var before=new CityLife.Doing[life.People.Count];
-            life.Player.Position=new TrafficVector(4000,4000);string where="";double far=0,walked=0;double worst=0;
+            life.Player.Position=new TrafficVector(4000,4000);string where="",quick="";double far=0,wheels=0,walked=0;double worst=0;
             for(int i=0;i<minutes*60/CityLife.Dt;i++)
             {
                 life.Step();
                 for(int k=0;k<life.People.Count;k++)
                 {
                     var p=life.People[k];if(p.Doing==CityLife.Doing.Cross&&before[k]!=CityLife.Doing.Cross)crossings++;if(p.Doing==CityLife.Doing.Wait)waiting++;
-                    if(p.Doing==CityLife.Doing.Walk&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>.1){wet++;if(where=="")where=p.Position.X.ToString("F1")+" "+p.Position.Z.ToString("F1");}
-                    before[k]=p.Doing;walked+=(p.Position-p.Before).Length;far=Math.Max(far,(p.Position-p.Before).Length/CityLife.Dt);
+                    if(p.Doing==CityLife.Doing.Walk&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>.1){wet++;if(where=="")where=F($"{p.Position.X:F1} {p.Position.Z:F1} number {k} at {life.World.Time:F1} s, {p.Act} {p.Aim} bicycle {p.Bike!=null&&p.Bike.On} runs {p.Runner} friend {p.Friend!=null} speed {p.Velocity.Length:F1}, {p.Path.Count} to go");}
+                    before[k]=p.Doing;walked+=(p.Position-p.Before).Length;double pace=(p.Position-p.Before).Length/CityLife.Dt;if(p.Bike!=null&&p.Bike.On)wheels=Math.Max(wheels,pace);else if(pace>far){far=pace;quick=F($" ({p.Doing} {p.Act} runs {p.Runner} friend {p.Friend!=null} aboard {p.Ride!=null})");}
                 }
                 foreach(var car in life.Cars)
                 {
@@ -347,10 +347,10 @@ namespace VectorLab
                     if(red&&car.Body.LaneDistance<car.Body.Speed*CityLife.Dt){onRed++;where+=F($" on red at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Speed:F1} m/s, {car.Body.Length:F1} m long");}
                 }
             }
-            string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F1} m/s");
+            string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F2} m/s{quick}, on a bicycle {wheels:F1}");
             Require(life.World.Collisions==0&&life.World.DeadlocksUnresolved==0,"Nobody touches: "+all);
             Require(onRed==0&&life.World.MeanSpeed>3&&worst<150,"Traffic flows and stops at red: "+all);
-            Require(crossings>120&&wet==0&&waiting>0&&far<(SpatialCity.Seoul?4.5:4)&&life.Fallen==0,"People cross at the signals: "+all);
+            Require(crossings>120&&wet==0&&waiting>0&&far<(SpatialCity.Seoul?4.5:4)&&wheels<6.5&&life.Fallen==0,"People cross at the signals: "+all);
             Debug.Log("VECTOR LAB TOWN TRAFFIC PASS | "+all);
         }
         // Into the back of a car standing on the avenue, and at people in the way.
@@ -474,7 +474,7 @@ namespace VectorLab
             }
             Require(town.Fallen>0&&down>0&&up>0,"Somebody run down lies and gets up: "+town.Fallen+" "+down+" "+up);
             town.Player.Position=new TrafficVector(4000,4000);town.Player.Speed=0;for(int i=0;i<20/CityLife.Dt;i++)town.Step();
-            foreach(var p in town.People)Require(p.Doing!=CityLife.Doing.Down&&p.Doing!=CityLife.Doing.Rise&&p.Lying==0,"Everybody walks again");
+            foreach(var p in town.People)Require(p.Doing!=CityLife.Doing.Down&&p.Doing!=CityLife.Doing.Rise&&p.Lying==0,F($"Everybody walks again: {town.People.IndexOf(p)} {p.Doing} {p.Act} lies {p.Lying:F2} within {p.Within} aim {p.Aim}"));
             Debug.Log("VECTOR LAB TOWN CRASH PASS | "+all+F($" | {town.Fallen} people fell and got up"));
         }
     }

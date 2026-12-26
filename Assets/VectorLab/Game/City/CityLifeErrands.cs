@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // or fill up at a petrol station, and drive on.
     public sealed partial class CityLife
     {
-        public const int MostParking=9;
+        public const int MostParking=13;
         // A space at the kerb, in the order of the lane beside it.
         private sealed class Spot{public int Lane;public double S,Lateral;public bool Owned;public Car By;}
         // A pump, on the far side of the row next to the street.
@@ -74,7 +74,7 @@ namespace VectorLab.Research
             // A quarter of a second apart; one car is asked each time.
             if(!Now(10)||Cars.Count==0)return;
             foreach(var spot in spots)if(spot.By!=null&&!Busy(spot.By))spot.By=null;foreach(var stop in stops)if(stop.By!=null&&!Busy(stop.By))stop.By=null;foreach(var yard in yards)if(yard.By!=null&&!Busy(yard.By))yard.By=null;
-            if(plans.Next()>.3)return;
+            if(plans.Next()>.42)return;
             for(int first=plans.Index(Cars.Count),k=0;k<Cars.Count;k++)
             {
                 var car=Cars[(first+k)%Cars.Count];if(car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;

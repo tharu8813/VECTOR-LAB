@@ -54,7 +54,7 @@ namespace VectorLab.Research
             var car=p.Ride;if(car==null||car.Loose){End(p);return;}int i=p.Act==Act.Boot?TownLids.Boot:TownLids.Bonnet;double way=i==TownLids.Boot?-1:1,open=car.Lid[i];
             var to=At(car,0,way*(car.Body.Length*.5+Room(car,i,open)))-p.Position;double d=to.Length,most=Dt*1.1;p.Velocity=default;if(d>.01){p.Position+=d>most?to*(most/d):to;p.Stride+=Math.Min(d,most)/TownPeople.Cycle(1);}
             Turn(p,p.Facing);double left=p.ActUntil-World.Time;double lay=i==TownLids.Boot&&open>=1?Math.Max(0,1-Math.Abs(left-ShutAhead-1.1)/.95):0;p.Lays=lay*lay*(3-2*lay);
-            if(i==TownLids.Boot&&open>=1&&!p.Handled&&left<ShutAhead+1.1){p.Handled=true;if(p.Fetches){p.Fetches=false;p.Carries=true;car.Load=false;Loadings++;}else if(p.Carries){p.Carries=false;car.Load=true;Loadings++;}}
+            if(i==TownLids.Boot&&open>=1&&!p.Handled&&left<ShutAhead+1.1){p.Handled=true;if(p.Fetches){p.Fetches=false;p.Carries=true;car.Load=false;Loadings++;}else if(p.Carries){p.Carries=false;p.Load=Load.None;car.Load=true;Loadings++;}}
             if(over){p.Lays=0;End(p);}
         }
         // For pictures: whoever is out of their car goes to work at it at once.

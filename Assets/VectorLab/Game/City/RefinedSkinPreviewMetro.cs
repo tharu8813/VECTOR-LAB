@@ -54,7 +54,13 @@ namespace VectorLab.Research
                 }
                 if(!Riding){int near=stop;for(int i=0;i<3;i++){var f=flaps[i];if(f==null||metroLife==null||walkTo!=null)continue;bool pass=metroLife.AtGate(near,i);if(f.activeSelf==pass)f.SetActive(!pass);}}
             }
-            if(metroLife==null){metroLife=new MetroLife(metro,MetroNow);metroStepped=MetroNow;}
+            if(metroLife==null)
+            {
+                metroLife=new MetroLife(metro,MetroNow);metroStepped=MetroNow;cityLife?.WentDown.Clear();
+                // Those who leave go on in the street; those who come from there are the ones one saw on the stairs.
+                var stops=metro.Stops;metroLife.Up=(stop,x,z,heading,look)=>{var s=stops[stop];var at=s.At((float)x,(float)z);var way=s.Right*(float)Math.Cos(heading)+s.Into*(float)Math.Sin(heading);cityLife?.ComeUp(new TrafficVector(at.x,at.z),Math.Atan2(way.z,way.x),look);};
+            }
+            if(cityLife!=null&&cityLife.WentDown.Count>0){foreach(var (from,look) in cityLife.WentDown){int stop=Array.IndexOf(metro.Stops,from);if(stop>=0)metroLife.Arrive(stop,look);}cityLife.WentDown.Clear();}
             double now=MetroNow,dt=now-metroStepped;if(dt<0||dt>2){metroStepped=now;dt=0;}
             metroLife.PlayerIn=true;metroLife.PlayerAboard=Riding;metroLife.PlayerPlace=-1;
             if(Riding){var r=indoor.Rooms[0];r.Local(foot.Position.X,foot.Position.Z,out float a,out float b);metroLife.PlayerTrain=rideTrain;metroLife.PlayerCar=rideCar;metroLife.PlayerX=a-r.W*.5f;metroLife.PlayerZ=b-r.D*.5f;if(seatOn!=null)metroLife.PlayerPlace=indoor.Things.IndexOf(seatOn);}

@@ -27,7 +27,7 @@ namespace VectorLab.Research
             foreach(var pair in sliders)
             {
                 var s=pair.Value;float ex=s.At.x-eye.x,ez=s.At.z-eye.z;if(ex*ex+ez*ez>110*110){goneSliders.Add(pair.Key);continue;}
-                bool wanted=false;if(Walker.HasValue){var d=Walker.Value-s.At;wanted=d.x*d.x+d.z*d.z<2.6f*2.6f&&Math.Abs(d.y)<2;}
+                bool wanted=false;if(Walker.HasValue){var d=Walker.Value-s.At;wanted=d.x*d.x+d.z*d.z<2.6f*2.6f&&Math.Abs(d.y)<2;}if(!wanted)wanted=life.Passes(s.Site,s.At,2.2);
                 float to=Mathf.MoveTowards(s.Open,wanted?1:0,seconds*1.7f);if(to==s.Open&&seconds>0)continue;s.Open=to;float k=to*to*(3-2*to);
                 for(int i=0;i<2;i++){float side=i==0?-1:1;s.Leaves[i].localPosition=s.Along*(side*s.Half*(.5f+.94f*k));}
             }

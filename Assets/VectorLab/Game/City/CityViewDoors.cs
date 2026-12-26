@@ -30,7 +30,7 @@ namespace VectorLab.Research
             }
             foreach(var person in life.People)
             {
-                if(person.Taken<0||!doors.TryGetValue(person.Taken,out var d))continue;
+                int at=person.Taken>=0?person.Taken:life.ShopOf(person);if(at<0||!doors.TryGetValue(at,out var d))continue;
                 double x=person.Position.X-d.Place.Door.x,z=person.Position.Z-d.Place.Door.z;if(x*x+z*z<1.15*1.15)d.Wanted=true;
             }
             foreach(var d in doors.Values)

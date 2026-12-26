@@ -68,7 +68,7 @@ namespace VectorLab.Research
             heading=Facing;if(!ready){lastSpeed=shown=speed;lastHeading=heading;}
             // The step grows out of standing and dies away into it.
             shown+=Math.Max(-3.2*dt,Math.Min(3.6*dt,speed-shown));
-            all.Pose(who,stride,down?speed:shown,seconds,lying,turns,out pelvis,doing,rising,seat);
+            if(!down&&seat<=0&&shown>FootPose.RunFrom)pose.Pose(stride,shown,seconds,0,turns,out pelvis);else all.Pose(who,stride,down?speed:shown,seconds,lying,turns,out pelvis,doing,rising,seat);
             if(down)ease.Reset();else ease.Apply(turns,ref pelvis,dt);
             if(dt>1e-4f)
             {

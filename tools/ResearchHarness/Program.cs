@@ -218,6 +218,12 @@ internal static class Program
         yield return ("street-foot",VectorLab.StreetLifeChecks.OnFoot);
         yield return ("street-people",VectorLab.StreetLifeChecks.People);
         yield return ("street-unseen",VectorLab.StreetLifeChecks.Unseen);
+        yield return ("day-noon",VectorLab.DayChecks.Noon);
+        yield return ("day-night",VectorLab.DayChecks.Night);
+        yield return ("day-same",VectorLab.DayChecks.Same);
+        yield return ("day-city",VectorLab.DayChecks.City);
+        yield return ("day-slow",VectorLab.DayChecks.Slow);
+        yield return ("day-looks",VectorLab.DayChecks.Looks);
         yield return ("foot-walk",VectorLab.FootChecks.Walk);
         yield return ("foot-body",VectorLab.FootChecks.Body);
         yield return ("foot-doors",VectorLab.FootChecks.Doors);

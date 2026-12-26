@@ -218,7 +218,7 @@ namespace VectorLab.Research
         {
             var terrain=spatialSession?.Road?.Terrain;if(terrain!=null)terrain.Soak(weather.Film,weather.Puddles,weather.Gutters);
             Shader.SetGlobalFloat("_VectorWetRoad",weather.Wetness);Shader.SetGlobalFloat("_VectorColder",20-(float)AirOutside);
-            if(cityLife!=null)cityLife.Wetness=weather.Wetness;
+            if(cityLife!=null){cityLife.Wetness=weather.Wetness;cityLife.Hour=hour;}
             float film=Mathf.Round(weather.Film*200)/200,puddles=Mathf.Round(weather.Puddles*200)/200,gutters=Mathf.Round(weather.Gutters*200)/200;
             if(film==soakedFilm&&puddles==soakedPuddles&&gutters==soakedGutters)return;
             bool filmed=film!=soakedFilm,was=soakedFilm>0||soakedPuddles>0||soakedGutters>0,wet=film>0||puddles>0||gutters>0;soakedFilm=film;soakedPuddles=puddles;soakedGutters=gutters;

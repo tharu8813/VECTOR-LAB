@@ -100,7 +100,9 @@ namespace VectorLab.Research
                 watched[free]=new Watched{Car=car,Speed=car.Speed,Since=now};return 0;
             }
         }
-        internal struct Goal{public TrafficVector P;public SpatialCity.Crossing At;public bool Gate,Along,OnRoad,Peek,Board;public double Facing;public Crosswalk Over;public double Bay;public Act Do;public SpatialCityPlaces.Place Place;public double Stay;}
+        internal struct Goal{public TrafficVector P;public SpatialCity.Crossing At;public bool Gate,Along,OnRoad,Peek,Board;public double Facing;public Crosswalk Over;public double Bay;public Act Do;public SpatialCityPlaces.Place Place;public double Stay;
+            // Through a door (1 in, -1 out), inside a house, the end of an errand; and a chair to sit on.
+            public int Into;public bool Inside,Home,Eats;public TrafficVector Chair;public double Raise;public bool Plain=>!Gate&&Do==Act.None&&Into==0&&!Inside&&!Home&&!OnRoad;}
 
         public readonly TrafficWorld World;
         public readonly List<Car> Cars=new List<Car>();
@@ -162,7 +164,7 @@ namespace VectorLab.Research
         // As many as the town needs when no number is given.
         public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
         {
-            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?560:260;
+            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?620:320;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
@@ -180,14 +182,14 @@ namespace VectorLab.Research
             }
             for(int i=0;i<people;i++)People.Add(NewPerson(i));
             foreach(var car in Cars)Suit(car);
-            LayPeople(seed);if(!parked){LayErrands(seed);return;}var dice=new TrafficRandom(seed+200);
+            LayPeople(seed);if(!parked){LayErrands(seed);LayDays(seed);return;}var dice=new TrafficRandom(seed+200);
             foreach(var bay in SpatialCityScenery.CreateBays())
             {
                 if(dice.Next()>.58)continue;double t=dice.Next();var kind=t<.40?Kind.Saloon:t<.80?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van;
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayErrands(seed);
+            LayParks(seed);LayErrands(seed);LayDays(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.
@@ -369,7 +371,7 @@ namespace VectorLab.Research
         {
             foreach(var rig in active)Sync(rig.Car);ChooseBodies();Troubles();
             foreach(var car in Cars)if(!car.Loose){car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
-            foreach(var person in People){Glance(person);person.Before=person.Position;person.HeadingBefore=person.Heading;person.StrideBefore=person.Stride;person.SeatBefore=person.Seat;person.BoardingBefore=person.Boarding;}
+            foreach(var person in People){Glance(person);person.Before=person.Position;person.HeadingBefore=person.Heading;person.StrideBefore=person.Stride;person.SeatBefore=person.Seat;person.BoardingBefore=person.Boarding;person.DepthBefore=person.Depth;}
             steps++;Follow();Follow();
             // Only people nearby and cars off their lanes matter to somebody on foot.
             loose.Clear();standing.Clear();foreach(var car in Cars){standing.Add(car.Body.Position);if(car.Loose&&!car.Parked)loose.Add(car);}
@@ -443,12 +445,12 @@ namespace VectorLab.Research
         }
         // The town is larger than the people it needs: whoever is far out of sight walks on
         // in the streets just beyond sight of the player, so that every district is alive.
-        public const double Seen=175,Crowd=110;
+        public const double Seen=175,Crowd=135;
         private int next;
         private void Follow()
         {
             var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
-            next=(next+1)%People.Count;var p=People[next];if(p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||(p.Position-you).Length<Seen+70)return;
+            next=(next+1)%People.Count;var p=People[next];if(p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise)||(p.Position-you).Length<Seen+70)return;
             int near=0;foreach(var q in People)if((q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
             if(near>=Crowd)return;
             for(int tries=0;tries<12;tries++)
@@ -457,12 +459,13 @@ namespace VectorLab.Research
                 int corner=random.Index(4);var at=TrafficVector.Lerp(CornerPoint(b.Id,corner,p.Side),CornerPoint(b.Id,(corner+1)%4,p.Side),random.Range(.1,.9));
                 double far=(at-you).Length;if(far<Seen+5||far>Seen+55)continue;
                 p.Block=b.Id;p.Corner=corner;p.Way=3;if(random.Next()<.5){p.Corner=(corner+1)%4;p.Way=1;}
-                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Well(p);if(p.With!=null)Join(p.With);return;
+                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Quit(p);Well(p);if(p.With!=null)Join(p.With);return;
             }
         }
         private void Plan(Person p)
         {
             // At a corner: go on around the block, or over one of the two streets where there is a signal.
+            if(Intend(p))return;
             var b=SpatialCity.Blocks[p.Block];int sx=p.Corner==1||p.Corner==2?-1:1,sz=p.Corner>=2?-1:1;
             var c=SpatialCity.CrossingAt(sx<0?b.I1:b.I0,sz<0?b.J1:b.J0);bool overX=random.Next()<.5;// walks in x, over the street that runs in z
             var over=c==null?null:CrosswalkAt(c,overX?sz>0?1:3:sx>0?0:2);if(over!=null&&random.Next()<.62)
@@ -485,7 +488,7 @@ namespace VectorLab.Research
         }
         private void Move(Person p)
         {
-            Heals(p);if(Rides(p))return;p.Since+=Dt;if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            Heals(p);if(Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
             if(p.Doing==Doing.Down)
             {
                 p.Lying=Math.Min(1,p.Lying+Dt/FootPlayer.FallTime);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
@@ -500,12 +503,12 @@ namespace VectorLab.Research
                 if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;p.Path.Insert(0,Off(p));}
                 Register(p,true);return;
             }
-            if(Struck(p)){if(p.Act!=Act.None)End(p);return;}
+            if(!p.Within&&Struck(p)){if(p.Act!=Act.None)End(p);return;}
             if(p.Act!=Act.None&&Stays(p))return;if(p.Seat>0)p.Seat=Math.Max(0,p.Seat-Dt/.6);
             if(Together(p))return;if(p.Ride==null&&(steps+p.Look)%20==0){Meet(p);if(p.Act!=Act.None)return;}
             if(p.Path.Count==0)Plan(p);
-            var goal=p.Path[0];var to=goal.P-p.Position;double left=to.Length;
-            if(left<.35)
+            if(p.Path.Count==0)return;var goal=p.Path[0];var to=goal.P-p.Position;double left=to.Length;bool rolls=p.Bike!=null&&p.Bike.On&&p.Hurt==null,swift=rolls||Running(p);
+            if(left<(goal.Inside?.2:swift&&goal.Plain?rolls?1.1:.7:.35))
             {
                 if(goal.Gate&&!Decide(p,goal))
                 {
@@ -513,22 +516,28 @@ namespace VectorLab.Research
                     if(!Threat(p,out var step))return;
                     p.Position+=step*Dt;return;
                 }
+                if(goal.Into!=0)Pass(p,goal.Into);if(goal.Do==Act.Enter){p.Path.RemoveAt(0);Enter(p);return;}if(goal.Home){p.Path.RemoveAt(0);Home(p);return;}
                 if(goal.Do!=Act.None){if(goal.Do==Act.Stare){p.On=null;p.Doing=Doing.Walk;}p.Path.RemoveAt(0);Begin(p,goal);return;}
                 p.Path.RemoveAt(0);if(!goal.Gate)p.On=null;p.Doing=p.Path.Count>0&&p.Path[0].OnRoad?Doing.Cross:Doing.Walk;Register(p,p.Doing==Doing.Cross);return;
             }
             p.Doing=goal.OnRoad?Doing.Cross:Doing.Walk;
-            var wish=to*(1/left)*p.Pace;
+            double pace=PaceOf(p);
+            // On wheels slower before a corner and before a place to stop.
+            if(rolls){double next=goal.Plain&&p.Path.Count>1?Math.Max(1.7,pace*TrafficVector.Dot(to*(1/left),(p.Path[1].P-goal.P).Normalized)):.9;pace=Math.Min(pace,next+left*.8);}
+            var wish=to*(1/left)*pace;if(p.Within){Inside(p,wish);return;}if(rolls)Steer(p,ref wish);
+            // Drink: from one side to the other, and a stop now and then.
+            if(!goal.OnRoad&&Tipsy(p)){double t=World.Time+p.Look*1.7;wish+=wish.Normalized.Left*(Math.Sin(t*1.25)*.42+Math.Sin(t*.47)*.3);if(Math.Sin(t*.31)>.93)wish=wish*.12;}
             // Hurry when the figure blinks, and step around others.
             if(goal.OnRoad)wish=wish*1.18;
             if(goal.Peek)wish=wish*.7;
             bool held=goal.OnRoad&&!goal.Peek&&p.On!=null&&Hold(p);
-            if(p.Hurry>0){p.Hurry-=Dt;if(goal.OnRoad)wish=wish*1.45;}
+            if(p.Hurry>0){p.Hurry-=Dt;if(goal.OnRoad&&!swift)wish=wish*1.45;}
             if(held)wish=default;
             // A little further than they react, since some have moved in this step already.
             crowd.Query(p.Position,1.7,close);
             foreach(int id in close)
             {
-                var other=People[id];if(other==p)continue;
+                var other=People[id];if(other==p||other.Within)continue;
                 var gap=p.Position-other.Position;double d=gap.SquareLength;if(d>1.7||d<1e-6)continue;
                 d=Math.Sqrt(d);wish+=gap*((1.3-d)*1.1/d);
                 // Two who meet head on both give way to their right.
@@ -541,7 +550,7 @@ namespace VectorLab.Research
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
             {
                 // In a crowd nobody is pushed off the kerb.
-                double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz)+.35;var road=new TrafficVector(ox,oz);
+                double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz)+(swift?.75:.35);var road=new TrafficVector(ox,oz);
                 if(edge>0){double onto=TrafficVector.Dot(wish,road);if(onto>-.6)wish-=road*(onto+.6);}
             }
             Walkers(p,wish);Register(p,goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position),goal.Peek);
@@ -581,11 +590,26 @@ namespace VectorLab.Research
         private static void Walkers(Person p,TrafficVector wish)
         {
             if(p.Hurt!=null)wish=Lame(p,wish);
+            // Nobody in the street is an athlete.
+            double fast=wish.Length;if(fast>3.7&&(p.Bike==null||!p.Bike.On))wish*=3.7/fast;
             var change=wish-p.Velocity;double most=8*Dt;double c=change.Length;p.Velocity+=c>most?change*(most/c):change;
             double v=p.Velocity.Length;if(v>.15)Turn(p,p.Velocity.Angle);
             p.Position+=p.Velocity*Dt;
             // Two steps to a stride, longer ones when faster.
-            p.Stride+=v*Dt/TownPeople.Cycle(v);
+            p.Stride+=v*Dt/FootPose.Cycle(v);
+        }
+        // Between shelves and tables: close by the way that was found, and only a little aside for others.
+        private void Inside(Person p,TrafficVector wish)
+        {
+            var aside=default(TrafficVector);crowd.Query(p.Position,.9,close);foreach(int id in close){var other=People[id];if(other==p||!other.Within||other.Seat>0||other.Act==Act.Away||Math.Abs(other.Depth-p.Depth)>1.5)continue;var gap=p.Position-other.Position;double d=gap.Length;if(d>.62||d<1e-3)continue;aside+=gap*((.62-d)*.9/d);if(TrafficVector.Dot(gap,wish)<0)aside+=wish.Normalized.Left*(-.35*(.62-d));}
+            double most=.22,a=aside.Length;if(a>most)aside=aside*(most/a);if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.7&&d>1e-3){if(TrafficVector.Dot(gap,wish)<0)wish=wish*.25;aside+=gap*((.7-d)*.6/d);}}
+            p.Doing=Doing.Walk;Walkers(p,wish+aside);Sink(p);Register(p,false);
+        }
+        // On a bicycle: round those ahead in good time, and slowly past them.
+        private void Steer(Person p,ref TrafficVector wish)
+        {
+            var f=wish.Normalized;crowd.Query(p.Position,5,close);double slow=1;foreach(int id in close){var other=People[id];if(other==p||other.Within)continue;var to=other.Position-p.Position;double ahead=TrafficVector.Dot(to,f),side=TrafficVector.Dot(to,f.Left);if(ahead<.2||ahead>4.5||Math.Abs(side)>1.1)continue;slow=Math.Min(slow,.35+.13*ahead);wish+=f.Left*((side>=0?-1:1)*(1.1-Math.Abs(side))*1.3);}
+            wish=wish*slow;
         }
         // A car that comes at them within the next second or so: jump out of its path.
         private bool Threat(Person p,out TrafficVector away)
@@ -603,6 +627,7 @@ namespace VectorLab.Research
         }
         private bool Struck(Person p)
         {
+            if(p.Act==Act.Away)return false;
             if(Poles.Fallen.Count>0&&Poles.Hits(p.Position,out var blow))
             {Hurts(p,blow.Length*2,120,default);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=blow;if(blow.Length>.3)p.Heading=blow.Angle;Register(p,true);return true;}
             TrafficVehicle by=null;double mass=driven;if(Touches(Player,p))by=Player;else{standing.Query(p.Position,4,close);foreach(int id in close)if(Cars[id].Loose&&Touches(Cars[id].Body,p)){by=Cars[id].Body;mass=Kilograms(Cars[id]);break;}}

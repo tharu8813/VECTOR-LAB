@@ -80,7 +80,6 @@ namespace VectorLab.Research
             {
                 var m=Rooms[i];float y=m.Corner.y;const float cut=.05f;
                 foreach(var b in m.Plan.Blocks){m.Things.Add(Box(m,b.X0+Math.Min(cut,(b.X1-b.X0)*.3f),b.X1-Math.Min(cut,(b.X1-b.X0)*.3f),b.Z0+Math.Min(cut,(b.Z1-b.Z0)*.3f),b.Z1-Math.Min(cut,(b.Z1-b.Z0)*.3f),y+b.Y0,y+b.Y1));if(b.Y1>=m.Tall-.05f)lids.Add(Box(m,b.X0,b.X1,b.Z0,b.Z1,y+b.Y0,y+b.Y1));}
-                foreach(var s in m.Plan.Spots)if(!s.Staff&&s.Kind!=TownPeople.Kind.Sit)m.Things.Add(Box(m,s.X-.15f,s.X+.15f,s.Z-.15f,s.Z+.15f,y,y+1.7f));
                 if(!(open&&i==Rooms.Count-1))
                 {
                     float c0=y+m.Tall,c1=c0+ShopRooms.Slab;if(!m.Up)lids.Add(Box(m,0,m.W,0,m.D,c0,c1));

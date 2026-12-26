@@ -166,7 +166,7 @@ namespace VectorLab.Research
         // yields says that one is waiting or braking for them, hidden that something may come unseen.
         private TrafficVehicle Judge(Person p,Crosswalk at,bool forward,double margin,bool probe,out double meeting,out double distance,out bool hidden,out bool yields,out bool within)
         {
-            meeting=double.PositiveInfinity;distance=0;hidden=yields=within=false;double length=at.Length,now=World.Time,pace=p.Pace*1.18;
+            meeting=double.PositiveInfinity;distance=0;hidden=yields=within=false;double length=at.Length,now=World.Time,pace=PaceOf(p)*1.18;
             var way=forward?at.Way:at.Way*-1;var from=forward?at.A:at.B;double u=TrafficVector.Dot(p.Position-from,way);
             TrafficVehicle worst=null;double soonest=double.PositiveInfinity;
             coming.Clear();standing.Query(at.Middle,62,close);coming.AddRange(close);
