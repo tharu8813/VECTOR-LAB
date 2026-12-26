@@ -187,6 +187,8 @@ namespace VectorLab.Research
             var t=new Tree(new Vector3(x,Base,z),height);trees.Add(t);
             if(solid)poles.Add(new StaticBoxContact(new Vector3(x-t.Half,-.5f,z-t.Half),new Vector3(x+t.Half,3,z+t.Half)));
         }
+        private static void PlantAt(Vector3 foot,float height)
+        {var t=new Tree(foot,height);trees.Add(t);poles.Add(new StaticBoxContact(foot-new Vector3(t.Half,.6f,t.Half),foot+new Vector3(t.Half,3,t.Half)));}
         // A box of some material, solid if a car should notice it.
         private static void Slab(float x0,float x1,float y0,float y1,float z0,float z1,Part part,bool solid)
         {

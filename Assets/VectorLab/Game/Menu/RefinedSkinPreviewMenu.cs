@@ -22,7 +22,10 @@ namespace VectorLab.Research
         private readonly MenuRepeat menuUp=new MenuRepeat(),menuSide=new MenuRepeat(),menuPadUp=new MenuRepeat(),menuPadSide=new MenuRepeat(),menuStickUp=new MenuRepeat(),menuStickSide=new MenuRepeat();
         private readonly SteeringInput steeringInput=new SteeringInput();
         private readonly float[] menuAxisRest=new float[SpatialGamepadProfile.AxisCount],menuAxisNow=new float[SpatialGamepadProfile.AxisCount];
-        private static readonly string[] MapNames=Enum.GetNames(typeof(SpatialMap)),TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time)),WeatherNames=Enum.GetNames(typeof(Weather));
+        // One city: the small old town alone (City) is only for checks and pictures.
+        private static readonly string[] MapNames={nameof(SpatialMap.Seoul),nameof(SpatialMap.Pad),nameof(SpatialMap.CrashArea),nameof(SpatialMap.Runway),nameof(SpatialMap.Meadow),nameof(SpatialMap.Circuit)};
+        private static string MapName(SpatialMap map)=>map==SpatialMap.City?nameof(SpatialMap.Seoul):map.ToString();
+        private static readonly string[] TimeNames=Enum.GetNames(typeof(SpatialDaytime.Time)),WeatherNames=Enum.GetNames(typeof(Weather));
         private static readonly KeyCode[] KeyboardKeys=FindKeyboardKeys();
         private static KeyCode[] FindKeyboardKeys()
         {
@@ -103,7 +106,7 @@ namespace VectorLab.Research
             CloseWheels();KeepDPad();if(!menuCheck)ReadMenuInput();
             if(menu.Open&&menu.Page==MenuPage.Town&&!menuCheck&&TouchCan&&ScreenPower){menu.Cancel();if(!menu.Open)OpenTouch(CarApp.Map);return menu.Open;}
             // The scene behind the main menu becomes the chosen map, once the choice rests.
-            if(menu.Page!=MenuPage.Main||journey!=null||MapNames[(int)spatialMap]==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
+            if(menu.Page!=MenuPage.Main||journey!=null||MapName(spatialMap)==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
                 ChangeSceneBehindMenu();
             return true;
@@ -161,7 +164,7 @@ namespace VectorLab.Research
         // Maps and times of day can also be changed with their keys while driving.
         private void RememberDriving()
         {
-            string map=MapNames[(int)spatialMap],time=TimeNames[(int)TimeOfDay];
+            string map=MapName(spatialMap),time=TimeNames[(int)TimeOfDay];
             if(map==gameSettings.LastMap&&(time==gameSettings.LastTime||DaytimeRenderer==null))return;
             gameSettings.LastMap=map;if(DaytimeRenderer!=null)gameSettings.LastTime=time;
             MarkMenuDirty();

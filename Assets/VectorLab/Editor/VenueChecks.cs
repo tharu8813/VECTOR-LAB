@@ -113,7 +113,7 @@ namespace VectorLab
                     foreach(var t in house.Things)if(t.Room==room&&t.What==ShopRooms.Use.Seat){seats++;var way=house.Route(room,clerk.At,t.At);if(way!=null&&(way[way.Count-1]-t.At).magnitude<1.5f)served++;}
                 }
             }
-            Require(lots==2,"Two burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
+            Require(lots==(SpatialCity.Seoul?4:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
         }
         // Up the stairs and down again on foot, step by step as the game does it.
         public static void Stairs()

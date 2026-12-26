@@ -151,16 +151,16 @@ namespace VectorLab
             }
             Require(stood>=6&&stopped>=4&&stopped+passed==stood&&hit==0&&went>=stood-1&&closest>-.2,F($"Drivers stop: {stood} places, {stopped} stopped, {passed} passed in the other lane{where}, {hit} hit, {went} went on, closest {closest:F2}"));
             // People walk round somebody who stands on the pavement.
-            int met=0;double near=9;
+            int met=0;double near=9;string how="";
             for(int round=0;round<40&&met<6;round++)
             {
                 CityLife.Person who=null;foreach(var q in life.People)if(q.Doing==CityLife.Doing.Walk&&q.Velocity.Length>1&&q.Path.Count>0&&(q.Path[0].P-q.Position).Length>12){who=q;if(random.Next(4)==0)break;}
                 if(who==null){life.Step();continue;}
                 var way=who.Velocity.Normalized;var stand=who.Position+way*5;if(!w.Free(stand))continue;met++;
-                for(int i=0;i<40*14;i++){life.OnFoot(stand,default);life.Step();near=Math.Min(near,(who.Position-stand).Length);}
+                for(int i=0;i<40*14;i++){life.OnFoot(stand,default);life.Step();double d=(who.Position-stand).Length;if(d<near){near=d;how=F($" {who.Doing} seat {who.Seat:F1} at {who.Position.X:F1} {who.Position.Z:F1} pushed {who.Pushed:F1} path {who.Path.Count} pace {who.Pace:F1} v {who.Velocity.Length:F1} at {stand.X:F1} {stand.Z:F1}");}}
                 Require(TrafficVector.Dot(who.Position-stand,way)>2,F($"Walks on past the player, {TrafficVector.Dot(who.Position-stand,way):F1} m beyond"));
             }
-            Require(met>=3&&near>.3,F($"Makes way: {met}, {near:F2} m"));
+            Require(met>=3&&near>.3,F($"Makes way: {met}, {near:F2} m{how}"));
             // Nothing vanishes in front of the walker, and the drive without anybody on foot is the old one.
             var a=new CityLife();var b2=new CityLife();for(int i=0;i<2000;i++){a.Step();b2.Step();b2.OffFoot();}
             for(int i=0;i<a.Cars.Count;i++)Require((a.Cars[i].Body.Position-b2.Cars[i].Body.Position).Length==0,"Same town");

@@ -120,7 +120,7 @@ namespace VectorLab.Research
         public static double X0=>SpatialCity.EdgeMinX-60;
         public static double Z0=>SpatialCity.EdgeMinZ-60;
         public static int Width=>(int)((SpatialCity.EdgeMaxX+60-X0)*Metre);
-        public static int Height=>(int)((SpatialCity.EdgeMaxZ+60-Z0)*Metre);
+        public static int Height=>(int)(((SpatialCityHill.Here?SpatialCityHill.PeakZ+90:SpatialCity.EdgeMaxZ+60)-Z0)*Metre);
         // Red, green, blue for every point, from the lower left; opaque. Takes a moment, so not on the thread that draws.
         public static byte[] Paint()
         {

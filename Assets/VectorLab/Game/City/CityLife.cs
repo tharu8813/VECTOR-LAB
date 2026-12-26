@@ -150,12 +150,19 @@ namespace VectorLab.Research
                 }
                 Connect(l.A.Id,l.B.Id,SpatialCity.Road.Ring,false,middle.Count>0?middle.ToArray():null);
             }
+            if(SpatialCityHill.Here)
+            {
+                // Up the hill, once round the foot of the tower and down again.
+                var way=new List<TrafficVector>();var points=SpatialCityHill.Points;var end=points[points.Length-1];int gate=Array.FindIndex(SpatialCity.Crossings,c=>c.OnRing&&c.X==SpatialCityHill.GateX&&c.Z==SpatialCityHill.GateZ);
+                for(int i=14;i<points.Length-9;i+=2)way.Add(new TrafficVector(points[i].X,points[i].Z));
+                int top=b.Node(end.X,end.Z,IntersectionControl.None);b.Loop(top,30,new TrafficVector(SpatialCityHill.PeakX,SpatialCityHill.PeakZ));b.Connect(gate,top,8.3,1,0,0,SpatialCityHill.Lane,way.ToArray());
+            }
             return b.Build();
         }
         // As many as the town needs when no number is given.
         public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
         {
-            if(cars<0)cars=SpatialCity.Seoul?240:100;if(people<0)people=SpatialCity.Seoul?330:260;
+            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?560:260;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
@@ -340,7 +347,7 @@ namespace VectorLab.Research
                         new Vector3((float)-TrafficVector.Dot(to,of.Left),0,(float)TrafficVector.Dot(to,of))*(float)(closing*CarMass*share));
                 }
             }
-            if(SpatialCityParking.Inside(b.Position.X,b.Position.Z))car.Ground=SpatialCity.Height(b.Position.X,car.Ground,b.Position.Z,out _,out _);else car.Ground=0;
+            if(SpatialCityParking.Inside(b.Position.X,b.Position.Z))car.Ground=SpatialCity.Height(b.Position.X,car.Ground,b.Position.Z,out _,out _);else car.Ground=SpatialCityHill.Rise(b.Position.X,b.Position.Z);
             b.Speed=car.Velocity.Length;b.YawRate=car.Spin;b.Acceleration=0;car.Before=b.Position;car.HeadingBefore=b.Heading;
         }
         private static readonly int[] Ends={-1,1};
@@ -530,7 +537,7 @@ namespace VectorLab.Research
             GiveWay(p,ref wish);
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
             p.Pushed=TrafficMath.Clamp(p.Pushed-Dt,0,6);
-            if(goal.OnRoad||p.Doing==Doing.Dodge){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
+            if(goal.OnRoad||p.Doing==Doing.Dodge){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);foreach(int id in close)Apart(Cars[id].Body,p,ref wish);}
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
             {
                 // In a crowd nobody is pushed off the kerb.
@@ -556,6 +563,12 @@ namespace VectorLab.Research
             p.Pushed+=Dt*2;wish-=outward*into;var along=side?f*(a>=0?1:-1):f.Left*(l>=0?1:-1);
             if(wish.Length<.5)wish=along*1.1;
             if(Math.Max(ea,el)<-.3)wish+=outward*.8;
+        }
+        // On the way round one car nobody walks into the next.
+        private static void Apart(TrafficVehicle car,Person p,ref TrafficVector wish)
+        {
+            var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-.62,el=Math.Abs(l)-car.Width*.5-.62;if(ea>0||el>0)return;
+            var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);double into=TrafficVector.Dot(wish,outward);if(into<.25)wish+=outward*(.25-into);
         }
         private static bool Between(TrafficVehicle car,TrafficVector from,TrafficVector to)
         {

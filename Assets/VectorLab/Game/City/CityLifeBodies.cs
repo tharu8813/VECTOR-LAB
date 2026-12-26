@@ -63,7 +63,7 @@ namespace VectorLab.Research
         {
             var rig=car.Rig;var b=car.Body;b.Position=new TrafficVector(rig.Center.x,rig.Center.z);b.Heading=rig.Heading;b.YawRate=rig.YawRate;b.Acceleration=TrafficMath.Clamp(rig.Acceleration,-12,12);
             b.Speed=car.Loose?new TrafficVector(rig.Velocity.x,rig.Velocity.z).Length:Math.Max(0,rig.Speed);b.SteerAngle=rig.Session.Steering*-Math.PI/180;
-            car.Velocity=new TrafficVector(rig.Velocity.x,rig.Velocity.z);car.Spin=rig.YawRate;car.Ground=SpatialCityParking.Inside(b.Position.X,b.Position.Z)?SpatialCity.Height(b.Position.X,rig.Center.y-.5,b.Position.Z,out _,out _):0;
+            car.Velocity=new TrafficVector(rig.Velocity.x,rig.Velocity.z);car.Spin=rig.YawRate;car.Ground=SpatialCityParking.Inside(b.Position.X,b.Position.Z)?SpatialCity.Height(b.Position.X,rig.Center.y-.5,b.Position.Z,out _,out _):SpatialCityHill.Rise(b.Position.X,b.Position.Z);
         }
         private readonly List<(double Score,Car Car)> wish=new List<(double,Car)>();
         private double playerY;

@@ -45,7 +45,7 @@ namespace VectorLab.Research
 
         private void ToggleCityJob()
         {
-            if(!CityMap||spatialSession==null){Toast(UiIcon.Mark,PlayerKorean?"도시 또는 서울 맵에서 의뢰를 받을 수 있습니다":"Jobs are available in Town or Seoul");return;}
+            if(!CityMap||spatialSession==null){Toast(UiIcon.Mark,PlayerKorean?"서울 맵에서 의뢰를 받을 수 있습니다":"Jobs are available in Seoul");return;}
             if(JobActive)
             {
                 jobKind=JobKind.None;jobStreak=0;

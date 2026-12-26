@@ -98,6 +98,7 @@ namespace VectorLab.Research
             else if(id=="Workshop")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-9,s.Middle+12);
             else if(id=="Car"){if(OnFoot&&footWorld!=null)Try(footWorld.Car.At.X,footWorld.Car.At.Z);}
             else if(id!="Cafe"&&id!="Books"&&Enum.TryParse(id,out SpatialCityVenues.Sort sort)){foreach(var s in SpatialCityVenues.All)if(s.Sort==sort)if(s.Lot)Try(s.Kerb+3,s.OnLot(0,SpatialCityVenues.LaneSide).z);else{var p=s.At(s.HallWide*.5f,-s.Design.Setback-2);Try(p.x,p.z);}}
+            else if(id=="Tower"){if(SpatialCityHill.Here){SpatialCityHill.At(SpatialCityHill.Length-2,-1.6,out double hx,out double hz,out _,out _,out _);Try(hx,hz);}}
             else if(id=="Machine")foreach(var p in SpatialCityPlaces.All){if(p.Kind==SpatialCityPlaces.Kind.Vending)Try(p.At.x,p.At.z);}
             else foreach(var shop in TownShops)if(shop.Id==id)foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==shop.Goods)Try(p.At.x,p.At.z);
         }
@@ -110,7 +111,7 @@ namespace VectorLab.Research
         }
         private static List<string> TownIds()
         {
-            var ids=new List<string>{"Car","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
+            var ids=new List<string>{"Car","Tower","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
         }
         // For the menu: every kind of place with the way to the nearest one.
         public bool HasTown=>CityActive&&cityLife!=null&&CanResume;

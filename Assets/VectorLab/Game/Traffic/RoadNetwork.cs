@@ -211,7 +211,7 @@ namespace VectorLab.Game.Traffic
         {
             foreach(var lane in Lanes)
             {
-                if(lane.Successors.Count==0)throw new InvalidOperationException($"Lane {lane.Id} is a dead end.");
+                if(lane.Successors.Count==0)throw new InvalidOperationException($"Lane {lane.Id} is a dead end at {lane.PointAt(lane.Length).X:F0} {lane.PointAt(lane.Length).Z:F0}, from {lane.PointAt(0).X:F0} {lane.PointAt(0).Z:F0}.");
                 if(!(lane.SpeedLimit>0)||!(lane.Length>1))throw new InvalidOperationException($"Lane {lane.Id} has no length or speed limit.");
                 foreach(int next in lane.Successors)
                 {

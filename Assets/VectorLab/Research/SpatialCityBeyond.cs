@@ -29,14 +29,14 @@ namespace VectorLab.Research
         {
             lat=float.MaxValue;high=float.MinValue;
             for(int q=0;q<=2;q++)for(int p=0;p<=2;p++)
-            {float x=x0+(x1-x0)*p*.5f,z=z0+(z1-z0)*q*.5f;lat=Math.Min(lat,(float)Out(x,z));high=Math.Max(high,Hill(x,z));}
+            {float x=x0+(x1-x0)*p*.5f,z=z0+(z1-z0)*q*.5f;if(NearHill(x,z,34))return false;lat=Math.Min(lat,(float)Out(x,z));high=Math.Max(high,Hill(x,z));}
             return lat>=BeyondFrom&&lat<BeyondTo&&high<Climb;
         }
         // 1 in the middle of a quarter of offices, 0 far from it.
         private static double Busy(double x,double z)
         {
             double Near(double cx,double cz,double r)=>Math.Exp(-((x-cx)*(x-cx)+(z-cz)*(z-cz))/(2*r*r));
-            return SpatialCity.Seoul?Math.Max(Near(880,60,150),Math.Max(Near(-880,-90,130),Near(330,740,110))):Near(900,190,130);
+            return SpatialCity.Seoul?Math.Max(Near(1900,60,150),Math.Max(Near(-880,-90,130),Near(330,740,110))):Near(900,190,130);
         }
         private static Kind Choose(float x,float z,float lat)
         {

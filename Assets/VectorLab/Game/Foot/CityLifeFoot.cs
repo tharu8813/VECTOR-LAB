@@ -23,7 +23,10 @@ namespace VectorLab.Research
         private void GiveWay(Person p,ref TrafficVector wish)
         {
             if(!footOut)return;var gap=p.Position-footAt;double d=gap.Length;if(d>1.3||d<1e-3)return;
-            wish+=gap*((1.3-d)*1.1/d);if(TrafficVector.Dot(gap,wish)<0)wish+=wish.Normalized.Left*(-.7*(1.3-d));
+            wish+=gap*((1.3-d)*1.1/d);if(TrafficVector.Dot(gap,wish)>=0)return;
+            // To their right, but not off the kerb: then to the other side. Nobody walks through somebody.
+            var side=wish.Normalized.Left*-1;var beside=p.Position+side*.7;if(!p.Path.Exists(q=>q.OnRoad)&&SpatialCity.Curb(beside.X,beside.Z,out _,out _)>-.3)side*=-1;
+            wish+=side*((SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.8?1.3:.7)*(1.3-d));if(d<.5){double into=TrafficVector.Dot(wish,gap*(1/d));if(into<0)wish-=gap*(into/d);}
         }
     }
 }

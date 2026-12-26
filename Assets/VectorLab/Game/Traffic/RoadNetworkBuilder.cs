@@ -25,6 +25,10 @@ namespace VectorLab.Game.Traffic
         public void Connect(int a,int b,double speedLimit,int lanesEachWay=1,int priority=0,double side=0,double width=LaneWidth,TrafficVector[] middle=null)
             =>roads.Add(new Road{A=a,B=b,Limit=speedLimit,LanesEachWay=lanesEachWay,Priority=priority,Side=side,Width=width,Middle=middle});
 
+        // At the end of a road cars go round something in the middle instead of turning in a yard.
+        private readonly Dictionary<int,(double Radius,TrafficVector Middle)> loops=new Dictionary<int,(double,TrafficVector)>();
+        public void Loop(int node,double radius,TrafficVector middle)=>loops[node]=(radius,middle);
+
         public RoadNetwork Build()
         {
             var network=new RoadNetwork();var radius=new double[nodes.Count];
@@ -49,7 +53,7 @@ namespace VectorLab.Game.Traffic
                     if(entry.A!=n&&entry.B!=n)continue;
                     RoadLane[] incoming=entry.B==n?entry.FromA:entry.FromB;
                     int exits=0;foreach(var r in roads)if(r!=entry&&(r.A==n||r.B==n))exits++;
-                    if(exits==0){TurnAround(network,x,incoming,entry.B==n?entry.FromB:entry.FromA,entry.Priority);continue;}
+                    if(exits==0){TurnAround(network,x,incoming,entry.B==n?entry.FromB:entry.FromA,entry.Priority,loops.TryGetValue(n,out var loop)?loop:(0,default));continue;}
                     bool divided=controls[n]!=IntersectionControl.Signal&&widest>=DividedLanes&&exits>1,straight=false,left=false;int leftLanes=1;
                     foreach(var exit in roads)
                     {
@@ -156,14 +160,14 @@ namespace VectorLab.Game.Traffic
         }
 
         // The end of a road: swing out to the right, then turn left around a circle.
-        private static void TurnAround(RoadNetwork network,RoadIntersection x,RoadLane[] incoming,RoadLane[] outgoing,int priority)
+        private static void TurnAround(RoadNetwork network,RoadIntersection x,RoadLane[] incoming,RoadLane[] outgoing,int priority,(double Radius,TrafficVector Middle) round)
         {
-            const double swing=16,inner=7;
+            double swing=16,inner=7;
             TrafficVector d=incoming[0].EndDirection,right=d.Left*-1;
             for(int i=0;i<incoming.Length;i++)
             {
                 TrafficVector a=incoming[i].End,b=outgoing[i].Start;double r=inner+LaneWidth*i;
-                TrafficVector c=(a+b)*.5+d*swing,near=c+right*r,far=c-right*r;
+                TrafficVector c=(a+b)*.5+d*swing;if(round.Radius>0){r=round.Radius+LaneWidth*i;c=round.Middle;swing=(c-(a+b)*.5).Length-r;d=(c-(a+b)*.5).Normalized;right=d.Left*-1;}TrafficVector near=c+right*r,far=c-right*r;
                 var points=new List<TrafficVector>(Curve(a,a+d*(swing*.5),near-d*(swing*.5),near,12));
                 for(int k=1;k<16;k++){double t=Math.PI*k/16;points.Add(c+right*(r*Math.Cos(t))+d*(r*Math.Sin(t)));}
                 points.AddRange(Curve(far,far-d*(swing*.5),b+d*(swing*.5),b,12));

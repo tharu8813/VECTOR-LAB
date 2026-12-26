@@ -30,7 +30,8 @@ namespace VectorLab.Research
         }
         // The building comes first in every town.
         private static Site[] Lie()=>SpatialCity.Seoul?
-            new[]{new Site(8,250,SpatialCity.PavementWidth,true),new Site(8,346,SpatialCity.PavementWidth,false),new Site(10,-104,SpatialCity.PavementWidth,false),new Site(2,250,SpatialCity.NarrowPavement,false)}:
+            new[]{new Site(8,250,SpatialCity.PavementWidth,true),new Site(8,346,SpatialCity.PavementWidth,false),new Site(10,-104,SpatialCity.PavementWidth,false),new Site(2,250,SpatialCity.NarrowPavement,false),
+                new Site(19,61,SpatialCity.PavementWidth,true),new Site(20,-107,SpatialCity.PavementWidth,false),new Site(15,67,SpatialCity.NarrowPavement,false)}:
             new[]{new Site(9,-130,SpatialCity.PavementWidth,true),new Site(9,-5,SpatialCity.PavementWidth,false),new Site(10,-130,SpatialCity.PavementWidth,false),new Site(5,-100,SpatialCity.NarrowPavement,false)};
         public static Site[] Sites{get;private set;}=Lie();
         internal static void Relay(){Sites=Lie();Spaces=Lay();}

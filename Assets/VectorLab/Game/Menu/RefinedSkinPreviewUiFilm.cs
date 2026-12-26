@@ -40,7 +40,7 @@ namespace VectorLab.Research
             IEnumerator Settled(){while(Travelling)yield return null;}
             yield return Settled();if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-vector-people-film")>=0){yield return PeopleFilm();yield break;}yield return Wait(2);
             MenuCheckGo("Car");yield return Strip("02-car",4,.25f);MenuCheckGo("Weather");yield return Strip("03-weather",4,.3f);
-            MenuCheckGo("Map");while(gameSettings.LastMap!="City")menu.Adjust(1);yield return Strip("04-map",10,.5f);yield return Settled();yield return Wait(1.2f);yield return Strip("05-town",1,.1f);
+            MenuCheckGo("Map");while(gameSettings.LastMap!="Seoul")menu.Adjust(1);yield return Strip("04-map",10,.5f);yield return Settled();yield return Wait(1.2f);yield return Strip("05-town",1,.1f);
             MenuCheckPick("Settings");yield return Strip("06-settings",4,.12f);menu.Turn(1);menu.Turn(1);yield return Strip("06-picture",3,.12f);menu.Cancel();yield return Wait(.5f);
             MenuCheckGo("Start");yield return Wait(1.5f);yield return Strip("07-menu",1,.1f);MenuSubmit();yield return Strip("07-start",12,.2f);
             scriptedDrive=true;scriptedThrottle=.6f;yield return Wait(2.5f);yield return Strip("08-drive",1,.1f);
@@ -58,7 +58,7 @@ namespace VectorLab.Research
         private IEnumerator PeopleFilm()
         {
             IEnumerator Wait(float s){float until=Time.unscaledTime+s;while(Time.unscaledTime<until)yield return null;}
-            MenuCheckGo("Map");while(gameSettings.LastMap!="City")menu.Adjust(1);MenuCheckGo("Start");MenuSubmit();while(Travelling)yield return null;yield return Wait(3);
+            MenuCheckGo("Map");while(gameSettings.LastMap!="Seoul")menu.Adjust(1);MenuCheckGo("Start");MenuSubmit();while(Travelling)yield return null;yield return Wait(3);
             AskFoot();for(float until=Time.unscaledTime+20;Time.unscaledTime<until&&(boardWay!=0||!OnFoot);)yield return null;yield return Wait(1);
             // Beside the player, looking across the way they go.
             cityFixed=true;footScript=(default,false);var ahead=TrafficVector.FromAngle(DrivingAngle);

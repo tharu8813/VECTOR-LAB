@@ -433,7 +433,7 @@ namespace VectorLab.Research
             var car=d.Car;lit&=!car.Empty;if(DrawBody(d,share,eye,lit))return;Rest(d);
             CityLife.Pose(car,alpha,out var p,out double heading,out var v);
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
-            var place=new Vector3((float)p.X,0,(float)p.Z);float away=(place-eye).magnitude;bool seen=away<Far(car.Parked?FarParked:FarCar);
+            var place=new Vector3((float)p.X,(float)SpatialCityHill.Rise(p.X,p.Z,out double sx,out double sz),(float)p.Z);float away=(place-eye).magnitude;bool seen=away<Far(car.Parked?FarParked:FarCar);
             if(d.Root.activeSelf!=seen)d.Root.SetActive(seen);if(!seen)return;Cast(d.Renderer,away<CastCar);
             if(!car.Parked||!d.Placed)
             {
@@ -446,7 +446,7 @@ namespace VectorLab.Research
             t.localPosition=place;
             // The body dips a little when it brakes and pulls away.
             float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
-            t.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)))*Quaternion.Euler(dip,0,0);
+            t.localRotation=(sx==0&&sz==0?Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading))):Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz)))*Quaternion.Euler(dip,0,0);
             }
             d.Placed=car.Parked;
             }

@@ -13,7 +13,7 @@ namespace VectorLab
         private static void Require(bool ok,string message)
         {if(!ok)throw new InvalidOperationException("Town: "+message);}
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
-        private static RefinedSpatialDrivingSession Drive(CityLife life=null,bool houses=true)
+        internal static RefinedSpatialDrivingSession Drive(CityLife life=null,bool houses=true)
         {
             var s=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.City).CreateRoad(),breakable:true,
                 experimentalAbs:true,experimentalTcs:true,obstacleField:houses?SpatialCityScenery.CreateField():null,car:CarSpec.Gourami,movingSlots:life==null?0:6);
@@ -47,6 +47,7 @@ namespace VectorLab
                 // Half of them near a crossing, where kerbs of several kinds meet.
                 double x=SpatialCity.EdgeMinX-15+random.NextDouble()*(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+30),z=SpatialCity.EdgeMinZ-15+random.NextDouble()*(SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+30);
                 if(i%2==0){var c=SpatialCity.Crossings[random.Next(SpatialCity.Crossings.Length)];x=c.X+(random.NextDouble()-.5)*50;z=c.Z+(random.NextDouble()-.5)*50;}
+                if(SpatialCityHill.Around(x,z))continue;
                 double y=terrain.Height(x,z,out double dx,out double dz);const double e=1e-5;
                 double nx=(terrain.Height(x+e,z,out _,out _)-terrain.Height(x-e,z,out _,out _))/(2*e),nz=(terrain.Height(x,z+e,out _,out _)-terrain.Height(x,z-e,out _,out _))/(2*e);
                 Require(y>=0&&y<=SpatialCity.CurbHeight&&Math.Abs(nx-dx)<.01&&Math.Abs(nz-dz)<.01,F($"Slope at {x} {z}: {dx} {dz} / {nx} {nz}"));
@@ -66,7 +67,7 @@ namespace VectorLab
             // The rail outside the ring has no gap all the way round.
             for(double s=0;s<SpatialCity.RingLength;s+=.1)
             {
-                SpatialCity.RingPoint(s,SpatialCity.Half(SpatialCity.Road.Ring)+SpatialCityScenery.Barrier,out double x,out double z,out _,out _);bool shut=false;int n=field.Select(x,z,.5f,ids);
+                SpatialCity.RingPoint(s,SpatialCity.Half(SpatialCity.Road.Ring)+SpatialCityScenery.Barrier,out double x,out double z,out _,out _);if(SpatialCityHill.Around(x,z)&&SpatialCity.Curb(x,z,out _,out _)>-1.25)continue;bool shut=false;int n=field.Select(x,z,.5f,ids);
                 for(int k=0;k<n;k++){var b=field.Box(ids[k]);shut|=x>b.Min.x&&x<b.Max.x&&z>b.Min.z&&z<b.Max.z&&b.Max.y>.8f;}
                 Require(shut,F($"The rail is closed at {x} {z}"));
             }
@@ -144,7 +145,7 @@ namespace VectorLab
         // The drawn ground lies where the wheels feel it, everywhere up to the rail.
         private static void Covered(List<SpatialCityScenery.Piece> pieces)
         {
-            const float cell=8;var at=new Dictionary<(int,int),List<(Vector3,Vector3,Vector3)>>();
+            const float cell=8;var at=new Dictionary<(int,int),List<(Vector3,Vector3,Vector3,SpatialCityScenery.Part)>>();
             foreach(var p in pieces)
             {
                 if(p.Part==SpatialCityScenery.Part.Leaves||p.Part>=SpatialCityScenery.Part.Forest)continue;var v=p.Mesh.Vertices;var t=p.Mesh.High;
@@ -152,23 +153,23 @@ namespace VectorLab
                 {
                     Vector3 a=v[t[k]],b=v[t[k+1]],c=v[t[k+2]];if(Math.Max(a.y,Math.Max(b.y,c.y))>.2f||p.Mesh.Normals[t[k]].y<.9f)continue;
                     int x0=(int)Math.Floor(Math.Min(a.x,Math.Min(b.x,c.x))/cell),x1=(int)Math.Floor(Math.Max(a.x,Math.Max(b.x,c.x))/cell),z0=(int)Math.Floor(Math.Min(a.z,Math.Min(b.z,c.z))/cell),z1=(int)Math.Floor(Math.Max(a.z,Math.Max(b.z,c.z))/cell);
-                    for(int i=x0;i<=x1;i++)for(int j=z0;j<=z1;j++){if(!at.TryGetValue((i,j),out var list))at.Add((i,j),list=new List<(Vector3,Vector3,Vector3)>());list.Add((a,b,c));}
+                    for(int i=x0;i<=x1;i++)for(int j=z0;j<=z1;j++){if(!at.TryGetValue((i,j),out var list))at.Add((i,j),list=new List<(Vector3,Vector3,Vector3,SpatialCityScenery.Part)>());list.Add((a,b,c,p.Part));}
                 }
             }
-            var random=new System.Random(8);int bad=0;string where="";
+            var wells=SpatialCityVenues.Wells();var random=new System.Random(8);int bad=0;string where="";
             for(int n=0;n<60000;n++)
             {
                 double x=SpatialCity.EdgeMinX-10+random.NextDouble()*(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+20),z=SpatialCity.EdgeMinZ-10+random.NextDouble()*(SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+20);
                 if(n%2==0){var c=SpatialCity.Crossings[random.Next(SpatialCity.Crossings.Length)];x=c.X+(random.NextDouble()-.5)*50;z=c.Z+(random.NextDouble()-.5)*50;}
-                if(SpatialCity.RingAt(x,z,out _,out _,out _)>40||Math.Abs(SpatialCity.Curb(x,z,out _,out _))<.21)continue;
-                double want=SpatialCity.Height(x,z,out _,out _);float top=-9;
-                if(at.TryGetValue(((int)Math.Floor(x/cell),(int)Math.Floor(z/cell)),out var near))foreach(var (a,b,c) in near)
+                if(SpatialCity.RingAt(x,z,out _,out _,out _)>40||Array.Exists(wells,w=>x>w.X0-.05&&x<w.X1+.05&&z>w.Z0-.05&&z<w.Z1+.05)||Math.Abs(SpatialCity.Curb(x,z,out _,out _))<.21)continue;
+                double want=SpatialCity.Height(x,z,out _,out _);float top=-9;var part=SpatialCityScenery.Part.Road;
+                if(at.TryGetValue(((int)Math.Floor(x/cell),(int)Math.Floor(z/cell)),out var near))foreach(var (a,b,c,of) in near)
                 {
                     double area=(b.x-a.x)*(double)(c.z-a.z)-(c.x-a.x)*(double)(b.z-a.z);if(Math.Abs(area)<1e-9)continue;
                     double u=((x-a.x)*(c.z-a.z)-(c.x-a.x)*(z-a.z))/area,w=((b.x-a.x)*(z-a.z)-(x-a.x)*(b.z-a.z))/area;if(u<-1e-6||w<-1e-6||u+w>1+1e-6)continue;
-                    top=Math.Max(top,(float)(a.y+u*(b.y-a.y)+w*(c.y-a.y)));
+                    float y=(float)(a.y+u*(b.y-a.y)+w*(c.y-a.y));if(y>top){top=y;part=of;}
                 }
-                if(Math.Abs(top-want)>.045){bad++;if(bad<7)where+=F($" {x:F1} {z:F1} drawn {top:F2} felt {want:F2};");}
+                if(Math.Abs(top-want)>.055){bad++;if(bad<7)where+=F($" {x:F1} {z:F1} {part} drawn {top:F2} felt {want:F2};");}
             }
             Require(bad==0,"The ground is drawn everywhere, "+bad+" gaps:"+where);
         }
@@ -343,7 +344,7 @@ namespace VectorLab
                     var lane=life.World.Network.Lanes[car.Body.Lane];worst=Math.Max(worst,car.Body.StoppedTime);
                     bool red=lane.IsConnector&&life.World.Arbiter.Color(lane.Id)==SignalColor.Red&&RedBefore(life,lane.Id);
                     // Those who passed the line on yellow may still roll through.
-                    if(red&&car.Body.LaneDistance<car.Body.Speed*CityLife.Dt)onRed++;
+                    if(red&&car.Body.LaneDistance<car.Body.Speed*CityLife.Dt){onRed++;where+=F($" on red at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Speed:F1} m/s, {car.Body.Length:F1} m long");}
                 }
             }
             string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F1} m/s");

@@ -186,8 +186,11 @@ namespace VectorLab.Research
         // ---- around the city ----
 
         // The hill with the tower on it, straight ahead in the north, as seen from the start.
-        private const float PeakX=-70,PeakZ=850,PeakHigh=125;
-        private static float SeoulHill(double x,double z,double lat)
+        private const float PeakX=(float)SpatialCityHill.PeakX,PeakZ=(float)SpatialCityHill.PeakZ,PeakHigh=(float)SpatialCityHill.PeakHigh;
+        // How far the bare hill rises over the city.
+        internal static double Slope(double x,double z)=>Math.Max(0,Lift(x,z,SpatialCity.RingAt(x,z,out _,out _,out _)));
+        private static float SeoulHill(double x,double z,double lat)=>(float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+(SpatialCityHill.Around(x,z)?SpatialCityHill.Rise(x,z):Lift(x,z,lat)));
+        private static double Lift(double x,double z,double lat)
         {
             double Smooth(double t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
             double dx=(x-PeakX)/1.35,dz=z-PeakZ,near=Math.Exp(-(dx*dx+dz*dz)/(2*135*135));
@@ -195,15 +198,9 @@ namespace VectorLab.Research
             double far=Math.Max(Smooth((-z-760)/300),Smooth((-x-840)/330)*Smooth((z+100)/500)),wave=.72+.2*Math.Sin(x*.0083+z*.0051+1)+.12*Math.Sin(x*.021-z*.0157)+.06*Math.Sin(z*.043+x*.031);
             // Lower ones close the view on the other sides, behind the last houses.
             far=Math.Max(far,.40*Smooth((lat-410)/190));
-            return (float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+Smooth((lat-60)/140)*(PeakHigh*near*(.94+.06*wave)+165*far*wave));
-        }
-        private static void HillTower()
-        {
-            var foot=new Vector3(PeakX,Hill(PeakX,PeakZ)-3,PeakZ);
-            void Ring(float y0,float y1,float r0,float r1,Part part)=>bars.Add((foot+Vector3.up*y0,foot+Vector3.up*y1,r0,r1,part,20));
-            Ring(0,9,16,16,Part.Trim);Ring(9,10,17.5f,17.5f,Part.Wall);Ring(0,82,4.6f,3.6f,Part.Wall);Ring(74,80,4,11,Part.Trim);Ring(80,85,11.5f,11.5f,Part.Panel);Ring(85,87,12,12,Part.Trim);Ring(87,92,10.5f,10.5f,Part.Panel);Ring(92,95,11,6,Part.Trim);
-            Ring(95,107,3,2.6f,Part.Wall);for(int k=0;k<6;k++)Ring(107+k*7,114+k*7,1.5f-k*.2f,1.3f-k*.2f,k%2==0?Part.Red:Part.LineWhite);
-            Ring(84.6f,85,11.8f,11.8f,Part.Lamp);
+            // The hill with the tower stands alone; a valley lies behind it.
+            far*=Smooth((Math.Sqrt(dx*dx+dz*dz)-290)/200);
+            return Smooth((lat-60)/140)*(PeakHigh*near*(.94+.06*wave)+165*far*wave);
         }
         private static void SeoulSurroundings()
         {
@@ -235,17 +232,17 @@ namespace VectorLab.Research
             }
             // Outside: walls against the noise, a line of trees, and the city that goes on in all directions.
             screens.Clear();
-            foreach(var part in new[]{(640f,-260f,640f,20f),(640f,170f,605f,390f),(440f,490f,240f,490f),(-330f,490f,-480f,490f),(-650f,250f,-650f,170f),(-650f,40f,-650f,-260f)})
+            foreach(var part in new[]{(1670f,-260f,1670f,20f),(1670f,170f,1640f,360f),(1450f,490f,1280f,490f),(620f,490f,240f,490f),(-330f,490f,-480f,490f),(-650f,250f,-650f,170f),(-650f,40f,-650f,-260f)})
             {
                 SpatialCity.RingAt(part.Item1,part.Item2,out double at0,out _,out _);SpatialCity.RingAt(part.Item3,part.Item4,out double at1,out _,out _);if(at1<at0)at1+=SpatialCity.RingLength;screens.Add((at0,at1));
             }
             for(int k=0;k<560;k++)
             {
                 double s=dice.Next()*SpatialCity.RingLength,across=ring+(Screened(s)?6:4.5)+36*dice.Next();SpatialCity.RingPoint(s,across,out double x,out double z,out _,out _);
-                if(SpatialCity.RingAt(x,z,out _,out _,out _)<across-.5||!Room((float)x,(float)z,3.6f))continue;Plant((float)x,(float)z,dice.Range(6,11),false);
+                if(SpatialCity.RingAt(x,z,out _,out _,out _)<across-.5||NearHill(x,z,9)||!Room((float)x,(float)z,3.6f))continue;Plant((float)x,(float)z,dice.Range(6,11),false);
             }
             Beyond(1098963533);
-            HillTower();Closed();
+            HillRoad();Closed();
         }
     }
 }

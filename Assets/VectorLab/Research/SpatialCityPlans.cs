@@ -6,7 +6,8 @@ namespace VectorLab.Research
     // drawing and the traffic all ask the same kerbs.
     public static partial class SpatialCity
     {
-        // Town is the small town with its old centre; Seoul has boulevards of ten lanes between towers.
+        // Seoul is the city of the game: boulevards of ten lanes between towers, and the old town beside it.
+        // Town is that old town alone, kept as a small place for the checks.
         public enum Plan { Town, Seoul }
         // Lanes of the wide roads of Seoul are narrower than those of the town.
         public const double CityLane=3.3,WidePavement=6;
@@ -73,35 +74,72 @@ namespace VectorLab.Research
             };
         }
 
-        // Two boulevards of ten lanes cross in the middle, roads of six lanes run around the quarters
-        // between them, and narrow streets with shops and homes fill these.
+        // The one big city. In the west and the middle two boulevards of ten lanes cross, roads of six lanes run around the quarters
+        // between them, and narrow streets with shops and homes fill these. East of it, along the same boulevard, lies the old town with
+        // its lanes, its shopping streets and its offices, and south of that a new quarter.
+        private const int OldFrom=10;
+        private const double OldEdge=490,OldSouth=-155;
         private static Layout SeoulPlan()
         {
             // The outer one of five lanes lies at x=0, where the car starts.
             const double start=-4.5*CityLane;
+            // Lines in z: streets of the middle, of the old town, or of both.
+            var z=new double[]{-345,-250,-155,-60,25,110,176,205,232,300,395};
+            bool Middle(int j)=>j!=4&&j!=6&&j!=8;bool Old(int j)=>j>1&&j!=7;
+            var kindX=new[]{Road.Avenue,Road.Lane,Road.Main,Road.Bays,Road.Lane,Road.Boulevard,Road.Lane,Road.Bays,Road.Main,Road.Lane,Road.Avenue,
+                Road.Lane,Road.Lane,Road.Street,Road.Lane,Road.Street,Road.Bays,Road.Avenue,Road.Bays,Road.Street,Road.Street,Road.Bays,Road.Street};
             return new Layout
             {
-                X=new[]{-505,-410,-315,-215,-115,start,90,185,285,385,490},
-                Z=new double[]{-345,-250,-155,-60,110,205,300,395},
-                KindX=new[]{Road.Avenue,Road.Lane,Road.Main,Road.Bays,Road.Lane,Road.Boulevard,Road.Lane,Road.Bays,Road.Main,Road.Lane,Road.Avenue},
-                KindZ=new[]{Road.Avenue,Road.Lane,Road.Main,Road.Lane,Road.Boulevard,Road.Bays,Road.Main,Road.Avenue},
-                AvenueX=5,AvenueZ=4,HomesEnd=0,RingLanes=3,MiddleX=-7,MiddleZ=25,Wide=true,
-                // Room for flats in the south west and a park in the north east.
-                HasZ=(i,k)=>!(i==1&&k<2||i==9&&(k==4||k==5)),
-                HasX=(j,k)=>!(j==1&&k<2||j==5&&k>7),
+                X=new[]{-505,-410,-315,-215,-115,start,90,185,285,385,490,556.75,617.75,679.75,740.75,798.75,888.75,978.75,1068.75,1158.75,1278.75,1398.75,1518.75},
+                Z=z,KindX=kindX,
+                KindZ=new[]{Road.Avenue,Road.Lane,Road.Main,Road.Bays,Road.Street,Road.Boulevard,Road.Lane,Road.Bays,Road.Bays,Road.Main,Road.Avenue},
+                AvenueX=5,AvenueZ=5,HomesEnd=15,RingLanes=3,MiddleX=(-650+1670)*.5,MiddleZ=25,Wide=true,
+                HasZ=(i,k)=>
+                {
+                    // Room for flats in the south west and a park in the north east of the middle.
+                    if(i<OldFrom)return !(i==1&&k<2||i==9&&z[k]>=110&&z[k]<300);
+                    // The new quarter has wider blocks; the school, the garden and the park of the old town reach over a street.
+                    if(k<2)return i!=11&&i!=13&&i!=15;
+                    return !(i==11&&k==2||i==14&&k==8||i==21&&(k==5||k==6||k==7));
+                },
+                HasX=(j,k)=>k<OldFrom?Middle(j)&&!(j==1&&k<2||j==7&&k>7):j<2?true:Old(j)&&!(j==6&&k>=15),
                 Use=(i,j)=>
                 {
-                    if(i>7&&(j==4||j==5))return District.Park;
-                    if(i<2&&j<2||i==9&&j<2||i==0&&(j==3||j==4||j==6)||i>7&&j==6)return District.Estate;
-                    if(i==8&&j==1)return District.School;if(i==2&&j==5)return District.Garden;
-                    if(i==4||i==5||(j==3||j==4)&&i<9)return District.Towers;
-                    if(i<2||(i==2||i==3)&&j==0)return District.Homes;
-                    return j==6||i>7?District.Offices:District.Centre;
+                    double at=(z[j]+z[j+1])*.5;
+                    if(i>=OldFrom)
+                    {
+                        int o=i-OldFrom;if(j<2)return o<2||o==5||o==4||o>10?District.Estate:o==6||o==7?District.Centre:o<4?District.Homes:District.Offices;
+                        if(o<5)return j==2&&o<2?District.School:j==8&&o>2?District.Garden:j==9||j==2?District.Estate:District.Homes;
+                        if(o<9)return o==6&&at>110&&at<232?District.Park:o==8&&at>300||o==5&&j==2?District.Estate:District.Centre;
+                        return o>9&&at>110&&at<232?District.Park:o==11&&at>232?District.Estate:District.Offices;
+                    }
+                    // The rows of the middle: south, second, third, along the boulevard on both sides, and two in the north.
+                    int row=at<-250?0:at<-155?1:at<-60?2:at<110?3:at<205?4:at<300?5:6;
+                    if(i>7&&(row==4||row==5))return District.Park;
+                    if(i<2&&row<2||i==9&&row<2||i==0&&(row==3||row==4||row==6)||i>7&&row==6)return District.Estate;
+                    if(i==8&&row==1)return District.School;if(i==2&&row==5)return District.Garden;
+                    if(i==4||i==5||(row==3||row==4)&&i<9)return District.Towers;
+                    if(i<2||(i==2||i==3)&&row==0)return District.Homes;
+                    return row==6||i>7?District.Offices:District.Centre;
                 },
-                Walk=(i,j)=>i==4||i==5||(j==3||j==4)&&i>0&&i<8||i==8&&j==3?WidePavement:i<2&&(j==2||j==5)||i==1&&j==6||(i==2||i==3)&&j==0?NarrowPavement:PavementWidth,
-                Gates=new[]{(1,5),(1,2),(3,5),(3,8),(0,4),(2,4)},
-                Course=new double[,]{{-650,-440,150},{-230,-440,240},{-130,-480,240},{70,-480,240},{170,-440,240},{640,-440,150},{640,300,180},{560,490,150},{170,490,240},{70,450,240},{-130,450,240},{-230,490,240},{-650,490,150}}
+                Walk=(i,j)=>
+                {
+                    double at=(z[j]+z[j+1])*.5;if(i>=OldFrom)return i<15&&j>1?NarrowPavement:PavementWidth;
+                    int row=at<-250?0:at<-155?1:at<-60?2:at<110?3:at<205?4:at<300?5:6;
+                    return i==4||i==5||(row==3||row==4)&&i>0&&i<8||i==8&&row==3?WidePavement:i<2&&(row==2||row==5)||i==1&&row==6||(i==2||i==3)&&row==0?NarrowPavement:PavementWidth;
+                },
+                Gates=new[]{(1,5),(1,2),(1,13),(1,17),(3,5),(3,8),(3,17),(3,21),(0,5),(2,5)},
+                Course=new double[,]{{-650,-440,150},{-230,-440,240},{-130,-480,240},{70,-480,240},{170,-440,240},{730,-440,240},{830,-480,240},{1130,-480,240},{1230,-440,240},{1670,-440,150},
+                    {1670,300,180},{1590,490,150},{1220,490,240},{1120,450,240},{880,450,240},{780,490,240},{170,490,240},{70,450,240},{-130,450,240},{-230,490,240},{-650,490,150}}
             };
         }
+        // Does this block belong to the old town in the east of the city? It is built as that was before both became one.
+        public static bool OldTown(Block b)=>!Seoul||b.I0>=OldFrom&&b.J0>1;
+        public static bool OldTown(double x,double z)=>!Seoul||x>OldEdge+1&&z>=OldSouth-1;
+        // The first line in x of the old town, and its avenue.
+        public static int OldLine=>Seoul?OldFrom:0;
+        public static int OldAvenue=>OldLine+7;
+        // Around these the places to go to gather.
+        public static (double X,double Z)[] Hearts=>Seoul?new[]{(-7.0,25.0),(960.0,70.0)}:new[]{(plan.MiddleX,plan.MiddleZ)};
     }
 }

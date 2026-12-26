@@ -9,12 +9,12 @@ namespace VectorLab.Research
     public static partial class SpatialCityScenery
     {
         private const float Depth=17;
-        private static bool Busy(SpatialCity.Road road)=>road==SpatialCity.Road.Avenue||road==SpatialCity.Road.Bays;
+        private static bool Busy(SpatialCity.Road road)=>road==SpatialCity.Road.Avenue||road==SpatialCity.Road.Bays||Wide(road);
         private static void Fill(SpatialCity.Block b){var since=new Before(true);Build(b);Stations(b,since);CarParks(b,since);Venues(b,since);}
         private static void Build(SpatialCity.Block b)
         {
             float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;
-            if(SpatialCity.Seoul&&BuildSeoul(b,x0,x1,z0,z1))return;
+            if(!SpatialCity.OldTown(b)&&BuildSeoul(b,x0,x1,z0,z1))return;
             switch(b.Use)
             {
                 case SpatialCity.District.Park:Park(b,x0,x1,z0,z1);break;
@@ -33,7 +33,7 @@ namespace VectorLab.Research
                 case SpatialCity.District.Offices:Offices(b,x0,x1,z0,z1);break;
                 default:
                     void Side(bool alongZ,float from,float to,float near,float far,int front,bool avenue,int first,int last)=>Row(alongZ,from,to,near,far,front,avenue?5:2,avenue?8:4,avenue?26:21,first,last);
-                    Side(true,z0,z1,x0,x0+Depth,0,b.I0==SpatialCity.AvenueX,2,3);Side(true,z0,z1,x1,x1-Depth,1,b.I1==SpatialCity.AvenueX,2,3);
+                    Side(true,z0,z1,x0,x0+Depth,0,b.I0==SpatialCity.OldAvenue,2,3);Side(true,z0,z1,x1,x1-Depth,1,b.I1==SpatialCity.OldAvenue,2,3);
                     Side(false,x0+Depth+.5f,x1-Depth-.5f,z0,z0+Depth,2,b.J0==SpatialCity.AvenueZ,-1,-1);
                     Side(false,x0+Depth+.5f,x1-Depth-.5f,z1,z1-Depth,3,b.J1==SpatialCity.AvenueZ,-1,-1);
                     break;
@@ -45,7 +45,7 @@ namespace VectorLab.Research
         private static void Homes(SpatialCity.Block b,float x0,float x1,float z0,float z1)
         {
             const float deep=12.5f;
-            bool left=Busy(SpatialCity.KindX(b.I0))||b.I0==3,right=Busy(SpatialCity.KindX(b.I1))||b.I1==3||b.I1==SpatialCity.HomesEnd,low=Busy(SpatialCity.KindZ(b.J0)),high=Busy(SpatialCity.KindZ(b.J1));
+            int main=SpatialCity.OldLine+3;bool left=Busy(SpatialCity.KindX(b.I0))||b.I0==main,right=Busy(SpatialCity.KindX(b.I1))||b.I1==main||b.I1==SpatialCity.HomesEnd,low=Busy(SpatialCity.KindZ(b.J0)),high=Busy(SpatialCity.KindZ(b.J1));
             // Small shops with flats above them along the wider streets.
             if(left)Row(true,z0,z1,x0,x0+deep,0,1,3,17,low?2:-2,high?3:-2);
             if(right)Row(true,z0,z1,x1,x1-deep,1,1,3,17,low?2:-2,high?3:-2);
@@ -411,8 +411,8 @@ namespace VectorLab.Research
                 for(double s=0;s<SpatialCity.RingLength;)
                 {
                     bool bend=SpatialCity.RingCurvature(s)!=0;SpatialCity.RingPoint(s,lat,out double x,out double z,out double dx,out double dz);
-                    bool square=Math.Min(Math.Abs(dx),Math.Abs(dz))<1e-6;double length=!bend&&square&&SpatialCity.RingCurvature(s+8)==0?8:step;
-                    if(outer||Railed(s+length*.5))
+                    bool square=Math.Min(Math.Abs(dx),Math.Abs(dz))<1e-6;double length=!bend&&square&&SpatialCity.RingCurvature(s+8)==0&&!NearHill(x,z,12)?8:step;
+                    SpatialCity.RingPoint(s+length*.5,lat,out double hx,out double hz,out _,out _);if(outer?SpatialCity.Curb(hx,hz,out _,out _)<-1.2:Railed(s+length*.5))
                     {
                         // On the outside of a bend the pieces have further to reach.
                         double reach=length*.5*(SpatialCity.Seoul?1+Math.Abs(lat*SpatialCity.RingCurvature(s+length*.5)):1)+.05;
@@ -432,12 +432,12 @@ namespace VectorLab.Research
             for(int k=0;k<n;k++)
             {
                 double s=(k+.5)*SpatialCity.RingLength/n;int side=k%2==0?1:-1;SpatialCity.RingPoint(s,side*(half+Behind),out double x,out double z,out double dx,out double dz);
-                if(NearGate((float)x,(float)z,side>0?16:6))continue;Lamp(new Vector3((float)x,Base,(float)z),new Vector3((float)-dz,0,(float)dx)*side,9.2f,3.6f);
+                if(NearGate((float)x,(float)z,side>0?16:6)||NearHill(x,z,2))continue;Lamp(new Vector3((float)x,Base,(float)z),new Vector3((float)-dz,0,(float)dx)*side,9.2f,3.6f);
             }
             void Sign(double s,int side,Plate plate,int picture,float size,float high)
             {
                 if(side>0&&Screened(s))high=Math.Max(high,4.4f);
-                SpatialCity.RingPoint(s,side*(half+Behind),out double x,out double z,out double dx,out double dz);
+                SpatialCity.RingPoint(s,side*(half+Behind),out double x,out double z,out double dx,out double dz);if(NearHill(x,z,1.5))return;
                 // On the right of those who come: along the ring outside, against it inside.
                 Post(new Vector3((float)x,Base,(float)z),new Vector3((float)-dx,0,(float)-dz)*side,plate,picture,size,high);
             }
@@ -462,7 +462,7 @@ namespace VectorLab.Research
         private static void RoadSigns(SpatialCity.Link l)
         {
             if(SpatialCity.Seoul&&Wide(l.Kind))Overhead(l);
-            double half=SpatialCity.Half(l.Kind);bool homes=l.A.X<SpatialCity.RoadX[SpatialCity.HomesEnd]-1&&l.B.X<SpatialCity.RoadX[SpatialCity.HomesEnd]+1;
+            double half=SpatialCity.Half(l.Kind);bool homes=SpatialCity.OldTown(l.A.X,l.A.Z)&&SpatialCity.OldTown(l.B.X,l.B.Z)&&l.A.X<SpatialCity.RoadX[SpatialCity.HomesEnd]-1&&l.B.X<SpatialCity.RoadX[SpatialCity.HomesEnd]+1;
             void Sign(bool up,double off,Plate plate,int picture)
             {
                 // Beside the lane of those who drive that way, right behind the crossing they come from.

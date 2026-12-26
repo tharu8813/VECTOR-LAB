@@ -30,6 +30,17 @@ namespace VectorLab.Research
         }
         private static readonly Stop[] Stops=
         {
+            // The big city: from high above, the road up the hill, the place at its top and where the old town begins.
+            new Stop{Name="40-hill",Map=SpatialMap.Seoul,Eye=new Vector3(-14.85f,60,330),Aim=new Vector3(-50,60,800)},
+            new Stop{Name="41-mouth",Map=SpatialMap.Seoul,Eye=new Vector3(-12,2.2f,436),Aim=new Vector3(-12,8,520)},
+            new Stop{Name="42-climb",Map=SpatialMap.Seoul,Eye=new Vector3(120,75,560),Aim=new Vector3(60,30,680)},
+            new Stop{Name="43-top",Map=SpatialMap.Seoul,Eye=new Vector3(-130,135,920),Aim=new Vector3(-66,118,845)},
+            new Stop{Name="44-tower",Map=SpatialMap.Seoul,Eye=new Vector3(-108,107.8f,846),Aim=new Vector3(-70,124,850)},
+            new Stop{Name="45-view",Map=SpatialMap.Seoul,Eye=new Vector3(-66,109,812),Aim=new Vector3(-20,60,400)},
+            new Stop{Name="46-old-town",Map=SpatialMap.Seoul,Eye=new Vector3(470,45,60),Aim=new Vector3(760,0,120)},
+            new Stop{Name="47-old-centre",Map=SpatialMap.Seoul,Eye=new Vector3(976,1.8f,60),Aim=new Vector3(974,3,130)},
+            new Stop{Name="48-road-up",Map=SpatialMap.Seoul,Eye=new Vector3(229.5f,31.5f,800),Aim=new Vector3(222,35,870)},
+            new Stop{Name="49-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-108,107.8f,846),Aim=new Vector3(-70,130,850)},
             new Stop{Name="01-store",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,3.6f,-55)},
             new Stop{Name="02-avenue",Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
             new Stop{Name="03-park",Eye=new Vector3(-50,1.7f,63),Aim=new Vector3(-50,1.1f,76)},

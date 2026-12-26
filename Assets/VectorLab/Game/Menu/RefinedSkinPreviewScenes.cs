@@ -71,8 +71,8 @@ namespace VectorLab.Research
         {
             if(menu==null){NextMap();return;}
             if(!SpatialFlatRoad||journey!=null)return;
-            var next=(SpatialMap)(((int)spatialMap+1)%MapNames.Length);
-            Travel(SceneCurtain.Kind.Travel,()=>{spatialMap=next;gameSettings.LastMap=MapNames[(int)next];MarkMenuDirty();cameraOrbit.Center();},()=>Intro());
+            var next=(SpatialMap)Enum.Parse(typeof(SpatialMap),MapNames[(Array.IndexOf(MapNames,MapName(spatialMap))+1)%MapNames.Length]);
+            Travel(SceneCurtain.Kind.Travel,()=>{spatialMap=next;gameSettings.LastMap=MapName(next);MarkMenuDirty();cameraOrbit.Center();},()=>Intro());
             journey.Title=PlayerText("Map."+next);
         }
         // Another view of the car. Into the cabin and out of it there is no way through the roof: a blink.

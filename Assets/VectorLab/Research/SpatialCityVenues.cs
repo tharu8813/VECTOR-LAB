@@ -128,12 +128,14 @@ namespace VectorLab.Research
         private static Site[] Lie()
         {
             var list=new List<Site>();uint state=977;float Next(){state=unchecked(state*1664525u+1013904223u);return (state>>8)/16777216f;}
-            for(int turn=0;turn<3;turn++)foreach(var d in Designs)
+            var hearts=SpatialCity.Hearts;
+            for(int turn=0;turn<6;turn++)foreach(var d in Designs)
             {
-                if(turn>=d.Count)continue;Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
+                // The city has twice as many of everything, in turns in the middle and in the old town; the underground keeps its three stops.
+                if(turn>=d.Count*(SpatialCity.Seoul&&d.Sort!=Sort.Metro?2:1))continue;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
                 foreach(var b in SpatialCity.Blocks)
                 {
-                    if(b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.Estate&&!SpatialCity.Seoul)continue;
+                    if(b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.Estate&&SpatialCity.OldTown(b))continue;
                     float x0=(float)(b.X0+b.Walk),x1=(float)(b.X1-b.Walk),z0=(float)(b.Z0+b.Walk),z1=(float)(b.Z1-b.Walk);
                     for(int side=0;side<4;side++)
                     {
@@ -145,7 +147,7 @@ namespace VectorLab.Research
                             float n0=side==0?x0:side==1?x1-deep:side==2?z0:z1-deep,n1=n0+deep;float gx0=side<2?n0:a,gx1=side<2?n1:a+wide,gz0=side<2?a:n0,gz1=side<2?a+wide:n1;
                             if(Taken(gx0-(side==0?6:0),gx1+(side==1?6:0),gz0-(side==2?6:0),gz1+(side==3?6:0),1.5f))continue;double near=90;bool free=true;double mx=(gx0+gx1)*.5,mz=(gz0+gz1)*.5;
                             foreach(var s in list){if(gx1>s.GX0-8&&gx0<s.GX1+8&&gz1>s.GZ0-8&&gz0<s.GZ1+8){free=false;break;}double dx=s.Middle.x-mx,dz=s.Middle.z-mz,far=Math.Sqrt(dx*dx+dz*dz);near=Math.Min(near,s.Sort==d.Sort?far*.35:far);}
-                            if(!free)continue;double away=Math.Sqrt((mx-SpatialCity.MiddleX)*(mx-SpatialCity.MiddleX)+(mz-SpatialCity.MiddleZ)*(mz-SpatialCity.MiddleZ)),score=busy+near*.30-away*.05+Next()*7;if(score<=most)continue;most=score;
+                            if(!free)continue;double away=Math.Sqrt((mx-heart.X)*(mx-heart.X)+(mz-heart.Z)*(mz-heart.Z)),score=busy+near*.30-away*.05+Next()*7;if(score<=most)continue;most=score;
                             var s2=best=new Site{Design=d,Side=side,Block=b.Id,Walk=b.Walk,GX0=gx0,GX1=gx1,GZ0=gz0,GZ1=gz1};float inner=lot?d.Deep:0;
                             if(lot){float edge=(float)b.X1,m=(float)mz;s2.Kerb=edge;s2.X1=edge-Math.Max(LotBack,(float)b.Walk+.6f);s2.X0=s2.X1-d.Deep;s2.Z0=m-d.Wide*.5f;s2.Z1=m+d.Wide*.5f;s2.GX1=x1;s2.GX0=edge-LotDeep;}
                             else{s2.X0=side==0?gx0+d.Setback:gx0;s2.X1=side==1?gx1-d.Setback:gx1;s2.Z0=side==2?gz0+d.Setback:gz0;s2.Z1=side==3?gz1-d.Setback:gz1;s2.Kerb=(float)(side==0?b.X0:side==1?b.X1:side==2?b.Z0:b.Z1);}
