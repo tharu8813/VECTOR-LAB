@@ -93,6 +93,12 @@ namespace VectorLab.Research
             var end=SpatialCityHill.Points[SpatialCityHill.Points.Length-1];double gate=Math.Atan2(-end.Dz,-end.Dx);var list=new List<double>();for(int g=0;g<4;g++)for(int i=0;i<9;i++)list.Add(gate+Math.PI*(.36+g*.36)+i*2.56/38);return list;
         }
         // What stands along the road and at the top.
+        // Those who stand in the hall of the tower and on its deck.
+        private static void TowerPeople()
+        {
+            if(!SpatialCityHill.Here)return;int look=0;foreach(bool deck in new[]{false,true})foreach(var p in SpatialCityTower.Room(deck,true).Spots)
+            {var at=SpatialCityTower.At(p.X-SpatialCityTower.Wide,p.Z-SpatialCityTower.Wide,deck?SpatialCityTower.High:SpatialCityTower.Low);var way=SpatialCityTower.Turn(p.Way);guests.Add(new Guest(at,Math.Atan2(way.z,way.x),((++look*7919)>>3)%997,p.Kind,p.Staff));}
+        }
         private static void HillRoad()
         {
             if(!SpatialCityHill.Here)return;const double half=SpatialCityHill.Half,verge=SpatialCityHill.Verge;
@@ -139,17 +145,33 @@ namespace VectorLab.Research
             for(int i=0;i<4;i++){double a=gate+(i*3+2.5)*Math.PI/7,r=SpatialCityHill.Island-1.1;Lamp(At(a,r),(At(a,r)-top).normalized,5.6f,2.6f);a+=Math.PI/7;Lamp(At(a,18.6),(top-At(a,18.6)).normalized,PathLamp,.5f);}
             // The tower: a round hall of glass at its foot, the shaft, two decks with windows all round, and the mast.
             void Drum(float y0,float y1,float r0,float r1,Part part,int sides=36)=>bars.Add((top+Vector3.up*y0,top+Vector3.up*y1,r0,r1,part,sides));
-            Drum(-1,.5f,13,13,Part.Trim);Drum(.5f,4.6f,11.4f,11.4f,Part.Panel);Drum(4.42f,4.56f,11.46f,11.46f,Part.Lamp);Drum(4.6f,5.4f,13.6f,13.6f,Part.Trim);Drum(5.4f,8.6f,9.4f,9.4f,Part.Panel);Drum(8.6f,9.3f,10.6f,10.6f,Part.Trim);
-            for(int i=0;i<24;i++){double a=i*Math.PI/12;bars.Add((At(a,11.55,.5f),At(a,11.55,4.6f),.11f,.11f,Part.Trim,6));bars.Add((At(a,13.2,4.55f),At(a,13.2,4.62f),.09f,.09f,Part.Lamp,8));}
-            Drum(5,84,4.4f,3.3f,Part.Wall);foreach(int i in new[]{0,1,2,3,4,5}){double a=i*Math.PI/3;bars.Add((At(a,4.45,9),At(a,3.35,84),.16f,.13f,Part.Lamp,6));}
-            Drum(76,82,3.4f,10.4f,Part.Trim);Drum(82,86.2f,11,11.4f,Part.Glass);Drum(86.2f,87.2f,12.2f,12.2f,Part.Trim);Drum(87.2f,91,11,10.4f,Part.Glass);Drum(91,92,11.3f,11.3f,Part.Trim);Drum(92,96,9.8f,5,Part.Trim);
-            Drum(86.9f,87.25f,12.3f,12.3f,Part.Lamp);Drum(81.6f,81.95f,11.1f,11.1f,Part.Lamp);
+            // What the lift goes through has no lid across the shaft, only a ring.
+            void Lid(float y,float r0,float r1,Part part){for(int i=0;i<36;i++){double a=gate+i*Math.PI/18,b=a+Math.PI/18;slopes.Add((At(a,r0,y),At(a,r1,y),At(b,r1,y),At(b,r0,y),Vector3.up,part));}}
+            void Open(float y0,float y1,float r0,float r1,Part part,float inner){Drum(y0,y1,r0,r1,part,-36);if(inner<r1)Lid(y1,inner,r1,part);}
+            Open(-1,.5f,13,13,Part.Trim,2.6f);Open(4.42f,4.56f,11.46f,11.46f,Part.Lamp,99);Open(4.6f,5.4f,13.6f,13.6f,Part.Trim,9.3f);Open(5.4f,8.6f,9.4f,9.4f,Part.Panel,99);Open(8.6f,9.3f,10.6f,10.6f,Part.Trim,4.2f);
+            // The glass of the hall leaves room for the door.
+            for(int i=0;i<36;i++){double a=gate+(i-.5)*Math.PI/18,b=a+Math.PI/18;float y=i==0?SpatialCityTower.EntryHigh+.5f:.5f;slopes.Add((At(a,11.4,y),At(a,11.4,4.6f),At(b,11.4,4.6f),At(b,11.4,y),(At((a+b)/2,1)-top),Part.Panel));}
+            for(int i=0;i<24;i++){double a=gate+(i+.5)*Math.PI/12;bars.Add((At(a,11.55,.5f),At(a,11.55,4.6f),.11f,.11f,Part.Trim,6));bars.Add((At(a,13.2,4.55f),At(a,13.2,4.62f),.09f,.09f,Part.Lamp,8));}
+            Drum(5,82.2f,4.4f,3.32f,Part.Wall,-36);foreach(int i in new[]{0,1,2,3,4,5}){double a=gate+(i+.5)*Math.PI/3;bars.Add((At(a,4.45,9),At(a,3.37,82.2f),.16f,.13f,Part.Lamp,6));}
+            Drum(76,82,3.4f,10.4f,Part.Trim,-36);Lid(82,10.3f,11,Part.Trim);Drum(82,86.2f,11,11.4f,Part.Glass,-36);
+            // The lift looks out at the back of the shaft.
+            {var back=new Vector3(-(float)Math.Cos(gate),0,-(float)Math.Sin(gate));var side=new Vector3(-back.z,0,back.x);float R(float y)=>4.4f-(y-5)*.01399f+.03f;for(float y=SpatialCityTower.GlassLow;y<SpatialCityTower.GlassHigh-1;y+=4.08f){float e=Math.Min(SpatialCityTower.GlassHigh,y+4.08f);Vector3 Q(float s,float h)=>top+back*R(h)+side*s+Vector3.up*h;slopes.Add((Q(-1.3f,y),Q(-1.3f,e),Q(1.3f,e),Q(1.3f,y),back,Part.Glass));bars.Add((Q(-1.3f,y),Q(1.3f,y),.06f,.06f,Part.Trim,6));foreach(int s in new[]{-1,1})bars.Add((Q(s*1.32f,y),Q(s*1.32f,e),.08f,.08f,Part.Trim,6));}}
+           Drum(86.2f,87.2f,12.2f,12.2f,Part.Trim);Drum(87.2f,91,11,10.4f,Part.Glass);Drum(91,92,11.3f,11.3f,Part.Trim);Drum(92,96,9.8f,5,Part.Trim);
+            Drum(86.9f,87.25f,12.3f,12.3f,Part.Lamp);Drum(81.6f,81.95f,11.1f,11.1f,Part.Lamp,-36);Lid(81.95f,10.2f,11.1f,Part.Lamp);
             Drum(96,108,2.8f,2.4f,Part.Wall,16);for(int k=0;k<6;k++)Drum(108+k*8,116+k*8,1.4f-k*.19f,1.2f-k*.19f,k%2==0?Part.Red:Part.LineWhite,12);foreach(float y in new[]{120f,140f,156.6f})bits.Add((top+Vector3.up*y,Vector3.one*.9f,Part.Red));
-            // Solid as eight walls round the hall.
-            for(int i=0;i<16;i++){double a=(i+.5)*Math.PI/8;var way=new Vector3((float)-Math.Sin(a),0,(float)Math.Cos(a));poles.Add(StaticBoxContact.Turned(At(a,12.4,2),new Vector3(2.7f,3,.45f),way));}
+            // Solid as walls round the hall; people walk through the one before the door.
+            for(int i=0;i<16;i++){double a=gate+i*Math.PI/8;var way=new Vector3((float)-Math.Sin(a),0,(float)Math.Cos(a));poles.Add(StaticBoxContact.Turned(At(a,12.4,2),new Vector3(2.7f,3,.45f),way));}
             // The way in, with steps, a roof and doors, and benches among small trees round it.
-            {var way=new Vector3((float)Math.Cos(gate),0,(float)Math.Sin(gate));var side=new Vector3(-way.z,0,way.x);foreach(int q in new[]{-1,1}){bars.Add((top+way*15.4f+side*(q*3),top+way*15.4f+side*(q*3)+Vector3.up*3.6f,.14f,.14f,Part.Trim,10));bars.Add((top+way*11.6f+side*(q*1.5f)+Vector3.up*.5f,top+way*11.6f+side*(q*1.5f)+Vector3.up*3.1f,1.1f,1.1f,Part.Dark,12));}
-            for(int q=-6;q<=6;q++)bars.Add((top+way*12.6f+side*(q*.55f)+Vector3.up*3.66f,top+way*16.2f+side*(q*.55f)+Vector3.up*3.66f,.31f,.31f,Part.Trim,6));}
+            {var way=new Vector3((float)Math.Cos(gate),0,(float)Math.Sin(gate));var side=new Vector3(-way.z,0,way.x);foreach(int q in new[]{-1,1}){bars.Add((top+way*15.4f+side*(q*3),top+way*15.4f+side*(q*3)+Vector3.up*3.6f,.14f,.14f,Part.Trim,10));bars.Add((top+way*11.42f+side*(q*1.02f)+Vector3.up*.5f,top+way*11.42f+side*(q*1.02f)+Vector3.up*3.1f,.07f,.07f,Part.Metal,8));}
+            // Steps.
+            for(int k=0;k<3;k++){float r0=12.9f,r1=StepAt(k),y=.5f-k*.17f;slopes.Add((top+way*r0-side*2.3f+Vector3.up*y,top+way*r1-side*2.3f+Vector3.up*y,top+way*r1+side*2.3f+Vector3.up*y,top+way*r0+side*2.3f+Vector3.up*y,Vector3.up,Part.Trim));slopes.Add((top+way*r1-side*2.3f+Vector3.up*(y-.18f),top+way*r1-side*2.3f+Vector3.up*y,top+way*r1+side*2.3f+Vector3.up*y,top+way*r1+side*2.3f+Vector3.up*(y-.18f),way,Part.Trim));foreach(int q in new[]{-1,1})slopes.Add((top+way*r0+side*(q*2.3f)+Vector3.up*(y-.18f),top+way*r0+side*(q*2.3f)+Vector3.up*y,top+way*r1+side*(q*2.3f)+Vector3.up*y,top+way*r1+side*(q*2.3f)+Vector3.up*(y-.18f),side*q,Part.Trim));}float StepAt(int k)=>13.42f+k*.45f;
+            // Its roof, a slab with a lamp under the edge.
+            Vector3 C(float r,float s,float y)=>top+way*r+side*s+Vector3.up*y;void Slab(float r0,float r1,float s0,float s1,float y0,float y1,Part part)
+            {
+                slopes.Add((C(r0,s0,y1),C(r1,s0,y1),C(r1,s1,y1),C(r0,s1,y1),Vector3.up,part));slopes.Add((C(r0,s0,y0),C(r1,s0,y0),C(r1,s1,y0),C(r0,s1,y0),Vector3.down,part));slopes.Add((C(r1,s0,y0),C(r1,s0,y1),C(r1,s1,y1),C(r1,s1,y0),way,part));
+                slopes.Add((C(r0,s0,y0),C(r0,s0,y1),C(r1,s0,y1),C(r1,s0,y0),side*-1,part));slopes.Add((C(r0,s1,y0),C(r0,s1,y1),C(r1,s1,y1),C(r1,s1,y0),side,part));
+            }
+            Slab(11.5f,16.2f,-3.5f,3.5f,3.6f,3.92f,Part.Trim);Slab(15.7f,16.0f,-3.2f,3.2f,3.56f,3.6f,Part.Lamp);}
             for(int i=1;i<14;i++)
             {
                 double a=gate+i*Math.PI/7;var way=new Vector3((float)Math.Cos(a),0,(float)Math.Sin(a));var cross=new Vector3(-way.z,0,way.x);var m=At(a,19.4);

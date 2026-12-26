@@ -15,7 +15,7 @@ namespace VectorLab.Research
                 case Fit.Garage:HallGarage();break;case Fit.Flats:HallFlats();break;case Fit.Home:HallHome();break;case Fit.Officetel:HallOfficetel();break;case Fit.FoodCourt:HallFoodCourt();break;case Fit.Metro:HallMetro();break;case Fit.Platform:HallPlatform();break;
                 case Fit.Church:HallChurch();break;case Fit.School:HallSchool(false);break;case Fit.Campus:HallSchool(true);break;case Fit.ClassRoom:HallClass();break;case Fit.Lecture:HallLecture();break;case Fit.Burger:HallBurger();break;case Fit.BurgerUp:HallBurgerUp();break;
                 case Fit.Coffee:HallCoffee();break;case Fit.CoffeeUp:HallCoffeeUp();break;case Fit.Kitchen:HallKitchen();break;case Fit.BookCafe:HallBooks();break;case Fit.BookUp:HallBooksUp();break;case Fit.Fashion:HallFashion();break;case Fit.FashionUp:HallFashionUp();break;
-                case Fit.Korean:HallKorean();break;case Fit.Roof:HallRoof();break;default:throw new ArgumentOutOfRangeException(nameof(fit));
+                case Fit.Korean:HallKorean();break;case Fit.Roof:HallRoof();break;case Fit.TowerLobby:TowerLobby();break;case Fit.TowerDeck:TowerDeck();break;case Fit.TowerShaft:TowerShaft();break;case Fit.TowerCar:TowerCar();break;case Fit.TowerLeaf:TowerLeaf();break;case Fit.TowerFigure:TowerFigure(sign);break;default:throw new ArgumentOutOfRangeException(nameof(fit));
             }
         }
         // Where furniture may begin beside the stairs.

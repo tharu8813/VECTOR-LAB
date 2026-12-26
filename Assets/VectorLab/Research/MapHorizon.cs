@@ -19,6 +19,8 @@ namespace VectorLab.Research
         public static MapHorizon For(RefinedDrivingTrack track)
         {
             bool runway=track.Scenario==RefinedDrivingTrack.Mode.Runway;
+            // Behind the hills around the city; one sees over them from the tower.
+            if(track.Scenario==RefinedDrivingTrack.Mode.City){const float past=570;return new MapHorizon((float)SpatialCity.EdgeMinX-past,(float)SpatialCity.EdgeMaxX+past,(float)SpatialCity.EdgeMinZ-past,(float)SpatialCity.EdgeMaxZ+past,190);}
             if(track.Scenario==RefinedDrivingTrack.Mode.Meadow)return new MapHorizon(-SpatialMeadow.HalfSize,SpatialMeadow.HalfSize,-SpatialMeadow.HalfSize,SpatialMeadow.HalfSize,150,true);
             if(track.Scenario==RefinedDrivingTrack.Mode.Circuit)return new MapHorizon(-Circuit.BoundHalfWidth,Circuit.BoundHalfWidth,Circuit.BoundMinZ,Circuit.BoundMaxZ,170,false,0,true);
             return new MapHorizon(-track.BoundHalfWidth,track.BoundHalfWidth,track.BoundMinZ,track.BoundMaxZ,runway?110:130,false,runway?130:0);

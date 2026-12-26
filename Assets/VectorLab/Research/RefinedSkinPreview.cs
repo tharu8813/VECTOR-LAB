@@ -1723,14 +1723,15 @@ namespace VectorLab.Research
                 Piece("Asphalt",MapMesh.Boxes(new[]{new MapMesh.Box(new Vector3(0,-.08f,(track.BoundMinZ+track.BoundMaxZ)*.5f),
                     new Vector3(track.BoundHalfWidth*2,.16f,track.BoundMaxZ-track.BoundMinZ))}),roadMaterial);
             }
-            if(drivingMode&&!CityActive)
+            if(drivingMode&&(!CityActive||SpatialCity.Seoul))
             {
                 // Hills and forest out to the horizon.
                 var horizon=MapHorizon.For(track);
-                var land=MapMaterial("Grass","Far land",new Color(.21f,.30f,.13f));var forest=MapMaterial("TreeLine","Far forest",new Color(.12f,.19f,.09f));
+                // Around the city all of it is wood, as on its own hills.
+                var land=MapMaterial(CityActive?"Forest":"Grass","Far land",new Color(.21f,.30f,.13f));var forest=MapMaterial("TreeLine","Far forest",new Color(.12f,.19f,.09f));
                 mapMaterials.Add(land);mapMaterials.Add(forest);
                 Piece("Far land",horizon.CreateGround(),land).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-                Piece("Far forest",horizon.CreateForest(),forest).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                if(!CityActive)Piece("Far forest",horizon.CreateForest(),forest).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             if(road?.Terrain!=null&&road.Terrain.RampCount>0)
             {

@@ -174,7 +174,7 @@ namespace VectorLab.Research
         // As it is drawn: the kerbs of the town are steps.
         private double FootGround(double x,double z)
         {double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;return double.IsNaN(inside)?OpenGround(x,z):inside;}
-        private double OpenGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
+        private double OpenGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
             ReadyFootWorld();if(!FootPlayer.TryLeave(footWorld,out foot))return false;

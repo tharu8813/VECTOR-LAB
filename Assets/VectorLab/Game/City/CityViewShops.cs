@@ -25,7 +25,7 @@ namespace VectorLab.Research
         private readonly int[] lit=new int[4];
         private void ShowRooms(Vector3 eye,bool jump,float lamps)
         {
-            if(!roomsKnown)
+            ShowTower(eye);if(!roomsKnown)
             {
                 roomsKnown=true;var shader=Resources.Load<Shader>("VectorLabShopRoom");var picture=Resources.Load<Texture2D>("Surfaces/Goods");
                 if(shader!=null&&shader.isSupported&&picture!=null){roomLook=new Material(shader){name="Shop room"};roomLook.SetTexture("_MainTex",picture);roomLook.SetFloat("_Glow",shopGlow);materials.Add(roomLook);

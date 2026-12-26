@@ -62,7 +62,7 @@ namespace VectorLab.Research
             if(mode==Mode.Runway){BoundHalfWidth=AirfieldHalfWidth;BoundMinZ=-AirfieldMargin;BoundMaxZ=RunwayLength+AirfieldMargin;}
             if(mode==Mode.Circuit){BoundHalfWidth=Circuit.BoundHalfWidth-5;BoundMinZ=Circuit.BoundMinZ+5;BoundMaxZ=Circuit.BoundMaxZ-5;}
             if(mode==Mode.Meadow){BoundHalfWidth=SpatialMeadow.HalfSize-5;BoundMinZ=-BoundHalfWidth;BoundMaxZ=BoundHalfWidth;}
-            if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.EdgeMinX,SpatialCity.EdgeMaxX)+15;BoundMinZ=(float)SpatialCity.EdgeMinZ-15;BoundMaxZ=(float)SpatialCity.EdgeMaxZ+15;}
+            if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.EdgeMinX,SpatialCity.EdgeMaxX)+15;BoundMinZ=(float)SpatialCity.EdgeMinZ-15;BoundMaxZ=(float)SpatialCity.EdgeMaxZ+15;if(SpatialCityHill.Here)BoundMaxZ=Math.Max(BoundMaxZ,(float)(SpatialCityHill.PeakZ+SpatialCityHill.Round+12));}
             float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
             var strips=new List<Strip>();
             var marks=new List<Mark>();

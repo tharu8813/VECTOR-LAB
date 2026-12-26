@@ -94,8 +94,8 @@ namespace VectorLab.Research
         public List<StaticBoxContact> Solids(TrafficVector p,double r,double y)
         {
             solids.Clear();foreach(var b in Boxes)if(InTheWay(b,y))solids.Add(b);
-            House?.Solids(p.X,p.Z,(float)r+.05f,y,solids);if(Field==null)return solids;
-            int n=Field.Select(p.X,p.Z,(float)r+.05f,near);for(int i=0;i<n;i++)if(InTheWay(Field.Box(near[i]),y)&&(House==null||!House.Is(Field.Box(near[i]))))solids.Add(Field.Box(near[i]));
+            House?.Solids(p.X,p.Z,(float)r+.05f,y,solids);bool tower=Life!=null&&SpatialCityTower.Near(p.X,p.Z,1);if(tower)SpatialCityTower.Solids(p.X,p.Z,(float)r+.05f,y,solids);if(Field==null)return solids;
+            int n=Field.Select(p.X,p.Z,(float)r+.05f,near);for(int i=0;i<n;i++)if(InTheWay(Field.Box(near[i]),y)&&(House==null||!House.Is(Field.Box(near[i])))&&!(tower&&SpatialCityTower.Opens(Field.Box(near[i]))))solids.Add(Field.Box(near[i]));
             return solids;
         }
         // Room for somebody to stand.
@@ -130,8 +130,8 @@ namespace VectorLab.Research
                 if(s.Own!=null){var p=s.Into(from-c);var v=s.Into(d);Box(p.x,from.y,p.z,v.x,d.y,v.z,s.Own.Max.x,s.Min.y,s.Max.y,s.Own.Max.z,late);return;}
                 Box(from.x-c.x,from.y,from.z-c.z,d.x,d.y,d.z,ex,s.Min.y,s.Max.y,ez,late);
             }
-            foreach(var s in Boxes)Solid(s);
-            if(Field!=null){int n=Field.Select(from.x,from.z,new Vector3(d.x,0,d.z).magnitude+1,wide);for(int i=0;i<n;i++)if(House==null||!House.Is(Field.Box(wide[i])))Solid(Field.Box(wide[i]));}
+            foreach(var s in Boxes)Solid(s);bool tower=Life!=null&&SpatialCityTower.Near(from.x,from.z,6);if(tower)foreach(var s in SpatialCityTower.Blinds())Solid(s);
+            if(Field!=null){int n=Field.Select(from.x,from.z,new Vector3(d.x,0,d.z).magnitude+1,wide);for(int i=0;i<n;i++)if((House==null||!House.Is(Field.Box(wide[i])))&&!(tower&&SpatialCityTower.Opens(Field.Box(wide[i]))))Solid(Field.Box(wide[i]));}
             if(House!=null)best=Math.Min(best,House.Sight(from,to,room));
             foreach(var h in Hulls)
             {

@@ -335,7 +335,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);DrawOutside(On);DrawClutter(On);
+            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);StationNames(On);TowerPeople();DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;

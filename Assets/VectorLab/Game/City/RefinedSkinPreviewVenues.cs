@@ -18,7 +18,7 @@ namespace VectorLab.Research
         private Indoor.Thing thingNear;
         private string Say(string korean,string english)=>PlayerKorean?korean:english;
         private Indoor.Room Here=>indoor!=null&&inRoom>=0&&inRoom<indoor.Rooms.Count?indoor.Rooms[inRoom]:null;
-        private bool UnderRoof=>Here!=null&&Here.Fit!=ShopRooms.Fit.Roof;
+        private bool UnderRoof=>Here!=null&&Here.Fit!=ShopRooms.Fit.Roof||InTower;
         private Vector3 FootStands=>new Vector3((float)foot.Position.X,(float)footY,(float)foot.Position.Z);
         private double VenueNow=>cityLife.World.Time;
 
