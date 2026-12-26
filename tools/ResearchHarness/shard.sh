@@ -4,16 +4,16 @@
 set -uo pipefail
 job=$1 jobs=$2 lanes=$3 root=$PWD status=0 pids=()
 for ((lane=0; lane<lanes; lane++)); do
-  at="$root/lanes/$((job + lane * jobs))"
+  at="$root/lanes/$job-$lane"
   mkdir -p "$at"
   for part in Assets tools docs; do ln -sfn "$root/$part" "$at/$part"; done
-  (cd "$at" && dotnet "$root/harness/ResearchHarness.dll" --shard "$((job + lane * jobs))/$((jobs * lanes))" > run.log 2>&1) &
+  (cd "$at" && dotnet "$root/harness/ResearchHarness.dll" --shard "$job/$jobs/$lane/$lanes" > run.log 2>&1) &
   pids+=($!)
 done
 for lane in "${!pids[@]}"; do
   wait "${pids[$lane]}" || status=1
-  at="$root/lanes/$((job + lane * jobs))"
-  echo "::group::Share $((job + lane * jobs))"; cat "$at/run.log"; echo "::endgroup::"
+  at="$root/lanes/$job-$lane"
+  echo "::group::Share $job-$lane"; cat "$at/run.log"; echo "::endgroup::"
   grep -hE '^FAIL ' "$at/run.log" | cut -c1-600 | sed 's/^/::error::/'
 done
 exit $status

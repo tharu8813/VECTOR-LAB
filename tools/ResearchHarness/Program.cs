@@ -7285,6 +7285,8 @@ internal static class Program
         catch(ArgumentException){rejected=true;}
         if(!rejected)throw new InvalidOperationException("Invalid benchmark duration accepted");
     }
+    // In a share the results also tell how much work a check was.
+    private static bool share;
     private const string Longitudinal="longitudinal-diagnostics";
     // All that the gate without arguments runs, by name.
     private static System.Collections.Generic.List<(string Name,Action Run)> Everything()
@@ -7295,40 +7297,42 @@ internal static class Program
         foreach(var (name,run) in ResearchChecks())all.Add((name,run));
         return all;
     }
-    // The checks are dealt out by the seconds they took before, longest first, each to the share with the least so far.
+    // MACHINE/MACHINES/LANE/LANES. First the machines get equal work for their processors, since some checks keep several busy
+    // at once; then the lanes of a machine, which run side by side, get equal time. Longest first, always to whoever has the least.
     // check-seconds.csv only balances: a check that is not in it is run all the same.
     private static int Shard(string text)
     {
-        var parts=text.Split('/');
-        if(parts.Length!=2||!int.TryParse(parts[0],out int mine)||!int.TryParse(parts[1],out int count)||count<1||mine<0||mine>=count)
-        {Console.Error.WriteLine("Usage: --shard INDEX/COUNT, the index from 0");return 2;}
-        var all=Everything();var seconds=new System.Collections.Generic.Dictionary<string,double>(StringComparer.Ordinal);
+        var part=Array.ConvertAll(text.Split('/'),x=>int.TryParse(x,out int n)?n:-1);
+        if(part.Length!=4||part[1]<1||part[3]<1||part[0]<0||part[0]>=part[1]||part[2]<0||part[2]>=part[3])
+        {Console.Error.WriteLine("Usage: --shard MACHINE/MACHINES/LANE/LANES, machine and lane from 0");return 2;}
+        share=true;var all=Everything();var known=new System.Collections.Generic.Dictionary<string,(double Wall,double Work)>(StringComparer.Ordinal);
         foreach(string line in File.ReadAllLines("tools/ResearchHarness/check-seconds.csv"))
         {
-            var cell=line.Split(',');
-            if(cell.Length==2&&double.TryParse(cell[1],NumberStyles.Float,CultureInfo.InvariantCulture,out double s))seconds[cell[0]]=s;
+            var cell=line.Split(',');if(cell.Length<2||!double.TryParse(cell[1],NumberStyles.Float,CultureInfo.InvariantCulture,out double wall))continue;
+            known[cell[0]]=(wall,cell.Length>2&&double.TryParse(cell[2],NumberStyles.Float,CultureInfo.InvariantCulture,out double work)?work:wall);
         }
-        double Cost(string name)=>seconds.TryGetValue(name,out double s)?s:10;
+        (double Wall,double Work) Cost(string name)=>known.TryGetValue(name,out var c)?c:(10,10);
         var unique=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
         foreach(var item in all)if(!unique.Add(item.Name)){Console.Error.WriteLine("Two checks with one name: "+item.Name);return 2;}
-        var order=new System.Collections.Generic.List<(string Name,Action Run)>(all);
-        order.Sort((a,b)=>{int by=Cost(b.Name).CompareTo(Cost(a.Name));return by!=0?by:string.CompareOrdinal(a.Name,b.Name);});
-        var load=new double[count];var chosen=new System.Collections.Generic.List<(string Name,Action Run)>();
-        foreach(var item in order)
+        System.Collections.Generic.List<(string Name,Action Run)> Deal(System.Collections.Generic.List<(string Name,Action Run)> from,int count,int mine,Func<string,double> cost)
         {
-            int least=0;for(int i=1;i<count;i++)if(load[i]<load[least])least=i;
-            load[least]+=Cost(item.Name);if(least==mine)chosen.Add(item);
+            var order=new System.Collections.Generic.List<(string Name,Action Run)>(from);var load=new double[count];var got=new System.Collections.Generic.List<(string Name,Action Run)>();
+            order.Sort((x,y)=>{int by=cost(y.Name).CompareTo(cost(x.Name));return by!=0?by:string.CompareOrdinal(x.Name,y.Name);});
+            foreach(var item in order){int least=0;for(int i=1;i<count;i++)if(load[i]<load[least])least=i;load[least]+=cost(item.Name);if(least==mine)got.Add(item);}
+            return got;
         }
+        // A long check on a single processor holds up its machine as well, so it counts for at least what it blocks.
+        var chosen=Deal(Deal(all,part[1],part[0],n=>Math.Max(Cost(n).Work,Cost(n).Wall)),part[3],part[2],n=>Cost(n).Wall);double about=0;foreach(var item in chosen)about+=Cost(item.Name).Wall;
         Directory.CreateDirectory("Logs/ResearchHarness");
         // For the last step, which makes sure that no check was left out.
         File.WriteAllLines("Logs/ResearchHarness/all-checks.txt",all.ConvertAll(x=>x.Name));
-        Console.WriteLine(FormattableString.Invariant($"SHARE {mine} of {count} | {chosen.Count} of {all.Count} checks, about {load[mine]:F0} s"));
+        Console.WriteLine(FormattableString.Invariant($"SHARE {text} | {chosen.Count} of {all.Count} checks, about {about:F0} s"));
         using(var results=new StreamWriter("Logs/ResearchHarness/shard-results.csv"))
         {
-            results.WriteLine("fixture,status,duration_ms");
+            results.WriteLine("fixture,status,duration_ms,processor_ms");
             foreach(var (name,run) in chosen)RecordCheck(results,name,run);
         }
-        Console.WriteLine($"VECTOR LAB RESEARCH SHARE {mine}/{count} | failures={failures}");
+        Console.WriteLine($"VECTOR LAB RESEARCH SHARE {text} | failures={failures}");
         return failures==0?0:1;
     }
     private static void LongitudinalDiagnostics()
@@ -7350,10 +7354,11 @@ internal static class Program
     private static void RecordCheck(StreamWriter results,string name,Action action)
     {
         int before=failures;
+        var self=System.Diagnostics.Process.GetCurrentProcess();var busy=self.TotalProcessorTime;
         var watch=System.Diagnostics.Stopwatch.StartNew();
         Check(name,action);
-        watch.Stop();
-        results.WriteLine($"{name},{(failures==before?"PASS":"FAIL")},{watch.ElapsedMilliseconds}");
+        watch.Stop();self.Refresh();string work=share?FormattableString.Invariant($",{(self.TotalProcessorTime-busy).TotalMilliseconds:F0}"):"";
+        results.WriteLine($"{name},{(failures==before?"PASS":"FAIL")},{watch.ElapsedMilliseconds}{work}");
         results.Flush();
     }
     private static int Main(string[] args)
@@ -7440,7 +7445,7 @@ internal static class Program
             try{SpatialMixedGripChecks(true);return 0;}
             catch(Exception e){Console.Error.WriteLine("VECTOR LAB MIXED GRIP FAIL | "+e);return 1;}
         }
-        // One share of the whole gate, for several machines at once: --shard 3/48. Every share together is everything.
+        // One share of the whole gate, for several machines at once: --shard 3/16/0/3. Every share together is everything.
         if(args.Length==2&&args[0]=="--shard")return Shard(args[1]);
         // Local focused diagnostics are explicit and never replace the
         // no-argument full CI gate. Invalid invocations fail closed.
