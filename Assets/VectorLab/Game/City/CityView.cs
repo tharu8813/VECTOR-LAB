@@ -55,7 +55,7 @@ namespace VectorLab.Research
             public TownPeople.Person Look;
             public float Scale;
             public int Level=-1,Number;
-            public Transform Umbrella,Phone;
+            public Transform Umbrella,Phone,Parcel;public float Bow;
             // From near by: steady feet, a leaning body, no jump from one thing to the next.
             public WalkerMotion Motion;public bool Moving;public Func<double,double,double> Ground;
         }
@@ -475,7 +475,7 @@ namespace VectorLab.Research
             var place=new Vector3((float)x,(float)SpatialCity.Height(x,z,out _,out _),(float)z);float away=(place-eye).magnitude;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
             // Somebody who walks through the camera does not fill the picture.
             bool seen=away<FarPerson&&(beside>.55f*.55f||eye.y>place.y+2.3f);
-            if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;bool open=seen&&rain>CityUmbrellas.Opens(q.Look);
+            if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;bool atLid=q.Act==CityLife.Act.Boot||q.Act==CityLife.Act.Bonnet,open=seen&&!atLid&&rain>CityUmbrellas.Opens(q.Look);
             if(open&&d.Umbrella==null)d.Umbrella=(umbrellas??=new UmbrellaView(make,meshes,materials)).New(CityUmbrellas.Kind(q.Look),d.Root.transform);if(d.Umbrella!=null&&d.Umbrella.gameObject.activeSelf!=open)d.Umbrella.gameObject.SetActive(open);if(!seen)return;
             int level=away<16?0:away<45?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
             double heading=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha,stride=q.StrideBefore+(q.Stride-q.StrideBefore)*alpha;
@@ -491,7 +491,7 @@ namespace VectorLab.Research
                 heading=d.Motion.Facing;facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             }
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
-            d.Moving=near;ShowPhone(d,kind);if(!near&&!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,gaze);
+            d.Moving=near;ShowPhone(d,kind);ShowParcel(d,q.Carries&&!down);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}

@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // meet somebody they know, walk in twos, and stop to stare when cars crash.
     public sealed partial class CityLife
     {
-        public enum Act { None, Shop, Window, Sit, Drink, Chat, Stare }
+        public enum Act { None, Shop, Window, Sit, Drink, Chat, Stare, Boot, Bonnet }
         public sealed partial class Person
         {
             public Act Act;
@@ -85,20 +85,21 @@ namespace VectorLab.Research
         }
         private void Begin(Person p,in Goal goal)
         {
-            p.Act=goal.Do;p.ActUntil=World.Time+goal.Stay;p.Facing=goal.Place==null?goal.Facing:Math.Atan2(goal.Place.Way.z,goal.Place.Way.x);
-            if(goal.Do==Act.Shop){p.Facing+=whims.Range(-1,1);Visits++;}else if(goal.Do==Act.Sit){p.Place=p.Position;Sittings++;}else if(goal.Do==Act.Drink)Drinks++;
+            p.Handled=false;p.Act=goal.Do;p.ActUntil=World.Time+goal.Stay;p.Facing=goal.Place==null?goal.Facing:Math.Atan2(goal.Place.Way.z,goal.Place.Way.x);
+            if(goal.Do==Act.Shop){p.Facing+=whims.Range(-1,1);Visits++;}else if(goal.Do==Act.Sit){p.Place=p.Position;Sittings++;}else if(goal.Do==Act.Drink)Drinks++;else if(goal.Do==Act.Bonnet)Looks++;
         }
         private void Leave(Person p){if(p.Taken>=0){occupied.Remove(p.Taken);p.Taken=-1;}}
         private void End(Person p)
         {
             if(p.Partner!=null){var q=p.Partner;p.Partner=null;if(q.Partner==p){q.Partner=null;q.Act=Act.None;q.NextWhim=World.Time+20;}}
-            p.Act=Act.None;p.NextWhim=World.Time+whims.Range(25,80);Leave(p);
+            bool lid=AtLid(p.Act);if(p.Act==Act.Shop&&p.Buys){p.Buys=false;p.Carries=true;}p.Act=Act.None;p.NextWhim=World.Time+whims.Range(25,80);if(!lid)Leave(p);
         }
         // One step of standing or sitting somewhere. False when they have to move at once.
         private bool Stays(Person p)
         {
             if(Threat(p,out _)){End(p);return false;}
             p.GazeWish=0;bool over=World.Time>p.ActUntil;
+            if(AtLid(p.Act)){Works(p,over);Register(p,true);return true;}
             if(p.Act==Act.Sit)
             {
                 Walkers(p,default);Turn(p,p.Facing);bool turned=Math.Abs(Math.IEEERemainder(p.Facing-p.Heading,2*Math.PI))<.1;

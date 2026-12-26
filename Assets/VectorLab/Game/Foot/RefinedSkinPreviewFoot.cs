@@ -69,7 +69,7 @@ namespace VectorLab.Research
             bool pressed=!FootSwapping&&(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot));
             if(!OnFoot&&boardWay==0){bool asked=pressed||placeScript;placeScript=false;if(UpdateDriveThru(asked))pressed=false;}if(pressed&&!OnFoot){pressed=false;AskFoot();}
             if(!OnFoot||boardWay!=0){fuelTrigger=false;return;}
-            if(footScript.HasValue){footWish=footScript.Value.Wish;footRun=footScript.Value.Run;UpdateFuel(false);UpdatePlaces(placeScript);placeScript=false;return;}
+            if(footScript.HasValue){footWish=footScript.Value.Wish;footRun=footScript.Value.Run;UpdateFuel(false);if(!UpdateLids(placeScript))UpdatePlaces(placeScript);placeScript=false;return;}
             float ahead=(KeyHeld(DriveKey.Forward)?1:0)-(KeyHeld(DriveKey.Reverse)?1:0),side=(KeyHeld(DriveKey.Right)?1:0)-(KeyHeld(DriveKey.Left)?1:0);
             footRun=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
             if(ahead==0&&side==0&&gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices)
@@ -79,7 +79,7 @@ namespace VectorLab.Research
                 footRun|=padThrottle>.3f;
             }
             var way=footCamera.Forward*ahead+footCamera.Right*side;float length=way.magnitude;if(length>1)way/=length;footWish=new TrafficVector(way.x,way.z);
-            if(!UpdateFuel(pressed)&&!UpdatePlaces(pressed)&&pressed)AskFoot();if(PlacesHold)return;
+            if(!UpdateFuel(pressed)&&!UpdateLids(pressed)&&!UpdatePlaces(pressed)&&pressed)AskFoot();if(PlacesHold)return;
             if(approach>0)
             {
                 // To the door, unless the player walks off.
@@ -243,7 +243,7 @@ namespace VectorLab.Research
         private Vector3 FootPlace(Vector3 center)=>foot!=null?new Vector3((float)foot.Position.X,(float)FootGround(foot.Position.X,foot.Position.Z),(float)foot.Position.Z):center;
         private void DrawFootFigures()
         {
-            float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;DrawDriver(dt);DrawFuel(dt);
+            float dt=running?Mathf.Min(Time.unscaledDeltaTime,.1f):0;footClock+=dt;bool rides=boardWay!=0;MoveLids(dt);DrawDriver(dt);DrawFuel(dt);
             if(foot==null&&footFilm.Count==0)return;
             var eye=transform.InverseTransformPoint(drivingCamera.transform.position);
             foreach(var f in footFilm)f.View.Draw(f.X,f.Z,f.Heading,f.Stride,f.Speed,f.Lying,1,dt,FootGround,eye,steps:f.Steps);
@@ -287,7 +287,7 @@ namespace VectorLab.Research
         {
             DrawToast(w*.5f,h-150);
             if(DrawFuelStation(w,h)){DrawCarMark(w,h);return;}
-            if(boardWay!=0)return;if(DrawPlaces(w,h)){if(!InShop)DrawCarMark(w,h);return;}
+            if(boardWay!=0)return;if(DrawLids(w,h))return;if(DrawPlaces(w,h)){if(!InShop)DrawCarMark(w,h);return;}
             if(foot.State==FootPlayer.Doing.Upright&&!FootSwapping&&approach<=0&&foot.CanEnter(footWorld))
             {
                 string key=menuPadUsed?MenuText.PadButton(gameSettings.PadButton(PadAction.Foot),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(DriveKey.Foot),PlayerKorean),text=PlayerText("FootEnter");

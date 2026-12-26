@@ -16,14 +16,16 @@ namespace VectorLab.Research
         public readonly CarStyle Style;
         // A file of its own under Cars/Resources; the others are in Fleet.bytes.
         public readonly bool OwnFile;
+        // The engine lies behind the seats, and the luggage in front.
+        public readonly bool EngineBehind;
         // Colour of the player's one, linear.
         public readonly Vector3 Paint;
         // How often it is met among the cars, vans, taxis and saloons of the town.
         private readonly double[] shares;
         public double Share(CityLife.Kind kind)=>shares[(int)kind];
-        public CarKind(string name,string korean,string english,string aboutKorean,string aboutEnglish,double length,double width,double high,double hood,double back,double front,Vector3 seat,CarSpec spec,Vector3 paint,double car=0,double van=0,double taxi=0,double saloon=0,bool ownFile=false)
+        public CarKind(string name,string korean,string english,string aboutKorean,string aboutEnglish,double length,double width,double high,double hood,double back,double front,Vector3 seat,CarSpec spec,Vector3 paint,double car=0,double van=0,double taxi=0,double saloon=0,bool ownFile=false,bool engineBehind=false)
         {
-            Name=name;Style=CarStyle.Of(name);Korean=korean;English=english;AboutKorean=aboutKorean;AboutEnglish=aboutEnglish;Length=length;Width=width;High=high;Hood=hood;Back=back;Front=front;Seat=seat;Spec=spec;Paint=paint;OwnFile=ownFile;
+            Name=name;Style=CarStyle.Of(name);Korean=korean;English=english;AboutKorean=aboutKorean;AboutEnglish=aboutEnglish;Length=length;Width=width;High=high;Hood=hood;Back=back;Front=front;Seat=seat;Spec=spec;Paint=paint;OwnFile=ownFile;EngineBehind=engineBehind;
             shares=new double[Enum.GetValues(typeof(CityLife.Kind)).Length];shares[(int)CityLife.Kind.Sedan]=car;shares[(int)CityLife.Kind.Van]=van;shares[(int)CityLife.Kind.Taxi]=taxi;shares[(int)CityLife.Kind.Saloon]=saloon;
         }
     }
@@ -46,7 +48,7 @@ namespace VectorLab.Research
             new CarKind("Suv","대형 SUV","Large SUV","높고 무거운 검은색 SUV","High, heavy and black",4.89,1.89,1.84,1.2,-2.35,.8,V(-.04f,.30f,0),CarSpec.Of("Suv",2480,1.06,8,583,2800,4600,3.35,Eight,.95,.99,.19,32000,3050,35,5700,.66),V(1,1,1),saloon:28),
             new CarKind("Offroad","오프로드","Off-roader","각진 네모 상자 모양의 험로용 차","A square box for rough ground",4.18,1.87,1.66,1.17,-1.75,.42,V(-.02f,.17f,-.30f),CarSpec.Of("Offroad",1890,1.18,6,347,2200,4500,4.30,Five,.84,.93,.30,28500,2750,38,5400),V(.10f,.14f,.06f),car:5),
             new CarKind("Pickup","픽업트럭","Pickup","짐칸이 달린 긴 트럭","A long one with a bed for loads",5.49,1.89,1.8,1.25,-.7,1.1,V(-.04f,.30f,.28f),CarSpec.Of("Pickup",2310,1.12,6,550,1500,3300,3.45,Six(4.10,.65),.86,.95,.28,34000,3000,33,4300,.70),V(.34f,.35f,.36f),car:2,van:28),
-            new CarKind("Sport","스포츠카","Sports car","바닥에 붙은 두 사람용 스포츠카","A seat for two, close to the ground",4.15,1.86,1.10,.8,-.6,1.2,V(0,-.27f,-.02f),CarSpec.Of("Sport",1395,.63,8,565,3200,6300,3.75,Seven,1.27,1.20,.08,43000,4500,33,6050,.62),V(.50f,.03f,.02f),car:2),
+            new CarKind("Sport","스포츠카","Sports car","바닥에 붙은 두 사람용 스포츠카","A seat for two, close to the ground",4.15,1.86,1.10,.8,-.6,1.2,V(0,-.27f,-.02f),CarSpec.Of("Sport",1395,.63,8,565,3200,6300,3.75,Seven,1.27,1.20,.08,43000,4500,33,6050,.62),V(.50f,.03f,.02f),car:2,engineBehind:true),
             new CarKind("Wagon","왜건","Estate car","세단에 넓은 짐칸을 더한 왜건","A saloon with room for luggage",4.65,1.79,1.46,.96,-2.2,.72,V(0,0,-.10f),CarSpec.Of("Wagon",1665,.68,4,370,1700,3600,3.10,Six(4.00,.61),1.04,1.02,.18,34000,3300,35,4800),V(.08f,.16f,.13f),saloon:8),
             new CarKind("Taxi","택시","Taxi","거리에서 보는 그 택시","The very one seen in the streets",4.93,1.81,1.46,.96,-1.5,.7,V(0,-.03f,-.04f),CarSpec.Of("Taxi",1530,.66,4,194,3200,4700,4.20,Six(3.60,.70),.94,.95,.28,30500,2950,37,5500),V(.69f,.155f,.009f),taxi:100),
             new CarKind("Van","승합 밴","Van","짐을 싣는 크고 높은 밴","Large and tall, for goods",5.34,1.89,1.98,1.27,-2.6,1.45,V(-.05f,.38f,.52f),CarSpec.Of("Van",2290,1.42,4,360,1400,3000,3.90,Six(4.20,.75),.80,.90,.36,35500,3050,36,4100),V(.024f,.095f,.34f),van:72),

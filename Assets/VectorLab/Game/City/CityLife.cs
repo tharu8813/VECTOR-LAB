@@ -367,7 +367,7 @@ namespace VectorLab.Research
             loose.Clear();standing.Clear();foreach(var car in Cars){standing.Add(car.Body.Position);if(car.Loose&&!car.Parked)loose.Add(car);}
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
             Sight.Gather();Crashes();
-            foreach(var person in People)Move(person);if(Now(4))Drivers();
+            foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
             GatherCrosswalks();RunErrands();World.Step();Horns();
             foreach(var car in Cars)
             {

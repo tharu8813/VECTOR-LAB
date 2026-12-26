@@ -41,7 +41,9 @@ namespace VectorLab.Research
             public int Age,Still;
             public float Knock;
             // Still held at one end of its hinge line: 0 none, 1 or 2 which end.
-            public int Held;public float Rubbed;public Vector3 Joint;
+            public int Held;public float Rubbed;
+            // Held open by hand or by its strut, also when the latch is sprung.
+            public bool Propped;public Vector3 Joint;
         }
         private readonly RefinedSpatialDrivingSession session;
         private readonly CarBodySkin keys;
@@ -65,6 +67,7 @@ namespace VectorLab.Research
         public bool Hanging(int i)=>panels[i].State==State.Loose&&panels[i].Held>0;
         // Opened by hand: a shut or sprung door follows it. False when there is no door left to move.
         public bool Work(int i,float angle){var p=panels[i];if(p.State==State.Loose)return false;p.Angle=Math.Min(angle,p.Shape.Furthest);p.Rate=0;if(p.State==State.Swinging&&p.Angle<p.Jam)p.Angle=p.Jam;return true;}
+        public void Prop(int i,bool on)=>panels[i].Propped=on;
         public bool Asleep(int i)=>panels[i].Still>=60;
         public Vector3 Middle(int i)=>panels[i].State==State.Loose?panels[i].Place+panels[i].Turn.Apply(panels[i].Middle):
             keys.World(Swing(panels[i],panels[i].Angle,panels[i].Middle));
@@ -99,7 +102,7 @@ namespace VectorLab.Research
                     all[at+3+k]=pick;
                 }
                 p.ToA=(p.Shape.Latch-p.Shape.HingeA).magnitude;p.ToB=(p.Shape.Latch-p.Shape.HingeB).magnitude;
-                p.Gives=Math.Abs(p.Shape.Way.y)>.5f?(p.Shape.HingeA.z>0?LidGives:BootGives):DoorGives;
+                p.Gives=i<2?(p.Shape.HingeA.z>0?LidGives:BootGives):DoorGives;
                 var side=Vector3.Cross(p.Shape.HingeB-p.Shape.HingeA,p.Shape.Latch-p.Shape.HingeA).normalized;
                 for(int k=0;k<Corners;k++)p.Bow+=Vector3.Dot(all[at+3+k]-p.Shape.HingeA,side)/Corners;
                 p.Reach=(p.Shape.Latch-(p.Shape.HingeA+p.Shape.HingeB)*.5f).magnitude;
@@ -111,7 +114,7 @@ namespace VectorLab.Research
         }
         public void Clear()
         {
-            foreach(var p in panels){p.State=State.Shut;p.Angle=p.Before=p.Rate=p.Jam=p.Bent=p.Hardest=0;p.Jolt=Vector3.zero;p.Age=p.Still=p.Held=0;p.Rubbed=0;p.Speed=p.Turning=Vector3.zero;}
+            foreach(var p in panels){p.State=State.Shut;p.Propped=false;p.Angle=p.Before=p.Rate=p.Jam=p.Bent=p.Hardest=0;p.Jolt=Vector3.zero;p.Age=p.Still=p.Held=0;p.Rubbed=0;p.Speed=p.Turning=Vector3.zero;}
             ticks=session.Ticks;started=false;Knock=0;spin=Vector3.zero;Follow(null);
         }
         private void Follow(RefinedComponentGraph parts)
@@ -203,7 +206,7 @@ namespace VectorLab.Research
                         // Struck from behind the lock of the boot gives as well.
                         p.Gives==BootGives&&p.Bent>.004f&&Vector3.Dot(p.Jolt,frame.Z)>LatchJolt))
                     {p.State=State.Swinging;p.Rate=1.2f+Math.Min(3,10*p.Bent);p.Knock=.2f;}
-                    if(p.State==State.Swinging)Swing(p,push,Vector3.Dot(twist,frame.Apply(p.Axis)));
+                    if(p.State==State.Swinging&&!p.Propped)Swing(p,push,Vector3.Dot(twist,frame.Apply(p.Axis)));
                     if(p.Bent>HingesTear||p.Bent>ThrownBent&&p.Hardest>Thrown||Torn(i,parts)>.5f)p.State=State.Loose;
                     if(p.State==State.Loose){Release(p,turned);Hold(p,i,parts);}
                 }

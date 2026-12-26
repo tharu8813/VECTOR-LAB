@@ -166,7 +166,7 @@ namespace VectorLab.Research
         private bool Getting=>drinkBought&&drinkTime>=0&&drinkTime<3||drinkToss>=0;
         private Vector3? placeAim;
         // Where the right hand should be while nothing else needs it.
-        private Vector3? PlaceHand=>placeAim.HasValue?footView.InFront(placeAim.Value):(Vector3?)null;
+        private Vector3? PlaceHand=>lidHand.HasValue?lidHand:placeAim.HasValue?footView.InFront(placeAim.Value):(Vector3?)null;
         private readonly Dictionary<string,Mesh[]> drinkMeshes=new Dictionary<string,Mesh[]>();
         private readonly Dictionary<string,Material> placeMaterials=new Dictionary<string,Material>();
         private void DropDrink(){drinkTime=drinkToss=-1;drinkEmpty=false;placeAim=null;footView?.Tin(null,null,false);}

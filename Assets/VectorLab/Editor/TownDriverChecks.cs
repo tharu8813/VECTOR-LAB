@@ -37,14 +37,21 @@ namespace VectorLab
         public static void Trips()
         {
             Seen();
-            var life=new CityLife();life.Player.Position=new TrafficVector(6000,-6000);int most=0,down=0,longest=0;double far=0,minutes=14;
+            var life=new CityLife();life.Player.Position=new TrafficVector(6000,-6000);int most=0,down=0,longest=0,opened=0;double widest=0;double far=0,minutes=14;
             var out_=new int[life.Cars.Count];var from=new TrafficVector[life.Cars.Count];
             for(int i=0;i<minutes*60/CityLife.Dt;i++)
             {
                 life.Step();int now=0;
                 for(int k=0;k<life.Cars.Count;k++)
                 {
-                    var car=life.Cars[k];if(car.Out==null){out_[k]=0;continue;}
+                    var car=life.Cars[k];
+                    // Bonnet and boot are open only while somebody stands there, and never on the road.
+                    for(int s=0;s<2;s++)if(car.Lid[s]>0)
+                    {
+                        Require(car.Loose||car.Body.Speed<.1,"Nobody drives with an open lid");if(car.LidBefore[s]<=0)opened++;
+                        if(car.Lid[s]>=1&&car.Out!=null&&CityLife.Room(car,s,1)>0){var to=car.Out.Position-car.Body.Position;double end=Math.Abs(TrafficVector.Dot(to,TrafficVector.FromAngle(car.Body.Heading)))-car.Body.Length*.5;widest=Math.Max(widest,end);Require(end>.3&&end<1.4,"They stand at the end of the car: "+end);}
+                    }
+                    if(car.Out==null){out_[k]=0;continue;}
                     now++;if(out_[k]++==0)from[k]=car.Body.Position;
                     if(!car.Loose)Require((car.Body.Position-from[k]).Length<.7,"No car drives off without its driver");
                     Require(car.Out.Ride==car,"Each to their own car");longest=Math.Max(longest,out_[k]);
@@ -53,9 +60,9 @@ namespace VectorLab
                 }
                 most=Math.Max(most,now);
             }
-            string what=$"{minutes} minutes: {life.Trips} trips, {life.Returns} back at the wheel, at most {most} at once, up to {far:F0} m away, longest {longest*CityLife.Dt:F0} s, {life.Parkings} parked, {life.Fillings} filled up, {life.Yards} into a car park, {down} knocked over, {life.World.Collisions} collisions";
+            string what=$"{minutes} minutes: {life.Trips} trips, {life.Returns} back at the wheel, at most {most} at once, up to {far:F0} m away, longest {longest*CityLife.Dt:F0} s, {life.Parkings} parked, {life.Fillings} filled up, {life.Yards} into a car park, {life.Loadings} times to the boot and {life.Looks} under the bonnet, {opened} lids opened, {down} knocked over, {life.World.Collisions} collisions";
             Console.WriteLine("DRIVERS "+what);
-            Require(life.Trips>=12&&life.Returns>=life.Trips-most-1&&far>15,"They go somewhere and come back");Require(down==0,"Nobody is run over");Require(life.Yards>0,"Somebody uses the car parks");Require(longest*CityLife.Dt<330,"Nobody is lost");
+            Require(life.Trips>=12&&life.Returns>=life.Trips-most-1&&far>15,"They go somewhere and come back");Require(down==0,"Nobody is run over");Require(life.Yards>0,"Somebody uses the car parks");Require(longest*CityLife.Dt<330,"Nobody is lost");Require(life.Loadings>=3&&life.Looks>=1&&opened>=life.Looks,"They use boot and bonnet");
             Console.WriteLine("VECTOR LAB TOWN DRIVERS PASS | "+what);
         }
     }

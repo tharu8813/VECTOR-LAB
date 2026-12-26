@@ -40,7 +40,7 @@ namespace VectorLab
                 if(t>=30&&t<50)Push(s,speed*.05f);
                 s.Step(drive==null||t<50?default:drive(t-50));if(p==null)continue;
                 long before=GC.GetAllocatedBytesForCurrentThread();p.Step(graph);if(t>60&&graph.ComponentCount==1)r.Allocated+=GC.GetAllocatedBytesForCurrentThread()-before;
-                for(int i=0;i<6;i++)
+                for(int i=0;i<p.Count;i++)
                 {
                     r.Widest[i]=Math.Max(r.Widest[i],p.Angle(i));if(p[i]!=CarPanels.State.Loose){r.Bent[i]=Math.Max(r.Bent[i],p.Bent(i));continue;}
                     r.Lowest=Math.Min(r.Lowest,p.Lowest(i));r.Farthest=Math.Max(r.Farthest,(p.Middle(i)-s.Center).magnitude);
@@ -48,15 +48,15 @@ namespace VectorLab
             }
             r.End=s.Center;
             // Not one is left in the air, wherever the car went.
-            for(int i=0;p!=null&&i<6;i++)if(p[i]==CarPanels.State.Loose){r.Hanging=Math.Max(r.Hanging,p.Lowest(i));r.Left=Math.Max(r.Left,(p.Middle(i)-s.Center).magnitude);}
-            for(int i=0;p!=null&&i<6;i++)
+            for(int i=0;p!=null&&i<p.Count;i++)if(p[i]==CarPanels.State.Loose){r.Hanging=Math.Max(r.Hanging,p.Lowest(i));r.Left=Math.Max(r.Left,(p.Middle(i)-s.Center).magnitude);}
+            for(int i=0;p!=null&&i<p.Count;i++)
             {
                 r.States[i]=p[i];r.Text+=p[i]==CarPanels.State.Shut?"-":p[i]==CarPanels.State.Loose?"X":((int)(r.Widest[i]*57.3f)).ToString();r.Text+=i<5?" ":"";
             }
             if(p!=null&&panels)
             {
                 // Starting again shuts everything.
-                s.Reset();p.Step(graph);for(int i=0;i<6;i++)Require(p[i]==CarPanels.State.Shut&&p.Angle(i)==0,"Reset shuts panel "+i);
+                s.Reset();p.Step(graph);for(int i=0;i<p.Count;i++)Require(p[i]==CarPanels.State.Shut&&p.Angle(i)==0,"Reset shuts panel "+i);
             }
             return r;
         }
@@ -80,6 +80,12 @@ namespace VectorLab
                 int at=-1;for(int v=0;v<car.Glass.Vertices.Length;v++)if(car.Glass.Pane[v]==w){if(at<0)at=car.Glass.Panel[v];Require(car.Glass.Panel[v]==at,"Window on one door");}
                 Require(at>=2&&at<6,"Side window "+w+" is in a door");
             }
+        }
+        // Bonnet of any car in a town crash, its boot when it is struck from behind, and both after hard driving.
+        internal static string Springs(CarModel car)
+        {
+            var front=Run(car,new Vector3(0,0,14),Wall(14),400);var rear=Run(car,new Vector3(0,0,-14),new StaticBoxContact(new Vector3(-6,0,-11.2f),new Vector3(6,3,-10.2f)),400);var calm=Run(car,Vector3.zero,null,1300,t=>new RefinedSpatialDrivingSession.Input(t<600?1:.4f,0,t>1050?1:0,t>600&&t<1050?((t/90)%2==0?1:-1):0));
+            Require(front.States[0]!=CarPanels.State.Shut,"The bonnet of "+car.Name+" springs open: "+front.Text);Require(rear.States[1]!=CarPanels.State.Shut,"The boot of "+car.Name+" springs open: "+rear.Text);Require(!calm.Any,car.Name+" keeps all shut in hard driving: "+calm.Text);return front.Text+" / "+rear.Text;
         }
         public static void Run()
         {

@@ -23,11 +23,11 @@ namespace VectorLab.Research
             switch(q.Act)
             {
                 case CityLife.Act.Chat:return q.Settled?q.Speaks(life.World.Time)?TownPeople.Kind.Talk:TownPeople.Kind.Listen:TownPeople.Kind.Idle;
-                case CityLife.Act.Shop:return TownPeople.Kind.Look;case CityLife.Act.Window:return TownPeople.Kind.Waiting;case CityLife.Act.Drink:return TownPeople.Kind.Idle;
+                case CityLife.Act.Shop:return TownPeople.Kind.Look;case CityLife.Act.Boot:case CityLife.Act.Bonnet:return TownPeople.Kind.Idle;case CityLife.Act.Window:return TownPeople.Kind.Waiting;case CityLife.Act.Drink:return TownPeople.Kind.Idle;
                 case CityLife.Act.Sit:return q.Seat<1||q.Look%3==0?TownPeople.Kind.Idle:q.Look%3==1?TownPeople.Kind.Text:TownPeople.Kind.Phone;
                 // Some take a picture of it.
                 case CityLife.Act.Stare:if(q.SpeaksUntil>life.World.Time)return TownPeople.Kind.Talk;if(q.HearsUntil>life.World.Time)return TownPeople.Kind.Listen;return q.Look%4==1?TownPeople.Kind.Text:TownPeople.Kind.Idle;
-                default:return Habit(q.Look);
+                default:return q.Carries?TownPeople.Kind.Idle:Habit(q.Look);
             }
         }
         // The telephone lies in the palm that is at the ear, or in the right one to read.

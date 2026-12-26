@@ -45,15 +45,20 @@ namespace VectorLab.Research
                     if(!seen.Add(s.Sort)||(seen.Count>11)!=(part=="look2"))continue;float wide=s.HallWide,back=Mathf.Clamp(wide*.75f+4,13,26);var from=s.At(wide*.5f+wide*.42f,-s.Design.Setback-back*.8f);var to=s.At(wide*.5f,0);cityEye=new Vector3(from.x,3.4f,from.z);cityAim=new Vector3(to.x,Mathf.Min(6,s.Design.Floors*1.7f+1.5f),to.z);cityFixed=true;cameraSnap=true;yield return Wait(1.6f);yield return Picture(s.Id.ToString("00")+"-"+s.Sort);
                 }
             }
-            else if(part.StartsWith("kinds",StringComparison.Ordinal)||part.StartsWith("kdrive",StringComparison.Ordinal))
+            else if(part.StartsWith("kinds",StringComparison.Ordinal)||part.StartsWith("kdrive",StringComparison.Ordinal)||part.StartsWith("klids",StringComparison.Ordinal))
             {
                 // Every car of the list in turn: kinds looks from outside and from the seat, kdrive drives for a while and gets out. A name or 0 to 3 behind it takes only that car or a quarter of them.
-                bool drives=part.StartsWith("kdrive",StringComparison.Ordinal);string which=part.Substring(drives?6:5);int share=which.Length==1?which[0]-'0':-1;showDrivingHud=false;
+                // klids gets out and opens bonnet and boot by hand.
+                bool drives=part.StartsWith("kdrive",StringComparison.Ordinal),opens=part.StartsWith("klids",StringComparison.Ordinal);string which=part.Substring(drives?6:5);int share=which.Length==1?which[0]-'0':-1;showDrivingHud=false;
                 for(int i=0;i<CarCatalog.Names.Length;i++)
                 {
                     string name=CarCatalog.Names[i];if(share>=0?i%4!=share:which!=""&&which!=name)continue;cityFixed=false;carName=name;ResetPreview();for(float late=Time.unscaledTime+60;(spatialSession==null||carView==null||carView.Model.Name!=name)&&Time.unscaledTime<late;)yield return null;
                     MenuCheckRequire(carView!=null&&carView.Model.Name==name&&spatialSession.Car==CarSpec.For(name),"Loads "+name);if(carView==null)continue;scriptedThrottle=0;scriptedBrake=1;yield return Wait(1);
                     void Eye(float x,float y,float z,float ax,float ay,float az){carView.Cabin(out var at,out var turn);Vector3 g=new Vector3(0,-carView.Model.Shift.y,0);cityEye=transform.TransformPoint(at+turn*(new Vector3(x,y,z)-carView.Model.Shift));cityAim=transform.TransformPoint(at+turn*(new Vector3(ax,ay,az)-carView.Model.Shift));cityFixed=true;cameraSnap=true;}
+                    if(opens)
+                    {
+                        for(int end=completed+120*4;completed<end&&Mathf.Abs(DrivingForwardSpeed)>.1f;)yield return null;AskFoot();for(int end=completed+120*9;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out of "+name);if(OnFoot)yield return LidCheck(folder,name);cityFixed=false;continue;
+                    }
                     if(!drives)
                     {
                     Eye(-3.6f,1.7f,4.4f,0,.6f,.1f);yield return Wait(.4f);yield return Picture(name+"-1-front");Eye(-6.2f,1.1f,0,0,.75f,0);yield return Wait(.3f);yield return Picture(name+"-2-side");Eye(3.4f,1.8f,-4.6f,0,.6f,-.1f);yield return Wait(.3f);yield return Picture(name+"-3-back");
@@ -63,6 +68,19 @@ namespace VectorLab.Research
                     cameraMode=RefinedDrivingHandling.CameraMode.Chase;var from=DrivingCenter;scriptedBrake=0;scriptedThrottle=.6f;yield return Wait(3);scriptedThrottle=0;scriptedBrake=1;float gone=(DrivingCenter-from).magnitude;MenuCheckRequire(gone>4&&spatialSession.Rig.DetachedWheelCount==0,name+" drives off: "+gone);yield return Wait(3);
                     AskFoot();bool free=boardWay>0;if(free){for(int end=completed+120*8;completed<end&&boardTime<1.2;)yield return null;carView.Cabin(out var a,out var q);Eye(-3.2f,1.5f,2.2f,-.6f,.8f,.1f);yield return Wait(.05f);yield return Picture(name+"-7-out");}
                     for(int end=completed+120*8;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out of "+name);Debug.Log(FormattableString.Invariant($"VECTOR LAB CAR KINDS | {name}: drove {gone:F0} m, by the door {free}"));
+                }
+                cityFixed=false;
+            }
+            else if(part=="townlids")
+            {
+                // Drivers of the town at the boot and under the bonnet of their own cars.
+                var done=new System.Collections.Generic.HashSet<CityLife.Car>();
+                for(int shot=0;shot<6;shot++)
+                {
+                    CityLife.Car car=null;bool boot=shot%3!=2;yield return Until(()=>{foreach(var c in cityLife.Cars)if(c.Out!=null&&!done.Contains(c)&&cityLife.Send(c.Out,boot)){car=c;return true;}return false;},70,"Somebody is out of the car");if(car==null)break;done.Add(car);
+                    var f=new Vector3((float)Math.Cos(car.Body.Heading),0,(float)Math.Sin(car.Body.Heading));var side=new Vector3(-f.z,0,f.x);var at=new Vector3((float)car.Body.Position.X,0,(float)car.Body.Position.Z)+f*(float)(car.Body.Length*(boot?-.5:.5));
+                    cityEye=at+side*2.6f+f*(boot?-2.4f:2.4f)+Vector3.up*1.8f;cityAim=at+Vector3.up*.9f;cityFixed=true;cameraSnap=true;int lid=boot?1:0;string name=shot+"-"+TownFleet.Models[car.Model].Name;
+                    yield return Until(()=>car.Lid[lid]>.5,8,"Opens "+name);yield return Picture(name+"-1");yield return Until(()=>car.Lid[lid]>=1,4,"Open "+name);yield return Wait(1.4f);yield return Picture(name+"-2");yield return Until(()=>car.Lid[lid]<=0,14,"Shut "+name);if(boot)MenuCheckRequire(car.Load,"Put into the boot of "+name);
                 }
                 cityFixed=false;
             }

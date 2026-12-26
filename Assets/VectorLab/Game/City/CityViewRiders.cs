@@ -12,7 +12,9 @@ namespace VectorLab.Research
     {
         private const float FarRider=32,DropRider=52;
         // The inside of one kind of car as meshes.
-        private sealed class Inside{public TownCabin Shape;public Mesh Shell,Door,Lining,DoorLining,Seats,Wheel;public int[] ShellLooks,DoorLooks;}
+        private sealed class Inside{public TownCabin Shape;public Mesh Shell,Door,Lining,DoorLining,Seats,Wheel;public int[] ShellLooks,DoorLooks;
+            // Bonnet and boot, and what lies under each.
+            public TownLids Lids;public readonly Mesh[] Lid=new Mesh[2],LidLining=new Mesh[2],Under=new Mesh[2];public readonly int[][] LidLooks=new int[2][];public readonly Material[][] UnderLooks=new Material[2][];}
         private sealed class Riding
         {
             public GameObject Root;
@@ -20,6 +22,7 @@ namespace VectorLab.Research
             public MeshRenderer Door,Lining;
             public DrawnPerson Driver,Beside;
             public readonly WheelHands Hands=new WheelHands();
+            public readonly LidDrawn[] Lids=new LidDrawn[2];public bool LidsOpen;
             public bool Open,Fresh;
             public float Turned;
         }
@@ -40,8 +43,8 @@ namespace VectorLab.Research
         private Inside InsideOf(DrawnCar d)
         {
             if(insides.TryGetValue(d.Body,out var known))return known;
-            var c=TownCabin.Of(d.Body.Shapes[0],TownFleet.Seat(d.Body.Hubs==null?TownFleet.Saloon:d.Car.Model));
-            var kept=new Inside{Shape=c,Shell=Build(c.Shell,out var a),Door=Build(c.Door,out var b),Lining=Wide(c.Lining),DoorLining=Wide(c.DoorLining),Seats=Wide(c.Seats),Wheel=Wide(c.Wheel)};kept.ShellLooks=a;kept.DoorLooks=b;insides.Add(d.Body,kept);return kept;
+            var seat=TownFleet.Seat(d.Body.Hubs==null?TownFleet.Saloon:d.Car.Model);var kind=TownFleet.Models[d.Car.Model];var lids=TownLids.Of(d.Body.Shapes[0],seat,kind.Spec.Cylinders,kind.EngineBehind);var c=TownCabin.Of(lids.Shell,seat,null,d.Body.Shapes[0]);
+            var kept=new Inside{Shape=c,Shell=Build(c.Shell,out var a),Door=Build(c.Door,out var b),Lining=Wide(c.Lining),DoorLining=Wide(c.DoorLining),Seats=Wide(c.Seats),Wheel=Wide(c.Wheel)};kept.ShellLooks=a;kept.DoorLooks=b;Lids(kept,lids);insides.Add(d.Body,kept);return kept;
         }
         private Mesh Wide(SpatialDrivingRoadPreset.SurfaceMesh data)
         {
@@ -80,13 +83,15 @@ namespace VectorLab.Research
             // Inside a crushed body the lining no longer fits.
             bool whole=d.Bent==null;if(r.Lining.enabled!=whole)r.Lining.enabled=whole;
             var out_=car.Out;double t=out_==null?0:out_.Boarding<0?-1:out_.BoardingBefore<0?out_.Boarding:out_.BoardingBefore+(out_.Boarding-out_.BoardingBefore)*alpha;
-            float swing=t>0&&whole?CarBoarding.Door(t):0;bool open=swing>.002f;
+            float swing=t>0&&whole?CarBoarding.Door(t):0;bool lids=whole&&(car.Lid[0]>0||car.Lid[1]>0||car.LidBefore[0]>0||car.LidBefore[1]>0),open=swing>.002f||lids;
             if(open!=r.Open||d.Glazed!=d.Lit+100*d.Changes)
             {
                 r.Open=open;d.Glazed=d.Lit+100*d.Changes;r.Door.enabled=open;
                 if(open){d.Filter.sharedMesh=inside.Shell;d.Renderer.sharedMaterials=Panes(inside.ShellLooks,d);r.Door.sharedMaterials=Panes(inside.DoorLooks,d);}
                 else{d.Filter.sharedMesh=whole?d.Body.Meshes[0]:d.Bent;d.Renderer.sharedMaterials=Panes(d.Body.Looks[0],d);}
+                Lids(d,r,inside,open);
             }
+            if(open)TurnLids(d,r,inside,alpha);
             r.Leaf.localRotation=Quaternion.Euler(0,swing*Mathf.Rad2Deg,0);
             float turned=d.Steer*CarView.SteeringRatio;if(car.Rig!=null)turned=car.Rig.Session.Steering*CarView.SteeringRatio;r.Turned=Mathf.Lerp(r.Turned,turned,1-Mathf.Exp(-10*step));
             r.Wheel.localRotation=Quaternion.AngleAxis(-r.Turned,CarModel.SteeringColumn);
@@ -118,7 +123,7 @@ namespace VectorLab.Research
             }
             r.Fresh=false;
         }
-        private void Shut(DrawnCar d){d.Riding.Open=false;d.Riding.Door.enabled=false;d.Level=-1;}
+        private void Shut(DrawnCar d){d.Riding.Open=false;d.Riding.Door.enabled=false;foreach(var l in d.Riding.Lids)l?.Root.gameObject.SetActive(false);d.Level=-1;}
         private static void Drop(ref DrawnPerson who){if(who==null)return;UnityEngine.Object.Destroy(who.Root);who=null;}
         private DrawnPerson Seated(int look,Riding r)
         {

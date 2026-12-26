@@ -19,8 +19,8 @@ namespace VectorLab.Research
         public bool HasRear;
         public const float Sill=.30f;
 
-        private struct Corner{public Vector3 P,N;public float U,V;public static Corner Mix(in Corner a,in Corner b,float t)=>new Corner{P=a.P+(b.P-a.P)*t,N=(a.N+(b.N-a.N)*t).normalized,U=a.U+(b.U-a.U)*t,V=a.V+(b.V-a.V)*t};}
-        private sealed class Piece
+        internal struct Corner{public Vector3 P,N;public float U,V;public static Corner Mix(in Corner a,in Corner b,float t)=>new Corner{P=a.P+(b.P-a.P)*t,N=(a.N+(b.N-a.N)*t).normalized,U=a.U+(b.U-a.U)*t,V=a.V+(b.V-a.V)*t};}
+        internal sealed class Piece
         {
             public readonly List<Corner> C=new List<Corner>();public readonly List<int>[] I=new List<int>[TownCar.Looks];
             public Piece(){for(int i=0;i<I.Length;i++)I[i]=new List<int>();}
@@ -33,7 +33,7 @@ namespace VectorLab.Research
             }
         }
         // Splits along a plane: what lies on its positive side stays in poly, the rest is given back.
-        private static List<Corner> Split(List<Corner> poly,Vector3 way,float at)
+        internal static List<Corner> Split(List<Corner> poly,Vector3 way,float at)
         {
             var on=new List<Corner>();var off=new List<Corner>();
             for(int i=0;i<poly.Count;i++)
@@ -70,22 +70,23 @@ namespace VectorLab.Research
         }
         private static readonly Vector3[] Ways=AllWays();
         private static Vector3[] AllWays(){var list=new List<Vector3>();for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++)if(x!=0||y!=0||z!=0)list.Add(new Vector3(x,y*.8f+.03f,z*.97f+.02f).normalized);return list.ToArray();}
-        // The body without wheels. Shift says where its driver sits.
-        public static TownCabin Of(TownCar body,Vector3 shift,TownCabin like=null)
+        // The body without wheels. Shift says where its driver sits. Whole is the same car before other parts were cut out of it.
+        public static TownCabin Of(TownCar body,Vector3 shift,TownCabin like=null,TownCar whole=null)
         {
+            whole??=body;
             var c=new TownCabin{Shift=shift};
             // The side windows show where the door is.
-            float front=-9,belt=9,top=0,screen=-9,back=9;var glass=body.Indices[(int)TownCar.Look.Glass];
+            float front=-9,belt=9,top=0,screen=-9,back=9;var glass=whole.Indices[(int)TownCar.Look.Glass];
             // Some have lamps behind glass low down; those are no windows.
-            foreach(int i in glass)top=Math.Max(top,body.Vertices[i].y);float glassLow=top*(top<1.1f?.68f:.645f);
+            foreach(int i in glass)top=Math.Max(top,whole.Vertices[i].y);float glassLow=top*(top<1.1f?.68f:.645f);
             for(int t=0;t<glass.Length;t++)
             {
                 // The way the whole triangle looks: rounded corners of the windscreen look aside.
-                int f=t-t%3;var v=body.Vertices[glass[t]];var n=Vector3.Cross(body.Vertices[glass[f+1]]-body.Vertices[glass[f]],body.Vertices[glass[f+2]]-body.Vertices[glass[f]]).normalized;if(v.y<glassLow)continue;back=Math.Min(back,v.z);
+                int f=t-t%3;var v=whole.Vertices[glass[t]];var n=Vector3.Cross(whole.Vertices[glass[f+1]]-whole.Vertices[glass[f]],whole.Vertices[glass[f+2]]-whole.Vertices[glass[f]]).normalized;if(v.y<glassLow)continue;back=Math.Min(back,v.z);
                 if(n.x<-.6f&&n.z<.25f){front=Math.Max(front,v.z);belt=Math.Min(belt,v.y);}else if(n.z>.3f&&v.z>0)screen=Math.Max(screen,v.z);
             }
             if(front<-8||top<.8f){front=.6f;belt=.92f;top=1.3f;}if(screen<-8)screen=front+.45f;
-            float upper=-9;foreach(int i in glass){var v=body.Vertices[i];if(body.Normals[i].x<-.6f&&v.y>top-.14f)upper=Math.Max(upper,v.z);}if(upper<-8||upper>front)upper=front-.45f;
+            float upper=-9;foreach(int i in glass){var v=whole.Vertices[i];if(whole.Normals[i].x<-.6f&&v.y>top-.14f)upper=Math.Max(upper,v.z);}if(upper<-8||upper>front)upper=front-.45f;
             // The other side of a car whose first door is known.
             if(like!=null){front=like.Front-.03f;belt=like.Belt;upper=like.Upper-.05f;}
             front+=.03f;upper+=.05f;float rear=front-1.12f;
@@ -98,18 +99,18 @@ namespace VectorLab.Research
                 var list=body.Indices[k];
                 for(int t=0;t<list.Length;t+=3)
                 {
-                    int whole=k==(int)TownCar.Look.Glass?panes[t/3]:0;
+                    int one=k==(int)TownCar.Look.Glass?panes[t/3]:0;
                     poly.Clear();for(int q=0;q<3;q++){int i=list[t+q];poly.Add(new Corner{P=body.Vertices[i],N=body.Normals[i],U=body.U==null?0:body.U[i],V=body.V==null?0:body.V[i]});}
-                    if(whole==1){shell.Add(k,poly);continue;}if(whole==2){door.Add(k,poly);continue;}
+                    if(one==1){shell.Add(k,poly);continue;}if(one==2){door.Add(k,poly);continue;}
                     // What no part of the door is stays in one piece, so that no edge gets a point its neighbour lacks.
                     var uncut=new List<Corner>(poly);cuts.Clear();
-                    for(int p=0;p<planes.Length;p++){if(whole==3&&p!=4)continue;if(poly.Count<3)break;var rest=Split(poly,planes[p].Way,planes[p].At);if(rest.Count>2)cuts.Add(rest);}
+                    for(int p=0;p<planes.Length;p++){if(one==3&&p!=4)continue;if(poly.Count<3)break;var rest=Split(poly,planes[p].Way,planes[p].At);if(rest.Count>2)cuts.Add(rest);}
                     if(poly.Count<3){shell.Add(k,uncut);continue;}
                     foreach(var rest in cuts)shell.Add(k,rest);door.Add(k,poly);
                 }
             }
             c.Shell=shell.Make(body);c.Door=door.Make(body);float outer=0;foreach(var v in c.Door.Vertices)if(v.y<belt-.16f)outer=Math.Min(outer,Math.Max(v.x,-1));c.Hinge=new Vector3(outer+.03f,0,front);
-            c.Front=front;c.Upper=upper;c.Rear=rear;c.Belt=belt;c.Top=top;c.Screen=screen;c.Back=back;foreach(int i in glass){var v=body.Vertices[i];var n=body.Normals[i];if(v.y<glassLow)continue;if(Math.Abs(n.x)>.6f)c.Half=Math.Max(c.Half,Math.Abs(v.x));if(n.z<-.2f&&Math.Abs(n.x)<.3f)c.HasRear=true;}if(c.Half<.4f)c.Half=.7f;
+            c.Front=front;c.Upper=upper;c.Rear=rear;c.Belt=belt;c.Top=top;c.Screen=screen;c.Back=back;foreach(int i in glass){var v=whole.Vertices[i];var n=whole.Normals[i];if(v.y<glassLow)continue;if(Math.Abs(n.x)>.6f)c.Half=Math.Max(c.Half,Math.Abs(v.x));if(n.z<-.2f&&Math.Abs(n.x)<.3f)c.HasRear=true;}if(c.Half<.4f)c.Half=.7f;
             // The player's kind of car has its own.
             bool bare=body.U!=null;c.Lining=Behind(c.Shell,bare?screen+.12f:-9,back-.12f,.36f);c.DoorLining=Behind(c.Door,bare?9:-9,-9,0);
             c.Seats=Furnish(shift,front,screen,back,belt,-outer);c.Wheel=Ring();return c;
@@ -132,7 +133,7 @@ namespace VectorLab.Research
             var kind=new int[list.Length/3];for(int t=0;t<kind.Length;t++){var a=all[Root(Id(list[t*3]))];float share=a.In/Math.Max(1e-9f,a.Area);kind[t]=share<.3f?1:a.Back<rear-.22f?3:share>.5f?2:1;}return kind;
         }
         // The other side of the sheet metal, a little further in.
-        private static SpatialDrivingRoadPreset.SurfaceMesh Behind(TownCar car,float front,float back,float low)
+        internal static SpatialDrivingRoadPreset.SurfaceMesh Behind(TownCar car,float front,float back,float low)
         {
             var b=new MapBuilder();
             foreach(int k in new[]{(int)TownCar.Look.Paint,(int)TownCar.Look.Dark})

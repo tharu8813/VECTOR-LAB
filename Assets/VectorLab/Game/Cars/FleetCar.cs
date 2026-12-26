@@ -37,9 +37,9 @@ namespace VectorLab.Research
         public static CarModel Make(TownFleet.Entry entry,CarKind kind,CarModel first)
         {
             var shift=kind.Seat;var hollow=TownCabin.Hollow(entry.Body);string skin="Fleet/"+entry.Name;
-            // The door of the driver is cut out on the left, and then the same on the right.
-            var left=TownCabin.Of(hollow,shift);var right=TownCabin.Of(Mirror(left.Shell),shift,left);
-            var parts=new[]{(Mirror(right.Shell),255),(left.Door,2),(Mirror(right.Door),3)};
+            // First the bonnet and what opens behind; then the door of the driver is cut out on the left, and the same on the right.
+            var lids=TownLids.Of(hollow,shift,kind.Spec.Cylinders,kind.EngineBehind);var left=TownCabin.Of(lids.Shell,shift,null,hollow);var right=TownCabin.Of(Mirror(left.Shell),shift,left,Mirror(hollow));
+            var parts=new[]{(Mirror(right.Shell),255),(left.Door,2),(Mirror(right.Door),3),(lids.Lids[0].Skin,0),(lids.Lids[1].Skin,1)};
             var body=new Bag();
             foreach(var (car,panel) in parts)for(int k=0;k<TownCar.Looks;k++)
             {
@@ -59,13 +59,16 @@ namespace VectorLab.Research
             }
             {
                 var amber=TownCar.Ambers(entry.Body);
-                for(int i=0;i<4;i++){var m=amber[i];if(m.High.Length>0)Take(body,body.Of("Indicator"+(i%2==0?" front":" rear")+(i<2?" L":" R"),CarModel.Role.Indicator,new Vector3(.30f,.09f,.01f),0,.8f),m.Vertices,m.Normals,m.High,255,q=>(0,0),shift);}
+                for(int i=0;i<4;i++){var m=amber[i];if(m.High.Length>0)Take(body,body.Of("Indicator"+(i%2==0?" front":" rear")+(i<2?" L":" R"),CarModel.Role.Indicator,new Vector3(.30f,.09f,.01f),0,.8f),m.Vertices,m.Normals,m.High,Where(m),q=>(0,0),shift);}
+                int Where(SpatialDrivingRoadPreset.SurfaceMesh m){var mid=Vector3.zero;foreach(var v in m.Vertices)mid+=v*(1f/m.Vertices.Length);int on=lids.On(mid);return on<0?255:on;}
             }
+            foreach(var f in lids.Fittings)Take(body,body.Of(f.Name,CarModel.Role.Plain,f.Colour,f.Metal,f.Smooth),f.Shape.Vertices,f.Shape.Normals,f.Shape.High,255,q=>(0,0),shift);
             // The back of the sheet metal.
             {
                 var to=body.Of(CarCabin.Lining,CarModel.Role.Trim,new Vector3(.04f,.03f,.03f),0,.2f);
                 Take(body,to,left.DoorLining.Vertices,left.DoorLining.Normals,left.DoorLining.High,2,i=>(0,0),shift);
                 foreach(var (m,panel) in new[]{(right.Lining,255),(right.DoorLining,3)})Take(body,to,Array.ConvertAll(m.Vertices,Flip),Array.ConvertAll(m.Normals,Flip),Back(m.High),panel,i=>(0,0),shift);
+                for(int p=0;p<2;p++){var m=lids.Lids[p].Back;Take(body,to,m.Vertices,m.Normals,m.High,p,i=>(0,0),shift);}
             }
             Mirrors(body,left,right,shift);
             Furnish(body,left,shift,first,kind.Style);
@@ -77,11 +80,10 @@ namespace VectorLab.Research
             float half=(float)kind.Length*.5f;Vector3 P(float x,float y,float z)=>new Vector3(x,y,z)-shift;
             CarModel.Hinged Door(TownCabin c,int s)
             {float x=Math.Abs(c.Hinge.x);return new CarModel.Hinged{HingeA=P(s*x,c.Belt*.45f,c.Front),HingeB=P(s*x,c.Belt*.88f,c.Front),Latch=P(s*(x-.02f),c.Belt*.88f,c.Rear+.05f),Way=new Vector3(s,0,0),Furthest=1.15f,Mass=340};}
+            CarModel.Hinged Lid(int i,float mass){var l=lids.Lids[i];return new CarModel.Hinged{HingeA=l.HingeA-shift,HingeB=l.HingeB-shift,Latch=l.Latch-shift,Way=l.Way,Furthest=l.Furthest,Mass=mass};}
             var panels=new[]
             {
-                // The lids of these are one with the body.
-                new CarModel.Hinged{HingeA=P(-.6f,(float)kind.Hood,left.Screen),HingeB=P(.6f,(float)kind.Hood,left.Screen),Latch=P(0,.7f,half),Way=Vector3.up,Furthest=.9f,Mass=200,Fixed=true},
-                new CarModel.Hinged{HingeA=P(-.5f,.95f,-half+.3f),HingeB=P(.5f,.95f,-half+.3f),Latch=P(0,.65f,-half),Way=Vector3.up,Furthest=1.2f,Mass=200,Fixed=true},
+                Lid(0,200),Lid(1,lids.Rear==TownLids.Tail.Boot?200:260),
                 Door(left,-1),Door(right,1)
             };
             float wide=.1f,far=.1f;foreach(var v in entry.Body.Vertices){far=Math.Max(far,Math.Abs(v.z));if(v.y<left.Belt)wide=Math.Max(wide,Math.Abs(v.x));}
