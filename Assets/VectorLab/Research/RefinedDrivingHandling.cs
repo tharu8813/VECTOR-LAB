@@ -6,7 +6,7 @@ namespace VectorLab.Research
     // Input shaping and camera presentation only. Never modifies solver state.
     public static class RefinedDrivingHandling
     {
-        public const float MaximumSteering=26f;
+        public const float MaximumSteering=26f,DefaultSteeringRate=100f,NeutralSteeringRate=150f,MaximumResearchSteeringRate=200f;
         public static float SteeringLimit(float speed,float full=MaximumSteering)
         {
             float t=Mathf.Clamp01((Mathf.Abs(speed)-4f)/14f);
@@ -27,13 +27,23 @@ namespace VectorLab.Research
             return Math.Min(SteeringLimit(speed,full),(float)(RoadLateralG*calm*tireGrip*(3.3*9.81/(v*v)+
                 (1/RoadFrontStiffness-1)/RefinedTireFriction.LateralGain)*180/Math.PI));
         }
+        // Explicit bounded research override of non-neutral slew only.
+        public static float SteeringStep(float current,float input,float speed,float dt,float nonNeutralRate)
+        {
+            if(!(nonNeutralRate>=DefaultSteeringRate&&nonNeutralRate<=MaximumResearchSteeringRate))
+                throw new ArgumentException("Invalid research steering rate");
+            float target=Mathf.Clamp(input,-1,1)*SteeringLimit(speed);
+            float rate=Mathf.Abs(input)<.001f?NeutralSteeringRate:nonNeutralRate;
+            float delta=target-current;
+            return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
+        }
         public static float SteeringStep(float current,float input,float speed,float dt,bool road=false,double tireGrip=1,float full=MaximumSteering)
         {
             float target=Mathf.Clamp(input,-1,1)*(road?RoadSteeringLimit(speed,tireGrip,full):SteeringLimit(speed));
             // On the road the wheel turns about as fast as hands can turn it.
             // Back to the middle it helps by itself, however much of the way is asked for.
             bool back=Mathf.Abs(input)<.001f||road&&(target*current<0||Mathf.Abs(target)<Mathf.Abs(current));
-            float rate=back?(road?70f:150f):road?45f:100f;
+            float rate=back?(road?70f:NeutralSteeringRate):road?45f:DefaultSteeringRate;
             float delta=target-current;
             return current+Mathf.Clamp(delta,-rate*dt,rate*dt);
         }

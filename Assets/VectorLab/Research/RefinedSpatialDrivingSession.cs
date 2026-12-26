@@ -69,6 +69,8 @@ namespace VectorLab.Research
         public void ResetForceFeedback(){forceFeedback.Reset();LastForceFeedback=default;}
         private readonly float[] ground=new float[4];
         private readonly RefinedTireDrive.Command[] commands=new RefinedTireDrive.Command[4];
+        // Read-only final command sent to the tire adapter, not measured wheel orientation.
+        public double LastWheelSteerCommandDegrees(RefinedSuspensionSupport.Corner corner)=>commands[(int)corner].SteerDegrees;
         public readonly struct Input
         {
             public readonly float ThrottlePedal,ReversePedal,BrakePedal;
@@ -314,7 +316,20 @@ namespace VectorLab.Research
                 commands[i]=new RefinedTireDrive.Command(c.DriveTorque,Math.Max(hold,c.BrakeTorque+roll+(i<2?0:engine)),c.Surface,c.SteerDegrees);
             }
         }
-        public RefinedSpatialSuspension.Tick Step(Input input)
+        public RefinedSpatialSuspension.Tick Step(Input input)=>StepCore(input,null);
+        // Explicit research-only entry point. Caller must select it only during
+        // drift preparation or released observation, never during parking.
+        // No persistent or player override; the same runtime interlocks apply.
+        public RefinedSpatialSuspension.Tick StepWithResearchSteeringRate(Input input,float nonNeutralRate)
+        {
+            if(!(nonNeutralRate>=RefinedDrivingHandling.DefaultSteeringRate&&nonNeutralRate<=RefinedDrivingHandling.MaximumResearchSteeringRate)||
+                !DriftModeActive||input.Brake||input.Reverse||input.ParkingBrake||!input.Gas||
+                Rig.DetachedWheelCount!=0||Rig.BrokenGuideCount!=0||
+                !(ForwardSpeed>=5.5f&&ForwardSpeed<=12f))
+                throw new ArgumentException("Research steering override outside drift observation envelope");
+            return StepCore(input,nonNeutralRate);
+        }
+        private RefinedSpatialSuspension.Tick StepCore(Input input,float? researchRate)
         {
             if(Harm!=null&&Harm.Power<1)input=new Input(input.ThrottlePedal*Harm.Power,input.ReversePedal*Harm.Power,input.BrakePedal,input.Steer,input.ManualGear,input.ClutchPedal,input.Starter,input.ParkingBrake);
             if(!ValidPedal(input.ThrottlePedal)||!ValidPedal(input.ReversePedal)||!ValidPedal(input.BrakePedal)||
@@ -329,7 +344,8 @@ namespace VectorLab.Research
             FollowOrigin();FollowObstacles();
             LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
-            if(roadDrift&&RoadHandling)DriftSteer(input.Steer,speed,input.ThrottlePedal);else Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip,Car.SteeringLock);
+            if(researchRate.HasValue)Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,researchRate.Value);
+            else if(roadDrift&&RoadHandling)DriftSteer(input.Steer,speed,input.ThrottlePedal);else Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip,Car.SteeringLock);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),

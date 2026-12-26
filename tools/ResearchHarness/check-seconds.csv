@@ -55,7 +55,7 @@ parallel-axial-geometry,25.0,30.5
 spatial-course-adaptive,115.2,30.2
 camera-shake,23.1,30.1
 spatial-obstacle-field,15.4,29.8
-spatial-drift-entry-tuning,37.2,29.6
+spatial-drift-entry-tuning,400.0,380.0
 refined-combined-roof,28.8,28.4
 town-traffic,44.8,27.7
 dent-probe,10.7,27.6
