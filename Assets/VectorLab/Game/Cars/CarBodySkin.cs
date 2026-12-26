@@ -37,7 +37,9 @@ namespace VectorLab.Research
         public bool Split { get; private set; }
         public int VertexCount=>Rest.Length;
         // Of the cabin, for the drawn object.
-        public Vector3 Origin { get; private set; }
+        public Vector3 Origin=>origin+Frame.Apply(shift);
+        private Vector3 origin;
+        private readonly Vector3 shift;
         public Turn Frame { get; private set; }=Turn.None;
         public long Bends { get; private set; }
         private readonly bool[] outer;
@@ -51,8 +53,10 @@ namespace VectorLab.Research
         public static Action<CarBodySkin> Runner { get; set; }
 
         private static bool Outer(int i)=>i<IntegratedPowertrainChassis.LeftSubframe||i>=106;
-        public CarBodySkin(RefinedFrontChassis model,Vector3[] vertices,Vector3[] normals)
+        // Shift: from the frame of the vertices to the one on the ground. Fit: stretches the shape over the nodes to find those it hangs on.
+        public CarBodySkin(RefinedFrontChassis model,Vector3[] vertices,Vector3[] normals,Vector3 shift=default,Vector3? fit=null)
         {
+            this.shift=shift;var size=fit??new Vector3(1,1,1);
             if(model==null||vertices==null||normals==null||vertices.Length==0||vertices.Length!=normals.Length)throw new ArgumentException("Invalid car skin");
             int n=model.NodeCount,count=vertices.Length;
             Rest=vertices;RestNormals=normals;Tangents=new Vector3[count];Bitangents=new Vector3[count];
@@ -65,7 +69,7 @@ namespace VectorLab.Research
             var weights=new float[Influences];var shifted=new float[Influences];var distance=new float[Influences+1];var ids=new int[Influences+1];
             for(int v=0;v<count;v++)
             {
-                var p=vertices[v];
+                var p=vertices[v]+shift;p=new Vector3(p.x*size.x,p.y*size.y,p.z*size.z);
                 if(!(p.sqrMagnitude<100))throw new ArgumentException("Car vertex out of range");
                 Nearest(p,near,outers,ids,distance);Weigh(p,ids,weights);
                 var normal=normals[v];
@@ -124,12 +128,12 @@ namespace VectorLab.Research
             for(int i=0;i<Cabin;i++)if(Owner[i]==main){center+=live[i];restCenter+=Anchors[i];count++;}
             if(count<4){center=live[0];restCenter=Anchors[0];}else{center/=count;restCenter/=count;}
             Frame=Fit(main,Cabin,center,restCenter,Frame);
-            Origin=center-Frame.Apply(restCenter);
+            origin=center-Frame.Apply(restCenter);
             bool changed=dirty;
             for(int i=0;i<live.Length;i++)
             {
                 if(!outer[i])continue;
-                live[i]=Frame.Back(live[i]-Origin);Moves[i]=live[i]-Anchors[i];
+                live[i]=Frame.Back(live[i]-origin);Moves[i]=live[i]-Anchors[i];
                 if((live[i]-bent[i]).sqrMagnitude>Visible*Visible||Owner[i]!=bentOwner[i])changed=true;
             }
             if(!changed)return false;
@@ -195,7 +199,7 @@ namespace VectorLab.Research
                 }
                 if(!(sum>1e-6f)){int id=Ids[at];var a=Anchors[id];move=Moves[id]+a-Turned(a);sum=1;dt=db=Vector3.zero;sumT=sumB=0;}
                 move/=sum;dt=(dt-move*sumT)/sum;db=(db-move*sumB)/sum;
-                Vertices[v]=Turned(Rest[v])+move;Normals[v]=Upright(Turned(Tangents[v])+dt,Turned(Bitangents[v])+db,Turned(RestNormals[v]));
+                Vertices[v]=Turned(Rest[v]+shift)+move-shift;Normals[v]=Upright(Turned(Tangents[v])+dt,Turned(Bitangents[v])+db,Turned(RestNormals[v]));
             }
         }
         // Folded flat: keep the old direction instead of none.

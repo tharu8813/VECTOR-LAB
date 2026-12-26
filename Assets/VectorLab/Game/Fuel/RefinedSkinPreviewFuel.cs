@@ -53,7 +53,7 @@ namespace VectorLab.Research
             if(!flapReady)
             {
                 // The outermost place of the body there.
-                flapReady=true;flapPlace=new Vector3(-.9f,.80f,-1.86f);float best=0;var body=carView.Model.Body;
+                flapReady=true;flapPlace=carView.Model.Flap;float best=0;var body=carView.Model.Body;
                 for(int i=0;i<body.Vertices.Length;i++){var v=body.Vertices[i];if(v.x<best&&Math.Abs(v.y-flapPlace.y)<.12f&&Math.Abs(v.z-flapPlace.z)<.14f)best=v.x;}
                 if(best<-.5f)flapPlace.x=best-.002f;
             }

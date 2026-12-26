@@ -400,7 +400,7 @@ namespace VectorLab.Research
         // An imported car in place of the sedan; null for the sedan.
         private CarView carView;
         private CarPanels carPanels;
-        private string carName=CarView.Sedan;
+        private string carName=CarView.None;
         private Material TailLampMaterial=>carView!=null?carView.TailLamp:sedanMaterials[TailLampPanel];
         private Vector3[] sedanVertices;
         private RefinedSedanAsset sedanAsset;
@@ -932,7 +932,7 @@ namespace VectorLab.Research
                         experimentalTorqueSensitiveLsd:driftReady,experimentalAsymmetricLsd:driftReady,experimentalLsdCondition:driftReady,
                         experimentalDriftMode:driftReady,startInDriftMode:false);
                     spatialSession.Rig.Solver.TrackProjectionEnergy=false;
-                    if(CityActive){cityLife=new CityLife();cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,townBodies);}
+                    if(CityActive){cityLife=new CityLife();cityLife.PlayerDrives(CarCatalog.Index(carName));cityLife.GiveBodies(spatialSession.Road,spatialSession.ObstacleField,townBodies);}
                     });
                     while(!making.IsCompleted)yield return new Loading("Ground",.04f,true);
                     making.GetAwaiter().GetResult();
@@ -1855,7 +1855,7 @@ namespace VectorLab.Research
                 if(drivingCamera.GetComponent<AudioListener>()==null&&UnityEngine.Object.FindFirstObjectByType<AudioListener>()==null)
                     drivingCamera.gameObject.AddComponent<AudioListener>();
                 // The saloon has a six cylinder engine, the plain sedan a four.
-                drivingAudio=new RefinedDrivingAudio(transform,spatialSession!=null?spatialSession.Car.Cylinders:4);
+                drivingAudio=new RefinedDrivingAudio(transform,spatialSession!=null?spatialSession.Car.Cylinders:4,CarCatalog.Style(carName));
             }
             catch(Exception e){Debug.LogWarning("Driving audio unavailable: "+e.Message,this);}
         }

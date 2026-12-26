@@ -89,7 +89,7 @@ namespace VectorLab.Research
             }
         }
         // Wood and glass round the lever, holders with a ring of light, and a padded lid to lean on.
-        private static void Console(Kit kit,float y,float arm)
+        private static void Console(Kit kit,float y,float arm,CarStyle style)
         {
             Vector3 up=Vector3.up,ahead=Vector3.forward,right=Vector3.right;Vector3 V(float x,float h,float z)=>new Vector3(x,h,z);
             Tile(kit,Metal,V(0,y,.365f),right,ahead,up,.0925f,.2400f,-.01f,.0032f,.0014f,9);Tile(kit,Wood,V(0,y,.365f),ahead,right,up,.2375f,.0900f,-.01f,.0046f,.0014f,9);
@@ -97,7 +97,12 @@ namespace VectorLab.Research
             Tile(kit,Black,V(0,y,.260f),right,ahead,up,.0140f,.0660f,0,.0075f,.0006f,4);
             // P, R, N and D are only marks beside the gate.
             for(int k=0;k<4;k++){float z=.26f+(k-1.5f)*LeverStep;Tile(kit,k==1?Red:Mark,V(.025f,y,z),right,ahead,up,.0036f,.0030f,0,.0066f,.0002f,4);}
-            foreach(float z in new[]{.405f,.505f})
+            if(!style.Cups)for(int k=0;k<5;k++)
+            {
+                // Switches to flip, under little bars, instead of the holders.
+                float x=(k-2)*.030f;Tile(kit,Black,V(x,y,.45f),right,ahead,up,.0120f,.0260f,0,.0060f,.0010f,4);kit[Metal].Rod(V(x,y+.004f,.45f),V(x,y+.026f,.45f+(k%2==0?.010f:-.010f)),.0030f,.0045f,10);if(k<4)kit[Metal].Rod(V(x+.015f,y,.45f),V(x+.015f,y+.020f,.45f),.0016f,.0016f,6);
+            }
+            if(style.Cups)foreach(float z in new[]{.405f,.505f})
             {
                 // The collar stands up, so that one looks down into it: outside, lip, inside with the light at its foot, bottom.
                 var c=V(0,y+.004f,z);Vector3[,] Turned(params (float Radius,float High)[] line)
@@ -110,6 +115,12 @@ namespace VectorLab.Research
             // Parking brake.
             Tile(kit,Metal,V(0,y,.156f),right,ahead,up,.0200f,.0125f,0,.0100f,.0014f,4);Tile(kit,Red,V(0,y,.156f),right,ahead,up,.0070f,.0010f,0,.0104f,.0001f,4);
             // The lid opens in the middle.
+            if(!style.Rest)
+            {
+                // An open box with a rubber floor.
+                foreach(int s in new[]{-1,1})Tile(kit,Black,V(s*.082f,arm,-.112f),right,ahead,up,.0060f,.1700f,-.012f,.0220f,.0020f,8);foreach(float z in new[]{-.276f,.052f})Tile(kit,Black,V(0,arm,z),right,ahead,up,.0820f,.0060f,-.012f,.0220f,.0020f,8);
+                Tile(kit,Lining,V(0,arm,-.112f),right,ahead,up,.0780f,.1600f,-.012f,.0030f,.0010f,8);return;
+            }
             foreach(int s in new[]{-1,1})
             {
                 Tile(kit,Leather,V(s*.0505f,arm,-.112f),right,ahead,up,.0490f,.1700f,-.012f,.0200f,.0100f,9);
@@ -124,10 +135,12 @@ namespace VectorLab.Research
             for(int i=0;i+1<p.GetLength(0);i++)for(int k=0;k<n;k++){int q=(k+1)%n;on.Smooth(p[i,k],p[i,q],p[i+1,q],p[i+1,k],To(i,k),To(i,q),To(i+1,q),To(i+1,k));}
         }
         // Wood, light and leather along a door from z0 to z1. Wall: how far out it is at a height.
-        private static void DoorSkin(Kit kit,int s,float z0,float z1,Func<float,float,float> wall)
+        private static void DoorSkin(Kit kit,int s,float z0,float z1,Func<float,float,float> wall,CarStyle style)
         {
             Vector3 up=Vector3.up,inward=new Vector3(-s,0,0);Vector3 V(float y,float z,float off){float w=wall(y,z);return new Vector3(s*((float.IsNaN(w)?.84f:w)-off),y,z);}
             void Strip(string name,float y,float high,float deep,float cut,float off=0,double square=4)=>Band(kit,name,V(y,z0+cut,off),V(y,z1-cut,off),up,inward,high,deep,square);
+            // Without leather only a coloured strip, in the plainest cars.
+            if(!style.Rich){Strip(Wood,.735f,.0120f,.0070f,.05f,0,3);return;}
             Strip(Metal,.752f,.0205f,.0085f,0,0,5);Strip(Wood,.752f,.0182f,.0110f,.0025f,0,5);Strip(Glow,.7270f,.0013f,.0100f,.012f);
             Strip(Leather,.6945f,.0275f,.0160f,.004f,0,3.4);Seam(kit,V(.7135f,z0+.02f,.0140f),V(.7135f,z1-.02f,.0140f));
         }

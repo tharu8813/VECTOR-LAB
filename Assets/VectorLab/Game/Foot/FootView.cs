@@ -80,6 +80,7 @@ namespace VectorLab.Research
         public void Settle(){stance.Reset();ease.Reset();stood=0;idle=TownPeople.Kind.Idle;}
         public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;
+        private CarModel.Hinged boardingDoor;
         private Vector3? handAim;
         private Vector3 handAt;
         private float handShare;
@@ -117,7 +118,7 @@ namespace VectorLab.Research
         public void DrawInCar(CarModel.Hinged door,double t,double steering,double seconds,Vector3 car,Quaternion turn,Vector3 off,float offTurn,float ground,bool head,DriverSeat place=default,DriverBody body=default,double entering=0)
         {
             if(!root.activeSelf)root.SetActive(true);
-            if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place,body,entering);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
+            if(boarding==null||boardingDoor!=door){boardingDoor=door;boarding=new CarBoarding(all,who,door);}boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place,body,entering);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
             root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;ease.Reset();stood=0;idle=TownPeople.Kind.Idle;Place(pelvis,head);

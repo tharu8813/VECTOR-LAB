@@ -103,6 +103,26 @@ namespace VectorLab.Research
             Add(body,Vector3.zero,1);if(wheel!=null)for(int i=0;i<4;i++)Add(wheel,body.Hubs[i],i%2==1?-1:1);
             var car=heap.Make(cell);car.Hubs=body.Hubs;car.Radius=body.Radius;return car;
         }
+        // The amber glass of the four corners, left front, left rear, right front, right rear: the outer part of the lamps there.
+        public static SpatialDrivingRoadPreset.SurfaceMesh[] Ambers(TownCar shape)
+        {
+            var list=new SpatialDrivingRoadPreset.SurfaceMesh[4];float length=.1f;foreach(var v in shape.Vertices)length=Math.Max(length,Math.Abs(v.z));
+            for(int k=0;k<4;k++)
+            {
+                float side=k<2?-1:1,end=k%2==0?1:-1;var b=new MapBuilder();
+                foreach(int look in new[]{(int)Look.Cargo,(int)(end>0?Look.Head:Look.Tail)})
+                {
+                    if(b.Triangles>0)break;var all=shape.Indices[look];float outer=0;var mids=new List<(int T,float X)>();
+                    for(int t=0;t<all.Length;t+=3){var m=(shape.Vertices[all[t]]+shape.Vertices[all[t+1]]+shape.Vertices[all[t+2]])*(1/3f);if(m.x*side<.35f||m.z*end<length*.55f)continue;mids.Add((t,m.x*side));outer=Math.Max(outer,m.x*side);}
+                    foreach(var (t,x) in mids)
+                    {
+                        if(x<outer-.15f)continue;Vector3 Out(int i)=>shape.Vertices[i]+shape.Normals[i]*.006f;b.Quad(Out(all[t]),Out(all[t+1]),Out(all[t+2]),Out(all[t+2]),shape.Normals[all[t]]);
+                    }
+                }
+                list[k]=b.ToMesh();
+            }
+            return list;
+        }
         // Pushes the skin in where it was struck. At and push are in the car's frame.
         public static void Dent(Vector3[] vertices,Vector3 at,Vector3 push,float mass=1500)
         {

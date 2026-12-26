@@ -14,6 +14,9 @@ namespace VectorLab.Research
         public SpatialDrivingRoadPreset.SurfaceMesh Lining,DoorLining,Seats,Wheel;
         // From the driver of the player's car to this one.
         public Vector3 Shift;
+        // Edges of that door, the lower and upper edge of its window, the foot of the windscreen, the last pane, and half the width at the windows.
+        public float Front,Upper,Rear,Belt,Top,Screen,Back,Half;
+        public bool HasRear;
         public const float Sill=.30f;
 
         private struct Corner{public Vector3 P,N;public float U,V;public static Corner Mix(in Corner a,in Corner b,float t)=>new Corner{P=a.P+(b.P-a.P)*t,N=(a.N+(b.N-a.N)*t).normalized,U=a.U+(b.U-a.U)*t,V=a.V+(b.V-a.V)*t};}
@@ -68,38 +71,65 @@ namespace VectorLab.Research
         private static readonly Vector3[] Ways=AllWays();
         private static Vector3[] AllWays(){var list=new List<Vector3>();for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++)if(x!=0||y!=0||z!=0)list.Add(new Vector3(x,y*.8f+.03f,z*.97f+.02f).normalized);return list.ToArray();}
         // The body without wheels. Shift says where its driver sits.
-        public static TownCabin Of(TownCar body,Vector3 shift)
+        public static TownCabin Of(TownCar body,Vector3 shift,TownCabin like=null)
         {
             var c=new TownCabin{Shift=shift};
             // The side windows show where the door is.
             float front=-9,belt=9,top=0,screen=-9,back=9;var glass=body.Indices[(int)TownCar.Look.Glass];
             // Some have lamps behind glass low down; those are no windows.
-            foreach(int i in glass)top=Math.Max(top,body.Vertices[i].y);
-            foreach(int i in glass)
+            foreach(int i in glass)top=Math.Max(top,body.Vertices[i].y);float glassLow=top*(top<1.1f?.68f:.645f);
+            for(int t=0;t<glass.Length;t++)
             {
-                var v=body.Vertices[i];var n=body.Normals[i];if(v.y<top*.655f)continue;back=Math.Min(back,v.z);
-                if(n.x<-.6f){front=Math.Max(front,v.z);belt=Math.Min(belt,v.y);}else if(n.z>.3f&&v.z>0)screen=Math.Max(screen,v.z);
+                // The way the whole triangle looks: rounded corners of the windscreen look aside.
+                int f=t-t%3;var v=body.Vertices[glass[t]];var n=Vector3.Cross(body.Vertices[glass[f+1]]-body.Vertices[glass[f]],body.Vertices[glass[f+2]]-body.Vertices[glass[f]]).normalized;if(v.y<glassLow)continue;back=Math.Min(back,v.z);
+                if(n.x<-.6f&&n.z<.25f){front=Math.Max(front,v.z);belt=Math.Min(belt,v.y);}else if(n.z>.3f&&v.z>0)screen=Math.Max(screen,v.z);
             }
-            if(front<-8||top<1){front=.6f;belt=.92f;top=1.3f;}if(screen<-8)screen=front+.45f;
+            if(front<-8||top<.8f){front=.6f;belt=.92f;top=1.3f;}if(screen<-8)screen=front+.45f;
             float upper=-9;foreach(int i in glass){var v=body.Vertices[i];if(body.Normals[i].x<-.6f&&v.y>top-.14f)upper=Math.Max(upper,v.z);}if(upper<-8||upper>front)upper=front-.45f;
+            // The other side of a car whose first door is known.
+            if(like!=null){front=like.Front-.03f;belt=like.Belt;upper=like.Upper-.05f;}
             front+=.03f;upper+=.05f;float rear=front-1.12f;
             c.Hinge=new Vector3(-9,0,front);
-            var shell=new Piece();var door=new Piece();var poly=new List<Corner>();float slope=(front-upper)/Math.Max(.1f,top-belt);
+            var shell=new Piece();var door=new Piece();var poly=new List<Corner>();var cuts=new List<List<Corner>>();float slope=(front-upper)/Math.Max(.1f,top-belt);
             var planes=new (Vector3 Way,float At)[]{(Vector3.left,.46f),(Vector3.up,Sill),(Vector3.down,-top-.03f),(Vector3.back,-front),(Vector3.forward,rear),(new Vector3(0,-slope,-1),-front-belt*slope)};
+            var panes=Panes(body,planes,rear);
             for(int k=0;k<TownCar.Looks;k++)
             {
                 var list=body.Indices[k];
                 for(int t=0;t<list.Length;t+=3)
                 {
+                    int whole=k==(int)TownCar.Look.Glass?panes[t/3]:0;
                     poly.Clear();for(int q=0;q<3;q++){int i=list[t+q];poly.Add(new Corner{P=body.Vertices[i],N=body.Normals[i],U=body.U==null?0:body.U[i],V=body.V==null?0:body.V[i]});}
-                    foreach(var plane in planes){if(poly.Count<3)break;var rest=Split(poly,plane.Way,plane.At);if(rest.Count>2)shell.Add(k,rest);}
-                    if(poly.Count>2)door.Add(k,poly);
+                    if(whole==1){shell.Add(k,poly);continue;}if(whole==2){door.Add(k,poly);continue;}
+                    // What no part of the door is stays in one piece, so that no edge gets a point its neighbour lacks.
+                    var uncut=new List<Corner>(poly);cuts.Clear();
+                    for(int p=0;p<planes.Length;p++){if(whole==3&&p!=4)continue;if(poly.Count<3)break;var rest=Split(poly,planes[p].Way,planes[p].At);if(rest.Count>2)cuts.Add(rest);}
+                    if(poly.Count<3){shell.Add(k,uncut);continue;}
+                    foreach(var rest in cuts)shell.Add(k,rest);door.Add(k,poly);
                 }
             }
-            c.Shell=shell.Make(body);c.Door=door.Make(body);float outer=0;foreach(var v in c.Door.Vertices)if(v.y<belt)outer=Math.Min(outer,Math.Max(v.x,-1));c.Hinge=new Vector3(outer+.03f,0,front);
+            c.Shell=shell.Make(body);c.Door=door.Make(body);float outer=0;foreach(var v in c.Door.Vertices)if(v.y<belt-.16f)outer=Math.Min(outer,Math.Max(v.x,-1));c.Hinge=new Vector3(outer+.03f,0,front);
+            c.Front=front;c.Upper=upper;c.Rear=rear;c.Belt=belt;c.Top=top;c.Screen=screen;c.Back=back;foreach(int i in glass){var v=body.Vertices[i];var n=body.Normals[i];if(v.y<glassLow)continue;if(Math.Abs(n.x)>.6f)c.Half=Math.Max(c.Half,Math.Abs(v.x));if(n.z<-.2f&&Math.Abs(n.x)<.3f)c.HasRear=true;}if(c.Half<.4f)c.Half=.7f;
             // The player's kind of car has its own.
             bool bare=body.U!=null;c.Lining=Behind(c.Shell,bare?screen+.12f:-9,back-.12f,.36f);c.DoorLining=Behind(c.Door,bare?9:-9,-9,0);
             c.Seats=Furnish(shift,front,screen,back,belt,-outer);c.Wheel=Ring();return c;
+        }
+        // A window belongs to the door or to the body as a whole; only one much longer than the door is cut, at its rear edge.
+        // For every triangle of glass: 1 the body, 2 the door, 3 to be cut there.
+        private static int[] Panes(TownCar body,(Vector3 Way,float At)[] planes,float rear)
+        {
+            var list=body.Indices[(int)TownCar.Look.Glass];var v=body.Vertices;var id=new Dictionary<(int,int,int),int>();var up=new List<int>();
+            int Id(int i){var p=v[i];var key=((int)Math.Round(p.x*2000),(int)Math.Round(p.y*2000),(int)Math.Round(p.z*2000));if(!id.TryGetValue(key,out int k)){k=up.Count;up.Add(k);id.Add(key,k);}return k;}
+            int Root(int i){while(up[i]!=i)i=up[i]=up[up[i]];return i;}
+            for(int t=0;t<list.Length;t+=3){int a=Root(Id(list[t]));up[Root(Id(list[t+1]))]=a;a=Root(a);up[Root(Id(list[t+2]))]=a;}
+            var all=new Dictionary<int,(float Area,float In,float Back)>();var poly=new List<Corner>();
+            float Area(){float s=0;for(int i=1;i+1<poly.Count;i++)s+=Vector3.Cross(poly[i].P-poly[0].P,poly[i+1].P-poly[0].P).magnitude;return s;}
+            for(int t=0;t<list.Length;t+=3)
+            {
+                poly.Clear();float back=9;for(int q=0;q<3;q++){poly.Add(new Corner{P=v[list[t+q]],N=body.Normals[list[t+q]]});back=Math.Min(back,v[list[t+q]].z);}
+                float full=Area();foreach(var plane in planes){if(poly.Count<3)break;Split(poly,plane.Way,plane.At);}float part=poly.Count<3?0:Area();int r=Root(Id(list[t]));all.TryGetValue(r,out var old);all[r]=(old.Area+full,old.In+part,Math.Min(old.Back,back));
+            }
+            var kind=new int[list.Length/3];for(int t=0;t<kind.Length;t++){var a=all[Root(Id(list[t*3]))];float share=a.In/Math.Max(1e-9f,a.Area);kind[t]=share<.3f?1:a.Back<rear-.22f?3:share>.5f?2:1;}return kind;
         }
         // The other side of the sheet metal, a little further in.
         private static SpatialDrivingRoadPreset.SurfaceMesh Behind(TownCar car,float front,float back,float low)

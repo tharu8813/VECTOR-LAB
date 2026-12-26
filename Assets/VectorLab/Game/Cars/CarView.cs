@@ -13,9 +13,9 @@ namespace VectorLab.Research
     {
         // The car does not mirror itself: what is on this layer stays out of the picture of the surroundings.
         public const int Layer=29,MirrorLayer=CarMirrors.Layer;
-        public const string Sedan="Sedan";
-        // The first one is what a new player gets.
-        public static readonly string[] Names={"Gourami",Sedan};
+        // Without a name the bare soft body of the experiments is drawn.
+        public const string None="";
+        public static string[] Names=>CarCatalog.Names;
         private static readonly Dictionary<string,CarModel> Loaded=new Dictionary<string,CarModel>();
         private struct BendJob:IJobParallelFor
         {
@@ -28,11 +28,16 @@ namespace VectorLab.Research
             BendJob.Skin=skin;
             new BendJob().Schedule((skin.VertexCount+BendJob.Size-1)/BendJob.Size,1).Complete();
         }
-        // Null when the file is missing; the sedan is drawn then.
+        // Null when the file is missing; the bare body is drawn then.
         public static CarModel Load(string name)
         {
-            if(name==Sedan||string.IsNullOrEmpty(name))return null;
+            var kind=CarCatalog.Find(name);if(kind==null)return null;
             if(Loaded.TryGetValue(name,out var car))return car;
+            if(!kind.OwnFile)
+            {
+                var entry=CityView.Vehicles?.Find(name);var first=Load(CarCatalog.First);if(entry==null||first==null){Debug.LogError("Car missing in the fleet: "+name);return null;}
+                car=FleetCar.Make(entry,kind,first);Loaded[name]=car;return car;
+            }
             var file=Resources.Load<TextAsset>(name);
             if(file==null){Debug.LogError("Car file missing: "+name);return null;}
             car=CarModel.Parse(file.bytes);Resources.UnloadAsset(file);Loaded[name]=car;return car;
@@ -54,6 +59,7 @@ namespace VectorLab.Research
             public void Place(){Object.transform.localPosition=Origin+Turned*Shift;Object.transform.localRotation=Turned*Lean;}
         }
         public readonly CarModel Model;
+        public readonly CarStyle Style;
         private readonly GameObject root;
         private readonly Piece body,glass;
         private readonly List<Piece> pieces=new List<Piece>();
@@ -69,7 +75,7 @@ namespace VectorLab.Research
         private ComputeBuffer dropBuffer,cellBuffer,touchBuffer;
         private bool dropsShown;
         private static readonly int BlownId=Shader.PropertyToID("_Blown"),LeftId=Shader.PropertyToID("_Left");
-        private readonly CarMirrors mirrors=new CarMirrors(DriverSeat.Middle);
+        private readonly CarMirrors mirrors;
         // Where the driver looks from, in the car as it was made.
         public Vector3 DriverEye=>seat.Eye;
         public Vector3 Eyes(float yaw)=>DriverHead.Eye(seat,yaw);
@@ -102,6 +108,7 @@ namespace VectorLab.Research
         private readonly List<(Material Material,int Side)> tailLamps=new List<(Material,int)>(),headLamps=new List<(Material,int)>();private readonly List<Material> solid=new List<Material>();
         private readonly Material glassMaterial;
         private readonly GameObject[] calipers=new GameObject[4];
+        private readonly Transform[] drawnWheels=new Transform[4];
         private readonly Mesh[] wheelMeshes=new Mesh[4];
         private readonly Vector3[] wheelVertices;
         private readonly bool[] tire;
@@ -119,7 +126,8 @@ namespace VectorLab.Research
 
         public CarView(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make)
         {
-            Model=car;CarBodySkin.Runner=BendTogether;drops=new GlassDrops(car);
+            var style=CarCatalog.Style(car.Name);Style=style;
+            Model=car;mirrors=new CarMirrors(DriverSeat.Middle,car.Tail);CarBodySkin.Runner=BendTogether;drops=new GlassDrops(car);
             root=new GameObject("Car "+car.Name);root.transform.SetParent(parent,false);
             var shader=Resources.Load<Shader>("VectorLabCarGlass");
             if(shader!=null&&shader.isSupported)
@@ -134,8 +142,8 @@ namespace VectorLab.Research
                 if(glassMaterial!=null&&(group.Role==CarModel.Role.Glass||group.Role==CarModel.Role.Cover))return glassMaterial;
                 if(made.TryGetValue(group.Name,out var known))return known;
                 // The colours in the file are linear.
-                string cloth=group.Name==CarCabin.Pleats?"SeatPleats":group.Name==CarCabin.Leather||group.Name==CarCabin.Soft||group.Name==CarCabin.Lining?"Leather":group.Name==CarCabin.Wood?"Veneer":null;
-                if(group.Role==CarModel.Role.Paint)cloth="CarPaint";
+                string cloth=group.Name==CarCabin.Pleats?"SeatPleats":group.Name==CarCabin.Leather||group.Name==CarCabin.Soft||group.Name==CarCabin.Lining?"Leather":group.Name==CarCabin.Wood&&(style.Original||style.Wood)?"Veneer":null;
+                if(group.Role==CarModel.Role.Paint&&group.Texture=="")cloth="CarPaint";
                 var saved=cloth!=null&&RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+cloth):null;
                 Material material;
                 // The pictures reflect a third of the light.
@@ -145,7 +153,7 @@ namespace VectorLab.Research
                     material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,new Color(group.R,group.G,group.B).gamma);RenderMaterials.Adopt(material);
                     materials.Add(material);solid.Add(material);made[group.Name]=material;return material;
                 }
-                if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,(group.Name==CarCabin.Lining?new Color(.46f,.44f,.42f):new Color(group.R*3,group.G*3,group.B*3)).gamma);if(group.Name==CarCabin.Lining&&material.HasProperty("_Smoothness")){material.SetFloat("_Smoothness",.08f);if(material.HasProperty("_NormalScale"))material.SetFloat("_NormalScale",.3f);foreach(string slot in new[]{"_BaseColorMap","_NormalMap"})if(material.HasProperty(slot))material.SetTextureScale(slot,material.GetTextureScale(slot)*2.4f);}}
+                if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,(group.Name==CarCabin.Lining&&style.Original?new Color(.46f,.44f,.42f):new Color(group.R*3,group.G*3,group.B*3)).gamma);if(group.Name==CarCabin.Lining&&material.HasProperty("_Smoothness")){material.SetFloat("_Smoothness",.08f);if(material.HasProperty("_NormalScale"))material.SetFloat("_NormalScale",.3f);foreach(string slot in new[]{"_BaseColorMap","_NormalMap"})if(material.HasProperty(slot))material.SetTextureScale(slot,material.GetTextureScale(slot)*2.4f);}}
                 else material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);
                 materials.Add(material);
                 foreach(var pair in new[]{("_Metallic",group.Metallic),("_Smoothness",group.Smoothness),("_Glossiness",group.Smoothness)})
@@ -182,7 +190,7 @@ namespace VectorLab.Research
             {
                 var mesh=Build(name,part);mesh.MarkDynamic();
                 var kept=new int[part.Groups.Length][];for(int g=0;g<kept.Length;g++)kept[g]=new int[part.Groups[g].Indices.Length];
-                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
+                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals,car.Shift,car.Fit),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
                 pieces.Add(piece);return piece;
             }
             Material Housing(){var dark=make("Mirror housing",new Color(.035f,.035f,.04f));materials.Add(dark);if(dark.HasProperty("_Smoothness"))dark.SetFloat("_Smoothness",.3f);return dark;}
@@ -192,7 +200,7 @@ namespace VectorLab.Research
                 CarModel.Part steering=null;
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
                 CarModel.Part cabin=null;
-                if(part!=null){var trim=panel<0?CarCabin.Join(CarCabin.Join(CarCabin.Inside(part),CarCabin.Trim(car)),CarCabin.Underbody()):CarCabin.Join(CarCabin.Door(part,panel),CarCabin.Frame(car,panel));cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);}
+                if(part!=null){var trim=panel<0?CarCabin.Join(CarCabin.Join(CarCabin.Inside(part,car.Plain,style),CarCabin.Trim(car)),car.Plain?null:CarCabin.Underbody()):CarCabin.Join(CarCabin.Door(part,panel,style),CarCabin.Frame(car,panel));cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);style.Dress(cabin);}
                 if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
                 if(cabin!=null&&panel<0)
                 {
@@ -204,16 +212,18 @@ namespace VectorLab.Research
                 if(steering!=null)
                 {
                     // The plain wheel of the file makes room for a finer one.
-                    steering=CarCabin.Wheel();var hands=Build("Steering wheel",steering);SetUv(hands,steering);hands.RecalculateTangents();
+                    steering=CarCabin.Wheel(style);style.Dress(steering);var hands=Build("Steering wheel",steering);SetUv(hands,steering);hands.RecalculateTangents();
                     steeringWheel=Show("Steering wheel",body.Object.transform,hands,Materials(steering)).transform;steeringWheel.localPosition=CarModel.SteeringMiddle;
-                    var stem=CarCabin.Lever();var lever=Build("Gear lever",stem);SetUv(lever,stem);lever.RecalculateTangents();
+                    var stem=CarCabin.Lever(style);style.Dress(stem);var lever=Build("Gear lever",stem);SetUv(lever,stem);lever.RecalculateTangents();
                     gearLever=Show("Gear lever",body.Object.transform,lever,Materials(stem)).transform;gearLever.localPosition=CarCabin.LeverFoot;
+                    if(car.Plain)goto shut;
                     // Closes the gap in front of the dashboard, seen only from the driver's seat.
                     var under=new Mesh{name="Cowl"};meshes.Add(under);
                     under.vertices=new[]{new Vector3(-.80f,.872f,.76f),new Vector3(.80f,.872f,.76f),new Vector3(-.80f,.885f,1.26f),new Vector3(.80f,.885f,1.26f)};
                     under.triangles=new[]{0,2,1,1,2,3};under.RecalculateNormals();
                     var black=make("Cowl",new Color(.03f,.03f,.032f));materials.Add(black);if(black.HasProperty("_Smoothness"))black.SetFloat("_Smoothness",.2f);
                     cowl=Show("Cowl",body.Object.transform,under,new[]{black});cowl.SetActive(false);
+                    shut:;
                 }
                 part=CarModel.Only(car.Glass,panel<0?255:panel);if(part==null)continue;
                 var pane=Bent("Car glass"+at,part,panel);pane.Opens=SideWindow.Of(car,part,panel);glass??=pane;
@@ -238,13 +248,14 @@ namespace VectorLab.Research
             tire=new bool[car.Wheel.Vertices.Length];wheelVertices=new Vector3[tire.Length];
             foreach(var group in car.Wheel.Groups)
                 if(group.Name=="Tire")foreach(int i in group.Indices){tire[i]=true;tireRadius=Math.Max(tireRadius,Radial(car.Wheel.Vertices[i]));}
-            wheelLook=Materials(car.Wheel);var caliperLook=Materials(car.Caliper);var caliper=Build("Car caliper",car.Caliper);
+            wheelLook=Materials(car.Wheel);if(Paint==null&&solid.Count>0)Paint=solid[0];
             wheelBuild=i=>
             {
                 var mesh=Build("Car wheel "+i,car.Wheel);SetUv(mesh,car.Wheel);mesh.MarkDynamic();mesh.RecalculateBounds();return mesh;
             };
-            for(int i=0;i<4;i++){calipers[i]=Show("Caliper "+i,root.transform,caliper,caliperLook);drawnRadius[i]=-1;}
-            links=new WheelLinks((name,shape)=>Show(name,root.transform,Build(name,shape),Materials(shape)));
+            for(int i=0;i<4;i++)drawnRadius[i]=-1;
+            if(car.Caliper!=null){var caliperLook=Materials(car.Caliper);var caliper=Build("Car caliper",car.Caliper);for(int i=0;i<4;i++)calipers[i]=Show("Caliper "+i,root.transform,caliper,caliperLook);}
+            if(!car.Plain)links=new WheelLinks((name,shape)=>Show(name,root.transform,Build(name,shape),Materials(shape)));
             Resources.UnloadUnusedAssets();
         }
         // Arms, dampers and shafts between the body and the wheels; both move, and whichever comes last sets them.
@@ -262,13 +273,21 @@ namespace VectorLab.Research
         {
             wheelMeshes[i]=wheelBuild(i);
             var item=new GameObject("Wheel "+(RefinedSuspensionSupport.Corner)i);item.transform.SetParent(hub.transform,false);
-            item.transform.localRotation=Side(i);
+            item.transform.localRotation=Side(i);drawnWheels[i]=item.transform;
             item.AddComponent<MeshFilter>().sharedMesh=wheelMeshes[i];var renderer=item.AddComponent<MeshRenderer>();renderer.sharedMaterials=wheelLook;renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicGeometry;
         }
         private static Quaternion Side(int i)=>i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0);
         public void PoseWheel(int i,Vector3 hub,Quaternion steered,bool attached,float radius)
         {
-            calipers[i].SetActive(attached);calipers[i].transform.localPosition=hub;calipers[i].transform.localRotation=steered*Side(i);links.Hub(i,hub,attached);if(i==3)links.Follow(body.Object.transform);
+            if(calipers[i]!=null){calipers[i].SetActive(attached);calipers[i].transform.localPosition=hub;calipers[i].transform.localRotation=steered*Side(i);}
+            if(links!=null){links.Hub(i,hub,attached);if(i==3)links.Follow(body.Object.transform);}
+            if(Model.Hubs!=null)
+            {
+                // The axles of this car stand elsewhere than those of the soft body, and its wheels have another size.
+                var h=Model.Hubs[i];var off=new Vector3(0,tireRadius-RefinedUnsprungSuspension.Radius,0);var turned=drawnWheels[i].parent.localRotation;
+                if(attached)off=body.Object.transform.localRotation*new Vector3(h.x-(i%2==0?-TownCar.Track:TownCar.Track),off.y,h.z-(i<2?TownCar.FrontAxle:TownCar.RearAxle));
+                drawnWheels[i].localPosition=Quaternion.Inverse(turned)*off;radius*=tireRadius/RefinedUnsprungSuspension.Radius;
+            }
             if(Math.Abs(radius-drawnRadius[i])<.0004f)return;
             drawnRadius[i]=radius;var rest=Model.Wheel.Vertices;float scale=(Math.Max(radius,Bead+.01f)-Bead)/(tireRadius-Bead);
             for(int v=0;v<rest.Length;v++)
@@ -295,7 +314,7 @@ namespace VectorLab.Research
                 for(int i=0;i<piece.Skin.VertexCount;i+=16){lo=Vector3.Min(lo,piece.Skin.Vertices[i]);hi=Vector3.Max(hi,piece.Skin.Vertices[i]);}
                 var bounds=new Bounds((lo+hi)*.5f,hi-lo+Vector3.one*.6f);piece.Mesh.bounds=bounds;
             }
-            links.Follow(body.Object.transform);
+            links?.Follow(body.Object.transform);
             long now=parts==null?0:parts.RebuildCount;
             if(now==topology)return;
             topology=now;if(!body.Skin.Split&&!split)return;

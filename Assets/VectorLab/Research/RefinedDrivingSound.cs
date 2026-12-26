@@ -23,8 +23,11 @@ namespace VectorLab.Research
             kind==Kind.RelayOn||kind==Kind.RelayOff?.06:kind==Kind.Lever?.14:kind==Kind.Ratchet?.42:kind==Kind.Wiper?.62:kind==Kind.Kerb?.32:kind==Kind.Starter?CarControls.CrankSeconds+.05:
             kind==Kind.Reverse?.75:kind==Kind.SensorRear||kind==Kind.SensorFront?.085:kind==Kind.Chime?.85:kind==Kind.Buckle?.12:kind==Kind.Notice?.6:kind==Kind.Alert?.95:kind==Kind.Collision?.8:
             kind==Kind.Welcome?1.5:kind==Kind.Goodbye?1.2:kind==Kind.Lock?.16:.3;
-        public static float[] Generate(Kind kind)
+        // Half tones over the keynote with which each car greets; the farewell takes the same way back. The first is the first car's.
+        private static readonly int[][] Tunes={new int[0],new[]{0,7,12},new[]{0,4,7,12},new[]{0,12},new[]{0,3,10},new[]{7,4,0,7},new[]{0,5,9,17},new[]{0,0,7},new[]{-5,0,4},new[]{0,7,14,19},new[]{4,2,0,7},new[]{4,0},new[]{0,5}};
+        public static float[] Generate(Kind kind,CarStyle.Bells bells=default)
         {
+            double pitch=bells.Pitch>0?Math.Max(.4,Math.Min(2.2,bells.Pitch)):1;int tune=bells.Tune>0&&bells.Tune<Tunes.Length?bells.Tune:0;var made=bells.Timbre;double small=kind==Kind.RelayOn||kind==Kind.RelayOff?Math.Sqrt(pitch):1;
             if(!Enum.IsDefined(typeof(Kind),kind))throw new ArgumentOutOfRangeException(nameof(kind));
             var mix=new double[(int)(SampleRate*Seconds(kind))];uint seed=0x83de12c9u+(uint)kind*7919u;
             double Next(){unchecked{seed=1664525u*seed+1013904223u;}return (seed>>8)/16777215.0;}
@@ -36,7 +39,7 @@ namespace VectorLab.Research
                 for(int i=first;i<mix.Length;i++)
                 {
                     double t=(i-first)/(double)SampleRate,envelope=Math.Exp(-fade*t)*Math.Min(1,t*1500);if(t>.004&&envelope<1e-4)break;
-                    phase+=2*Math.PI*hertz*(1+fall*Math.Exp(-22*t))/SampleRate;
+                    phase+=2*Math.PI*hertz*small*(1+fall*Math.Exp(-22*t))/SampleRate;
                     if(rough>0)low+=(Next()*2-1-low)*Math.Min(1,hertz*5/SampleRate);
                     mix[i]+=gain*envelope*((1-rough)*Math.Sin(phase)+rough*2.2*low*Math.Cos(phase*.5));
                 }
@@ -99,13 +102,31 @@ namespace VectorLab.Research
             // One bell-like or electronic tone: hertz, start, length, how fast it fades, its overtones.
             void Tone(double at,double hertz,double length,double gain,double fade,double second=0,double third=0)
             {
-                int first=(int)(at*SampleRate),count=Math.Min(mix.Length-first,(int)(length*SampleRate));
+                int first=(int)(at*SampleRate),count=Math.Min(mix.Length-first,(int)(length*SampleRate));if(count<=0)return;hertz*=pitch;
+                if(made!=CarStyle.Timbre.Bell)
+                {
+                    for(int i=0;i<count;i++)
+                    {
+                        double t=i/(double)SampleRate,p=2*Math.PI*hertz*t,edge=Math.Min(1,Math.Min(t/(made==CarStyle.Timbre.Wood?.0015:.004),(count-1-i)/(double)SampleRate/.008)),v;
+                        switch(made)
+                        {
+                            // A plain electronic tone, a struck bar of wood, a glass, and an old buzzer.
+                            case CarStyle.Timbre.Beep:v=Math.Exp(-fade*.45*t)*(Math.Sin(p)+.30*Math.Sin(3*p)+.12*Math.Sin(5*p));break;
+                            case CarStyle.Timbre.Wood:v=Math.Exp(-(fade*1.5+4)*t)*Math.Sin(p)+.45*Math.Exp(-(fade*3+26)*t)*Math.Sin(3.93*p)+.2*Math.Exp(-60*t)*Math.Sin(9.2*p);break;
+                            case CarStyle.Timbre.Glass:v=Math.Exp(-fade*.75*t)*(Math.Sin(p)+.35*Math.Exp(-fade*t)*Math.Sin(2.76*p)+.16*Math.Exp(-2*fade*t)*Math.Sin(5.4*p))*(1+.12*Math.Sin(2*Math.PI*5.5*t));break;
+                            default:v=0;for(int k=1;k<=6&&hertz*k<9000;k++)v+=Math.Sin(k*p)/k;v*=Math.Exp(-fade*.35*t)*(.72+.28*Math.Sign(Math.Sin(2*Math.PI*36*t)));break;
+                        }
+                        mix[first+i]+=gain*edge*v;
+                    }
+                    return;
+                }
                 for(int i=0;i<count;i++)
                 {
                     double t=i/(double)SampleRate,phase=2*Math.PI*hertz*t,edge=Math.Min(1,Math.Min(t/.004,(count-1-i)/(double)SampleRate/.008));
                     mix[first+i]+=gain*edge*Math.Exp(-fade*t)*(Math.Sin(phase)+second*Math.Exp(-fade*t)*Math.Sin(2*phase)+third*Math.Exp(-2*fade*t)*Math.Sin(3.01*phase));
                 }
             }
+            if(tune>0&&Special(kind))goto done;
             switch(kind)
             {
                 // Down a fourth and soft: the gearbox is in reverse.
@@ -122,6 +143,23 @@ namespace VectorLab.Research
                 case Kind.Lock:Tone(0,2350,.07,1,0,.2);Strike(.05,240,70,.5,.5);break;
                 case Kind.Unlock:Tone(0,2350,.06,1,0,.2);Tone(.13,2350,.06,1,0,.2);Strike(.02,240,70,.5,.5);break;
             }
+            // The same occasions with the tune of this car.
+            bool Special(Kind what)
+            {
+                var steps=Tunes[tune];double Key(int half)=>523*Math.Pow(2,half/12.0);
+                switch(what)
+                {
+                    case Kind.Welcome:for(int i=0;i<steps.Length;i++){double at=i*Math.Min(.22,.62/steps.Length)*(tune%3==0?.8:1);Tone(at,Key(steps[i]),1.45-at,i==steps.Length-1?.95:.72,3.1,.2,.08);}return true;
+                    case Kind.Goodbye:for(int i=0;i<Math.Min(3,steps.Length);i++){double at=i*.17;Tone(at,Key(steps[steps.Length-1-i]),1.15-at,.85-.1*i,3.8,.18,.06);}return true;
+                    // Once, twice, or going up and down.
+                    case Kind.Chime:if(tune%3==0){Tone(0,784,.4,1,7,.3,.16);Tone(.16,784,.6,.8,6,.3,.16);}else if(tune%3==1){Tone(0,880,.4,1,6,.3,.16);Tone(.18,698,.65,.9,5,.3,.16);}else Tone(0,740,.85,1,5,.25,.1);return true;
+                    case Kind.Reverse:if(tune%4==0)for(int i=0;i<2;i++)Tone(.30*i,988,.18,1,1);else if(tune%4==1){Tone(0,880,.3,.9,6,.2);Tone(.12,1109,.3,.9,6,.2);Tone(.24,1319,.45,1,6,.2);}else if(tune%4==2){Tone(0,1319,.5,1,7,.18);Tone(.20,1319,.5,.7,7,.18);}else{Tone(0,1047,.5,1,6,.2);Tone(.14,784,.6,.95,5,.2);}return true;
+                    case Kind.Notice:if(tune%2==0){Tone(0,988,.6,1,6,.22,.1);Tone(.11,1319,.48,.8,7,.1);}else Tone(0,1175,.6,1,5,.25,.1);return true;
+                    case Kind.Alert:{int times=tune%3==0?4:3;double gap=.9/times;for(int i=0;i<times;i++)Tone(gap*i,i%2==0?1397:tune%2==0?1047:1397,gap*.8,1,3,.3,.2);return true;}
+                    default:return false;
+                }
+            }
+            done:
             double peak=0;foreach(double v in mix)peak=Math.Max(peak,Math.Abs(v));
             var pcm=new float[mix.Length];
             for(int i=0;i<pcm.Length;i++)

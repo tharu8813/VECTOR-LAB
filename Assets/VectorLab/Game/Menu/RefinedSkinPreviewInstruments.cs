@@ -126,7 +126,7 @@ namespace VectorLab.Research
             }
             var matrix=GUI.matrix;var pivot=new Vector2(cx,cy)*menuScale;
             GUIUtility.RotateAroundPivot((Mathf.Clamp01(shown/most)*2-1)*Sweep,pivot);
-            var old=GUI.color;GUI.color=UiMark;
+            var old=GUI.color;GUI.color=DialMark;
             GUI.DrawTexture(new Rect(pivot.x-2.6f*menuScale,pivot.y-(DialRadius-11)*menuScale,5.2f*menuScale,(DialRadius-1)*menuScale),uiNeedle);
             GUI.color=old;GUI.matrix=matrix;
             UiBox(cx-9,cy-9,18,18,new Color(.16f,.17f,.2f),9);UiBox(cx-5,cy-5,10,10,new Color(.05f,.06f,.07f),5);
@@ -151,7 +151,7 @@ namespace VectorLab.Research
             UiLabel(Scaled(middle-60,top+70,120,16),SpeedUnit,unitStyle,UiMuted);
             string gear=powertrain.ManualTransmission&&powertrain.Gear==0?"N":data.Gear;
             if(powertrain.Lever.HasValue)DrawLever(middle,top+88);
-            else UiLabel(Scaled(middle-24,top+88,48,34),gear,gearStyle,powertrain.Shifting?UiCaution:UiMark);
+            else UiLabel(Scaled(middle-24,top+88,48,34),gear,gearStyle,powertrain.Shifting?UiCaution:DialMark);
             Pedal(middle-62,top+92,lastBrake,UiSerious);Pedal(middle+54,top+92,Mathf.Max(lastThrottle,lastReverse),UiGood);
             DrawTemperature(middle-66,top+130,62);DrawFuelGauge(middle+6,top+130,62);
             DrawLamps(middle,top+8);
@@ -175,9 +175,9 @@ namespace VectorLab.Research
         private bool DrawDashboard()
         {
             if(!InDriverSeat||!carView.HasCluster)return false;
-            const float width=600,height=ClusterHeight,wide=360,tall=180;
+            const float width=600,height=ClusterHeight;float wide=ScreenSize.x,tall=ScreenSize.y;
             clusterPicture=Sized(clusterPicture,"Dashboard",width,height);middlePicture=Sized(middlePicture,"Middle display",wide,tall);
-            Onto(clusterPicture,()=>DrawCluster(width*.5f,height));Onto(middlePicture,()=>DrawScreen(wide,tall));return true;
+            Onto(clusterPicture,()=>DrawCluster(width*.5f,height));Onto(middlePicture,()=>DrawCarScreen(wide,tall));return true;
         }
         private void DrawTrip(float width,float height)
         {
@@ -198,7 +198,7 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
             for(int i=0;i<4;i++)
             {
                 bool here=(int)lever==i;float x=middle-48+i*24;
-                if(here)UiBox(x+1,y+1,22,20,UiMark,4);
+                if(here)UiBox(x+1,y+1,22,20,DialMark,4);
                 UiLabel(Scaled(x,y,24,21),"PRND".Substring(i,1),menuValue,here?UiInk:UiMuted);
             }
             if(lever==RefinedDrivingPowertrain.GearLever.Drive)

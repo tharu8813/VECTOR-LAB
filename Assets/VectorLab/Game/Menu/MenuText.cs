@@ -346,11 +346,6 @@ namespace VectorLab.Game.Menu
             {"Graphics.High",new[]{"높음","High"}},
             {"Graphics.Ultra",new[]{"울트라","Ultra"}},
             {"Graphics.Cinematic",new[]{"시네마틱(사진용)","Cinematic (for pictures)"}},
-            {"Car.Gourami",new[]{"고라미","Gourami"}},
-            {"Car.Sedan",new[]{"기본 세단","Plain sedan"}},
-            {"About.Gourami",new[]{"대형 고급 세단. 원작 “Gourami - Luxury Saloon”, 제작 Fishboe, CC BY 4.0, 게임에 맞게 고침",
-                "A large luxury saloon. Based on “Gourami - Luxury Saloon” by Fishboe, CC BY 4.0, changed for this game"}},
-            {"About.Sedan",new[]{"단순한 모양의 시험용 세단","A plain test sedan"}},
             {"Map.Pad",new[]{"시험 주행장","Test pad"}},
             {"Map.CrashArea",new[]{"충돌 시험장","Crash test area"}},
             {"Map.Runway",new[]{"공항 활주로","Airport runway"}},
@@ -627,10 +622,16 @@ namespace VectorLab.Game.Menu
             {"KeyName.RightArrow",new[]{"→","→"}},
         };
         public static IEnumerable<KeyValuePair<string,string[]>> All=>Table;
-        public static bool Has(string id)=>Table.ContainsKey(id);
+        public static bool Has(string id)=>Table.ContainsKey(id)||OfCar(id,true)!=null;
+        // Names of the cars and what is said about them stand with the cars themselves.
+        private static string OfCar(string id,bool korean)
+        {
+            bool name=id.StartsWith("Car.",StringComparison.Ordinal);if(!name&&!id.StartsWith("About.",StringComparison.Ordinal))return null;
+            var car=CarCatalog.Find(id.Substring(id.IndexOf('.')+1));return car==null?null:name?korean?car.Korean:car.English:korean?car.AboutKorean:car.AboutEnglish;
+        }
         // An unknown name, such as a map added later, is shown as it is.
         public static string Get(string id,bool korean)=>
-            Table.TryGetValue(id,out var text)?text[korean?0:1]:id.Substring(id.IndexOf('.')+1);
+            Table.TryGetValue(id,out var text)?text[korean?0:1]:OfCar(id,korean)??id.Substring(id.IndexOf('.')+1);
         public static string About(string map,bool korean)=>Has("About."+map)?Get("About."+map,korean):"";
         // Metric horsepower, as Korean and German brochures give it.
         public static string Specs(CarSpec car,bool korean)=>string.Format(System.Globalization.CultureInfo.InvariantCulture,

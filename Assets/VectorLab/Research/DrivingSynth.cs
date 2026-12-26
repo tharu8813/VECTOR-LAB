@@ -37,6 +37,8 @@ namespace VectorLab.Research
             public double Radio;
             public int Surface,Cylinders;
             public bool Active;
+            // How this kind of car sounds; nothing said is the common one.
+            public CarStyle.Voice Voice;
         }
         public struct Four
         {
@@ -79,6 +81,10 @@ namespace VectorLab.Research
         private double rough,blockL,blockR,lastL,lastR;
         // Small differences between cylinders make the note alive.
         private static readonly double[] Strength={1,.84,1.08,.93,.80,1.10,.95,1.04};
+        private static readonly CarStyle.Voice Plain=new CarStyle.Voice{Pipes=1,Open=1,Growl=1,Uneven=1,Breath=1,HornLow=415,HornHigh=518};
+        // Which bank of a big V8 fires: not in turn, and that is its beat.
+        private static readonly int[] Bank={0,1,1,0,1,0,0,1};
+        private double whine;private Filter drum;
         public DrivingSynth(int sampleRate){if(sampleRate<8000)throw new ArgumentOutOfRangeException(nameof(sampleRate));rate=sampleRate;Prepare();}
         private static double Unit(double x)=>double.IsNaN(x)?0:x<0?0:x>1?1:x;
         private static double Range(double x,double a,double b)=>double.IsNaN(x)?a:x<a?a:x>b?b:x;
@@ -88,6 +94,7 @@ namespace VectorLab.Research
             state.Slide=Unit(state.Slide);state.Contact=Unit(state.Contact);state.Scrape=Unit(state.Scrape);state.Rain=Unit(state.Rain);state.Wet=Math.Max(Unit(state.Wet),state.Rain);state.Horn=Unit(state.Horn);state.Fire=Unit(state.Fire);state.Away=Unit(state.Away);state.Inside=Unit(state.Inside);
             Bound(ref state);
             state.Cylinders=state.Cylinders<3?4:Math.Min(8,state.Cylinders);
+            if(!(state.Voice.Pipes>0))state.Voice=Plain;var q=state.Voice;q.Pipes=Range(q.Pipes,.4,2);q.Open=Range(q.Open,.3,3);q.Growl=Range(q.Growl,.2,2);q.Uneven=Range(q.Uneven,0,2);q.Clatter=Unit(q.Clatter);q.Breath=Range(q.Breath,0,3);q.Whine=Range(q.Whine,0,2);q.Drone=Range(q.Drone,40,900);q.Drum=Unit(q.Drum);q.HornLow=Range(q.HornLow,150,900);q.HornHigh=Range(q.HornHigh,150,1200);state.Voice=q;
             lock(gate)target=state;
         }
         // Fills both sides and says whether there is a broadcast; called from the audio thread.
@@ -106,7 +113,8 @@ namespace VectorLab.Research
             double fast=1-Math.Exp(-1/(.03*rate)),easy=1-Math.Exp(-1/(.12*rate));
             int frames=data.Length/channels,n=to.Cylinders;
             // Six cylinders have the longer pipes. There and back, in samples.
-            int longA=(int)(rate*(n>4?.0079:.0066)),longB=(int)(rate*(n>4?.0093:.0077)),s1=(int)(rate*.0021),s2=(int)(rate*.0037),s3=(int)(rate*.0053);
+            var own=to.Voice;if(!(own.Pipes>0))own=Plain;bool vee=n==8&&own.Uneven>1.4;
+            int longA=(int)(rate*(n>4?.0079:.0066)*own.Pipes),longB=(int)(rate*(n>4?.0093:.0077)*own.Pipes),s1=(int)(rate*.0021*own.Pipes),s2=(int)(rate*.0037*own.Pipes),s3=(int)(rate*.0053*own.Pipes);double drumAt=Tune(own.Drone);
             var station=Station;bool tuned=station!=null&&to.Radio>0||radio>1e-4,received=false;
             if(tuned)
             {
@@ -134,7 +142,7 @@ namespace VectorLab.Research
                     if(Noise()>.996)gustTo=Noise();gust+=(gustTo-gust)*.004;
                     breath=Tune(260+.07*rpm);double degree=1/(6*Math.Max(400,rpm));
                     blowFade=Math.Exp(-1/((.0007+9*degree)*rate));shoveFade=Math.Exp(-1/((.0010+38*degree)*rate));
-                    openCut=1-Math.Exp(-2*Math.PI*(520+.10*rpm+load*(900+.32*rpm))/rate);suckCut=1-Math.Exp(-2*Math.PI*(700+.25*rpm)/rate);
+                    openCut=1-Math.Exp(-2*Math.PI*(520+.10*rpm+load*(900+.32*rpm))*own.Open/rate);suckCut=1-Math.Exp(-2*Math.PI*(700+.25*rpm)/rate);
                     skidF=560+70*wander+Math.Min(speed,30)*4;Aim(to,channels==1,false);
                     rollCut=1-Math.Exp(-2*Math.PI*(210+17*speed)/rate);windCut=Tune(330+15*speed);turn=Math.Min(1,rpm/6500);
                 }
@@ -144,8 +152,8 @@ namespace VectorLab.Research
                 double at=cycle*n;int now=(int)at;double x=at-now;if(now>=n)now=n-1;
                 if(now!=cylinder)
                 {
-                    cylinder=now;fire=Strength[now]*(1+(.05+.13*(1-turn)*(1-load))*white);int side=now&1;
-                    blow[side]+=fire*(.36+.70*load);shove[side]+=fire*(.20+.12*load);tick+=.6+.4*other;
+                    cylinder=now;fire=(1+(Strength[now]-1)*own.Uneven)*(1+(.05+.13*(1-turn)*(1-load))*white);int side=vee?Bank[now]:now&1;
+                    blow[side]+=fire*(.36+.70*load);shove[side]+=fire*(.20+.12*load);tick+=(.6+.4*other)*(1+own.Clatter*(5.5-2.5*turn));
                 }
                 double sound=0,rush=0;
                 for(int k=0;k<2;k++)
@@ -161,13 +169,17 @@ namespace VectorLab.Research
                 tail+=(sound-tail)*lowEnd;double bark=sound-.80*tail;
                 bark=soft[0].Smear(bark,s1,.55);bark=soft[1].Smear(bark,s2,.50);bark=soft[2].Smear(bark,s3,.42);
                 dull+=(bark-dull)*openCut;
-                double exhaust=dull*.86+(bark-dull)*(.12+.14*load);
+                double exhaust=dull*.86+(bark-dull)*(.12+.14*load)*own.Open;
+                // The silencer of each car rings at a note of its own, and an open one rasps.
+                if(own.Drum>0){drum.Step(exhaust,drumAt,.26);exhaust=exhaust*(1-.35*own.Drum)+drum.Band*own.Drum*.42;}
+                if(own.Open>1.1){double rasp=Math.Min(.8,own.Open-1);exhaust+=rasp*(.25+.75*load)*(Math.Tanh(4.5*exhaust)*.30-exhaust*.55);}
                 // Air drawn in past the throttle, and the hard small noises of valves, injectors and chain.
-                double stroke=(2*x-1)*(2*x-1);suckLow+=(other*(.3+1.4*stroke*(2-stroke))-suckLow)*suckCut;intake.Step(suckLow,breath,.55);suck=(intake.Band*.9+suckLow*.5)*load*(.25+.75*turn);
+                double stroke=(2*x-1)*(2*x-1);suckLow+=(other*(.3+1.4*stroke*(2-stroke))-suckLow)*suckCut;intake.Step(suckLow,breath,.55);suck=(intake.Band*.9+suckLow*.5)*load*(.25+.75*turn)*own.Breath;
                 tick*=tickFade;double click=white*tick;tickA.Step(click,t1,.35);tickB.Step(click,t2,.30);tickC.Step(click,t3,.35);
                 double gear=(tickA.Band*.5+tickB.Band*.55+tickC.Band*.5)*(.030+.030*turn)+white*rush*.006;
+                if(own.Whine>0){whine+=(speed*46+rpm*.02)/rate;if(whine>=1)whine-=1;gear+=own.Whine*Math.Min(1,speed/14)*(.0035+.0055*load)*(Math.Sin(2*Math.PI*whine)+.4*Math.Sin(6*Math.PI*whine));}
                 // The engine sits in front and the pipe ends at the back; through the body the driver feels most of the note in front.
-                double turning=Unit((rpm-150)/450),note=Math.Tanh(exhaust*(.46+.02*load+.06*turn)*1.6)*.625*turning,share=.26+.36*inside;
+                double turning=Unit((rpm-150)/450),note=Math.Tanh(exhaust*(.46+.02*load+.06*turn)*1.6*own.Growl)*.625*turning,share=.26+.36*inside;
                 double engine=(suck*.34+gear*1.6)*turning+note*share,pipeEnd=note*(1-share);
                 rough+=(white-rough)*.02;double left=0,right=0;
                 away+=(to.Away-away)*easy;double near=1-away;
@@ -184,7 +196,7 @@ namespace VectorLab.Research
                 {
                     // Two steel discs a third apart, driven hard, behind the grille.
                     horn+=(to.Horn-horn)*(to.Horn>horn?fast:fast*.6);
-                    hornA+=415/rate;if(hornA>=1)hornA-=1;hornB+=518/rate;if(hornB>=1)hornB-=1;
+                    hornA+=own.HornLow/rate;if(hornA>=1)hornA-=1;hornB+=own.HornHigh/rate;if(hornB>=1)hornB-=1;
                     double p=2*Math.PI*hornA,q=2*Math.PI*hornB;
                     double blare=Math.Tanh(1.7*Math.Sin(p)+.9*Math.Sin(3*p+.6)+.35*Math.Sin(6*p))+Math.Tanh(1.7*Math.Sin(q)+.9*Math.Sin(3*q+.9)+.35*Math.Sin(6*q));
                     engine+=blare*.17*horn;

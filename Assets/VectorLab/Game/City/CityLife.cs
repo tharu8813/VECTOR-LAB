@@ -13,6 +13,9 @@ namespace VectorLab.Research
         // Ticks of the car's own simulation for one step here.
         public const int TicksPerStep=3;
 
+        // What the player drives, as a number in the list of cars.
+        public int PlayerModel { get; private set; }
+        public void PlayerDrives(int model){if(model<0)return;PlayerModel=model;var car=CarCatalog.All[model];Player.Length=car.Length;Player.Width=car.Width;}
         public enum Kind { Saloon, Sedan, Taxi, Van }
         public sealed partial class Car
         {
@@ -57,7 +60,7 @@ namespace VectorLab.Research
             public double Heading,HeadingBefore,Pace,Stride,StrideBefore,Since;
             public Doing Doing;
             // Seconds left of walking faster after a horn.
-            public double Hurry;
+            public double Pushed,Hurry;
             public int Look;
             // Where they are: block and which corner they go to next, clockwise or not.
             internal int Block,Corner,Way;
@@ -154,7 +157,7 @@ namespace VectorLab.Research
         {
             if(cars<0)cars=SpatialCity.Seoul?240:100;if(people<0)people=SpatialCity.Seoul?330:260;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
-            Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;
+            Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
             footWaits=World.AddExternal(Away(300),0,0);footWaits.Walker=footWaits.Waiting=true;footWaits.Length=footWaits.Width=.6;
             Sight=new CitySight(this);World.Sight=Sight;LayCrosswalks();
@@ -519,6 +522,7 @@ namespace VectorLab.Research
             }
             GiveWay(p,ref wish);
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
+            p.Pushed=TrafficMath.Clamp(p.Pushed-Dt,0,6);
             if(goal.OnRoad||p.Doing==Doing.Dodge){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
             {
@@ -531,14 +535,26 @@ namespace VectorLab.Research
         // Nobody walks through a car that stands on the crossing: along its side to the nearer end.
         private static void Around(TrafficVehicle car,Person p,ref TrafficVector wish)
         {
+            // Who has pushed against it for a while without getting past walks right round it, all of them the same way.
+            if(p.Pushed>3&&p.Path.Count>0&&Between(car,p.Position,p.Path[0].P))
+            {
+                var r=p.Position-car.Position;var h=car.Forward;double x=TrafficVector.Dot(r,h),y=TrafficVector.Dot(r,h.Left),ex=Math.Abs(x)-car.Length*.5-.6,ey=Math.Abs(y)-car.Width*.5-.6;
+                if(ex<.5&&ey<.5){p.Pushed+=Dt;var face=ey>ex?h.Left*(y>=0?1:-1):h*(x>=0?1:-1);wish=face.Left*1.2+face*TrafficMath.Clamp(-Math.Max(ex,ey)*2,-.8,.8);return;}
+            }
             var d=p.Position-car.Position;if(d.SquareLength>16)return;
             var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-.75,el=Math.Abs(l)-car.Width*.5-.75;
             if(ea>0||el>0)return;
             bool side=el>ea;var outward=side?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);double into=TrafficVector.Dot(wish,outward);
             if(into>=0)return;
-            wish-=outward*into;var along=side?f*(a>=0?1:-1):f.Left*(l>=0?1:-1);
+            p.Pushed+=Dt*2;wish-=outward*into;var along=side?f*(a>=0?1:-1):f.Left*(l>=0?1:-1);
             if(wish.Length<.5)wish=along*1.1;
             if(Math.Max(ea,el)<-.3)wish+=outward*.8;
+        }
+        private static bool Between(TrafficVehicle car,TrafficVector from,TrafficVector to)
+        {
+            var way=to-from;double l=Math.Min(way.Length,9);way=way.Normalized;
+            for(double s=.2;s<l;s+=.3){var d=from+way*s-car.Position;if(Math.Abs(TrafficVector.Dot(d,car.Forward))<car.Length*.5+.35&&Math.Abs(TrafficVector.Cross(car.Forward,d))<car.Width*.5+.35)return true;}
+            return false;
         }
         private static void Turn(Person p,double angle)
         {double d=Math.IEEERemainder(angle-p.Heading,2*Math.PI);p.Heading+=TrafficMath.Clamp(d,-6*Dt,6*Dt);}

@@ -106,7 +106,7 @@ namespace VectorLab.Research
                 p.Area=p.Reach*Math.Max(.8f,(p.Shape.HingeB-p.Shape.HingeA).magnitude);
             }
             for(int i=0;i<up.Length;i++)up[i]=new Vector3(0,1,0);
-            keys=new CarBodySkin(session.Rig.Model,all,up);
+            keys=new CarBodySkin(session.Rig.Model,all,up,car.Shift,car.Fit);
             Clear();
         }
         public void Clear()
@@ -192,7 +192,7 @@ namespace VectorLab.Research
             var twist=turned-spin;spin=turned;frame=now;origin=keys.Origin;
             for(int i=0;i<panels.Length;i++)
             {
-                var p=panels[i];p.Before=p.Angle;p.PlaceBefore=p.Place;p.TurnBefore=p.Turn;p.Knock=0;
+                var p=panels[i];p.Before=p.Angle;p.PlaceBefore=p.Place;p.TurnBefore=p.Turn;p.Knock=0;if(p.Shape.Fixed)continue;
                 if(p.State!=State.Loose)
                 {
                     var hinge=speed+Vector3.Cross(turned,keys.World(p.Hinge)-middle);var push=started?(hinge-p.HingeSpeed)/Dt:Vector3.zero;p.HingeSpeed=hinge;

@@ -43,8 +43,8 @@ namespace VectorLab.Research
             MenuCheckRequire(completed==still&&still==0&&!running,"Main menu stands still");
             MenuCheckRequire(carView!=null&&carName=="Gourami","A new player gets the first car");
             MenuCheckGo("Car");menu.Adjust(1);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest||BuildingScene)yield return null;
-            MenuCheckRequire(carView==null&&sedanObject!=null&&!running,"The sedan replaces it behind the menu");
-            yield return MenuCheckPicture(folder,"01-main-sedan");menu.Adjust(1);
+            MenuCheckRequire(carView!=null&&carName==CarCatalog.Names[1]&&!running,"The next car of the list replaces it behind the menu");
+            yield return MenuCheckPicture(folder,"01-main-sedan");menu.Adjust(-1);
             MenuCheckGo("Map");while(gameSettings.LastMap!="Meadow")menu.Adjust(1);
             MenuCheckGo("Time");menu.Adjust(1);
             MenuCheckRequire(TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time of day follows the menu");

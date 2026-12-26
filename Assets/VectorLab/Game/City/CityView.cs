@@ -123,12 +123,13 @@ namespace VectorLab.Research
             figures=Figures();Stage(life);StageRiders();
 
             var bodies=new Dictionary<int,Body>();
-            var saloon=CarView.Load("Gourami");
-            if(saloon!=null)
+            // Those with a file of their own; the others come out of the fleet when the first of them is met.
+            for(int i=0;i<CarCatalog.All.Length;i++)
             {
-                float radius=0;foreach(var v in saloon.Wheel.Vertices)radius=Math.Max(radius,new Vector2(v.y,v.z).magnitude);
+                if(!CarCatalog.All[i].OwnFile)continue;var own=CarView.Load(CarCatalog.All[i].Name);if(own==null)continue;
+                float radius=0;foreach(var v in own.Wheel.Vertices)radius=Math.Max(radius,new Vector2(v.y,v.z).magnitude);
                 var hubs=TownCar.HubsOf(TownCar.Track,TownCar.FrontAxle,TownCar.RearAxle,radius);
-                bodies[TownFleet.Saloon]=Prepare(hubs,TownCar.WheelOf(saloon,.012f),TownCar.From(saloon,hubs,radius,.02f,false),TownCar.From(saloon,hubs,radius,.11f,true),TownCar.From(saloon,hubs,radius,.2f,true),TownCar.From(saloon,hubs,radius,.42f,true));
+                bodies[i]=Prepare(hubs,TownCar.WheelOf(own,.012f),TownCar.From(own,hubs,radius,.02f,false),TownCar.From(own,hubs,radius,.11f,true),TownCar.From(own,hubs,radius,.2f,true),TownCar.From(own,hubs,radius,.42f,true));
             }
             BuildStation();
             foreach(var car in life.Cars)
@@ -234,6 +235,7 @@ namespace VectorLab.Research
             if(kept==null){var file=Resources.Load<TextAsset>("Fleet/"+name);if(file!=null){kept=TownFleet.Parse(file.bytes);Resources.UnloadAsset(file);}else Debug.LogError("Fleet file missing: "+name);}
             return kept;
         }
+        public static TownFleet Vehicles=>Read("Fleet",ref vehicles);
         internal static TownFleet Things()=>Read("Props",ref things);
         private Body Fleet(int model)
         {
@@ -430,26 +432,7 @@ namespace VectorLab.Research
             }
         }
         private Material blinkLook;
-        // The amber glass of the four corners, left front, left rear, right front, right rear: the outer part of the lamps there.
-        private Mesh[] Ambers(TownCar shape)
-        {
-            var list=new Mesh[4];float length=.1f;foreach(var v in shape.Vertices)length=Math.Max(length,Math.Abs(v.z));
-            for(int k=0;k<4;k++)
-            {
-                float side=k<2?-1:1,end=k%2==0?1:-1;var b=new MapBuilder();
-                foreach(int look in new[]{(int)TownCar.Look.Cargo,(int)(end>0?TownCar.Look.Head:TownCar.Look.Tail)})
-                {
-                    if(b.Triangles>0)break;var all=shape.Indices[look];float outer=0;var mids=new List<(int T,float X)>();
-                    for(int t=0;t<all.Length;t+=3){var m=(shape.Vertices[all[t]]+shape.Vertices[all[t+1]]+shape.Vertices[all[t+2]])*(1/3f);if(m.x*side<.35f||m.z*end<length*.55f)continue;mids.Add((t,m.x*side));outer=Math.Max(outer,m.x*side);}
-                    foreach(var (t,x) in mids)
-                    {
-                        if(x<outer-.15f)continue;Vector3 Out(int i)=>shape.Vertices[i]+shape.Normals[i]*.006f;b.Quad(Out(all[t]),Out(all[t+1]),Out(all[t+2]),Out(all[t+2]),shape.Normals[all[t]]);
-                    }
-                }
-                list[k]=Build(b.ToMesh());
-            }
-            return list;
-        }
+        private Mesh[] Ambers(TownCar shape)=>Array.ConvertAll(TownCar.Ambers(shape),Build);
         // On its way round a corner or into another lane, and both sides after a crash.
         private void Blink(DrawnCar d,CityLife.Car car,float away)
         {

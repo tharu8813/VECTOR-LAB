@@ -117,12 +117,13 @@ namespace VectorLab.Research
         private static void Knob(Kit kit,Vector3 at,Vector3 way,float radius,float deep,string body=Black)
         {kit[Metal].Rod(at,at+way*(deep*.55f),radius,radius,20);kit[body].Rod(at,at+way*deep,radius*.86f,radius*.80f,20);}
         // Dashboard, console and roof. The part is the body without its doors and steering wheel.
-        public static CarModel.Part Inside(CarModel.Part body)
+        public static CarModel.Part Inside(CarModel.Part body,bool plain=false,CarStyle style=null)
         {
+            style??=CarStyle.First;
             var kit=new Kit();
             float Face(float x,float y){float t=Hit(body,new Vector3(x,y,.30f),new Vector3(0,0,1),Soft);return t<.6f?.30f+t:.68f;}
             float Top(float x,float z){float t=Hit(body,new Vector3(x,.72f,z),new Vector3(0,-1,0),Soft);return t<.3f?.72f-t:.55f;}
-            Dashboard(kit);
+            if(style.Original)Dashboard(kit);else Fittings(kit,style);
             // Start button right of the wheel, light switch left of it.
             {float z=Face(-.155f,.728f);Knob(kit,new Vector3(-.155f,.728f,z),Vector3.back,.0165f,.009f,Gloss);Block(kit[Red],-.159f,-.151f,.734f,.736f,z-.0096f,z);}
             {float z=Face(-.665f,.655f);Knob(kit,new Vector3(-.655f,.655f,z),Vector3.back,.019f,.014f);}
@@ -132,10 +133,10 @@ namespace VectorLab.Research
                 kit[Black].Rod(root,root+way*.20f,.040f,.055f,18);
                 foreach(int s in new[]{-1,1}){var a=root+way*.03f+new Vector3(s*.03f,0,0);var b=a+new Vector3(s*.135f,0,0)+up*.022f;kit[Black].Rod(a,b,.0075f,.0075f,10);kit[Gloss].Rod(b,b+new Vector3(s*.032f,0,0)+up*.004f,.0105f,.0095f,12);kit[Mark].Rod(b,b+new Vector3(s*.003f,0,0),.0107f,.0107f,12);}
             }
-            Console(kit,Top(0,.26f),Top(0,-.10f));
+            Console(kit,Top(0,.26f),Top(0,-.10f),style);
             // Sun visors against the roof, and the lamp between them.
             {
-                float Roof(float x,float z){float t=Hit(body,new Vector3(x,1.13f,z),Vector3.up);return t<.3f?1.13f+t:1.27f;}
+                float Roof(float x,float z){float t=Hit(body,new Vector3(x,1.13f,z),Vector3.up);return t<(plain?.9f:.3f)?1.13f+t:1.27f;}
                 foreach(int s in new[]{-1,1})
                 {
                     Vector3 P(float x,float z,float d)=>new Vector3(s*x,Math.Min(Roof(s*.2f,z),Roof(s*.5f,z))-d,z);const float x0=.17f,x1=.54f,z0=.30f,z1=.14f,a=.003f,b=.011f;var on=kit[Lining];
@@ -146,7 +147,7 @@ namespace VectorLab.Research
                 float r=Roof(0,.02f);Block(kit[Lining],-.075f,.075f,r-.018f,r+.01f,-.045f,.085f);foreach(int s in new[]{-1,1}){Block(kit[Lens],s*.040f-.024f,s*.040f+.024f,r-.0205f,r,-.01f,.045f);Block(kit[Black],s*.040f-.008f,s*.040f+.008f,r-.0215f,r,-.033f,-.020f);}
             }
             // Closes the gaps between dashboard, floor and door, where one saw the road.
-            foreach(int s in new[]{-1,1})
+            if(!plain)foreach(int s in new[]{-1,1})
             {
                 var on=kit[Lining];on.Quad(new Vector3(s*.64f,.29f,.80f),new Vector3(s*.64f,.70f,.80f),new Vector3(s*.64f,.70f,1.0f),new Vector3(s*.64f,.29f,1.0f),Vector3.left*s);
                 on.Quad(new Vector3(s*.50f,.296f,-.48f),new Vector3(s*.50f,.296f,1.0f),new Vector3(s*.848f,.296f,1.0f),new Vector3(s*.848f,.296f,-.48f),Vector3.up);
@@ -155,22 +156,25 @@ namespace VectorLab.Research
             return kit.Join(255);
         }
         // Handle, switches, loudspeaker and pocket on the inside of a door. Null where there is no wall.
-        public static CarModel.Part Door(CarModel.Part door,int panel)
+        public static CarModel.Part Door(CarModel.Part door,int panel,CarStyle style=null)
         {
+            style??=CarStyle.First;
             if(panel<2||panel>5)return null;
             var kit=new Kit();int s=panel%2==0?-1:1;bool front=panel<4;float back=front?-.10f:-1.08f,middle=back+.24f;
             float Wall(float y,float z){float t=Hit(door,new Vector3(s*.5f,y,z),new Vector3(s,0,0),Lining);return t<.5f?.5f+t:float.NaN;}
             float wall=Wall(.68f,middle+.1f);if(float.IsNaN(wall))return null;
+            // In a narrow car all that lies on the arm rest is nearer.
+            float near=wall<.80f?wall-.845f:0;
             void Box(string name,float x0,float x1,float y0,float y1,float z0,float z1)=>Block(kit[name],Math.Min(s*x0,s*x1),Math.Max(s*x0,s*x1),y0,y1,z0,z1);
             // The arm rest is held by the door, and the door is lined in leather above it.
-            Box(Soft,.795f,wall+.01f,.585f,.622f,back-.01f,back+.52f);
-            DoorSkin(kit,s,back-.005f,back+.62f,Wall);Tile(kit,Leather,new Vector3(s*.7625f,.6225f,back+.12f),Vector3.right,Vector3.forward,Vector3.up,.0270f,.1250f,-.01f,.0080f,.0050f,5);
+            Box(Soft,.795f+near,wall+.01f,.585f,.622f,back-.01f,back+.52f);
+            DoorSkin(kit,s,back-.005f,back+.62f,Wall,style);Tile(kit,Leather,new Vector3(s*(.7625f+near),.6225f,back+.12f),Vector3.right,Vector3.forward,Vector3.up,.0270f,.1250f,-.01f,.0080f,.0050f,5);
             // Handle in its dish.
             float at=back+.47f;Box(Gloss,wall-.0035f,wall+.01f,.630f,.664f,at-.055f,at+.055f);
             kit[Metal].Rod(new Vector3(s*(wall-.016f),.647f,at-.045f),new Vector3(s*(wall-.024f),.647f,at+.045f),.0065f,.0055f,10);kit[Metal].Rod(new Vector3(s*wall,.647f,at-.042f),new Vector3(s*(wall-.016f),.647f,at-.042f),.006f,.006f,8);
             // Window switches on the arm rest: four for the driver, one for everybody else.
-            int keys=panel==2?4:1;float top=.6245f;Box(Gloss,.735f,.790f,top-.01f,top+.0045f,middle+.06f,middle+(keys>1?.175f:.115f));
-            for(int k=0;k<keys;k++){float x=keys>1&&k%2==1?.775f:keys>1?.750f:.7625f,z=middle+.088f+k/2*.045f;Box(Black,x-.0095f,x+.0095f,top,top+.0095f,z-.014f,z+.014f);Box(Mark,x-.003f,x+.003f,top,top+.010f,z-.001f,z+.001f);}
+            int keys=panel==2?4:1;float top=.6245f;Box(Gloss,.735f+near,.790f+near,top-.01f,top+.0045f,middle+.06f,middle+(keys>1?.175f:.115f));
+            for(int k=0;k<keys;k++){float x=near+(keys>1&&k%2==1?.775f:keys>1?.750f:.7625f),z=middle+.088f+k/2*.045f;Box(Black,x-.0095f,x+.0095f,top,top+.0095f,z-.014f,z+.014f);Box(Mark,x-.003f,x+.003f,top,top+.010f,z-.001f,z+.001f);}
             // Loudspeaker and pocket.
             {
                 float z=back+.52f,w=Wall(.44f,z);if(!float.IsNaN(w))
@@ -183,9 +187,23 @@ namespace VectorLab.Research
             return kit.Join((byte)panel);
         }
         // Boot, stem and knob about the foot of the lever.
-        public static CarModel.Part Lever()
+        public static CarModel.Part Lever(CarStyle style=null)
         {
-            var kit=new Kit();kit[Soft].Rod(Vector3.zero,new Vector3(0,.030f,.002f),.026f,.012f,14);kit[Metal].Rod(new Vector3(0,.022f,.001f),new Vector3(0,.075f,.006f),.0065f,.0065f,12);
+            var kit=new Kit();var grip=style?.Lever??CarStyle.Grip.Leather;Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
+            if(grip==CarStyle.Grip.Stub)
+            {
+                // A short switch in a frame.
+                Tile(kit,Metal,V(0,.004f,0),Vector3.right,Vector3.forward,Vector3.up,.020f,.030f,-.004f,.006f,.002f,5);Tile(kit,Gloss,V(0,.030f,.004f),Vector3.right,Vector3.forward,Vector3.up,.0135f,.0215f,-.030f,.062f,.006f,4);
+                Tile(kit,Leather,V(0,.030f,-.0005f),Vector3.right,Vector3.forward,Vector3.up,.0145f,.0185f,.005f,.054f,.006f,4);return kit.Join(255);
+            }
+            if(grip!=CarStyle.Grip.Leather)
+            {
+                kit[Soft].Rod(Vector3.zero,V(0,.040f,.003f),.034f,.011f,16);kit[Metal].Rod(V(0,.030f,.002f),V(0,.088f,.007f),.0060f,.0060f,12);
+                if(grip==CarStyle.Grip.Tee){Band(kit,Black,V(-.032f,.100f,.008f),V(.032f,.100f,.008f),Vector3.up,Vector3.back,.0135f,.0150f,3);Band(kit,Metal,V(-.020f,.1135f,.008f),V(.020f,.1135f,.008f),Vector3.up,Vector3.back,.0018f,.0060f,3);return kit.Join(255);}
+                var ball=new Vector3[9,20];for(int i=0;i<9;i++)for(int k=0;k<20;k++){double a=Math.PI*(.04+.94*i/8),b=k*Math.PI/10;ball[i,k]=V((float)(.0195*Math.Sin(a)*Math.Cos(b)),(float)(.0975-.0195*Math.Cos(a)),(float)(.008+.0195*Math.Sin(a)*Math.Sin(b)));}
+                kit[Black].Loft(ball);kit[Metal].Rod(V(0,.1155f,.008f),V(0,.1175f,.0082f),.0085f,.0080f,16);return kit.Join(255);
+            }
+            kit[Soft].Rod(Vector3.zero,new Vector3(0,.030f,.002f),.026f,.012f,14);kit[Metal].Rod(new Vector3(0,.022f,.001f),new Vector3(0,.075f,.006f),.0065f,.0065f,12);
             kit[Leather].Rod(new Vector3(0,.068f,.005f),new Vector3(0,.092f,.007f),.013f,.021f,22,false);kit[Leather].Rod(new Vector3(0,.092f,.007f),new Vector3(0,.112f,.009f),.021f,.017f,22);kit[Metal].Rod(new Vector3(0,.110f,.009f),new Vector3(0,.1135f,.0092f),.0135f,.0125f,18);
             return kit.Join(255);
         }

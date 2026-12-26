@@ -69,7 +69,7 @@ namespace VectorLab.Research
         private CarFace(bool screen)=>Screen=screen;
 
         public static CarFace Mirror(CarModel.Part part,bool left)=>
-            Find(part,"Chrome",false,(p,n)=>(p.x<0)==left&&Math.Abs(p.x)>.76f&&p.y>.90f&&p.z>.62f&&p.z<.70f&&n.z<-.8f);
+            Find(part,"Mirror glass",false,(p,n)=>(p.x<0)==left)??Find(part,"Chrome",false,(p,n)=>(p.x<0)==left&&Math.Abs(p.x)>.76f&&p.y>.90f&&p.z>.62f&&p.z<.70f&&n.z<-.8f);
         public static CarFace Display(CarModel.Part part,bool driver)=>
             Find(part,"Screen",true,(p,n)=>(p.x<-.17f)==driver&&n.z<-.6f);
         private static CarFace Find(CarModel.Part part,string group,bool screen,Func<Vector3,Vector3,bool> belongs)

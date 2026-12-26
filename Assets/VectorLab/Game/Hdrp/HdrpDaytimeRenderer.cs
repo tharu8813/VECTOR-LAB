@@ -120,6 +120,8 @@ namespace VectorLab.Game
             Shine(moon,moonData,Quaternion.Euler((float)look.MoonAngle,(float)SpatialSkyClock.Azimuth,0),look.MoonLux*Mathf.Pow(.45f,cover),new Color(.72f,.82f,1),1,night);
             void Shine(Light light,HDAdditionalLightData data,Quaternion turn,float lux,Color color,float share,bool main)
             {
+                // Gone already while the game ends.
+                if(light==null)return;
                 bool on=lux>0;if(light.enabled!=on)light.enabled=on;
                 // Only one light in the sky may cast shadows; it also lights the clouds.
                 if((light.shadows!=LightShadows.None)!=main)data.EnableShadows(main);

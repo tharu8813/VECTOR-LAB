@@ -11,7 +11,7 @@ namespace VectorLab.Research
     public static partial class CarCabin
     {
         // Edges of a pane in order, in metres on the pane and in the car.
-        private static List<int> Outline(CarModel.Part part,int pane)
+        public static List<int> Outline(CarModel.Part part,int pane)
         {
             var place=new Dictionary<Vector3,int>();var used=new Dictionary<(int,int),int>();var next=new Dictionary<int,List<int>>();
             int Key(int i){if(!place.TryGetValue(part.Vertices[i],out int k))place.Add(part.Vertices[i],k=i);return k;}
@@ -93,7 +93,7 @@ namespace VectorLab.Research
             // The slots that blow at the glass, on the shelf in front of it.
             Block(kit[Gloss],-.56f,.56f,.874f,.8800f,.945f,.985f);for(float x=-.555f;x<.555f;x+=.0125f)Block(kit[Black],x,x+.0045f,.876f,.8830f,.943f,.987f);
             // The foot of the mirror with the camera and the rain sensor, from the roof down the glass.
-            float topMiddle=marks.Where(m=>Math.Abs(m.x)<.1f).Max(m=>m.y);
+            float topMiddle=low;for(int i=0;i<n;i++){var a=marks[i];var b=marks[(i+1)%n];if(a.x<0!=b.x<0)topMiddle=Math.Max(topMiddle,a.y+(b.y-a.y)*(a.x/(a.x-b.x)));}
             const int rows=9,cols=11;var cover=new Vector3[rows,cols];
             for(int i=0;i<rows;i++)for(int k=0;k<cols;k++)
             {
@@ -124,19 +124,21 @@ namespace VectorLab.Research
             var low=at-up*(high+.004f)-normal*.006f;kit[Black].Rod(low,low-up*.011f,.0055f,.0045f,12);
             return kit.Join(255);
         }
-        public static CarModel.Part Trim(CarModel car){var kit=new Kit();Pillars(kit);Print(kit,car);return kit.Join(255);}
+        public static CarModel.Part Trim(CarModel car){var kit=new Kit();if(!car.Plain)Pillars(kit);Print(kit,car);return kit.Join(255);}
 
         // Frame, seal and sill round the glass of a door, and the corner in front of it.
         public static CarModel.Part Frame(CarModel car,int panel)
         {
             if(panel<2||panel>5)return null;var glass=CarModel.Only(car.Glass,panel);if(glass==null)return null;
             int pane=-1;foreach(byte p in glass.Pane)if(p<car.Windows.Length){pane=p;break;}if(pane<0)return null;
-            var loop=Outline(glass,pane);int n=loop.Count;if(n<6)return null;int s=panel%2==0?-1:1;
+            var loop=Outline(glass,pane);int n=loop.Count;if(n<(car.Plain?3:6))return null;int s=panel%2==0?-1:1;
             var c=car.Windows[pane].Corners;var into=Vector3.Cross(c[1]-c[0],c[3]-c[0]).normalized;if(into.x*s>0)into=into*-1;
             var middle=Vector3.zero;foreach(int i in loop)middle+=glass.Vertices[i]*(1f/n);
             var kit=new Kit();
             // Away from the glass, and into the cabin.
             float[,] frame={{-.022f,.002f},{-.026f,.014f},{-.022f,.030f},{-.010f,.042f},{.006f,.051f},{.044f,.052f},{.056f,.030f}},sill={{-.005f,.002f},{-.007f,.009f},{.001f,.013f},{.003f,.030f},{.011f,.038f},{.040f,.036f},{.075f,-.012f}};
+            // Slim about the panes of the others, some of which have a bar between two windows.
+            if(car.Plain)for(int k=0;k<7;k++){frame[k,0]*=.42f;frame[k,1]*=.42f;}
             var all=new Vector3[n+1,7];
             for(int i=0;i<=n;i++)
             {

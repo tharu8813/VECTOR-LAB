@@ -317,7 +317,7 @@ namespace VectorLab.Research
             AskFoot();yield return Wait(1.35f);MenuCheckRequire(OnFoot&&boardWay==1,"Getting out of the car");yield return MenuCheckPicture(folder,"09-foot-out");
             for(float until=Time.unscaledTime+6;Time.unscaledTime<until&&boardWay!=0;)yield return null;yield return Wait(.3f);MenuCheckRequire(OnFoot&&boardWay==0&&carPanels.Angle(DriverDoor)<.01f,"Out of the car, door shut");if(!OnFoot)yield break;
             var car=DrivingCenter;var from=foot.Position;yield return MenuCheckPicture(folder,"09-foot");
-            footScript=(new TrafficVector(-1,.6).Normalized,true);yield return Wait(3);
+            footScript=(new TrafficVector(-1,.6).Normalized,true);for(int end=completed+120*3;completed<end;)yield return null;
             MenuCheckRequire((foot.Position-from).Length>9&&foot.Speed>4.5,FormattableString.Invariant($"Runs ({(foot.Position-from).Length:F1} m, {foot.Speed:F1} m/s, from {from.X:F1}:{from.Z:F1} to {foot.Position.X:F1}:{foot.Position.Z:F1})"));yield return MenuCheckPicture(folder,"09-foot-run");
             OpenMenu(MenuPage.Pause);yield return null;yield return null;var still=foot.Position;yield return Wait(.5f);
             MenuCheckRequire((foot.Position-still).Length==0,"Stands still while paused");yield return MenuCheckPicture(folder,"09-foot-pause");MenuCheckPick("Resume");

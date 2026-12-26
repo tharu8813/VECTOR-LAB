@@ -40,6 +40,8 @@ namespace VectorLab.Research
         {
             public Vector3 HingeA,HingeB,Latch,Way;
             public float Furthest,Mass;
+            // Does not open: one with the body.
+            public bool Fixed;
         }
         public const string Magic="VLCAR2";
         private const int MaxVertices=200000,MaxIndices=1500000;
@@ -52,6 +54,18 @@ namespace VectorLab.Research
         public Window[] Windows { get; private set; }
         // Bonnet, boot lid, then front left, front right, rear left, rear right door.
         public Hinged[] Panels { get; private set; }
+
+        // The shape lies in the frame of its driver. Shift: from there to the frame on the ground. Fit: from its outline to that of the soft body.
+        public Vector3 Shift { get; private set; }
+        public Vector3 Fit { get; private set; }=new Vector3(1,1,1);
+        // Made out of a car of the fleet: only what shows from the road was modelled.
+        public bool Plain { get; private set; }
+        // Middle of each wheel over the ground, for those that stand elsewhere than the wheels of the soft body.
+        public Vector3[] Hubs { get; private set; }
+        public Vector3 Flap { get; private set; }=new Vector3(-.9f,.80f,-1.86f);
+        public float Tail { get; private set; }=-2.47f;
+        public static CarModel Build(string name,Part body,Part glass,Part wheel,Window[] windows,Hinged[] panels,Vector3 shift,Vector3 fit,Vector3[] hubs,Vector3 flap,float tail)=>
+            new CarModel{Name=name,Body=body,Glass=glass,Wheel=wheel,Windows=windows,Panels=panels,Shift=shift,Fit=fit,Hubs=hubs,Flap=flap,Tail=tail,Plain=true};
 
         public static CarModel Parse(byte[] data)
         {

@@ -50,7 +50,16 @@ namespace VectorLab.Research
             ratios=new[]{4.17,2.34,1.52,1.14,.87,.69},reverse=3.4,torque=TurboSix,
             EngineDrag=57,EngineDragPerRpm=.001,upLight=2400,upEased=3600,upFull=5900,downLight=1500,downFull=3000,downBelow=5300
         };
-        public static CarSpec For(string name)=>name==Gourami.Name?Gourami:Sedan;
+        // Any road car by what a brochure says: kg, m2, cylinders, Nm held from one engine speed to another. Brake: how hard the pedal can brake, in g.
+        // Up: engine speed for changing up floored; pull: how much of the first gear the wheels are given.
+        public static CarSpec Of(string name,double mass,double dragArea,int cylinders,double newtonMetres,double from,double to,double finalDrive,double[] gears,double brake,double grip=1,double shift=.2,float spring=33000,float damping=3200,float turn=35,double up=5900,double pull=.9)=>new CarSpec
+        {
+            Name=name,Mass=mass,DragArea=dragArea,FinalDrive=finalDrive,MaxWheelTorque=newtonMetres*gears[0]*finalDrive*.5*pull,ClutchCapacity=newtonMetres*1.3,SpringRate=spring,Damping=damping,Cylinders=cylinders,
+            TireGrip=grip,BrakeTorque=brake*FrameMass*9.81*RefinedUnsprungSuspension.Radius*.25,ShiftSeconds=shift,knowsRoadSpeed=true,SteeringLock=turn,
+            ratios=gears,reverse=gears[0]*.85,torque=rpm=>newtonMetres*(rpm<from?.55+.45*Clamp((rpm-850)/(from-850),0,1):rpm<to?1:to/rpm),
+            EngineDrag=16+newtonMetres*.075,EngineDragPerRpm=.001,upLight=up*.41,upEased=up*.61,upFull=up,downLight=up*.25,downFull=up*.5,downBelow=up*.9
+        };
+        public static CarSpec For(string name)=>CarCatalog.Find(name)?.Spec??Sedan;
         // 520 Nm from 1700 to 4500 rpm, then 245 kW held to the red line.
         private static double TurboSix(double rpm)=>rpm<1700?300+220*Clamp((rpm-850)/850,0,1):rpm<4500?520:520*4500/rpm;
 

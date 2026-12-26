@@ -96,7 +96,7 @@ namespace VectorLab
         public static void Run()
         {
             CarSpec a=CarSpec.Sedan,b=CarSpec.Gourami;
-            Require(CarSpec.For("Gourami")==b&&CarSpec.For("Sedan")==a&&CarSpec.For("")==a,"Found by name");
+            Require(CarSpec.For("Gourami")==b&&CarSpec.For("Sedan")!=a&&CarSpec.For("")==a,"Found by name");
             Require(Math.Abs(b.PeakPower-245000)<2000&&b.PeakTorque==520&&a.PeakTorque==180,"Engines as written: "+b.PeakPower);
             foreach(var car in new[]{a,b})for(int g=2;g<=car.Gears;g++)Require(car.Ratio(g)<car.Ratio(g-1),"Gears in order");
             var o=new string[7];var r=new Run1[6];double rollA=0,rollB=0,x;float dentA=0,dentB=0;

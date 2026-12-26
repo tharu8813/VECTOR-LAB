@@ -45,7 +45,8 @@ namespace VectorLab.Research
         public bool HasCluster=>cluster!=null;
         // Middle of the screen in the dashboard, in the frame of the car.
         public Vector3? Middle=>middle==null?(Vector3?)null:middle.Shape.Centre;
-        public CarMirrors(Vector3 driver)=>this.driver=driver;
+        private readonly float tailEnd;
+        public CarMirrors(Vector3 driver,float tailEnd){this.driver=driver;this.tailEnd=tailEnd;}
 
         // Looks for faces in a piece of the car: a door with its mirror, or the body with the dashboard.
         public void Take(CarModel.Part part,CarBodySkin skin,Transform under,bool body,Material housing)
@@ -65,8 +66,9 @@ namespace VectorLab.Research
             screen=CarFace.Display(part,false);if(screen!=null)middle=Show("Middle display",screen,part,skin,under,1.5f);
             AddInner(under,housing);
             cabin=new GameObject("Cabin light").AddComponent<Light>();cabin.transform.SetParent(under,false);cabin.transform.localPosition=new Vector3(0,1.16f,-.05f);cabin.enabled=false;
-            tail=NewCamera("Reversing camera",under,640,320);tail.fieldOfView=78;
-            tail.transform.localPosition=new Vector3(0,.86f,-2.52f);tail.transform.localRotation=Quaternion.Euler(24,180,0);
+            // As wide as the screen that shows it.
+            float aspect=middle==null?2:middle.Shape.HalfWidth/middle.Shape.HalfHeight;tail=NewCamera("Reversing camera",under,Mathf.RoundToInt(450*Mathf.Sqrt(aspect)),Mathf.RoundToInt(450/Mathf.Sqrt(aspect)));tail.fieldOfView=aspect<1?96:78;
+            tail.transform.localPosition=new Vector3(0,.86f,tailEnd-.05f);tail.transform.localRotation=Quaternion.Euler(24,180,0);
         }
         private Face Show(string name,CarFace shape,CarModel.Part part,CarBodySkin skin,Transform under,float shine)
         {

@@ -13,7 +13,8 @@ namespace VectorLab
     {
         public const string File="Assets/VectorLab/Game/Cars/Resources/Gourami.bytes";
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Car model: "+message);}
-        public static void RunFile()
+        public static void RunFile(){CarCatalogChecks.Run();OwnFile();}
+        private static void OwnFile()
         {
             var data=System.IO.File.ReadAllBytes(File);var car=CarModel.Parse(data);
             Require(car.Name=="Gourami"&&car.Windows.Length==7,"Name or windows");

@@ -10,6 +10,12 @@ namespace VectorLab.Research
     public sealed partial class RefinedSkinPreview
     {
         // -vector-render-city 5 -vector-render-city-venues <folder> look|look2|eat|serve|shop|market|town|civic|metro|home|car|wheel
+        // The page on the middle screen by itself.
+        private void SaveScreen(string folder,string name)
+        {
+            MenuCheckRequire(middlePicture!=null,"A screen in "+name);if(middlePicture==null)return;var old=RenderTexture.active;RenderTexture.active=middlePicture;var t=new Texture2D(middlePicture.width,middlePicture.height,TextureFormat.RGB24,false);t.ReadPixels(new Rect(0,0,t.width,t.height),0,0);t.Apply();RenderTexture.active=old;
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"screen-"+name+".png"),t.EncodeToPNG());Destroy(t);
+        }
         private System.Collections.IEnumerator VenuesCheck(string folder,string part)
         {
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
@@ -38,6 +44,27 @@ namespace VectorLab.Research
                 {
                     if(!seen.Add(s.Sort)||(seen.Count>11)!=(part=="look2"))continue;float wide=s.HallWide,back=Mathf.Clamp(wide*.75f+4,13,26);var from=s.At(wide*.5f+wide*.42f,-s.Design.Setback-back*.8f);var to=s.At(wide*.5f,0);cityEye=new Vector3(from.x,3.4f,from.z);cityAim=new Vector3(to.x,Mathf.Min(6,s.Design.Floors*1.7f+1.5f),to.z);cityFixed=true;cameraSnap=true;yield return Wait(1.6f);yield return Picture(s.Id.ToString("00")+"-"+s.Sort);
                 }
+            }
+            else if(part.StartsWith("kinds",StringComparison.Ordinal)||part.StartsWith("kdrive",StringComparison.Ordinal))
+            {
+                // Every car of the list in turn: kinds looks from outside and from the seat, kdrive drives for a while and gets out. A name or 0 to 3 behind it takes only that car or a quarter of them.
+                bool drives=part.StartsWith("kdrive",StringComparison.Ordinal);string which=part.Substring(drives?6:5);int share=which.Length==1?which[0]-'0':-1;showDrivingHud=false;
+                for(int i=0;i<CarCatalog.Names.Length;i++)
+                {
+                    string name=CarCatalog.Names[i];if(share>=0?i%4!=share:which!=""&&which!=name)continue;cityFixed=false;carName=name;ResetPreview();for(float late=Time.unscaledTime+60;(spatialSession==null||carView==null||carView.Model.Name!=name)&&Time.unscaledTime<late;)yield return null;
+                    MenuCheckRequire(carView!=null&&carView.Model.Name==name&&spatialSession.Car==CarSpec.For(name),"Loads "+name);if(carView==null)continue;scriptedThrottle=0;scriptedBrake=1;yield return Wait(1);
+                    void Eye(float x,float y,float z,float ax,float ay,float az){carView.Cabin(out var at,out var turn);Vector3 g=new Vector3(0,-carView.Model.Shift.y,0);cityEye=transform.TransformPoint(at+turn*(new Vector3(x,y,z)-carView.Model.Shift));cityAim=transform.TransformPoint(at+turn*(new Vector3(ax,ay,az)-carView.Model.Shift));cityFixed=true;cameraSnap=true;}
+                    if(!drives)
+                    {
+                    Eye(-3.6f,1.7f,4.4f,0,.6f,.1f);yield return Wait(.4f);yield return Picture(name+"-1-front");Eye(-6.2f,1.1f,0,0,.75f,0);yield return Wait(.3f);yield return Picture(name+"-2-side");Eye(3.4f,1.8f,-4.6f,0,.6f,-.1f);yield return Wait(.3f);yield return Picture(name+"-3-back");
+                    cityFixed=false;cameraMode=RefinedDrivingHandling.CameraMode.Driver;cameraSnap=true;yield return Wait(1);if(!Guiding){guideWish="Workshop";yield return Wait(.5f);}if(!musicOn){PressMusic();yield return Wait(8);}yield return Picture(name+"-4-seat");SaveScreen(folder,name);
+                    cameraOrbit.Turn(22,18);yield return Wait(.5f);yield return Picture(name+"-5-console");cameraOrbit.Turn(-95,4);yield return Wait(.5f);yield return Picture(name+"-6-door");cameraOrbit.Center();continue;
+                    }
+                    cameraMode=RefinedDrivingHandling.CameraMode.Chase;var from=DrivingCenter;scriptedBrake=0;scriptedThrottle=.6f;yield return Wait(3);scriptedThrottle=0;scriptedBrake=1;float gone=(DrivingCenter-from).magnitude;MenuCheckRequire(gone>4&&spatialSession.Rig.DetachedWheelCount==0,name+" drives off: "+gone);yield return Wait(3);
+                    AskFoot();bool free=boardWay>0;if(free){for(int end=completed+120*8;completed<end&&boardTime<1.2;)yield return null;carView.Cabin(out var a,out var q);Eye(-3.2f,1.5f,2.2f,-.6f,.8f,.1f);yield return Wait(.05f);yield return Picture(name+"-7-out");}
+                    for(int end=completed+120*8;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out of "+name);Debug.Log(FormattableString.Invariant($"VECTOR LAB CAR KINDS | {name}: drove {gone:F0} m, by the door {free}"));
+                }
+                cityFixed=false;
             }
             else if(part=="car"||part=="wheel")
             {

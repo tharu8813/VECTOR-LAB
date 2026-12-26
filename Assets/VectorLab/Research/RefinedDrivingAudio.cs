@@ -15,20 +15,23 @@ namespace VectorLab.Research
         private AudioSource running;
         private readonly float[][] clips=new float[Enum.GetValues(typeof(RefinedDrivingSound.Kind)).Length][];
         private readonly int cylinders;
+        private readonly CarStyle style;
+        public bool Fits(CarStyle other,int cylinders)=>style==other&&this.cylinders==cylinders;
         private float impactCooldown;
         private int cracked,broken,clicks=-1,strokes=-1;
         private bool braked,cranking;
         private RefinedDrivingPowertrain.GearLever? lever;
         private uint turn=1;
         private static readonly DrivingSynth.Place Gearbox=new DrivingSynth.Place(0,.55),WiperLeft=new DrivingSynth.Place(-.6,.95),WiperRight=new DrivingSynth.Place(.6,.95),HandBrake=new DrivingSynth.Place(.05,-.15);
-        public RefinedDrivingAudio(Transform parent,int cylinders)
+        public RefinedDrivingAudio(Transform parent,int cylinders,CarStyle style=null)
         {
+            this.style=style??CarStyle.First;
             this.cylinders=cylinders;
             try
             {
                 root=new GameObject("Driving procedural audio");
                 root.transform.SetParent(parent,false);
-                for(int i=0;i<clips.Length;i++)clips[i]=RefinedDrivingSound.Generate((RefinedDrivingSound.Kind)i);
+                for(int i=0;i<clips.Length;i++)clips[i]=RefinedDrivingSound.Generate((RefinedDrivingSound.Kind)i,this.style.Chimes);
                 running=root.AddComponent<AudioSource>();running.playOnAwake=false;running.spatialBlend=0;running.dopplerLevel=0;running.volume=1;
                 voice=root.AddComponent<DrivingSynthVoice>();
             }
@@ -62,7 +65,7 @@ namespace VectorLab.Research
         {
             if(!active){Stop();return;}
             impactCooldown=Mathf.Max(0,impactCooldown-dt);
-            state.Active=true;state.Cylinders=cylinders;voice.Synth?.Set(state);
+            state.Active=true;state.Cylinders=cylinders;state.Voice=style.Engine;voice.Synth?.Set(state);
             if(!running.isPlaying)running.Play();
             var glass=new DrivingSynth.Place(state.OpenRight>state.OpenLeft?.6:-.6,.3);
             if(heard.BrokenWindows>broken)Play(RefinedDrivingSound.Kind.GlassBreak,Math.Min(1,.45+.15*(heard.BrokenWindows-broken)),.12,glass);
