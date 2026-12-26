@@ -142,7 +142,7 @@ namespace VectorLab
             }
             var runway=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway);
             Require(runway.Obstacles.Length==0&&runway.Strips.Length==8&&runway.Contains(new Vector3(0,0,3000))&&
-                !runway.Contains(new Vector3(0,0,3061))&&!runway.Contains(new Vector3(101,0,0)),"Runway bounds");
+                runway.Contains(new Vector3(440,0,3300))&&!runway.Contains(new Vector3(0,0,3351))&&!runway.Contains(new Vector3(451,0,0)),"Runway bounds");
             foreach(var strip in runway.Strips)
                 Require(runway.Contains(strip.Center-strip.Size*.5f)&&runway.Contains(strip.Center+strip.Size*.5f)&&
                     strip.Center.y+strip.Size.y*.5f<=1e-6f,"Runway surface within bounds");

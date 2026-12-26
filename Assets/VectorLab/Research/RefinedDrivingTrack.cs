@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // The same box definitions are consumed by the solver and renderer.
     public sealed class RefinedDrivingTrack
     {
-        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway, Meadow, City }
+        public enum Mode { Free, Braking, Slalom, Frontal, Offset, CrashArea, Runway, Meadow, City, Circuit }
         public enum MarkKind { White, Yellow, Orange, Blue }
         public enum DriftCourse { None, Skidpad, FigureEight, Slalom }
         public readonly struct Mark
@@ -33,6 +33,10 @@ namespace VectorLab.Research
         }
         public const float HalfWidth=40,MinZ=-35,MaxZ=125;
         public const float RunwayLength=3000,RunwayHalfWidth=22.5f,RunwayBrakeZ=2700;
+        // Asphalt around the test pad and the crash area; the courses keep to the small pad in its middle.
+        public const float WideHalfWidth=300,WideMinZ=-250,WideMaxZ=550;
+        public const float AirfieldHalfWidth=450,AirfieldMargin=350;
+        public readonly bool Wide;
         // Area this track may be driven in; the pad constants unless it is larger.
         public readonly float BoundHalfWidth=HalfWidth,BoundMinZ=MinZ,BoundMaxZ=MaxZ;
         public readonly Strip[] Strips;
@@ -49,11 +53,14 @@ namespace VectorLab.Research
         public Vector3 CoursePoint(int i)=>path[i];
         public const float CourseHalfWidth=3;
         public const float SlalomAmplitude=4,SlalomWavelength=32;
-        public RefinedDrivingTrack(Mode mode,DriftCourse course=DriftCourse.None)
+        public RefinedDrivingTrack(Mode mode,DriftCourse course=DriftCourse.None,bool wide=false)
         {
             if((int)course<0||(int)course>3||course!=DriftCourse.None&&mode!=Mode.Free)throw new ArgumentException("Invalid drift course");
-            Scenario=mode;Course=course;
-            if(mode==Mode.Runway){BoundHalfWidth=100;BoundMinZ=-60;BoundMaxZ=RunwayLength+60;}
+            if(wide&&mode!=Mode.Free&&mode!=Mode.CrashArea)throw new ArgumentException("Only the pad has two sizes");
+            Scenario=mode;Course=course;Wide=wide;
+            if(wide){BoundHalfWidth=WideHalfWidth;BoundMinZ=WideMinZ;BoundMaxZ=WideMaxZ;}
+            if(mode==Mode.Runway){BoundHalfWidth=AirfieldHalfWidth;BoundMinZ=-AirfieldMargin;BoundMaxZ=RunwayLength+AirfieldMargin;}
+            if(mode==Mode.Circuit){BoundHalfWidth=Circuit.BoundHalfWidth-5;BoundMinZ=Circuit.BoundMinZ+5;BoundMaxZ=Circuit.BoundMaxZ-5;}
             if(mode==Mode.Meadow){BoundHalfWidth=SpatialMeadow.HalfSize-5;BoundMinZ=-BoundHalfWidth;BoundMaxZ=BoundHalfWidth;}
             if(mode==Mode.City){BoundHalfWidth=(float)Math.Max(-SpatialCity.EdgeMinX,SpatialCity.EdgeMaxX)+15;BoundMinZ=(float)SpatialCity.EdgeMinZ-15;BoundMaxZ=(float)SpatialCity.EdgeMaxZ+15;}
             float halfWidth=BoundHalfWidth,minZ=BoundMinZ,maxZ=BoundMaxZ;
@@ -64,12 +71,18 @@ namespace VectorLab.Research
                 =>marks.Add(new Mark(x,z,width,length,kind));
             // Continuous painted safety boundary, not a physical barrier.
             // Flat paint would cut through the meadow's hills.
-            if(mode!=Mode.Meadow&&mode!=Mode.City)
+            if(mode!=Mode.Meadow&&mode!=Mode.City&&mode!=Mode.Circuit)
             {
             Line(-halfWidth+.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
             Line(halfWidth-.3f,(minZ+maxZ)*.5f,.16f,maxZ-minZ,MarkKind.Yellow);
             Line(0,minZ+.3f,2*halfWidth,.16f,MarkKind.Yellow);
             Line(0,maxZ-.3f,2*halfWidth,.16f,MarkKind.Yellow);
+            }
+            // A grid of lines gives the wide asphalt a scale.
+            if(wide)
+            {
+                for(int x=-200;x<=200;x+=100)if(x!=0)Line(x,(minZ+maxZ)*.5f,.15f,maxZ-minZ-4);
+                for(int z=-200;z<maxZ;z+=100)if(z!=0)Line(0,z,2*halfWidth-4,.15f);
             }
             switch(mode)
             {
@@ -118,6 +131,10 @@ namespace VectorLab.Research
                 case Mode.Meadow:
                     Name="Meadow";Instruction="1 km of hills. Follow the dirt road or cut across the slippery grass.";
                     Terrain=SpatialTerrain.CreateMeadow();
+                    break;
+                case Mode.Circuit:
+                    Name="Circuit";Instruction="Racing circuit, clockwise. Laps are timed at the line under the gantry.";
+                    Terrain=SpatialTerrain.CreateCircuit();
                     break;
                 case Mode.City:
                     Name="Town";Instruction="Town centre with traffic, signals and people on foot. Keep right and mind the crossings.";
@@ -182,7 +199,7 @@ namespace VectorLab.Research
                 marks.Add(new Mark(center.x,center.z,.18f,d.magnitude+.02f,MarkKind.Blue,
                     (float)(Math.Atan2(d.x,d.z)*180/Math.PI)));
             }
-            Line(0,4,3,.18f,MarkKind.Blue);
+            if(mode!=Mode.Circuit)Line(0,4,3,.18f,MarkKind.Blue);
             if(mode==Mode.Runway)
             {
                 var paved=new List<SpatialTerrain.Area>();

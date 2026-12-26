@@ -6,7 +6,7 @@ namespace VectorLab.Research
     // Closed-form so physics and drawing read exactly the same ground.
     public static class SpatialMeadow
     {
-        public const float HalfSize=500,RoadHalfWidth=4,RoadGrip=.75f,GrassGrip=.6f;
+        public const float HalfSize=1000,RoadHalfWidth=4,RoadGrip=.75f,GrassGrip=.6f;
         // Upper bounds used to skip body parts that cannot reach the ground.
         public const double MaxSlope=.4,MaxCurvature=.06;
         private static double Smooth(double v,double from,double to,out double slope)

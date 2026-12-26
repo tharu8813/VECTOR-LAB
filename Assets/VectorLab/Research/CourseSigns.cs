@@ -25,7 +25,14 @@ namespace VectorLab.Research
         public readonly double[] Bends;
         public const float BoardWidth=.6f,BoardHeight=.75f,BoardFoot=.95f;
         // How the signs of a course are spaced, m.
-        private struct Plan{public double Sharp,Before,Boards,Posts,Plates;public float Half,Beside;}
+        private struct Plan{public double Sharp,Before,Boards,Posts,Plates;public float Half,Beside;public bool Brakes;public Func<Vector3,bool> Taken;}
+        // Chevrons in the bends of the racing circuit and boards 150, 100 and 50 m before them.
+        public static CourseSigns Racing()
+        {
+            var line=new List<Vector3>();for(double s=0;s<Circuit.Length;s+=1){Circuit.At(s,0,out double x,out double z,out _,out _);line.Add(new Vector3((float)x,0,(float)z));}
+            return new CourseSigns(line,0,new Plan{Sharp=1/140.0,Before=10,Boards=16,Half=(float)(Circuit.HalfWidth+Circuit.KerbWidth),Beside=1.1f,Brakes=true,Taken=p=>Math.Abs(p.x)<40&&Math.Abs(p.z)<290},
+                p=>new Vector3(p.x,(float)Circuit.Hills(p.x,p.z,out _,out _),p.z));
+        }
         public static CourseSigns Meadow()
         {
             var line=new List<Vector3>();double half=SpatialMeadow.HalfSize-12;
@@ -54,7 +61,7 @@ namespace VectorLab.Research
             var signs=new List<Sign>();var starts=new List<double>();
             // Off the road everywhere, also where the course crosses itself.
             // Nor in the way of a car that comes from the start of a painted course.
-            bool Free(Vector3 p){if(plan.Posts==0&&Math.Abs(p.x)<4&&p.z<line[0].z+1)return false;foreach(var q in line)if((p-q).sqrMagnitude<(plan.Half+.7f)*(plan.Half+.7f))return false;return true;}
+            bool Free(Vector3 p){if(plan.Taken!=null){if(plan.Taken(p))return false;}else if(plan.Posts==0&&Math.Abs(p.x)<4&&p.z<line[0].z+1)return false;foreach(var q in line)if((p-q).sqrMagnitude<(plan.Half+.7f)*(plan.Half+.7f))return false;return true;}
             void Add(Kind kind,int i,float side,bool right,int metres)
             {
                 var way=Way(i);var p=line[i]+new Vector3(way.z,0,-way.x)*side*(plan.Half+plan.Beside);
@@ -78,7 +85,9 @@ namespace VectorLab.Research
                 bool board=false;foreach(var b in boards)board|=s>b.From-4&&s<b.To+4&&(b.Right?-1:1)==side;
                 if(!board)Add(Kind.Post,At(s),side,false,0);
             }
-            for(double s=plan.Plates;along[start]+s<along[n-1];s+=plan.Plates)Add(Kind.Distance,At(along[start]+s),1,false,(int)Math.Round(s));
+            if(plan.Brakes)for(int i=0;i<starts.Count;i++)foreach(int metres in new[]{150,100,50})
+                if(starts[i]-metres>(i==0?0:boards[i-1].To+15))Add(Kind.Distance,At(starts[i]-metres),boards[i].Right?-1:1,false,metres);
+            if(plan.Plates>0)for(double s=plan.Plates;along[start]+s<along[n-1];s+=plan.Plates)Add(Kind.Distance,At(along[start]+s),1,false,(int)Math.Round(s));
             Signs=signs.ToArray();Bends=starts.ToArray();
         }
 

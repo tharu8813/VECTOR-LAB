@@ -81,9 +81,12 @@ namespace VectorLab.Research
         public bool Hills { get; }
         // Flat streets with raised pavements.
         public bool City { get; }
-        private SpatialTerrain(bool hills,bool city):this(){Hills=hills;City=city;}
+        // Hills with the racing circuit on them.
+        public bool Racing { get; }
+        private SpatialTerrain(bool hills,bool city,bool racing=false):this(){Hills=hills;City=city;Racing=racing;}
         public static SpatialTerrain CreateMeadow()=>new SpatialTerrain(true,false);
         public static SpatialTerrain CreateCity()=>new SpatialTerrain(false,true);
+        public static SpatialTerrain CreateCircuit()=>new SpatialTerrain(false,false,true);
         // Height, slope and a curvature bound that hold within reach of a
         // point. False near a ramp, whose corners are too sharp to bound.
         public bool TryLocalPlane(double x,double z,double reach,out double y,out double dx,out double dz,out double curvature)
@@ -92,6 +95,7 @@ namespace VectorLab.Research
             foreach(var ramp in ramps)
                 if(x+reach>ramp.MinX&&x-reach<ramp.MaxX&&z+reach>ramp.MinZ&&z-reach<ramp.MaxZ)return false;
             if(Hills){y=SpatialMeadow.Height(x,z,out dx,out dz);curvature=SpatialMeadow.MaxCurvature;}
+            if(Racing){curvature=Circuit.MaxCurvature;return Circuit.TryPlane(x,z,reach,out y,out dx,out dz);}
             if(City)return SpatialCity.TryLevel(x,z,reach,out y);
             return true;
         }
@@ -101,6 +105,7 @@ namespace VectorLab.Research
         {
             if(Hills)return SpatialMeadow.Height(x,z,out dx,out dz);
             if(City)return SpatialCity.Height(x,z,out dx,out dz);
+            if(Racing)return Circuit.Height(x,z,out dx,out dz);
             foreach(var ramp in ramps)
             {
                 double y=ramp.At(x,z,out dx,out dz);
@@ -148,6 +153,7 @@ namespace VectorLab.Research
         public float DryGrip(double x,double z)
         {
             if(Hills)return SpatialMeadow.Grip(x,z);
+            if(Racing)return Circuit.Grip(x,z);
             if(paved.Length==0)return 1;
             foreach(var area in paved)if(area.Contains(x,z))return 1;
             return offGrip;

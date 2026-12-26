@@ -78,6 +78,7 @@ namespace VectorLab.Game
             var terrain=road?.Terrain;if(terrain==null)return DrivingSurface.Asphalt;
             float grip=terrain.DryGrip(x,z);
             if(terrain.Hills)return grip>SpatialMeadow.GrassGrip?DrivingSurface.Dirt:DrivingSurface.Grass;
+            if(terrain.Racing&&grip<Circuit.GrassGrip)return DrivingSurface.Dirt;
             return grip>=1?DrivingSurface.Asphalt:DrivingSurface.Grass;
         }
         public static Vector3 Ground(RefinedSpatialRoad road,Vector3 from,out Vector3 normal)=>Ground(road,from.x,from.z,out normal,from.y);

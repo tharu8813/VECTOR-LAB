@@ -258,6 +258,12 @@ internal static class Program
         yield return ("foot-slip",VectorLab.FootSlipChecks.Run);
         yield return ("foot-steps",VectorLab.FootStepsChecks.Run);
         yield return ("car-boarding",VectorLab.CarBoardingChecks.Run);
+        yield return ("circuit-shape",VectorLab.CircuitChecks.Shape);
+        yield return ("circuit-ground",VectorLab.CircuitChecks.Ground);
+        yield return ("circuit-scenery",VectorLab.CircuitChecks.Scenery);
+        yield return ("circuit-clock",VectorLab.CircuitChecks.Clock);
+        yield return ("circuit-lap",VectorLab.CircuitChecks.Lap);
+        yield return ("circuit-edge",VectorLab.CircuitChecks.Edge);
         yield return ("fuel",VectorLab.FuelChecks.Run);
         yield return ("fuel-drive",VectorLab.FuelChecks.Drive);
         yield return ("fuel-station",VectorLab.FuelChecks.Station);

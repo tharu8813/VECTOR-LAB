@@ -14,9 +14,9 @@ namespace VectorLab
         public static void Run()
         {
             string text="";
-            foreach(var mode in new[]{RefinedDrivingTrack.Mode.CrashArea,RefinedDrivingTrack.Mode.Runway,RefinedDrivingTrack.Mode.Meadow})
+            foreach(var mode in new[]{RefinedDrivingTrack.Mode.CrashArea,RefinedDrivingTrack.Mode.Runway,RefinedDrivingTrack.Mode.Meadow,RefinedDrivingTrack.Mode.Circuit})
             {
-                var track=new RefinedDrivingTrack(mode);var horizon=MapHorizon.For(track);var ground=horizon.CreateGround();var forest=horizon.CreateForest();
+                var track=new RefinedDrivingTrack(mode,wide:mode==RefinedDrivingTrack.Mode.CrashArea);var horizon=MapHorizon.For(track);var ground=horizon.CreateGround();var forest=horizon.CreateForest();
                 Require(ground.Vertices.Length<65536&&forest.Vertices.Length<65536,"Fits small meshes");
                 float highest=0,far=0;
                 for(int t=0;t<ground.High.Length;t+=3)
@@ -28,7 +28,7 @@ namespace VectorLab
                 {
                     double d=horizon.Distance(p.x,p.z);highest=Math.Max(highest,p.y);far=Math.Max(far,(float)d);
                     // Nothing may rise through the drivable map.
-                    if(d==0)Require(p.y<(mode==RefinedDrivingTrack.Mode.Meadow?SpatialMeadow.Height(p.x,p.z,out _,out _):0)-.02,"Under the map at "+p);
+                    if(d==0)Require(p.y<(mode==RefinedDrivingTrack.Mode.Meadow?SpatialMeadow.Height(p.x,p.z,out _,out _):mode==RefinedDrivingTrack.Mode.Circuit?Circuit.Hills(p.x,p.z,out _,out _):0)-.02,"Under the map at "+p);
                 }
                 Require(highest>40&&far>2900,"Hills on the horizon");
                 for(int i=0;i<forest.Vertices.Length;i++)

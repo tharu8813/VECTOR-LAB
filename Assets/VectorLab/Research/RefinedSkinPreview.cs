@@ -44,7 +44,7 @@ namespace VectorLab.Research
         // Explicit reset-time opt-in; J changes only the live assist policy.
         private bool spatialDriftLab;
         // Solid obstacles on a flat pad. Guides must be able to fail there.
-        private enum SpatialMap { Pad, CrashArea, Runway, Meadow, City }
+        private enum SpatialMap { Pad, CrashArea, Runway, Meadow, City, Circuit }
         private SpatialMap spatialMap;
         private bool SpatialFlatRoad=>SelectedRoad==SpatialDrivingRoadPreset.Mode.Legacy||SelectedRoad==SpatialDrivingRoadPreset.Mode.AdvancedFlat;
         private bool CrashAreaActive=>spatialMap==SpatialMap.CrashArea&&SpatialFlatRoad;
@@ -52,9 +52,9 @@ namespace VectorLab.Research
         private bool MeadowActive=>spatialMap==SpatialMap.Meadow&&SpatialFlatRoad;
         private bool CityActive=>spatialMap==SpatialMap.City&&SpatialFlatRoad;
         // Large maps use road handling and no pad speed limit.
-        private bool OpenMapActive=>RunwayActive||MeadowActive||CityActive;
+        private bool OpenMapActive=>RunwayActive||MeadowActive||CityActive||CircuitActive;
         private bool MapActive=>CrashAreaActive||OpenMapActive;
-        private void NextMap(){if(!SpatialFlatRoad)return;spatialMap=(SpatialMap)(((int)spatialMap+1)%5);ResetPreview();}
+        private void NextMap(){if(!SpatialFlatRoad)return;spatialMap=(SpatialMap)(((int)spatialMap+1)%Enum.GetValues(typeof(SpatialMap)).Length);ResetPreview();}
         private RefinedDrivingTrack.DriftCourse spatialDriftCourse;
         private SpatialDriftMetrics driftMetrics;
         private Mesh spatialRoadMesh;
@@ -867,7 +867,7 @@ namespace VectorLab.Research
                 if(spatialDrivingMode)
                 {
                     drivingScenario=CrashAreaActive?RefinedDrivingTrack.Mode.CrashArea:
-                        RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:CityActive?RefinedDrivingTrack.Mode.City:RefinedDrivingTrack.Mode.Free;
+                        RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:CityActive?RefinedDrivingTrack.Mode.City:CircuitActive?RefinedDrivingTrack.Mode.Circuit:RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
                     var assists=new SpatialAssistSettings(advancedTires,spatialAbs,spatialAssistOptions);
                     bool driftReady=!OpenMapActive&&spatialDriftLab&&advancedTires&&spatialDifferential==RefinedAxleDifferential.Mode.LimitedSlip&&
@@ -875,7 +875,7 @@ namespace VectorLab.Research
                     var tireRoad=SpatialDrivingRoadPreset.Create(SelectedRoad);
                     spatialSession=new RefinedSpatialDrivingSession(spatialDifferential,car:CarSpec.For(carName),road:tireRoad??(MapActive?new RefinedDrivingTrack(drivingScenario).CreateRoad():null),breakable:spatialBreakable||CrashAreaActive,
                         obstacles:CrashAreaActive?new RefinedDrivingTrack(drivingScenario).Obstacles:null,
-                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():CityActive?SpatialCityScenery.CreateField():null,movingSlots:CityActive?6:0,
+                        obstacleField:MeadowActive?SpatialMeadowScenery.CreateField():RunwayActive?SpatialRunwayScenery.CreateField():CityActive?SpatialCityScenery.CreateField():CircuitActive?CircuitScenery.CreateField():null,movingSlots:CityActive?6:0,
                         experimentalHillHold:advancedTires,
                         alignInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
                         settleInitialRoad:tireRoad!=null&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Flat&&tireRoad.Shape!=RefinedSpatialRoad.Profile.Curb,
@@ -920,9 +920,10 @@ namespace VectorLab.Research
                 // The legacy and advanced flat presets have no road object.
                 var course=spatialSession!=null&&spatialSession.DriftModeAvailable&&!MapActive&&
                     (spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat)?spatialDriftCourse:RefinedDrivingTrack.DriftCourse.None;
-                track=new RefinedDrivingTrack(drivingScenario,course);
+                // Test roads with a shape of their own end with their small pad.
+                track=new RefinedDrivingTrack(drivingScenario,course,spatialSession!=null&&!OpenMapActive&&(spatialSession.Road==null||spatialSession.Road.Terrain!=null));
                 driftMetrics=course!=RefinedDrivingTrack.DriftCourse.None?new SpatialDriftMetrics():null;
-                driftPractice.Restart();drivingAlerts.Clear();cameraLead.Reset();departed=false;
+                RestartLap();driftPractice.Restart();drivingAlerts.Clear();cameraLead.Reset();departed=false;
                 outsideTrack=false;
                 powertrain.Reset();steering=0;driveHeading=Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
             }
@@ -1153,7 +1154,7 @@ namespace VectorLab.Research
                     cityLife?.Before(spatialSession);
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
                         spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    cityLife?.After(spatialSession);StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    cityLife?.After(spatialSession);StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
                     if(gear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -1602,13 +1603,14 @@ namespace VectorLab.Research
                 roadObject.transform.SetParent(transform,false);
                 spatialLowGripMaterial=MapMaterial("Grass","Meadow grass",new Color(.23f,.33f,.13f));
                 Destroy(roadMaterial);roadMaterial=MapMaterial("DirtRoad","Dirt road",new Color(.42f,.33f,.22f));
-                for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
-                    Piece("Grass tile",SpatialDrivingRoadPreset.CreateMeadowTile(x,z),spatialLowGripMaterial);
+                const int tiles=SpatialDrivingRoadPreset.MeadowTiles;
+                for(int z=-tiles;z<tiles;z++)for(int x=-tiles;x<tiles;x++)
+                    NearAndFar(roadObject.transform,Piece("Grass near",SpatialDrivingRoadPreset.CreateMeadowTile(x,z),spatialLowGripMaterial),Piece("Grass far",SpatialDrivingRoadPreset.CreateFarMeadowTile(x,z),spatialLowGripMaterial));
                 // In the order of SpatialMeadowScenery.Part.
                 var scenery=new[]{MapMaterial("Bark","Tree trunks",new Color(.36f,.26f,.18f)),MapMaterial("FirBranch","Needles",new Color(.13f,.26f,.12f)),
                     MapMaterial("LeafClump","Leaves",new Color(.17f,.34f,.14f)),MapMaterial("Rock","Rocks",new Color(.50f,.49f,.46f))};
                 mapMaterials.AddRange(scenery);
-                for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)
+                for(int z=-tiles;z<tiles;z++)for(int x=-tiles;x<tiles;x++)
                     foreach(SpatialMeadowScenery.Part part in Enum.GetValues(typeof(SpatialMeadowScenery.Part)))
                     {
                         var data=SpatialMeadowScenery.CreateTile(x,z,part);
@@ -1623,6 +1625,7 @@ namespace VectorLab.Research
                 roadObject=new GameObject("Town (visual only)");roadObject.transform.SetParent(transform,false);
                 CreateCity(Piece);
             }
+            else if(CircuitActive&&road?.Terrain!=null)CreateCircuit(Piece);
             else if(track.Strips.Length>0)
             {
                 roadObject=new GameObject("Runway surfaces (visual only)");
@@ -1651,8 +1654,8 @@ namespace VectorLab.Research
             {
                 roadObject=new GameObject("Flat driving surface (visual only)");
                 roadObject.transform.SetParent(transform,false);
-                Piece("Asphalt",MapMesh.Boxes(new[]{new MapMesh.Box(new Vector3(0,-.08f,(RefinedDrivingTrack.MinZ+RefinedDrivingTrack.MaxZ)*.5f),
-                    new Vector3(RefinedDrivingTrack.HalfWidth*2,.16f,RefinedDrivingTrack.MaxZ-RefinedDrivingTrack.MinZ))}),roadMaterial);
+                Piece("Asphalt",MapMesh.Boxes(new[]{new MapMesh.Box(new Vector3(0,-.08f,(track.BoundMinZ+track.BoundMaxZ)*.5f),
+                    new Vector3(track.BoundHalfWidth*2,.16f,track.BoundMaxZ-track.BoundMinZ))}),roadMaterial);
             }
             if(drivingMode&&!CityActive)
             {
@@ -2020,6 +2023,7 @@ namespace VectorLab.Research
                     float ahead=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;
                     scriptedSteer=Mathf.Clamp(6*(Mathf.Atan2(ahead,8)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
                 }
+                if(CircuitActive)FollowCircuit(40);
                 if(CityActive)
                 {
                     // Along the avenue in the own lane, behind whoever is ahead and stopping at red.
@@ -2043,7 +2047,7 @@ namespace VectorLab.Research
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
-            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, shake {shakeMost*1000:F0} mm, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} alloc KB {allocated/1024/frames.Count:F2} collections {collections-firstCollections} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":CircuitActive?"circuit":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, shake {shakeMost*1000:F0} mm, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} alloc KB {allocated/1024/frames.Count:F2} collections {collections-firstCollections} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
         }
         // Pictures of a frontal crash from the side, a fixed number of ticks
         // apart, to see how the car folds and whether it keeps its shape.
@@ -2131,6 +2135,7 @@ namespace VectorLab.Research
             {spatialMap=SpatialMap.Meadow;showDrivingHud=false;ResetPreview();}
             if(Array.IndexOf(args,"-vector-render-crash-area")>=0)
             {spatialMap=SpatialMap.CrashArea;showDrivingHud=false;ResetPreview();}
+            CircuitFromCommandLine(args);
             int town=Array.IndexOf(args,"-vector-render-city");
             if(town>=0)
             {
@@ -2771,7 +2776,7 @@ namespace VectorLab.Research
                     GUI.enabled=enabled;
                     HudLabel(new Rect(top+12,331,310,20),ready?$"Relaxation {spatialSession.Rig.LastDriftAllowance:P0} | LSD {spatialSession.Rig.LsdCondition.TemperatureC:F0} C":spatialDriftLab?"Missing: "+PracticeLacks():"Drift lab disabled (experimental)",hudSmall,active?HudAccent:muted);
                     GUI.enabled=enabled&&SpatialFlatRoad;
-                    bool crashClick=GUI.Button(new Rect(top+12,353,153,26),"T  Map: "+(CrashAreaActive?"crash area":RunwayActive?"runway":MeadowActive?"meadow":"test pad"),hudButton);
+                    bool crashClick=GUI.Button(new Rect(top+12,353,153,26),"T  Map: "+(CrashAreaActive?"crash area":RunwayActive?"runway":MeadowActive?"meadow":CircuitActive?"circuit":CityActive?"city":"test pad"),hudButton);
                     GUI.enabled=enabled;
                     if(crashClick){NextMap();return;}
                     GUI.enabled=enabled&&ready&&!MapActive&&(spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat);

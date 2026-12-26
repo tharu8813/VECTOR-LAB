@@ -216,6 +216,7 @@ namespace VectorLab.Research
         private bool SoftGround(TrafficVector p)
         {
             if(MeadowActive)return Math.Abs(p.X-SpatialMeadow.RoadX(p.Z,out _))>SpatialMeadow.RoadHalfWidth;
+            if(CircuitActive)return Circuit.Grip(p.X,p.Z)<1;
             if(!RunwayActive||track?.Strips==null)return false;
             foreach(var s in track.Strips)if(!s.Grass&&Math.Abs(p.X-s.Center.x)<=s.Size.x*.5f&&Math.Abs(p.Z-s.Center.z)<=s.Size.z*.5f)return false;
             return true;

@@ -148,7 +148,7 @@ namespace VectorLab.Research
         }
         private void CreateSigns(Func<string,SpatialDrivingRoadPreset.SurfaceMesh,Material,Transform,Renderer> piece)
         {
-            var signs=MeadowActive?CourseSigns.Meadow():track.Course!=RefinedDrivingTrack.DriftCourse.None?CourseSigns.Course(track):null;if(signs==null)return;
+            var signs=MeadowActive?CourseSigns.Meadow():CircuitActive?CourseSigns.Racing():track.Course!=RefinedDrivingTrack.DriftCourse.None?CourseSigns.Course(track):null;if(signs==null)return;
             Color[] colors={new Color(.45f,.47f,.5f),new Color(.95f,.70f,.04f),new Color(.03f,.03f,.035f),new Color(.86f,.87f,.86f),new Color(.02f,.24f,.13f),new Color(.75f,.05f,.04f)};
             foreach(CourseSigns.Part part in Enum.GetValues(typeof(CourseSigns.Part)))
             {

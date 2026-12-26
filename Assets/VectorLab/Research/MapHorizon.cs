@@ -11,15 +11,16 @@ namespace VectorLab.Research
         private static readonly float[] Rings={-6,0,8,20,40,70,110,170,250,360,500,700,950,1300,1750,2300,3000};
         public const float Reach=3000,StripStep=15,StripHeight=15;
         private readonly float minX,maxX,minZ,maxZ,hills,clear;
-        private readonly bool meadow;
+        private readonly bool meadow,circuit;
         private readonly double seed;
         // Clear keeps the forest away from the ends of a runway.
-        public MapHorizon(float minX,float maxX,float minZ,float maxZ,float hills,bool meadow=false,float clear=0)
-        {this.minX=minX;this.maxX=maxX;this.minZ=minZ;this.maxZ=maxZ;this.hills=hills;this.meadow=meadow;this.clear=clear;seed=minX*.013+maxZ*.007;}
+        public MapHorizon(float minX,float maxX,float minZ,float maxZ,float hills,bool meadow=false,float clear=0,bool circuit=false)
+        {this.circuit=circuit;this.minX=minX;this.maxX=maxX;this.minZ=minZ;this.maxZ=maxZ;this.hills=hills;this.meadow=meadow;this.clear=clear;seed=minX*.013+maxZ*.007;}
         public static MapHorizon For(RefinedDrivingTrack track)
         {
             bool runway=track.Scenario==RefinedDrivingTrack.Mode.Runway;
             if(track.Scenario==RefinedDrivingTrack.Mode.Meadow)return new MapHorizon(-SpatialMeadow.HalfSize,SpatialMeadow.HalfSize,-SpatialMeadow.HalfSize,SpatialMeadow.HalfSize,150,true);
+            if(track.Scenario==RefinedDrivingTrack.Mode.Circuit)return new MapHorizon(-Circuit.BoundHalfWidth,Circuit.BoundHalfWidth,Circuit.BoundMinZ,Circuit.BoundMaxZ,170,false,0,true);
             return new MapHorizon(-track.BoundHalfWidth,track.BoundHalfWidth,track.BoundMinZ,track.BoundMaxZ,runway?110:130,false,runway?130:0);
         }
         public double Distance(double x,double z)
@@ -30,7 +31,7 @@ namespace VectorLab.Research
         private static double Smooth(double a,double b,double x){x=Math.Max(0,Math.Min(1,(x-a)/(b-a)));return x*x*(3-2*x);}
         public float Height(double x,double z)
         {
-            double d=Distance(x,z),y=meadow?SpatialMeadow.Height(x,z,out _,out _):0;
+            double d=Distance(x,z),y=meadow?SpatialMeadow.Height(x,z,out _,out _):circuit?Circuit.Hills(x,z,out _,out _):0;
             double rough=.5+.5*Math.Sin(x/310+seed)*Math.Sin(z/370+1.7+seed)+.28*Math.Sin((x+z)/170+seed*2)+.14*Math.Sin((x-1.7*z)/83);
             y+=hills*Smooth(150,2600,d)*Math.Max(.12,rough)+4*Smooth(20,200,d)*Math.Sin(x/95+seed)*Math.Sin(z/120);
             return (float)y;
@@ -48,7 +49,7 @@ namespace VectorLab.Research
         public SpatialDrivingRoadPreset.SurfaceMesh CreateGround()
         {
             // The same walk around the map for every ring, two metres apart where hills must meet.
-            var around=new List<(float X,float Z,double SideX,double SideZ)>();float step=meadow?4:15;
+            var around=new List<(float X,float Z,double SideX,double SideZ)>();float step=meadow?4:circuit?5:15;
             foreach(float x in Steps(minX,maxX,step))around.Add((x,minZ,0,-1));
             Corner(maxX,minZ,1,-1);foreach(float z in Steps(minZ,maxZ,step))around.Add((maxX,z,1,0));
             Corner(maxX,maxZ,1,1);foreach(float x in Steps(minX,maxX,step))around.Add((maxX+minX-x,maxZ,0,1));

@@ -45,7 +45,7 @@ namespace VectorLab.Research
             {Vertices=vertices;Normals=normals;High=high;Low=low;Uv=uv;}
         }
         // One square of the meadow. Edges are shared, so tiles meet exactly.
-        public const int MeadowTile=100;
+        public const int MeadowTile=100,MeadowTiles=(int)SpatialMeadow.HalfSize/MeadowTile;
         public static SurfaceMesh CreateMeadowTile(int tileX,int tileZ)
         {
             const int cells=50;
@@ -56,6 +56,20 @@ namespace VectorLab.Research
                 int index=z*(cells+1)+x,b=index+1,c=index+cells+1,d=c+1;
                 MeadowPoint(tileX*MeadowTile+2.0*x,tileZ*MeadowTile+2.0*z,0,out vertices[index],out normals[index]);
                 if(x<cells&&z<cells)triangles.AddRange(new[]{index,c,b,b,c,d});
+            }
+            return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>());
+        }
+        // The same tile for far away. Its edges hang down, so no gap shows beside a fine one.
+        public static SurfaceMesh CreateFarMeadowTile(int tileX,int tileZ)
+        {
+            const int cells=12,side=cells+3;
+            var vertices=new Vector3[side*side];var normals=new Vector3[vertices.Length];var triangles=new List<int>();
+            for(int z=0;z<side;z++)
+            for(int x=0;x<side;x++)
+            {
+                int index=z*side+x,b=index+1,c=index+side,d=c+1;double Along(int i)=>(double)MeadowTile*Math.Max(0,Math.Min(cells,i-1))/cells;
+                MeadowPoint(tileX*MeadowTile+Along(x),tileZ*MeadowTile+Along(z),x==0||z==0||x==side-1||z==side-1?-1.2:0,out vertices[index],out normals[index]);
+                if(x<side-1&&z<side-1)triangles.AddRange(new[]{index,c,b,b,c,d});
             }
             return new SurfaceMesh(vertices,normals,triangles.ToArray(),Array.Empty<int>());
         }

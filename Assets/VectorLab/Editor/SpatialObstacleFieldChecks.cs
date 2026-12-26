@@ -52,7 +52,8 @@ namespace VectorLab
             for(int i=0;i<ids.Length;i++)for(int k=0;k<row.Length;k++)
                 Require(Array.IndexOf(ids,k)>=0||Distance(row[k],0,.5)>=Distance(row[ids[i]],0,.5),"Nearest kept");
             int triangles=0;
-            for(int z=-5;z<5;z++)for(int x=-5;x<5;x++)foreach(SpatialMeadowScenery.Part part in Enum.GetValues(typeof(SpatialMeadowScenery.Part)))
+            const int tiles=SpatialDrivingRoadPreset.MeadowTiles;
+            for(int z=-tiles;z<tiles;z++)for(int x=-tiles;x<tiles;x++)foreach(SpatialMeadowScenery.Part part in Enum.GetValues(typeof(SpatialMeadowScenery.Part)))
                 triangles+=SpatialMeadowScenery.CreateTile(x,z,part).High.Length/3;
             Require(triangles>items.Count*8,"Drawn items");
             return F($"{items.Count-rocks} trees, {rocks} rocks, at most {most} near, {triangles} triangles");

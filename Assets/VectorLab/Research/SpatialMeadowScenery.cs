@@ -25,9 +25,12 @@ namespace VectorLab.Research
         {
             var list=new List<Item>();uint state=20261224;
             double Next(){state=state*1664525u+1013904223u;return (state>>8)/16777216.0;}
-            while(list.Count<520)
+            // The middle first, then the land around it, equally dense.
+            const float inner=500;const int middle=520;int all=(int)(middle*(SpatialMeadow.HalfSize*SpatialMeadow.HalfSize)/(inner*inner));
+            while(list.Count<all)
             {
-                double x=(Next()*2-1)*(SpatialMeadow.HalfSize-20),z=(Next()*2-1)*(SpatialMeadow.HalfSize-20);
+                bool far=list.Count>=middle;float half=(far?SpatialMeadow.HalfSize:inner)-20;double x=(Next()*2-1)*half,z=(Next()*2-1)*half;
+                if(far&&Math.Abs(x)<inner-20&&Math.Abs(z)<inner-20)continue;
                 bool rock=Next()<.2;double size=Next(),height=Next(),grove=Next();
                 if(Math.Abs(x-SpatialMeadow.RoadX(z,out _))<RoadClearance||x*x+z*z<StartClearance*StartClearance)continue;
                 // Trees gather in groves and leave open grass between them.
