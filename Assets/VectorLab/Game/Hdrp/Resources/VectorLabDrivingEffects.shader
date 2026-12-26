@@ -71,7 +71,9 @@ Shader "Hidden/VectorLab/DrivingEffects"
                 if(turn>=100){turn=0;corner*=float2(.72,1.45);}
                 float s,c;sincos(turn,s,c);float2 q=float2(corner.x*c-corner.y*s,corner.x*s+corner.y*c);
                 // Crumbs flash as they tumble.
-                if(turn<-1.5){q.y*=.35+.65*abs(cos(turn*1.7));o.color.rgb*=.55+1.6*pow(abs(sin(turn*1.3)),6);}
+                // A leaf turns its narrow side now and then, and keeps its colour.
+                if(turn<-15){q.x*=.62;q.y*=.18+.82*abs(cos(turn*1.31));}
+                else if(turn<-1.5){q.y*=.35+.65*abs(cos(turn*1.7));o.color.rgb*=.55+1.6*pow(abs(sin(turn*1.3)),6);}
                 p+=(right*q.x+up*q.y)*size;
             }
             o.position=TransformWorldToHClip(p);
@@ -140,7 +142,8 @@ Shader "Hidden/VectorLab/DrivingEffects"
             else
             {
                 // Splinters, not squares.
-                clip(1-i.data.y-abs(i.data.x+.5*sin(turn*5))*1.6);
+                if(turn<-15){clip(1-i.data.y*i.data.y-abs(i.data.x)*(1.05+.25*i.data.y));color.rgb*=abs(i.data.x)<.07?1.35:.9+.2*frac(i.data.y*4+abs(i.data.x)*3);}
+                else clip(1-i.data.y-abs(i.data.x+.5*sin(turn*5))*1.6);
                 color.rgb*=_Light.rgb;
             }
         }

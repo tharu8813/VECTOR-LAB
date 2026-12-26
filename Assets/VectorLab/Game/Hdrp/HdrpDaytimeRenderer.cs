@@ -15,7 +15,9 @@ namespace VectorLab.Game
         private Volume cloudVolume;
         private VolumeProfile cloudProfile;
         private CloudLayer clouds;
-        private Fog haze;
+        private VolumetricClouds solid;
+        private FogControlParameter mistControl;
+        private Fog haze;private Bloom glow;
         private ColorAdjustments grade;
         private WhiteBalance balance;
         private PhysicallyBasedSky air;
@@ -115,7 +117,7 @@ namespace VectorLab.Game
         public void Show(in SpatialSkyClock.Look look,float cover)
         {
             if(!FindSky())return;
-            Expose(look,cover);bool night=look.SunHeight<=-SpatialSkyClock.MoonUp;
+            GroundMist.Sky(look.SunHeight,look.SunAngle,cover);Expose(look,cover);bool night=look.SunHeight<=-SpatialSkyClock.MoonUp;
             Shine(sun,sunData,Quaternion.LookRotation(SpatialSkyClock.SunWay(look),Vector3.up),look.SunLux*Mathf.Pow(.22f,cover),Color.white,look.SunShare*(1-.95f*Veiled(look,cover)),!night);
             Shine(moon,moonData,Quaternion.Euler((float)look.MoonAngle,(float)SpatialSkyClock.Azimuth,0),look.MoonLux*Mathf.Pow(.45f,cover),new Color(.72f,.82f,1),1,night);
             void Shine(Light light,HDAdditionalLightData data,Quaternion turn,float lux,Color color,float share,bool main)
@@ -163,8 +165,15 @@ namespace VectorLab.Game
                 layer.scrollSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=wind,multiplyValue=1});
             }
             Layer(clouds.layerA,cloudMap,2500,.45f,45);Layer(clouds.layerB,rainMap,1400,.7f,90);
+            // The same sky with a body: heaps with flat feet at the height of summer clouds.
+            solid=cloudProfile.Add<VolumetricClouds>();solid.enable.Override(false);solid.cloudControl.Override(VolumetricClouds.CloudControl.Simple);solid.cloudSimpleMode.Override(VolumetricClouds.CloudSimpleMode.Quality);
+            solid.shapeScale.Override(5);solid.erosionScale.Override(80);solid.microErosion.Override(true);solid.microErosionFactor.Override(.6f);solid.microErosionScale.Override(260);
+            solid.bottomAltitude.Override(1300);solid.numPrimarySteps.Override(64);solid.numLightSteps.Override(6);solid.ambientLightProbeDimmer.Override(1);
+            solid.globalWindSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
+            solid.shadows.Override(true);solid.shadowResolution.Override(VolumetricClouds.CloudShadowResolution.High512);solid.shadowDistance.Override(6000);
             // Haze over the far hills, deeper corners and a little more contrast.
-            haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
+            glow=cloudProfile.Add<Bloom>();haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
+            foreach(var p in haze.parameters)if(p is FogControlParameter control)mistControl=control;
             cloudProfile.Add<ScreenSpaceAmbientOcclusion>().intensity.Override(1.1f);
             grade=cloudProfile.Add<ColorAdjustments>();balance=cloudProfile.Add<WhiteBalance>();
             // Air with dust in it: pale at the horizon, and light from the ground.
@@ -181,15 +190,30 @@ namespace VectorLab.Game
             Shader.SetGlobalFloat("_VectorWind",1.3f*cover); // Leaves and grass sway harder under a front.
             Shader.SetGlobalFloat("_VectorRain",Mathf.Clamp01(cover*1.4f)); // Drops stand on the paint of the cars.
             clouds.layers.Override(cover>0?CloudMapMode.Double:CloudMapMode.Single);
-            clouds.layerA.opacityR.Override(HdrpGraphicsPreset.FairClouds||cover<=0?.9f*(1-cover):0);clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
+            bool body=HdrpGraphicsPreset.SolidClouds;clouds.layerA.opacityR.Override(!body&&(HdrpGraphicsPreset.FairClouds||cover<=0)?.9f*(1-cover):0);
+            // Under rain they close in before the grey sheet behind them.
+            solid.enable.Override(body);solid.shapeFactor.Override(Mathf.Lerp(Knob("cloudshape",.86f),.55f,cover));solid.densityMultiplier.Override(Mathf.Lerp(Knob("clouddensity",.30f),.5f,cover));solid.erosionFactor.Override(Mathf.Lerp(Knob("clouderosion",.90f),.6f,cover));
+            solid.altitudeRange.Override(Mathf.Lerp(1800,2600,cover));solid.shadowOpacity.Override(Knob("cloudshade",.35f)*(1-cover));
+            clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
             float high=High(look)*(1-cover);
             air.aerosolDensity.Override(Mathf.Lerp(.0119f,Knob("dust",.045f),high));air.colorSaturation.Override(Mathf.Lerp(1,Knob("skycolor",.8f),high));
             air.groundTint.Override(Color.Lerp(new Color(.12f,.10f,.09f),new Color(.36f,.34f,.31f)*Knob("ground",1),high));air.exposure.Override(Knob("sky",.15f)*high);
             float raise=Knob("lift",.02f)*high,cool=Knob("cool",0)*high;lift.shadows.Override(new Vector4(1,1,1+cool,raise));lift.midtones.Override(new Vector4(1,1,1,Knob("mid",0)*high));lift.highlights.Override(new Vector4(1,1,1,Knob("top",0)*high));
+            // The disc of a high sun is so bright that its glow would cover the whole picture; low suns and lamps keep theirs.
+            glow.intensity.Override(Knob("bloom",.2f)*Mathf.Lerp(1,Knob("bloomday",.28f),Mathf.Clamp01((float)look.SunHeight/4)));
             // Equal steps of cover add equal amounts of mist.
-            haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",1800),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
-            haze.enableVolumetricFog.Override(HdrpGraphicsPreset.Shafts);haze.depthExtent.Override(90);haze.anisotropy.Override(.55f);haze.albedo.Override(new Color(.95f,.96f,1));haze.denoisingMode.Override(FogDenoisingMode.Both);haze.globalLightProbeDimmer.Override(.8f);haze.sliceDistributionUniformity.Override(.6f);
+            haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",1250),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
+            haze.enableVolumetricFog.Override(HdrpGraphicsPreset.Shafts);ShowMist(HdrpGraphicsPreset.Mist);haze.anisotropy.Override(.55f);haze.albedo.Override(new Color(.95f,.96f,1));haze.denoisingMode.Override(FogDenoisingMode.Both);haze.globalLightProbeDimmer.Override(.8f);haze.sliceDistributionUniformity.Override(.6f);
             grade.contrast.Override(Mathf.Lerp(Mathf.Lerp(6,Knob("contrast",3),high),4,cover));grade.saturation.Override(Mathf.Lerp(Mathf.Lerp(4,Knob("saturation",-8),high),-22,cover)-15*Dusk(look,cover));balance.temperature.Override(-14*cover-20*Dusk(look,cover));
+        }
+        // How finely and how far the light in the mist is worked out; the middle one is what the pipeline balances by itself.
+        private void ShowMist(Menu.DetailLevel level)
+        {
+            bool own=level==Menu.DetailLevel.Low||level==Menu.DetailLevel.High;
+            haze.depthExtent.Override(level==Menu.DetailLevel.High?160:level==Menu.DetailLevel.Low?64:90);
+            haze.quality.levelAndOverride=(1,own);if(mistControl==null)return;
+            mistControl.value=own?FogControl.Manual:FogControl.Balance;mistControl.overrideState=own;
+            haze.screenResolutionPercentage.value=level==Menu.DetailLevel.High?18:8;haze.volumeSliceCount.value=level==Menu.DetailLevel.High?112:40;haze.screenResolutionPercentage.overrideState=haze.volumeSliceCount.overrideState=own;
         }
         // Smoothness of a road that gets wet or dries: the film evenly, the puddles where the picture has them.
         public Texture WetMask(Texture soaked,float film,float puddle,float dry)

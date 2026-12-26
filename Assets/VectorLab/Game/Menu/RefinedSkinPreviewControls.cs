@@ -242,8 +242,8 @@ namespace VectorLab.Research
             float side=Mathf.Clamp(cameraOrbit.Yaw+driverHead.Yaw,-150,150);
             carView.Cabin(out var origin,out var turn);
             var shake=ShakeNow(false);var eye=origin+turn*(carView.Eyes(side)+shake.Shift);var look=turn*Quaternion.Euler(shake.Turn)*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,side,0);
+            drivingCamera.fieldOfView=gameSettings?.SeatView??pictureView;cameraSnap=true;ApproachScreen(origin,turn,ref eye,ref look);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
-            drivingCamera.fieldOfView=gameSettings?.SeatView??pictureView;cameraSnap=true;
             carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.Ignition,controls.Ignition?clusterPicture:null,controls.Supply!=CarControls.Power.Off&&!controls.Cranking?middlePicture:null,CabinCandela);return true;
         }
 
@@ -296,6 +296,7 @@ namespace VectorLab.Research
                     // music=0, 1 or 2: that song of the pretended player; page shows it over the whole screen.
                     case "music":musicOn=true;Music.Awake=true;for(int i=(int)Number(value);i>0;i--)Music.Do(MusicCommand.Next);screenTouched=Time.unscaledTime+(pair.Length>1&&value.Contains(".5")?1e6f:-99);break;
                     case "guide":guideWish=value;break;
+                    case "touch":touchWish=value;break;case "worn":carView?.TestWear(Number(value));break;case "find":findKeys=VectorLab.Game.Menu.HangulKeys.Split(value);break;case "channel":touchChannel=int.Parse(value);break;
                     case "parking":spatialParkingBrake=true;break;
                     case "radio":radio.Pick(CarRadio.Known[int.Parse(value)].Address);if(!radio.On)radio.Press();break;
                     default:throw new ArgumentException("Unknown control "+part);

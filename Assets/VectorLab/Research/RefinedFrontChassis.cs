@@ -96,10 +96,10 @@ namespace VectorLab.Research
         // With SteadyBody: always, and the less the harder something pushes, so that a blow still bends what it hits.
         public const float SteadyRate=80,SteadyImpulse=130,Unloading=.6f;
         // Crush rails of the driven car against those of the test chassis. A wall
-        // at 50 km/h dents the front by about 5 cm and one at 30 km/h by about 2,
-        // far less than real cars show: chosen by feel, because more looked flimsy.
+        // at 30 km/h dents the front by about 2 cm, at 50 by 10, at 65 by 17 and at 100 by 34:
+        // less than real cars show, chosen by feel. A slow knock leaves hardly a mark.
         // Their stiffness keeps the stronger rails from storing the hit like springs.
-        public const float RailStrength=18,RailHardening=140,RailStiffness=22,SheetStrength=16,FoldStrength=1.35f,CabinYield=.09f;
+        public const float RailStrength=18,RailHardening=25,RailStiffness=22,SheetStrength=16,FoldStrength=1.35f,CabinYield=.09f;
         public RefinedFrontChassis(float frontBendScale=1f,bool matchPanelElasticEnergy=false,bool refineCabinSkin=false,float bodyMassScale=1f,bool drivingSupports=false,bool yieldingStructure=false)
         {
             YieldingStructure=yieldingStructure;

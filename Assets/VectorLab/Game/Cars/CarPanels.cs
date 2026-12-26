@@ -14,7 +14,7 @@ namespace VectorLab.Research
         // How far the latch moves against the hinges, m: it springs, and the hinges tear.
         // Hard driving stays under a centimetre.
         // Doors hold longer than the lids.
-        public const float LidGives=.03f,BootGives=.045f,DoorGives=.075f,HingesTear=.3f;
+        public const float LidGives=.03f,BootGives=.045f,DoorGives=.11f,HingesTear=.45f;
         // A hard shove springs a latch that is only a little out of line.
         public const float LatchJolt=9;
         // What one last hinge holds: a jerk in m/s, and the way it lasts when the panel is dragged along, m.

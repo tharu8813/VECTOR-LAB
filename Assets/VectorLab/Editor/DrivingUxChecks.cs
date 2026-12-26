@@ -102,6 +102,15 @@ namespace VectorLab
 
         public static void Lead()
         {
+            // Behind a car that turns the camera comes round later, by the same to both sides, and is straight behind it again soon after.
+            float Swing(double rate,double seconds,double rest,out float most)
+            {
+                var swing=new CameraSwing();double way=3;most=0;for(int i=0;i<(seconds+rest)*120;i++){if(i<seconds*120)way+=rate*Math.PI/180/120;swing.Step(Math.Sin(way),Math.Cos(way),1/120f);most=Math.Max(most,Math.Abs(swing.At(1)));}
+                return swing.At(1);
+            }
+            float bend=Swing(20,2,0,out _);Require(bend<-4&&bend>-8&&Math.Abs(bend+Swing(-20,2,0,out _))<.05f,"Late in a bend to the right: "+bend);
+            Require(Math.Abs(Swing(20,2,1.5,out _))<.1f&&Swing(0,2,0,out float straight)==0&&straight==0,"Straight behind when the car goes straight");
+            Swing(400,3,0,out float spun);Require(spun<=CameraSwing.Most&&spun>CameraSwing.Most*.9f,"A spin does not leave the camera behind: "+spun);
             float Side(double degrees,double speed)=>CameraLead.Target(speed*Math.Cos(degrees*Math.PI/180),speed*Math.Sin(degrees*Math.PI/180));
             Require(Side(2.5,20)==0&&Side(-2.5,20)==0,"Fixed to the car while the tyres hold");
             Require(Side(15,20)>4&&Side(15,20)==-Side(-15,20)&&Side(30,20)<=CameraLead.Most,"Towards the slide, the same to both sides");

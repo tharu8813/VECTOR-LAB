@@ -77,7 +77,7 @@ namespace VectorLab.Research
             for(int i=0;i<8;i++){wheelFilm=(i<4,i%4==0?-1:i%4*2);if(i%4==3)continue;for(int k=0;k<20;k++)yield return null;yield return MenuCheckPicture(folder,"07-wheel-"+(i<4?"car-":"trip-")+i%4);}
             wheelFilm=null;menuPadUsed=false;
             // The real driving loop, with the throttle held by the check.
-            scriptedDrive=true;scriptedThrottle=1;
+            scriptedDrive=scriptedRoad=true;scriptedThrottle=1;
             float until=Time.unscaledTime+4;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(completed>120&&DrivingForwardSpeed>3,"The car drives");
             MenuCheckRequire(hour>SpatialSkyClock.EveningHour+.03&&TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time passes at the wheel");gameSettings.Flow=TimeFlow.Still;
@@ -137,7 +137,7 @@ namespace VectorLab.Research
             for(int i=0;i<30;i++)yield return null;
             MenuCheckRequire(running&&completed>ticks,"Resumes");
             MenuCheckRequire(DrivingForwardSpeed>speed*.8f,"Keeps its speed over the pause");
-            OpenMenu(MenuPage.Pause);MenuCheckPick("Settings");MenuCheckGo("Gears");menu.Adjust(1);menu.Adjust(1);MenuCheckGo("Tcs");menu.Adjust(1);
+            scriptedRoad=false;OpenMenu(MenuPage.Pause);MenuCheckPick("Settings");MenuCheckGo("Gears");menu.Adjust(1);menu.Adjust(1);MenuCheckGo("Tcs");menu.Adjust(1);
             MenuCheckRequire(!OptionsBuilt,"Gears wait for a reset");menu.Cancel();MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
             MenuCheckRequire(OptionsBuilt&&powertrain.ManualTransmission&&!spatialSession.Rig.ExperimentalTcs,"Manual gears without traction control");

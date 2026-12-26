@@ -90,18 +90,27 @@ namespace VectorLab.Research
             if(!found)Toast(UiIcon.Mark,PlayerText("Guide.None"));return found;
         }
         private static readonly (string Id,int Goods)[] TownShops={("Store",0),("Cafe",1),("Food",3),("Clothes",5),("Medicine",7),("Books",2),("Flowers",6)};
+        // Every place of a kind.
+        private void TownSpots(string id,Action<double,double> Try)
+        {
+            if(id=="Fuel")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-10,s.Middle-9);
+            else if(id=="Parking")foreach(var s in SpatialCityParking.Sites)Try(s.Edge-3,s.Middle+s.Way);
+            else if(id=="Workshop")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-9,s.Middle+12);
+            else if(id=="Car"){if(OnFoot&&footWorld!=null)Try(footWorld.Car.At.X,footWorld.Car.At.Z);}
+            else if(id!="Cafe"&&id!="Books"&&Enum.TryParse(id,out SpatialCityVenues.Sort sort)){foreach(var s in SpatialCityVenues.All)if(s.Sort==sort)if(s.Lot)Try(s.Kerb+3,s.OnLot(0,SpatialCityVenues.LaneSide).z);else{var p=s.At(s.HallWide*.5f,-s.Design.Setback-2);Try(p.x,p.z);}}
+            else if(id=="Machine")foreach(var p in SpatialCityPlaces.All){if(p.Kind==SpatialCityPlaces.Kind.Vending)Try(p.At.x,p.At.z);}
+            else foreach(var shop in TownShops)if(shop.Id==id)foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==shop.Goods)Try(p.At.x,p.At.z);
+        }
         private bool TownGoal(string id,out TrafficVector at)
         {
             at=default;var from=MapPlace;double best=double.MaxValue;var found=default(TrafficVector);
             void Try(double x,double z){var p=new TrafficVector(x,z);double d=(p-from).Length;if(d<best){best=d;found=p;}}
-            if(id=="Fuel")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-10,s.Middle-9);
-            else if(id=="Parking")foreach(var s in SpatialCityParking.Sites)Try(s.Edge-3,s.Middle+s.Way);
-            else if(id=="Workshop")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-9,s.Middle+12);
-            else if(id=="Car"){if(!OnFoot||footWorld==null)return false;Try(footWorld.Car.At.X,footWorld.Car.At.Z);}
-            else if(id!="Cafe"&&id!="Books"&&Enum.TryParse(id,out SpatialCityVenues.Sort sort)){foreach(var s in SpatialCityVenues.All)if(s.Sort==sort)if(s.Lot)Try(s.Kerb+3,s.OnLot(0,SpatialCityVenues.LaneSide).z);else{var p=s.At(s.HallWide*.5f,-s.Design.Setback-2);Try(p.x,p.z);}}
-            else if(id=="Machine")foreach(var p in SpatialCityPlaces.All){if(p.Kind==SpatialCityPlaces.Kind.Vending)Try(p.At.x,p.At.z);}
-            else foreach(var shop in TownShops)if(shop.Id==id)foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==shop.Goods)Try(p.At.x,p.At.z);
+            TownSpots(id,Try);
             at=found;return best<double.MaxValue;
+        }
+        private static List<string> TownIds()
+        {
+            var ids=new List<string>{"Car","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
         }
         // For the menu: every kind of place with the way to the nearest one.
         public bool HasTown=>CityActive&&cityLife!=null&&CanResume;
@@ -110,8 +119,7 @@ namespace VectorLab.Research
             get
             {
                 var list=new List<(string,string)>();if(!HasTown)return list;if(Guiding)list.Add(("Stop",Far(guide.Left)));
-                var ids=new List<string>{"Car","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());
-                foreach(string id in ids)if(TownGoal(id,out var at))list.Add((id,Far((at-MapPlace).Length)));
+                foreach(string id in TownIds())if(TownGoal(id,out var at))list.Add((id,Far((at-MapPlace).Length)));
                 return list;
             }
         }

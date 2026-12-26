@@ -217,6 +217,7 @@ namespace VectorLab.Research
         private void Dampen()
         {
             var terrain=spatialSession?.Road?.Terrain;if(terrain!=null)terrain.Soak(weather.Film,weather.Puddles,weather.Gutters);
+            Shader.SetGlobalFloat("_VectorWetRoad",weather.Wetness);Shader.SetGlobalFloat("_VectorColder",20-(float)AirOutside);
             if(cityLife!=null)cityLife.Wetness=weather.Wetness;
             float film=Mathf.Round(weather.Film*200)/200,puddles=Mathf.Round(weather.Puddles*200)/200,gutters=Mathf.Round(weather.Gutters*200)/200;
             if(film==soakedFilm&&puddles==soakedPuddles&&gutters==soakedGutters)return;

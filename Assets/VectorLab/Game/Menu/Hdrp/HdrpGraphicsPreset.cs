@@ -20,19 +20,22 @@ namespace VectorLab.Game
         private int sunLevel,sunSize;
         private bool sunOwnSize;
         private static float percent=100;
-        // Whether the player wants the clouds of a fair sky.
+        // Whether the player wants the clouds of a fair sky, and with a body.
         public static bool FairClouds { get; private set; }=true;
+        public static bool SolidClouds { get; private set; }
         // Whether walls and ground throw light: then less of it has to be made up.
         public static bool Bounced { get; private set; }
         // Whether lamps and the sun light up the mist.
-        public static bool Shafts { get; private set; }
+        public static bool Shafts=>Mist!=DetailLevel.Off;
+        public static DetailLevel Mist { get; private set; }
         // How many lamps of the map throw shadows, and the camera they are chosen for.
         public static int ShadowLamps { get; private set; }
         public static Camera Eye { get; private set; }
         private MotionBlur blur;
         private GlobalIllumination glow;
         private readonly HdrpSurroundings around=new HdrpSurroundings();
-        public void Surround(Vector3 at,float dt)=>around.Follow(at,dt);
+        private readonly GroundMist mist=new GroundMist();
+        public void Surround(Vector3 at,float dt){around.Follow(at,dt);mist.Follow(at,dt);}
         private float mirror=1;
         private bool tracing;
         public void Mirror(float share){mirror=share;ShowMirror();}
@@ -64,7 +67,7 @@ namespace VectorLab.Game
             if(camera.TryGetComponent<HDAdditionalCameraData>(out var own))own.CopyTo(data);
             data.antialiasing=HDAdditionalCameraData.AntialiasingMode.None;data.allowDynamicResolution=false;data.customRenderingSettings=true;
             foreach(var field in new[]{FrameSettingsField.Postprocess,FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.ContactShadows,FrameSettingsField.MotionVectors,FrameSettingsField.RayTracing,
-                FrameSettingsField.Volumetrics,FrameSettingsField.Bloom,FrameSettingsField.MotionBlur,FrameSettingsField.Refraction,FrameSettingsField.Distortion})
+                FrameSettingsField.Volumetrics,FrameSettingsField.VolumetricClouds,FrameSettingsField.Bloom,FrameSettingsField.MotionBlur,FrameSettingsField.Refraction,FrameSettingsField.Distortion})
             {data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;data.renderingPathCustomFrameSettings.SetEnabled(field,false);}
         }
         public void CabinLight(Light light,float candela)
@@ -93,14 +96,15 @@ namespace VectorLab.Game
             bool traced=picture.RayTracing&&RayTracing;
             // Wet streets mirror what the camera sees; small computers do without.
             bool mirrored=!traced&&rain&&picture.AmbientOcclusion;
-            Shafts=picture.LightShafts;Feature(FrameSettingsField.Volumetrics,Shafts);Feature(FrameSettingsField.MotionBlur,picture.MotionBlur);
+            Mist=picture.Mist;SolidClouds=picture.Clouds==CloudStyle.Solid&&GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset made&&made.currentPlatformRenderPipelineSettings.supportVolumetricClouds;
+            Feature(FrameSettingsField.VolumetricClouds,SolidClouds);Feature(FrameSettingsField.Volumetrics,Shafts);Feature(FrameSettingsField.MotionBlur,picture.MotionBlur);
             Feature(FrameSettingsField.ContactShadows,picture.ContactShadows);
             // Only the ambient occlusion looks back at earlier frames.
             Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced||mirrored);
             Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced||mirrored);
             Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(Bounced||picture.MotionBlur||picture.AntiAliasing==AntiAliasing.Temporal)Feature(FrameSettingsField.MotionVectors,true);
             bool lowSpec=picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
-            Feature(FrameSettingsField.Bloom,picture.Bloom);around.Set(picture.Surroundings);
+            Feature(FrameSettingsField.Bloom,picture.Bloom);Feature(FrameSettingsField.LensFlareScreenSpace,picture.Bloom&&picture.Mist!=DetailLevel.Off);around.Set(picture.Surroundings);
             Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
             Feature(FrameSettingsField.Refraction,!lowSpec);Feature(FrameSettingsField.Distortion,!lowSpec);
             Feature(FrameSettingsField.SubsurfaceScattering,!lowSpec);Feature(FrameSettingsField.Decals,!lowSpec);
@@ -120,6 +124,10 @@ namespace VectorLab.Game
                 glow.quality.levelAndOverride=(0,true);glow.denoiseSS=true;glow.depthBufferThickness.Override(.12f);
                 // An open shutter of a third of the frame, and never far.
                 blur=profile.Add<MotionBlur>();blur.intensity.Override(.35f);blur.maximumVelocity.Override(90);blur.minimumVelocity.Override(2.5f);blur.quality.levelAndOverride=(1,false);
+                // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
+                var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.16f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
+                lens.firstFlareIntensity.Override(0);lens.secondaryFlareIntensity.Override(0);lens.warpedFlareIntensity.Override(0);lens.samples.Override(2);lens.vignetteEffect.Override(1);
+                lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.35f));lens.streaksLength.Override(.22f);lens.streaksThreshold.Override(.5f);
                 volume=new GameObject("Graphics options").AddComponent<Volume>();
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
             }
@@ -128,7 +136,7 @@ namespace VectorLab.Game
             float far=(low?140:reduced?280:450)*picture.Distance;shadows.maxShadowDistance.Override(far);shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
             shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(110/far);
             shadows.cascadeShadowBorder0.Override(.08f);shadows.cascadeShadowBorder1.Override(low?.2f:.08f);shadows.cascadeShadowBorder2.Override(reduced?.2f:.08f);shadows.cascadeShadowBorder3.Override(.2f);
-            sky.cloudType.Override(0);sky.active=!picture.Clouds;FairClouds=picture.Clouds;tracing=traced;ShowMirror();
+            sky.cloudType.Override(0);sky.active=picture.Clouds==CloudStyle.Off;FairClouds=picture.Clouds!=CloudStyle.Off;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
             blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);

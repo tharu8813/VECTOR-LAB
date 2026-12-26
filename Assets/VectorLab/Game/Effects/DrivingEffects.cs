@@ -46,7 +46,7 @@ namespace VectorLab.Game
         public void Clear()
         {
             Marks.Clear();Particles.Clear();Array.Clear(levels,0,4);Array.Clear(touching,0,4);Under=DrivingSurface.Asphalt;Array.Clear(due,0,4);
-            sparkDue=fumeDue=flameDue=0;SparkCount=0;Now=0;Glass.Clear(session.Rig.Solver);Follow();
+            sparkDue=fumeDue=flameDue=breathDue=0;SparkCount=0;Now=0;Glass.Clear(session.Rig.Solver);Follow();
         }
         private void Follow()
         {
@@ -68,7 +68,7 @@ namespace VectorLab.Game
             ticks=session.Ticks;Now+=Dt;
             Particles.Step(Dt);
             for(int i=0;i<4;i++)Wheel(i);
-            Body();Engine();
+            Body();Engine();Exhaust();
             int fell=Glass.Step(session.Rig.Solver);
             for(int p=0;fell!=0;p++,fell>>=1)if((fell&1)!=0)Shatter(p);
             if(Stress)Fill();
@@ -192,6 +192,8 @@ namespace VectorLab.Game
                     slide*(.25f+.6f*Particles.Next())+n*(1+2.5f*Particles.Next())+Particles.Scatter()*(1.2f+.22f*pace)+Vector3.up*(1.6f*Particles.Next()),
                     .2f+.65f*Particles.Next(),.0022f+.0024f*Particles.Next(),0,.6f+.4f*Particles.Next(),ground.y+.01f);
         }
+        public Vector3 Middle=>session.Center;
+        public Vector3 Velocity=>session.Rig.Momentum()/session.Rig.TotalMass;
         public float Fire=>session.Harm==null?0:session.Harm.Fire;
         // Middle of the engine.
         public Vector3 Hearth { get; private set; }
@@ -222,6 +224,16 @@ namespace VectorLab.Game
                 Particles.Emit(EffectParticles.Kind.Flame,from,speed*.8f+Vector3.up*(.3f+.9f*fire)+Particles.Scatter()*.25f,.28f+.42f*Particles.Next()*(.5f+.5f*fire),.07f+.13f*fire*(.5f+Particles.Next()),.10f,.45f+.3f*Particles.Next(),0);
                 if(Particles.Next()<.05f*fire)Particles.Emit(EffectParticles.Kind.Spark,from,speed*.7f+Vector3.up*(2+2*Particles.Next())+Particles.Scatter()*.8f,.5f+.7f*Particles.Next(),.002f,0,.7f,at.y-1);
             }
+        }
+        // Of the air outside, degrees: breath of the exhaust shows when it is cold.
+        public static float AirOutside=20;
+        private float breathDue;
+        private void Exhaust()
+        {
+            float cold=Mathf.Clamp01((13-AirOutside)/16);if(cold<=0||!session.Powertrain.EngineOn||session.Harm!=null&&session.Harm.Level>=EngineHarm.SteamFrom)return;
+            var a=session.Rig.Attitude();var velocity=session.Rig.Momentum()/session.Rig.TotalMass;float pace=velocity.magnitude;breathDue+=(9+10*Mathf.Clamp01(pace/8))*cold*Mathf.Clamp01(1.4f-pace/16)*Dt;if(breathDue<1)return;breathDue-=1;
+            var right=Vector3.Cross(a.Up,a.Forward).normalized;float side=Particles.Next()<.5f?-1:1;var at=session.Center-a.Forward*2.35f+right*(.58f*side)-a.Up*.32f;at.y=Math.Max(at.y,Ground(session.Road,at,out _).y+.18f);
+            Particles.Emit(EffectParticles.Kind.Fume,at,velocity*.75f-a.Forward*(1.1f+.9f*Particles.Next())+Particles.Scatter()*.14f,(.7f+.7f*Particles.Next())*(.6f+.4f*cold),.05f,.42f,.17f*cold,0,0);
         }
         // Tree trunks are the thin solids of the meadow.
         private bool Wood(Vector3 at)

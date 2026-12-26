@@ -26,8 +26,21 @@ namespace VectorLab
             }
             throw new InvalidOperationException("Weather: never stopped, wet "+wet);
         }
+        // Leaves and specks: few, none under the ground, whirled up behind a car, none where there is no tree and no sun.
+        private static void Drifting()
+        {
+            var air=new VectorLab.Game.AirStuff();Vector3 eye=new Vector3(0,1.5f,0),wind=new Vector3(1,0,.5f);int most=0,behind=0;float low=9;
+            for(int t=0;t<60*20;t++)
+            {
+                var car=new Vector3(0,0,t*.25f);air.Step(1/60f,eye+car,new Vector3(0,0,1),car,new Vector3(0,0,15),wind,1,1,p=>.2f);most=Math.Max(most,air.Live);
+                for(int i=0;i<VectorLab.Game.AirStuff.Count;i++)if(air[i].Alive){low=Math.Min(low,air[i].Position.y);if(VectorLab.Game.AirStuff.Leaf(i)&&air[i].Position.z<car.z&&air[i].Position.y>.5f)behind++;}
+            }
+            Require(most>12&&most<=VectorLab.Game.AirStuff.Count&&low>=.15f&&behind>100,"Leaves in the air "+most+", lowest "+low+", behind the car "+behind);
+            air.Clear();for(int t=0;t<600;t++)air.Step(1/60f,eye,new Vector3(0,0,1),Vector3.zero,Vector3.zero,wind,0,0,p=>0);Require(air.Live==0,"Nothing drifts without trees and sun: "+air.Live);
+        }
         public static void Road()
         {
+            Drifting();
             double dry=0,rain=0;int a=0,b=0,c=0,d=0;
             System.Threading.Tasks.Parallel.Invoke(()=>dry=Stop(0,out a,out b),()=>rain=Stop(1,out c,out d));
             string all=F($"from 20 m/s: dry {dry:F1} m, wet {rain:F1} m, spray {a}/{c}, smoke {b}/{d}");

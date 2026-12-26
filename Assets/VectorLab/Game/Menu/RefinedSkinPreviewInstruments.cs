@@ -175,9 +175,12 @@ namespace VectorLab.Research
         private bool DrawDashboard()
         {
             if(!InDriverSeat||!carView.HasCluster)return false;
-            const float width=600,height=ClusterHeight;float wide=ScreenSize.x,tall=ScreenSize.y;
-            clusterPicture=Sized(clusterPicture,"Dashboard",width,height);middlePicture=Sized(middlePicture,"Middle display",wide,tall);
-            Onto(clusterPicture,()=>DrawCluster(width*.5f,height));Onto(middlePicture,()=>DrawCarScreen(wide,tall));return true;
+            const float width=600,height=ClusterHeight;clusterPicture=Sized(clusterPicture,"Dashboard",width,height);Onto(clusterPicture,()=>DrawCluster(width*.5f,height));
+            // The page of that car while it is only looked at; what can be touched is finer, for eyes that are near.
+            bool own=!touchHeld&&!tv.Speaking&&!carView.Style.Original;var size=own?ScreenSize:TouchSize;float keep=menuScale;if(!own)menuScale=keep*(touchHeld?1.45f:1);
+            try{middlePicture=Sized(middlePicture,"Middle display",size.x,size.y);Onto(middlePicture,()=>{if(!DrawTouch(size.x,size.y))DrawCarScreen(size.x,size.y);});}
+            finally{menuScale=keep;}
+            return true;
         }
         private void DrawTrip(float width,float height)
         {

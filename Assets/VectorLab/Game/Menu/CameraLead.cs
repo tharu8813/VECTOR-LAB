@@ -28,4 +28,26 @@ namespace VectorLab.Game.Menu
         }
         public float At(float share)=>before+(now-before)*Math.Max(0,Math.Min(1,share));
     }
+    // When the car turns, the camera behind it comes round a little later, so its side shows in a bend
+    // and the camera is felt to follow it. Only round the car: it never falls back or catches up along the road.
+    public sealed class CameraSwing
+    {
+        // Seconds it is late, and degrees at most.
+        public const float Late=.30f,Most=16;
+        private bool ready;private double last;private float behind,before,now;
+        public void Reset(){ready=false;behind=before=now=0;}
+        public void Step(double forwardX,double forwardZ,float h)
+        {
+            before=now;if(!(h>0)||!(forwardX*forwardX+forwardZ*forwardZ>1e-6))return;
+            double way=Math.Atan2(forwardX,forwardZ);if(!ready){ready=true;last=way;}
+            float turned=(float)(Math.IEEERemainder(way-last,2*Math.PI)*180/Math.PI);last=way;
+            // Set down somewhere else rather than turned.
+            if(Math.Abs(turned)>20)turned=0;
+            behind=(behind-turned)*(float)Math.Exp(-h/Late);
+            // Never against a hard end, also when the car spins round.
+            behind=Math.Max(-90,Math.Min(90,behind));now=(float)(Most*Math.Tanh(behind/Most));
+        }
+        // Degrees to the right.
+        public float At(float share)=>before+(now-before)*Math.Max(0,Math.Min(1,share));
+    }
 }

@@ -10,7 +10,7 @@ namespace VectorLab.Game.Menu
     {
         Forward, Reverse, Left, Right, Brake, ParkingBrake, GearUp, GearDown, LeverBack, LeverOn, Starter,
         Lights, HighBeam, SignalLeft, SignalRight, Hazards, Wipers, Horn,
-        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Radio, RadioNext, RadioBack, Music, Navigation, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
+        Power, Washer, Defroster, WindowPick, WindowDown, WindowUp, LookLeft, LookRight, Radio, RadioNext, RadioBack, Music, Navigation, Screen, Foot, Reset, Camera, TimeOfDay, Map, Drift, Hud, Mute, Pause
     }
     public enum PadAction { Pause, Reset, Camera, ParkingBrake, Lights, Horn, Foot, CarMenu, LifeMenu, LookAhead }
     // By the pedals alone, with the lever P R N D, or every gear by hand.
@@ -30,7 +30,7 @@ namespace VectorLab.Game.Menu
         public const int NoButton=-1;
         public static readonly int KeyCount=Enum.GetValues(typeof(DriveKey)).Length,PadActionCount=Enum.GetValues(typeof(PadAction)).Length;
         private static readonly string[] DefaultKeys={"W","S","A","D","Space","K","E","Q","Z","X","I",
-            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","Alpha7","Alpha8","Alpha9","LeftBracket","RightBracket","N","Equals","Backspace","BackQuote","Tab","F","R","C","Y","T","J","H","M","P"};
+            "L","U","Comma","Period","Slash","O","G","Backslash","Semicolon","Quote","Alpha7","Alpha8","Alpha9","LeftBracket","RightBracket","N","Equals","Backspace","BackQuote","Tab","Return","F","R","C","Y","T","J","H","M","P"};
         // Only the first ten are on an ordinary pad. SecondPad and FirstPad are those of older versions.
         private static readonly int[] DefaultPad={7,10,6,0,11,8,3,4,5,9},SecondPad={7,10,2,0,8,9,6},FirstPad={7,6,2,0,8,9};
 
@@ -231,7 +231,7 @@ namespace VectorLab.Game.Menu
             void Part(string name,string value)=>picture.Add("\n    "+MenuJson.Quote(name)+": "+value);
             Part("scale",Number(Picture.Scale));Part("distance",Number(Picture.Distance));Part("autoScale",Flag(Picture.AutoScale));Part("antiAliasing",MenuJson.Quote(Picture.AntiAliasing.ToString()));
             Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
-            Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",Flag(Picture.Clouds));Part("bloom",Flag(Picture.Bloom));Part("motionBlur",Flag(Picture.MotionBlur));Part("lightShafts",Flag(Picture.LightShafts));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
+            Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",MenuJson.Quote(Picture.Clouds.ToString()));Part("bloom",Flag(Picture.Bloom));Part("motionBlur",Flag(Picture.MotionBlur));Part("mist",MenuJson.Quote(Picture.Mist.ToString()));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
             Line("picture","{"+string.Join(",",picture)+"\n  }");
             Line("vsync",Flag(VSync));Line("frameLimit",FrameLimit.ToString(CultureInfo.InvariantCulture));Line("showFps",Flag(ShowFps));
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
@@ -419,11 +419,13 @@ namespace VectorLab.Game.Menu
                 case "grass":return Named(value,ref p.Grass);
                 case "ambientOcclusion":return Flagged(value,ref p.AmbientOcclusion);
                 case "contactShadows":return Flagged(value,ref p.ContactShadows);
-                case "clouds":return Flagged(value,ref p.Clouds);
+                // Both were on or off in older files.
+                case "clouds":if(value is bool painted){p.Clouds=painted?CloudStyle.Painted:CloudStyle.Off;return true;}return Named(value,ref p.Clouds);
+                case "mist":return Named(value,ref p.Mist);
                 case "mirrors":return Flagged(value,ref p.Mirrors);
                 case "bloom":return Flagged(value,ref p.Bloom);
                 case "motionBlur":return Flagged(value,ref p.MotionBlur);
-                case "lightShafts":return Flagged(value,ref p.LightShafts);
+                case "lightShafts":{bool on=false;if(!Flagged(value,ref on))return false;p.Mist=on?DetailLevel.Medium:DetailLevel.Off;return true;}
                 case "bounceLight":return Named(value,ref p.BounceLight);
                 case "surroundings":return Named(value,ref p.Surroundings);
                 case "rayTracing":return Flagged(value,ref p.RayTracing);

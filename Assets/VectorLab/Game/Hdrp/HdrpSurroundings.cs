@@ -53,7 +53,7 @@ namespace VectorLab.Game
             void Feature(ref ProbeSettings s,FrameSettingsField field,bool on)
             {s.cameraSettings.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;s.cameraSettings.renderingPathCustomFrameSettings.SetEnabled(field,on);}
             // Small and blurred in most places: no fine work. The shadow of the sun comes with the higher levels.
-            foreach(var field in new[]{FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.SSGI,FrameSettingsField.ContactShadows,FrameSettingsField.Volumetrics,FrameSettingsField.MotionVectors,
+            foreach(var field in new[]{FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.SSGI,FrameSettingsField.ContactShadows,FrameSettingsField.Volumetrics,FrameSettingsField.VolumetricClouds,FrameSettingsField.MotionVectors,
                 FrameSettingsField.RayTracing,FrameSettingsField.Refraction,FrameSettingsField.Distortion,FrameSettingsField.Decals})Feature(ref settings,field,false);
             Feature(ref settings,FrameSettingsField.ShadowMaps,to!=DetailLevel.Low);
             item.SetActive(true);picture.At=Nowhere;

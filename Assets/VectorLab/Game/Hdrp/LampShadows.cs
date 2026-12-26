@@ -45,6 +45,8 @@ namespace VectorLab.Game
             foreach(var at in old){float now=Mathf.MoveTowards(strength[at],chosen.Contains(at)?1:0,step);if(now<=0&&!chosen.Contains(at))strength.Remove(at);else strength[at]=now;}
             foreach(var (light,data) in lamps)
             {
+                // Every lantern lights the mist where the player wants the best of it.
+                bool misty=HdrpGraphicsPreset.Mist==Menu.DetailLevel.High;if(data.affectsVolumetric!=misty)data.affectsVolumetric=misty;
                 bool on=light.enabled&&strength.TryGetValue(Place(light),out _);
                 if((light.shadows!=LightShadows.None)!=on)data.EnableShadows(on);
                 if(on)data.shadowDimmer=strength[Place(light)];

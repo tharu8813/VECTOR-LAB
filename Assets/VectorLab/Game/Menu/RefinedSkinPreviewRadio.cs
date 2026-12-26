@@ -38,7 +38,7 @@ namespace VectorLab.Research
         private void WorkRadio()
         {
             radio.Step(Time.unscaledDeltaTime,controls.Supply!=CarControls.Power.Off&&!controls.Cranking&&spatialSession!=null);
-            var now=radio.Now;if(now==radioBefore)return;radioBefore=now;
+            WorkTv();var now=radio.Now;if(now==radioBefore)return;radioBefore=now;
             if(now==RadioStream.Condition.Failed)Toast(UiIcon.Silent,RadioName+"  ·  "+PlayerText("Radio.Failed"));
             Debug.Log("VECTOR LAB RADIO | "+radio.Station.English+" "+now+(radio.Trouble!=null?" | "+radio.Trouble:""));
         }

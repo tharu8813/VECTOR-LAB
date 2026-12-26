@@ -23,9 +23,18 @@ namespace VectorLab.Game.Menu
         private bool ready;
         private float time,buzz,rough;
         private Pose before,now;
+        // What comes up through the wheels into a camera fixed to the car: more with speed and on bad ground.
+        private Pose wheelsBefore,wheels;
+        // The head of the driver on its neck: thrown down and forward by a crash, against the head rest by a blow from behind,
+        // to the side by one from there; then it comes up again. Degrees down and to the right.
+        public const float Down=38,Back=13,Aside=24;
+        private const float Neck=5.2f,Stiff=.78f,Throw=42,Belted=14;
+        private float nod,nodding,tip,tipping,nodBefore,tipBefore;
+        public float Nod=>nod;
+        private float ground;
         // Share of a hard crash still in the bones, 0 to 1.
         public float Jolt { get; private set; }
-        public void Reset(){ready=false;last=felt=head=moving=blow=Vector3.zero;Jolt=buzz=rough=0;before=now=default;}
+        public void Reset(){ready=false;last=felt=head=moving=blow=Vector3.zero;Jolt=buzz=rough=ground=nod=nodding=tip=tipping=nodBefore=tipBefore=0;before=now=wheelsBefore=wheels=default;}
         // A smooth line through random points: never the same twice, where sums of waves
         // repeat and are felt as a machine. From -1 to 1.
         public static float Noise(float at,int line)
@@ -37,7 +46,7 @@ namespace VectorLab.Game.Menu
         // Velocity of the cabin and the way it looks, both in the world.
         public void Step(Vector3 velocity,Vector3 forward,float h)
         {
-            before=now;if(!(h>0)||float.IsNaN(velocity.sqrMagnitude))return;
+            before=now;wheelsBefore=wheels;nodBefore=nod;tipBefore=tip;if(!(h>0)||float.IsNaN(velocity.sqrMagnitude))return;
             if(!ready){ready=true;last=velocity;}
             var a=(velocity-last)*(1/h);last=velocity;
             // Set down somewhere else rather than struck.
@@ -52,6 +61,13 @@ namespace VectorLab.Game.Menu
             var push=felt*(1/(1+g/45));
             Vector3 pull=new Vector3(-push.x*Give-head.x*Side*Side-2*Damping*Side*moving.x,-push.y*Bounce-head.y*Upward*Upward-2*Damping*Upward*moving.y,-push.z*Give-head.z*Side*Side-2*Damping*Side*moving.z);
             moving+=pull*h;head+=moving*h;float far=head.magnitude;if(far>Reach){head=head*(Reach/far);moving=moving*.5f;}
+            // Only what is harder than any brake or bend moves the neck.
+            float Over(float x)=>x>Belted?x-Belted:x<-Belted?x+Belted:0;
+            nodding+=(-Over(felt.z)*Throw-Neck*Neck*nod-2*Stiff*Neck*nodding)*h;nod+=nodding*h;
+            tipping+=(-Over(felt.x)*Throw*.7f-Neck*Neck*tip-2*Stiff*Neck*tipping)*h;tip+=tipping*h;
+            // Chin on the chest, or the head rest.
+            if(nod>Down){nod=Down;nodding=Math.Min(0,nodding);}else if(nod<-Back){nod=-Back;nodding=Math.Max(0,nodding);}
+            if(Math.Abs(tip)>Aside){tip=Math.Sign(tip)*Aside;tipping=0;}
             float speed=velocity.magnitude;time+=h;if(time>4096)time-=4096;
             // The road through the wheels, as rough as the car is really shaken: at once on bad ground, dying away after it.
             float bumps=Math.Min(1.3f,Math.Max(0,Math.Abs(own.y)-.35f)*.045f);rough+=(bumps-rough)*(1-(float)Math.Exp(-h*(bumps>rough?16:2.4f)));
@@ -60,6 +76,14 @@ namespace VectorLab.Game.Menu
             float air=Math.Max(0,Math.Min(1,(speed-22)/30));air*=air;
             float N(float hz,int k)=>Noise(hz*time+k*37.3f,k)*.68f+Noise(hz*2.3f*time+k*11.9f,k+40)*.32f;
             float j=Jolt*Jolt,sharp=Math.Max(0,Math.Min(1,(Jolt-.25f)/.5f));float T(int k)=>N(Quick,k)*sharp+N(Slow,k+20)*(1-sharp);
+            float rolling=.30f*Math.Min(1,speed/7)+.80f*Math.Min(1,speed/45)+rough*1.6f;ground+=(rolling-ground)*(1-(float)Math.Exp(-h*7));
+            // Uneven stretches come and go; the same tremble all the time would feel like a motor.
+            float w=ground*(.75f+.45f*Noise(1.1f*time,60));
+            wheels=new Pose
+            {
+                Shift=new Vector3(N(9,61)*.0045f,N(13,62)*.0085f,0)*w,
+                Turn=new Vector3(N(14,63)*.17f,N(8,64)*.075f,N(10,65)*.15f)*w
+            };
             now=new Pose
             {
                 Shift=head+new Vector3(N(9.5f,1)*.0008f,N(12.5f,2)*.0016f,0)*buzz+new Vector3(N(.9f,3)*.0011f,N(1.3f,4)*.0008f,0)*air+blow*.018f+new Vector3(T(5),T(6),T(7))*(.021f*j),
@@ -68,8 +92,16 @@ namespace VectorLab.Game.Menu
         }
         // Share runs from the tick before to the last one; strength is the player's choice, 0 for a still camera.
         public Pose At(float share,float strength)
-        {var p=Pose.Blend(before,now,Math.Max(0,Math.Min(1,share)));p.Shift=p.Shift*strength;p.Turn=p.Turn*strength;return p;}
+        {var p=Pose.Blend(before,now,Math.Max(0,Math.Min(1,share)));p.Shift=p.Shift*strength;p.Turn=(p.Turn+Wheels(share).Turn*.4f)*strength;var neck=Head(Math.Max(0,Math.Min(1,share)),strength);p.Shift+=neck.Shift;p.Turn+=neck.Turn;return p;}
+        // The eyes sit in front of and above the joint, so they go down and ahead with the nod.
+        private Pose Head(float share,float strength)
+        {
+            double rad=Math.PI/180;float down=(nodBefore+(nod-nodBefore)*share)*strength,side=(tipBefore+(tip-tipBefore)*share)*strength;
+            float n=(float)(Math.Sin(down*rad)),c=(float)(1-Math.Cos(down*rad)),s=(float)Math.Sin(side*rad);
+            return new Pose{Shift=new Vector3(.16f*s,-.16f*c-.07f*Math.Max(0,n),.17f*n),Turn=new Vector3(down,side*.25f,-side*.8f)};
+        }
+        private Pose Wheels(float share)=>Pose.Blend(wheelsBefore,wheels,Math.Max(0,Math.Min(1,share)));
         // For a camera behind the car: several metres away the car has to move further in the picture to be seen shaking.
-        public Pose Behind(float share,float strength){var p=At(share,strength);p.Shift=p.Shift*3.5f;p.Turn=p.Turn*.85f;return p;}
+        public Pose Behind(float share,float strength){var p=Pose.Blend(before,now,Math.Max(0,Math.Min(1,share)));var w=Wheels(share);p.Shift=(p.Shift*3.5f+w.Shift)*strength;p.Turn=(p.Turn*.85f+w.Turn)*strength;return p;}
     }
 }

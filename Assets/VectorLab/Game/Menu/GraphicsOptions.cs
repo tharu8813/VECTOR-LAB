@@ -5,6 +5,8 @@ namespace VectorLab.Game.Menu
     public enum GraphicsPreset { Lowest, Low, Medium, High, Ultra, Cinematic, Custom }
     public enum AntiAliasing { Off, Fast, Fine, Temporal }
     public enum DetailLevel { Off, Low, Medium, High }
+    // Pictures of clouds on the sky, or clouds with a body that the sun shines through.
+    public enum CloudStyle { Off, Painted, Solid }
 
     // What the player can choose about the picture. A preset fills in all of
     // it; changing one part by hand makes it Custom.
@@ -17,9 +19,11 @@ namespace VectorLab.Game.Menu
         public bool AutoScale;
         public AntiAliasing AntiAliasing=AntiAliasing.Temporal;
         public DetailLevel Shadows=DetailLevel.High,Textures=DetailLevel.High,Grass=DetailLevel.High;
-        public bool AmbientOcclusion=true,ContactShadows=true,Clouds=true,Bloom=true;
+        public bool AmbientOcclusion=true,ContactShadows=true,Bloom=true;
+        public CloudStyle Clouds=CloudStyle.Painted;
         // What moves blurs a little; mist lit by lamps and by the sun.
-        public bool MotionBlur=true,LightShafts=true;
+        public bool MotionBlur=true;
+        public DetailLevel Mist=DetailLevel.Medium;
         // Another view of the scene for the mirrors, in the driver's seat only.
         public bool Mirrors=true;
         // Light that walls and ground throw on what is near them, and what paint and glass mirror of the surroundings.
@@ -35,12 +39,12 @@ namespace VectorLab.Game.Menu
             switch(preset)
             {
                 case GraphicsPreset.Lowest:return new GraphicsOptions{Distance=.65f,Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
-                    Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=false,Bloom=false,Mirrors=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
+                    Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=CloudStyle.Off,Bloom=false,Mirrors=false,MotionBlur=false,Mist=DetailLevel.Off,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
                 case GraphicsPreset.Low:return new GraphicsOptions{Distance=.8f,Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
-                    Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,LightShafts=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Medium:return new GraphicsOptions{Distance=.95f,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,LightShafts=false,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
-                case GraphicsPreset.Ultra:return new GraphicsOptions{Distance=1.3f,BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
-                case GraphicsPreset.Cinematic:return new GraphicsOptions{Distance=1.6f,BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
+                    Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,Mist=DetailLevel.Off,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
+                case GraphicsPreset.Medium:return new GraphicsOptions{Distance=.95f,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,Mist=DetailLevel.Off,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
+                case GraphicsPreset.Ultra:return new GraphicsOptions{Distance=1.3f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
+                case GraphicsPreset.Cinematic:return new GraphicsOptions{Distance=1.6f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
                 default:return new GraphicsOptions();
             }
         }

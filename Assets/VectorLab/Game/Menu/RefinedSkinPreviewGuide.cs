@@ -361,6 +361,7 @@ namespace VectorLab.Research
                 else
                 {
                     rows.Add(new GuideRow(Key(DriveKey.LookLeft)+"/"+Key(DriveKey.LookRight),kr?"좌우 살피기":"Look"));
+                    rows.Add(new GuideRow(Key(DriveKey.Screen),PlayerText("Key.Screen")));
                     rows.Add(new GuideRow(Key(DriveKey.Radio),kr?"라디오":"Radio"));
                     rows.Add(new GuideRow(Key(DriveKey.WindowPick)+"/"+Key(DriveKey.WindowDown)+"/"+Key(DriveKey.WindowUp),kr?"창문":"Windows"));
                     rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));

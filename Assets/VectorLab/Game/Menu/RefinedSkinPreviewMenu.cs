@@ -88,6 +88,7 @@ namespace VectorLab.Research
             {
                 RememberDriving();
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
+                if(UpdateTouch()){wheelBusy=true;ReadLook();UpdateJobs();return false;}
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {CloseWheels();OpenMenu(MenuPage.Pause);return true;}
@@ -105,8 +106,8 @@ namespace VectorLab.Research
             return true;
         }
         // Somebody typing on this computer does not disturb the menu check.
-        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
-        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
+        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!TouchTyping&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
+        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!TouchTyping&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
         private float MenuSteering(float input,bool keyboard)=>menu==null?input:steeringInput.Step(input,keyboard,gameSettings.SteeringSensitivity,Dt);
         private void PadProfileChanged()
         {
@@ -351,6 +352,8 @@ namespace VectorLab.Research
         private void ReadLook()
         {
             if(HandsOff)return;
+            // The mouse is the finger while the hand is at the screen of the car.
+            if(touchHeld){HoldMouse(false);return;}
             HoldMouse(PlayerInstruments&&Application.isFocused);
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
             float x=wheelBusy?0:LookAxis(LookX),y=wheelBusy?0:LookAxis(LookY);

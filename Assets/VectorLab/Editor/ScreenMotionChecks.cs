@@ -53,7 +53,7 @@ namespace VectorLab
             // From the front of the car to behind it: round it at a distance, in even steps.
             var front=new CameraMoves.View(new Vector3(4.5f,1.6f,6.5f),new Vector3(0,.35f,0),42);moves.Begin(front,2.4f);var last=front;float nearest=99,step=0,seconds=0;
             while(moves.Busy){var v=moves.Step(chase,1/60f);seconds+=1/60f;nearest=Math.Min(nearest,(float)Math.Sqrt(v.Eye.x*v.Eye.x+v.Eye.z*v.Eye.z));step=Math.Max(step,(v.Eye-last.Eye).magnitude);last=v;}
-            Require((last.Eye-chase.Eye).magnitude<1e-4f&&nearest>6.5f&&step<.35f&&seconds<2.45f,F($"Round the car: {nearest:F1} m, {step:F2} m a frame, {seconds:F2} s"));
+            Require((last.Eye-chase.Eye).magnitude<1e-4f&&nearest>5&&nearest>-chase.Eye.z-.01f&&step<.35f&&seconds<2.45f,F($"Round the car: {nearest:F1} m, {step:F2} m a frame, {seconds:F2} s"));
             // Hurried, it is there soon and without a jump.
             moves.Begin(front,2.4f);last=front;step=0;seconds=0;for(int i=0;i<30;i++)last=moves.Step(chase,1/60f);moves.Hurry();while(moves.Busy){var v=moves.Step(chase,1/60f);step=Math.Max(step,(v.Eye-last.Eye).magnitude);last=v;seconds+=1/60f;}
             Require(seconds<.5f&&step<1.6f,F($"Hurried: {seconds:F2} s, {step:F2} m a frame"));

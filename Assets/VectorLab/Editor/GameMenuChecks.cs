@@ -259,13 +259,20 @@ namespace VectorLab
             Go(menu,"ResetSeat");menu.Submit();Require(s.SeatSlide==0&&s.SeatView==60&&s.ScreenAway==80,"Seat reset, the screen stays");
             menu.Turn(1);Require(menu.Page==MenuPage.Picture,"Picture page");
             Go(menu,"Advise");Require(menu.Note.Contains("Medium"),"Names the advice");menu.Submit();Require(s.Graphics==GraphicsPreset.Medium,"Recommended");s.SetGraphics(GraphicsPreset.High);menu.Refresh();
-            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","LightShafts","MotionBlur","Mirrors","VSync","ShowFps"})Go(menu,id);
+            foreach(string id in new[]{"Graphics","Resolution","Fullscreen","Scale","AutoScale","AntiAliasing","Shadows","Textures","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mist","MotionBlur","Mirrors","VSync","ShowFps"})Go(menu,id);
             Go(menu,"Graphics");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Ultra&&s.Picture.Surroundings==DetailLevel.High,"Better than high");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Cinematic&&s.Picture.RayTracing,"For pictures");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Lowest&&s.Picture.Grass==DetailLevel.Off&&s.Picture.Scale==.6f,"Presets go round and fill in the parts");
             Go(menu,"Scale");menu.Adjust(1);Require(s.Graphics==GraphicsPreset.Custom&&s.Picture.Scale==.65f&&s.Picture.Grass==DetailLevel.Off,"A changed part keeps the others: "+s.Picture.Scale);
             for(int i=0;i<20;i++)menu.Adjust(-1);Require(s.Picture.Scale==GraphicsOptions.MinScale,"Smallest scale");menu.Drag(1);Require(s.Picture.Scale==1,"Full scale by mouse");
+            // Korean by its keys: put together, taken apart, and found by the first letters.
+            foreach(string word in new[]{"주유소","편의점","카페","대형 마트","닭과 값","의사","왜 괜찮아","꽃과 과일"})Require(HangulKeys.Join(HangulKeys.Split(word))==word,"Typed: "+HangulKeys.Join(HangulKeys.Split(word)));
+            Require(HangulKeys.Join("ㅈㅜㅇㅠ")=="주유"&&HangulKeys.Join("ㅈㅜㅇ")=="중"&&HangulKeys.Join("ㅇㅇㅏ")=="ㅇ아"&&HangulKeys.FromLatin('w')=='ㅈ'&&HangulKeys.FromLatin('T')=='ㅆ',"While it is typed");
+            Require(HangulKeys.Found("주유소","ㅈㅇㅅ")&&HangulKeys.Found("대형 마트","마")&&HangulKeys.Found("편의점","ㅍㅕㄴㅇ")&&HangulKeys.Found("Petrol station","petr")&&!HangulKeys.Found("약국","ㅈㅇ"),"Found by a part");
+            // Clouds and mist were on or off before there were kinds of them.
+            var former=new GameSettings();foreach(bool on in new[]{true,false})Require(former.SetPicture("clouds",on)&&former.SetPicture("lightShafts",on)&&former.Picture.Clouds==(on?CloudStyle.Painted:CloudStyle.Off)&&former.Picture.Mist==(on?DetailLevel.Medium:DetailLevel.Off),"Older clouds and mist");
+            Require(former.SetPicture("clouds","Solid")&&former.Picture.Clouds==CloudStyle.Solid&&!former.SetPicture("clouds","Pink"),"Clouds by name");
             Go(menu,"Distance");Require(menu.Note!=""&&s.Picture.Distance==.65f,"The preset sees less far");for(int i=0;i<20;i++)menu.Adjust(1);Require(s.Picture.Distance==GraphicsOptions.MaxDistance,"Farthest");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Picture.Distance==GraphicsOptions.MinDistance,"Nearest");menu.Drag(1/3f);Require(s.Picture.Distance==1&&GameSettings.Decode(s.Encode(),out var seen)==GameSettings.Source.Current&&seen.Picture.Distance==1,"The usual by mouse, and kept");
             Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
-            foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","LightShafts","MotionBlur","Mirrors"})
+            foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mist","MotionBlur","Mirrors"})
             {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}
             Require(!Row(menu,"RayTracing").Enabled&&!s.Picture.RayTracing,"No ray tracing where the computer cannot");
             host.RayTracing=true;menu.Refresh();Go(menu,"RayTracing");menu.Adjust(1);Require(s.Picture.RayTracing&&s.Graphics==GraphicsPreset.Custom,"Ray tracing on");

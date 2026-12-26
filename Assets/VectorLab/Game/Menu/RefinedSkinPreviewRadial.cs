@@ -100,7 +100,8 @@ namespace VectorLab.Research
             bool drift=spatialSession!=null&&spatialSession.DriftModeActive;Add("Key.Drift",OnOff(drift),"Drift",drift,()=>ToggleDriftMode());
             Add("Wheel.Hud",OnOff(showDrivingHud),"Hud",showDrivingHud,()=>showDrivingHud=!showDrivingHud);
             Add("Wheel.Music",OnOff(musicOn),"Music",musicOn,PressMusic);
-            bool radioOn=radio!=null&&radio.On;Add("Wheel.Radio",OnOff(radioOn),"Radio",radioOn,()=>Touch(0,()=>{MusicOff();SwitchRadio();}));
+            // Radio, television and directions are on it.
+            Add("Touch","","Screen",false,()=>OpenTouch(),TouchCan);
             return all;
         }
 
@@ -154,6 +155,16 @@ namespace VectorLab.Research
             {"Reset",new[]{new[]{6f,7,9,4.8f,13,4.2f,17,6,19.6f,10,19.4f,14.4f,16.6f,18.2f,12.4f,19.8f,8,18.6f,5,15.4f},new[]{5.6f,2.8f,5.6f,7.6f,10.4f,7.6f}}},
             {"Hud",new[]{new[]{3f,17,3.6f,12,6.8f,7.8f,12,6,17.2f,7.8f,20.4f,12,21,17},new[]{12f,17,16,11}}},
             {"Music",new[]{new[]{9f,17,9,5,19,3.4f,19,15},new[]{9f,17,7.6f,19.4f,5,19.4f,4.4f,17.4f,6,15.8f,9,16.6f},new[]{19f,15,17.6f,17.4f,15,17.4f,14.4f,15.4f,16,13.8f,19,14.6f}}},
+            {"Screen",new[]{new[]{2.5f,5,21.5f,5,21.5f,17,2.5f,17,2.5f,5},new[]{12f,17,12,20.5f},new[]{8f,20.5f,16,20.5f},new[]{6f,8.5f,11,8.5f,11,13.5f,6,13.5f,6,8.5f},new[]{14f,9,18.5f,9},new[]{14f,13,18.5f,13}}},
+            {"Tv",new[]{new[]{2.5f,5,21.5f,5,21.5f,17,2.5f,17,2.5f,5},new[]{7f,20.5f,17,20.5f},new[]{10f,8.2f,15,11,10,13.8f,10,8.2f}}},
+            {"Search",new[]{new[]{16f,10,15.2f,13,13,15.2f,10,16,7,15.2f,4.8f,13,4,10,4.8f,7,7,4.8f,10,4,13,4.8f,15.2f,7,16,10},new[]{14.4f,14.4f,20.5f,20.5f}}},
+            {"Car",new[]{new[]{3f,18,3,12.5f,5,11,7,6,17,6,19,11,21,12.5f,21,18,3,18},new[]{5f,11,19,11},new[]{5.6f,14.6f,8,14.6f},new[]{16f,14.6f,18.4f,14.6f},new[]{5f,18,5,20.4f},new[]{19f,18,19,20.4f}}},
+            {"Close",new[]{new[]{6f,6,18,18},new[]{18f,6,6,18}}},{"Plus",new[]{new[]{12f,5,12,19},new[]{5f,12,19,12}}},{"Minus",new[]{new[]{5f,12,19,12}}},
+            {"Here",new[]{new[]{12f,3,20,20,12,16,4,20,12,3}}},{"Up",new[]{new[]{5f,15,12,8,19,15}}},{"Down",new[]{new[]{5f,9,12,16,19,9}}},
+            {"Shift",new[]{new[]{12f,4,20,12,15.5f,12,15.5f,19,8.5f,19,8.5f,12,4,12,12,4}}},{"Erase",new[]{new[]{8f,5,21,5,21,19,8,19,2.5f,12,8,5},new[]{11.5f,9,17.5f,15},new[]{17.5f,9,11.5f,15}}},
+            {"Play",new[]{new[]{8f,4.5f,19,12,8,19.5f,8,4.5f},new[]{10f,8.4f,15.5f,12,10,15.6f,10,8.4f},new[]{11.6f,11,11.6f,13}}},{"Pause",new[]{new[]{8f,5,8,19},new[]{9.6f,5,9.6f,19},new[]{14.4f,5,14.4f,19},new[]{16f,5,16,19}}},
+            {"Next",new[]{new[]{5f,5,14.5f,12,5,19,5,5},new[]{17.5f,5,17.5f,19}}},{"Previous",new[]{new[]{19f,5,9.5f,12,19,19,19,5},new[]{6.5f,5,6.5f,19}}},
+            {"Lamps",new[]{new[]{12f,5,6.5f,5,3.5f,8.5f,3,12,3.5f,15.5f,6.5f,19,12,19,12,5},new[]{15f,7,21,8.5f},new[]{15f,12,21,13.5f},new[]{15f,17,21,18.5f}}},{"Hazard",new[]{new[]{12f,3.5f,21.5f,20,2.5f,20,12,3.5f},new[]{12f,9.5f,17,17.6f,7,17.6f,12,9.5f}}},
             {"Radio",new[]{new[]{3f,9,21,9,21,20,3,20,3,9},new[]{6f,9,17,3.4f},new[]{6.6f,14.5f,8.4f,12.4f,10.6f,13,11.2f,15.4f,9.4f,17,7.2f,16.6f,6.6f,14.5f},new[]{14f,13,18,13},new[]{14f,16,18,16}}},
         };
         private void WheelGlyph(string glyph,float x,float y,float size,Color color)

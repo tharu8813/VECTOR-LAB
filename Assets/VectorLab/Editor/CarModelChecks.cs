@@ -117,6 +117,18 @@ namespace VectorLab
                 edges++;if(now>.05f&&now>was*3)spikes++;
             }
             Require(spikes<=edges/300,"Spikes "+spikes+" of "+edges);
+            // Sheet metal: at rest it lies as it was made, pushed together it folds, its seams stay shut and it is not drawn out like rubber.
+            var metal=new bool[skin.VertexCount];foreach(var g in body.Groups)if(g.Role==CarModel.Role.Paint)foreach(int i in g.Indices)metal[i]=true;
+            var sheet=new CarBodySkin(model,body.Vertices,body.Normals);sheet.MakeSheet(v=>metal[v]);sheet.Follow(i=>model.Node(i).Position,null);worst=0;
+            for(int v=0;v<sheet.VertexCount;v++)worst=Math.Max(worst,(sheet.Vertices[v]-body.Vertices[v]).magnitude);Require(worst<1e-4f,"Sheet at rest "+worst);
+            sheet.Follow(solver.Position,graph);int creased=0,open=0,pairs=0;var spots=new System.Collections.Generic.Dictionary<(int,int,int),int>();
+            for(int v=0;v<sheet.VertexCount;v++)
+            {
+                if(sheet.Creased[v]>.2f)creased++;Require(sheet.Vertices[v].sqrMagnitude<400&&Math.Abs(sheet.Normals[v].magnitude-1)<1e-3f,"Folded vertex");if(!metal[v])continue;
+                var at=((int)Math.Round(body.Vertices[v].x*20000),(int)Math.Round(body.Vertices[v].y*20000),(int)Math.Round(body.Vertices[v].z*20000));
+                if(!spots.TryGetValue(at,out int other)){spots[at]=v;continue;}pairs++;if((sheet.Vertices[v]-sheet.Vertices[other]).magnitude>.004f+.02f*(sheet.Vertices[v]-body.Vertices[v]).magnitude)open++;
+            }
+            Require(creased>500&&open<=pairs/200,"Folds "+creased+", open seams "+open+" of "+pairs);
             // The nose torn off turns and flies as one piece.
             var torn=new RefinedComponentGraph(model,new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true).Rig.Solver);
             int cuts=torn.ReleasePanel(RefinedSkinBinding.Panel.Bumper);torn.Refresh();

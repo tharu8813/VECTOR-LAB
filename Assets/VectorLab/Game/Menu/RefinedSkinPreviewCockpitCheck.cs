@@ -45,6 +45,17 @@ namespace VectorLab.Research
             Debug.Log("VECTOR LAB RADIO HEARD | "+radio.Station.English+" "+radio.Now);yield return MenuCheckPicture(folder,"07-radio");
             string first=radio.Station.Address;TurnRadio(1);yield return Held(.1f);MenuCheckRequire(radio.Station.Address!=first&&gameSettings.LastStation==radio.Station.Address,"The next station is remembered");
             SwitchRadio();yield return Held(.1f);MenuCheckRequire(radio.Now==RadioStream.Condition.Off,"And off again");
+            // The middle screen: the eyes go to it, a finger finds what is drawn there, and every page can be reached.
+            var seat=drivingCamera.transform.position;OpenTouch(CarApp.Map);yield return Wait(.8f);yield return null;MenuCheckRequire(touchHeld&&touchNear==1&&(drivingCamera.transform.position-seat).magnitude>.2f,"The eyes go to the screen");
+            foreach(string page in new[]{"app1","app2","app3","app5","app4","app0"})
+            {
+                MenuCheckRequire(TouchFinger(page),"A finger finds "+page);yield return null;MenuCheckRequire((int)touchApp==page[3]-'0',"It opens "+page+": "+touchApp);yield return MenuCheckPicture(folder,"07-touch-"+touchApp);
+            }
+            GoApp(CarApp.Car);yield return Wait(.15f);var wiping=controls.Wiping;MenuCheckRequire(TouchFinger("wipers")&&controls.Wiping!=wiping,"Wipers by the screen");while(controls.Wiping!=wiping)SwitchWipers();
+            GoApp(CarApp.Radio);yield return Wait(.15f);MenuCheckRequire(TouchFinger("play")&&radio.On,"The radio by the screen");GoApp(CarApp.Tv);yield return Wait(.15f);MenuCheckRequire(TouchFinger("channel0")&&tv.On&&!radio.On,"The television takes the place of the radio");
+            for(float late=Time.unscaledTime+25;Time.unscaledTime<late&&!tvShown&&tv.Now!=RadioStream.Condition.Failed;)yield return null;yield return Wait(1);Debug.Log("VECTOR LAB TV SEEN | "+tv.Station.English+" "+tv.Now+", picture "+tvShown);yield return MenuCheckPicture(folder,"07-touch-Tv-on");
+            for(int i=0;i<5;i++)MoveTouch(Vector2.down);MenuCheckRequire(touchPick!=null&&touchZones.Exists(z=>z.Id==touchPick),"The pad finds its way: "+touchPick);
+            CloseTouch();yield return Wait(.8f);MenuCheckRequire(!touchHeld&&touchNear==0&&InDriverSeat,"And back to the road");yield return MenuCheckPicture(folder,"07-touch-Tv-driving");tvOff();yield return null;MenuCheckRequire(!tv.On,"Television off");
             // The defroster and a button that finds no current.
             SwitchDefroster();SwitchDefroster();SwitchDefroster();yield return Held(1);MenuCheckRequire(controls.FrontDefrost>0&&controls.RearDefrost>0,"Defrosters warm up");yield return MenuCheckPicture(folder,"07-defroster");
             SwitchPower();yield return Held(1);MenuCheckRequire(controls.Supply==CarControls.Power.Accessory&&!controls.EngineOn&&!powertrain.EngineOn,"The button stops the engine");

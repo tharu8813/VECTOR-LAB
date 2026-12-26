@@ -94,6 +94,8 @@ namespace VectorLab.Research
         private bool showDrivingHud=true,showDrivingDiagnostics;
         private bool scriptedDrive;
         private float scriptedThrottle,scriptedReverse,scriptedBrake,scriptedSteer;
+        // The menu check keeps to the road at a steady pace; straight on it met a tree sooner or later.
+        private bool scriptedRoad;
         private bool gamepadEnabled,gamepadArmed,gamepadConnected;
         private const string PadProfileKey="VectorLab.GamepadProfile.v1";
         private SpatialGamepadProfile padProfile=new SpatialGamepadProfile(),padDraft;
@@ -358,6 +360,7 @@ namespace VectorLab.Research
         private float cameraFree=1;
         private readonly CameraShake cameraShake=new CameraShake();
         private readonly CameraLead cameraLead=new CameraLead();
+        private readonly CameraSwing cameraSwing=new CameraSwing();
         private float shakeMost;
         private RefinedDrivingAudio drivingAudio;
         private bool soundMuted;
@@ -401,6 +404,7 @@ namespace VectorLab.Research
         // An imported car in place of the sedan; null for the sedan.
         private CarView carView;
         private CarPanels carPanels;
+        private CarScrapes carScrapes;
         private string carName=CarView.None;
         private Material TailLampMaterial=>carView!=null?carView.TailLamp:sedanMaterials[TailLampPanel];
         private Vector3[] sedanVertices;
@@ -960,7 +964,7 @@ namespace VectorLab.Research
                 // Test roads with a shape of their own end with their small pad.
                 track=new RefinedDrivingTrack(drivingScenario,course,spatialSession!=null&&!OpenMapActive&&(spatialSession.Road==null||spatialSession.Road.Terrain!=null));
                 driftMetrics=course!=RefinedDrivingTrack.DriftCourse.None?new SpatialDriftMetrics():null;
-                RestartLap();driftPractice.Restart();drivingAlerts.Clear();cameraLead.Reset();departed=false;
+                RestartLap();driftPractice.Restart();drivingAlerts.Clear();cameraLead.Reset();cameraSwing.Reset();departed=false;
                 outsideTrack=false;
                 powertrain.Reset();steering=0;driveHeading=Vector3.forward;cameraSnap=true;Array.Clear(wheelAngles,0,4);
             }
@@ -998,7 +1002,7 @@ namespace VectorLab.Research
             if(car!=null)
             {
                 carView=new CarView(car,model,transform,(name,color)=>MakeMaterial(name,color));
-                if(drivingMode)carView.Panels=carPanels=new CarPanels(car,spatialSession);
+                if(drivingMode){carView.Panels=carPanels=new CarPanels(car,spatialSession);carView.Scrapes=carScrapes=new CarScrapes(spatialSession);}
                 foreach(var panel in panels)panel.SetActive(false);
             }
             else if(sedanSource!=null)CreateSedan();
@@ -1168,6 +1172,11 @@ namespace VectorLab.Research
                 float gas=scriptedDrive?scriptedThrottle:Mathf.Max(forwardKey?1:0,padReverse?0:PadGas);
                 float reverse=scriptedDrive?scriptedReverse:Mathf.Max(reverseKey?1:0,padReverse?PadGas:0);
                 float desired=scriptedDrive?scriptedSteer:(rightKey||leftKey?(rightKey?1:0)-(leftKey?1:0):PadSteer);
+                if(scriptedDrive&&scriptedRoad&&MeadowActive)
+                {
+                    float aside=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;desired=Mathf.Clamp(6*(Mathf.Atan2(aside,8)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
+                    if(DrivingForwardSpeed>14)gas=0;
+                }
                 if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
                 float signed=DrivingForwardSpeed;
                 float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,PadStop);
@@ -1242,8 +1251,9 @@ namespace VectorLab.Research
                     wheelAngles[i]=(wheelAngles[i]+(float)(angular*Dt*Mathf.Rad2Deg))%360f;
                 }
                 if(spatialSession!=null){spatialSnapshots.Capture(spatialSession,wheelAngles);var going=(solver.Velocity(14)+solver.Velocity(15))*.5f;var ahead=DriveForward();cameraShake.Step(going,ahead,Dt);
-                    cameraLead.Step(Vector3.Dot(going,ahead),Vector3.Dot(going,Vector3.Cross(Vector3.up,ahead)),Dt);}
+                    cameraLead.Step(Vector3.Dot(going,ahead),Vector3.Dot(going,Vector3.Cross(Vector3.up,ahead)),Dt);cameraSwing.Step(ahead.x,ahead.z,Dt);}
                 DrivingEffectsSlot.Current?.Step();
+                carScrapes?.Step();
                 if(carPanels!=null){carPanels.Step(components);if(carPanels.Knock>0)pendingImpact=Mathf.Max(pendingImpact,carPanels.Knock*.6f);}
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
@@ -2002,7 +2012,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){ForgetTown();radio.Dispose();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
+        private void OnDestroy(){ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             VideoMemory.Spare();
@@ -2033,15 +2043,18 @@ namespace VectorLab.Research
             if(PlaceFootCamera()){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return;}
             float speed=spatialPoseInterpolated?spatialSnapshots.Speed(spatialRenderAlpha):DrivingForwardSpeed;
             if(DriverCamera(speed)){BlendView();return;}
-            // Where the car slides to, a little; exactly behind it as long as it does not.
-            if((gameSettings==null||gameSettings.SlideView)&&cameraMode!=RefinedDrivingHandling.CameraMode.Overhead)
-                heading=Quaternion.AngleAxis(cameraLead.At(spatialPoseInterpolated?spatialRenderAlpha:1),Vector3.up)*heading;
+            // Round the car a little later than it turns, and towards where it slides to.
+            if(cameraMode!=RefinedDrivingHandling.CameraMode.Overhead)
+            {
+                float share=spatialPoseInterpolated?spatialRenderAlpha:1;
+                heading=Quaternion.AngleAxis(cameraSwing.At(share)+(gameSettings==null||gameSettings.SlideView?cameraLead.At(share):0),Vector3.up)*heading;
+            }
             var pose=RefinedDrivingHandling.CameraTarget(center,heading,speed,cameraMode);
             float calm=RefinedDrivingHandling.CameraTarget(center,heading,0,cameraMode).Fov;
             pose=new RefinedDrivingHandling.CameraPose(pose.Position,pose.Look,calm+(pose.Fov-calm)*(gameSettings?.SpeedView??1));
             var activeRoad=spatialSession?.Road;
             pose=RefinedDrivingHandling.ConstrainCamera(pose,activeRoad);
-            // Fixed to the car: nothing trails behind it or catches up.
+            // Always as far from the car: along the road nothing trails behind it or catches up.
             if(cameraSnap)cameraFree=0;
             cameraSnap=false;cameraOrbit.Step(Time.unscaledDeltaTime,speed);drivingCamera.fieldOfView=pose.Fov;
             var view=cameraOrbit.Apply(pose,center);
@@ -3097,7 +3110,7 @@ namespace VectorLab.Research
             if(obstacleMaterial!=null)Destroy(obstacleMaterial);obstacleMaterial=null;
             if(beamMaterial!=null)Destroy(beamMaterial);beamMaterial=null;
             beamVertices=null;beamIndices=null;
-            carView?.Release();carView=null;carPanels=null;
+            carView?.Release();carView=null;carPanels=null;carScrapes=null;
             if(sedanObject!=null){sedanObject.SetActive(false);Destroy(sedanObject);}sedanObject=null;
             if(sedanMesh!=null)Destroy(sedanMesh);sedanMesh=null;
             if(sedanMaterials!=null)foreach(var mat in sedanMaterials)if(mat!=null)Destroy(mat);

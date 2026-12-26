@@ -75,6 +75,32 @@ namespace VectorLab.Research
             late=Time.unscaledTime+20;while(Time.unscaledTime<late&&running&&drivingAlerts.Now!=DrivingAlerts.Help.Undriveable)yield return null;
             MenuCheckRequire(drivingAlerts.Now==DrivingAlerts.Help.Undriveable,"Says that the car cannot go on: "+drivingAlerts.Now+" at "+DrivingForwardSpeed);showDrivingHud=false;yield return MenuCheckPicture(folder,"13-crash-hidden");showDrivingHud=true;
             scriptedThrottle=0;ResetPreview();RunPreview();yield return null;yield return null;MenuCheckRequire(drivingAlerts.Shown.Count==0&&drivingAlerts.Now==DrivingAlerts.Help.None,"No old message after a reset");
+            // The same crash from the seat: the head goes down with it and comes up again.
+            if(carView!=null)
+            {
+                cameraMode=RefinedDrivingHandling.CameraMode.Driver;cameraSnap=true;scriptedThrottle=1;late=Time.unscaledTime+25;float Tilt()=>Mathf.DeltaAngle(0,drivingCamera.transform.eulerAngles.x);
+                float level=0,fast=0,deep=0,downAt=0;while(Time.unscaledTime<late&&running&&cameraShake.Nod<4)
+                {
+                    if(completed<8){var push=DriveForward()*4;for(int n=0;n<model.NodeCount;n++)solver.ApplyImpulse(n,push*model.Node(n).Mass);for(int c=0;c<4;c++)spatialSession.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)c,push*RefinedSpatialSuspension.WheelMass);}
+                    if(cameraShake.Nod<.5f)level=Tilt();fast=Mathf.Max(fast,DrivingForwardSpeed);yield return null;
+                }
+                float hit=Time.unscaledTime;bool shot=false;
+                while(Time.unscaledTime<hit+3&&(Time.unscaledTime<hit+.3f||cameraShake.Nod>1.5f)){if(Tilt()-level>deep){deep=Tilt()-level;downAt=Time.unscaledTime-hit;}if(!shot&&Time.unscaledTime>hit+.12f){shot=true;yield return MenuCheckPicture(folder,"13-seat-down");}else yield return null;}
+                float up=Time.unscaledTime-hit;Debug.Log(System.FormattableString.Invariant($"VECTOR LAB SEAT CRASH | {fast:F1} m/s, view {deep:F0} degrees down after {downAt:F2} s, up after {up:F2} s"));
+                MenuCheckRequire(deep>10&&up<2.5f,"The view goes down in a crash and comes up: "+deep+" degrees, "+up+" s");yield return MenuCheckPicture(folder,"13-seat-up");
+                cameraMode=RefinedDrivingHandling.CameraMode.Chase;cameraSnap=true;scriptedThrottle=0;
+                // Back from the wall, and how the front looks now.
+                scriptedReverse=1;yield return new WaitForSecondsRealtime(2.2f);scriptedReverse=0;scriptedBrake=1;yield return new WaitForSecondsRealtime(.8f);
+                foreach(int side in new[]{-155,-125,90}){cameraOrbit.Center();cameraOrbit.Turn(side,-4);cameraSnap=true;yield return MenuCheckPicture(folder,"14-crushed-"+side);}cameraOrbit.Center();
+                // Along a wall: the paint of that side comes off.
+                scriptedBrake=0;ResetPreview();RunPreview();yield return null;var wall=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.CrashArea).Obstacles[0];float edge=Mathf.Min(wall.Min.z,wall.Max.z);
+                var from=new Vector3(Mathf.Min(wall.Min.x,wall.Max.x)-2.5f,DrivingCenter.y,edge-1.6f);Debug.Log("VECTOR LAB SCRAPE | wall "+wall.Min+" "+wall.Max+", from "+from);
+                spatialSession.Put(from,.10,12);yield return new WaitForSecondsRealtime(.9f);scriptedBrake=1;yield return new WaitForSecondsRealtime(1.5f);
+                // In plain daylight, both sides.
+                double clock=hour;SetHour(13);yield return new WaitForSecondsRealtime(.6f);
+                foreach(int side in new[]{-80,80,125}){cameraOrbit.Center();cameraOrbit.Turn(side,-4);cameraSnap=true;yield return MenuCheckPicture(folder,"14-scraped-"+side);}cameraOrbit.Center();
+                int rubbed=carView.WornCount;Debug.Log("VECTOR LAB SCRAPED | "+rubbed+" vertices, car at "+DrivingCenter+carView.WornPlaces);SetHour(clock);MenuCheckRequire(rubbed>200,"Paint is rubbed off along a wall: "+rubbed);scriptedBrake=0;ResetPreview();RunPreview();yield return new WaitForSecondsRealtime(.5f);MenuCheckRequire(carView.WornCount==0,"And whole after a reset");
+            }
             gameSettings.Gears=gears;spatialManualTransmission=gameSettings.Manual;spatialMap=map;ResetPreview();RunPreview();
             // The game keeps the map it is on as the last one, a frame later.
             yield return null;yield return null;PausePreview();

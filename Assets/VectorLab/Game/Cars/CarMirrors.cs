@@ -44,6 +44,7 @@ namespace VectorLab.Research
         private int turn;
         public bool HasCluster=>cluster!=null;
         // Middle of the screen in the dashboard, in the frame of the car.
+        public CarFace MiddleFace{get{if(middle!=null)Follow(middle);return middle?.Shape;}}
         public Vector3? Middle=>middle==null?(Vector3?)null:middle.Shape.Centre;
         private readonly float tailEnd;
         public CarMirrors(Vector3 driver,float tailEnd){this.driver=driver;this.tailEnd=tailEnd;}

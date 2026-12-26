@@ -52,6 +52,8 @@ namespace VectorLab.Research
             public int[][] Kept;
             // Door or lid it belongs to, -1 for the body.
             public int Panel=-1;
+            // Scratches and cracked paint of the sheet metal; null for the rest.
+            public float[] Worn,Way;public Color32[] Marks;public int Renewed;public bool Marked;
             // Glass that opens; a seat moved from where it was made, with its back turned.
             public SideWindow Opens;
             public Vector3 Shift,Origin;
@@ -210,7 +212,7 @@ namespace VectorLab.Research
                 if(part!=null){part=CarModel.Sides(part);if(panel<0)part=CarModel.TakeSteering(part,out steering);}
                 CarModel.Part cabin=null;
                 if(part!=null){var trim=panel<0?CarCabin.Join(CarCabin.Join(CarCabin.Inside(part,car.Plain,style),CarCabin.Trim(car)),car.Plain?null:CarCabin.Underbody()):CarCabin.Join(CarCabin.Door(part,panel,style),CarCabin.Frame(car,panel));cabin=CarCabin.Join(CarCabin.Take(part,out part),trim);style.Dress(cabin);}
-                if(part!=null){var piece=Bent("Car body"+at,part,panel);SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
+                if(part!=null){var piece=Bent("Car body"+at,part,panel);var metal=new bool[part.Vertices.Length];foreach(var g in part.Groups)if(g.Role==CarModel.Role.Paint||g.Role==CarModel.Role.Trim||g.Role==CarModel.Role.Plain)foreach(int i in g.Indices)metal[i]=true;piece.Skin.MakeSheet(v=>metal[v]);piece.Worn=new float[metal.Length];piece.Way=new float[metal.Length];piece.Marks=new Color32[metal.Length];SetUv(piece.Mesh,part);body??=piece;mirrors.Take(part,piece.Skin,piece.Object.transform,panel<0,panel<0?Housing():null);}
                 if(cabin!=null&&panel<0)
                 {
                     cabin=DriverSeat.Take(cabin,out var low,out var high);
@@ -307,22 +309,52 @@ namespace VectorLab.Research
             }
             wheelMeshes[i].vertices=wheelVertices;
         }
+        public CarScrapes Scrapes;
+        // For pictures: the left half rubbed and the right one cracked that much.
+        public void TestWear(float much){foreach(var piece in pieces)if(piece.Worn!=null){for(int v=0;v<piece.Worn.Length;v++){bool left=piece.Skin.Rest[v].x<0;piece.Worn[v]=left?much:0;piece.Skin.Creased[v]=left?0:much;piece.Way[v]=.5f;piece.Marks[v]=new Color32((byte)(left?255:255-255*much),(byte)(left?255-255*much:255),128,255);}piece.Marked=true;piece.Mesh.SetColors(piece.Marks);}}
+        // Where it is rubbed, for the record of a check.
+        public string WornPlaces
+        {
+            get
+            {
+                string all="";
+                foreach(var piece in pieces)
+                {
+                    if(piece.Worn==null)continue;int n=0,hard=0;var middle=Vector3.zero;for(int v=0;v<piece.Worn.Length;v++){if(piece.Worn[v]<=.05f)continue;n++;if(piece.Worn[v]>.5f)hard++;middle+=piece.Skin.Rest[v];}
+                    if(n>0)all+=FormattableString.Invariant($" [{n} of {piece.Worn.Length}, {hard} deep, at {middle.x/n:F2} {middle.y/n:F2} {middle.z/n:F2}]");
+                }
+                return all;
+            }
+        }
+        public int WornCount{get{int n=0;foreach(var piece in pieces)if(piece.Worn!=null)foreach(float w in piece.Worn)if(w>.05f)n++;return n;}}
+        private float scrapedAt;
+        // Red: cracked where it is folded; green: rubbed; blue: which way. All from 255 down, as a mesh without colours counts as white.
+        private void Wear(Piece piece,bool look,bool bent)
+        {
+            if(Scrapes!=null&&piece.Renewed!=Scrapes.Renewed){piece.Renewed=Scrapes.Renewed;if(piece.Marked){Array.Clear(piece.Worn,0,piece.Worn.Length);bent=true;}}
+            if(look)bent|=Scrapes.Mark(piece.Skin,piece.Worn,piece.Way);if(!bent)return;
+            var creased=piece.Skin.Creased;bool any=false;
+            for(int v=0;v<creased.Length;v++){byte r=(byte)(255-255*creased[v]),g=(byte)(255-255*piece.Worn[v]);any|=(r&g)!=255;piece.Marks[v]=new Color32(r,g,(byte)(255*piece.Way[v]),255);}
+            if(any||piece.Marked)piece.Mesh.SetColors(piece.Marks);piece.Marked=any;
+        }
         // Share runs from the tick before to the last one, as the pose does.
         public void Pose(Func<int,Vector3> position,RefinedComponentGraph parts,float share=1)
         {
+            bool look=Scrapes!=null&&Scrapes.Fresh&&Time.unscaledTime>=scrapedAt;if(look)scrapedAt=Time.unscaledTime+.1f;
             foreach(var piece in pieces)
             {
                 // A panel that came off keeps the shape it had.
                 bool loose=Panels!=null&&piece.Panel>=0&&Panels[piece.Panel]==CarPanels.State.Loose;
                 bool changed=!loose&&piece.Skin.Follow(position,parts);var frame=piece.Skin.Frame;var origin=piece.Skin.Origin;
                 if(Panels!=null&&piece.Panel>=0)Panels.Pose(piece.Panel,share,origin,frame,out origin,out frame);
-                piece.Origin=origin;piece.Turned=Quaternion.LookRotation(frame.Z,frame.Y);piece.Place();
+                piece.Origin=origin;piece.Turned=Quaternion.LookRotation(frame.Z,frame.Y);piece.Place();if(piece.Worn!=null)Wear(piece,look&&!loose,changed);
                 if(!changed&&(topology>=0||loose))continue;
                 piece.Mesh.SetVertices(piece.Skin.Vertices);piece.Mesh.SetNormals(piece.Skin.Normals);
                 Vector3 lo=piece.Skin.Vertices[0],hi=lo;
                 for(int i=0;i<piece.Skin.VertexCount;i+=16){lo=Vector3.Min(lo,piece.Skin.Vertices[i]);hi=Vector3.Max(hi,piece.Skin.Vertices[i]);}
                 var bounds=new Bounds((lo+hi)*.5f,hi-lo+Vector3.one*.6f);piece.Mesh.bounds=bounds;
             }
+            if(look)Scrapes.Taken();
             links?.Follow(body.Object.transform);
             long now=parts==null?0:parts.RebuildCount;
             if(now==topology)return;
@@ -408,6 +440,8 @@ namespace VectorLab.Research
             cellBuffer.SetData(drops.Cells);glassMaterial.SetFloat(LeftId,drops.Count>0?1:0);
         }
         public bool HasCluster=>mirrors.HasCluster;
+        // Its place in the frame of the car, also after a crash.
+        public CarFace ScreenFace=>mirrors.MiddleFace;
         public Vector3 Screen=>mirrors.Middle??Knob+new Vector3(0,.25f,.35f);
         // The picture settings are copied to the cameras of the mirrors when they change.
         public void RenewMirrors()=>mirrorsReady=false;

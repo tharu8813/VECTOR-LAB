@@ -41,11 +41,11 @@ namespace VectorLab.Research
         private const float PointsPerMetre=1060;
         private Vector2 ScreenSize=>carView.Style.Original?new Vector2(360,180):new Vector2(Mathf.Round(carView.Style.ScreenWide*2*PointsPerMetre),Mathf.Round(carView.Style.ScreenHigh*2*PointsPerMetre));
 
-        private readonly Dictionary<int,GUIStyle> screenStyles=new Dictionary<int,GUIStyle>();private float screenStyleSize;
+        private readonly Dictionary<(int,float),GUIStyle> screenStyles=new Dictionary<(int,float),GUIStyle>();
         private Vector2 screenPull;private Vector3 screenVelocity;private float screenPullTime;private double screenPullTick;
         private GUIStyle Letter(int size,TextAnchor anchor,bool number,bool bold)
         {
-            if(screenStyleSize!=menuScale){screenStyles.Clear();screenStyleSize=menuScale;}int key=size*64+(int)anchor*4+(number?2:0)+(bold?1:0);
+            if(screenStyles.Count>240)screenStyles.Clear();var key=(size*64+(int)anchor*4+(number?2:0)+(bold?1:0),menuScale);
             if(!screenStyles.TryGetValue(key,out var s)||s.font==null)
             {s=new GUIStyle(menuLabel){font=number?numberFont:menuFont,fontSize=Mathf.Max(7,Mathf.RoundToInt(size*menuScale)),alignment=anchor,fontStyle=bold?FontStyle.Bold:FontStyle.Normal};screenStyles[key]=s;}
             return s;

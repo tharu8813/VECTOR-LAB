@@ -46,7 +46,42 @@ namespace VectorLab.Research
         private readonly Vector3[] live,bent;
         private readonly Vector3 cabinCenter;
         private readonly int[] bentOwner;
+        // The nodes round each one, by which it is seen how that spot has turned. The sheet there turns with it instead of being
+        // pulled out between nodes that went different ways, as rubber would be.
+        private const int Neighbours=9;
+        private readonly int[] around;
+        private readonly Turn[] turns;
+        // The end of the car a spot lies behind: the outermost nodes nearest to its line, and how much of their way it shares.
+        // For nodes, and for vertices also the change of that along both tangents and along the car.
+        private readonly int[] ends,tips;
+        private readonly float[] shares,parts0,partsT,partsB,partsZ;
+        private const int Ends=6;
+        private const float Hull=.7f;
+        private readonly Vector3[] offsets;
+        private readonly float[] ways;
+        // The way the skin folds out where it is sheet metal, zero where it is not. Null for none of it.
+        private Vector3[] sheet;
+        // How each spot is pushed together or drawn out, as a square of lengths in the frame it was made in: xx yy zz, xy yz zx.
+        private readonly Vector3[] square,skew;
+        public bool Folds=>sheet!=null;
+        // Metal: 1 where the skin is sheet, 0 for glass and lamps. Points that lie on one another fold alike, or the seams would gape.
+        public void MakeSheet(Func<int,bool> metal)
+        {
+            sheet=new Vector3[VertexCount];var spots=new System.Collections.Generic.Dictionary<(int,int,int),(Vector3 Way,bool Metal)>();
+            (int,int,int) Spot(int v)=>((int)Math.Round(Rest[v].x*2000),(int)Math.Round(Rest[v].y*2000),(int)Math.Round(Rest[v].z*2000));
+            for(int v=0;v<VertexCount;v++){var at=Spot(v);bool m=metal(v);spots[at]=spots.TryGetValue(at,out var had)?(had.Way+RestNormals[v],had.Metal&&m):(RestNormals[v],m);}
+            for(int v=0;v<VertexCount;v++)
+            {
+                var spot=spots[Spot(v)];if(!spot.Metal)continue;var q=Rest[v]+shift;var outward=(q-new Vector3(0,.55f,Math.Max(-1.6f,Math.Min(1.4f,q.z)))).normalized;
+                var way=spot.Way;if(way.magnitude<.25f)way=outward;way=way.normalized;sheet[v]=Vector3.Dot(way,outward)<0?-way:way;
+            }
+        }
+        // How far each spot is folded, 0 to 1, for the paint that cracks there.
+        public float[] Creased{get;private set;}
         private bool dirty=true;
+        private int main;
+        // Nothing but the give of driving, a few millimetres: no spot turned, no end pushed in.
+        private bool calm;
         // Runs Bend over all vertices; the game installs a parallel one.
         // A few points only, perhaps on another thread: done at once.
         public bool Small;
@@ -85,6 +120,41 @@ namespace VectorLab.Research
                 }
             }
             for(int i=0;i<n;i++){TurnX[i]=Turn.None.X;TurnY[i]=Turn.None.Y;TurnZ[i]=Turn.None.Z;}
+            around=new int[n*Neighbours];turns=new Turn[n];offsets=new Vector3[n];ways=new float[n];square=new Vector3[n];skew=new Vector3[n];Creased=new float[count];
+            for(int i=0;i<n;i++)
+            {
+                turns[i]=Turn.None;for(int k=0;k<Neighbours;k++)
+                {
+                    int best=-1;float least=float.MaxValue;
+                    for(int j=0;j<outers;j++){int id=near[j];float d=(Anchors[id]-Anchors[i]).sqrMagnitude;if(d>=least)continue;bool had=false;for(int m=0;m<k&&!had;m++)had=around[i*Neighbours+m]==id;if(!had){least=d;best=id;}}
+                    around[i*Neighbours+k]=best;
+                }
+            }
+            float nose=0,rear=0;foreach(var a in Anchors){nose=Math.Max(nose,a.z);rear=Math.Min(rear,a.z);}
+            var front=new System.Collections.Generic.List<int>();var back=new System.Collections.Generic.List<int>();
+            for(int i=0;i<outers;i++){float z=Anchors[near[i]].z;if(z>nose-.03f)front.Add(near[i]);else if(z<rear+.03f)back.Add(near[i]);}
+            ends=new int[n*Ends];shares=new float[n*Ends];tips=new int[count*Ends];parts0=new float[count*Ends];partsT=new float[count*Ends];partsB=new float[count*Ends];partsZ=new float[count*Ends];
+            var far=new float[Ends+1];var tip=new int[Ends+1];var some=new float[Ends];
+            void Behind(Vector3 p)
+            {
+                var all=p.z>0?front:back;for(int k=0;k<=Ends;k++){far[k]=float.MaxValue;tip[k]=-1;}
+                foreach(int id in all){float dx=Anchors[id].x-p.x,dy=Anchors[id].y-p.y,d=dx*dx+dy*dy;if(d>=far[Ends])continue;int k=Ends;while(k>0&&d<far[k-1]){far[k]=far[k-1];tip[k]=tip[k-1];k--;}far[k]=d;tip[k]=id;}
+            }
+            void Part(Vector3 p,float[] to,int at)
+            {
+                float room=Math.Abs(p.z>0?nose:rear)-Hull,s=(Math.Abs(p.z)-Hull)/room;for(int k=0;k<Ends;k++)to[at+k]=0;if(s<=0||tip[Ends]<0||room<.3f)return;
+                s=s<1?(float)Math.Pow(s,1.7):1;float reach=0,sum=0;{float dx=Anchors[tip[Ends]].x-p.x,dy=Anchors[tip[Ends]].y-p.y;reach=Math.Max(.04f,dx*dx+dy*dy);}
+                for(int k=0;k<Ends;k++){float dx=Anchors[tip[k]].x-p.x,dy=Anchors[tip[k]].y-p.y,w=Math.Max(0,1-(dx*dx+dy*dy)/reach);w*=w*w;to[at+k]=w;sum+=w;}
+                for(int k=0;k<Ends;k++)to[at+k]=sum>1e-6f?to[at+k]*s/sum:s/Ends;
+            }
+            for(int i=0;i<n;i++){if(!outer[i])continue;Behind(Anchors[i]);Part(Anchors[i],shares,i*Ends);for(int k=0;k<Ends;k++)ends[i*Ends+k]=Math.Max(0,tip[k]);}
+            for(int v=0;v<count;v++)
+            {
+                var p=vertices[v]+shift;p=new Vector3(p.x*size.x,p.y*size.y,p.z*size.z);Behind(p);int at=v*Ends;Part(p,parts0,at);for(int k=0;k<Ends;k++)tips[at+k]=Math.Max(0,tip[k]);
+                const float step=.01f;
+                void Along(Vector3 way,float[] to){Part(p+way*step,to,at);Part(p-way*step,some,0);for(int k=0;k<Ends;k++)to[at+k]=(to[at+k]-some[k])/(2*step);}
+                Along(Tangents[v],partsT);Along(Bitangents[v],partsB);Along(new Vector3(0,0,1),partsZ);
+            }
             Array.Copy(vertices,Vertices,count);Array.Copy(normals,Normals,count);
         }
         private const int Cabin=35;
@@ -114,7 +184,7 @@ namespace VectorLab.Research
         // Takes over the pose. True when the shape has to be drawn again.
         public bool Follow(Func<int,Vector3> position,RefinedComponentGraph parts)
         {
-            Split=parts!=null&&parts.ComponentCount>1;int main=Split?parts.MainComponent:0;
+            Split=parts!=null&&parts.ComponentCount>1;main=Split?parts.MainComponent:0;
             var center=Vector3.zero;int count=0;
             for(int i=0;i<live.Length;i++)
             {
@@ -137,6 +207,7 @@ namespace VectorLab.Research
                 if((live[i]-bent[i]).sqrMagnitude>Visible*Visible||Owner[i]!=bentOwner[i])changed=true;
             }
             if(!changed)return false;
+            Array.Copy(live,bent,live.Length);calm=!Split;for(int i=0;i<live.Length&&calm;i++)calm=!outer[i]||Moves[i].sqrMagnitude<6e-5f;if(!calm)Crumple();
             for(int c=0;c<live.Length;c++)
             {
                 TurnX[c]=Turn.None.X;TurnY[c]=Turn.None.Y;TurnZ[c]=Turn.None.Z;
@@ -146,10 +217,28 @@ namespace VectorLab.Research
                 var turn=count<3?Turn.None:Fit(o,live.Length,center/count,restCenter/count,Turn.None);
                 TurnX[o]=turn.X;TurnY[o]=turn.Y;TurnZ[o]=turn.Z;
             }
-            Array.Copy(live,bent,live.Length);Array.Copy(Owner,bentOwner,Owner.Length);
+            for(int i=0;i<live.Length&&!calm;i++)
+            {
+                if(!outer[i])continue;
+                int o=Owner[i];bool own=Split&&o!=main;var whole=own?new Turn(TurnX[o],TurnY[o],TurnZ[o]):Turn.None;
+                turns[i]=Spot(i,whole);offsets[i]=live[i]-turns[i].Apply(Anchors[i]);
+            }
+            Array.Copy(Owner,bentOwner,Owner.Length);
             dirty=false;Bends++;
             if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
             return true;
+        }
+        // A car gives way from its end inwards: bumper, lamps and the edge of the bonnet first, the scuttle last. The solver pushes the
+        // stiff nose back as a block and bends what is behind it; here the same way is shared out over the length of the front. What is
+        // left over at the nodes is bent as everywhere else.
+        private void Crumple()
+        {
+            for(int i=0;i<live.Length;i++){float inward=Anchors[i].z>0?-1:1,z=outer[i]&&Owner[i]==main?live[i].z-Anchors[i].z:0;ways[i]=z*inward>0?z:0;}
+            for(int i=0;i<live.Length;i++)
+            {
+                if(!outer[i]||Owner[i]!=main)continue;float shared=0;for(int k=0;k<Ends;k++)shared+=ways[ends[i*Ends+k]]*shares[i*Ends+k];if(shared==0)continue;
+                float inward=Anchors[i].z>0?-1:1,own=live[i].z-Anchors[i].z,left=(own-shared)*inward;live[i].z=Anchors[i].z+(left>0?0:own-shared);
+            }
         }
         // True when a lower node already stands for this part.
         private bool OwnedBefore(int node){for(int i=0;i<node;i++)if(outer[i]&&Owner[i]==Owner[node])return true;return false;}
@@ -162,7 +251,10 @@ namespace VectorLab.Research
                 if(!outer[i]||Owner[i]!=part)continue;
                 Vector3 q=Anchors[i]-restCenter,p=live[i]-center;ax+=p*q.x;ay+=p*q.y;az+=p*q.z;
             }
-            var turn=start;
+            return Settle(start,ax,ay,az);
+        }
+        private static Turn Settle(Turn turn,Vector3 ax,Vector3 ay,Vector3 az)
+        {
             // Turns towards the moment that is left until none is.
             for(int pass=0;pass<60;pass++)
             {
@@ -176,31 +268,106 @@ namespace VectorLab.Research
             }
             return turn;
         }
+        // How the sheet round a node has turned.
+        private Turn Spot(int node,Turn start)
+        {
+            square[node]=new Vector3(1,1,1);skew[node]=Vector3.zero;Vector3 center=Vector3.zero,rest=Vector3.zero;int count=0;float moved=0;
+            for(int k=0;k<Neighbours;k++)
+            {
+                int i=around[node*Neighbours+k];if(Owner[i]!=Owner[node])continue;center+=live[i];rest+=Anchors[i];count++;
+            }
+            if(count<4)return start;center/=count;rest/=count;
+            Vector3 ax=Vector3.zero,ay=Vector3.zero,az=Vector3.zero;float flat=0;
+            for(int k=0;k<Neighbours;k++)
+            {
+                int i=around[node*Neighbours+k];if(Owner[i]!=Owner[node])continue;
+                Vector3 q=Anchors[i]-rest,p=live[i]-center;ax+=p*q.x;ay+=p*q.y;az+=p*q.z;flat+=q.sqrMagnitude;moved=Math.Max(moved,(p-start.Apply(q)).sqrMagnitude);
+            }
+            // Neighbours nearly on one line say nothing about the turn round it: held back a little to the whole part.
+            float hold=flat*.04f;ax+=start.X*hold;ay+=start.Y*hold;az+=start.Z*hold;
+            if(moved<1e-6f)return start;var turn=Settle(start,ax,ay,az);if(sheet!=null)Measure(node,turn,center,rest,flat);return turn;
+        }
+        // The even change of shape nearest to what the nodes round this one did.
+        private void Measure(int node,Turn turn,Vector3 center,Vector3 rest,float size)
+        {
+            // Lengths of q, with a little of every direction so that a flat ring of nodes has an answer too.
+            float hold=size*.06f,xx=hold,yy=hold,zz=hold,xy=0,yz=0,zx=0;Vector3 ax=turn.X*hold,ay=turn.Y*hold,az=turn.Z*hold;
+            for(int k=0;k<Neighbours;k++)
+            {
+                int i=around[node*Neighbours+k];if(Owner[i]!=Owner[node])continue;Vector3 q=Anchors[i]-rest,p=live[i]-center;
+                ax+=p*q.x;ay+=p*q.y;az+=p*q.z;xx+=q.x*q.x;yy+=q.y*q.y;zz+=q.z*q.z;xy+=q.x*q.y;yz+=q.y*q.z;zx+=q.z*q.x;
+            }
+            float a=yy*zz-yz*yz,b=yz*zx-xy*zz,c=xy*yz-yy*zx,det=xx*a+xy*b+zx*c;if(!(det>1e-12f))return;float d=xx*zz-zx*zx,e=xy*zx-xx*yz,f=xx*yy-xy*xy;
+            Vector3 fx=(ax*a+ay*b+az*c)/det,fy=(ax*b+ay*d+az*e)/det,fz=(ax*c+ay*e+az*f)/det;
+            square[node]=new Vector3(fx.sqrMagnitude,fy.sqrMagnitude,fz.sqrMagnitude);skew[node]=new Vector3(Vector3.Dot(fx,fy),Vector3.Dot(fy,fz),Vector3.Dot(fz,fx));
+        }
         public void Bend(int from,int to)
         {
+            if(calm)
+            {
+                for(int v=from;v<to;v++)
+                {
+                    int at=v*Influences;Vector3 move=Vector3.zero,dt=Vector3.zero,db=Vector3.zero;
+                    for(int k=0;k<Influences;k++){var m=Moves[Ids[at+k]];move+=m*Weights[at+k];dt+=m*AlongT[at+k];db+=m*AlongB[at+k];}
+                    Vertices[v]=Rest[v]+move;Normals[v]=Upright(Tangents[v]+dt,Bitangents[v]+db,RestNormals[v]);Creased[v]=0;
+                }
+                return;
+            }
             for(int v=from;v<to;v++)
             {
-                int at=v*Influences,part=Owner[Ids[at]];
-                Vector3 move=Vector3.zero,dt=Vector3.zero,db=Vector3.zero;
-                if(!Split)
-                {
-                    for(int k=0;k<Influences;k++){var m=Moves[Ids[at+k]];move+=m*Weights[at+k];dt+=m*AlongT[at+k];db+=m*AlongB[at+k];}
-                    Vertices[v]=Rest[v]+move;Normals[v]=Upright(Tangents[v]+dt,Bitangents[v]+db,RestNormals[v]);continue;
-                }
-                // Only nodes of the part the nearest one belongs to.
-                float sum=0,sumT=0,sumB=0;
-                Vector3 x=TurnX[part],y=TurnY[part],z=TurnZ[part];
-                Vector3 Turned(Vector3 q)=>x*q.x+y*q.y+z*q.z;
+                int at=v*Influences,part=Owner[Ids[at]];var q=Rest[v]+shift;Vector3 t=Tangents[v],b=Bitangents[v],up=RestNormals[v];
+                Vector3 p=Vector3.zero,wide=Vector3.zero,slant=Vector3.zero,dt=Vector3.zero,db=Vector3.zero,x=Vector3.zero,y=Vector3.zero,z=Vector3.zero;float sum=0,sumT=0,sumB=0;
                 for(int k=0;k<Influences;k++)
                 {
-                    int id=Ids[at+k];if(Owner[id]!=part)continue;
-                    var a=Anchors[id];var m=Moves[id]+a-Turned(a);float w=Weights[at+k];
-                    move+=m*w;dt+=m*AlongT[at+k];db+=m*AlongB[at+k];sum+=w;sumT+=AlongT[at+k];sumB+=AlongB[at+k];
+                    // Only nodes of the part the nearest one belongs to.
+                    int id=Ids[at+k];if(Split&&Owner[id]!=part)continue;
+                    var turn=turns[id];var here=turn.Apply(q)+offsets[id]-q;float w=Weights[at+k],wt=AlongT[at+k],wb=AlongB[at+k];
+                    p+=here*w;dt+=here*wt;db+=here*wb;x+=turn.X*w;y+=turn.Y*w;z+=turn.Z*w;sum+=w;sumT+=wt;sumB+=wb;if(sheet!=null){wide+=square[id]*w;slant+=skew[id]*w;}
                 }
-                if(!(sum>1e-6f)){int id=Ids[at];var a=Anchors[id];move=Moves[id]+a-Turned(a);sum=1;dt=db=Vector3.zero;sumT=sumB=0;}
-                move/=sum;dt=(dt-move*sumT)/sum;db=(db-move*sumB)/sum;
-                Vertices[v]=Turned(Rest[v]+shift)+move-shift;Normals[v]=Upright(Turned(Tangents[v])+dt,Turned(Bitangents[v])+db,Turned(RestNormals[v]));
+                if(!(sum>1e-6f)){wide=new Vector3(1,1,1);slant=Vector3.zero;int id=Ids[at];var turn=turns[id];p=turn.Apply(q)+offsets[id]-q;x=turn.X;y=turn.Y;z=turn.Z;sum=1;dt=db=Vector3.zero;sumT=sumB=0;}
+                p/=sum;dt=(dt-p*sumT)/sum;db=(db-p*sumB)/sum;x/=sum;y/=sum;z/=sum;
+                float deeper=0;
+                if(!Split||part==main){int row=v*Ends;float back=0,backT=0,backB=0;for(int k=0;k<Ends;k++){float way=ways[tips[row+k]];if(way==0)continue;back+=way*parts0[row+k];backT+=way*partsT[row+k];backB+=way*partsB[row+k];deeper+=way*partsZ[row+k];}p.z+=back;dt.z+=backT;db.z+=backB;}
+                Vector3 Turned(Vector3 a)=>x*a.x+y*a.y+z*a.z;
+                var alongT=Turned(t)+dt;var alongB=Turned(b)+db;var normal=Upright(alongT,alongB,Turned(up).normalized);var place=Rest[v]+p;
+                if(sheet!=null)
+                {
+                    Creased[v]=0;var way=sheet[v];wide/=sum;if(deeper!=0){float along=Math.Max(.2f,(float)Math.Sqrt(wide.z)+deeper);wide.z=along*along;}
+                    if(way.sqrMagnitude>.5f&&Fold(q,way,wide,slant/sum,out var was,out float high,out float slope,out float crease))
+                    {var lift=Turned(way).normalized;place+=lift*high;normal=(normal-Turned(was).normalized*(slope*Vector3.Dot(lift,normal))).normalized;Creased[v]=crease;}
+                }
+                Vertices[v]=place;Normals[v]=normal;
             }
+        }
+        // Sheet metal hardly becomes shorter: pushed together it lays itself into folds across that direction, flat between
+        // sharp creases. How far they stand out follows from the length that is missing.
+        public const float FoldLength=.23f,Steepest=.62f;
+        private static readonly Vector3[] Ways={new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1),new Vector3(.7071f,0,.7071f),new Vector3(-.7071f,0,.7071f),new Vector3(0,.7071f,.7071f),new Vector3(0,-.7071f,.7071f)};
+        private static bool Fold(Vector3 q,Vector3 way,Vector3 wide,Vector3 slant,out Vector3 was,out float high,out float slope,out float crease)
+        {
+            was=Vector3.zero;high=slope=crease=0;var t=Vector3.Cross(Math.Abs(way.y)<.9f?new Vector3(0,1,0):new Vector3(1,0,0),way).normalized;var b=Vector3.Cross(way,t);
+            Vector3 Pulled(Vector3 a)=>new Vector3(wide.x*a.x+slant.x*a.y+slant.z*a.z,slant.x*a.x+wide.y*a.y+slant.y*a.z,slant.z*a.x+slant.y*a.y+wide.z*a.z);
+            float tt=Vector3.Dot(t,Pulled(t)),bb=Vector3.Dot(b,Pulled(b)),tb=Vector3.Dot(t,Pulled(b)),half=(tt+bb)*.5f,root=(float)Math.Sqrt((tt-bb)*(tt-bb)*.25f+tb*tb);
+            float missing=1-(float)Math.Sqrt(Math.Max(.05f,half-root));if(missing<.012f)return false;
+            // The direction it was pushed together in.
+            float angle=.5f*(float)Math.Atan2(2*tb,tt-bb)+(float)Math.PI*.5f;was=t*(float)Math.Cos(angle)+b*(float)Math.Sin(angle);
+            float share=Math.Min(1,(missing-.012f)/.04f);missing=Math.Min(missing,.4f);float steep=share*Math.Min(Steepest,(float)Math.Sqrt(1/((1-missing)*(1-missing))-1)),sum=0;
+            // No two folds of a crumpled sheet are alike.
+            float drift=.42f*(float)Math.Sin(q.x*4.1f+q.y*3.7f+1.3f)+.33f*(float)Math.Sin(q.z*3.3f-q.x*3.1f)+.2f*(float)Math.Sin(q.y*6.9f+q.z*2.3f+.6f);
+            for(int k=0;k<Ways.Length;k++)
+            {
+                float with=Vector3.Dot(was,Ways[k]),w=with*with;w*=w;w*=w;if(w<.02f)continue;
+                float turn=Vector3.Dot(q,Ways[k])/FoldLength+drift+k*.37f;
+                high+=w*(Crease(turn,out float one)*FoldLength+Crease(turn*2.63f+drift,out float two)*FoldLength*.1f);slope+=w*Math.Sign(with)*(one+two*.26f);sum+=w;
+            }
+            if(sum<=0)return false;high*=steep/sum;slope*=steep/sum;crease=Math.Min(1,steep*1.6f);return true;
+        }
+        // Up and down between creases with a slope of one, a little round at the creases.
+        private static float Crease(float at,out float slope)
+        {
+            float f=at-(float)Math.Floor(at),up=f<.5f?f:1-f;slope=f<.5f?1:-1;float edge=Math.Min(up,.5f-up);
+            const float round=.05f;if(edge<round){float in01=edge/round;slope*=in01;up=up<.25f?round*.5f+up*up/(2*round):.5f-round*.5f-(.5f-up)*(.5f-up)/(2*round);}
+            return up-.25f;
         }
         // Folded flat: keep the old direction instead of none.
         private static Vector3 Upright(Vector3 t,Vector3 b,Vector3 old)

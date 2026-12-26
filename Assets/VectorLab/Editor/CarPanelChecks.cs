@@ -114,9 +114,10 @@ namespace VectorLab
             Require(r[2].States[0]==CarPanels.State.Swinging&&r[3].States[0]==CarPanels.State.Swinging,"The bonnet springs open and stays on in a town crash");
             for(int i=1;i<6;i++)Require(r[2].States[i]==CarPanels.State.Shut&&r[3].States[i]==CarPanels.State.Shut,"Doors hold in a town crash");
             Require(r[5].States[0]==CarPanels.State.Loose,"The bonnet comes off at 100 km/h");
-            int doors=0;for(int i=2;i<6;i++)if(r[5].States[i]!=CarPanels.State.Shut)doors++;Require(doors>=2,"Doors spring open at 100 km/h");
+            // The front takes the blow: the cabin keeps its shape and its doors, or nobody would get out of it.
+            for(int i=2;i<6;i++)Require(r[4].States[i]==CarPanels.State.Shut,"Doors hold when the front hits a wall at 70 km/h: "+r[4].Text);
             Require(r[6].States[1]!=CarPanels.State.Shut,"The boot springs open when hit from behind");
-            Require(r[7].States[3]!=CarPanels.State.Shut&&r[7].States[2]==CarPanels.State.Shut,"A pole opens the door it hits, not the other side");
+            Require(r[7].States[5]!=CarPanels.State.Shut&&r[7].States[2]==CarPanels.State.Shut&&r[7].States[4]==CarPanels.State.Shut,"A pole opens the door it hits, not the other side: "+r[7].Text);
             foreach(var x in new[]{r[4],r[5],r[7]})Require(x.Lowest>-.12f&&x.Farthest<45,"Loose panels stay on the ground and near: "+x.Lowest+" "+x.Farthest);
             Require(r[10].States[0]==CarPanels.State.Loose&&r[10].Hanging<.05f&&r[10].Left>6,"The car leaves its bonnet behind: "+r[10].Hanging+" m up, "+r[10].Left+" m away");
             Require(r[0].Allocated==0,"Allocates "+r[0].Allocated);

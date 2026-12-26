@@ -97,8 +97,8 @@ namespace VectorLab.Game
             }
             marks=new Layer("Skid marks",parent,shader,0,2990,SkidMarks.Budget*4,true);
             windows=new Layer("Broken glass",parent,shader,2,3000,GlassVertices,false);
-            particles=new Layer("Smoke and sparks",parent,shader,1,3010,EffectParticles.Capacity*4,true);
-            blaze=new GameObject("Engine fire").AddComponent<Light>();blaze.transform.SetParent(parent,false);blaze.type=LightType.Point;
+            particles=new Layer("Smoke and sparks",parent,shader,1,3010,(EffectParticles.Capacity+AirStuff.Count)*4,true);air.Clear();
+            particlesAt=parent;blaze=new GameObject("Engine fire").AddComponent<Light>();blaze.transform.SetParent(parent,false);blaze.type=LightType.Point;
             blaze.lightUnit=UnityEngine.Rendering.LightUnit.Candela;blaze.color=new Color(1,.46f,.13f);blaze.range=16;blaze.shadows=LightShadows.None;blaze.enabled=false;
             glassRevision=-1;rainShader=shader;rainParent=parent;
         }
@@ -107,7 +107,8 @@ namespace VectorLab.Game
             if(blaze!=null)UnityEngine.Object.Destroy(blaze.gameObject);blaze=null;
             effects=null;marks?.Release();windows?.Release();particles?.Release();EndRain();marks=windows=particles=null;
         }
-        public void Step()=>effects?.Step();
+        private Transform particlesAt;
+        public void Step(){DrivingEffects.AirOutside=20-Shader.GetGlobalFloat("_VectorColder");effects?.Step();}
         public void Body(Vector3[] vertices)
         {
             if(effects==null||ownWindows)return;
@@ -140,7 +141,7 @@ namespace VectorLab.Game
                 blaze.transform.localPosition=effects.Hearth+new Vector3(.05f*Mathf.Sin(now*17),.55f,0);blaze.intensity=900*fire*flicker;
             }
             DrawRain(rain,camera,light);
-            DrawMarks(light);DrawParticles(light);if(!ownWindows)DrawWindows(light);
+            DrawMarks(light);Drift(rain,camera);DrawParticles(light);if(!ownWindows)DrawWindows(light);
         }
         private static readonly Vector4[] MarkColors={new Vector4(.004f,.004f,.0045f,.95f),new Vector4(.062f,.036f,.018f,.82f),new Vector4(.045f,.032f,.016f,.82f)};
         private void DrawMarks(Color light)
@@ -166,9 +167,26 @@ namespace VectorLab.Game
             marks.Show(ring.Live*6);if(ring.Live==0)return;
             marks.Material.SetColor(LightId,light);marks.Material.SetFloat(NowId,effects.Now);marks.Material.SetFloat(CountId,ring.Count%1048576);
         }
+        private readonly AirStuff air=new AirStuff();
+        private Vector3 seenBefore;
+        // Leaves and specks in the air go with the clock of the picture; nothing drives by them.
+        private void Drift(float rain,Camera camera)
+        {
+            var road=effects.Road;if(camera==null||camera.targetTexture!=null&&!camera.enabled)return;var eye=camera.transform.position-particlesAt.position;if((eye-seenBefore).sqrMagnitude>900)air.Clear();seenBefore=eye;
+            var ahead=camera.transform.forward;ahead.y=0;ahead=ahead.sqrMagnitude>.01f?ahead.normalized:Vector3.forward;var terrain=road?.Terrain;float trees=terrain==null||terrain.Racing?0:1;
+            float gust=1.2f+.8f*Mathf.Sin(Time.time*.31f)+.6f*Mathf.Sin(Time.time*.83f+1);var wind=new Vector3(.8f,0,.5f)*(Mathf.Max(.2f,gust)*(1+1.5f*rain));
+            air.Step(Time.deltaTime,eye,ahead,effects.Middle,effects.Velocity,wind,trees*(1-.6f*rain),1-Mathf.Clamp01(rain*3),p=>DrivingEffects.Ground(road,p.x,p.z,out _,p.y+.5f).y);
+        }
         private void DrawParticles(Color light)
         {
             var pool=effects.Particles;int v=0;
+            for(int i=0;i<AirStuff.Count;i++)
+            {
+                var t=air[i];if(!t.Alive)continue;bool leaf=AirStuff.Leaf(i);float show=Mathf.Clamp01(t.Age*2.5f)*Mathf.Clamp01((t.Life-t.Age)*1.5f);
+                // Dry yellow, brown and what is left of the green.
+                var color=leaf?new Vector4(Mathf.Lerp(.30f,.16f,t.Tone),Mathf.Lerp(.19f,.13f,t.Tone*t.Tone),.035f,.96f*show):new Vector4(1.05f,1,.86f,.42f*show);
+                for(int k=0;k<4;k++)particles.Vertices[v++]=new Vertex{Position=t.Position,Extra=Vector3.zero,Color=color,Data=new Vector4(k<2?-1:1,(k&1)*2-1,t.Size,leaf?-20-t.Turn%60:-2)};
+            }
             if(pool.Live>0)for(int i=0;i<EffectParticles.Capacity;i++)
             {
                 var p=pool[i];if(!p.Alive)continue;

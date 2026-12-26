@@ -111,7 +111,7 @@ namespace VectorLab
         // The view leans and trembles with the car, little in an ordinary drive and hard in a crash, and comes to rest.
         public static void Shake()
         {
-            var log=new string[2];
+            var log=new string[2];string trembles="";
             System.Threading.Tasks.Parallel.For(0,2,part=>
             {
                 var s=part==0?Car():new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:new RefinedDrivingTrack(RefinedDrivingTrack.Mode.Runway).CreateRoad(),breakable:true,obstacleField:new SpatialObstacleField(new[]{new StaticBoxContact(new Vector3(-6,-1,70),new Vector3(6,3,74))}),car:CarSpec.Gourami);
@@ -133,18 +133,26 @@ namespace VectorLab
                     var start=Drive(1.5,1);Require(start.Mean.z<-.004f,F($"Pressed into the seat: {start.Mean.z*1000:F1} mm"));Drive(9,1);
                     Drive(3,.25f);float speed=s.ForwardSpeed;var cruise=Drive(2,.25f);Require(cruise.Spread>.0001f&&cruise.Most<.012f,F($"A fine tremble at {speed:F0} m/s: {cruise.Spread*1000:F2} mm, {cruise.Most*1000:F1} at most"));
                     var bend=Drive(1.5,.2f,0,.25f);Require(Math.Abs(bend.Mean.x)>.003f&&bend.Most<CameraShake.Reach+.03f&&bend.Mean.x<0,F($"Leaning out of a bend to the right: {bend.Mean.x*1000:F1} mm"));
+                    // Degrees the view behind the car trembles, without its slow lean.
+                    float Tremble(float gas){var turns=new System.Collections.Generic.List<Vector3>();var mean=Vector3.zero;for(int i=0;i<240;i++){Drive(1/120.0,gas);var turn=shake.Behind(1,1).Turn;turns.Add(turn);mean+=turn*(1/240f);}float all=0;foreach(var turn in turns)all+=(turn-mean).sqrMagnitude;return(float)Math.Sqrt(all/240);}
+                    Drive(2,.25f);float quickSpeed=s.ForwardSpeed,quick=Tremble(.25f);Drive(100,0,.35f,0,()=>s.ForwardSpeed<12);Drive(1.5,.1f);float slowSpeed=s.ForwardSpeed,slowly=Tremble(.1f);
+                    Require(slowly>.02f&&quick>slowly*1.3f&&quick<.35f,F($"The road shakes the view: {slowly:F3} degrees at {slowSpeed:F0} m/s, {quick:F3} at {quickSpeed:F0}"));trembles=F($" | behind {slowly:F3} deg at {slowSpeed:F0} m/s, {quick:F3} at {quickSpeed:F0}");Drive(6,1);
                     Drive(2,0);var stop=Drive(1,0,1);Require(shake.Behind(1,1).Shift.magnitude>shake.At(1,1).Shift.magnitude*3,"Seen from behind too");Require(stop.Mean.z>.010f&&stop.Most<.06f,F($"Forward under the brakes: {stop.Mean.z*1000:F1} mm"));
                     Drive(8,0,1);var after=Drive(1,0,1);Require(after.Most<.001f&&shake.Behind(1,1).Shift.magnitude<.004f&&shake.Behind(1,0).Turn.magnitude==0&&shake.At(1,0).Shift.magnitude==0&&shake.Jolt<.01f,F($"Still again: {after.Most*1000:F2} mm"));
                     log[0]=F($"start {start.Mean.z*1000:F0} mm, bend {bend.Mean.x*1000:F0}, brakes {stop.Mean.z*1000:F0}, tremble {cruise.Spread*1000:F2} mm at {speed:F0} m/s");
                 }
                 else
                 {
-                    Drive(12,1,0,0,()=>s.Center.z>66);float speed=s.ForwardSpeed;float jolt=0,far=0;for(int i=0;i<60;i++){far=Math.Max(far,Drive(1/120.0,0).Most);jolt=Math.Max(jolt,shake.Jolt);}
-                    Require(jolt>.35f&&far<.14f,F($"A crash at {speed:F1} m/s: jolt {jolt:F2}, {far*1000:F0} mm"));Drive(4,0,1);var after=Drive(1,0,1);Require(after.Most<.004f,F($"Calm after the crash: {after.Most*1000:F2} mm"));
-                    log[1]=F($"crash at {speed:F0} m/s: jolt {jolt:F2}, {far*1000:F0} mm");
+                    Drive(12,1,0,0,()=>s.Center.z>66);float speed=s.ForwardSpeed;float jolt=0,far=0,deep=0,back=0;int lowest=0,up=0;for(int i=0;i<240;i++){far=Math.Max(far,Drive(1/120.0,0).Most);jolt=Math.Max(jolt,shake.Jolt);if(shake.Nod>deep){deep=shake.Nod;lowest=i;}if(up==0&&i>lowest&&deep>5&&shake.Nod<deep*.2f)up=i;back=Math.Min(back,shake.Nod);}
+                    Require(deep>18&&deep<=CameraShake.Down&&up>0&&(up-lowest)/120f<1.2f&&back>-8,F($"The head goes down and comes up again: {deep:F0} degrees after {lowest/120f:F2} s, up at {up/120f:F2} s, {back:F1}"));
+                    Require(jolt>.35f&&far<.30f,F($"A crash at {speed:F1} m/s: jolt {jolt:F2}, {far*1000:F0} mm"));Drive(4,0,1);var after=Drive(1,0,1);Require(after.Most<.004f,F($"Calm after the crash: {after.Most*1000:F2} mm"));
+                    // From behind the head rest holds it, from the left it falls to the left, and hard brakes leave it up.
+                    float Blow(Vector3 push,double lasts,out float side){var hit=new CameraShake();var v=new Vector3(0,0,20);for(int i=0;i<30;i++)hit.Step(v,Vector3.forward,1/120f);float most=0;side=0;for(int i=0;i<120;i++){if(i<lasts*120)v+=push*(1/120f);hit.Step(v,Vector3.forward,1/120f);if(Math.Abs(hit.Nod)>Math.Abs(most))most=hit.Nod;float roll=hit.At(1,1).Turn.z;if(Math.Abs(roll)>Math.Abs(side))side=roll;}Require(hit.At(1,0).Turn.magnitude==0,"A still camera stays still");return most;}
+                    float rear=Blow(new Vector3(0,0,90),.1,out _),brakes=Blow(new Vector3(0,0,-10.5f),1,out _);Blow(new Vector3(90,0,0),.1,out float left);Require(rear<-6&&rear>=-CameraShake.Back&&Math.Abs(brakes)<.5f&&left>6,F($"Rear {rear:F1}, brakes {brakes:F1}, side {left:F1}"));
+                    log[1]=F($"crash at {speed:F0} m/s: jolt {jolt:F2}, {far*1000:F0} mm, head down {deep:F0} degrees after {lowest/120f:F2} s, up at {up/120f:F2} s");
                 }
             });
-            Debug.Log("VECTOR LAB CAMERA SHAKE PASS | "+log[0]+" | "+log[1]);
+            Debug.Log("VECTOR LAB CAMERA SHAKE PASS | "+log[0]+trembles+" | "+log[1]);
         }
         // Behind the car the camera keeps its place at every speed and turns with the car at once.
         public static void Follow()

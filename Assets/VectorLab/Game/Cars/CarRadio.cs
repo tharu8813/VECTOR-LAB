@@ -36,6 +36,7 @@ namespace VectorLab.Research
         // Whether the button is in. Without power it stays silent and comes back with it.
         public bool On { get; private set; }
         public int Index=>index;
+        public IRadioSource Source=>source;
         public RadioStation Station=>Stations[index];
         public bool Speaking=>On&&powered;
         public string Trouble=>(source as RadioStream)?.Trouble;

@@ -66,6 +66,36 @@ float PaintLens(float3 at, float3 way, float pixel, inout SurfaceData s, inout f
     float2 lamp = (at.xy - way.xy / max(abs(way.z), .35) * .016) / .019; lamp = frac(lamp) - .5; float hot = exp(-dot(lamp, lamp) * 15);
     return lerp(1, (.42 + 1.75 * hot) * lerp(.75, 1.25, tip), saturate(1.6 - pixel / .008));
 }
+#ifndef SHADER_STAGE_RAY_TRACING
+// Scratches side by side, each with its own length and depth. Gives back how much of the spot they take, 0..1.
+float PaintLines(float along, float across, float wide, float long_, float much, float seed, float pixel)
+{
+    float row = floor(across / wide), start = PaintDice(float3(row, seed, 3)).x; float2 dice = PaintDice(float3(row, floor(along / long_ + start * 17), seed)).xy;
+    float in01 = abs(frac(across / wide) - .5) * 2, end = abs(frac(along / long_ + start * 17) - .5) * 2;
+    // Some thick, most thin, all running out to a point.
+    float broad = lerp(.16, 1, dice.y * dice.y) * saturate((1 - end) * 2.6), soft = max(.12, pixel / wide);
+    float line_ = step(dice.x, much) * saturate((broad - in01) / soft + .5) * step(.02, broad) * lerp(.55, 1, frac(dice.x * 37));
+    return lerp(much * .26, line_, saturate(1.7 - pixel / wide));
+}
+// Cracked: the paint of a fold. Rubbed: how much was scraped off, along the direction way. Lacquer goes first, then colour, primer, and the metal shows.
+void PaintWear(float3 at, float3 n, float cracked, float rubbed, float way, float pixel, inout SurfaceData s, inout float coat, inout float3 bend)
+{
+    float3 level = cross(float3(0, 1, 0), n); level = normalize(dot(level, level) < .01 ? float3(1, 0, 0) : level); float3 rise = cross(n, level);
+    float turn = (way - .5) * PI; float3 dir = level * cos(turn) + rise * sin(turn), side = cross(n, dir); 
+    // Laid out on the nearest flat side of the car and in one of eight directions: measured along the bent sheet itself, the lines would run round every curve like the rings in wood.
+    float3 way3 = abs(n); float2 flat_ = way3.x > max(way3.y, way3.z) ? at.zy : way3.y > way3.z ? at.xz : at.xy, to = way3.x > max(way3.y, way3.z) ? dir.zy : way3.y > way3.z ? dir.xz : dir.xy;
+    float slant = round(atan2(to.y, to.x) / PI * 8) / 8 * PI; float2 line2 = float2(cos(slant), sin(slant)); float u = dot(flat_, line2), v = dot(flat_, float2(-line2.y, line2.x)) + .0016 * sin(u * 5.3);
+    float much = saturate(rubbed * 1.15);
+    float fine = PaintLines(u, v, .0011, .16, much * .75, 1, pixel), mid = PaintLines(u, v, .0034, .27, much * .70, 2, pixel), broad = PaintLines(u, v, .0105, .55, much * much * .62, 5, pixel);
+    // Chips of paint jump off along a sharp fold.
+    float chip = PaintDice(floor(at / .0065) + 11).x * .6 + PaintDice(floor(at / .0021) + 3).y * .4; float flaked = smoothstep(.03, -.03, chip - saturate((cracked - .45) * .95)) * .9;
+    float haze = max(much * .55, cracked * .25), primer = saturate(max(mid, flaked)), bare = saturate(max(broad, flaked * step(.72, cracked) * .8));
+    s.baseColor = lerp(s.baseColor, .74, saturate(fine * .75)); s.metallic *= 1 - .85 * saturate(fine);
+    s.baseColor = lerp(s.baseColor, float3(.115, .112, .108), primer); s.baseColor = lerp(s.baseColor, float3(.70, .69, .675), bare);
+    s.metallic = lerp(lerp(s.metallic, 0, primer), .55, bare); s.perceptualSmoothness = lerp(lerp(s.perceptualSmoothness, s.perceptualSmoothness * .62, haze), .42, saturate(primer + bare + fine * .6));
+    coat *= saturate(1 - haze - primer - bare - fine * .8); bend = side * (mid + broad * 1.4 - fine * .5) * .35 * (frac(v / .0034) - .5);
+}
+#endif
 void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs posInput, out SurfaceData surfaceData, out BuiltinData builtinData RAY_TRACING_OPTIONAL_PARAMETERS)
 {
 #ifdef SHADER_STAGE_RAY_TRACING
@@ -125,6 +155,11 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float dust = _IridescenceThickness * low * low * (.8 + .4 * speck) * painted;
     surfaceData.baseColor = lerp(surfaceData.baseColor, float3(.235, .205, .170) * lerp(1, .5, _VectorRain), saturate(dust));
     surfaceData.metallic *= 1 - dust; surfaceData.perceptualSmoothness = lerp(surfaceData.perceptualSmoothness, .25, dust); coat *= 1 - .8 * dust * (1 - .7 * _VectorRain);
+    float2 wear = 1 - input.color.rg;
+    if (wear.x + wear.y > .02)
+    {
+        float3 lean; PaintWear(at, normalize(TransformWorldToObjectDir(N)), wear.x, wear.y, input.color.b, pixel, surfaceData, coat, lean); N = normalize(N + TransformObjectToWorldDir(lean + 1e-6, false));
+    }
     // Water stands in drops on polished lacquer.
     if (_VectorRain > .01)
     {

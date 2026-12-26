@@ -325,6 +325,10 @@ Shader "VectorLab/CarPaint"
     // Disable half-precision types in the lit shader since this causes visual corruption in some cases
     #define PREFER_HALF 0
 
+    // Scratches come with the vertices.
+    #define ATTRIBUTES_NEED_COLOR
+    #define VARYINGS_NEED_COLOR
+
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
     #include "Packages/com.unity.render-pipelines.high-definition/Runtime/RenderPipeline/ShaderPass/FragInputs.hlsl"

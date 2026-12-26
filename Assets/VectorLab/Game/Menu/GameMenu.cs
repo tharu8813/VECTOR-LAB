@@ -182,11 +182,11 @@ namespace VectorLab.Game.Menu
                 case "Surroundings":{var p=Settings.OwnPicture();p.Surroundings=(DetailLevel)(((int)p.Surroundings+direction+4)%4);break;}
                 case "AmbientOcclusion":{var p=Settings.OwnPicture();p.AmbientOcclusion=!p.AmbientOcclusion;break;}
                 case "ContactShadows":{var p=Settings.OwnPicture();p.ContactShadows=!p.ContactShadows;break;}
-                case "Clouds":{var p=Settings.OwnPicture();p.Clouds=!p.Clouds;break;}
+                case "Clouds":{var p=Settings.OwnPicture();p.Clouds=(CloudStyle)(((int)p.Clouds+direction+3)%3);break;}
                 case "Mirrors":{var p=Settings.OwnPicture();p.Mirrors=!p.Mirrors;break;}
                 case "Bloom":{var p=Settings.OwnPicture();p.Bloom=!p.Bloom;break;}
                 case "MotionBlur":{var p=Settings.OwnPicture();p.MotionBlur=!p.MotionBlur;break;}
-                case "LightShafts":{var p=Settings.OwnPicture();p.LightShafts=!p.LightShafts;break;}
+                case "Mist":{var p=Settings.OwnPicture();p.Mist=(DetailLevel)(((int)p.Mist+direction+4)%4);break;}
                 case "RayTracing":{if(host.RayTracing){var p=Settings.OwnPicture();p.RayTracing=!p.RayTracing;}break;}
                 case "VSync":Settings.VSync=!Settings.VSync;break;
                 case "ShowFps":Settings.ShowFps=!Settings.ShowFps;break;
@@ -386,10 +386,11 @@ namespace VectorLab.Game.Menu
                     Add("Grass",Text("Grass"),RowKind.Choice,Level(own.Grass));
                     Add("BounceLight",Text("BounceLight"),RowKind.Choice,Level(own.BounceLight));
                     Add("Surroundings",Text("Surroundings"),RowKind.Choice,Level(own.Surroundings));
+                    Add("Mist",Text("Mist"),RowKind.Choice,Level(own.Mist));
+                    Add("Clouds",Text("Clouds"),RowKind.Choice,Text("Clouds."+own.Clouds));
                     Toggle("AmbientOcclusion",own.AmbientOcclusion);
                     Toggle("ContactShadows",own.ContactShadows);
-                    Toggle("Clouds",own.Clouds);
-                    Toggle("Bloom",own.Bloom);Toggle("LightShafts",own.LightShafts);Toggle("MotionBlur",own.MotionBlur);Toggle("Mirrors",own.Mirrors);
+                    Toggle("Bloom",own.Bloom);Toggle("MotionBlur",own.MotionBlur);Toggle("Mirrors",own.Mirrors);
                     if(host.RayTracing)Toggle("RayTracing",own.RayTracing);
                     else Add("RayTracing",Text("RayTracing"),RowKind.Choice,Text("Unsupported"),enabled:false);
                     Heading("Head.Frames");Toggle("VSync",Settings.VSync);

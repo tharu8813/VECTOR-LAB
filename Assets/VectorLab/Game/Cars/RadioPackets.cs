@@ -56,10 +56,11 @@ namespace VectorLab.Research
     {
         public readonly List<string> Pieces=new List<string>();
         public long First;public double Target=6;public string Better;public bool Boxed,Closed;
-        public static RadioPlaylist Parse(string text,Uri from)
+        // Plenty is how many bits a second are worth having: the best choice up to there, or the leanest.
+        public static RadioPlaylist Parse(string text,Uri from,long plenty=0)
         {
             if(text==null||!text.TrimStart('\uFEFF',' ','\r','\n').StartsWith("#EXTM3U",StringComparison.Ordinal))throw new FormatException("No playlist");
-            var list=new RadioPlaylist();bool variant=false;long least=long.MaxValue,rate=0;
+            var list=new RadioPlaylist();bool variant=false;long least=long.MaxValue,best=0,rate=0;
             foreach(var raw in text.Split('\n'))
             {
                 var line=raw.Trim();if(line.Length==0)continue;
@@ -75,7 +76,7 @@ namespace VectorLab.Research
                 else if(line[0]!='#'&&Uri.TryCreate(from,line,out var address)&&(address.Scheme=="http"||address.Scheme=="https"))
                 {
                     // The leanest choice is enough for a loudspeaker in a car.
-                    if(variant){if(rate<least){least=rate;list.Better=address.AbsoluteUri;}variant=false;}else list.Pieces.Add(address.AbsoluteUri);
+                    if(variant){if(rate<=plenty?rate>best:best==0&&rate<least){if(rate<=plenty)best=rate;least=rate;list.Better=address.AbsoluteUri;}variant=false;}else list.Pieces.Add(address.AbsoluteUri);
                 }
             }
             return list;
