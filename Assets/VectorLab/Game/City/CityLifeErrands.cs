@@ -149,11 +149,20 @@ namespace VectorLab.Research
             return false;
         }
         // How somebody drives also depends on what they drive.
-        private static void Suit(Car car)
+        // What the car can do in the plain motion of the traffic, from the same numbers as when the player drives it.
+        public static VehicleLimits Limits(CarSpec car)
         {
-            var who=car.Body.Driver.Personality;
+            double grip=BicycleModel.Grip*car.TireGrip;// A slow gearbox costs some of the power.
+            return new VehicleLimits{Grip=grip,Brake=Math.Min(grip*.98,car.BrakeForce*.85),Drive=Math.Min(car.PullForce*.8,grip*.75),PowerPerMass=car.PowerPerMass*(.98-.8*car.ShiftSeconds),Drag=.6*car.DragArea/car.Mass,Lag=.05+car.ShiftSeconds*.2};
+        }
+        public static void Suit(Car car)
+        {
+            var spec=CarCatalog.All[car.Model].Spec;car.Body.Limits=Limits(spec);var who=car.Body.Driver.Personality;
+            // A strong car is driven more briskly, one that sits low and grips well faster round bends, and a heavy tall one with more care.
+            double pace=TrafficMath.Clamp(Math.Pow(spec.PowerPerMass/80,.4),.82,1.45),bend=TrafficMath.Clamp(spec.TireGrip*Math.Pow(1.44/CarCatalog.All[car.Model].High,.6),.78,1.3),stops=TrafficMath.Clamp(spec.BrakeForce/10,.85,1.2);
+            who.Acceleration*=pace;who.LateralAcceleration=Math.Min(3.5,who.LateralAcceleration*bend);who.Braking*=stops;who.TimeGap*=TrafficMath.Clamp(1/stops,.93,1.15);who.SpeedFactor=Math.Min(1.15,who.SpeedFactor*TrafficMath.Clamp(1+(pace-1)*.12,.98,1.05));
             if(car.Kind==Kind.Taxi){who.SpeedFactor=Math.Min(1.15,who.SpeedFactor*1.06);who.TimeGap*=.88;who.CrossingMargin*=.92;}
-            else if(car.Kind==Kind.Van){who.Acceleration*=.82;who.SpeedFactor*=.96;who.LateralAcceleration*=.88;who.StandstillGap+=.3;}
+            else if(car.Kind==Kind.Van){who.SpeedFactor*=.97;who.StandstillGap+=.3;}
         }
         // Those who hear a horn on the road before them look up and get on with it.
         private readonly Dictionary<Car,int> heard=new Dictionary<Car,int>();

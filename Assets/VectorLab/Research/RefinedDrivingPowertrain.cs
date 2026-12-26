@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // not a simulated clutch or independent crankshaft inertia.
     public sealed class RefinedDrivingPowertrain
     {
-        public CarSpec Car { get; }
+        public CarSpec Car { get; internal set; }
         // Of the plain sedan; the gearing of a car is in its CarSpec.
         public const double IdleRpm=850,RedlineRpm=6500,FinalDrive=3.7,Efficiency=.88;
         public const double ShiftDuration=.22,MaxWheelTorque=750;

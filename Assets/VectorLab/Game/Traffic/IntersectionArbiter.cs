@@ -88,7 +88,7 @@ namespace VectorLab.Game.Traffic
             return WaitReason.None;
         }
         private double Arrives(TrafficVehicle other,double distance)
-            =>TrafficMath.TravelTime(distance-other.Length*.5,other.Speed,2.3,Math.Max(other.Speed,world.Network.Lanes[other.Lane].SpeedLimit*1.12));
+            =>TrafficMath.TravelTime(distance-other.Length*.5,other.Speed,Math.Max(2.3,other.Driver?.Personality.Acceleration??0),Math.Max(other.Speed,world.Network.Lanes[other.Lane].SpeedLimit*1.12));
         private static double Clears(TrafficVehicle car,double distance,double acceleration,double turnSpeed)
             =>TrafficMath.TravelTime(distance+car.Length*.5+.5,car.Speed,acceleration,Math.Max(car.Speed,turnSpeed));
 

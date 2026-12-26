@@ -407,7 +407,7 @@ namespace VectorLab.Game.Traffic
         private double FollowCars(double stop,out double need)
         {
             double result=Personality.Acceleration;need=0;urgent=null;
-            bool granted=Car.GrantUntil>world.Time;double margin=granted?.05:changing?SideMargin+.4:SideMargin,closest=double.PositiveInfinity;
+            bool granted=Car.GrantUntil>world.Time;double margin=granted?.05:changing?SideMargin+.4:Errand!=null&&Errand.Now==TrafficErrand.Phase.In&&Errand.Purpose=="Kerb"?SideMargin+.3:SideMargin,closest=double.PositiveInfinity;
             double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor*world.Caution,line=stop+StopBeforeLine+Car.Length*.5;
             foreach(int id in near)
             {
@@ -479,8 +479,8 @@ namespace VectorLab.Game.Traffic
             speedTarget=TrafficMath.Clamp(speedTarget+acceleration*world.Dt,Math.Max(0,Car.Speed-.5),Car.Speed+.5);
             double error=speedTarget-Car.Speed;
             speedIntegral=TrafficMath.Clamp(speedIntegral+error*world.Dt,-.5,.5);
-            double u=acceleration+2*error+.6*speedIntegral+.1*(acceleration-Car.Acceleration)+BicycleModel.Resistance(Car.Speed);
-            return u>=0?new TrafficControl(0,Math.Min(1,u/BicycleModel.DriveLimit(Car.Speed)),0):new TrafficControl(0,0,Math.Min(1,-u/BicycleModel.MaxBrake));
+            double u=acceleration+2*error+.6*speedIntegral+.1*(acceleration-Car.Acceleration)+Car.Limits.Resistance(Car.Speed);
+            return u>=0?new TrafficControl(0,Math.Min(1,u/Car.Limits.DriveLimit(Car.Speed)),0):new TrafficControl(0,0,Math.Min(1,-u/Car.Limits.Brake));
         }
 
         // ---- steering ----

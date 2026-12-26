@@ -11,6 +11,7 @@ namespace VectorLab.Research
         private const int Slices=RefinedUnsprungSuspension.CouplingSlices;
         private const float G=RefinedSuspensionSupport.Gravity;
         private readonly RefinedSuspensionSupport layout;
+        internal void EaseSprings(CarSpec to,float share)=>layout.Ease(to,share);
         private readonly RefinedComponentGraph graph;
         private readonly SpatialPowertrainStructure powertrainStructure;
         public SpatialPowertrainStructure.Status? StructuralPowertrain=>powertrainStructure?.Read();

@@ -10,7 +10,7 @@ namespace VectorLab.Research
         public const float Dt=1f/120;
         public RefinedSpatialSuspension Rig { get; }
         public RefinedDrivingPowertrain Powertrain { get; }
-        public CarSpec Car { get; }
+        public CarSpec Car { get; private set; }
         public RefinedAxleDifferential Differential { get; }
         public RefinedSpatialRoad Road { get; }
         public bool ExperimentalHillHold { get; }
@@ -179,6 +179,9 @@ namespace VectorLab.Research
             double now=Math.Atan2(Heading.z,Heading.x),turn=now-heading;var way=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));
             Rig.Put(new Vector3(Center.x,0,Center.z),(float)Math.Sin(turn),(float)Math.Cos(turn),to,way*(float)speed,(float)speed);ClearObstacleSlots();Powertrain.Engage(speed);Steering=0;
         }
+        // From now on the body of another kind of car: its engine, gears, brakes, tyres and air drag. Its springs follow by EaseSprings.
+        public void Become(CarSpec car){Car=Powertrain.Car=car;airDrag=.5*1.2*car.FrameDragArea;}
+        public void EaseSprings(CarSpec car,float share)=>Rig.EaseSprings(car,share);
         // Another place on level ground, for checks and pictures.
         public void Relocate(float x,float z){var c=Center;Rig.Relocate(new Vector3(x-c.x,0,z-c.z));}
         private void FollowOrigin()
@@ -191,7 +194,7 @@ namespace VectorLab.Research
         // Quadratic drag of the car on the cabin and frame
         // nodes, so debris is not dragged along. It is external to the rig
         // tick; momentum audits add LastAirImpulse.
-        private readonly double airDrag;
+        private double airDrag;
         public double AirDragCoefficient=>airDrag;
         // Road car behaviour: mild understeer, air drag and steering that stays
         // within grip. Off for drifting and for the original research vehicle.

@@ -14,8 +14,10 @@ namespace VectorLab.Research
         private readonly RefinedFrontChassis model;
         private readonly Vector3[] rest=new Vector3[4];
         private readonly float[] preload=new float[4];
-        public float Spring { get; }
-        public float Damper { get; }
+        public float Spring { get; private set; }
+        public float Damper { get; private set; }
+        // Towards the springs of another car, so slowly that nothing jumps; share 1 is all the way.
+        internal void Ease(CarSpec to,float share){Spring+=(to.SpringRate-Spring)*share;Damper+=(to.Damping-Damper)*share;}
         public float TotalMass { get; }
         public Vector3 RestCenterOfMass { get; }
         public readonly struct Sample

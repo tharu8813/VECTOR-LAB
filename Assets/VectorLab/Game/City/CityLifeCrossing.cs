@@ -184,6 +184,8 @@ namespace VectorLab.Research
                 double strip=body.Width*.5+.45,enter=(across-strip-u)/pace,leave=(across+strip-u)/pace;if(leave<0)continue;
                 bool inside=enter<=.1;enter=Math.Max(0,enter);
                 double arrive=Math.Max(0,gap)/Math.Max(v,.3),gone=(Math.Max(0,gap)+2*at.HalfWidth+body.Length)/Math.Max(v,.3);
+                // One that gathers speed is here sooner, and a strong car gathers it fast.
+                if(body.Acceleration>.4)arrive=Math.Min(arrive,TrafficMath.TravelTime(Math.Max(0,gap),Math.Max(v,.3),body.Acceleration,Math.Max(v,14)));
                 if(v<.35)
                 {
                     // Standing before the crossing: it waits. Standing on it: around it.

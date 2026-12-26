@@ -12,12 +12,25 @@ namespace VectorLab.Game.Traffic
 
     public enum WaitReason { None, Leader, Occupied, Priority, ExitFull, Signal }
 
+    // What the car itself can do, whoever drives it. The plain one is an ordinary saloon.
+    public sealed class VehicleLimits
+    {
+        public static readonly VehicleLimits Plain=new VehicleLimits();
+        public double Grip=BicycleModel.Grip,Brake=BicycleModel.MaxBrake,Drive=BicycleModel.MaxDrive; // m/s2
+        public double PowerPerMass=BicycleModel.PowerPerMass; // W/kg at the wheels
+        public double Drag=BicycleModel.Drag; // 1/m
+        public double Lag=BicycleModel.PedalLag; // s until it answers the pedal
+        public double DriveLimit(double speed)=>Math.Min(Drive,PowerPerMass/Math.Max(speed,1));
+        public double Resistance(double speed)=>speed>.01?BicycleModel.Rolling+Drag*speed*speed:0;
+    }
+
     // Body state plus the lane bookkeeping other drivers read. In the game the body
     // state comes from the rigid body instead of BicycleModel.
     public sealed class TrafficVehicle
     {
         public int Id;
         public double Length=4.6,Width=1.85,Wheelbase=2.7;
+        public VehicleLimits Limits=VehicleLimits.Plain;
         public TrafficVector Position; // body centre
         public double Heading,Speed,Acceleration,YawRate,SteerAngle;
         public TrafficControl Control;
@@ -80,25 +93,25 @@ namespace VectorLab.Game.Traffic
     public static class BicycleModel
     {
         public const double MaxSteer=.62,SteerRate=1.1,Grip=.9*9.81,MaxBrake=8.5,MaxDrive=4.5,PowerPerMass=75;
-        private const double PedalLag=.08,Rolling=.12,Drag=.0004;
+        public const double PedalLag=.08,Rolling=.12,Drag=.0004;
 
-        public static double DriveLimit(double speed)=>Math.Min(MaxDrive,PowerPerMass/Math.Max(speed,1));
-        public static double Resistance(double speed)=>speed>.01?Rolling+Drag*speed*speed:0;
+        public static double DriveLimit(double speed)=>VehicleLimits.Plain.DriveLimit(speed);
+        public static double Resistance(double speed)=>VehicleLimits.Plain.Resistance(speed);
 
         public static void Step(TrafficVehicle car,double dt)
         {
-            var u=car.Control;
+            var u=car.Control;var can=car.Limits;
             double steer=TrafficMath.Clamp(u.Steer,-1,1)*MaxSteer;
             car.SteerAngle+=TrafficMath.Clamp(steer-car.SteerAngle,-SteerRate*dt,SteerRate*dt);
             double v=car.Speed,curvature=Math.Tan(car.SteerAngle)/car.Wheelbase;
             // The body centre is midway between the axles.
             double slip=Math.Atan(.5*car.Wheelbase*curvature);
-            double lateral=TrafficMath.Clamp(v*v*curvature,-Grip,Grip);
+            double lateral=TrafficMath.Clamp(v*v*curvature,-can.Grip,can.Grip);
             double yaw=v>.01?lateral/v:0;
-            double wanted=TrafficMath.Clamp(u.Throttle,0,1)*DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*MaxBrake-Resistance(v);
-            double limit=Math.Sqrt(Math.Max(0,Grip*Grip-lateral*lateral));
+            double wanted=TrafficMath.Clamp(u.Throttle,0,1)*can.DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*can.Brake-can.Resistance(v);
+            double limit=Math.Sqrt(Math.Max(0,can.Grip*can.Grip-lateral*lateral));
             wanted=TrafficMath.Clamp(wanted,-limit,limit);
-            car.Acceleration+=(wanted-car.Acceleration)*Math.Min(1,dt/PedalLag);
+            car.Acceleration+=(wanted-car.Acceleration)*Math.Min(1,dt/can.Lag);
             double next=Math.Max(0,v+car.Acceleration*dt);
             if(next<=0&&car.Acceleration<0)car.Acceleration=0;
             double mean=(v+next)*.5;

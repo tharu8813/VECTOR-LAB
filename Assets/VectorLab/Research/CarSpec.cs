@@ -59,6 +59,10 @@ namespace VectorLab.Research
             ratios=gears,reverse=gears[0]*.85,torque=rpm=>newtonMetres*(rpm<from?.55+.45*Clamp((rpm-850)/(from-850),0,1):rpm<to?1:to/rpm),
             EngineDrag=16+newtonMetres*.075,EngineDragPerRpm=.001,upLight=up*.41,upEased=up*.61,upFull=up,downLight=up*.25,downFull=up*.5,downBelow=up*.9
         };
+        // What the pedals can do, m/s2 and W/kg: the same numbers for whoever has to know them without driving it.
+        public double BrakeForce=>BrakeTorque*4/(RefinedUnsprungSuspension.Radius*FrameMass);
+        public double PullForce=>MaxWheelTorque*2/(RefinedUnsprungSuspension.Radius*Mass);
+        public double PowerPerMass=>PeakPower/Mass;
         public static CarSpec For(string name)=>CarCatalog.Find(name)?.Spec??Sedan;
         // 520 Nm from 1700 to 4500 rpm, then 245 kW held to the red line.
         private static double TurboSix(double rpm)=>rpm<1700?300+220*Clamp((rpm-850)/850,0,1):rpm<4500?520:520*4500/rpm;
