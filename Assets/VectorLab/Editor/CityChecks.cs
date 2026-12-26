@@ -19,6 +19,25 @@ namespace VectorLab
                 experimentalAbs:true,experimentalTcs:true,obstacleField:houses?SpatialCityScenery.CreateField():null,car:CarSpec.Gourami,movingSlots:life==null?0:6);
             s.RoadHandling=true;s.Powertrain.ForwardSpeedLimit=70;return s;
         }
+        // The same for Seoul, and back to the town afterwards.
+        private static void InSeoul(Action check){SpatialCity.Use(SpatialCity.Plan.Seoul);try{check();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        public static void SeoulMap()=>InSeoul(()=>
+        {
+            Map();
+            // What makes it another city: ten lanes, towers in great number, and arrows for the left turns.
+            int tall=0;float top=0;foreach(var h in SpatialCityScenery.Buildings)if(h.Solid){if(h.Floors>=20)tall++;top=Math.Max(top,h.Top);}
+            int arrows=0;foreach(var c in SpatialCity.Crossings)arrows+=c.Arrows?1:0;
+            Require(SpatialCity.Lanes(SpatialCity.KindX(SpatialCity.AvenueX))==5&&tall>100&&top>200&&arrows>15,F($"Seoul stands tall: {tall} towers up to {top:F0} m, {arrows} arrows"));
+        });
+        public static void SeoulTraffic()=>InSeoul(Traffic);
+        public static void SeoulRing()=>InSeoul(Ring);
+        // The town is the same before and after Seoul was there.
+        public static void Switch()
+        {
+            string Sum(){double s=0;foreach(var h in SpatialCityScenery.Buildings)s+=h.X0*3+h.Z1*7+h.Top+h.Seed;foreach(var p in SpatialCityPlaces.All)s+=p.At.x+p.At.z*2;foreach(var p in SpatialCityStation.Pumps)s+=p.x+p.z;return F($"{s:F2} {SpatialCityScenery.Trees.Count} {SpatialCityScenery.CreateField().Count} {CityLife.Streets().Lanes.Count} {SpatialCityParking.Spaces.Length}");}
+            string town=Sum(),seoul="";InSeoul(()=>seoul=Sum());Require(town==Sum()&&town!=seoul,"One town at a time: "+town+" / "+seoul+" / "+Sum());
+            Debug.Log("VECTOR LAB TOWN SWITCH PASS | "+town+" | "+seoul);
+        }
         public static void Map()
         {
             var terrain=SpatialTerrain.CreateCity();var random=new System.Random(4);double steep=0;int level=0;
@@ -75,10 +94,10 @@ namespace VectorLab
                 }
                 Require(turned<=p.Mesh.High.Length/3*.02f,"Modelled things point outward: "+turned+" of "+p.Mesh.High.Length/3);
             }
-            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part),"Every material is used: "+part);
+            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part)||part==SpatialCityScenery.Part.GuideSign&&!SpatialCity.Seoul,"Every material is used: "+part);
             int posts=0;foreach(var c in SpatialCity.Crossings)if(c.Walkers)posts+=2*c.Arms;
             Require(signs==posts&&shops>200,"Signals and shops: "+signs+" "+posts+" "+shops);
-            for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(SpatialCity.CrossingAt(SpatialCity.AvenueX,SpatialCity.AvenueZ).Id,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");
+            if(!SpatialCity.Seoul)for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(SpatialCity.CrossingAt(SpatialCity.AvenueX,SpatialCity.AvenueZ).Id,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");
             Covered(pieces);
             // People in the shops stand in houses, apart from each other.
             var inside=SpatialCityScenery.Guests;Require(inside.Count>300,"People in shops: "+inside.Count);
@@ -93,7 +112,7 @@ namespace VectorLab
         private static void Roads()
         {
             Require(SpatialCity.Length>3*4250,"Road length "+SpatialCity.Length);
-            foreach(SpatialCity.District d in Enum.GetValues(typeof(SpatialCity.District)))Require(Array.Exists(SpatialCity.Blocks,b=>b.Use==d),"District "+d);
+            foreach(SpatialCity.District d in Enum.GetValues(typeof(SpatialCity.District)))Require(Array.Exists(SpatialCity.Blocks,b=>b.Use==d)==(d!=SpatialCity.District.Towers||SpatialCity.Seoul),"District "+d);
             double bend=0;for(double s=0;s<SpatialCity.RingLength;s+=5)
             {
                 bend=Math.Max(bend,Math.Abs(SpatialCity.RingCurvature(s)));
@@ -276,17 +295,20 @@ namespace VectorLab
         // The real car out of town and along the ring, then against the rail in a bend.
         public static void Ring()
         {
-            var s=Drive();var gate=Array.Find(SpatialCity.Gates,g=>g.Side==1&&g.At>-10);double worst=0,along=0,top=0,out_=-99,kerb=9;bool there=false;int t=0,since=0;double start=0;string trace="";
+            // In the outer lane all the way.
+            double sharp=0;for(double s_=0;s_<SpatialCity.RingLength;s_+=5)sharp=Math.Max(sharp,Math.Abs(SpatialCity.RingCurvature(s_)));
+            double outer=(SpatialCity.Lanes(SpatialCity.Road.Ring)-.5)*SpatialCity.LaneWidth;
+            var s=Drive();var gate=Array.Find(SpatialCity.Gates,g=>g.Side==1&&g.At==SpatialCity.RoadX[SpatialCity.AvenueX]);double worst=0,along=0,top=0,out_=-99,kerb=9;bool there=false;int t=0,since=0;double start=0;string trace="";
             for(;t<120*110&&since<120*7;t++)
             {
                 var c=s.Center;double v=s.ForwardSpeed,lat=SpatialCity.RingAt(c.x,c.z,out double at,out _,out _);var to=new Vector3(0,0,c.z+12);double want=14;
                 if(!there&&c.z>gate.Out.Z-19){there=true;start=at;}
                 if(there)
                 {
-                    along=at-start;if(along<-9)along+=SpatialCity.RingLength;SpatialCity.RingPoint(at+6+v*.5,5.25,out double x,out double z,out _,out _);to=new Vector3((float)x,0,(float)z);want=along<30?6:18;
-                    if(along>60&&since==0){worst=Math.Max(worst,Math.Abs(lat-5.25));top=Math.Max(top,v);kerb=Math.Min(kerb,SpatialCity.Curb(c.x,c.z,out _,out _));}
+                    along=at-start;if(along<-9)along+=SpatialCity.RingLength;SpatialCity.RingPoint(at+6+v*.5,outer,out double x,out double z,out _,out _);to=new Vector3((float)x,0,(float)z);want=along<30?6:18;
+                    if(along>60&&since==0){worst=Math.Max(worst,Math.Abs(lat-outer));top=Math.Max(top,v);kerb=Math.Min(kerb,SpatialCity.Curb(c.x,c.z,out _,out _));}
                     // In the sharpest bend it leaves the road.
-                    if(along>560&&Math.Abs(SpatialCity.RingCurvature(at))>.007)since++;
+                    if(along>560&&Math.Abs(SpatialCity.RingCurvature(at))>sharp*.91)since++;
                 }
                 else if(c.z>gate.Out.Z-60)want=6;
                 if(since>0)out_=Math.Max(out_,lat);if(since>0&&since%60==0)trace+=F($" {v*3.6:F0}@{lat:F1}");
@@ -326,7 +348,7 @@ namespace VectorLab
             string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F1} m/s");
             Require(life.World.Collisions==0&&life.World.DeadlocksUnresolved==0,"Nobody touches: "+all);
             Require(onRed==0&&life.World.MeanSpeed>3&&worst<150,"Traffic flows and stops at red: "+all);
-            Require(crossings>120&&wet==0&&waiting>0&&far<4&&life.Fallen==0,"People cross at the signals: "+all);
+            Require(crossings>120&&wet==0&&waiting>0&&far<(SpatialCity.Seoul?4.5:4)&&life.Fallen==0,"People cross at the signals: "+all);
             Debug.Log("VECTOR LAB TOWN TRAFFIC PASS | "+all);
         }
         // Into the back of a car standing on the avenue, and at people in the way.

@@ -98,7 +98,7 @@ namespace VectorLab.Research
                 }
             }
             // Gates against the clock, from the east.
-            var gates=new List<SpatialCity.Gate>(SpatialCity.Gates);double Turn(SpatialCity.Gate g)=>(Math.Atan2(g.Out.Z-55,g.Out.X)+2*Math.PI)%(2*Math.PI);gates.Sort((a,b)=>Turn(a).CompareTo(Turn(b)));
+            var gates=new List<SpatialCity.Gate>(SpatialCity.Gates);double Turn(SpatialCity.Gate g)=>(Math.Atan2(g.Out.Z-SpatialCity.MiddleZ,g.Out.X)+2*Math.PI)%(2*Math.PI);gates.Sort((a,b)=>Turn(a).CompareTo(Turn(b)));
             for(int k=0;k<gates.Count;k++)
             {
                 var g=gates[k];var h=gates[(k+1)%gates.Count];var line=new List<(double,double,double,double)>();
@@ -118,7 +118,7 @@ namespace VectorLab.Research
                 // Corners of the last streets between the two.
                 for(int c=0;c<4;c++)
                 {
-                    double cx=c==0||c==3?SpatialCity.MaxX-far:SpatialCity.MinX+far,cz=c<2?SpatialCity.MaxZ-far:SpatialCity.MinZ+far,at=(Math.Atan2(cz-55,cx)+2*Math.PI)%(2*Math.PI),a=Turn(g),b=Turn(h);
+                    double cx=c==0||c==3?SpatialCity.MaxX-far:SpatialCity.MinX+far,cz=c<2?SpatialCity.MaxZ-far:SpatialCity.MinZ+far,at=(Math.Atan2(cz-SpatialCity.MiddleZ,cx)+2*Math.PI)%(2*Math.PI),a=Turn(g),b=Turn(h);
                     if(b<=a){b+=2*Math.PI;}if(at<a)at+=2*Math.PI;if(at>b)continue;
                     for(int i=0;i<=10;i++){double q=Math.PI*.5*(c+i/10.0);line.Add((cx+far*Math.Cos(q),cz+far*Math.Sin(q),Math.Cos(q),Math.Sin(q)));}
                 }
@@ -150,6 +150,7 @@ namespace VectorLab.Research
         public static float Hill(double x,double z)
         {
             double lat=SpatialCity.RingAt(x,z,out _,out _,out _);if(lat<44)return Base-.5f;
+            if(SpatialCity.Seoul)return SeoulHill(x,z,lat);
             double Smooth(double t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
             double town=Smooth((x+140)/260)*Smooth((z+150)/200),rise=Smooth((lat-40)/330),high=(120*(1-town)+16*town)*rise;
             return (float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+high*(.62+.24*Math.Sin(x*.0071+z*.0043+1)+.16*Math.Sin(x*.0163-z*.0127)+.10*Math.Sin(z*.031+x*.017)));
@@ -175,7 +176,7 @@ namespace VectorLab.Research
                 double heading=Math.Atan2(dz,dx)+(dice.Next()-.5)*1.1,curve=(dice.Next()-.5)*.12;float u=dice.Next(),tall=11+7*dice.Next();int steps=5+dice.Index(12);bool joined=false;Vector3 last=default;
                 for(int k=0;k<=steps;k++)
                 {
-                    bool keep=SpatialCity.RingAt(x,z,out _,out _,out _)>50&&!(x>-60&&z>-60);var foot=new Vector3((float)x,Hill(x,z)-1.2f,(float)z);
+                    bool keep=SpatialCity.RingAt(x,z,out _,out _,out _)>50&&(SpatialCity.Seoul?Hill(x,z)>9:!(x>-60&&z>-60));var foot=new Vector3((float)x,Hill(x,z)-1.2f,(float)z);
                     if(keep&&joined)on(Part.TreeLine,(foot.x+last.x)*.5f,(foot.z+last.z)*.5f).Card(last,foot,tall,tall,u+(k-1)*.25f,u+k*.25f);
                     joined=keep;last=foot;heading+=curve;x+=Math.Cos(heading)*15;z+=Math.Sin(heading)*15;
                 }
@@ -217,7 +218,7 @@ namespace VectorLab.Research
                 foreach(int s in new[]{-1,1})
                 {
                     Strip(on,Part.LineYellow,from,to,s*.12,.12,y);
-                    Strip(on,Part.LineWhite,from,to,s*edge,.13,y);for(double a=from+2;a+5<to;a+=12)Strip(on,Part.LineWhite,a,a+5,s*wide,.13,y);
+                    Strip(on,Part.LineWhite,from,to,s*edge,.13,y);for(int n=1;n<SpatialCity.Lanes(SpatialCity.Road.Ring);n++)for(double a=from+2;a+5<to;a+=12)Strip(on,Part.LineWhite,a,a+5,s*wide*n,.13,y);
                 }
                 // The outer edge goes on past the street that ends there.
                 Strip(on,Part.LineWhite,b.To-b.B.Stop,b.To+b.B.Stop,edge,.13,y);

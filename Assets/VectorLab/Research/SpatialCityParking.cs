@@ -28,14 +28,19 @@ namespace VectorLab.Research
             // A place by how far it lies behind the front and how far north of the middle.
             public Vector3 At(float back,float north,float y=0)=>new Vector3(X1-back,y,(float)Middle+north);
         }
-        public static readonly Site[] Sites={new Site(9,-130,SpatialCity.PavementWidth,true),new Site(9,-5,SpatialCity.PavementWidth,false),new Site(10,-130,SpatialCity.PavementWidth,false),new Site(5,-100,SpatialCity.NarrowPavement,false)};
+        // The building comes first in every town.
+        private static Site[] Lie()=>SpatialCity.Seoul?
+            new[]{new Site(8,250,SpatialCity.PavementWidth,true),new Site(8,346,SpatialCity.PavementWidth,false),new Site(10,-104,SpatialCity.PavementWidth,false),new Site(2,250,SpatialCity.NarrowPavement,false)}:
+            new[]{new Site(9,-130,SpatialCity.PavementWidth,true),new Site(9,-5,SpatialCity.PavementWidth,false),new Site(10,-130,SpatialCity.PavementWidth,false),new Site(5,-100,SpatialCity.NarrowPavement,false)};
+        public static Site[] Sites{get;private set;}=Lie();
+        internal static void Relay(){Sites=Lie();Spaces=Lay();}
         // One marked place: its middle on its level, and where the nose of a car points.
         public readonly struct Space
         {
             public readonly Vector3 At,Nose;public readonly int Site,Level,Column;public readonly bool Through;
             public Space(Vector3 at,Vector3 nose,int site,int level,int column,bool through){At=at;Nose=nose;Site=site;Level=level;Column=column;Through=through;}
         }
-        public static readonly Space[] Spaces=Lay();
+        public static Space[] Spaces{get;private set;}=Lay();
         private static Space[] Lay()
         {
             var list=new List<Space>();

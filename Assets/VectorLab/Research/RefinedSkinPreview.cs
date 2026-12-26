@@ -44,13 +44,13 @@ namespace VectorLab.Research
         // Explicit reset-time opt-in; J changes only the live assist policy.
         private bool spatialDriftLab;
         // Solid obstacles on a flat pad. Guides must be able to fail there.
-        private enum SpatialMap { Pad, CrashArea, Runway, Meadow, City, Circuit }
+        private enum SpatialMap { Pad, CrashArea, Runway, Meadow, City, Circuit, Seoul }
         private SpatialMap spatialMap;
         private bool SpatialFlatRoad=>SelectedRoad==SpatialDrivingRoadPreset.Mode.Legacy||SelectedRoad==SpatialDrivingRoadPreset.Mode.AdvancedFlat;
         private bool CrashAreaActive=>spatialMap==SpatialMap.CrashArea&&SpatialFlatRoad;
         private bool RunwayActive=>spatialMap==SpatialMap.Runway&&SpatialFlatRoad;
         private bool MeadowActive=>spatialMap==SpatialMap.Meadow&&SpatialFlatRoad;
-        private bool CityActive=>spatialMap==SpatialMap.City&&SpatialFlatRoad;
+        private bool CityActive=>(spatialMap==SpatialMap.City||spatialMap==SpatialMap.Seoul)&&SpatialFlatRoad;
         // Large maps use road handling and no pad speed limit.
         private bool OpenMapActive=>RunwayActive||MeadowActive||CityActive||CircuitActive;
         private bool MapActive=>CrashAreaActive||OpenMapActive;
@@ -866,6 +866,7 @@ namespace VectorLab.Research
             {
                 if(spatialDrivingMode)
                 {
+                    if(CityActive)ChooseTown(spatialMap==SpatialMap.Seoul?SpatialCity.Plan.Seoul:SpatialCity.Plan.Town);
                     drivingScenario=CrashAreaActive?RefinedDrivingTrack.Mode.CrashArea:
                         RunwayActive?RefinedDrivingTrack.Mode.Runway:MeadowActive?RefinedDrivingTrack.Mode.Meadow:CityActive?RefinedDrivingTrack.Mode.City:CircuitActive?RefinedDrivingTrack.Mode.Circuit:RefinedDrivingTrack.Mode.Free;
                     bool advancedTires=spatialTireMode!=0;
@@ -1850,6 +1851,7 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.RoofGreen,"Concrete",new Color(.13f,.33f,.22f),new Color(.24f,.56f,.38f));Add(SpatialCityScenery.Part.RoofTile,"Cladding",new Color(.17f,.19f,.22f),new Color(.22f,.25f,.30f));Add(SpatialCityScenery.Part.RoofRed,"Cladding",new Color(.40f,.17f,.12f),new Color(.52f,.22f,.15f));
             Add(SpatialCityScenery.Part.Sand,"Sand",new Color(.55f,.44f,.31f));Add(SpatialCityScenery.Part.Water,null,new Color(.045f,.08f,.085f),null,.95f);Add(SpatialCityScenery.Part.Cable,null,new Color(.03f,.03f,.032f),null,.3f);
             Add(SpatialCityScenery.Part.RoadSign,"RoadSign",new Color(.6f,.6f,.6f));Add(SpatialCityScenery.Part.Panel,null,new Color(.44f,.57f,.58f),null,.7f);Add(SpatialCityScenery.Part.LineWhite,"Paint",stone,new Color(.74f,.75f,.74f));Add(SpatialCityScenery.Part.LineYellow,"Paint",stone,new Color(.74f,.55f,.13f));
+            Add(SpatialCityScenery.Part.GuideSign,"GuideSign",new Color(.05f,.4f,.27f));
             Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
             Add(SpatialCityScenery.Part.Wear,"Wear",new Color(.3f,.3f,.3f));Add(SpatialCityScenery.Part.Cobbles,"Cobbles",stone);Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,null,new Color(.50f,.34f,.21f),null,.38f);
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
@@ -2139,7 +2141,7 @@ namespace VectorLab.Research
             int town=Array.IndexOf(args,"-vector-render-city");
             if(town>=0)
             {
-                spatialMap=SpatialMap.City;showDrivingHud=false;ResetPreview();
+                spatialMap=Array.IndexOf(args,"-vector-render-seoul")>=0?SpatialMap.Seoul:SpatialMap.City;showDrivingHud=false;ResetPreview();
                 // Some time passes before the picture: -vector-render-city <seconds> [x y z, looking at x y z]
                 float Number(int i)=>float.Parse(args[town+i],System.Globalization.CultureInfo.InvariantCulture);
                 PausePreview();bool said(int i)=>town+i<args.Length&&float.TryParse(args[town+i],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out _);

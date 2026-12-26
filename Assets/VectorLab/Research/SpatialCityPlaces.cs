@@ -31,6 +31,7 @@ namespace VectorLab.Research
         public static IReadOnlyList<Place> All{get{if(all==null)all=SpatialCityScenery.CreatePlaces();return all;}}
         private static readonly Dictionary<int,List<Place>> cells=new Dictionary<int,List<Place>>();
         private const float Cell=24;
+        internal static void Forget(){all=null;cells.Clear();}
         private static int Key(double x,double z)=>(int)Math.Floor(x/Cell)+10000*(int)Math.Floor(z/Cell);
         // The nearest one within reach of somebody; workshops are asked for by cars.
         public static Place Near(double x,double z,double reach,Predicate<Place> which=null)

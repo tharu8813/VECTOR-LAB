@@ -160,7 +160,7 @@ namespace VectorLab
             public GameMenu Menu;
             public bool Resumable=true;
             public IReadOnlyList<string> Cars=>new[]{"Gourami","Sedan"};
-            public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow","City","Circuit"};
+            public IReadOnlyList<string> Maps=>new[]{"Pad","CrashArea","Runway","Meadow","City","Circuit","Seoul"};
             public IReadOnlyList<string> Weathers=>Enum.GetNames(typeof(Weather));
             public IReadOnlyList<string> Times=>new[]{"Day","Evening","Night"};
             public IReadOnlyList<(int Width,int Height)> Resolutions=>new[]{(1280,720),(1920,1080)};
@@ -233,7 +233,7 @@ namespace VectorLab
             menu.Show(MenuPage.Main);
             Require(menu.Rows[menu.Focus].Id=="Start","Start has the focus at first");
             Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");menu.Adjust(1);Require(s.LastCar=="Sedan","Cars");menu.Submit();Require(s.LastCar=="Gourami","Cars go round");
-            Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Circuit","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
+            Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Seoul","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Changing","Changing");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");

@@ -122,8 +122,12 @@ namespace VectorLab.Research
             // Crossings keep their numbers.
             var b=new RoadNetworkBuilder();
             foreach(var c in SpatialCity.Crossings)
-                b.Node(c.X,c.Z,c.Signalled?IntersectionControl.Signal:c.Arms==2?IntersectionControl.None:IntersectionControl.Priority,(c.Id*23+7)%50);
-            int Rank(SpatialCity.Road road)=>road==SpatialCity.Road.Ring?4:road==SpatialCity.Road.Avenue?3:road==SpatialCity.Road.Lane?0:1;
+            {
+                // Long enough for people to get over the road they cross meanwhile.
+                double Green(double half)=>!c.Arrows?20:c.OnRing?26:Math.Max(24,Math.Ceiling(2*half/WalkPace)+11);
+                b.Node(c.X,c.Z,c.Signalled?IntersectionControl.Signal:c.Arms==2?IntersectionControl.None:IntersectionControl.Priority,(c.Id*23+7)%50,Green(c.HalfX),Green(c.HalfZ),c.Arrows?12:0);
+            }
+            int Rank(SpatialCity.Road road)=>road==SpatialCity.Road.Boulevard?6:road==SpatialCity.Road.Main?5:road==SpatialCity.Road.Ring?4:road==SpatialCity.Road.Avenue?3:road==SpatialCity.Road.Lane?0:1;
             void Connect(int from,int to,SpatialCity.Road road,bool rim,TrafficVector[] middle)=>
                 b.Connect(from,to,SpatialCity.Limit(road),SpatialCity.Lanes(road),rim?2:Rank(road),SpatialCity.Bay(road),SpatialCity.Width(road),middle);
             foreach(var l in SpatialCity.Links)
@@ -144,8 +148,10 @@ namespace VectorLab.Research
             }
             return b.Build();
         }
-        public CityLife(int cars=100,int people=260,int seed=7,bool parked=true)
+        // As many as the town needs when no number is given.
+        public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
         {
+            if(cars<0)cars=SpatialCity.Seoul?200:100;if(people<0)people=SpatialCity.Seoul?330:260;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
@@ -187,14 +193,14 @@ namespace VectorLab.Research
 
         // ---- signals ----
 
-        // For drivers in z (along) or x, and how long this colour has lasted.
-        public SignalColor Signal(SpatialCity.Crossing at,bool along,out double since)
+        // For drivers in z (along) or x, or for their left turns, and how long this colour has lasted.
+        public SignalColor Signal(SpatialCity.Crossing at,bool along,out double since,bool left=false)
         {
             var x=World.Network.Intersections[at.Id];double cycle=0;foreach(var p in x.Phases)cycle+=p.Duration;
             double t=(World.Time+x.SignalOffset)%cycle;since=t;
             foreach(var p in x.Phases)
             {
-                bool mine=PhaseAlong(p)==along;
+                bool mine=PhaseAlong(p)==along&&p.Left==left;
                 if(t<p.Duration)
                 {
                     if(!mine){since=t;return SignalColor.Red;}
@@ -210,11 +216,15 @@ namespace VectorLab.Research
         {foreach(int c in p.Connectors)return Math.Abs(World.Network.Lanes[c].StartDirection.Z)>.7;return false;}
         // People start in the first part of the green; then the figure blinks while the last ones finish.
         public enum Walk { Stop, Go, Blink }
+        private const double WalkPace=1.15;
+        private double GreenFor(SpatialCity.Crossing at,bool along)
+        {foreach(var p in World.Network.Intersections[at.Id].Phases)if(!p.Left&&PhaseAlong(p)==along)return p.Green;return 20;}
         public Walk WalkSignal(SpatialCity.Crossing at,bool along)
         {
             if(Signal(at,along,out double t)!=SignalColor.Green)return Walk.Stop;
-            double cross=2*(along?at.HalfZ:at.HalfX)/1.15+1;
-            return t<1?Walk.Stop:t<19-cross?Walk.Go:t<19?Walk.Blink:Walk.Stop;
+            // People walk along the green, over the road that waits.
+            double cross=2*(along?at.HalfZ:at.HalfX)/WalkPace+1,end=GreenFor(at,along)-1;
+            return t<1?Walk.Stop:t<end-cross?Walk.Go:t<end?Walk.Blink:Walk.Stop;
         }
 
         // Free road in front of the player on the northbound lane, for scripted drives.

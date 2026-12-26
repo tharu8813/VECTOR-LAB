@@ -29,7 +29,8 @@ namespace VectorLab.Research
                 }
             }
             double each=SpatialCity.RingLength/Math.Round(SpatialCity.RingLength/WornPiece);
-            for(int k=-2;k<2;k++)
+            int ringLanes=SpatialCity.Lanes(SpatialCity.Road.Ring);
+            for(int k=-ringLanes;k<ringLanes;k++)
             {
                 number++;double a=k*SpatialCity.LaneWidth,b=a+SpatialCity.LaneWidth;
                 for(int piece=0;piece*each<SpatialCity.RingLength-1;piece++)for(int cut=0;cut<8;cut++)

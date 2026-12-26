@@ -190,6 +190,10 @@ internal static class Program
         yield return ("grouped-travel-guards",GroupedTravelGuards);
         yield return ("town-map",VectorLab.CityChecks.Map);
         yield return ("town-shapes",VectorLab.CityChecks.Shapes);
+        yield return ("town-switch",VectorLab.CityChecks.Switch);
+        yield return ("town-seoul-map",VectorLab.CityChecks.SeoulMap);
+        yield return ("town-seoul-traffic",VectorLab.CityChecks.SeoulTraffic);
+        yield return ("town-seoul-ring",VectorLab.CityChecks.SeoulRing);
         yield return ("town-kerb",VectorLab.CityChecks.Kerb);
         yield return ("town-traffic",VectorLab.CityChecks.Traffic);
         yield return ("town-ring",VectorLab.CityChecks.Ring);

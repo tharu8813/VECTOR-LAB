@@ -104,6 +104,8 @@ namespace VectorLab.Game.Traffic
     public sealed class SignalPhase
     {
         public double Green=20,Yellow=3,AllRed=2;
+        // Only for those who turn left, while everybody they would cross waits.
+        public bool Left;
         public readonly HashSet<int> Connectors=new HashSet<int>();
         public double Duration=>Green+Yellow+AllRed;
     }

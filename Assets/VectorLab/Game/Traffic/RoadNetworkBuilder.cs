@@ -12,10 +12,14 @@ namespace VectorLab.Game.Traffic
         private readonly List<TrafficVector> nodes=new List<TrafficVector>();
         private readonly List<IntersectionControl> controls=new List<IntersectionControl>();
         private readonly List<double> offsets=new List<double>();
+        // Seconds of green for the roads along x and z, and for the left turns; without the last they share the green.
+        private readonly List<(double X,double Z,double Left)> greens=new List<(double,double,double)>();
+        // With so many lanes each way a road has a middle line that nobody crosses without a signal.
+        private const int DividedLanes=3;
         private readonly List<Road> roads=new List<Road>();
 
-        public int Node(double x,double z,IntersectionControl control=IntersectionControl.None,double signalOffset=0)
-        {nodes.Add(new TrafficVector(x,z));controls.Add(control);offsets.Add(signalOffset);return nodes.Count-1;}
+        public int Node(double x,double z,IntersectionControl control=IntersectionControl.None,double signalOffset=0,double greenX=20,double greenZ=20,double greenLeft=0)
+        {nodes.Add(new TrafficVector(x,z));controls.Add(control);offsets.Add(signalOffset);greens.Add((greenX,greenZ,greenLeft));return nodes.Count-1;}
         // The middle holds the points of a bent road between both ends. The road has to be
         // straight up to the first and after the last of them.
         public void Connect(int a,int b,double speedLimit,int lanesEachWay=1,int priority=0,double side=0,double width=LaneWidth,TrafficVector[] middle=null)
@@ -39,23 +43,41 @@ namespace VectorLab.Game.Traffic
             for(int n=0;n<nodes.Count;n++)
             {
                 var x=network.AddIntersection(nodes[n],radius[n],controls[n]);x.SignalOffset=offsets[n];
+                int widest=0;foreach(var r in roads)if(r.A==n||r.B==n)widest=Math.Max(widest,r.LanesEachWay);
                 foreach(var entry in roads)
                 {
                     if(entry.A!=n&&entry.B!=n)continue;
                     RoadLane[] incoming=entry.B==n?entry.FromA:entry.FromB;
                     int exits=0;foreach(var r in roads)if(r!=entry&&(r.A==n||r.B==n))exits++;
                     if(exits==0){TurnAround(network,x,incoming,entry.B==n?entry.FromB:entry.FromA,entry.Priority);continue;}
+                    bool divided=controls[n]!=IntersectionControl.Signal&&widest>=DividedLanes&&exits>1,straight=false,left=false;int leftLanes=1;
+                    foreach(var exit in roads)
+                    {
+                        if(exit.A!=n&&exit.B!=n||exit==entry)continue;var to=exit.A==n?exit.FromA:exit.FromB;var kind=TurnOf(incoming[0],to[0]);
+                        straight|=kind==TurnKind.Straight;if(kind==TurnKind.Left){left=true;leftLanes=to.Length;}
+                    }
+                    // Many lanes that end at another road part to both sides.
+                    int parts=!straight&&incoming.Length>=DividedLanes?Math.Max(1,Math.Min(leftLanes,incoming.Length-incoming.Length/3)):0;
+                    // The inner lane is for left turns alone where these have their own green.
+                    int first=greens[n].Left>0&&left&&straight&&incoming.Length>=DividedLanes?1:0;
                     foreach(var exit in roads)
                     {
                         if(exit.A!=n&&exit.B!=n||exit==entry)continue;
                         RoadLane[] outgoing=exit.A==n?exit.FromA:exit.FromB;
-                        TrafficVector din=incoming[0].EndDirection,dout=outgoing[0].StartDirection;
-                        double angle=Math.Atan2(TrafficVector.Cross(din,dout),TrafficVector.Dot(din,dout));
-                        TurnKind turn=angle>.6?TurnKind.Left:angle<-.6?TurnKind.Right:TurnKind.Straight;
+                        TurnKind turn=TurnOf(incoming[0],outgoing[0]);
+                        if(divided&&turn!=TurnKind.Right&&(turn==TurnKind.Left||entry.LanesEachWay<DividedLanes))continue;
                         // A bend without a junction keeps every lane.
                         bool all=turn==TurnKind.Straight||exits==1;
+                        if(parts>0&&!all)
+                        {
+                            int lanes=turn==TurnKind.Left?parts:incoming.Length-parts;
+                            for(int i=0;i<lanes;i++)
+                                if(turn==TurnKind.Left)Join(network,x,incoming[i],outgoing[Math.Min(i,outgoing.Length-1)],turn,entry.Priority);
+                                else Join(network,x,incoming[incoming.Length-1-i],outgoing[Math.Max(0,outgoing.Length-1-i)],turn,entry.Priority);
+                            continue;
+                        }
                         int count=all?Math.Max(incoming.Length,1):1;
-                        for(int i=0;i<count;i++)
+                        for(int i=turn==TurnKind.Straight?first:0;i<count;i++)
                         {
                             int from=all?i:turn==TurnKind.Left?0:incoming.Length-1;
                             int to=all?Math.Min(i,outgoing.Length-1):turn==TurnKind.Left?0:outgoing.Length-1;
@@ -63,9 +85,16 @@ namespace VectorLab.Game.Traffic
                         }
                     }
                 }
-                if(controls[n]==IntersectionControl.Signal)AddPhases(network,x);
+                if(controls[n]==IntersectionControl.Signal)AddPhases(network,x,greens[n]);
             }
             network.Complete();return network;
+        }
+
+        private static TurnKind TurnOf(RoadLane from,RoadLane to)
+        {
+            TrafficVector din=from.EndDirection,dout=to.StartDirection;
+            double angle=Math.Atan2(TrafficVector.Cross(din,dout),TrafficVector.Dot(din,dout));
+            return angle>.6?TurnKind.Left:angle<-.6?TurnKind.Right:TurnKind.Straight;
         }
 
         private RoadLane[] MakeLanes(RoadNetwork network,Road r,int from,int to,double[] radius)
@@ -103,7 +132,14 @@ namespace VectorLab.Game.Traffic
                 // To the right it swings out a little, or the rear wheels would climb the kerb.
                 TrafficVector gap=b-a;double handle=turn==TurnKind.Right?.74:.5523;
                 double la=Math.Max(3,Math.Abs(TrafficVector.Dot(gap,da)))*handle,lb=Math.Max(3,Math.Abs(TrafficVector.Dot(gap,db)))*handle;
-                points=Curve(a,a+da*la,b-db*lb,b,16);
+                double on=TrafficVector.Dot(gap,da),off=TrafficVector.Dot(gap,db),least=Math.Min(on,off);
+                if(turn!=TurnKind.Right||Math.Abs(on-off)<5||least<5)points=Curve(a,a+da*la,b-db*lb,b,16);
+                else
+                {
+                    // A narrow street at a wide road: straight on up to the corner, or straight on after it.
+                    TrafficVector c=a+da*(on-least),d=b-db*(off-least);var line=new List<TrafficVector>();
+                    if(on-least>1)line.Add(a);line.AddRange(Curve(c,c+da*(least*handle),d-db*(least*handle),d,16));if(off-least>1)line.Add(b);points=line.ToArray();
+                }
             }
             AddConnector(network,x,from,to,points,turn,priority);
         }
@@ -142,16 +178,22 @@ namespace VectorLab.Game.Traffic
             x.Connectors.Add(lane.Id);network.Link(from,lane);network.Link(lane,to);
         }
 
-        // One phase per axis. Left turns share the green and must find a gap.
-        private static void AddPhases(RoadNetwork network,RoadIntersection x)
+        // One phase per axis. Left turns share the green and must find a gap, unless they have a time of their own after it.
+        private static void AddPhases(RoadNetwork network,RoadIntersection x,(double X,double Z,double Left) green)
         {
-            TrafficVector axis=network.Lanes[x.Connectors[0]].StartDirection;
-            var along=new SignalPhase();var across=new SignalPhase();
+            TrafficVector axis=network.Lanes[x.Connectors[0]].StartDirection;bool inX=Math.Abs(axis.X)>.7;
+            var along=new SignalPhase{Green=inX?green.X:green.Z};var across=new SignalPhase{Green=inX?green.Z:green.X};
             // Fast roads need a longer yellow.
             double fast=0;foreach(int id in x.Connectors)fast=Math.Max(fast,network.Lanes[network.Lanes[id].Predecessors[0]].SpeedLimit);if(fast>17)along.Yellow=across.Yellow=4;
+            var alongLeft=new SignalPhase{Green=green.Left,Yellow=along.Yellow,Left=true};var acrossLeft=new SignalPhase{Green=green.Left,Yellow=across.Yellow,Left=true};
             foreach(int c in x.Connectors)
-                (Math.Abs(TrafficVector.Dot(axis,network.Lanes[c].StartDirection))>.7?along:across).Connectors.Add(c);
-            x.Phases.Add(along);if(across.Connectors.Count>0)x.Phases.Add(across);
+            {
+                var way=network.Lanes[c].StartDirection;bool first=Math.Abs(TrafficVector.Dot(axis,way))>.7,turns=false;
+                // Where nobody comes the other way they go with the others.
+                if(green.Left>0&&network.Lanes[c].Turn==TurnKind.Left)foreach(int o in x.Connectors)turns|=TrafficVector.Dot(way,network.Lanes[o].StartDirection)<-.7;
+                (first?turns?alongLeft:along:turns?acrossLeft:across).Connectors.Add(c);
+            }
+            foreach(var p in new[]{along,alongLeft,across,acrossLeft})if(p==along||p.Connectors.Count>0)x.Phases.Add(p);
         }
     }
 

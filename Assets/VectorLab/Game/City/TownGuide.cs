@@ -8,7 +8,9 @@ namespace VectorLab.Research
     public sealed class TownGuide
     {
         public enum Turn { None, Straight, Left, Right, Around, Arrive }
-        public const double OffRoute=24,ArriveCar=16,ArriveFoot=6;
+        public const double OffRoute=24,ArriveFoot=6;
+        // From the outer lanes of a boulevard to a door behind its open places.
+        public static double ArriveCar=>SpatialCity.Seoul?26:16;
         private readonly RoadNetwork network;
         private readonly LaneRouter router;
         private readonly List<int> lanes=new List<int>(),trial=new List<int>();
@@ -70,13 +72,20 @@ namespace VectorLab.Research
             if(lanes.Count==0)return false;
             Line.Clear();along.Clear();turns.Clear();double s0=0,time=0;TrafficVector last=default;
             void Add(TrafficVector p){if(Line.Count>0){double d=(p-last).Length;if(d<.05)return;s0+=d;}Line.Add(p);along.Add(s0);last=p;}
+            void Lead(RoadLane l,double a,double b){Add(l.PointAt(a));Add(l.PointAt(b));time+=Math.Max(0,b-a)/(l.SpeedLimit*.8);}
             double enter=startAt;
             for(int i=0;i<lanes.Count;i++)
             {
                 var l=network.Lanes[lanes[i]];bool end=i==lanes.Count-1;double to=end?endAt:l.Length;
                 bool change=!end&&(l.Left==lanes[i+1]||l.Right==lanes[i+1]);
                 // The next lane beside this one is reached some way on.
-                if(change)to=Math.Min(l.Length,enter+Math.Min(30,(l.Length-enter)*.4));
+                if(change)
+                {
+                    to=Math.Min(l.Length,enter+Math.Min(30,(l.Length-enter)*.4));
+                    // Before the place itself, when it lies on this road: not past it over many lanes.
+                    int more=0;for(int k=i;k+1<lanes.Count&&more>=0;k++){var one=network.Lanes[lanes[k]];more=one.Left==lanes[k+1]||one.Right==lanes[k+1]?more+1:-1;}
+                    if(more>1)to=Math.Min(to,enter+Math.Max(0,endAt-enter)/(more+1));if(more>1){Lead(l,enter,to);enter=to;continue;}
+                }
                 if(l.IsConnector){var way=l.Turn==TurnKind.Left?Turn.Left:l.Turn==TurnKind.Right?Turn.Right:Turn.Straight;if(Math.Cos(l.EndDirection.Angle-l.StartDirection.Angle)<-.7)way=Turn.Around;if(way!=Turn.Straight)turns.Add((s0,way));}
                 Add(l.PointAt(enter));for(int k=0;k<l.Points.Length;k++)if(l.Distances[k]>enter+.1&&l.Distances[k]<to-.1)Add(l.Points[k]);Add(l.PointAt(Math.Max(enter,to)));
                 time+=Math.Max(0,to-enter)/(l.SpeedLimit*.8);enter=change?Math.Min(l.Length,to+Math.Min(14,(l.Length-to)*.6)):0;

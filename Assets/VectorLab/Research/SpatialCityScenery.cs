@@ -22,7 +22,9 @@ namespace VectorLab.Research
             // Tyre tracks, oil and mended places on the roads.
             Wear,
             // Old stones on the paths of the parks.
-            Cobbles }
+            Cobbles,
+            // Green boards over wide roads.
+            GuideSign }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -51,9 +53,12 @@ namespace VectorLab.Research
         public readonly struct Head
         {
             public readonly int At;
-            public readonly bool Along,Walkers;
+            // Arrow: a fourth lamp for the left turns, between the yellow and the green one.
+            public readonly bool Along,Walkers,Arrow;
             public readonly Vector3 Center,Way;
-            public Head(int at,bool along,bool walkers,Vector3 center,Vector3 way){At=at;Along=along;Walkers=walkers;Center=center;Way=way;}
+            public Head(int at,bool along,bool walkers,Vector3 center,Vector3 way,bool arrow=false){At=at;Along=along;Walkers=walkers;Center=center;Way=way;Arrow=arrow;}
+            // How far a lamp lies to the right of the middle, as they see it who look at it.
+            public float Lamp(int color)=>Arrow?((color==3?2:color==2?3:color)-1.5f)*.4f:(color-1)*.4f;
         }
         // A pole that can break off: its solid, what it carries, and the push it stands.
         public sealed class Stand
@@ -70,7 +75,7 @@ namespace VectorLab.Research
             public readonly List<Board> Boards=new List<Board>();
         }
         // A road sign: small ones are round, square or triangular, wide ones show the way.
-        public enum Plate { Round, Square, Warning, Yield, Guide }
+        public enum Plate { Round, Square, Warning, Yield, Guide, Overhead }
         public readonly struct Board
         {
             public readonly Vector3 Center,Way;public readonly Plate Plate;public readonly int Picture;public readonly float Size;
@@ -208,7 +213,7 @@ namespace VectorLab.Research
                     for(int n=0;n<=spaces;n++)
                     {
                         var foot=At(side*(half+off),from+3+n*step);
-                        if((n+(side>0?1:0))%3==0)Lamp(foot,l.AlongZ?new Vector3(-side,0,0):new Vector3(0,0,-side),7.4f,1.7f);
+                        if((n+(side>0?1:0))%3==0)Lamp(foot,l.AlongZ?new Vector3(-side,0,0):new Vector3(0,0,-side),Wide(l.Kind)?10.5f:7.4f,Wide(l.Kind)?3.2f:1.7f);
                         else if(!narrow||n%3==1)Plant(foot.x,foot.z,narrow?dice.Range(4,5.2f):dice.Range(5.2f,7.2f));
                     }
                 }
@@ -231,10 +236,11 @@ namespace VectorLab.Research
                     pole.Rods.Add((foot,foot+Vector3.up*6.2f,.13f,.09f));
                     float reach=side*(half-lanes*(float)SpatialCity.Width(road)-(float)SpatialCity.Gutter+1.0f);
                     pole.Rods.Add((P(mast,beyond,5.95f),P(reach,beyond,6.1f),.07f,.05f));
-                    for(int l=0;l<lanes;l++)
+                    // Over a wide road one for the inner lanes and one for the outer ones are enough.
+                    for(int l=0;l<lanes;l+=lanes>2?lanes-lanes/2:1)
                     {
-                        float at=side*(float)SpatialCity.LaneWidth*(l+.5f);
-                        heads.Add(new Head(c.Id,along,false,P(at,beyond-way*.2f,5.75f),back));pole.Heads.Add(heads[heads.Count-1]);
+                        float at=side*(float)SpatialCity.Width(road)*(l+.5f);
+                        heads.Add(new Head(c.Id,along,false,P(at,beyond-way*.2f,5.75f),back,c.Arrows));pole.Heads.Add(heads[heads.Count-1]);
                     }
                 }
                 if(!c.Walkers)continue;
@@ -322,13 +328,13 @@ namespace VectorLab.Research
             }
             return list;
         }
-        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street};
+        public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street,Part.GuideSign};
         // What a pole has of one material, moved by "shift".
         private static void DrawStand(Stand s,Part part,MapBuilder b,Vector3 shift)
         {
             if(s.Thing!=null){if(part==Part.Street)StreetThings.Draw(b,s.Thing,s.Foot+shift,s.Way);return;}
             if(part==Part.Metal)foreach(var r in s.Rods)b.Rod(r.A+shift,r.B+shift,r.Ra,r.Rb);
-            if(part==Part.RoadSign||part==Part.Metal)foreach(var sign in s.Boards)DrawBoard(b,sign,shift,part==Part.Metal);
+            if(part==Part.RoadSign||part==Part.GuideSign||part==Part.Metal)foreach(var sign in s.Boards)if(part==Part.Metal||part==Part.GuideSign==(sign.Plate==Plate.Overhead))DrawBoard(b,sign,shift,part==Part.Metal);
             if((part==Part.Metal||part==Part.Lamp)&&s.Lantern>=0)
             {
                 var l=lanterns[s.Lantern];var h=l.Head+shift;float x=Math.Abs(l.Way.x)>.5f?.38f:.13f,z=Math.Abs(l.Way.x)>.5f?.13f:.38f;
@@ -337,7 +343,7 @@ namespace VectorLab.Research
             if(part==Part.SignalBox)foreach(var h in s.Heads)
             {
                 var across=Vector3.Cross(Vector3.up,h.Way);
-                float wide=h.Walkers?.19f:.62f,high=h.Walkers?.36f:.2f;Vector3 c=h.Center-h.Way*.12f+shift;
+                float wide=h.Walkers?.19f:h.Arrow?.82f:.62f,high=h.Walkers?.36f:.2f;Vector3 c=h.Center-h.Way*.12f+shift;
                 float ex=Math.Abs(across.x)*wide+Math.Abs(h.Way.x)*.1f,ez=Math.Abs(across.z)*wide+Math.Abs(h.Way.z)*.1f;
                 b.Box(c.x-ex,c.x+ex,c.y-high,c.y+high,c.z-ez,c.z+ez,true);
             }
@@ -349,13 +355,13 @@ namespace VectorLab.Research
         public static SpatialDrivingRoadPreset.SurfaceMesh CreateStub(int k)
         {Lay();var r=stands[k].Rods[0];var b=new MapBuilder();b.Rod(Vector3.zero,Vector3.up*.06f,r.Ra*1.05f,r.Ra*.95f);b.Box(-r.Ra*1.7f,r.Ra*1.7f,-.02f,.02f,-r.Ra*1.7f,r.Ra*1.7f);return b.ToMesh();}
         private static bool Raised(Vector3 p)=>SpatialCity.Curb(p.x,p.z,out _,out _)>-1.2;
-        // Lamps of one colour of one signal: 0 red, 1 yellow, 2 green for cars, 0 and 2 for people.
+        // Lamps of one colour of one signal: 0 red, 1 yellow, 2 green, 3 the green arrow for cars, 0 and 2 for people.
         public static SpatialDrivingRoadPreset.SurfaceMesh CreateLamps(int at,bool along,bool walkers,int color,List<Share> shares=null)
         {
             Lay();var b=new MapBuilder();
             for(int k=0;k<stands.Count;k++)foreach(var h in stands[k].Heads)
             {
-                if(h.At!=at||h.Along!=along||h.Walkers!=walkers)continue;
+                if(h.At!=at||h.Along!=along||h.Walkers!=walkers||color==3&&!h.Arrow)continue;
                 int first=b.Corners;
                 // Red is on the left for the one who looks at it, and on top for people.
                 var right=-Vector3.Cross(Vector3.up,h.Way);
@@ -363,10 +369,20 @@ namespace VectorLab.Research
                 {
                     var c=h.Center+Vector3.up*(color==0?.17f:-.17f);Person(b,c,h.Way,right,color==2);
                 }
-                else b.Disc(h.Center+right*((color-1)*.4f),h.Way,.155f);
+                else if(color==3)Arrow(b,h.Center+right*h.Lamp(3),h.Way,right);
+                else b.Disc(h.Center+right*h.Lamp(color),h.Way,.155f);
                 shares?.Add(new Share(k,first,b.Corners-first));
             }
             return b.ToMesh();
+        }
+        // Points to the left for those who look at it.
+        private static void Arrow(MapBuilder b,Vector3 c,Vector3 way,Vector3 right)
+        {
+            void Bar(float x0,float y0,float x1,float y1)
+            {
+                var a=c+right*x0+Vector3.up*y0;var d=c+right*x1+Vector3.up*y1;var n=Vector3.Cross(way,d-a).normalized*.022f;b.Quad(a-n,a+n,d+n,d-n,way);
+            }
+            Bar(.13f,0,-.12f,0);Bar(-.13f,0,-.02f,.1f);Bar(-.13f,0,-.02f,-.1f);
         }
         // A little standing or walking figure out of lit bars.
         private static void Person(MapBuilder b,Vector3 c,Vector3 way,Vector3 right,bool walking)
@@ -485,10 +501,13 @@ namespace VectorLab.Research
                 else Line(0,from,to,.13,yellow);
                 foreach(int s in new[]{-1,1})
                 {
-                    if(lanes>1)for(double a=from+2;a+3<to;a+=8)Line(s*wide,a,a+3,.12,white);
+                    if(lanes>2)WideLines(l,s,Line,list);
+                    else if(lanes>1)for(double a=from+2;a+3<to;a+=8)Line(s*wide,a,a+3,.12,white);
                     Line(s*(edge-.32),from,to,.1,white);if(bay<=0)continue;
                     BaySpan(l,out double first,out int bays);for(int b=0;b<=bays;b++)Line(s*(edge+half-.25)*.5,first+b*BayLength-.05,first+b*BayLength+.05,half-edge+.2,white);
                 }
+                // The middle line goes on past a street from where nobody turns left.
+                if(lanes>2&&l.B.Divided)foreach(double a in new[]{-.12,.12})Line(a,to,to+2*l.B.Stop,.12,yellow);
                 double lane=lanes*wide;int right=l.AlongZ?1:-1;
                 // Nobody stops where the street just bends or runs past one that ends there.
                 bool Halts(SpatialCity.Crossing c,int onwards)=>c.Signalled||c.Zebra((onwards+2)%4)||c.Arms==4||c.Arms==3&&!c.Arm[onwards];
@@ -505,7 +524,7 @@ namespace VectorLab.Research
             foreach(var c in SpatialCity.Crossings)
             {
                 if(!c.OnRing)continue;bool alongZ=c.AlongZ==SpatialCity.Road.Ring;double middle=alongZ?c.X:c.Z,at=alongZ?c.Z:c.X;int right=alongZ?1:-1;
-                Stop(alongZ,middle,at-c.Stop-.1,right,7);Stop(alongZ,middle,at+c.Stop+.1,-right,7);
+                double all=SpatialCity.Lanes(SpatialCity.Road.Ring)*SpatialCity.LaneWidth;Stop(alongZ,middle,at-c.Stop-.1,right,all);Stop(alongZ,middle,at+c.Stop+.1,-right,all);
             }
             return list;
         }

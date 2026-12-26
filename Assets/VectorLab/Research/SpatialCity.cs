@@ -8,27 +8,29 @@ namespace VectorLab.Research
     // ring road with gentle bends around it all. Closed-form, so wheels, people and
     // drawing use the same kerbs. Everything is level.
     // The car starts in the outer lane of the avenue at x=0, facing +z.
-    public static class SpatialCity
+    // There is one town at a time: Use lays out another one of the plans, see SpatialCityPlans.
+    public static partial class SpatialCity
     {
-        public enum Road { Street, Bays, Avenue, Lane, Ring }
-        public enum District { Centre, Homes, Offices, Park, Garden, Estate, School }
-        public static readonly double[] RoadX={-489.25,-427.25,-366.25,-304.25,-243.25,-185.25,-95.25,-5.25,84.75,174.75,294.75,414.75,534.75},
-            RoadZ={-190,-130,-70,-5,60,120,180,240,300};
-        private static readonly Road[] kindX={Road.Street,Road.Lane,Road.Lane,Road.Street,Road.Lane,Road.Street,Road.Bays,Road.Avenue,Road.Bays,Road.Street,Road.Street,Road.Bays,Road.Street},
-            kindZ={Road.Street,Road.Lane,Road.Bays,Road.Lane,Road.Avenue,Road.Lane,Road.Bays,Road.Lane,Road.Street};
+        public enum Road { Street, Bays, Avenue, Lane, Ring, Main, Boulevard }
+        public enum District { Centre, Homes, Offices, Park, Garden, Estate, School, Towers }
+        public static double[] RoadX{get;private set;}
+        public static double[] RoadZ{get;private set;}
+        private static Road[] kindX,kindZ;
         public static Road KindX(int i)=>kindX[i];
         public static Road KindZ(int j)=>kindZ[j];
-        public const int AvenueX=7,AvenueZ=4,HomesEnd=5,CentreEnd=9;
+        public static int AvenueX{get;private set;}
+        public static int AvenueZ{get;private set;}
+        public static int HomesEnd{get;private set;}
         public const double LaneWidth=3.5,NarrowLane=3,Gutter=.4,PavementWidth=4.2,NarrowPavement=2.2,CurbHeight=.14;
         // The wheel climbs the kerb over this width; the drawn edge stands in its middle.
         public const double CurbWidth=.4,Corner=4,OuterCorner=13.4;
-        public static int Lanes(Road road)=>road==Road.Avenue||road==Road.Ring?2:1;
-        public static double Width(Road road)=>road==Road.Lane?NarrowLane:LaneWidth;
+        public static int Lanes(Road road)=>road==Road.Ring?ringLanes:road==Road.Boulevard?5:road==Road.Main?3:road==Road.Avenue?2:1;
+        public static double Width(Road road)=>road==Road.Lane?NarrowLane:road==Road.Boulevard||road==Road.Main?CityLane:LaneWidth;
         // Room for cars parked along both sides.
         public static double Bay(Road road)=>road==Road.Bays?2.3:0;
         public static double Half(Road road)=>Lanes(road)*Width(road)+Gutter+Bay(road);
         // Speed limits in m/s.
-        public static double Limit(Road road)=>road==Road.Ring?19.4:road==Road.Avenue?14:road==Road.Lane?8.3:11.1;
+        public static double Limit(Road road)=>road==Road.Ring?19.4:road==Road.Avenue||road==Road.Main||road==Road.Boulevard?14:road==Road.Lane?8.3:11.1;
         public const double CrosswalkNear=5.2,CrosswalkFar=1.2;
 
         // Sides and arms are counted +x, +z, -x, -z.
@@ -46,11 +48,15 @@ namespace VectorLab.Research
             public double Stop;
             // People cross at the signals inside the town.
             public bool Walkers=>Signalled&&!OnRing;
+            // Three lanes each way and more: left turns have a green arrow of their own.
+            public bool Arrows=>Signalled&&Math.Max(Lanes(AlongX),Lanes(AlongZ))>2;
+            // A side street at such a road: its middle line goes on, so that everybody can only turn right.
+            public bool Divided=>!Signalled&&Arms>2&&Math.Max(Lanes(AlongX),Lanes(AlongZ))>2;
             // Without signals they have marked crossings where a street or a road with parked cars meets a
             // lane or ends at another; never over the avenue. Arm as above.
             public bool Zebra(int arm)
             {
-                if(Signalled||OnRing||Arms<3||!Arm[arm]||AlongX==Road.Avenue||AlongZ==Road.Avenue||AlongX==Road.Lane&&AlongZ==Road.Lane)return false;
+                if(Signalled||OnRing||Arms<3||!Arm[arm]||Lanes(AlongX)>1||Lanes(AlongZ)>1||AlongX==Road.Lane&&AlongZ==Road.Lane)return false;
                 bool z=arm%2==1;double way=arm<2?CrosswalkMiddle:-CrosswalkMiddle,side=(z?HalfX:HalfZ)+1.5;
                 return z?BlockAt(X-side,Z+way)!=null&&BlockAt(X+side,Z+way)!=null:BlockAt(X+way,Z-side)!=null&&BlockAt(X+way,Z+side)!=null;
             }
@@ -81,29 +87,30 @@ namespace VectorLab.Research
         // Where a street leaves the town for the ring. Side as for arms.
         public sealed class Gate{public int Side;public double At,Half;public Crossing Rim,Out;}
 
-        public static readonly Crossing[] Crossings;
-        public static readonly Link[] Links;
-        public static readonly Bend[] Bends;
-        public static readonly Block[] Blocks;
-        public static readonly Gate[] Gates;
-        private static readonly int[,] blockOf,crossingOf;
-        public static readonly double MinX,MaxX,MinZ,MaxZ;
+        public static Crossing[] Crossings{get;private set;}
+        public static Link[] Links{get;private set;}
+        public static Bend[] Bends{get;private set;}
+        public static Block[] Blocks{get;private set;}
+        public static Gate[] Gates{get;private set;}
+        private static int[,] blockOf,crossingOf;
+        public static double MinX{get;private set;}
+        public static double MaxX{get;private set;}
+        public static double MinZ{get;private set;}
+        public static double MaxZ{get;private set;}
         // Around the ring road with its kerbs.
-        public static readonly double EdgeMinX,EdgeMaxX,EdgeMinZ,EdgeMaxZ;
+        public static double EdgeMinX{get;private set;}
+        public static double EdgeMaxX{get;private set;}
+        public static double EdgeMinZ{get;private set;}
+        public static double EdgeMaxZ{get;private set;}
         public static double Length{get;private set;}
 
         // Is there a street on the line i in x between RoadZ[k] and RoadZ[k+1], or on the line j in z?
-        private static bool HasZ(int i,int k)=>k>=0&&k<RoadZ.Length-1&&!(i==1&&k==2||i==4&&k==5||i==11&&(k==4||k==5));
-        private static bool HasX(int j,int k)=>k>=0&&k<RoadX.Length-1&&(kindZ[j]!=Road.Lane||k<HomesEnd)&&!(j==7&&k==0);
-        private static District UseOf(int i,int j)
-        {
-            if(i<HomesEnd)return j==2&&i<2?District.School:j==5&&i>2?District.Garden:i==0&&j>5?District.Estate:District.Homes;
-            if(i<CentreEnd)return i==6&&(j==4||j==5)?District.Park:i==8&&j>5||i==5&&j<2?District.Estate:District.Centre;
-            return i>9&&(j==4||j==5)?District.Park:i==11&&j>5?District.Estate:District.Offices;
-        }
+        private static bool HasZ(int i,int k)=>k>=0&&k<RoadZ.Length-1&&plan.HasZ(i,k);
+        private static bool HasX(int j,int k)=>k>=0&&k<RoadX.Length-1&&plan.HasX(j,k);
 
-        static SpatialCity()
+        private static void LayOut()
         {
+            Length=RingLength=0;
             int nx=RoadX.Length,nz=RoadZ.Length;
             MinX=RoadX[0]-Half(kindX[0]);MaxX=RoadX[nx-1]+Half(kindX[nx-1]);MinZ=RoadZ[0]-Half(kindZ[0]);MaxZ=RoadZ[nz-1]+Half(kindZ[nz-1]);
             // Cells without a street between them make one block.
@@ -114,7 +121,7 @@ namespace VectorLab.Research
                 if(blockOf[i,j]>=0)continue;
                 int i1=i+1,j1=j+1;while(i1<nx-1&&!HasZ(i1,j))i1++;while(j1<nz-1&&!HasX(j1,i))j1++;
                 var b=new Block{Id=blocks.Count,I0=i,I1=i1,J0=j,J1=j1,X0=RoadX[i]+Half(kindX[i]),X1=RoadX[i1]-Half(kindX[i1]),Z0=RoadZ[j]+Half(kindZ[j]),Z1=RoadZ[j1]-Half(kindZ[j1]),
-                    Use=UseOf(i,j),Walk=i<HomesEnd?NarrowPavement:PavementWidth};
+                    Use=plan.Use(i,j),Walk=plan.Walk(i,j)};
                 for(int q=j;q<j1;q++)for(int p=i;p<i1;p++)
                 {
                     if(blockOf[p,q]>=0||p>i&&HasZ(p,q)||q>j&&HasX(q,p))throw new InvalidOperationException("Blocks are rectangles");
@@ -142,11 +149,11 @@ namespace VectorLab.Research
                 for(int a=0;a<4;a++)c.Arm[a]=a!=side;
                 crossings.Add(c);gates.Add(new Gate{Side=side,At=at,Half=Half(kind),Rim=rim,Out=c});
             }
-            Open(1,AvenueX);Open(1,3);Open(3,AvenueX);Open(3,10);Open(0,AvenueZ);Open(2,AvenueZ);
+            foreach(var (side,line) in plan.Gates)Open(side,line);
             Gates=gates.ToArray();Crossings=crossings.ToArray();
             foreach(var c in Crossings)
             {
-                c.Signalled=c.OnRing||c.AlongX!=Road.Lane&&c.AlongZ!=Road.Lane&&(c.Arms==4||c.Arms==3&&c.X>RoadX[0]&&c.X<RoadX[nx-1]&&c.Z>RoadZ[0]&&c.Z<RoadZ[nz-1]);
+                c.Signalled=plan.Wide?c.OnRing||c.Arms>2&&Math.Min(Lanes(c.AlongX),Lanes(c.AlongZ))>1:c.OnRing||c.AlongX!=Road.Lane&&c.AlongZ!=Road.Lane&&(c.Arms==4||c.Arms==3&&c.X>RoadX[0]&&c.X<RoadX[nx-1]&&c.Z>RoadZ[0]&&c.Z<RoadZ[nz-1]);
                 c.Stop=Math.Max(Lanes(c.AlongX)*Width(c.AlongX),Lanes(c.AlongZ)*Width(c.AlongZ))+6+Math.Max(Bay(c.AlongX),Bay(c.AlongZ));
             }
             var links=new List<Link>();
@@ -175,12 +182,12 @@ namespace VectorLab.Research
 
         // A straight or a part of a circle; Turn is +1 for a bend to the left, seen along the ring, against the clock.
         private struct RingPiece{public double X,Z,Dx,Dz,Length,From,Radius,Cx,Cz;public int Turn;}
-        private static readonly RingPiece[] ringPieces;
+        private static RingPiece[] ringPieces;
         public static double RingLength{get;private set;}
         // Corners of the course and the radius of the bend that replaces each.
-        private static readonly double[,] course={{-615,-272,130},{-200,-272,220},{-100,-325,220},{95,-325,220},{205,-270,220},{660,-270,130},{660,250,170},{560,400,150},{185,400,220},{80,360,220},{-95,360,220},{-200,415,220},{-615,415,130}};
         private static void Lay(out RingPiece[] pieces)
         {
+            var course=plan.Course;
             int n=course.GetLength(0);var list=new List<RingPiece>();var start=new double[n,2];var end=new double[n,2];var turn=new double[n];
             for(int k=0;k<n;k++)
             {
@@ -317,7 +324,8 @@ namespace VectorLab.Research
                 strip=s;sx=alongZ?off<0?-1:1:0;sz=alongZ?0:off<0?-1:1;
             }
             Meet(ref a,ref gx,ref gz,strip,sx,sz,Corner);
-            if(a<-OuterCorner)return a;
+            // A boulevard is wider than that corner is round: it ends at the ring all the same.
+            if(a<-OuterCorner&&strip>-OuterCorner)return a;
             double ring=RingAt(x,z,out _,out double nx,out double nz),half=Half(Road.Ring);
             Meet(ref a,ref gx,ref gz,-ring-half,-nx,-nz,Corner);
             // Whichever kerb of the ring is nearer.

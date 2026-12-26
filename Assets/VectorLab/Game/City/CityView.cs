@@ -133,10 +133,10 @@ namespace VectorLab.Research
                 cars.Add(Show(car,body));
             }
             if(figures!=null)for(int i=0;i<life.People.Count;i++)people.Add(Show(life.People[i]));
-            var glow=new[]{Lit("Red signal",new Color(3,.10f,.06f)),Lit("Yellow signal",new Color(3,1.5f,.08f)),Lit("Green signal",new Color(.08f,2.6f,1.1f))};
-            foreach(var at in SpatialCity.Crossings)if(at.Signalled)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<3;c++)
+            var glow=new[]{Lit("Red signal",new Color(3,.10f,.06f)),Lit("Yellow signal",new Color(3,1.5f,.08f)),Lit("Green signal",new Color(.08f,2.6f,1.1f)),null};glow[3]=glow[2];
+            foreach(var at in SpatialCity.Crossings)if(at.Signalled)foreach(bool along in new[]{true,false})foreach(bool walkers in new[]{true,false})for(int c=0;c<4;c++)
             {
-                if(walkers&&(c==1||!at.Walkers))continue;
+                if(walkers&&(c==1||!at.Walkers)||c==3&&(walkers||!at.Arrows))continue;
                 var shares=new List<SpatialCityScenery.Share>();
                 var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(at.Id,along,walkers,c,shares)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;Own(item,shares);
                 lamps.Add(new Lamp{At=at,Along=along,Walkers=walkers,Colour=c,Renderer=item});
@@ -352,6 +352,12 @@ namespace VectorLab.Research
                 bool on;double ax=lamp.At.X-eye.x,az=lamp.At.Z-eye.z;
                 if(ax*ax+az*az>FarSignal*FarSignal)on=false;
                 else if(lamp.Walkers){var w=life.WalkSignal(lamp.At,lamp.Along);on=lamp.Colour==0?w==CityLife.Walk.Stop:w==CityLife.Walk.Go||w==CityLife.Walk.Blink&&life.World.Time%1<.5;}
+                else if(lamp.At.Arrows)
+                {
+                    // Red stays on beside the arrow; the end of either is shown by the yellow one.
+                    var on_=life.Signal(lamp.At,lamp.Along,out _);var turn=life.Signal(lamp.At,lamp.Along,out _,true);
+                    on=lamp.Colour==3?turn==SignalColor.Green:lamp.Colour==2?on_==SignalColor.Green:lamp.Colour==1?on_==SignalColor.Yellow||turn==SignalColor.Yellow:on_==SignalColor.Red&&turn!=SignalColor.Yellow;
+                }
                 else on=(int)life.Signal(lamp.At,lamp.Along,out _)==(lamp.Colour==0?(int)SignalColor.Red:lamp.Colour==1?(int)SignalColor.Yellow:(int)SignalColor.Green);
                 if(lamp.Renderer.enabled!=on)lamp.Renderer.enabled=on;
             }

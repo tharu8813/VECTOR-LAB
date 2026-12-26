@@ -45,9 +45,10 @@ namespace VectorLab
         // Traffic round a player who stands at the side of a street: with bodies it goes on as without.
         public static void Traffic()
         {
-            var (life,player)=Town(8,170);Require(life.BodiesReady==8,"Ready "+life.BodiesReady+" "+life.BodyTrouble);
+            // The bigger city needs more cars for as many to come by.
+            var (life,player)=Town(8,SpatialCity.Seoul?340:170);Require(life.BodiesReady==8,"Ready "+life.BodiesReady+" "+life.BodyTrouble);
             // Beside the big crossing in the middle of the town.
-            player.Put(new Vector3(11,.15f,-24),Math.PI/2,0);var seen=new HashSet<CityLife.Car>();double driven=0,seconds=0,worst=0,off=0;int most=0;var clock=new Stopwatch();long ticks=0;double slowest=0;string about="";
+            player.Put(new Vector3(SpatialCity.Seoul?4:11,.15f,-24),Math.PI/2,0);var seen=new HashSet<CityLife.Car>();double driven=0,seconds=0,worst=0,off=0;int most=0;var clock=new Stopwatch();long ticks=0;double slowest=0;string about="";
             for(int t=0;t<120*70;t++)
             {
                 clock.Restart();life.Before(player);player.Step(Still);life.After(player);double ms=clock.Elapsed.TotalMilliseconds;if(t>240){worst=Math.Max(worst,ms);slowest+=ms;ticks++;}

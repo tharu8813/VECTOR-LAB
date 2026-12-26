@@ -32,8 +32,8 @@ namespace VectorLab
                 cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad"||shops&&name!="Sign"&&name!="SignLights"&&name!="Banner"&&name!="Shop",sheet=name=="Goods"||name=="Sign"||name=="SignLights"||name=="Letters";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=sheet?4096:2048;importer.mipmapEnabled=true;importer.anisoLevel=shops?8:cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="Wear"||name=="DirtRoad"||name=="RoadSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
-            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="Wear"||name=="DirtRoad"||name=="RoadSign"||name=="GuideSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="GuideSign"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
@@ -110,7 +110,7 @@ namespace VectorLab
             var blocks=Make("Pavers","Pavers",2,.26f,"CastDetail",normal:"PaversNormal");Cast(blocks,1/2f,1);blocks.SetFloat("_DetailNormalScale",.8f);
             Make("Cobbles","Cobbles",1,.22f,normal:"CobblesNormal").SetTextureScale("_BaseColorMap",new Vector2(1,.5f));
             Make("Leather","Leather",.25f,.42f,normal:"LeatherNormal");Make("SeatPleats","SeatPleats",1,.42f,normal:"SeatPleatsNormal");
-            Make("Sand","Sand",24,.08f,"ConcreteDetail",1.3f);Make("RoadSign","RoadSign",0,.5f);Make("Forest","Forest",64,.06f,normal:"ForestNormal");
+            Make("Sand","Sand",24,.08f,"ConcreteDetail",1.3f);Make("RoadSign","RoadSign",0,.5f);Make("GuideSign","GuideSign",0,.5f);Make("Forest","Forest",64,.06f,normal:"ForestNormal");
             var cloth=Make("Awning","Awning",0,.12f);cloth.SetFloat("_DoubleSidedEnable",1);
             // People take their own pictures while the game runs; these carry the shader variants.
             Texture2D Look(string name){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(People+name);if(t==null)throw new InvalidOperationException("Missing picture "+name);return t;}

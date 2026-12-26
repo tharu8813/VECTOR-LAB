@@ -8,9 +8,12 @@ namespace VectorLab.Research
     // the workshop beside each. All are the same; the first one gives the numbers, the others are moved.
     public static class SpatialCityStation
     {
-        // West of the street on the line 10, between the lines 2 and 4.
-        public const int Column=9,Row=2;
-        public static readonly double EdgeX=SpatialCity.RoadX[10]-SpatialCity.Half(SpatialCity.KindX(10));
+        // The first one of the town lies west of the street on the line 10, between the lines 2 and 4;
+        // in Seoul all of them take the place of houses.
+        public static int Column=>SpatialCity.Seoul?-1:9;
+        public const int Row=2;
+        // Its kerb, from which all numbers here are taken.
+        public const double EdgeX=294.75-3.9;
         // One of them, by how far it lies from the first, with the width of the pavement in front of it.
         public readonly struct Site
         {
@@ -25,10 +28,18 @@ namespace VectorLab.Research
             public float Z1=>(float)Middle+17.7f;
         }
         // The offices in the south east, the homes in the west, the centre in the north, the offices in the north east.
-        public static readonly Site[] Sites={new Site(0,0,SpatialCity.PavementWidth),
-            new Site(SpatialCity.RoadX[5]-SpatialCity.RoadX[10],0,SpatialCity.NarrowPavement),
-            new Site(SpatialCity.RoadX[9]-SpatialCity.RoadX[10],159,SpatialCity.PavementWidth),
-            new Site(0,279,SpatialCity.PavementWidth)};
+        private static Site[] Lie()
+        {
+            // By the street in the east and the middle.
+            Site At(int road,double middle,double walk)=>new Site(SpatialCity.RoadX[road]-SpatialCity.Half(SpatialCity.KindX(road))-EdgeX,middle-MiddleZ,walk);
+            return SpatialCity.Seoul?new[]{At(8,-104,SpatialCity.PavementWidth),At(2,-104,SpatialCity.NarrowPavement),At(10,25,SpatialCity.PavementWidth),At(10,348,SpatialCity.PavementWidth)}:
+                new[]{new Site(0,0,SpatialCity.PavementWidth),
+                    new Site(SpatialCity.RoadX[5]-SpatialCity.RoadX[10],0,SpatialCity.NarrowPavement),
+                    new Site(SpatialCity.RoadX[9]-SpatialCity.RoadX[10],159,SpatialCity.PavementWidth),
+                    new Site(0,279,SpatialCity.PavementWidth)};
+        }
+        public static Site[] Sites{get;private set;}=Lie();
+        internal static void Relay(){Sites=Lie();Drives=AllWays();Pumps=Place();}
         // Which one a place belongs to, with some room around it; -1 for none.
         public static int Of(double x,double z,double room=0)
         {
@@ -37,7 +48,7 @@ namespace VectorLab.Research
         }
         // Every way over the pavement: those of the stations and those of the car parks.
         public readonly struct Drive{public readonly double Edge,Z,Walk;public Drive(double edge,double z,double walk){Edge=edge;Z=z;Walk=walk;}}
-        public static readonly Drive[] Drives=AllWays();
+        public static Drive[] Drives{get;private set;}=AllWays();
         private static Drive[] AllWays()
         {
             var list=new List<Drive>();foreach(var s in Sites)foreach(double off in new[]{12.0,-12.0})list.Add(new Drive(s.Edge,MiddleZ+off+s.DZ,s.Walk));
@@ -53,7 +64,7 @@ namespace VectorLab.Research
         public static readonly double[] Ways={MiddleZ+12,MiddleZ-12};
         // Four at each.
         public const int Each=4;
-        public static readonly Vector3[] Pumps=Place();
+        public static Vector3[] Pumps{get;private set;}=Place();
         private static Vector3[] Place()
         {
             var list=new List<Vector3>();foreach(var s in Sites)foreach(float x in new[]{274,267.4f})foreach(float z in new[]{4.5f,-4.5f})list.Add(s.Move(x,0,(float)MiddleZ+z));
@@ -142,7 +153,7 @@ namespace VectorLab.Research
         // The stations that take the place of what a block would have there.
         private static void Stations(SpatialCity.Block b,Before since)
         {
-            for(int k=1;k<SpatialCityStation.Sites.Length;k++)
+            for(int k=SpatialCityStation.Column<0?0:1;k<SpatialCityStation.Sites.Length;k++)
             {
                 var s=SpatialCityStation.Sites[k];float mx=(s.X0+s.X1)*.5f,mz=(s.Z0+s.Z1)*.5f;if(mx<b.X0||mx>b.X1||mz<b.Z0||mz>b.Z1)continue;
                 if(s.X0<b.X0+b.Walk||s.Z0<b.Z0+b.Walk||s.Z1>b.Z1-b.Walk||Math.Abs(b.X1-s.Edge)>.01)throw new InvalidOperationException("No room for station "+k);
@@ -187,7 +198,7 @@ namespace VectorLab.Research
             void Band(float a,float b,float c,float d){Slab(a,b,5.0f,5.95f,c,d,Part.Trim,false);Slab(a-.02f,b+.02f,5.18f,5.42f,c-.02f,d+.02f,Part.Red,false);}
             Band(260.9f,261.1f,mz-10.6f,mz+10.6f);Band(280.3f,280.5f,mz-10.6f,mz+10.6f);Band(261.1f,280.3f,mz-10.6f,mz-10.4f);Band(261.1f,280.3f,mz+10.4f,mz+10.6f);
             // The pumps themselves are drawn by CityView.
-            for(int i=0;i<SpatialCityStation.Each;i++){var p=SpatialCityStation.Pumps[i];poles.Add(new StaticBoxContact(new Vector3(p.x-.31f,-.5f,p.z-.6f),new Vector3(p.x+.31f,Base+2.3f,p.z+.6f)));}
+            for(int i=0;i<SpatialCityStation.Each;i++){var p=SpatialCityStation.Pumps[i]-SpatialCityStation.Sites[0].Move(0,0,0);poles.Add(new StaticBoxContact(new Vector3(p.x-.31f,-.5f,p.z-.6f),new Vector3(p.x+.31f,Base+2.3f,p.z+.6f)));}
             Workshop(mz);
             // Shop with a glass front.
             Slab(253,258.6f,0,3.5f,mz-7,mz+7,Part.Trim,true);Slab(258.6f,258.68f,.12f,2.75f,mz-6.4f,mz+6.4f,Part.Glass,false);

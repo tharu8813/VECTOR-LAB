@@ -14,6 +14,7 @@ namespace VectorLab.Research
         private static void Build(SpatialCity.Block b)
         {
             float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;
+            if(SpatialCity.Seoul&&BuildSeoul(b,x0,x1,z0,z1))return;
             switch(b.Use)
             {
                 case SpatialCity.District.Park:Park(b,x0,x1,z0,z1);break;
@@ -336,12 +337,13 @@ namespace VectorLab.Research
             foreach(var g in SpatialCity.Gates)
             {
                 bool alongZ=g.Side%2==1;float off=(float)Math.Abs((alongZ?x:z)-g.At),out_=alongZ?z:x;
-                if((g.Side<2)==(out_>(alongZ?55:23))&&off<g.Half+room)return true;
+                if((g.Side<2)==(out_>(alongZ?SpatialCity.MiddleZ:SpatialCity.MiddleX))&&off<g.Half+room)return true;
             }
             return false;
         }
         private static void Surroundings()
         {
+            if(SpatialCity.Seoul){SeoulSurroundings();return;}
             const float walk=(float)SpatialCity.PavementWidth;
             float ox0=(float)SpatialCity.MinX-walk,ox1=(float)SpatialCity.MaxX+walk,oz0=(float)SpatialCity.MinZ-walk,oz1=(float)SpatialCity.MaxZ+walk;
             // Houses on the outer side of the last streets, with openings where streets go on to the ring.
@@ -421,8 +423,10 @@ namespace VectorLab.Research
                     bool square=Math.Min(Math.Abs(dx),Math.Abs(dz))<1e-6;double length=!bend&&square&&SpatialCity.RingCurvature(s+8)==0?8:step;
                     if(outer||Railed(s+length*.5))
                     {
+                        // On the outside of a bend the pieces have further to reach.
+                        double reach=length*.5*(SpatialCity.Seoul?1+Math.Abs(lat*SpatialCity.RingCurvature(s+length*.5)):1)+.05;
                         SpatialCity.RingPoint(s+length*.5,lat,out x,out z,out dx,out dz);float top=outer?3.6f:Base+.85f;
-                        poles.Add(StaticBoxContact.Turned(new Vector3((float)x,(top-1)*.5f,(float)z),new Vector3((float)length*.5f+.05f,(top+1)*.5f,.14f),new Vector3((float)dx,0,(float)dz)));
+                        poles.Add(StaticBoxContact.Turned(new Vector3((float)x,(top-1)*.5f,(float)z),new Vector3(SpatialCity.Seoul?(float)reach:(float)length*.5f+.05f,(top+1)*.5f,.14f),new Vector3((float)dx,0,(float)dz)));
                     }
                     s+=length;
                 }
@@ -466,6 +470,7 @@ namespace VectorLab.Research
         }
         private static void RoadSigns(SpatialCity.Link l)
         {
+            if(SpatialCity.Seoul&&Wide(l.Kind))Overhead(l);
             double half=SpatialCity.Half(l.Kind);bool homes=l.A.X<SpatialCity.RoadX[SpatialCity.HomesEnd]-1&&l.B.X<SpatialCity.RoadX[SpatialCity.HomesEnd]+1;
             void Sign(bool up,double off,Plate plate,int picture)
             {
@@ -485,11 +490,11 @@ namespace VectorLab.Research
         private static void DrawBoard(MapBuilder b,Board s,Vector3 shift,bool back)
         {
             var c=s.Center+shift;var right=-Vector3.Cross(Vector3.up,s.Way).normalized;float u0=(s.Picture%4)*.25f,v0=.5f+s.Picture/4*.25f;
-            if(s.Plate==Plate.Guide)
+            if(s.Plate==Plate.Guide||s.Plate==Plate.Overhead)
             {
                 float w=s.Size*.5f,h=s.Size*.25f;Vector3 P(float x,float y,float z)=>c+right*(x*w)+Vector3.up*(y*h)+s.Way*z;
                 if(back){b.Quad(P(-1,-1,-.03f),P(-1,1,-.03f),P(1,1,-.03f),P(1,-1,-.03f),-s.Way);return;}
-                u0=(s.Picture%2)*.5f;v0=s.Picture/2*.25f;b.Quad(P(-1,-1,0),P(-1,1,0),P(1,1,0),P(1,-1,0),s.Way,new Vector3(u0,v0,0),new Vector3(u0,v0+.25f,0),new Vector3(u0+.5f,v0+.25f,0),new Vector3(u0+.5f,v0,0));return;
+                float row=s.Plate==Plate.Overhead?.5f:.25f;u0=(s.Picture%2)*.5f;v0=s.Picture/2*row;b.Quad(P(-1,-1,0),P(-1,1,0),P(1,1,0),P(1,-1,0),s.Way,new Vector3(u0,v0,0),new Vector3(u0,v0+row,0),new Vector3(u0+.5f,v0+row,0),new Vector3(u0+.5f,v0,0));return;
             }
             int corners=s.Plate==Plate.Round?16:s.Plate==Plate.Square?4:3;float r=s.Size*.5f*(s.Plate==Plate.Square?1.2f:s.Plate==Plate.Round?1:1.15f);double turn=s.Plate==Plate.Square?Math.PI/4:s.Plate==Plate.Yield?-Math.PI/2:Math.PI/2;
             b.Plate(c+(back?s.Way*-.012f:Vector3.zero),back?-s.Way:s.Way,right,r,corners,turn,u0+.125f,v0+.125f,.125f*(s.Plate==Plate.Square?1.2f:1));

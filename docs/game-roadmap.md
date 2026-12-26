@@ -281,6 +281,11 @@
   - 낮의 빛: 먼지가 섞인 대기(지평선이 옅어짐), 땅에서 되비치는 빛, 조금 밝은 노출, 낮은 채도, 약한 비네트와 필름 입자. 저녁과 밤, 비는 예전 빛을 유지한다(`HdrpDaytimeRenderer`). 값은 실행 옵션 `-vector-look exposure=-.4,haze=1800`처럼 다시 빌드하지 않고 바꿔 볼 수 있다. 낮 사진을 찍을 때는 `-vector-render-time day`를 함께 써야 게임과 같은 하늘이 나온다.
   - 가로수는 줄기가 갈라지고 가지 끝마다 잎 뭉치가 있다(`TreeShape`). 도로에는 바퀴 자국, 기름, 보수한 자리, 균열 메움이 차로마다 깔린다(`SpatialCityWear`). 건물 벽에는 빗물 얼룩이 있고, 차선, 벽돌, 보도블록, 잔디의 색을 낮췄다.
   - 1920x1080, RTX 5060, 도시 낮: 평균 6.3 ms에서 6.4 ms.
+- **서울 도심 맵(2026-12-26).**
+  - 기존 도시와 별개인 맵이다. 메뉴의 맵에서 "서울 도심"을 고른다. 도시의 배치는 `SpatialCityPlans`의 `Plan`으로 나뉘고 `SpatialCity.Use`로 바꾼다. 기존 도시의 배치는 그대로다(검사 `town-switch`).
+  - 왕복 10차로 대로와 6차로 간선도로, 20층이 넘는 건물 161채(가장 높은 것 244 m), 아파트 단지, 빌라 골목, 지하철 출입구, 북쪽 산 위의 탑, 대로 위의 초록 방향 표지판(`SpatialCitySeoul`, `SpatialCitySeoulRoads`).
+  - 큰 교차로에는 좌회전 화살표 신호와 1차로 좌회전 차로가 있다. 신호 시간은 길 너비에 맞춘다(`RoadNetworkBuilder`, `CityLife.Streets`). 차 200대, 사람 330명.
+  - 검사 `town-seoul-map`, `town-seoul-traffic`, `town-seoul-ring`. 사진은 `-vector-render-city`에 `-vector-render-seoul`을 더한다.
 
 ### 6단계: UI/UX (2027-09, 4주)
 

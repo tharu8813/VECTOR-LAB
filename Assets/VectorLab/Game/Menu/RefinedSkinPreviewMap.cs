@@ -26,6 +26,15 @@ namespace VectorLab.Research
 
         // ---- Once a frame ----
 
+        // Lays out the other town. What was known about the one before goes with it.
+        private void ChooseTown(SpatialCity.Plan plan)
+        {
+            if(SpatialCity.Current==plan)return;
+            // Its picture is painted beside the game and asks the same streets.
+            if(townPaint!=null){try{townPaint.Wait();}catch(AggregateException){}townPaint=null;}
+            if(townMap!=null)Destroy(townMap);townMap=null;guide?.Stop();guide=null;guideLife=null;guideWish=null;townBins=null;placeNear=placeUsed=null;
+            SpatialCity.Use(plan);
+        }
         private void UpdateGuide(float dt)
         {
             if(!CityActive||cityLife==null||spatialSession==null)return;

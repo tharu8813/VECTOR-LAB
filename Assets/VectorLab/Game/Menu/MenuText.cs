@@ -335,6 +335,8 @@ namespace VectorLab.Game.Menu
             {"Map.Runway",new[]{"공항 활주로","Airport runway"}},
             {"Map.Meadow",new[]{"초원","Meadow"}},
             {"Map.City",new[]{"도시","City"}},
+            {"Map.Seoul",new[]{"서울 도심","Seoul"}},
+            {"About.Seoul",new[]{"왕복 10차로 대로와 고층 빌딩, 좌회전 신호가 있는 서울풍 도심","A downtown like Seoul: boulevards of ten lanes, towers and left-turn arrows"}},
             {"Map.Circuit",new[]{"레이싱 서킷","Racing circuit"}},
             {"About.Circuit",new[]{"굽이와 언덕, 연석과 자갈밭이 있는 6.6 km 서킷. 출발선을 지날 때마다 랩 타임을 잽니다","A 6.6 km course with bends, hills, kerbs and gravel. Every lap is timed at the line"}},
             {"Lap.Wait",new[]{"출발선부터 랩 측정","Timed from the line"}},
