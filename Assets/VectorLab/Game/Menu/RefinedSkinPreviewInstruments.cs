@@ -48,7 +48,10 @@ namespace VectorLab.Research
                 NoteChanges();DrawFootFade();DrawMending();
                 // The screens in the car do not fade with the display.
                 uiAlpha=1;bool dashboard=DrawDashboard();uiAlpha=keep*(menu!=null?HudShare:1);float hud=menu==null?showDrivingHud?1:0:motion.To("hudOn",0,showDrivingHud?1:0,11);
+                // Nothing of the game lies over the view of the car's screen but what warns.
+                if(LookingAtScreen){hud*=1-Mathf.Clamp01(touchNear*2);}
                 if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake&&!handBrake.Pulled,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);
+                if(LookingAtScreen&&(touchHeld||hud<.02f)){DrawAlerts(w*.5f,24);return;}
                 DrawCaptions((CityMap||CircuitActive)&&showDrivingHud?28+MapWide+16:14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
                 if(!showDrivingHud&&hud<.02f){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
                 uiAlpha*=hud;
@@ -230,7 +233,7 @@ UiBox(20,40,width-40,1.5f,UiLine,1);
             float dark=litOnly?0:.1f;
             if(spatialSession==null)return;
             var assists=new SpatialAssistHudData(spatialSession);var power=new SpatialPowertrainHudData(spatialSession);
-            const float size=17,pitch=20;bool drift=spatialSession.DriftModeAvailable;
+            const float size=17,pitch=20;bool drift=spatialSession.Rig.ExperimentalDriftMode||spatialSession.DriftModeActive;
             float x=middle-(drift?8:7)*pitch*.5f+1.5f;var green=new Color(.25f,.88f,.42f);
             UiPicture(UiIcon.SignalLeft,middle-112,y-1,20,controls.LeftLit?green:new Color(1,1,1,dark));UiPicture(UiIcon.SignalRight,middle+92,y-1,20,controls.RightLit?green:new Color(1,1,1,dark));
             void Lamp(UiIcon icon,bool on,Color color){UiPicture(icon,x,y,size,on?color:new Color(1,1,1,dark));x+=pitch;}

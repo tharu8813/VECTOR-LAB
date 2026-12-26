@@ -193,6 +193,8 @@ namespace VectorLab.Research
             double dx=(x-PeakX)/1.35,dz=z-PeakZ,near=Math.Exp(-(dx*dx+dz*dz)/(2*135*135));
             // Mountains at the edge of the land in the south and the north west.
             double far=Math.Max(Smooth((-z-760)/300),Smooth((-x-840)/330)*Smooth((z+100)/500)),wave=.72+.2*Math.Sin(x*.0083+z*.0051+1)+.12*Math.Sin(x*.021-z*.0157)+.06*Math.Sin(z*.043+x*.031);
+            // Lower ones close the view on the other sides, behind the last houses.
+            far=Math.Max(far,.40*Smooth((lat-410)/190));
             return (float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+Smooth((lat-60)/140)*(PeakHigh*near*(.94+.06*wave)+165*far*wave));
         }
         private static void HillTower()
@@ -242,16 +244,7 @@ namespace VectorLab.Research
                 double s=dice.Next()*SpatialCity.RingLength,across=ring+(Screened(s)?6:4.5)+36*dice.Next();SpatialCity.RingPoint(s,across,out double x,out double z,out _,out _);
                 if(SpatialCity.RingAt(x,z,out _,out _,out _)<across-.5||!Room((float)x,(float)z,3.6f))continue;Plant((float)x,(float)z,dice.Range(6,11),false);
             }
-            int far=houses.Count;var taken_=new HashSet<(int,int)>();
-            for(int k=0;k<2600&&houses.Count-far<620;k++)
-            {
-                double s=dice.Next()*SpatialCity.RingLength,across=64+470*dice.Next();SpatialCity.RingPoint(s,across,out double tx,out double tz,out _,out _);
-                // On a loose grid, so that they stand in rows like a city and never in each other.
-                int i=(int)Math.Floor(tx/46),j=(int)Math.Floor(tz/38);if(!taken_.Add((i,j)))continue;
-                bool flats=dice.Next()<.55f;float w=flats?dice.Range(26,38):dice.Range(18,28),d=flats?dice.Range(12,14):dice.Range(17,26),x=i*46+23+dice.Range(-3,3),z=j*38+19+dice.Range(-3,3);
-                if(SpatialCity.RingAt(x,z,out _,out _,out _)<58||Hill(x,z)>11)continue;
-                float t=dice.Next();var b=House(x-w*.5f,x+w*.5f,z-d*.5f,z+d*.5f,flats?18+dice.Index(18):t<.06f?48+dice.Index(16):t<.5f?18+dice.Index(20):8+dice.Index(9),flats?Style.Apartment:Any(true),0,0);b.Solid=false;
-            }
+            Beyond(1098963533);
             HillTower();Closed();
         }
     }

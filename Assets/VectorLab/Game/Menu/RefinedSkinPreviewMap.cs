@@ -243,7 +243,9 @@ namespace VectorLab.Research
         private bool bigReady,bigHeld,bigMoved;
         private void OpenTownMap()
         {
-            if(!HasTown)return;OpenMenu(MenuPage.Town);
+            if(!HasTown)return;
+            // In the car the map is on the car's own screen; the large page is for somebody on foot.
+            if(TouchCan)OpenTouch(CarApp.Map);else OpenMenu(MenuPage.Town);
         }
         private void DrawTownPage(float w,float h)
         {

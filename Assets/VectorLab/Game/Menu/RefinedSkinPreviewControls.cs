@@ -242,7 +242,7 @@ namespace VectorLab.Research
             float side=Mathf.Clamp(cameraOrbit.Yaw+driverHead.Yaw,-150,150);
             carView.Cabin(out var origin,out var turn);
             var shake=ShakeNow(false);var eye=origin+turn*(carView.Eyes(side)+shake.Shift);var look=turn*Quaternion.Euler(shake.Turn)*Quaternion.Euler(Mathf.Clamp(cameraOrbit.Pitch,-40,55)+4,side,0);
-            drivingCamera.fieldOfView=gameSettings?.SeatView??pictureView;cameraSnap=true;ApproachScreen(origin,turn,ref eye,ref look);
+            drivingCamera.fieldOfView=gameSettings?.SeatView??pictureView;cameraSnap=true;ApproachScreen(origin,turn,shake.Shift,ref eye,ref look);
             drivingCamera.transform.position=transform.TransformPoint(eye);drivingCamera.transform.rotation=transform.rotation*look;
             carView.Mirrors(drivingCamera,true,PictureNow.Mirrors,powertrain.Gear<0&&controls.Ignition,controls.Ignition?clusterPicture:null,controls.Supply!=CarControls.Power.Off&&!controls.Cranking?middlePicture:null,CabinCandela);return true;
         }

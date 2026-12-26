@@ -182,6 +182,8 @@ namespace VectorLab.Research
         // From now on the body of another kind of car: its engine, gears, brakes, tyres and air drag. Its springs follow by EaseSprings.
         public void Become(CarSpec car){Car=Powertrain.Car=car;airDrag=.5*1.2*car.FrameDragArea;}
         public void EaseSprings(CarSpec car,float share)=>Rig.EaseSprings(car,share);
+        // Up into the air as from a ramp, for checks; nose down and leaning to the right by so many radians a second.
+        public void Throw(Vector3 speed,float pitch=0,float lean=0)=>Rig.Throw(speed,Vector3.Cross(Vector3.up,Heading)*pitch-Heading*lean,LocalCenter);
         // Another place on level ground, for checks and pictures.
         public void Relocate(float x,float z){var c=Center;Rig.Relocate(new Vector3(x-c.x,0,z-c.z));}
         private void FollowOrigin()
@@ -265,12 +267,31 @@ namespace VectorLab.Research
         }
         // Off only to reproduce the rounding problem in checks.
         public bool RecenterOrigin { get; set; }=true;
-        public bool DriftModeAvailable=>Rig.ExperimentalDriftMode;
-        public bool DriftModeActive=>Rig.DriftModeActive;
-        public bool SetDriftMode(bool active)=>Rig.SetDriftMode(active);
+        public bool DriftModeAvailable=>Rig.ExperimentalDriftMode||RoadHandling;
+        public bool DriftModeActive=>Rig.DriftModeActive||roadDrift;
+        public bool SetDriftMode(bool active)
+        {
+            if(Rig.ExperimentalDriftMode||!RoadHandling)return Rig.SetDriftMode(active);
+            if(roadDrift==active)return true;
+            roadDrift=active;driftReady=false;Rig.FrontLateralStiffness=active?1:RefinedDrivingHandling.RoadFrontStiffness;Rig.WheelspinShare=active?RoadDrift.Wheelspin:0;return true;
+        }
+        // The same for a road car on any map: the wheels at the back may spin and hold less, the front ones bite,
+        // and the hands on the wheel follow the slide.
+        private bool roadDrift,driftReady;private double driftYaw,driftHold,driftRate;private Vector3 driftHeading;
+        // How far the tail hangs out, degrees; to the right positive.
+        public double SlideDegrees { get; private set; }
+        private void DriftSteer(float input,float speed,float gas)
+        {
+            var ahead=Heading;var right=Vector3.Cross(Vector3.up,ahead);double side=Vector3.Dot(Rig.Solver.Momentum()/Rig.SprungMass,right);
+            if(driftReady)driftYaw+=(Vector3.Dot(ahead-driftHeading,right)/Dt-driftYaw)*.25;else{driftYaw=0;driftReady=true;}driftHeading=ahead;
+            double was=SlideDegrees;SlideDegrees=Rig.Solver.Momentum().magnitude/Rig.SprungMass>2?-Math.Atan2(side,speed)*180/Math.PI:0;
+            double rate=Math.IEEERemainder(SlideDegrees-was,360)/Dt;driftRate+=(Math.Max(-200,Math.Min(200,rate))-driftRate)*.2;
+            driftHold=Math.Max(0,Math.Min(1,(speed-3)/3))*RoadDrift.Hold(SlideDegrees,driftRate,Math.Min(gas,Math.Min(1,Math.Abs(input)*1.5f)));Rig.WheelspinShare=RoadDrift.Wheelspin+(RoadDrift.LeastWheelspin-RoadDrift.Wheelspin)*driftHold;
+            Steering=RoadDrift.Steer(Steering,input,speed,side,driftYaw,driftHold,Dt,RefinedDrivingHandling.RoadSteeringLimit(speed,Car.TireGrip,Car.SteeringLock));
+        }
         public void Reset()
         {
-            Rig.Reset();Harm?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
+            Rig.Reset();Harm?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;driftReady=false;SlideDegrees=driftRate=driftHold=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
             hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
@@ -308,7 +329,7 @@ namespace VectorLab.Research
             FollowOrigin();FollowObstacles();
             LastAirImpulse=RoadHandling?ApplyAirDrag():Vector3.zero;
             float previousSteering=Steering;
-            Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip,Car.SteeringLock);
+            if(roadDrift&&RoadHandling)DriftSteer(input.Steer,speed,input.ThrottlePedal);else Steering=RefinedDrivingHandling.SteeringStep(Steering,input.Steer,speed,Dt,RoadHandling,Car.TireGrip,Car.SteeringLock);
             var left=RefinedSuspensionSupport.Corner.RearLeft;
             var right=RefinedSuspensionSupport.Corner.RearRight;
             Powertrain.Step(Dt,speed,Rig.IsWheelDetached(left)?0:Rig.Rpm(left),
@@ -317,7 +338,7 @@ namespace VectorLab.Research
             {
                 var c=commands[i];bool front=i<2;
                 commands[i]=new RefinedTireDrive.Command(c.DriveTorque,c.BrakeTorque*(front?RefinedDrivingHandling.RoadFrontBrake:RefinedDrivingHandling.RoadRearBrake),
-                    c.Surface*(front?RefinedDrivingHandling.RoadFrontGrip:RefinedDrivingHandling.RoadRearGrip),c.SteerDegrees);
+                    c.Surface*(roadDrift?front?RoadDrift.FrontGrip+(RoadDrift.CaughtFront-RoadDrift.FrontGrip)*driftHold:RoadDrift.RearGrip+(RoadDrift.CaughtGrip-RoadDrift.RearGrip)*driftHold:front?RefinedDrivingHandling.RoadFrontGrip:RefinedDrivingHandling.RoadRearGrip),c.SteerDegrees);
             }
             if(Powertrain.RoadManners)Coast(input,speed);
             SpatialEngineClutch.Control? engine=null;

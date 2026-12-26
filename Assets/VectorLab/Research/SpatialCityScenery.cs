@@ -46,6 +46,9 @@ namespace VectorLab.Research
             public SpatialCityVenues.Site Venue;
             public float Top=>Base+(Venue!=null?Venue.Public:Shops!=0?ShopHeight:0)+Floors*FloorHeight;
             public bool Solid=true;
+            // Storeys that stand inside a wider house below, as on a tower that gets narrower: they are not there at all.
+            public int From;
+            public float Foot=>From>0?Base+From*FloorHeight:-1;
         }
         public readonly struct Lantern
         {
@@ -126,7 +129,7 @@ namespace VectorLab.Research
 
         private sealed class Dice
         {
-            private uint state;public Dice(int seed){state=unchecked((uint)seed*2654435761u+977);for(int i=0;i<4;i++)Next();}
+            private uint state;public uint State{get=>state;set=>state=value;}public Dice(int seed){state=unchecked((uint)seed*2654435761u+977);for(int i=0;i<4;i++)Next();}
             public float Next(){state=unchecked(state*1664525u+1013904223u);return (state>>8)/16777216f;}
             public float Range(float a,float b)=>a+(b-a)*Next();
             public int Index(int n)=>Math.Min(n-1,(int)(Next()*n));
@@ -144,9 +147,18 @@ namespace VectorLab.Research
             foreach(var l in SpatialCity.Links)FurnishKerb(l);
             FurnishRing();
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
-            CloseFronts();
-            foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,-1,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
+            Nest();CloseFronts();
+            foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
             Machines();PutOutside();Clutter();buildings=houses;
+        }
+        // What stands on something wider begins a storey below its roof; inside the lower house are the rooms of the shops.
+        private static void Nest()
+        {
+            foreach(var h in houses)foreach(var low in houses)
+            {
+                if(low==h||low.Solid!=h.Solid||h.Shops!=0||low.Top>=h.Top||h.X0<low.X0-.01f||h.X1>low.X1+.01f||h.Z0<low.Z0-.01f||h.Z1>low.Z1+.01f)continue;
+                h.From=Math.Max(h.From,Math.Min(h.Floors-1,Math.Max(1,(int)((low.Top-Base)/FloorHeight)-1)));
+            }
         }
         private static Building House(float x0,float x1,float z0,float z1,int floors,Style style,int shops,int blind)
         {
@@ -273,7 +285,7 @@ namespace VectorLab.Research
                     if(Math.Abs(v)<1e-6f)return p>lo&&p<hi;
                     float t0=(lo-p)/v,t1=(hi-p)/v;if(t0>t1)(t0,t1)=(t1,t0);a=Math.Max(a,t0);b=Math.Min(b,t1);return a<b;
                 }
-                if(Cut(from.x,d.x,h.X0-room,h.X1+room)&&Cut(from.z,d.z,h.Z0-room,h.Z1+room)&&Cut(from.y,d.y,-1,h.Top+room)&&a>0)best=a;
+                if(Cut(from.x,d.x,h.X0-room,h.X1+room)&&Cut(from.z,d.z,h.Z0-room,h.Z1+room)&&Cut(from.y,d.y,h.Foot,h.Top+room)&&a>0)best=a;
             }
             return best;
         }
@@ -286,7 +298,7 @@ namespace VectorLab.Research
             public float Reach;public Vector3 Center;
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
             public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
-            public bool Flat=>Far||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite||Part==Part.Sand||Part==Part.Water;
+            public bool Flat=>Far&&!(Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo)||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite||Part==Part.Sand||Part==Part.Water;
         }
         private const float Tile=120;
         // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
@@ -311,7 +323,7 @@ namespace VectorLab.Research
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
                 int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/Tile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/Tile);
-                int key=(int)part+100*(far?2000+(x>0?1:0)+(z>55?2:0):i+30*j),cut=0;
+                int key=(int)part+100*(far?2000+(int)Math.Floor(x/420+8)+20*(int)Math.Floor(z/420+8):i+30*j),cut=0;
                 if(!far&&!Whole(part))
                 {
                     int u=(int)((x-SpatialCity.EdgeMinX+20-i*Tile)*Cuts/Tile),v=(int)((z-SpatialCity.EdgeMinZ+20-j*Tile)*Cuts/Tile);
@@ -321,7 +333,7 @@ namespace VectorLab.Research
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
-            Worn(On);DrawExtras(On);DrawMachines(On);DrawOutside(On);DrawClutter(On);
+            Worn(On);DrawExtras(On);DrawBeyond(On);DrawMachines(On);DrawOutside(On);DrawClutter(On);
             for(int k=0;k<stands.Count;k++)foreach(var part in StandParts)
             {
                 var s=stands[k];var b=On(part,s.Foot.x,s.Foot.z);int first=b.Corners;DrawStand(s,part,b,Vector3.zero);if(b.Corners==first)continue;
@@ -437,7 +449,7 @@ namespace VectorLab.Research
         {
             if(h.Venue!=null){DrawVenue(h,on);return;}
             float cx=(h.X0+h.X1)*.5f,cz=(h.Z0+h.Z1)*.5f;MapBuilder B(Part p)=>on(p,cx,cz);
-            var dice=new Dice(h.Seed);bool two=h.Seed%5<2;var front=(two?Part.OfficeTwo:Part.Office)+(int)h.Style;float upper=Base+(h.Shops!=0?ShopHeight:0),top=h.Top;
+            var dice=new Dice(h.Seed);bool two=h.Seed%5<2;var front=(two?Part.OfficeTwo:Part.Office)+(int)h.Style;float upper=Base+(h.Shops!=0?ShopHeight:0)+h.From*FloorHeight,top=h.Top;int floors=h.Floors-h.From;
             int slip=dice.Index(4),lift=dice.Index(4);
             for(int side=0;side<4;side++)
             {
@@ -446,16 +458,16 @@ namespace VectorLab.Research
                 if(blind){B(Part.Wall).Wall(side,plane,a0,a1,h.Solid?0:-20,top,a0,a1,0,top);continue;}
                 // Whole windows only: the picture is stretched a little to fit.
                 int bays=Math.Max(2,(int)Math.Round((a1-a0)/BayWidth));float u0=(slip+side)/4f;
-                if(h.Solid)Front(B(front),B(Part.Trim),h.Style,side,plane,a0,a1,upper,h.Floors,bays,u0,lift/4f);else B(front).Wall(side,plane,a0,a1,upper,top,u0,u0+bays/4f,lift/4f,(lift+h.Floors)/4f);
-                if(!h.Solid)B(Part.Wall).Wall(side,plane,a0,a1,-20,upper,a0,a1,0,upper+20);
-                else if(h.Style!=Style.Glass)for(int f=h.Style==Style.Brick?h.Floors:1;f<=h.Floors;f++)
+                if(h.Solid)Front(B(front),B(Part.Trim),h.Style,side,plane,a0,a1,upper,floors,bays,u0,(lift+h.From)/4f);else B(front).Wall(side,plane,a0,a1,upper,top,u0,u0+bays/4f,(lift+h.From)/4f,(lift+h.Floors)/4f);
+                if(!h.Solid){if(shops)FarShops(h,side,plane,a0,a1,upper,B);else if(h.From==0)B(Part.Wall).Wall(side,plane,a0,a1,-20,upper,a0,a1,0,upper+20);}
+                else if(h.Style!=Style.Glass)for(int f=h.Style==Style.Brick?floors:1;f<=floors;f++)
                     if(h.Style!=Style.Brick)B(Part.Trim).Ledge(side,plane,a0,a1,upper+f*FloorHeight-.16f,upper+f*FloorHeight+.05f,0,h.Style==Style.Apartment?.5f:.12f);
                 if(h.Solid&&h.Style==Style.Apartment)for(int b=0;b<=bays;b+=4)
                 {float at=a0+(a1-a0)*Math.Min(1,b/(float)bays);B(Part.Trim).Ledge(side,plane,Math.Max(a0,at-.12f),Math.Min(a1,at+.12f),upper,top,0,.5f);}
                 if(!h.Solid)continue;
                 if(!shops)
                 {
-                    if(upper>Base)B(Part.Wall).Wall(side,plane,a0,a1,0,upper,a0,a1,0,upper);
+                    if(upper>Base&&h.From==0)B(Part.Wall).Wall(side,plane,a0,a1,0,upper,a0,a1,0,upper);
                     continue;
                 }
                 int count=Math.Max(1,(int)Math.Round((a1-a0)/ShopWide(h,side)));float w=(a1-a0)/count,inner=plane+(side%2==0?.3f:-.3f);
@@ -482,7 +494,7 @@ namespace VectorLab.Research
                     if(dice.Next()<.9f)Uprights(h,side,plane,a0+s*w+(s==0?.5f:.0f),upper,dice,B);
                 }
             }
-            if(h.Shape==Shape.Villa||h.Shape==Shape.Cottage)DrawDoor(h,on);
+            if(h.Solid&&(h.Shape==Shape.Villa||h.Shape==Shape.Cottage))DrawDoor(h,on);
             if(h.Shape==Shape.Cottage)
             {
                 float over=.5f;Hip(B(two?Part.RoofRed:Part.RoofTile),h.X0-over,h.X1+over,h.Z0-over,h.Z1+over,top+.02f,Math.Min(h.X1-h.X0,h.Z1-h.Z0)*.27f);

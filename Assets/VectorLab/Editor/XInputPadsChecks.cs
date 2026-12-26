@@ -36,6 +36,10 @@ namespace VectorLab
             state[0].Buttons=0x2000;Frame();Require(pads.User==1,"Pad in use stays");
             state[1]=default;Frame();Require(pads.User==0&&!pads.Pressed(1),"Touched pad takes over");
             there[0]=false;state[0]=default;Frame();Require(pads.User==1,"Back to the pad that is left");
+            // While the game checks itself, only the pretended pad counts.
+            state[1].Buttons=0x1000;pads.Deaf=true;Frame();Require(!pads.Connected&&!pads.Held(0),"A pad in somebody's hands takes no part in a check");
+            pads.Pretend=new XInputPads.State{Buttons=0x2000};Frame();Require(pads.Held(1),"The pretended pad works");
+            pads.Pretend=null;pads.Deaf=false;state[1]=default;for(int i=0;i<31;i++)Frame();Require(pads.User==1&&!pads.Held(1),"Afterwards the real one is back");
             // The rule that lost the gamepad: two names in Unity's list.
             var auto=new SpatialGamepadProfile();var two=new[]{"Pad","Other"};
             Require(auto.DeviceIdentity(two)==null&&pads.Choose(auto,two)==XInputPads.Identity&&

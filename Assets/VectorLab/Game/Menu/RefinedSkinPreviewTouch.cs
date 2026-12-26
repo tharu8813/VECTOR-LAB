@@ -50,6 +50,7 @@ namespace VectorLab.Research
         private void CloseTouch()
         {
             if(!touchHeld)return;touchHeld=touchTyping=touchDragging=false;touchAt=new Vector2(-1,-1);
+            if(touchBack!=RefinedDrivingHandling.CameraMode.Driver)touchNear=0;
             if(touchBack!=RefinedDrivingHandling.CameraMode.Driver&&cameraMode==RefinedDrivingHandling.CameraMode.Driver)ShowView(touchBack);
             CloseWheels();KeepDPad();
         }
@@ -65,6 +66,7 @@ namespace VectorLab.Research
             bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
             if(pad&&PadButtonDown(0,gameSettings.PadButton(PadAction.Pause))){CloseTouch();return false;}
             if(Input.GetKeyDown(KeyCode.Escape)||!touchTyping&&KeyPressed(DriveKey.Screen)||pad&&PadButtonDown(0,1)){CloseTouch();return true;}
+            if(KeyPressed(DriveKey.Navigation)){if(touchApp==CarApp.Map)CloseTouch();else GoApp(CarApp.Map);return true;}
             if(touchTyping)ReadTouchKeys();
             ReadTouchMouse();if(pad)ReadTouchPad();
             return true;
@@ -151,14 +153,18 @@ namespace VectorLab.Research
 
         // ---- The eyes before the screen ----
 
-        private void ApproachScreen(Vector3 origin,Quaternion turn,ref Vector3 eye,ref Quaternion look)
+        // Only from the seat; outside nothing of it is left over.
+        private bool LookingAtScreen=>touchNear>0&&InDriverSeat;
+        private void ApproachScreen(Vector3 origin,Quaternion turn,Vector3 sway,ref Vector3 eye,ref Quaternion look)
         {
-            float to=touchHeld?1:0;touchNear=motion.Still||Calm?to:Mathf.MoveTowards(touchNear,to,Time.unscaledDeltaTime/.42f);var face=carView.ScreenFace;if(touchNear<=0||face==null)return;
-            float t=UiMotion.Smooth(touchNear),half=Mathf.Tan(drivingCamera.fieldOfView*.5f*Mathf.Deg2Rad),shape=(float)Screen.width/Mathf.Max(1,Screen.height);
-            // Three quarters of the window, with a little of the dashboard round it.
-            float away=Mathf.Max(.13f,Mathf.Max(face.HalfHeight/half,face.HalfWidth/(half*shape))/.78f);
-            var before=origin+turn*(face.Centre+face.Normal*away);var straight=turn*Quaternion.LookRotation(-face.Normal,face.Up);
-            eye=Vector3.Lerp(eye,before,t);look=Quaternion.Slerp(look,straight,t);
+            float to=touchHeld?1:0;touchNear=motion.Still||Calm?to:Mathf.MoveTowards(touchNear,to,Time.unscaledDeltaTime/.6f);var face=carView.ScreenFace;if(touchNear<=0||face==null)return;
+            // The driver leans over: from the side of the seat and with the dashboard round it, so that it stays a thing in the car and no window of the game.
+            float t=UiMotion.Smooth(touchNear);drivingCamera.fieldOfView=Mathf.Lerp(drivingCamera.fieldOfView,Mathf.Min(drivingCamera.fieldOfView,46),t);
+            float half=Mathf.Tan(drivingCamera.fieldOfView*.5f*Mathf.Deg2Rad),shape=(float)Screen.width/Mathf.Max(1,Screen.height);
+            float away=Mathf.Max(.2f,Mathf.Max(face.HalfHeight/(half*.70f),face.HalfWidth/(half*shape*.57f)));
+            var seat=(carView.Eyes(0)-face.Centre).normalized;var from=(face.Normal*.55f+seat*.45f).normalized;
+            var before=face.Centre+from*away+sway*.5f;var at=face.Centre+face.Up*(away*half*.10f)-face.Right*(away*half*.10f);
+            eye=Vector3.Lerp(eye,origin+turn*before,t);look=Quaternion.Slerp(look,turn*Quaternion.LookRotation(at-before,Vector3.up),t);
         }
 
         // ---- What is on it ----

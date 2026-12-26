@@ -45,6 +45,8 @@ namespace VectorLab.Research
             ReadPictureFlags(args);
             if(Application.isBatchMode)return;
             string folder=Application.persistentDataPath;
+            // A pad in the hands of somebody who plays meanwhile takes no part in checks and pictures.
+            xinputPads.Deaf=Array.Exists(args,a=>a.StartsWith("-vector-",StringComparison.Ordinal));
             int check=Array.IndexOf(args,MenuCheckFlag);
             menuCheck=check>=0&&check+1<args.Length;uiFilm=menuCheck&&Array.IndexOf(args,"-vector-ui-film")>=0;
             if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
@@ -92,13 +94,14 @@ namespace VectorLab.Research
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {CloseWheels();OpenMenu(MenuPage.Pause);return true;}
-                if(KeyPressed(DriveKey.Navigation)&&HasTown){OpenTownMap();return true;}
+                if(KeyPressed(DriveKey.Navigation)&&HasTown){OpenTownMap();return menu.Open;}
                 if(!UpdateWheels())PadDrivingActions();
                 ReadLook();
                 UpdateJobs();
                 return false;
             }
             CloseWheels();KeepDPad();if(!menuCheck)ReadMenuInput();
+            if(menu.Open&&menu.Page==MenuPage.Town&&!menuCheck&&TouchCan&&ScreenPower){menu.Cancel();if(!menu.Open)OpenTouch(CarApp.Map);return menu.Open;}
             // The scene behind the main menu becomes the chosen map, once the choice rests.
             if(menu.Page!=MenuPage.Main||journey!=null||MapNames[(int)spatialMap]==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
@@ -333,6 +336,7 @@ namespace VectorLab.Research
 
         private const int LookX=3,LookY=4;
         private readonly CameraOrbit cameraOrbit=new CameraOrbit();
+        private readonly LookEase lookEase=new LookEase();
         private int lookWait;
         private bool mouseHeld;
         // The hidden mouse stays in the window while driving; menus and the test panel give it back.
@@ -351,16 +355,16 @@ namespace VectorLab.Research
         }
         private void ReadLook()
         {
-            if(HandsOff)return;
+            if(HandsOff){lookEase.Reset();return;}
             // The mouse is the finger while the hand is at the screen of the car.
-            if(touchHeld){HoldMouse(false);return;}
+            if(touchHeld){lookEase.Reset();HoldMouse(false);return;}
             HoldMouse(PlayerInstruments&&Application.isFocused);
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
             float x=wheelBusy?0:LookAxis(LookX),y=wheelBusy?0:LookAxis(LookY);
             // Stick up is negative; up looks up, which takes the camera down.
             void Look(float yaw,float pitch){if(OnFoot)footCamera.Turn(yaw,pitch);else cameraOrbit.Turn(yaw,pitch);}
-            Look(x*170*speed*dt,y*110*speed*dt*over);
-            if(PadPressed(PadAction.LookAhead)){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Center();}
+            lookEase.Step(x,y,dt);Look(lookEase.X*170*speed*dt,lookEase.Y*110*speed*dt*over);
+            if(PadPressed(PadAction.LookAhead)){if(OnFoot)footCamera.Behind(foot.Heading);else cameraOrbit.Home();}
             // The first movements after catching the mouse are jumps, not the player's.
             if(!mouseHeld||lookWait-->0)return;
             Look(Input.GetAxisRaw("Mouse X")*2.4f*speed,-Input.GetAxisRaw("Mouse Y")*1.8f*speed*over);

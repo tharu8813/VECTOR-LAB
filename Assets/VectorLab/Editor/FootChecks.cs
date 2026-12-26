@@ -40,6 +40,9 @@ namespace VectorLab
             // A rail that runs aslant blocks along itself, not in the whole square around it.
             var aslant=new FootWorld(boxes:new[]{StaticBoxContact.Turned(new Vector3(0,.5f,0),new Vector3(10,.5f,.1f),new Vector3(1,0,1))});
             Require(aslant.Free(new TrafficVector(3,-3))&&!aslant.Free(new TrafficVector(3,3))&&aslant.Sight(new Vector3(5,.6f,0),new Vector3(3,.6f,-3))==1&&aslant.Sight(new Vector3(3,.6f,-3),new Vector3(-3,.6f,3))<.5f,"Room and view beside a turned rail");
+            // A post close to somebody may stand in the view, one right before the eye may not.
+            var post=new FootWorld(boxes:new[]{new StaticBoxContact(new Vector3(-.1f,0,-.1f),new Vector3(.1f,4,.1f))});
+            float beyond=post.Sight(new Vector3(0,1.5f,3),new Vector3(0,2,-.6f)),before=post.Sight(new Vector3(0,1.5f,.8f),new Vector3(0,2,-3));Require(beyond>.6f&&beyond<.85f&&before==1,F($"View past a post: {beyond} {before}"));
             var beside=new FootPlayer(new TrafficVector(3,-3),0);Go(beside,aslant,NoCar,(North+East*-1).Normalized,false,8);double gap=(beside.Position.X-beside.Position.Z)*Math.Sqrt(.5);
             Require(Math.Abs(gap-.1-FootPlayer.Radius)<.02,"Stands at the turned rail, "+gap);
             w.MinX=-10;Go(p,w,NoCar,East*-1,true,1);Require(p.Position.X==-10,"The map ends");

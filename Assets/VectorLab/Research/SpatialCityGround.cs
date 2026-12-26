@@ -152,7 +152,7 @@ namespace VectorLab.Research
             double lat=SpatialCity.RingAt(x,z,out _,out _,out _);if(lat<44)return Base-.5f;
             if(SpatialCity.Seoul)return SeoulHill(x,z,lat);
             double Smooth(double t){t=Math.Max(0,Math.Min(1,t));return t*t*(3-2*t);}
-            double town=Smooth((x+140)/260)*Smooth((z+150)/200),rise=Smooth((lat-40)/330),high=(120*(1-town)+16*town)*rise;
+            double town=Smooth((x+140)/260)*Smooth((z+150)/200),rise=Smooth((lat-40)/330),high=120*(1-town)*rise+town*(16*Smooth((lat-330)/150)+58*Smooth((lat-410)/190));
             return (float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+high*(.62+.24*Math.Sin(x*.0071+z*.0043+1)+.16*Math.Sin(x*.0163-z*.0127)+.10*Math.Sin(z*.031+x*.017)));
         }
         private static void Hills(Func<Part,float,float,MapBuilder> on)
@@ -168,7 +168,8 @@ namespace VectorLab.Research
                 float x=ox+(i+.5f)*cell,z=oz+(j+.5f)*cell;if(SpatialCity.RingAt(x,z,out _,out _,out _)<44-cell*.71f)continue;
                 on(Part.Forest,x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
             }
-            // Edges of the wood along the slopes, so that the hills do not look shaved.
+            // Edges of the wood along the slopes, so that the hills do not look shaved. They take the light of the slope they stand on.
+            Vector3 Slope(Vector3 p)=>new Vector3((Hill(p.x-8,p.z)-Hill(p.x+8,p.z))/16,1,(Hill(p.x,p.z-8)-Hill(p.x,p.z+8))/16).normalized;
             var dice=new Dice(77);
             for(int strip=0;strip<420;strip++)
             {
@@ -177,7 +178,7 @@ namespace VectorLab.Research
                 for(int k=0;k<=steps;k++)
                 {
                     bool keep=SpatialCity.RingAt(x,z,out _,out _,out _)>50&&(SpatialCity.Seoul?Hill(x,z)>9:!(x>-60&&z>-60));var foot=new Vector3((float)x,Hill(x,z)-1.2f,(float)z);
-                    if(keep&&joined)on(Part.TreeLine,(foot.x+last.x)*.5f,(foot.z+last.z)*.5f).Card(last,foot,tall,tall,u+(k-1)*.25f,u+k*.25f);
+                    if(keep&&joined)on(Part.TreeLine,(foot.x+last.x)*.5f,(foot.z+last.z)*.5f).Card(last,foot,tall,tall,u+(k-1)*.25f,u+k*.25f,Slope(last),Slope(foot));
                     joined=keep;last=foot;heading+=curve;x+=Math.Cos(heading)*15;z+=Math.Sin(heading)*15;
                 }
             }

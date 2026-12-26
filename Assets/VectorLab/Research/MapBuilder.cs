@@ -92,10 +92,10 @@ namespace VectorLab.Research
             foreach(int i in t)triangles.Add(first+i);
         }
         // An upright picture lit from above from every side, like the trees it shows.
-        public void Card(Vector3 a,Vector3 b,float highA,float highB,float u0,float u1)
+        public void Card(Vector3 a,Vector3 b,float highA,float highB,float u0,float u1,Vector3? slopeA=null,Vector3? slopeB=null)
         {
             int first=vertices.Count;vertices.Add(a);vertices.Add(a+Vector3.up*highA);vertices.Add(b+Vector3.up*highB);vertices.Add(b);
-            for(int i=0;i<4;i++)normals.Add(Vector3.up);uv.Add(new Vector3(u0,0,0));uv.Add(new Vector3(u0,1,0));uv.Add(new Vector3(u1,1,0));uv.Add(new Vector3(u1,0,0));
+            for(int i=0;i<4;i++)normals.Add((i<2?slopeA:slopeB)??Vector3.up);uv.Add(new Vector3(u0,0,0));uv.Add(new Vector3(u0,1,0));uv.Add(new Vector3(u1,1,0));uv.Add(new Vector3(u1,0,0));
             triangles.AddRange(new[]{first,first+1,first+2,first,first+2,first+3});
         }
         // Sides: 0 -x, 1 +x, 2 -z, 3 +z. Along runs in +z or +x.

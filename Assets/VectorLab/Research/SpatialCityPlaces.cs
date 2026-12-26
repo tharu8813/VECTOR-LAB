@@ -65,7 +65,7 @@ namespace VectorLab.Research
         private static float Hidden(Building h,int side,float from,float to)
         {
             const float gap=1.7f;float x0=side==0?h.X0-gap:side==1?h.X1:from,x1=side==0?h.X0:side==1?h.X1+gap:to,z0=side==2?h.Z0-gap:side==3?h.Z1:from,z1=side==2?h.Z0:side==3?h.Z1+gap:to,most=0;
-            foreach(var o in houses)if(o!=h&&o.Solid&&o.X1>x0+.02f&&o.X0<x1-.02f&&o.Z1>z0+.02f&&o.Z0<z1-.02f)most=Math.Max(most,side<2?Math.Min(o.Z1,to)-Math.Max(o.Z0,from):Math.Min(o.X1,to)-Math.Max(o.X0,from));return most;
+            foreach(var o in houses)if(o!=h&&o.Solid&&o.From==0&&o.X1>x0+.02f&&o.X0<x1-.02f&&o.Z1>z0+.02f&&o.Z0<z1-.02f)most=Math.Max(most,side<2?Math.Min(o.Z1,to)-Math.Max(o.Z0,from):Math.Min(o.X1,to)-Math.Max(o.X0,from));return most;
         }
         // No shops towards a wall: such a front stays plain.
         private static void CloseFronts()

@@ -315,6 +315,20 @@ namespace VectorLab
         // The view turned by hand: round the car at its distance, never over the top or under the road, and back by itself.
         public static void Camera()
         {
+            Turned();
+        }
+        // How far the car is from where the usual view has it, as a share of its distance.
+        private static double Seen(RefinedDrivingHandling.CameraPose now,Vector3 car,RefinedDrivingHandling.CameraPose usual)
+        {
+            Vector3 At(RefinedDrivingHandling.CameraPose p)
+            {
+                var ahead=(p.Look-p.Position).normalized;var side=Vector3.Cross(Vector3.up,ahead).normalized;var up=Vector3.Cross(ahead,side);var d=car-p.Position;float deep=Vector3.Dot(d,ahead);
+                return new Vector3(Vector3.Dot(d,side)/deep,Vector3.Dot(d,up)/deep,0);
+            }
+            return (At(now)-At(usual)).magnitude;
+        }
+        private static void Turned()
+        {
             var center=new Vector3(3,1,-2);var heading=new Vector3(1,0,0);
             foreach(RefinedDrivingHandling.CameraMode mode in Enum.GetValues(typeof(RefinedDrivingHandling.CameraMode)))
             {
@@ -322,13 +336,19 @@ namespace VectorLab
                 Require(o.Apply(usual,center).Position==usual.Position,"Untouched view");
                 float arm=(usual.Position-pivot).magnitude;
                 o.Turn(180,0);var front=o.Apply(usual,center);
-                Require((front.Position-pivot).x>0&&Math.Abs((front.Position-pivot).magnitude-arm)<1e-3f&&Math.Abs(front.Position.y-usual.Position.y)<1e-3f&&(front.Look-pivot).magnitude<1e-3f,"From the front "+mode);
+                Require((front.Position-pivot).x>0&&Math.Abs((front.Position-pivot).magnitude-arm)<1e-3f&&Math.Abs(front.Position.y-usual.Position.y)<1e-3f&&Seen(front,pivot,usual)<1e-3f,"From the front "+mode);
                 o.Center();o.Turn(90,0);Require(Math.Abs((o.Apply(usual,center).Position-pivot).x)<1e-3f,"From the side");
+                // Wherever it is turned to, near or far: the car stays at the same place in the picture.
+                double most=0;for(int turn=-180;turn<=180;turn+=5)foreach(int tilt in new[]{-3,0,12,35})foreach(int near in new[]{-3,0,3}){o=new CameraOrbit();o.Magnify(near);o.Turn(turn,tilt);most=Math.Max(most,Seen(o.Apply(usual,center),pivot,usual));}
+                Require(most<2e-3,"The car keeps its place while the view turns "+mode+": "+most);o=new CameraOrbit();
                 o.Center();o.Turn(0,500);Require(o.Apply(usual,center).Position.y>pivot.y+arm*.95f&&o.Apply(usual,center).Position.y<pivot.y+arm,"Almost above");
                 o.Turn(0,-10);float down=o.Pitch;var before=o.Apply(usual,center).Position.y;Require(before<pivot.y+arm*.995f&&o.Pitch==down,"Comes down at once");
                 o.Turn(0,-500);Require(o.Apply(usual,center).Position.y>=pivot.y,"Stays above the road");
                 for(int i=0;i<99;i++)o.Magnify(1);Require(o.Zoom==CameraOrbit.MinZoom,"Nearest");for(int i=0;i<99;i++)o.Magnify(-1);Require(o.Zoom==CameraOrbit.MaxZoom,"Farthest");
             }
+            var ease=new LookEase();float tenth=0,early=0;for(int i=0;i<60;i++){ease.Step(1,0,1/120f);if(i==1)early=ease.X;if(i==11)tenth=ease.X;Require(ease.X<=1,"The stick never overshoots");}
+            Require(early<.25f&&tenth>.85f&&ease.X==1,"Softly up to speed: "+early+", "+tenth);for(int i=0;i<12;i++)ease.Step(0,0,1/120f);Require(ease.X<.15f&&ease.X>=0,"And softly to a stop: "+ease.X);for(int i=0;i<60;i++)ease.Step(0,0,1/120f);Require(ease.X==0,"At rest");
+            var back=new CameraOrbit();back.Turn(120,10);back.Home();back.Step(1/60f,0);Require(back.Yaw>80&&back.Yaw<120,"No jump behind the car");for(int i=0;i<40;i++)back.Step(1/60f,0);Require(back.Idle,"Behind the car");
             var orbit=new CameraOrbit();orbit.Turn(200,20);Require(Math.Abs(orbit.Yaw+160)<1e-3f,"The short way round");
             for(int i=0;i<1200;i++)orbit.Step(1/60f,0);Require(!orbit.Idle,"Stays while the car stands");
             orbit.Turn(1,0);for(int i=0;i<90;i++)orbit.Step(1/60f,20);Require(Math.Abs(orbit.Yaw)>150,"Waits after a turn");

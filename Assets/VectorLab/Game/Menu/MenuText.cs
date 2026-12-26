@@ -195,6 +195,7 @@ namespace VectorLab.Game.Menu
             {"Course.FigureEight",new[]{"8자 코스","Figure eight"}},
             {"Course.Slalom",new[]{"슬라럼 코스","Slalom"}},
             {"Drift.Normal",new[]{"일반 모드","Normal mode"}},
+            {"Drift.NotHere",new[]{"이 시험 도로에서는 드리프트 모드를 켤 수 없습니다","No drift mode on this test road"}},
             {"Drift.On",new[]{"드리프트 모드","Drift mode"}},
             {"Drift.Now",new[]{"드리프트 {0}초","Drift {0} s"}},
             {"Drift.Result",new[]{"이번 {0}초","This time {0} s"}},

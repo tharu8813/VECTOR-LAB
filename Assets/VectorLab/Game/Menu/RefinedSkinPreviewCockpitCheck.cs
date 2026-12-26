@@ -46,16 +46,21 @@ namespace VectorLab.Research
             string first=radio.Station.Address;TurnRadio(1);yield return Held(.1f);MenuCheckRequire(radio.Station.Address!=first&&gameSettings.LastStation==radio.Station.Address,"The next station is remembered");
             SwitchRadio();yield return Held(.1f);MenuCheckRequire(radio.Now==RadioStream.Condition.Off,"And off again");
             // The middle screen: the eyes go to it, a finger finds what is drawn there, and every page can be reached.
-            var seat=drivingCamera.transform.position;OpenTouch(CarApp.Map);yield return Wait(.8f);yield return null;MenuCheckRequire(touchHeld&&touchNear==1&&(drivingCamera.transform.position-seat).magnitude>.2f,"The eyes go to the screen");
+            var seat=drivingCamera.transform.position;OpenTouch(CarApp.Map);yield return Wait(1.2f);yield return null;MenuCheckRequire(touchHeld&&touchNear==1&&(drivingCamera.transform.position-seat).magnitude>.2f,"The eyes go to the screen");
+            {
+                var size=TouchSize;var a=TouchSeen(new Vector2(0,size.y*.5f));var b=TouchSeen(new Vector2(size.x,size.y*.5f));var up=TouchSeen(new Vector2(size.x*.5f,0));var down=TouchSeen(new Vector2(size.x*.5f,size.y));
+                float wide=(b.x-a.x)/Screen.width,tall=(up.y-down.y)/Screen.height;MenuCheckRequire(wide>.25f&&wide<.66f&&tall>.2f&&tall<.8f&&a.x>0&&b.x<Screen.width&&down.y>0&&up.y<Screen.height,"A thing in the car, whole and with the dashboard round it: "+wide+" x "+tall);
+            }
             foreach(string page in new[]{"app1","app2","app3","app5","app4","app0"})
             {
                 MenuCheckRequire(TouchFinger(page),"A finger finds "+page);yield return null;MenuCheckRequire((int)touchApp==page[3]-'0',"It opens "+page+": "+touchApp);yield return MenuCheckPicture(folder,"07-touch-"+touchApp);
             }
+            if(HasTown){CloseTouch();yield return Wait(.8f);OpenTownMap();yield return null;MenuCheckRequire(touchHeld&&touchApp==CarApp.Map&&!menu.Open,"The map is on the screen of the car");}
             GoApp(CarApp.Car);yield return Wait(.15f);var wiping=controls.Wiping;MenuCheckRequire(TouchFinger("wipers")&&controls.Wiping!=wiping,"Wipers by the screen");while(controls.Wiping!=wiping)SwitchWipers();
             GoApp(CarApp.Radio);yield return Wait(.15f);MenuCheckRequire(TouchFinger("play")&&radio.On,"The radio by the screen");GoApp(CarApp.Tv);yield return Wait(.15f);MenuCheckRequire(TouchFinger("channel0")&&tv.On&&!radio.On,"The television takes the place of the radio");
             for(float late=Time.unscaledTime+25;Time.unscaledTime<late&&!tvShown&&tv.Now!=RadioStream.Condition.Failed;)yield return null;yield return Wait(1);Debug.Log("VECTOR LAB TV SEEN | "+tv.Station.English+" "+tv.Now+", picture "+tvShown);yield return MenuCheckPicture(folder,"07-touch-Tv-on");
             for(int i=0;i<5;i++)MoveTouch(Vector2.down);MenuCheckRequire(touchPick!=null&&touchZones.Exists(z=>z.Id==touchPick),"The pad finds its way: "+touchPick);
-            CloseTouch();yield return Wait(.8f);MenuCheckRequire(!touchHeld&&touchNear==0&&InDriverSeat,"And back to the road");yield return MenuCheckPicture(folder,"07-touch-Tv-driving");tvOff();yield return null;MenuCheckRequire(!tv.On,"Television off");
+            CloseTouch();yield return Wait(1.2f);yield return null;MenuCheckRequire(!touchHeld&&touchNear==0&&InDriverSeat,"And back to the road: "+touchNear+", "+touchHeld+", "+cameraMode);yield return MenuCheckPicture(folder,"07-touch-Tv-driving");tvOff();yield return null;MenuCheckRequire(!tv.On,"Television off");
             // The defroster and a button that finds no current.
             SwitchDefroster();SwitchDefroster();SwitchDefroster();yield return Held(1);MenuCheckRequire(controls.FrontDefrost>0&&controls.RearDefrost>0,"Defrosters warm up");yield return MenuCheckPicture(folder,"07-defroster");
             SwitchPower();yield return Held(1);MenuCheckRequire(controls.Supply==CarControls.Power.Accessory&&!controls.EngineOn&&!powertrain.EngineOn,"The button stops the engine");
@@ -65,6 +70,7 @@ namespace VectorLab.Research
             while(controls.Wiping!=CarControls.Wipers.Off)SwitchWipers();while(controls.Lamps!=CarControls.Beam.Off)SwitchLights();SwitchDefroster();
             for(int i=0;i<CarControls.Windows;i++)controls.HoldWindow(i,-1);yield return Held(4);controls.LetGo();MenuCheckRequire(controls.Window(0)==0&&controls.Window(2)==0,$"Shut again: {controls.Window(0)} {controls.Window(1)} {controls.Window(2)} {controls.Window(3)}, {controls.Supply}, running {running}");
             TurnKey();yield return Held(1.5f);MenuCheckRequire(controls.EngineOn&&powertrain.EngineOn,"Started again");
+            MenuCheckRequire(ToggleDriftMode()&&spatialSession.DriftModeActive,"The drift mode comes on on this map");yield return Wait(.4f);yield return MenuCheckPicture(folder,"07-drift");MenuCheckRequire(ToggleDriftMode()&&!spatialSession.DriftModeActive,"And off again");
             // The page of the seat over the view it changes.
             OpenMenu(MenuPage.Pause);MenuCheckPick("Settings");menu.Turn(1);MenuCheckRequire(menu.Page==MenuPage.Seat,"The seat has its page");MenuCheckGo("FitView");yield return MenuCheckPicture(folder,"09-seat-page");
             MenuCheckGo("ResetSeat");yield return MenuCheckPicture(folder,"09-seat-page-end");menu.Cancel();MenuCheckPick("Resume");yield return null;

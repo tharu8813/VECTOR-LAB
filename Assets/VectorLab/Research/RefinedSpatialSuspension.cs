@@ -575,6 +575,8 @@ namespace VectorLab.Research
         public bool TcsLaunchCompensation { get; }
         // Road cars pull away with all the grip there is; the research car keeps its first controller.
         public bool TcsWholeFriction { get; set; }
+        // Sliding on purpose: the driven wheels may turn this share faster than the road passes, instead of just not slipping. 0 is off.
+        public double WheelspinShare { get; set; }
         public double PhysicalEngineOmega { get; private set; }=SpatialEngineClutch.IdleOmega;
         public bool PhysicalEngineRunning { get; private set; }=true;
         private double lowEngineSpeedSeconds;
@@ -987,6 +989,12 @@ namespace VectorLab.Research
             Solver.Put(about,sine,cosine,to,speed);for(int i=0;i<4;i++)hub[i]-=Solver.Origin;
             for(int i=0;i<obstacles.Length;i++)obstacles[i]=worldObstacles[i].Relative(Solver.Origin);
         }
+        // The whole car, body and wheels, gets this speed more, and turns by so many radians a second.
+        internal void Throw(Vector3 speed,Vector3 turn,Vector3 about)
+        {
+            for(int i=0;i<Model.NodeCount;i++)if(!Model.Node(i).Fixed)Solver.ApplyImpulse(i,(speed+Vector3.Cross(turn,Solver.LocalPosition(i)-about))*Model.Node(i).Mass);
+            for(int i=0;i<4;i++)velocity[i]+=speed+Vector3.Cross(turn,hub[i]-about);
+        }
         internal void Relocate(Vector3 by)
         {
             if(by.y!=0)throw new ArgumentException("Horizontal only");
@@ -1177,6 +1185,16 @@ namespace VectorLab.Research
             if(!Finite(groundHeight))throw new ArgumentException("Invalid ground height");
             return EvaluateSurface(c,new RefinedSpatialRoad.Sample(new Vector3(hub[i].x,groundHeight,hub[i].z),Vector3.up,1));
         }
+        // Pressed deeper than any road does it, the walls of a tire fold and rub and give back little of what they took.
+        // Without it a car that came down on tires whose springs were at their end was thrown up again as by a trampoline.
+        public const float TireFolds=.04f,TireFoldDamping=400000f,MostFoldDamping=14000f;
+        private float TirePush(int i,float pressed,float leaving)
+        {
+            float damping=TireDamping(i),spring=TireRate(i)*pressed;
+            // The damping counts from the most a tire can bear, not from what its spring would have pushed so far down.
+            if(HubsBend&&pressed>TireFolds){damping+=Mathf.Min(MostFoldDamping,TireFoldDamping*(pressed-TireFolds));spring=Mathf.Min(spring,RefinedUnsprungSuspension.MaxTireForce);}
+            return Mathf.Clamp(spring-damping*leaving,0,RefinedUnsprungSuspension.MaxTireForce);
+        }
         public Sample EvaluateRoad(RefinedSuspensionSupport.Corner c,RefinedSpatialRoad road)
         {
             if(road==null)throw new ArgumentNullException(nameof(road));
@@ -1188,8 +1206,7 @@ namespace VectorLab.Research
                 float penetration=TireRadius(i)-Vector3.Dot(hub[i]-curb.Point,curb.Normal);
                 if(penetration>0)
                 {
-                    float force=Mathf.Clamp(TireRate(i)*penetration-
-                        TireDamping(i)*Vector3.Dot(velocity[i],curb.Normal),0,RefinedUnsprungSuspension.MaxTireForce);
+                    float force=TirePush(i,penetration,Vector3.Dot(velocity[i],curb.Normal));
                     extra=curb.Normal*force;
                 }
             }
@@ -1232,8 +1249,7 @@ namespace VectorLab.Research
             float force=attached&&raw>0?Mathf.Clamp(layout.Spring*compression+
                 layout.Damper*compressionRate,0,RefinedSuspensionSupport.MaxForce):0;
             float penetration=Standing(i,axis,surface.Normal)-Vector3.Dot(hub[i]-surface.Point,surface.Normal);
-            float ground=penetration>0?Mathf.Clamp(TireRate(i)*penetration-
-                TireDamping(i)*Vector3.Dot(velocity[i],surface.Normal),0,RefinedUnsprungSuspension.MaxTireForce):0;
+            float ground=penetration>0?TirePush(i,penetration,Vector3.Dot(velocity[i],surface.Normal)):0;
             if(!Finite(force)||!Finite(ground)||!Finite(extraGroundForce))throw new InvalidOperationException("Invalid spatial force");
             return new Sample(mount,hub[i],axis,axis*force,compression,ground,attached,surface.Normal,surface.Grip,extraGroundForce);
         }
@@ -1256,6 +1272,11 @@ namespace VectorLab.Research
             double angle=command.SteerDegrees*Math.PI/180;
             if(angle!=0)forward=(forward*(float)Math.Cos(angle)+Vector3.Cross(normal,forward)*(float)Math.Sin(angle)).normalized;
             double speed=Vector3.Dot(velocity[i],forward);
+            if(WheelspinShare>0)
+            {
+                double way=Math.Sign(requested),along=Math.Max(0,way*speed),rim=Math.Max(along+3,along/(1-WheelspinShare));
+                return way*Math.Min(Math.Abs(requested),Math.Max(0,(rim/TireRadius(i)-way*spin[i])*WheelInertia/h));
+            }
             double surface=EffectiveTireSurface(i,support.GroundForce,Math.Min(2,command.Surface*support.SurfaceGrip));
             if(ExperimentalSlidingGripAssist)
             {

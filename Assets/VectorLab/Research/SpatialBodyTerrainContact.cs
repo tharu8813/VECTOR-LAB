@@ -37,7 +37,8 @@ namespace VectorLab.Research
             float depth=radius-Vector3.Dot(position-surface.Point,surface.Normal);
             if(depth<=0)return default;
             float speed=Vector3.Dot(velocity,surface.Normal);
-            float acceleration=Mathf.Clamp(Frequency*Frequency*depth-2*DampingRatio*Frequency*speed,0,MaxAcceleration);
+            // The spring ends at the cap as well, so that a body pressed in deep is damped on its way out and not thrown up.
+            float acceleration=Mathf.Clamp(Mathf.Min(Frequency*Frequency*depth,MaxAcceleration)-2*DampingRatio*Frequency*speed,0,MaxAcceleration);
             var impulse=surface.Normal*(mass*acceleration*dt);
             // Signed kinetic work, not a dissipation counter. Elastic recovery
             // may do positive work. Solver.ApplyImpulse audits actual work too.

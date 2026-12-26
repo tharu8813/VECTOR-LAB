@@ -42,6 +42,8 @@ namespace VectorLab.Research
         }
         // For checks of the game: a pad that is not there, instead of all others.
         public State? Pretend;
+        // While the game checks itself, a pad in somebody's hands must not take part.
+        public bool Deaf;
         // Once a frame.
         public void Poll(double time,bool focused)
         {
@@ -50,7 +52,7 @@ namespace VectorLab.Research
             for(int i=0;i<Users;i++)
             {
                 if(Pretend.HasValue){present[i]=i==0;states[i]=Pretend.Value;}
-                else if(present[i]||search)present[i]=read(i,out states[i]);
+                else if(Deaf)present[i]=false;else if(present[i]||search)present[i]=read(i,out states[i]);
                 if(!present[i])states[i]=default;else Count++;
             }
             int user=User;

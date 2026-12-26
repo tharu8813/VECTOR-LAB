@@ -99,7 +99,7 @@ namespace VectorLab
             Make("Paint","Paint",4,.34f,"AsphaltDetail",3.2f);
             Cut(Make("FirBranch","FirBranch",0,.18f),true);Leaf(Make("LeafClump","LeafClump",0,.22f));var edge=Make("TreeLine","TreeLine",0,.03f);edge.SetColor("_BaseColor",new Color(.80f,.74f,.76f));Cut(edge,true);
             var blade=Make("Blade","Blade",0,.24f);Leaf(blade);blade.SetFloat("_Thickness",.25f);
-            foreach(string film in new[]{"Rubber","Wear"}){var rubber=Make(film,film,0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);}
+            foreach(string film in new[]{"Rubber","Wear"}){var rubber=Make(film,film,0,.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);rubber.SetFloat("_EnableBlendModePreserveSpecularLighting",0);}
             // Fronts of the town with their windows; the game turns the glow up after dark.
             foreach(string name in new[]{"Office","Brick","Tile","Glass","Apartment"})
             {

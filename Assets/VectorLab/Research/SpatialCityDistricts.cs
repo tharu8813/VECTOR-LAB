@@ -390,16 +390,7 @@ namespace VectorLab.Research
                 double s=dice.Next()*SpatialCity.RingLength,across=SpatialCity.Half(SpatialCity.Road.Ring)+(Screened(s)?6:4.5)+42*dice.Next();SpatialCity.RingPoint(s,across,out double x,out double z,out _,out _);
                 if(SpatialCity.RingAt(x,z,out _,out _,out _)<across-.5||!Room((float)x,(float)z,3.6f))continue;Plant((float)x,(float)z,dice.Range(6,12),false);
             }
-            // The town goes on beyond, mostly in the north and east.
-            for(int k=0;k<420;k++)
-            {
-                double s=dice.Next()*SpatialCity.RingLength,across=70+240*dice.Next()*dice.Next();SpatialCity.RingPoint(s,across,out double tx,out double tz,out _,out _);float x=(float)tx,z=(float)tz,w=dice.Range(13,24),d=dice.Range(11,17);
-                if(SpatialCity.RingAt(x,z,out _,out _,out _)<across-1||x<120&&z<330&&dice.Next()<.93f)continue;
-                bool close=false;for(int h=first;h<houses.Count&&!close;h++)close=!houses[h].Solid&&Math.Abs((houses[h].X0+houses[h].X1)*.5f-x)<34&&Math.Abs((houses[h].Z0+houses[h].Z1)*.5f-z)<30;if(close)continue;
-                // Not on the slopes.
-                if(Hill(x,z)>13)continue;
-                bool flats=dice.Next()<.7f;var b=House(x-w*.5f,x+w*.5f,z-d*.5f,z+d*.5f,flats?13+dice.Index(12):6+dice.Index(12),flats?Style.Apartment:Any(true),0,0);b.Solid=false;
-            }
+            Beyond(3855084265);
             Closed();
         }
         private static bool Screened(double s)

@@ -796,7 +796,7 @@ namespace VectorLab.Research
             spatialDriftCourse=RefinedDrivingTrack.DriftCourse.None;
             spatialDriftLab=false;
             spatialTireMode=0;ResetFor(RefinedAxleDifferential.Mode.Open);
-            Require(!spatialSession.DriftModeAvailable&&!ToggleDriftMode(),"Legacy rejects drift toggle");
+            Require(!spatialSession.Rig.ExperimentalDriftMode&&(spatialSession.RoadHandling?ToggleDriftMode()&&spatialSession.DriftModeActive&&ToggleDriftMode()&&!spatialSession.DriftModeActive:!ToggleDriftMode()),"Drift mode of a road car");
             Require(spatialRoadMesh==null&&spatialLowGripMaterial==null&&spatialSession.Road==null,"Road visual legacy reset");
             Require(!spatialSession.Rig.ExperimentalPressureMechanics&&individualWheelMeshes[0]==null,"Legacy tire reset");
             // Crash area through the player's own reset, input and drawing:
@@ -944,6 +944,8 @@ namespace VectorLab.Research
                     spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
                     if(FreeSpeed(driftReady)){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
+                    // As the player left it: a new car after a spin still slides.
+                    if(driftKept&&!spatialSession.Rig.ExperimentalDriftMode)spatialSession.SetDriftMode(true);
                     model=spatialSession.Rig.Model;solver=spatialSession.Rig.Solver;
                     spatialSnapshots=new SpatialRenderSnapshots(solver.NodeCount);
                     drivingSubsteps=spatialSession.Substeps;
@@ -959,7 +961,7 @@ namespace VectorLab.Research
                 }
                 drivingLayout=new RefinedSuspensionSupport(model);
                 // The legacy and advanced flat presets have no road object.
-                var course=spatialSession!=null&&spatialSession.DriftModeAvailable&&!MapActive&&
+                var course=spatialSession!=null&&spatialSession.Rig.ExperimentalDriftMode&&!MapActive&&
                     (spatialSession.Road==null||spatialSession.Road.Shape==RefinedSpatialRoad.Profile.Flat)?spatialDriftCourse:RefinedDrivingTrack.DriftCourse.None;
                 // Test roads with a shape of their own end with their small pad.
                 track=new RefinedDrivingTrack(drivingScenario,course,spatialSession!=null&&!OpenMapActive&&(spatialSession.Road==null||spatialSession.Road.Terrain!=null));
@@ -2067,7 +2069,8 @@ namespace VectorLab.Research
                 var head=center+Vector3.up*.9f;float free=Mathf.Min(SpatialCityScenery.Sight(head,view.Position),SpatialCityParking.Sight(head,view.Position,.2f));
                 // In at once, out again gently when the wall is past.
                 cameraFree=free<cameraFree||cameraFree<=0?free:Mathf.Min(free,cameraFree+Mathf.Min(Time.unscaledDeltaTime,.05f)*1.5f);free=cameraFree;
-                if(free<1)view=new RefinedDrivingHandling.CameraPose(head+(view.Position-head)*Mathf.Max(.12f,free),view.Look,view.Fov);
+                // What it looks at comes nearer by the same measure, so the car keeps its place in the picture.
+                if(free<1){free=Mathf.Max(.12f,free);view=new RefinedDrivingHandling.CameraPose(head+(view.Position-head)*free,head+(view.Look-head)*free,view.Fov);}
             }
             var eye=transform.TransformPoint(view.Position);var aim=transform.TransformPoint(view.Look);
             drivingCamera.transform.position=eye;
@@ -2330,10 +2333,13 @@ namespace VectorLab.Research
             if(failed||outsideTrack||solver==null)return;
             if(running)PausePreview();else RunPreview();
         }
+        private bool driftKept;
         private bool ToggleDriftMode()
         {
-            if(spatialSession==null||failed||outsideTrack||padDraft!=null||!spatialSession.DriftModeAvailable)return false;
-            return spatialSession.SetDriftMode(!spatialSession.DriftModeActive);
+            if(spatialSession==null||failed||outsideTrack||padDraft!=null)return false;
+            if(!spatialSession.DriftModeAvailable){Toast(UiIcon.Drift,PlayerText("Drift.NotHere"));return false;}
+            bool on=!spatialSession.DriftModeActive;if(!spatialSession.SetDriftMode(on))return false;
+            if(!spatialSession.Rig.ExperimentalDriftMode)driftKept=on;return true;
         }
         private void ToggleSpatialOption(int option)
         {

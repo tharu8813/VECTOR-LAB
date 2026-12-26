@@ -110,7 +110,9 @@ namespace VectorLab.Research
         public float Sight(Vector3 from,Vector3 to,float room=.22f)
         {
             float best=1;var d=to-from;
-            void Box(double px,double py,double pz,double vx,double vy,double vz,double ex,double y0,double y1,double ez)
+            // A post or a tree far from the eye may stand before somebody; close to the eye it would cover half the picture.
+            const double close=.58;
+            void Box(double px,double py,double pz,double vx,double vy,double vz,double ex,double y0,double y1,double ez,double from_=0)
             {
                 double a=0,b=best;
                 bool Cut(double p,double v,double lo,double hi)
@@ -118,13 +120,13 @@ namespace VectorLab.Research
                     if(Math.Abs(v)<1e-7)return p>lo&&p<hi;
                     double t0=(lo-p)/v,t1=(hi-p)/v;if(t0>t1)(t0,t1)=(t1,t0);a=Math.Max(a,t0);b=Math.Min(b,t1);return a<b;
                 }
-                if(Cut(px,vx,-ex-room,ex+room)&&Cut(pz,vz,-ez-room,ez+room)&&Cut(py,vy,y0-room,y1+room)&&a>0)best=(float)a;
+                if(Cut(px,vx,-ex-room,ex+room)&&Cut(pz,vz,-ez-room,ez+room)&&Cut(py,vy,y0-room,y1+room)&&a>from_)best=(float)a;
             }
             void Solid(StaticBoxContact s)
             {
-                var c=(s.Min+s.Max)*.5f;float ex=(s.Max.x-s.Min.x)*.5f,ez=(s.Max.z-s.Min.z)*.5f;if(Math.Max(ex,ez)<.45f)return;
-                if(s.Own!=null){var p=s.Into(from-c);var v=s.Into(d);Box(p.x,from.y,p.z,v.x,d.y,v.z,s.Own.Max.x,s.Min.y,s.Max.y,s.Own.Max.z);return;}
-                Box(from.x-c.x,from.y,from.z-c.z,d.x,d.y,d.z,ex,s.Min.y,s.Max.y,ez);
+                var c=(s.Min+s.Max)*.5f;float ex=(s.Max.x-s.Min.x)*.5f,ez=(s.Max.z-s.Min.z)*.5f;double late=Math.Max(ex,ez)<.45f?close:0;
+                if(s.Own!=null){var p=s.Into(from-c);var v=s.Into(d);Box(p.x,from.y,p.z,v.x,d.y,v.z,s.Own.Max.x,s.Min.y,s.Max.y,s.Own.Max.z,late);return;}
+                Box(from.x-c.x,from.y,from.z-c.z,d.x,d.y,d.z,ex,s.Min.y,s.Max.y,ez,late);
             }
             foreach(var s in Boxes)Solid(s);
             if(Field!=null){int n=Field.Select(from.x,from.z,new Vector3(d.x,0,d.z).magnitude+1,wide);for(int i=0;i<n;i++)if(House==null||!House.Is(Field.Box(wide[i])))Solid(Field.Box(wide[i]));}
