@@ -36,7 +36,7 @@ namespace VectorLab.Research
         private readonly List<Face> mirrors=new List<Face>();
         private readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
         // Unseen by the mirrors, or each would show itself in itself.
-        private const int Layer=30;
+        public const int Layer=30;
         private Face cluster,middle;
         private Light cabin;
         private Camera tail;

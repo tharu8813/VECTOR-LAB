@@ -207,7 +207,7 @@ namespace VectorLab.Research
             if(!flats)for(int f=0;f<Math.Min(h.Floors,7);f++)
             {
                 if(dice.Next()>(f<3?.62f:.3f))continue;int text=dice.Index(28),from=dice.Index(bays),count=1+dice.Index(Math.Min(3,bays));float wide=h.Style switch{Style.Office=>2.6f,Style.Glass=>2.6f,Style.Tile=>1.95f,_=>1.5f},y=upper+f*FloorHeight+(dice.Next()<.6f?1.06f:2.3f);
-                for(int k=0;k<count&&from+k<bays;k++)Lettering(B(Part.WindowText),side,plane,a0+(from+k+.5f)*bay,y,wide,text,.02f);
+                for(int k=0;k<count&&from+k<bays;k++)Lettering(B(Part.WindowText),side,plane,a0+(from+k+.5f)*bay,y,wide,text,.02f-(f<DeepFloors?OpeningOf(h.Style).Deep:0));
             }
             if(h.Style==Style.Glass||h.Floors>9)return;
             if(!flats)for(int f=0;f<h.Floors;f++)for(int k=0;k<bays;k++)

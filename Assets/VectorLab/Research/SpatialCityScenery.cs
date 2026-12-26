@@ -393,7 +393,7 @@ namespace VectorLab.Research
                 if(blind){B(Part.Wall).Wall(side,plane,a0,a1,h.Solid?0:-20,top,a0,a1,0,top);continue;}
                 // Whole windows only: the picture is stretched a little to fit.
                 int bays=Math.Max(2,(int)Math.Round((a1-a0)/BayWidth));float u0=(slip+side)/4f;
-                B(front).Wall(side,plane,a0,a1,upper,top,u0,u0+bays/4f,lift/4f,(lift+h.Floors)/4f);
+                if(h.Solid)Front(B(front),B(Part.Trim),h.Style,side,plane,a0,a1,upper,h.Floors,bays,u0,lift/4f);else B(front).Wall(side,plane,a0,a1,upper,top,u0,u0+bays/4f,lift/4f,(lift+h.Floors)/4f);
                 if(!h.Solid)B(Part.Wall).Wall(side,plane,a0,a1,-20,upper,a0,a1,0,upper+20);
                 else if(h.Style!=Style.Glass)for(int f=h.Style==Style.Brick?h.Floors:1;f<=h.Floors;f++)
                     if(h.Style!=Style.Brick)B(Part.Trim).Ledge(side,plane,a0,a1,upper+f*FloorHeight-.16f,upper+f*FloorHeight+.05f,0,h.Style==Style.Apartment?.5f:.12f);

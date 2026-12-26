@@ -174,6 +174,8 @@ namespace VectorLab.Game.Menu
                 case "Shadows":{var p=Settings.OwnPicture();p.Shadows=(DetailLevel)(((int)p.Shadows+direction+4)%4);break;}
                 case "Textures":{var p=Settings.OwnPicture();p.Textures=(DetailLevel)(1+((int)p.Textures-1+direction+3)%3);break;}
                 case "Grass":{var p=Settings.OwnPicture();p.Grass=(DetailLevel)(((int)p.Grass+direction+4)%4);break;}
+                case "BounceLight":{var p=Settings.OwnPicture();p.BounceLight=(DetailLevel)(((int)p.BounceLight+direction+4)%4);break;}
+                case "Surroundings":{var p=Settings.OwnPicture();p.Surroundings=(DetailLevel)(((int)p.Surroundings+direction+4)%4);break;}
                 case "AmbientOcclusion":{var p=Settings.OwnPicture();p.AmbientOcclusion=!p.AmbientOcclusion;break;}
                 case "ContactShadows":{var p=Settings.OwnPicture();p.ContactShadows=!p.ContactShadows;break;}
                 case "Clouds":{var p=Settings.OwnPicture();p.Clouds=!p.Clouds;break;}
@@ -371,6 +373,8 @@ namespace VectorLab.Game.Menu
                     Add("Shadows",Text("Shadows"),RowKind.Choice,Level(own.Shadows));
                     Add("Textures",Text("Textures"),RowKind.Choice,Level(own.Textures));
                     Add("Grass",Text("Grass"),RowKind.Choice,Level(own.Grass));
+                    Add("BounceLight",Text("BounceLight"),RowKind.Choice,Level(own.BounceLight));
+                    Add("Surroundings",Text("Surroundings"),RowKind.Choice,Level(own.Surroundings));
                     Toggle("AmbientOcclusion",own.AmbientOcclusion);
                     Toggle("ContactShadows",own.ContactShadows);
                     Toggle("Clouds",own.Clouds);

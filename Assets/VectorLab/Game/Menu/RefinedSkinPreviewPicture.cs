@@ -17,6 +17,8 @@ namespace VectorLab.Research
         void ApplyMirror(Camera mirror,Camera camera);
         // Daylight thrown around in the cabin.
         void CabinLight(Light light,float candela);
+        // What paint and glass mirror follows this place, in the world.
+        void Surround(Vector3 at,float dt);
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
     }
@@ -75,6 +77,7 @@ namespace VectorLab.Research
                 int target=!gameSettings.VSync&&gameSettings.FrameLimit>0?gameSettings.FrameLimit:AutoScaleTarget;
                 if(autoScale.Next(gpuMs,dt,1000f/target,gameSettings.Picture.Scale))GraphicsRenderer?.SetScale(autoScale.Scale);
             }
+            if(drivingCamera!=null)GraphicsRenderer?.Surround(cityFixed||OnFoot||solver==null?drivingCamera.transform.position:transform.TransformPoint(DrivingCenter),dt);
             countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}
             if(countedTime<.5f)return;
             shownFps=countedFrames/countedTime;

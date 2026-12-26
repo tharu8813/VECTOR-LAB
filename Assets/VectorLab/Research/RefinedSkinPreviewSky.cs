@@ -68,7 +68,7 @@ namespace VectorLab.Research
         {
             if(!eyesAsked)
             {
-                eyesAsked=true;var args=Environment.GetCommandLineArgs();bool picture=Array.IndexOf(args,"-vector-render-png")>=0&&Array.IndexOf(args,"-vector-render-frames")<0;
+                eyesAsked=true;var args=Environment.GetCommandLineArgs();bool picture=(Array.IndexOf(args,"-vector-render-png")>=0||Array.IndexOf(args,"-vector-render-tour")>=0)&&Array.IndexOf(args,"-vector-render-frames")<0;
                 eyesOpen=DaytimeRenderer!=null&&SystemInfo.supportsAsyncGPUReadback&&!Application.isBatchMode&&Array.IndexOf(args,"-vector-eyes-off")<0&&(!picture||Array.IndexOf(args,"-vector-eyes")>=0);
                 if(eyesOpen){ShowSky();StartCoroutine(LookAround());}
             }

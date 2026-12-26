@@ -24,7 +24,7 @@ namespace VectorLab.Game
         private FilmGrain grain;
         // Values tried from the command line: -vector-look exposure=-1,haze=2000
         private static System.Collections.Generic.Dictionary<string,float> tried;
-        private static float Knob(string name,float set)
+        internal static float Knob(string name,float set)
         {
             if(tried==null)
             {
@@ -127,7 +127,7 @@ namespace VectorLab.Game
                 light.transform.rotation=turn;light.intensity=lux;light.color=Color.Lerp(color,Veil,.6f*cover);data.lightDimmer=share;data.shadowDimmer=1-.45f*cover;
                 if(data==moonData)SameShadows();
             }
-            ShowClouds(look,cover);
+            ShowClouds(look,cover);Bounce();
         }
         // The picture settings size the shadow of the sun; the moon follows.
         private void SameShadows()
@@ -196,12 +196,17 @@ namespace VectorLab.Game
                 wet.Mask=wetMask=new RenderTexture(soaked.width,soaked.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Wet road",useMipMap=true,autoGenerateMips=true,wrapModeU=soaked.wrapModeU,wrapModeV=soaked.wrapModeV,filterMode=FilterMode.Trilinear,anisoLevel=12};
             puddles.SetVector("_Wet",new Vector4(film,puddle,dry,0));Graphics.Blit(soaked,wetMask,puddles);wet.State=state;return wetMask;
         }
-        private IndirectLightingController bounce;
+        private IndirectLightingController bounce;private bool inTown;
         public void Streets(bool town)
         {
             if(!FindSky()||cloudProfile==null)return;
             if(bounce==null){bounce=cloudProfile.Add<IndirectLightingController>();}
-            bounce.indirectDiffuseLightingMultiplier.Override(town?Knob("bounce",1.45f):1);
+            inTown=town;Bounce();
+        }
+        // The picture settings may change after the map is there.
+        private void Bounce()
+        {
+            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Knob("bounce",HdrpGraphicsPreset.Bounced?1.6f:1.45f):1);
         }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);

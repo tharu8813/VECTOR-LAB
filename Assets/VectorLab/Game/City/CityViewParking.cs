@@ -9,7 +9,7 @@ namespace VectorLab.Research
         private Light[] parkLights;
         private void ShowPark(Vector3 eye,float lamps)
         {
-            if(dayLights==null)return;var site=SpatialCityParking.Sites[0];bool near=lamps>.02f&&SpatialCityParking.Inside(eye.x,eye.z,55);
+            if(dayLights==null)return;var site=SpatialCityParking.Sites[0];bool near=(lamps>.02f||SpatialCityParking.Inside(eye.x,eye.z,14))&&SpatialCityParking.Inside(eye.x,eye.z,55);
             if(parkLights==null)
             {
                 if(!near)return;parkLights=new Light[6];
@@ -21,7 +21,7 @@ namespace VectorLab.Research
                 // From the street two storeys are seen, from inside only one.
                 var l=parkLights[i];int storey=inside?level:i/3;bool on=near&&storey<SpatialCityParking.Levels-1;if(l.enabled!=on)l.enabled=on;if(!on)continue;
                 var p=inside?site.At(i%2==0?5.6f:14f,(i/2-1)*13,SpatialCityParking.Height(storey)+2.8f):site.At(8.4f,(i%3-1)*13,SpatialCityParking.Height(storey)+2.8f);
-                l.transform.localPosition=p;l.intensity=(inside?1700:2300)*lamps;
+                l.transform.localPosition=p;l.intensity=Mathf.Lerp(HallByDay,inside?1700:2300,lamps);
             }
         }
     }

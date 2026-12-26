@@ -11,6 +11,8 @@ namespace VectorLab.Research
     // crack and fall out, lamps, and wheels with squashed tires.
     public sealed class CarView
     {
+        // The car does not mirror itself: what is on this layer stays out of the picture of the surroundings.
+        public const int Layer=29,MirrorLayer=CarMirrors.Layer;
         public const string Sedan="Sedan";
         // The first one is what a new player gets.
         public static readonly string[] Names={"Gourami",Sedan};
@@ -170,7 +172,7 @@ namespace VectorLab.Research
             }
             GameObject Show(string name,Transform under,Mesh mesh,Material[] list)
             {
-                var item=new GameObject(name);item.transform.SetParent(under,false);
+                var item=new GameObject(name){layer=Layer};item.transform.SetParent(under,false);
                 item.AddComponent<MeshFilter>().sharedMesh=mesh;item.AddComponent<MeshRenderer>().sharedMaterials=list;return item;
             }
             // Reflections follow the bending shape, not the one it was made with.

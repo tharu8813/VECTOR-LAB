@@ -441,7 +441,7 @@ namespace VectorLab.Research
             // Windowed render check through the normal player loop (needs a real
             // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
             if(drivingMode&&!Application.isBatchMode&&(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0||
-                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-crash-film")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-effects")>=0))
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-crash-film")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-tour")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-effects")>=0))
             {
                 yield return RenderCheck();
                 yield break;
@@ -2110,6 +2110,8 @@ namespace VectorLab.Research
             // Without focus the player pauses and the frame never comes.
             Application.runInBackground=true;
             LabFromCommandLine(args);
+            int tour=Array.IndexOf(args,"-vector-render-tour");
+            if(tour>=0){yield return null;yield return Tour(args[tour+1],tour+2<args.Length&&args[tour+2][0]!='-'?args[tour+2]:null);yield break;}
             int index=Array.IndexOf(args,"-vector-render-png");
             string path=index+1<args.Length?args[index+1]:null;
             if(Array.IndexOf(args,"-vector-render-runway")>=0)
@@ -2214,9 +2216,9 @@ namespace VectorLab.Research
                 if(RenderMaterials.IsHdrp&&Mathf.Abs(TailLampMaterial.GetColor("_EmissiveColor").r-TailGlow)>.01f)
                     throw new InvalidOperationException("Tail lamp material does not glow");
                 string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
-                string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | error pixels {result.ErrorPixels} | pipeline {pipeline} | eye {eyes.Offset:F2} EV on {seenBrightness:F3}");
+                string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | {result.Look} | pipeline {pipeline} | eye {eyes.Offset:F2} EV on {seenBrightness:F3}");
                 // Away from the lights a night is darker than any good day picture.
-                if(!result.Plausible&&!(TimeOfDay==SpatialDaytime.Time.Night&&result.SceneLuminance>=15&&result.SceneLuminance<25&&result.ErrorPixels<=result.Pixels/200))throw new InvalidOperationException("Rendered frame implausible: "+summary);
+                string fault=result.Look.Fault(TimeOfDay==SpatialDaytime.Time.Night);if(fault!=null)throw new InvalidOperationException("Rendered frame implausible, "+fault+": "+summary);
                 Debug.Log("VECTOR LAB RENDER CAPTURE PASS | "+summary);
                 Application.Quit(0);
             }

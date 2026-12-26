@@ -38,6 +38,15 @@ Shader "Hidden/VectorLab/CarGlass"
         Varyings o;o.world=TransformObjectToWorld(i.position);o.position=TransformWorldToHClip(o.world);
         o.normal=TransformObjectToWorldNormal(i.normal);o.data=i.data.xyz;o.pane=i.data.w;return o;
     }
+    // What stands around the car: see HdrpSurroundings. It was seen from one place, so the ray is met with a ball around that.
+    TEXTURECUBE(_VectorAround);float4 _VectorAroundAt;
+    float3 Surrounding(float3 world,float3 way,float3 sky)
+    {
+        if(_VectorAroundAt.w<=0)return sky;
+        float3 off=GetAbsolutePositionWS(world)-_VectorAroundAt.xyz;float far=length(off),share=1-smoothstep(.5,1,far/_VectorAroundAt.w);if(share<=0)return sky;
+        float size=max(16,far*1.6),b=dot(off,way),t=-b+sqrt(max(0,b*b-dot(off,off)+size*size));
+        return lerp(sky,SAMPLE_TEXTURECUBE_LOD(_VectorAround,s_trilinear_clamp_sampler,off+way*t,0).rgb*GetCurrentExposureMultiplier(),share);
+    }
     float Hash(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
     // A line thinner than a pixel gets fainter, not wider.
     float Line(float off,float thick,float wide){return saturate((thick+wide*.5-off)/wide)*pow(min(1,2*thick/wide),.65);}
@@ -150,6 +159,7 @@ Shader "Hidden/VectorLab/CarGlass"
         float3 way=reflect(-view,normal);
         // Below the horizon stands the ground, darker than the sky.
         float3 sky=SampleSkyTexture(float3(way.x,max(way.y,.02),way.z),0,0).rgb*GetCurrentExposureMultiplier()*lerp(.35,1,saturate(way.y*4+.5));
+        sky=Surrounding(i.world,way,sky);
         float tint=lerp(.50,.06,_Inside),white=0;fresnel*=lerp(1,.22,_Inside);
         int pane=(int)(i.pane+.5);
         if(pane>=8)tint=.10;

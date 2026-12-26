@@ -285,6 +285,7 @@ internal static class Program
         yield return ("town-picture",VectorLab.TownGuideChecks.Picture);
         yield return ("town-facing",VectorLab.TownGuideChecks.Facing);
         yield return ("town-people",VectorLab.TownPeopleChecks.Life);
+        yield return ("frame-look",VectorLab.FrameLookChecks.Run);
         yield return ("traffic-errands",VectorLab.TrafficMannersChecks.Errands);
         foreach(int side in new[]{0,-1,1})yield return ($"refined-combined-impact-{side}",()=>RefinedCabinImpact(side,true));
         yield return ("refined-combined-roof",()=>RefinedRoofImpact(true));
