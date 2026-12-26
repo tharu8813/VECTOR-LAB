@@ -129,21 +129,20 @@ namespace VectorLab.Research
             if(KeyPressed(DriveKey.RadioBack)){if(musicOn)TurnMusic(-1);else Touch(-1,()=>TurnRadio(-1));}
             if(KeyPressed(DriveKey.WindowPick))PickWindow();
             int window=(KeyHeld(DriveKey.WindowDown)?1:0)-(KeyHeld(DriveKey.WindowUp)?1:0);
-            if(window==0&&Time.unscaledTime<radialWindowUntil)window=radialWindowDir;
-            HoldWindows(window);
-            controls.Washing=KeyHeld(DriveKey.Washer)||Time.unscaledTime<radialWashUntil;
+            bool anyPulse=false;
+            for(int i=0;i<CarControls.Windows;i++)
+            {
+                if(Time.unscaledTime<padWindowPulseUntil[i]){controls.HoldWindow(i,padWindowPulseDir[i]);anyPulse=true;}
+                else if(window!=0)controls.HoldWindow(i,windowPicked==i||windowPicked==CarControls.Windows?window:0);
+                else controls.HoldWindow(i,0);
+            }
+            controls.Washing=KeyHeld(DriveKey.Washer)||padWashHeld||Time.unscaledTime<radialWashUntil;
             if(KeyPressed(DriveKey.WindowDown)||KeyPressed(DriveKey.WindowUp)){if(!controls.Ignition)Toast(UiIcon.Mark,PlayerText("Window."+windowPicked)+Unpowered);}
             if(KeyPressed(DriveKey.Washer)&&(!controls.Ignition||controls.Fluid<=0))Toast(UiIcon.Wipers,controls.Ignition?PlayerText("WasherEmpty"):PlayerText("Key.Washer")+Unpowered);
             shoulder=(KeyHeld(DriveKey.LookRight)?1:0)-(KeyHeld(DriveKey.LookLeft)?1:0);
-            float side=0,up=0;
-            if(pad&&!padProfile.ExplicitDevices&&!radialOpen){side=DPad(5);up=DPad(6);}
-            if(side<-.5f&&padSideBefore>=-.5f)SwitchSignal(CarControls.Signal.Left);
-            if(side>.5f&&padSideBefore<=.5f)SwitchSignal(CarControls.Signal.Right);
-            if(up<-.5f&&padUpBefore>=-.5f)SwitchWipers();
-            padSideBefore=side;padUpBefore=up;
             // With the lamps off, the lever only flashes.
             controls.Flash=controls.Lamps==CarControls.Beam.Off&&KeyHeld(DriveKey.HighBeam);
-            bool horn=KeyHeld(DriveKey.Horn)||pad&&!radialOpen&&PadHeld(PadAction.Horn);
+            bool horn=KeyHeld(DriveKey.Horn)||pad&&!radialOpen&&!padDownChord&&PadHeld(PadAction.Horn);
             if(horn&&!controls.Horn)cityLife?.Honk();
             controls.Horn=horn;
         }

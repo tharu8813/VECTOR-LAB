@@ -101,161 +101,327 @@ namespace VectorLab.Research
                 (driftPractice.Total>0?"   ·   "+Timed("Drift.Total",driftPractice.Total):""),stateStyle,UiMuted);
         }
 
-        // ---- Contextual controls guide ----
+        // ---- Right-side contextual controls list with procedural controller icons ----
 
-        // Compact, situation-aware key guide at the lower left: adapts to keyboard/gamepad,
-        // on-foot vs driving, stopped vs moving, rain, night, and driver-seat view.
-        private void DrawHint(float x,float y)
+        private enum PadIcon { None, A, B, X, Y, DUp, DDown, DLeft, DRight, DLR, LB, RB, LT, RT, LS, RS, View, Menu }
+        private readonly System.Collections.Generic.Dictionary<PadIcon,Texture2D> padIconCache=new System.Collections.Generic.Dictionary<PadIcon,Texture2D>();
+
+        private Texture2D GetPadIcon(PadIcon icon)
         {
-            if(radialOpen||InShop||menuCheck)return;
+            if(padIconCache.TryGetValue(icon,out var tex)&&tex!=null)return tex;
+            const int s=48;
+            tex=new Texture2D(s,s,TextureFormat.RGBA32,false){hideFlags=HideFlags.HideAndDontSave,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};
+            var px=new Color32[s*s];
+            Color dim=new Color(.26f,.29f,.35f,1),hi=new Color(.98f,.78f,.14f,1),wt=new Color(.96f,.97f,.99f,1),bg=new Color(.13f,.15f,.19f,1);
+            void Circle(float cx,float cy,float r,Color c,float rimWidth=0,Color rim=default)
+            {
+                for(int y=0;y<s;y++)for(int x=0;x<s;x++)
+                {
+                    float d=Mathf.Sqrt((x+.5f-cx)*(x+.5f-cx)+(y+.5f-cy)*(y+.5f-cy));
+                    float a=Mathf.Clamp01((r-d)*1.5f);if(a<=0)continue;
+                    Color col=rimWidth>0&&d>r-rimWidth?Color.Lerp(c,rim,Mathf.Clamp01((d-(r-rimWidth))*1.5f)):c;
+                    var cur=(Color)px[y*s+x];px[y*s+x]=new Color(Mathf.Lerp(cur.r,col.r,a),Mathf.Lerp(cur.g,col.g,a),Mathf.Lerp(cur.b,col.b,a),Mathf.Max(cur.a,a));
+                }
+            }
+            void RectFill(float x0,float y0,float x1,float y1,float rad,Color c)
+            {
+                for(int y=0;y<s;y++)for(int x=0;x<s;x++)
+                {
+                    float px_=x+.5f,py_=y+.5f;
+                    float dx=Mathf.Max(x0+rad-px_,Mathf.Max(0,px_-(x1-rad)));
+                    float dy=Mathf.Max(y0+rad-py_,Mathf.Max(0,py_-(y1-rad)));
+                    float a=Mathf.Clamp01((rad-Mathf.Sqrt(dx*dx+dy*dy))*1.5f);if(a<=0)continue;
+                    var cur=(Color)px[y*s+x];px[y*s+x]=new Color(Mathf.Lerp(cur.r,c.r,a),Mathf.Lerp(cur.g,c.g,a),Mathf.Lerp(cur.b,c.b,a),Mathf.Max(cur.a,a));
+                }
+            }
+            switch(icon)
+            {
+                case PadIcon.A:Circle(24,24,21,new Color(.20f,.76f,.36f,1),2.5f,new Color(.52f,.95f,.62f,1));break;
+                case PadIcon.B:Circle(24,24,21,new Color(.88f,.25f,.25f,1),2.5f,new Color(1f,.56f,.56f,1));break;
+                case PadIcon.X:Circle(24,24,21,new Color(.20f,.52f,.94f,1),2.5f,new Color(.55f,.78f,1f,1));break;
+                case PadIcon.Y:Circle(24,24,21,new Color(.94f,.70f,.06f,1),2.5f,new Color(1f,.90f,.46f,1));break;
+                case PadIcon.DUp:case PadIcon.DDown:case PadIcon.DLeft:case PadIcon.DRight:case PadIcon.DLR:
+                    // Cross D-Pad (Texture2D y=0 is bottom, y=48 is top).
+                    RectFill(17,5,31,43,4,dim);RectFill(5,17,43,31,4,dim);
+                    if(icon==PadIcon.DUp)RectFill(18,28,30,43,3,hi);
+                    if(icon==PadIcon.DDown)RectFill(18,5,30,20,3,hi);
+                    if(icon==PadIcon.DLeft||icon==PadIcon.DLR)RectFill(5,18,20,30,3,hi);
+                    if(icon==PadIcon.DRight||icon==PadIcon.DLR)RectFill(28,18,43,30,3,hi);
+                    Circle(24,24,4.5f,bg);
+                    break;
+                case PadIcon.LB:case PadIcon.RB:
+                    RectFill(3,11,45,37,10,bg);RectFill(5,13,43,35,8,new Color(.28f,.32f,.39f,1));
+                    break;
+                case PadIcon.LT:case PadIcon.RT:
+                    RectFill(7,5,41,43,10,bg);RectFill(9,7,39,41,8,new Color(.24f,.28f,.35f,1));
+                    break;
+                case PadIcon.LS:case PadIcon.RS:
+                    Circle(24,24,21,bg,2.5f,new Color(.65f,.70f,.80f,1));Circle(24,24,13,new Color(.26f,.30f,.38f,1));
+                    break;
+                case PadIcon.View:
+                    Circle(24,24,21,bg,2f,new Color(.55f,.60f,.70f,1));
+                    RectFill(13,20,27,32,2,wt);RectFill(15,22,25,30,1,bg);
+                    RectFill(21,14,35,26,2,wt);RectFill(23,16,33,24,1,bg);
+                    break;
+                case PadIcon.Menu:
+                    Circle(24,24,21,bg,2f,new Color(.55f,.60f,.70f,1));
+                    RectFill(14,30,34,33,1.5f,wt);RectFill(14,22.5f,34,25.5f,1.5f,wt);RectFill(14,15,34,18,1.5f,wt);
+                    break;
+            }
+            tex.SetPixels32(px);tex.Apply(false,true);
+            return padIconCache[icon]=tex;
+        }
+
+        private string PadIconGlyph(PadIcon icon)=>icon switch
+        {
+            PadIcon.A=>"A",PadIcon.B=>"B",PadIcon.X=>"X",PadIcon.Y=>"Y",
+            PadIcon.LB=>"LB",PadIcon.RB=>"RB",PadIcon.LT=>"LT",PadIcon.RT=>"RT",
+            PadIcon.LS=>"L",PadIcon.RS=>"R",_=>null
+        };
+
+        private PadIcon PadIconForButton(int button)=>button switch
+        {
+            0=>PadIcon.A,1=>PadIcon.B,2=>PadIcon.X,3=>PadIcon.Y,
+            4=>PadIcon.LB,5=>PadIcon.RB,6=>PadIcon.View,7=>PadIcon.Menu,
+            8=>PadIcon.LS,9=>PadIcon.RS,_=>PadIcon.None
+        };
+
+        private float DrawPadIconAt(float x,float y,PadIcon icon,float size=22f)
+        {
+            var tex=GetPadIcon(icon);
+            GUI.color=Color.white;
+            GUI.DrawTexture(Scaled(x,y,size,size),tex);
+            string g=PadIconGlyph(icon);
+            if(g!=null)
+            {
+                bool dark=icon==PadIcon.Y||icon==PadIcon.A;
+                UiLabel(Scaled(x,y,size,size),g,menuKey,dark?new Color(.06f,.07f,.09f,1):UiText);
+            }
+            return x+size;
+        }
+
+        private readonly struct GuideRow
+        {
+            public readonly string KeyText,Label,Suffix;
+            public readonly PadIcon Icon1,Icon2;
+            public GuideRow(string keyText,string label){KeyText=keyText;Label=label;Icon1=Icon2=PadIcon.None;Suffix=null;}
+            public GuideRow(PadIcon icon1,PadIcon icon2,string label,string suffix=null){KeyText=null;Icon1=icon1;Icon2=icon2;Label=label;Suffix=suffix;}
+        }
+
+        private void DrawGuideList(float w,float h,bool foot)
+        {
+            if(radialOpen||centerScreenOpen||InShop||menuCheck)return;
             if(Mathf.Abs(DrivingForwardSpeed)>2)departed=true;
             bool pad=menuPadUsed,kr=PlayerKorean;
             string Key(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),kr);
-            string Pad(PadAction act)=>MenuText.PadButton(gameSettings.PadButton(act),kr);
-            string RadialBadge()=>kr?"↑ 원형메뉴":"D-Up Wheel";
-            string RadialLabel()=>kr?"단축 메뉴":"Quick menu";
+            PadIcon Act(PadAction a)=>PadIconForButton(gameSettings.PadButton(a));
 
-            var items=new System.Collections.Generic.List<(string Key,string Label)>(5);
-            if(OnFoot)
+            var rows=new System.Collections.Generic.List<GuideRow>(8);
+            string header=kr?"조작 안내":"Controls";
+
+            if(pad&&padDownChord)
             {
-                if(pad)
+                header=kr?"↓ 조합 조작":"D-Down Chords";
+                if(foot)
                 {
-                    items.Add((kr?"L스틱":"L-Stick",kr?"이동":"Move"));
-                    items.Add((Pad(PadAction.Foot),kr?"탑승 / 내리기":"Board"));
-                    items.Add((RadialBadge(),kr?"가방 · 지도":"Bag · Map"));
-                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.A,PlayerText("Radial.Bag")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.X,kr?"지도 / 길 안내":"Map"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.Y,PlayerText("Key.TimeOfDay")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.B,PlayerText("Key.Hud")));
                 }
                 else
                 {
-                    items.Add((Key(DriveKey.Forward)+Key(DriveKey.Left)+Key(DriveKey.Reverse)+Key(DriveKey.Right),kr?"이동":"Move"));
-                    items.Add(("Shift",kr?"달리기":"Run"));
-                    items.Add((Key(DriveKey.Foot),kr?"상호작용 / 탑승":"Use / Board"));
-                    items.Add(("B",PlayerText("Radial.Bag")));
-                    items.Add((Key(DriveKey.Navigation),kr?"지도":"Map"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.A,PlayerText("Key.Wipers")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.B,PlayerText("Key.Washer")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.X,kr?"전조등 (하향/상향)":"Lights / Beam"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.Y,PlayerText("Key.Defroster")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.LB,kr?"전원 (ACC/ON)":"Power"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.RB,PlayerText("Key.Drift")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.View,PlayerText("Radial.Bag")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.Menu,kr?"지도 / 길 안내":"Map"));
+                }
+            }
+            else if(foot)
+            {
+                header=kr?"도보 조작":"On Foot";
+                if(pad)
+                {
+                    rows.Add(new GuideRow(PadIcon.LS,PadIcon.None,kr?"이동":"Move"));
+                    rows.Add(new GuideRow(Act(PadAction.Foot),PadIcon.None,kr?"탑승 / 상호작용":"Board / Use"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.A,PlayerText("Radial.Bag")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.X,kr?"지도 / 길 안내":"Map"));
+                    rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
+                }
+                else
+                {
+                    rows.Add(new GuideRow(Key(DriveKey.Forward)+Key(DriveKey.Left)+Key(DriveKey.Reverse)+Key(DriveKey.Right),kr?"이동":"Move"));
+                    rows.Add(new GuideRow("Shift",kr?"달리기":"Run"));
+                    rows.Add(new GuideRow(Key(DriveKey.Foot),kr?"상호작용 / 탑승":"Use / Board"));
+                    rows.Add(new GuideRow("B",PlayerText("Radial.Bag")));
+                    rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
                 }
             }
             else if(Mathf.Abs(DrivingForwardSpeed)<1.5f)
             {
                 if(!controls.EngineOn)
                 {
+                    header=kr?"시동 대기":"Engine Off";
                     if(pad)
                     {
-                        items.Add((MenuText.PadButton(padProfile.StarterButton,kr),PlayerText("Key.Starter")));
-                        items.Add((Pad(PadAction.Foot),kr?"하차":"Exit"));
-                        items.Add((RadialBadge(),RadialLabel()));
-                        items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                        rows.Add(new GuideRow(PadIconForButton(padProfile.StarterButton),PadIcon.None,PlayerText("Key.Starter")));
+                        rows.Add(new GuideRow(PadIcon.DDown,PadIcon.LB,kr?"전원":"Power"));
+                        rows.Add(new GuideRow(Act(PadAction.Foot),PadIcon.None,kr?"하차":"Exit"));
+                        rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
                     }
                     else
                     {
-                        items.Add((Key(DriveKey.Starter),PlayerText("Key.Starter")));
-                        items.Add((Key(DriveKey.Power),kr?"전원":"Power"));
-                        items.Add((Key(DriveKey.Foot),kr?"하차":"Exit"));
-                        items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                        rows.Add(new GuideRow(Key(DriveKey.Starter),PlayerText("Key.Starter")));
+                        rows.Add(new GuideRow(Key(DriveKey.Power),kr?"전원":"Power"));
+                        rows.Add(new GuideRow(Key(DriveKey.Foot),kr?"하차":"Exit"));
+                        rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
                     }
-                }
-                else if(pad)
-                {
-                    items.Add((MenuText.PadAxis(GameSettings.AxisOf(padProfile,1),kr),PlayerText("Axis.1")));
-                    items.Add((MenuText.PadAxis(GameSettings.AxisOf(padProfile,2),kr),PlayerText(powertrain.ManualTransmission?"Axis.2":"BrakeBack")));
-                    items.Add((Pad(PadAction.ParkingBrake),PlayerText("Key.ParkingBrake")));
-                    items.Add((RadialBadge(),RadialLabel()));
-                    items.Add((Pad(PadAction.Foot),kr?"하차":"Exit"));
                 }
                 else
                 {
-                    items.Add((Key(DriveKey.Forward)+"/"+Key(DriveKey.Reverse),kr?"가속/후진":"Drive"));
-                    items.Add((Key(DriveKey.Brake),PlayerText("Key.Brake")));
-                    items.Add((Key(DriveKey.ParkingBrake),PlayerText("Key.ParkingBrake")));
-                    items.Add((Key(DriveKey.Foot),kr?"하차":"Exit"));
-                    items.Add((Key(DriveKey.Navigation),kr?"지도":"Map"));
+                    header=kr?"정차 중":"Stopped";
+                    if(pad)
+                    {
+                        rows.Add(new GuideRow(PadIcon.RT,PadIcon.LT,kr?"가속 / 후진":"Gas / Brake"));
+                        rows.Add(new GuideRow(Act(PadAction.ParkingBrake),PadIcon.None,PlayerText("Key.ParkingBrake")));
+                        rows.Add(new GuideRow(PadIcon.DDown,PadIcon.None,kr?"홀드: 차량 조합":"Hold: Car chords"));
+                        rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"비상등 / 홀드: 라디오":"Hazards / Radio"));
+                        rows.Add(new GuideRow(Act(PadAction.Foot),PadIcon.None,kr?"하차":"Exit"));
+                    }
+                    else
+                    {
+                        rows.Add(new GuideRow(Key(DriveKey.Forward)+"/"+Key(DriveKey.Reverse),kr?"가속 / 후진":"Drive"));
+                        rows.Add(new GuideRow(Key(DriveKey.Brake),PlayerText("Key.Brake")));
+                        rows.Add(new GuideRow(Key(DriveKey.ParkingBrake),PlayerText("Key.ParkingBrake")));
+                        if(powertrain.ManualTransmission)rows.Add(new GuideRow(Key(DriveKey.GearDown)+"/"+Key(DriveKey.GearUp),kr?"기어 변속":"Shift"));
+                        else if(powertrain.Lever.HasValue)rows.Add(new GuideRow(Key(DriveKey.LeverBack)+"/"+Key(DriveKey.LeverOn),kr?"변속 레버":"Lever"));
+                        rows.Add(new GuideRow(Key(DriveKey.Foot),kr?"하차":"Exit"));
+                    }
                 }
             }
             else if(Raining&&controls.Wiping==CarControls.Wipers.Off)
             {
+                header=kr?"우천 주행":"Rain";
                 if(pad)
                 {
-                    items.Add((kr?"↓":"D-Down",PlayerText("Key.Wipers")));
-                    items.Add((Pad(PadAction.Lights),PlayerText("Key.Lights")));
-                    items.Add((RadialBadge(),kr?"워셔 · 성에":"Wash · Defrost"));
-                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.A,PlayerText("Key.Wipers")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.B,PlayerText("Key.Washer")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.X,PlayerText("Key.Lights")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.Y,PlayerText("Key.Defroster")));
                 }
                 else
                 {
-                    items.Add((Key(DriveKey.Wipers),PlayerText("Key.Wipers")));
-                    items.Add((Key(DriveKey.Washer),PlayerText("Key.Washer")));
-                    items.Add((Key(DriveKey.Defroster),PlayerText("Key.Defroster")));
-                    items.Add((Key(DriveKey.Lights),PlayerText("Key.Lights")));
+                    rows.Add(new GuideRow(Key(DriveKey.Wipers),PlayerText("Key.Wipers")));
+                    rows.Add(new GuideRow(Key(DriveKey.Washer),PlayerText("Key.Washer")));
+                    rows.Add(new GuideRow(Key(DriveKey.Defroster),PlayerText("Key.Defroster")));
+                    rows.Add(new GuideRow(Key(DriveKey.Lights),PlayerText("Key.Lights")));
                 }
             }
             else if(skyLook.Dark>.35f||skyLook.Lamps>.5f)
             {
+                header=kr?"야간 주행":"Night";
                 if(pad)
                 {
-                    items.Add((Pad(PadAction.Lights),PlayerText("Key.Lights")));
-                    items.Add((kr?"←/→":"D-Left/Right",kr?"방향지시등":"Signals"));
-                    items.Add((RadialBadge(),kr?"상향등 · 메뉴":"Beam · Menu"));
-                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.X,kr?"전조등 / 상향등":"Lights / Beam"));
+                    rows.Add(new GuideRow(PadIcon.DLR,PadIcon.None,kr?"깜빡이 (2·3탭 창문)":"Signals / Win"));
+                    rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"비상등 / 홀드 라디오":"Hazards / Radio"));
+                    rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
                 }
                 else
                 {
-                    items.Add((Key(DriveKey.Lights),PlayerText("Key.Lights")));
-                    items.Add((Key(DriveKey.HighBeam),PlayerText("Key.HighBeam")));
-                    items.Add((Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
-                    items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(Key(DriveKey.Lights),PlayerText("Key.Lights")));
+                    rows.Add(new GuideRow(Key(DriveKey.HighBeam),PlayerText("Key.HighBeam")));
+                    rows.Add(new GuideRow(Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
+                    rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
                 }
             }
             else if(InDriverSeat)
             {
+                header=kr?"운전석":"Cockpit";
                 if(pad)
                 {
-                    items.Add((kr?"R스틱":"R-Stick",kr?"시선":"Look"));
-                    items.Add((kr?"←/→":"D-Left/Right",kr?"방향지시등":"Signals"));
-                    items.Add((RadialBadge(),kr?"라디오 · 창문":"Radio · Win"));
-                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(PadIcon.RS,PadIcon.None,kr?"시선 둘러보기":"Look around"));
+                    rows.Add(new GuideRow(PadIcon.DLR,PadIcon.None,kr?"깜빡이 · 2/3탭 창문":"Signals / Win"));
+                    rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"홀드: 라디오 메뉴":"Hold: Radio"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.None,kr?"홀드: 차량 조합":"Hold: Car chords"));
+                    rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
                 }
                 else
                 {
-                    items.Add((Key(DriveKey.LookLeft)+"/"+Key(DriveKey.LookRight),kr?"좌우 살피기":"Look"));
-                    items.Add((Key(DriveKey.Radio),kr?"라디오":"Radio"));
-                    items.Add((Key(DriveKey.WindowPick)+"/"+Key(DriveKey.WindowDown)+"/"+Key(DriveKey.WindowUp),kr?"창문":"Windows"));
-                    items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(Key(DriveKey.LookLeft)+"/"+Key(DriveKey.LookRight),kr?"좌우 살피기":"Look"));
+                    rows.Add(new GuideRow(Key(DriveKey.Radio),kr?"라디오":"Radio"));
+                    rows.Add(new GuideRow(Key(DriveKey.WindowPick)+"/"+Key(DriveKey.WindowDown)+"/"+Key(DriveKey.WindowUp),kr?"창문":"Windows"));
+                    rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
                 }
             }
             else
             {
+                header=kr?"주행 중":"Driving";
                 if(pad)
                 {
-                    items.Add((kr?"←/→":"D-Left/Right",kr?"방향지시등":"Signals"));
-                    items.Add((kr?"↓":"D-Down",PlayerText("Key.Wipers")));
-                    items.Add((RadialBadge(),RadialLabel()));
-                    items.Add((Pad(PadAction.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(PadIcon.DLR,PadIcon.None,kr?"깜빡이 · 2/3탭 창문":"Signals / Win"));
+                    rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"비상등 · 홀드 라디오":"Hazards / Radio"));
+                    rows.Add(new GuideRow(PadIcon.DDown,PadIcon.None,kr?"홀드: 와이퍼·라이트":"Hold: Car chords"));
+                    rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
                 }
                 else
                 {
-                    items.Add((Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
-                    items.Add((Key(DriveKey.Camera),PlayerText("Key.Camera")));
-                    items.Add((Key(DriveKey.Navigation),kr?"지도":"Map"));
-                    items.Add(("B",PlayerText("Radial.Bag")));
-                    items.Add((Key(DriveKey.Pause),PlayerText("Key.Pause")));
+                    rows.Add(new GuideRow(Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
+                    rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
+                    rows.Add(new GuideRow("B",PlayerText("Radial.Bag")));
+                    rows.Add(new GuideRow(Key(DriveKey.Pause),PlayerText("Key.Pause")));
                 }
             }
 
-            bool second=!OnFoot&&!pad&&Mathf.Abs(DrivingForwardSpeed)<1.5f&&(powertrain.ManualTransmission||powertrain.Lever.HasValue);
-            float total=16;
-            foreach(var it in items)
+            const float cardW=238f,rowH=28f,padX=12f,headerH=26f;
+            float cardH=headerH+rows.Count*rowH+10f;
+            bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
+            float right=w-24f;
+            float bottom=foot?h-30f:h-(compact?174f:208f);
+            float top=Mathf.Max(110f,bottom-cardH);
+            float left=right-cardW;
+
+            UiBox(left,top,cardW,cardH,new Color(.045f,.055f,.072f,padDownChord?.86f:.66f),10);
+            if(padDownChord)UiOutline(left,top,cardW,cardH,new Color(UiMark.r,UiMark.g,UiMark.b,.6f),10,1.2f);
+            else UiOutline(left,top,cardW,cardH,new Color(1,1,1,.10f),10,1f);
+
+            var alignState=stateStyle.alignment;
+            stateStyle.alignment=TextAnchor.MiddleLeft;
+            UiLabel(Scaled(left+padX,top+5,cardW-padX*2,20),header,stateStyle,padDownChord?UiMark:UiMuted);
+
+            float ry=top+headerH+2f;
+            for(int i=0;i<rows.Count;i++)
             {
-                float kw=Mathf.Max(26,stateStyle.CalcSize(new GUIContent(it.Key)).x/menuScale+14);
-                float lw=stateStyle.CalcSize(new GUIContent(it.Label)).x/menuScale;
-                total+=kw+lw+22;
+                var r=rows[i];
+                float ix=left+padX;
+                if(r.Icon1!=PadIcon.None)
+                {
+                    ix=DrawPadIconAt(ix,ry+3,r.Icon1,22f);
+                    if(r.Icon2!=PadIcon.None)
+                    {
+                        stateStyle.alignment=TextAnchor.MiddleCenter;
+                        UiLabel(Scaled(ix,ry+2,12,22),"+",stateStyle,UiMuted);
+                        ix=DrawPadIconAt(ix+12,ry+3,r.Icon2,22f);
+                        stateStyle.alignment=TextAnchor.MiddleLeft;
+                    }
+                    ix+=8f;
+                }
+                else
+                {
+                    float kw=Mathf.Max(26f,menuKey.CalcSize(new GUIContent(r.KeyText)).x/menuScale+12f);
+                    UiBox(ix,ry+4,kw,20,new Color(1,1,1,.13f),5);
+                    UiLabel(Scaled(ix,ry+4,kw,20),r.KeyText,menuKey,UiText);
+                    ix+=kw+8f;
+                }
+                UiLabel(Scaled(ix,ry+2,left+cardW-padX-ix,24),r.Label,stateStyle,UiText);
+                ry+=rowH;
             }
-            UiBox(x-12,y-(second?38:6),Mathf.Max(total,second?420:260),second?68:36,new Color(.05f,.06f,.075f,.62f),8);
-            if(second)
-            {
-                if(powertrain.ManualTransmission)UiKey(x,y-32,"1–6",PlayerText("GearHint"));
-                else if(powertrain.Lever.HasValue)UiKey(x,y-32,Key(DriveKey.LeverBack)+"  "+Key(DriveKey.LeverOn),PlayerText("LeverHint"));
-            }
-            float at=x;
-            foreach(var it in items)at=UiKey(at,y,it.Key,it.Label);
+            stateStyle.alignment=alignState;
         }
 
         // ---- Test lab and signs ----
