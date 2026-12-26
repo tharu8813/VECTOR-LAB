@@ -30,6 +30,8 @@ namespace VectorLab.Research
             public bool Even;
             internal TrafficVector Left;
             internal double Lost,Roams=130;
+            // Just out of the car, still at its door.
+            internal bool AtDoor;
         }
         private TrafficRandom trips;
         public int Trips{get;private set;}
@@ -53,7 +55,7 @@ namespace VectorLab.Research
             {
                 if(car.Out!=null||car.Loose||car.Body.Driver==null)continue;var e=car.Body.Driver.Errand;
                 if(e==null||e.Now!=TrafficErrand.Phase.Stay||e.Asked||World.Time<e.Until-e.Stay+1.2)continue;
-                if(!Clear(car))continue;e.Asked=true;if(trips.Next()<(e.Purpose=="Kerb"?.15:0)||car.Crumpled)continue;
+                if(!Clear(car,9))continue;e.Asked=true;if(trips.Next()<(e.Purpose=="Kerb"?.15:0)||car.Crumpled)continue;
                 Person p=null;foreach(var q in People)if(q.Doing==Doing.Aboard&&q.Ride==null){p=q;break;}
                 if(p==null)continue;
                 p.Look=car.Who;p.Ride=car;car.Out=p;p.Left=car.Body.Position;p.Leaving=true;p.Returning=false;p.Boarding=p.BoardingBefore=0;p.Lost=0;p.Path.Clear();e.Until=double.PositiveInfinity;
@@ -61,17 +63,18 @@ namespace VectorLab.Research
                 Trips++;
             }
         }
-        // Nobody opens the door into the traffic.
-        private bool Clear(Car car)
+        // Nobody opens the door into the traffic. So many seconds are needed: to get out and round the end of the car
+        // it takes longer than from there to the door.
+        private bool Clear(Car car,double seconds=5)
         {
             var f=TrafficVector.FromAngle(car.Body.Heading);
-            bool Comes(TrafficVehicle o){var to=o.Position-car.Body.Position;double ahead=TrafficVector.Dot(to,f),left=TrafficVector.Dot(to,f.Left);return o!=car.Body&&o.Speed>1&&left>0&&left<4.6&&ahead<3&&ahead>-6-o.Speed*5&&TrafficVector.Dot(o.Forward,f)>.3;}
+            bool Comes(TrafficVehicle o){var to=o.Position-car.Body.Position;double ahead=TrafficVector.Dot(to,f),left=TrafficVector.Dot(to,f.Left);return o!=car.Body&&o.Speed>1&&left>0&&left<4.6&&ahead<3&&ahead>-6-Math.Max(o.Speed,seconds>5?7:0)*seconds&&TrafficVector.Dot(o.Forward,f)>.3;}
             if(Comes(Player))return false;foreach(var o in Cars)if(!o.Parked&&Comes(o.Body))return false;return true;
         }
         // Round the end of the car to its other side. Further back when somebody stands close behind.
         private void Round(Person p,Car car,double x,bool back)
         {
-            double end=-car.Body.Length*.5-.95,wide=car.Body.Width*.5+.62;
+            double end=-car.Body.Length*.5-.95,wide=car.Body.Width*.5+.52;
             var list=new List<Goal>{new Goal{P=At(car,-wide,end+.3),OnRoad=true},new Goal{P=At(car,0,end),OnRoad=true},new Goal{P=At(car,x,end+.2),OnRoad=true}};
             if(back)list.Reverse();p.Path.AddRange(list);if(back)p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});
         }
@@ -154,7 +157,7 @@ namespace VectorLab.Research
                 p.Boarding+=(p.Leaving?1:-1)*Dt*CarBoarding.Pace(p.Boarding);
                 if(p.Leaving&&p.Boarding>=CarBoarding.End)
                 {
-                    p.Boarding=p.BoardingBefore=-1;p.Leaving=false;p.Doing=Doing.Cross;p.Position=p.Before=Door(car);p.Heading=p.HeadingBefore=car.Body.Heading;p.Velocity=default;Register(p,true);return true;
+                    p.Boarding=p.BoardingBefore=-1;p.Leaving=false;p.AtDoor=true;p.Doing=Doing.Cross;p.Position=p.Before=Door(car);p.Heading=p.HeadingBefore=car.Body.Heading;p.Velocity=default;Register(p,true);return true;
                 }
                 if(!p.Leaving&&p.Boarding<=0){Returns++;Aboard(p);if(e!=null)e.Until=World.Time+trips.Range(2.6,5);}
                 return true;
@@ -167,6 +170,8 @@ namespace VectorLab.Research
             p.Lost=car.Loose||(p.Position-car.Body.Position).Length>p.Roams||p.Path.Count==0&&p.Act==Act.None?p.Lost+Dt:Math.Max(0,p.Lost-Dt*.1);
             if((p.Lost>45||p.Path.Count==0)&&(p.Position-Player.Position).Length>180){Aboard(p);if(e!=null)e.Until=World.Time+3;return true;}
             if(p.Path.Count==0){p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}
+            // Out of the car: a look back along the road before they walk past its side.
+            if(p.AtDoor){if(p.Doing==Doing.Cross&&!Clear(car)&&!Threat(p,out _)){p.Velocity=default;p.GazeWish=1.1;Register(p,true);return true;}p.AtDoor=false;}
             // From behind the car round to its door: only when nobody comes.
             if(p.Path.Count==3&&p.Path[2].Board&&p.Doing!=Doing.Down&&(p.Path[0].P-p.Position).Length<.7&&!Clear(car)){p.Velocity=default;return true;}
             var goal=p.Path[0];if(!goal.Board||p.Act!=Act.None||p.Doing==Doing.Down||p.Doing==Doing.Rise)return false;

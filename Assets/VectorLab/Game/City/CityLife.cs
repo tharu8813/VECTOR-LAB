@@ -546,17 +546,18 @@ namespace VectorLab.Research
             GiveWay(p,ref wish);
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
             p.Pushed=TrafficMath.Clamp(p.Pushed-Dt,0,6);
-            if(goal.OnRoad||p.Doing==Doing.Dodge){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);foreach(int id in close)Apart(Cars[id].Body,p,ref wish);}
+            bool amid=goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish,Cars[id]==p.Ride?.5:.75);foreach(int id in close)Apart(Cars[id].Body,p,ref wish,Cars[id]==p.Ride?.46:.62);}
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
             {
                 // In a crowd nobody is pushed off the kerb.
                 double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz)+(swift?.75:.35);var road=new TrafficVector(ox,oz);
                 if(edge>0){double onto=TrafficVector.Dot(wish,road);if(onto>-.6)wish-=road*(onto+.6);}
             }
-            Walkers(p,wish);Register(p,goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position),goal.Peek);
+            Walkers(p,wish);if(amid)foreach(int id in close)Beside(Cars[id].Body,p);Register(p,goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position),goal.Peek);
         }
         // Nobody walks through a car that stands on the crossing: along its side to the nearer end.
-        private static void Around(TrafficVehicle car,Person p,ref TrafficVector wish)
+        // Along their own car they keep close to it, away from the traffic.
+        private static void Around(TrafficVehicle car,Person p,ref TrafficVector wish,double room=.75)
         {
             // Who has pushed against it for a while without getting past walks right round it, all of them the same way.
             if(p.Pushed>3&&p.Path.Count>0&&Between(car,p.Position,p.Path[0].P))
@@ -565,7 +566,7 @@ namespace VectorLab.Research
                 if(ex<.5&&ey<.5){p.Pushed+=Dt;var face=ey>ex?h.Left*(y>=0?1:-1):h*(x>=0?1:-1);wish=face.Left*1.2+face*TrafficMath.Clamp(-Math.Max(ex,ey)*2,-.8,.8);return;}
             }
             var d=p.Position-car.Position;if(d.SquareLength>16)return;
-            var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-.75,el=Math.Abs(l)-car.Width*.5-.75;
+            var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-room,el=Math.Abs(l)-car.Width*.5-room;
             if(ea>0||el>0)return;
             bool side=el>ea;var outward=side?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);double into=TrafficVector.Dot(wish,outward);
             if(into>=0)return;
@@ -573,10 +574,16 @@ namespace VectorLab.Research
             if(wish.Length<.5)wish=along*1.1;
             if(Math.Max(ea,el)<-.3)wish+=outward*.8;
         }
-        // On the way round one car nobody walks into the next.
-        private static void Apart(TrafficVehicle car,Person p,ref TrafficVector wish)
+        // A car that stands is as hard as a wall: whoever comes against it slides along it.
+        private static void Beside(TrafficVehicle car,Person p)
         {
-            var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-.62,el=Math.Abs(l)-car.Width*.5-.62;if(ea>0||el>0)return;
+            if(car.Speed>.6)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
+            var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);p.Position+=outward*Math.Min(-Math.Max(ea,el),2.5*Dt);double into=TrafficVector.Dot(p.Velocity,outward);if(into<0)p.Velocity-=outward*into;
+        }
+        // On the way round one car nobody walks into the next.
+        private static void Apart(TrafficVehicle car,Person p,ref TrafficVector wish,double room=.62)
+        {
+            var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-room,el=Math.Abs(l)-car.Width*.5-room;if(ea>0||el>0)return;
             var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);double into=TrafficVector.Dot(wish,outward);if(into<.25)wish+=outward*(.25-into);
         }
         private static bool Between(TrafficVehicle car,TrafficVector from,TrafficVector to)

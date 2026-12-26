@@ -27,7 +27,7 @@ namespace VectorLab
         public static void Life()
         {
             var life=new CityLife();life.Player.Position=new TrafficVector(-5,20);life.Player.Heading=Math.PI/2;var last=new Dictionary<CityLife.Person,TrafficVector>();double jump=0,apart=0;int together=0,pairs=0,road=0;string where="";double seated=0;
-            for(int i=0;i<300/CityLife.Dt;i++)
+            for(int i=0;i<480/CityLife.Dt;i++)
             {
                 life.Step();foreach(var p in life.People)
                 {
