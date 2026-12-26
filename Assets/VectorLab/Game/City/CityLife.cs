@@ -259,12 +259,13 @@ namespace VectorLab.Research
         // turned from the weight of the one into that of the other: momentum is kept as the real cars have it.
         // What poles bear is measured on the frame itself.
         public const double CarMass=CarSpec.FrameMass,CarInertia=2600;
+        public static double Kilograms(Car car)=>Weight(car)*CarMass;
         private static double Weight(Car car)=>CarCatalog.All[car.Model].Spec.MassRatio;
         private static Vector3 Passed(Vector3 push,double from,double to)=>push*(float)(from/to);
         // Reads the pushes of that tick, then moves the town on.
         public void After(RefinedSpatialDrivingSession session)
         {
-            EndBodies(session);
+            EndBodies(session);driven=session.Rig.SprungMass;
             for(int s=0;s<session.MovingSlots;s++)
             {
                 if(slotCar[s]<0)continue;
@@ -431,7 +432,7 @@ namespace VectorLab.Research
             p.Corner=random.Index(4);p.Way=random.Next()<.5?1:3;
             var a=CornerPoint(p.Block,(p.Corner+4-p.Way)%4,p.Side);var b=CornerPoint(p.Block,p.Corner,p.Side);
             p.Position=p.Before=TrafficVector.Lerp(a,b,random.Range(.1,.9));p.Path.Clear();p.Path.Add(new Goal{P=b});
-            p.Heading=p.HeadingBefore=(b-a).Angle;p.Doing=Doing.Walk;p.Velocity=default;p.Hurry=0;p.On=null;p.Arrived=-1;p.Held=0;
+            p.Heading=p.HeadingBefore=(b-a).Angle;p.Doing=Doing.Walk;p.Velocity=default;p.Hurry=0;p.On=null;p.Arrived=-1;p.Held=0;Well(p);
         }
         // The town is larger than the people it needs: whoever is far out of sight walks on
         // in the streets just beyond sight of the player, so that every district is alive.
@@ -449,7 +450,7 @@ namespace VectorLab.Research
                 int corner=random.Index(4);var at=TrafficVector.Lerp(CornerPoint(b.Id,corner,p.Side),CornerPoint(b.Id,(corner+1)%4,p.Side),random.Range(.1,.9));
                 double far=(at-you).Length;if(far<Seen+5||far>Seen+55)continue;
                 p.Block=b.Id;p.Corner=corner;p.Way=3;if(random.Next()<.5){p.Corner=(corner+1)%4;p.Way=1;}
-                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);if(p.With!=null)Join(p.With);return;
+                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Well(p);if(p.With!=null)Join(p.With);return;
             }
         }
         private void Plan(Person p)
@@ -477,19 +478,19 @@ namespace VectorLab.Research
         }
         private void Move(Person p)
         {
-            if(Rides(p))return;p.Since+=Dt;if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            Heals(p);if(Rides(p))return;p.Since+=Dt;if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
             if(p.Doing==Doing.Down)
             {
                 p.Lying=Math.Min(1,p.Lying+Dt/FootPlayer.FallTime);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
                 p.Position+=p.Velocity*Dt;
-                if(p.Since>4.5){p.Doing=Doing.Rise;p.Since=0;}
+                if(p.Since>(p.Hurt==null?4.5:Wounds.Lies(p.Hurt.Now,4.5))){p.Doing=Doing.Rise;p.Since=0;}
                 Register(p,true);return;
             }
             if(p.Doing==Doing.Rise)
             {
                 p.Lying=Math.Max(0,p.Lying-Dt/FootPlayer.RiseTime);
                 // Off the road by the shortest way, then on as planned.
-                if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;p.Path.Insert(0,new Goal{P=Pavement(p.Position),OnRoad=true});}
+                if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;p.Path.Insert(0,Off(p));}
                 Register(p,true);return;
             }
             if(Struck(p)){if(p.Act!=Act.None)End(p);return;}
@@ -505,7 +506,7 @@ namespace VectorLab.Research
                     if(!Threat(p,out var step))return;
                     p.Position+=step*Dt;return;
                 }
-                if(goal.Do!=Act.None){p.Path.RemoveAt(0);Begin(p,goal);return;}
+                if(goal.Do!=Act.None){if(goal.Do==Act.Stare){p.On=null;p.Doing=Doing.Walk;}p.Path.RemoveAt(0);Begin(p,goal);return;}
                 p.Path.RemoveAt(0);if(!goal.Gate)p.On=null;p.Doing=p.Path.Count>0&&p.Path[0].OnRoad?Doing.Cross:Doing.Walk;Register(p,p.Doing==Doing.Cross);return;
             }
             p.Doing=goal.OnRoad?Doing.Cross:Doing.Walk;
@@ -566,6 +567,7 @@ namespace VectorLab.Research
         {double d=Math.IEEERemainder(angle-p.Heading,2*Math.PI);p.Heading+=TrafficMath.Clamp(d,-6*Dt,6*Dt);}
         private static void Walkers(Person p,TrafficVector wish)
         {
+            if(p.Hurt!=null)wish=Lame(p,wish);
             var change=wish-p.Velocity;double most=8*Dt;double c=change.Length;p.Velocity+=c>most?change*(most/c):change;
             double v=p.Velocity.Length;if(v>.15)Turn(p,p.Velocity.Angle);
             p.Position+=p.Velocity*Dt;
@@ -589,8 +591,8 @@ namespace VectorLab.Research
         private bool Struck(Person p)
         {
             if(Poles.Fallen.Count>0&&Poles.Hits(p.Position,out var blow))
-            {p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=blow;if(blow.Length>.3)p.Heading=blow.Angle;Register(p,true);return true;}
-            TrafficVehicle by=null;if(Touches(Player,p))by=Player;else{standing.Query(p.Position,4,close);foreach(int id in close)if(Cars[id].Loose&&Touches(Cars[id].Body,p)){by=Cars[id].Body;break;}}
+            {Hurts(p,blow.Length*2,120,default);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=blow;if(blow.Length>.3)p.Heading=blow.Angle;Register(p,true);return true;}
+            TrafficVehicle by=null;double mass=driven;if(Touches(Player,p))by=Player;else{standing.Query(p.Position,4,close);foreach(int id in close)if(Cars[id].Loose&&Touches(Cars[id].Body,p)){by=Cars[id].Body;mass=Kilograms(Cars[id]);break;}}
             if(by==null)return false;
             var f=by.Forward;double side=TrafficVector.Cross(f,p.Position-by.Position);
             if(by.Speed<1.2)
@@ -598,7 +600,7 @@ namespace VectorLab.Research
                 // Merely in the way: step aside.
                 p.Position+=f.Left*((side>=0?1:-1)*1.5*Dt)+(p.Position-by.Position).Normalized*(1.2*Dt);p.Velocity=default;Register(p,true);return true;
             }
-            p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,by.Speed*.75)+f.Left*((side>=0?1:-1)*1.6);
+            Hurts(p,by.Speed,mass,by.Position);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,by.Speed*.75)+f.Left*((side>=0?1:-1)*1.6);
             p.Heading=by.Heading;Register(p,true);return true;
         }
         private static bool Touches(TrafficVehicle car,Person p)

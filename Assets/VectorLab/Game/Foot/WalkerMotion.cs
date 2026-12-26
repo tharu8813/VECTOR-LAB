@@ -35,7 +35,12 @@ namespace VectorLab.Research
         public static bool Frighten;
         private readonly TownPeople all;
         private readonly TownPeople.Person who;
+        private readonly FootPose pose;
         private readonly FootStance stance;
+        // How lame they are, 0 to 1, and on which leg.
+        public double Limp;
+        public int Lame=1;
+        private double limps;
         private readonly PoseEase ease=new PoseEase();
         private readonly double stoop,chin,elbows,phase;
         private TownPeople.Kind kind;
@@ -43,7 +48,7 @@ namespace VectorLab.Research
         private double lastSpeed,lastHeading,lean,bank,fright,shown;
         public WalkerMotion(TownPeople all,TownPeople.Person who,int look)
         {
-            this.all=all;this.who=who;stance=new FootStance(new FootPose(all,who));
+            this.all=all;this.who=who;pose=new FootPose(all,who);stance=new FootStance(pose);
             double Part(int salt){double v=Math.Sin(look*12.9898+salt*78.233)*43758.5453;return v-Math.Floor(v);}
             stoop=-1.5+5*Part(1)*Part(1);chin=-3+6*Part(2);elbows=-1+4*Part(3);phase=Part(4)*20;
         }
@@ -72,7 +77,7 @@ namespace VectorLab.Research
                 bank+=(Math.Max(-6,Math.Min(6,Math.Atan(speed*round/9.81)*50))-bank)*(1-Math.Exp(-6*dt));
                 fright+=((afraid||Frighten?1:0)-fright)*(1-Math.Exp(-(afraid||Frighten?11:2.2)*dt));
             }
-            ready=true;if(down){stance.Reset();lean=bank=fright=0;return(float)ground(x,z);}
+            ready=true;if(down){stance.Reset();limps=0;lean=bank=fright=0;return(float)ground(x,z);}
             double sit=Math.Max(0,seat),up=1-sit;
             FootPose.Carry(turns,(lean+stoop)*up,bank*up,0);
             double breath=Math.Sin((seconds+phase)*Math.PI*2*.27);
@@ -84,6 +89,7 @@ namespace VectorLab.Research
                 if(doing!=TownPeople.Kind.Umbrella&&sit<=0){Add(Bone.LeftUpperArm,Turn.About(2,elbows));Add(Bone.RightUpperArm,Turn.About(2,-elbows));}
             }
             if(fright>.01&&sit<=0)Flinch(turns,(float)fright,doing==TownPeople.Kind.Umbrella);
+            limps+=Math.Max(-.8*dt,Math.Min(.8*dt,Limp-limps));if(sit<=0)pose.Limp(turns,ref pelvis,stride,shown,limps,Lame,doing==TownPeople.Kind.Idle||doing==TownPeople.Kind.Waiting||doing==TownPeople.Kind.Look);
             // At a table the feet are where the chair has them.
             if(sit>0||doing==TownPeople.Kind.Sit||seat<0&&(doing==TownPeople.Kind.Talk||doing==TownPeople.Kind.Listen)){stance.Reset();return(float)ground(x,z);}
             stance.Stand(x,z,heading,speed,0,dt,ground,turns,ref pelvis);return stance.Body;

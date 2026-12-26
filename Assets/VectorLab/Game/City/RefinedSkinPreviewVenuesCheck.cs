@@ -120,7 +120,9 @@ namespace VectorLab.Research
             else
             {
                 AskFoot();yield return Until(()=>OnFoot&&boardWay==0,8,"Out");if(!OnFoot)yield break;footScript=(default,false);
-                if(part=="eat")
+                if(part=="wounds"){showDrivingHud=true;yield return WoundCheck(folder);}
+                else if(part=="wounded")yield return WoundedCheck(folder);
+                else if(part=="eat")
                 {
                     var s=Place(SpatialCityVenues.Sort.Burger);yield return To(s,ShopRooms.Use.Kiosk);yield return Picture("01-kiosk");yield return Press();yield return Pick(TownMenus.Burger[0].Name(PlayerKorean));yield return Pick(TownMenus.Burger[1].Name(PlayerKorean));yield return Pick(TownMenus.Burger[TownMenus.Burger.Length-1].Name(PlayerKorean));yield return Picture("02-order");
                     int before=wallet.Account;yield return Pick(Say("결제하기","Pay"));MenuCheckRequire(wallet.Account<before&&order?.Now==TownOrder.State.Cooking,"Paid and cooking");yield return Until(()=>trayAt==TrayAt.Counter,40,"Food comes out");yield return To(s,ShopRooms.Use.Pickup);yield return Picture("03-counter");yield return Press();MenuCheckRequire(trayAt==TrayAt.Hands,"Tray in the hands");

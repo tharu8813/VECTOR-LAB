@@ -31,6 +31,12 @@ namespace VectorLab.Research
         public int Falls { get; private set; }
         // How fast the last thing was that knocked them over.
         public double Blow { get; private set; }
+        public double BlowMass { get; private set; }=1400;
+        // How lame they are, 0 to 1; whether they can run; how long they stay down; and whether they do not come to by themselves.
+        public double Limp,Stays=Lies;
+        public bool Lame,Out;
+        // Awake again, on their feet.
+        public void Wake(){Out=false;State=Doing.Upright;Lying=LyingBefore=0;Since=0;Velocity=default;Stays=Lies;}
         public FootPlayer(TrafficVector at,double heading){Position=Before=at;Heading=HeadingBefore=heading;}
         // The wish is a direction on the map; its length, up to 1, is how briskly.
         public void Step(TrafficVector wish,bool run,FootWorld world)
@@ -41,7 +47,7 @@ namespace VectorLab.Research
             {
                 Lying=Math.Min(1,Lying+Dt/FallTime);double v=Velocity.Length,brake=5*Dt;Velocity=v>brake?Velocity*(1-brake/v):default;
                 // Nobody gets up under a car.
-                if(Since>Lies&&(Since>12||!Covered(world))){State=Doing.Rise;Since=0;}
+                if(!Out&&Since>Stays&&(Since>12+Stays-Lies||!Covered(world))){State=Doing.Rise;Since=0;}
             }
             else{Velocity=default;Spin=0;Lying=Math.Max(0,Lying-Dt/RiseTime);if(Lying==0){State=Doing.Upright;Since=0;}}
             Position+=Velocity*Dt;
@@ -56,16 +62,16 @@ namespace VectorLab.Research
         }
         private void Go(TrafficVector wish,bool run,FootWorld world)
         {
-            double asked=Math.Min(1,wish.Length),target=0,off=0,pace=Velocity.Length;
+            run&=!Lame;double asked=Math.Min(1,wish.Length),target=0,off=0,pace=Velocity.Length;
             if(asked>.05)
             {
                 double way=wish.Angle;off=Math.IEEERemainder(way-Heading,2*Math.PI);
                 // First turn, then go: nobody walks sideways.
                 target=(run?Run:Walk)*asked*Math.Max(0,Math.Cos(off));
                 world.Slope(Position.X,Position.Z,out double dx,out double dz);var f=TrafficVector.FromAngle(Heading);
-                target*=TrafficMath.Clamp(1-1.1*Math.Max(0,dx*f.X+dz*f.Z),.4,1);
+                target*=TrafficMath.Clamp(1-1.1*Math.Max(0,dx*f.X+dz*f.Z),.4,1);if(Limp>0)target*=Wounds.Slow(Limp)*Wounds.Uneven(Stride,Limp,1);
             }
-            bool led=false;double forward=0,round=double.NaN;if(Steps!=null)led=Steps.Guide(this,asked,off,run,target,effort,bumped,out forward,out round);
+            bool led=false;double forward=0,round=double.NaN;if(Limp>.3)Steps?.Release();else if(Steps!=null)led=Steps.Guide(this,asked,off,run,target,effort,bumped,out forward,out round);
             // The faster, the wider the bend; nimble pivot when turning from a standstill.
             double pivot=pace<.9?TurnRate+(7.6-TurnRate)*(1-pace/.9):TurnRate;
             double most=Math.Min(pivot,Grip/Math.Max(.5,pace)),spin=TrafficMath.Clamp(off*7.5,-most,most);
@@ -81,6 +87,8 @@ namespace VectorLab.Research
         {
             Position+=normal*depth;bumped=true;double into=TrafficVector.Dot(Velocity,normal);if(into<0)Velocity-=normal*into;
         }
+        // What the player's own car weighs, which may roll against them.
+        public double OwnMass=1400;
         private void Collide(FootWorld world)
         {
             if(State!=Doing.Down)
@@ -91,9 +99,9 @@ namespace VectorLab.Research
                     var v=h.SpeedAt(Position);double into=TrafficVector.Dot(v,normal);
                     // Struck by it, or caught by the side of a fast one.
                     if(into<KnockSpeed&&v.Length<6)continue;
-                    double speed=v.Length;Knock(v*Math.Min(.75,7/Math.Max(1e-3,speed))+normal*1.2,speed);break;
+                    double speed=v.Length;Knock(v*Math.Min(.75,7/Math.Max(1e-3,speed))+normal*1.2,speed,h.Own?OwnMass:world.Life?.MassAt(h.At)??1400);break;
                 }
-                if(State!=Doing.Down&&world.Life!=null&&world.Life.Poles.Fallen.Count>0&&world.Life.Poles.Hits(Position,out var blow))Knock(blow,blow.Length*2);
+                if(State!=Doing.Down&&world.Life!=null&&world.Life.Poles.Fallen.Count>0&&world.Life.Poles.Hits(Position,out var blow))Knock(blow,blow.Length*2,120);
             }
             double y=world.Ground(Position.X,Position.Z);
             for(int pass=0;pass<4;pass++)
@@ -113,9 +121,9 @@ namespace VectorLab.Research
                 if(!any)break;
             }
         }
-        public void Knock(TrafficVector velocity,double speed)
+        public void Knock(TrafficVector velocity,double speed,double mass=1400)
         {
-            State=Doing.Down;Since=0;Falls++;Blow=speed;Velocity=velocity;if(velocity.Length>.3)Heading=velocity.Angle;
+            State=Doing.Down;Since=0;Falls++;Blow=speed;BlowMass=mass;Stays=Lies;Velocity=velocity;if(velocity.Length>.3)Heading=velocity.Angle;
         }
 
         // ---- The car's doors ----

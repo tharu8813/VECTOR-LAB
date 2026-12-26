@@ -260,7 +260,7 @@ namespace VectorLab.Research
             if(biteTime<BiteLong)return;biteTime=-1;
             if(meal.Now==TownOrder.State.Eaten)
             {
-                mealsEaten++;eats=false;Hold(null,false);if(OnFoot)placeAim=null;carBite=0;Toast(UiIcon.Mark,item.Shape==TownItem.Look.Medicine?Say("약을 먹었습니다","You took the medicine"):Say("잘 먹었습니다","That was good"));if(item.Shape==TownItem.Look.Medicine)healed=true;
+                mealsEaten++;eats=false;Hold(null,false);if(OnFoot)placeAim=null;carBite=0;Toast(UiIcon.Mark,Nourish(item));
                 if(snack!=null)snack=null;
             }
         }
@@ -356,7 +356,7 @@ namespace VectorLab.Research
             Panel(Say("가방","Bag"),()=>
             {
                 var seen=new List<TownItem>();foreach(var i in bag)if(!seen.Contains(i)&&seen.Count<10){seen.Add(i);var item=i;int n=0;foreach(var q in bag)if(q==i)n++;Button(i.Name(PlayerKorean)+(n>1?" ×"+n:""),i.Drunk?Say("마시기","Drink"):i.Eaten?Say("먹기","Eat"):Say("보기","Look"),()=>
-                {if(!item.Eaten){Toast(UiIcon.Mark,item.Name(PlayerKorean)+Say(" · 잘 가지고 있습니다"," · safe in your bag"));return;}if(snack!=null||trayAt==TrayAt.Hands)return;bag.Remove(item);DropDrink();snack=new TownOrder();snack.Add(item);snack.Place(new TownWallet(),0);snack.Step(1e9);snack.Serve();biteTime=-1;Hold(null,false);ClosePanel();});}
+                {if(!item.Eaten){if(Dress(item))return;Toast(UiIcon.Mark,item.Name(PlayerKorean)+Say(" · 잘 가지고 있습니다"," · safe in your bag"));return;}if(snack!=null||trayAt==TrayAt.Hands)return;bag.Remove(item);DropDrink();snack=new TownOrder();snack.Add(item);snack.Place(new TownWallet(),0);snack.Step(1e9);snack.Serve();biteTime=-1;Hold(null,false);ClosePanel();});}
                 Close();
             });
         }
@@ -371,8 +371,7 @@ namespace VectorLab.Research
         private int queueNumber,queueDesk=-1;
         private double queueAt;
         private Indoor queueHouse;
-        private bool healed=true,prescribed,insured;
-        private int fallsSeen;
+        private bool prescribed,insured;
         private void TakeNumber()
         {
             if(queueHouse==indoor&&queueNumber>0){Toast(UiIcon.Mark,Say("대기번호 ","Number ")+queueNumber);return;}
@@ -405,12 +404,7 @@ namespace VectorLab.Research
             if(queueHouse==indoor&&queueNumber>0){Toast(UiIcon.Mark,Say("접수되었습니다 · 대기번호 ","Registered · number ")+queueNumber);return;}
             Panel(Say("접수·수납","Reception"),()=>{Button(Say("진료 접수","Register"),Won(5000),()=>{if(!Afford(5000,Say("진료비","Consultation")))return;ClosePanel();TakeNumber();});Close();});
         }
-        private void Doctor(Indoor.Thing t)
-        {
-            if(!Called(t.Arg))return;int falls=foot.Falls+fallsSeen;bool hurt=falls>0;string found=hurt?Say("넘어져 생긴 타박상입니다. 약을 드시고 무리하지 마세요","Bruises from a fall. Take the medicine and rest"):Say("건강합니다. 가벼운 피로에는 비타민이 좋습니다","You are healthy. Vitamins help when you are tired");
-            Panel(Say("의사: 어디가 불편하세요?","Doctor: what is wrong?"),()=>{Button(Say("진찰받기","Be examined"),"",()=>{prescribed=true;Toast(UiIcon.Mark,Say("의사: ","Doctor: ")+found);ClosePanel();});Close();},()=>{queueNumber=0;queueDesk=-1;});
-        }
-        private void Medicine(){if(!prescribed){Toast(UiIcon.Mark,Say("처방전이 필요합니다","You need a prescription"));return;}if(!Afford(4500,Say("처방약","Medicine")))return;prescribed=false;bag.Add(new TownItem("처방약","Prescribed medicine",4500,TownItem.Look.Medicine));reachFor=.8f;}
+        private void Medicine(){if(!prescribed){Toast(UiIcon.Mark,Say("처방전이 필요합니다","You need a prescription"));return;}if(!Afford(4500,Say("처방약","Medicine")))return;prescribed=false;bag.Add(Prescription);reachFor=.8f;}
         private void DeskPanel()
         {
             var sort=indoor.Site?.Sort;
@@ -472,8 +466,8 @@ namespace VectorLab.Research
         }
         private void Sleep(Indoor.Thing t)
         {
-            if(t.Arg==1){StartCoroutine(Fade(Say("잠시 누워 쉬었습니다","A short rest"),1.8f,()=>healed=true));return;}
-            Panel(Say("침대","Bed"),()=>{Button(Say("아침까지 자기","Sleep till morning"),"07:00",()=>{ClosePanel();StartCoroutine(Fade(Say("푹 자고 아침이 되었습니다","Good morning"),2.4f,()=>SetHour(7)));});Button(Say("저녁까지 낮잠","Nap till evening"),"18:30",()=>{ClosePanel();StartCoroutine(Fade(Say("저녁이 되었습니다","It is evening"),2,()=>SetHour(18.5)));});Close();});
+            if(t.Arg==1){StartCoroutine(Fade(Say("잠시 누워 쉬었습니다","A short rest"),1.8f,()=>wounds.Rest(15)));return;}
+            Panel(Say("침대","Bed"),()=>{Button(Say("아침까지 자기","Sleep till morning"),"07:00",()=>{ClosePanel();StartCoroutine(Fade(Say("푹 자고 아침이 되었습니다","Good morning"),2.4f,()=>{wounds.Rest(Wounds.Night);SetHour(7);}));});Button(Say("저녁까지 낮잠","Nap till evening"),"18:30",()=>{ClosePanel();StartCoroutine(Fade(Say("저녁이 되었습니다","It is evening"),2,()=>{wounds.Rest(Wounds.Night*.5);SetHour(18.5);}));});Close();});
         }
         private int worn=CityView.PlayersOwn,tried=-1;
         private static readonly int[] Looks={10,4,17,2,8,13,21,6};
@@ -718,7 +712,7 @@ namespace VectorLab.Research
 
         private void ReleaseVenues()
         {
-            FreeClerk();FreeWindows();if(footWorld!=null)footWorld.House=null;indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;if(foot!=null)fallsSeen+=foot.Falls;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
+            FreeClerk();FreeWindows();if(footWorld!=null)footWorld.House=null;indoor=null;inRoom=-1;seatOn=null;seatShare=0;eats=prays=cprOn=false;basket.Clear();if(trayAt!=TrayAt.None){DropTray();order=null;}cartOut=false;if(cart!=null)cart.SetActive(false);thingNear=null;panelFill=null;if(cityView!=null)cityView.Walker=null;biteTime=-1;Hold(null,false);snack=null;footView?.Indoors(-1);
         }
         private void ForgetVenues()
         {

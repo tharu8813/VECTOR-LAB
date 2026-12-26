@@ -52,7 +52,7 @@ namespace VectorLab
             for(int i=0;i<names.Length;i++)text+=F($" | {names[i]}: feet {seen[i].Slip*100:F1} cm/s (before {seen[i].Bare*100:F1}), hand at most {seen[i].Hand*100:F1} cm a frame (before {seen[i].BareHand*100:F1})");
             Debug.Log("WALKER MOTION"+text);
             for(int i=0;i<names.Length;i++){Require(seen[i].Slip<.09,names[i]+" slides"+text);Require(seen[i].Hand<.11,names[i]+" jumps"+text);}
-            Debug.Log("VECTOR LAB WALKER MOTION PASS"+text);
+            Debug.Log("VECTOR LAB WALKER MOTION PASS"+text);WoundChecks.Run();
         }
     }
 }

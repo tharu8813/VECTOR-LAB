@@ -63,6 +63,18 @@ namespace VectorLab.Research
             double tilt=forward*.25;float leg=Who.Joints[(int)Bone.Pelvis].y-Who.Joints[(int)Bone.LeftFoot].y,a=(float)(tilt*Math.PI/180);pelvis+=new Vector3(0,-leg*(1-(float)Math.Cos(a)),leg*(float)Math.Sin(a));
             foreach(var b in new[]{Bone.LeftFoot,Bone.RightFoot})local[(int)b]=Turn.About(0,-tilt)*local[(int)b];
         }
+        // Spares a hurt leg, the right one for 1 and the left for -1: the body dips and leans over it while it carries, and on
+        // both feet the weight stays on the other. The feet stay where they are. Who is badly hurt holds the thigh with a free hand.
+        public void Limp(Turn[] local,ref Vector3 pelvis,double stride,double speed,double much,int side,bool freeHand)
+        {
+            if(much<=.01)return;float gait=(float)Math.Min(1,speed/.5),on=(float)Math.Max(0,Wounds.Sway(stride,side))*gait,k=(float)much;
+            Unroll(local,world);Reach(pelvis);Vector3 al=at[(int)Bone.LeftFoot],ar=at[(int)Bone.RightFoot];
+            pelvis+=new Vector3(side*(.022f*on-.018f*(1-gait))*k,-(.05f*on+.014f)*k,0);Reach(pelvis);Leg(Bone.LeftThigh,al,0,Turn.None,Turn.None);Leg(Bone.RightThigh,ar,0,Turn.None,Turn.None);Roll(world,local);
+            double left=-side*(9*on-3*(1-gait))*k,ahead=8*k;void Add(Bone b,double f,double l){int i=(int)b;local[i]=Turn.About(2,l)*Turn.About(0,f)*local[i];}
+            Add(Bone.Spine,ahead*.5,left*.55);Add(Bone.Spine2,ahead*.5,left*.45);Add(Bone.Neck,-ahead*.25,-left*.4);Add(Bone.Head,-ahead*.25,-left*.4);
+            float holds=freeHand?Math.Max(0,Math.Min(1,(k-.5f)/.22f)):0;if(holds<=0)return;
+            Unroll(local,world);Reach(pelvis);int thigh=(int)(side>0?Bone.RightThigh:Bone.LeftThigh);Hand(local,pelvis,at[thigh]+(at[thigh+1]-at[thigh])*.42f+new Vector3(side*.07f,.03f,.10f),holds,side<0);
+        }
         // Subtle life while standing or walking: breathing chest/shoulders, gentle idle weight shift,
         // and natural head/neck gaze following the player's camera direction.
         public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,double exertion,double lookYawDeg,double lookPitchDeg)

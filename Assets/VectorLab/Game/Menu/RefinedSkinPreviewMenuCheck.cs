@@ -36,6 +36,7 @@ namespace VectorLab.Research
             string folder=args[Array.IndexOf(args,MenuCheckFlag)+1];
             Application.runInBackground=true;Directory.CreateDirectory(folder);
             gameSettings.Language=MenuLanguage.Korean;menu.Show(MenuPage.Main);
+            for(float late=Time.unscaledTime+90;Travelling&&Time.unscaledTime<late;)yield return null;MenuCheckRequire(startWarning.Done&&warningFilmed,"The warning comes before the game");
             for(int i=0;i<150;i++)yield return null;
             int still=completed;
             yield return MenuCheckPicture(folder,"01-main");

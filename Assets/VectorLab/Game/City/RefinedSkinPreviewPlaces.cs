@@ -251,7 +251,7 @@ namespace VectorLab.Research
         private void Talk(CityLife.Person p)
         {
             var who=p.Friend??p;personSpeaks=who;talking=true;talks++;talkSince=cityLife.World.Time;var way=who.Position-foot.Position;if(way.Length>.2)Turn(new Vector3((float)way.X,0,(float)way.Z));
-            Answer(PlayerText("Talk.Hello."+who.Look%3));
+            Answer(who.Hurt!=null&&who.Hurt.Limp>.2?Say("아야… 다리를 다쳤어요. 천천히 걸으면 괜찮아요.","Ow... my leg is hurt. Slowly it works."):PlayerText("Talk.Hello."+who.Look%3));
             Ask(PlayerText("Talk.Title"),k=>
             {
                 if(k==0){string id=talks%4==0&&Raining?"Talk.Rain":talks%3==2&&HeadlightsDue?"Talk.Night":"Talk."+(who.Look*7+talks++*5)%TalkLines;Answer(PlayerText(id));return;}

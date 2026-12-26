@@ -100,6 +100,9 @@ namespace VectorLab.Research
         public double Seat;
         // Degrees bent forwards from the hips, to reach something low.
         public float Stoop;
+        // How lame they are, 0 to 1.
+        public double Limp;
+        private float limps;
         private Transform tin;
         private Mesh tinShape;
         private Material tinLook;
@@ -154,6 +157,7 @@ namespace VectorLab.Research
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
             if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);
             if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,exertion,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
+            limps=lying>0?0:Mathf.MoveTowards(limps,(float)Limp,dt*.8f);if(lying<=0&&!sits)pose.Limp(turns,ref pelvis,stride,speed,limps*Math.Max(0,1-Stoop/20),1,!handAim.HasValue&&!holds&&!rain);
             Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;
             // One hand cannot hold two things.

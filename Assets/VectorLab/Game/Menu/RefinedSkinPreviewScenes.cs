@@ -107,7 +107,8 @@ namespace VectorLab.Research
                 if(j.Builds){DropBuilding();j.Before?.Invoke();BeginBuilding();return true;}
                 j.Before?.Invoke();
             }
-            if(building!=null){StepBuilding(.026f);return true;}
+            if(building!=null){if(j.Kind==SceneCurtain.Kind.Boot)WarnFirst(false);StepBuilding(.026f);return true;}
+            if(j.Kind==SceneCurtain.Kind.Boot&&!j.Done&&WarnFirst(true))return true;
             if(!j.Done)
             {
                 // The title and the name of a place are there long enough to be read.
@@ -245,7 +246,7 @@ namespace VectorLab.Research
                     HudFill(whole,new Color(UiInk.r,UiInk.g,UiInk.b,cover*(curtain.What==SceneCurtain.Kind.Again?.45f:.66f)));
                 }
                 if(curtain.Now==SceneCurtain.Phase.Closing&&cover<.02f)coverSince=motion.Now;
-                if(boot)DrawTitle(cover);else DrawPlaceCard(cover);
+                if(boot){if(startWarning.Seen<1)DrawTitle(cover);DrawWarning();}else DrawPlaceCard(cover);
             }
             finally{uiAlpha=keep;GUI.matrix=matrix;GUI.color=color;GUI.contentColor=content;}
         }

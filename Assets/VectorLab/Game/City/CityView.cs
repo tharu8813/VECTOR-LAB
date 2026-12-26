@@ -561,7 +561,7 @@ namespace VectorLab.Research
             if(near)
             {
                 if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,q.Look);double size=d.Scale;d.Ground=(a,b)=>SpatialCity.Height(a*size,b*size,out _,out _)/size;}if(!d.Moving)d.Motion.Reset();
-                place.y=d.Motion.Pose(x/d.Scale,z/d.Scale,heading,stride,pace,clock+q.Look*3.7,q.Lying,q.Doing==CityLife.Doing.Rise,kind,seated,gaze,q.Doing==CityLife.Doing.Dodge,step,d.Ground,turns,out pelvis)*d.Scale;
+                d.Motion.Limp=q.Hurt?.Limp??0;d.Motion.Lame=q.Lame;place.y=d.Motion.Pose(x/d.Scale,z/d.Scale,heading,stride,pace,clock+q.Look*3.7,q.Lying,q.Doing==CityLife.Doing.Rise,kind,seated,gaze,q.Doing==CityLife.Doing.Dodge,step,d.Ground,turns,out pelvis)*d.Scale;
                 heading=d.Motion.Facing;facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             }
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);

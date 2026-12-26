@@ -207,11 +207,10 @@ namespace VectorLab.Research
 
         private void StepFoot()
         {
-            if(foot==null)return;
-            footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));int falls=foot.Falls;
+            StepWounds();if(foot==null)return;
+            foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
             if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null)foot.Step(footWish,footRun,footWorld);footY=FootLevel(foot.Position.X,foot.Position.Z);cityLife?.OnFoot(foot.Position,foot.Velocity);
-            if(foot.Falls!=falls)FootNoise(FootSound.Kind.Fall,Mathf.Clamp((float)foot.Blow*.08f,.35f,1));
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
             if(tread==footTread)return;footTread=tread;
@@ -285,7 +284,7 @@ namespace VectorLab.Research
         private bool placeScript;
         private void DrawFoot(float w,float h,float left)
         {
-            DrawToast(w*.5f,h-150);
+            DrawWounds(w,h);DrawToast(w*.5f,h-150);
             if(lidNear>=0&&DrawLids(w,h))return;if(DrawFuelStation(w,h)){DrawCarMark(w,h);return;}
             if(boardWay!=0)return;if(DrawPlaces(w,h)){if(!InShop)DrawCarMark(w,h);return;}
             if(foot.State==FootPlayer.Doing.Upright&&!FootSwapping&&approach<=0&&foot.CanEnter(footWorld))
