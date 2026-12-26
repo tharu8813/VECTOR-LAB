@@ -287,6 +287,11 @@ namespace VectorLab.Research
             public bool Flat=>Far||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite||Part==Part.Sand||Part==Part.Water;
         }
         private const float Tile=120;
+        // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
+        // draw little that they do not see. Light ones stay whole: more pieces cost time as well.
+        private const int Cuts=4,MostTriangles=5000;
+        // Seen through: what lies over what depends on the order in one mesh.
+        private static bool Whole(Part part)=>part==Part.Wear||part==Part.ShopGlass;
         private static float ReachOf(Part part)
         {
             switch(part)
@@ -299,12 +304,18 @@ namespace VectorLab.Research
         // One mesh per material and tile, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            Lay();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
             MapBuilder On(Part part,float x,float z)
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
                 int i=(int)Math.Floor((x-SpatialCity.EdgeMinX+20)/Tile),j=(int)Math.Floor((z-SpatialCity.EdgeMinZ+20)/Tile);
-                int key=(int)part+100*(far?2000+(x>0?1:0)+(z>55?2:0):i+30*j);if(!made.TryGetValue(key,out var b))made.Add(key,b=new MapBuilder());return b;
+                int key=(int)part+100*(far?2000+(x>0?1:0)+(z>55?2:0):i+30*j),cut=0;
+                if(!far&&!Whole(part))
+                {
+                    int u=(int)((x-SpatialCity.EdgeMinX+20-i*Tile)*Cuts/Tile),v=(int)((z-SpatialCity.EdgeMinZ+20-j*Tile)*Cuts/Tile);
+                    cut=Math.Max(0,Math.Min(Cuts-1,u))+Cuts*Math.Max(0,Math.Min(Cuts-1,v));
+                }
+                if(!made.TryGetValue(key,out var cells))made.Add(key,cells=new MapBuilder[Cuts*Cuts]);return cells[cut]??=new MapBuilder();
             }
             Ground(On);
             foreach(var h in buildings)Draw(h,On);
@@ -327,11 +338,29 @@ namespace VectorLab.Research
             }
             var list=new List<Piece>();foreach(var pair in made)
             {
-                if(pair.Value.Corners==0)continue;var part=(Part)(pair.Key%100);var mesh=pair.Value.ToMesh();Vector3 lo=mesh.Vertices[0],hi=lo;
-                foreach(var v in mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
-                bool far=pair.Key/100>=2000;list.Add(new Piece{Part=part,Mesh=mesh,Far=far,Shares=owned.TryGetValue(pair.Value,out var mine)?mine:null,Center=(lo+hi)*.5f,Reach=far?float.PositiveInfinity:ReachOf(part)});
+                var part=(Part)(pair.Key%100);bool far=pair.Key/100>=2000;int from=list.Count;Gather(pair.Value,0,0,Cuts);
+                // All cuts of a tile come and go together, by the middle of the whole tile.
+                var lo=new Vector3(float.MaxValue,0,float.MaxValue);var hi=new Vector3(float.MinValue,0,float.MinValue);
+                for(int k=from;k<list.Count;k++)foreach(var v in list[k].Mesh.Vertices){lo=new Vector3(Math.Min(lo.x,v.x),0,Math.Min(lo.z,v.z));hi=new Vector3(Math.Max(hi.x,v.x),0,Math.Max(hi.z,v.z));}
+                for(int k=from;k<list.Count;k++){var p=list[k];p.Part=part;p.Far=far;p.Center=(lo+hi)*.5f;p.Reach=far?float.PositiveInfinity:ReachOf(part);}
             }
             return list;
+            void Gather(MapBuilder[] cells,int u,int v,int wide)
+            {
+                int triangles=0;for(int j=v;j<v+wide;j++)for(int i=u;i<u+wide;i++)triangles+=cells[i+Cuts*j]?.Triangles??0;
+                if(triangles>MostTriangles&&wide>1){int half=wide/2;for(int q=0;q<4;q++)Gather(cells,u+q%2*half,v+q/2*half,half);return;}
+                MapBuilder all=null;List<Share> mine=null;bool own=false;
+                for(int j=v;j<v+wide;j++)for(int i=u;i<u+wide;i++)
+                {
+                    var cell=cells[i+Cuts*j];if(cell==null||cell.Corners==0)continue;
+                    owned.TryGetValue(cell,out var shares);
+                    if(all==null){all=cell;mine=shares;continue;}
+                    if(!own){own=true;var first=all;all=new MapBuilder();all.Append(first);}
+                    if(shares!=null){mine??=new List<Share>();foreach(var s in shares)mine.Add(new Share(s.Stand,s.First+all.Corners,s.Count));}
+                    all.Append(cell);
+                }
+                if(all!=null)list.Add(new Piece{Mesh=all.ToMesh(),Shares=mine});
+            }
         }
         public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street,Part.GuideSign};
         // What a pole has of one material, moved by "shift".

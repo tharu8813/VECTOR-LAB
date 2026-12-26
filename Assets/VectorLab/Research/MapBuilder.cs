@@ -11,6 +11,12 @@ namespace VectorLab.Research
         private readonly List<int> triangles=new List<int>();
         public int Triangles=>triangles.Count/3;
         public int Corners=>vertices.Count;
+        // All of the other one behind what is here already.
+        public void Append(MapBuilder other)
+        {
+            int first=vertices.Count;vertices.AddRange(other.vertices);normals.AddRange(other.normals);uv.AddRange(other.uv);
+            foreach(int corner in other.triangles)triangles.Add(first+corner);
+        }
         public SpatialDrivingRoadPreset.SurfaceMesh ToMesh()=>
             new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
         // Corners in order around the face; turned over when they face away from "outward".

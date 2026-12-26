@@ -1153,8 +1153,11 @@ namespace VectorLab.Research
             if(drivingMode&&!OnFoot&&track!=null&&!track.Contains(DrivingCenter))
             {outsideTrack=true;PausePreview();}
         }
+        // For -vector-markers and the profiler: the player's own car, the town around it, and what else a tick does.
+        private static readonly Unity.Profiling.ProfilerMarker TickMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick"),CarMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Car"),TownMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Town"),TownDrawMark=new Unity.Profiling.ProfilerMarker("VectorLab.Draw.Town");
         private void Tick()
         {
+            using var marked=TickMark.Auto();
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
@@ -1195,10 +1198,10 @@ namespace VectorLab.Research
                         pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
-                    cityLife?.Before(spatialSession);
+                    TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();CarMark.Begin();
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
                         spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    cityLife?.After(spatialSession);StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    CarMark.End();TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
                     if(gear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -2019,7 +2022,7 @@ namespace VectorLab.Research
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
-            cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
+            using(TownDrawMark.Auto())cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
             if(drivingCamera==null)return;
             TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
             DrawFootFigures();meadowGrass?.Follow(FootPlace(center),cameraSnap&&!OnFoot);
@@ -2077,7 +2080,7 @@ namespace VectorLab.Research
             yield return null;
             int pauses=0,collections=GC.CollectionCount(0);int firstCollections=collections;long heap=GC.GetTotalMemory(false);double allocated=0;var slow=new System.Text.StringBuilder();int slowCount=0;
             // The game thread's own time tells our work from waiting on the display or other programs.
-            var watch=new System.Diagnostics.Stopwatch();double updateMs=0;
+            var watch=new System.Diagnostics.Stopwatch();double updateMs=0;var markers=FrameMarkers.FromCommandLine();
             while(time<seconds&&!failed&&!outsideTrack)
             {
                 // Losing window focus pauses the game.
@@ -2107,10 +2110,11 @@ namespace VectorLab.Research
                     slowCount++;
                     slow.Append(FormattableString.Invariant($" [{time:F2} s: {dt*1000:F1} ms, script and render submit {updateMs:F1}, physics {ticks:F1}, mesh {lastRefreshMs:F1}, GC {now-collections}, focus {Application.isFocused}]"));
                 }
-                collections=now;{long held=GC.GetTotalMemory(false);if(held>heap)allocated+=held-heap;heap=held;}frames.Add(dt*1000);if(gpuMs>0){gpu+=gpuMs;gpuFrames++;}physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
+                markers?.Frame();collections=now;{long held=GC.GetTotalMemory(false);if(held>heap)allocated+=held-heap;heap=held;}frames.Add(dt*1000);if(gpuMs>0){gpu+=gpuMs;gpuFrames++;}physics+=framePhysicsMs;mesh+=lastRefreshMs;top=Mathf.Max(top,DrivingForwardSpeed);
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
+            if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
