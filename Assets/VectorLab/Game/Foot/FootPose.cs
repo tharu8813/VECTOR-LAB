@@ -57,6 +57,12 @@ namespace VectorLab.Research
             // The head stays level.
             Add(Bone.Neck,-forward*.4,-left*.35,gaze*.3);Add(Bone.Head,-forward*.4,-left*.35,gaze*.45);
         }
+        // Whoever bends down that far with Carry leans in over the feet, which stay flat where they were.
+        public void Bow(Turn[] local,ref Vector3 pelvis,double forward)
+        {
+            double tilt=forward*.25;float leg=Who.Joints[(int)Bone.Pelvis].y-Who.Joints[(int)Bone.LeftFoot].y,a=(float)(tilt*Math.PI/180);pelvis+=new Vector3(0,-leg*(1-(float)Math.Cos(a)),leg*(float)Math.Sin(a));
+            foreach(var b in new[]{Bone.LeftFoot,Bone.RightFoot})local[(int)b]=Turn.About(0,-tilt)*local[(int)b];
+        }
         // Subtle life while standing or walking: breathing chest/shoulders, gentle idle weight shift,
         // and natural head/neck gaze following the player's camera direction.
         public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,double exertion,double lookYawDeg,double lookPitchDeg)
@@ -85,26 +91,27 @@ namespace VectorLab.Research
                 local[(int)Bone.Head]=Turn.About(1,yaw*.50)*Turn.About(0,pitch*.55)*local[(int)Bone.Head];
             }
         }
-        // The right hand to a place in the frame of the figure, as far as the arm reaches; share blends from the arm as it hangs.
-        public void Hand(Turn[] local,Vector3 pelvis,Vector3 target,float share)
+        // The right hand, or the left one, to a place in the frame of the figure, as far as the arm reaches; share blends from the arm as it hangs.
+        public void Hand(Turn[] local,Vector3 pelvis,Vector3 target,float share,bool leftHand=false)
         {
             if(share<=0)return;Unroll(local,world);Reach(pelvis);
-            const int clav=(int)Bone.RightClavicle,a=(int)Bone.RightUpperArm,b=a+1,c=a+2;
+            int clav=(int)(leftHand?Bone.LeftClavicle:Bone.RightClavicle),a=clav+1,b=a+1,c=a+2,side=leftHand?-1:1;
             Vector3 dest=at[c]+(target-at[c])*share;
             // Subtle anatomical clavicle follow-through before solving the 2-bone arm IK.
             Vector3 toTarget=(dest-at[a]).normalized;
             float lift=Mathf.Clamp(toTarget.y,-.4f,.85f)*14f*share;
             float reachFwd=Mathf.Clamp(toTarget.z,-.3f,.9f)*10f*share;
-            local[clav]=Turn.About(1,-reachFwd)*Turn.About(2,lift)*local[clav];
+            local[clav]=Turn.About(1,-reachFwd*side)*Turn.About(2,lift*side)*local[clav];
             Unroll(local,world);Reach(pelvis);
             target=at[c]+(target-at[c])*share;
             Vector3 root=at[a],way=target-root;float l1=(at[b]-root).magnitude,l2=(at[c]-at[b]).magnitude,far=way.magnitude;if(far<1e-4f)return;way=way/far;float r=Math.Max(Math.Abs(l1-l2)+.05f,Math.Min((l1+l2)*.99f,far));
-            var old=(at[c]-root).normalized;var elbow=(at[b]-root)-old*Vector3.Dot(at[b]-root,old);var pole=elbow.normalized*(1-share)+(Vector3.down+new Vector3(.55f,0,-.35f))*share;pole=(pole-way*Vector3.Dot(pole,way)).normalized;
+            var old=(at[c]-root).normalized;var elbow=(at[b]-root)-old*Vector3.Dot(at[b]-root,old);var pole=elbow.normalized*(1-share)+(Vector3.down+new Vector3(.55f*side,0,-.35f))*share;pole=(pole-way*Vector3.Dot(pole,way)).normalized;
             float along=(l1*l1+r*r-l2*l2)/(2*r),aside=(float)Math.Sqrt(Math.Max(0,l1*l1-along*along));var bent=way*along+pole*aside;
             var one=Between(at[b]-root,bent);var two=Between(at[c]-at[b],way*r-bent);world[a]=one*world[a];world[b]=two*world[b];world[c]=two*world[c];Roll(world,local);
         }
         // Height of the balls of the feet when standing.
         public float Sole=>Who.Joints[(int)Bone.LeftToe].y;
+        public Vector3 Joint(Turn[] local,Vector3 pelvis,Bone b){Unroll(local,world);Reach(pelvis);return at[(int)b];}
         // Where the balls of the feet are, to ask for the ground below them.
         public void Feet(Turn[] local,Vector3 pelvis,out Vector3 left,out Vector3 right)
         {Unroll(local,world);Reach(pelvis);left=at[(int)Bone.LeftToe];right=at[(int)Bone.RightToe];}

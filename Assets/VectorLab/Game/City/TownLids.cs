@@ -34,7 +34,12 @@ namespace VectorLab.Research
                 for(int i=2;i<5;i++){var p=Turned(HingeA+(Latch-HingeA)*(i/4f),angle);if(p.y-Ground<1.85f)most=Math.Max(most,(p.z-End)*way+.30f);}return most;
             }
             // The place of whoever works it, x to the right and z ahead.
-            public Vector3 Stand(float angle)=>new Vector3(Aside,Ground,End+Math.Sign(End)*Room(angle));
+            public Vector3 Stand(float angle)
+            {
+                var beside=new Vector3(Aside,Ground,End+Math.Sign(End)*Room(angle));if(Aside==0)return beside;
+                // A door that has swung out of the way leaves the middle free.
+                float k=Mathf.Clamp01((angle-1.15f)/.45f);return beside+(new Vector3(0,Ground,beside.z)-beside)*(k*k*(3-2*k));
+            }
         }
         // What lies under the lids, with its colour; Under tells which.
         public sealed class Fitting{public string Name;public int Under;public Vector3 Colour;public float Metal,Smooth;public SpatialDrivingRoadPreset.SurfaceMesh Shape;}
@@ -103,7 +108,7 @@ namespace VectorLab.Research
             Take(body,end);
             var engine=Lids[engineBehind?Boot:Bonnet];var load=Lids[engineBehind?Bonnet:Boot];
             Engine(engine,engineBehind?Boot:Bonnet,cylinders,body.Hubs);
-            if(Rear==Tail.Boot)Well(load,engineBehind?Bonnet:Boot);
+            if(Rear==Tail.Boot||engineBehind)Well(load,engineBehind?Bonnet:Boot);
             else if(Rear!=Tail.Bed)
             {
                 // The floor behind the last seats, and its walls up to the windows.
@@ -129,7 +134,7 @@ namespace VectorLab.Research
             var l=Hang(h.HingeA,h.HingeB,h.Latch,h.Way,h.Furthest,end);l.Ground=ground;if(Math.Abs(h.HingeB.x-h.HingeA.x)<.3f)Beside(l);return l;
         }
         // Hung at the side: one stands where it does not sweep.
-        private static void Beside(Lid l){l.Aside=l.Latch.x+Math.Sign(l.Latch.x-l.HingeA.x)*.37f;l.End-=Math.Sign(l.End)*.12f;}
+        private static void Beside(Lid l){l.Aside=l.Latch.x+Math.Sign(l.Latch.x-l.HingeA.x)*.37f;}
         private static Lid Hang(Vector3 a,Vector3 b,Vector3 latch,Vector3 way,float furthest,float end)
         {
             var axis=(b-a).normalized;var normal=Vector3.Cross(axis,latch-a).normalized;if(Vector3.Dot(normal,way)<0){axis=axis*-1;normal=normal*-1;}
@@ -273,7 +278,7 @@ namespace VectorLab.Research
         private static readonly Vector3 Carpet=new Vector3(.050f,.050f,.054f);
         private void Well(Lid lid,int which)
         {
-            Bounds(lid,which,out float z0,out float z1);const float floor=.42f;Add("Boot carpet",which,Carpet,0,.12f,b=>Tub(b,lid,floor,z0,z1,which==Boot));Goods(lid,which,floor,z0,z1);
+            Bounds(lid,which,out float z0,out float z1);float floor=which==Bonnet?.34f:.42f;Add("Boot carpet",which,Carpet,0,.12f,b=>Tub(b,lid,floor,z0,z1,which==Boot));Goods(lid,which,floor,z0,z1);
         }
         private void Hold(Lid lid,float front,float belt)
         {

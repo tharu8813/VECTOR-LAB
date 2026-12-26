@@ -508,6 +508,7 @@ namespace VectorLab.Game.Menu
             {"FootWalk",new[]{"걷기","Walk"}},
             {"FootRun",new[]{"달리기","Run"}},
             {"FootStick",new[]{"왼쪽 스틱","Left stick"}},
+            {"Lid.Use",new[]{"물건 넣기 · 꺼내기 · 닫기","Load, unload or shut"}},
             {"Lid.0.Open",new[]{"보닛 열기","Open the bonnet"}},
             {"Lid.0.Shut",new[]{"보닛 닫기","Shut the bonnet"}},
             {"Lid.1.Open",new[]{"트렁크 열기","Open the boot"}},

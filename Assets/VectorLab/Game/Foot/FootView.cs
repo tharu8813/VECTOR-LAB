@@ -86,6 +86,9 @@ namespace VectorLab.Research
         private float handShare;
         // Where the right hand should go, in the frame the figure stands in; null lets it hang.
         public void Hand(Vector3? aim)=>handAim=aim;
+        // The left one, when both are needed.
+        private Vector3? leftAim;private Vector3 leftAt;private float leftShare;
+        public void LeftHand(Vector3? aim)=>leftAim=aim;
         public Vector3 InFront(Vector3 local)=>root.transform.localPosition+root.transform.localRotation*local;
         // The palm of the right hand as it was drawn last, and the way the figure looks.
         public void Palm(out Vector3 at,out Vector3 ahead)
@@ -149,6 +152,7 @@ namespace VectorLab.Research
             // Before the feet are put down: what comes after may not move them any more.
             if(lying>0)ease.Reset();else ease.Apply(turns,ref pelvis,dt);
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
+            if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);
             if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,exertion,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
             Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;
@@ -159,6 +163,12 @@ namespace VectorLab.Research
             {
                 var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
                 pose.Hand(turns,pelvis,Quaternion.Inverse(face)*(handAt-stand),handShare*handShare*(3-2*handShare));
+            }
+            if(leftAim.HasValue)leftAt=leftAim.Value;leftShare=Mathf.MoveTowards(leftShare,leftAim.HasValue&&lying<=0?1:0,dt*3.2f);
+            if(leftShare>0)
+            {
+                var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
+                pose.Hand(turns,pelvis,Quaternion.Inverse(face)*(leftAt-stand),leftShare*leftShare*(3-2*leftShare),true);
             }
             if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);

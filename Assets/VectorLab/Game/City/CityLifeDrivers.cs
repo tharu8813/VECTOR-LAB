@@ -83,9 +83,10 @@ namespace VectorLab.Research
             {
                 // The pump is on the right: at the filler, until the tank is full, then to pay and back.
                 Round(p,car,wide+.55,false);var facing=TrafficVector.FromAngle(car.Body.Heading).Left.Angle;
-                p.Path.Add(new Goal{P=At(car,wide+.5,-car.Body.Length*.5+1.0),OnRoad=true,Do=Act.Window,Facing=facing,Stay=trips.Range(16,32)});
-                // While they are here some see to the oil and the water.
-                if(Opens(car)&&trips.Next()<.45&&FreeAhead(car)){UnderBonnet(p,car,false);p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}else Round(p,car,wide+.55,true);return true;
+                // While it runs some see to the oil and the water; nobody waits longer for the pump because of that.
+                bool looks=Opens(car)&&trips.Next()<.45&&FreeAhead(car);
+                p.Path.Add(new Goal{P=At(car,wide+.5,-car.Body.Length*.5+1.0),OnRoad=true,Do=Act.Window,Facing=facing,Stay=looks?trips.Range(5,9):trips.Range(16,32)});
+                if(looks){UnderBonnet(p,car,false);p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}else Round(p,car,wide+.55,true);return true;
             }
             // From an open car park ahead out of the row and through the gap in the hedge to the street.
             bool yard=e.Purpose=="Park";int lot=yard?SpatialCityParking.Of(car.Body.Position.X,car.Body.Position.Z):-1;if(yard&&lot<0)return false;

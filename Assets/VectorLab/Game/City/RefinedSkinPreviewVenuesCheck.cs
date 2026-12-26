@@ -45,19 +45,19 @@ namespace VectorLab.Research
                     if(!seen.Add(s.Sort)||(seen.Count>11)!=(part=="look2"))continue;float wide=s.HallWide,back=Mathf.Clamp(wide*.75f+4,13,26);var from=s.At(wide*.5f+wide*.42f,-s.Design.Setback-back*.8f);var to=s.At(wide*.5f,0);cityEye=new Vector3(from.x,3.4f,from.z);cityAim=new Vector3(to.x,Mathf.Min(6,s.Design.Floors*1.7f+1.5f),to.z);cityFixed=true;cameraSnap=true;yield return Wait(1.6f);yield return Picture(s.Id.ToString("00")+"-"+s.Sort);
                 }
             }
-            else if(part.StartsWith("kinds",StringComparison.Ordinal)||part.StartsWith("kdrive",StringComparison.Ordinal)||part.StartsWith("klids",StringComparison.Ordinal))
+            else if(part.StartsWith("kinds",StringComparison.Ordinal)||part.StartsWith("kdrive",StringComparison.Ordinal)||part.StartsWith("klids",StringComparison.Ordinal)||part.StartsWith("ktrunk",StringComparison.Ordinal))
             {
                 // Every car of the list in turn: kinds looks from outside and from the seat, kdrive drives for a while and gets out. A name or 0 to 3 behind it takes only that car or a quarter of them.
                 // klids gets out and opens bonnet and boot by hand.
-                bool drives=part.StartsWith("kdrive",StringComparison.Ordinal),opens=part.StartsWith("klids",StringComparison.Ordinal);string which=part.Substring(drives?6:5);int share=which.Length==1?which[0]-'0':-1;showDrivingHud=false;
+                bool drives=part.StartsWith("kdrive",StringComparison.Ordinal),opens=part.StartsWith("klids",StringComparison.Ordinal),loads=part.StartsWith("ktrunk",StringComparison.Ordinal);string which=part.Substring(drives||loads?6:5);int share=which.Length==1?which[0]-'0':-1;showDrivingHud=false;
                 for(int i=0;i<CarCatalog.Names.Length;i++)
                 {
                     string name=CarCatalog.Names[i];if(share>=0?i%4!=share:which!=""&&which!=name)continue;cityFixed=false;carName=name;ResetPreview();for(float late=Time.unscaledTime+60;(spatialSession==null||carView==null||carView.Model.Name!=name)&&Time.unscaledTime<late;)yield return null;
                     MenuCheckRequire(carView!=null&&carView.Model.Name==name&&spatialSession.Car==CarSpec.For(name),"Loads "+name);if(carView==null)continue;scriptedThrottle=0;scriptedBrake=1;yield return Wait(1);
                     void Eye(float x,float y,float z,float ax,float ay,float az){carView.Cabin(out var at,out var turn);Vector3 g=new Vector3(0,-carView.Model.Shift.y,0);cityEye=transform.TransformPoint(at+turn*(new Vector3(x,y,z)-carView.Model.Shift));cityAim=transform.TransformPoint(at+turn*(new Vector3(ax,ay,az)-carView.Model.Shift));cityFixed=true;cameraSnap=true;}
-                    if(opens)
+                    if(opens||loads)
                     {
-                        for(int end=completed+120*4;completed<end&&Mathf.Abs(DrivingForwardSpeed)>.1f;)yield return null;AskFoot();for(int end=completed+120*9;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out of "+name);if(OnFoot)yield return LidCheck(folder,name);cityFixed=false;continue;
+                        for(int end=completed+120*4;completed<end&&Mathf.Abs(DrivingForwardSpeed)>.1f;)yield return null;AskFoot();for(int end=completed+120*9;completed<end&&(boardWay!=0||!OnFoot);)yield return null;MenuCheckRequire(OnFoot,"Out of "+name);if(OnFoot)yield return loads?TrunkCheck(folder,name):LidCheck(folder,name);cityFixed=false;continue;
                     }
                     if(!drives)
                     {

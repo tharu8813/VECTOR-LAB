@@ -84,6 +84,8 @@ namespace VectorLab.Research
             // Among the hoses, or on the floor of the boot; it wanders a little.
             var inner=body.localPosition+body.localRotation*(i==TownLids.Boot?inside.Lids.Place+new Vector3(.1f,.22f,0):new Vector3(.12f*Mathf.Sin(clock*.9f+q.Look),lid.Latch.y-.02f,lid.Latch.z-.22f));
             var aim=Vector3.Lerp(edge,inner,d.Bow);pose.Hand(turns,pelvis,Quaternion.Inverse(facing)*(aim-place)/d.Scale,open||share>0||q.Velocity.Length<.1?1:0);
+            // The bag hangs a hand and its handles below the palm.
+            if(q.Lays>0)pose.Hand(turns,pelvis,Quaternion.Inverse(facing)*(body.localPosition+body.localRotation*(inside.Lids.Place+Vector3.up*.40f)-place)/d.Scale,(float)q.Lays,true);
         }
     }
 }
