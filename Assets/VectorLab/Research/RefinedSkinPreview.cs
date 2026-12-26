@@ -2023,6 +2023,7 @@ namespace VectorLab.Research
             if(drivingCamera==null)return;
             TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
             DrawFootFigures();meadowGrass?.Follow(FootPlace(center),cameraSnap&&!OnFoot);
+            filmWho?.Invoke();
             if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
             if(MenuCamera(center,heading)){LeaveSeat();return;}
             if(PlaceFootCamera()){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return;}

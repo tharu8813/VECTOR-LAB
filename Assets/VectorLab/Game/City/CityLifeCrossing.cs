@@ -98,7 +98,7 @@ namespace VectorLab.Research
             bool forward=(p.Position-at.A).SquareLength<(p.Position-at.B).SquareLength;
             if(p.Arrived<0)
             {
-                p.Arrived=now;p.Forget();p.NextLook=now+random.Next()*.2;p.Ready=signal?go?now+random.Range(.35,1):-1:goal.Peek?now+random.Range(.5,1.1):now+random.Range(1.25,2.4);
+                p.Arrived=now;p.SeenLeft=p.SeenRight=false;p.Forget();p.NextLook=now+random.Next()*.2;p.Ready=signal?go?now+random.Range(.35,1):-1:goal.Peek?now+random.Range(.5,1.1):now+random.Range(1.25,2.4);
                 if(!signal)Note(p,StreetChoice.Look,null,double.PositiveInfinity,0,false);
             }
             if(!go)
@@ -109,6 +109,8 @@ namespace VectorLab.Research
             if(p.Ready<0)p.Ready=now+random.Range(.3,1.7);
             // First to the left, where the nearer cars come from, then to the right.
             if(now<p.Ready){double part=(now-(signal?p.Ready-1:p.Arrived))/Math.Max(.2,signal?1:p.Ready-p.Arrived);p.GazeWish=part<.55?1.15:-1.05;Watch(p,at);return false;}
+            // Something else drew the eyes away, a crash perhaps: they look again before they go.
+            if(!signal&&!goal.Peek&&!(p.SeenLeft&&p.SeenRight)&&now<p.Arrived+20){p.GazeWish=p.SeenLeft?-1.05:1.15;Watch(p,at);return false;}
             if(!Later(p,.2))return false;
             double waited=now-p.Arrived,margin=p.Margin*(waited>15?.6:1);
             var worst=Judge(p,at,forward,margin,true,out double meeting,out double distance,out bool hidden,out bool yields);
@@ -222,6 +224,6 @@ namespace VectorLab.Research
             return d>-car.Length*.5-at.HalfWidth&&d<62&&across>-1&&across<length+1;
         }
         // The head follows the wish as fast as a neck does.
-        private void Glance(Person p){p.GazeBefore=p.Gaze;double wish=World.Time<p.AlarmUntil?Bearing(p,p.Alarm):p.GazeWish;p.Gaze+=TrafficMath.Clamp(wish-p.Gaze,-3.6*Dt,3.6*Dt);}
+        private void Glance(Person p){p.GazeBefore=p.Gaze;double wish=World.Time<p.AlarmUntil?Bearing(p,p.Alarm):p.GazeWish;p.Gaze+=TrafficMath.Clamp(wish-p.Gaze,-3.6*Dt,3.6*Dt);p.SeenLeft|=p.Gaze>.5;p.SeenRight|=p.Gaze<-.4;}
     }
 }

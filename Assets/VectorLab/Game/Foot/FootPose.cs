@@ -35,9 +35,9 @@ namespace VectorLab.Research
         {for(int i=0;i<Parts;i++)into[first+i]=i==0?from[0]:from[TownPeople.Parent[i]].Back*from[i];}
 
         // Like TownPeople.Pose, for every speed up to the run.
-        public void Pose(double stride,double speed,double seconds,double lying,Turn[] local,out Vector3 pelvis,bool rising=false)
+        public void Pose(double stride,double speed,double seconds,double lying,Turn[] local,out Vector3 pelvis,bool rising=false,TownPeople.Kind standing=TownPeople.Kind.Idle)
         {
-            all.Pose(Who,stride,speed,seconds,lying,local,out pelvis,rising:rising);double k=Share(speed)*Math.Max(0,1-lying*5);if(k<=0)return;
+            all.Pose(Who,stride,speed,seconds,lying,local,out pelvis,standing,rising);double k=Share(speed)*Math.Max(0,1-lying*5);if(k<=0)return;
             // Between an easy run and a sprint both are mixed; all of them start with the left foot in front.
             TownPeople.Move run=all.Of(Who,TownPeople.Kind.Run),fast=all.Of(Who,TownPeople.Kind.RunFast);float quick=(float)Math.Max(0,Math.Min(1,(speed-run.Speed)/(fast.Speed-run.Speed))),share=(float)k;
             Take(run,stride,one,out var low);Take(fast,stride,two,out var high);for(int i=0;i<Parts;i++)world[i]=Turn.Blend(one[i],two[i],quick);

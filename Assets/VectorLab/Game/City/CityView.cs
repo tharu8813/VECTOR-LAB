@@ -56,6 +56,8 @@ namespace VectorLab.Research
             public float Scale;
             public int Level=-1,Number;
             public Transform Umbrella,Phone;
+            // From near by: steady feet, a leaning body, no jump from one thing to the next.
+            public WalkerMotion Motion;public bool Moving;public Func<double,double,double> Ground;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
@@ -490,7 +492,15 @@ namespace VectorLab.Research
             bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
             // Nobody reads a message under an umbrella.
             var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Doing(q);double seat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha;
-            figures.Pose(d.Look,stride,down?0:q.Velocity.Length/d.Scale,clock+q.Look*3.7,q.Lying,turns,out var pelvis,kind,q.Doing==CityLife.Doing.Rise,q.Act!=CityLife.Act.None||seat>0?seat:-1);ShowPhone(d,kind);if(!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha);
+            double pace=down?0:q.Velocity.Length/d.Scale,seated=q.Act!=CityLife.Act.None||seat>0?seat:-1,gaze=q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha;Vector3 pelvis;bool near=away<NearPerson;
+            if(near)
+            {
+                if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,q.Look);double size=d.Scale;d.Ground=(a,b)=>SpatialCity.Height(a*size,b*size,out _,out _)/size;}if(!d.Moving)d.Motion.Reset();
+                place.y=d.Motion.Pose(x/d.Scale,z/d.Scale,heading,stride,pace,clock+q.Look*3.7,q.Lying,q.Doing==CityLife.Doing.Rise,kind,seated,gaze,q.Doing==CityLife.Doing.Dodge,step,d.Ground,turns,out pelvis)*d.Scale;
+                heading=d.Motion.Facing;facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
+            }
+            else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
+            d.Moving=near;ShowPhone(d,kind);if(!near&&!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}
@@ -500,6 +510,8 @@ namespace VectorLab.Research
             d.Root.transform.localPosition=place;d.Root.transform.localRotation=facing;
             d.Bones[0].localPosition=pelvis;for(int i=0;i<d.Bones.Length;i++){var t=turns[i];d.Bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
         }
+        // Metres within which somebody can tell how the feet are set.
+        private const float NearPerson=34;
         private UmbrellaView umbrellas;
         public void Release()
         {

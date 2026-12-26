@@ -1,8 +1,10 @@
 #if UNITY_5_3_OR_NEWER
+using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
 using VectorLab.Game.Menu;
+using VectorLab.Game.Traffic;
 
 namespace VectorLab.Research
 {
@@ -36,7 +38,7 @@ namespace VectorLab.Research
         {
             IEnumerator Wait(float s){float until=Time.unscaledTime+s;while(Time.unscaledTime<until)yield return null;}
             IEnumerator Settled(){while(Travelling)yield return null;}
-            yield return Settled();yield return Wait(2);
+            yield return Settled();if(Array.IndexOf(System.Environment.GetCommandLineArgs(),"-vector-people-film")>=0){yield return PeopleFilm();yield break;}yield return Wait(2);
             MenuCheckGo("Car");yield return Strip("02-car",4,.25f);MenuCheckGo("Weather");yield return Strip("03-weather",4,.3f);
             MenuCheckGo("Map");while(gameSettings.LastMap!="City")menu.Adjust(1);yield return Strip("04-map",10,.5f);yield return Settled();yield return Wait(1.2f);yield return Strip("05-town",1,.1f);
             MenuCheckPick("Settings");yield return Strip("06-settings",4,.12f);menu.Turn(1);menu.Turn(1);yield return Strip("06-picture",3,.12f);menu.Cancel();yield return Wait(.5f);
@@ -52,6 +54,30 @@ namespace VectorLab.Research
             MenuCheckPickNow();yield return Strip("14-main",10,.4f);yield return Settled();
             Debug.Log("VECTOR LAB UI FILM DONE"+(menuCheckError==null?"":" | "+menuCheckError)+(failed?" | failed":""));Application.Quit(failed||menuCheckError!=null?1:0);
         }
+        // The same of people: the player sets off, stops, turns and runs; somebody of the town walks, is spoken to, and is frightened.
+        private IEnumerator PeopleFilm()
+        {
+            IEnumerator Wait(float s){float until=Time.unscaledTime+s;while(Time.unscaledTime<until)yield return null;}
+            MenuCheckGo("Map");while(gameSettings.LastMap!="City")menu.Adjust(1);MenuCheckGo("Start");MenuSubmit();while(Travelling)yield return null;yield return Wait(3);
+            AskFoot();for(float until=Time.unscaledTime+20;Time.unscaledTime<until&&(boardWay!=0||!OnFoot);)yield return null;yield return Wait(1);
+            // Beside the player, looking across the way they go.
+            cityFixed=true;footScript=(default,false);var ahead=TrafficVector.FromAngle(DrivingAngle);
+            IEnumerator Beside(string name,int count,float every,System.Func<Vector3> who,Vector3 from){filmWho=()=>{var at=who();cityEye=at+from;cityAim=at+Vector3.up*.85f;};yield return Strip(name,count,every);}
+            Vector3 Me(){var at=foot.Position;return new Vector3((float)at.X,SpatialGroundAt(at),(float)at.Z);}var left=new Vector3((float)-ahead.Z,.32f,(float)ahead.X)*2.6f+Vector3.up*.3f;
+            footScript=(ahead,false);yield return Beside("p1-set-off",12,.09f,Me,left);footScript=(default,false);yield return Beside("p2-stop",10,.09f,Me,left);
+            footScript=(ahead*-1,true);yield return Beside("p3-about-run",16,.09f,Me,left);footScript=(default,false);yield return Beside("p4-run-stop",10,.09f,Me,left);yield return Wait(11);yield return Beside("p5-stand",8,.5f,Me,left);
+            CityLife.Person some=null;double best=1e9;foreach(var p in cityLife.People){double d=(p.Position-foot.Position).Length;if(p.Doing==CityLife.Doing.Walk&&p.Act==CityLife.Act.None&&p.Velocity.Length>.8&&d<best){best=d;some=p;}}
+            if(some!=null)
+            {
+                Vector3 It(){var at=some.Position;return new Vector3((float)at.X,SpatialGroundAt(at),(float)at.Z);}var side=new Vector3((float)-System.Math.Sin(some.Heading),.3f,(float)System.Math.Cos(some.Heading))*2.5f+Vector3.up*.3f;
+                yield return Beside("p6-walker",10,.1f,It,side);cityLife.Address(some,some.Position-TrafficVector.FromAngle(some.Heading)*3,4);yield return Beside("p7-spoken-to",16,.1f,It,side);
+                yield return Wait(1);WalkerMotion.Frighten=true;yield return Beside("p8-fright",5,.1f,It,side);WalkerMotion.Frighten=false;yield return Beside("p9-calm",6,.15f,It,side);
+            }
+            filmWho=null;cityFixed=false;Debug.Log("VECTOR LAB UI FILM DONE");Application.Quit(0);
+        }
+        private System.Action filmWho;
+        private double DrivingAngle=>System.Math.Atan2(DrivingHeading.z,DrivingHeading.x);
+        private static float SpatialGroundAt(TrafficVector at)=>(float)SpatialCity.Height(at.X,at.Z,out _,out _);
         private void MenuCheckPickNow(){OpenMenu(MenuPage.Pause);MenuCheckPick("ToMain");}
     }
 }

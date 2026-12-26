@@ -267,6 +267,7 @@ internal static class Program
         yield return ("steer-speed",VectorLab.SteerSpeedChecks.Run);
         yield return ("foot-slip",VectorLab.FootSlipChecks.Run);
         yield return ("foot-steps",VectorLab.FootStepsChecks.Run);
+        yield return ("foot-townspeople",VectorLab.WalkerMotionChecks.Run);
         yield return ("car-boarding",VectorLab.CarBoardingChecks.Run);
         yield return ("circuit-shape",VectorLab.CircuitChecks.Shape);
         yield return ("circuit-ground",VectorLab.CircuitChecks.Ground);

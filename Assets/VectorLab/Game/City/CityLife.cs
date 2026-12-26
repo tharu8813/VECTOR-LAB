@@ -74,6 +74,7 @@ namespace VectorLab.Research
             internal double AlarmUntil=-1;
             internal void Startle(TrafficVector at,double now){if(AlarmUntil<now){Alarm=at;AlarmUntil=now+1.4+Look%5*.3;}}
             internal double GazeWish;
+            internal bool SeenLeft,SeenRight;
             // The crossing they are at or on, since when, when they are ready to decide, and seconds held up on the road.
             internal Crosswalk On;
             internal double Arrived=-1,Ready,NextLook,Held;

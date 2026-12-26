@@ -139,7 +139,8 @@ namespace VectorLab.Game.Traffic
     public sealed class RoadNetwork
     {
         // Centre lines closer than this cannot be used by two cars side by side.
-        public const double ConflictWidth=2.7;
+        // Two that both turn and come from different sides swing their corners towards each other.
+        public const double ConflictWidth=2.7,TurningWidth=3.3;
         public readonly List<RoadLane> Lanes=new List<RoadLane>();
         public readonly List<RoadIntersection> Intersections=new List<RoadIntersection>();
         public readonly List<Crosswalk> Crosswalks=new List<Crosswalk>();
@@ -189,6 +190,7 @@ namespace VectorLab.Game.Traffic
 
         private static void FindConflict(RoadLane a,RoadLane b)
         {
+            double wide=a.Turn!=TurnKind.Straight&&b.Turn!=TurnKind.Straight&&TrafficVector.Dot(a.StartDirection,b.StartDirection)<.7?TurningWidth:ConflictWidth;
             // Cars from one lane follow each other, so that is no conflict.
             if(a.Predecessors.Count>0&&b.Predecessors.Count>0&&a.Predecessors[0]==b.Predecessors[0])return;
             const double step=.5;
@@ -197,7 +199,7 @@ namespace VectorLab.Game.Traffic
             {
                 TrafficVector p=a.PointAt(Math.Min(s,a.Length));
                 for(double t=0;t<=b.Length+step*.5;t+=step)
-                    if((b.PointAt(Math.Min(t,b.Length))-p).SquareLength<ConflictWidth*ConflictWidth)
+                    if((b.PointAt(Math.Min(t,b.Length))-p).SquareLength<wide*wide)
                     {a0=Math.Min(a0,s);a1=Math.Max(a1,s);b0=Math.Min(b0,t);b1=Math.Max(b1,t);}
             }
             if(a1<0)return;

@@ -21,9 +21,10 @@ namespace VectorLab.Research
         private Transform umbrella;
         private readonly List<Material> materials=new List<Material>();
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
-        private readonly TownPeople.Turn[] smoothTurns=new TownPeople.Turn[TownPeople.Bones];
-        private Vector3 smoothPelvis;
-        private bool smoothReady,wasSits;
+        private readonly PoseEase ease=new PoseEase();
+        private bool wasSits,wasDown;
+        // How long they have been standing about, and what they do meanwhile.
+        private double stood;private TownPeople.Kind idle;
         private float exertion,lookYawSmooth,lookPitchSmooth;
         public FootView(TownPeople all,int person,Transform parent,Func<string,Color,Material> make)
         {
@@ -76,7 +77,7 @@ namespace VectorLab.Research
             float k=glow*.62f;for(int i=0;i<2;i++)RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
         }
         // At once at the height of where it is put.
-        public void Settle(){stance.Reset();smoothReady=false;}
+        public void Settle(){stance.Reset();ease.Reset();stood=0;idle=TownPeople.Kind.Idle;}
         public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;
         private Vector3? handAim;
@@ -119,25 +120,13 @@ namespace VectorLab.Research
             if(boarding==null)boarding=new CarBoarding(all,who,door);boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place,body,entering);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
-            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;smoothReady=false;Place(pelvis,head,0);
+            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;ease.Reset();stood=0;idle=TownPeople.Kind.Idle;Place(pelvis,head);
         }
         private void Close(float left,float right){renderer.SetBlendShapeWeight(0,left*100);renderer.SetBlendShapeWeight(1,right*100);}
-        private void Place(Vector3 pelvis,bool head,float dt=0,bool slowBlend=false)
+        private void Place(Vector3 pelvis,bool head)
         {
-            if(!smoothReady||dt<=0)
-            {
-                smoothPelvis=pelvis;
-                for(int i=0;i<bones.Length;i++)smoothTurns[i]=turns[i];
-                smoothReady=true;
-            }
-            else
-            {
-                float k=1-Mathf.Exp(-dt*(slowBlend?11f:20f));
-                smoothPelvis=Vector3.Lerp(smoothPelvis,pelvis,k);
-                for(int i=0;i<bones.Length;i++)smoothTurns[i]=TownPeople.Turn.Blend(smoothTurns[i],turns[i],k);
-            }
-            Hip=root.transform.localPosition+root.transform.localRotation*smoothPelvis;
-            bones[0].localPosition=smoothPelvis;for(int i=0;i<bones.Length;i++){var t=smoothTurns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+            Hip=root.transform.localPosition+root.transform.localRotation*pelvis;
+            bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             // The driver does not see the own head from inside.
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
         }
@@ -148,9 +137,16 @@ namespace VectorLab.Research
             exertion=Mathf.MoveTowards(exertion,speed>3.2?1:0,dt*(speed>3.2?.45f:.18f));
             lookYawSmooth=Mathf.Lerp(lookYawSmooth,(float)lookYaw,1-Mathf.Exp(-dt*7f));
             lookPitchSmooth=Mathf.Lerp(lookPitchSmooth,(float)lookPitch,1-Mathf.Exp(-dt*7f));
-            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising);bool? standL=null,standR=null;
-            bool sits=Seat>0&&lying<=0;if(sits)all.Pose(who,stride,0,seconds,0,turns,out pelvis,TownPeople.Kind.Idle,false,Seat);
+            bool sits=Seat>0&&lying<=0;
+            // Nobody stands like a post: after a while they shift about and look round.
+            stood=speed<.05&&lying<=0&&!sits&&!handAim.HasValue&&!holds&&!rain&&Math.Abs(lookYawSmooth)<25?stood+dt:0;double turn_=stood%26;
+            var does=stood<9?TownPeople.Kind.Idle:turn_<13?TownPeople.Kind.Waiting:turn_<20?TownPeople.Kind.Idle:TownPeople.Kind.Look;if(does!=idle){ease.Break(does==TownPeople.Kind.Idle&&stood<=0?.35f:.8f);idle=does;}
+            if(sits!=wasSits||lying<=0&&wasDown)ease.Break(.4f);wasSits=sits;wasDown=lying>0;
+            pose.Pose(stride,speed,seconds,lying,turns,out var pelvis,rising,idle);bool? standL=null,standR=null;
+            if(sits)all.Pose(who,stride,0,seconds,0,turns,out pelvis,TownPeople.Kind.Idle,false,Seat);
             if(steps!=null&&!sits){steps.Lay(turns,ref pelvis,part,lying);lean*=1-steps.Share(part);if(lying<=0&&steps.Stands(out bool onL,out bool onR)){standL=onL;standR=onR;}}
+            // Before the feet are put down: what comes after may not move them any more.
+            if(lying>0)ease.Reset();else ease.Apply(turns,ref pelvis,dt);
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
             if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,exertion,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
             Close(0,holds?.55f:0);if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
@@ -167,8 +163,7 @@ namespace VectorLab.Research
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
             root.transform.localPosition=new Vector3((float)x,body,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-            bool transitioning=sits!=wasSits;wasSits=sits;
-            Place(pelvis,true,dt,transitioning||sits);
+            Place(pelvis,true);
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
             float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=away>.55f;
             // Nor should the cloth fill the picture.

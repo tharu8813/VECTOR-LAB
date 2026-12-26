@@ -81,7 +81,16 @@ namespace VectorLab.Research
                 // Behind walls and behind the eye nobody needs to breathe.
                 if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
                 bool sent=errands.TryGetValue(i,out var errand);if(sent)Stand(d,errand.At,errand.Heading);
-                figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out var pelvis,sent?errand.Kind:g.Kind,false,sent?0:-1);ShowPhone(d,g.Kind);
+                Vector3 pelvis;bool near=away<9;
+                if(near)
+                {
+                    // Whoever works in a shop walks on a level floor.
+                    if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,g.Look);d.Ground=(a,b)=>0;}if(!d.Moving)d.Motion.Reset();var at=(sent?errand.At:g.Position)/d.Scale;
+                    d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,sent?errand.Kind:g.Kind,sent?0:-1,0,false,step,d.Ground,turns,out pelvis);
+                    if(sent)Stand(d,errand.At,d.Motion.Facing);
+                }
+                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,sent?errand.Kind:g.Kind,false,sent?0:-1);
+                d.Moving=near;ShowPhone(d,g.Kind);
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
                 if(sent&&errand.Reach>.001f)ReachOut(d,errand.Hand,errand.Reach);
             }
