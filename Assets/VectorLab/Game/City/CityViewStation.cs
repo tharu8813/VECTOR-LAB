@@ -44,10 +44,10 @@ namespace VectorLab.Research
         }
         private void ShowStation(Vector3 eye)
         {
-            foreach(var (body,at) in pumps){bool near=(at-eye).sqrMagnitude<FarPump*FarPump;if(body.activeSelf!=near)body.SetActive(near);}
+            foreach(var (body,at) in pumps){float far=body.activeSelf?FarPump*1.05f:FarPump;bool near=(at-eye).sqrMagnitude<far*far;if(body.activeSelf!=near)body.SetActive(near);}
             foreach(var n in hung)
             {
-                bool there=!(n.Pump==takenPump&&n.East==takenEast&&n.North)&&(pumps[n.Pump].At-eye).sqrMagnitude<FarNozzle*FarNozzle;if(n.Root.activeSelf!=there)n.Root.SetActive(there);
+                bool there=!(n.Pump==takenPump&&n.East==takenEast&&n.North)&&(pumps[n.Pump].At-eye).sqrMagnitude<FarNozzle*FarNozzle*(n.Root.activeSelf?1.1f:1);if(n.Root.activeSelf!=there)n.Root.SetActive(there);
             }
         }
     }

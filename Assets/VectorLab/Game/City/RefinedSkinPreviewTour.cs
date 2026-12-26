@@ -53,9 +53,6 @@ namespace VectorLab.Research
             new Stop{Name="23-garage-post",Swing=true,Eye=new Vector3(261.1f,2.1f,-24.8f),Aim=new Vector3(252.4f,1.5f,-28),Person=new Vector3(256.6f,.9f,-26.5f)},
             new Stop{Name="24-garage-middle",Eye=new Vector3(258.6f,1.9f,-26.4f),Aim=new Vector3(252.4f,1.5f,-28),Person=new Vector3(256.6f,.9f,-26.5f)},
             new Stop{Name="27-swing",Car=true,Swing=true,Eye=new Vector3(-3.4f,.9f,-3.2f),Aim=new Vector3(-.2f,.1f,.3f),Person=new Vector3(0,0,0)},
-            new Stop{Name="28-old-swing",Car=true,Swing=true,Eye=new Vector3(-3.4f,.9f,-3.2f),Aim=new Vector3(-.2f,.1f,.3f)},
-            new Stop{Name="25-old-post",Swing=true,Eye=new Vector3(261.1f,2.1f,-24.8f),Aim=new Vector3(252.4f,1.5f,-28)},
-            new Stop{Name="26-old-middle",Eye=new Vector3(258.6f,1.9f,-26.4f),Aim=new Vector3(252.4f,1.5f,-28)},
             new Stop{Name="22-rolled-below",Map=SpatialMap.Runway,Car=true,Eye=new Vector3(-3.6f,1.0f,1.6f),Aim=new Vector3(0,.35f,0)},
         };
         private static readonly string[] Counted={"Draw Calls Count","Batches Count","SetPass Calls Count","Triangles Count","Shadow Casters Count","Used Textures Bytes","Render Textures Bytes","Video Memory Bytes","GC Allocated In Frame"};
@@ -103,26 +100,30 @@ namespace VectorLab.Research
         private System.Collections.IEnumerator SwingRound(string name)
         {
             var size=new RenderTexture(Screen.width,Screen.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){useMipMap=true,autoGenerateMips=false};
-            var end=new WaitForEndOfFrame();var home=cityEye;byte[] first=null,before=null;float step=0,all=0;int late=0;
-            for(int turn=0;turn<3;turn++)
+            var end=new WaitForEndOfFrame();var home=cityEye;byte[] first=null,before=null;float step=0,all=0;int late=0,where=0,wide=1;byte[] jumped=null;
+            for(int turn=0;turn<2;turn++)
             {
                 for(int i=1;i<=60;i++){float a=Mathf.Sin(i/60f*Mathf.PI)*55;cityEye=cityAim+Quaternion.Euler(0,a,0)*(home-cityAim);yield return null;}
                 cityEye=home;first=before=null;
                 // The picture of the last frames fades out of the smoothing first.
                 for(int i=0;i<20;i++)yield return null;
-                for(int i=0;i<100;i++)
+                for(int i=0;i<60;i++)
                 {
                     yield return end;ScreenCapture.CaptureScreenshotIntoRenderTexture(size);size.GenerateMips();
                     var asked=UnityEngine.Rendering.AsyncGPUReadback.Request(size,5,TextureFormat.RGBA32);asked.WaitForCompletion();if(asked.hasError)break;var now=asked.GetData<byte>().ToArray();
                     if(first==null)first=now;else
                     {
-                        float Most(byte[] a){float most=0;for(int k=0;k<now.Length;k+=4){float d=(Math.Abs(now[k]-a[k])+Math.Abs(now[k+1]-a[k+1])+Math.Abs(now[k+2]-a[k+2]))/3f;most=Mathf.Max(most,d);}return most;}
-                        float s=Most(before);if(s>step){step=s;late=i;}all=Mathf.Max(all,Most(first));
+                        wide=asked.width;int spot=0;
+                        float Most(byte[] a){float most=0;for(int k=0;k<now.Length;k+=4){float d=(Math.Abs(now[k]-a[k])+Math.Abs(now[k+1]-a[k+1])+Math.Abs(now[k+2]-a[k+2]))/3f;if(d>most){most=d;spot=k/4;}}return most;}
+                        float s=Most(before);if(s>step){step=s;late=i;where=spot;}
+                        jumped??=new byte[now.Length/4];for(int k=0;k<jumped.Length;k++){int d=(Math.Abs(before[k*4]-now[k*4])+Math.Abs(before[k*4+1]-now[k*4+1])+Math.Abs(before[k*4+2]-now[k*4+2]))/3;if(d>jumped[k])jumped[k]=(byte)d;}all=Mathf.Max(all,Most(first));
                     }
                     before=now;
                 }
             }
-            size.Release();Destroy(size);Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR | {name} after a swing | jumps {step:F1} of 255 at frame {late}, changes {all:F1} in all"));
+            size.Release();Destroy(size);Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR | {name} after a swing | jumps {step:F1} of 255 at frame {late}, changes {all:F1} in all, most at {(where%wide+.5f)/wide:F2} from the left and {1-(where/wide+.5f)*wide/(float)(jumped==null?1:jumped.Length):F2} from the bottom"));
+            // The largest jump of every place in all these frames: leaves in the wind, but no paint and no glass.
+            if(jumped!=null){var map=new System.Text.StringBuilder("VECTOR LAB TOUR SWING "+name);for(int k=0;k<jumped.Length;k++){if(k%wide==0)map.Append('\n');map.Append(jumped[k]>9?'#':jumped[k]<1?'.':(char)('0'+jumped[k]));}Debug.Log(map.ToString());}
         }
         // Throws the car up and turns it about its length, then waits until it lies.
         private void LayDown()

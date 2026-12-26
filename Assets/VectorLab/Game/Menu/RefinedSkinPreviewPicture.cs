@@ -34,7 +34,8 @@ namespace VectorLab.Research
         private float gpuMs,shownFps,shownGpu,countedTime;
         private int countedFrames,countedGpu;
         private bool pictureAsked,pictureApplied;
-        private float baseFarClip=-1;
+        private float baseFarClip=-1,ownLodBias=-1;
+        private AnisotropicFiltering ownFiltering;
         private string fpsText="";
 
         // -vector-graphics <preset> and -vector-graphics-set name=value,... for runs without the menu.
@@ -65,8 +66,10 @@ namespace VectorLab.Research
             bool lowest=picture.Shadows==DetailLevel.Off&&!picture.AmbientOcclusion;
             bool low=!lowest&&picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
             bool medium=!lowest&&!low&&picture.Shadows==DetailLevel.Medium;
-            QualitySettings.lodBias=lowest?.55f:low?.75f:medium?.90f:1f;
-            QualitySettings.anisotropicFiltering=lowest?AnisotropicFiltering.Disable:AnisotropicFiltering.Enable;
+            // High and better keep what the project is set to.
+            if(ownLodBias<0){ownLodBias=QualitySettings.lodBias;ownFiltering=QualitySettings.anisotropicFiltering;}
+            QualitySettings.lodBias=lowest?.55f:low?.75f:medium?ownLodBias*.7f:ownLodBias;
+            QualitySettings.anisotropicFiltering=lowest?AnisotropicFiltering.Disable:low?AnisotropicFiltering.Enable:ownFiltering;
             CityView.DetailScale=lowest?.45f:low?.70f:medium?.90f:1f;
             CityView.ShopLightsEnabled=!lowest&&!low;
             if(drivingCamera!=null)

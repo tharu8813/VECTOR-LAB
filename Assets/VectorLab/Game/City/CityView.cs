@@ -348,7 +348,7 @@ namespace VectorLab.Research
             bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
-                var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;float r=reach*DetailScale;bool near=dx*dx+dz*dz<r*r;if(drawn.enabled!=near)drawn.enabled=near;
+                var (drawn,center,reach)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;float r=reach*DetailScale*(drawn.enabled?1.05f:1);bool near=dx*dx+dz*dz<r*r;if(drawn.enabled!=near)drawn.enabled=near;
             }
             foreach(var lamp in lamps)
             {

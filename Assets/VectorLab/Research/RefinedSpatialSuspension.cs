@@ -260,7 +260,7 @@ namespace VectorLab.Research
         // How far a hub drops below its place at rest before the damper holds it.
         public const float Rebound=.09f;
         // What the stops held back in the last tick, N s; more than this in one tick shears a link off.
-        public const float StopShears=170;
+        public const float StopShears=125;
         private readonly float[] stopped=new float[4];
         private readonly double[] sheared=new double[4];
         public float HardestStop { get; private set; }
