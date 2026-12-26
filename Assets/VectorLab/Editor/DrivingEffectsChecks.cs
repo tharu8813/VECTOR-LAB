@@ -215,9 +215,9 @@ namespace VectorLab
             var sedan=Sedan();Windows gentle=null,middle=null,hard=null,side=null;
             var pole=new StaticBoxContact(new Vector3(1.25f,-.6f,-.5f),new Vector3(1.7f,3,-.05f));
             Parallel.Invoke(()=>gentle=Crash(sedan,Wall(2.6f),new Vector3(0,0,3)),()=>middle=Crash(sedan,Wall(2.6f),new Vector3(0,0,12)),
-                ()=>hard=Crash(sedan,Wall(2.6f),new Vector3(0,0,16)),()=>side=Crash(sedan,pole,new Vector3(8,0,0)));
+                ()=>hard=Crash(sedan,Wall(2.6f),new Vector3(0,0,26)),()=>side=Crash(sedan,pole,new Vector3(8,0,0)));
             string Show(Windows w)=>string.Join("",Array.ConvertAll(w.End,x=>x.ToString()[0]));
-            string all=$"wall 3 {Show(gentle)}, 12 {Show(middle)}, 16 {Show(hard)}, side pole 8 {Show(side)}";
+            string all=$"wall 3 {Show(gentle)}, 12 {Show(middle)}, 26 {Show(hard)}, side pole 8 {Show(side)}";
             Require(gentle.End.Length==8,"Eight windows, not the mirrors");
             const int windshield=7;
             Require(gentle.Many(WindowGlass.State.Whole)==8,"A bump leaves the glass whole: "+all);

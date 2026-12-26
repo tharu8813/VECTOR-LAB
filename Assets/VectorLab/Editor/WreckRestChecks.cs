@@ -45,7 +45,10 @@ namespace VectorLab
             Vector3 Spin(){var m=Vector3.zero;float w=0;for(int i=0;i<body.NodeCount;i++){float k=body.InverseNodeMass(i);if(k<=0)continue;m+=body.Position(i)*(1/k);w+=1/k;}for(int i=0;i<4;i++){var c=(RefinedSuspensionSupport.Corner)i;if(s.Rig.IsWheelDetached(c))continue;m+=s.Rig.HubPosition(c)*RefinedSpatialSuspension.WheelMass;w+=RefinedSpatialSuspension.WheelMass;}m=m*(1/w);
                 var l=Vector3.zero;for(int i=0;i<body.NodeCount;i++){float k=body.InverseNodeMass(i);if(k>0)l+=Vector3.Cross(body.Position(i)-m,body.Velocity(i))*(1/k);}for(int i=0;i<4;i++){var c=(RefinedSuspensionSupport.Corner)i;if(!s.Rig.IsWheelDetached(c))l+=Vector3.Cross(s.Rig.HubPosition(c)-m,s.Rig.HubVelocity(c))*RefinedSpatialSuspension.WheelMass;}return l;}
             for(int i=0;i<body.NodeCount;i++){float k=body.InverseNodeMass(i);if(k>0)body.ApplyImpulse(i,(Vector3.up*14-Vector3.right*6)*(1/k));}
-            for(int t=0;t<30;t++)s.Step(default);var spin=Spin();float drift=0,quick=0;var lastSpin=spin;for(int t=0;t<150;t++){s.Step(default);var now=Spin();drift=Math.Max(drift,(now-spin).magnitude);quick=Math.Max(quick,(now-lastSpin).magnitude);lastSpin=now;}
+            for(int t=0;t<30;t++)s.Step(default);var spin=Spin();float drift=0,quick=0;var lastSpin=spin;for(int t=0;t<150;t++){s.Step(default);var now=Spin();
+                // A wheel that came off may still knock against it: that is a real push.
+                for(int i=0;i<4;i++){var c=(RefinedSuspensionSupport.Corner)i;if(s.Rig.IsWheelDetached(c)&&(s.Rig.HubPosition(c)-s.Center).magnitude<3.2f){spin+=now-lastSpin;break;}}
+                drift=Math.Max(drift,(now-spin).magnitude);quick=Math.Max(quick,(now-lastSpin).magnitude);lastSpin=now;}
             string air=F($" AIR spin {spin.magnitude:F0} drifts {drift:F0} at most {quick:F0} a tick, {s.Center.y:F0} m up");r.AirDrift=drift;
             r.Text=F($"\n{car.Name} {speed*3.6:F0} km/h roll {roll} aside {aside} yaw {yaw} gas {pedal} tip {tip} near {near}: up {a.Up.y:F2}, still moves {r.Moves*100:F0} cm/s, turns {r.Turns:F0} deg/s, {r.Turned:F0} deg in 4 s, wheels off {s.Rig.DetachedWheelCount}, torn {s.Rig.BrokenGuideCount}")+air;return r;
         }
@@ -56,7 +59,7 @@ namespace VectorLab
             int count=16;var runs=new(float Speed,float Roll,float Aside,float Yaw,float Gas,float Tip)[count];for(int i=0;i<count;i++)runs[i]=(Any(5,25),Any(-2,2),Any(18,45),Any(-4,4),0,(i%2==0?1:-1)*Any(1.4f,5f));
             var all=new Result[runs.Length];System.Threading.Tasks.Parallel.For(0,runs.Length,i=>{try{all[i]=Crash(CarSpec.Gourami,runs[i].Speed,runs[i].Roll,runs[i].Aside,runs[i].Yaw,runs[i].Gas,runs[i].Tip,i%5*.2f);}catch(Exception e){all[i].Text="\n"+runs[i]+" "+e.Message;all[i].Moves=9;}});
             string text="";foreach(var r in all)text+=r.Text;
-            foreach(var r in all)Require(r.Moves<.08f&&r.Turns<6&&r.AirDrift<200,"It does not come to rest"+text);
+            foreach(var r in all)Require(r.Moves<.08f&&r.Turns<6&&r.AirDrift<60,"It does not come to rest"+text);
             Debug.Log("VECTOR LAB WRECK REST PASS"+text);
         }
     }

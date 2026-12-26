@@ -265,7 +265,9 @@ namespace VectorLab.Research
         private readonly float[] stopped=new float[4];
         private readonly double[] sheared=new double[4];
         public float HardestStop { get; private set; }
-        private void HoldHub(int i,float dt)
+        // Jammed: the tire presses on the cabin as well. Then the stops only hold and do not push back, or the two would shake
+        // the wheel between them until it came off a car that had long been standing.
+        private void HoldHub(int i,float dt,bool jammed)
         {
             if(detached[i])return;
             var c=(RefinedSuspensionSupport.Corner)i;int a=layout.MountNode(c,0),b=layout.MountNode(c,1),d=upperMounts[i,0],e=upperMounts[i,1];
@@ -289,7 +291,7 @@ namespace VectorLab.Research
                 }
                 if(over<=0)continue;
                 float free=1/WheelMass+held.Gives(hub[i],push);
-                float apart=Vector3.Dot(velocity[i]-held.Velocity(hub[i]),push),wish=Math.Min(over*40,2.5f);
+                float apart=Vector3.Dot(velocity[i]-held.Velocity(hub[i]),push),wish=jammed?0:Math.Min(over*40,2.5f);
                 if(apart>=wish)continue;
                 var j=push*((wish-apart)/free);velocity[i]+=j/WheelMass;if(!slack)stopped[i]+=j.magnitude;
                 held.Push(hub[i],j*-1);
@@ -1918,6 +1920,19 @@ namespace VectorLab.Research
                         guideHub+=impulse;guide-=impulse;
                     }
                     velocity[i]+=(roadImpulse-j+guideHub+Vector3.down*(WheelMass*G*h))/WheelMass;
+                    // Before it moves, with all else that pushes it. Held only afterwards, a wheel that bent links press against its
+                    // stop went a little further than its speed in every slice, and a wreck in the air began to turn by itself.
+                    bool jammed=false;
+                    if(Model.YieldingStructure)
+                    {
+                        var cabin=SpatialWheelCabinContact.Resolve(Solver,hub[i],velocity[i],WheelMass,WheelAxis(i),TireRadius(i),h);
+                        if(cabin.Clearance<0)
+                        {
+                            jammed=true;
+                            if(loose[i]!=null){looseKick[i]+=cabin.Impulse;looseShift[i]+=cabin.Position-hub[i];}
+                            hub[i]=cabin.Position;velocity[i]=cabin.Velocity;WheelCabinHits++;WheelCabinImpulse+=cabin.Impulse.magnitude;}
+                    }
+                    if(HubsBend)HoldHub(i,h,jammed);
                     if(commands!=null)
                     {
                         var command=commands[i];
@@ -1977,15 +1992,6 @@ namespace VectorLab.Research
                             roadImpulse+=contact.Impulse;
                             obstacleHub+=contact.Impulse;obstacleHubHits++;obstacleHubLoss+=contact.KineticLoss;
                         }
-                    }
-                    if(HubsBend)HoldHub(i,h);
-                    if(Model.YieldingStructure)
-                    {
-                        var cabin=SpatialWheelCabinContact.Resolve(Solver,hub[i],velocity[i],WheelMass,WheelAxis(i),TireRadius(i),h);
-                        if(cabin.Clearance<0)
-                        {
-                            if(loose[i]!=null){looseKick[i]+=cabin.Impulse;looseShift[i]+=cabin.Position-hub[i];}
-                            hub[i]=cabin.Position;velocity[i]=cabin.Velocity;WheelCabinHits++;WheelCabinImpulse+=cabin.Impulse.magnitude;}
                     }
                     if(!Finite(hub[i])||!Finite(velocity[i]))throw new InvalidOperationException("Nonfinite hub state");
                     spring+=j;ground+=roadImpulse;

@@ -115,8 +115,8 @@ namespace VectorLab
             string text="";string[] names={"wall 8 m/s","wall 14 m/s","pole 10 m/s","old elastic skin, wall 14 m/s"};
             for(int i=0;i<4;i++)text+=F($" | {names[i]}: dent {r[i].Dent:F0} cm, then moved {r[i].Way:F0} cm, {r[i].LateWay:F0} after .5 s, shape drift {r[i].Drift:F1} cm, {r[i].Folds} folds");
             for(int i=0;i<3;i++)Require(r[i].Dent>1&&r[i].Way<55&&r[i].LateWay<16&&r[i].Drift<8&&r[i].Folds>10,text);
-            // Crumples like a real nose, not like one of paper.
-            Require(r[0].Dent<5&&r[1].Dent<9&&r[2].Dent<8,"The body is too soft"+text);
+            // Crumples like a real nose, not like one of paper: about 10 cm at 50 km/h, as RailHardening is meant.
+            Require(r[0].Dent<5&&r[1].Dent>6&&r[1].Dent<12&&r[2].Dent<8,"The body is too soft"+text);
             Require(r[3].LateWay>4*r[1].LateWay&&r[3].Folds==0,"Elastic skin still tells the difference"+text);
             Debug.Log("VECTOR LAB CRASH SETTLE PASS | "+strip+text);
         }
