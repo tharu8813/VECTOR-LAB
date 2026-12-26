@@ -3,6 +3,7 @@
 //   _Anisotropy            how much metal is in the paint, 0..1
 //   _IridescenceMask       1: the picture is grey with old painted shadows and takes the colour; 0: it has its own colours
 //   _IridescenceThickness  dust on the lower body, 0..1
+//   _Thickness             0: paint. Other parts of a car: .25 tyre (_BaseColorMap is the height of its side), .5 brake disc, .75 lens of a lamp
 float _VectorRain;
 
 float3 PaintDice(float3 p)
@@ -17,6 +18,54 @@ float3 PaintDrops(float2 at)
     float size = lerp(.10, .42, dice.z * dice.z); float2 off = in01 - lerp(size, 1 - size, dice.xy); float r = length(off) / size;
     return r < 1 ? float3(off / size * lerp(.35, .9, r * r), 1) : 0;
 }
+// Which side of a groove so wide around zero one is on, -1..1, and how deep in it.
+float2 PaintGroove(float off, float wide, float pixel)
+{
+    float edge = max(.0012, pixel), deep = 1 - smoothstep(wide * .5 - edge, wide * .5 + edge, abs(off));
+    return float2(sign(off) * deep * (1 - deep) * 4, deep) * saturate(1.6 - pixel / wide);
+}
+// The axle of a wheel lies along x; its outer side looks towards -x.
+void PaintTyre(float3 at, float pixel, inout SurfaceData s, inout float3 bend)
+{
+    float r = length(at.yz), turn = atan2(-at.z, at.y), film = saturate((_Smoothness - .20) / .42); float3 out_ = float3(0, at.yz / max(r, 1e-3)), along = float3(0, -out_.z, out_.y);
+    float side = smoothstep(.112, .118, abs(at.x)), dust = PaintDice(floor(at / .004)).x * saturate(1.5 - pixel / .003);
+    // Raised writing and ribs.
+    float2 uv = float2(turn / PI, (r - .255) / .072), step_ = float2(1.0 / 2048, 1.0 / 256); float lod = max(0, log2(pixel / .00025));
+    float h = SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, uv, lod).r, u = SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, uv + float2(step_.x, 0), lod).r, v = SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, uv + float2(0, step_.y), lod).r;
+    bend = (along * (u - h) - out_ * (v - h)) * 2.8 * side;
+    float3 wall = float3(.046, .0445, .043) * (.35 + 1.55 * h) + .010 * dust;
+    // Four grooves round it, and cuts across the shoulders and the ribs.
+    float x = at.x, arc = turn * .335; float2 a = PaintGroove(abs(x) - .021, .0085, pixel), b = PaintGroove(abs(x) - .061, .0095, pixel);
+    float2 c = PaintGroove((frac((arc + abs(x) * .55) / .0292) - .5) * .0292, .0042, pixel) * smoothstep(.068, .072, abs(x)), d = PaintGroove((frac((arc - x * .8) / .0292) - .5) * .0292, .0014, pixel) * step(.027, abs(x)) * step(abs(x), .055);
+    float deep = max(max(a.y, b.y), max(c.y, d.y * .8));
+    bend += (float3(1, 0, 0) * sign(x) * (a.x + b.x) + along * (c.x + d.x)) * -.55 * (1 - side);
+    float3 worn = lerp(float3(.082, .077, .070), float3(.052, .050, .048), dust) * lerp(1, .10, deep);
+    s.baseColor = lerp(worn, wall, side) * lerp(1, .55, film); s.metallic = 0; s.coatMask = 0;
+    s.perceptualSmoothness = lerp(lerp(.16, .34 + .15 * (h - .4), side) * (1 - .6 * deep * (1 - side)), .68, film); s.ambientOcclusion *= 1 - .75 * deep * (1 - side);
+}
+void PaintDisc(float3 at, float pixel, inout SurfaceData s, inout float3 bend)
+{
+    float r = length(at.yz), turn = atan2(at.z, at.y); float3 out_ = float3(0, at.yz / max(r, 1e-3)); float fine = saturate(1.6 - pixel / .0008);
+    // The pads leave rings on it; the hat in the middle rusts.
+    float ring = PaintDice(float3(floor(r / .00045), 1, 5)).x, wide = PaintDice(float3(floor(r / .0036), 3, 9)).y, hat = 1 - smoothstep(.098, .104, r);
+    bend = out_ * (ring - .5) * .16 * fine;
+    s.baseColor = lerp(float3(.50, .495, .485) * (.82 + .22 * wide + .10 * ring * fine), float3(.105, .070, .050), hat); s.metallic = lerp(.95, .25, hat); s.perceptualSmoothness = lerp(.60 + .12 * wide, .28, hat); s.coatMask = 0;
+    // Drilled for the heat, in slanting rows.
+    float row = floor((r - .112) / .017), arc = PI / 12; float2 hole = float2((frac((turn + row * .085) / arc) - .5) * arc * r, frac((r - .112) / .017) * .017 - .0085);
+    float in_ = (row >= 0 && row <= 3) ? 1 - smoothstep(.0030 - max(.0004, pixel), .0030 + max(.0004, pixel), length(hole)) : 0;
+    s.baseColor *= 1 - .96 * in_; s.metallic *= 1 - in_; s.ambientOcclusion *= 1 - .8 * in_;
+}
+// Coloured plastic with prisms moulded into its back, a few millimetres down. Gives back how much of the light of the lamp comes through here.
+float PaintLens(float3 at, float3 way, float pixel, inout SurfaceData s, inout float3 bend)
+{
+    float2 q = (at.xy - way.xy / max(abs(way.z), .35) * .006) / .0065, in01 = frac(q) - .5; float near = saturate(1.6 - pixel / .0028);
+    float edge = max(abs(in01.x), abs(in01.y)), facet = abs(in01.x) > abs(in01.y) ? (in01.x > 0 ? .1 : .6) : (in01.y > 0 ? .35 : .85);
+    float glint = frac(facet + dot(way, float3(1.9, 2.7, .8)) + PaintDice(float3(floor(q), 2)).x * .25), tip = 1 - 2 * edge;
+    s.baseColor *= lerp(.85, lerp(.28, 1.45, glint * glint) * lerp(.65, 1.15, tip), near); s.coatMask = 1; s.perceptualSmoothness = .7; s.metallic = 0;
+    // Small bright sources behind it.
+    float2 lamp = (at.xy - way.xy / max(abs(way.z), .35) * .016) / .019; lamp = frac(lamp) - .5; float hot = exp(-dot(lamp, lamp) * 15);
+    return lerp(1, (.42 + 1.75 * hot) * lerp(.75, 1.25, tip), saturate(1.6 - pixel / .008));
+}
 void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs posInput, out SurfaceData surfaceData, out BuiltinData builtinData RAY_TRACING_OPTIONAL_PARAMETERS)
 {
 #ifdef SHADER_STAGE_RAY_TRACING
@@ -26,6 +75,20 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
 #endif
 #if (SHADERPASS != SHADERPASS_SHADOWS) && (SHADERPASS != SHADERPASS_LIGHT_TRANSPORT)
     float3 at = TransformWorldToObject(posInput.positionWS), up = TransformObjectToWorldDir(float3(0, 1, 0));
+    if (_Thickness > .1)
+    {
+#ifdef SHADER_STAGE_RAY_TRACING
+        float part = .004;
+#else
+        float part = length(fwidth(at));
+#endif
+        float3 lean = 0;
+        if (_Thickness < .4) PaintTyre(at, part, surfaceData, lean);
+        else if (_Thickness < .6) PaintDisc(at, part, surfaceData, lean);
+        else builtinData.emissiveColor *= PaintLens(at, -TransformWorldToObjectDir(V), part, surfaceData, lean);
+        surfaceData.normalWS = normalize(surfaceData.normalWS + TransformObjectToWorldDir(lean + 1e-6, false)); surfaceData.baseColor = saturate(surfaceData.baseColor);
+        return;
+    }
     float3 N = surfaceData.normalWS; float facing = saturate(dot(N, V)), painted = 1;
     // Old pictures have shadows in them that made doors black: flatten them, but leave gaps, grilles and rubber dark.
     float3 tint = _BaseColor.rgb; float grey = dot(surfaceData.baseColor, 1) / max(dot(tint, 1), 1e-3);

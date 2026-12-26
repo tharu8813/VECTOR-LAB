@@ -14,4 +14,8 @@ for (const t of folds) for (const i of t.id) if (!skin.has(key(i))) for (const j
 const used = new Set(folds.flatMap(t => t.id)); let moved = 0, lost = 0;
 for (const i of used) { if (skin.has(key(i))) continue; const o = from.get(key(i)), s = Math.sign(V[i][0]); if (!o) { lost++; continue; } const out = (V[i][0] - o.p[0]) * s; if (out < .008) continue; moved++;
   const q = [o.p[0] - s * out * .5, Math.min(V[i][1], o.p[1] - .03), V[i][2]]; q.forEach((x, k) => b.writeIntLE(Math.round(x * 20000), at + i * 18 + k * 3, 3)); }
+// The rear number plate stood behind the front of its black tray: out by 7 mm, once.
+{ p = 6; str(); const g = i32(); let k = -1, first = 0; const all = []; for (let i = 0; i < g; i++) { const name = str(); p += 21; str(); const m = i32(); if (name == "NumberPlateR") k = i; all.push(m); }
+  i32(); p += n * 18; for (let i = 0; i < k; i++) p += all[i] * 4; const own = new Set(); for (let i = 0; i < all[k]; i++) own.add(b.readInt32LE(p + i * 4));
+  if (Math.min(...[...own].map(i => V[i][2])) > -2.47) for (const i of own) b.writeIntLE(Math.round((V[i][2] - .007) * 20000), at + i * 18 + 6, 3); }
 fs.writeFileSync(F, b); console.log(`${folds.length} faces of folds, ${moved} corners turned inwards, ${lost} without a skin beside them`);

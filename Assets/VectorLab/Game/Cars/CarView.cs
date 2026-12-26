@@ -125,6 +125,10 @@ namespace VectorLab.Research
         public Material TailLamp=>tailLamps.Count>0?tailLamps[0].Material:null;
         public int VertexCount { get{int n=0;foreach(var piece in pieces)n+=piece.Skin.VertexCount;return n;} }
         public long Bends=>body.Skin.Bends;
+        // The body without doors and lids as it was made, and its corners as they are bent now; both in the frame of Cabin.
+        public CarModel.Part Shell=>body.Part;
+        public Vector3[] ShellVertices=>body.Skin.Vertices;
+        public Vector3[] ShellNormals=>body.Skin.Normals;
 
         public CarView(CarModel car,RefinedFrontChassis model,Transform parent,Func<string,Color,Material> make)
         {
@@ -155,10 +159,13 @@ namespace VectorLab.Research
                     material=CarLacquer.Make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma,PaintMetal,0,group.Texture!=""?Resources.Load<Texture2D>(group.Texture):null,ownColours);
                     if(material!=null){if(Paint==null)Paint=material;materials.Add(material);solid.Add(material);made[group.Name]=material;return material;}
                 }
-                if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,(group.Name==CarCabin.Lining&&style.Original?new Color(.46f,.44f,.42f):new Color(group.R*3,group.G*3,group.B*3)).gamma);if(group.Name==CarCabin.Lining&&material.HasProperty("_Smoothness")){material.SetFloat("_Smoothness",.08f);if(material.HasProperty("_NormalScale"))material.SetFloat("_NormalScale",.3f);foreach(string slot in new[]{"_BaseColorMap","_NormalMap"})if(material.HasProperty(slot))material.SetTextureScale(slot,material.GetTextureScale(slot)*2.4f);}}
+                CarLacquer.Part? part=group.Texture!=""?null:group.Name=="Tire"?CarLacquer.Part.Tyre:group.Name=="BrakeDisc"?CarLacquer.Part.Disc:group.Role==CarModel.Role.TailLamp||group.Role==CarModel.Role.Indicator||group.Name.StartsWith("RearLightInner")?CarLacquer.Part.Lens:null;
+                var special=part!=null?CarLacquer.Make("Car "+group.Name,part.Value,new Color(group.R,group.G,group.B).gamma,group.Smoothness):null;
+                if(special!=null)material=special;
+                else if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,(group.Name==CarCabin.Lining&&style.Original?new Color(.46f,.44f,.42f):new Color(group.R*3,group.G*3,group.B*3)).gamma);if(group.Name==CarCabin.Lining&&material.HasProperty("_Smoothness")){material.SetFloat("_Smoothness",.08f);if(material.HasProperty("_NormalScale"))material.SetFloat("_NormalScale",.3f);foreach(string slot in new[]{"_BaseColorMap","_NormalMap"})if(material.HasProperty(slot))material.SetTextureScale(slot,material.GetTextureScale(slot)*2.4f);}}
                 else material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);
                 materials.Add(material);
-                foreach(var pair in new[]{("_Metallic",group.Metallic),("_Smoothness",group.Smoothness),("_Glossiness",group.Smoothness)})
+                if(special==null)foreach(var pair in new[]{("_Metallic",group.Metallic),("_Smoothness",group.Smoothness),("_Glossiness",group.Smoothness)})
                     if(material.HasProperty(pair.Item1))material.SetFloat(pair.Item1,pair.Item2);
                 if(group.Texture!="")
                 {

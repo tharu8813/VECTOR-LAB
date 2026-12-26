@@ -1,5 +1,6 @@
 #if UNITY_5_3_OR_NEWER
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using VectorLab.Game.Menu;
@@ -47,6 +48,60 @@ namespace VectorLab.Research
             else fuelHoldsCar=false;
         }
         private void ResetFuel(){fuel.Set(FuelTank.Start);fuelVisit.Reset();flapOpen=0;fuelToldLow=fuelToldEmpty=fuelTrigger=false;fuelReceipt=-99;}
+        private GameObject fuelGap,fuelLining;
+        // Pieces that lie on the bodywork, by the triangle under each of their corners: they bend with it.
+        private readonly List<(Mesh Mesh,(int A,int B,int C,float J,float K)[] On,float Above,float Along)> flapSkins=new List<(Mesh,(int,int,int,float,float)[],float,float)>();
+        private long flapBends;
+        private void BendFlap()
+        {
+            if(carView.Bends==flapBends)return;flapBends=carView.Bends;var v=carView.ShellVertices;var n=carView.ShellNormals;
+            foreach(var skin in flapSkins)
+            {
+                var place=new Vector3[skin.On.Length];var way=new Vector3[place.Length];
+                for(int i=0;i<place.Length;i++)
+                {
+                    var (a,b,c,j,k)=skin.On[i];way[i]=(n[a]*(1-j-k)+n[b]*j+n[c]*k).normalized;
+                    place[i]=v[a]*(1-j-k)+v[b]*j+v[c]*k-flapPlace+new Vector3(0,0,skin.Along)+way[i]*skin.Above;
+                }
+                skin.Mesh.vertices=place;skin.Mesh.normals=way;skin.Mesh.RecalculateBounds();
+            }
+        }
+        // A round piece of the bodywork at the flap, bent as the wing is there and so far outside it. Seen from the flap, its middle moved along the car.
+        private Mesh FlapSkin(string name,float inner,float outer,float above,float along)
+        {
+            const int around=48;int rings=inner>0?1:7;var body=carView.Shell;Vector3 Way(Vector3 a,Vector3 b,Vector3 c)=>Vector3.Cross(b-a,c-a);
+            var near=new List<(int A,int B,int C)>();
+            foreach(var g in body.Groups)
+            {
+                if(g.Role!=CarModel.Role.Paint&&g.Name!="Body trim")continue;
+                for(int t=0;t<g.Indices.Length;t+=3)
+                {
+                    int a=g.Indices[t],b=g.Indices[t+1],c=g.Indices[t+2];Vector3 lo=Vector3.Min(body.Vertices[a],Vector3.Min(body.Vertices[b],body.Vertices[c]))-flapPlace,hi=Vector3.Max(body.Vertices[a],Vector3.Max(body.Vertices[b],body.Vertices[c]))-flapPlace;
+                    if(lo.y<outer&&hi.y>-outer&&lo.z<outer&&hi.z>-outer&&lo.x<.12f&&Way(body.Vertices[a],body.Vertices[b],body.Vertices[c]).x<0)near.Add((a,b,c));
+                }
+            }
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var list=new List<int>();var on=new List<(int,int,int,float,float)>();float last=0;
+            void Point(float r,float angle)
+            {
+                float y=r*Mathf.Sin(angle),z=r*Mathf.Cos(angle);float best=float.MaxValue;var way=Vector3.left;var at=Vector2.zero;var under=on.Count>0?on[on.Count-1]:default;
+                foreach(var (a,b,c) in near)
+                {
+                    Vector3 p=body.Vertices[a]-flapPlace,q=body.Vertices[b]-flapPlace,s=body.Vertices[c]-flapPlace;float all=(q.y-p.y)*(s.z-p.z)-(q.z-p.z)*(s.y-p.y);if(Mathf.Abs(all)<1e-12f)continue;
+                    float j=((y-p.y)*(s.z-p.z)-(z-p.z)*(s.y-p.y))/all,k=((q.y-p.y)*(z-p.z)-(q.z-p.z)*(y-p.y))/all;if(j<-1e-4f||k<-1e-4f||j+k>1.0001f)continue;
+                    float x=p.x+(q.x-p.x)*j+(s.x-p.x)*k;if(x>=best)continue;best=x;under=(a,b,c,j,k);way=(body.Normals[a]*(1-j-k)+body.Normals[b]*j+body.Normals[c]*k).normalized;
+                    if(body.U!=null)at=new Vector2(body.U[a]*(1-j-k)+body.U[b]*j+body.U[c]*k,body.V[a]*(1-j-k)+body.V[b]*j+body.V[c]*k);
+                }
+                if(best==float.MaxValue)best=last;last=best;v.Add(new Vector3(best,y,z+along)+way*above);n.Add(way);uv.Add(at);on.Add(under);
+            }
+            for(int r=0;r<=rings;r++)for(int i=0;i<=around;i++)Point(inner+(outer-inner)*r/rings,i*2*Mathf.PI/around);
+            for(int r=0;r<rings;r++)for(int i=0;i<around;i++)
+            {
+                int a=r*(around+1)+i,b=a+around+1;
+                foreach(var (x,y,z) in new[]{(a,b,b+1),(a,b+1,a+1)}){bool turned=Way(v[x],v[y],v[z]).x>0;list.Add(x);list.Add(turned?z:y);list.Add(turned?y:z);}
+            }
+            var mesh=new Mesh{name=name,vertices=v.ToArray(),normals=n.ToArray(),uv=uv.ToArray(),triangles=list.ToArray()};mesh.RecalculateBounds();
+            if(near.Count>0){flapSkins.Add((mesh,on.ToArray(),above,along));flapBends=-1;}return mesh;
+        }
         // Middle of the flap on the map, and the way out of the car there.
         private Vector3 FlapNow(out Vector3 outward)
         {
@@ -145,7 +200,7 @@ namespace VectorLab.Research
             if(carView==null){cityView?.TakeNozzle(-1,false);if(fuelRoot!=null)fuelRoot.SetActive(false);return;}
             if(fuelRoot==null)
             {
-                fuelText=null;
+                fuelText=null;FlapNow(out _);
                 fuelRoot=new GameObject("Refuelling");fuelRoot.transform.SetParent(transform,false);
                 GameObject Part(Transform parent,string name,Material look,Mesh mesh)
                 {
@@ -161,9 +216,10 @@ namespace VectorLab.Research
                 Part(fuelHole.transform,"Neck",metal,Turned("Fuel neck",b=>b.Rod(new Vector3(0,.006f,0),new Vector3(0,.018f,0),.031f,.030f,30)));
                 Part(fuelHole.transform,"Hole",FuelMaterial("Fuel hole",new Color(.004f,.004f,.004f)),Turned("Fuel hole",b=>b.Rod(new Vector3(0,.018f,0),new Vector3(0,.0186f,0),.024f,.024f,26)));
                 fuelLid=new GameObject("Fuel flap");fuelLid.transform.SetParent(fuelRoot.transform,false);var paint=carView.Paint;
-                Part(fuelLid.transform,"Fuel lid",paint!=null?paint:FuelMaterial("Fuel lid",new Color(.5f,.5f,.5f)),Turned("Fuel lid",b=>b.Rod(new Vector3(-.003f,0,-.08f),new Vector3(.003f,0,-.08f),.0765f,.0775f,40)));
+                Part(fuelLid.transform,"Fuel lid",paint!=null?paint:FuelMaterial("Fuel lid",new Color(.5f,.5f,.5f)),FlapSkin("Fuel lid",0,.0765f,.0016f,-.08f));
+                fuelGap=Part(fuelRoot.transform,"Fuel gap",plastic,FlapSkin("Fuel gap",.0755f,.0792f,.0007f,0));
                 // Inside of the lid: its lining, the arm of the hinge and the cap in its holder.
-                Part(fuelLid.transform,"Lining",plastic,Turned("Fuel lining",b=>
+                fuelLining=Part(fuelLid.transform,"Lining",plastic,Turned("Fuel lining",b=>
                 {
                     b.Rod(new Vector3(.003f,0,-.08f),new Vector3(.006f,0,-.08f),.070f,.066f,36);b.Rod(new Vector3(.008f,0,-.03f),new Vector3(.020f,0,.004f),.009f,.009f,10);
                     b.Rod(new Vector3(.006f,0,-.085f),new Vector3(.024f,0,-.085f),.034f,.032f,28);b.Box(.024f,.036f,-.028f,.028f,-.090f,-.080f);
@@ -178,12 +234,13 @@ namespace VectorLab.Research
                 fuelHose=new GameObject("Hose").AddComponent<LineRenderer>();fuelHose.transform.SetParent(fuelRoot.transform,false);fuelHose.useWorldSpace=false;fuelHose.positionCount=hosePoints.Length;
                 fuelHose.widthMultiplier=.030f;fuelHose.numCornerVertices=3;fuelHose.sharedMaterial=FuelMaterial("Hose",black);
             }
-            fuelRoot.SetActive(true);var flap=FlapNow(out var outward);carView.Cabin(out _,out var turn);
+            fuelRoot.SetActive(true);BendFlap();var flap=FlapNow(out var outward);carView.Cabin(out _,out var turn);
             flapOpen=Mathf.MoveTowards(flapOpen,fuelVisit.Flap?1:0,dt*2.6f);float open=flapOpen*flapOpen*(3-2*flapOpen);
             // Rounded wing: the lid leans in a little at the top.
             fuelHole.transform.localPosition=flap+outward*.001f;fuelHole.transform.localRotation=turn*Quaternion.Euler(0,0,90);fuelHole.SetActive(open>.02f);
             fuelLid.transform.localPosition=flap+turn*new Vector3(0,0,.08f);fuelLid.transform.localRotation=turn*Quaternion.Euler(0,-105*open,0);
-            fuelLid.SetActive(open>.02f||CityActive);
+            fuelLid.SetActive(open>.02f||CityActive);fuelLining.SetActive(open>.02f);
+            fuelGap.transform.localPosition=flap;fuelGap.transform.localRotation=turn;fuelGap.SetActive(CityActive);
             DrawFigures();
             bool out_=fuelVisit.Busy;fuelNozzle.SetActive(out_);fuelHose.gameObject.SetActive(out_);
             if(footView!=null)footView.Hand(PlaceHand);
@@ -252,7 +309,7 @@ namespace VectorLab.Research
         }
         private void ReleaseFuel()
         {
-            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=fuelFigureItem=null;if(fuelFigures!=null)Destroy(fuelFigures);fuelFigures=null;foreach(var m in fuelMeshes)if(m!=null)Destroy(m);fuelMeshes.Clear();flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
+            if(fuelRoot!=null){fuelRoot.SetActive(false);Destroy(fuelRoot);}fuelRoot=fuelFigureItem=null;if(fuelFigures!=null)Destroy(fuelFigures);fuelFigures=null;foreach(var m in fuelMeshes)if(m!=null)Destroy(m);fuelMeshes.Clear();flapSkins.Clear();flapReady=false;foreach(var m in fuelMaterials.Values)if(m!=null)Destroy(m);fuelMaterials.Clear();
             if(fuelVoice!=null)fuelVoice.Stop();
         }
 

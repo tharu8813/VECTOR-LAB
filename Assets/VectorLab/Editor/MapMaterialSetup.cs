@@ -93,7 +93,7 @@ namespace VectorLab
             Cast(Make("Gutter","Gutter",0,.24f,"CastDetail"),.08f,5);
             Wet("WetGutter","Gutter","GutterMask",0,"CastDetail",new Vector2(.08f,5));
             // Lacquer over metal flakes: a dull metallic coat under a clear one.
-            var lacquer=Make("CarPaint","Paint",0,.58f,metallic:.5f);lacquer.SetTexture("_BaseColorMap",null);lacquer.SetFloat("_CoatMask",1);lacquer.SetFloat("_IridescenceMask",0);lacquer.SetFloat("_IridescenceThickness",0);
+            var lacquer=Make("CarPaint","Paint",0,.58f,metallic:.5f);lacquer.SetTexture("_BaseColorMap",null);lacquer.SetFloat("_CoatMask",1);lacquer.SetFloat("_IridescenceMask",0);lacquer.SetFloat("_Thickness",0);lacquer.SetFloat("_IridescenceThickness",0);
             Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
             Make("Bark","Bark",.8f,.12f,normal:"BarkNormal").SetTextureScale("_BaseColorMap",new Vector2(1/.8f,1/1.6f));Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
             Make("Paint","Paint",4,.34f,"AsphaltDetail",3.2f);
