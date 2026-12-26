@@ -210,7 +210,7 @@ namespace VectorLab.Research
 
         private void DrawGuideList(float w,float h,bool foot)
         {
-            if(radialOpen||centerScreenOpen||InShop||menuCheck)return;
+            if(radialOpen||InShop||menuCheck)return;
             if(Mathf.Abs(DrivingForwardSpeed)>2)departed=true;
             bool pad=menuPadUsed,kr=PlayerKorean;
             string Key(DriveKey key)=>MenuText.KeyLabel(gameSettings.Key(key),kr);

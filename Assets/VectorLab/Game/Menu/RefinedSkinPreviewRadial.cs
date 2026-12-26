@@ -5,16 +5,15 @@ using VectorLab.Game.Menu;
 
 namespace VectorLab.Research
 {
-    // Controller chord & multi-tap engine + sleek segmented radial menu + Tesla-style Center Display:
+    // Controller chord & multi-tap engine + sleek segmented radio radial menu:
     // - D-Pad Down (hold) + A/B/X/Y/LB/RB/View/Menu/L3/R3: wipers, washer, lights, defroster, power, drift, bag, map, HUD, time
     // - D-Pad Left / Right: 1x turn signal, 2x front window, 3x rear window, hold = gear lever
-    // - D-Pad Up: tap = hazards, hold = segmented Radio/Media & Center Display radial wheel (release or A to pick)
-    // - Tesla-style Center Display: interactive Navigation, Radio, and Music tablet (Mouse + Gamepad)
+    // - D-Pad Up: tap = hazards, hold = segmented Radio & Media radial wheel (release or A to pick)
     public sealed partial class RefinedSkinPreview
     {
-        private bool radialOpen,padDownChord,centerScreenOpen;
-        private int radialPick,centerTab,centerFocus;
-        private float radialAnim,centerNavSideBefore,centerNavUpBefore;
+        private bool radialOpen,padDownChord;
+        private int radialPick;
+        private float radialAnim;
         private float dpadUpHeld,dpadSideHeld;
         private bool dpadUpConsumed,dpadSideHeldFired;
         private int dpadLeftTaps,dpadRightTaps;
@@ -63,26 +62,18 @@ namespace VectorLab.Research
             Toast(UiIcon.Sound,(PlayerKorean?"라디오 볼륨  ":"Radio volume  ")+Mathf.RoundToInt(gameSettings.RadioVolume*100)+"%");
         }
 
-        private void OpenCenterScreen(int tab=0)
-        {
-            if(OnFoot)return;
-            centerScreenOpen=true;centerTab=Mathf.Clamp(tab,0,2);centerFocus=0;
-            screenTouched=Time.unscaledTime;
-            HoldMouse(false);
-        }
-
         private RadialItem[] RadioRadialItems()
         {
             string vol=gameSettings!=null?Mathf.RoundToInt(gameSettings.RadioVolume*100)+"%":"";
             bool radOn=radio!=null&&radio.On;
             return new[]
             {
-                new RadialItem(PlayerKorean?"센터 화면":"Display",PlayerKorean?"라디오·음악·내비":"Nav·Media",()=>OpenCenterScreen(0)),
+                new RadialItem(PlayerKorean?"라디오":"Radio",RadialOnOff(radOn),()=>Touch(0,()=>{MusicOff();SwitchRadio();})),
                 new RadialItem(PlayerKorean?"다음 방송/곡":"Next","",()=>{if(musicOn)TurnMusic(1);else Touch(1,()=>TurnRadio(1));}),
                 new RadialItem(PlayerKorean?"볼륨 +":"Vol +",vol,()=>StepRadioVolume(.15f)),
                 new RadialItem(PlayerKorean?"내 음악":"Music",RadialOnOff(musicOn),PressMusic),
                 new RadialItem(PlayerKorean?"볼륨 -":"Vol -",vol,()=>StepRadioVolume(-.15f)),
-                new RadialItem(PlayerKorean?"라디오":"Radio",RadialOnOff(radOn),()=>Touch(0,()=>{MusicOff();SwitchRadio();})),
+                new RadialItem(PlayerKorean?"이전 방송/곡":"Prev","",()=>{if(musicOn)TurnMusic(-1);else Touch(-1,()=>TurnRadio(-1));}),
             };
         }
 
@@ -93,38 +84,10 @@ namespace VectorLab.Research
 
             if(menuCheck||menu==null||menu.Open||InShop||padDraft!=null||!running)
             {
-                radialOpen=false;padDownChord=false;padWashHeld=false;centerScreenOpen=false;
+                radialOpen=false;padDownChord=false;padWashHeld=false;
                 dpadUpHeld=dpadSideHeld=0;dpadUpConsumed=dpadSideHeldFired=false;
                 dpadLeftTaps=dpadRightTaps=0;dpadLeftTimer=dpadRightTimer=0;
                 padSidePrev=padUpPrev=0;return false;
-            }
-            if(OnFoot&&centerScreenOpen)centerScreenOpen=false;
-
-            // ---- 0. Tesla-style Center Display interactive input ----
-            if(centerScreenOpen)
-            {
-                HoldMouse(false);
-                if(Input.GetKeyDown(KeyCode.Escape)||PadButtonDown(0,1)||PadPressed(PadAction.Pause))
-                {centerScreenOpen=false;return true;}
-                if(PadButtonDown(0,4)||Input.GetKeyDown(KeyCode.Q)){centerTab=(centerTab+2)%3;centerFocus=0;}
-                if(PadButtonDown(0,5)||Input.GetKeyDown(KeyCode.E)){centerTab=(centerTab+1)%3;centerFocus=0;}
-                int count=CenterScreenActions(centerTab).Length;
-                if(centerFocus>=count)centerFocus=0;
-                float sx=gamepadEnabled&&gamepadArmed?PadAxis(0,0):0,sy=gamepadEnabled&&gamepadArmed?PadAxis(0,1):0;
-                float dx=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices?DPad(5):0;
-                float dy=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices?DPad(6):0;
-                float navX=Mathf.Abs(dx)>.5f?dx:sx,navY=Mathf.Abs(dy)>.5f?-dy:sy;
-                if(navX>.55f&&centerNavSideBefore<=.55f||Input.GetKeyDown(KeyCode.RightArrow)||Input.GetKeyDown(KeyCode.D))centerFocus=(centerFocus+1)%count;
-                else if(navX<-.55f&&centerNavSideBefore>=-.55f||Input.GetKeyDown(KeyCode.LeftArrow)||Input.GetKeyDown(KeyCode.A))centerFocus=(centerFocus+count-1)%count;
-                if(navY>.55f&&centerNavUpBefore<=.55f||Input.GetKeyDown(KeyCode.DownArrow)||Input.GetKeyDown(KeyCode.S))centerFocus=(centerFocus+1)%count;
-                else if(navY<-.55f&&centerNavUpBefore>=-.55f||Input.GetKeyDown(KeyCode.UpArrow)||Input.GetKeyDown(KeyCode.W))centerFocus=(centerFocus+count-1)%count;
-                centerNavSideBefore=navX;centerNavUpBefore=navY;
-                if(PadButtonDown(0,0)||Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.Space))
-                {
-                    var acts=CenterScreenActions(centerTab);
-                    if(centerFocus>=0&&centerFocus<acts.Length)acts[centerFocus].Run?.Invoke();
-                }
-                return true;
             }
 
             bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices;
@@ -167,7 +130,7 @@ namespace VectorLab.Research
                     if(PadButtonDown(0,4))SwitchPower();
                     if(PadButtonDown(0,5))ToggleDriftMode();
                     if(PadButtonDown(0,6)&&!mending&&SpatialSpeed<25)OpenBag();
-                    if(PadButtonDown(0,7))OpenCenterScreen(0);
+                    if(PadButtonDown(0,7)&&HasTown)OpenTownMap();
                     if(PadButtonDown(0,8))showDrivingHud=!showDrivingHud;
                     if(PadButtonDown(0,9)&&spatialDrivingMode)SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
                 }
@@ -276,127 +239,6 @@ namespace VectorLab.Research
             return false;
         }
 
-        // ---- Tesla-style Center Display actions & drawing ----
-
-        private RadialItem[] CenterScreenActions(int tab)
-        {
-            bool kr=PlayerKorean;
-            if(tab==0) // Navigation
-            {
-                return new[]
-                {
-                    new RadialItem(kr?"전체 지도 · 목적지 선택":"Open Full Map","",()=>{centerScreenOpen=false;if(HasTown)OpenTownMap();}),
-                    new RadialItem(kr?"라디오 탭":"Radio Tab","",()=>{centerTab=1;centerFocus=0;}),
-                    new RadialItem(kr?"음악 탭":"Music Tab","",()=>{centerTab=2;centerFocus=0;}),
-                    new RadialItem(kr?"닫기":"Close","",()=>{centerScreenOpen=false;}),
-                };
-            }
-            if(tab==1) // Radio
-            {
-                bool on=radio!=null&&radio.On;
-                return new[]
-                {
-                    new RadialItem(on?(kr?"라디오 끄기":"Radio Off"):(kr?"라디오 켜기":"Radio On"),RadialOnOff(on),()=>Touch(0,()=>{MusicOff();SwitchRadio();})),
-                    new RadialItem(kr?"이전 방송국":"Previous Station","",()=>Touch(-1,()=>TurnRadio(-1))),
-                    new RadialItem(kr?"다음 방송국":"Next Station","",()=>Touch(1,()=>TurnRadio(1))),
-                    new RadialItem(kr?"볼륨 낮추기":"Volume -","",()=>StepRadioVolume(-.15f)),
-                    new RadialItem(kr?"볼륨 높이기":"Volume +","",()=>StepRadioVolume(.15f)),
-                };
-            }
-            // Music
-            return new[]
-            {
-                new RadialItem(musicOn?(kr?"재생 / 일시정지":"Play / Pause"):(kr?"내 음악 켜기":"Music On"),RadialOnOff(musicOn),PressMusic),
-                new RadialItem(kr?"이전 곡":"Previous Track","",()=>TurnMusic(-1)),
-                new RadialItem(kr?"다음 곡":"Next Track","",()=>TurnMusic(1)),
-                new RadialItem(kr?"볼륨 낮추기":"Volume -","",()=>StepRadioVolume(-.15f)),
-                new RadialItem(kr?"볼륨 높이기":"Volume +","",()=>StepRadioVolume(.15f)),
-            };
-        }
-
-        private void DrawCenterScreen()
-        {
-            if(!centerScreenOpen||menuCheck||menu==null||menu.Open)return;
-            PrepareMenuStyles();
-            bool kr=PlayerKorean;
-            float w=Screen.width/menuScale,h=Screen.height/menuScale;
-            const float sw=640f,sh=360f;
-            float x=(w-sw)*.5f,y=(h-sh)*.5f;
-
-            // Tablet bezel & dark glass body.
-            UiBox(x-6,y-6,sw+12,sh+12,new Color(.03f,.035f,.045f,.96f),18);
-            UiOutline(x-6,y-6,sw+12,sh+12,new Color(1,1,1,.18f),18,1.5f);
-            UiBox(x,y,sw,sh,new Color(.06f,.075f,.095f,.96f),14);
-
-            // Top status bar.
-            UiBox(x,y,sw,38,new Color(.035f,.045f,.06f,.95f),14);
-            var alignCard=menuCard.alignment;var alignState=stateStyle.alignment;var alignLabel=menuLabel.alignment;
-            stateStyle.alignment=TextAnchor.MiddleLeft;
-            UiLabel(Scaled(x+16,y+6,240,26),kr?"차량 센터 디스플레이":"Center Display",menuLabel,UiText);
-            stateStyle.alignment=TextAnchor.MiddleRight;
-            string vol=gameSettings!=null?Mathf.RoundToInt(gameSettings.RadioVolume*100)+"%":"";
-            UiLabel(Scaled(x+sw-220,y+6,204,26),(kr?"볼륨 ":"Vol ")+vol+"  ·  "+PlayerText("Time."+TimeOfDay),stateStyle,UiMuted);
-
-            // Main content area: left live map (on Nav tab) or now-playing card, right interactive controls.
-            float bodyY=y+48,bodyH=sh-106;
-            float leftW=290f,rightX=x+leftW+24f,rightW=sw-leftW-40f;
-            UiBox(x+14,bodyY,leftW,bodyH,new Color(.035f,.045f,.06f,.9f),10);
-            if(centerTab==0&&CityMap)
-            {
-                var me=MapPlace;var up=MapForward;float metres=MapMetres(Mathf.Abs(DrivingForwardSpeed))*.95f;
-                PaintTown(x+18,bodyY+4,leftW-8,bodyH-8,new Vector2((float)me.X,(float)me.Z)+up*(bodyH*.18f*metres),up,metres,false);
-            }
-            else
-            {
-                menuCard.alignment=TextAnchor.MiddleCenter;stateStyle.alignment=TextAnchor.MiddleCenter;
-                string head=centerTab==0?(kr?"내비게이션":"Navigation"):centerTab==1?(kr?"FM / 인터넷 라디오":"Radio"):(kr?"내 음악 플레이어":"Music Player");
-                string info=centerTab==1?(radio!=null&&radio.On?RadioName:(kr?"꺼짐":"Off")):centerTab==2?(musicOn?(kr?"재생 중":"Playing"):(kr?"꺼짐":"Off")):(Guiding?Far(guide.Left):(kr?"목적지 없음":"No route"));
-                UiLabel(Scaled(x+24,bodyY+64,leftW-20,30),head,menuCard,UiMark);
-                UiLabel(Scaled(x+24,bodyY+104,leftW-20,28),info,menuLabel,UiText);
-                // Volume bar.
-                float v=gameSettings!=null?gameSettings.RadioVolume:.6f;
-                UiBox(x+44,bodyY+162,leftW-60,8,new Color(1,1,1,.14f),4);
-                UiBox(x+44,bodyY+162,(leftW-60)*v,8,UiMark,4);
-            }
-
-            // Right side interactive buttons.
-            var acts=CenterScreenActions(centerTab);
-            float btnH=38f,gap=8f,by=bodyY+4;
-            menuLabel.alignment=TextAnchor.MiddleLeft;stateStyle.alignment=TextAnchor.MiddleRight;
-            for(int i=0;i<acts.Length;i++)
-            {
-                bool sel=i==centerFocus;
-                Rect r=Scaled(rightX,by,rightW,btnH);
-                UiBox(rightX,by,rightW,btnH,sel?UiMark:new Color(.11f,.13f,.17f,.92f),9);
-                if(!sel)UiOutline(rightX,by,rightW,btnH,new Color(1,1,1,.10f),9,1f);
-                Color fg=sel?new Color(.05f,.06f,.08f,1):UiText;
-                UiLabel(Scaled(rightX+14,by,rightW-86,btnH),acts[i].Title,menuLabel,fg);
-                if(!string.IsNullOrEmpty(acts[i].State))
-                    UiLabel(Scaled(rightX+rightW-76,by,64,btnH),acts[i].State,stateStyle,sel?fg:UiMuted);
-                if(Event.current.type==EventType.MouseDown&&Event.current.button==0&&r.Contains(Event.current.mousePosition))
-                {centerFocus=i;acts[i].Run?.Invoke();Event.current.Use();}
-                by+=btnH+gap;
-            }
-
-            // Bottom Tesla-style dock with 3 tabs.
-            float dockY=y+sh-48;
-            UiBox(x,dockY,sw,48,new Color(.035f,.045f,.06f,.96f),14);
-            string[] tabs=kr?new[]{"내비게이션","라디오","음악"}:new[]{"Navigation","Radio","Music"};
-            float tw=140f,tx=x+(sw-tw*3-16)*.5f;
-            menuLabel.alignment=TextAnchor.MiddleCenter;
-            for(int t=0;t<3;t++)
-            {
-                bool active=t==centerTab;
-                Rect tr=Scaled(tx,dockY+7,tw,34);
-                UiBox(tx,dockY+7,tw,34,active?UiMark:new Color(.10f,.12f,.16f,.9f),8);
-                UiLabel(tr,tabs[t],menuLabel,active?new Color(.05f,.06f,.08f,1):UiText);
-                if(Event.current.type==EventType.MouseDown&&Event.current.button==0&&tr.Contains(Event.current.mousePosition))
-                {centerTab=t;centerFocus=0;Event.current.Use();}
-                tx+=tw+8;
-            }
-            menuCard.alignment=alignCard;stateStyle.alignment=alignState;menuLabel.alignment=alignLabel;
-        }
-
         // ---- Procedural high-res segmented radial wheel textures ----
 
         private void EnsureRadialTextures()
@@ -459,7 +301,6 @@ namespace VectorLab.Research
 
         private void DrawRadialMenu()
         {
-            if(centerScreenOpen){DrawCenterScreen();return;}
             if(radialAnim<=.01f||menuCheck||menu==null||menu.Open)return;
             PrepareMenuStyles();EnsureRadialTextures();
             float ease=1-(1-radialAnim)*(1-radialAnim);
@@ -492,7 +333,7 @@ namespace VectorLab.Research
                 var alignCard=menuCard.alignment;var alignState=stateStyle.alignment;var alignLabel=menuLabel.alignment;
                 menuCard.alignment=TextAnchor.MiddleCenter;stateStyle.alignment=TextAnchor.MiddleCenter;menuLabel.alignment=TextAnchor.MiddleCenter;
 
-                string topTitle=PlayerKorean?"라디오 · 센터 화면":"Radio & Display";
+                string topTitle=PlayerKorean?"라디오 · 미디어":"Radio & Media";
                 string midTitle=radialPick>=0&&radialPick<count?items[radialPick].Title:(PlayerKorean?"스틱으로 선택":"Aim with stick");
                 string subState=radialPick>=0&&radialPick<count?items[radialPick].State:(PlayerKorean?"떼면 실행":"Release to pick");
                 UiLabel(Scaled(cx-72,cy-36,144,18),topTitle,stateStyle,new Color(UiMark.r,UiMark.g,UiMark.b,ease));
