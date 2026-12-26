@@ -150,13 +150,13 @@ namespace VectorLab.Research
             var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
             street=new Light[lights!=null?14:0];beams=new Light[lights!=null?4:0];
             for(int i=0;i<street.Length;i++)
-            {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
+            {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down,true);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
             // Under the roof of the petrol station, and one at its shop.
             station=new Light[lights!=null?6:0];
             for(int i=0;i<station.Length;i++)
             {
                 var at=StationLamp(SpatialCityStation.Sites[0],i);
-                station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
+                station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down,i<4);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
             BuildHalls(lights);
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}

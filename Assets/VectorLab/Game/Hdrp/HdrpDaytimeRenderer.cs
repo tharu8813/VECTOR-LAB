@@ -219,12 +219,13 @@ namespace VectorLab.Game
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);
         public void SetTailLight(Light light,float strength)=>light.intensity=45*strength;
-        public Light CreateFloodLight(Transform parent,Vector3 position,Vector3 direction)
+        public Light CreateFloodLight(Transform parent,Vector3 position,Vector3 direction,bool shadows=false)
         {
             var light=Lamp(parent,"Flood light",LightType.Spot,new Color(1,.84f,.6f),12000,130,60);
             light.transform.localPosition=position;light.transform.localRotation=Quaternion.LookRotation(direction,Vector3.up);
-            return light;
+            if(shadows)LampShadows.Add(light);return light;
         }
+        public void LampsShade(bool on)=>LampShadows.Off=!on;
         public Light CreateMarkerLight(Transform parent,Vector3 position,Color color)
         {
             var light=Lamp(parent,"Marker light",LightType.Point,color,14,0,7);

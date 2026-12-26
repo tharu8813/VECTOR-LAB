@@ -1935,7 +1935,7 @@ namespace VectorLab.Research
             mapLights.Clear();mapLightFull.Clear();
             if(DaytimeRenderer==null)return;
             foreach(var lamp in SpatialRunwayScenery.FloodLights)
-                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,lamp.Position,lamp.Direction));
+                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,lamp.Position,lamp.Direction,true));
             foreach(var piece in SpatialRunwayScenery.Pieces)
                 if(piece.Kind>=SpatialRunwayScenery.Part.WhiteLight&&piece.Kind<=SpatialRunwayScenery.Part.RedLight)
                     mapLights.Add(DaytimeRenderer.CreateMarkerLight(roadObject.transform,(piece.Min+piece.Max)*.5f+Vector3.up*.5f,colors[(int)piece.Kind]));

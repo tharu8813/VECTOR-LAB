@@ -25,6 +25,8 @@ namespace VectorLab.Research
             public Vector3? Person;
             // The eye swings about what it looks at and comes back; then nothing may go on changing.
             public bool Swing;
+            // The first lamp of the map stands beside the car; the lamps throw no shadows.
+            public bool Lamp,Plain;
         }
         private static readonly Stop[] Stops=
         {
@@ -59,6 +61,11 @@ namespace VectorLab.Research
             new Stop{Name="23-garage-post",Swing=true,Eye=new Vector3(261.1f,2.1f,-24.8f),Aim=new Vector3(252.4f,1.5f,-28),Person=new Vector3(256.6f,.9f,-26.5f)},
             new Stop{Name="24-garage-middle",Eye=new Vector3(258.6f,1.9f,-26.4f),Aim=new Vector3(252.4f,1.5f,-28),Person=new Vector3(256.6f,.9f,-26.5f)},
             new Stop{Name="27-swing",Car=true,Swing=true,Eye=new Vector3(-3.4f,.9f,-3.2f),Aim=new Vector3(-.2f,.1f,.3f),Person=new Vector3(0,0,0)},
+            // The lamps at night, with and without their shadows: a flood lamp of the hangars brought to the car, and the street.
+            new Stop{Name="28-yard",Map=SpatialMap.Runway,Car=true,Lamp=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(6,3.4f,-6),Aim=new Vector3(.8f,0,0)},
+            new Stop{Name="28-yard-plain",Map=SpatialMap.Runway,Car=true,Lamp=true,Plain=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(6,3.4f,-6),Aim=new Vector3(.8f,0,0)},
+            new Stop{Name="29-street-night",Car=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-5.5f,2.4f,-5),Aim=new Vector3(-.8f,0,.3f)},
+            new Stop{Name="29-street-plain",Car=true,Plain=true,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-5.5f,2.4f,-5),Aim=new Vector3(-.8f,0,.3f)},
             new Stop{Name="22-rolled-below",Map=SpatialMap.Runway,Car=true,Eye=new Vector3(-3.6f,1.0f,1.6f),Aim=new Vector3(0,.35f,0)},
         };
         private static readonly string[] Counted={"Draw Calls Count","Batches Count","SetPass Calls Count","Triangles Count","Shadow Casters Count","Used Textures Bytes","Render Textures Bytes","Video Memory Bytes","GC Allocated In Frame"};
@@ -83,6 +90,8 @@ namespace VectorLab.Research
                 if(stop.Car){var turn=Quaternion.LookRotation(new Vector3(DrivingHeading.x,0,DrivingHeading.z));cityEye=DrivingCenter+turn*stop.Eye;cityAim=DrivingCenter+turn*stop.Aim;if(MeadowActive)MeadowSpot();}
                 if(stop.Park){var site=Array.Find(SpatialCityParking.Sites,s=>s.Tall);cityEye=site.At(stop.Eye.x,stop.Eye.z,SpatialCityParking.Height(0)+stop.Eye.y);cityAim=site.At(stop.Aim.x,stop.Aim.z,SpatialCityParking.Height(0)+stop.Aim.y);}
                 steering=stop.Turned;if(stop.Cabin&&carView!=null){carView.Cabin(out var at,out var turned);cityEye=at+turned*stop.Eye;cityAim=at+turned*stop.Aim;}
+                if(stop.Lamp&&mapLights.Count>0){mapLights[0].transform.position=DrivingCenter+new Vector3(-9,9.5f,2);mapLights[0].transform.rotation=Quaternion.LookRotation(new Vector3(1.4f,-1,0));}
+                DaytimeRenderer.LampsShade(!stop.Plain);
                 cameraSnap=true;
                 // The sky, the exposure and everything that looks back at earlier frames settle.
                 for(int i=0;i<150;i++)yield return null;

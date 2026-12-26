@@ -44,8 +44,8 @@ namespace VectorLab.Research
             // Under the roofs on both sides of the main straight.
             foreach(float z in new[]{-90f,0,90})
             {
-                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,new Vector3(-15.8f,10.3f,z),new Vector3(1.4f,-1,0).normalized));
-                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,new Vector3(27.2f,7.9f,z),new Vector3(-1.4f,-1,0).normalized));
+                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,new Vector3(-15.8f,10.3f,z),new Vector3(1.4f,-1,0).normalized,true));
+                mapLights.Add(DaytimeRenderer.CreateFloodLight(roadObject.transform,new Vector3(27.2f,7.9f,z),new Vector3(-1.4f,-1,0).normalized,true));
             }
             ShowMapLights();
         }

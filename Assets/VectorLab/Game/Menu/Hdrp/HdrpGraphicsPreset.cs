@@ -26,6 +26,9 @@ namespace VectorLab.Game
         public static bool Bounced { get; private set; }
         // Whether lamps and the sun light up the mist.
         public static bool Shafts { get; private set; }
+        // How many lamps of the map throw shadows, and the camera they are chosen for.
+        public static int ShadowLamps { get; private set; }
+        public static Camera Eye { get; private set; }
         private MotionBlur blur;
         private GlobalIllumination glow;
         private readonly HdrpSurroundings around=new HdrpSurroundings();
@@ -72,7 +75,7 @@ namespace VectorLab.Game
         }
         public void Apply(GraphicsOptions picture,Camera camera,bool rain)
         {
-            if(camera==null)return;
+            if(camera==null)return;Eye=camera;ShadowLamps=picture.Shadows==DetailLevel.High?2:picture.Shadows==DetailLevel.Medium?1:0;
             if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
             data.antialiasing=picture.AntiAliasing==AntiAliasing.Off?HDAdditionalCameraData.AntialiasingMode.None:
                 picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:

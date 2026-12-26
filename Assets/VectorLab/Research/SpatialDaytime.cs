@@ -35,8 +35,10 @@ namespace VectorLab.Research
         // Red light on the road behind the car; strength 0 to 1.
         Light CreateTailLight(Transform parent);
         void SetTailLight(Light light,float strength);
-        // Lamps of a map, lit after sunset.
-        Light CreateFloodLight(Transform parent,Vector3 position,Vector3 direction);
+        // Lamps of a map, lit after sunset. Of those that throw shadows only the nearest do.
+        Light CreateFloodLight(Transform parent,Vector3 position,Vector3 direction,bool shadows=false);
+        // For comparing pictures: off, no lamp throws a shadow.
+        void LampsShade(bool on);
         Light CreateMarkerLight(Transform parent,Vector3 position,Color color);
         void Release();
     }
