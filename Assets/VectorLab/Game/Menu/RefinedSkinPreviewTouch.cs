@@ -265,9 +265,9 @@ namespace VectorLab.Research
 
         // ---- Search ----
 
-        private readonly struct Found{public readonly string Id;public readonly TrafficVector At;public readonly double Far;public Found(string id,TrafficVector at,double far){Id=id;At=at;Far=far;}}
+        private readonly struct Found{public readonly string Id,Name;public readonly TrafficVector At;public readonly double Far;public Found(string id,string name,TrafficVector at,double far){Id=id;Name=name;At=at;Far=far;}}
         private readonly List<Found> foundList=new List<Found>();private string foundFor;private float foundAt=-9;
-        private void GoPlace(string id){if(TownGoal(id,out var at))GoFound(new Found(id,at,0));}
+        private void GoPlace(string id){if(TownGoal(id,out var at))GoFound(new Found(id,PlaceName(id,at),at,0));}
         private void GoFound(Found to)
         {
             if(!GuideTo(to.At))return;findRecent.Remove(to.Id);findRecent.Insert(0,to.Id);if(findRecent.Count>4)findRecent.RemoveAt(4);findKeys="";mapPan=Vector2.zero;GoApp(CarApp.Map);
@@ -278,9 +278,10 @@ namespace VectorLab.Research
             if(foundFor==findKeys&&Time.unscaledTime-foundAt<1.5f)return foundList;foundFor=findKeys;foundAt=Time.unscaledTime;foundList.Clear();if(!CityMap)return foundList;var me=MapPlace;
             foreach(string id in TownIds())
             {
-                if(id=="Car"||findKeys!=""&&!HangulKeys.Found(MenuText.Get("Town."+id,true),findKeys)&&!HangulKeys.Found(MenuText.Get("Town."+id,false),findKeys))continue;
-                if(findKeys==""){if(TownGoal(id,out var at))foundList.Add(new Found(id,at,(at-me).Length));continue;}
-                TownSpots(id,(x,z)=>{var p=new TrafficVector(x,z);foundList.Add(new Found(id,p,(p-me).Length));});
+                if(id=="Car")continue;bool kind=findKeys==""||HangulKeys.Found(MenuText.Get("Town."+id,true),findKeys)||HangulKeys.Found(MenuText.Get("Town."+id,false),findKeys);
+                if(findKeys==""){if(TownGoal(id,out var at))foundList.Add(new Found(id,PlaceName(id,at),at,(at-me).Length));continue;}
+                // By its own name too.
+                TownSpots(id,(x,z)=>{var p=new TrafficVector(x,z);var spot=SpotAt(id,p);if(kind||spot!=null&&(HangulKeys.Found(spot.Korean,findKeys)||HangulKeys.Found(spot.English,findKeys)))foundList.Add(new Found(id,PlaceName(id,p),p,(p-me).Length));});
             }
             int Lately(Found f){int at=findKeys==""?findRecent.IndexOf(f.Id):-1;return at<0?99:at;}
             foundList.Sort((a,b)=>{int l=Lately(a).CompareTo(Lately(b));return l!=0?l:a.Far.CompareTo(b.Far);});if(foundList.Count>40)foundList.RemoveRange(40,foundList.Count-40);return foundList;
@@ -295,7 +296,7 @@ namespace VectorLab.Research
             for(int i=0;i<rows&&findFrom+i<all.Count;i++)
             {
                 var f=all[findFrom+i];float y=54+i*row,wide=list-18-(all.Count>rows?36:0);string id="place"+i;bool lit=TouchLit(id);UiBox(12,y,wide,row-4,Color.Lerp(c.Card,c.Ink,lit?.14f:0),8);if(lit&&menuPadUsed)UiOutline(12,y,wide,row-4,c.Ink,8,2);
-                Write(24,y,wide-92,row-4,PlayerText("Town."+f.Id),15,c.Ink);Write(12+wide-84,y,74,row-4,Far(f.Far),14,c.Mark,TextAnchor.MiddleRight,true);Zone(id,12,y,wide,row-4,_=>GoFound(f));
+                Write(24,y,wide-92,row-4,f.Name,15,c.Ink);Write(12+wide-84,y,74,row-4,Far(f.Far),14,c.Mark,TextAnchor.MiddleRight,true);Zone(id,12,y,wide,row-4,_=>GoFound(f));
             }
             if(all.Count==0)Write(24,58,list-40,30,Say("찾은 곳이 없습니다","Nothing found"),15,c.Dim);
             if(all.Count>rows){float x=list-38,mid=54+(rows*row-4)*.5f;Key("up",x,54,30,mid-56,"Up",null,false,c,()=>findFrom=Mathf.Max(0,findFrom-rows));Key("down",x,mid+2,30,mid-56,"Down",null,false,c,()=>findFrom+=rows);}

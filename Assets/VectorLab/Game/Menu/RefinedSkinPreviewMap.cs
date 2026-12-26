@@ -12,13 +12,13 @@ namespace VectorLab.Research
     // The small map, the large one where a destination is chosen, and the way there.
     public sealed partial class RefinedSkinPreview
     {
-        private const float MapWide=200,MapTall=168;
-        private static readonly Color MapWay=new Color(.30f,.62f,1),MapRim=new Color(1,1,1,.16f);
+        private const float MapWide=236,MapTall=196;
+        private static readonly Color MapWay=new Color(.30f,.62f,1),MapRim=new Color(1,1,1,.16f),MapLand=new Color(34/255f,46/255f,42/255f);
         private TownGuide guide;
         private CityLife guideLife;
         private Texture2D townMap,mapArrow;
         private Task<byte[]> townPaint;
-        private RenderTexture mapPicture,bigPicture;
+        private RenderTexture mapPicture;
         private bool CityMap=>CityActive&&townMap!=null&&cityLife!=null;
         private bool Guiding=>guide!=null&&guide.Active;
         private TrafficVector MapPlace{get{if(OnFoot)return FootMap;var c=DrivingCenter;return new TrafficVector(c.x,c.z);}}
@@ -40,12 +40,12 @@ namespace VectorLab.Research
             if(!CityActive||cityLife==null||spatialSession==null)return;
             if(townMap==null)
             {
-                if(townPaint==null)townPaint=Task.Run(TownPicture.Paint);
+                if(townPaint==null)townPaint=Task.Run(()=>{var clock=System.Diagnostics.Stopwatch.StartNew();int w=TownPicture.Width,h=TownPicture.Height;var p=Mips(TownPicture.Paint(),w,h);Debug.Log("VECTOR LAB MAP | painted in "+clock.ElapsedMilliseconds+" ms");return p;});
                 else if(townPaint.IsCompleted)
                 {
-                    if(townPaint.IsFaulted){Debug.LogError("VECTOR LAB MAP | "+townPaint.Exception);townPaint=Task.FromResult(new byte[TownPicture.Width*TownPicture.Height*4]);return;}
+                    if(townPaint.IsFaulted){Debug.LogError("VECTOR LAB MAP | "+townPaint.Exception);townPaint=Task.FromResult(Mips(new byte[TownPicture.Width*TownPicture.Height*4],TownPicture.Width,TownPicture.Height));return;}
                     townMap=new Texture2D(TownPicture.Width,TownPicture.Height,TextureFormat.RGBA32,true){name="Town from above",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
-                    townMap.LoadRawTextureData(Mips(townPaint.Result,TownPicture.Width,TownPicture.Height,townMap));townMap.Apply(false,true);townPaint=null;
+                    townMap.LoadRawTextureData(townPaint.Result);townMap.Apply(false,true);townPaint=null;
                 }
             }
             if(guideLife!=cityLife)
@@ -60,10 +60,10 @@ namespace VectorLab.Research
         private TrafficVector footWorldVelocity(){var v=solver.Momentum()/SprungMass;return new TrafficVector(v.x,v.z);}
         private double MapHeading{get{if(OnFoot)return foot.Heading;var f=DriveForward();return Math.Atan2(f.z,f.x);}}
         // Smaller pictures of the whole, each a quarter of the one before.
-        private static byte[] Mips(byte[] full,int w,int h,Texture2D of)
+        private static byte[] Mips(byte[] full,int w,int h)
         {
             var all=new List<byte>(full.Length*4/3+64);all.AddRange(full);var last=full;
-            for(int m=1;m<of.mipmapCount;m++)
+            while(w>1||h>1)
             {
                 int a=Math.Max(1,w/2),b=Math.Max(1,h/2);var next=new byte[a*b*4];
                 for(int y=0;y<b;y++)for(int x=0;x<a;x++)for(int c=0;c<4;c++)
@@ -74,8 +74,8 @@ namespace VectorLab.Research
         }
         private void ReleaseMap()
         {
-            foreach(var item in new UnityEngine.Object[]{townMap,mapArrow,mapPicture,bigPicture})if(item!=null)Destroy(item);
-            townMap=mapArrow=null;mapPicture=bigPicture=null;
+            foreach(var item in new UnityEngine.Object[]{townMap,mapArrow,mapPicture})if(item!=null)Destroy(item);
+            townMap=mapArrow=null;mapPicture=null;
         }
 
         // For pictures: the way to a kind of place as soon as there is a map.
@@ -115,18 +115,20 @@ namespace VectorLab.Research
         }
         // For the menu: every kind of place with the way to the nearest one.
         public bool HasTown=>CityActive&&cityLife!=null&&CanResume;
-        public IReadOnlyList<(string Id,string Value)> TownGoals
+        public IReadOnlyList<(string Id,string Name,string Value)> TownGoals
         {
             get
             {
-                var list=new List<(string,string)>();if(!HasTown)return list;if(Guiding)list.Add(("Stop",Far(guide.Left)));
-                foreach(string id in TownIds())if(TownGoal(id,out var at))list.Add((id,Far((at-MapPlace).Length)));
+                var list=new List<(string,string,string)>();if(!HasTown)return list;if(Guiding)list.Add(("Stop",null,Far(guide.Left)));
+                foreach(string id in TownIds())if(TownGoal(id,out var at))list.Add((id,PlaceName(id,at),Far((at-MapPlace).Length)));
                 return list;
             }
         }
         public void GuideTo(string id)
         {
-            if(id=="Stop")guide?.Stop();else if(TownGoal(id,out var at)&&GuideTo(at))Toast(UiIcon.Mark,PlayerText("Town."+id)+"  ·  "+Far(guide.Left));
+            if(id=="Stop")guide?.Stop();else if(TownGoal(id,out var at)&&GuideTo(at))Toast(UiIcon.Mark,PlaceName(id,at)+"  ·  "+Far(guide.Left));
+            // From the large map one sees the way first.
+            if(id!="Stop"&&Guiding&&BigOpenNow){ShowBig(guide.Goal);return;}
             Resume();
         }
         private string Far(double metres)
@@ -144,9 +146,12 @@ namespace VectorLab.Research
             float px=menuScale/metres;var middle=new Vector2(x+wide*.5f,y+tall*.5f)*menuScale;var right=new Vector2(up.y,-up.x);
             float reach=new Vector2(wide,tall).magnitude*.5f*metres+4;float across=(float)(TownPicture.Width/TownPicture.Metre),high=(float)(TownPicture.Height/TownPicture.Metre);
             Vector2 At(double mx,double mz){var d=new Vector2((float)mx-centre.x,(float)mz-centre.y);return middle+new Vector2(Vector2.Dot(d,right),-Vector2.Dot(d,up))*px;}
+            // Beyond the picture there is only open country.
+            if(!BigOpenNow)HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),new Color(MapLand.r,MapLand.g,MapLand.b,uiAlpha));
+            float ax=Mathf.Max(centre.x-reach,(float)TownPicture.X0),bx=Mathf.Min(centre.x+reach,(float)TownPicture.X0+across),az=Mathf.Max(centre.y-reach,(float)TownPicture.Z0),bz=Mathf.Min(centre.y+reach,(float)TownPicture.Z0+high);
             var matrix=GUI.matrix;GUIUtility.RotateAroundPivot(-Mathf.Atan2(up.x,up.y)*Mathf.Rad2Deg,middle);
-            GUI.DrawTextureWithTexCoords(new Rect(middle.x-reach*px,middle.y-reach*px,reach*2*px,reach*2*px),townMap,
-                new Rect((centre.x-reach-(float)TownPicture.X0)/across,(centre.y-reach-(float)TownPicture.Z0)/high,reach*2/across,reach*2/high));GUI.matrix=matrix;
+            if(bx>ax&&bz>az)GUI.DrawTextureWithTexCoords(new Rect(middle.x+(ax-centre.x)*px,middle.y-(bz-centre.y)*px,(bx-ax)*px,(bz-az)*px),townMap,
+                new Rect((ax-(float)TownPicture.X0)/across,(az-(float)TownPicture.Z0)/high,(bx-ax)/across,(bz-az)/high));GUI.matrix=matrix;
             if(Guiding)
             {
                 for(int pass=0;pass<2;pass++)
@@ -158,17 +163,8 @@ namespace VectorLab.Research
                         if(Math.Min((p-middle).magnitude,(last-middle).magnitude)<reach*px+400*px)Stroke(last,p,(pass==0?7.5f:4.8f)*menuScale,pass==0?new Color(.03f,.08f,.18f,.9f):MapWay);last=p;
                     }
                 }
-                Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);
             }
-            foreach(var s in SpatialCityStation.Sites)
-            {
-                Sign(At(s.Edge-14,s.Middle),UiIcon.Fuel,UiCaution);if(metres<.75f||names)Sign(At(s.DX+SpatialCityStation.ShopX,s.Middle+12),UiIcon.Engine,UiGood);
-            }
-            foreach(var s in SpatialCityParking.Sites)Sign(At(s.X1-13,s.Middle),UiIcon.Parking,UiMark);
-            void Sign(Vector2 p,UiIcon icon,Color color)
-            {
-                float a=p.x/menuScale,b=p.y/menuScale;if(a<x-8||b<y-8||a>x+wide+8||b>y+tall+8)return;UiBox(a-9,b-9,18,18,new Color(.05f,.06f,.08f,.92f),9);UiPicture(icon,a-6.5f,b-6.5f,13,color);
-            }
+            PaintSpots(At,x,y,wide,tall,metres,names&&BigOpenNow);if(Guiding)Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);
             // The car, when its driver is out, and the player on top of all.
             if(OnFoot&&footWorld!=null){var c=footWorld.Car;Arrow(At(c.At.X,c.At.Z),new Vector2((float)Math.Cos(c.Heading),(float)Math.Sin(c.Heading)),13,UiMark);}
             var me=MapPlace;double h=MapHeading;Arrow(At(me.X,me.Z),new Vector2((float)Math.Cos(h),(float)Math.Sin(h)),19,Color.white);
@@ -214,12 +210,19 @@ namespace VectorLab.Research
             }
         }
         // Turning towards where the way goes; that far at a glance for the speed.
+        private float smallMetres;
         private float MapMetres(float speed)=>Mathf.Lerp(.62f,1.15f,Mathf.Clamp01(speed/22));
+        // On foot nearer; before a turn nearer too, so that the crossing can be made out.
+        private float SmallMetres()
+        {
+            float want=OnFoot?.32f:MapMetres(Mathf.Abs(DrivingForwardSpeed));if(!OnFoot&&Guiding&&guide.NextIn<110)want=Mathf.Min(want,.70f);
+            if(smallMetres<=0||motion.Still)smallMetres=want;if(Painting)smallMetres=Mathf.Lerp(smallMetres,want,1-Mathf.Exp(-2.2f*Mathf.Min(Time.unscaledDeltaTime,.1f)));return smallMetres;
+        }
         private bool DrawSmallMap(float h)
         {
             if(!CityMap)return false;const float x=28;float y=h-28-MapTall;
             mapPicture=Sized(mapPicture,"Small map",MapWide,MapTall);
-            var me=MapPlace;var up=MapForward;float metres=MapMetres(OnFoot?0:Mathf.Abs(DrivingForwardSpeed));var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
+            var me=MapPlace;var up=MapForward;float metres=SmallMetres();var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
             Onto(mapPicture,()=>PaintTown(0,0,MapWide,MapTall,centre,up,metres,false));
             GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),mapPicture,ScaleMode.StretchToFill,false,0,new Color(1,1,1,uiAlpha),0,3*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
             // North on the rim.
@@ -237,68 +240,6 @@ namespace VectorLab.Research
         private GUIStyle unitLeft{get{if(unitLeftStyle==null||unitLeftSize!=menuScale){unitLeftSize=menuScale;unitLeftStyle=new GUIStyle(menuLabel){fontSize=Mathf.Max(8,Mathf.RoundToInt(13*menuScale))};}return unitLeftStyle;}}
         private string Minutes(double seconds)=>Math.Max(1,(int)Math.Ceiling((OnFoot?guide.Left/FootPlayer.Walk:seconds)/60)).ToString(CultureInfo.InvariantCulture)+" "+PlayerText("Minutes");
 
-        // ---- The large map, a page of the menu ----
-
-        private Vector2 bigCentre,bigGrab;
-        private float bigMetres=1.1f;
-        private bool bigReady,bigHeld,bigMoved;
-        private void OpenTownMap()
-        {
-            if(!HasTown)return;
-            // In the car the map is on the car's own screen; the large page is for somebody on foot.
-            if(TouchCan)OpenTouch(CarApp.Map);else OpenMenu(MenuPage.Town);
-        }
-        private void DrawTownPage(float w,float h)
-        {
-            bool two=menu.Rows.Count>12;int half=two?(menu.Rows.Count+1)/2:99;float column=two?236:330,list=two?column*2+8:column,top=96,pitch=two?Mathf.Min(43,(h-top-60)/half):43,cell=pitch-5;float x=MenuLeft+list+30,wide=w-x-MenuLeft,tall=h-top-70;
-            if(!bigReady){bigReady=true;var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigMetres=1.1f;}
-            if(Painting)
-            {
-                Dim(.93f);UiLabel(Scaled(MenuLeft,30,500,44),menu.Text("Town"),menuHeading,UiText);
-                UiLabel(Scaled(x,34,wide,40),menu.Text("TownHint"),menuLabel,UiMuted);
-            }
-            float y=top;
-            for(int i=0;i<menu.Rows.Count;i++)
-            {
-                if(i==half)y=top;float left=i<half?MenuLeft:MenuLeft+column+8;var row=menu.Rows[i];bool focus=i==menu.Focus;if(RowMouse(i,Scaled(left,y,column,cell),default,default))return;
-                if(Painting)
-                {
-                    float a=Entered(i%Mathf.Max(1,half)),lit=motion.To("lit",i,focus?1:0,18,0);UiGlow(left,y,column,cell,new Color(1,1,1,.11f*lit*a));UiBox(left,y+cell*.5f*(1-lit),3,cell*lit,new Color(UiMark.r,UiMark.g,UiMark.b,a),0);Line(left,y+cell+2,column,a);
-                    UiLabel(Scaled(left+12,y,column-90,cell-1),row.Label,menuLabel,new Color(UiText.r,UiText.g,UiText.b,a*Mathf.Lerp(.78f,1,lit)));
-                    if(row.Value!="")UiLabel(Scaled(left+column-80,y,76,cell-1),row.Value,menuRight,new Color(UiMuted.r,UiMuted.g,UiMuted.b,a));
-                }
-                y+=pitch;
-            }
-            var area=Scaled(x,top,wide,tall);BigMouse(area);
-            if(!Painting)return;
-            if(CityMap)
-            {
-                bigPicture=Sized(bigPicture,"Large map",wide,tall);var up=Vector2.up;Onto(bigPicture,()=>PaintTown(0,0,wide,tall,bigCentre,up,bigMetres,true));
-                GUI.DrawTexture(area,bigPicture,ScaleMode.StretchToFill,false,0,new Color(1,1,1,uiAlpha),0,3*menuScale);
-            }
-            UiOutline(x,top,wide,tall,MapRim,14,1.5f);DrawMenuKeys(h,false);
-        }
-        // Drag to move, wheel to come nearer, a click to go there.
-        private void BigMouse(Rect area)
-        {
-            var e=Event.current;if(menuCheck||menu.Capture!=GameMenu.CaptureKind.None)return;float unit=bigMetres/menuScale;
-            Vector2 There(Vector2 p)=>bigCentre+new Vector2(p.x-area.center.x,area.center.y-p.y)*unit;
-            if(e.type==EventType.ScrollWheel&&area.Contains(e.mousePosition))
-            {
-                var fix=There(e.mousePosition);bigMetres=Mathf.Clamp(bigMetres*Mathf.Pow(1.12f,Mathf.Clamp(e.delta.y,-3,3)),.35f,2.6f);unit=bigMetres/menuScale;bigCentre+=fix-There(e.mousePosition);e.Use();
-            }
-            else if(e.type==EventType.MouseDown&&e.button==0&&area.Contains(e.mousePosition)){bigHeld=true;bigMoved=false;bigGrab=e.mousePosition;e.Use();}
-            else if(bigHeld&&e.type==EventType.MouseDrag)
-            {
-                if((e.mousePosition-bigGrab).sqrMagnitude>36||bigMoved){bigMoved=true;var d=(e.mousePosition-bigGrab)*unit;bigCentre+=new Vector2(-d.x,d.y);bigGrab=e.mousePosition;}e.Use();
-            }
-            else if(bigHeld&&e.rawType==EventType.MouseUp)
-            {
-                bigHeld=false;if(bigMoved||!area.Contains(e.mousePosition))return;var p=There(e.mousePosition);e.Use();
-                if(GuideTo(OnRoad(new TrafficVector(p.x,p.y)))){Toast(UiIcon.Mark,PlayerText("Guide.Start")+"  ·  "+Far(guide.Left));menu.Refresh();}
-            }
-            bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)SpatialCity.EdgeMaxZ));
-        }
         // A place somewhere inside a block becomes the street beside it.
         private TrafficVector OnRoad(TrafficVector p)
         {

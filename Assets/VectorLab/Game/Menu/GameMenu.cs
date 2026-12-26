@@ -28,7 +28,7 @@ namespace VectorLab.Game.Menu
         bool CanResume { get; }
         // The town has a map; its kinds of places and how far the nearest of each is.
         bool HasTown { get; }
-        IReadOnlyList<(string Id,string Value)> TownGoals { get; }
+        IReadOnlyList<(string Id,string Name,string Value)> TownGoals { get; }
         void GuideTo(string id);
         void StartDriving();
         void Resume();
@@ -329,7 +329,7 @@ namespace VectorLab.Game.Menu
                     Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));if(host.HasTown)Add("TownMap",Text("TownMap"));
                     Add("Lab",Text("Lab"),enabled:host.CanResume);Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
                 case MenuPage.Town:
-                    foreach(var goal in host.TownGoals)Add("Town."+goal.Id,Text("Town."+goal.Id),value:goal.Value);Add("Resume",Text("TownClose"));break;
+                    foreach(var goal in host.TownGoals)Add("Town."+goal.Id,goal.Name??Text("Town."+goal.Id),value:goal.Value);Add("Resume",Text("TownClose"));break;
                 case MenuPage.General:
                     Heading("Head.Screen");
                     Add("Language",Text("Language"),RowKind.Choice,Text(Settings.Language==MenuLanguage.Auto?"Automatic":Settings.Language.ToString()));

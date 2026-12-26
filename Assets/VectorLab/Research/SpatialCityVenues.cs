@@ -54,6 +54,8 @@ namespace VectorLab.Research
         public sealed class Site
         {
             public int Id,Side,Seed,Block;public Design Design;
+            // The how manieth of its kind, and the sign with its own name.
+            public int Number,Board;
             // The walls of the house, and the line of the pavement before it.
             public float X0,X1,Z0,Z1,Kerb;
             public Sort Sort=>Design.Sort;
@@ -154,7 +156,7 @@ namespace VectorLab.Research
                         }
                     }
                 }
-                if(best==null)continue;best.Id=list.Count;best.Seed=1000+best.Id*37;list.Add(best);
+                if(best==null)continue;best.Id=list.Count;best.Seed=1000+best.Id*37;foreach(var o in list)if(o.Sort==d.Sort)best.Number++;best.Board=SpatialCityNames.Board(d,best.Number);list.Add(best);
             }
             return list.ToArray();
         }
@@ -233,7 +235,7 @@ namespace VectorLab.Research
 
         // ---- The house itself ----
 
-        private static Vector3 SignAt(int sign,bool right,bool top)=>new Vector3(sign%2*.5f+(right?.4985f:.0015f),1-(sign/2+(top?.004f:.996f))/26f,0);
+        private static Vector3 SignAt(int sign,bool right,bool top)=>new Vector3(SpatialCityNames.Column(sign)+(right?.24925f:.00075f),1-(SpatialCityNames.Row(sign)+(top?.004f:.996f))/SpatialCityNames.Rows,0);
         private static void VenueName(MapBuilder b,int side,float plane,float middle,float y,float wide,int sign){float high=wide/6.5f,u0=SignAt(sign,false,false).x,u1=SignAt(sign,true,false).x,v0=SignAt(sign,false,false).y,v1=SignAt(sign,false,true).y;b.Picture(side,plane,middle-wide*.5f,middle+wide*.5f,y-high*.5f,y+high*.5f,u0,u1,v0,v1);}
         private static void DrawVenue(Building h,Func<Part,float,float,MapBuilder> on)
         {
@@ -280,7 +282,7 @@ namespace VectorLab.Research
             }
             // The name, on a board of its own along the top of the open floors.
             float wide=Math.Min(d.Wide*.72f,d.Sort==SpatialCityVenues.Sort.Hyper?17:9.5f),tall=wide/6.5f,my=d.Roof==SpatialCityVenues.Roof.Deck?upper-.35f:d.Floors>0?upper+.25f:d.Roof==SpatialCityVenues.Roof.Flat?upper+.55f:d.Sort==SpatialCityVenues.Sort.Church?Base+3.9f:upper-.32f,mid=(a0+a1)*.5f;if(d.Roof==SpatialCityVenues.Roof.Hip||d.Roof==SpatialCityVenues.Roof.Deck){wide=Math.Min(wide,5.6f);tall=wide/6.5f;}
-            if(d.Roof==SpatialCityVenues.Roof.Flat)B(d.Band).Ledge(side,plane,a0,a1,my-tall*.5f-.18f,my+tall*.5f+.18f,-.05f,.16f);Clad(shop,side,plane,mid-wide*.5f-.07f,mid+wide*.5f+.07f,my-tall*.5f-.07f,my+tall*.5f+.07f,.10f,.26f,0);VenueName(B(Part.VenueSign),side,plane+sign*.266f,mid,my,wide,d.Sign);
+            if(d.Roof==SpatialCityVenues.Roof.Flat)B(d.Band).Ledge(side,plane,a0,a1,my-tall*.5f-.18f,my+tall*.5f+.18f,-.05f,.16f);Clad(shop,side,plane,mid-wide*.5f-.07f,mid+wide*.5f+.07f,my-tall*.5f-.07f,my+tall*.5f+.07f,.10f,.26f,0);VenueName(B(Part.VenueSign),side,plane+sign*.266f,mid,my,wide,s.Board);
             // A roof over the way in, with light in it.
             foreach(var g in d.Doors)
             {

@@ -55,7 +55,7 @@ namespace VectorLab.Research
             {
                 MenuCheckRequire(TouchFinger(page),"A finger finds "+page);yield return null;MenuCheckRequire((int)touchApp==page[3]-'0',"It opens "+page+": "+touchApp);yield return MenuCheckPicture(folder,"07-touch-"+touchApp);
             }
-            if(HasTown){CloseTouch();yield return Wait(.8f);OpenTownMap();yield return null;MenuCheckRequire(touchHeld&&touchApp==CarApp.Map&&!menu.Open,"The map is on the screen of the car");}
+            if(HasTown){CloseTouch();yield return Wait(.8f);OpenTouch(CarApp.Map);yield return null;MenuCheckRequire(touchHeld&&touchApp==CarApp.Map&&!menu.Open,"The map is on the screen of the car");}
             GoApp(CarApp.Car);yield return Wait(.15f);var wiping=controls.Wiping;MenuCheckRequire(TouchFinger("wipers")&&controls.Wiping!=wiping,"Wipers by the screen");while(controls.Wiping!=wiping)SwitchWipers();
             GoApp(CarApp.Radio);yield return Wait(.15f);MenuCheckRequire(TouchFinger("play")&&radio.On,"The radio by the screen");GoApp(CarApp.Tv);yield return Wait(.15f);MenuCheckRequire(TouchFinger("channel0")&&tv.On&&!radio.On,"The television takes the place of the radio");
             for(float late=Time.unscaledTime+25;Time.unscaledTime<late&&!tvShown&&tv.Now!=RadioStream.Condition.Failed;)yield return null;yield return Wait(1);Debug.Log("VECTOR LAB TV SEEN | "+tv.Station.English+" "+tv.Now+", picture "+tvShown);yield return MenuCheckPicture(folder,"07-touch-Tv-on");

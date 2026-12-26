@@ -40,7 +40,7 @@ namespace VectorLab.Research
             new Stop{Name="46-old-town",Map=SpatialMap.Seoul,Eye=new Vector3(470,45,60),Aim=new Vector3(760,0,120)},
             new Stop{Name="47-old-centre",Map=SpatialMap.Seoul,Eye=new Vector3(976,1.8f,60),Aim=new Vector3(974,3,130)},
             new Stop{Name="48-road-up",Map=SpatialMap.Seoul,Eye=new Vector3(229.5f,31.5f,800),Aim=new Vector3(222,35,870)},
-            new Stop{Name="49-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-108,107.8f,846),Aim=new Vector3(-70,130,850)},
+            new Stop{Name="49-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-108,107.8f,846),Aim=new Vector3(-84,109,858)},
             new Stop{Name="01-store",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,3.6f,-55)},
             new Stop{Name="02-avenue",Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
             new Stop{Name="03-park",Eye=new Vector3(-50,1.7f,63),Aim=new Vector3(-50,1.1f,76)},

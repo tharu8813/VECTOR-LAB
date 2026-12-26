@@ -135,9 +135,11 @@ namespace VectorLab.Research
                 if(i%3==0)for(int k=0;k<7;k++){var c=p+way*((k+.5f)/7)+Vector3.up*(k%2==0?.66f:1.1f);bits.Add((c,new Vector3(.07f,.09f,.07f),k%4==0?Part.Red:k%4==1?Part.LineYellow:k%4==2?Part.Water:Part.Trim));}
             }
             for(int i=0;i<10;i++){double a=gate+.35+i*(2*Math.PI-.7)/9;Lamp(At(a,around-.75),(top-At(a,around-.75)).normalized,5.6f,2.8f);}
+            // On the island too: four over the road round it, and low ones between the benches.
+            for(int i=0;i<4;i++){double a=gate+(i*3+2.5)*Math.PI/7,r=SpatialCityHill.Island-1.1;Lamp(At(a,r),(At(a,r)-top).normalized,5.6f,2.6f);a+=Math.PI/7;Lamp(At(a,18.6),(top-At(a,18.6)).normalized,PathLamp,.5f);}
             // The tower: a round hall of glass at its foot, the shaft, two decks with windows all round, and the mast.
             void Drum(float y0,float y1,float r0,float r1,Part part,int sides=36)=>bars.Add((top+Vector3.up*y0,top+Vector3.up*y1,r0,r1,part,sides));
-            Drum(-1,.5f,13,13,Part.Trim);Drum(.5f,4.6f,11.4f,11.4f,Part.Panel);Drum(4.6f,5.4f,13.6f,13.6f,Part.Trim);Drum(5.4f,8.6f,9.4f,9.4f,Part.Panel);Drum(8.6f,9.3f,10.6f,10.6f,Part.Trim);
+            Drum(-1,.5f,13,13,Part.Trim);Drum(.5f,4.6f,11.4f,11.4f,Part.Panel);Drum(4.42f,4.56f,11.46f,11.46f,Part.Lamp);Drum(4.6f,5.4f,13.6f,13.6f,Part.Trim);Drum(5.4f,8.6f,9.4f,9.4f,Part.Panel);Drum(8.6f,9.3f,10.6f,10.6f,Part.Trim);
             for(int i=0;i<24;i++){double a=i*Math.PI/12;bars.Add((At(a,11.55,.5f),At(a,11.55,4.6f),.11f,.11f,Part.Trim,6));bars.Add((At(a,13.2,4.55f),At(a,13.2,4.62f),.09f,.09f,Part.Lamp,8));}
             Drum(5,84,4.4f,3.3f,Part.Wall);foreach(int i in new[]{0,1,2,3,4,5}){double a=i*Math.PI/3;bars.Add((At(a,4.45,9),At(a,3.35,84),.16f,.13f,Part.Lamp,6));}
             Drum(76,82,3.4f,10.4f,Part.Trim);Drum(82,86.2f,11,11.4f,Part.Glass);Drum(86.2f,87.2f,12.2f,12.2f,Part.Trim);Drum(87.2f,91,11,10.4f,Part.Glass);Drum(91,92,11.3f,11.3f,Part.Trim);Drum(92,96,9.8f,5,Part.Trim);

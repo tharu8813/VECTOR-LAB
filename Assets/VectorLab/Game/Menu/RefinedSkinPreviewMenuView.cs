@@ -387,10 +387,10 @@ namespace VectorLab.Research
             if(settings&&Clicked(Scaled(MenuLeft-8,y-6,118,36))){menu.Cancel();return;}
             if(!Painting)return;
             float x=MenuLeft;bool pad=menuPadUsed;float keep=uiAlpha;uiAlpha*=.85f*Entered(6);
-            if(settings||(menu.Page==MenuPage.Pause||menu.Page==MenuPage.Town)&&CanResume)x=UiKey(x,y,pad?MenuText.PadButton(1,menu.Korean):"Esc",menu.Text("Back"));
+            if(settings||menu.Page==MenuPage.Pause&&CanResume)x=UiKey(x,y,pad?MenuText.PadButton(1,menu.Korean):"Esc",menu.Text("Back"));
             if(settings&&!pad)x=UiKey(x,y,"Q E",menu.Text("Tabs"));
             x=UiKey(x,y,pad?MenuText.PadAxis(6,menu.Korean):"↑ ↓",menu.Text("MoveRows"));
-            if(menu.Page!=MenuPage.Pause&&menu.Page!=MenuPage.Town)x=UiKey(x,y,pad?MenuText.PadAxis(5,menu.Korean):"← →",menu.Text("ChangeRow"));
+            if(menu.Page!=MenuPage.Pause)x=UiKey(x,y,pad?MenuText.PadAxis(5,menu.Korean):"← →",menu.Text("ChangeRow"));
             UiKey(x,y,pad?MenuText.PadButton(0,menu.Korean):"Enter",menu.Text("Select"));uiAlpha=keep;
         }
     }

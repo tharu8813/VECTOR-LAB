@@ -121,6 +121,7 @@ namespace VectorLab.Research
             {
                 AskFoot();yield return Until(()=>OnFoot&&boardWay==0,8,"Out");if(!OnFoot)yield break;footScript=(default,false);
                 if(part=="wounds"){showDrivingHud=true;yield return WoundCheck(folder);}
+                else if(part=="map")yield return MapCheck(folder);
                 else if(part=="wounded")yield return WoundedCheck(folder);
                 else if(part=="eat")
                 {

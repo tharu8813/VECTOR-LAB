@@ -5,7 +5,7 @@ const fs=require('fs'),path=require('path'),zlib=require('zlib'),{execFileSync}=
 const [out,work,...only]=process.argv.slice(2),edge=process.env.BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const parse=file=>fs.readFileSync(path.join(__dirname,file),'utf8').split(/\r?\n/).filter(l=>l&&l[0]!='#').map(l=>{const [type,fit,goods,back,ink,accent,font,name,sub]=l.split('|');return {type,fit,goods:+goods,back:'#'+back,ink:'#'+ink,accent:'#'+accent,font,name,sub}});
 const list=parse('shops.txt');
-const rows=26,venues=parse('venues.txt');for(const l of [list,venues])if(l.length!=rows*2)throw new Error('The sheets hold '+rows*2+' signs');
+const rows=26,venues=parse('venues.txt');if(list.length!=rows*2||venues.length!=rows*4)throw new Error('The sheets hold '+rows*2+' and '+rows*4+' signs');
 const FITS=['con','cafe','book','food','desk','wear','flower','pharm','mart','bakery','hair','pub','wash','optic','snack','lobby'];
 const crcs=new Int32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n});
 const crc=b=>{let c=-1;for(const v of b)c=crcs[(c^v)&255]^(c>>>8);return (c^-1)>>>0};
@@ -18,7 +18,7 @@ function write(file,{w,h,c,p}){const s=w*c,raw=Buffer.alloc((s+1)*h);for(let y=0
 // Colour runs out under the clear parts, so that edges stay clean when the picture is made smaller.
 function bleed({w,h,c,p}){if(c!=4)return;for(let n=0;n<10;n++){const q=Buffer.from(p),step=1;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;if(p[i+3]>0||p[i+3]==0&&(p[i]|p[i+1]|p[i+2]))continue;let r=0,g=0,b=0,k=0;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const j=(Y*w+X)*4;if(q[j+3]||q[j]|q[j+1]|q[j+2]){r+=q[j];g+=q[j+1];b+=q[j+2];k++}}if(k){p[i]=r/k;p[i+1]=g/k;p[i+2]=b/k}}}}
 const page=fs.readFileSync(path.join(__dirname,'shops.html'),'utf8');
-const sheets={goods:['Goods',4096,4096],street:['Storefront',2048,2048],sign:['Sign',2048,4096],signlights:['SignLights',2048,4096],letters:['Letters',2048,4096],banner:['Banner',2048,2048],decals:['WindowText',2048,2048],venuesign:['VenueSign',2048,4096]};
+const sheets={goods:['Goods',4096,4096],street:['Storefront',2048,2048],sign:['Sign',2048,4096],signlights:['SignLights',2048,4096],letters:['Letters',2048,4096],banner:['Banner',2048,2048],decals:['WindowText',2048,2048],venuesign:['VenueSign',4096,4096]};
 for(const [sheet,[name,w,h]] of Object.entries(sheets)){if(only.length&&!only.includes(sheet))continue;
  const html=path.join(work,sheet+'.html'),shot=path.join(work,sheet+'.png');fs.writeFileSync(html,page.replace('/*LIST*/[]',()=>JSON.stringify(sheet=='venuesign'?venues:list)).replace('/*SHEET*/"goods"',()=>JSON.stringify(sheet=='venuesign'?'sign':sheet)));
  execFileSync(edge,['--headless=new','--disable-gpu','--hide-scrollbars','--force-device-scale-factor=1','--no-first-run','--disable-extensions','--disable-sync','--default-background-color=00000000','--virtual-time-budget=60000','--user-data-dir='+path.resolve(work,'profile-'+sheet),'--window-size='+w+','+h,'--screenshot='+path.resolve(shot),'file:///'+path.resolve(html).replace(/\\/g,'/')],{stdio:'ignore',timeout:110000});

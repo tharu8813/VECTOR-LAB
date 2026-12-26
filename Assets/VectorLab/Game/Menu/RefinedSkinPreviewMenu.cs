@@ -104,7 +104,6 @@ namespace VectorLab.Research
                 return false;
             }
             CloseWheels();KeepDPad();if(!menuCheck)ReadMenuInput();
-            if(menu.Open&&menu.Page==MenuPage.Town&&!menuCheck&&TouchCan&&ScreenPower){menu.Cancel();if(!menu.Open)OpenTouch(CarApp.Map);return menu.Open;}
             // The scene behind the main menu becomes the chosen map, once the choice rests.
             if(menu.Page!=MenuPage.Main||journey!=null||MapName(spatialMap)==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
@@ -299,6 +298,7 @@ namespace VectorLab.Research
             const int confirm=0,back=1;
             int pressed=PressedPadButton();
             if(menu.Capture!=GameMenu.CaptureKind.None){ReadCapture(pressed);return;}
+            if(menu.Page==MenuPage.Town){ReadBigMap(dt,pressed);return;}
             float Held(KeyCode a,KeyCode b,KeyCode c,KeyCode d)=>(Input.GetKey(a)||Input.GetKey(b)?1:0)-(Input.GetKey(c)||Input.GetKey(d)?1:0);
             int down=menuUp.Step(Held(KeyCode.DownArrow,KeyCode.S,KeyCode.UpArrow,KeyCode.W),dt);
             int side=menuSide.Step(Held(KeyCode.RightArrow,KeyCode.D,KeyCode.LeftArrow,KeyCode.A),dt);
@@ -312,7 +312,7 @@ namespace VectorLab.Research
             if(down+padDown!=0)menu.Move(down+padDown);
             if(side+padSide!=0){menuTurned=side+padSide>0?1:-1;menu.Adjust(side+padSide);}
             if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pressed==confirm)MenuSubmit();
-            else if(Input.GetKeyDown(KeyCode.Escape)||pressed==back||menu.Page==MenuPage.Town&&KeyPressed(DriveKey.Navigation)||menu.Page==MenuPage.Pause&&(KeyPressed(DriveKey.Pause)||pressed==gameSettings.PadButton(PadAction.Pause)))menu.Cancel();
+            else if(Input.GetKeyDown(KeyCode.Escape)||pressed==back||menu.Page==MenuPage.Pause&&(KeyPressed(DriveKey.Pause)||pressed==gameSettings.PadButton(PadAction.Pause)))menu.Cancel();
         }
         private void MenuSubmit()
         {

@@ -38,9 +38,7 @@ namespace VectorLab.Research
 
         private string VenueLabel(SpatialCityVenues.Site s)
         {
-            string key="Town."+s.Sort;
-            if(MenuText.Has(key))return PlayerText(key);
-            return s.Sort.ToString();
+            return SpatialCityNames.Of(s,PlayerKorean);
         }
 
         private void ToggleCityJob()

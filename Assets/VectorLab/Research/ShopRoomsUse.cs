@@ -68,11 +68,11 @@ namespace VectorLab.Research
         // The board number "sign" in the frame that is set, its middle at a and y.
         private void Label(float a,float y,float w,float wide,int number,bool both=false)
         {
-            if(plan)return;float high=wide/6.5f,u=number%2*.5f,v=1-(number/2+1)/26f;
+            if(plan)return;float high=wide/6.5f,u=SpatialCityNames.Column(number),v=1-(SpatialCityNames.Row(number)+1)/26f;
             void Side(bool turned)
             {
                 var n=turned?out_*-1:out_;Vector3 Q(float s,float t)=>P(a+(turned?-1:1)*s*wide*.5f,y+t*high*.5f,w+(turned?-.012f:.012f));const float k=.0012f;
-                Signs.Quad(Q(-1,-1),Q(-1,1),Q(1,1),Q(1,-1),n,new Vector3(u+k,v+k,1.15f),new Vector3(u+k,v+1/26f-k,1.15f),new Vector3(u+.5f-k,v+1/26f-k,1.15f),new Vector3(u+.5f-k,v+k,1.15f));
+                Signs.Quad(Q(-1,-1),Q(-1,1),Q(1,1),Q(1,-1),n,new Vector3(u+k,v+k,1.15f),new Vector3(u+k,v+1/26f-k,1.15f),new Vector3(u+.25f-k,v+1/26f-k,1.15f),new Vector3(u+.25f-k,v+k,1.15f));
             }
             Side(false);if(both)Side(true);bool was=ghost;ghost=true;Box(a-wide*.5f-.02f,a+wide*.5f+.02f,y-high*.5f-.02f,y+high*.5f+.02f,w-.012f,w+.010f,Ink(Graphite));if(both)Box(a-wide*.5f-.02f,a+wide*.5f+.02f,y-high*.5f-.02f,y+high*.5f+.02f,w-.0105f,w+.0105f,Ink(Graphite));ghost=was;
         }

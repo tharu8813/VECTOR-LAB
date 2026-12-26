@@ -51,3 +51,56 @@ P|book|2|33472f|f5efda|c4b06a|b|도서관|LIBRARY
 P|desk|4|3a4048|ffffff|9fd0ff|m|화장실|TOILET
 P|desk|4|c41f1f|ffffff|ffffff|k|응급실|EMERGENCY
 P|snack|3|2a201a|ffe2a8|e89a3a|k|오늘의 메뉴|MENU
+# The second half: names for the second and later of a kind, in the order of SpatialCityNames.More, then the petrol stations.
+P|mart|6|1c4fa8|ffffff|ffd63a|k|한가득마트|대형마트
+P|desk|4|f2f7fb|1a4f8a|5ea2e0|b|남산바른병원|HOSPITAL
+P|desk|4|f7efc4|8a5a12|e8a317|g|은행나무초등학교|ELEMENTARY
+P|desk|4|e2eee6|1f5a3c|5fa07c|b|별마루중학교|MIDDLE SCHOOL
+P|desk|4|efe4e4|6b2030|b8606e|b|솔빛고등학교|HIGH SCHOOL
+P|desk|4|14284a|f3ead2|c9a55c|s|한누리대학교|UNIVERSITY
+P|desk|4|b51a17|ffffff|ffd257|k|남산소방서|119
+P|desk|4|2a3440|dfe8f0|7fb2d8|b|스카이오피스텔|주상복합
+P|desk|4|17356f|ffffff|f5c945|b|남산경찰서|POLICE 112
+P|desk|4|e6ede2|2c4a2c|8aa85c|s|푸른언덕교회|CHURCH
+P|desk|4|c8321c|ffffff|ffd63a|k|번개카센터|정비 · 타이어
+P|food|3|2f3a2c|f3ead0|b9a45a|k|온담한정식|한식 · 정식
+P|desk|4|e4e2ee|3a3260|8f86c4|b|달빛마을아파트|201동
+P|desk|4|e2ece8|1f5a50|5aa898|b|푸른숲아파트|301동
+P|desk|4|f0e8dc|6b4020|c4905a|b|한아름아파트|401동
+P|mart|6|2f8a34|ffffff|f3e24a|g|새싹마트|동네 슈퍼
+P|mart|6|d8641c|ffffff|ffe6b0|m|알뜰마트|동네 슈퍼
+P|mart|6|1b6fa8|ffffff|ffd63a|k|두루마트|동네 슈퍼
+P|mart|6|8a2f6b|ffffff|ffd0e8|g|행복장터|동네 슈퍼
+P|mart|6|f5d63a|5a2a10|c8321c|k|골목마트|동네 슈퍼
+P|desk|4|0d5a8a|ffffff|9ce0ff|m|한마음은행|BANK · ATM 24
+P|desk|4|4a2f7a|ffffff|d8c4ff|m|새길은행|BANK · ATM 24
+P|desk|4|c8641c|ffffff|ffe0b8|m|다온은행|BANK · ATM 24
+P|food|3|3d4a24|f4efd0|b8c46a|b|올리브테라스|파스타 · 샐러드
+P|food|3|7a2a18|ffe9c4|f0a24a|k|화덕마을|피자 · 화덕
+P|food|3|23404a|f4ead6|7fc0b8|s|파스타정원|파스타 · 와인
+P|food|3|1d1a18|f5d9a0|e0602a|b|그릴하우스 온|스테이크
+P|food|3|5a4630|fbeecb|c8a060|g|언덕위식탁|가정식 양식
+P|cafe|1|4a3222|f6e8cf|c98f4a|b|커피나무|COFFEE 1·2F
+P|cafe|1|f4f1ea|2a2622|a8743c|m|오늘의커피|COFFEE 1·2F
+P|cafe|1|1c2440|f0e4b8|8fa0e0|s|달빛로스터스|ROASTERY
+P|cafe|1|2f5a4a|f4efe0|a8d0b0|b|카페 모음|COFFEE 1·2F
+P|cafe|1|e8d8c8|5a3426|b8704a|g|느린오후|COFFEE 1·2F
+P|book|2|33472f|f5efda|c4b06a|b|달팽이책방|북카페 1·2F
+P|book|2|5a2a24|f6e6cc|d09a5a|s|책마루|북카페 1·2F
+P|book|2|efe8d8|3a2c20|a08050|g|종이와커피|북카페 1·2F
+P|wear|5|3a2c40|f4e8f0|d8a0c4|s|옷장속이야기|FASHION 1·2F
+P|wear|5|15181d|ffffff|7fe0d0|m|어반핏|FASHION 1·2F
+P|wear|5|c23a54|ffffff|ffd8e0|b|스타일온|FASHION 1·2F
+P|cafe|1|2a5a8a|ffffff|bfe6ff|g|하늘정원카페|ROOFTOP
+P|cafe|1|6a2f4a|ffe4cc|f0905a|s|루프탑 노을|ROOFTOP
+P|cafe|1|161c38|f5ecc0|c8b85a|b|별보는다락|ROOFTOP
+P|desk|4|c8281c|ffffff|ffd63a|k|달리자주유소|휘발유 · 경유
+P|desk|4|1c5fb0|ffffff|ffd63a|m|한길주유소|휘발유 · 경유
+P|desk|4|1d2450|ffffff|a8b8ff|b|은하수주유소|휘발유 · 경유
+P|desk|4|0d7466|ffffff|c9f2ee|m|새벽별주유소|휘발유 · 경유
+P|desk|4|f0a818|2a1c08|c8321c|k|든든주유소|휘발유 · 경유
+P|desk|4|20252b|ffcf2b|e24a2a|k|큰바퀴주유소|휘발유 · 경유
+P|desk|4|2f8a34|ffffff|f3e24a|m|푸른길주유소|휘발유 · 경유
+P|desk|4|d8641c|ffffff|ffe6b0|g|해돋이주유소|휘발유 · 경유
+P|desk|4|1f5a9c|ffffff|9ad0f0|m|공영주차장|PARKING
+P|desk|4|15181d|ffffff|ffc72c|m|만차|FULL

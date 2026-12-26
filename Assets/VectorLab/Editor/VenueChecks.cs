@@ -14,6 +14,14 @@ namespace VectorLab
         private static void There()
         {
             var all=SpatialCityVenues.All;var count=new Dictionary<SpatialCityVenues.Sort,int>();foreach(var s in all)count[s.Sort]=count.TryGetValue(s.Sort,out int n)?n+1:1;string missing="";
+            // Each has a name of its own, in both languages.
+            foreach(bool korean in new[]{true,false})
+            {
+                var names=new HashSet<string>();foreach(var s in SpatialCityVenues.All)Require(names.Add(SpatialCityNames.Of(s,korean)),"Two places called "+SpatialCityNames.Of(s,korean));
+                for(int k=0;k<SpatialCityStation.Sites.Length;k++)Require(names.Add(SpatialCityNames.Fuel(k,korean))&&names.Add(SpatialCityNames.Workshop(k,korean)),"Two called "+SpatialCityNames.Fuel(k,korean));
+                for(int k=0;k<SpatialCityParking.Sites.Length;k++)Require(names.Add(SpatialCityNames.Parking(k,korean)),"Two called "+SpatialCityNames.Parking(k,korean));
+                for(int k=0;k<SpatialCityScenery.ShopKinds;k++)Require(SpatialCityNames.Shop(k,korean)!=""&&names.Add(SpatialCityNames.Shop(k,korean)),"Two shops called "+SpatialCityNames.Shop(k,korean));
+            }
             foreach(var d in SpatialCityVenues.Designs)if(!count.TryGetValue(d.Sort,out int n)||n<d.Count)missing+=" "+d.Sort+" "+n+"/"+d.Count;
             Require(missing=="","Some have no place in "+SpatialCity.Current+":"+missing);var houses=SpatialCityScenery.Buildings;int own=0,blocked=0,points=0;string bad="";
             foreach(var h in houses)if(h.Venue!=null)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);

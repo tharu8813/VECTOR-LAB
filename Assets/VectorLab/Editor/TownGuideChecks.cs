@@ -73,12 +73,14 @@ namespace VectorLab
             }
             Require(turns>60&&told>=turns-2&&shortest>1,F($"{told} of {turns} turns told"));Debug.Log(F($"VECTOR LAB GUIDE WORDS PASS | {told} of {turns} turns told in {said} sentences, shortest pause {shortest:F1} s |{sample}"));
         }
-        public static void Picture()
+        // The big city too, which is what players see.
+        public static void Picture(){Picture(true);SpatialCity.Use(SpatialCity.Plan.Seoul);try{Picture(false);}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        private static void Picture(bool old)
         {
             var clock=System.Diagnostics.Stopwatch.StartNew();var p=TownPicture.Paint();int w=TownPicture.Width,h=TownPicture.Height;Require(p.Length==w*h*4,"Size");
             int Red(double x,double z){int i=(int)((x-TownPicture.X0)*TownPicture.Metre),k=(int)((z-TownPicture.Z0)*TownPicture.Metre);return p[(k*w+i)*4];}
             var file=Environment.GetEnvironmentVariable("VECTOR_LAB_MAP");if(!string.IsNullOrEmpty(file)){using var o=System.IO.File.Create(file);var head=System.Text.Encoding.ASCII.GetBytes($"P6\n{w} {h}\n255\n");o.Write(head,0,head.Length);for(int y=h-1;y>=0;y--)for(int x=0;x<w;x++)o.Write(p,(y*w+x)*4,3);}
-            Require(Red(-4,20)>100&&Red(-214,-100)<100,F($"Road and houses {Red(-4,20)} {Red(-214,-100)}"));for(int i=3;i<p.Length;i+=4)Require(p[i]==255,"Opaque");
+            if(old)Require(Red(-4,20)>100&&Red(-214,-100)<100,F($"Road and houses {Red(-4,20)} {Red(-214,-100)}"));for(int i=3;i<p.Length;i+=4)Require(p[i]==255,"Opaque");
             Debug.Log(F($"VECTOR LAB TOWN PICTURE PASS | {w} x {h} in {clock.ElapsedMilliseconds} ms"));
         }
         // The same drive in all four directions.

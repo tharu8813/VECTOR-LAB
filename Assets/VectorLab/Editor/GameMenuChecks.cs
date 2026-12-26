@@ -173,7 +173,7 @@ namespace VectorLab
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
             public bool HasTown=>true;
-            public IReadOnlyList<(string Id,string Value)> TownGoals=>new[]{("Stop","1.2 km"),("Fuel","300 m"),("Workshop","310 m"),("Car","20 m"),("Store","20 m"),("Cafe","20 m"),("Food","20 m"),("Clothes","20 m"),("Medicine","20 m"),("Books","20 m"),("Flowers","20 m"),("Machine","20 m")};
+            public IReadOnlyList<(string Id,string Name,string Value)> TownGoals=>new (string,string,string)[]{("Stop",null,"1.2 km"),("Fuel",null,"300 m"),("Workshop",null,"310 m"),("Car",null,"20 m"),("Store",null,"20 m"),("Cafe",null,"20 m"),("Food",null,"20 m"),("Clothes",null,"20 m"),("Medicine",null,"20 m"),("Books",null,"20 m"),("Flowers",null,"20 m"),("Machine",null,"20 m")};
             public void GuideTo(string id){Calls.Add("guide "+id);Menu.Close();}
             public void StartDriving(){Calls.Add("start");Menu.Close();}
             public void Resume(){Calls.Add("resume");Menu.Close();}

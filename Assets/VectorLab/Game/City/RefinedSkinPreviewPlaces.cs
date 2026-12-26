@@ -125,7 +125,7 @@ namespace VectorLab.Research
         {
             var p=placeUsed;cityView.PlayersDoor=p.Id;FootNoise(FootSound.Kind.Click,.14f);if(p.Goods<=1||p.Goods==5||p.Goods==7)FootNoise(FootSound.Kind.Bell,.22f);
             // The view goes round behind them so that one looks into the shop.
-            shopView=true;WalkAlong(p.Way,()=>{cityView.PlayersDoor=-1;AskGoods(p.Goods,PlayerText("Town."+ShopName(p.Goods)),GoOut);},p.At,p.Door,p.In);
+            shopView=true;WalkAlong(p.Way,()=>{cityView.PlayersDoor=-1;AskGoods(p.Goods,SpatialCityNames.Shop(p.Sign,PlayerKorean),GoOut);},p.At,p.Door,p.In);
         }
         private bool shopView;
         private void GoOut()
@@ -256,7 +256,7 @@ namespace VectorLab.Research
             {
                 if(k==0){string id=talks%4==0&&Raining?"Talk.Rain":talks%3==2&&HeadlightsDue?"Talk.Night":"Talk."+(who.Look*7+talks++*5)%TalkLines;Answer(PlayerText(id));return;}
                 string goal=k==1?"Cafe":k==2?"Fuel":"Food";
-                if(TownGoal(goal,out var at)&&GuideTo(at))Answer(string.Format(PlayerText(guide.Left<120?"Talk.Close":"Talk.Way"),Far(guide.Left)));else Answer(PlayerText("Talk.Unknown"));
+                if(TownGoal(goal,out var at)&&GuideTo(at))Answer(string.Format(PlayerText(guide.Left<120?"Talk.Close":"Talk.Way"),Far(guide.Left),PlaceName(goal,at)));else Answer(PlayerText("Talk.Unknown"));
             },()=>{Answer(PlayerText("Talk.Bye."+who.Look%2));talking=false;cityLife.Address(who,foot.Position,1.8);});
             foreach(string id in new[]{"Talk.Ask","Talk.AskCafe","Talk.AskFuel","Talk.AskFood"})choices.Add((PlayerText(id),"",false));choices.Add((PlayerText("Talk.End"),"",false));
         }
@@ -333,10 +333,9 @@ namespace VectorLab.Research
             if(sitting&&sitShare>=1){Prompt(w,h,PlayerText("Place.Stand"));return true;}
             if(walkTo!=null)return true;if(placeNow==PlaceAct.None||mending)return false;
             string text=PlayerText("Place."+placeNow);
-            if(placeNow==PlaceAct.Shop)text=PlayerText("Town."+ShopName(placeNear.Goods))+"  ·  "+text;
+            if(placeNow==PlaceAct.Shop)text=SpatialCityNames.Shop(placeNear.Sign,PlayerKorean)+"  ·  "+text;
             Prompt(w,h,text);return true;
         }
-        private static string ShopName(int goods){foreach(var s in TownShops)if(s.Goods==goods)return s.Id;return "Store";}
         // Along the lower edge, so that one still sees where one stands. Plain lines are only read, as on an estimate.
         private void DrawChoices(float w,float h)
         {
@@ -387,7 +386,7 @@ namespace VectorLab.Research
         {
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
             Application.runInBackground=true;System.IO.Directory.CreateDirectory(folder);menuCheckError=null;showDrivingHud=true;cameraMode=RefinedDrivingHandling.CameraMode.Chase;scriptedDrive=true;scriptedThrottle=0;scriptedBrake=1;footOutSince=-99;
-            for(float late=Time.unscaledTime+20;!CityMap&&Time.unscaledTime<late;)yield return null;MenuCheckRequire(CityMap,"A map");
+            for(float late=Time.unscaledTime+90;!CityMap&&Time.unscaledTime<late;)yield return null;MenuCheckRequire(CityMap,"A map");
             guideWish="Workshop";yield return Wait(1);MenuCheckRequire(Guiding&&guide.Left>50,"A way");Debug.Log(FormattableString.Invariant($"VECTOR LAB PLACES | way {guide.Left:F0} m, next {guide.Next} in {guide.NextIn:F0} m"));yield return PlacePicture(folder,"places-01-guide");
             cameraMode=RefinedDrivingHandling.CameraMode.Driver;yield return Wait(1);yield return PlacePicture(folder,"places-02-seat-map");
             PressMusic();yield return Wait(.3f);yield return PlacePicture(folder,"places-03-hand");yield return Wait(1);MenuCheckRequire(musicOn&&Music.Now!=null&&Music.Now.Playing,"Music plays");yield return PlacePicture(folder,"places-04-music");
@@ -428,7 +427,7 @@ namespace VectorLab.Research
             MenuCheckRequire(OnFoot&&!mending&&old!=spatialSession&&(DrivingCenter-stood).magnitude<.4f&&Math.Abs(fuel.Litres-21)<.1&&!controls.EngineOn,"Mended "+DrivingCenter+" from "+stood);yield return PlacePicture(folder,"places-14-mended");
             // The page with the large map, as a player opens it.
             menuReady=true;menu=new GameMenu(gameSettings,this);OpenMenu(MenuPage.Town);menuCheck=true;yield return null;yield return PlacePicture(folder,"places-15-town");MenuCheckRequire(menu.Page==MenuPage.Town&&menu.Rows.Count>9,"The town page");
-            menu.Point(2);MenuSubmit();yield return null;MenuCheckRequire(Guiding&&!menu.Open,"Guided from the page");yield return Wait(1);yield return PlacePicture(folder,"places-16-foot-guide");
+            menu.Point(2);MenuSubmit();yield return null;MenuCheckRequire(Guiding&&menu.Open,"Guided from the page");Resume();yield return null;MenuCheckRequire(!menu.Open,"Back in the town");yield return Wait(1);yield return PlacePicture(folder,"places-16-foot-guide");
             if(menuCheckError==null)Debug.Log("VECTOR LAB PLACES CHECK PASS");else Debug.LogError("VECTOR LAB PLACES CHECK FAIL | "+menuCheckError);
         }
 

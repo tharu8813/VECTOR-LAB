@@ -1,0 +1,263 @@
+#if UNITY_5_3_OR_NEWER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VectorLab.Game.Menu;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // The map over the whole screen, worked as in open worlds on a console: the left stick moves a large ring, the triggers bring
+    // the map nearer or take it further away, a second mark lies on the road nearest to the ring, and one press leads there.
+    // Whatever the ring lies on grows. With a mouse the ring is under the pointer.
+    public sealed partial class RefinedSkinPreview
+    {
+        private sealed class MapSpot
+        {
+            public string Id,Korean,English;public Vector2 At;public TrafficVector Goal;
+            // Up to how many metres a unit of the screen it is shown, and how large it has grown under the ring, 0 to 1.
+            public float Until,Grown;
+        }
+        private readonly List<MapSpot> mapSpots=new List<MapSpot>();
+        private object mapSpotsOf;
+        private const float RingWide=62,BigNear=.16f;
+        private Vector2 bigCentre,bigGrab,bigRing,bigRoad,bigRoadWay=Vector2.right;
+        private float bigMetres=1.1f,bigWanted=1.1f,bigPulse;
+        private bool bigReady,bigHeld,bigMoved,bigList,bigRoadThere;
+        private MapSpot bigOn;private TrafficVector bigGoalFor;private string bigGoalName;
+        // Far enough to see the whole city.
+        private float BigFar=>Mathf.Max((float)(SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+160)/(Screen.width/menuScale),(float)(TownPicture.Height/TownPicture.Metre)/(Screen.height/menuScale-150));
+
+        private void OpenTownMap(){if(!HasTown)return;CloseTouch();OpenMenu(MenuPage.Town);}
+        private bool BigOpenNow=>menu!=null&&menu.Open&&menu.Page==MenuPage.Town;
+
+        // ---- What there is on the map ----
+
+        private List<MapSpot> Spots()
+        {
+            if(ReferenceEquals(mapSpotsOf,SpatialCityVenues.All)&&mapSpots.Count>0)return mapSpots;mapSpotsOf=SpatialCityVenues.All;mapSpots.Clear();bigOn=null;
+            spotNames.Clear();void Put(string id,double x,double z,double gx,double gz,float until,string korean,string english)
+            {var s=new MapSpot{Id=id,Korean=korean,English=english,At=new Vector2((float)x,(float)z),Goal=new TrafficVector(gx,gz),Until=until};mapSpots.Add(s);spotNames[SpotKey(id,s.Goal)]=s;}
+            // The small shops first, so that the larger things lie over them.
+            foreach(var shop in TownShops)foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==shop.Goods)Put(shop.Id,p.At.x,p.At.z,p.At.x,p.At.z,.42f,SpatialCityNames.Shop(p.Sign,true),SpatialCityNames.Shop(p.Sign,false));
+            foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Vending)Put("Machine",p.At.x,p.At.z,p.At.x,p.At.z,.27f,MenuText.Get("Town.Machine",true),MenuText.Get("Town.Machine",false));
+            foreach(var s in SpatialCityVenues.All)
+            {
+                string id=s.Sort.ToString();var door=s.At(s.HallWide*.5f,-s.Design.Setback-2);var goal=s.Lot?new TrafficVector(s.Kerb+3,s.OnLot(0,SpatialCityVenues.LaneSide).z):new TrafficVector(door.x,door.z);bool large=s.Sort==SpatialCityVenues.Sort.Metro||s.Sort==SpatialCityVenues.Sort.Hospital||s.Sort==SpatialCityVenues.Sort.Flats;
+                Put(id,s.Middle.x,s.Middle.z,goal.X,goal.Z,large?99:1.5f,SpatialCityNames.Of(s,true),SpatialCityNames.Of(s,false));
+            }
+            for(int k=0;k<SpatialCityStation.Sites.Length;k++){var s=SpatialCityStation.Sites[k];Put("Workshop",s.DX+SpatialCityStation.ShopX,s.Middle+12,s.Edge-9,s.Middle+12,.7f,SpatialCityNames.Workshop(k,true),SpatialCityNames.Workshop(k,false));Put("Fuel",s.Edge-14,s.Middle,s.Edge-10,s.Middle-9,99,SpatialCityNames.Fuel(k,true),SpatialCityNames.Fuel(k,false));}
+            for(int k=0;k<SpatialCityParking.Sites.Length;k++){var s=SpatialCityParking.Sites[k];Put("Parking",s.X1-13,s.Middle,s.Edge-3,s.Middle+s.Way,2,SpatialCityNames.Parking(k,true),SpatialCityNames.Parking(k,false));}
+            if(SpatialCityHill.Here){SpatialCityHill.At(SpatialCityHill.Length-2,-1.6,out double hx,out double hz,out _,out _,out _);Put("Tower",SpatialCityHill.PeakX,SpatialCityHill.PeakZ,hx,hz,99,MenuText.Get("Town.Tower",true),MenuText.Get("Town.Tower",false));}
+            return mapSpots;
+        }
+        // By what it is and where one is led: the place with its name, or nothing.
+        private readonly Dictionary<(string,int,int),MapSpot> spotNames=new Dictionary<(string,int,int),MapSpot>();
+        private static (string,int,int) SpotKey(string id,TrafficVector at)=>(id,(int)Math.Round(at.X*4),(int)Math.Round(at.Z*4));
+        private MapSpot SpotAt(string id,TrafficVector at){Spots();return spotNames.TryGetValue(SpotKey(id,at),out var s)?s:null;}
+        private string PlaceName(string id,TrafficVector at){var s=SpotAt(id,at);return s!=null?SpotName(s):PlayerText("Town."+id);}
+        private string SpotName(MapSpot s)=>PlayerKorean?s.Korean:s.English;
+        // Where one is being led, by name if it has one.
+        private string GoalName{get{foreach(var s in Spots())if((s.Goal-guide.Goal).Length<.3)return SpotName(s);return Say("목적지","Destination");}}
+        private static readonly Color MapFood=new Color(.96f,.56f,.20f),MapShop=new Color(.35f,.62f,.98f),MapHealth=new Color(.93f,.27f,.30f),MapCivic=new Color(.62f,.55f,.93f),MapHome=new Color(.35f,.78f,.55f),MapFun=new Color(.93f,.42f,.72f),MapMetro=new Color(.08f,.34f,.80f),MapSight=new Color(.98f,.80f,.28f);
+        private static Color SpotColour(string id)
+        {
+            switch(id)
+            {
+                case "Hospital":return MapHealth;case "Medicine":return new Color(.20f,.70f,.42f);case "Metro":return MapMetro;case "Tower":return MapSight;case "Fuel":return UiCaution;case "Workshop":case "Garage":return UiGood;case "Parking":return new Color(.16f,.42f,.88f);
+                case "Food":case "Cafe":case "Burger":case "Terrace":case "Korean":case "Rooftop":case "Machine":return MapFood;case "Flats":case "Officetel":return MapHome;
+                case "Bank":case "School":case "Middle":case "High":case "University":case "Church":return MapCivic;case "Police":return new Color(.20f,.36f,.72f);case "Fire":return new Color(.86f,.30f,.16f);case "Clothes":case "Fashion":return MapFun;default:return MapShop;
+            }
+        }
+        // One of them in a round field; drawn from plain shapes, so that it stays sharp at every size.
+        private void SpotSign(string id,float x,float y,float size,float alpha)
+        {
+            var c=SpotColour(id);c.a=alpha;UiBox(x-size*.5f-1.5f,y-size*.5f-1.5f,size+3,size+3,new Color(.02f,.03f,.05f,.85f*alpha),size*.5f+1.5f);UiBox(x-size*.5f,y-size*.5f,size,size,c,size*.5f);
+            var ink=new Color(1,1,1,alpha);if(id=="Tower"||id=="Fuel"||id=="Workshop"||id=="Garage")ink=new Color(.06f,.07f,.10f,alpha);
+            void B(float a,float b,float w,float h,float round=0)=>UiBox(x+a*size,y+b*size,w*size,h*size,ink,round*size);
+            void L(float a,float b,float e,float f,float thick=.09f)=>Stroke(new Vector2(x+a*size,y+b*size)*menuScale,new Vector2(x+e*size,y+f*size)*menuScale,thick*size*menuScale,ink);
+            switch(id)
+            {
+                case "Hospital":case "Medicine":B(-.09f,-.29f,.18f,.58f);B(-.29f,-.09f,.58f,.18f);break;
+                case "Metro":B(-.23f,-.30f,.46f,.44f,.09f);UiBox(x-size*.16f,y-size*.21f,size*.32f,size*.16f,c,size*.03f);UiBox(x-size*.15f,y+size*.02f,size*.07f,size*.07f,c,size*.035f);UiBox(x+size*.08f,y+size*.02f,size*.07f,size*.07f,c,size*.035f);L(-.12f,.18f,-.22f,.31f,.06f);L(.12f,.18f,.22f,.31f,.06f);break;
+                case "Tower":B(-.045f,-.34f,.09f,.66f);B(-.16f,-.14f,.32f,.09f,.04f);B(-.11f,-.05f,.22f,.05f);B(-.22f,.27f,.44f,.08f);break;
+                case "Fuel":UiPicture(UiIcon.Fuel,x-size*.33f,y-size*.33f,size*.66f,ink);break;case "Parking":B(-.17f,-.28f,.11f,.56f);B(-.17f,-.28f,.36f,.36f,.16f);UiBox(x-size*.07f,y-size*.18f,size*.15f,size*.16f,c,size*.07f);break;
+                case "Workshop":case "Garage":L(-.20f,.22f,.10f,-.08f,.13f);L(.10f,-.08f,.05f,-.24f,.10f);L(.10f,-.08f,.26f,-.03f,.10f);break;
+                case "Food":case "Korean":case "Terrace":L(-.16f,-.24f,-.16f,.27f,.07f);L(-.25f,-.26f,-.25f,-.08f,.045f);L(-.07f,-.26f,-.07f,-.08f,.045f);L(-.25f,-.07f,-.07f,-.07f,.05f);L(.15f,-.02f,.15f,.27f,.07f);B(.07f,-.29f,.17f,.30f,.08f);break;
+                case "Burger":B(-.27f,-.23f,.54f,.20f,.10f);B(-.29f,.00f,.58f,.08f,.03f);B(-.27f,.11f,.54f,.13f,.05f);break;
+                case "Cafe":case "Rooftop":case "Machine":B(-.21f,-.12f,.34f,.34f,.07f);L(.16f,-.04f,.24f,.04f,.05f);L(.24f,.04f,.15f,.13f,.05f);L(-.11f,-.29f,-.11f,-.19f,.045f);L(.03f,-.29f,.03f,-.19f,.045f);break;
+                case "Flats":case "Officetel":L(-.27f,-.02f,0,-.27f,.07f);L(0,-.27f,.27f,-.02f,.07f);B(-.18f,-.04f,.36f,.30f);UiBox(x-size*.05f,y+size*.08f,size*.10f,size*.18f,c,0);break;
+                case "Bank":L(-.27f,-.12f,0,-.29f,.06f);L(0,-.29f,.27f,-.12f,.06f);B(-.27f,-.13f,.54f,.06f);foreach(float a in new[]{-.21f,-.04f,.13f})B(a,-.04f,.08f,.22f);B(-.27f,.20f,.54f,.08f);break;
+                case "School":case "Middle":case "High":case "University":L(-.02f,-.30f,-.02f,-.06f,.05f);B(0,-.30f,.20f,.13f);B(-.28f,-.06f,.56f,.32f);foreach(float a in new[]{-.20f,.10f})UiBox(x+a*size,y+size*.03f,size*.10f,size*.09f,c,0);break;
+                case "Church":B(-.05f,-.31f,.10f,.62f);B(-.19f,-.17f,.38f,.10f);break;
+                case "Police":L(-.24f,-.18f,0,-.29f,.07f);L(0,-.29f,.24f,-.18f,.07f);B(-.24f,-.16f,.48f,.18f);L(-.21f,.02f,0,.28f,.10f);L(.21f,.02f,0,.28f,.10f);B(-.08f,-.02f,.16f,.2f);break;
+                case "Fire":B(-.13f,-.02f,.26f,.30f,.12f);L(-.09f,.04f,.02f,-.30f,.10f);L(.10f,.06f,.12f,-.12f,.08f);break;
+                case "Books":B(-.27f,-.20f,.25f,.40f,.03f);B(.02f,-.20f,.25f,.40f,.03f);break;
+                case "Clothes":case "Fashion":B(-.15f,-.20f,.30f,.46f,.03f);L(-.13f,-.17f,-.28f,-.02f,.10f);L(.13f,-.17f,.28f,-.02f,.10f);break;
+                case "Flowers":foreach(var p in new[]{new Vector2(-.13f,-.13f),new Vector2(.13f,-.13f),new Vector2(-.13f,.13f),new Vector2(.13f,.13f)})B(p.x-.12f,p.y-.12f,.24f,.24f,.12f);UiBox(x-size*.07f,y-size*.07f,size*.14f,size*.14f,c,size*.07f);break;
+                default:B(-.24f,-.08f,.48f,.35f,.05f);L(-.12f,-.08f,-.12f,-.19f,.055f);L(.12f,-.08f,.12f,-.19f,.055f);L(-.12f,-.21f,.12f,-.21f,.055f);break;
+            }
+        }
+        // On a map of any kind: those that belong to this distance, the ones under the ring last and larger.
+        private void PaintSpots(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres,bool large)
+        {
+            float size=large?Mathf.Lerp(27,19,Mathf.InverseLerp(.4f,2.2f,metres)):17,near=1;MapSpot over=null;
+            foreach(var s in Spots())
+            {
+                float shown=Mathf.Clamp01((s.Until*near-metres)/(s.Until*.12f));if(s==bigOn&&large)shown=1;if(shown<=0)continue;var p=at(s.At.x,s.At.y);float a=p.x/menuScale,b=p.y/menuScale;if(a<x-14||b<y-14||a>x+wide+14||b>y+tall+14)continue;
+                if(large&&s.Grown>0){if(s==bigOn){over=s;continue;}SpotSign(s.Id,a,b,size*(1+.75f*s.Grown),shown);}else SpotSign(s.Id,a,b,size,shown);
+            }
+            if(over==null)return;{var p=at(over.At.x,over.At.y);SpotSign(over.Id,p.x/menuScale,p.y/menuScale,size*(1+.75f*over.Grown),1);}
+        }
+
+        // ---- The ring ----
+
+        private Vector2 BigSize=>new Vector2(Screen.width,Screen.height)/menuScale;
+        private Vector2 BigAt(Vector2 screen){var d=screen-BigSize*.5f;return bigCentre+new Vector2(d.x,-d.y)*bigMetres;}
+        private Vector2 BigSeen(Vector2 map){var d=(map-bigCentre)/bigMetres;return BigSize*.5f+new Vector2(d.x,-d.y);}
+        private void BigOpen()
+        {
+            bigReady=true;bigGoalName=null;bigHeld=bigList=false;var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigMetres=bigWanted=Mathf.Min(1.1f,BigFar);bigRing=BigSize*.5f;bigOn=null;bigPulse=0;foreach(var s in Spots())s.Grown=0;FindBigRoad();
+        }
+        // Nearer or further, so that what lies under the ring stays there.
+        private void BigZoom(float times){bigWanted=Mathf.Clamp(bigWanted*times,BigNear,BigFar);}
+        private void MoveRing(Vector2 by)
+        {
+            var size=BigSize;bigRing+=by;
+            // Near the edge of the screen the map moves instead.
+            float ex=size.x*.24f,ey=size.y*.24f;var held=new Vector2(Mathf.Clamp(bigRing.x,ex,size.x-ex),Mathf.Clamp(bigRing.y,ey,size.y-ey));var over=bigRing-held;bigRing=held;bigCentre+=new Vector2(over.x,-over.y)*bigMetres;
+        }
+        private void ReadBigMap(float dt,int pressed)
+        {
+            if(!bigReady)BigOpen();dt=Mathf.Min(dt,.05f);bigPulse+=dt;
+            float Curve(float v){float m=Mathf.InverseLerp(.16f,1,Mathf.Abs(v));return Mathf.Sign(v)*m*m;}
+            bool K(KeyCode a,KeyCode b)=>Input.GetKey(a)||Input.GetKey(b);float keyX=(K(KeyCode.D,KeyCode.RightArrow)?1:0)-(K(KeyCode.A,KeyCode.LeftArrow)?1:0),keyY=(K(KeyCode.S,KeyCode.DownArrow)?1:0)-(K(KeyCode.W,KeyCode.UpArrow)?1:0);
+            // X or F opens a list of the nearest of every kind.
+            if(pressed==2||Input.GetKeyDown(KeyCode.F)){bigList=!bigList;if(bigList)menu.Refresh();}
+            if(bigList)
+            {
+                int down=menuUp.Step(keyY,dt)-menuPadUp.Step(PadAxis(0,6),dt)+menuStickUp.Step(PadAxis(0,1),dt);if(down!=0)menu.Move(down);
+                if(pressed==0||Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.Space)){MenuSubmit();return;}
+                if(pressed==1||Input.GetKeyDown(KeyCode.Escape)){bigList=false;return;}
+            }
+            else
+            {
+                var push=new Vector2(Curve(PadAxis(0,0))+keyX+DPad(5),Curve(PadAxis(0,1))+keyY-DPad(6));push=Vector2.ClampMagnitude(push,1);
+                // It lingers a little over whatever it lies on.
+                if(push!=Vector2.zero)MoveRing(push*(BigSize.y*.85f*dt*(bigOn!=null&&push.magnitude<.95f?.55f:1)));
+                if(pressed==0||Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)){GoBig();}
+                if(pressed==3||Input.GetKeyDown(KeyCode.Delete)||Input.GetKeyDown(KeyCode.Backspace))StopBig();
+                if(pressed==9||Input.GetKeyDown(KeyCode.Home)){var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigRing=BigSize*.5f;}
+                if(pressed==1||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Navigation)){menu.Cancel();return;}
+            }
+            var pan=new Vector2(Curve(PadAxis(0,3)),Curve(PadAxis(0,4)));if(pan!=Vector2.zero)bigCentre+=new Vector2(pan.x,-pan.y)*(BigSize.y*.9f*dt*bigMetres);
+            float zoom=(padDirect?PadAxis(0,9)-PadAxis(0,8):-PadAxis(0,2))+(K(KeyCode.Equals,KeyCode.KeypadPlus)||Input.GetKey(KeyCode.E)?1:0)-(K(KeyCode.Minus,KeyCode.KeypadMinus)||Input.GetKey(KeyCode.Q)?1:0);if(Mathf.Abs(zoom)>.06f)BigZoom(Mathf.Exp(-zoom*1.9f*dt));
+            SettleBig(dt);
+        }
+        // Everything that follows from where the ring is.
+        private void SettleBig(float dt)
+        {
+            var under=BigAt(bigRing);bigMetres=Mathf.Lerp(bigMetres,bigWanted,1-Mathf.Exp(-14*dt));if(Mathf.Abs(bigMetres-bigWanted)<1e-4f)bigMetres=bigWanted;bigCentre+=under-BigAt(bigRing);
+            double north=SpatialCityHill.Here?SpatialCityHill.PeakZ+40:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)north));
+            // The nearest within it; hospitals, stations and the like come before a small shop.
+            MapSpot best=null;float far=RingWide*.5f;foreach(var s in Spots()){if(s.Until<bigMetres)continue;float d=(BigSeen(s.At)-bigRing).magnitude;if(d>RingWide*.5f)continue;if(s.Until>=99)d*=.6f;if(d<far){far=d;best=s;}}
+            if(best!=bigOn){bigOn=best;bigPulse=0;}foreach(var s in Spots())if(s.Grown>0||s==bigOn)s.Grown=motion.Still?s==bigOn?1:0:Mathf.MoveTowards(s.Grown,s==bigOn?1:0,dt*7);
+            FindBigRoad();
+        }
+        // The road nearest to the ring, and the way it runs there.
+        private void FindBigRoad()
+        {
+            bigRoadThere=false;if(cityLife==null)return;var p=BigAt(bigRing);var at=new TrafficVector(p.x,p.y);double best=double.MaxValue;
+            for(double reach=40;reach<1100&&best>reach;reach*=3)foreach(var l in cityLife.World.Network.Lanes)
+            {
+                if(l.IsConnector||!l.Near(at,reach))continue;double s=TrafficMath.Clamp(l.Project(at,out _),0,l.Length);var q=l.PointAt(s);double d=(q-at).Length;if(d>=best)continue;best=d;bigRoadThere=true;bigRoad=new Vector2((float)q.X,(float)q.Z);var way=l.DirectionAt(s);bigRoadWay=new Vector2((float)way.X,(float)way.Z);
+            }
+        }
+        private bool OverGoal=>Guiding&&(BigSeen(new Vector2((float)guide.Goal.X,(float)guide.Goal.Z))-bigRing).magnitude<RingWide*.4f;
+        private void StopBig(){if(!Guiding)return;guide.Stop();Toast(UiIcon.Mark,Say("길 안내를 껐습니다","Directions off"));menu.Refresh();}
+        // Once on the goal again takes it away, as people know it from other games.
+        private void GoBig()
+        {
+            if(bigOn==null&&OverGoal){StopBig();return;}
+            if(bigOn!=null){if(GuideTo(bigOn.Goal))Toast(UiIcon.Mark,SpotName(bigOn)+"  ·  "+Far(guide.Left));}
+            else if(bigRoadThere){if(GuideTo(new TrafficVector(bigRoad.x,bigRoad.y)))Toast(UiIcon.Mark,PlayerText("Guide.Start")+"  ·  "+Far(guide.Left));}
+            FootNoise(FootSound.Kind.Soft,.12f);menu.Refresh();
+        }
+
+        // ---- Drawing ----
+
+        private void DrawTownPage(float w,float h)
+        {
+            if(!bigReady)BigOpen();var all=Scaled(0,0,w,h);if(!bigList||!BigListMouse(h))BigMouse(all);if(!Painting)return;
+            HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(MapLand.r,MapLand.g,MapLand.b,uiAlpha));
+            if(CityMap)
+            {
+                PaintTown(0,0,w,h,bigCentre,Vector2.up,bigMetres,true);
+                Vector2 Px(Vector2 v)=>v*menuScale;float a=uiAlpha;
+                // From the ring to the road that is meant.
+                if(bigRoadThere)
+                {
+                    var road=BigSeen(bigRoad);var way=new Vector2(bigRoadWay.x,-bigRoadWay.y);var to=road-bigRing;float d=to.magnitude;if(d>RingWide*.5f+4&&bigOn==null)Stroke(Px(bigRing+to/d*(RingWide*.5f)),Px(road-to/d*8),2*menuScale,new Color(1,1,1,.55f*a));
+                    if(bigOn==null)
+                    {
+                        float pulse=1+.12f*Mathf.Sin(bigPulse*5);UiBox(road.x-10*pulse,road.y-10*pulse,20*pulse,20*pulse,new Color(.03f,.08f,.18f,.9f),10*pulse);UiBox(road.x-7.5f,road.y-7.5f,15,15,MapWay,7.5f);UiBox(road.x-3,road.y-3,6,6,Color.white,3);
+                        foreach(int s in new[]{-1,1}){var tip=road+way*(s*19);var side=new Vector2(-way.y,way.x);foreach(int e in new[]{-1,1})Stroke(Px(tip),Px(tip-way*(s*6)+side*(e*5)),2.4f*menuScale,new Color(1,1,1,.85f*a));}
+                    }
+                }
+                // The ring itself, closing round what it holds.
+                float r=RingWide*.5f*(bigOn!=null?Mathf.Lerp(1,.86f,bigOn.Grown):1);UiOutline(bigRing.x-r-1.5f,bigRing.y-r-1.5f,2*r+3,2*r+3,new Color(.02f,.04f,.08f,.75f),r+1.5f,6.4f);UiOutline(bigRing.x-r,bigRing.y-r,2*r,2*r,bigOn!=null?UiMark:new Color(1,1,1,.96f),r,3.4f);
+                if(bigOn==null)UiBox(bigRing.x-2.5f,bigRing.y-2.5f,5,5,Color.white,2.5f);BigCard(w,h);
+            }
+            // Names and keys over the map.
+            UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);
+            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);UiLabel(Scaled(w-262,24,230,28),bigGoalName,menuCard,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);}
+            if(bigList)DrawBigList(h);BigKeys(w,h);
+        }
+        // What the ring holds, or the road it would lead to.
+        private void BigCard(float w,float h)
+        {
+            bool goal=bigOn==null&&OverGoal;if(bigOn==null&&!goal)return;string name=goal?Say("목적지","Destination"):SpotName(bigOn);string far=goal?Say("한 번 더 누르면 안내를 끕니다","Press again to stop"):(bigOn.Id=="Tower"||bigOn.Id=="Machine"?"":PlayerText("Town."+bigOn.Id)+"  ·  ")+Far((bigOn.Goal-MapPlace).Length);
+            float wide=Mathf.Max(170,menuCard.CalcSize(new GUIContent(name)).x/menuScale+40),x=bigRing.x+RingWide*.5f+14,y=bigRing.y-29;if(goal)wide=Mathf.Max(wide,270);if(x+wide>w-20)x=bigRing.x-RingWide*.5f-14-wide;
+            UiBox(x,y,wide,58,UiPanel,12);UiBox(x,y+10,3,38,goal?UiSerious:SpotColour(bigOn.Id),1.5f);UiLabel(Scaled(x+16,y+5,wide-24,28),name,menuCard,UiText);UiLabel(Scaled(x+16,y+31,wide-24,20),far,unitLeft,UiMuted);
+        }
+        private void BigKeys(float w,float h)
+        {
+            bool pad=menuPadUsed,kr=menu.Korean;float y=h-46;UiBox(0,h-60,w,60,new Color(.03f,.04f,.06f,.82f),0);float x=30;
+            if(bigList){x=UiKey(x,y,pad?MenuText.PadAxis(6,kr):"↑ ↓",menu.Text("MoveRows"));x=UiKey(x,y,pad?MenuText.PadButton(0,kr):"Enter",Say("길 안내","Go there"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));return;}
+            x=UiKey(x,y,pad?MenuText.PadButton(0,kr):Say("클릭","Click"),bigOn==null&&OverGoal?Say("안내 끄기","Stop"):Say("길 안내","Go there"));x=UiKey(x,y,pad?Say("왼쪽 스틱","Left stick"):Say("끌기","Drag"),Say("이동","Move"));x=UiKey(x,y,pad?"LT  RT":Say("휠","Wheel"),Say("축소 / 확대","Zoom"));
+            x=UiKey(x,y,pad?MenuText.PadButton(2,kr):"F",Say("가까운 곳","Nearby"));if(Guiding)x=UiKey(x,y,pad?MenuText.PadButton(3,kr):"Del",Say("안내 끄기","Stop"));x=UiKey(x,y,pad?MenuText.PadButton(9,kr):"Home",Say("내 위치","Where I am"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));
+        }
+        private const float ListTop=84,ListWide=300;
+        private float ListPitch(float h)=>Mathf.Min(34,(h-ListTop-90)/Mathf.Max(1,Mathf.Min(menu.Rows.Count,16)));
+        private int ListFrom=>Mathf.Clamp(menu.Focus-8,0,Mathf.Max(0,menu.Rows.Count-16));
+        private void DrawBigList(float h)
+        {
+            float pitch=ListPitch(h);int from=ListFrom,n=Mathf.Min(16,menu.Rows.Count-from);UiBox(24,ListTop-8,ListWide,pitch*n+16,UiPanel,12);
+            for(int i=0;i<n;i++)
+            {
+                var row=menu.Rows[from+i];float y=ListTop+i*pitch;bool on=from+i==menu.Focus;if(on)UiBox(30,y,ListWide-12,pitch-2,new Color(1,1,1,.13f),8);string id=row.Id.StartsWith("Town.",StringComparison.Ordinal)?row.Id.Substring(5):"";
+                if(id!=""&&id!="Stop"&&id!="Car")SpotSign(id,48,y+pitch*.5f-1,20,1);UiLabel(Scaled(68,y,ListWide-140,pitch-2),row.Label,menuLabel,on?UiText:UiMuted);if(row.Value!="")UiLabel(Scaled(24+ListWide-92,y,80,pitch-2),row.Value,menuRight,UiMuted);
+            }
+        }
+        // True while the pointer is over the list.
+        private bool BigListMouse(float h)
+        {
+            var e=Event.current;float pitch=ListPitch(h);int from=ListFrom,n=Mathf.Min(16,menu.Rows.Count-from);if(menuCheck||!Scaled(24,ListTop-8,ListWide,pitch*n+16).Contains(e.mousePosition))return false;
+            if(e.type==EventType.ScrollWheel){menu.Move(e.delta.y>0?1:-1);e.Use();return true;}
+            int i=Mathf.FloorToInt((e.mousePosition.y/menuScale-ListTop)/pitch);if(i<0||i>=n)return true;if(menuMouseMoved)menu.Point(from+i);if(e.type==EventType.MouseDown&&e.button==0){menu.Point(from+i);e.Use();menuPadUsed=false;MenuSubmit();}return true;
+        }
+        // Drag to move, wheel to come nearer, a click to go there; the ring is where the pointer is.
+        private void BigMouse(Rect area)
+        {
+            var e=Event.current;if(menuCheck||menu.Capture!=GameMenu.CaptureKind.None)return;if(!menuPadUsed&&menuMouseMoved)bigRing=e.mousePosition/menuScale;
+            if(e.type==EventType.ScrollWheel){bigRing=e.mousePosition/menuScale;menuPadUsed=false;BigZoom(Mathf.Pow(1.14f,Mathf.Clamp(e.delta.y,-3,3)));e.Use();}
+            else if(e.type==EventType.MouseDown&&e.button==0){bigHeld=true;bigMoved=false;bigGrab=e.mousePosition;menuPadUsed=false;e.Use();}
+            else if(bigHeld&&e.type==EventType.MouseDrag)
+            {if((e.mousePosition-bigGrab).sqrMagnitude>36||bigMoved){bigMoved=true;var d=(e.mousePosition-bigGrab)*(bigMetres/menuScale);bigCentre+=new Vector2(-d.x,d.y);bigGrab=e.mousePosition;}e.Use();}
+            else if(bigHeld&&e.rawType==EventType.MouseUp){bigHeld=false;if(bigMoved)return;bigRing=e.mousePosition/menuScale;SettleBig(0);e.Use();GoBig();}
+        }
+        // Chosen from the list: the map goes there and shows the way.
+        private void ShowBig(TrafficVector at){bigList=false;bigCentre=new Vector2((float)at.X,(float)at.Z);bigRing=BigSize*.5f;SettleBig(0);menu.Refresh();}
+    }
+}
+#endif
