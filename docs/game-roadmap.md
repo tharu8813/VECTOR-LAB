@@ -286,7 +286,7 @@
 - **서울 도심 맵(2026-12-26).**
   - 기존 도시와 별개인 맵이다. 메뉴의 맵에서 "서울 도심"을 고른다. 도시의 배치는 `SpatialCityPlans`의 `Plan`으로 나뉘고 `SpatialCity.Use`로 바꾼다. 기존 도시의 배치는 그대로다(검사 `town-switch`).
   - 왕복 10차로 대로와 6차로 간선도로, 20층이 넘는 건물 161채(가장 높은 것 244 m), 아파트 단지, 빌라 골목, 지하철 출입구, 북쪽 산 위의 탑, 대로 위의 초록 방향 표지판(`SpatialCitySeoul`, `SpatialCitySeoulRoads`).
-  - 큰 교차로에는 좌회전 화살표 신호와 1차로 좌회전 차로가 있다. 신호 시간은 길 너비에 맞춘다(`RoadNetworkBuilder`, `CityLife.Streets`). 차 200대, 사람 330명.
+  - 큰 교차로에는 좌회전 화살표 신호와 1차로 좌회전 차로가 있다. 신호 시간은 길 너비에 맞춘다(`RoadNetworkBuilder`, `CityLife.Streets`). 차 240대, 사람 330명.
   - 검사 `town-seoul-map`, `town-seoul-traffic`, `town-seoul-ring`. 사진은 `-vector-render-city`에 `-vector-render-seoul`을 더한다.
 
 ### 6단계: UI/UX (2027-09, 4주)

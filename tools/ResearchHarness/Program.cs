@@ -195,6 +195,7 @@ internal static class Program
         yield return ("town-seoul-map",VectorLab.CityChecks.SeoulMap);
         yield return ("town-seoul-traffic",VectorLab.CityChecks.SeoulTraffic);
         yield return ("town-seoul-ring",VectorLab.CityChecks.SeoulRing);
+        yield return ("town-seoul-errands",VectorLab.CityChecks.SeoulErrands);
         yield return ("town-kerb",VectorLab.CityChecks.Kerb);
         yield return ("town-traffic",VectorLab.CityChecks.Traffic);
         yield return ("town-ring",VectorLab.CityChecks.Ring);

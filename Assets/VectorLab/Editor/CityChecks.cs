@@ -31,6 +31,7 @@ namespace VectorLab
         });
         public static void SeoulTraffic()=>InSeoul(Traffic);
         public static void SeoulRing()=>InSeoul(Ring);
+        public static void SeoulErrands()=>InSeoul(TrafficMannersChecks.Errands);
         // The town is the same before and after Seoul was there.
         public static void Switch()
         {

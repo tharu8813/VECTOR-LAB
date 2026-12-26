@@ -133,7 +133,9 @@ namespace VectorLab.Research
                 // Nobody drives past somebody who stands at the further pump... the nearer one only when it is behind.
                 bool front=stop.Z<SpatialCityStation.Sites[stop.Site].Middle;Stop other=stops.Find(o=>o!=stop&&o.Site==stop.Site);if(front&&other.By!=null)continue;
                 var site=SpatialCityStation.Sites[stop.Site];var lane=World.Network.Lanes[stop.Lane];
-                double north=SpatialCityStation.Ways[0]+site.DZ,south=SpatialCityStation.Ways[1]+site.DZ,x=276.5+site.DX;lane.Project(new TrafficVector(site.Edge,north),out _);
+                double north=SpatialCityStation.Ways[0]+site.DZ,south=SpatialCityStation.Ways[1]+site.DZ,x=276.5+site.DX;
+                // The nose of a long car swings out over the end of the pumps, so it keeps further away.
+                if(car.Body.Length>5)x+=.3;lane.Project(new TrafficVector(site.Edge,north),out _);
                 double laneX=lane.PointAt(lane.Length*.5).X;const double r=6.2,q=5.4;
                 var into=new List<TrafficVector>();
                 // Round to the right over the kerb, then to the left along the pumps.

@@ -66,7 +66,8 @@ namespace VectorLab
             }
             foreach(var car in life.Cars)horns+=car.Body.Horns;
             string all=F($"{life.Parkings} set out for the kerb, {stood} stood there, {life.Fillings} for a pump, {filled} filled up, {finished} drove on, {life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, waited up to {long_:F0} s, nearest to the kerb {lowest:F2} m, {horns} horns, mean {life.World.MeanSpeed*3.6:F0} km/h{where}");
-            Require(life.World.Collisions==0&&where==""&&life.World.DeadlocksUnresolved==0&&lowest>-.12,"Nothing is touched: "+all);Require(stood>15&&filled>3&&finished>15,"Errands are run: "+all);
+            Require(life.World.Collisions==0&&where==""&&life.World.DeadlocksUnresolved==0&&lowest>-.12,"Nothing is touched: "+all);// Seoul has few streets with room at the kerb.
+            int least=SpatialCity.Seoul?4:15;Require(stood>least&&filled>(SpatialCity.Seoul?1:3)&&finished>least,"Errands are run: "+all);
             Debug.Log("VECTOR LAB TRAFFIC ERRANDS PASS | "+all);
         }
     }
