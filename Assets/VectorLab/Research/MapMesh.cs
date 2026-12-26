@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_5_3_OR_NEWER
+using UnityEngine.Rendering;
+#endif
 
 namespace VectorLab.Research
 {
@@ -72,6 +75,29 @@ namespace VectorLab.Research
             var tangents=new Vector4[normals.Length];
             for(int i=0;i<tangents.Length;i++){var t=Along(normals[i],out float w);tangents[i]=new Vector4(t.x,t.y,t.z,w);}
             mesh.tangents=tangents;
+        }
+        private struct Corner{public Vector3 At;public short Nx,Ny,Nz,Nw,Tx,Ty,Tz,Tw;public Vector2 Uv;}
+        private struct LayeredCorner{public Corner Corner;public float Layer;}
+        // The same as above in 36 bytes for each corner instead of 52: a town has twelve million of them.
+        // Directions have 16 bits, more than the picture keeps of them. Places and picture coordinates stay exact.
+        public static void Fill(Mesh mesh,SpatialDrivingRoadPreset.SurfaceMesh data)
+        {
+            var at=data.Vertices;var normals=data.Normals;var uv=data.Uv??Project(at,normals);int n=at.Length;
+            bool layered=false;foreach(var u in uv)if(u.z!=0){layered=true;break;}
+            short Short(float x)=>(short)Math.Round(Math.Max(-1,Math.Min(1,x))*32767);
+            Corner Make(int i)
+            {
+                var q=normals[i];float most=Math.Max(Math.Abs(q.x),Math.Max(Math.Abs(q.y),Math.Abs(q.z)));if(most>1)q=q.normalized;var t=Along(normals[i],out float w);
+                return new Corner{At=at[i],Nx=Short(q.x),Ny=Short(q.y),Nz=Short(q.z),Tx=Short(t.x),Ty=Short(t.y),Tz=Short(t.z),Tw=Short(w),Uv=new Vector2(uv[i].x,uv[i].y)};
+            }
+            mesh.SetVertexBufferParams(n,
+                new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal,VertexAttributeFormat.SNorm16,4),
+                new VertexAttributeDescriptor(VertexAttribute.Tangent,VertexAttributeFormat.SNorm16,4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,layered?3:2));
+            if(layered){var all=new LayeredCorner[n];for(int i=0;i<n;i++)all[i]=new LayeredCorner{Corner=Make(i),Layer=uv[i].z};mesh.SetVertexBufferData(all,0,0,n);}
+            else{var all=new Corner[n];for(int i=0;i<n;i++)all[i]=Make(i);mesh.SetVertexBufferData(all,0,0,n);}
+            mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
         }
 #endif
     }

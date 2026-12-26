@@ -1627,8 +1627,7 @@ namespace VectorLab.Research
             {
                 bool known=townMeshes.TryGetValue(data,out var mesh)&&mesh!=null;
                 if(!known){mesh=new Mesh{name=name,indexFormat=data.Vertices.Length>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
-                mesh.vertices=data.Vertices;mesh.normals=data.Normals;MapMesh.Dress(mesh,data.Vertices,data.Normals,data.Uv);
-                mesh.SetTriangles(data.High,0);mesh.RecalculateBounds();
+                MapMesh.Fill(mesh,data);
                 if(keepingTown)townMeshes[data]=mesh;else mapMeshes.Add(mesh);}
                 var piece=new GameObject(name);piece.transform.SetParent(under!=null?under:roadObject.transform,false);
                 piece.AddComponent<MeshFilter>().sharedMesh=mesh;var renderer=piece.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
@@ -2005,6 +2004,7 @@ namespace VectorLab.Research
         private void OnDestroy(){ForgetTown();radio.Dispose();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
+            VideoMemory.Spare();
             if(!drivingMode||BuildingScene)return;
             StepSky();
             // Fractional alpha can change even on a frame with zero ticks.
@@ -2114,7 +2114,7 @@ namespace VectorLab.Research
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
-            if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}
+            if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
