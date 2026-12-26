@@ -22,7 +22,10 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stage $name) | Out-Null
 Get-ChildItem -LiteralPath $Build | Where-Object { $_.Name -notmatch 'DoNotShip|ButDontShipItWithYourGame' } |
     Copy-Item -Destination (Join-Path $stage $name) -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'docs\release-readme.txt') -Destination (Join-Path $stage "$name\README.txt")
-Copy-Item -LiteralPath (Join-Path $root 'Assets\VectorLab\Game\Cars\Gourami-license.txt') -Destination (Join-Path $stage "$name\Gourami-license.txt")
+# The licences of the models have to travel with every release (docs/assets.md).
+foreach ($license in 'Cars\Gourami-license.txt','City\Fleet-license.txt','City\Rocketbox-license.txt') {
+    Copy-Item -LiteralPath (Join-Path $root "Assets\VectorLab\Game\$license") -Destination (Join-Path $stage $name)
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $stage $name),$zip,[System.IO.Compression.CompressionLevel]::Optimal,$true)
 $probe = Join-Path $stage 'unpacked'
