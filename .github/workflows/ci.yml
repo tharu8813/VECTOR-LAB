@@ -7,23 +7,16 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
-    name: Verify (Node 24)
+  scripts:
+    name: Scripts (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run verify
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vector-lab-dist
-          path: dist/
-          if-no-files-found: error
+          node-version: '24'
+      - run: node --test test/axial-benchmark.test.mjs
   research-csharp:
     name: Research C# diagnostic and strict energy gate (.NET 8, math shim)
     runs-on: ubuntu-latest

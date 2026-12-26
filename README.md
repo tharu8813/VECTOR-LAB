@@ -201,35 +201,4 @@ $editor = 'C:\Program Files\Unity\Hub\Editor\6000.3.24f1\Editor\Unity.exe'
 
 `Assets/VectorLab/Research`에 기존 차량과 분리된 노드·빔 실험 모듈이 있다. Unity Editor를 닫고 `scripts/verify-unity.ps1`을 실행하면 연구 및 기존 주행 검사를 순서대로 실행한다. `-BuildImpact`를 추가하면 Windows 충돌 플레이어 검사도 실행한다. 현재 연구 모듈의 Unity 실행 결과는 아직 확인되지 않았다. [연구 구조와 한계](docs/node-beam-research.md)
 
-## 웹 비교용 프로토타입
-
-Node.js 24 LTS와 npm, 최신 Chromium 계열 브라우저를 사용한다. 현재 외부 npm 의존성은 없다.
-
-```bash
-npm ci
-npm run dev
-```
-
-http://127.0.0.1:5173 에 접속한다. ES module 구조이므로 index.html을 직접 더블클릭하지 않는다.
-
-```bash
-npm run verify
-npm run preview
-```
-
-verify는 구문 검사, 단위 테스트, 정적 빌드를 수행한다. 배포 파일은 dist/이며 preview는 4173 포트를 사용한다. PORT 환경 변수로 변경 가능하다. 정적 호스팅에 배포할 수 있지만 자동 공개 배포는 설정하지 않았다.
-
-### 웹 구조
-
-- src/main.js: 기존 시뮬레이션과 Canvas 렌더링/UI 연결부 (이전 단계)
-- src/core/math.js: 벡터/쿼터니언
-- src/vehicle/config.js: 기존 차량 파라미터
-- src/assets/: GLB 파서 및 기본 모델
-- scripts/: 개발 서버, 정적 빌드, 구문 검증
-- test/: Node 내장 테스트
-- legacy/v0.2/index.html: 변경 없는 원본
-- docs/: 아키텍처, 개발 로드맵, 에셋 정책
-
-기존 프로토타입은 legacy에서 독립 실행할 수 있다.
-
-[Unity 기준값과 로드맵](docs/roadmap.md) · [웹 개발 구조](docs/architecture.md) · [에셋 정책](docs/assets.md)
+[Unity 기준값과 로드맵](docs/roadmap.md) · [에셋 정책](docs/assets.md)
