@@ -45,17 +45,19 @@ namespace VectorLab.Research
         }
         // A car of the underground, as it stands at a stop. Whoever rides in it stays in these numbers; the car carries them along.
         public readonly bool Carried;
-        private readonly float rim=.1f;
+        private readonly float rim=.1f,ends;
         private readonly List<StaticBoxContact> leaves=new List<StaticBoxContact>();
         public Indoor(MetroTrack track,int stop,int car)
         {
-            Carried=true;rim=.9f;var site=track.Stops[stop];Site=site;const float h=MetroLine.Half,l=MetroLine.Car;var low=site.At(0,0,site.LevelY(1));X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;Top=low.y+3;
-            var r=new Room{Fit=ShopRooms.Fit.Carriage,Corner=site.At(site.HallWide*.5f+(car-MetroLine.Cars*.5f)*l,site.HallDeep-h*2-.2f,site.LevelY(1)),Right=site.Right,Into=site.Into,W=l,D=h*2,Tall=2.36f};Rooms.Add(r);float y=r.Corner.y;
+            Carried=true;rim=.9f;ends=1.1f;var site=track.Stops[stop];Site=site;const float h=MetroLine.Half,l=MetroLine.Car;var low=site.At(0,0,site.LevelY(1));X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;Top=low.y+3;
+            var r=new Room{Fit=ShopRooms.Fit.Carriage,Corner=site.At(site.HallWide*.5f+(car-MetroLine.Cars*.5f)*l,site.HallDeep-MetroLine.Edge*.5f-h,site.LevelY(1)),Right=site.Right,Into=site.Into,W=l,D=h*2,Tall=MetroLine.High};Rooms.Add(r);float y=r.Corner.y;
             void Add(List<StaticBoxContact> to,float a0,float a1,float b0,float b1,float y0,float y1)=>to.Add(Box(r,a0+l*.5f,a1+l*.5f,b0+h,b1+h,y+y0,y+y1));
-            Add(walls,-l*.5f,l*.5f,h-.06f,h+.5f,-1,3);Add(walls,-l*.5f-.2f,-l*.5f+.36f,-h-1,h,-1,3);Add(walls,l*.5f-.36f,l*.5f+.2f,-h-1,h,-1,3);float from=-l*.5f;
-            for(int k=0;k<4;k++){float d=k<3?MetroLine.DoorAt(k):0,to=k<3?d-MetroLine.DoorHalf:l*.5f;Add(walls,from,to,-h-.9f,-h+.06f,-1,3);if(k<3){Add(walls,to,d+MetroLine.DoorHalf,-h-.2f,-h+.06f,2.04f,3);Add(leaves,to,d+MetroLine.DoorHalf,-h-.045f,-h+.06f,0,2.04f);from=d+MetroLine.DoorHalf;}
-                MetroLine.Bench(k,out float a,out float b);foreach(int side in new[]{-1,1}){Add(r.Things,a,b,side<0?-h:h-MetroLine.SeatDeep,side<0?-h+MetroLine.SeatDeep:h,0,.86f);}}
-            lids.Add(Box(r,0,l,-.9f,h*2,y+2.36f,y+2.9f));
+            const float lining=.10f,past=1.1f,end=MetroLine.Gap+.10f;Add(walls,-l*.5f,l*.5f,h-lining,h+.5f,-1,3);float from=-l*.5f;
+            // The ends: shut where the driver sits, else a way between two walls that reaches into the next car.
+            foreach(int e in new[]{-1,1}){float a0=e<0?-l*.5f-past:l*.5f-end,a1=e<0?-l*.5f+end:l*.5f+past;if(e<0?car==0:car==MetroLine.Cars-1)Add(walls,a0,a1,-h-1,h,-1,3);else{Add(walls,a0,a1,-h-1,-MetroLine.Gang,-1,3);Add(walls,a0,a1,MetroLine.Gang,h+.5f,-1,3);Add(walls,a0,a1,-MetroLine.Gang,MetroLine.Gang,2.04f,3);}}
+            for(int k=0;k<=MetroLine.CarDoors;k++){bool last=k==MetroLine.CarDoors;float d=last?0:MetroLine.DoorAt(k),to=last?l*.5f:d-MetroLine.DoorHalf;Add(walls,from,to,-h-.9f,-h+lining,-1,3);if(!last){Add(walls,to,d+MetroLine.DoorHalf,-h-.2f,-h+lining,2.04f,3);Add(MetroLine.AtPlatform(car,k)?leaves:walls,to,d+MetroLine.DoorHalf,-h-.045f,-h+lining,0,2.04f);from=d+MetroLine.DoorHalf;}
+                MetroLine.Bench(k,out float a,out float b);foreach(int side in new[]{-1,1}){if(MetroLine.Benched(k,side))Add(r.Things,a,b,side<0?-h:h-MetroLine.SeatDeep,side<0?-h+MetroLine.SeatDeep:h,0,.86f);}}
+            lids.Add(Box(r,-past,l+past,-.9f,h*2,y+MetroLine.High,y+2.9f));
             for(int i=0;i<MetroLine.Seats.Length;i++){var s=MetroLine.Seats[i];Things.Add(new Thing{What=ShopRooms.Use.Seat,At=r.At(s.X+l*.5f,s.Z+h),Way=r.Into*(s.Z<0?1:-1),Arg=0,Room=0});}
             ShutDoors(true);
         }
@@ -104,7 +106,7 @@ namespace VectorLab.Research
             double best=double.NaN,low=double.NaN;void Try(double f){if(double.IsNaN(low)||f<low)low=f;if(f<=y+.62&&(double.IsNaN(best)||f>best))best=f;}
             foreach(var r in Rooms)
             {
-                r.Local(x,z,out float a,out float b);if(a<0||a>r.W||b<-rim||b>r.D)continue;bool stairs=Room.OnStairs(a,b);
+                r.Local(x,z,out float a,out float b);if(a<-ends||a>r.W+ends||b<-rim||b>r.D)continue;bool stairs=Room.OnStairs(a,b);
                 if(!(r.Down&&stairs))Try(r.Corner.y);if(r.Up&&stairs)Try(r.Corner.y+r.Rise(b));
             }
             return double.IsNaN(best)?low:best;

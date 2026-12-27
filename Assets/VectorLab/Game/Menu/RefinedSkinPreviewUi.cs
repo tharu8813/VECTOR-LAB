@@ -133,7 +133,7 @@ namespace VectorLab.Research
         }
         private void ReleaseUi()
         {
-            ReleaseMap();ReleaseCircuitMap();ReleaseMusic();ReleaseGuideVoice();
+            ReleaseMap();ReleaseCircuitMap();ReleaseMusic();ReleaseGuideVoice();ReleaseTrainSounds();
             menuTitle=null;
             foreach(var item in new UnityEngine.Object[]{menuFont,numberFont,uiIcons,uiFade,uiRise,uiSoft,uiNeedle,speedDial,revDial,clusterPicture,middlePicture})if(item!=null)Destroy(item);
             menuFont=numberFont=null;uiIcons=uiFade=uiRise=uiSoft=uiNeedle=speedDial=revDial=null;clusterPicture=middlePicture=null;

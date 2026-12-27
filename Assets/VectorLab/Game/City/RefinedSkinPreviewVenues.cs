@@ -34,7 +34,7 @@ namespace VectorLab.Research
             if(next!=indoor){indoor=next;footWorld.House=next;if(next?.Site?.Sort==SpatialCityVenues.Sort.Metro)CloseGates();}
             int room=indoor?.RoomAt(at.x,at.y,at.z)??-1;if(room!=inRoom){int was=inRoom;inRoom=room;if(room<0&&was>=0)LeftHouse();}
             cityView.Walker=at;if(walkTo==null)cityView.PlayersDoor=indoor?.Shop!=null&&(new Vector3(indoor.Shop.Door.x-at.x,0,indoor.Shop.Door.z-at.z)).magnitude<2.0f?indoor.Shop.Id:-1;
-            footView.Indoors(UnderRoof?cityView.ShopGlow:-1);
+            footView.Indoors(UnderRoof?cityView.ShopGlow:-1,Below?CityView.DayBelow:1);
         }
         // At a door that does not open by itself they lay a hand on it and push, without any key.
         private int doorHeard=-1;

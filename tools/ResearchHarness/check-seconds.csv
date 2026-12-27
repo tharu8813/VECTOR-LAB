@@ -408,3 +408,6 @@ citizens-rain,6.0,6.0
 citizens-doors,14.0,14.0
 citizens-share,40.0,40.0
 citizens-commute,15.0,15.0
+metro-train,6.0,6.0
+metro-walk,3.0,3.0
+metro-sounds,3.0,3.0

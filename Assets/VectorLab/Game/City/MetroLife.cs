@@ -36,9 +36,9 @@ namespace VectorLab.Research
         public MetroLife(MetroTrack track,double time,int seed=5)
         {
             Track=track;dice=new Random(seed);wide=track.Stops[0].HallWide;deep=track.Stops[0].HallDeep;seats=new int[track.Trains*MetroLine.Cars*MetroLine.Seats.Length];int look=3;
-            for(int t=0;t<track.Trains;t++)for(int c=0;c<MetroLine.Cars;c++)for(int i=0;i<(c==1||c==2?5:6);i++)
+            for(int t=0;t<track.Trains;t++)for(int c=0;c<MetroLine.Cars;c++)for(int i=0;i<8;i++)
             {
-                var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.Goal=c==1||c==2?(stop+1+dice.Next(2))%3:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
+                var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.X=(dice.NextDouble()-.5)*12;p.Goal=MetroLine.AtPlatform(c,1)||i==0?(stop+1+dice.Next(2))%3:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
             }
             for(int s=0;s<track.Stops.Length;s++)for(int i=0;i<9;i++)
             {
@@ -61,12 +61,12 @@ namespace VectorLab.Research
         {
             if(p.Place>=0){var s=MetroLine.Seats[p.Place];return (s.X,s.Z);}
             // Under the straps between the benches.
-            int n=(int)(p.Came%8);return (-MetroLine.Pitch*.5+(n%4<2?0:MetroLine.Pitch)+(n%2==0?-.62:.62),n<4?-.52:.52);
+            int n=(int)(p.Came%12);return ((n%3-1)*MetroLine.Pitch+(n%2==0?-.62:.62),n<6?-.50:.50);
         }
         private double Faces(Rider p){var s=Spot(p);return p.Place>=0?s.Z<0?Math.PI/2:-Math.PI/2:s.Z<0?-Math.PI/2:Math.PI/2;}
         private void Settle(Rider p,bool sit)
         {
-            p.Place=-1;p.Came=dice.Next(8);if(!sit)return;double best=99;for(int i=0;i<MetroLine.Seats.Length;i++)
+            p.Place=-1;p.Came=dice.Next(12);if(!sit)return;double best=99;for(int i=0;i<MetroLine.Seats.Length;i++)
             {
                 var s=MetroLine.Seats[i];if(seats[Seat(p.Train,p.Car,i)]!=0||PlayerAboard&&PlayerTrain==p.Train&&PlayerCar==p.Car&&PlayerPlace==i||s.Kept&&p.Look%5!=0)continue;double far=Math.Abs(s.X-p.X)+dice.NextDouble()*3.5;if(far<best){best=far;p.Place=i;}
             }
@@ -120,7 +120,7 @@ namespace VectorLab.Research
                     case State.Queue:
                     {
                         Await(p,out double x,out double z);double dx=x-p.X,dz=z-p.Z;if(dx*dx+dz*dz>.05){p.Way.Clear();p.Way.Add((x,z,.9));Walk(p,dt);}else{p.Way.Clear();Halt(p,dt,Math.PI/2);}
-                        since=Track.Since(p.Stop,time);if(!MetroLine.Boards(since)||since>MetroLine.Shuts-4.2)break;int car=p.Door<3?1:2,train=Track.Last(p.Stop,time);
+                        since=Track.Since(p.Stop,time);if(!MetroLine.Boards(since)||since>MetroLine.Shuts-4.2)break;int car=MetroLine.CarOf(p.Door),train=Track.Last(p.Stop,time);
                         // First those who get off.
                         bool wait=p.Row>0&&since<4;foreach(var q in People)if(q.Aboard&&q.Now==State.Alight&&q.Train==train&&q.Car==car&&since<7.5)wait=true;foreach(var q in People)if(q!=p&&!q.Aboard&&q.Now==State.Board&&q.Stop==p.Stop&&q.Door==p.Door&&q.Z<deep-Edge-.35&&q.Came<p.Came)wait=true;if(wait)break;
                         p.Now=State.Board;p.Train=train;p.Car=car;double doorX=wide*.5+MetroLine.Door(p.Door)+p.Side*.16;Go(p,(doorX+p.Side*.12,deep-Edge-.55),(doorX,deep-Edge+.5));break;
@@ -142,7 +142,7 @@ namespace VectorLab.Research
                         if(p.Aboard&&p.Seat>0){p.Seat=Math.Max(0,p.Seat-dt/.95);var at=Spot(p);double k=p.Seat*p.Seat*(3-2*p.Seat);p.Z=Math.Sign(at.Z)*.62+(at.Z-Math.Sign(at.Z)*.62)*k;if(p.Seat>0)break;}
                         if(p.Aboard)
                         {
-                            if(p.Way.Count==0){int best=0;for(int k=1;k<3;k++)if(Math.Abs(MetroLine.DoorAt(k)-p.X)<Math.Abs(MetroLine.DoorAt(best)-p.X))best=k;p.Door=(p.Car-1)*3+best;double d=MetroLine.DoorAt(best)+(dice.NextDouble()-.5)*.3;Rise(p);p.Place=-1;Go(p,(p.X,-.08),(d+Math.Sign(p.X-d)*.35,-.2),(d,-.85),(d,-MetroLine.Half-.45));}
+                            if(p.Way.Count==0){int best=-1;for(int k=0;k<MetroLine.CarDoors;k++)if(MetroLine.AtPlatform(p.Car,k)&&(best<0||Math.Abs(MetroLine.DoorAt(k)-p.X)<Math.Abs(MetroLine.DoorAt(best)-p.X)))best=k;double d=MetroLine.DoorAt(best)+(dice.NextDouble()-.5)*.3;Rise(p);p.Place=-1;Go(p,(p.X,-.08),(d+Math.Sign(p.X-d)*.35,-.2),(d,-.85),(d,-MetroLine.Half-.45));}
                             // Too late for this stop: on to the next but one.
                             if(p.Z>-MetroLine.Half+.25&&(since>MetroLine.Shuts-1.1||here!=p.Goal)){Missed++;p.Goal=(p.Goal+1)%3;p.Now=State.Board;Settle(p,true);var back=Spot(p);Go(p,(back.X,p.Z*.2),(back.X,p.Place>=0?Math.Sign(back.Z)*.62:back.Z));break;}
                             if(p.Way.Count<=1&&!MetroLine.Boards(since)&&p.Z>-MetroLine.Half+.2){Halt(p,dt,-Math.PI/2);break;}
@@ -154,8 +154,8 @@ namespace VectorLab.Research
                 }
             }
         }
-        private void Into(Rider p){p.X-=wide*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z-=deep-MetroLine.Half-.2;p.Aboard=true;}
-        private void Out(Rider p,int stop){p.X+=wide*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z+=deep-MetroLine.Half-.2;p.Aboard=false;p.Stop=stop;p.Level=1;p.OnStairs=false;p.Way.Clear();}
+        private void Into(Rider p){p.X-=wide*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z-=deep-MetroLine.Edge*.5;p.Aboard=true;}
+        private void Out(Rider p,int stop){p.X+=wide*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z+=deep-MetroLine.Edge*.5;p.Aboard=false;p.Stop=stop;p.Level=1;p.OnStairs=false;p.Way.Clear();}
         // Comes to a stand and turns; true when it is done.
         private static bool Halt(Rider p,double dt,double heading)
         {p.Speed=Math.Max(0,p.Speed-dt*3.5);p.Stride+=p.Speed*dt/TownPeople.Cycle(p.Speed);double off=Math.IEEERemainder(heading-p.Heading,2*Math.PI);p.Heading=Math.IEEERemainder(p.Heading+Math.Max(-3.4*dt,Math.Min(3.4*dt,off)),2*Math.PI);return Math.Abs(off)<.12&&p.Speed<=0;}

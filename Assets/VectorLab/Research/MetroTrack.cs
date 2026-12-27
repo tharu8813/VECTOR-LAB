@@ -16,8 +16,9 @@ namespace VectorLab.Research
             public Vector3 Up=>Vector3.Cross(Side,Way);
             public Vector3 Point(Vector3 local)=>At+Way*local.x+Up*local.y+Side*local.z;
         }
-        // The straight piece on either side of the middle of a platform, and how tight the bends may be.
-        public const float Straight=MetroLine.Tunnel+11.8f,Tight=48;
+        // The straight piece on either side of the middle of a platform, of which the station itself takes the first part, and how
+        // tight the bends may be.
+        public const float Hall=MetroLine.Tunnel+11.8f,Straight=Hall+9,Tight=48;
         public const double Pull=1.15,Fast=19;
         private const float Grain=1;
         private static MetroTrack current;private static SpatialCityVenues.Site[] of;
@@ -32,7 +33,7 @@ namespace VectorLab.Research
         private readonly List<Vector3> points=new List<Vector3>();
         private readonly double grain;
 
-        private static Vector3 Middle(SpatialCityVenues.Site s)=>s.At(s.HallWide*.5f,s.HallDeep-MetroLine.Half-.2f,s.LevelY(1));
+        private static Vector3 Middle(SpatialCityVenues.Site s)=>s.At(s.HallWide*.5f,s.HallDeep-MetroLine.Edge*.5f,s.LevelY(1));
         private static MetroTrack Make(SpatialCityVenues.Site[] all)
         {
             var stops=new List<SpatialCityVenues.Site>();foreach(var s in all)if(s.Sort==SpatialCityVenues.Sort.Metro)stops.Add(s);if(stops.Count!=3)return null;
@@ -77,7 +78,10 @@ namespace VectorLab.Research
         }
         // A car rests on two pairs of wheels.
         public Pose Car(double train,int car)
-        {double s=train+(car-(MetroLine.Cars-1)*.5)*MetroLine.Car;const double w=MetroLine.Car*.5-2.1;var a=At(s-w);var b=At(s+w);return new Pose((a+b)*.5f,(b-a).normalized);}
+        {double s=train+(car-(MetroLine.Cars-1)*.5)*MetroLine.Car;const double w=MetroLine.Bogie;var a=At(s-w);var b=At(s+w);return new Pose((a+b)*.5f,(b-a).normalized);}
+
+        // One over the radius of the bend there.
+        public double Bend(double s){var a=At(s+4)-At(s-4);var b=At(s+12)-At(s+4);double t=Math.IEEERemainder(Math.Atan2(b.z,b.x)-Math.Atan2(a.z,a.x),2*Math.PI);return Math.Abs(t)/8;}
 
         // ---- Times ----
 

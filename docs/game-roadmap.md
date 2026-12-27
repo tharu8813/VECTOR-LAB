@@ -366,6 +366,13 @@
   - 왕복 10차로 대로와 6차로 간선도로, 20층이 넘는 건물 161채(가장 높은 것 244 m), 아파트 단지, 빌라 골목, 지하철 출입구, 북쪽 산 위의 탑, 대로 위의 초록 방향 표지판(`SpatialCitySeoul`, `SpatialCitySeoulRoads`).
   - 큰 교차로에는 좌회전 화살표 신호와 1차로 좌회전 차로가 있다. 신호 시간은 길 너비에 맞춘다(`RoadNetworkBuilder`, `CityLife.Streets`). 차 240대, 사람 330명.
   - 검사 `town-seoul-map`, `town-seoul-traffic`, `town-seoul-ring`. 사진은 `-vector-render-city`에 `-vector-render-seoul`을 더한다.
+- **지하철 열차 새로 만들기(2026-12-27).**
+  - 객차는 길이 16.4 m, 너비 3.12 m, 문 네 쌍이고 세 칸이 한 열차다(`MetroTrain`, 치수는 `MetroLine`). 가운데 칸은 문 네 개가, 앞뒤 칸은 가운데 쪽 문 하나가 승강장에 선다. 실제 객차(약 19.5 m)보다 짧은 것은 승강장 길이에 맞췄기 때문이다.
+  - 실내 빛: 천장 등, 의자 밑과 구석의 그늘을 꼭짓점마다 미리 계산한다. 사람의 그림자는 셰이더 `VectorLabShopRoom`이 가까운 열 명까지 그린다.
+  - 객차 사이는 주름 통로로 걸어서 지나간다. 굽은 선로에서도 통로가 휜다.
+  - 안내 방송(`RefinedSkinPreviewMetroSound`)은 내비게이션과 다른 낮은 목소리다. Windows 음성을 낮추고 스피커 소리로 바꾼다(`TrainVoice`). 한국어 음성이 없는 컴퓨터에서는 글로만 나온다.
+  - 소리: `TrainSynth`가 속도와 가속에서 인버터, 기어, 레일 이음매, 제동, 굽은 선로 소리를 만든다. 문, 공기, 신호음은 `TrainSounds`다. 녹음한 소리는 쓰지 않는다.
+  - 검사 `metro-train`(같은 면에 겹친 조각과 빛), `metro-walk`, `metro-sounds`, `town-stairs`. 사진은 `-vector-render-city-venues 폴더 metro`.
 
 ### 6단계: UI/UX (2027-09, 4주)
 

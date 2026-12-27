@@ -9,13 +9,16 @@ namespace VectorLab.Research
     public sealed partial class CityView
     {
         private const float FarGuestBelow=42;
+        // The cars are not as bright as a shop, and so are the people in them.
+        public const float TrainShare=.80f,DayBelow=.12f;
+        private MaterialPropertyBlock dimmed,below_;
         private readonly Dictionary<MetroLife.Rider,DrawnPerson> passengers=new Dictionary<MetroLife.Rider,DrawnPerson>();
         private readonly List<MetroLife.Rider> gonePassengers=new List<MetroLife.Rider>();
         public int PassengersShown=>passengers.Count;
         public void HidePassengers(){foreach(var d in passengers.Values)if(d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Clear();}
         public void DrawPassengers(MetroLife life,Vector3 eye,Func<int,int,Transform> wagon,bool below)
         {
-            if(figures==null)return;foreach(var g in passengers.Values)ShowWorn(g,g.Renderer.enabled,false);int room=2;foreach(var p in life.People)
+            if(figures==null)return;shades.Clear();if(dimmed==null){dimmed=new MaterialPropertyBlock();below_=new MaterialPropertyBlock();dimmed.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));below_.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));}float glow=shopGlow*.62f*TrainShare;dimmed.SetColor("_EmissiveColor",new Color(glow,glow*.97f,glow*.92f));foreach(var g in passengers.Values)ShowWorn(g,g.Renderer.enabled,false);int room=2;foreach(var p in life.People)
             {
                 bool there=passengers.TryGetValue(p,out var d);Vector3 at,real;Transform by=root.transform;SpatialCityVenues.Site site=null;
                 if(p.Now==MetroLife.State.Gone){if(there)gonePassengers.Add(p);continue;}
@@ -26,8 +29,9 @@ namespace VectorLab.Research
                 if(there&&(d.Person.Look!=p.Look||away>FarGuestBelow+10)){gonePassengers.Add(p);continue;}
                 if(!there){if(away>FarGuestBelow||room--<=0)continue;d=Show(new CityLife.Person{Look=p.Look});d.Renderer.sharedMaterials=Indoors(d);d.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;d.Root.name="Rider";passengers.Add(p,d);}
                 if(d.Root.transform.parent!=by){d.Root.transform.SetParent(by,false);d.Moving=false;}
+                for(int i=0;i<2;i++)d.Renderer.SetPropertyBlock(p.Aboard?dimmed:p.Level==1&&!p.OnStairs?below_:null,i);
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
-                bool seen=(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen){d.Moving=false;continue;}
+                bool seen=(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;continue;}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
                 if(near)
@@ -41,6 +45,29 @@ namespace VectorLab.Research
                 d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Calls>.35f?.34f:0);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
             foreach(var p in gonePassengers){if(passengers.TryGetValue(p,out var d)&&d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Remove(p);}gonePassengers.Clear();
+        }
+
+        // ---- Shadows of people under lamps that are no lights ----
+
+        // Where somebody stands, the way they look and how far they sit. The look of the rooms darkens what is near to them.
+        private readonly List<(Vector3 At,Vector3 Way,float Seat)> shades=new List<(Vector3,Vector3,float)>();
+        private const int MostShades=10;
+        private readonly Vector4[] shadeAt=new Vector4[MostShades],shadeWay=new Vector4[MostShades];
+        private static readonly int ShadeAt=Shader.PropertyToID("_VectorShadeAt"),ShadeWay=Shader.PropertyToID("_VectorShadeWay"),ShadeCount=Shader.PropertyToID("_VectorShades");
+        public int Shades { get; private set; }
+        public void AddShade(Vector3 at,Vector3 way,float seat)=>shades.Add((at,way,seat));
+        public void CastShades(Vector3 eye)
+        {
+            shades.Sort((a,b)=>(a.At-eye).sqrMagnitude.CompareTo((b.At-eye).sqrMagnitude));int n=Math.Min(MostShades,shades.Count);for(int i=0;i<n;i++)
+            {
+                // A seat is told by its place under the hips; the feet stand before it.
+                var s=shades[i];var feet=s.At+s.Way*(.42f*s.Seat);shadeAt[i]=new Vector4(feet.x,feet.y,feet.z,s.Seat);shadeWay[i]=new Vector4(s.Way.x,s.Way.y,s.Way.z,0);
+            }
+            Shade(n>0?shadeAt:null,n);
+        }
+        public void Shade(Vector4[] at,int count)
+        {
+            if(count==0&&Shades==0)return;Shades=count;Shader.SetGlobalFloat(ShadeCount,count);if(count==0)return;Shader.SetGlobalVectorArray(ShadeAt,shadeAt);Shader.SetGlobalVectorArray(ShadeWay,shadeWay);
         }
     }
 }

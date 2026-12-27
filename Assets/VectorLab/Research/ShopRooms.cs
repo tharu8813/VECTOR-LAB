@@ -187,7 +187,7 @@ namespace VectorLab.Research
         private void Counter(float a0,float a1,float w0,float w1,int front,int top,float high=.96f,bool till=true)
         {
             Solid(a0,a1,0,high,w0,w1);Panel2(a0,a1,0,high,w1,front);foreach(int e in new[]{0,1}){float a=e==0?a0:a1;Face(P(a,0,w0),P(a,high,w0),P(a,high,w1),P(a,0,w1),along*(e==0?-1:1),Cell(front).Cut(0,0,.5f,.8f),.92f);}if(w0>.045f||w0<-.001f)Face(P(a0,0,w0),P(a0,high,w0),P(a1,high,w0),P(a1,0,w0),out_*-1,Cell(front).Cut(0,0,1,.8f),.85f);
-            Box(a0-.03f,a1+.03f,high,high+.04f,w0-.02f,w1+.04f,Cell(top),1,true);Box(a0,a1,0,.08f,w1-.02f,w1+.004f,Ink(Graphite));
+            Box(a0-.03f,a1+.03f,high,high+.04f,w0-.02f,w1+.04f,Cell(top),1,true);Box(a0+.002f,a1-.002f,0,.08f,w1-.02f,w1+.004f,Ink(Graphite));
             if(till)Till(a0+(a1-a0)*.32f,w0+(w1-w0)*.5f,high+.04f);
         }
         private void Panel2(float a0,float a1,float y0,float y1,float w,int cell,float size=1.1f){for(float a=a0;a<a1-.01f;a+=size){float b=Math.Min(a1,a+size),v=Math.Min(1,(y1-y0)/size);Front(a,b,y0,y1,w,Cell(cell).Cut(0,0,(b-a)/size,v));}}

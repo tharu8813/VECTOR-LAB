@@ -89,7 +89,8 @@ namespace VectorLab.Research
         }
         private Material[] streetLook,roomLook;
         // In rooms the light is not cast by any lamp: the figure brings its share of it, as the people in the shops do. Below zero in the open.
-        public void Indoors(float glow)
+        // Deep in the ground the sun, which knows nothing of the street over it, must not reach them: day is its share.
+        public void Indoors(float glow,float day=1)
         {
             if(streetLook==null)streetLook=renderer.sharedMaterials;if(glow<0){if(renderer.sharedMaterials[0]!=streetLook[0])renderer.sharedMaterials=streetLook;return;}
             var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;if(saved==null)return;
@@ -97,7 +98,7 @@ namespace VectorLab.Research
             {
                 roomLook=(Material[])streetLook.Clone();for(int i=0;i<2;i++){var from=streetLook[i];var m=roomLook[i]=new Material(saved){name=from.name+" indoors"};materials.Add(m);var picture=from.GetTexture("_BaseColorMap");m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
             }
-            float k=glow*.62f;for(int i=0;i<2;i++)RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
+            float k=glow*.62f;for(int i=0;i<2;i++){RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));roomLook[i].SetColor("_BaseColor",new Color(day,day,day));}if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
         }
         // At once at the height of where it is put.
         // Carried along in something that moves; everything here is told in its own numbers.

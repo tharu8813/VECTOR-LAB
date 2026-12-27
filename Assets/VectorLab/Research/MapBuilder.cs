@@ -17,6 +17,11 @@ namespace VectorLab.Research
             int first=vertices.Count;vertices.AddRange(other.vertices);normals.AddRange(other.normals);uv.AddRange(other.uv);
             foreach(int corner in other.triangles)triangles.Add(first+corner);
         }
+        // The same with picture coordinates of its own for every corner.
+        public void Append(MapBuilder other,Func<Vector3,Vector3,Vector3> mark)
+        {
+            int first=vertices.Count;Append(other);for(int i=first;i<vertices.Count;i++)uv[i]=mark(vertices[i],normals[i]);
+        }
         public SpatialDrivingRoadPreset.SurfaceMesh ToMesh()=>
             new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
         // Corners in order around the face; turned over when they face away from "outward".

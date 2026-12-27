@@ -18,9 +18,10 @@ namespace VectorLab.Research
         }
         public static float BoardHigh(int number,float wide)=>wide*places[number].H/places[number].W;
         // A board into any mesh: its middle, the way to its right for somebody who looks at it, and the way it faces.
-        public static void Board(MapBuilder into,Vector3 middle,Vector3 right,Vector3 way,float wide,int number,float light)
+        public static void Board(MapBuilder into,Vector3 middle,Vector3 right,Vector3 way,float wide,int number,float light)=>Board(into,middle,right,way,Vector3.up,wide,number,light);
+        public static void Board(MapBuilder into,Vector3 middle,Vector3 right,Vector3 way,Vector3 up,float wide,int number,float light)
         {
-            var p=places[number];float h=BoardHigh(number,wide)*.5f,u0=(p.X+1)/2048f,u1=(p.X+p.W-1)/2048f,v1=1-(p.Y+1)/2048f,v0=1-(p.Y+p.H-1)/2048f;var x=right*(wide*.5f);var y=Vector3.up*h;
+            var p=places[number];float h=BoardHigh(number,wide)*.5f,u0=(p.X+1)/2048f,u1=(p.X+p.W-1)/2048f,v1=1-(p.Y+1)/2048f,v0=1-(p.Y+p.H-1)/2048f;var x=right*(wide*.5f);var y=up*h;
             into.Quad(middle-x-y,middle-x+y,middle+x+y,middle+x-y,way,new Vector3(u0,v0,light),new Vector3(u0,v1,light),new Vector3(u1,v1,light),new Vector3(u1,v0,light));
         }
         // A board in the frame that is set, with a rim around it.
@@ -97,7 +98,7 @@ namespace VectorLab.Research
 
         private void HallPlatform()
         {
-            float edge=D-MetroLine.Edge,mid=D-MetroLine.Half-.2f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign%3;ghost=true;
+            float edge=D-MetroLine.Edge,mid=D-MetroLine.Edge*.5f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign%3;ghost=true;
             // Floor, ceiling with long lights, and walls of tiles. The floor ends at the track.
             Panel(Vector3.zero,Vector3.right,Vector3.forward,W,edge,Vector3.up,1,1.2f);void Over(float x0,float x1,float z0,float z1)=>Panel(new Vector3(x0,Tall,z0),Vector3.right,Vector3.forward,x1-x0,z1-z0,Vector3.down,13,1.2f,1,.62f);
             Over(StairWide,W,0,edge);Over(0,StairWide,0,StairFrom);Over(0,StairWide,StairEnd,edge);
@@ -105,7 +106,7 @@ namespace VectorLab.Research
             Face(new Vector3(.005f,Tall,StairFrom),new Vector3(.005f,Tall+Slab,StairFrom),new Vector3(.005f,Tall+Slab,StairEnd),new Vector3(.005f,Tall,StairEnd),Vector3.right,Ink(White),.9f);
             Put(0,0,1);o=Vector3.zero;foreach(float z in new[]{4.0f,7.4f,edge-1.5f})for(float x=2.2f;x+2.6f<W;x+=3.0f){Put(x+1.3f,z,0);Box(-1.35f,1.35f,Tall-.09f,Tall,-.13f,.13f,Ink(Silver));Face(P(-1.3f,Tall-.092f,-.1f),P(-1.3f,Tall-.092f,.1f),P(1.3f,Tall-.092f,.1f),P(1.3f,Tall-.092f,-.1f),Vector3.down,Ink(Cold),1,1.9f);}
             // Air and wires under the ceiling.
-            for(float x=0;x<W-.1f;x+=2.35f){Put(x+1.175f,5.75f,0);Box(-1.175f,1.175f,Tall-.42f,Tall-.06f,-.3f,.3f,Ink(44),.9f,true);Box(-1.175f,-1.12f,Tall-.44f,Tall-.05f,-.32f,.32f,Ink(Steel),.8f,true);Box(-1.175f,1.175f,Tall-.16f,Tall-.1f,.9f,.96f,Ink(Red),.9f,true);}
+            for(float x=0;x<W-.1f;x+=2.35f){Put(x+1.175f,5.75f,0);Box(-1.175f,1.175f,Tall-.42f,Tall-.06f,-.3f,.3f,Ink(44),.9f,true);Box(-1.179f,-1.12f,Tall-.44f,Tall-.05f,-.32f,.32f,Ink(Steel),.8f,true);Box(-1.175f,1.175f,Tall-.16f,Tall-.1f,.9f,.96f,Ink(Red),.9f,true);}
             // The tunnel goes on behind both walls.
             float all=W+far*2;Panel(new Vector3(-far,bed,edge),Vector3.right,Vector3.forward,all,MetroLine.Edge,Vector3.up,9,1.7f);Panel(new Vector3(-far,bed,D-.01f),Vector3.right,Vector3.up,all,Tall-bed,Vector3.back,3,1.7f,.62f);Panel(new Vector3(-far,Tall,edge),Vector3.right,Vector3.forward,all,MetroLine.Edge,Vector3.down,9,1.7f,1.2f);
             // What one sees of the near side from a train.
@@ -114,7 +115,7 @@ namespace VectorLab.Research
             for(float x=-far;x<W+far-.1f;x+=3.0f)
             {
                 float b=Math.Min(W+far,x+3)-x;Put(x,mid,0);foreach(float s in new[]{-.72f,.72f}){Box(0,b,bed+.10f,bed+.13f,s-.07f,s+.07f,Ink(Graphite));Box(0,b,bed+.13f,bed+.25f,s-.034f,s+.034f,Ink(Steel));}
-                Put(x,D-.01f,0);foreach(float y in new[]{.35f,.50f,.65f,3.1f})Box(0,b,y-.03f,y+.03f,.03f,.09f,Ink(Black),.8f,true);Box(0,.05f,.25f,.75f,0,.12f,Ink(Steel),.7f);Box(b*.5f-.32f,b*.5f+.32f,2.70f,2.80f,.02f,.10f,Ink(Graphite));Front(b*.5f-.3f,b*.5f+.3f,2.71f,2.79f,.104f,Ink(Cold),1,1.7f);
+                Put(x,D-.01f,0);foreach(float y in new[]{.35f,.50f,.65f,3.1f})Box(0,b,y-.03f,y+.03f,.03f,.09f,Ink(Black),.8f,true);Box(-.004f,.05f,.25f,.75f,0,.12f,Ink(Steel),.7f);Box(b*.5f-.32f,b*.5f+.32f,2.70f,2.80f,.02f,.10f,Ink(Graphite));Front(b*.5f-.3f,b*.5f+.3f,2.71f,2.79f,.104f,Ink(Cold),1,1.7f);
             }
             ghost=false;foreach(int i in new[]{1,4}){Put(W*.5f+MetroLine.Door(i),D-.01f,0);Plate(0,1.62f,.05f,3.2f,StopName+stop,1.25f);}
             // Doors of glass all along the edge, under a beam with the name of the stop.
@@ -122,10 +123,10 @@ namespace VectorLab.Research
             for(int k=0;k<MetroLine.Doors;k++)
             {
                 float c=MetroLine.Door(k),h=MetroLine.DoorHalf,next=k+1<MetroLine.Doors?MetroLine.Door(k+1)-h:W*.5f;Put(W*.5f,edge,0);ghost=true;
-                void Post(float a)=>Box(a-.045f,a+.045f,0,2.12f,-.05f,.05f,Ink(Steel));Post(c-h-.045f);Post(c+h+.045f);if(k==0)Fixed(-W*.5f,c-h);Fixed(c+h,next);
-                void Fixed(float a0,float a1){a0+=.09f;a1-=k+1<MetroLine.Doors&&a1>c?.09f:0;if(a1-a0<.2f)return;Box(a0,a1,0,.34f,-.03f,.03f,Ink(Silver));Box(a0,a1,1.02f,1.07f,-.02f,.045f,Ink(Steel));Box(a0,a1,1.40f,1.415f,-.004f,.004f,Ink(White));Box(a0,a1,1.45f,1.465f,-.004f,.004f,Ink(White));if(a1-a0>1.4f){float m=(a0+a1)*.5f;Box(m-.03f,m+.03f,.34f,2.12f,-.03f,.03f,Ink(Steel));}}
+                void Post(float a)=>Box(a-.045f,a+.045f,0,2.10f,-.048f,.048f,Ink(Steel));Post(c-h-.045f);Post(c+h+.045f);if(k==0)Fixed(-W*.5f,c-h);Fixed(c+h,next);
+                void Fixed(float a0,float a1){a0+=.09f;a1-=k+1<MetroLine.Doors||a1<c?.09f:0;if(a1-a0<.2f)return;Box(a0,a1,0,.34f,-.03f,.03f,Ink(Silver));Box(a0,a1,1.02f,1.07f,-.02f,.045f,Ink(Steel));Box(a0,a1,1.40f,1.415f,-.004f,.004f,Ink(White));Box(a0,a1,1.45f,1.465f,-.004f,.004f,Ink(White));if(a1-a0>1.4f){float m=(a0+a1)*.5f;Box(m-.03f,m+.03f,.34f,2.12f,-.03f,.03f,Ink(Steel));}}
                 // Lamps, the number of the door, stickers, and lines on the floor for those who wait.
-                Box(c-.16f,c+.16f,2.36f,2.40f,.12f,.14f,Ink(Graphite));Front(c-.14f,c+.14f,2.365f,2.395f,.142f,Ink(Green),1,1.8f);Digit(k/3+1,c-.09f,2.17f,.124f,.13f);Box(c-.02f,c+.02f,2.23f,2.245f,.12f,.126f,Ink(White));Digit(k%3+1,c+.09f,2.17f,.124f,.13f);ghost=false;
+                Box(c-.16f,c+.16f,2.36f,2.40f,.12f,.14f,Ink(Graphite));Front(c-.14f,c+.14f,2.365f,2.395f,.142f,Ink(Green),1,1.8f);Digit(MetroLine.CarOf(k)+1,c-.09f,2.17f,.124f,.13f);Box(c-.02f,c+.02f,2.23f,2.245f,.12f,.126f,Ink(White));Digit(MetroLine.DoorOf(k)+1,c+.09f,2.17f,.124f,.13f);ghost=false;
                 Plate(c+h+.50f,1.22f,.012f,.24f,Sticker+k%4,1.2f,White,.01f);if(k<MetroLine.Doors-1)Plate(c+h+1.92f,1.22f,.012f,.24f,Sticker+(k+1)%4,1.2f,White,.01f);
                 float x=W*.5f+c;foreach(float s in new[]{-1f,1f}){float q=x+s*.98f;Front3(Math.Min(q-.2f,q+.2f),Math.Max(q-.2f,q+.2f),edge-2.0f,edge-.72f,.008f,Ink(27));Front3(q-.13f,q+.13f,edge-1.92f,edge-.80f,.011f,Ink(White));Front3(q-.06f,q+.06f,edge-1.8f,edge-1.0f,.014f,Ink(27));}
                 Put(W*.5f,edge,0);At(Use.Train,c,.9f,k);
@@ -149,18 +150,18 @@ namespace VectorLab.Research
             var all=new List<(MapBuilder,Vector3)>();const float step=3,bed=-MetroLine.Track;
             for(int leg=0;leg<t.Stops.Length;leg++)
             {
-                double from=t.Mark[leg]+MetroTrack.Straight,to=from+(t.Mark[(leg+1)%t.Stops.Length]-t.Mark[leg]+t.Length)%t.Length-2*MetroTrack.Straight;int n=(int)Math.Ceiling((to-from)/step);double l=(to-from)/n;MapBuilder b=null;
+                double from=t.Mark[leg]+MetroTrack.Hall,to=from+(t.Mark[(leg+1)%t.Stops.Length]-t.Mark[leg]+t.Length)%t.Length-2*MetroTrack.Hall;int n=(int)Math.Ceiling((to-from)/step);double l=(to-from)/n;MapBuilder b=null;
                 Vector3 Q(double s,float side,float y){var a=t.At(s-.6);var c=t.At(s+.6);var w=c-a;w.y=0;w=w.normalized;var p=t.At(s);return new Vector3(p.x-w.z*side,p.y+y,p.z+w.x*side);}
-                float Lit(double s,float y){double d=Math.Abs(Math.IEEERemainder(s-from-6,12));return .20f+.62f*(float)Math.Exp(-d*d/11)*(y>1?1:.72f);}
+                float Lit(double s,float y){double d=Math.Abs(Math.IEEERemainder(s-from-6,12));return .055f+.50f*(float)Math.Exp(-d*d/7)*(y>1?1:.62f);}
                 void Quad(Vector3 p0,Vector3 p1,Vector3 p2,Vector3 p3,Vector3 way,Pic c,float l0,float l1)=>b.Quad(p0,p1,p2,p3,way,new Vector3(c.U0,c.V0,l0),new Vector3(c.U0,c.V1,l0),new Vector3(c.U1,c.V1,l1),new Vector3(c.U1,c.V0,l1));
                 for(int i=0;i<n;i++)
                 {
                     if(i%20==0){b=new MapBuilder();all.Add((b,t.At(from+l*Math.Min(n,i+10))));}
                     double s0=from+l*i,s1=from+l*(i+1);float k0=(float)Math.Min(1,Math.Min(i,n-i)/3.0),k1=(float)Math.Min(1,Math.Min(i+1,n-i-1)/3.0);
                     // The cut of it: wider in the bends, with the corners under the roof taken off.
-                    (float x,float y)[] Cut(float k){float w=MetroLine.Edge*.5f+.62f*k,h=4-.3f*k,c=.9f*k;return new[]{(-w,bed),(-w,h-c),(-w+c,h),(w-c,h),(w,h-c),(w,bed)};}
+                    (float x,float y)[] Cut(float k){float w=MetroLine.Edge*.5f+.72f*k,h=4-.3f*k,c=.9f*k;return new[]{(-w,bed),(-w,h-c),(-w+c,h),(w-c,h),(w,h-c),(w,bed)};}
                     var c0=Cut(k0);var c1=Cut(k1);var mid=(t.At(s0)+t.At(s1))*.5f+Vector3.up*1.2f;
-                    for(int e=0;e<6;e++){var a0=c0[e];var b0=c0[(e+1)%6];var a1=c1[e];var b1=c1[(e+1)%6];var p0=Q(s0,a0.x,a0.y);var p1=Q(s0,b0.x,b0.y);var p2=Q(s1,b1.x,b1.y);var p3=Q(s1,a1.x,a1.y);if((p1-p0).sqrMagnitude<1e-6f&&(p2-p3).sqrMagnitude<1e-6f)continue;float y=(a0.y+b0.y)*.5f,dim=e==5?.8f:e==2?.75f:1;Quad(p0,p1,p2,p3,mid-(p0+p1+p2+p3)*.25f,Cell(e==5||e==2?9:3),Lit(s0,y)*dim*(e==5||e==2?1.6f:1),Lit(s1,y)*dim*(e==5||e==2?1.6f:1));}
+                    for(int e=0;e<6;e++){var a0=c0[e];var b0=c0[(e+1)%6];var a1=c1[e];var b1=c1[(e+1)%6];var p0=Q(s0,a0.x,a0.y);var p1=Q(s0,b0.x,b0.y);var p2=Q(s1,b1.x,b1.y);var p3=Q(s1,a1.x,a1.y);if((p1-p0).sqrMagnitude<1e-6f&&(p2-p3).sqrMagnitude<1e-6f)continue;float y=(a0.y+b0.y)*.5f,dim=e==5?.8f:e==2?.75f:1;Quad(p0,p1,p2,p3,mid-(p0+p1+p2+p3)*.25f,Cell(e==5||e==2?9:4),Lit(s0,y)*dim*(e==5||e==2?1.6f:1),Lit(s1,y)*dim*(e==5||e==2?1.6f:1));}
                     void Strip(float side0,float side1,float y,Pic c,float bright,float o0=0,float o1=0){float e0=Lit(s0,y)*bright,e1=Lit(s1,y)*bright;Quad(Q(s0,side0+o0,y),Q(s0,side1+o0,y),Q(s1,side1+o1,y),Q(s1,side0+o1,y),Vector3.up,c,e0,e1);}
                     void Pipe(float side,float y,int ink){float w0=c0[4].x-.05f,w1=c1[4].x-.05f;var way=Q(s0,0,0)-Q(s0,side,0);float e0=Lit(s0,2)*.9f,e1=Lit(s1,2)*.9f;Quad(Q(s0,side*w0,y-.05f),Q(s0,side*w0,y+.05f),Q(s1,side*w1,y+.05f),Q(s1,side*w1,y-.05f),way,Ink(ink),e0,e1);}
                     foreach(float s in new[]{-.72f,.72f}){Strip(s-.07f,s+.07f,bed+.13f,Ink(Graphite),1);Strip(s-.034f,s+.034f,bed+.25f,Ink(Steel),1.7f);foreach(int e in new[]{-1,1}){float q=s+e*.034f;Quad(Q(s0,q,bed+.13f),Q(s0,q,bed+.25f),Q(s1,q,bed+.25f),Q(s1,q,bed+.13f),Q(s0,q+e,0)-Q(s0,q,0),Ink(Graphite),Lit(s0,0),Lit(s1,0));}}

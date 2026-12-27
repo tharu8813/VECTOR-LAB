@@ -105,7 +105,7 @@ namespace VectorLab.Research
         // A desk with a screen on it and somebody behind it, who looks along "dir".
         private void Office(float x,float z,int dir,Use what,bool staff=true,int arg=0,int top=11)
         {
-            Put(x,z,dir);Box(-.7f,.7f,.70f,.74f,-.35f,.35f,Cell(top),1,true);Solid(-.7f,.7f,0,.74f,-.35f,.35f);foreach(float s in new[]{-.66f,.62f})Box(s,s+.04f,0,.70f,-.33f,.33f,Ink(Graphite));Box(-.66f,.66f,.25f,.70f,.28f,.30f,Ink(Silver));
+            Put(x,z,dir);Box(-.7f,.7f,.70f,.74f,-.35f,.35f,Cell(top),1,true);Solid(-.7f,.7f,0,.74f,-.35f,.35f);foreach(float s in new[]{-.66f,.62f})Box(s,s+.04f,0,.70f,-.33f,.33f,Ink(Graphite));Box(-.62f,.62f,.25f,.695f,.28f,.30f,Ink(Silver));
             Box(.12f,.60f,.90f,1.20f,-.12f,-.09f,Ink(Graphite));Box(.34f,.38f,.74f,.92f,-.12f,-.09f,Ink(Graphite));Round(-.4f,.05f,.74f,.84f,.035f,.04f,Ink(White),Ink(39),8);Box(-.2f,.08f,.74f,.76f,-.1f,.12f,Ink(Cream));
             var behind=P(0,0,-.78f);var way=out_;if(what!=Use.Table)At(what,0,.82f,arg);if(staff)Person(behind.x,behind.z,way,TownPeople.Kind.Idle,true);
         }
@@ -135,7 +135,7 @@ namespace VectorLab.Research
         {
             foreach(int dir in new[]{0,1})
             {
-                Put((x0+x1)*.5f,z,dir);float a=(x1-x0)*.5f;Solid(-a,a,0,high,0,.46f);Racks(-a,a,.46f,sheets[dir%sheets.Length]);ghost=true;Box(-a,a,0,.14f,0,.46f,Ink(Graphite));Box(-a,a,high,high+.03f,0,.4f,Ink(White));int boards=4;float step=(high-.14f)/boards;
+                Put((x0+x1)*.5f,z,dir);float a=(x1-x0)*.5f;Solid(-a,a,0,high,0,.46f);Racks(-a,a,.46f,sheets[dir%sheets.Length]);ghost=true;Box(-a+.004f,a-.004f,0,.12f,0,.45f,Ink(Graphite));Box(-a,a,high,high+.03f,0,.4f,Ink(White));int boards=4;float step=(high-.14f)/boards;
                 for(int i=0;i<boards;i++)
                 {
                     float y=.14f+i*step;Box(-a,a,y-.02f,y,0,.46f,Ink(White));Prices(-a+.02f,a-.02f,y,.463f);int sheet=sheets[(dir+i/2)%sheets.Length];float wide=sheet==18||sheet==19||sheet==21?.36f:.68f,tall=sheet==18||sheet==21?.13f:sheet==19||sheet==22?.24f:.27f;tall=Math.Min(tall,step-.05f);int row=N(4);
