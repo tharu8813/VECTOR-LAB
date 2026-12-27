@@ -226,29 +226,64 @@ namespace VectorLab.Research
             Box(a-.28f,a-.18f,y,y+.14f,w+.06f,w+.09f,Ink(White),Ink(Silver));Front(a-.27f,a-.19f,y+.09f,y+.13f,w+.093f,Ink(Gold));Front(a-.27f,a-.19f,y+.02f,y+.08f,w+.093f,Ink(26));
             Round(a+.40f,w+.02f,y,y+.09f,.028f,.032f,Ink(DarkWood),Ink(Black),7);for(int p=0;p<2;p++)Round(a+.39f+p*.02f,w+.02f,y+.08f,y+.15f,.006f,.006f,Ink(p==0?Red:Navy),Ink(Black),5);
         }
-        private void Table(float x,float z,float wide,float deep,int top,bool food,int chairs=2,int seat=LightWood,int legs=Graphite)
+        private void Table(float x,float z,float wide,float deep,int top,bool food,int chairs=2,int seat=LightWood,int legs=Graphite,int style=-1)
         {
-            o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;const float h=.73f;Points.Add(new Point(Use.Table,new Vector3(X(x),h,z),Vector3.up,0));Box(-wide*.5f,wide*.5f,h-.03f,h,-deep*.5f,deep*.5f,Cell(top),1,true);Round(0,0,.02f,h-.03f,.028f,.028f,Ink(legs),Ink(legs),6);Round(0,0,0,.02f,.22f,.21f,Ink(legs),Ink(legs),10);
-            for(int e=-1;e<=1;e+=2){if(chairs<2&&e>0)break;Chair(e*(wide*.5f+.21f),0,e,seat,legs);}
+            o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;const float h=.73f;
+            if(style<0)style=(sign+(food?1:0))%4;
+            Points.Add(new Point(Use.Table,new Vector3(X(x),h,z),Vector3.up,0));
+            if(style==0&&chairs<=2)
+            {
+                // Style 0: Round bistro pedestal table.
+                float rad=Math.Min(wide,deep)*.54f;
+                Round(0,0,h-.032f,h,rad,rad,Cell(top),Cell(top),14);
+                Round(0,0,.02f,h-.032f,.028f,.028f,Ink(legs),Ink(legs),6);Round(0,0,0,.02f,.22f,.21f,Ink(legs),Ink(legs),10);
+            }
+            else if(style==1)
+            {
+                // Style 1: 4-leg solid wood dining table with apron rails.
+                Box(-wide*.5f,wide*.5f,h-.035f,h,-deep*.5f,deep*.5f,Cell(top),1,true);
+                Box(-wide*.44f,wide*.44f,h-.10f,h-.035f,-deep*.42f,deep*.42f,Ink(seat));
+                foreach(float sx in new[]{-wide*.44f,wide*.44f-.045f})foreach(float sz in new[]{-deep*.42f,deep*.42f-.045f})Box(sx,sx+.045f,0,h-.035f,sz,sz+.045f,Ink(seat));
+            }
+            else if(style==2)
+            {
+                // Style 2: Thick rustic industrial table with black steel end frames.
+                Box(-wide*.5f,wide*.5f,h-.045f,h,-deep*.5f,deep*.5f,Cell(top),1,true);
+                foreach(float sx in new[]{-wide*.42f,wide*.42f-.04f})
+                {
+                    Box(sx,sx+.04f,0,h-.045f,-deep*.40f,-deep*.35f,Ink(Black));Box(sx,sx+.04f,0,h-.045f,deep*.35f,deep*.40f,Ink(Black));
+                    Box(sx,sx+.04f,.06f,.10f,-deep*.40f,deep*.40f,Ink(Black));
+                }
+                Box(-wide*.40f,wide*.40f,.07f,.10f,-.02f,.02f,Ink(Black));
+            }
+            else
+            {
+                // Style 3: Modern light marble/white top with slim metallic legs.
+                Box(-wide*.5f,wide*.5f,h-.026f,h,-deep*.5f,deep*.5f,Ink(Cream),Ink(White),1,true);
+                foreach(float sx in new[]{-wide*.45f,wide*.45f-.026f})foreach(float sz in new[]{-deep*.44f,deep*.44f-.026f})Box(sx,sx+.026f,0,h-.026f,sz,sz+.026f,Ink(Gold));
+            }
+            if(chairs>=4)
+            {
+                for(int e=-1;e<=1;e+=2)for(int s=-1;s<=1;s+=2)Chair(e*(wide*.5f+.21f),s*Math.Min(.24f,deep*.30f),e,seat,legs);
+            }
+            else
+            {
+                for(int e=-1;e<=1;e+=2){if(chairs<2&&e>0)break;Chair(e*(wide*.5f+.21f),0,e,seat,legs);}
+            }
+            // Only static table settings (no ghost food/drinks on empty tables; active diners carry/eat dynamically).
             if(food)
             {
-                for(int k=-1;k<=1;k+=2)Dish(k*wide*.22f,R(-.08f,.08f),h,N(4),.13f);
-                // Side-dish plates, water bottle, chopsticks box & red call-bell.
-                Round(0,.05f,h,h+.025f,.06f,.07f,Ink(White),Ink(Orange),8);
-                Round(wide*.34f,-deep*.28f,h,h+.19f,.032f,.022f,Ink(53),Ink(26),8);
-                Box(-wide*.36f,-wide*.18f,h,h+.055f,-deep*.36f,-deep*.22f,Ink(DarkWood));
-                Round(0,-deep*.36f,h,h+.03f,.032f,.028f,Ink(Graphite),Ink(Red),8);
+                Box(-wide*.34f,-wide*.16f,h,h+.055f,-deep*.34f,-deep*.20f,Ink(DarkWood));
+                Round(0,-deep*.34f,h,h+.028f,.030f,.026f,Ink(Graphite),Ink(Red),8);
             }
-            else if(R()<.85f)
+            else
             {
-                Round(R(-.15f,.15f),R(-.1f,.1f),h,h+.09f,.03f,.04f,Ink(White),Ink(39),8);
-                // Small pastry plate + mini bud vase on cafe tables.
-                Round(-wide*.18f,.08f,h,h+.02f,.075f,.08f,Ink(Cream),Ink(MidWood),8);
-                Round(wide*.22f,-deep*.24f,h,h+.11f,.022f,.018f,Ink(White),Ink(Green),7);
+                // Small bud vase with green stem on cafe tables.
+                Round(wide*.18f,-deep*.20f,h,h+.11f,.022f,.018f,Ink(White),Ink(Green),7);
             }
             // Napkin dispenser box.
-            Box(-.06f,.06f,h,h+.09f,-deep*.5f+.04f,-deep*.5f+.12f,Ink(Graphite),Ink(Silver));
-            Front(-.04f,.04f,h+.05f,h+.08f,-deep*.5f+.123f,Ink(White));
+            Box(-.06f,.06f,h,h+.085f,-deep*.44f+.03f,-deep*.44f+.11f,Ink(Graphite),Ink(Silver));
+            Front(-.04f,.04f,h+.045f,h+.075f,-deep*.44f+.113f,Ink(White));
         }
         private void Dish(float a,float w,float y,int kind,float r){var c=Of(54,kind,2);Round(a,w,y,y+.035f,r*.7f,r,Ink(kind%2==0?Cream:45),Ink(White),10);Face(P(a-r,y+.037f,w+r),P(a-r,y+.037f,w-r),P(a+r,y+.037f,w-r),P(a+r,y+.037f,w+r),Vector3.up,c,1.05f);}
         private void Chair(float a,float w,int back,int seat,int legs)
@@ -437,7 +472,13 @@ namespace VectorLab.Research
             }
             float board=Math.Min(1.5f,length*.42f);Frame(length*.5f-board,length*.5f-.02f,1.85f,2.75f,Cell(40),DarkWood,1.05f);Frame(length*.5f+.02f,length*.5f+board,1.85f,2.75f,Cell(40).Cut(0,0,1,.8f),DarkWood,1.05f);
             Person(Third*.6f+length*.4f,D-(Deep?.95f:.3f),ToStreet,TownPeople.Kind.Waiting,true);
-            float t0=Third+.5f,t1=W-.65f;int n=t1-t0>1.7f?2:1;for(int r=0;r<(Deep?2:1);r++)for(int i=0;i<n;i++){float x=n==1?(t0+t1)*.5f:t0+(t1-t0)*i+(i==0?.1f:-.1f),z=.62f+r*1.25f;Table(x,z,.6f,.6f,11,false,2,dark?DarkWood:LightWood);if(R()<.55f)Pair(x,z,.51f);}
+            float t0=Third+.5f,t1=W-.65f;int n=t1-t0>1.7f?2:1,rows=D>6.2f?3:Deep?2:1;int style=dark?sign%2==0?0:2:sign%2==0?3:0;
+            for(int r=0;r<rows;r++)for(int i=0;i<n;i++)
+            {
+                float x=n==1?(t0+t1)*.5f:t0+(t1-t0)*i+(i==0?.1f:-.1f),z=.66f+r*1.32f;if(z>D-(Deep?2.1f:1.15f))continue;
+                bool big=n==1&&t1-t0>1.25f&&r==1;float tw=big?.92f:(i+r)%2==0?.62f:.72f,td=big?.72f:(i+r)%2==0?.62f:.58f;
+                Table(x,z,tw,td,11,false,big?4:2,dark?DarkWood:LightWood,Graphite,(style+i)%4==1?3:(style+i)%4);if(R()<.55f)Pair(x,z,tw*.5f+.21f);
+            }
             for(int i=0;i<3;i++)Pendant(Third*.8f+i*(W-Third*1.2f)/2.2f,Deep?2.5f:1.3f,1.95f,dark?Black:Gold);
             StringLights(Third*.5f,W-.3f,.85f,7);
             Plant(W-.28f,D-(Deep?2.4f:1.25f),1.15f,N(4),dark?Graphite:White);
@@ -511,7 +552,13 @@ namespace VectorLab.Research
         }
         private void Tables(bool food,int top=11,int seat=MidWood)
         {
-            float t0=Third+.62f,t1=W-.72f;int n=t1-t0>1.8f?2:1;for(int r=0;r<(Deep?2:1);r++)for(int i=0;i<n;i++){float x=n==1?(t0+t1)*.5f:t0+(t1-t0)*i,z=.66f+r*1.22f;bool busy=R()<.55f;Table(x,z,.72f,.66f,top,food&&busy,2,seat);if(busy)Pair(x,z,.57f);}
+            float t0=Third+.62f,t1=W-.72f;int n=t1-t0>1.8f?2:1,rows=D>6.0f?3:Deep?2:1;int baseStyle=top==6?2:sign%2==0?1:2;
+            for(int r=0;r<rows;r++)for(int i=0;i<n;i++)
+            {
+                float x=n==1?(t0+t1)*.5f:t0+(t1-t0)*i,z=.66f+r*1.35f;if(z>D-(Deep?1.95f:1.15f))continue;
+                bool big=n==1&&t1-t0>1.3f&&r%2==1;float tw=big?1.04f:i%2==0?.78f:.68f,td=big?.74f:.64f;
+                Table(x,z,tw,td,top,food,big?4:2,seat,Graphite,big?1:baseStyle);if(R()<.55f)Pair(x,z,tw*.5f+.21f);
+            }
         }
         private void Desk()
         {

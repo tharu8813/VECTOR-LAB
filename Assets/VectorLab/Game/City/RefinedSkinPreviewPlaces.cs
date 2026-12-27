@@ -27,7 +27,7 @@ namespace VectorLab.Research
         // c cold tin, h hot cup, b bottle in the hand; e eaten there, k kept, w worn.
         private static readonly string[] ShopKinds={"ecb","hhe","kkk","eee",null,"www","kkk","kkb","ccc","kkk"};
         private static readonly Color[] TinColours={new Color(.70f,.05f,.05f),new Color(.30f,.16f,.08f),new Color(.10f,.32f,.68f)};
-        private bool PlacesHold=>InShop||mending||walkTo!=null||sitShare>0||Getting||seatOn!=null||cprOn;
+        private bool PlacesHold=>InShop||ShopUiOpen||mending||walkTo!=null||sitShare>0||Getting||seatOn!=null||cprOn;
 
         // ---- A list to choose from: goods, an estimate, answers ----
 
@@ -73,7 +73,9 @@ namespace VectorLab.Research
             if(foot.State!=FootPlayer.Doing.Upright){ReleasePlaces();sitting=false;sitShare=0;footView.Seat=0;return false;}
             VenueTick(dt);StepTower(dt);if(speechUntil>0&&cityLife.World.Time>speechUntil)speechUntil=-1;
             if(biteTime<0&&!cartOut&&!cprOn)Drink(dt);else if(reachFor<=0&&biteTime>=0)drinkTime=-1;if(reachFor>0)reachFor-=dt;if(walkTo!=null){footWish=default;WalkOn(dt);return true;}
+            StepKioskZoom(dt);
             if(mending){footWish=default;return true;}
+            if(ShopUiOpen){StepShopUi(pressed);return true;}
             if(InShop){if(personSpeaks!=null&&talking)Listen();Choose(pressed);return true;}
             if(SeatStep(dt,pressed)||CprStep(dt,pressed))return true;if(trayAt==TrayAt.Hands)placeAim=new Vector3(.17f,.99f,.36f);
             if(sitShare>0||sitting){Sit(dt,pressed);return true;}
@@ -331,7 +333,7 @@ namespace VectorLab.Research
         private bool DrawPlaces(float w,float h)
         {
             if(speechUntil>0&&personSpeaks!=null&&drivingCamera!=null)DrawSpeech(w,h);
-            DrawVenueNote(w);if(InShop){DrawChoices(w,h);return true;}if(towerText!=null&&!mending){if(towerTells)Tell(w,h,towerText);else Prompt(w,h,towerText);return true;}
+            DrawVenueNote(w);if(ShopUiOpen){DrawShopUi(w,h);return true;}if(InShop){DrawChoices(w,h);return true;}if(towerText!=null&&!mending){if(towerTells)Tell(w,h,towerText);else Prompt(w,h,towerText);return true;}
             string prompt=mending||walkTo!=null?null:VenuePrompt();if(prompt!=null){Prompt(w,h,prompt);return true;}if(seatOn!=null)return true;
             if(sitting&&sitShare>=1){Prompt(w,h,PlayerText("Place.Stand"));return true;}
             if(walkTo!=null)return true;if(placeNow==PlaceAct.None||mending)return false;

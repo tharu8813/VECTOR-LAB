@@ -95,6 +95,7 @@ namespace VectorLab.Research
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 if(UpdateTouch()){wheelBusy=true;ReadLook();UpdateJobs();return false;}
                 if(running&&BagOpen&&Input.GetKeyDown(KeyCode.Escape)){ClosePanel();return false;}
+                if(running&&ShopUiOpen&&Input.GetKeyDown(KeyCode.Escape)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return false;}
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {CloseWheels();OpenMenu(MenuPage.Pause);return true;}
@@ -364,8 +365,8 @@ namespace VectorLab.Research
             if(HandsOff){lookEase.Reset();return;}
             // The mouse is the finger while the hand is at the screen of the car.
             if(touchHeld){lookEase.Reset();HoldMouse(false);return;}
-            // And it points at things while the bag is open.
-            if(BagOpen){lookEase.Reset();HoldMouse(false);return;}
+            // And it points at things while the bag or shop UI is open.
+            if(BagOpen||ShopUiOpen){lookEase.Reset();HoldMouse(false);return;}
             HoldMouse(PlayerInstruments&&Application.isFocused);
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
             float x=wheelBusy?0:LookAxis(LookX),y=wheelBusy?0:LookAxis(LookY);

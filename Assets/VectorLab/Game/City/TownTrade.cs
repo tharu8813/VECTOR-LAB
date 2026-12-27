@@ -107,9 +107,9 @@ namespace VectorLab.Research
         public bool Add(TownItem item){if(Now!=State.Choosing||Items.Count>=Most)return false;Items.Add(item);bites.Add(0);return true;}
         public bool Remove(){if(Now!=State.Choosing||Items.Count==0)return false;Items.RemoveAt(Items.Count-1);bites.RemoveAt(bites.Count-1);return true;}
         // Paid: the kitchen begins. Several dishes are made side by side.
-        public bool Place(TownWallet wallet,double time)
+        public bool Place(TownWallet wallet,double time,bool cash=false)
         {
-            if(Now!=State.Choosing||Items.Count==0||!wallet.Pay(Sum))return false;float longest=0;foreach(var i in Items)longest=Math.Max(longest,i.Cooks);
+            if(Now!=State.Choosing||Items.Count==0||!(cash?wallet.PayCash(Sum):wallet.Pay(Sum)))return false;float longest=0;foreach(var i in Items)longest=Math.Max(longest,i.Cooks);
             ReadyAt=time+3+longest+Items.Count*.8;Number=numbers=numbers>=199?101:numbers+1;Now=State.Cooking;return true;
         }
         public bool Step(double time){if(Now!=State.Cooking||time<ReadyAt)return false;Now=State.Ready;return true;}

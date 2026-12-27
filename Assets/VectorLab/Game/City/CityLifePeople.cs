@@ -76,9 +76,9 @@ namespace VectorLab.Research
                 // In the rain nobody sits, and with a friend at their side they only look at windows.
                 Act what=q.Kind==SpatialCityPlaces.Kind.Bench?Act.Sit:q.Kind==SpatialCityPlaces.Kind.Vending?Act.Drink:p.With!=null||q.Id%5==0?Act.Window:Act.Shop;
                 if(what==Act.Sit&&(wetness>.15||p.With!=null)||p.With!=null&&what!=Act.Window)continue;
-                seen+=what==Act.Sit||what==Act.Drink?3:1;if(whims.Next()*seen<(what==Act.Sit||what==Act.Drink?3:1)){pick=q;act=what;}
+                int w=what==Act.Drink?5:what==Act.Sit?3:1;seen+=w;if(whims.Next()*seen<w){pick=q;act=what;}
             }
-            p.NextWhim=World.Time+whims.Range(9,34);if(pick==null||whims.Next()>.72)return;
+            p.NextWhim=World.Time+whims.Range(8,28);if(pick==null||whims.Next()>.72)return;
             var at=new TrafficVector(pick.At.x,pick.At.z);double along=TrafficVector.Dot(at-from,way);var line=from+way*along;
             // Beside the door, before the glass.
             if(act==Act.Window)at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);

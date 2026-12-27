@@ -283,7 +283,15 @@ namespace VectorLab.Research
             drivingCamera.nearClipPlane=.06f;
             // Into the head and out of it the view glides.
             bool inside=footCamera.First&&boardWay==0;if(inside!=viewInside){viewInside=inside;if(!cameraSnap||viewBlend<=0)KeepView(.28f);}
-            var by=Riding?carrier:transform;drivingCamera.transform.position=by.TransformPoint(footCamera.Eye);drivingCamera.transform.LookAt(by.TransformPoint(footCamera.Look),by.up);
+            var by=Riding?carrier:transform;
+            if(kioskZoom>.001f)
+            {
+                float s=kioskZoom*kioskZoom*(3-2*kioskZoom);
+                drivingCamera.transform.position=Vector3.Lerp(by.TransformPoint(footCamera.Eye),by.TransformPoint(kioskEye),s);
+                drivingCamera.transform.LookAt(Vector3.Lerp(by.TransformPoint(footCamera.Look),by.TransformPoint(kioskAim),s),by.up);
+                drivingCamera.fieldOfView=Mathf.Lerp(footCamera.Fov,36f,s);cameraSnap=true;BlendView();return true;
+            }
+            drivingCamera.transform.position=by.TransformPoint(footCamera.Eye);drivingCamera.transform.LookAt(by.TransformPoint(footCamera.Look),by.up);
             drivingCamera.fieldOfView=footCamera.Fov;cameraSnap=true;BlendView();return true;
         }
 

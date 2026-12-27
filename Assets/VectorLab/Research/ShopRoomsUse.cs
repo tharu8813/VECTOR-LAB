@@ -163,7 +163,13 @@ namespace VectorLab.Research
         private void Dining(float x0,float x1,float z0,float z1,int top,int seat,bool food,float busy=.35f)
         {
             int nx=Math.Max(1,(int)((x1-x0)/2.25f)),nz=Math.Max(1,(int)((z1-z0)/1.75f));
-            for(int i=0;i<nx;i++)for(int k=0;k<nz;k++){float x=x0+(i+.5f)*(x1-x0)/nx,z=z0+(k+.5f)*(z1-z0)/nz;bool taken=R()<busy;Table(x,z,.75f,.7f,top,taken&&food,2,seat);if(taken)Pair(x,z,.585f);}
+            for(int i=0;i<nx;i++)for(int k=0;k<nz;k++)
+            {
+                float x=x0+(i+.5f)*(x1-x0)/nx,z=z0+(k+.5f)*(z1-z0)/nz;bool taken=R()<busy;
+                int style=(i+k+sign)%4;if(food&&style==0)style=1;
+                bool big=!food?false:(i+k)%3==0&&(x1-x0)/nx>2.4f;float tw=big?1.04f:style==0?.72f:.78f,td=big?.74f:style==0?.72f:.68f;
+                Table(x,z,tw,td,top,food,big?4:2,seat,Graphite,style);if(taken)Pair(x,z,tw*.5f+.21f);
+            }
         }
         private void Picture(float a,float y,int k){ghost=true;Frame(a-.4f,a+.4f,y-.4f,y+.4f,Of(62,k%4,2),DarkWood);ghost=false;}
         private void Poster(float a,float y,int k){ghost=true;Frame(a-.42f,a+.42f,y-.42f,y+.42f,Of(42,k%4,2),Silver);ghost=false;}

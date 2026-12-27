@@ -49,9 +49,18 @@ namespace VectorLab.Research
         {int count=CountOf(h,side);if(count==1&&side>1&&Corner(h,side,true)!=Corner(h,side,false))return Corner(h,side,false);if(Yields(h,side,s,count))return s!=0;return new Dice(h.Seed*37+side*101+s).Next()<.5f;}
         private static ShopSpace RoomOf(Building h,int side,int s)
         {
-            var (count,plane,from,wide)=Front(h,side);float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f,half=(side<2?h.X1-h.X0:h.Z1-h.Z0)*.5f-.5f;
-            var room=new ShopSpace{Side=side,Sign=SignOf(h,side,s),Seed=h.Seed*37+side*101+s,L=l,R=r,Lo=l,Hi=r,Inner=plane+(side%2==0?.3f:-.3f),Depth=Math.Max(2.4f,Math.Min(RoomDeep+((h.Seed/11+s)%5-1)*.55f,half)),DoorLeft=DoorLeft(h,side,s)};
+            var (count,plane,from,wide)=Front(h,side);float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f;
+            float span=side<2?h.X1-h.X0:h.Z1-h.Z0,half=span*.5f-.55f;
             bool low=s==0&&Corner(h,side,true),high=s==count-1&&Corner(h,side,false);
+            bool opp=(h.Shops>>(side^1)&1)!=0&&(h.Blind>>(side^1)&1)==0;
+            bool ortho=Corner(h,side,true)||Corner(h,side,false);
+            // Vary shop depth front-to-back according to building size without overlapping opposite or orthogonal shops.
+            float maxDeep=opp?half:Math.Min(span-1.35f,9.4f);
+            if(ortho)maxDeep=Math.Min(maxDeep,side<2?half:Math.Min(half,6.2f));
+            var dDice=new Dice(h.Seed*41+side*19+s*7+3);
+            float wanted=3.4f+dDice.Next()*Math.Min(5.4f,Math.Max(1.6f,maxDeep-3.2f));
+            float depth=Math.Max(2.4f,Math.Min(wanted,maxDeep));
+            var room=new ShopSpace{Side=side,Sign=SignOf(h,side,s),Seed=h.Seed*37+side*101+s,L=l,R=r,Lo=l,Hi=r,Inner=plane+(side%2==0?.3f:-.3f),Depth=depth,DoorLeft=DoorLeft(h,side,s)};
             if(side<2){if(low||high)room.Depth=CornerDeep;}
             else{float cut=CornerDeep+.42f-.24f;if(low)room.Lo=Math.Min(l+cut,r-2.2f);if(high&&!low)room.Hi=Math.Max(r-cut,l+2.2f);}
             return room;
