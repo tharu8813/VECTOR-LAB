@@ -28,7 +28,8 @@ namespace VectorLab.Research
         private void FindHouse()
         {
             if(Riding)return;var at=FootStands;Indoor next=null;int site=SpatialCityVenues.Of(at.x,at.z,3);
-            if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
+            // The platform reaches beyond its house.
+            if(Below&&indoor?.Site!=null&&indoor.Site.Sunk)next=indoor;else if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
             else if(indoor?.Shop!=null&&indoor.Rooms[0].Holds(at.x,at.z,.4f))next=indoor;
             else{var shop=SpatialCityPlaces.Near(at.x,at.z,5,p=>p.Kind==SpatialCityPlaces.Kind.Shop);if(shop!=null)next=HouseOf(shop);}
             if(next!=indoor){indoor=next;footWorld.House=next;if(next?.Site?.Sort==SpatialCityVenues.Sort.Metro)CloseGates();}

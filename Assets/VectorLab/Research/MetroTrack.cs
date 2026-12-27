@@ -18,7 +18,7 @@ namespace VectorLab.Research
         }
         // The straight piece on either side of the middle of a platform, of which the station itself takes the first part, and how
         // tight the bends may be.
-        public const float Hall=MetroLine.Tunnel+11.8f,Straight=Hall+9,Tight=48;
+        public const float Hall=MetroLine.Tunnel+13.85f,Straight=Hall+9,Tight=53;
         public const double Pull=1.15,Fast=19;
         private const float Grain=1;
         private static MetroTrack current;private static SpatialCityVenues.Site[] of;
@@ -33,7 +33,7 @@ namespace VectorLab.Research
         private readonly List<Vector3> points=new List<Vector3>();
         private readonly double grain;
 
-        private static Vector3 Middle(SpatialCityVenues.Site s)=>s.At(s.HallWide*.5f,s.HallDeep-MetroLine.Edge*.5f,s.LevelY(1));
+        private static Vector3 Middle(SpatialCityVenues.Site s)=>s.At(s.PlatformWide*.5f,s.HallDeep-MetroLine.Edge*.5f,s.LevelY(1));
         private static MetroTrack Make(SpatialCityVenues.Site[] all)
         {
             var stops=new List<SpatialCityVenues.Site>();foreach(var s in all)if(s.Sort==SpatialCityVenues.Sort.Metro)stops.Add(s);if(stops.Count!=3)return null;

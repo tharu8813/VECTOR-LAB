@@ -66,6 +66,9 @@ namespace VectorLab.Research
             private bool Turned=>Side==0||Side==3;
             public Vector3 Right=>Side<2?new Vector3(0,0,Turned?-1:1):new Vector3(Turned?-1:1,0,0);
             public float HallWide=>Design.Wide-2*Sides;
+            // Deep in the ground the platform goes on beyond the house, to the right of whoever comes in: a train is longer than that.
+            public float WideAt(int level)=>HallWide+(Sunk&&level==1?MetroLine.Beyond:0);
+            public float PlatformWide=>WideAt(1);
             public float HallDeep=>Design.Deep-Front-Behind;
             // The left corner of the lowest hall for somebody who comes in.
             public Vector3 Corner{get{float a=Turned?A1-Sides:A0+Sides,p=Plane+(Side%2==0?Front:-Front);return Side<2?new Vector3(p,Low,a):new Vector3(a,Low,p);}}
@@ -105,7 +108,7 @@ namespace VectorLab.Research
         {
             public readonly Site Site;public readonly int Level;public readonly ShopRooms.Fit Fit;public readonly float Y,Tall;public readonly bool Up,Down;
             public Hall(Site site,int level,ShopRooms.Fit fit,float y,float tall,bool up,bool down){Site=site;Level=level;Fit=fit;Y=y;Tall=tall;Up=up;Down=down;}
-            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Site.HallWide,Site.HallDeep,Tall,Site.Seed+Level*31,Site.Sunk?MetroLine.Stop(Site):Site.Design.Sign,Up,Down,plan);
+            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Site.WideAt(Level),Site.HallDeep,Tall,Site.Seed+Level*31,Site.Sunk?MetroLine.Stop(Site):Site.Design.Sign,Up,Down,plan);
         }
         private static Site[] all;
         private static bool laying;
@@ -244,7 +247,7 @@ namespace VectorLab.Research
             var dice=new Dice(h.Seed);int levels=s.Storeys;
             foreach(var hall in s.Halls)
             {
-                var room=new ShopSpace{Side=side,Sign=d.Sign,Seed=s.Seed+hall.Level,L=a0+SpatialCityVenues.Sides,R=a1-SpatialCityVenues.Sides,Lo=a0+SpatialCityVenues.Sides,Hi=a1-SpatialCityVenues.Sides,Inner=inner,Depth=s.HallDeep,Hall=hall};rooms.Add(room);if(hall.Level<levels)FarHall(room,B(Part.Shop));
+                var room=new ShopSpace{Side=side,Sign=d.Sign,Seed=s.Seed+hall.Level,L=a0+SpatialCityVenues.Sides,R=a1-SpatialCityVenues.Sides,Lo=a0+SpatialCityVenues.Sides,Hi=a1-SpatialCityVenues.Sides,Inner=inner,Depth=s.HallDeep,Hall=hall};float more=s.WideAt(hall.Level)-s.HallWide;if(side==0||side==3)room.Lo-=more;else room.Hi+=more;rooms.Add(room);if(hall.Level<levels)FarHall(room,B(Part.Shop));
                 foreach(var p in room.Fill(true).Spots){var at=room.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;var way=room.Turn(p.Way);int look=(int)(dice.Next()*997);if(p.Staff)guests.Add(new Guest(at,Math.Atan2(way.z,way.x),look,p.Kind,true));}
             }
             // The front, storey by storey: fields of glass or of wall with a window between slim posts.

@@ -89,7 +89,7 @@ namespace VectorLab.Research
             }
             // The roof, rounded at its edges, with the coolers on it.
             outside=true;foreach(int side in new[]{-1,1}){float s=side;Quad(Silver,new Vector3(-Body,2.62f,s*H),new Vector3(-Body,2.80f,s*(H-.10f)),new Vector3(Body,2.80f,s*(H-.10f)),new Vector3(Body,2.62f,s*H),new Vector3(0,.5f,s));Quad(Silver,new Vector3(-Body,2.80f,s*(H-.10f)),new Vector3(-Body,2.90f,s*(H-.42f)),new Vector3(Body,2.90f,s*(H-.42f)),new Vector3(Body,2.80f,s*(H-.10f)),new Vector3(0,1,s));}
-            Flat(Silver,-Body,Body,-H+.42f,H-.42f,2.90f,1);foreach(float x in new[]{-4.1f,4.1f}){Box(Grey,x-1.4f,x+1.4f,2.90f,3.18f,-.88f,.88f,"d");foreach(float z in new[]{-.4f,.4f})Box(Dark,x-.95f,x+.95f,3.18f,3.20f,z-.26f,z+.26f,"d");}outside=false;
+            Flat(Silver,-Body,Body,-H+.42f,H-.42f,2.90f,1);foreach(float x in new[]{-4.9f,4.9f}){Box(Grey,x-1.8f,x+1.8f,2.90f,3.18f,-.88f,.88f,"d");foreach(float z in new[]{-.4f,.4f})Box(Dark,x-1.3f,x+1.3f,3.18f,3.20f,z-.26f,z+.26f,"d");}outside=false;
         }
         private void Doors()
         {
@@ -146,7 +146,7 @@ namespace VectorLab.Research
                     }
                 }
                 // The bar for the straps runs through the car. Every other strap is shorter.
-                Rod(Steel,new Vector3(-Room,1.98f,s*rail),new Vector3(Room,1.98f,s*rail),.015f,10);for(int i=0;i<=8;i++){float x=-Room+.35f+i*(Room*2-.7f)/8;Rod(Steel,new Vector3(x,1.98f,s*rail),new Vector3(x,Top,s*rail),.011f,6);}
+                Rod(Steel,new Vector3(-Room,1.98f,s*rail),new Vector3(Room,1.98f,s*rail),.015f,10);for(int i=0;i<=10;i++){float x=-Room+.35f+i*(Room*2-.7f)/10;Rod(Steel,new Vector3(x,1.98f,s*rail),new Vector3(x,Top,s*rail),.011f,6);}
                 int number=0;for(float x=-Room+.62f;x<Room-.5f;x+=.34f)
                 {
                     bool door=false;for(int k=0;k<MetroLine.CarDoors;k++)if(Math.Abs(x-MetroLine.DoorAt(k))<D+.10f)door=true;float low=number++%2==0?0:.07f,y=1.74f+low+(door?.05f:0),z=s*rail;
@@ -169,7 +169,7 @@ namespace VectorLab.Research
                 Strip(White,.40f,.46f,Top);Strip(Lamp,.46f,.62f,Top,1.9f);Strip(White,.62f,I-Cove,Top);
             }
             // Loudspeakers for the announcements, and a camera.
-            foreach(float x in new[]{-6.2f,-2.05f,2.05f,6.2f}){Rod(Grey,new Vector3(x,duct-.004f,0),new Vector3(x,duct+.004f,0),.10f,16,true);Rod(Dark,new Vector3(x,duct-.007f,0),new Vector3(x,duct-.003f,0),.08f,16,true);}
+            foreach(float x in new[]{-7.3f,-2.4f,2.4f,7.3f}){Rod(Grey,new Vector3(x,duct-.004f,0),new Vector3(x,duct+.004f,0),.10f,16,true);Rod(Dark,new Vector3(x,duct-.007f,0),new Vector3(x,duct-.003f,0),.08f,16,true);}
             Rod(Dark,new Vector3(0,duct-.05f,0),new Vector3(0,duct+.004f,0),.05f,14,true);
         }
         private void Ends()
@@ -196,7 +196,7 @@ namespace VectorLab.Research
         }
         private void Below()
         {
-            outside=true;Box(Dark,-Body+.3f,Body-.3f,-.62f,-.35f,-1.15f,1.15f,"u");Flat(Dark,-Body,Body,-H,H,-.35f,-1);foreach(float x in new[]{-2.6f,-.4f,1.9f})foreach(float z in new[]{-1.28f,.62f})Box(Graphite,x-.8f,x+.8f,-.82f,-.36f,z,z+.66f,"u");
+            outside=true;Box(Dark,-Body+.3f,Body-.3f,-.62f,-.35f,-1.15f,1.15f,"u");Flat(Dark,-Body,Body,-H,H,-.35f,-1);foreach(float x in new[]{-3.4f,-.6f,2.4f})foreach(float z in new[]{-1.28f,.62f})Box(Graphite,x-1.1f,x+1.1f,-.82f,-.36f,z,z+.66f,"u");
             foreach(float x in new[]{-MetroLine.Bogie,MetroLine.Bogie}){foreach(float z in new[]{-1.02f,.92f})Box(Graphite,x-1.45f,x+1.45f,-.50f,-.36f,z,z+.10f,"u");foreach(float w in new[]{-1.05f,1.05f})foreach(float z in new[]{-.72f,.72f})Rod(Grey,new Vector3(x+w,-.45f,z-.065f),new Vector3(x+w,-.45f,z+.065f),.40f,20,true);}outside=false;
         }
         // The nose with the place of the driver, in front of the first and behind the last car.
@@ -225,7 +225,7 @@ namespace VectorLab.Research
                 if(k<MetroLine.CarDoors-1){float m=MetroLine.DoorAt(k)+MetroLine.Pitch*.5f;var up=new Vector3(0,slope.y,slope.z*s);var way=new Vector3(0,slope.z,-slope.y*s);var at=new Vector3(m,(Slope+Top)*.5f,s*(I-Cove*.5f))+way*.006f;ShopRooms.Board(b,at,Vector3.right*s,way,up,2.3f,ShopRooms.StopStrip+here,light*1.1f);}
                 if(k>0)ShopRooms.Board(b,new Vector3(MetroLine.DoorAt(k)-D-.32f,1.52f,s*(I-.004f)),Vector3.right*s,new Vector3(0,0,-s),.20f,ShopRooms.Sticker+(k+(side>0?1:0))%4,light);
             }
-            foreach(int e in new[]{-1,1})foreach(int side in new[]{-1,1}){float s=side;ShopRooms.Board(b,new Vector3(e*(Room-.40f),1.52f,s*(I-.004f)),Vector3.right*s,new Vector3(0,0,-s),.56f,ShopRooms.Advert+(car*2+(e+1)/2+side+1)%4,light);ShopRooms.Board(b,new Vector3(e*2.9f,2.44f,s*(H+.006f)),Vector3.right*-s,new Vector3(0,0,s),1.05f,ShopRooms.GoesTo+stop,1.5f);}
+            foreach(int e in new[]{-1,1})foreach(int side in new[]{-1,1}){float s=side;ShopRooms.Board(b,new Vector3(e*(Room-.62f),1.52f,s*(I-.004f)),Vector3.right*s,new Vector3(0,0,-s),.56f,ShopRooms.Advert+(car*2+(e+1)/2+side+1)%4,light);ShopRooms.Board(b,new Vector3(e*2.9f,2.44f,s*(H+.006f)),Vector3.right*-s,new Vector3(0,0,s),1.05f,ShopRooms.GoesTo+stop,1.5f);}
             return b;
         }
 

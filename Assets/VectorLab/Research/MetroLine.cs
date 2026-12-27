@@ -8,11 +8,14 @@ namespace VectorLab.Research
     {
         // How far the edge of the platform lies before the back wall, how deep the track, how far the tunnel goes on.
         public const float Edge=3.4f,Track=1.1f,Tunnel=16;
+        // The measures are those of the cars in Seoul: 19.5 m from coupling to coupling, 3.12 m wide, four pairs of doors 1.3 m wide.
         // Three cars. The one in the middle stands before the platform with all of its doors, the others with the one next to it.
-        public const float Car=16.4f,Pitch=4.1f,DoorHalf=.65f,Half=1.56f,High=2.40f;
+        public const float Car=19.5f,Pitch=Car/CarDoors,DoorHalf=.65f,Half=1.56f,High=2.40f;
         public const int Cars=3,Doors=6,CarDoors=4;
         // From the end of a car to the middle between two, half the width of the way through, and from the middle to a bogie.
-        public const float Gap=.30f,Gang=.62f,Bogie=5.8f;
+        public const float Gap=.33f,Gang=.62f,Bogie=6.9f;
+        // So much further than the hall over it goes the platform.
+        public const float Beyond=4.1f;
         // The door of the platform before which a door of the train comes to stand, and back.
         private const int Before=(Cars*CarDoors-Doors)/2;
         public static bool AtPlatform(int car,int door){int k=car*CarDoors+door-Before;return k>=0&&k<Doors;}
@@ -43,7 +46,7 @@ namespace VectorLab.Research
         // The benches of a side lie between the doors and at the ends; in one corner there is room for a wheelchair instead.
         public static void Bench(int k,out float from,out float to){const float room=Car*.5f-Gap-.10f;from=k==0?-room:DoorAt(k-1)+DoorHalf+.10f;to=k==CarDoors?room:DoorAt(k)-DoorHalf-.10f;}
         public static bool Benched(int k,int side)=>k!=0||side<0;
-        public static int SeatsOf(int k)=>k==0||k==CarDoors?2:6;
+        public static int SeatsOf(int k)=>k==0||k==CarDoors?3:7;
         public static float DoorAt(int k)=>(k-(CarDoors-1)*.5f)*Pitch;
         // The car somebody is in who has come to a place along one, counted from its left end.
         public static int Next(int car,float along)=>along<0&&car>0?car-1:along>Car&&car<Cars-1?car+1:car;

@@ -30,15 +30,15 @@ namespace VectorLab.Research
         public Action<int,double,double,double,int> Up;
         // Counts for the checks.
         public int Boarded,Left,Missed;
-        private readonly Random dice;private readonly float wide,deep;private long tickets;
+        private readonly Random dice;private readonly float wide,platform,deep;private long tickets;
         private readonly int[] seats;
         private const double Edge=MetroLine.Edge,StairTop=ShopRooms.StairFrom+ShopRooms.StairLong;
         public MetroLife(MetroTrack track,double time,int seed=5)
         {
-            Track=track;dice=new Random(seed);wide=track.Stops[0].HallWide;deep=track.Stops[0].HallDeep;seats=new int[track.Trains*MetroLine.Cars*MetroLine.Seats.Length];int look=3;
+            Track=track;dice=new Random(seed);wide=track.Stops[0].HallWide;platform=track.Stops[0].PlatformWide;deep=track.Stops[0].HallDeep;seats=new int[track.Trains*MetroLine.Cars*MetroLine.Seats.Length];int look=3;
             for(int t=0;t<track.Trains;t++)for(int c=0;c<MetroLine.Cars;c++)for(int i=0;i<8;i++)
             {
-                var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.X=(dice.NextDouble()-.5)*12;p.Goal=MetroLine.AtPlatform(c,1)||i==0?(stop+1+dice.Next(2))%3:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
+                var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.X=(dice.NextDouble()-.5)*15;p.Goal=MetroLine.AtPlatform(c,1)||i==0?(stop+1+dice.Next(2))%3:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
             }
             for(int s=0;s<track.Stops.Length;s++)for(int i=0;i<9;i++)
             {
@@ -84,7 +84,7 @@ namespace VectorLab.Research
         }
         private void Await(Rider p,out double x,out double z)
         {
-            int row=0;foreach(var q in People)if(q!=p&&!q.Aboard&&q.Stop==p.Stop&&q.Now==State.Queue&&q.Door==p.Door&&q.Side==p.Side&&q.Came<p.Came)row++;p.Row=row;x=wide*.5+MetroLine.Door(p.Door)+p.Side*.98;z=deep-Edge-1.12-row*.78;
+            int row=0;foreach(var q in People)if(q!=p&&!q.Aboard&&q.Stop==p.Stop&&q.Now==State.Queue&&q.Door==p.Door&&q.Side==p.Side&&q.Came<p.Came)row++;p.Row=row;x=platform*.5+MetroLine.Door(p.Door)+p.Side*.98;z=deep-Edge-1.12-row*.78;
         }
         private void Go(Rider p,params (double X,double Z)[] way){p.Way.Clear();foreach(var w in way)p.Way.Add((w.X,w.Z,p.Pace));}
 
@@ -94,7 +94,7 @@ namespace VectorLab.Research
             foreach(var p in People)
             {
                 if(p.Now!=State.Gone||p.Goal<0)continue;p.Look=look;p.Stop=stop;p.Goal=(stop+1+dice.Next(2))%3;p.Aboard=false;p.Level=1;p.OnStairs=false;p.Seat=0;p.X=1.06;p.Z=1.35;p.Heading=-Math.PI/2;p.Speed=p.Pace*.7;p.Now=State.Enter;Line(p);double row=10.25+dice.NextDouble()*.5;
-                Go(p,(1.2,.85),(2.9,1.1),(3.1,4),(3.0,row-.5),(wide*.5+MetroLine.Door(p.Door)+p.Side*.98,row));return;
+                Go(p,(1.2,.85),(2.9,1.1),(3.1,4),(3.0,row-.5),(platform*.5+MetroLine.Door(p.Door)+p.Side*.98,row));return;
             }
         }
 
@@ -113,7 +113,7 @@ namespace VectorLab.Research
                         // From one of both sides of the street, some by way of the machines.
                         int side=dice.Next(2)*2-1;double door=wide*.5+(dice.NextDouble()-.5)*.9,lane=3.475+dice.Next(2)*.95;p.Aboard=false;p.Level=0;p.OnStairs=false;p.Seat=0;p.X=wide*.5+side*13;p.Z=-3.1-dice.NextDouble()*.5;p.Heading=side>0?Math.PI:0;p.Speed=p.Pace;p.Now=State.Enter;Line(p);
                         p.Way.Clear();void To(double x,double z)=>p.Way.Add((x,z,p.Pace));To(door,-2.4);To(door,.9);if(dice.Next(4)==0){int m=dice.Next(4);To(7.0,4.6);To(7.0,12.2);To(9.0+m*1.2,14.75);p.Way.Add((9.0+m*1.2,14.8,-4-dice.NextDouble()*3));To(7.0,12.2);To(6.6,5);}else To(6.6,4.4+(dice.NextDouble()-.5)*.6);
-                        To(4.9,lane);To(2.45,lane);To(2.25,8.7);To(1.5,9.35);To(1.06,8.9);To(1.06,1.35);To(1.2,.85);To(2.9,1.1);double row=10.25+dice.NextDouble()*.5;To(3.1,4);To(3.0,row-.5);To(wide*.5+MetroLine.Door(p.Door)+p.Side*.98,row);break;
+                        To(4.9,lane);To(2.45,lane);To(2.25,8.7);To(1.5,9.35);To(1.06,8.9);To(1.06,1.35);To(1.2,.85);To(2.9,1.1);double row=10.25+dice.NextDouble()*.5;To(3.1,4);To(3.0,row-.5);To(platform*.5+MetroLine.Door(p.Door)+p.Side*.98,row);break;
                     }
                     case State.Enter:
                         if(Walk(p,dt)){p.Now=State.Queue;}break;
@@ -123,7 +123,7 @@ namespace VectorLab.Research
                         since=Track.Since(p.Stop,time);if(!MetroLine.Boards(since)||since>MetroLine.Shuts-4.2)break;int car=MetroLine.CarOf(p.Door),train=Track.Last(p.Stop,time);
                         // First those who get off.
                         bool wait=p.Row>0&&since<4;foreach(var q in People)if(q.Aboard&&q.Now==State.Alight&&q.Train==train&&q.Car==car&&since<7.5)wait=true;foreach(var q in People)if(q!=p&&!q.Aboard&&q.Now==State.Board&&q.Stop==p.Stop&&q.Door==p.Door&&q.Z<deep-Edge-.35&&q.Came<p.Came)wait=true;if(wait)break;
-                        p.Now=State.Board;p.Train=train;p.Car=car;double doorX=wide*.5+MetroLine.Door(p.Door)+p.Side*.16;Go(p,(doorX+p.Side*.12,deep-Edge-.55),(doorX,deep-Edge+.5));break;
+                        p.Now=State.Board;p.Train=train;p.Car=car;double doorX=platform*.5+MetroLine.Door(p.Door)+p.Side*.16;Go(p,(doorX+p.Side*.12,deep-Edge-.55),(doorX,deep-Edge+.5));break;
                     }
                     case State.Board:
                         since=Track.Since(p.Stop,time);
@@ -154,8 +154,8 @@ namespace VectorLab.Research
                 }
             }
         }
-        private void Into(Rider p){p.X-=wide*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z-=deep-MetroLine.Edge*.5;p.Aboard=true;}
-        private void Out(Rider p,int stop){p.X+=wide*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z+=deep-MetroLine.Edge*.5;p.Aboard=false;p.Stop=stop;p.Level=1;p.OnStairs=false;p.Way.Clear();}
+        private void Into(Rider p){p.X-=platform*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z-=deep-MetroLine.Edge*.5;p.Aboard=true;}
+        private void Out(Rider p,int stop){p.X+=platform*.5+(p.Car-(MetroLine.Cars-1)*.5)*MetroLine.Car;p.Z+=deep-MetroLine.Edge*.5;p.Aboard=false;p.Stop=stop;p.Level=1;p.OnStairs=false;p.Way.Clear();}
         // Comes to a stand and turns; true when it is done.
         private static bool Halt(Rider p,double dt,double heading)
         {p.Speed=Math.Max(0,p.Speed-dt*3.5);p.Stride+=p.Speed*dt/TownPeople.Cycle(p.Speed);double off=Math.IEEERemainder(heading-p.Heading,2*Math.PI);p.Heading=Math.IEEERemainder(p.Heading+Math.Max(-3.4*dt,Math.Min(3.4*dt,off)),2*Math.PI);return Math.Abs(off)<.12&&p.Speed<=0;}

@@ -136,9 +136,9 @@ namespace VectorLab.Research
             // The frames of the lamps that tell of the trains; the writing itself comes with the game.
             foreach(var at in LampsAt(W,D)){Put(at.x,at.z,2);ghost=true;float h=BoardHigh(Lamps,LampsWide)*.5f+.05f,w=LampsWide*.5f+.06f;Box(-w,w,at.y-h,at.y+h,-.09f,.09f,Ink(Black),1,true);foreach(float s in new[]{-.7f,.7f})Box(s-.015f,s+.015f,at.y+h,Tall,-.015f,.015f,Ink(Steel));ghost=false;}
             // Pillars with adverts, benches between them, and the long wall.
-            Pillar(7.8f,5.75f,0);Pillar(15.6f,5.75f,2);foreach(float x in new[]{11.7f,19.6f}){Bank(x,5.4f,0,5,Steel);Bank(x,6.15f,1,5,Steel);}
+            Pillar(7.8f,5.75f,0);Pillar(15.6f,5.75f,2);Pillar(23.4f,5.75f,1);foreach(float x in new[]{11.7f,19.6f}){Bank(x,5.4f,0,5,Steel);Bank(x,6.15f,1,5,Steel);}
             Put(0,0,1);o=new Vector3(W,0,.006f);Band(0,W);SideWall(true,StairEnd,edge);Band(0,length);SideWall(false,0,edge);Band(0,length);
-            for(int i=0;i<4;i++){Put(4.4f+i*2.9f,.01f,1);LightBox(0,1.52f,1.35f,i);}Put(17.1f,.01f,1);Plate(0,1.75f,.03f,3.2f,LineMap);Put(19.7f,.01f,1);Cabinet(0,FireBox,Red);Put(20.7f,.01f,1);Cabinet(0,FirstAid,Green);Put(21.7f,.01f,1);Cabinet(0,HelpPhone,Red);
+            for(int i=0;i<4;i++){Put(4.4f+i*2.9f,.01f,1);LightBox(0,1.52f,1.35f,i);}Put(17.1f,.01f,1);Plate(0,1.75f,.03f,3.2f,LineMap);Put(19.7f,.01f,1);Cabinet(0,FireBox,Red);Put(20.7f,.01f,1);Cabinet(0,FirstAid,Green);Put(21.7f,.01f,1);Cabinet(0,HelpPhone,Red);Put(24.6f,.01f,1);LightBox(0,1.52f,1.35f,0);
             Put(W-.01f,3.2f,3);LightBox(0,1.52f,1.35f,1);Put(W-.01f,6.6f,3);LightBox(0,1.52f,1.35f,3);Put(W-.01f,9.8f,3);Plate(0,1.62f,.03f,1.3f,HowTo);Put(.01f,10.6f,2);LightBox(0,1.52f,1.35f,2);
             Hung(4.6f,8.6f,0,2.95f,1.9f,WayLeft,WayRight);Hung(.78f,1.62f,0,3.15f,1.3f,WayRight);
             for(int i=0;i<2;i++){Round_(3.4f,.45f,i);}
@@ -176,6 +176,6 @@ namespace VectorLab.Research
         // Bins for paper and for the rest.
         private void Round_(float x,float z,int i){Put(x-1.0f+i*.5f,z,1);Round(0,0,0,.82f,.17f,.19f,Ink(i==0?26:DeepGreen),Ink(Graphite),14);Round(0,0,.82f,.86f,.20f,.20f,Ink(Steel),Ink(Black),14);}
         public const float LampsWide=2.6f;
-        public static Vector3[] LampsAt(float w,float d)=>new[]{new Vector3(7.0f,3.12f,d-MetroLine.Edge-1.75f),new Vector3(16.6f,3.12f,d-MetroLine.Edge-1.75f)};
+        public static Vector3[] LampsAt(float w,float d)=>new[]{new Vector3(7.0f,3.12f,d-MetroLine.Edge-1.75f),new Vector3(20.0f,3.12f,d-MetroLine.Edge-1.75f)};
     }
 }

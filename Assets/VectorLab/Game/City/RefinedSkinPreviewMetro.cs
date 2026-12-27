@@ -133,7 +133,7 @@ namespace VectorLab.Research
             }
             // The doors and lamps of the platform that is nearest.
             int near=0;float best=float.MaxValue;for(int i=0;i<3;i++){float d=(metro.Stops[i].Middle-new Vector3(eye.x,0,eye.z)).sqrMagnitude;if(d<best){best=d;near=i;}}
-            double u=metro.Since(near,time);{var site=metro.Stops[near];float open=MetroLine.Open(u)*(MetroLine.DoorHalf-.03f);bool seen=low&&best<90*90;var turn=Quaternion.LookRotation(site.Into);for(int i=0;i<2;i++){var g=platformLeaves[i];if(g.activeSelf!=seen)g.SetActive(seen);g.transform.localPosition=site.At(site.HallWide*.5f+(i==0?-open:open),site.HallDeep-MetroLine.Edge,site.LevelY(1));g.transform.localRotation=turn;}
+            double u=metro.Since(near,time);{var site=metro.Stops[near];float open=MetroLine.Open(u)*(MetroLine.DoorHalf-.03f);bool seen=low&&best<90*90;var turn=Quaternion.LookRotation(site.Into);for(int i=0;i<2;i++){var g=platformLeaves[i];if(g.activeSelf!=seen)g.SetActive(seen);g.transform.localPosition=site.At(site.PlatformWide*.5f+(i==0?-open:open),site.HallDeep-MetroLine.Edge,site.LevelY(1));g.transform.localRotation=turn;}
             if(platformLamps.activeSelf!=seen)platformLamps.SetActive(seen);platformLamps.transform.localPosition=site.At(0,0,site.LevelY(1));platformLamps.transform.localRotation=turn;var says=lampMeshes[MetroLine.Says(u,metro.Round)];var shown=platformLamps.GetComponent<MeshFilter>();if(shown.sharedMesh!=says)shown.sharedMesh=says;}
             if(tunnel!=null)foreach(var t in tunnel){bool seen=low&&(t.Middle-eye).sqrMagnitude<170*170;if(t.Item.activeSelf!=seen)t.Item.SetActive(seen);}
             if(metroLife!=null)cityView.DrawPassengers(metroLife,eye,(t,c)=>wagons[t*MetroLine.Cars+c].Root.transform,Riding||Below);
@@ -170,7 +170,7 @@ namespace VectorLab.Research
             for(int i=0;i<2;i++)platformLeaves[i]=RoomThing("Platform doors",edgeMeshes[i]);var site=metro.Stops[0];
             for(int k=0;k<4;k++)if(lampMeshes[k]==null)
             {
-                var b=new MapBuilder();foreach(var at in ShopRooms.LampsAt(site.HallWide,site.HallDeep)){ShopRooms.Board(b,at+new Vector3(.094f,0,0),Vector3.forward,Vector3.right,ShopRooms.LampsWide,ShopRooms.Lamps+k,1.7f);ShopRooms.Board(b,at-new Vector3(.094f,0,0),Vector3.back,Vector3.left,ShopRooms.LampsWide,ShopRooms.Lamps+k,1.7f);}
+                var b=new MapBuilder();foreach(var at in ShopRooms.LampsAt(site.PlatformWide,site.HallDeep)){ShopRooms.Board(b,at+new Vector3(.094f,0,0),Vector3.forward,Vector3.right,ShopRooms.LampsWide,ShopRooms.Lamps+k,1.7f);ShopRooms.Board(b,at-new Vector3(.094f,0,0),Vector3.back,Vector3.left,ShopRooms.LampsWide,ShopRooms.Lamps+k,1.7f);}
                 lampMeshes[k]=Lit(b,"Lamps");
             }
             platformLamps=BoardThing("Lamps",lampMeshes[0]);return true;

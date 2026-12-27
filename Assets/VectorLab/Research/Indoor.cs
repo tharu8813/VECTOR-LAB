@@ -33,7 +33,7 @@ namespace VectorLab.Research
         public Indoor(SpatialCityVenues.Site site)
         {
             Site=site;X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;var gaps=site.Design.Doors;
-            foreach(var h in site.Halls)Rooms.Add(new Room{Plan=h.Fill(true),Fit=h.Fit,Corner=site.At(0,0,h.Y),Right=site.Right,Into=site.Into,W=site.HallWide,D=site.HallDeep,Tall=h.Tall,Up=h.Up,Down=h.Down,Level=h.Level});
+            foreach(var h in site.Halls)Rooms.Add(new Room{Plan=h.Fill(true),Fit=h.Fit,Corner=site.At(0,0,h.Y),Right=site.Right,Into=site.Into,W=site.WideAt(h.Level),D=site.HallDeep,Tall=h.Tall,Up=h.Up,Down=h.Down,Level=h.Level});
             Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;Build(gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);if(site.Sunk)EdgeDoors();
             foreach(var p in site.Outside)Things.Add(new Thing{What=p.What,At=p.What==ShopRooms.Use.Table?p.At:new Vector3(p.At.x,SpatialCityScenery.Base,p.At.z),Way=p.Way,Arg=p.Arg,Room=-1});
         }
@@ -50,7 +50,7 @@ namespace VectorLab.Research
         public Indoor(MetroTrack track,int stop,int car)
         {
             Carried=true;rim=.9f;ends=1.1f;var site=track.Stops[stop];Site=site;const float h=MetroLine.Half,l=MetroLine.Car;var low=site.At(0,0,site.LevelY(1));X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;Top=low.y+3;
-            var r=new Room{Fit=ShopRooms.Fit.Carriage,Corner=site.At(site.HallWide*.5f+(car-MetroLine.Cars*.5f)*l,site.HallDeep-MetroLine.Edge*.5f-h,site.LevelY(1)),Right=site.Right,Into=site.Into,W=l,D=h*2,Tall=MetroLine.High};Rooms.Add(r);float y=r.Corner.y;
+            var r=new Room{Fit=ShopRooms.Fit.Carriage,Corner=site.At(site.PlatformWide*.5f+(car-MetroLine.Cars*.5f)*l,site.HallDeep-MetroLine.Edge*.5f-h,site.LevelY(1)),Right=site.Right,Into=site.Into,W=l,D=h*2,Tall=MetroLine.High};Rooms.Add(r);float y=r.Corner.y;
             void Add(List<StaticBoxContact> to,float a0,float a1,float b0,float b1,float y0,float y1)=>to.Add(Box(r,a0+l*.5f,a1+l*.5f,b0+h,b1+h,y+y0,y+y1));
             const float lining=.10f,past=1.1f,end=MetroLine.Gap+.10f;Add(walls,-l*.5f,l*.5f,h-lining,h+.5f,-1,3);float from=-l*.5f;
             // The ends: shut where the driver sits, else a way between two walls that reaches into the next car.
@@ -75,7 +75,9 @@ namespace VectorLab.Research
             var r=Rooms[0];r.Local(X0,Z0,out float a0,out float b0);r.Local(X1,Z1,out float a1,out float b1);if(a0>a1)(a0,a1)=(a1,a0);if(b0>b1)(b0,b1)=(b1,b0);float low=r.Corner.y,foot=-1;foreach(var m in Rooms)foot=Math.Min(foot,m.Corner.y-.5f);
             // Walls stop below a deck under the sky, which has a rail of its own.
             float top=open?Rooms[Rooms.Count-1].Corner.y-.02f:Top;
-            walls.Add(Box(r,a0,0,b0,b1,foot,top));walls.Add(Box(r,r.W,a1,b0,b1,foot,top));walls.Add(Box(r,0,r.W,r.D,b1,foot,top));if(foot<-1)walls.Add(Box(r,0,r.W,-.09f,.07f,foot,low-ShopRooms.Slab));float at=0;
+            walls.Add(Box(r,a0,0,b0,b1,foot,top));bool sunk=foot<-1;float under=low-ShopRooms.Slab;walls.Add(Box(r,r.W,a1,b0,b1,sunk?under:foot,top));walls.Add(Box(r,0,r.W,r.D,b1,sunk?under:foot,top));
+            // The platform is longer than the house over it.
+            if(sunk){float w=Rooms[1].W;walls.Add(Box(r,0,w,-.09f,.07f,foot,under));walls.Add(Box(r,w,w+.4f,b0,b1,foot,under));walls.Add(Box(r,0,w,r.D,b1,foot,under));}float at=0;
             foreach(var g in gaps){if(g.X-g.Half>at)walls.Add(Box(r,at,g.X-g.Half,-.09f,.07f,-1,top));walls.Add(Box(r,g.X-g.Half,g.X+g.Half,-.09f,.07f,low+g.High,top));at=g.X+g.Half;Doors.Add((r.At(g.X,0),r.Right,g.Half,g.High,g.Glass));}
             if(at<r.W)walls.Add(Box(r,at,r.W,-.09f,.07f,-1,top));
             for(int i=0;i<Rooms.Count;i++)

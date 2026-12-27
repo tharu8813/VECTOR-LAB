@@ -27,7 +27,7 @@ namespace VectorLab
             }
             Require(stood.Count==t.Trains*3,"Every train calls at every stop");
             // The cars stand where the doors of the platform are.
-            foreach(var site in t.Stops)for(int c=0;c<MetroLine.Cars;c++){var car=t.Car(t.Mark[t.Stop(site)],c);var want=site.At(site.HallWide*.5f+(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car,site.HallDeep-MetroLine.Edge*.5f,site.LevelY(1));Require((car.At-want).magnitude<.02f&&Vector3.Dot(car.Way,site.Right)>.9999f&&Vector3.Dot(car.Side,site.Into)>.9999f,F($"Car {c} at {MetroLine.Name(t.Stop(site),false)}: {car.At} for {want}"));}
+            foreach(var site in t.Stops)for(int c=0;c<MetroLine.Cars;c++){var car=t.Car(t.Mark[t.Stop(site)],c);var want=site.At(site.PlatformWide*.5f+(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car,site.HallDeep-MetroLine.Edge*.5f,site.LevelY(1));Require((car.At-want).magnitude<.02f&&Vector3.Dot(car.Way,site.Right)>.9999f&&Vector3.Dot(car.Side,site.Into)>.9999f,F($"Car {c} at {MetroLine.Name(t.Stop(site),false)}: {car.At} for {want}"));}
             Debug.Log(F($"METRO TIMES {SpatialCity.Current}: up to {fast*3.6:F0} km/h, once round in {t.Loop:F0} s"));
         }
         // A quarter of an hour among the passengers.
@@ -50,7 +50,9 @@ namespace VectorLab
             }
             int fewest=99,movers=0;foreach(var p in life.People)if(p.Goal>=0){movers++;fewest=Math.Min(fewest,p.Trips);}foreach(var w in walls)bad+=" ["+w.Key+"] "+w.Value;
             string log=F($"{movers} people, {life.Boarded} got on, {life.Left} off, {life.Missed} too late, at least {fewest} trips each, up to {most} riding, longest step {longest*100:F1} cm, {inside} of {looks} looks in something solid{bad}");Debug.Log(F($"METRO PEOPLE {SpatialCity.Current}: {log}"));
-            Require(fewest>=2&&life.Boarded>movers*3,"All of them travel: "+log);Require(longest<.06,"Nobody jumps: "+log);Require(inside<looks*.004,"Nobody walks through things: "+log);Require(close>.35,F($"One to a seat: {close:F2} m"));
+            
+            // About one ride for each round of the trains, which takes longer on a longer line.
+            Require(fewest>=2&&life.Boarded>movers*Math.Min(3,.95*15*60/t.Loop),"All of them travel: "+log);Require(longest<.06,"Nobody jumps: "+log);Require(inside<looks*.004,"Nobody walks through things: "+log);Require(close>.35,F($"One to a seat: {close:F2} m"));
         }
         // The cars themselves: no two faces in one plane, which would flicker; shade where it belongs; a seat for every place.
         public static void Train()
@@ -107,7 +109,7 @@ namespace VectorLab
             double least=9,out_=-9;for(double s=0;s<t.Length;s+=1.5)for(int c=0;c<MetroLine.Cars;c++)
             {
                 var a=t.Car(s,c);if(c>0){var b=t.Car(s,c-1);foreach(float z in new[]{-MetroLine.Half,MetroLine.Half})least=Math.Min(least,Vector3.Dot(a.Point(new Vector3(-MetroLine.Car*.5f+MetroLine.Gap,1,z))-b.Point(new Vector3(MetroLine.Car*.5f-MetroLine.Gap,1,z)),b.Way));}
-                foreach(float x in new[]{-7.9f,-4,0,4,7.9f})foreach(float z in new[]{-MetroLine.Half,MetroLine.Half}){double at=s+(c-(MetroLine.Cars-1)*.5)*MetroLine.Car+x;double off=99;for(double d=-1;d<=1;d+=.5){var m=t.At(at+d)-a.Point(new Vector3(x,0,z));off=Math.Min(off,Math.Sqrt(m.x*m.x+m.z*m.z));}double wide=MetroLine.Edge*.5+.72*Widens(t,at);out_=Math.Max(out_,off-wide);}
+                foreach(float x in new[]{-MetroLine.Car*.5f+MetroLine.Gap,-5,0,5,MetroLine.Car*.5f-MetroLine.Gap})foreach(float z in new[]{-MetroLine.Half,MetroLine.Half}){double at=s+(c-(MetroLine.Cars-1)*.5)*MetroLine.Car+x;double off=99;for(double d=-1;d<=1;d+=.5){var m=t.At(at+d)-a.Point(new Vector3(x,0,z));off=Math.Min(off,Math.Sqrt(m.x*m.x+m.z*m.z));}double wide=MetroLine.Edge*.5+.72*Widens(t,at);out_=Math.Max(out_,off-wide);}
             }
             Debug.Log(F($"VECTOR LAB METRO WALK PASS | {passed} times from car to car, {least*100:F0} cm between two cars at the least, {-out_*100:F0} cm to the tunnel"));Require(least>.03,F($"Two cars touch: {least:F2}"));Require(out_<-.02,F($"A car runs into the tunnel: {out_:F2}"));
         }
