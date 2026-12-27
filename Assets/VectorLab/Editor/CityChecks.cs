@@ -29,6 +29,31 @@ namespace VectorLab
             int arrows=0;foreach(var c in SpatialCity.Crossings)arrows+=c.Arrows?1:0;
             Require(SpatialCity.Lanes(SpatialCity.KindX(SpatialCity.AvenueX))==5&&tall>100&&top>200&&arrows>15,F($"Seoul stands tall: {tall} towers up to {top:F0} m, {arrows} arrows"));
         });
+        // What people need lies near: the underground, places to park at the shops, and something green.
+        public static void SeoulLayout()=>InSeoul(()=>
+        {
+            double Away(double x,double z)=>Math.Sqrt(x*x+z*z);var exits=SpatialCityEntrances.All;Require(exits.Length>0,"Stations");
+            foreach(var e in exits)
+            {
+                double best=1e9;var p=e.At(0,-1);foreach(var c in SpatialCity.Crossings)for(int k=0;k<4;k++)if(c.Crossable(k))foreach(int s in new[]{-1,1})
+                {double m=k<2?c.CrosswalkMiddle:-c.CrosswalkMiddle;best=Math.Min(best,k%2==0?Away(c.X+m-p.x,c.Z+s*c.HalfZ-p.z):Away(c.X+s*c.HalfX-p.x,c.Z+m-p.z));}
+                Require(best<32,F($"Exit {e.Number} at {e.X:F0} {e.Z:F0} is {best:F0} m from a crossing"));foreach(var t in SpatialCityScenery.Trees)Require(!SpatialCityEntrances.Before(t.Foot.x,t.Foot.z),"A tree before an exit at "+t.Foot);
+            }
+            double Mean(List<double> l,out double far){l.Sort();far=l[(int)(l.Count*.9)];return l[l.Count/2];}
+            var metro=new List<double>();var park=new List<double>();var green=new List<double>();
+            foreach(var p in SpatialCityPlaces.All)
+            {
+                if(p.Kind!=SpatialCityPlaces.Kind.Shop)continue;metro.Add(exits.Min(e=>Away(e.X-p.At.x,e.Z-p.At.z)));park.Add(SpatialCityParking.Sites.Min(s=>Away((s.X0+s.X1)*.5-p.At.x,s.Middle-p.At.z)));
+            }
+            foreach(var h in SpatialCityScenery.Buildings)
+            {
+                double x=(h.X0+h.X1)*.5,z=(h.Z0+h.Z1)*.5;var b=h.Solid?SpatialCity.BlockAt(x,z):null;if(b==null||b.Use!=SpatialCity.District.Homes&&b.Use!=SpatialCity.District.Estate)continue;
+                green.Add(SpatialCity.Blocks.Where(g=>g.Use==SpatialCity.District.Park||g.Use==SpatialCity.District.Garden).Min(g=>Away(Math.Max(0,Math.Max(g.X0-x,x-g.X1)),Math.Max(0,Math.Max(g.Z0-z,z-g.Z1)))));
+            }
+            double m0=Mean(metro,out double m1),p0=Mean(park,out double p1),g0=Mean(green,out double g1);string all=F($"shops to the underground {m0:F0} m, nine of ten within {m1:F0}; to a car park {p0:F0}, {p1:F0}; homes to a park {g0:F0}, {g1:F0}");
+            Require(m0<230&&m1<360&&p0<190&&p1<300&&g0<130&&g1<220,all);var fuel=SpatialCityStation.Sites;for(int i=0;i<fuel.Length;i++)for(int k=0;k<i;k++)Require(Away(fuel[i].Edge-fuel[k].Edge,fuel[i].Middle-fuel[k].Middle)>170,"Two petrol stations side by side");
+            CarParkChecks.Ways();Debug.Log("VECTOR LAB TOWN LAYOUT PASS | "+all);
+        });
         public static void SeoulTraffic()=>InSeoul(Traffic);
         public static void SeoulRing()=>InSeoul(Ring);
         public static void SeoulErrands()=>InSeoul(TrafficMannersChecks.Errands);

@@ -108,7 +108,9 @@ namespace VectorLab.Research
                     double at=(z[j]+z[j+1])*.5;
                     if(i>=OldFrom)
                     {
-                        int o=i-OldFrom;if(j<2)return o<2||o==5||o==4||o>10?District.Estate:o==6||o==7?District.Centre:o<4?District.Homes:District.Offices;
+                        int o=i-OldFrom;
+                        // South of the old town as well everybody has a green place near: a garden between the flats, a park among the offices.
+                        if(j==1&&(o==4||o==5))return District.Garden;if(j==1&&o==10)return District.Park;if(j<2)return o<2||o==5||o==4||o>10?District.Estate:o==6||o==7?District.Centre:o<4?District.Homes:District.Offices;
                         if(o<5)return j==2&&o<2?District.School:j==8&&o>2?District.Garden:j==9||j==2?District.Estate:District.Homes;
                         if(o<9)return o==6&&at>110&&at<232?District.Park:o==8&&at>300||o==5&&j==2?District.Estate:District.Centre;
                         return o>9&&at>110&&at<232?District.Park:o==11&&at>232?District.Estate:District.Offices;
@@ -116,6 +118,8 @@ namespace VectorLab.Research
                     // The rows of the middle: south, second, third, along the boulevard on both sides, and two in the north.
                     int row=at<-250?0:at<-155?1:at<-60?2:at<110?3:at<205?4:at<300?5:6;
                     if(i>7&&(row==4||row==5))return District.Park;
+                    // And in the south: at the boulevard, beside the school, and a garden among the small houses.
+                    if((i==5||i==9)&&row==1)return District.Park;if(i==2&&row==0)return District.Garden;
                     if(i<2&&row<2||i==9&&row<2||i==0&&(row==3||row==4||row==6)||i>7&&row==6)return District.Estate;
                     if(i==8&&row==1)return District.School;if(i==2&&row==5)return District.Garden;
                     if(i==4||i==5||(row==3||row==4)&&i<9)return District.Towers;

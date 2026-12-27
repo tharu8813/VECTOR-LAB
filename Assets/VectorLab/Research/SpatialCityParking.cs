@@ -28,13 +28,17 @@ namespace VectorLab.Research
             // A place by how far it lies behind the front and how far north of the middle.
             public Vector3 At(float back,float north,float y=0)=>new Vector3(X1-back,y,(float)Middle+north);
         }
-        // The building comes first in every town.
+        // A building comes first in every town; the city has two of them.
         private static Site[] Lie()=>SpatialCity.Seoul?
-            new[]{new Site(8,250,SpatialCity.PavementWidth,true),new Site(8,346,SpatialCity.PavementWidth,false),new Site(10,-104,SpatialCity.PavementWidth,false),new Site(2,250,SpatialCity.NarrowPavement,false),
-                new Site(19,61,SpatialCity.PavementWidth,true),new Site(20,-107,SpatialCity.PavementWidth,false),new Site(15,67,SpatialCity.NarrowPavement,false)}:
+            new[]{new Site(8,250,SpatialCity.PavementWidth,true),new Site(8,-206,SpatialCity.PavementWidth,false),new Site(10,-104,SpatialCity.PavementWidth,false),new Site(2,250,SpatialCity.NarrowPavement,false),
+                new Site(19,61,SpatialCity.PavementWidth,true),new Site(20,-107,SpatialCity.PavementWidth,false),new Site(15,67,SpatialCity.NarrowPavement,false),
+                // One within a short walk of every quarter with shops, and of the large park.
+                new Site(2,-224,SpatialCity.PavementWidth,false),new Site(17,-206,SpatialCity.PavementWidth,false),new Site(17,264,SpatialCity.PavementWidth,false),new Site(20,176,SpatialCity.PavementWidth,false),
+                new Site(22,-16,SpatialCity.PavementWidth,false),new Site(20,349,SpatialCity.PavementWidth,false)}:
             new[]{new Site(9,-130,SpatialCity.PavementWidth,true),new Site(9,-5,SpatialCity.PavementWidth,false),new Site(10,-130,SpatialCity.PavementWidth,false),new Site(5,-100,SpatialCity.NarrowPavement,false)};
         public static Site[] Sites{get;private set;}=Lie();
-        internal static void Relay(){Sites=Lie();Spaces=Lay();}
+        private static Site[] towers=Array.FindAll(Sites,s=>s.Tall);
+        internal static void Relay(){Sites=Lie();towers=Array.FindAll(Sites,s=>s.Tall);Spaces=Lay();}
         // One marked place: its middle on its level, and where the nose of a car points.
         public readonly struct Space
         {
@@ -82,7 +86,9 @@ namespace VectorLab.Research
             return -1;
         }
         // Inside the walls of the building, from edge to edge of its decks.
-        public static bool Inside(double x,double z,double room=0){var s=Sites[0];return x>s.X0-room&&x<s.X1+room&&Math.Abs(z-s.Middle)<s.Half+room;}
+        public static bool Inside(double x,double z,double room=0)=>Tower(x,z,room)!=null;
+        // The building a place lies in, with some room around it; null for none.
+        public static Site Tower(double x,double z,double room=0){foreach(var s in towers)if(x>s.X0-room&&x<s.X1+room&&Math.Abs(z-s.Middle)<s.Half+room)return s;return null;}
         // The way up a ramp: level at both ends, bent softly.
         public static double Climb(double s,out double slope)
         {
@@ -93,7 +99,7 @@ namespace VectorLab.Research
         // What lies under somebody at that height inside the building: the highest floor that is not above them.
         public static double Floor(double x,double y,double z,out double dx,out double dz)
         {
-            dx=dz=0;var s=Sites[0];double back=s.X1-x,north=z-s.Middle,over=y+.6-Ground;
+            dx=dz=0;var s=Tower(x,z)??Sites[0];double back=s.X1-x,north=z-s.Middle,over=y+.6-Ground;
             if(back<Down-.1||Math.Abs(north)>=Ramp*.5){int k=(int)Math.Floor(over/Storey);return Ground+Storey*Math.Max(0,Math.Min(Levels-1,k));}
             // Up goes the one at the back towards the south, down the other one, also towards the south.
             bool up=back>Up-.1;double rise=Climb(up?Ramp*.5-north:north+Ramp*.5,out double slope);dz=up?-slope:slope;
@@ -103,7 +109,7 @@ namespace VectorLab.Research
         // How far a look gets before a wall of the building stops it, 0 to 1.
         public static float Sight(Vector3 from,Vector3 to,float room)
         {
-            var s=Sites[0];if(!Inside(from.x,from.z,30))return 1;float best=1;var d=to-from;float top=Height(Levels-1);
+            var s=Tower(from.x,from.z,30);if(s==null)return 1;float best=1;var d=to-from;float top=Height(Levels-1);
             void Wall(float b0,float b1,float n0,float n1,float y0,float y1)
             {
                 float a=0,e=best;bool Cut(float p,float v,float lo,float hi){if(Math.Abs(v)<1e-6f)return p>lo&&p<hi;float t0=(lo-p)/v,t1=(hi-p)/v;if(t0>t1)(t0,t1)=(t1,t0);a=Math.Max(a,t0);e=Math.Min(e,t1);return a<e;}

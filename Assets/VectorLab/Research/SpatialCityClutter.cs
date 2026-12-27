@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // What people leave standing around: things on roofs, rubbish put out at the kerb, scooters, cones and
-    // works, pipes under the decks of the car park, leaves in the gutters and weeds in the joints.
+    // What people leave standing around: things on roofs, a few scooters at the kerb, pipes under the decks of the car park, leaves in the gutters and weeds in the joints.
     public static partial class SpatialCityScenery
     {
         // After everything else, so that numbers of solids stay.
@@ -31,56 +30,20 @@ namespace VectorLab.Research
                 for(int n=0;n<spaces;n++)
                 {
                     float pick=d.Next();var foot=At(side*(half+.72),from+3+(n+.5)*step);
-                    if(pick>.40f||SpatialCityStation.Clear(foot.x,foot.z))continue;
+                    if(pick>.08f||SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
                     // Only where nothing else stands.
                     bool taken=false;foreach(var p in poles)if(p.Max.x>foot.x-1.5f&&p.Min.x<foot.x+1.5f&&p.Max.z>foot.z-1.5f&&p.Min.z<foot.z+1.5f){taken=true;break;}
                     if(!taken)foreach(var t in things)if((t.At-foot).sqrMagnitude<3){taken=true;break;}
                     if(!taken)foreach(var s in seats)if(Math.Abs(s.Item1-foot.x)<2&&Math.Abs(s.Item2-foot.z)<2){taken=true;break;}
                     if(taken)continue;
-                    if(pick<.15f){Rubbish(foot,along,d);Stop(foot,.45f,.8f,.6f,along);}
-                    else if(pick<.29f){int count=1+d.Index(2);for(int k=0;k<count;k++)Scooter(foot+along*((k-(count-1)*.5f)*.95f)-road*.42f,Turned(road,d.Range(-.25f,.25f)),d.Index(4));Stop(foot-road*.42f,.8f,count*.5f,1.0f,along);}
-                    else if(pick<.36f)for(int k=0;k<3;k++)Cone(foot+along*((k-1)*1.1f)+road*d.Range(-.1f,.1f));
-                    else Works(foot,along,road);
+                    // Side by side and square to the kerb.
+                    for(int k=0;k<2;k++)Scooter(foot+along*((k-.5f)*.95f)-road*.42f,road,d.Index(4));Stop(foot-road*.42f,.8f,1,1.0f,along);
                 }
             }
         }
         private static void Stop(Vector3 foot,float deep,float wide,float high,Vector3 along)
         {
             var r=new Vector3(along.x>.5f?wide:deep,0,along.z>.5f?wide:deep);poles.Add(new StaticBoxContact(new Vector3(foot.x-r.x,-.5f,foot.z-r.z),new Vector3(foot.x+r.x,Base+high,foot.z+r.z)));
-        }
-        private static Vector3 Turned(Vector3 way,float by){float c=(float)Math.Cos(by),s=(float)Math.Sin(by);return new Vector3(way.x*c-way.z*s,0,way.x*s+way.z*c);}
-        // Full bags, tied at the top, and flattened boxes beside them, on the evening before they are fetched.
-        private static void Rubbish(Vector3 foot,Vector3 along,Dice d)
-        {
-            var across=Vector3.Cross(Vector3.up,along);int count=2+d.Index(4);
-            for(int i=0;i<count;i++)
-            {
-                var at=foot+along*((i-(count-1)*.5f)*.38f+d.Range(-.06f,.06f))+across*d.Range(-.16f,.16f);float r=d.Range(.17f,.25f),h=r*d.Range(1.5f,2.1f);var top=at+new Vector3(d.Range(-.05f,.05f),h,d.Range(-.05f,.05f));
-                var part=d.Next()<.5f?Part.LineWhite:d.Next()<.5f?Part.Dark:Part.Panel;
-                Rod(at,at+(top-at)*.22f,r*.80f,r,part,9);Rod(at+(top-at)*.22f,at+(top-at)*.62f,r,r*.86f,part,9);Rod(at+(top-at)*.62f,at+(top-at)*.92f,r*.86f,r*.22f,part,9);Rod(at+(top-at)*.92f,top+Vector3.up*.05f,r*.14f,r*.34f,part,7);
-            }
-            if(d.Next()<.6f)for(int k=0;k<2+d.Index(3);k++)Lump(foot+along*(count*.19f+.32f)+Vector3.up*(k*.055f)+across*d.Range(-.05f,.05f),along.x>.5f?.44f:.6f,.05f,along.x>.5f?.6f:.44f,Part.Sand);
-            if(d.Next()<.45f)Lump(foot-along*(count*.19f+.30f),.36f,d.Range(.26f,.42f),.36f,Part.Sand);
-        }
-        private static void Cone(Vector3 at)
-        {
-            Lump(at,.36f,.035f,.36f,Part.Dark);Vector3 P(float y)=>at+Vector3.up*y;float R(float y)=>.135f-.105f*(y-.03f)/.67f;
-            Rod(P(.03f),P(.70f),R(.03f),R(.70f),Part.Red,10);Rod(P(.40f),P(.54f),R(.40f)+.004f,R(.54f)+.004f,Part.LineWhite,10);Rod(P(.23f),P(.31f),R(.23f)+.004f,R(.31f)+.004f,Part.LineWhite,10);
-        }
-        // An opened pavement: sand, the lifted stones in a pile, boards around it.
-        private static void Works(Vector3 foot,Vector3 along,Vector3 road)
-        {
-            float x=along.x>.5f?.95f:.5f,z=along.x>.5f?.5f:.95f;sheets.Add((foot.x-x,foot.x+x,foot.z-z,foot.z+z,Base+.007f,Part.Sand));
-            for(int i=0;i<9;i++)Lump(foot+along*(-.55f+(i%3)*.22f)+Vector3.up*(i/3*.062f),along.x>.5f?.2f:.1f,.06f,along.x>.5f?.1f:.2f,Part.Curb);
-            foreach(float s in new[]{-1f,1f})
-            {
-                var end=foot+along*(s*1.15f);var across=Vector3.Cross(Vector3.up,along);
-                foreach(float q in new[]{-.42f,.42f}){Rod(end+across*q,end+across*q+Vector3.up*.95f,.02f,.02f,Part.Metal,6);Rod(end+across*q-along*.2f+Vector3.up*.02f,end+across*q+along*.2f+Vector3.up*.02f,.02f,.02f,Part.Metal,6);}
-                foreach(float y in new[]{.48f,.78f})for(int k=0;k<6;k++)
-                {var c=end+across*((k-2.5f)*.17f)+Vector3.up*y;bits.Add((c,along.x>.5f?new Vector3(.025f,.16f,.17f):new Vector3(.17f,.16f,.025f),k%2==0?Part.LineYellow:Part.Dark));}
-                Cone(end+road*.62f);
-            }
-            Stop(foot,.55f,1.2f,.9f,along);
         }
         // A delivery scooter on its stand, with the box for the food behind the seat.
         private static void Scooter(Vector3 at,Vector3 way,int look)

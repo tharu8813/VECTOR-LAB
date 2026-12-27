@@ -22,8 +22,8 @@ namespace VectorLab
             }
             Require(steep<.25,"Easy to drive over "+steep);
             // The slopes told are those of the floor, and no step lies on a ramp.
-            var g=SpatialCityParking.Sites[0];double worst=0,jump=0;
-            foreach(float b in new[]{19f,23.2f})for(int k=0;k<SpatialCityParking.Levels-1;k++)
+            double worst=0,jump=0;
+            foreach(var g in Array.FindAll(SpatialCityParking.Sites,s=>s.Tall))foreach(float b in new[]{19f,23.2f})for(int k=0;k<SpatialCityParking.Levels-1;k++)
             {
                 double y=SpatialCityParking.Height(k)+(b>21?0:SpatialCityParking.Storey);
                 for(float n=b>21?15:15;n>-15;n-=.05f)

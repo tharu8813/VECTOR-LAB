@@ -79,31 +79,32 @@ namespace VectorLab.Research
             {
                 for(float away=0;away<=most;away+=.25f)foreach(int s in new[]{1,-1})
                 {
-                    double a=want+s*away;foot=At(c,a);if(a<l.Begin+4||a>l.End-6||SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityStation.Beside(foot.x,foot.z,1))continue;
+                    double a=want+s*away;foot=At(c,a);if(a<l.Begin+4||a>l.End-6||SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityStation.Beside(foot.x,foot.z,1)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
                     float x=l.AlongZ?.42f:room,z=l.AlongZ?room:.42f;bool free=true;foreach(var f in full)if(f.X1>foot.x-x&&f.X0<foot.x+x&&f.Z1>foot.z-z&&f.Z0<foot.z+z){free=false;break;}
                     if(!free)continue;full.Add((foot.x-x*.7f,foot.x+x*.7f,foot.z-z*.7f,foot.z+z*.7f));return true;
                 }
                 foot=default;return false;
             }
             var d=new Dice((int)(l.At*41+l.Begin*13)+(l.AlongZ?7:0));int spans=Math.Max(2,(int)Math.Round((l.End-l.Begin)/29));double step=(l.End-l.Begin)/spans;var rows=new[]{new List<Vector3>(),new List<Vector3>()};
+            // The posts stand on one side only, and their wires stay on that side.
+            int posts=(l.A.Id+l.B.Id)%2==0?1:-1;
             foreach(int side in new[]{-1,1})
             {
                 var there=At(side*(half+1),(l.Begin+l.End)*.5);var block=SpatialCity.BlockAt(there.x,there.z);if(block==null)continue;bool wide=block.Walk>=3;var road=across*-side;double c=side*(half+(wide?.72:.45));
-                for(int n=0;n<spans;n++)if(Place(c,l.Begin+(n+.5)*step+(side>0?1.5:-1.5),.45f,8,out var foot)){rows[side<0?0:1].Add(foot);Post(foot,road,(n+(side>0?1:0))%2==0);}
+                if(side==posts)for(int n=0;n<spans;n++)if(Place(c,l.Begin+(n+.5)*step+(side>0?1.5:-1.5),.45f,8,out var foot)){rows[side<0?0:1].Add(foot);Post(foot,road,n%2==0);}
                 // Narrow pavements keep what room they have for people.
                 if(!wide)continue;
-                for(double a=l.Begin+9;a<l.End-6;a+=d.Range(17,26))if(d.Next()<.75f&&Place(c,a,.9f,4,out var foot))Tub(foot,road,along);
+                for(double a=l.Begin+14;a<l.End-6;a+=27)if(Place(c,a,.9f,4,out var foot))Tub(foot,road,along);
                 if(Place(c,l.Begin+(l.End-l.Begin)*d.Range(.15f,.85f),.8f,5,out var box)){models.Add(new Model("Cabinet",box,road*-1));Stop(box,.24f,.5f,1.12f,along);}
-                for(double a=l.Begin+13;a<l.End-6;a+=d.Range(16,30))if(d.Next()<.7f&&Place(c,a,.8f,5,out var foot))Refuse(foot,along,d);
             }
-            // Wires from post to post, over the street and down to the houses.
+            // Wires from post to post and down to the houses; none over the street.
             foreach(var row in rows)
             {
                 for(int i=0;i+1<row.Count;i++)
                 {
                     var a=row[i];var b=row[i+1];
-                    foreach(float s in new[]{-.62f,0,.62f}){Hang(a+across*s+Vector3.up*9.32f,b+across*s+Vector3.up*9.32f,.55f,.012f);Hang(a+across*s+Vector3.up*8.22f,b+across*s+Vector3.up*8.22f,.6f,.011f);}
-                    foreach(var line in new[]{(6.3f,.75f,.022f),(6.15f,.95f,.03f),(5.95f,.70f,.016f)})Hang(a+Vector3.up*line.Item1,b+Vector3.up*line.Item1,line.Item2,line.Item3);
+                    foreach(float s in new[]{-.62f,0,.62f})Hang(a+across*s+Vector3.up*9.32f,b+across*s+Vector3.up*9.32f,.55f,.012f);
+                    Hang(a+Vector3.up*6.3f,b+Vector3.up*6.3f,.75f,.022f);
                 }
                 int side=row==rows[0]?-1:1;foreach(var p in row)foreach(var h in houses)
                 {
@@ -113,7 +114,6 @@ namespace VectorLab.Research
                     Hang(p+Vector3.up*7.4f,On(a,Math.Min(h.Top-.5f,Base+7.2f)),.35f,.012f);Hang(p+Vector3.up*6.2f,On(Math.Min(h1-.1f,a+.5f),Math.Min(h.Top-.8f,Base+6.6f)),.5f,.017f);
                 }
             }
-            for(int i=0;i<rows[0].Count&&i<rows[1].Count;i++){var a=rows[0][i];var b=rows[1][i];if((b-a).magnitude>28)continue;if(i%2==0)Hang(a+Vector3.up*8.2f,b+Vector3.up*8.1f,.35f,.014f);else Hang(a+Vector3.up*6.9f,b+Vector3.up*6.8f,.35f,.02f);}
         }
         private static void Hang(Vector3 a,Vector3 b,float sag,float thick)
         {
@@ -141,13 +141,6 @@ namespace VectorLab.Research
         private static void Tub(Vector3 foot,Vector3 road,Vector3 along)
         {
             models.Add(new Model("Planter",foot,road*-1));for(int k=-1;k<=1;k++)bushes.Add((foot+along*(k*.36f)+Vector3.up*.56f,.24f));Stop(foot,.24f,.63f,.6f,along);
-        }
-        // Bags and boxes put out for the night.
-        private static void Refuse(Vector3 foot,Vector3 along,Dice d)
-        {
-            var across=Vector3.Cross(Vector3.up,along);Vector3 Way(){double t=d.Next()*2*Math.PI;return new Vector3((float)Math.Sin(t),0,(float)Math.Cos(t));}
-            int bags=1+d.Index(3);for(int k=0;k<bags;k++)models.Add(new Model("Bag",foot+along*((k-(bags-1)*.5f)*.42f)+across*d.Range(-.1f,.1f),Way(),d.Range(.8f,1.1f)));
-            if(d.Next()<.7f)models.Add(new Model("Box",foot+along*(bags*.21f+.28f)+across*.05f,Way(),1));
         }
 
         // ---- At the houses ----
