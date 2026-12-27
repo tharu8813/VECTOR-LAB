@@ -1,0 +1,20 @@
+# name map car time weather C|W eye(right up ahead) look(right up ahead) lens
+Car.Gourami Meadow Gourami Day Clear C 4.0 0.75 5.4 0 0.10 0.05 33
+Car.Sedan Meadow Sedan Day Clear C 3.9 0.75 5.2 0 0.10 0.05 33
+Car.Hatchback Meadow Hatchback Day Clear C 3.7 0.75 4.9 0 0.10 0 33
+Car.Compact Meadow Compact Day Clear C 3.3 0.75 4.5 0 0.12 0 33
+Car.Coupe Meadow Coupe Day Clear C 3.8 0.70 5.1 0 0.08 0.05 33
+Car.Minivan Meadow Minivan Day Clear C 4.3 0.90 5.6 0 0.30 0 33
+Car.Suv Meadow Suv Day Clear C 4.3 0.90 5.6 0 0.28 0 33
+Car.Offroad Meadow Offroad Day Clear C 3.9 0.85 5.1 0 0.22 0 33
+Car.Pickup Meadow Pickup Day Clear C 4.6 0.90 5.9 0 0.25 0 33
+Car.Sport Meadow Sport Day Clear C 3.6 0.62 4.8 0 -0.02 0.05 33
+Car.Wagon Meadow Wagon Day Clear C 3.9 0.75 5.2 0 0.10 0 33
+Car.Taxi Meadow Taxi Day Clear C 4.1 0.75 5.4 0 0.10 0.05 33
+Car.Van Meadow Van Day Clear C 4.6 0.95 6.0 0 0.35 0 33
+Map.Seoul Seoul Gourami Day Clear C -5.5 3.6 -15 0.5 3.2 30 50
+Map.Pad Pad Gourami Evening Clear C -5 1.6 -9 2.5 1.2 20 48
+Map.CrashArea CrashArea Gourami Day Clear C -5 2.8 -10 -1 0.4 20 50
+Map.Runway Runway Gourami Day Clear C -6 2.6 -12 1.5 1.2 30 48
+Map.Meadow Meadow Gourami Day Clear C -6 2.8 -11 2 1 30 50
+Map.Circuit Circuit Gourami Day Clear C -5.5 2.6 -13 2.5 1.8 20 52

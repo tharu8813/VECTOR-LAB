@@ -23,7 +23,7 @@ namespace VectorLab.Research
                 int pad=PressedPadButton();if(Input.GetKeyDown(KeyCode.Escape)||pad==1){Application.Quit();return true;}
                 yes=built&&(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||Input.GetMouseButtonDown(0)||pad==0);
             }
-            warningBuilt=built;startWarning.Step(Time.unscaledDeltaTime,yes);return !startWarning.Done;
+            warningBuilt=built;bool read=startWarning.Read;startWarning.Step(Time.unscaledDeltaTime,yes);if(startWarning.Read&&!read)MenuPlay(MenuSound.Kind.Select);return !startWarning.Done;
         }
         private int warningWait;
         private bool warningBuilt;

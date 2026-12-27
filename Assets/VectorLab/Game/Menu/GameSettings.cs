@@ -55,6 +55,8 @@ namespace VectorLab.Game.Menu
         public float Volume=1,SteeringSensitivity=1;
         // Beeps and chimes of the car itself, 0 to 1.
         public float Chimes=1;
+        // Sounds of the menus and of loading.
+        public float MenuSounds=1;
         // The radio of the car, 0 to 1, and the address of the station it was left on.
         public float RadioVolume=.6f;
         public string LastStation="";
@@ -237,7 +239,7 @@ namespace VectorLab.Game.Menu
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
             Line("height",Height.ToString(CultureInfo.InvariantCulture));
             Line("fullscreen",Flag(Fullscreen));
-            Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));Line("guideVoice",Flag(GuideVoice));
+            Line("volume",Number(Volume));Line("chimes",Number(Chimes));Line("menuSounds",Number(MenuSounds));Line("radio",Number(RadioVolume));Line("lastStation",MenuJson.Quote(LastStation));Line("captions",Flag(Captions));Line("guideVoice",Flag(GuideVoice));
             Line("mph",Flag(Mph));
             Line("steeringSensitivity",Number(SteeringSensitivity));
             Line("cameraSpeed",Number(CameraSpeed));Line("cameraShake",Number(CameraShake));Line("rumble",Number(Rumble));Line("speedView",Number(SpeedView));Line("slideView",Flag(SlideView));Line("instruments",MenuJson.Quote(Instruments.ToString()));Line("hints",MenuJson.Quote(Hints.ToString()));Line("calmMotion",Flag(CalmMotion));Line("invertCamera",Flag(InvertCamera));Line("uiScale",Number(UiScale));
@@ -290,6 +292,7 @@ namespace VectorLab.Game.Menu
             }
             if(Has("fullscreen",out item))bad|=!Flagged(item,ref settings.Fullscreen);
             if(Has("volume",out item))bad|=!Ranged(item,0,1,ref settings.Volume);
+            if(Has("menuSounds",out item))bad|=!Ranged(item,0,1,ref settings.MenuSounds);
             if(Has("chimes",out item))bad|=!Ranged(item,0,1,ref settings.Chimes);
             if(Has("radio",out item))bad|=!Ranged(item,0,1,ref settings.RadioVolume);
             if(Has("lastStation",out item)&&item is string station&&station.Length<=2000)settings.LastStation=station;

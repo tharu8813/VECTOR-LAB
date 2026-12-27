@@ -70,7 +70,7 @@ namespace VectorLab.Research
             gameSettings.LastWeather=GameMenu.Known(WeatherNames,gameSettings.LastWeather);
             gameSettings.LastCar=carName=GameMenu.Known(CarView.Names,gameSettings.LastCar);
             spatialMap=(SpatialMap)Enum.Parse(typeof(SpatialMap),gameSettings.LastMap);
-            menu=new GameMenu(gameSettings,this);
+            menu=new GameMenu(gameSettings,this);menu.Heard=MenuHear;
         }
         // True while the menu has the input; the car then stands still.
         private bool UpdateMenu()
@@ -84,7 +84,7 @@ namespace VectorLab.Research
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
-                if(menuCheck)StartCoroutine(uiFilm?UiFilm():MenuCheck());
+                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
             if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}
@@ -197,14 +197,14 @@ namespace VectorLab.Research
         public bool CanResume=>solver!=null&&!failed&&!outsideTrack;
         private void OpenMenu(MenuPage page)
         {
-            PausePreview();HoldMouse(false);menu.Show(page);
+            PausePreview();HoldMouse(false);menu.Show(page);if(page!=MenuPage.Main)MenuPlay(MenuSound.Kind.Open);
             // Particles and wind stop with the car. The physics has its own clock.
             Time.timeScale=page==MenuPage.Pause||page==MenuPage.Town?0:1;if(page==MenuPage.Town)bigReady=false;
             foreach(var repeat in new[]{menuUp,menuSide,menuPadUp,menuPadSide,menuStickUp,menuStickSide})repeat.Reset();
         }
         private void CloseMenu()
         {
-            menu.Close();menuShotReady=false;Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
+            menu.Close();ReleaseMenuPictures();menuShotReady=false;Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
             if(menuDirty)SaveMenuSettings();
         }
         // Gears and driving aids are part of the car since its last reset.
@@ -309,6 +309,7 @@ namespace VectorLab.Research
             // Q and E, or the shoulder buttons, go to the next settings page.
             int turn=(Input.GetKeyDown(KeyCode.E)||pressed==5?1:0)-(Input.GetKeyDown(KeyCode.Q)||pressed==4?1:0);
             if(turn!=0)menu.Turn(turn);
+            if(menu.Picking){menu.Walk(side+padSide,down+padDown);side=padSide=down=padDown=0;}
             if(down+padDown!=0)menu.Move(down+padDown);
             if(side+padSide!=0){menuTurned=side+padSide>0?1:-1;menu.Adjust(side+padSide);}
             if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pressed==confirm)MenuSubmit();
@@ -380,10 +381,11 @@ namespace VectorLab.Research
         private bool MenuCamera(Vector3 center,Vector3 heading)
         {
             if(menu==null||drivingCamera==null||!menu.Open||spatialSession==null||running||!MenuOverScene)return false;
+            if(ShootMenu(center,heading))return true;
             menuOrbit+=Time.unscaledDeltaTime;
             heading.y=0;heading=heading.sqrMagnitude>1e-6f?heading.normalized:Vector3.forward;
             // Every choice has its own shot: the car close and low, the place from further off, the sky above.
-            string on=menu.Page==MenuPage.Main&&menu.Rows.Count>0?menu.Rows[menu.Focus].Id:"";
+            string on=menu.Page==MenuPage.Cars?"Car":menu.Page==MenuPage.Maps?"Map":menu.Page==MenuPage.Main&&menu.Rows.Count>0?menu.Rows[menu.Focus].Id:"";
             var shot=on=="Car"?new Vector4(52,6.6f,1.05f,0):on=="Map"?new Vector4(18,13.5f,3.1f,.5f):on=="Time"||on=="Weather"?new Vector4(30,10.5f,.75f,1.9f):on=="Start"?new Vector4(38,7.6f,1.35f,0):new Vector4(66,9.2f,1.9f,.2f);
             float lens=on=="Map"?48:on=="Time"||on=="Weather"?50:on=="Car"?38:42;
             if(!menuShotReady||motion.Still||Calm)
@@ -417,7 +419,7 @@ namespace VectorLab.Research
         {
             if(menuDirty)SaveMenuSettings();
             if(menu!=null)Time.timeScale=1;
-            HoldMouse(false);ReleaseScenes();ReleaseUi();ReleaseWheels();
+            HoldMouse(false);ReleaseScenes();ReleaseMenuPictures();ReleaseMenuSound();ReleaseUi();ReleaseWheels();
         }
     }
 }

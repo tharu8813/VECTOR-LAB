@@ -92,7 +92,7 @@ namespace VectorLab.Research
         {
             if(menu==null)return false;
             if((uiFilm||journey?.Kind==SceneCurtain.Kind.Boot)&&Time.unscaledDeltaTime>.35f)Debug.Log(FormattableString.Invariant($"VECTOR LAB UI FILM | {Time.unscaledDeltaTime*1000:F0} ms frame, {curtain.What} {curtain.Now}, building {BuildingScene} {loadAt.Id} {loadAt.Share:F2}"));
-            FilmTitle();curtain.Step(Time.unscaledDeltaTime);
+            FilmTitle();curtain.Step(Time.unscaledDeltaTime);StepMenuSound();
             if(journey==null)
             {
                 // The scene behind the open main menu.
@@ -119,6 +119,7 @@ namespace VectorLab.Research
             }
             // Shadows and reflections settle behind the curtain.
             if(j.Warm-->0)return false;
+            if(j.Builds&&(j.Kind==SceneCurtain.Kind.Boot||j.Kind==SceneCurtain.Kind.Travel))MenuPlay(MenuSound.Kind.Arrive);
             journey=null;curtain.Open();return false;
         }
         private void BeginBuilding()

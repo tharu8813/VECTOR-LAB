@@ -140,6 +140,7 @@ internal static class Program
         yield return ("menu-camera",VectorLab.GameMenuChecks.Camera);
         yield return ("menu-picture",VectorLab.GameMenuChecks.Picture);
         yield return ("menu-navigation",VectorLab.GameMenuChecks.Navigation);
+        yield return ("menu-sounds",VectorLab.GameMenuChecks.Sounds);
         yield return ("driving-synth",VectorLab.DrivingSynthChecks.Run);
         yield return ("cabin-balance",VectorLab.DrivingSynthChecks.Cabin);
         yield return ("driving-one-side-kerb",VectorLab.DrivingSoundEventChecks.Kerb);
