@@ -253,7 +253,7 @@ namespace VectorLab.Research
         }
         private Material Pictured(string name,Color color,Texture2D picture,float smooth)
         {
-            var m=Make(name,color,0,smooth);foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);return m;
+            var m=Make(name,color,0,smooth);m.SetShaderPassEnabled("MotionVectors",true);foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);return m;
         }
         // The paint of a fleet body is grey in its picture and takes the colour.
         private Material Paint(Body body,int colour)
@@ -312,6 +312,7 @@ namespace VectorLab.Research
             var d=new DrawnCar{Car=car,Body=body,Paint=Paint(body,car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8)};
             d.Renderer=Item("Town car",root.transform,body.Meshes[0],Array.Empty<Material>());d.Root=d.Renderer.gameObject;d.Filter=d.Root.GetComponent<MeshFilter>();
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
+            d.Renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
             if(body.Wheel!=null)
             {
                 d.Wheels=new Transform[4];var list=new Material[body.WheelLooks.Length];for(int i=0;i<list.Length;i++)list[i]=Of(body,body.WheelLooks[i],metal,0,0);
