@@ -515,6 +515,7 @@ namespace VectorLab.Game.Menu
             {"Goods.3.0",new[]{"김치찌개","Kimchi stew"}},{"Goods.3.1",new[]{"비빔밥","Bibimbap"}},{"Goods.3.2",new[]{"칼국수","Noodle soup"}},
             {"Goods.5.0",new[]{"모습 1","Look 1"}},{"Goods.5.1",new[]{"모습 2","Look 2"}},{"Goods.5.2",new[]{"모습 3","Look 3"}},
             {"Goods.6.0",new[]{"장미","Rose"}},{"Goods.6.1",new[]{"사과","Apples"}},{"Goods.6.2",new[]{"귤","Tangerines"}},
+            {"Goods.9.0",new[]{"남산타워 모형","Model of the tower"}},{"Goods.9.1",new[]{"사랑의 자물쇠","Love lock"}},{"Goods.9.2",new[]{"야경 엽서","Postcard by night"}},
             {"Goods.7.0",new[]{"감기약","Cold medicine"}},{"Goods.7.1",new[]{"반창고","Plasters"}},{"Goods.7.2",new[]{"비타민 음료","Vitamin drink"}},
             {"Talk.0",new[]{"오늘 날씨가 괜찮네요.","The weather is all right today."}},
             {"Talk.1",new[]{"이 근처에서 일해요.","I work near here."}},

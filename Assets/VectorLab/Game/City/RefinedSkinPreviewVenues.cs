@@ -19,6 +19,11 @@ namespace VectorLab.Research
         private string Say(string korean,string english)=>PlayerKorean?korean:english;
         private Indoor.Room Here=>indoor!=null&&inRoom>=0&&inRoom<indoor.Rooms.Count?indoor.Rooms[inRoom]:null;
         private bool UnderRoof=>Here!=null&&Here.Fit!=ShopRooms.Fit.Roof||InTower||WayDown>.25f;
+        // The drops one sees: none far below the streets, and none under a roof near the camera.
+        private float RainSeen=>!OnFoot?weather.Rain:Below?0:weather.Rain*(1-Mathf.Clamp01((float)WayDown*1.6f));
+        private float RainHeard=>!OnFoot?weather.Rain:Below?0:UnderRoof?weather.Rain*.22f:weather.Rain;
+        private void ShelterFromRain()
+        {if(!CityActive||drivingCamera==null)RainShelter.Clear();else RainShelter.Look(transform.InverseTransformPoint(drivingCamera.transform.position),OnFoot?indoor:null);}
         private Vector3 FootStands=>new Vector3((float)foot.Position.X,(float)footY,(float)foot.Position.Z);
         private double VenueNow=>cityLife.World.Time;
 

@@ -23,9 +23,9 @@ namespace VectorLab.Research
         private int shopVisits,talks,spent;
         private string speech="";
         private const int MachineGoods=8;
-        private static readonly int[][] ShopPrices={new[]{1500,1800,1000},new[]{4500,5000,6500},new[]{15000,7000,12000},new[]{9000,10000,8500},null,new[]{0,0,0},new[]{5000,8000,6000},new[]{5000,2000,1500},new[]{1500,1200,1600}};
+        private static readonly int[][] ShopPrices={new[]{1500,1800,1000},new[]{4500,5000,6500},new[]{15000,7000,12000},new[]{9000,10000,8500},null,new[]{0,0,0},new[]{5000,8000,6000},new[]{5000,2000,1500},new[]{1500,1200,1600},new[]{18000,9000,2000}};
         // c cold tin, h hot cup, b bottle in the hand; e eaten there, k kept, w worn.
-        private static readonly string[] ShopKinds={"ecb","hhe","kkk","eee",null,"www","kkk","kkb","ccc"};
+        private static readonly string[] ShopKinds={"ecb","hhe","kkk","eee",null,"www","kkk","kkb","ccc","kkk"};
         private static readonly Color[] TinColours={new Color(.70f,.05f,.05f),new Color(.30f,.16f,.08f),new Color(.10f,.32f,.68f)};
         private bool PlacesHold=>InShop||mending||walkTo!=null||sitShare>0||Getting||seatOn!=null||cprOn;
 

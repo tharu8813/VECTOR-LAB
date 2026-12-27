@@ -15,6 +15,8 @@ namespace VectorLab.Research
         public const float Core=1.75f,Car=1.4f,Gap=.62f,DoorHigh=2.2f,CarTall=2.5f;
         // The way in: half the width of the door, and where the steps before it begin and end.
         public const float Entry=.96f,EntryHigh=2.6f,StepIn=13.02f,StepOut=14.5f,StepWide=2.3f,Fence=10.55f;
+        // The roof over the way in and round the hall.
+        public const float Eaves=4.62f,EavesWide=14.4f;
         // The back of the shaft is glass between these heights.
         public const float GlassLow=9.7f,GlassHigh=75;
         private static object known;
@@ -87,6 +89,31 @@ namespace VectorLab.Research
                 }
             }
         }
+        // ---- What CityView hangs about it ----
+
+        // The glass of the hall and of the deck; "whole" also closes the door, as for eyes far away.
+        public static MapBuilder Glazing(bool whole)
+        {
+            Know();var b=new MapBuilder();void Band(float y0,float y1,float r0,float r1,bool door)
+            {
+                for(int i=0;i<36;i++)
+                {
+                    double t0=(i-.5)*Math.PI/18,t1=(i+.5)*Math.PI/18;var a=right*(float)Math.Sin(t0)-into*(float)Math.Cos(t0);var c=right*(float)Math.Sin(t1)-into*(float)Math.Cos(t1);float low=door&&i==0&&!whole?Low+EntryHigh:y0;
+                    b.Quad(top+a*r0+Vector3.up*low,top+a*r1+Vector3.up*y1,top+c*r1+Vector3.up*y1,top+c*r0+Vector3.up*low,a+c);
+                }
+            }
+            Band(.5f,4.3f,11.44f,11.44f,true);Band(82.1f,86.2f,11.06f,11.42f,false);return b;
+        }
+        // Names over the door, over the way into the car park, at the pavilion and where taxis wait.
+        public static MapBuilder Names()
+        {
+            Know();var b=new MapBuilder();void Name(Vector3 at,Vector3 way,float wide,int number,float light=1.2f)=>ShopRooms.TowerBoard(b,at,Vector3.Cross(Vector3.up,way*-1),way,wide,number,light);
+            Name(At(0,-17.22f,4.42f),into*-1,5.2f,0,1.4f);float px=(float)SpatialCityPeak.NeckX-2,pz=(float)SpatialCityPeak.LotZ;Name(new Vector3(px+.125f,top.y+5.36f,pz),Vector3.right,6.2f,1,1.35f);Name(new Vector3(px-.125f,top.y+5.36f,pz),Vector3.left,6.2f,0,1.35f);
+            var m=new Vector3((float)SpatialCityPeak.TerraceX,top.y,(float)SpatialCityPeak.TerraceZ);var to=(top-m).normalized;Name(m+to*3.98f+Vector3.up*2.55f,to,2.1f,13);var taxi=TaxiSign(out var way);Name(taxi+Vector3.up*2.45f+way*.05f,way,1.5f,15,1.35f);Name(taxi+Vector3.up*2.45f-way*.05f,way*-1,1.5f,15,1.35f);return b;
+        }
+        // The post beside the first taxi, and the way to the tower from there.
+        public static Vector3 TaxiSign(out Vector3 way)
+        {Know();var p=SpatialCityPeak.Rank()[0];float x=(float)(p.X-SpatialCityHill.PeakX),z=(float)(p.Z-SpatialCityHill.PeakZ),l=(float)Math.Sqrt(x*x+z*z);way=new Vector3(-x/l,0,-z/l);return top-way*(float)(SpatialCityHill.Round+1.1);}
         // The box before the door is only there for cars.
         public static bool Opens(StaticBoxContact b){Know();var m=(b.Min+b.Max)*.5f-(top-into*12.4f);return m.x*m.x+m.z*m.z<.2f;}
         public static void Solids(double x,double z,float reach,double y,List<StaticBoxContact> found)

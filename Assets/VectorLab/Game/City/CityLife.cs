@@ -189,7 +189,7 @@ namespace VectorLab.Research
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayErrands(seed);LayDays(seed);
+            LayParks(seed);LayPeak(seed);LayErrands(seed);LayDays(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.

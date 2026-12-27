@@ -57,6 +57,18 @@ namespace VectorLab.Research
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.02,.02),Owned=true,Ground=s.At.y};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
         }
+        // Those who came up to the tower, and taxis that wait for them.
+        private void LayPeak(int seed)
+        {
+            if(!SpatialCityHill.Here)return;var dice=new TrafficRandom(seed+900);void Stand(SpatialCityPeak.Place p,Kind kind,double turned)
+            {
+                var way=new TrafficVector(p.NoseX,p.NoseZ)*turned;var car=new Car{Kind=kind,Colour=dice.Index(8),Home=new TrafficVector(p.X,p.Z)-new TrafficVector(p.NoseX,p.NoseZ)*(p.Row<4?.12:0)+way.Left*dice.Range(-.08,.08),HomeHeading=way.Angle+dice.Range(-.018,.018),Owned=true,Ground=SpatialCityHill.Top};
+                car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
+            }
+            // Fuller near the way in; there is always room for the player.
+            foreach(var p in SpatialCityPeak.Places()){double far=Math.Abs(p.Z-SpatialCityPeak.LotZ)/SpatialCityPeak.LotHalfZ,want=dice.Next(),t=dice.Next();if(want>.74-.10*p.Row-.22*far)continue;Stand(p,t<.42?Kind.Saloon:t<.88?Kind.Sedan:Kind.Van,dice.Next()<.3?-1:1);}
+            var rank=SpatialCityPeak.Rank();for(int i=0;i<3;i++)Stand(rank[i],Kind.Taxi,1);
+        }
         // The nearest lane that runs this way.
         private bool LaneBeside(TrafficVector at,TrafficVector way,double reach,out int lane,out double s,out double lateral)
         {

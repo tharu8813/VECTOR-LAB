@@ -10,7 +10,9 @@ namespace VectorLab.Research
     // The rooms of the tower on the hill, made on other threads when somebody comes near, with the lift that goes up and down in it.
     public sealed partial class CityView
     {
-        private const float TowerFar=130;
+        private const float TowerFar=175;
+        private Material towerLook;
+        private GameObject towerVeil;
         private Task<SpatialDrivingRoadPreset.SurfaceMesh[]> towerWork;
         private GameObject tower;
         private Transform towerCar;
@@ -24,18 +26,23 @@ namespace VectorLab.Research
             const float w=SpatialCityTower.Wide*2,c=SpatialCityTower.Car*2;var lobby=SpatialCityTower.Room(false,false);var deck=SpatialCityTower.Room(true,false);
             var list=new List<SpatialDrivingRoadPreset.SurfaceMesh>{lobby.Mesh.ToMesh(),deck.Mesh.ToMesh(),lobby.Signs.ToMesh(),deck.Signs.ToMesh(),new ShopRooms(ShopRooms.Fit.TowerShaft,w,w,3,1,0,false,false,false).Mesh.ToMesh(),
                 new ShopRooms(ShopRooms.Fit.TowerCar,c,c,SpatialCityTower.CarTall,1,0,false,false,false).Mesh.ToMesh(),new ShopRooms(ShopRooms.Fit.TowerLeaf,1,1,3,1,0,false,false,false).Mesh.ToMesh()};
-            for(int i=0;i<10;i++)list.Add(new ShopRooms(ShopRooms.Fit.TowerFigure,1,1,3,1,i,false,false,false).Mesh.ToMesh());return list.ToArray();
+            for(int i=0;i<10;i++)list.Add(new ShopRooms(ShopRooms.Fit.TowerFigure,1,1,3,1,i,false,false,false).Mesh.ToMesh());
+            // From 17 on: the boards of the hall, the deck and the cabin, the names outside, and the glass.
+            list.Add(lobby.Boards.ToMesh());list.Add(deck.Boards.ToMesh());list.Add(new ShopRooms(ShopRooms.Fit.TowerCar,c,c,SpatialCityTower.CarTall,1,0,false,false,false).Boards.ToMesh());list.Add(SpatialCityTower.Names().ToMesh());list.Add(SpatialCityTower.Glazing(false).ToMesh());return list.ToArray();
         }
         public bool TowerShown=>tower!=null;
         private void ShowTower(Vector3 eye)
         {
             if(!SpatialCityTower.Here||roomLook==null)return;var top=SpatialCityTower.Top;float ex=eye.x-top.x,ez=eye.z-top.z;bool near=ex*ex+ez*ez<TowerFar*TowerFar;
+            // From afar the windows only mirror; one looks through them when the rooms are there.
+            if(towerVeil==null){var mesh=Build(SpatialCityTower.Glazing(true).ToMesh());meshes.Add(mesh);towerVeil=Item("Tower windows",root.transform,mesh,new[]{scenery.TryGetValue(SpatialCityScenery.Part.Glass,out var far)?far:dark}).gameObject;}
+            bool veiled=!near||towerCar==null;if(towerVeil.activeSelf!=veiled)towerVeil.SetActive(veiled);
             if(tower==null)
             {
                 if(!near)return;if(towerWork==null){towerWork=Task.Run(MakeTower);return;}if(!towerWork.IsCompleted)return;if(towerWork.IsFaulted){if(tower==null){Debug.LogException(towerWork.Exception);tower=new GameObject("Tower");tower.transform.SetParent(root.transform,false);}return;}
                 HangTower(towerWork.Result);
             }
-            if(tower.activeSelf!=near)tower.SetActive(near);if(!near||towerCar==null)return;
+            if(tower.activeSelf!=near)tower.SetActive(near);if(!near||towerCar==null)return;if(towerLook!=null)towerLook.SetFloat("_Glow",shopGlow);
             var lift=SpatialCityTower.Lift;const float g=SpatialCityTower.Gap,low=SpatialCityTower.Low;towerCar.localPosition=SpatialCityTower.At(0,0,low+(float)lift.Rise);float k=(float)lift.Door;k=k*k*(3-2*k);
             for(int i=0;i<6;i++)
             {
@@ -55,7 +62,11 @@ namespace VectorLab.Research
             Mesh Shape(int i){var d=made[i];if(d.Vertices.Length==0)return null;var m=new Mesh{name="Tower"};if(d.Vertices.Length>65000)m.indexFormat=IndexFormat.UInt32;m.vertices=d.Vertices;m.normals=d.Normals;m.SetUVs(0,d.Uv);m.SetTriangles(d.High,0);m.RecalculateBounds();meshes.Add(m);return m;}
             Transform Part(string name,Transform parent,Mesh mesh,Material look){var r=Item(name,parent,mesh,new[]{look});r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;return r.transform;}
             for(int i=0;i<5;i++){var mesh=Shape(i);var look=i==2||i==3?signLook:roomLook;if(mesh==null||look==null)continue;var t=Part("Tower room",tower.transform,mesh,look);t.localPosition=SpatialCityTower.At(-w,-w,i==4?0:i%2==0?SpatialCityTower.Low:SpatialCityTower.High);t.localRotation=into;}
+            var words=Resources.Load<Texture2D>("Surfaces/TowerSign");if(words!=null&&towerLook==null){towerLook=new Material(roomLook.shader){name="Tower boards"};towerLook.SetTexture("_MainTex",words);towerLook.SetFloat("_Glow",shopGlow);materials.Add(towerLook);}
+            if(towerLook!=null){for(int i=0;i<2;i++){var t=Part("Tower boards",tower.transform,Shape(17+i),towerLook);t.localPosition=SpatialCityTower.At(-w,-w,i==0?SpatialCityTower.Low:SpatialCityTower.High);t.localRotation=into;}Part("Tower names",tower.transform,Shape(20),towerLook);}
+            if(scenery.TryGetValue(SpatialCityScenery.Part.ShopGlass,out var clear))Part("Tower glass",tower.transform,Shape(21),clear);
             towerCar=new GameObject("Lift").transform;towerCar.SetParent(tower.transform,false);towerCar.localRotation=into;const float c=SpatialCityTower.Car;Part("Cabin",towerCar,Shape(5),roomLook).localPosition=new Vector3(-c,0,-c);
+            if(towerLook!=null)Part("Cabin boards",towerCar,Shape(19),towerLook).localPosition=new Vector3(-c,0,-c);
             var leaf=Shape(6);for(int i=0;i<6;i++){towerLeaves[i]=Part("Lift door",tower.transform,leaf,roomLook);towerLeaves[i].localRotation=into;}
             for(int i=0;i<10;i++)towerFigures[i]=Shape(7+i);for(int i=0;i<3;i++){var d=Part("Figure",towerCar,towerFigures[0],roomLook);d.localPosition=new Vector3((1-i)*.13f,SpatialCityTower.DoorHigh+.065f,-c+.03f);towerDigits[i]=d.GetComponent<MeshFilter>();}
             var pane=scenery.TryGetValue(SpatialCityScenery.Part.ShopGlass,out var glass)?glass:null;var g=new MapBuilder();foreach(var way in new[]{Vector3.forward,Vector3.back})g.Quad(new Vector3(-.5f,.06f,0),new Vector3(-.5f,1,0),new Vector3(.5f,1,0),new Vector3(.5f,.06f,0),way);var sheet=Build(g.ToMesh());meshes.Add(sheet);

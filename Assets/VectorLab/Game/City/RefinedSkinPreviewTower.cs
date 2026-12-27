@@ -21,7 +21,8 @@ namespace VectorLab.Research
         private void StepTower(float dt)
         {
             towerText=null;towerTells=false;footCamera.Carry=0;if(!SpatialCityTower.Here||!SpatialCityTower.Near(foot.Position.X,foot.Position.Z,30)){HumLift(0);return;}
-            var lift=SpatialCityTower.Lift;SpatialCityTower.Local(foot.Position.X,foot.Position.Z,out float a,out float b);bool doorway=Math.Abs(a)<SpatialCityTower.Gap+.3f&&b<-SpatialCityTower.Car+.35f&&b>-SpatialCityTower.Core-.35f;
+            var lift=SpatialCityTower.Lift;SpatialCityTower.Local(foot.Position.X,foot.Position.Z,out float a,out float b);// The doors see whoever stands in them, and whoever walks up to them.
+            bool coming=foot.Speed>.3&&Math.Cos(foot.Heading)*SpatialCityTower.Into.x+Math.Sin(foot.Heading)*SpatialCityTower.Into.z>.5,doorway=Math.Abs(a)<SpatialCityTower.Gap+.3f&&b<-SpatialCityTower.Car+.35f&&b>-SpatialCityTower.Core-(coming?1.5f:.35f);
             lift.Step(dt,doorway);var place=SpatialCityTower.Of(foot.Position.X,footY,foot.Position.Z);bool aboard=place==SpatialCityTower.Place.Lift;if(aboard)footCamera.Carry=(float)lift.Speed;
             bool hears=aboard||place!=SpatialCityTower.Place.Outside&&lift.Here==(place==SpatialCityTower.Place.Deck?1:0);if(lift.Came&&hears)FootNoise(FootSound.Kind.Bell,.35f);if(lift.Left&&hears)FootNoise(FootSound.Kind.Click,.25f);HumLift(aboard?(float)Math.Abs(lift.Speed/TowerLift.Most):0);
             towerTells=aboard&&lift.Moves;if(towerTells)towerText=(lift.Goal==1?Say("전망대로 올라가는 중","Going up to the deck"):Say("1층으로 내려가는 중","Going down to the hall"))+"  ·  "+(int)Math.Round(lift.Rise)+" m";
@@ -65,15 +66,16 @@ namespace VectorLab.Research
                 float score=far-(t.What==ShopRooms.Use.Staff?1.2f:0)-.35f*Vector3.Dot(face,far<.35f?t.Way:d/far);if(score<least){least=score;best=t;}
             }
             if(best==null)return true;
-            towerText=best.What==ShopRooms.Use.Seat?Say("앉기","Sit down"):best.What==ShopRooms.Use.Telescope?Say("망원경 보기","Look through the telescope"):floor==1?Say("커피 주문하기","Order a coffee"):Say("안내 직원에게 묻기","Ask at the desk");
+            towerText=best.What==ShopRooms.Use.Seat?Say("앉기","Sit down"):best.What==ShopRooms.Use.Telescope?Say("망원경 보기","Look through the telescope"):best.Arg==1?Say("커피 주문하기","Order a coffee"):best.Arg==2?Say("기념품 사기","Buy a souvenir"):Say("안내 직원에게 묻기","Ask at the desk");
             if(!pressed)return true;towerText=null;
             if(best.What==ShopRooms.Use.Seat)SitOn(best);
             else if(best.What==ShopRooms.Use.Telescope)
             {
                 scope=best;Turn(best.Way);footCamera.Behind(Math.Atan2(best.Way.z,best.Way.x));footCamera.Turn(0,16-footCamera.Pitch);footCamera.Scope=best.At+best.Way*1.32f+Vector3.up*1.42f;FootNoise(FootSound.Kind.Click,.25f);
             }
-            else if(floor==1){Turn(best.Way*-1);AskGoods(1,Say("전망대 카페","Coffee on the deck"),()=>{});}
-            else{Turn(best.Way*-1);Panel(Say("남산타워 안내","Namsan tower"),()=>{Line(Say("전망대 높이","Height of the deck"),Say("땅에서 82 m","82 m above the ground"));Line(Say("시내에서 보면","Over the streets of the city"),(int)(SpatialCityHill.Top+SpatialCityTower.High)+" m");Line(Say("엘리베이터","The lift"),Say("약 21초","about 21 seconds"));Close();});}
+            else if(best.Arg==1){Turn(best.Way*-1);AskGoods(1,Say("전망대 카페","Coffee on the deck"),()=>{});}
+            else if(best.Arg==2){Turn(best.Way*-1);AskGoods(9,Say("기념품점","Souvenirs"),()=>{});}
+            else{Turn(best.Way*-1);Panel(Say("남산타워 안내","Namsan tower"),()=>{Line(Say("전망대 높이","Height of the deck"),Say("땅에서 82 m","82 m above the ground"));Line(Say("시내에서 보면","Over the streets of the city"),(int)(SpatialCityHill.Top+SpatialCityTower.High)+" m");Line(Say("엘리베이터","The lift"),Say("약 21초","about 21 seconds"));Line(Say("주차장","Car park"),Say("서쪽 진입로, 56면","on the west side, 56 places"));Line(Say("팔각정","Pavilion"),Say("남쪽 전망 마당","on the terrace in the south"));Close();});}
             return true;
         }
 
@@ -93,7 +95,7 @@ namespace VectorLab.Research
             }
             MenuCheckRequire(SpatialCityTower.Here,"The big city");AskFoot();yield return Until(()=>OnFoot&&boardWay==0,9,"Out of the car");if(!OnFoot)yield break;footScript=(default,false);
             Appear(SpatialCityTower.At(0,-20),SpatialCityTower.Into);yield return Wait(1);if(deck){SpatialCityTower.Lift.Set(SpatialCityTower.Way,1);Appear(SpatialCityTower.At(0,-4,SpatialCityTower.High),SpatialCityTower.Into*-1);yield return Until(()=>cityView.TowerShown,20,"The rooms of the tower");yield return Wait(2);yield return Deck();yield break;}yield return Until(()=>cityView.TowerShown,20,"The rooms of the tower");
-            footCamera.Turn(20,4);yield return Wait(3);yield return Shot("01-outside");footCamera.Hold=.2f;yield return Walk(0,-13.6f,14,"Up the steps");yield return Shot("02-door");yield return Walk(0,-9.6f,9,"Through the door");MenuCheckRequire(InTower,"In the hall");yield return Wait(1.5f);yield return Shot("03-hall");
+            footCamera.Turn(20,4);yield return Wait(3);yield return Shot("01-outside");footCamera.Hold=.2f;yield return Walk(0,-13.6f,14,"Up the steps");yield return Shot("02-door");yield return Walk(0,-9.6f,9,"Through the door");MenuCheckRequire(InTower,"In the hall");yield return Wait(1.5f);yield return Shot("03-hall");SetRain(true);weather.Set(SpatialWeather.FrontFor(1),1,1);WeatherJumped();yield return Wait(1.5f);yield return Shot("20-hall-rain");SetRain(false);WeatherJumped();yield return Wait(.5f);foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Staff&&q.Arg==2){Appear(q.At+q.Way*2.6f,q.Way*-1);yield return Wait(1);yield return Shot("21-souvenirs");break;}Appear(SpatialCityTower.At(2.8f,4.2f,SpatialCityTower.Low),SpatialCityTower.Into);yield return Wait(1);yield return Shot("22-model");footCamera.Turn(180,0);yield return Wait(.5f);yield return Shot("23-core");Appear(SpatialCityTower.At(0,-9.1f,SpatialCityTower.Low),SpatialCityTower.Into);yield return Wait(1);
             footCamera.Turn(120,0);yield return Wait(.5f);yield return Shot("04-hall-back");yield return Walk(0,-2.8f,12,"To the lift");yield return Wait(.3f);MenuCheckRequire(towerText!=null,"A button at the lift");yield return Shot("05-call");yield return Press();yield return Until(()=>SpatialCityTower.Lift.Passes,5,"The doors open");yield return Walk(0,.3f,8,"Into the cabin");
             footCamera.Behind(foot.Heading);footCamera.Hold=1e6f;yield return Wait(.5f);yield return Shot("06-cabin");yield return Press();yield return Until(()=>SpatialCityTower.Lift.Moves,12,"It sets off");double from=footY;yield return Until(()=>SpatialCityTower.Lift.Rise>22,15,"It goes up");MenuCheckRequire(footY-from>20&&Math.Abs(footY-SpatialCityTower.Top.y-SpatialCityTower.Low-SpatialCityTower.Lift.Rise)<.2,"The player goes along: "+(footY-from));
             yield return Shot("07-rising");yield return Until(()=>SpatialCityTower.Lift.Rise>55,15,"Higher");yield return Shot("08-higher");footCamera.Turn(180,0);yield return Wait(.3f);yield return Shot("09-cabin-door");yield return Until(()=>SpatialCityTower.Lift.Here==1&&SpatialCityTower.Lift.Passes,20,"Up there");footCamera.Hold=.2f;yield return Walk(0,-4f,9,"Out on the deck");
@@ -101,12 +103,12 @@ namespace VectorLab.Research
             System.Collections.IEnumerator Deck()
             {
             footCamera.Hold=1e6f;
-            yield return Walk(-1.4f,-9.7f,14,"To the window");footCamera.Behind(foot.Heading);footCamera.Turn(0,6);yield return Wait(.6f);yield return Shot("11-view");
+            yield return Walk(-1.4f,-9.7f,14,"To the window");footCamera.Behind(foot.Heading);footCamera.Turn(0,6);yield return Wait(.6f);yield return Shot("11-view");SetRain(true);weather.Set(SpatialWeather.FrontFor(1),1,1);WeatherJumped();yield return Wait(1.5f);yield return Shot("24-deck-rain");SetRain(false);WeatherJumped();foreach(var (pa,pb,turn) in new[]{(1.2f,-5.2f,0),(7.4f,-1.2f,200),(-1.5f,8.0f,150)}){Appear(SpatialCityTower.At(pa,pb,SpatialCityTower.High),SpatialCityTower.Into*-1);footCamera.Turn(turn,0);yield return Wait(1);yield return Shot("25-deck-"+turn);}
             foreach(int k in new[]{0,3,6})
             {
                 Indoor.Thing t=null;foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Telescope&&q.Arg==k)t=q;MenuCheckRequire(t!=null,"A telescope");if(t==null)break;Appear(t.At,t.Way);yield return Wait(.6f);yield return Shot("12-side-"+k);MenuCheckRequire(towerText!=null,"At the telescope");yield return Press();MenuCheckRequire(scope!=null,"Looks through it");yield return Wait(.4f);yield return Shot("13-scope-"+k);yield return Press();MenuCheckRequire(scope==null,"Steps back");
             }
-            foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Staff&&q.At.y>footY-1){Appear(q.At+q.Way*1.7f,q.Way*-1);yield return Wait(.7f);yield return Shot("14-cafe");yield return Press();MenuCheckRequire(InShop,"Coffee");yield return Press();EndAsk();yield return Wait(2);break;}
+            foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Staff&&q.Arg==1){Appear(q.At+q.Way*1.7f,q.Way*-1);yield return Wait(.7f);yield return Shot("14-cafe");yield return Press();MenuCheckRequire(InShop,"Coffee");yield return Press();EndAsk();yield return Wait(2);break;}
             foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Seat&&!q.Taken&&q.At.y>footY-1){Appear(q.At+q.Way*.4f,q.Way);yield return Wait(.6f);yield return Press();yield return Until(()=>seatShare>=1,5,"Sits");footCamera.Turn(35,0);yield return Wait(.4f);yield return Shot("15-seat");yield return Press();yield return Until(()=>seatOn==null,5,"Stands up");break;}
             // The city by night.
             SetHour(20.5);foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Telescope&&q.Arg==3){Appear(q.At,q.Way);yield return Wait(4);yield return Shot("17-night");footCamera.Turn(150,0);yield return Wait(1);yield return Shot("18-night-deck");}

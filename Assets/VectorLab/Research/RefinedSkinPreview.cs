@@ -2069,7 +2069,7 @@ namespace VectorLab.Research
                 catch(Exception e){StopOnError(e);return;}
             }
             FrameMarkers.Took("mesh");UpdateDrivingAudio();FrameMarkers.Took("audio");
-            DrivingEffectsSlot.Current?.Draw(SkyWhite,weather.Rain,drivingCamera);
+            ShelterFromRain();DrivingEffectsSlot.Current?.Draw(SkyWhite,RainSeen,drivingCamera);
             carView?.Glass(DrivingEffectsSlot.Current,TimeOfDay);LightGlass();WorkControls();
             if(solver==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
