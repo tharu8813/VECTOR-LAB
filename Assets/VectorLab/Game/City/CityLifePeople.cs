@@ -80,6 +80,8 @@ namespace VectorLab.Research
             var at=new TrafficVector(pick.At.x,pick.At.z);double along=TrafficVector.Dot(at-from,way);var line=from+way*along;
             // Beside the door, before the glass.
             if(act==Act.Window)at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);
+            // A shop with a room: in they go, and look at what there is. Nobody stands about in its door.
+            if(act==Act.Shop&&haunts.Find(x=>x.Shop==pick) is Haunt h){if(Drops(p,h,line-way*1.4))return;act=Act.Window;at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);}
             double stay=act==Act.Shop?whims.Range(14,50):act==Act.Sit?whims.Range(25,90):act==Act.Drink?whims.Range(7,13):whims.Range(4,12);
             p.Path.Insert(0,new Goal{P=line-way*1.4});p.Path.Insert(1,new Goal{P=at,Do=act==Act.Shop?Act.None:act,Place=pick,Stay=stay});int n=2;
             if(act==Act.Shop){p.Path.Insert(n++,new Goal{P=new TrafficVector(pick.In.x,pick.In.z),Do=act,Place=pick,Stay=stay});p.Path.Insert(n++,new Goal{P=at});}
@@ -103,7 +105,8 @@ namespace VectorLab.Research
         private bool Stays(Person p)
         {
             if(!p.Within&&Threat(p,out _)){End(p);return false;}
-            p.GazeWish=0;bool over=World.Time>p.ActUntil;
+            // The rain drives them off a bench.
+            p.GazeWish=0;bool over=World.Time>p.ActUntil||p.Act==Act.Sit&&wetness>.15;if(footOut&&!p.Within&&(p.Act==Act.Chat||p.Act==Act.Window||p.Act==Act.Stare||p.Act==Act.Await)&&(footAt-p.Position).SquareLength<.6)Elbows(p);
             if(AtLid(p.Act)){Works(p,over);Register(p,true);return true;}
             if(p.Act==Act.Table){AtTable(p,over);Register(p,false);return true;}
             if(p.Act==Act.Sit)
@@ -125,7 +128,7 @@ namespace VectorLab.Research
             {
                 Walkers(p,default);Turn(p,p.Facing);
                 if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
-                if(over){End(p);return true;}
+                if(over){End(p);return true;}if(p.Within)Elbowroom(p);
             }
             Register(p,false);return true;
         }
@@ -138,7 +141,7 @@ namespace VectorLab.Research
             {
                 var q=People[id];if(q==p||q.Within||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
                 if(TrafficVector.Dot(p.Velocity,q.Velocity)>-.5)continue;p.NextWhim=q.NextWhim=World.Time+whims.Range(10,30);if(whims.Next()>.35)return;
-                if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2))return;
+                if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2)||AtDoor(p.Position,p.Block)||AtDoor(q.Position,q.Block)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.95||SpatialCity.Curb(q.Position.X,q.Position.Z,out _,out _)>-.95)return;
                 p.Act=q.Act=Act.Chat;p.Partner=q;q.Partner=p;p.ActUntil=q.ActUntil=World.Time+whims.Range(14,45);Chats++;return;
             }
         }
@@ -162,7 +165,7 @@ namespace VectorLab.Research
         {
             var f=p.Friend;if(f==null||p.Haunt!=null&&p.Path.Count>0)return false;
             // The other one is still in the house: they wait at the door.
-            if(f.Within){Walkers(p,default);Turn(p,(f.Position-p.Position).Angle);p.Doing=Doing.Walk;Register(p,false);return true;}LookRound(p);Flanks(p,f.Doing==Doing.Cross);var gap=Beside(p)-p.Position;double off=gap.Length;
+            if(f.Within){Waits(p,f);return true;}LookRound(p);Flanks(p,f.Doing==Doing.Cross);var gap=Beside(p)-p.Position;double off=gap.Length;
             if(off>14){Part(p);return false;}
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;Around(Player,p,ref away);Walkers(p,away);Register(p,true);return true;}
             double most=Math.Max(PaceOf(f)*1.35,f.Velocity.Length*1.25);var wish=f.Velocity+gap*1.5;double v=wish.Length;if(v>most)wish*=most/v;// While the other one stands they find their place once and stay there.
@@ -172,7 +175,7 @@ namespace VectorLab.Research
             {
                 var other=People[id];if(other==p||other==f)continue;var apart=p.Position-other.Position;double d=apart.Length;if(d>1.1||d<1e-3)continue;wish+=apart*((1.1-d)*.9/d);
             }
-            GiveWay(p,ref wish);Foresee(p,ref wish);double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);bool road=edge>-.3;
+            GiveWay(p,ref wish);Foresee(p,ref wish);Avoid(p,ref wish);double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);bool road=edge>-.3;
             bool crossing=f.Doing==Doing.Cross||f.Doing==Doing.Dodge;p.On=crossing||road?f.On??p.On:null;
             if(!road&&!crossing&&edge+.95>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_),bound=Math.Max(-.6,-(edge+.45)*2.2);if(onto>bound)wish-=out_*(onto-bound);}
             if(road||crossing){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}

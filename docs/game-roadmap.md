@@ -323,6 +323,8 @@
   - 상점의 고정 손님을 없애고 직원만 남겼다. 전망대의 구경꾼은 그대로 있다. 차고와 주차장 입구에는 표지판, 벤치, 거치대를 두지 않는다.
   - 손으로 여는 문은 플레이어가 다가가면 손바닥으로 민다(`DoorPush`). 자동문은 그대로다.
   - 운전자는 옆 갈래에서 회전하다 멈춘 차의 꼬리도 본다(`TrafficDriver.Tail`).
+  - 누가 넘어지면 밟지 않고 돌아가고, 일행은 곁에 남으며, 혼자면 지나가던 사람이 살피러 온다(`CityLifeCare`). 마주 오거나 길을 막은 플레이어도 일찍 비켜 간다. 비가 오면 벤치에서 일어나고 걸음이 조금 빨라진다.
+  - 지나가다 가게에 들르는 사람은 문간에 서 있지 않고 실제로 안에 들어가 둘러본다. 문은 한 사람씩 지나고, 일행은 문 옆에서 기다린다. 시험 `citizens-fallen`, `citizens-player`, `citizens-rain`, `citizens-doors`.
   - 시험 `citizens-town`, `citizens-seoul`, `street-pavement`, `driveways-clear`, `things-held`, `door-push`. 여러 시험을 동시에 돌릴 때는 `VECTOR_LAB_LANE`을 서로 다르게 준다.
 - **깜빡이 소리(2026-12-27).** 딸깍 소리를 키우고 낮은 울림을 더했다. 차 밖에서 보는 시점에서도 들린다(시험 `sound-relay`).
   TV는 누구나 보도록 열어 둔 방송만 받는다(KTV, TBS TV, 국악방송 TV, 국방TV, DW). KBS·MBC·SBS는 열린 주소가 없다. 공개 배포 전에 방송사마다 사용 허락을 확인해야 한다.

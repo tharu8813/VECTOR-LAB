@@ -57,7 +57,7 @@ namespace VectorLab
             Debug.Log("CITIZENS | "+text);
             // Before these rules a town like this had 26 straight back, 848 shaking, 552 pairs in one another, 45 touched by a bicycle, 2200 pressing at the kerb and 16 at a strange table.
             Require(back.N<=1+crossed/300,"Nobody turns round and crosses back: "+text);Require(road.N==0,"Nobody walks on the road: "+text);Require(shake.N<=n/20&&spin.N<=2,"Bodies are calm: "+text);Require(stutter.N<=n/40,"They keep their pace: "+text);
-            Require(pair.N<=n/15&&through.N<=n/8,"Everybody has room: "+text);Require(wheel.N<=n/30,"Bicycles keep clear: "+text);Require(press.N<=n/40&&middle>1,"They spread at the kerb: "+text);Require(table.N==0,"Parties sit by themselves: "+text);Require(alone<=walked*.006,"Off the kerb stone: "+text);return text;
+            Require(pair.N<=n/60&&through.N<=n/40,"Everybody has room: "+text);Require(wheel.N<=n/50,"Bicycles keep clear: "+text);Require(press.N<=n/40&&middle>1,"They spread at the kerb: "+text);Require(table.N==0,"Parties sit by themselves: "+text);Require(alone<=walked*.006,"Off the kerb stone: "+text);return text;
         }
         public static void Town(){Debug.Log("VECTOR LAB CITIZENS PASS | "+Live(5,4,60,300,12));}
         public static void Seoul(){SpatialCity.Use(SpatialCity.Plan.Seoul);try{Debug.Log("VECTOR LAB CITIZENS PASS | "+Live(9,3,60,620,18.5));}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}

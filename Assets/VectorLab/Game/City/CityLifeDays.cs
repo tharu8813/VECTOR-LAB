@@ -65,7 +65,7 @@ namespace VectorLab.Research
         private double PaceOf(Person p)
         {
             if(p.Bike!=null&&p.Bike.On&&p.Hurt==null)return RidePace+p.Look%5*.16;if(Running(p))return 2.45+p.Look%7*.09;
-            double v=p.Pace;if(Tipsy(p))v*=.74;if(p.Load==Load.Box)v*=.88;if(p.Within)v=Math.Min(v,p.Pace*.8);return v;
+            double v=p.Pace;if(Tipsy(p))v*=.74;if(p.Load==Load.Box)v*=.88;if(wetness>.3&&!p.Within&&p.Hurt==null)v*=1+.1*wetness;if(p.Within)v=Math.Min(v,p.Pace*.8);return v;
         }
 
         private static Aim AimOf(SpatialCityVenues.Sort s)
@@ -168,7 +168,7 @@ namespace VectorLab.Research
             if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null)return Runs(p);if(days.Next()>.8)return false;
             var aim=Wish(p);if(aim==Aim.None)return false;if(aim==Aim.Bench)return ToBench(p);if(aim==Aim.Meet)return ToMeet(p);int k=p.Block*4+p.Corner;
             var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[k]);if(h==null||!Reserve(p,h))return false;
-            p.Aim=aim;Toward(p,p.Path,p.Block,p.Corner,WayTo(h));Visit(p,h);p.Path.Add(new Goal{P=Line(h.Block,h.Side,h.Door,p.Side),Home=true});return true;
+            p.Aim=aim;Toward(p,p.Path,p.Block,p.Corner,WayTo(h));Visit(p,h);p.Path.Add(new Goal{P=OutOf(p,h),Home=true});return true;
         }
         private bool Runs(Person p)
         {
@@ -303,7 +303,7 @@ namespace VectorLab.Research
         private void Pair(Person p)
         {
             var q=p.Mate;p.Mate=null;var h=p.Goes;p.Goes=null;if(q==null){Home(p);return;}q.Mate=null;q.Goes=null;p.With=q;q.Friend=p;q.Path.Clear();q.Aim=Aim.None;Pairs++;Done[(int)Aim.Meet]++;p.Path.Clear();
-            if(h==null||!Reserve(p,h)){Home(p);return;}p.Aim=h.Aim;Visit(p,h);p.Path.Add(new Goal{P=Line(h.Block,h.Side,h.Door,p.Side),Home=true});
+            if(h==null||!Reserve(p,h)){Home(p);return;}p.Aim=h.Aim;Visit(p,h);p.Path.Add(new Goal{P=OutOf(p,h),Home=true});
         }
 
         // ---- The underground ----

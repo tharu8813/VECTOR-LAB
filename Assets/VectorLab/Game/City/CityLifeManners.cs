@@ -84,6 +84,7 @@ namespace VectorLab.Research
                     // Behind somebody slower with no room beside them: at their pace.
                     if(TrafficVector.Dot(q.Velocity,way)>.2&&ahead<1.3&&Math.Abs(TrafficVector.Dot(r,way.Left))<.45)slow=Math.Min(slow,TrafficMath.Clamp(TrafficVector.Dot(q.Velocity,way)/pace+(ahead-.7)*.5,.3,1));
                 }
+                if(footOut&&!p.Within)Yield(p,way,pace,ref shy);
                 p.Shy+=(TrafficMath.Clamp(shy,-.9,.9)-p.Shy)*.35;p.Slows+=(slow-p.Slows)*.35;
             }
             wish=way*(pace*p.Slows)+way.Left*(p.Shy*Math.Min(pace,1.3));
@@ -91,7 +92,7 @@ namespace VectorLab.Research
         // Two bodies are never in one place.
         private void Elbows(Person p)
         {
-            crowd.Query(p.Position,.9,close);var push=default(TrafficVector);foreach(int id in close){var q=People[id];if(q==p||q.Within||q.Act==Act.Away||q.Doing==Doing.Down)continue;var gap=p.Position-q.Position;double d=gap.Length;if(d<.50&&d>1e-4)push+=gap*((.50-d)*.6/d);}
+            crowd.Query(p.Position,fallen>0?2.3:.9,close);var push=default(TrafficVector);foreach(int id in close){var q=People[id];if(q==p||q.Within||q.Act==Act.Away)continue;var gap=p.Position-(Lies(q)?Nearest(q,p.Position):q.Position);double d=gap.Length;if(d<.50&&d>1e-4)push+=gap*((.50-d)*.6/d);}
             // Nor through the player who stands in the way.
             if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.55&&d>1e-4)push+=gap*((.55-d)*.6/d);}
             double v=push.Length;if(v<1e-4)return;if(v>1.1*Dt)push*=1.1*Dt/v;var to=p.Position+push;if(p.Doing==Doing.Walk&&SpatialCity.Curb(to.X,to.Z,out _,out _)>-.3)return;p.Position=to;double into=TrafficVector.Dot(p.Velocity,push.Normalized);if(into<0)p.Velocity-=push.Normalized*(into*.5);

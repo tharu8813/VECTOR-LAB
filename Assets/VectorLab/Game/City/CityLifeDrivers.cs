@@ -122,7 +122,7 @@ namespace VectorLab.Research
             var at=new TrafficVector(pick.At.x,pick.At.z);var line=a0+way*TrafficVector.Dot(at-a0,way);p.Path.Add(new Goal{P=line});
             bool shop=pick.Kind==SpatialCityPlaces.Kind.Shop;double stay=shop?trips.Range(14,45):trips.Range(7,13);
             p.Path.Add(new Goal{P=at,Do=shop?Act.None:Act.Drink,Place=pick,Stay=stay});
-            if(shop){p.Path.Add(new Goal{P=new TrafficVector(pick.In.x,pick.In.z),Do=Act.Shop,Place=pick,Stay=stay});p.Path.Add(new Goal{P=at});}
+            if(shop){var into=new TrafficVector(pick.In.x,pick.In.z);p.Path.Add(new Goal{P=into});p.Path.Add(new Goal{P=OffDoor(pick),Do=Act.Shop,Place=pick,Stay=stay});p.Path.Add(new Goal{P=into});p.Path.Add(new Goal{P=at});}
             p.Path.Add(new Goal{P=line});p.Path.Add(new Goal{P=from});p.Path.Add(new Goal{P=kerb});if(yard){p.Path.Add(new Goal{P=aisle,OnRoad=true});p.Path.Add(new Goal{P=beside,OnRoad=true});p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}else
             {
                 int first=p.Path.Count;Round(p,car,wide+.95,true);
