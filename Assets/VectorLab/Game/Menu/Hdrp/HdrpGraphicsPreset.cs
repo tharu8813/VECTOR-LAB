@@ -151,7 +151,7 @@ namespace VectorLab.Game
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             // The first steps are small and sharp; the last one, for the houses far away, fades out at its end.
             float far=(low?140:reduced?280:HdrpDaytimeRenderer.Knob("shadowfar",700))*picture.Distance;shadows.maxShadowDistance.Override(far);
-            // The pipeline takes the shorter of this and the project's own distance, which is 150 m: beyond it every shadow was missing.
+            // What may cast a shadow is picked by the shorter of this and the project's own distance, which is 150 m.
             QualitySettings.shadowDistance=far;
             shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
             shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(140/far);
