@@ -64,7 +64,9 @@ namespace VectorLab.Research
             {
                 case ShopRooms.Fit.Convenience:return Pick(1,2);case ShopRooms.Fit.Cafe:return Pick(0,6,4,3);case ShopRooms.Fit.Books:return Pick(4,7,6);case ShopRooms.Fit.Food:return Pick(3,4,0,5);
                 case ShopRooms.Fit.Clothes:return Pick(0,2,54);case ShopRooms.Fit.Flowers:return Pick(6,2);case ShopRooms.Fit.Pharmacy:return Pick(2,1);case ShopRooms.Fit.Bakery:return Pick(5,7,4);
-                case ShopRooms.Fit.Hair:return Pick(0,2);case ShopRooms.Fit.Pub:return Pick(4,0,8);case ShopRooms.Fit.Optician:return Pick(2,0);case ShopRooms.Fit.Snacks:return Pick(1,3);case ShopRooms.Fit.Lobby:return Pick(0,1);default:return 1;
+                case ShopRooms.Fit.Hair:return Pick(0,2);case ShopRooms.Fit.Pub:return Pick(4,0,8);case ShopRooms.Fit.Optician:return Pick(2,0);case ShopRooms.Fit.Snacks:return Pick(1,3);case ShopRooms.Fit.Lobby:return Pick(0,1);
+                case ShopRooms.Fit.Vacant:return Pick(1,0);case ShopRooms.Fit.Stationery:return Pick(1,2);case ShopRooms.Fit.Pet:return Pick(5,2);case ShopRooms.Fit.Electronics:return Pick(0,1);case ShopRooms.Fit.Gym:return Pick(0,2,54);
+                case ShopRooms.Fit.Photo:return Pick(2,0);case ShopRooms.Fit.Music:return Pick(4,0,3);case ShopRooms.Fit.Sushi:return Pick(4,5,0);case ShopRooms.Fit.Hardware:return Pick(1,7);default:return 1;
             }
         }
         // The wall below the window and how high it is.
@@ -74,7 +76,8 @@ namespace VectorLab.Research
             switch((ShopRooms.Fit)fits[sign])
             {
                 case ShopRooms.Fit.Cafe:return (Pick(54,9,10),.42f);case ShopRooms.Fit.Books:return (Pick(12,4),.45f);case ShopRooms.Fit.Food:return (Pick(12,9,11,53),.72f);case ShopRooms.Fit.Bakery:return (Pick(9,54,12),.5f);
-                case ShopRooms.Fit.Pub:return (Pick(12,13,54),.8f);case ShopRooms.Fit.Snacks:return (Pick(9,10),.5f);case ShopRooms.Fit.Mart:case ShopRooms.Fit.Laundry:case ShopRooms.Fit.Flowers:return (9,.28f);default:return (14,.17f);
+                case ShopRooms.Fit.Pub:return (Pick(12,13,54),.8f);case ShopRooms.Fit.Snacks:return (Pick(9,10),.5f);case ShopRooms.Fit.Mart:case ShopRooms.Fit.Laundry:case ShopRooms.Fit.Flowers:case ShopRooms.Fit.Hardware:return (9,.28f);
+                case ShopRooms.Fit.Sushi:return (Pick(53,54,12),.68f);case ShopRooms.Fit.Music:return (Pick(12,4),.45f);case ShopRooms.Fit.Pet:case ShopRooms.Fit.Photo:return (Pick(9,10),.34f);default:return (14,.17f);
             }
         }
         // The board that goes with a shop, on its window and on the pavement; -1 for none.
@@ -84,7 +87,7 @@ namespace VectorLab.Research
             switch((ShopRooms.Fit)fits[sign])
             {
                 case ShopRooms.Fit.Cafe:return 28;case ShopRooms.Fit.Pub:return 29;case ShopRooms.Fit.Food:return 30;case ShopRooms.Fit.Pharmacy:return 31;case ShopRooms.Fit.Snacks:return 33;case ShopRooms.Fit.Clothes:return 35;
-                case ShopRooms.Fit.Mart:return 37;case ShopRooms.Fit.Hair:return 38;case ShopRooms.Fit.Bakery:return 39;case ShopRooms.Fit.Lobby:return 32;default:return -1;
+                case ShopRooms.Fit.Mart:return 37;case ShopRooms.Fit.Hair:return 38;case ShopRooms.Fit.Bakery:return 39;case ShopRooms.Fit.Lobby:return 32;case ShopRooms.Fit.Sushi:return 30;case ShopRooms.Fit.Vacant:return 44;default:return -1;
             }
         }
 
@@ -123,10 +126,10 @@ namespace VectorLab.Research
         private static void FarRoom(ShopSpace m,MapBuilder shop)
         {
             const float g=.03f;bool turned=m.Side==0||m.Side==3,mirror=m.DoorLeft==turned;int fit=(int)m.Fit;float y0=Base+.02f-g*.6f,y1=Base+.02f+ShopRooms.High+g*.6f,deep=m.Depth+g,a0=m.Lo-g,a1=m.Hi+g;
-            float cu=fit%4/4f,cv=1-(fit/4+1)/4f;var front=MapBuilder.Normal(m.Side);var right=m.Side<2?Vector3.forward:Vector3.right;
+            const int grid=5;const float cell=1f/grid;float cu=fit%grid*cell,cv=1-(fit/grid+1)*cell;var front=MapBuilder.Normal(m.Side);var right=m.Side<2?Vector3.forward:Vector3.right;
             Vector3 V(float d,float a,float y)=>On(m.Side,m.Inner,a,-d,y);
             // The middle of the picture shrinks with the distance; see tools/ShopRooms.
-            Vector3 T(bool far,bool end,bool top){float k=far?9f/(9f+4.6f*.55f):1,u=(turned!=mirror)?end?-.5f:.5f:end?.5f:-.5f;return new Vector3(cu+(.5f+u*k*.996f)*.25f,cv+(.04f+.82f*(.5f+(top?.5f:-.5f)*k*.996f))*.25f,0);}
+            Vector3 T(bool far,bool end,bool top){float k=far?9f/(9f+4.6f*.55f):1,u=(turned!=mirror)?end?-.5f:.5f:end?.5f:-.5f;return new Vector3(cu+(.5f+u*k*.996f)*cell,cv+(.04f+.82f*(.5f+(top?.5f:-.5f)*k*.996f))*cell,0);}
             void Face(Vector3 p,Vector3 q,Vector3 r,Vector3 s,Vector3 way,Vector3 tp,Vector3 tq,Vector3 tr,Vector3 ts)=>shop.Quad(p,q,r,s,way,tp,tq,tr,ts);
             Face(V(deep,a0,y0),V(deep,a0,y1),V(deep,a1,y1),V(deep,a1,y0),front,T(true,false,false),T(true,false,true),T(true,true,true),T(true,true,false));
             Face(V(0,a0,y0),V(deep,a0,y0),V(deep,a1,y0),V(0,a1,y0),Vector3.up,T(false,false,false),T(true,false,false),T(true,true,false),T(false,true,false));
@@ -157,16 +160,24 @@ namespace VectorLab.Research
             foreach(float e in new[]{e0-.034f,e1+.002f})Bar(e,e+.032f,low,over);if(m.DoorLeft)Bar(e1+.03f,g0,low,Base+.10f);else Bar(g1,e0-.03f,low,Base+.10f);
             Clad(b,side,inner,g0,g1,low-.02f,low+high,-.06f,.10f,wall,1.2f,false);Bar(g0,g1,low+high,low+high+.045f,-.09f,.14f);
             // A step of stone in the doorway and a mat before it.
-            Clad(b,side,inner,m.DoorLeft?l:g1,m.DoorLeft?g0:r,Base-.02f,Base+.021f,-.05f,.30f,14,0,false);if(dice.Next()<.7f)Clad(b,side,inner,mid-half+.05f,mid+half-.05f,Base-.01f,Base+.012f,.38f,.96f,42,0,false,0);
+            Clad(b,side,inner,m.DoorLeft?l:g1,m.DoorLeft?g0:r,Base-.02f,Base+.021f,-.05f,.30f,14,0,false);if(m.Fit!=ShopRooms.Fit.Vacant&&dice.Next()<.7f)Clad(b,side,inner,mid-half+.05f,mid+half-.05f,Base-.01f,Base+.012f,.38f,.96f,42,0,false,0);
             void Pane(float p0,float p1,float y0,float y1)=>B(Part.ShopGlass).Quad(On(side,inner,p0,.005f,y0),On(side,inner,p0,.005f,y1),On(side,inner,p1,.005f,y1),On(side,inner,p1,.005f,y0),MapBuilder.Normal(side));
             Pane(l,e0,low,top);Pane(e1,r,low,top);Pane(e0,e1,Base+2.43f,top);
             void Sheet(float a,float y,float size,int cell)=>Clad(b,side,inner,a-size*.5f,a+size*.5f,y,y+size,.006f,.010f,cell,0,false,2);
-            // Opening hours beside the door and a picture on the window.
-            float beside=m.DoorLeft?g0+.24f:g1-.24f;if(dice.Next()<.8f)Sheet(beside,Base+1.25f,.27f,40);int board=BoardOf(m.Sign);
-            if(board>=0&&!covered&&dice.Next()<.6f)Sheet(m.DoorLeft?g1-.42f:g0+.42f,low+Math.Max(high+.12f,.75f),.55f,board);
-            // Lettering on the glass over the door or low on the window.
-            if(m.Fit!=ShopRooms.Fit.Lobby&&dice.Next()<.5f&&!covered)
-            {float w=Math.Min(3.1f,g1-g0-.3f),c=(g0+g1)*.5f,y=over+.10f;Lettering(B(Part.WindowText),side,inner,c,y,w,m.Fit switch{ShopRooms.Fit.Cafe=>28,ShopRooms.Fit.Bakery=>29,ShopRooms.Fit.Food=>31,ShopRooms.Fit.Snacks=>31,ShopRooms.Fit.Pub=>31,_=>30},.012f);}
+            if(m.Fit==ShopRooms.Fit.Vacant)
+            {
+                // Big "For Lease" poster in the middle of the window and yellow "임대 문의" banner across the glass.
+                if(!covered){float w=Math.Min(2.8f,g1-g0-.2f),c=(g0+g1)*.5f;Sheet(c,low+Math.Max(high+.22f,.82f),Math.Min(1.08f,g1-g0-.35f),44);Lettering(B(Part.WindowText),side,inner,c,over-.32f,w,15,.014f);}
+            }
+            else
+            {
+                // Opening hours beside the door and a picture on the window.
+                float beside=m.DoorLeft?g0+.24f:g1-.24f;if(dice.Next()<.8f)Sheet(beside,Base+1.25f,.27f,40);int board=BoardOf(m.Sign);
+                if(board>=0&&!covered&&dice.Next()<.6f)Sheet(m.DoorLeft?g1-.42f:g0+.42f,low+Math.Max(high+.12f,.75f),.55f,board);
+                // Lettering on the glass over the door or low on the window.
+                if(m.Fit!=ShopRooms.Fit.Lobby&&dice.Next()<.5f&&!covered)
+                {float w=Math.Min(3.1f,g1-g0-.3f),c=(g0+g1)*.5f,y=over+.10f;Lettering(B(Part.WindowText),side,inner,c,y,w,m.Fit switch{ShopRooms.Fit.Cafe=>28,ShopRooms.Fit.Bakery=>29,ShopRooms.Fit.Food=>31,ShopRooms.Fit.Snacks=>31,ShopRooms.Fit.Pub=>31,ShopRooms.Fit.Sushi=>31,ShopRooms.Fit.Photo=>25,ShopRooms.Fit.Gym=>13,_=>30},.012f);}
+            }
         }
         private static void Lettering(MapBuilder b,int side,float plane,float middle,float y,float wide,int text,float before)
         {
@@ -177,12 +188,12 @@ namespace VectorLab.Research
         private static void ShopSign(Building h,ShopSpace m,float plane,Func<Part,MapBuilder> B)
         {
             int sign=m.Sign,side=m.Side;char type=signTypes[sign];const float ratio=1024*SignRows/4096f;float wide=Math.Min(m.R-m.L+.2f,5.2f),high=wide/ratio,mid=(m.L+m.R)*.5f,sy=Base+3.57f,y0=sy-high*.5f,y1=sy+high*.5f;
-            float thick=type=='P'?.24f:.09f,face=plane+(side%2==0?-thick-.004f:thick+.004f);int edge=type=='P'?1:type=='W'?4:type=='M'?1:0;
+            float thick=type=='P'||type=='V'?.24f:.09f,face=plane+(side%2==0?-thick-.004f:thick+.004f);int edge=type=='P'||type=='V'?1:type=='W'?4:type=='M'?1:0;
             Clad(B(Part.Storefront),side,plane,mid-wide*.5f-.03f,mid+wide*.5f+.03f,y0-.03f,y1+.03f,-.02f,thick,edge);
-            float u=sign%2*.5f,v=1-(sign/2+1)/(float)SignRows,dv=1f/SignRows;
-            void Lay(Part part,float p,float cut)=>B(part).Picture(side,p,mid-wide*(.5f-cut),mid+wide*(.5f-cut),y0+high*cut,y1-high*cut,u+.5f*cut,u+.5f-.5f*cut,v+dv*cut,v+dv*(1-cut));
+            int half=SignRows*2;float du=1f/SignCols,u=SignCols==4?(sign%2+(sign<half?0:2))*du:sign%2*du,v=1-(sign%half/2+1)/(float)SignRows,dv=1f/SignRows;
+            void Lay(Part part,float p,float cut)=>B(part).Picture(side,p,mid-wide*(.5f-cut),mid+wide*(.5f-cut),y0+high*cut,y1-high*cut,u+du*cut,u+du*(1-cut),v+dv*cut,v+dv*(1-cut));
             Lay(Part.Sign,face,.001f);
-            if(type=='P')return;for(int k=0;k<4;k++)Lay(Part.Letters,face+(side%2==0?-1:1)*(.022f+k*.014f),.006f);
+            if(type=='P'||type=='V')return;for(int k=0;k<4;k++)Lay(Part.Letters,face+(side%2==0?-1:1)*(.022f+k*.014f),.006f);
             if(type!='W'&&!(type=='S'&&sign%2==0))return;
             // Lamps on arms that shine down on it.
             for(int k=0;k<3;k++)
@@ -248,7 +259,8 @@ namespace VectorLab.Research
                         case ShopRooms.Fit.Cafe:kind=d.Next()<.6f?Goods.Bistro:Goods.Board;chance=.8f;break;case ShopRooms.Fit.Bakery:case ShopRooms.Fit.Books:kind=Goods.Board;chance=.6f;break;
                         case ShopRooms.Fit.Mart:kind=Goods.Crates;chance=1;break;case ShopRooms.Fit.Flowers:kind=Goods.Buckets;chance=1;break;case ShopRooms.Fit.Convenience:kind=Goods.Boxes;chance=.4f;break;
                         case ShopRooms.Fit.Clothes:kind=d.Next()<.4f?Goods.Rail:Goods.Board;chance=.55f;break;case ShopRooms.Fit.Food:kind=d.Next()<.6f?Goods.Board:Goods.Plants;chance=.6f;break;case ShopRooms.Fit.Pub:kind=d.Next()<.5f?Goods.Bottles:Goods.Board;chance=.75f;break;
-                        case ShopRooms.Fit.Snacks:kind=Goods.Board;chance=.6f;break;case ShopRooms.Fit.Lobby:chance=0;break;
+                        case ShopRooms.Fit.Snacks:case ShopRooms.Fit.Sushi:kind=Goods.Board;chance=.6f;break;case ShopRooms.Fit.Hardware:case ShopRooms.Fit.Stationery:kind=Goods.Boxes;chance=.45f;break;
+                        case ShopRooms.Fit.Pet:case ShopRooms.Fit.Music:case ShopRooms.Fit.Photo:kind=Goods.Plants;chance=.5f;break;case ShopRooms.Fit.Lobby:case ShopRooms.Fit.Vacant:chance=0;break;
                     }
                     if(kind==Goods.Board&&BoardOf(m.Sign)<0)kind=Goods.Plants;
                     if(d.Next()>chance)continue;wide=kind switch{Goods.Board=>.66f,Goods.Bistro=>1.7f,Goods.Crates=>g1-g0,Goods.Buckets=>g1-g0,Goods.Boxes=>.9f,Goods.Bottles=>1.0f,Goods.Rail=>1.4f,_=>.5f};if(wide>g1-g0)continue;

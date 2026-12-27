@@ -490,7 +490,7 @@ namespace VectorLab.Research
                 for(int s=0;s<count;s++)
                 {
                     dice.Next();var room=RoomOf(h,side,s);float l=room.L,r=room.R;ShopFront(room,B);ShopSign(h,room,plane,B);
-                    if(dice.Next()<.35f&&room.Fit!=ShopRooms.Fit.Lobby)
+                    if(dice.Next()<.35f&&room.Fit!=ShopRooms.Fit.Lobby&&room.Fit!=ShopRooms.Fit.Vacant)
                     {
                         // Cloth roof, sloping down over the pavement.
                         float s0=side%2==0?-1:1,y1=Base+3.05f,y0=Base+2.55f,p1=plane+s0*.02f,p0=plane+s0*1.15f;var n=MapBuilder.Normal(side);

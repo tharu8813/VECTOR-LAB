@@ -48,8 +48,8 @@ namespace VectorLab.Research
             {
                 var r=all[i];var m=r.Middle;float dx=m.x-eye.x,dz=m.z-eye.z,d=dx*dx+dz*dz,far=r.Y<-1&&eye.y<.5f?100:farRoom;if(d>far*far)continue;
                 if(left>0&&!near.ContainsKey(i)){left--;near.Add(i,Begin(r));}
-                // The nearest first.
-                if(ShopLightsEnabled&&lamps>0&&Math.Abs(r.Y)<1)for(int k=0;k<lit.Length;k++)if(lit[k]<0||d<Flat(all[lit[k]].Middle,eye)){for(int q=lit.Length-1;q>k;q--)lit[q]=lit[q-1];lit[k]=i;break;}
+                // The nearest first (skip vacant shops whose lights are off).
+                if(ShopLightsEnabled&&lamps>0&&Math.Abs(r.Y)<1&&r.Fit!=ShopRooms.Fit.Vacant)for(int k=0;k<lit.Length;k++)if(lit[k]<0||d<Flat(all[lit[k]].Middle,eye)){for(int q=lit.Length-1;q>k;q--)lit[q]=lit[q-1];lit[k]=i;break;}
             }
             if(jump)foreach(var pair in near)if(pair.Value.Work!=null){pair.Value.Work.Wait();Enter(pair.Key,pair.Value);}
             for(int k=0;k<shopLights.Length;k++)
