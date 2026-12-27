@@ -21,6 +21,8 @@ namespace VectorLab.Research
         // The middle of the road, every two metres, from the middle of the ring to the edge of the place.
         public static Point[] Points{get;private set;}
         public static double Length=>(Points.Length-1)*Step;
+        // The road goes round behind the peak: how far north it comes.
+        public static double North{get;private set;}
         public static double GateX{get;private set;}
         public static double GateZ{get;private set;}
         private static Dictionary<(int,int),List<int>> near;
@@ -59,7 +61,7 @@ namespace VectorLab.Research
                 for(int u=(int)Math.Floor((p[i].X-Reach)/Cell);u<=(int)Math.Floor((p[i].X+Reach)/Cell);u++)for(int v=(int)Math.Floor((p[i].Z-Reach)/Cell);v<=(int)Math.Floor((p[i].Z+Reach)/Cell);v++)
                 {if(!near.TryGetValue((u,v),out var l))near.Add((u,v),l=new List<int>());if(i%3==0||i==n-1)l.Add(i);}
             }
-            x0=Math.Min(x0,PeakX-120);x1=Math.Max(x1,PeakX+120);z1=Math.Max(z1,PeakZ+120);z0=gateZ+5;Points=p;
+            x0=Math.Min(x0,PeakX-120);x1=Math.Max(x1,PeakX+120);z1=Math.Max(z1,PeakZ+120);z0=gateZ+5;North=PeakZ+Round;foreach(var q in p)North=Math.Max(North,q.Z);Points=p;
         }
         // The hill as it was before anybody built on it, with the flat top.
         private static double Bare(double x,double z)

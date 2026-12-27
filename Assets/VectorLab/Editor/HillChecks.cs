@@ -41,6 +41,9 @@ namespace VectorLab
             }
             var end=p[p.Length-1];string all=F($"{SpatialCityHill.Length:F0} m up to {SpatialCityHill.Top:F0} m, {steep*100:F1} % steep, bends of {1/bend:F0} m, slope changes {change*100:F2} % in 2 m at {worstAt} m, {close:F0} m between two turns, ends at {end.X:F0} {end.Z:F0}");
             Require(steep<.115&&bend<1/22.0&&change<.012&&close>30&&Math.Abs(end.Y-SpatialCityHill.Top)<.01,all);
+            // All of it lies within the map and on the picture of the town, also behind the peak.
+            var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.City);for(double s=0;s<=SpatialCityHill.Length;s+=2)foreach(double left in new[]{-15.0,0,15})
+            {SpatialCityHill.At(s,left,out double x,out double z,out _,out _,out _);Require(track.Contains(new Vector3((float)x,0,(float)z)),F($"Outside of the map {s:F0} m up the road, at {x:F0} {z:F0}"));Require(z<TownPicture.Z0+TownPicture.Height/(double)TownPicture.Metre-5,F($"Not on the picture of the town {s:F0} m up the road, at {x:F0} {z:F0}"));}
             var terrain=SpatialTerrain.CreateCity();var random=new System.Random(3);double worst=0,jump=0;int road=0,n=0;string place="";
             for(int i=0;i<30000;i++)
             {

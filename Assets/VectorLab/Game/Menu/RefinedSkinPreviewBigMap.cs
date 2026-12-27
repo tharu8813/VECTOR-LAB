@@ -158,7 +158,7 @@ namespace VectorLab.Research
         private void SettleBig(float dt)
         {
             var under=BigAt(bigRing);bigMetres=Mathf.Lerp(bigMetres,bigWanted,1-Mathf.Exp(-14*dt));if(Mathf.Abs(bigMetres-bigWanted)<1e-4f)bigMetres=bigWanted;bigCentre+=under-BigAt(bigRing);
-            double north=SpatialCityHill.Here?SpatialCityHill.PeakZ+40:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)north));
+            double north=SpatialCityHill.Here?SpatialCityHill.North:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)north));
             // The nearest within it; hospitals, stations and the like come before a small shop.
             MapSpot best=null;float far=RingWide*.5f;foreach(var s in Spots()){if(s.Until<bigMetres)continue;float d=(BigSeen(s.At)-bigRing).magnitude;if(d>RingWide*.5f)continue;if(s.Until>=99)d*=.6f;if(d<far){far=d;best=s;}}
             if(best!=bigOn){bigOn=best;bigPulse=0;}foreach(var s in Spots())if(s.Grown>0||s==bigOn)s.Grown=motion.Still?s==bigOn?1:0:Mathf.MoveTowards(s.Grown,s==bigOn?1:0,dt*7);
