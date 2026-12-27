@@ -89,6 +89,8 @@ namespace VectorLab.Research
             QualitySettings.vSyncCount=gameSettings.VSync?1:0;
             Application.targetFrameRate=gameSettings.VSync||gameSettings.FrameLimit==0?-1:gameSettings.FrameLimit;
             meadowGrass?.SetReach(GrassReach);
+            // Clouds, haze and the light in the shade go by these settings too; with a clock that stands still nothing else would draw them anew.
+            if(DaytimeRenderer!=null&&drivingCamera!=null){ShowSky();DaytimeRenderer.Streets(CityActive);}
         }
         // Every frame, in the menu as well.
         private void UpdatePicture()

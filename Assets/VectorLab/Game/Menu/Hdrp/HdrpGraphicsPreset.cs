@@ -31,6 +31,8 @@ namespace VectorLab.Game
         // How many lamps of the map throw shadows, and the camera they are chosen for.
         public static int ShadowLamps { get; private set; }
         public static Camera Eye { get; private set; }
+        // Whether the picture goes through the film: with the glow, as both are what a lens does.
+        public static bool Filmed { get; private set; }
         private MotionBlur blur;
         private ContactShadows touch;
         private GlobalIllumination glow;
@@ -85,7 +87,7 @@ namespace VectorLab.Game
         }
         public void Apply(GraphicsOptions picture,Camera camera,bool rain)
         {
-            if(camera==null)return;Eye=camera;ShadowLamps=picture.Shadows==DetailLevel.High?2:picture.Shadows==DetailLevel.Medium?1:0;
+            if(camera==null)return;Eye=camera;Filmed=picture.Bloom;ShadowLamps=picture.Shadows==DetailLevel.High?2:picture.Shadows==DetailLevel.Medium?1:0;
             if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
             // DLSS takes the place of smoothing over time; named all the same, it lets the grain of shadows change from frame to frame, which DLSS then evens out.
             bool dlssOn=dlss!=DlssMode.Off&&DlssAvailable;data.allowDeepLearningSuperSampling=dlssOn;data.deepLearningSuperSamplingUseCustomQualitySettings=true;data.deepLearningSuperSamplingQuality=Quality(dlss);
@@ -148,8 +150,11 @@ namespace VectorLab.Game
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             // The first steps are small and sharp; the last one, for the houses far away, fades out at its end.
-            float far=(low?140:reduced?280:450)*picture.Distance;shadows.maxShadowDistance.Override(far);shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
-            shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(110/far);
+            float far=(low?140:reduced?280:HdrpDaytimeRenderer.Knob("shadowfar",700))*picture.Distance;shadows.maxShadowDistance.Override(far);
+            // The pipeline takes the shorter of this and the project's own distance, which is 150 m: beyond it every shadow was missing.
+            QualitySettings.shadowDistance=far;
+            shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
+            shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(140/far);
             shadows.cascadeShadowBorder0.Override(.08f);shadows.cascadeShadowBorder1.Override(low?.2f:.08f);shadows.cascadeShadowBorder2.Override(reduced?.2f:.08f);shadows.cascadeShadowBorder3.Override(.2f);
             smallShadows.maxShadowDistance.Override(Mathf.Min(far,130));smallShadows.cascadeShadowSplitCount.Override(2);smallShadows.cascadeShadowSplit0.Override(.22f);smallShadows.cascadeShadowBorder0.Override(.15f);smallShadows.cascadeShadowBorder1.Override(.3f);
             sky.cloudType.Override(0);sky.active=picture.Clouds==CloudStyle.Off;FairClouds=picture.Clouds!=CloudStyle.Off;tracing=traced;ShowMirror();
@@ -159,7 +164,8 @@ namespace VectorLab.Game
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
             glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?32:picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=true;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
-            SizeSunShadow(low?512:reduced?1024:0);
+            // Fine enough that a house still throws its shadow at the end of the last step; the scene itself was made with only 512.
+            SizeSunShadow(low?512:reduced?1024:(int)HdrpDaytimeRenderer.Knob("shadowmap",2048));
         }
         // Zero gives back the size the scene was made with.
         private void SizeSunShadow(int size)

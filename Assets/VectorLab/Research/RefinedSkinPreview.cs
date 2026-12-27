@@ -1975,6 +1975,8 @@ namespace VectorLab.Research
                 owned.Add((drawn,p));
                 // Flat things and the far skyline cast nothing anybody could see.
                 if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                // Plain roofs are made like yards and cast nothing: the walls stop the light from inside as well, or it would fall through the house.
+                else if(p.House)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
             }
             townPieces=meshes;townPlan=SpatialCity.Current;
             yield return new Loading("Life",.76f);

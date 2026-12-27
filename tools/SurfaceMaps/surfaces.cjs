@@ -123,11 +123,13 @@ function front(name,o){
       const cross=o.spandrel?Math.abs(Y-.95):Math.abs(Y-(o.y0+(o.y1-o.y0)*.28));
       const deep=-.10;ao=.55+.45*smooth(0,.35,Math.min(o.y1-Y,X-o.x0,o.x1-X));
       if(edge<frame||(o.spandrel||o.rail)&&cross<.03){c=o.brick?[.80,.79,.75]:[.24,.25,.26];h=deep+.05;shine=.55;metal=o.brick?0:.6;ao=mix(ao,1,.5);}
-      else if(o.spandrel&&Y<.95){c=[.16,.21,.24];h=deep+.02;shine=.82;metal=.2;}
+      else if(o.spandrel&&Y<.95){c=[.30,.37,.42];h=deep+.02;shine=.88;metal=.5;}
       else{
         const curtain=id2<.45&&Y>o.y1-(o.y1-o.y0)*(.35+.6*hash(i*4+part,j,8)),blind=.86+.14*Math.sin(Y*90);
-        c=curtain?mix3(o.glass,[.52,.49,.43].map(a=>a*blind),.55):o.glass.map(a=>a*(.8+.5*(Y-o.y0)/(o.y1-o.y0)));h=deep;shine=.93;
-        const on=id<o.lit,warm=hash(i,j,5)<.6?[1,.74,.42]:[.86,.93,1];
+        // Coated glass gives back a good part of the sky, and every pane hangs a little out of true.
+        c=curtain?mix3(o.glass,[.52,.51,.48].map(a=>a*blind),o.spandrel?.22:.45):o.glass.map(a=>a*(.8+.5*(Y-o.y0)/(o.y1-o.y0)));shine=.95;metal=o.spandrel?.62:.30;
+        h=deep+(fx-w*.5)*.010*(hash(i*4+part,j,51)-.5)+(Y-o.y0)*.008*(hash(i*4+part,j,52)-.5);
+        const on=id<o.lit,warm=hash(i,j,5)<.6?[1,.83,.58]:[.88,.95,1];
         if(on){const k=(curtain?.5*blind:.55+.45*smooth(o.y0,o.y1,Y))*(.7+.4*hash(i,j,6))*(.88+.12*noise(u,v,40,40,2));light=warm.map(a=>a*k);
           if(!curtain&&Y<o.y0+.8&&noise(u,v,36,12,14)>.55)light=light.map(a=>a*.45);}
       }
@@ -310,12 +312,12 @@ const all={
     a*=.55+.45*fbm(u,v,90,12,3,7);return [.10,.10,.105,clamp(a)*smooth(0,.05,v)*smooth(1,.95,v)];});},
   // Fronts of houses: four windows on four floors, 12.8 by 13.2 m. Each one comes
   // with its relief, its metal and shine, and its windows lit at night.
-  Office(){front("Office",{wall:[.60,.58,.54],x0:.16,x1:3.04,y0:.95,y1:2.85,bars:3,glass:[.12,.17,.20],band:1,lit:.42});},
+  Office(){front("Office",{wall:[.60,.58,.54],x0:.16,x1:3.04,y0:.95,y1:2.85,bars:3,glass:[.24,.31,.36],band:1,lit:.42});},
   Brick(){front("Brick",{wall:[.47,.24,.17],x0:.75,x1:2.45,y0:.9,y1:2.55,bars:2,glass:[.13,.16,.17],brick:1,sill:1,lit:.38});},
   BrickDetail(){photoDetail("BrickDetail","Bricks105",.45,{even:9,contrast:1.2,shine:.5});},
-  Tile(){front("Tile",{wall:[.72,.70,.65],x0:.5,x1:2.7,y0:.85,y1:2.6,bars:2,glass:[.12,.16,.19],tile:1,sill:1,lit:.4});},
-  Glass(){front("Glass",{wall:[.20,.23,.26],x0:.05,x1:3.15,y0:.06,y1:3.24,bars:2,glass:[.12,.165,.19],spandrel:1,lit:.35});},
-  Apartment(){front("Apartment",{wall:[.80,.78,.72],x0:.22,x1:2.98,y0:.42,y1:2.82,bars:3,glass:[.15,.19,.21],rail:1,lit:.5});},
+  Tile(){front("Tile",{wall:[.72,.70,.65],x0:.5,x1:2.7,y0:.85,y1:2.6,bars:2,glass:[.23,.29,.34],tile:1,sill:1,lit:.4});},
+  Glass(){front("Glass",{wall:[.20,.23,.26],x0:.05,x1:3.15,y0:.06,y1:3.24,bars:2,glass:[.36,.45,.51],spandrel:1,lit:.35});},
+  Apartment(){front("Apartment",{wall:[.80,.78,.72],x0:.22,x1:2.98,y0:.42,y1:2.82,bars:3,glass:[.25,.31,.35],rail:1,lit:.5});},
   // 2 m of pavement in small interlocking blocks.
   Pavers(){
     const n=1024,m=new Float32Array(n*n*5);
@@ -384,12 +386,12 @@ const all={
     const k=.90+.12*mid+.09*(grit-.5)-.07*(1-smooth(.12,.3,foot[0]))*smooth(.4,.6,fbm(u,v,8,8,2,117));return [c[0]*k,c[1]*k,c[2]*k];});},
   // 64 m of a wood seen from above: crowns of several kinds, gaps between them in the dark.
   Forest(){
-    const crown=(u,v)=>{const w=.006*(fbm(u,v,30,30,2,95)-.5),c=cells(u+w,v-w,15,15,91),d=cells(u,v,27,27,97),a=1-smooth(.1,.75,c[0]),b=1-smooth(.1,.7,d[0]),leaf=fbm(u,v,130,130,3,99);
+    const crown=(u,v)=>{const w=.006*(fbm(u,v,30,30,2,95)-.5),c=cells(u+w,v-w,19,19,91),d=cells(u,v,34,34,97),a=1-smooth(.1,.75,c[0]),b=1-smooth(.1,.7,d[0]),leaf=fbm(u,v,130,130,3,99);
       const big=a*(.75+.5*c[2]),low=.62*b;return big>low?[big,c[2],leaf]:[low,d[2],leaf];};
     color("Forest",1024,1024,(u,v)=>{
-      const [h,id,leaf]=crown(u,v),big=fbm(u,v,3,3,3,101);let c=id<.3?[.115,.170,.085]:id<.62?[.185,.235,.095]:id<.86?[.235,.265,.110]:[.300,.255,.110];
-      c=mix3(c,[.20,.235,.10],.35*smooth(.35,.65,big));const k=(.34+.72*smooth(.02,.9,h))*(.62+.76*leaf);return [c[0]*k,c[1]*k,c[2]*k];});
-    detail("ForestNormal",1024,64,(u,v)=>{const [h,,leaf]=crown(u,v);return [2.6*h+.5*leaf,0,0];},true);},
+      const [h,id,leaf]=crown(u,v),big=fbm(u,v,3,3,3,101);let c=id<.3?[.125,.190,.100]:id<.62?[.170,.240,.110]:id<.9?[.205,.265,.120]:[.245,.275,.130];
+      c=mix3(c,[.180,.240,.110],.35*smooth(.35,.65,big));const k=(.52+.54*smooth(.02,.9,h))*(.62+.76*leaf);return [c[0]*k,c[1]*k,c[2]*k];});
+    detail("ForestNormal",1024,64,(u,v)=>{const [h,,leaf]=crown(u,v);return [1.9*h+.9*leaf,0,0];},true);},
   // Water on the road as HDRP/Lit reads it: metal, light, share of the fine grain, smoothness.
   PuddleMask(){color("PuddleMask",1024,1024,(u,v)=>{const f=fbm(u,v,5,5,5,71),w=smooth(.545,.60,f),damp=fbm(u,v,14,14,3,75);return [0,1,1-w,mix(.60+.16*damp,.96,w)];});},
   // The same for the ruts of the dirt road, and for the gutter: water stands at the kerb, u = 0.
