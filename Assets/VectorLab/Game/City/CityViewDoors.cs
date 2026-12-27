@@ -41,7 +41,7 @@ namespace VectorLab.Research
         private bool DoorPalmFor(CityLife.Person q,double heading,out Vector3 palm,out Vector3 into,out bool left)
         {
             palm=into=default;left=false;int at=q.Taken>=0?q.Taken:life.ShopOf(q);if(at<0||!doors.TryGetValue(at,out var d))return false;
-            if(!PalmOn(d,q.Position.X,q.Position.Z,out palm,out into,out left,out _))return false;
+            if(!PalmOn(d,q.Position.X,q.Position.Z,out palm,out into,out left,out float ahead)||ahead<-.15f)return false;
             return Math.Cos(heading)*into.x+Math.Sin(heading)*into.z>.25;
         }
         public float DoorOpen(int place)=>doors.TryGetValue(place,out var d)?d.Open:0;

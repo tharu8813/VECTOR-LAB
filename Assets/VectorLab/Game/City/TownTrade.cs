@@ -48,6 +48,7 @@ namespace VectorLab.Research
         public static readonly TownItem[] Bakery={I("소금빵","Salt bread",3200,TownItem.Look.Bread,1),I("크루아상","Croissant",3900,TownItem.Look.Bread,1),I("생크림 케이크","Cream cake",6500,TownItem.Look.Cake,2),I("우유","Milk",2500,TownItem.Look.Water,1)};
         public static readonly TownItem[] Pub={I("황금 치킨","Fried chicken",19000,TownItem.Look.Chicken,11),I("생맥주","Draught beer",4500,TownItem.Look.Beer,2),I("감자튀김","Fries",6000,TownItem.Look.Fries,6),I("콜라","Cola",2500,TownItem.Look.Cola,1)};
         public static readonly TownItem[] School={I("오늘의 급식","Lunch of the day",5500,TownItem.Look.Rice,4),I("국수","Noodles",4500,TownItem.Look.Noodles,5),I("샌드위치","Sandwich",3500,TownItem.Look.Bread,2),I("우유","Milk",1000,TownItem.Look.Water,1),I("과일 컵","Fruit",2000,TownItem.Look.Fruit,1)};
+        public static readonly TownItem[] Sushi={I("모둠 초밥","Assorted sushi",14000,TownItem.Look.Rice,6),I("연어 초밥","Salmon sushi",15000,TownItem.Look.Rice,6),I("돈코츠 라멘","Tonkotsu ramen",10000,TownItem.Look.Noodles,5),I("수타 우동","Udon noodles",8500,TownItem.Look.Noodles,5),I("녹차","Green tea",2000,TownItem.Look.Water,1)};
         public static readonly TownItem[] FoodCourt={Korean[1],Burger[0],Snacks[0],Kitchen[0],Burger[5],Coffee[0]};
         public static readonly TownItem[] Fridge={I("생수","Water",0,TownItem.Look.Water),I("사과","Apple",0,TownItem.Look.Fruit),I("김밥 한 줄","Gimbap",0,TownItem.Look.Gimbap),I("콜라","Cola",0,TownItem.Look.Cola)};
         // What the halls serve; null where there is nothing to eat.
@@ -56,18 +57,34 @@ namespace VectorLab.Research
             switch(fit)
             {
                 case ShopRooms.Fit.Burger:case ShopRooms.Fit.BurgerUp:return Burger;case ShopRooms.Fit.Coffee:case ShopRooms.Fit.CoffeeUp:case ShopRooms.Fit.Roof:case ShopRooms.Fit.BookCafe:case ShopRooms.Fit.BookUp:case ShopRooms.Fit.Cafe:return Coffee;case ShopRooms.Fit.Korean:case ShopRooms.Fit.Food:return Korean;
-                case ShopRooms.Fit.Kitchen:return Kitchen;case ShopRooms.Fit.Snacks:return Snacks;case ShopRooms.Fit.Bakery:return Bakery;case ShopRooms.Fit.Pub:return Pub;case ShopRooms.Fit.School:case ShopRooms.Fit.Campus:return School;case ShopRooms.Fit.FoodCourt:case ShopRooms.Fit.Hyper:return FoodCourt;default:return null;
+                case ShopRooms.Fit.Sushi:return Sushi;case ShopRooms.Fit.Kitchen:return Kitchen;case ShopRooms.Fit.Snacks:return Snacks;case ShopRooms.Fit.Bakery:return Bakery;case ShopRooms.Fit.Pub:return Pub;case ShopRooms.Fit.School:case ShopRooms.Fit.Campus:return School;case ShopRooms.Fit.FoodCourt:case ShopRooms.Fit.Hyper:return FoodCourt;default:return null;
             }
         }
         private static readonly TownItem[] crisps={I("새우 과자","Prawn crackers",1500,TownItem.Look.Snack),I("감자칩","Crisps",1700,TownItem.Look.Snack),I("초코 비스킷","Chocolate biscuits",2200,TownItem.Look.Snack)},ramen={I("봉지라면 5개","Ramen, five packs",4300,TownItem.Look.Box),I("즉석밥","Instant rice",1800,TownItem.Look.Rice),I("시리얼","Cereal",5900,TownItem.Look.Box)},
             tins={I("콜라","Cola",1500,TownItem.Look.Cola),I("캔커피","Tinned coffee",1200,TownItem.Look.Coffee),I("참치 통조림","Tuna",2900,TownItem.Look.Box)},bottles={I("생수","Water",950,TownItem.Look.Water),I("오렌지 주스","Orange juice",3200,TownItem.Look.Water),I("간장","Soy sauce",4500,TownItem.Look.Box)},cups={I("컵라면","Cup noodles",1300,TownItem.Look.Noodles),I("요구르트","Yoghurt",1900,TownItem.Look.Ice)},
             boxes={I("칫솔 세트","Toothbrushes",4900,TownItem.Look.Box),I("비누","Soap",2500,TownItem.Look.Box),I("반창고","Plasters",2000,TownItem.Look.Box)},house={I("주방 세제","Washing-up liquid",3800,TownItem.Look.Box),I("세탁 세제","Washing powder",9800,TownItem.Look.Box),I("샴푸","Shampoo",6900,TownItem.Look.Box)},cold={I("삼각김밥","Rice ball",1500,TownItem.Look.Gimbap),I("우유","Milk",2900,TownItem.Look.Water),I("아이스크림","Ice cream",1200,TownItem.Look.Ice),I("맥주","Beer",2700,TownItem.Look.Beer)},
             fruit={I("사과","Apple",1500,TownItem.Look.Fruit),I("귤 한 봉지","Tangerines",5900,TownItem.Look.Fruit),I("배추","Cabbage",4500,TownItem.Look.Box),I("토마토","Tomatoes",3900,TownItem.Look.Fruit)},books={I("소설","Novel",15000,TownItem.Look.Book),I("만화책","Comic",7000,TownItem.Look.Book),I("지도책","Atlas",12000,TownItem.Look.Book)},cloth={I("티셔츠","T-shirt",19000,TownItem.Look.Cloth),I("니트","Jumper",49000,TownItem.Look.Cloth),I("운동화","Trainers",79000,TownItem.Look.Cloth)},
-            drugs={I("감기약","Cold medicine",5000,TownItem.Look.Medicine),I("비타민 음료","Vitamin drink",1500,TownItem.Look.Water),I("반창고","Plasters",2000,TownItem.Look.Box)},flowers={I("장미 다발","Roses",15000,TownItem.Look.Flowers),I("해바라기","Sunflower",6000,TownItem.Look.Flowers),I("작은 화분","Pot plant",9000,TownItem.Look.Flowers)};
+            drugs={I("감기약","Cold medicine",5000,TownItem.Look.Medicine),I("비타민 음료","Vitamin drink",1500,TownItem.Look.Water),I("반창고","Plasters",2000,TownItem.Look.Box)},flowers={I("장미 다발","Roses",15000,TownItem.Look.Flowers),I("해바라기","Sunflower",6000,TownItem.Look.Flowers),I("작은 화분","Pot plant",9000,TownItem.Look.Flowers)},
+            stationery={I("노트","Notebook",2500,TownItem.Look.Book),I("볼펜 세트","Pen set",3500,TownItem.Look.Box),I("색지 묶음","Craft paper",4000,TownItem.Look.Box)},
+            pet={I("반려동물 간식","Pet treats",6500,TownItem.Look.Snack),I("사료 1kg","Pet food 1kg",12000,TownItem.Look.Box),I("장난감 공","Toy ball",4500,TownItem.Look.Box)},
+            tech={I("충전 케이블","Charging cable",9000,TownItem.Look.Box),I("보조배터리","Power bank",29000,TownItem.Look.Box),I("휴대폰 케이스","Phone case",15000,TownItem.Look.Box)},
+            optics={I("안경 닦이 세트","Lens care kit",3000,TownItem.Look.Box),I("블루라이트 안경","Blue-light glasses",35000,TownItem.Look.Box),I("선글라스","Sunglasses",49000,TownItem.Look.Box)},
+            music={I("기타 줄 세트","Guitar strings",12000,TownItem.Look.Box),I("LP 레코드","Vinyl LP",38000,TownItem.Look.Book),I("피크 세트","Pick set",4000,TownItem.Look.Box)},
+            hardware={I("드라이버 세트","Screwdriver set",14000,TownItem.Look.Box),I("페인트 1L","Paint 1L",18000,TownItem.Look.Box),I("절연 테이프","Insulation tape",2500,TownItem.Look.Box)},
+            laundry={I("세탁 세제 1회분","Single detergent",1000,TownItem.Look.Box),I("섬유유연제","Fabric softener",1000,TownItem.Look.Box),I("건조기 시트","Dryer sheet",1000,TownItem.Look.Box)},
+            gym={I("이온음료","Sports drink",2000,TownItem.Look.Water),I("단백질 바","Protein bar",2500,TownItem.Look.Snack),I("운동 수건","Gym towel",6000,TownItem.Look.Cloth)},
+            photo={I("네컷 앨범","Photo album",8000,TownItem.Look.Book),I("미니 액자","Mini frame",5000,TownItem.Look.Box),I("포토 스티커","Photo stickers",3000,TownItem.Look.Box)},
+            hair={I("헤어 에센스","Hair essence",16000,TownItem.Look.Box),I("브러시","Hairbrush",8000,TownItem.Look.Box),I("헤어 왁스","Hair wax",12000,TownItem.Look.Box)};
         // What lies on a shelf, by the picture of its goods in Goods.png and the shop it stands in.
         public static TownItem[] Shelf(int sheet,ShopRooms.Fit fit)
         {
-            if(fit==ShopRooms.Fit.Pharmacy)return drugs;if(fit==ShopRooms.Fit.Flowers)return flowers;
+            switch(fit)
+            {
+                case ShopRooms.Fit.Pharmacy:return drugs;case ShopRooms.Fit.Flowers:return flowers;case ShopRooms.Fit.Bakery:return Bakery;
+                case ShopRooms.Fit.Stationery:return stationery;case ShopRooms.Fit.Pet:return pet;case ShopRooms.Fit.Electronics:return tech;
+                case ShopRooms.Fit.Optician:return optics;case ShopRooms.Fit.Music:return music;case ShopRooms.Fit.Hardware:return hardware;
+                case ShopRooms.Fit.Laundry:return laundry;case ShopRooms.Fit.Gym:return gym;case ShopRooms.Fit.Photo:return photo;case ShopRooms.Fit.Hair:return hair;
+            }
             switch(sheet){case 16:return crisps;case 17:return ramen;case 18:return tins;case 19:return bottles;case 20:return cups;case 21:return boxes;case 22:return house;case 23:case 24:case 25:return books;case 26:case 27:return cold;case 28:case 29:case 30:case 31:case 56:case 57:case 58:return cloth;case 32:case 33:case 34:case 35:return fruit;default:return crisps;}
         }
     }
