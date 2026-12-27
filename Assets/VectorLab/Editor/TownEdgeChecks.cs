@@ -62,6 +62,16 @@ namespace VectorLab
                 }
             }
             Require(overlaps==0,F($"{overlaps} overlapping shop pairs in {SpatialCity.Current}, first at {firstOverlap}"));
+            // What is in a shop stays in it: nothing passes the front of the house, 0.3 m before the window, and into the walls it goes only a little.
+            var seen=new Dictionary<ShopRooms.Fit,int>();var out_=new List<string>();
+            foreach(var r in rooms)
+            {
+                if(r.Hall!=null)continue;seen.TryGetValue(r.Fit,out int n);if(n>=16)continue;seen[r.Fit]=n+1;var room=r.Fill();float wide=r.Hi-r.Lo,most=0;Vector3 worst=default;
+                foreach(var b in new[]{room.Mesh,room.Signs,room.Boards})foreach(var v in b.ToMesh().Vertices)
+                {float over=Math.Max(-v.z-.22f,Math.Max(Math.Max(-v.x,v.x-wide),Math.Max(v.z-r.Depth,v.y-r.Tall))-.38f);if(over>most){most=over;worst=v;}}
+                if(most>.12f)out_.Add(F($"{r.Fit} at {r.Middle}: {most:F2} m out at {worst}"));
+            }
+            Require(seen.Count>=20&&out_.Count==0,F($"Things reach out of {out_.Count} shops of {SpatialCity.Current}: {string.Join(" | ",out_.Take(6))}"));
             Debug.Log(F($"VECTOR LAB SHOP ROOMS PASS | {SpatialCity.Current}: {shops} shops, no wall or shop overlap in any of them"));
         }
         private static void Edge()

@@ -14,7 +14,7 @@ namespace VectorLab.Research
             // Bare concrete floor, unfinished plaster/brick walls, dark exposed ceiling.
             Shell(3,sign%2==0?4:14,4,9,1.2f,Graphite);
             // Exposed ceiling pipes and unlit fluorescent housings.
-            o=Vector3.zero;along=Vector3.right;out_=Vector3.back;ghost=true;
+            o=new Vector3(0,0,D);along=Vector3.right;out_=Vector3.back;ghost=true;
             for(int i=0;i<2;i++)
             {
                 float x=(i+.5f)*W*.5f;
