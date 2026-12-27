@@ -170,7 +170,7 @@ namespace VectorLab.Research
                 var at=StationLamp(SpatialCityStation.Sites[0],i);
                 station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down,i<4);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
-            BuildHalls(lights);
+            BuildHalls(lights);BuildModels();
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
         // Lamps beyond those with a light of their own shine as pools on the road, all in one mesh.

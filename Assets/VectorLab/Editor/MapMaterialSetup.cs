@@ -10,7 +10,7 @@ namespace VectorLab
     public sealed class MapMaterialSetup:AssetPostprocessor
     {
         public const string Folder="Assets/VectorLab/Game/Hdrp/Resources/Surfaces/";
-        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/",Street="Assets/VectorLab/Game/City/Resources/Street/";
+        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/",Street="Assets/VectorLab/Game/City/Resources/Street/",Seoul="Assets/VectorLab/Game/City/Resources/Seoul/";
         private void OnPreprocessTexture()
         {
             if(assetPath.StartsWith(People,StringComparison.Ordinal))
@@ -24,6 +24,12 @@ namespace VectorLab
             {
                 var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("Normal");picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps&&!assetPath.Contains("Mask");
                 picture.npotScale=TextureImporterNPOTScale.None;picture.maxTextureSize=4096;picture.anisoLevel=4;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;
+            }
+            if(assetPath.StartsWith(Seoul,StringComparison.Ordinal))
+            {
+                var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("Normal"),cutOut=assetPath.Contains("Leaves")||assetPath.Contains("Grille");
+                picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps&&!assetPath.Contains("Mask");picture.maxTextureSize=4096;picture.anisoLevel=assetPath.Contains("Things")||cutOut?4:9;
+                picture.mipMapsPreserveCoverage=cutOut;picture.alphaTestReferenceValue=.5f;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;
             }
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
@@ -114,6 +120,16 @@ namespace VectorLab
             Cut(Make("Storefront","Storefront",0,.42f),false);Cut(Make("WindowText","WindowText",0,.3f),false);Picture("Goods");
             Texture2D Things(string file){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(Street+file);if(t==null)throw new InvalidOperationException("Missing picture "+file);return t;}
             var things=Make("Street","Paint",0,1);things.SetTexture("_BaseColorMap",Things("Street.jpg"));things.SetTexture("_NormalMap",Things("StreetNormal.jpg"));things.SetTexture("_MaskMap",Things("StreetMask.png"));
+            // Models and photographed walls of the streets made over, see tools/SeoulImport.
+            Texture2D Shot(string file){var t=AssetDatabase.LoadAssetAtPath<Texture2D>(Seoul+file);if(t==null)throw new InvalidOperationException("Missing picture "+file);return t;}
+            Material Photo(string name,float metres,bool mask)
+            {
+                var m=Make("Seoul"+name,"Paint",metres,mask?1:.16f);m.SetTexture("_BaseColorMap",Shot(name+".jpg"));m.SetTexture("_NormalMap",Shot(name+"Normal.jpg"));if(mask)m.SetTexture("_MaskMap",Shot(name+"Mask.png"));return m;
+            }
+            Photo("Things",0,true);Photo("Trunk",0,false);
+            foreach(var wall in new[]{("LongTile",2f),("SquareTile",2f),("RedBrick",1f),("Stucco",2f),("Plaster",2.6f),("Granite",1.8f)})Cast(Photo(wall.Item1,wall.Item2,true),1/3.2f,1/1.6f);
+            var sprigs=Make("SeoulLeaves","Paint",0,.24f);sprigs.SetTexture("_BaseColorMap",Shot("Leaves.png"));Leaf(sprigs);
+            var wire=Make("SeoulGrille","Paint",0,.4f);wire.SetTexture("_BaseColorMap",Shot("Grille.png"));Cut(wire,true);
             var blocks=Make("Pavers","Pavers",2,.26f,"CastDetail",normal:"PaversNormal");Cast(blocks,1/2f,1);blocks.SetFloat("_DetailNormalScale",.8f);
             Make("Tactile","Tactile",.6f,.24f,normal:"TactileNormal");Make("Wood","Wood",1.2f,.34f,normal:"WoodNormal");Make("Veneer","Veneer",.5f,.58f,normal:"VeneerNormal");
             Make("Cobbles","Cobbles",1,.22f,normal:"CobblesNormal").SetTextureScale("_BaseColorMap",new Vector2(1,.5f));

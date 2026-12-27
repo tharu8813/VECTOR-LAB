@@ -41,6 +41,13 @@ namespace VectorLab.Research
             new Stop{Name="47-old-centre",Map=SpatialMap.Seoul,Eye=new Vector3(976,1.8f,60),Aim=new Vector3(974,3,130)},
             new Stop{Name="48-road-up",Map=SpatialMap.Seoul,Eye=new Vector3(229.5f,31.5f,800),Aim=new Vector3(222,35,870)},
             new Stop{Name="49-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(-108,107.8f,846),Aim=new Vector3(-84,109,858)},
+            // The shopping street of the old town, made over with models; -vector-old-street shows it as it was.
+            new Stop{Name="50-street",Map=SpatialMap.Seoul,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,4.6f,-56)},
+            new Stop{Name="51-street-front",Map=SpatialMap.Seoul,Eye=new Vector3(936,1.8f,-58.6f),Aim=new Vector3(921,4.6f,-70)},
+            new Stop{Name="52-street-walk",Map=SpatialMap.Seoul,Eye=new Vector3(905.5f,1.75f,-51.4f),Aim=new Vector3(930,2.6f,-51.2f)},
+            new Stop{Name="53-street-tree",Map=SpatialMap.Seoul,Eye=new Vector3(908.5f,1.7f,-58),Aim=new Vector3(913,4.6f,-53)},
+            new Stop{Name="54-street-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,4.6f,-56)},
+            new Stop{Name="55-street-far",Map=SpatialMap.Seoul,Eye=new Vector3(850,2,-61.6f),Aim=new Vector3(930,5,-60)},
             new Stop{Name="01-store",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,3.6f,-55)},
             new Stop{Name="02-avenue",Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
             new Stop{Name="03-park",Eye=new Vector3(-50,1.7f,63),Aim=new Vector3(-50,1.1f,76)},

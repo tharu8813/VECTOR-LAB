@@ -96,7 +96,7 @@ namespace VectorLab
                 }
                 Require(turned<=p.Mesh.High.Length/3*.02f,"Modelled things point outward: "+turned+" of "+p.Mesh.High.Length/3);
             }
-            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part)||(part==SpatialCityScenery.Part.GuideSign||part==SpatialCityScenery.Part.TowerGlazing)&&!SpatialCity.Seoul,"Every material is used: "+part);
+            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part)||(part==SpatialCityScenery.Part.GuideSign||part==SpatialCityScenery.Part.TowerGlazing||part>=SpatialCityScenery.Part.WallLongTile)&&!SpatialCity.Seoul,"Every material is used: "+part);
             int posts=0;foreach(var c in SpatialCity.Crossings)if(c.Walkers)posts+=2*c.Arms;
             Require(signs==posts&&shops>200,"Signals and shops: "+signs+" "+posts+" "+shops);
             if(!SpatialCity.Seoul)for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(SpatialCity.CrossingAt(SpatialCity.AvenueX,SpatialCity.AvenueZ).Id,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");

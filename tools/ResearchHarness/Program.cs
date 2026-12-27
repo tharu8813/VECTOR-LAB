@@ -200,6 +200,7 @@ internal static class Program
         yield return ("town-map",VectorLab.CityChecks.Map);
         yield return ("town-shapes",VectorLab.CityChecks.Shapes);
         yield return ("town-switch",VectorLab.CityChecks.Switch);
+        yield return ("town-rebuilt",VectorLab.RebuiltStreetChecks.Run);
         yield return ("town-seoul-map",VectorLab.CityChecks.SeoulMap);
         yield return ("town-seoul-traffic",VectorLab.CityChecks.SeoulTraffic);
         yield return ("town-seoul-ring",VectorLab.CityChecks.SeoulRing);

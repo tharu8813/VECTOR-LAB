@@ -265,14 +265,16 @@ namespace VectorLab.Research
                 for(int k=0;k<count&&from+k<bays;k++)Lettering(B(Part.WindowText),side,plane,a0+(from+k+.5f)*bay,y,wide,text,.02f-(f<DeepFloors?OpeningOf(h.Style).Deep:0));
             }
             if(h.Style==Style.Glass||h.Floors>9)return;
-            if(!flats)for(int f=0;f<h.Floors;f++)for(int k=0;k<bays;k++)
+            bool photo=Rebuilt(h);
+            // Streets made over have models for these, see DressWall.
+            if(!flats&&!photo)for(int f=0;f<h.Floors;f++)for(int k=0;k<bays;k++)
             {
                 if(dice.Next()>.2f)continue;float a=a0+(k+.5f)*bay+dice.Range(-.5f,.5f),y=upper+f*FloorHeight+.24f;
                 Clad(b,side,plane,a-.40f,a+.40f,y,y+.56f,.06f,.36f,16,0,true,2);foreach(float e in new[]{-.3f,.27f})B(Part.Metal).Ledge(side,plane,a+e,a+e+.03f,y-.04f,y,0,.38f);
                 Clad(b,side,plane,a+.42f,a+.46f,y+.2f,Math.Min(h.Top,y+1.0f),0,.045f,2);
             }
             // Rain pipes at the ends and a yellow gas pipe with its meters.
-            foreach(float a in new[]{a0+.12f,a1-.12f}){B(Part.Metal).Rod(On(side,plane,a,.075f,upper),On(side,plane,a,.075f,h.Top),.045f,.045f,7,false);for(float y=upper+.6f;y<h.Top;y+=2.4f)B(Part.Metal).Ledge(side,plane,a-.07f,a+.07f,y,y+.04f,0,.13f);}
+            if(!photo)foreach(float a in new[]{a0+.12f,a1-.12f}){B(Part.Metal).Rod(On(side,plane,a,.075f,upper),On(side,plane,a,.075f,h.Top),.045f,.045f,7,false);for(float y=upper+.6f;y<h.Top;y+=2.4f)B(Part.Metal).Ledge(side,plane,a-.07f,a+.07f,y,y+.04f,0,.13f);}
             if(h.Seed%3!=0)
             {
                 float a=a0+Math.Max(1,h.Seed%bays)*bay;B(Part.LineYellow).Rod(On(side,plane,a,.05f,upper+.1f),On(side,plane,a,.05f,h.Top-1.2f),.018f,.018f,6);

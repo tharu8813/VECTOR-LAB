@@ -20,9 +20,12 @@ namespace VectorLab.Research
         };
         // Higher up nobody sees the depth any more.
         private const int DeepFloors=9;
-        private static void Front(MapBuilder b,MapBuilder trim,Style style,int side,float plane,float a0,float a1,float from,int floors,int bays,float u0,float v0)
+        private static void Front(MapBuilder b,MapBuilder trim,Style style,int side,float plane,float a0,float a1,float from,int floors,int bays,float u0,float v0,MapBuilder photo=null)
         {
             var o=OpeningOf(style);int deep=o.Deep>0?Math.Min(floors,DeepFloors):0;float top=from+floors*FloorHeight,cut=from+deep*FloorHeight,w=(a1-a0)/bays,scale=w/BayWidth,inner=plane+(side%2==0?o.Deep:-o.Deep);
+            // The wall itself, from the picture of the front or from a photograph in metres.
+            void Face(float l,float r,float y0,float y1,float ul,float ur,float vl,float vh){if(photo!=null)photo.Wall(side,plane,l,r,y0,y1,l,r,y0,y1);else b.Wall(side,plane,l,r,y0,y1,ul,ur,vl,vh);}
+            void Edge(Vector3 p,Vector3 q,Vector3 r,Vector3 s,Vector3 way,Vector3 tp,Vector3 tq,Vector3 tr,Vector3 ts){if(photo!=null)photo.Quad(p,q,r,s,way);else b.Quad(p,q,r,s,way,tp,tq,tr,ts);}
             if(deep<floors)b.Wall(side,plane,a0,a1,cut,top,u0,u0+bays/4f,v0+deep/4f,v0+floors/4f);
             if(deep==0)return;
             // All panes at once; the wall hides the rest.
@@ -31,13 +34,13 @@ namespace VectorLab.Research
             for(int f=0;f<=deep;f++)
             {
                 float low=f==0?from:from+(f-1)*FloorHeight+o.Y1,high=f==deep?cut:from+f*FloorHeight+o.Y0;
-                b.Wall(side,plane,a0,a1,low,high,u0,u0+bays/4f,f==0?v0:V(f-1,o.Y1),f==deep?v0+deep/4f:V(f,o.Y0));
+                Face(a0,a1,low,high,u0,u0+bays/4f,f==0?v0:V(f-1,o.Y1),f==deep?v0+deep/4f:V(f,o.Y0));
                 if(f==deep)break;
                 float y0=from+f*FloorHeight+o.Y0,y1=from+f*FloorHeight+o.Y1;
                 for(int k=0;k<=bays;k++)
                 {
                     float l=k==0?a0:A(k-1,o.X1),r=k==bays?a1:A(k,o.X0);
-                    b.Wall(side,plane,l,r,y0,y1,k==0?u0:U(k-1,o.X1),k==bays?u0+bays/4f:U(k,o.X0),V(f,o.Y0),V(f,o.Y1));
+                    Face(l,r,y0,y1,k==0?u0:U(k-1,o.X1),k==bays?u0+bays/4f:U(k,o.X0),V(f,o.Y0),V(f,o.Y1));
                 }
                 Vector3 P(float a,float y,bool back)=>side<2?new Vector3(back?inner:plane,y,a):new Vector3(a,y,back?inner:plane);
                 var along=side<2?Vector3.forward:Vector3.right;const float strip=.09f;
@@ -47,10 +50,10 @@ namespace VectorLab.Research
                     foreach(bool left in new[]{true,false})
                     {
                         float a=left?l:r,near=left?U(k,o.X0-strip):U(k,o.X1+strip),edge=left?U(k,o.X0):U(k,o.X1);
-                        b.Quad(P(a,y0,false),P(a,y1,false),P(a,y1,true),P(a,y0,true),left?along:-along,new Vector3(near,V(f,o.Y0),0),new Vector3(near,V(f,o.Y1),0),new Vector3(edge,V(f,o.Y1),0),new Vector3(edge,V(f,o.Y0),0));
+                        Edge(P(a,y0,false),P(a,y1,false),P(a,y1,true),P(a,y0,true),left?along:-along,new Vector3(near,V(f,o.Y0),0),new Vector3(near,V(f,o.Y1),0),new Vector3(edge,V(f,o.Y1),0),new Vector3(edge,V(f,o.Y0),0));
                     }
-                    b.Quad(P(l,y1,false),P(r,y1,false),P(r,y1,true),P(l,y1,true),Vector3.down,new Vector3(U(k,o.X0),V(f,o.Y1+strip),0),new Vector3(U(k,o.X1),V(f,o.Y1+strip),0),new Vector3(U(k,o.X1),V(f,o.Y1),0),new Vector3(U(k,o.X0),V(f,o.Y1),0));
-                    b.Quad(P(l,y0,false),P(r,y0,false),P(r,y0,true),P(l,y0,true),Vector3.up,new Vector3(U(k,o.X0),V(f,o.Y0-strip),0),new Vector3(U(k,o.X1),V(f,o.Y0-strip),0),new Vector3(U(k,o.X1),V(f,o.Y0),0),new Vector3(U(k,o.X0),V(f,o.Y0),0));
+                    Edge(P(l,y1,false),P(r,y1,false),P(r,y1,true),P(l,y1,true),Vector3.down,new Vector3(U(k,o.X0),V(f,o.Y1+strip),0),new Vector3(U(k,o.X1),V(f,o.Y1+strip),0),new Vector3(U(k,o.X1),V(f,o.Y1),0),new Vector3(U(k,o.X0),V(f,o.Y1),0));
+                    Edge(P(l,y0,false),P(r,y0,false),P(r,y0,true),P(l,y0,true),Vector3.up,new Vector3(U(k,o.X0),V(f,o.Y0-strip),0),new Vector3(U(k,o.X1),V(f,o.Y0-strip),0),new Vector3(U(k,o.X1),V(f,o.Y0),0),new Vector3(U(k,o.X0),V(f,o.Y0),0));
                     // The stone under it throws the rain, and a shadow, clear of the wall.
                     if(o.Sill&&f<6)trim.Ledge(side,plane,l-.07f,r+.07f,y0-.075f,y0-.004f,0,.075f);
                 }
