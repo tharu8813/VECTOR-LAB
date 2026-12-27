@@ -112,6 +112,13 @@ namespace VectorLab.Research
             gripHand??=new GripHand(who,who.Shapes[0],false);var hand=bones[(int)TownPeople.Bone.RightHand];var space=root.transform.parent;
             bar=space.InverseTransformPoint(hand.TransformPoint(gripHand.Along*gripHand.BarAlong+gripHand.Palm*(GripHand.BarOut+radius-GripHand.BarRadius)));way=space.InverseTransformDirection(hand.TransformDirection(gripHand.Across));along=space.InverseTransformDirection(hand.TransformDirection(gripHand.Along));
         }
+        // A palm on a door: where, in the frame the figure stands in, the way it pushes, and which hand; null lets it go.
+        private Vector3? pressAim;private Vector3 pressInto,pressAt,pressWay;private bool pressLeft;private float pressShare;private GripHand pressHandL,pressHandR;
+        public float PressShare=>pressShare;
+        public bool PressLeft=>pressLeft;
+        // The right hand has something else to do.
+        public bool RightBusy=>holds||grips||handAim.HasValue||handShare>.05f||gripShare>.05f;
+        public void Press(Vector3? at,Vector3 into=default,bool left=false){pressAim=at;if(at.HasValue){pressInto=into;if(pressShare<=0)pressLeft=left;}}
         private static Vector3 Nearer(Vector3 from,Vector3 to,float share,float dt)=>share<.02f?to:from+(to-from)*(1-Mathf.Exp(-11*dt));
         public Vector3 InFront(Vector3 local)=>root.transform.localPosition+root.transform.localRotation*local;
         // The palm of the right hand as it was drawn last, and the way the figure looks.
@@ -185,7 +192,7 @@ namespace VectorLab.Research
             Close(0,Mathf.Max(holds?.55f:0,gripShare*.86f));if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
             float body=sits?(float)ground(x,z):stance.Body;
             // One hand cannot hold two things.
-            float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue&&!grips;var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));var unface=Quaternion.Inverse(face);
+            float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue&&!grips&&pressShare<=0;var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));var unface=Quaternion.Inverse(face);
             if(handAim.HasValue)handAt=Nearer(handAt,unface*(handAim.Value-stand),handShare,dt);handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);
             if(handShare>0)
             {
@@ -207,6 +214,12 @@ namespace VectorLab.Research
                 pose.Hand(turns,pelvis,leftAt,leftShare*leftShare*(3-2*leftShare),true);
             }
             if(lying<=0)ArmRoom.Of(who).Keep(turns,pelvis);
+            // In its own numbers once let go, so that the hand comes down beside them.
+            if(pressAim.HasValue){pressAt=unface*(pressAim.Value-stand);pressWay=unface*pressInto;}pressShare=Mathf.MoveTowards(pressShare,pressAim.HasValue&&lying<=0&&!sits?1:0,dt*(pressAim.HasValue?3.6f:3));
+            if(pressShare>0)
+            {
+                var hand=pressLeft?pressHandL??=new GripHand(who,who.Shapes[0],true):pressHandR??=new GripHand(who,who.Shapes[0],false);pose.Press(turns,pelvis,pressAt,pressWay,hand,pressShare*pressShare*(3-2*pressShare),pressLeft);
+            }
             if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
             if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
             root.transform.localPosition=new Vector3((float)x,body,(float)z);

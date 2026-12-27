@@ -22,6 +22,9 @@ namespace VectorLab.Research
                 switch(name)
                 {
                     case "ride":return p.Bike!=null&&p.Bike.On&&p.Velocity.Length>2.5&&Free(p);case "ridestop":return p.Bike!=null&&p.Bike.On&&p.Doing==CityLife.Doing.Wait;case "parked":return p.Bike!=null&&!p.Bike.On&&p.Within;case "run":return p.Runner&&p.Velocity.Length>2.3&&Free(p);
+                    case "text":return cityView.KindOf(p)==TownPeople.Kind.Text&&!p.Within&&p.Bike==null&&p.Load!=CityLife.Load.Box&&p.Load!=CityLife.Load.Cup;case "call":return cityView.KindOf(p)==TownPeople.Kind.Phone&&!p.Within&&p.Bike==null&&p.Load!=CityLife.Load.Box&&p.Load!=CityLife.Load.Cup;
+                    // Several at one kerb before a red figure.
+                    case "queue":{if(p.Doing!=CityLife.Doing.Wait)return false;int n=0;foreach(var o in cityLife.People)if(o.Doing==CityLife.Doing.Wait&&(o.Position-p.Position).Length<5)n++;return n>=5;}
                     case "box":return p.Load==CityLife.Load.Box&&Free(p);case "pack":return p.Load==CityLife.Load.Pack&&Free(p);case "bag":return p.Load==CityLife.Load.Bag&&Free(p);case "cup":return p.Load==CityLife.Load.Cup&&Free(p);
                     case "eat":return p.Act==CityLife.Act.Table&&p.Seat>=1&&p.Eats&&p.Aim==CityLife.Aim.Meal;case "coffee":return p.Act==CityLife.Act.Table&&p.Seat>=1&&p.Aim==CityLife.Aim.Coffee;case "pub":return p.Act==CityLife.Act.Table&&p.Seat>=1&&p.Aim==CityLife.Aim.Pub;case "pair":return p.Act==CityLife.Act.Table&&p.Seat>=1&&p.With!=null&&p.With.Act==CityLife.Act.Table&&p.With.Seat>=1;
                     case "shelf":return p.Act==CityLife.Act.Browse;case "till":return p.Act==CityLife.Act.Serve;case "stairs":return p.Within&&p.Depth<-.8&&p.Act==CityLife.Act.None;case "await":return p.Act==CityLife.Act.Await;case "bench":return p.Act==CityLife.Act.Sit&&p.Seat>=1;case "drunk":return cityLife.Tipsy(p)&&Free(p);
@@ -41,10 +44,10 @@ namespace VectorLab.Research
                     var q=who.Position;double heading=who.Heading;if(name=="parked"){q=who.Bike.At;heading=who.Bike.Heading;}var foot=new Vector3((float)q.X,(float)SpatialCity.Height(q.X,q.Z,out _,out _)+(float)who.Depth,(float)q.Z);float a=(float)heading+round;
                     cityAim=foot+Vector3.up*(name=="parked"?.6f:who.Seat>.5?.85f:1.05f);cityEye=foot+new Vector3(Mathf.Cos(a)*far,high,Mathf.Sin(a)*far);cityFixed=true;cameraSnap=true;
                 }
-                bool head=name=="cap"||name=="beanie"||name=="bucket"||name=="brim"||name=="glasses"||name=="phones";float reach=head?1.25f:who.Within?1.9f:2.9f;
-                float hold=Time.unscaledTime+1.6f;while(Time.unscaledTime<hold){Look(reach,name=="backpack"?2.5f:.75f,head?1.75f:1.6f);if(head)cityAim.y+=.55f;yield return null;}
+                bool head=name=="cap"||name=="beanie"||name=="bucket"||name=="brim"||name=="glasses"||name=="phones";bool wide=name=="queue";float reach=wide?7:name=="pair"?3.6f:head?1.25f:who.Within?1.9f:2.9f;
+                float hold=Time.unscaledTime+1.6f;while(Time.unscaledTime<hold){Look(reach,name=="backpack"?2.5f:.75f,wide?3.6f:head?1.75f:1.6f);if(head)cityAim.y+=.55f;yield return null;}
                 Debug.Log(FormattableString.Invariant($"VECTOR LAB PEOPLE | {whole} | {who.Act} {who.Aim} {who.Load} look {who.Look} at {who.Position.X:F1},{who.Position.Z:F1} depth {who.Depth:F2} seat {who.Seat:F2} within {who.Within} speed {who.Velocity.Length:F2}"));yield return PlacePicture(folder,"people-"+whole+"-a");
-                hold=Time.unscaledTime+1.1f;while(Time.unscaledTime<hold){Look(reach,name=="backpack"?.6f:-1.45f,head?1.7f:1.3f);if(head)cityAim.y+=.55f;yield return null;}yield return PlacePicture(folder,"people-"+whole+"-b");
+                hold=Time.unscaledTime+1.1f;while(Time.unscaledTime<hold){Look(reach,name=="backpack"?.6f:-1.45f,wide?4.5f:head?1.7f:1.3f);if(head)cityAim.y+=.55f;yield return null;}yield return PlacePicture(folder,"people-"+whole+"-b");
             }
             if(menuCheckError==null)Debug.Log("VECTOR LAB PEOPLE CHECK PASS");else Debug.LogError("VECTOR LAB PEOPLE CHECK FAIL | "+menuCheckError);
         }

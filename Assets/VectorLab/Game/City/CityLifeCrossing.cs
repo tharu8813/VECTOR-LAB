@@ -72,6 +72,9 @@ namespace VectorLab.Research
         public Person Send(SpatialCity.Crossing c,int arm,bool fromA,double away=3)
         {
             var at=CrosswalkAt(c,arm);var a=fromA?at.A:at.B;var b=fromA?at.B:at.A;var way=(b-a).Normalized;var p=NewPerson(People.Count);
+            // On the pavement, not behind the wall of a yard.
+            bool Shut(TrafficVector spot){int n=solids.Select(spot.X,spot.Z,.6f,stand);for(int i=0;i<n;i++){var box=solids.Box(stand[i]);if(box.Max.y>.45f&&box.Min.y<1.7f&&FootWorld.Touch(box,spot,.3,out _,out _))return true;}return false;}
+            double clear=0;while(clear+.1<=away&&!Shut(a-way*(clear+.1)))clear+=.1;away=Math.Max(.4,Math.Min(away,clear+.1));
             p.Position=p.Before=a-way*away;p.Heading=p.HeadingBefore=way.Angle;p.Path.Clear();
             p.Path.Add(new Goal{P=a,Gate=true,At=c,Along=arm%2==0,Over=at,Bay=SpatialCity.Bay(arm%2==1?c.AlongZ:c.AlongX)});p.Path.Add(new Goal{P=b,OnRoad=true});
             p.Block=SpatialCity.BlockAt(b.X,b.Z).Id;p.Corner=0;p.Way=1;People.Add(p);return p;

@@ -195,7 +195,7 @@ namespace VectorLab.Research
             if(!OnFoot||!foot.CanEnter(footWorld))return;
             EndWalk();FootNoise(FootSound.Kind.Door,.5f);cameraOrbit.Center();cameraSnap=true;
         }
-        private void EndWalk(){ReleaseVenues();foot=null;footScript=null;cityLife?.OffFoot();boardWay=0;boardHeld=false;approach=0;footView?.Hide();ReleasePlaces();footView?.Hand(null);if(footView!=null){footView.Seat=0;footView.Tin(null,null,false);}}
+        private void EndWalk(){ReleaseVenues();foot=null;footScript=null;cityLife?.OffFoot();boardWay=0;boardHeld=false;approach=0;footView?.Hide();ReleasePlaces();footView?.Hand(null);footView?.Press(null);if(footView!=null){footView.Seat=0;footView.Tin(null,null,false);}}
         // With the map or the car.
         private void ReleaseFoot()
         {

@@ -43,6 +43,8 @@ namespace VectorLab.Research
         internal sealed class Haunt
         {
             public SpatialCityVenues.Site Site;public SpatialCityPlaces.Place Shop;public Aim Aim;public int Block,Side;public TrafficVector Door,In,Along;public volatile Field Way;public volatile Indoor House;public int[] Used;
+            // For every thing the table it belongs to, as the number of that thing; -1 for seats without one.
+            public int[] Table;
             public readonly Dictionary<(int,int),List<TrafficVector>> Known=new Dictionary<(int,int),List<TrafficVector>>();
         }
         private readonly List<Haunt> haunts=new List<Haunt>();
@@ -101,7 +103,24 @@ namespace VectorLab.Research
         }
         internal Field WayTo(Haunt h)=>h.Way??=Lay(h.Door,h.Block,h.Side);
         private static Indoor HouseOf(Haunt h){if(h.House==null)lock(h.Known)Open(h);return h.House;}
-        private static void Open(Haunt h){if(h.House!=null)return;var house=h.Site!=null?new Indoor(h.Site):new Indoor(h.Shop);h.Used=new int[house.Things.Count];h.House=house;}
+        private static void Open(Haunt h){if(h.House!=null)return;var house=h.Site!=null?new Indoor(h.Site):new Indoor(h.Shop);h.Used=new int[house.Things.Count];h.Table=Tables(house);h.House=house;}
+        // Which seats stand at one table: each at the nearest one before it.
+        private static int[] Tables(Indoor house)
+        {
+            var things=house.Things;var of=new int[things.Count];for(int i=0;i<of.Length;i++)
+            {
+                of[i]=-1;var s=things[i];if(s.What!=ShopRooms.Use.Seat)continue;float best=1.3f*1.3f;for(int k=0;k<things.Count;k++){var t=things[k];if(t.What!=ShopRooms.Use.Table||t.Room!=s.Room)continue;var d=t.At-s.At;if(Math.Abs(d.y)>1.3f)continue;d.y=0;if(d.sqrMagnitude<best&&Vector3.Dot(d,s.Way)>0){best=d.sqrMagnitude;of[i]=k;}}
+            }
+            // Some have no board of their own in the plan: two who sit face to face share what is between them.
+            for(int i=0;i<of.Length;i++){if(of[i]>=0||things[i].What!=ShopRooms.Use.Seat)continue;for(int k=0;k<of.Length;k++){var t=things[k];if(k==i||t.What!=ShopRooms.Use.Seat||t.Room!=things[i].Room||of[k]>=0&&of[k]<of.Length&&things[of[k]].What==ShopRooms.Use.Table)continue;var d=t.At-things[i].At;if(Math.Abs(d.y)>.3f)continue;d.y=0;if(d.magnitude<1.9f&&Vector3.Dot(things[i].Way,t.Way)<-.7f&&Vector3.Dot(d.normalized,things[i].Way)>.7f){of[i]=of[k]=Math.Min(i,k);break;}}}
+            return of;
+        }
+        // Somebody of another party has that table, or the player.
+        private bool Occupied(Haunt h,int seat,Person p)
+        {
+            if(footOut&&(Flat(h.House.Things[seat].At)-footAt).SquareLength<1)return true;int table=h.Table[seat];if(table<0)return false;
+            for(int i=0;i<h.Table.Length;i++){if(h.Table[i]!=table)continue;if(footOut&&(Flat(h.House.Things[i].At)-footAt).SquareLength<.6)return true;if(h.Used[i]>0&&!p.Kept.Contains(i)&&!(p.Friend!=null&&p.Friend.Kept.Contains(i)))return true;}return false;
+        }
         // Rooms and ways take a while to work out. That is done beside the game, before anybody wants to go there; what comes out does not depend on when.
         private void Prepare()
         {
@@ -148,13 +167,13 @@ namespace VectorLab.Research
             if(p.Friend!=null||p.Ride!=null||World.Time<p.NextAim)return false;p.NextAim=World.Time+days.Range(12,40);
             if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null)return Runs(p);if(days.Next()>.8)return false;
             var aim=Wish(p);if(aim==Aim.None)return false;if(aim==Aim.Bench)return ToBench(p);if(aim==Aim.Meet)return ToMeet(p);int k=p.Block*4+p.Corner;
-            var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>WayTo(q).Far[k]);if(h==null||!Reserve(p,h))return false;
+            var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[k]);if(h==null||!Reserve(p,h))return false;
             p.Aim=aim;Toward(p,p.Path,p.Block,p.Corner,WayTo(h));Visit(p,h);p.Path.Add(new Goal{P=Line(h.Block,h.Side,h.Door,p.Side),Home=true});return true;
         }
         private bool Runs(Person p)
         {
             p.Aim=Aim.Run;p.NextAim=World.Time;if(Park(p)){Done[(int)Aim.Run]++;return true;}
-            Field best=null;double least=420;foreach(var g in greens)for(int s=0;s<4;s++){if(!g.Whole&&s%2==0||(Middle(g.Block)-p.Position).Length>500)continue;var f=Mid(g,s);double d=f.Far[p.Block*4+p.Corner];if(d<least){least=d;best=f;}}
+            Field best=null;double least=420;foreach(var g in greens)for(int s=0;s<4;s++){if(!g.Whole&&s%2==0||(Middle(g.Block)-p.Position).Length>500)continue;var f=Mid(g,s);double d=f.Far[p.Block*4+p.Corner];if(d<least&&!Backwards(p,f)){least=d;best=f;}}
             if(best==null)return false;Toward(p,p.Path,p.Block,p.Corner,best);var to=GreenOf(best.Block);Through(p,p.Path,to,best.Side,to.Whole?(best.Side+1+days.Index(3))%4:(best.Side+2)%4);Done[(int)Aim.Run]++;return true;
         }
         // The door, with the bicycle left beside it.
@@ -172,8 +191,8 @@ namespace VectorLab.Research
             var things=h.House.Things;int pick=-1,seen=0;double best=double.MaxValue;bool shared=what==ShopRooms.Use.Staff||what==ShopRooms.Use.Checkout||what==ShopRooms.Use.Reception;
             for(int i=0;i<things.Count;i++)
             {
-                var t=things[i];if(t.Room!=0||t.What!=what||t.Taken||h.Used[i]>=(shared?3:1)||which!=null&&!which(t))continue;
-                if(beside>=0){double d=(t.At-things[beside].At).sqrMagnitude;if(Vector3.Dot(t.Way,things[beside].Way)>-.5f)d+=3;if(d<best){best=d;pick=i;}}else if(days.Index(++seen)==0)pick=i;
+                var t=things[i];if(t.Room!=0||t.What!=what||t.Taken||h.Used[i]>=(shared?3:1)||which!=null&&!which(t)||what==ShopRooms.Use.Seat&&Occupied(h,i,p))continue;
+                if(beside>=0){double d=(t.At-things[beside].At).sqrMagnitude;if(Vector3.Dot(t.Way,things[beside].Way)>-.5f)d+=3;if(h.Table[beside]>=0?h.Table[i]!=h.Table[beside]:h.Table[i]>=0)d+=400;if(d<best){best=d;pick=i;}}else if(days.Index(++seen)==0)pick=i;
             }
             if(pick>=0){h.Used[pick]++;p.Kept.Add(pick);}return pick;
         }
@@ -269,8 +288,8 @@ namespace VectorLab.Research
 
         private bool ToMeet(Person p)
         {
-            var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>WayTo(q).Far[p.Block*4+p.Corner]);if(h==null)return false;var f=WayTo(h);
-            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Aim!=Aim.None||q.Path.Count!=1||q.Hurt!=null)continue;double d=(q.Position-h.Door).Length;if(d<least&&f.Far[q.Block*4+q.Corner]<350){least=d;mate=q;}}
+            var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[p.Block*4+p.Corner]);if(h==null)return false;var f=WayTo(h);
+            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Aim!=Aim.None||q.Path.Count!=1||q.Hurt!=null)continue;double d=(q.Position-h.Door).Length;if(d<least&&f.Far[q.Block*4+q.Corner]<350&&!Backwards(q,f)){least=d;mate=q;}}
             if(mate==null)return false;foreach(var q in new[]{p,mate}){q.Goes=h;q.Aim=Aim.Meet;Toward(q,q.Path,q.Block,q.Corner,f);q.Path.Add(new Goal{P=h.Door+h.Along*(q==p?-1.5:-2.5),Do=Act.Await,Facing=(h.Way.At-h.In).Angle,Stay=150});}
             p.Mate=mate;mate.Mate=p;return true;
         }
@@ -345,8 +364,20 @@ namespace VectorLab.Research
         }
         // For checks: somebody stands in a wall or a shelf.
         public bool InWall(Person p){var h=p.Haunt?.House;return h!=null&&!h.Free(p.Position.X,p.Position.Z,h.Rooms[0].Corner.y,.05)&&(p.Position-p.Haunt.In).Length>1.2&&(p.Position-p.Chair).Length>1.1;}
+        // For checks: tables with people who do not belong together, who eats there and where.
+        internal List<string> Shared()
+        {
+            var list=new List<string>();for(int i=0;i<People.Count;i++){var p=People[i];if(p.Act!=Act.Table||!p.Eats||p.Haunt==null)continue;for(int k=i+1;k<People.Count;k++){var q=People[k];if(q.Act!=Act.Table||!q.Eats||q.Haunt!=p.Haunt||q==p.Friend||q==p.With)continue;if(OneTable(p.Haunt,p.Chair,q.Chair))list.Add(FormattableString.Invariant($"{i} and {k} at {p.Chair.X:F1}/{p.Chair.Z:F1}"));}}
+            return list;
+        }
+        private static bool OneTable(Haunt h,TrafficVector a,TrafficVector b)
+        {
+            // Small tables stand back to back: the seat says which one it is.
+            int Of(TrafficVector at){int seat=-1;double near=.5*.5;for(int i=0;i<h.Table.Length;i++){if(h.House.Things[i].What!=ShopRooms.Use.Seat||h.House.Things[i].Room!=0)continue;double d=(Flat(h.House.Things[i].At)-at).SquareLength;if(d<near){near=d;seat=i;}}return seat<0?-1:h.Table[seat];}
+            int table=Of(a);return table>=0&&table==Of(b);
+        }
         // What the player may not sit down on.
         public bool SeatTaken(Vector3 at)
-        {foreach(var p in People)if(p.Act==Act.Table&&(p.Chair-Flat(at)).SquareLength<.12)return true;return false;}
+        {foreach(var p in People)if(p.Act==Act.Table&&((p.Chair-Flat(at)).SquareLength<.12||p.Eats&&p.Haunt?.House!=null&&OneTable(p.Haunt,p.Chair,Flat(at))))return true;return false;}
     }
 }

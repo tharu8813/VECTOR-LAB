@@ -440,9 +440,8 @@ namespace VectorLab.Research
         }
         private string hintNow="",hintNext="";private float hintAt,hintNextAt;
 
-        // ---- Test lab and signs ----
+        // ---- Practice courses and signs ----
 
-        public void OpenLab(){if(!CanResume)return;Resume();showDevelopmentHud=true;showDrivingDiagnostics=false;showDrivingHud=true;}
         // For pictures: -vector-lab road=GripStep,course=Skidpad
         private void LabFromCommandLine(string[] args)
         {
@@ -456,7 +455,7 @@ namespace VectorLab.Research
             }
             ResetPreview();
         }
-        // Every switch a course needs, for checks and pictures; the player sets them in the test lab.
+        // Every switch a course needs, for checks and pictures.
         private void SetPractice(RefinedDrivingTrack.DriftCourse course)
         {
             spatialTireMode=(int)SpatialDrivingRoadPreset.Mode.AdvancedFlat;spatialDriftLab=spatialAbs=spatialTcs=true;spatialAssistOptions=SpatialAssistOptions.All;

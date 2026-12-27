@@ -225,6 +225,12 @@ internal static class Program
         yield return ("day-city",VectorLab.DayChecks.City);
         yield return ("day-slow",VectorLab.DayChecks.Slow);
         yield return ("day-looks",VectorLab.DayChecks.Looks);
+        yield return ("street-pavement",VectorLab.PavementChecks.Run);
+        yield return ("door-push",VectorLab.DoorPushChecks.Run);
+        yield return ("things-held",VectorLab.HeldChecks.Run);
+        yield return ("driveways-clear",VectorLab.DrivewayChecks.Run);
+        yield return ("citizens-town",VectorLab.CitizenChecks.Town);
+        yield return ("citizens-seoul",VectorLab.CitizenChecks.Seoul);
         yield return ("foot-walk",VectorLab.FootChecks.Walk);
         yield return ("foot-body",VectorLab.FootChecks.Body);
         yield return ("foot-doors",VectorLab.FootChecks.Doors);
@@ -9364,8 +9370,9 @@ internal static class Program
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
             Directory.CreateDirectory("Logs/ResearchHarness");
+            // Several at once each set VECTOR_LAB_LANE, so that they do not write one file.
             Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
-            using(var results=new StreamWriter("Logs/ResearchHarness/focused-fixture-results.csv"))
+            using(var results=new StreamWriter("Logs/ResearchHarness/focused-fixture-results"+Environment.GetEnvironmentVariable("VECTOR_LAB_LANE")+".csv"))
             {
                 results.WriteLine("fixture,status,duration_ms");
                 foreach(string name in selected)RecordCheck(results,name,checks[name]);

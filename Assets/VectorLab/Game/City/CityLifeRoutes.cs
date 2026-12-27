@@ -11,6 +11,8 @@ namespace VectorLab.Research
         // How far every corner of every block is from one place, and which corner comes next on the way there.
         internal sealed class Field{public int Block,Side;public TrafficVector At;public double[] Far;public int[] Next;}
         private List<(int To,double Cost,bool OverX)>[] over;
+        // The same crossings from where they arrive. Where a street ends at a longer block they do not run both ways between two corners.
+        private List<(int From,double Cost)>[] into;
         private static int SignX(int corner)=>corner==1||corner==2?-1:1;
         private static int SignZ(int corner)=>corner>=2?-1:1;
         private static SpatialCity.Crossing CrossingAt(SpatialCity.Block b,int corner)=>SpatialCity.CrossingAt(SignX(corner)<0?b.I1:b.I0,SignZ(corner)<0?b.J1:b.J0);
@@ -27,7 +29,7 @@ namespace VectorLab.Research
         {path.Add(new Goal{P=from,Gate=true,At=c,Along=!overX,Over=at,Bay=SpatialCity.Bay(overX?c.AlongZ:c.AlongX)});path.Add(new Goal{P=to,OnRoad=true});}
         private void LayRoutes()
         {
-            over=new List<(int,double,bool)>[SpatialCity.Blocks.Length*4];
+            over=new List<(int,double,bool)>[SpatialCity.Blocks.Length*4];into=new List<(int,double)>[over.Length];for(int i=0;i<into.Length;i++)into[i]=new List<(int,double)>(2);
             foreach(var b in SpatialCity.Blocks)for(int corner=0;corner<4;corner++)
             {
                 var list=over[b.Id*4+corner]=new List<(int,double,bool)>(2);var c=CrossingAt(b,corner);if(c==null)continue;
@@ -36,7 +38,7 @@ namespace VectorLab.Research
                     if(CrosswalkAt(c,ArmOf(corner,x))==null)continue;Kerbs(c,corner,x,c.CrosswalkMiddle,out var from,out var to);var other=SpatialCity.BlockAt(to.X,to.Z);if(other==null||other==b)continue;
                     // The corner of the other side that lies next to this crossing.
                     int next=x?corner==0?1:corner==1?0:corner==2?3:2:corner==0?3:corner==1?2:corner==2?1:0;
-                    list.Add((other.Id*4+next,(to-from).Length+(CornerPoint(b.Id,corner,.5)-from).Length+(CornerPoint(other.Id,next,.5)-to).Length+(c.Signalled?16:8),x));
+                    list.Add((other.Id*4+next,(to-from).Length+(CornerPoint(b.Id,corner,.5)-from).Length+(CornerPoint(other.Id,next,.5)-to).Length+(c.Signalled?16:8),x));into[other.Id*4+next].Add((b.Id*4+corner,list[list.Count-1].Item2));
                 }
             }
         }
@@ -64,7 +66,7 @@ namespace VectorLab.Research
                 int k=queue.Dequeue(),b=k/4,c=k%4;double d=f.Far[k];
                 void Try(int from,double cost){if(d+cost>=f.Far[from]-1e-6||d+cost>900)return;f.Far[from]=d+cost;f.Next[from]=k;queue.Enqueue(from);}
                 foreach(int way in new[]{1,3}){int q=(c+way)%4;Try(b*4+q,(CornerPoint(b,q,.5)-CornerPoint(b,c,.5)).Length);}
-                foreach(var (to,cost,_) in over[k])Try(to,cost);
+                foreach(var (from,cost) in into[k])Try(from,cost);
             }
             return f;
         }
@@ -92,7 +94,7 @@ namespace VectorLab.Research
         private void Settle(Person p)
         {
             p.Path.Clear();p.On=null;var on=Pavement(p.Position);var b=SpatialCity.BlockAt(on.X,on.Z);if(b==null||!SideOf(b.Id,on,1e3,out int side)){if((p.Position-You).Length>Seen)Set(p);else p.Path.Add(new Goal{P=on,OnRoad=true});return;}
-            p.Block=b.Id;bool up=days.Next()<.5;p.Corner=up?(side+1)%4:side;p.Way=up?1:3;if((on-p.Position).Length>.5)p.Path.Add(new Goal{P=on,OnRoad=true});p.Path.Add(new Goal{P=Line(b.Id,side,on,p.Side)});p.Path.Add(new Goal{P=CornerPoint(b.Id,p.Corner,p.Side)});
+            p.From=-1;p.Block=b.Id;bool up=days.Next()<.5;p.Corner=up?(side+1)%4:side;p.Way=up?1:3;if((on-p.Position).Length>.5)p.Path.Add(new Goal{P=on,OnRoad=true});p.Path.Add(new Goal{P=Line(b.Id,side,on,p.Side)});p.Path.Add(new Goal{P=CornerPoint(b.Id,p.Corner,p.Side)});
         }
 
         // ---- Parks ----
@@ -130,7 +132,7 @@ namespace VectorLab.Research
                 path.Add(new Goal{P=m-i*(Round_+1.2)+ri});double a0=(i*-1).Angle,turn=Math.IEEERemainder((o*-1).Angle-a0,2*Math.PI);if(Math.Abs(Math.Abs(turn)-Math.PI)<.01)turn=Math.PI;
                 int n=Math.Max(2,(int)Math.Ceiling(Math.Abs(turn)/.5));for(int k=0;k<=n;k++)path.Add(new Goal{P=m+TrafficVector.FromAngle(a0+turn*k/n)*Round_});path.Add(new Goal{P=m-o*(Round_+1.2)+ro});
             }
-            path.Add(new Goal{P=Mid(g,out_).At+ro});p.Block=g.Block.Id;bool up=days.Next()<.5;p.Corner=up?(out_+1)%4:out_;p.Way=up?1:3;path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});
+            path.Add(new Goal{P=Mid(g,out_).At+ro});p.From=-1;p.Block=g.Block.Id;bool up=days.Next()<.5;p.Corner=up?(out_+1)%4:out_;p.Way=up?1:3;path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});
         }
         // Along the paths of the park they stand at. Gardens have one path only.
         private bool Park(Person p)
@@ -143,7 +145,7 @@ namespace VectorLab.Research
             Green best=null;double least=330;foreach(var g in greens)if(g.Benches.Count>0){double d=(Middle(g.Block)-p.Position).Length;if(d<least){least=d;best=g;}}if(best==null)return false;
             SpatialCityPlaces.Place seat=null;int seen=0;foreach(var q in best.Benches)if(!occupied.Contains(q.Id)&&days.Index(++seen)==0)seat=q;if(seat==null)return false;
             var m=Middle(best.Block);var at=new TrafficVector(seat.At.x,seat.At.z);bool alongX=Math.Abs(at.Z-m.Z)<4.5&&Math.Abs(at.X-m.X)>8;int side=alongX?at.X<m.X?3:1:at.Z<m.Z?0:2;var f=Mid(best,side);
-            if(double.IsInfinity(f.Far[p.Block*4+p.Corner]))return false;var i=Inward(side);var on=f.At+i*TrafficVector.Dot(at-f.At,i);
+            if(double.IsInfinity(f.Far[p.Block*4+p.Corner])||Backwards(p,f))return false;var i=Inward(side);var on=f.At+i*TrafficVector.Dot(at-f.At,i);
             Toward(p,p.Path,p.Block,p.Corner,f);p.Path.Add(new Goal{P=on-i*1.2});p.Path.Add(new Goal{P=at,Do=Act.Sit,Place=seat,Stay=days.Range(30,100)});p.Path.Add(new Goal{P=on-i*1.2});p.Path.Add(new Goal{P=f.At,Home=true});
             p.Aim=Aim.Bench;occupied.Add(seat.Id);p.Taken=seat.Id;return true;
         }

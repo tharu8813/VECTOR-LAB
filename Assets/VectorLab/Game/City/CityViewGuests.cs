@@ -21,6 +21,8 @@ namespace VectorLab.Research
             // Everybody finds something else to do after a while; nobody at the telephone is there all day.
             int while_=(int)((life.World.Time+look*7.3)/48);switch((look+while_*3)%11){case 2:return TownPeople.Kind.Phone;case 5:return TownPeople.Kind.Text;case 7:case 9:return TownPeople.Kind.Waiting;case 0:case 4:return TownPeople.Kind.Look;default:return TownPeople.Kind.Idle;}
         }
+        // For pictures: what somebody does with their arms.
+        public TownPeople.Kind KindOf(CityLife.Person q)=>Doing(q);
         private TownPeople.Kind Doing(CityLife.Person q)
         {
             if(q.Bike!=null||q.Runner||life.Tipsy(q))switch(q.Act){case CityLife.Act.None:return TownPeople.Kind.Idle;}
@@ -41,23 +43,34 @@ namespace VectorLab.Research
                 default:return q.Carries||q.Within?TownPeople.Kind.Idle:Habit(q.Look);
             }
         }
-        // The telephone lies in the palm that is at the ear, or in the right one to read.
-        private void ShowPhone(DrawnPerson d,TownPeople.Kind kind)
+        // Text and call go into the arm by themselves: the body does what it does without a telephone.
+        private TownPeople.Kind Telephone(DrawnPerson d,TownPeople.Kind kind,bool still=false)
         {
-            bool shown=kind==TownPeople.Kind.Phone||kind==TownPeople.Kind.Text;
-            // In the other hand for a call than for reading, with some.
-            if(shown&&d.Phone!=null&&d.AtEar!=(kind==TownPeople.Kind.Phone)){UnityEngine.Object.Destroy(d.Phone.gameObject);d.Phone=null;}
-            if(d.Phone==null)
+            bool ear=kind==TownPeople.Kind.Phone,wants=ear||kind==TownPeople.Kind.Text;if(wants&&d.Calls<=0)d.AtEar=ear;d.Calls=still?wants?1:0:Mathf.MoveTowards(d.Calls,wants&&d.AtEar==ear?1:0,step*2.2f);return wants?TownPeople.Kind.Idle:kind;
+        }
+        // In the right hand, before the eyes or at the ear. It is seen once the hand has it out of the pocket.
+        private void ShowPhone(DrawnPerson d,Vector3 pelvis)
+        {
+            bool shown=d.Calls>.35f;if(d.Calls>0)
             {
-                if(!shown)return;d.AtEar=kind==TownPeople.Kind.Phone;
-                if(phoneMesh==null)
+                HandHold.Phone(d.Look,WornBy(d).Fit,PoseOf(d),RightOf(d),turns,pelvis,d.AtEar,d.Calls,out var at,out var glass,out var top);
+                if(shown&&d.Phone==null)
                 {
-                    var b=new MapBuilder();b.Box(-.036f,.036f,-.074f,.074f,-.0045f,.0045f,true);phoneMesh=Build(b.ToMesh());meshes.Add(phoneMesh);phoneLook=Make("Telephone",new Color(.025f,.026f,.03f),0,.82f);
+                    if(phoneMesh==null)
+                    {
+                        var b=new MapBuilder();b.Box(-.036f,.036f,-.074f,.074f,-.0045f,.0045f,true);phoneMesh=Build(b.ToMesh());meshes.Add(phoneMesh);phoneLook=Make("Telephone",new Color(.025f,.026f,.03f),0,.82f);
+                    }
+                    d.Phone=Item("Telephone",d.Root.transform,phoneMesh,new[]{phoneLook}).transform;
                 }
-                bool right=kind==TownPeople.Kind.Text||figures.Right(d.Look);var grip=new GripHand(d.Look,d.Look.Shapes[0],!right);var hand=right?TownPeople.Bone.RightHand:TownPeople.Bone.LeftHand;
-                d.Phone=Item("Telephone",d.Bones[(int)hand],phoneMesh,new[]{phoneLook}).transform;d.Phone.localPosition=grip.Along*.095f+grip.Palm*.032f;d.Phone.localRotation=Quaternion.LookRotation(grip.Palm,grip.Along);
+                if(d.Phone!=null){d.Phone.localPosition=at;d.Phone.localRotation=Quaternion.LookRotation(glass,top);}
             }
-            if(d.Phone.gameObject.activeSelf!=shown)d.Phone.gameObject.SetActive(shown);
+            if(d.Phone!=null&&d.Phone.gameObject.activeSelf!=shown)d.Phone.gameObject.SetActive(shown);
+        }
+        private GripHand RightOf(DrawnPerson d){var w=WornBy(d);return w.Right??=new GripHand(d.Look,d.Look.Shapes[0],false);}
+        private GripHand LeftOf(DrawnPerson d){var w=WornBy(d);return w.Left??=new GripHand(d.Look,d.Look.Shapes[0],true);}
+        private static void Closes(DrawnPerson d,float left,float right)
+        {
+            if(d.Level>1||d.Level<0||d.ClosedIn==d.Level&&d.ClosedLeft==left&&d.ClosedRight==right)return;d.ClosedIn=d.Level;d.ClosedLeft=left;d.ClosedRight=right;d.Renderer.SetBlendShapeWeight(0,left*100);d.Renderer.SetBlendShapeWeight(1,right*100);
         }
         // They stand in the light of the shop, which is not cast by any lamp.
         private Material[] Indoors(DrawnPerson d)
@@ -95,17 +108,17 @@ namespace VectorLab.Research
                 // Behind walls and behind the eye nobody needs to breathe.
                 if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
                 bool sent=errands.TryGetValue(i,out var errand);if(sent)Stand(d,errand.At,errand.Heading);
-                Vector3 pelvis;bool near=away<9;
+                Vector3 pelvis;bool near=away<9;var does=Telephone(d,sent?errand.Kind:g.Kind,!there);
                 if(near)
                 {
                     // Whoever works in a shop walks on a level floor.
                     if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,g.Look);d.Ground=(a,b)=>0;}if(!d.Moving)d.Motion.Reset();var at=(sent?errand.At:g.Position)/d.Scale;
-                    d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,sent?errand.Kind:g.Kind,sent?0:-1,0,false,step,d.Ground,turns,out pelvis);
+                    d.Motion.Pose(at.x,at.z,sent?errand.Heading:g.Heading,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,false,does,sent?0:-1,0,false,step,d.Ground,turns,out pelvis);
                     if(sent)Stand(d,errand.At,d.Motion.Facing);
                 }
-                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,sent?errand.Kind:g.Kind,false,sent?0:-1);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
+                else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,does,false,sent?0:-1);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
                 if(sent&&errand.Reach>.001f){if(!lidPoses.TryGetValue(-1-i,out var arm))lidPoses.Add(-1-i,arm=new FootPose(figures,d.Look));arm.Hand(turns,pelvis,Quaternion.Inverse(d.Root.transform.localRotation)*(errand.Hand-d.Root.transform.localPosition)/d.Scale,errand.Reach);}
-                d.Moving=near;ShowPhone(d,sent?errand.Kind:g.Kind);if(d.Person.Eats&&away<16)Carry(d,d.Person,pelvis,false,false);
+                d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Person.Eats?.62f:d.Calls>.35f?.34f:0);if(d.Person.Eats&&away<16)Carry(d,d.Person,pelvis,false,false);
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
         }

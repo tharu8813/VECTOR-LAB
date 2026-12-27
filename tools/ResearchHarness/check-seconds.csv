@@ -396,3 +396,9 @@ spatial-native-virtual-profile,0.1,0.1
 static-plane-separated-guards,0.1,0.1
 town-trade,0.1,0.1
 xinput-pads,0.1,0.1
+street-pavement,23.2,23.2
+citizens-seoul,17.3,17.3
+citizens-town,11.5,11.5
+driveways-clear,0.5,0.5
+things-held,0.5,0.5
+door-push,0.2,0.2

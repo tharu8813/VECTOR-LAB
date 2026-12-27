@@ -140,7 +140,7 @@ namespace VectorLab.Research
             foreach(var p in m.Fill(true).Spots)
             {
                 var at=m.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;
-                var way=m.Turn(p.Way);double turn=p.Kind==TownPeople.Kind.Sit?0:dice.Range(-.3f,.3f);guests.Add(new Guest(at,Math.Atan2(way.z,way.x)+turn,(int)(dice.Next()*997),p.Kind,p.Staff));
+                var way=m.Turn(p.Way);double turn=p.Kind==TownPeople.Kind.Sit?0:dice.Range(-.3f,.3f);int look=(int)(dice.Next()*997);if(p.Staff)guests.Add(new Guest(at,Math.Atan2(way.z,way.x)+turn,look,p.Kind,true));
             }
             const float low=Base+.02f,top=Base+3.03f,over=Base+2.40f;
             void Bar(float a0,float a1,float y0,float y1,float d0=-.045f,float d1=.045f)=>Clad(b,side,inner,a0,a1,y0,y1,d0,d1,frame);

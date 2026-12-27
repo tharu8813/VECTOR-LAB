@@ -62,6 +62,8 @@ namespace VectorLab.Research
             public WalkerMotion Motion;public bool Moving;public Func<double,double,double> Ground;
             // Which of the figures, in which clothes; what they wear and hold, and what they ride.
             public int Figure,Key,Held;public CityLooks.Set Set;public readonly List<Renderer> Worn=new List<Renderer>();public Transform Thing;public DrawnBike Bike;public bool Inside,AtEar;
+            // How far the telephone is up; how far the hands are closed, and in which mesh.
+            public float Calls,ClosedLeft,ClosedRight;public int ClosedIn=-1;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
@@ -102,7 +104,7 @@ namespace VectorLab.Research
         private readonly IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery;
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly int[] order;
-        private readonly float[] far;
+        private readonly float[] far,farSorted;
         private float clock,step;
         private Vector3 seenFrom=new Vector3(1e6f,0,0);
         private const float FarCar=900,FarParked=650,FarPerson=420,StillPerson=60,CastCar=170,CastPerson=90,FarSignal=380;
@@ -156,7 +158,7 @@ namespace VectorLab.Research
                 var item=Item("Signal lamp",root.transform,Build(SpatialCityScenery.CreateLamps(at.Id,along,walkers,c,shares)),new[]{glow[c]});item.shadowCastingMode=ShadowCastingMode.Off;Own(item,shares);
                 lamps.Add(new Lamp{At=at,Along=along,Walkers=walkers,Colour=c,Renderer=item});
             }
-            var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
+            var all=SpatialCityScenery.Lanterns;order=new int[all.Count];far=new float[all.Count];farSorted=new float[all.Count];for(int i=0;i<order.Length;i++)order[i]=i;
             street=new Light[lights!=null?48:0];beams=new Light[lights!=null?4:0];
             for(int i=0;i<street.Length;i++)
             {street[i]=lights.CreateFloodLight(root.transform,Vector3.up*7,Vector3.down,true);street[i].name="Street lamp";street[i].intensity=StreetLamp;street[i].range=26;street[i].color=new Color(1,.86f,.66f);}
@@ -345,6 +347,11 @@ namespace VectorLab.Research
                     mesh.vertices=shape.Vertices;mesh.normals=shape.Normals;mesh.uv=uv;mesh.boneWeights=weights;mesh.bindposes=joints;mesh.subMeshCount=hair?3:2;
                     for(int p=0;p<mesh.subMeshCount;p++)mesh.SetTriangles(shape.Triangles[p],p,false);
                     mesh.RecalculateBounds();mesh.RecalculateTangents();
+                    // Hands that close round what they hold, as far as one sees it.
+                    if(l<2)foreach(bool left in new[]{true,false})
+                    {
+                        var closed=(Vector3[])shape.Vertices.Clone();var turned=(Vector3[])shape.Normals.Clone();new GripHand(who,shape,left).Close(closed,turned);for(int i=0;i<n;i++){closed[i]-=shape.Vertices[i];turned[i]-=shape.Normals[i];}mesh.AddBlendShapeFrame(left?"Left grip":"Right grip",100,closed,turned,null);
+                    }
                 }
                 var parts=new List<Material>();
                 foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
@@ -420,7 +427,7 @@ namespace VectorLab.Research
             if(!lit){foreach(var b in beams)if(b.enabled)b.enabled=false;return;}
             var gone=fallen;bool dark(int lantern){foreach(var f in gone)if(f.Pole.Stand.Lantern==lantern)return true;return false;}
             var all=SpatialCityScenery.Lanterns;for(int i=0;i<far.Length;i++){var h=all[i].Head;far[i]=dark(i)?float.MaxValue:(h.x-eye.x)*(h.x-eye.x)+(h.z-eye.z)*(h.z-eye.z);order[i]=i;}
-            Array.Sort((float[])far.Clone(),order);
+            Array.Copy(far,farSorted,far.Length);Array.Sort(farSorted,order);
             if(farLamps!=null){farLamps.sharedMaterial.SetFloat(FarNear,most<order.Length&&far[order[most]]<float.MaxValue?Mathf.Sqrt(far[order[most]]):1e6f);farLamps.sharedMaterial.SetVector(FarColour,new Vector4(.24f,.170f,.092f)*look.Lamps);}
             for(int i=0;i<street.Length&&i<order.Length;i++)
             {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);}
@@ -562,8 +569,10 @@ namespace VectorLab.Research
             var facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             bool down=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
             // Nobody reads a message under an umbrella.
-            var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Doing(q);double seat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha;
-            double pace=down?0:q.Velocity.Length/d.Scale,seated=q.Act!=CityLife.Act.None||seat>0?seat:-1,gaze=q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha;Vector3 pelvis;bool near=away<NearPerson&&!rolls;
+            var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Doing(q);
+            // The right hand is wanted for something else: no telephone in it, not even one that is just being put away.
+            bool eats=q.Act==CityLife.Act.Table&&q.Eats,busy=rolls||down||atLid||q.Load==CityLife.Load.Box||q.Load==CityLife.Load.Cup||eats;if(busy&&(kind==TownPeople.Kind.Text||kind==TownPeople.Kind.Phone))kind=TownPeople.Kind.Idle;if(busy&&(!eats||q.Seat>.5))d.Calls=0;kind=Telephone(d,kind);double seat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha;
+            double pace=down?0:q.Velocity.Length/d.Scale,seated=q.Act!=CityLife.Act.None||seat>0?seat:-1,gaze=(q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha)*(d.AtEar?1:1-d.Calls);Vector3 pelvis;bool near=away<NearPerson&&!rolls;
             if(rolls){pelvis=perched;facing=d.Bike.Root.transform.localRotation;}
             else if(near)
             {
@@ -573,7 +582,7 @@ namespace VectorLab.Research
             }
             else if(pace>FootPose.RunFrom&&q.Lying<=0)PoseOf(d).Pose(stride,pace,clock+q.Look*3.7,0,turns,out pelvis);
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
-            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;ShowPhone(d,kind);ShowParcel(d,q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag));if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!rolls&&!down&&kind!=TownPeople.Kind.Text&&kind!=TownPeople.Kind.Phone)TownPeople.Glance(turns,gaze);
+            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}

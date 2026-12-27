@@ -29,7 +29,7 @@ namespace VectorLab.Research
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
                 bool seen=(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen){d.Moving=false;continue;}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
-                var kind=p.Kind;double pace=p.Speed/d.Scale,seated=p.Seat>0?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
+                var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
                 if(near)
                 {
                     double size=d.Scale;if(d.Motion==null)d.Motion=new WalkerMotion(figures,d.Look,p.Look);var who=p;var place=site;float level0=at.y;
@@ -38,7 +38,7 @@ namespace VectorLab.Research
                     if(!d.Moving)d.Motion.Reset();at.y=d.Motion.Pose(at.x/size,at.z/size,heading,p.Stride,pace,clock+p.Look*2.9,0,false,kind,seated,0,false,step,d.Ground,turns,out pelvis)*d.Scale;heading=d.Motion.Facing;
                 }
                 else figures.Pose(d.Look,p.Stride,pace,clock+p.Look*2.9,0,turns,out pelvis,kind,false,seated);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
-                d.Moving=near;ShowPhone(d,kind);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+                d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Calls>.35f?.34f:0);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
             foreach(var p in gonePassengers){if(passengers.TryGetValue(p,out var d)&&d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Remove(p);}gonePassengers.Clear();
         }

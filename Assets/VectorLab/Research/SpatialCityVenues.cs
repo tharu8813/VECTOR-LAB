@@ -245,7 +245,7 @@ namespace VectorLab.Research
             foreach(var hall in s.Halls)
             {
                 var room=new ShopSpace{Side=side,Sign=d.Sign,Seed=s.Seed+hall.Level,L=a0+SpatialCityVenues.Sides,R=a1-SpatialCityVenues.Sides,Lo=a0+SpatialCityVenues.Sides,Hi=a1-SpatialCityVenues.Sides,Inner=inner,Depth=s.HallDeep,Hall=hall};rooms.Add(room);if(hall.Level<levels)FarHall(room,B(Part.Shop));
-                foreach(var p in room.Fill(true).Spots){var at=room.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;var way=room.Turn(p.Way);guests.Add(new Guest(at,Math.Atan2(way.z,way.x),(int)(dice.Next()*997),p.Kind,p.Staff));}
+                foreach(var p in room.Fill(true).Spots){var at=room.At(p.X,p.Z);bool free=true;foreach(var g in guests)if((g.Position-at).sqrMagnitude<.42f)free=false;if(!free)continue;var way=room.Turn(p.Way);int look=(int)(dice.Next()*997);if(p.Staff)guests.Add(new Guest(at,Math.Atan2(way.z,way.x),look,p.Kind,true));}
             }
             // The front, storey by storey: fields of glass or of wall with a window between slim posts.
             for(int level=0;level<levels;level++)

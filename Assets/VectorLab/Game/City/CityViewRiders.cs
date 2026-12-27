@@ -116,9 +116,9 @@ namespace VectorLab.Research
                 {
                     // Sits like the driver, the hands in the lap or at a telephone.
                     int who=car.Who+5;var shift=inside.Shape.Shift;WayOf(who).Pose(0,0,clock+who*1.3,-shift.y,turns,out var pelvis,new DriverSeat(),new DriverBody{Look=(float)(Math.Sin(clock*.23+number)*Math.Max(0,Math.Sin(clock*.11+number*1.9))*-38)});
-                    figures.Pose(r.Beside.Look,0,0,clock+who*2.1,0,rest,out _,who%3==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,false,1);
+                    figures.Pose(r.Beside.Look,0,0,clock+who*2.1,0,rest,out _,TownPeople.Kind.Idle,false,1);
                     for(int b=(int)TownPeople.Bone.LeftClavicle;b<=(int)TownPeople.Bone.RightHand;b++)turns[b]=rest[b];
-                    ArmRoom.Of(r.Beside.Look).Keep(turns,pelvis);Place(r.Beside,new Vector3(.74f-shift.x,shift.y,shift.z),pelvis,level);
+                    ArmRoom.Of(r.Beside.Look).Keep(turns,pelvis);Telephone(r.Beside,who%3==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,true);ShowPhone(r.Beside,pelvis);Place(r.Beside,new Vector3(.74f-shift.x,shift.y,shift.z),pelvis,level);
                 }
             }
             r.Fresh=false;

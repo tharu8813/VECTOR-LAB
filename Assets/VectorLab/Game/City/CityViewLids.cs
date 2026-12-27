@@ -63,13 +63,14 @@ namespace VectorLab.Research
             parcelMesh=Build(b.ToMesh());meshes.Add(parcelMesh);parcelLook=Make("Shopping bag",new Color(.42f,.27f,.13f),0,.15f);
         }
         // It hangs from the left hand.
-        private void ShowParcel(DrawnPerson d,bool shown)
+        private void ShowParcel(DrawnPerson d,bool shown,Vector3 pelvis)
         {
             if(d.Parcel==null)
             {
-                if(!shown)return;Parcels();var grip=new GripHand(d.Look,d.Look.Shapes[0],true);d.Parcel=Item("Shopping",d.Bones[(int)TownPeople.Bone.LeftHand],parcelMesh,new[]{parcelLook}).transform;
-                d.Parcel.localRotation=Quaternion.LookRotation(grip.Palm,grip.Along*-1);d.Parcel.localPosition=grip.Along*(.085f+.375f)+grip.Palm*.03f;
+                if(!shown)return;Parcels();d.Parcel=Item("Shopping",d.Root.transform,parcelMesh,new[]{parcelLook}).transform;
             }
+            // It hangs straight down, whichever way the arm swings.
+            if(shown){HandHold.Hangs(d.Look,LeftOf(d),turns,pelvis,out var at,out var across);d.Parcel.localPosition=at+Vector3.down*.372f;d.Parcel.localRotation=Quaternion.LookRotation(across);}
             if(d.Parcel.gameObject.activeSelf!=shown)d.Parcel.gameObject.SetActive(shown);
         }
         // The right hand on the edge of the lid while it moves; with it open they bend over what is there.

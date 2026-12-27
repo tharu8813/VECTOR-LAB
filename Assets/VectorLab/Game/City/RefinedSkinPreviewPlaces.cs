@@ -404,10 +404,23 @@ namespace VectorLab.Research
                 var bench=First(p=>p.Kind==SpatialCityPlaces.Kind.Bench&&(k==0||p.Id%5==0));if(k==0)yield return To(bench,150);else break;MenuCheckRequire(placeNow==PlaceAct.Bench,"At a bench: "+placeNow);
                 placeScript=true;for(int end=completed+120*6;completed<end&&sitShare<1;)yield return null;MenuCheckRequire(sitShare>=1,"Sits");yield return PlacePicture(folder,"places-09-bench");placeScript=true;yield return Wait(1.6f);MenuCheckRequire(sitShare<=0&&!sitting,"Stands again");
             }
-            // A cafe: the door opens by itself, one walks in and orders at the counter; the visits of VenuesCheck go on from there.
-            var cafe=First(p=>p.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)p.Room.Fit==ShopRooms.Fit.Cafe);yield return To(cafe,25);yield return Wait(1);MenuCheckRequire(cityView.DoorOpen(cafe.Id)>.5f,"The door opens");yield return PlacePicture(folder,"places-10-door");
+            // A cafe: one pushes the door open by hand, walks in and orders at the counter; the visits of VenuesCheck go on from there.
+            var cafe=First(p=>p.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)p.Room.Fit==ShopRooms.Fit.Cafe);yield return To(cafe,62);
+            // From outside and, further down, from inside: the hand is on the shut door first, then the door goes with it.
+            System.Collections.IEnumerator Through(TrafficVector way,string name)
+            {
+                footScript=(default,false);foot.Position=foot.Before=new TrafficVector(cafe.Door.x,cafe.Door.z)-way*1.9;foot.Heading=foot.HeadingBefore=way.Angle;footCamera.Behind(foot.Heading);footCamera.Turn(62,6);footCamera.Hold=1e6f;yield return Wait(3);MenuCheckRequire(cityView.DoorOpen(cafe.Id)<.05f,"Shut before "+name);
+                double Left()=>TrafficVector.Dot(new TrafficVector(cafe.Door.x,cafe.Door.z)-foot.Position,way);int shot=0;float early=0;
+                foreach(double at in new[]{.60,.45,.25,.05,-.35})
+                {
+                    footScript=(way,false);for(int end=completed+120*5;completed<end&&Left()>at;){if(footView.PressShare<.9f)early=Mathf.Max(early,Left()>0?cityView.DoorOpen(cafe.Id):0);yield return null;}footScript=(default,false);
+                    MenuCheckRequire(Left()<=at,"Gets to the door "+name);Debug.Log(FormattableString.Invariant($"VECTOR LAB PLACES | {name} {Left():F2} m, hand {footView.PressShare:F2} {(footView.PressLeft?"left":"right")}, door {cityView.DoorOpen(cafe.Id):F2}"));yield return PlacePicture(folder,"places-10-"+name+"-"+shot++);
+                }
+                MenuCheckRequire(early<.12f&&cityView.DoorOpen(cafe.Id)>.5f,"The hand opens the door "+name+": "+early+" "+cityView.DoorOpen(cafe.Id));
+            }
+            var into=new TrafficVector(cafe.Way.x,cafe.Way.z).Normalized;yield return Through(into,"in");
             footScript=(new TrafficVector(cafe.Way.x,cafe.Way.z).Normalized,false);for(int end=completed+120*6;completed<end&&!(inRoom>=0&&indoor.Rooms[0].Holds(foot.Position.X,foot.Position.Z,-.6f));)yield return null;footScript=(default,false);MenuCheckRequire(inRoom>=0,"Inside");yield return Wait(.6f);yield return PlacePicture(folder,"places-11-inside");
-            footScript=(new TrafficVector(-cafe.Way.x,-cafe.Way.z).Normalized,false);yield return Wait(2.4f);footScript=(default,false);MenuCheckRequire(inRoom<0,"Out again");yield return To(First(p=>p.Kind==SpatialCityPlaces.Kind.Vending),70);yield return Wait(3);MenuCheckRequire(cityView.DoorOpen(cafe.Id)<.05f,"The door closes");
+            footScript=(new TrafficVector(-cafe.Way.x,-cafe.Way.z).Normalized,false);yield return null;yield return Through(into*-1,"out");footScript=(into*-1,false);yield return Wait(1.5f);footScript=(default,false);MenuCheckRequire(inRoom<0,"Out again");yield return To(First(p=>p.Kind==SpatialCityPlaces.Kind.Vending),70);yield return Wait(3);MenuCheckRequire(cityView.DoorOpen(cafe.Id)<.05f,"The door closes");
             if(!drinkEmpty)drinkTime=28.4f;yield return Wait(.6f);MenuCheckRequire(drinkEmpty,"Empty");BinNear(out _);if(townBins.Count>0){var near=townBins[0];foreach(var b in townBins)if((b-FootAt).sqrMagnitude<(near-FootAt).sqrMagnitude)near=b;
                 foreach(var side in new[]{Vector3.left,Vector3.right,Vector3.back,Vector3.forward}){var q=near+side*.9f;if(SpatialCity.Curb(q.x,q.z,out _,out _)>-.3)continue;foot.Position=foot.Before=new TrafficVector(q.x,q.z);yield return Wait(.3f);if(placeNow==PlaceAct.Bin)break;}
                 MenuCheckRequire(placeNow==PlaceAct.Bin,"At a bin: "+placeNow);placeScript=true;yield return Wait(.45f);yield return PlacePicture(folder,"places-11-bin");yield return Wait(1);MenuCheckRequire(!drinkEmpty&&drinkToss<0,"Thrown away");}

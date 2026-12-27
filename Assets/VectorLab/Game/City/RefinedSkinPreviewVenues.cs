@@ -36,6 +36,16 @@ namespace VectorLab.Research
             cityView.Walker=at;if(walkTo==null)cityView.PlayersDoor=indoor?.Shop!=null&&(new Vector3(indoor.Shop.Door.x-at.x,0,indoor.Shop.Door.z-at.z)).magnitude<2.0f?indoor.Shop.Id:-1;
             footView.Indoors(UnderRoof?cityView.ShopGlow:-1);
         }
+        // At a door that does not open by itself they lay a hand on it and push, without any key.
+        private int doorHeard=-1;
+        private void PushDoor()
+        {
+            bool near=cityView.DoorPalm(foot.Position,out var palm,out var into,out bool left,out float ahead);if(ahead>DoorPush.From+.3f)doorHeard=-1;if(!near||Riding||cartOut||trayAt==TrayAt.Hands){footView.Press(null);return;}
+            var push=new TrafficVector(into.x,into.z);bool goes=walkTo!=null||TrafficVector.Dot(TrafficVector.FromAngle(foot.Heading),push)>.3&&(footWish.Length>.1||foot.Speed>.2||footView.PressShare>0&&ahead<.75f);
+            if(!goes){footView.Press(null);return;}
+            footView.Press(palm,into,left||footView.RightBusy);if(ahead>0){footRun=false;if(ahead<.9f&&footWish.Length>DoorPush.Pace)footWish*=DoorPush.Pace/footWish.Length;}
+            int id=cityView.PlayersDoor;if(walkTo!=null||doorHeard==id||ahead>DoorPush.Palm)return;doorHeard=id;int goods=indoor?.Shop?.Goods??-1;FootNoise(FootSound.Kind.Click,.14f);if(goods>=0&&(goods<=1||goods==5||goods==7))FootNoise(FootSound.Kind.Bell,.22f);
+        }
         private void LeftHouse()
         {
             if(basket.Count>0){basket.Clear();FootNoise(FootSound.Kind.Bell,.4f);Toast(UiIcon.Warning,Say("계산하지 않은 상품은 돌려놓았습니다","Unpaid goods were put back"));}
@@ -64,7 +74,7 @@ namespace VectorLab.Research
 
         private void VenueTick(float dt)
         {
-            FindHouse();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepTelevision();ShowCart();
+            FindHouse();PushDoor();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepTelevision();ShowCart();
             if(!InShop&&!mending&&Input.GetKeyDown(KeyCode.B)&&!menuCheck)OpenBag();
         }
         private static readonly ShopRooms.Use[] Unused={ShopRooms.Use.Table};

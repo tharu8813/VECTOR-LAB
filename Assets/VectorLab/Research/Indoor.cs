@@ -88,7 +88,7 @@ namespace VectorLab.Research
                 foreach(var p in m.Plan.Points)
                 {
                     var t=new Thing{What=p.What,At=m.At(p.At.x,p.At.z,p.At.y),Way=m.Turn(p.Way),Arg=p.Arg,Room=i};
-                    if(p.What==ShopRooms.Use.Seat)foreach(var s in m.Plan.Spots)if(s.Kind==TownPeople.Kind.Sit&&Math.Abs(s.X-p.At.x)<.3f&&Math.Abs(s.Z-p.At.z)<.3f)t.Taken=true;
+                    if(p.What==ShopRooms.Use.Seat)foreach(var s in m.Plan.Spots)if(s.Staff&&s.Kind==TownPeople.Kind.Sit&&Math.Abs(s.X-p.At.x)<.3f&&Math.Abs(s.Z-p.At.z)<.3f)t.Taken=true;
                     Things.Add(t);
                 }
             }

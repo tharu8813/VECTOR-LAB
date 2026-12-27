@@ -178,7 +178,6 @@ namespace VectorLab
             public void StartDriving(){Calls.Add("start");Menu.Close();}
             public void Resume(){Calls.Add("resume");Menu.Close();}
             public void ResetCar(){Calls.Add("reset");Menu.Close();}
-            public void OpenLab(){Calls.Add("lab");}
             public void ToMainMenu(){Calls.Add("main");Menu.Show(MenuPage.Main);}
             public void Quit()=>Calls.Add("quit");
             public void SettingsChanged()=>Calls.Add("changed");
@@ -315,7 +314,7 @@ namespace VectorLab
             host.Resumable=false;host.Calls.Clear();menu.Show(MenuPage.Pause);
             Require(menu.Rows[menu.Focus].Id=="ResetCar","Outside the map, reset comes first");
             menu.Cancel();Require(menu.Open&&!host.Calls.Contains("resume"),"No resume outside the map");
-            int lab=0;for(int i=0;i<menu.Rows.Count;i++)if(menu.Rows[i].Id=="Lab")lab=i;Require(!menu.Rows[lab].Enabled,"No test lab without a car to drive");
+            foreach(var row in menu.Rows)Require(row.Id!="Lab","No test lab for players");
             Go(menu,"ToMain");menu.Submit();Require(menu.Page==MenuPage.Main,"Main menu");
             Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
             Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");

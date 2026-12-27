@@ -36,7 +36,6 @@ namespace VectorLab.Game.Menu
         void Resume();
         void ResetCar();
         // Back to the drive with the test panel.
-        void OpenLab();
         void ToMainMenu();
         void Quit();
         // Everything except the display takes effect at once.
@@ -282,7 +281,6 @@ namespace VectorLab.Game.Menu
                 case "Start":host.StartDriving();break;
                 case "Resume":host.Resume();break;
                 case "ResetCar":host.ResetCar();break;
-                case "Lab":host.OpenLab();break;
                 case "ToMain":host.ToMainMenu();break;
                 case "Quit":host.Quit();break;
                 case "TownMap":Show(MenuPage.Town);break;
@@ -371,7 +369,7 @@ namespace VectorLab.Game.Menu
                     foreach(string name in offered)Add(head+name,Text(head+name),value:name==chosen?Text("Chosen"):"",fraction:name==chosen?1:0);break;
                 case MenuPage.Pause:
                     Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));if(host.HasTown)Add("TownMap",Text("TownMap"));
-                    Add("Lab",Text("Lab"),enabled:host.CanResume);Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
+                    Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
                 case MenuPage.Town:
                     foreach(var goal in host.TownGoals)Add("Town."+goal.Id,goal.Name??Text("Town."+goal.Id),value:goal.Value);Add("Resume",Text("TownClose"));break;
                 case MenuPage.General:

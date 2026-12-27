@@ -148,6 +148,16 @@ namespace VectorLab.Research
             if(share<=0)return 0;var turn=NozzleHold.To(hand.Across,hand.Along,way,along);var wrist=bar-turn*(hand.Along*hand.BarAlong+hand.Palm*(GripHand.BarOut+radius-GripHand.BarRadius));
             Hand(local,pelvis,wrist,share);Unroll(local,world);Reach(pelvis);int c=(int)Bone.RightHand;var fore=world[c-1];local[c]=fore.Back*Turn.Blend(world[c],turn,share);return(at[c]-wrist).magnitude;
         }
+        // A palm flat on something: its place there and the way it pushes, the fingers up.
+        public void Press(Turn[] local,Vector3 pelvis,Vector3 palm,Vector3 into,GripHand hand,float share,bool left)
+        {
+            if(share<=0)return;into=into.normalized;var up=(Vector3.up-into*into.y+into*.12f).normalized;into=(into-up*Vector3.Dot(into,up)).normalized;
+            float side=Vector3.Dot(Vector3.Cross(hand.Across,hand.Along),hand.Palm)<0?-1:1;var turn=NozzleHold.To(hand.Across,hand.Along,Vector3.Cross(up,into)*side,up);
+            Set(local,pelvis,palm-turn*(hand.Along*.075f+hand.Palm*.020f),turn,share,left);
+        }
+        // The wrist to a place, and the hand turned that way.
+        public void Set(Turn[] local,Vector3 pelvis,Vector3 wrist,Turn turn,float share,bool left)
+        {if(share<=0)return;Hand(local,pelvis,wrist,share,left);Unroll(local,world);Reach(pelvis);int c=(int)(left?Bone.LeftHand:Bone.RightHand);local[c]=world[c-1].Back*Turn.Blend(world[c],turn,share);}
         // Both ankles to places in the frame of the figure, each foot tipped by degrees with the toes down.
         public void Legs(Turn[] local,Vector3 pelvis,Vector3 left,Vector3 right,double tipL,double tipR)
         {

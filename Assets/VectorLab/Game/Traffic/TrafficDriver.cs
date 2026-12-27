@@ -427,6 +427,8 @@ namespace VectorLab.Game.Traffic
                     bool joining=changing&&other.Lane==Car.Lane&&!other.Aside&&gap>-1;
                     relevant=(overlaps||merging||joining)&&s-along<line;
                 }
+                // Stopped half way round another turn, its tail may still stand in this one.
+                if(!relevant&&!granted&&!other.Walker&&!other.External&&other.Speed<2.5&&(other.Position-Car.Position).SquareLength<144&&Tail(other,line,out double near_)){gap=near_-Car.Length*.5;speed=0;relevant=true;}
                 if(!relevant&&other.External&&WillCutIn(other,out s,out double extent,out speed)){gap=s-extent-Car.Length*.5;relevant=s>0;}
                 if(!relevant)continue;
                 speed=Math.Max(0,speed);
@@ -438,6 +440,18 @@ namespace VectorLab.Game.Traffic
                 {closest=gap;Car.Wait=WaitReason.Leader;Car.WaitFor=other.Id;}
             }
             return result;
+        }
+
+        // The nearest corner of that car in the strip this one is about to drive through.
+        private bool Tail(TrafficVehicle other,double line,out double nearest)
+        {
+            nearest=double.PositiveInfinity;var f=other.Forward*(other.Length*.5);var l=other.Forward.Left*(other.Width*.5);
+            for(int i=0;i<4;i++)
+            {
+                var p=other.Position+f*(i<2?-1:1)+l*(i%2==0?-1:1);if(!ProjectOnPath(p,out double s,out double lateral,out _))continue;
+                if(Math.Abs(lateral)<Car.Width*.5+.45&&s>Car.Length*.5-.2&&s<line&&s<nearest)nearest=s;
+            }
+            return nearest<double.PositiveInfinity;
         }
 
         private double NeededBraking(double gap,double speed,double leaderBraking)
