@@ -29,7 +29,7 @@ namespace VectorLab.Research
             for(int j=0;j<n;j++)for(int i=0;i<n;i++)
             {
                 float x=x0+(i+.5f)*step,z=z0+(j+.5f)*step;if(SpatialCityHill.Edge(x,z,out _,out _)<-step||(x-SpatialCityHill.PeakX)*(x-SpatialCityHill.PeakX)+(z-SpatialCityHill.PeakZ)*(z-SpatialCityHill.PeakZ)<SpatialCityHill.Island*SpatialCityHill.Island)continue;
-                on(SpatialCityPeak.Paved(x,z)<10?Part.Grass:Part.Forest,x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
+                on(HillCover(x,z),x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
             }
         }
         // A place on the ground of the hill, so high over the asphalt.

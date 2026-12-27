@@ -2,9 +2,9 @@
 P|desk|4|12406e|ffffff|f2b632|m|두레은행|BANK · ATM 24
 P|mart|6|f0a818|2a1c08|c8321c|g|이웃마트|동네 슈퍼
 P|mart|6|c8201e|ffffff|ffd63a|k|모두마트|대형마트
-P|desk|4|17356f|ffffff|f5c945|b|벡터경찰서|POLICE 112
+P|desk|4|17356f|ffffff|f5c945|b|서율경찰서|POLICE 112
 P|desk|4|f6faf9|0d7466|34b79f|b|푸른종합병원|HOSPITAL
-P|desk|4|b51a17|ffffff|ffd257|k|벡터소방서|119
+P|desk|4|b51a17|ffffff|ffd257|k|서율소방서|119
 P|desk|4|20252b|ffcf2b|e24a2a|k|으뜸카센터|정비 · 타이어
 P|desk|4|dfe6df|2e4a38|7aa05c|b|햇살마을아파트|101동
 P|desk|4|1b1d22|e9d7ae|c39a52|b|센트럴오피스텔|주상복합
@@ -13,7 +13,7 @@ P|desk|4|efe9dd|4a2d1c|a2793f|s|소망교회|CHURCH
 P|desk|4|f7e9b8|2f6b2e|e88a2a|g|새싹초등학교|ELEMENTARY
 P|desk|4|dbe7f2|1d3e68|4f86bd|b|한솔중학교|MIDDLE SCHOOL
 P|desk|4|e4e6ea|3b2f5c|8a74c4|b|푸른고등학교|HIGH SCHOOL
-P|desk|4|5a1a24|f6e8cb|c9a55c|s|벡터대학교|UNIVERSITY
+P|desk|4|5a1a24|f6e8cb|c9a55c|s|서율대학교|UNIVERSITY
 P|snack|3|d9281c|ffd433|ffffff|k|버거온|DRIVE THRU
 P|cafe|1|22382f|f3ead6|c9a266|s|카페 이층|COFFEE 1·2F
 P|food|3|3a2417|f8e3bd|e0893a|b|테라스키친|파스타 · 화덕
@@ -53,14 +53,14 @@ P|desk|4|c41f1f|ffffff|ffffff|k|응급실|EMERGENCY
 P|snack|3|2a201a|ffe2a8|e89a3a|k|오늘의 메뉴|MENU
 # The second half: names for the second and later of a kind, in the order of SpatialCityNames.More, then the petrol stations.
 P|mart|6|1c4fa8|ffffff|ffd63a|k|한가득마트|대형마트
-P|desk|4|f2f7fb|1a4f8a|5ea2e0|b|남산바른병원|HOSPITAL
+P|desk|4|f2f7fb|1a4f8a|5ea2e0|b|한산바른병원|HOSPITAL
 P|desk|4|f7efc4|8a5a12|e8a317|g|은행나무초등학교|ELEMENTARY
 P|desk|4|e2eee6|1f5a3c|5fa07c|b|별마루중학교|MIDDLE SCHOOL
 P|desk|4|efe4e4|6b2030|b8606e|b|솔빛고등학교|HIGH SCHOOL
 P|desk|4|14284a|f3ead2|c9a55c|s|한누리대학교|UNIVERSITY
-P|desk|4|b51a17|ffffff|ffd257|k|남산소방서|119
+P|desk|4|b51a17|ffffff|ffd257|k|한산소방서|119
 P|desk|4|2a3440|dfe8f0|7fb2d8|b|스카이오피스텔|주상복합
-P|desk|4|17356f|ffffff|f5c945|b|남산경찰서|POLICE 112
+P|desk|4|17356f|ffffff|f5c945|b|한산경찰서|POLICE 112
 P|desk|4|e6ede2|2c4a2c|8aa85c|s|푸른언덕교회|CHURCH
 P|desk|4|c8321c|ffffff|ffd63a|k|번개카센터|정비 · 타이어
 P|food|3|2f3a2c|f3ead0|b9a45a|k|온담한정식|한식 · 정식

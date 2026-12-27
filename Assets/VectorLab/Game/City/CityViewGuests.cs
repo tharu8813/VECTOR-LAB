@@ -28,7 +28,10 @@ namespace VectorLab.Research
             if(q.Bike!=null||q.Runner||life.Tipsy(q))switch(q.Act){case CityLife.Act.None:return TownPeople.Kind.Idle;}
             double now=life.World.Time;switch(q.Act)
             {
-                case CityLife.Act.Browse:return TownPeople.Kind.Look;case CityLife.Act.Lock:return TownPeople.Kind.Idle;case CityLife.Act.Serve:return ((int)(now/3.3+q.Look*.7))%2==0?TownPeople.Kind.Talk:TownPeople.Kind.Waiting;
+                case CityLife.Act.Browse:return TownPeople.Kind.Look;
+                // At a window high over the town: a look, a picture, or somebody has to hear of it.
+                case CityLife.Act.View:switch(q.Look%4){case 0:return TownPeople.Kind.Text;case 1:return TownPeople.Kind.Phone;case 2:return TownPeople.Kind.Look;default:return TownPeople.Kind.Waiting;}
+                case CityLife.Act.Hail:return TownPeople.Kind.Waiting;case CityLife.Act.Lock:return TownPeople.Kind.Idle;case CityLife.Act.Serve:return ((int)(now/3.3+q.Look*.7))%2==0?TownPeople.Kind.Talk:TownPeople.Kind.Waiting;
                 case CityLife.Act.Await:return q.Look%3==0?TownPeople.Kind.Waiting:q.Look%3==1?TownPeople.Kind.Text:TownPeople.Kind.Look;
                 case CityLife.Act.Table:
                 {
@@ -89,12 +92,13 @@ namespace VectorLab.Research
         {shopGlow=glow;foreach(var list in indoors.Values)for(int i=0;i<2;i++)Light(list[i]);}
         private void DrawGuests(Vector3 eye,bool jump)
         {
-            if(figures==null)return;foreach(var g in guests.Values)ShowWorn(g,g.Renderer.enabled,false);
+            if(figures==null)return;
             float guestScale=Mathf.Lerp(.55f,1f,DetailScale),farGuest=FarGuest*guestScale,dropGuest=DropGuest*guestScale;
             var all=SpatialCityScenery.Guests;int room=jump?200:1;
             for(int i=0;i<all.Count;i++)
             {
-                var g=all[i];float dx=g.Position.x-eye.x,dz=g.Position.z-eye.z,away=(float)Math.Sqrt(dx*dx+dz*dz);bool there=guests.TryGetValue(i,out var d);
+                var g=all[i];var atGuest=errands.TryGetValue(i,out var current)?current.At:g.Position;
+                float dx=atGuest.x-eye.x,dz=atGuest.z-eye.z,away=(float)Math.Sqrt(dx*dx+dz*dz);bool there=guests.TryGetValue(i,out var d);
                 if(!there)
                 {
                     if(away>farGuest||room--<=0)continue;
@@ -103,7 +107,9 @@ namespace VectorLab.Research
                 }
                 if(away>dropGuest){UnityEngine.Object.Destroy(d.Root);guests.Remove(i);EndStroll(i);continue;}
                 StepStroll(i,g,step);
-                bool seen=away<farGuest+5;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(!seen)continue;
+                bool seen=away<farGuest+5;
+                See(d,seen);
+                if(!seen){HideHeld(d);Show(d,0);continue;}
                 int level=away<7?0:away<16?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 // Behind walls and behind the eye nobody needs to breathe.
                 if(there&&!d.Renderer.isVisible&&!errands.ContainsKey(i))continue;
@@ -118,7 +124,7 @@ namespace VectorLab.Research
                 }
                 else figures.Pose(d.Look,sent?errand.Stride:0,sent?errand.Speed:0,clock+g.Look*2.9,0,turns,out pelvis,does,false,sent?0:-1);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
                 if(sent&&errand.Reach>.001f){if(!lidPoses.TryGetValue(-1-i,out var arm))lidPoses.Add(-1-i,arm=new FootPose(figures,d.Look));arm.Hand(turns,pelvis,Quaternion.Inverse(d.Root.transform.localRotation)*(errand.Hand-d.Root.transform.localPosition)/d.Scale,errand.Reach);}
-                d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Person.Eats?.62f:d.Calls>.35f?.34f:0);if(d.Person.Eats&&away<16)Carry(d,d.Person,pelvis,false,false);
+                d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Person.Eats?.62f:d.Calls>.35f?.34f:0);if(d.Person.Eats){if(away<16)Carry(d,d.Person,pelvis,false,false);else Show(d,0);}
                 d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
         }

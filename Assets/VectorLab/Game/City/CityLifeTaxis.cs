@@ -12,7 +12,9 @@ namespace VectorLab.Research
         public sealed class Ride_
         {
             public enum Part { Comes, Boards, Rides, Alights }
-            public Person Who;public Part Now;internal int To=-1;internal bool Top;internal double Since;internal int Missed;
+            public Person Who;public Part Now;internal int To=-1;internal bool Top;
+            // The lane and the place on it where they wait, and whether the taxi is on its way in there.
+            internal int Lane=-1;internal double At;internal bool Sent;internal double Since;internal int Missed;
         }
         public sealed partial class Car
         {
@@ -55,7 +57,7 @@ namespace VectorLab.Research
 
         private void Taxis()
         {
-            if(!Now(10)||calls==null)return;int busy=0,waits=0,up=0;foreach(var car in Cars)
+            if(Now(40)&&calls!=null)Call();if(!Now(10)||calls==null)return;int busy=0,waits=0,up=0;foreach(var car in Cars)
             {
                 if(car.Kind!=Kind.Taxi||car.Owned)continue;if(car.Loose){car.Up=false;if(car.Rank>=0){rank[car.Rank]=null;car.Rank=-1;}}
                 if(car.Fare!=null){busy++;if(car.Fare.Now==Ride_.Part.Comes)waits++;if(car.Fare.Top)up++;}else if(car.Up)up++;if(!car.Loose)Drives(car);
@@ -71,19 +73,99 @@ namespace VectorLab.Research
                 if(Hailed(car,full+up))return;
             }
         }
-        // Somebody near a free place at the kerb ahead who would rather ride.
+        // Where a taxi can stop ahead on its lane: three free bays in a row, or close to the kerb where nobody may park.
+        private struct Halt{public TrafficErrand Way;public TrafficVector Stop,Along;public int Bay;}
+        private readonly List<Halt> halts=new List<Halt>();
+        private bool Kerbed(RoadLane l)=>!l.IsConnector&&l.Right<0&&l.Left>=0&&l.Length>62&&!spotsOf.ContainsKey(l.Id);
+        private List<Halt> Halts(Car car,RoadLane lane)
+        {
+            halts.Clear();if(spotsOf.TryGetValue(lane.Id,out var list))
+            {
+                for(int i=0;i+2<list.Count;i++)if(Fits(car,lane,list,i)){var s=list[i+1];var way=lane.DirectionAt(s.S);halts.Add(new Halt{Way=ToSpot(lane,list,i,double.PositiveInfinity),Stop=lane.PointAt(s.S)+way.Left*(s.Lateral+.2),Along=way,Bay=i});}
+                return halts;
+            }
+            if(!Kerbed(lane))return halts;double v=car.Body.Speed;
+            for(double s=Math.Max(24,car.Body.LaneDistance+v*v/5+15);s<lane.Length-28;s+=5)
+            {
+                var way=lane.DirectionAt(s);var at=lane.PointAt(s);double room=SpatialCity.Curb(at.X,at.Z,out _,out _),half=car.Body.Width*.5;if(room<half+.2||room>3.4)continue;double off=-Math.Max(0,room-half-.32);
+                var into=new List<TrafficVector>(Over(lane,s-9,s-1,0,off));into.Add(at+way.Left*off);var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(lane,s+.8,s+10,off,0));
+                halts.Add(new Halt{Way=new TrafficErrand{Lane=lane.Id,LeaveAt=s-9,BackAt=s+10,Stay=double.PositiveInfinity,Limit=4,In=into.ToArray(),Out=from.ToArray(),Purpose="Stop"},Stop=into[into.Count-1],Along=way,Bay=-1});
+            }
+            return halts;
+        }
+        private bool Goes(Car car,Halt h)
+        {
+            h.Way.Asked=true;if(!car.Body.Driver.Send(h.Way))return false;if(h.Bay>=0){var list=spotsOf[h.Way.Lane];list[h.Bay].By=list[h.Bay+1].By=list[h.Bay+2].By=car;}return true;
+        }
+        // All open kerbs, and the bays nobody has for good, as places to wait at.
+        private List<(int Lane,double S,TrafficVector At)> corners;private readonly Dictionary<(int,int),List<int>> cornersOf=new Dictionary<(int,int),List<int>>();
+        private const double Wide_=30;
+        private void Corners()
+        {
+            corners=new List<(int,double,TrafficVector)>();void Add(RoadLane l,double s)
+            {
+                // Only beside a pavement with nothing in the way.
+                var at=l.PointAt(s);var way=l.DirectionAt(s);var door=at-way*.9;double out_=SpatialCity.Curb(door.X,door.Z,out _,out _);if(out_>4)return;var wait=Pavement(door);if(!Stands(wait)||SpatialCity.BlockAt(wait.X,wait.Z)==null)return;var key=((int)Math.Floor(at.X/Wide_),(int)Math.Floor(at.Z/Wide_));if(!cornersOf.TryGetValue(key,out var list))cornersOf.Add(key,list=new List<int>());list.Add(corners.Count);corners.Add((l.Id,s,at));}
+            foreach(var l in World.Network.Lanes)
+            {
+                if(spotsOf.TryGetValue(l.Id,out var list)){for(int i=0;i+2<list.Count;i++)if(!list[i].Owned&&!list[i+1].Owned&&!list[i+2].Owned&&list[i+2].S-list[i].S<=13.5&&list[i].S>58&&list[i+2].S+6<l.Length-2)Add(l,list[i+1].S);}
+                else if(Kerbed(l))for(double s=66;s<l.Length-30;s+=6)Add(l,s);
+            }
+        }
+        // Where they stand to get in behind at that stop, on the pavement; false when something is in the way.
+        private bool Waits_(Car car,TrafficVector stop,TrafficVector way,out TrafficVector wait)
+        {
+            var s=TownFleet.Seat(car.Model);var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);wait=Pavement(door);return(wait-door).Length<=3&&Stands(wait);
+        }
+        // Somebody has had enough of walking: to the kerb, and the nearest free taxi comes.
+        private void Call()
+        {
+            if(calls.Next()>.6||People.Count==0)return;int asked=0,waits=0,busy=0;foreach(var c in Cars)if(c.Fare!=null){busy++;if(c.Fare.Now==Ride_.Part.Comes)waits++;}if(waits>=(SpatialCity.Seoul?7:3)||busy>=(SpatialCity.Seoul?18:7))return;if(corners==null)Corners();
+            // More often than not somebody the player may see.
+            for(int first=calls.Index(People.Count),k=calls.Next()<.6?-People.Count:0;k<People.Count;k++)
+            {
+                var p=People[(first+k+People.Count)%People.Count];if(!Hails_(p)||k<0&&(p.Position-Player.Position).SquareLength>150*150)continue;int found=-1;double best=26;int gx=(int)Math.Floor(p.Position.X/Wide_),gz=(int)Math.Floor(p.Position.Z/Wide_);
+                for(int a=gx-1;a<=gx+1;a++)for(int b=gz-1;b<=gz+1;b++)if(cornersOf.TryGetValue((a,b),out var list))foreach(int i in list){double d=(corners[i].At-p.Position).Length;if(d<best){best=d;found=i;}}
+                if(found<0)continue;var c=corners[found];var lane=World.Network.Lanes[c.Lane];
+                var taxi=Nearest(c.Lane,c.S,c.At);
+                if(taxi==null){if(++asked>=3)return;continue;}var way=lane.DirectionAt(c.S);double room=SpatialCity.Curb(c.At.X,c.At.Z,out _,out _);var stop=c.At-way.Left*Math.Max(0,room-taxi.Body.Width*.5-.32);
+                if(!Waits_(taxi,stop,way,out var wait)||(wait-p.Position).Length>30||!OnFoot_(p.Position,wait))continue;var block=SpatialCity.BlockAt(wait.X,wait.Z);if(block==null||block.Id!=p.Block)continue;
+                bool other=false;foreach(var q in Cars)other|=q.Fare!=null&&q.Fare.Lane==c.Lane&&Math.Abs(q.Fare.At-c.S)<16;if(other)continue;
+                int to=-1;bool top=false;if(loop>=0&&Guests<Wanted&&Above()<rank.Length&&calls.Next()<.25){top=true;to=World.Network.Lanes[loop].Successors[0];}else to=Somewhere(wait,220,900,c.Lane);if(to<0)return;
+                taxi.Fare=new Ride_{Who=p,To=to,Top=top,Since=World.Time,Lane=c.Lane,At=c.S};p.Cab=taxi;Hail_(p,wait,stop,way);Hails++;taxi.Body.Driver.Head(c.Lane);return;
+            }
+        }
+        // The free taxi that is there first by the way it has to drive, not as the crow flies.
+        private readonly List<int> way_=new List<int>();private readonly List<(double D,Car Car)> free_=new List<(double,Car)>();
+        private Car Nearest(int lane,double s,TrafficVector at)
+        {
+            free_.Clear();foreach(var q in Cars){if(!Vacant(q)||q.Body.Driver.Errand!=null||q.Body.Lane<0)continue;double d=(q.Body.Position-at).Length;if(d<420&&(q.Body.Lane!=lane||q.Body.LaneDistance<s-45))free_.Add((d,q));}
+            free_.Sort((a,b)=>a.D!=b.D?a.D.CompareTo(b.D):a.Car.Body.Id.CompareTo(b.Car.Body.Id));Car best=null;double least=26;
+            for(int i=0;i<free_.Count&&i<10;i++){var q=free_[i].Car;var l=World.Network.Lanes[q.Body.Lane];double t=q.Body.Lane==lane?(s-q.Body.LaneDistance)/10:World.Router.Find(q.Body.Lane,lane,way_,true)-(q.Body.LaneDistance-s)/Math.Max(5,l.SpeedLimit);if(t<least){least=t;best=q;}}
+            return best;
+        }
+        private int Above(){int n=0;foreach(var c in rank)if(c!=null)n++;foreach(var c in Cars)if(c.Up||c.Fare!=null&&c.Fare.Top)n++;return n;}
+        private static void Hail_(Person p,TrafficVector wait,TrafficVector stop,TrafficVector way){p.Path.Clear();p.Path.Add(new Goal{P=wait,Do=Act.Hail,Facing=(stop-way*9-wait).Angle,Stay=1e9});}
+        // A taxi on its way to somebody: into the place nearest to them as soon as it is in reach.
+        private void Fetches(Car car)
+        {
+            var f=car.Fare;var driver=car.Body.Driver;if(car.Body.Lane!=f.Lane){if(driver.FixedDestination!=f.Lane)driver.Head(f.Lane);return;}
+            if(car.Body.LaneDistance>f.At-6){if(!f.Sent)Release(car);return;}if(!driver.Free)return;
+            Halt best=default;double off=9;bool any=false;foreach(var h in Halts(car,World.Network.Lanes[f.Lane])){double d=Math.Abs((h.Way.LeaveAt+h.Way.BackAt)*.5-f.At);if(d<off&&Waits_(car,h.Stop,h.Along,out _)){off=d;best=h;any=true;}}
+            if(!any||!Goes(car,best))return;f.Sent=true;Waits_(car,best.Stop,best.Along,out var wait);var p=f.Who;if((wait-p.Position).Length>.8){if(p.Act==Act.Hail)End(p);Hail_(p,wait,best.Stop,best.Along);}
+        }
+        // Somebody near such a place who would rather ride.
         private bool Hailed(Car car,int above)
         {
-            if(!spotsOf.TryGetValue(car.Body.Lane,out var list))return false;var lane=World.Network.Lanes[car.Body.Lane];
-            for(int i=0;i+2<list.Count;i++)
+            var lane=World.Network.Lanes[car.Body.Lane];foreach(var h in Halts(car,lane))
             {
-                if(!Fits(car,lane,list,i)||calls.Next()<.35)continue;var spot=list[i+1];var way=lane.DirectionAt(spot.S);var stop=lane.PointAt(spot.S)+way.Left*(spot.Lateral+.2);var s=TownFleet.Seat(car.Model);
+                if(calls.Next()<.35)continue;var way=h.Along;var stop=h.Stop;var s=TownFleet.Seat(car.Model);
                 var door=stop+way*(CarBoarding.Beside.z+s.z+RearSeat)-way.Left*(-CarBoarding.Beside.x-s.x);var wait=Pavement(door);
                 if((wait-door).Length>3||!Stands(wait))continue;var block=SpatialCity.BlockAt(wait.X,wait.Z);if(block==null)continue;
                 Person who=null;double best=26;crowd.Query(wait,26,close);foreach(int id in close){var p=People[id];double d=(p.Position-wait).Length;if(d<best&&d>2&&p.Block==block.Id&&Hails_(p)&&OnFoot_(p.Position,wait)){best=d;who=p;}}
                 if(who==null)continue;int to=-1;bool top=false;
-                if(loop>=0&&above<rank.Length&&Guests<Wanted&&calls.Next()<.4){top=true;to=World.Network.Lanes[loop].Successors[0];}else to=Somewhere(wait,220,900);if(to<0)return false;
-                var e=ToSpot(lane,list,i,double.PositiveInfinity);e.Asked=true;if(!car.Body.Driver.Send(e))continue;list[i].By=list[i+1].By=list[i+2].By=car;
+                if(loop>=0&&above<rank.Length&&Guests<Wanted&&calls.Next()<.4){top=true;to=World.Network.Lanes[loop].Successors[0];}else to=Somewhere(wait,220,900,lane.Id);if(to<0)return false;
+                if(!Goes(car,h))continue;
                 car.Fare=new Ride_{Who=who,To=to,Top=top,Since=World.Time};who.Cab=car;who.Path.Clear();who.Path.Add(new Goal{P=wait,Do=Act.Hail,Facing=(stop-way*9-wait).Angle,Stay=1e9});Hails++;return true;
             }
             return false;
@@ -91,18 +173,28 @@ namespace VectorLab.Research
         private static bool Hails_(Person p)=>p.Cab==null&&!p.Tours&&!p.Even&&!p.Within&&p.Doing==Doing.Walk&&p.Act==Act.None&&p.Friend==null&&p.With==null&&p.Mate==null&&p.Bike==null&&!p.Runner&&p.Hurt==null&&p.Haunt==null&&p.Ride==null&&p.Aim==Aim.None&&p.Load==Load.None&&p.Path.Count==1&&p.Path[0].Plain;
         // Along the pavement without a street between.
         private static bool OnFoot_(TrafficVector a,TrafficVector b){for(int i=0;i<=8;i++){var p=TrafficVector.Lerp(a,b,i/8.0);if(SpatialCity.Curb(p.X,p.Z,out _,out _)>-.3)return false;}return true;}
+        private List<int> kerbs;
         // A lane that far away with room to stand beside it.
-        private int Somewhere(TrafficVector from,double least,double most)
+        private int Somewhere(TrafficVector from,double least,double most,int lane=-1)
         {
-            if(spots.Count==0)return -1;
-            for(int tries=0;tries<60;tries++){var s=spots[calls.Index(spots.Count)];var l=World.Network.Lanes[s.Lane];double d=(l.PointAt(s.S)-from).Length;if(d<least||d>most||!spotsOf.TryGetValue(s.Lane,out var list)||list.Count<4)continue;for(int i=0;i+2<list.Count;i++)if(!list[i].Owned&&!list[i+1].Owned&&!list[i+2].Owned&&list[i+2].S-list[i].S<=13.5&&list[i].S>24)return s.Lane;}
+            if(kerbs==null)
+            {
+                if(corners==null)Corners();var room=new Dictionary<int,int>();foreach(var c in corners){room.TryGetValue(c.Lane,out int n);room[c.Lane]=n+1;}kerbs=new List<int>();
+                foreach(var l in World.Network.Lanes)if(room.TryGetValue(l.Id,out int n)&&n>=(Kerbed(l)?4:2)&&Math.Abs(SpatialCity.Height(l.PointAt(l.Length*.5).X,l.PointAt(l.Length*.5).Z,out _,out _))<1)kerbs.Add(l.Id);
+            }
+            if(kerbs.Count==0)return -1;
+            for(int tries=0;tries<60;tries++)
+            {
+                var l=World.Network.Lanes[kerbs[calls.Index(kerbs.Count)]];double d=(l.PointAt(l.Length*.5)-from).Length;if(d<least||d>most||lane>=0&&(l.Id==lane||World.Router.Find(lane,l.Id,way_,true)>58))continue;if(!spotsOf.TryGetValue(l.Id,out var list))return l.Id;
+                for(int i=0;i+2<list.Count;i++)if(!list[i].Owned&&!list[i+1].Owned&&!list[i+2].Owned&&list[i+2].S-list[i].S<=13.5&&list[i].S>24)return l.Id;
+            }
             return -1;
         }
         // With somebody in it: to where they want to go, and in at the kerb there.
         private void Drives(Car car)
         {
             var f=car.Fare;var driver=car.Body.Driver;if(driver==null)return;
-            if(f!=null&&f.Now==Ride_.Part.Comes&&driver.Errand==null){Release(car);return;}
+            if(f!=null&&f.Now==Ride_.Part.Comes&&driver.Errand==null){if(f.Lane<0||f.Sent)Release(car);else Fetches(car);return;}
             bool top=f!=null?f.Top&&f.Now==Ride_.Part.Rides:car.Up;if(f!=null&&f.Now!=Ride_.Part.Rides)return;
             if(f!=null&&Stands(car)&&World.Time>f.Since+1&&driver.Errand.Until>World.Time+60)
             {f.Now=Ride_.Part.Alights;f.Who.Leaving=true;f.Who.Boarding=f.Who.BoardingBefore=0;f.Since=World.Time;return;}
@@ -115,11 +207,9 @@ namespace VectorLab.Research
             }
             if(f==null)return;
             var lane=World.Network.Lanes[car.Body.Lane];bool there=car.Body.Lane==f.To||f.Missed>1&&(lane.PointAt(lane.Length*.5)-World.Network.Lanes[f.To].PointAt(20)).Length<260;
-            if(there&&driver.Free&&spotsOf.TryGetValue(lane.Id,out var list))for(int i=0;i+2<list.Count;i++)
-            {
-                if(!Fits(car,lane,list,i))continue;var e=ToSpot(lane,list,i,double.PositiveInfinity);e.Asked=true;if(!driver.Send(e))continue;list[i].By=list[i+1].By=list[i+2].By=car;return;
-            }
-            if(car.Body.Lane==f.To)f.Missed|=1<<8;else{if(f.Missed>=1<<8){f.Missed=(f.Missed&255)+1;int next=Somewhere(car.Body.Position,60,420);if(next>=0)f.To=next;driver.Head(f.To);}else if(driver.FixedDestination!=f.To)driver.Head(f.To);}
+            // Only where there is a pavement to step out on.
+            if(there&&driver.Free)foreach(var h in Halts(car,lane))if(Waits_(car,h.Stop,h.Along,out var on)&&SpatialCity.BlockAt(on.X,on.Z)!=null&&Goes(car,h))return;if(there&&car.Body.LaneDistance<lane.Length*.6)return;
+            if(car.Body.Lane==f.To)f.Missed|=1<<8;else{if(f.Missed>=1<<8){f.Missed=(f.Missed&255)+1;int next=Somewhere(car.Body.Position,60,420,lane.IsConnector?-1:lane.Id);if(next>=0)f.To=next;driver.Head(f.To);}else if(driver.FixedDestination!=f.To)driver.Head(f.To);}
         }
         // Those behind move up as soon as the first has gone.
         private void Row()
@@ -155,7 +245,7 @@ namespace VectorLab.Research
             var car=p.Cab;var f=car.Fare;if(f==null||f.Who!=p){p.Cab=null;return false;}var e=car.Body.Driver?.Errand;
             if(f.Now==Ride_.Part.Comes)
             {
-                if(car.Loose||e==null||e.Now==TrafficErrand.Phase.Out||p.Doing==Doing.Down||p.Doing==Doing.Rise||World.Time>f.Since+120){Release(car);return false;}
+                if(car.Loose||e==null&&(f.Lane<0||f.Sent)||e?.Now==TrafficErrand.Phase.Out||p.Doing==Doing.Down||p.Doing==Doing.Rise||World.Time>f.Since+(f.Lane>=0?320:120)||!f.Sent&&f.Lane>=0&&f.Missed>40){Release(car);return false;}
                 if(!Stands(car))return false;var door=Rear(car);var to=door-p.Position;double d=to.Length;if(p.Tours?p.Spot==null||p.Zone!=0||p.Path.Count>1||d>2.6:d>3.4)return false;
                 if(p.Act!=Act.None)End(p);p.Path.Clear();p.Doing=Doing.Walk;p.Since+=Dt;Register(p,false);
                 if(d>.3){Walkers(p,to*(1.15/d));return true;}

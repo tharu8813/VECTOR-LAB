@@ -94,14 +94,13 @@ namespace VectorLab.Research
         // Every place of a kind.
         private void TownSpots(string id,Action<double,double> Try)
         {
-            if(id=="Fuel")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-10,s.Middle-9);
-            else if(id=="Parking")foreach(var s in SpatialCityParking.Sites)Try(s.Edge-3,s.Middle+s.Way);
-            else if(id=="Workshop")foreach(var s in SpatialCityStation.Sites)Try(s.Edge-9,s.Middle+12);
-            else if(id=="Car"){if(OnFoot&&footWorld!=null)Try(footWorld.Car.At.X,footWorld.Car.At.Z);}
-            else if(id!="Cafe"&&id!="Books"&&Enum.TryParse(id,out SpatialCityVenues.Sort sort)){foreach(var s in SpatialCityVenues.All)if(s.Sort==sort)if(s.Lot)Try(s.Kerb+3,s.OnLot(0,SpatialCityVenues.LaneSide).z);else{var p=s.At(s.HallWide*.5f,-s.Design.Setback-2);Try(p.x,p.z);}}
-            else if(id=="Tower"){if(SpatialCityHill.Here){SpatialCityHill.At(SpatialCityHill.Length-2,-1.6,out double hx,out double hz,out _,out _,out _);Try(hx,hz);}}
-            else if(id=="Machine")foreach(var p in SpatialCityPlaces.All){if(p.Kind==SpatialCityPlaces.Kind.Vending)Try(p.At.x,p.At.z);}
-            else foreach(var shop in TownShops)if(shop.Id==id)foreach(var p in SpatialCityPlaces.All)if(p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==shop.Goods)Try(p.At.x,p.At.z);
+            if(id=="Car")
+            {
+                if(OnFoot&&footWorld!=null)Try(footWorld.Car.At.X,footWorld.Car.At.Z);
+                return;
+            }
+            // Search the same entrances as the map, including both storefronts and standalone venues.
+            foreach(var spot in Spots())if(spot.Id==id)Try(spot.Goal.X,spot.Goal.Z);
         }
         private bool TownGoal(string id,out TrafficVector at)
         {

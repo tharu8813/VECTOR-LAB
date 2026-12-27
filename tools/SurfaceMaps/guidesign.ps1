@@ -6,7 +6,7 @@ $big=New-Object Drawing.Font 'Malgun Gothic',72,([Drawing.FontStyle]::Bold),([Dr
 $f=New-Object Drawing.StringFormat;$f.Alignment='Center';$f.LineAlignment='Center'
 function Two($t,$x,$y){$p=$t.Split('|');$g.DrawString($p[0],$big,$w,[single]$x,[single]($y-24),$f);$g.DrawString($p[1],$small,$w,[single]$x,[single]($y+38),$f)}
 # 0 to the east, 1 north, 2 west, 3 south: straight on, left, right
-$E=(-join[char[]](0xC911,0xC559,0xACF5,0xC6D0))+'|Central Park';$N=(-join[char[]](0xB0A8,0xC0B0))+'|Namsan';$Wt=(-join[char[]](0xC740,0xD558,0xB3D9))+'|Eunha-dong';$S=(-join[char[]](0xC21C,0xD658,0xB85C))+'|Ring Road'
+$E=(-join[char[]](0xC11C,0xC728,0xACF5,0xC6D0))+'|Seoyul Park';$N=(-join[char[]](0xD55C,0xC0B0,0xD0C0,0xC6CC))+'|Hansan Tower';$Wt=(-join[char[]](0xC740,0xD558,0xB3D9))+'|Eunha-dong';$S=(-join[char[]](0xC21C,0xD658,0xB85C))+'|Ring Road'
 $all=@(@($E,$N,$S),@($N,$Wt,$E),@($Wt,$S,$N),@($S,$E,$Wt))
 for($k=0;$k -lt 4;$k++){
  # The lower row of the picture is at the top of the bitmap's end: v counts from below.

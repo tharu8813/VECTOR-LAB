@@ -45,6 +45,21 @@ namespace VectorLab
         // The player walks straight on towards somebody, or stands in the way: they go round.
         public static void Player()
         {
+            // Reverse motion must reach pedestrians even though the lane model clamps speed to zero.
+            {
+                var life=Life(5,14);
+                for(int i=0;i<40;i++)life.Step();
+                var walker=life.People.First(Walks);
+                life.Player.Heading=0;
+                life.Player.Position=walker.Position+new TrafficVector(2,0);
+                life.SetPlayerSpeed(-4);
+                life.Step();
+                Require(walker.Doing==CityLife.Doing.Down&&walker.Velocity.X<0,"Reverse contact follows the car's motion");
+                life.SetPlayerSpeed(-4);
+                Require(life.Player.Speed==0&&life.Player.Acceleration==0,"Steady reverse does not brake every tick");
+                life.SetPlayerSpeed(3);
+                Require(life.Player.Speed==3,"Drive resumes after reverse");
+            }
             int met=0,touched=0,stuck=0;double least=9;string where="";foreach(int seed in new[]{5,8})
             {
                 var life=Life(seed,14);CityLife.Person p=null;TrafficVector you=default,way=default;double still=0,near=9;bool stands=false;

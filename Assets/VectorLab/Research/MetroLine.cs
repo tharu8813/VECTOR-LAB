@@ -26,7 +26,7 @@ namespace VectorLab.Research
         // Seconds from when it stands: the doors open, shut, and it goes. Its coming is heard so long before.
         public const double Comes=7,Stands=20,Opens=.9,Shuts=Stands-2.2;
         public const int Count=6;
-        private static readonly string[] korean={"벡터중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대"},english={"Vector Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ."};
+        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ."};
         public static string Name(int stop,bool ko)=>ko?korean[stop%Count]+"역":english[stop%Count];
         // Which stop on the line a house is.
         public static int Stop(SpatialCityVenues.Site s)=>Math.Max(0,MetroTrack.Current?.Stop(s)??0);

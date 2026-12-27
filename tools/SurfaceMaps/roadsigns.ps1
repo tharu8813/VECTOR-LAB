@@ -38,7 +38,7 @@ foreach($c in @(1024,1),@(1536,-1))
     $g.FillPolygon($black,[System.Drawing.PointF[]]@((Pt ($cx-110*$w) 60),(Pt ($cx+10*$w) 60),(Pt ($cx+130*$w) 256),(Pt ($cx+10*$w) 452),(Pt ($cx-110*$w) 452),(Pt ($cx+10*$w) 256)))
 }
 # Boards that show the way: the town to the left, then to the right.
-$boards=@(@('시내','Downtown',-1),@('은하동','Eunha-dong',-1),@('시내','Downtown',1),@('은하동','Eunha-dong',1))
+$boards=@(@('서율 도심','Downtown Seoyul',-1),@('은하동','Eunha-dong',-1),@('서율 도심','Downtown Seoyul',1),@('은하동','Eunha-dong',1))
 for($i=0;$i -lt 4;$i++)
 {
     $x=1024*($i%2);$y=2048-512*([Math]::Floor($i/2)+1);$n=$boards[$i];$w=$n[2]

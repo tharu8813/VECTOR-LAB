@@ -181,8 +181,12 @@ namespace VectorLab.Research
             bool crossing=f.Doing==Doing.Cross||f.Doing==Doing.Dodge;p.On=crossing||road?f.On??p.On:null;
             if(!road&&!crossing&&edge+.95>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_),bound=Math.Max(-.6,-(edge+.45)*2.2);if(onto>bound)wish-=out_*(onto-bound);}
             if(road||crossing){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
-            var beside=new Goal{P=Beside(p)};if(off>.3){Nearer(p,new Goal{P=f.Path.Count>0?f.Path[0].P:beside.P},off,off<1.5);Round(p,ref wish,beside,Math.Max(off,1.4),road||crossing);}else p.LeastAt=World.Time;Walkers(p,wish);Elbows(p);Firm(p,beside);p.Doing=road?Doing.Cross:Doing.Walk;
-            if(p.Velocity.Length<.45&&f.Velocity.Length<.3)Turn(p,f.Act==Act.Window?f.Facing:f.Heading);
+            var beside=new Goal{P=Beside(p)};if(off>.3){Nearer(p,new Goal{P=f.Path.Count>0?f.Path[0].P:beside.P},off,off<1.5);Round(p,ref wish,beside,Math.Max(off,1.4),road||crossing);}else p.LeastAt=World.Time;
+            // Do not chase every lateral correction of the leader around a corner.
+            p.WalkingIntent+=(wish-p.WalkingIntent)*(4*Dt);
+            bool align=off<1.1&&p.Velocity.Length<.85;
+            Walkers(p,p.WalkingIntent,!align);Elbows(p);Firm(p,beside);p.Doing=road?Doing.Cross:Doing.Walk;
+            if(align)Turn(p,f.Act==Act.Window?f.Facing:p.Flank,2.4);
             // A glance at each other while they talk.
             double t=World.Time/3.1+f.Look*.77;p.GazeWish=t-Math.Floor(t)<.45?Bearing(p,f.Position):0;Register(p,road||OnWay(p.Position));return true;
         }

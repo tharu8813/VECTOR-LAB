@@ -148,6 +148,18 @@ namespace VectorLab.Research
                     Indoor.Thing rack=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Rack&&footWorld.Free(new TrafficVector(t.At.x,t.At.z))){rack=t;break;}MenuCheckRequire(rack!=null,"A shelf");if(rack!=null){Appear(rack.At,rack.Way);footCamera.Turn(40,4);yield return Wait(.8f);yield return Press();yield return Picture("03-shelf");MenuCheckRequire(InShop,"Goods to choose");choice=0;yield return Press();MenuCheckRequire(basket.Count==1,"In the basket");yield return Pick(Say("그만 보기","Done"));}
                     Indoor.Thing clerk=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Staff)clerk=t;if(clerk!=null){var at=clerk.At+clerk.Way*1.6f;Appear(new Vector3(at.x,clerk.At.y,at.z),clerk.Way*-1);yield return Wait(.6f);yield return Press();yield return Picture("04-till");yield return Pick(Say("카드로 결제","Pay by card"));MenuCheckRequire(bag.Count==1&&basket.Count==0,"Bought");}
                 }
+                else if(part=="rooms")
+                {
+                    // Out through the window of shops and of a house of its own: the street must be as bright as from outside.
+                    foreach(var fit in new[]{ShopRooms.Fit.Vacant,ShopRooms.Fit.Convenience,ShopRooms.Fit.Cafe})
+                    {
+                        SpatialCityPlaces.Place p=null;float near=float.MaxValue;foreach(var q in SpatialCityPlaces.All)if(q.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)q.Room.Fit==fit&&(q.At-DrivingCenter).magnitude<near){near=(q.At-DrivingCenter).magnitude;p=q;}
+                        if(p==null){MenuCheckRequire(false,"No shop: "+fit);continue;}var back=p.Way*-1;
+                        Appear(p.At-p.Way*2.5f,back);footCamera.Turn(0,8);footCamera.Hold=1e6f;yield return Wait(1.2f);yield return Picture(fit+"-1-street");
+                        foot.Position=foot.Before=new TrafficVector(p.At.x+p.Way.x*.5f,p.At.z+p.Way.z*.5f);foot.Heading=foot.HeadingBefore=Math.Atan2(p.Way.z,p.Way.x);footScript=(new TrafficVector(p.Way.x,p.Way.z).Normalized,false);yield return Until(()=>inRoom>=0&&indoor.Rooms[0].Holds(foot.Position.X,foot.Position.Z,-1.2f),8,"Walks in");footScript=(default,false);
+                        foot.Heading=foot.HeadingBefore=Math.Atan2(back.z,back.x);footCamera.Behind(foot.Heading);footCamera.Turn(0,8);footCamera.Hold=1e6f;yield return Wait(1.2f);yield return Picture(fit+"-2-out");footCamera.Turn(180,6);footCamera.Hold=1e6f;yield return Wait(.6f);yield return Picture(fit+"-3-in");
+                    }
+                }
                 else if(part=="market")
                 {
                     foreach(var sort in new[]{SpatialCityVenues.Sort.Market,SpatialCityVenues.Sort.Hyper})

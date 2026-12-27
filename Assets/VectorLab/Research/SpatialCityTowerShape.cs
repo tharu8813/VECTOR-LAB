@@ -28,7 +28,7 @@ namespace VectorLab.Research
             Drum(4.28f,4.62f,11.55f,11.55f,Part.Dark);
             Slab(SpatialCityTower.Eaves,5.02f,9.2f,SpatialCityTower.EavesWide,Part.LineWhite,Part.Trim,Part.Wood);Ring(4.605f,12.2f,12.42f,Part.Lamp,false);for(int i=0;i<36;i++){double a=gate+(i+.5)*Math.PI/18;bars.Add((At(a,13.75,4.56f),At(a,13.75,4.63f),.09f,.09f,Part.Lamp,8));}
             // The storey over it: glass behind upright boards, and a garden on its roof.
-            Drum(5.02f,8.3f,9.45f,9.45f,Part.GlassTwo);for(int i=0;i<96;i++){double a=gate+i*Math.PI/48;bars.Add((At(a,9.85,5.02f),At(a,9.85,8.3f),.075f,.075f,Part.Wood,4));}
+            Drum(5.02f,8.3f,9.45f,9.45f,Part.TowerGlazing);for(int i=0;i<96;i++){double a=gate+i*Math.PI/48;bars.Add((At(a,9.85,5.02f),At(a,9.85,8.3f),.075f,.075f,Part.Wood,4));}
             foreach(float y in new[]{6.1f,7.2f})Drum(y,y+.06f,9.80f,9.80f,Part.Metal);Slab(8.3f,8.75f,3.6f,10.5f,Part.LineWhite,Part.Grass,Part.Trim);Drum(8.30f,8.36f,10.52f,10.52f,Part.Lamp);Rail(8.75f,10.2f,40);
             for(int i=0;i<14;i++){double a=gate+(i+.5)*Math.PI/7;bushes.Add((At(a,9.1,9.05f),.62f));bushes.Add((At(a+.2,7.6,9.0f),.5f));}
 
@@ -38,7 +38,7 @@ namespace VectorLab.Research
             foreach(double k in new[]{-.36,.36,-.70,.70}){double a=gate+k*Math.PI;bars.Add((At(a,4.42,8.7f),At(a,ShaftWide(76)+.05,76),.50f,.42f,Part.Trim,12));foreach(int s in new[]{-1,1}){double b=a+s*.145;bars.Add((At(b,4.44,9.7f),At(b,ShaftWide(75)+.05,75),.05f,.05f,Part.Lamp,5));}}
             for(float y=16;y<74;y+=11.6f){float r=ShaftWide(y)+.05f;Drum(y,y+.22f,r,r,Part.Trim);}
             // The lift looks out at the back.
-            {var back=(At(gate+Math.PI,1)-At(0,0)).normalized;var side=new Vector3(-back.z,0,back.x);for(float y=SpatialCityTower.GlassLow;y<SpatialCityTower.GlassHigh-1;y+=4.08f){float e=Math.Min(SpatialCityTower.GlassHigh,y+4.08f);Vector3 Q(float s,float h)=>top+back*(ShaftWide(h)+.03f)+side*s+Vector3.up*h;slopes.Add((Q(-1.3f,y),Q(-1.3f,e),Q(1.3f,e),Q(1.3f,y),back,Part.Glass));bars.Add((Q(-1.3f,y),Q(1.3f,y),.06f,.06f,Part.Metal,6));foreach(int s in new[]{-1,1})bars.Add((Q(s*1.32f,y),Q(s*1.32f,e),.08f,.08f,Part.Metal,6));}}
+            {var back=(At(gate+Math.PI,1)-At(0,0)).normalized;var side=new Vector3(-back.z,0,back.x);for(float y=SpatialCityTower.GlassLow;y<SpatialCityTower.GlassHigh-1;y+=4.08f){float e=Math.Min(SpatialCityTower.GlassHigh,y+4.08f);Vector3 Q(float s,float h)=>top+back*(ShaftWide(h)+.03f)+side*s+Vector3.up*h;slopes.Add((Q(-1.3f,y),Q(-1.3f,e),Q(1.3f,e),Q(1.3f,y),back,Part.TowerGlazing));bars.Add((Q(-1.3f,y),Q(1.3f,y),.06f,.06f,Part.Metal,6));foreach(int s in new[]{-1,1})bars.Add((Q(s*1.32f,y),Q(s*1.32f,e),.08f,.08f,Part.Metal,6));}}
 
             // ---- The decks ----
             Turn_(Part.LineWhite,75.2f,ShaftWide(75.2f)+.02f,76.2f,3.95f,77.4f,4.9f,78.7f,6.3f,80,8.1f,81.1f,9.9f,81.75f,11.0f);

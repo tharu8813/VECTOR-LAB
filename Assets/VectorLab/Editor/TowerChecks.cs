@@ -11,10 +11,28 @@ namespace VectorLab
     {
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         private static void Require(bool ok,string what){if(!ok)throw new InvalidOperationException("Tower: "+what);}
-        public static void Run(){SpatialCity.Use(SpatialCity.Plan.Seoul);try{Bounds();Ride();Reach();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}Require(!SpatialCityTower.Here,"Only on the hill");}
+        public static void Run(){SpatialCity.Use(SpatialCity.Plan.Seoul);try{Bounds();Ride();Reach();Carried();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}Require(!SpatialCityTower.Here,"Only on the hill");}
         private static FootWorld World(Func<double> level)
         {
             return new FootWorld((x,z)=>SpatialCity.Height(x,level(),z,out _,out _),SpatialCityScenery.CreateField(),null,new CityLife(0,0,parked:false));
+        }
+        // Whoever is drawn in the cabin stays on its floor, up and down, however uneven the frames come.
+        private static void Carried()
+        {
+            var all=TownPeople.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/People/People.bytes"));var who=all.People[10];var pose=new FootPose(all,who);var local=new TownPeople.Turn[TownPeople.Bones];double worst=0,top=0;
+            foreach(int seed in new[]{1,2})
+            {
+                var stance=new FootStance(pose);var lift=new TowerLift();var random=new System.Random(seed);double was=0;float dt=1/60f;void Frame(int n)
+                {
+                    for(int i=0;i<n;i++)
+                    {
+                        dt=.008f+.05f*(float)random.NextDouble();lift.Step(dt,false);double now=lift.Rise;stance.Carry((float)(now-was));was=now;pose.Pose(0,0,i*dt,0,local,out var pelvis);
+                        stance.Stand(0,0,0,0,0,dt,(x,z)=>now,local,ref pelvis);if(i>30||now>1)worst=Math.Max(worst,Math.Abs(stance.Body-now));top=Math.Max(top,now);
+                    }
+                }
+                Frame(60);lift.Press(1);Frame(1500);Require(lift.Here==1,"It has come up");lift.Press(0);Frame(1500);Require(lift.Here==0,"It has come down");
+            }
+            Require(top>50&&worst<.01,F($"The body leaves the floor of the cabin by {worst*100:F1} cm on the way to {top:F0} m"));Debug.Log(F($"VECTOR LAB LIFT CARRY PASS | {worst*1000:F1} mm off the floor at most over {top:F0} m"));
         }
         // On foot one may be there at all.
         private static void Bounds(){var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.City);Require(track.Contains(SpatialCityTower.At(0,14))&&track.Contains(SpatialCityTower.At(0,-40)),"Within the map");}

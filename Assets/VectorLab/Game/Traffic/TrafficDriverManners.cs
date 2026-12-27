@@ -168,12 +168,18 @@ namespace VectorLab.Game.Traffic
 
         // ---- a stop on the way ----
 
-        public bool Free=>Errand==null&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||Car.Claim<0&&!NextIsNeighbour&&!CurrentLane.IsConnector);
+        public bool Free=>Errand==null&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||Car.Claim<0&&(!NextIsNeighbour||Keeps)&&!CurrentLane.IsConnector);
+        // On the lane they were told to go to they stay beside the kerb, for whoever waits there, as long as there is room to stop.
+        private bool Keeps=>FixedDestination>=0&&FixedDestination==Car.Lane&&!CurrentLane.IsConnector&&Remaining>ChangeDistance+DecisionDistance+8;
         // From now on to that lane, whatever they had in mind; -1: wherever they like.
         public void Head(int lane)
         {
-            FixedDestination=lane;if(lane<0||lane==Car.Lane)return;Destination=lane;if(OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8)return;Plan(true);
+            FixedDestination=lane;anew=false;if(lane<0||lane==Car.Lane)return;Destination=lane;anew=true;Anew();
         }
+        // Too close to a crossing they first take it as they meant to, and look for the way after it.
+        private bool anew;
+        private void Anew()
+        {if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8)return;anew=false;if(Car.Lane!=Destination)Plan(true);}
         // Has been standing at the end of that way for a while.
         public void Stands(TrafficErrand errand)
         {
@@ -184,7 +190,7 @@ namespace VectorLab.Game.Traffic
         public void MovesUp(TrafficVector[] line){Errand.In=line;Errand.At=0;Errand.Now=TrafficErrand.Phase.In;}
         public bool Send(TrafficErrand errand)
         {
-            if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/3.4+7)return false;
+            if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/(errand.Asked?5:3.4)+(errand.Asked?5:7))return false;
             errand.Now=TrafficErrand.Phase.Ahead;Errand=errand;return true;
         }
         // Changes their mind while still on the lane.
@@ -242,7 +248,8 @@ namespace VectorLab.Game.Traffic
             if(e.Now==TrafficErrand.Phase.Stay)
             {
                 Car.StoppedTime=0;Car.Indicator=e.Until-world.Time<2.5?1:0;Car.Control=new TrafficControl(0,0,.5);
-                if(world.Time<e.Until||!Gap())return true;
+                // Who stopped in the lane itself holds up those behind: they wait for it, not the other way round.
+                if(world.Time<e.Until||Car.Aside&&!Gap())return true;
                 e.Now=TrafficErrand.Phase.Out;e.At=0;
             }
             double stop=ErrandPath();

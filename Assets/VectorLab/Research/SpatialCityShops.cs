@@ -144,7 +144,9 @@ namespace VectorLab.Research
                 float e=size<=0?a1:Math.Min(a1,a+size);for(float y=y0;y<y1-.001f;)
                 {
                     float f=size<=0?y1:Math.Min(y1,y+size),u=Part(e-a),v=Part(f-y);
-                    b.Quad(P(a,y,d1),P(a,f,d1),P(e,f,d1),P(e,y,d1),n,CellAt(cell,turned?u:0,0),CellAt(cell,turned?u:0,v),CellAt(cell,turned?0:u,v),CellAt(cell,turned?0:u,0));y=f;
+                    b.Quad(P(a,y,d1),P(a,f,d1),P(e,f,d1),P(e,y,d1),n,CellAt(cell,turned?u:0,0),CellAt(cell,turned?u:0,v),CellAt(cell,turned?0:u,v),CellAt(cell,turned?0:u,0));
+                    // Whoever is in the room sees it from behind; without a back there they looked through the wall.
+                    Face(P(a,y,d0),P(a,f,d0),P(e,f,d0),P(e,y,d0),n*-1,other,u,v);y=f;
                 }
                 a=e;
             }

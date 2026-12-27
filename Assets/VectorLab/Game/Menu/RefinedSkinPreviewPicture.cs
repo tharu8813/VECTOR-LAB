@@ -121,8 +121,21 @@ namespace VectorLab.Research
         {
             if(tourPerson is Vector3 there)return Room(there);
             if(cityFixed||solver==null)return drivingCamera.transform.position;
+            if(OnFoot&&footView!=null&&!Below&&UnderRoof&&!oldAir)return transform.TransformPoint(OpenAir());
             return Room(OnFoot&&footView!=null?transform.TransformPoint(footView.InFront(Vector3.zero))+Vector3.up*.9f:transform.TransformPoint(DrivingCenter));
             Vector3 Room(Vector3 at)=>CityActive&&SpatialCityStation.InWorkshop(at,out var middle)?middle+Vector3.up*.6f:at;
+        }
+        // Under a roof the picture is taken before the house all the same: it lights and is mirrored by everything for 70 m around,
+        // so one of a dim room turned the whole street behind the window black, up to where the picture ends. Rooms glow by themselves.
+        private readonly bool oldAir=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-old-air")>=0;
+        private Vector3 OpenAir()
+        {
+            var at=FootStands;float up=at.y+.9f;
+            if(InTower){var middle=SpatialCityTower.Top;var off=new Vector3(at.x-middle.x,0,at.z-middle.z);off=off.sqrMagnitude>.01f?off.normalized:Vector3.right;return new Vector3(middle.x,up,middle.z)+off*(SpatialCityTower.StepOut+3);}
+            Vector3 front,way;if(indoor?.Shop!=null){front=indoor.Shop.Door;way=indoor.Shop.Way*-1;}
+            else if(indoor?.Site!=null){var s=indoor.Site;front=s.At(s.HallWide*.5f,0);way=s.Out;}
+            else return new Vector3(at.x,up,at.z);
+            front+=way*5;return new Vector3(front.x,SpatialCityScenery.Base+.9f,front.z);
         }
         private Vector3? tourPerson;
         private void DrawFrameCounter()

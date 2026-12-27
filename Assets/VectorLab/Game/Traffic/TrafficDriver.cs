@@ -99,7 +99,7 @@ namespace VectorLab.Game.Traffic
         public void Step()
         {
             Car.Wait=WaitReason.None;Car.WaitFor=-1;
-            world.Near(Car.Position,Horizon+15,near);if(ErrandStep())return;EndPass();
+            world.Near(Car.Position,Horizon+15,near);if(ErrandStep())return;EndPass();Anew();
             ThinkAboutLanes();
             BuildPath();if(world.Sight!=null)sight.Tidy();
             double people=MindCrosswalks();
@@ -138,8 +138,11 @@ namespace VectorLab.Game.Traffic
                 Car.Indicator=turn==TurnKind.Left?1:turn==TurnKind.Right?-1:0;
             }
             if(lane.IsConnector||changing){wantedSide=0;return;}
-            bool must=NextIsNeighbour;double latest=ChangeDistance+DecisionDistance+8;
+            double latest=ChangeDistance+DecisionDistance+8;
+            // The old way is at its end and they have been told to go somewhere else.
+            if(NextLane<0)Plan(Remaining>=latest);bool must=NextIsNeighbour;
             // Too late for the planned lane: take whatever this lane offers and plan again.
+            if(Keeps||Errand!=null){wantedSide=0;return;}
             if(must&&Remaining<latest){wantedSide=0;Plan(false);return;}
             if(world.Time<nextThought)return;
             nextThought=world.Time+.2;

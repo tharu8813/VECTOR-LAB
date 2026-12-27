@@ -83,7 +83,7 @@ namespace VectorLab.Research
             }
             else if(best.Arg==1){Turn(best.Way*-1);AskGoods(1,Say("전망대 카페","Coffee on the deck"),()=>{});}
             else if(best.Arg==2){Turn(best.Way*-1);AskGoods(9,Say("기념품점","Souvenirs"),()=>{});}
-            else{Turn(best.Way*-1);Panel(Say("남산타워 안내","Namsan tower"),()=>{Line(Say("전망대 높이","Height of the deck"),Say("땅에서 82 m","82 m above the ground"));Line(Say("시내에서 보면","Over the streets of the city"),(int)(SpatialCityHill.Top+SpatialCityTower.High)+" m");Line(Say("엘리베이터","The lift"),Say("약 21초","about 21 seconds"));Line(Say("주차장","Car park"),Say("서쪽 진입로, 56면","on the west side, 56 places"));Line(Say("팔각정","Pavilion"),Say("남쪽 전망 마당","on the terrace in the south"));Close();});}
+            else{Turn(best.Way*-1);Panel(Say("한산타워 안내","Hansan Tower"),()=>{Line(Say("전망대 높이","Height of the deck"),Say("땅에서 82 m","82 m above the ground"));Line(Say("시내에서 보면","Over the streets of the city"),(int)(SpatialCityHill.Top+SpatialCityTower.High)+" m");Line(Say("엘리베이터","The lift"),Say("약 21초","about 21 seconds"));Line(Say("주차장","Car park"),Say("서쪽 진입로, 56면","on the west side, 56 places"));Line(Say("팔각정","Pavilion"),Say("남쪽 전망 마당","on the terrace in the south"));Close();});}
             return true;
         }
 

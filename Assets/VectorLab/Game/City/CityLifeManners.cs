@@ -21,6 +21,7 @@ namespace VectorLab.Research
             internal bool Rests;
             // How far they step aside for those who come, and how they fall in behind the slow; both softened.
             internal double Shy,Slows=1,Veer;
+            internal TrafficVector WalkingIntent,TravelDirection;
             // The line a bicycle keeps, from the kerb, and until when.
             internal double Lane,LaneUntil=-1;
         }
@@ -92,10 +93,31 @@ namespace VectorLab.Research
         // Two bodies are never in one place.
         private void Elbows(Person p)
         {
-            crowd.Query(p.Position,fallen>0?2.3:.9,close);var push=default(TrafficVector);foreach(int id in close){var q=People[id];if(q==p||q.Within||q.Act==Act.Away)continue;var gap=p.Position-(Lies(q)?Nearest(q,p.Position):q.Position);double d=gap.Length;if(d<.50&&d>1e-4)push+=gap*((.50-d)*.6/d);}
+            crowd.Query(p.Position,fallen>0?2.3:.9,close);var push=default(TrafficVector);foreach(int id in close){var q=People[id];if(q==p||q.Within||q.Act==Act.Away)continue;var gap=p.Position-(Lies(q)?Nearest(q,p.Position):q.Position);double d=gap.Length;double room=(p.Bike?.On==true||q.Bike?.On==true) ? .82 : .50;
+                if(d<room&&d>1e-4)push+=gap*((room-d)*.6/d);}
             // Nor through the player who stands in the way.
             if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.55&&d>1e-4)push+=gap*((.55-d)*.6/d);}
-            double v=push.Length;if(v<1e-4)return;if(v>1.1*Dt)push*=1.1*Dt/v;var to=p.Position+push;if(p.Doing==Doing.Walk&&SpatialCity.Curb(to.X,to.Z,out _,out _)>-.3)return;p.Position=to;double into=TrafficVector.Dot(p.Velocity,push.Normalized);if(into<0)p.Velocity-=push.Normalized*(into*.5);
+            double v=push.Length;if(v>1.1*Dt)push*=1.1*Dt/v;
+            // Steering is speed limited. Resolve the last bit of contact separately when the
+            // player walks faster than that limit, without pushing a walker off the kerb.
+            if(footOut)
+            {
+                var gap=p.Position+push-footAt;
+                double distance=gap.Length;
+                if(distance<.53)
+                {
+                    var normal=distance>1e-5?gap.Normalized:TrafficVector.FromAngle(p.Heading).Left;
+                    var correction=normal*Math.Min(.53-distance,3*Dt);
+                    var target=p.Position+push+correction;
+                    if(p.Doing!=Doing.Walk||SpatialCity.Curb(target.X,target.Z,out _,out _)<=-.3)
+                    {
+                        push+=correction;
+                        double closing=TrafficVector.Dot(p.Velocity,normal);
+                        if(closing<0)p.Velocity-=normal*closing;
+                    }
+                }
+            }
+            if(push.SquareLength<1e-8)return;var to=p.Position+push;if(p.Doing==Doing.Walk&&SpatialCity.Curb(to.X,to.Z,out _,out _)>-.3)return;p.Position=to;double into=TrafficVector.Dot(p.Velocity,push.Normalized);if(into<0)p.Velocity-=push.Normalized*(into*.5);
         }
 
         // ---- in twos ----

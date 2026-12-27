@@ -26,7 +26,7 @@ namespace VectorLab.Research
             // Green boards over wide roads.
             GuideSign,
             // Names of the larger places.
-            VenueSign }
+            VenueSign, TowerGlazing }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -481,7 +481,7 @@ namespace VectorLab.Research
                 }
                 int count=Math.Max(1,(int)Math.Round((a1-a0)/ShopWide(h,side)));float w=(a1-a0)/count,inner=plane+(side%2==0?.3f:-.3f);
                 // Dark lintel over the row of shops, and piers between them.
-                B(Part.Dark).Wall(side,plane,a0,a1,Base+3.05f,upper,a0,a1,0,1);B(Part.Trim).Ledge(side,plane,a0,a1,upper-.14f,upper+.1f,0,.22f);
+                B(Part.Dark).Wall(side,plane,a0,a1,Base+3.05f,upper,a0,a1,0,1);B(Part.Dark).Wall(side^1,plane+(side%2==0?.02f:-.02f),a0,a1,Base+3.05f,upper,a0,a1,0,1);B(Part.Trim).Ledge(side,plane,a0,a1,upper-.14f,upper+.1f,0,.22f);
                 B(Part.Dark).Ledge(side,inner,a0,a1,Base+3.05f,Base+3.10f,0,.3f);
                 int clad=new[]{11,13,14,9,12}[h.Style==Style.Brick?4:h.Seed%4];
                 // The outer piers stand a hair beyond the wall beside them: in one plane with it the two flicker.
