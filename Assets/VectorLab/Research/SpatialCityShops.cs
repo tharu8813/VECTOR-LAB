@@ -47,22 +47,51 @@ namespace VectorLab.Research
         }
         private static bool DoorLeft(Building h,int side,int s)
         {int count=CountOf(h,side);if(count==1&&side>1&&Corner(h,side,true)!=Corner(h,side,false))return Corner(h,side,false);if(Yields(h,side,s,count))return s!=0;return new Dice(h.Seed*37+side*101+s).Next()<.5f;}
+        private static float SafeCornerDeep(Building h,int orthoSide)
+        {
+            var (_,_,_,orthoWide)=Front(h,orthoSide);
+            return Math.Max(2.25f,Math.Min(CornerDeep,orthoWide-1.95f));
+        }
         private static ShopSpace RoomOf(Building h,int side,int s)
         {
             var (count,plane,from,wide)=Front(h,side);float l=from+s*wide+.24f,r=from+(s+1)*wide-.24f;
             float span=side<2?h.X1-h.X0:h.Z1-h.Z0,half=span*.5f-.55f;
             bool low=s==0&&Corner(h,side,true),high=s==count-1&&Corner(h,side,false);
             bool opp=(h.Shops>>(side^1)&1)!=0&&(h.Blind>>(side^1)&1)==0;
-            bool ortho=Corner(h,side,true)||Corner(h,side,false);
+            bool orthoLow=Corner(h,side,true),orthoHigh=Corner(h,side,false);
             // Vary shop depth front-to-back according to building size without overlapping opposite or orthogonal shops.
             float maxDeep=opp?half:Math.Min(span-1.35f,9.4f);
-            if(ortho)maxDeep=Math.Min(maxDeep,side<2?half:Math.Min(half,6.2f));
+            if(side>=2)
+            {
+                // Keep side>=2 shops strictly shallower than the side<2 corner shop's width so they never clip into s=1 or s=count-2 on side<2.
+                if(orthoLow){var (_,_,_,w0)=Front(h,0);maxDeep=Math.Min(maxDeep,w0-.50f);}
+                if(orthoHigh){var (_,_,_,w1)=Front(h,1);maxDeep=Math.Min(maxDeep,w1-.50f);}
+            }
+            else if(orthoLow||orthoHigh)
+            {
+                maxDeep=Math.Min(maxDeep,half);
+            }
             var dDice=new Dice(h.Seed*41+side*19+s*7+3);
             float wanted=3.4f+dDice.Next()*Math.Min(5.4f,Math.Max(1.6f,maxDeep-3.2f));
-            float depth=Math.Max(2.4f,Math.Min(wanted,maxDeep));
+            float depth=Math.Max(2.7f,Math.Min(wanted,maxDeep));
             var room=new ShopSpace{Side=side,Sign=SignOf(h,side,s),Seed=h.Seed*37+side*101+s,L=l,R=r,Lo=l,Hi=r,Inner=plane+(side%2==0?.3f:-.3f),Depth=depth,DoorLeft=DoorLeft(h,side,s)};
-            if(side<2){if(low||high)room.Depth=CornerDeep;}
-            else{float cut=CornerDeep+.42f-.24f;if(low)room.Lo=Math.Min(l+cut,r-2.2f);if(high&&!low)room.Hi=Math.Max(r-cut,l+2.2f);}
+            if(side<2)
+            {
+                if(low||high)
+                {
+                    float cd=CornerDeep;
+                    if(low)cd=Math.Min(cd,SafeCornerDeep(h,2));
+                    if(high)cd=Math.Min(cd,SafeCornerDeep(h,3));
+                    room.Depth=cd;
+                }
+            }
+            else
+            {
+                // Always stay strictly behind the side<2 corner shop's back wall (Inner + SafeCornerDeep).
+                float cut=SafeCornerDeep(h,side)+.42f-.24f;
+                if(low)room.Lo=l+cut;
+                if(high)room.Hi=r-cut;
+            }
             return room;
         }
         // The colour of the door and window frames, as a place in Storefront.png.

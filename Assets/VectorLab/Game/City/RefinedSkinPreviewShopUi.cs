@@ -230,24 +230,29 @@ namespace VectorLab.Research
             }
         }
 
+        private float shopUiSide,shopUiRise;
         private void StepShopUi(bool pressed)
         {
             footWish=default;footRun=false;
-            if(Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Reverse)&&shopUiMode==ShopUiMode.Counter&&ShopUiCount()==0&&!Input.GetKeyDown(KeyCode.DownArrow))
+            bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
+            if(Input.GetKeyDown(KeyCode.Escape)||pad&&PadButtonDown(0,1))
             {
-                if(Input.GetKeyDown(KeyCode.Escape)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;}
+                CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return;
             }
             int cols=shopUiMode==ShopUiMode.Kiosk?(shopUiBrand==2?3:shopUiBrand==1?1:2):2;
             int n=shopUiItems?.Length??0;
             if(n>0)
             {
-                int dx=(Input.GetKeyDown(KeyCode.RightArrow)||KeyPressed(DriveKey.Right)?1:0)-(Input.GetKeyDown(KeyCode.LeftArrow)||KeyPressed(DriveKey.Left)?1:0);
-                int dy=(Input.GetKeyDown(KeyCode.DownArrow)||KeyPressed(DriveKey.Reverse)?1:0)-(Input.GetKeyDown(KeyCode.UpArrow)||KeyPressed(DriveKey.Forward)?1:0);
+                float side=pad?PadAxis(0,0)+DPad(5):0,rise=pad?PadAxis(0,1)-DPad(6):0;
+                int dx=(Input.GetKeyDown(KeyCode.RightArrow)||KeyPressed(DriveKey.Right)||side>.6f&&shopUiSide<=.6f?1:0)-(Input.GetKeyDown(KeyCode.LeftArrow)||KeyPressed(DriveKey.Left)||side<-.6f&&shopUiSide>=-.6f?1:0);
+                int dy=(Input.GetKeyDown(KeyCode.DownArrow)||KeyPressed(DriveKey.Reverse)||rise>.6f&&shopUiRise<=.6f?1:0)-(Input.GetKeyDown(KeyCode.UpArrow)||KeyPressed(DriveKey.Forward)||rise<-.6f&&shopUiRise>=-.6f?1:0);
+                shopUiSide=side;shopUiRise=rise;
                 if(dx!=0||dy!=0){shopUiCursor=(shopUiCursor+dx+dy*cols+n*4)%n;FootNoise(FootSound.Kind.Soft,.1f);}
-                if(pressed)ShopUiAdd(shopUiCursor,1);
-                if(Input.GetKeyDown(KeyCode.Backspace)||Input.GetKeyDown(KeyCode.Minus))ShopUiAdd(shopUiCursor,-1);
-                if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.Space))ShopUiCheckout(false);
-                if(Input.GetKeyDown(KeyCode.T)&&shopUiIsOrder){shopUiToGo=!shopUiToGo;FootNoise(FootSound.Kind.Soft,.12f);}
+                if(pressed||pad&&PadButtonDown(0,0))ShopUiAdd(shopUiCursor,1);
+                if(Input.GetKeyDown(KeyCode.Backspace)||Input.GetKeyDown(KeyCode.Minus)||pad&&PadButtonDown(0,2))ShopUiAdd(shopUiCursor,-1);
+                if((Input.GetKeyDown(KeyCode.T)||pad&&PadButtonDown(0,3))&&shopUiIsOrder){shopUiToGo=!shopUiToGo;FootNoise(FootSound.Kind.Soft,.12f);}
+                if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pad&&PadButtonDown(0,5))ShopUiCheckout(false);
+                else if(shopUiMode==ShopUiMode.Counter&&pad&&PadButtonDown(0,4))ShopUiCheckout(true);
             }
         }
         private void StepKioskZoom(float dt)
@@ -328,9 +333,12 @@ namespace VectorLab.Research
             UiBox(rx+22+bw,ry+rh-56,bw,42,new Color(.24f,.58f,.38f,1),9);UiLabel(Scaled(rx+22+bw,ry+rh-56,bw,42),Say("현금 결제","Cash"),menuValue,UiText);
             if(UiClick(rx+22+bw,ry+rh-56,bw,42,out _))ShopUiCheckout(true);
             // Bottom key hints & close button.
-            UiBox(x+20,y+ph-42,108,30,new Color(1,1,1,.10f),7);UiLabel(Scaled(x+20,y+ph-42,108,30),Say("닫기 (Esc)","Close (Esc)"),menuLabel,UiText);
+            UiBox(x+20,y+ph-42,108,30,new Color(1,1,1,.10f),7);UiLabel(Scaled(x+20,y+ph-42,108,30),menuPadUsed?Say("닫기 (B)","Close (B)"):Say("닫기 (Esc)","Close (Esc)"),menuLabel,UiText);
             if(UiClick(x+20,y+ph-42,108,30,out _)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);}
-            UiLabel(Scaled(x+140,y+ph-39,pw*.45f,24),Say("좌클릭/F 담기 · 우클릭/- 빼기 · Enter 결제","L-Click/F Add · R-Click/- Remove · Enter Pay"),menuLabel,UiMuted);
+            string hint=menuPadUsed
+                ?(shopUiIsOrder?Say("A 담기 · X 빼기 · Y 매장/포장 · RB 카드 · LB 현금","A Add · X Remove · Y Option · RB Card · LB Cash"):Say("A 담기 · X 빼기 · RB 카드 · LB 현금","A Add · X Remove · RB Card · LB Cash"))
+                :Say("좌클릭/F 담기 · 우클릭/- 빼기 · Enter 결제","L-Click/F Add · R-Click/- Remove · Enter Pay");
+            UiLabel(Scaled(x+140,y+ph-39,pw*.55f,24),hint,menuLabel,UiMuted);
         }
 
         // 3 distinct Kiosk Brand UIs shown inside a kiosk bezel while camera is zoomed in.
@@ -379,9 +387,9 @@ namespace VectorLab.Research
             }
             // Bottom yellow/orange payment bar.
             UiBox(x,y+kh-84,kw,84,new Color(.16f,.16f,.19f,1),12);
-            UiLabel(Scaled(x+22,y+kh-68,260,24),Say("선택 수량: ","Items: ")+ShopUiCount()+Say("개",""),menuLabel,UiMuted);
+            UiLabel(Scaled(x+22,y+kh-68,360,24),menuPadUsed?Say("A 담기 · X 빼기 · Y 매장/포장 · B 닫기","A Add · X Remove · Y Option · B Close"):Say("선택 수량: ","Items: ")+ShopUiCount()+Say("개",""),menuLabel,UiMuted);
             UiLabel(Scaled(x+22,y+kh-40,260,30),Won(ShopUiTotal()),menuCard,gold);
-            UiBox(x+kw-210,y+kh-66,190,48,accent,10);UiLabel(Scaled(x+kw-210,y+kh-66,190,48),Say("결제하기","PAY NOW"),menuCard,Color.white);
+            UiBox(x+kw-210,y+kh-66,190,48,accent,10);UiLabel(Scaled(x+kw-210,y+kh-66,190,48),menuPadUsed?Say("결제하기 (RB)","PAY (RB)"):Say("결제하기","PAY NOW"),menuCard,Color.white);
             if(UiClick(x+kw-210,y+kh-66,190,48,out _))ShopUiCheckout(false);
         }
 
@@ -429,7 +437,7 @@ namespace VectorLab.Research
             }
             UiLabel(Scaled(rx+14,ry+rh-96,rw-28,28),Say("결제 금액","Total"),menuLabel,muted);
             UiLabel(Scaled(rx+14,ry+rh-96,rw-28,28),Won(ShopUiTotal()),menuRight,ink);
-            UiBox(rx+14,ry+rh-56,rw-28,42,blue,9);UiLabel(Scaled(rx+14,ry+rh-56,rw-28,42),Say("이지페이 카드 결제","Pay with EasyPay"),menuValue,Color.white);
+            UiBox(rx+14,ry+rh-56,rw-28,42,blue,9);UiLabel(Scaled(rx+14,ry+rh-56,rw-28,42),menuPadUsed?Say("이지페이 결제 (RB)","EasyPay (RB)"):Say("이지페이 카드 결제","Pay with EasyPay"),menuValue,Color.white);
             if(UiClick(rx+14,ry+rh-56,rw-28,42,out _))ShopUiCheckout(false);
         }
 
@@ -467,9 +475,9 @@ namespace VectorLab.Research
             }
             // Bottom drawer summary + green confirm button.
             UiBox(x,y+kh-82,kw,82,new Color(.90f,.87f,.80f,1),12);
-            UiLabel(Scaled(x+22,y+kh-64,300,24),Say("장바구니 ","Basket ")+ShopUiCount()+Say("개 · 우클릭으로 빼기"," items · R-Click remove"),menuLabel,ink);
+            UiLabel(Scaled(x+22,y+kh-64,380,24),menuPadUsed?Say("A 담기 · X 빼기 · Y 매장/포장 · B 종료","A Add · X Remove · Y Option · B Exit"):Say("장바구니 ","Basket ")+ShopUiCount()+Say("개 · 우클릭으로 빼기"," items · R-Click remove"),menuLabel,ink);
             UiLabel(Scaled(x+22,y+kh-38,300,28),Won(ShopUiTotal()),menuCard,green);
-            UiBox(x+kw-216,y+kh-64,196,46,green,10);UiLabel(Scaled(x+kw-216,y+kh-64,196,46),Say("주문 완료하기","Complete Order"),menuValue,Color.white);
+            UiBox(x+kw-216,y+kh-64,196,46,green,10);UiLabel(Scaled(x+kw-216,y+kh-64,196,46),menuPadUsed?Say("주문 완료 (RB)","Complete (RB)"):Say("주문 완료하기","Complete Order"),menuValue,Color.white);
             if(UiClick(x+kw-216,y+kh-64,196,46,out _))ShopUiCheckout(false);
         }
     }

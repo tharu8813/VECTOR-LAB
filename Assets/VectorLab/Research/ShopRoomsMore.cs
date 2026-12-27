@@ -390,7 +390,7 @@ namespace VectorLab.Research
             ambient=.30f;Shell(2,6,6,9);
             // Hinoki wood slat back wall + traditional noren fabric curtains over the kitchen pass!
             Back(.1f,W-.1f);WallLouver(0,length,0,Tall,LightWood);
-            float kw=Deep?1.35f:.65f;
+            float kw=Deep?1.35f:D<2.6f?.32f:.65f;
             // Wooden menu plaques hanging along the back wall.
             for(float a=.25f;a+.22f<length-.2f;a+=.28f)Box(a,a+.18f,1.72f,2.42f,.035f,.06f,Ink(12),Ink(DarkWood));
             // Noren curtains hanging above the counter.

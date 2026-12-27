@@ -95,7 +95,7 @@ namespace VectorLab.Research
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 if(UpdateTouch()){wheelBusy=true;ReadLook();UpdateJobs();return false;}
                 if(running&&BagOpen&&Input.GetKeyDown(KeyCode.Escape)){ClosePanel();return false;}
-                if(running&&ShopUiOpen&&Input.GetKeyDown(KeyCode.Escape)){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return false;}
+                if(running&&ShopUiOpen&&(Input.GetKeyDown(KeyCode.Escape)||PadPressed(PadAction.Pause))){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return false;}
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {CloseWheels();OpenMenu(MenuPage.Pause);return true;}

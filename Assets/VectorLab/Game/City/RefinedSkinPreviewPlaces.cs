@@ -44,15 +44,21 @@ namespace VectorLab.Research
         private void Choose(bool pressed)
         {
             if(BagOpen){StepBag(pressed);return;}
-            bool pad=gamepadEnabled&&gamepadArmed;float side=pad?PadAxis(0,0):0;int by=(KeyPressed(DriveKey.Right)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
+            bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
+            float side=pad?PadAxis(0,0)+DPad(5):0;int by=(KeyPressed(DriveKey.Right)||Input.GetKeyDown(KeyCode.RightArrow)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||Input.GetKeyDown(KeyCode.LeftArrow)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
             footWish=default;footRun=false;if(by!=0){do choice=(choice+by+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);}
-            float rise=pad?PadAxis(0,1):0;int down=(KeyPressed(DriveKey.Reverse)||rise>.6f&&choiceRise<=.6f?1:0)-(KeyPressed(DriveKey.Forward)||rise<-.6f&&choiceRise>=-.6f?1:0);choiceRise=rise;
+            float rise=pad?PadAxis(0,1)-DPad(6):0;int down=(KeyPressed(DriveKey.Reverse)||Input.GetKeyDown(KeyCode.DownArrow)||rise>.6f&&choiceRise<=.6f?1:0)-(KeyPressed(DriveKey.Forward)||Input.GetKeyDown(KeyCode.UpArrow)||rise<-.6f&&choiceRise>=-.6f?1:0);choiceRise=rise;
             if(ManyChoices)
             {
                 // Several rows: up and down go to the button above and below.
                 if(down!=0){var open=new List<int>();for(int i=0;i<choices.Count;i++)if(!choices[i].Plain)open.Add(i);int at=open.IndexOf(choice)+down*ChoiceColumns;if(at>=open.Count&&open.IndexOf(choice)/ChoiceColumns<(open.Count-1)/ChoiceColumns)at=open.Count-1;if(at>=0&&at<open.Count){choice=open[at];FootNoise(FootSound.Kind.Click,.10f);}}
             }
-            else if(KeyPressed(DriveKey.Reverse)){EndAsk();return;}
+            else if(down!=0)
+            {
+                do choice=(choice+down+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);
+            }
+            if(!menuCheck&&pad&&PadButtonDown(0,1)){EndAsk();return;}
+            if(!menuCheck&&(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||pad&&PadButtonDown(0,0)))pressed=true;
             if(!pressed)return;if(choice==choices.Count-1)EndAsk();else onChoice(choice);
         }
         // A card is held to the reader; the bank sends a message at once, as it does here.
