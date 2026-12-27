@@ -38,7 +38,26 @@ namespace VectorLab.Game
         private GlobalIllumination glow;
         private readonly HdrpSurroundings around=new HdrpSurroundings();
         private readonly GroundMist mist=new GroundMist();
-        public void Surround(Vector3 at,float dt){around.Follow(at,dt);mist.Follow(at,dt);}
+        public void Surround(Vector3 at,float dt){FilterMoving();around.Follow(at,dt);mist.Follow(at,dt);}
+        // The filter over time in a version that keeps up with moving things: VectorLabMovingFilter.compute. The pipeline makes its own when
+        // it is first needed and has no option for another one. -vector-own-filter leaves it in place, for comparing.
+        private RenderPipeline filtered;private bool filterFailed;
+        private void FilterMoving()
+        {
+            var pipeline=RenderPipelineManager.currentPipeline;if(pipeline==null||pipeline==filtered||filterFailed)return;filtered=pipeline;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-vector-own-filter")>=0)return;
+            const System.Reflection.BindingFlags hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+            try
+            {
+                var shader=Resources.Load<ComputeShader>("VectorLabMovingFilter");var filter=pipeline.GetType().GetMethod("GetTemporalFilter",hidden)?.Invoke(pipeline,null);var field=filter?.GetType().GetField("m_TemporalFilterCS",hidden);
+                if(shader==null||field==null||!(field.GetValue(filter) is ComputeShader own))throw new System.InvalidOperationException("Not found: "+(shader==null?"shader":filter==null?"filter":"field"));
+                foreach(string name in new[]{"ValidateHistory","TemporalAccumulationSingle","TemporalAccumulationColor","CopyHistory","OutputHistoryArray"})
+                    if(shader.FindKernel(name)!=own.FindKernel(name)||!shader.IsSupported(shader.FindKernel(name)))throw new System.InvalidOperationException("Kernel "+name);
+                field.SetValue(filter,shader);Debug.Log("VECTOR LAB GRAPHICS | filter for moving things in place");
+            }
+            // The picture is only a little rougher without it.
+            catch(System.Exception e){filterFailed=true;Debug.LogWarning("VECTOR LAB GRAPHICS | own filter kept, "+e.Message);}
+        }
         private float mirror=1;
         private bool tracing;
         public void Mirror(float share){mirror=share;ShowMirror();}

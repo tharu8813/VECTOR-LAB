@@ -108,6 +108,14 @@ namespace VectorLab.Research
                 {
                     var normal=distance>1e-5?gap.Normalized:TrafficVector.FromAngle(p.Heading).Left;
                     var correction=normal*Math.Min(.53-distance,3*Dt);
+                    // Straight in front of somebody who stands they would wait for ever: round them, on the side they are on or else to
+                    // the right, and on the other one where there is no room.
+                    var way=p.WalkingIntent;double pace=way.Length;
+                    if(p.Doing==Doing.Walk&&pace>.3&&TrafficVector.Dot(normal,way)<-.5*pace&&footPace.Length<.3)
+                    {
+                        way*=1/pace;var side=way.Left*(TrafficVector.Dot(gap,way.Left)>.02?1:-1);
+                        if(!Stands(p.Position+side*.35))side=side*-1;if(Stands(p.Position+side*.35))correction+=side*(.45*Dt);
+                    }
                     var target=p.Position+push+correction;
                     if(p.Doing!=Doing.Walk||SpatialCity.Curb(target.X,target.Z,out _,out _)<=-.3)
                     {

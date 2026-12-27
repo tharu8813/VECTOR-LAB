@@ -16,6 +16,8 @@ namespace VectorLab.Research
         public const int Influences=8;
         // Smaller movements against the cabin do not show, m.
         public const float Visible=.0012f;
+        // A crushed car trembles a little where its parts lie against each other. On creased metal nobody sees that much, and all of it is costly to draw anew.
+        public const float VisibleCrushed=.005f;
         public readonly struct Turn
         {
             public readonly Vector3 X,Y,Z;
@@ -201,12 +203,12 @@ namespace VectorLab.Research
             if(count<4){center=live[0];restCenter=Anchors[0];}else{center/=count;restCenter/=count;}
             Frame=Fit(main,Cabin,center,restCenter,Frame);
             origin=center-Frame.Apply(restCenter);
-            bool changed=dirty;
+            bool changed=dirty;float seen=calm?Visible:VisibleCrushed;
             for(int i=0;i<live.Length;i++)
             {
                 if(!outer[i])continue;
                 live[i]=Frame.Back(live[i]-origin);Moves[i]=live[i]-Anchors[i];
-                if((live[i]-bent[i]).sqrMagnitude>Visible*Visible||Owner[i]!=bentOwner[i])changed=true;
+                if((live[i]-bent[i]).sqrMagnitude>seen*seen||Owner[i]!=bentOwner[i])changed=true;
             }
             if(!changed)return false;
             Array.Copy(live,bent,live.Length);calm=!Split;for(int i=0;i<live.Length&&calm;i++)calm=!outer[i]||Moves[i].sqrMagnitude<6e-5f;if(!calm)Crumple();

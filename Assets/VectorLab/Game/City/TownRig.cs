@@ -43,6 +43,8 @@ namespace VectorLab.Research
         public bool Ready=>ready&&Car==null&&Failure==null;
         private double wanted,sum,measured,speedBefore,yawBefore;
         public double YawRate { get; private set; }
+        // Work of the last tick, ms.
+        public double StepMs { get; private set; }
         public double Speed { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 Center { get; private set; }
@@ -108,7 +110,7 @@ namespace VectorLab.Research
         // On a worker thread.
         public void Step()
         {
-            if(Failure!=null)return;
+            if(Failure!=null)return;long from=System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 Session.EaseSprings(Session.Car,.02f);Session.Step(input);Before=Now;Read();
@@ -116,6 +118,7 @@ namespace VectorLab.Research
                 YawRate+=(Math.IEEERemainder(Heading-yawBefore,2*Math.PI)/Dt-YawRate)*.35;yawBefore=Heading;
             }
             catch(Exception e){Failure=e;}
+            StepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-from)*1000.0/System.Diagnostics.Stopwatch.Frequency;
         }
         private void Read()
         {

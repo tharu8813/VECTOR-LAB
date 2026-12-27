@@ -871,7 +871,8 @@ namespace VectorLab.Research
                 Vector3 sum=Vector3.zero;for(int i=0;i<4;i++)sum+=DrivingWheelPosition(i);return sum/4;
             }
             Require(RefinedSpatialDrivingSession.DefaultAxialForceKernel!=null&&solver.AxialForceKernelPasses>0,"Axial force kernel installed");
-            AxialForceChecks.Run(RefinedSpatialDrivingSession.DefaultAxialForceKernel,RefinedSpatialDrivingSession.DefaultAxialForceKernel.GetType().Name);
+            Require(RefinedSpatialDrivingSession.DefaultBendForceKernel!=null&&solver.BendForceKernelPasses>0,"Bend force kernel installed");
+            AxialForceChecks.Run(RefinedSpatialDrivingSession.DefaultAxialForceKernel,RefinedSpatialDrivingSession.DefaultAxialForceKernel.GetType().Name,RefinedSpatialDrivingSession.DefaultBendForceKernel);
             // Time of day survives a reset and gives the daylight back.
             Require(DaytimeRenderer!=null,"Time of day renderer installed");
             SetTimeOfDay(SpatialDaytime.Time.Night);ResetFor(RefinedAxleDifferential.Mode.Open);PlaceHeadlights(DrivingCenter,DrivingHeading);
@@ -1168,7 +1169,7 @@ namespace VectorLab.Research
         private static readonly Unity.Profiling.ProfilerMarker TickMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick"),CarMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Car"),TownMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Town"),TownDrawMark=new Unity.Profiling.ProfilerMarker("VectorLab.Draw.Town");
         private void Tick(){using var marked=TickMark.Auto();TickFirst();TickCar();TickRest();}
         // Work alone, without the time a tick waits between its parts.
-        private double tickMs;
+        private double tickMs,carTicksMs;
         private double SinceTick=>(System.Diagnostics.Stopwatch.GetTimestamp()-tickStart)*1000.0/System.Diagnostics.Stopwatch.Frequency;
         // Kept from the first part of a tick to the last; see LookAhead.
         private long tickStart,tickHits;
@@ -1237,7 +1238,7 @@ namespace VectorLab.Research
         private void TickCar()
         {
             if(!drivingMode||spatialSession==null)return;
-            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();CarMark.Begin();try{tickResult=spatialSession.Step(tickInput);}finally{CarMark.End();tickMs+=SinceTick;}
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();CarMark.Begin();try{tickResult=spatialSession.Step(tickInput);}finally{CarMark.End();tickMs+=SinceTick;carTicksMs+=SinceTick;}
         }
         private void TickRest()
         {
@@ -2183,6 +2184,54 @@ namespace VectorLab.Research
             frames.Sort();
             Debug.Log(FormattableString.Invariant($"VECTOR LAB FRAMES | {(CityActive?"city":CircuitActive?"circuit":MeadowActive?"meadow":RunwayActive?"runway":"other")} {TimeOfDay} | {time:F1} s, {frames.Count} frames, {pauses} pauses, shake {shakeMost*1000:F0} mm, top {top:F1} m/s, end {DrivingCenter} | frame ms mean {time*1000/frames.Count:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} max {frames[frames.Count-1]:F2} | physics {physics/frames.Count:F2} mesh {mesh/frames.Count:F2} gpu {gpu/Math.Max(1,gpuFrames):F2} alloc KB {allocated/1024/frames.Count:F2} collections {collections-firstCollections} | {gameSettings.Graphics}, scale {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale):F2}, {SystemInfo.graphicsDeviceType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.processorCount} threads, {Screen.width}x{Screen.height} | slow frames{slow}"));
         }
+        // What a crash costs afterwards, in the town: standing before it, during it, standing after it, and driving on.
+        //   -vector-render-city 1 [-vector-render-seoul] -vector-crash-frames <m/s> <crashes> [-vector-markers]
+        private System.Collections.IEnumerator CrashFrames(float speed,int crashes)
+        {
+            int vsync=QualitySettings.vSyncCount;QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;scriptedDrive=true;yield return null;
+            System.Collections.IEnumerator Part(string name,float seconds,float gas,float back,float brake)
+            {
+                var frames=new System.Collections.Generic.List<float>();double physics=0,mesh=0,gpu=0,town=0;int gpuFrames=0,ticks=0,from=allTicks,longFrames=0;float time=0;var markers=FrameMarkers.FromCommandLine();
+                scriptedThrottle=gas;scriptedReverse=back;scriptedBrake=brake;double own=carTicksMs,waits=cityLife.BodiesWaitedMs,rigs=0,slowest=0;
+                while(time<seconds&&!failed)
+                {
+                    if(!running)RunPreview();yield return null;float dt=Time.unscaledDeltaTime;time+=dt;frames.Add(dt*1000);physics+=framePhysicsMs;mesh+=lastRefreshMs;town+=lastStepMs;double worst=0;foreach(var rig in cityLife.Bodies){rigs+=rig.StepMs;worst=Math.Max(worst,rig.StepMs);}slowest+=worst;
+                    if(dt>.06f&&frames.Count>1&&time>.3f&&longFrames++<12)Debug.Log(FormattableString.Invariant($"VECTOR LAB CRASH FRAMES | long frame {dt*1000:F0} ms at {time:F2} s of {name}: physics {framePhysicsMs:F1}, body {lastRefreshMs:F1}, collections {GC.CollectionCount(0)}"));if(gpuMs>0){gpu+=gpuMs;gpuFrames++;}markers?.Frame();
+                }
+                ticks=allTicks-from;frames.Sort();int n=Math.Max(1,frames.Count);float P(float part)=>frames.Count==0?0:frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB CRASH FRAMES | {name} | {n} frames, ms mean {time*1000/n:F2} p50 {P(.5f):F2} p95 {P(.95f):F2} p99 {P(.99f):F2} longest {P(1):F1} | gpu {gpu/Math.Max(1,gpuFrames):F2} physics a frame {physics/n:F2}, last tick {town/n:F2}, waited {aheadWaited/Math.Max(1,ticks):F2}; a tick: own car {(carTicksMs-own)/Math.Max(1,ticks):F2}, waiting for the others {(cityLife.BodiesWaitedMs-waits)/Math.Max(1,ticks):F2}, slowest other {slowest/n:F2}, all others {rigs/n:F2}, now{Bodies()} | body {mesh/n:F2} | {ticks} ticks, speed {DrivingForwardSpeed:F1} | topology {solver.TopologyRevision}, contacts {solver.BoxContactImpulseCount}, loose cars {cityLife?.Cars.FindAll(c=>c.Loose).Count}"));
+                aheadWaited=0;if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}
+            }
+            void Push(float to)
+            {
+                long touched=solver.BoxContactImpulseCount;
+                while(DrivingForwardSpeed<to&&!failed)
+                {
+                    var push=DriveForward()*Mathf.Min(.25f,to-DrivingForwardSpeed);PausePreview();
+                    for(int i=0;i<model.NodeCount;i++)solver.ApplyImpulse(i,push*model.Node(i).Mass);for(int i=0;i<4;i++)spatialSession.Rig.ApplyHubImpulse((RefinedSuspensionSupport.Corner)i,push*RefinedSpatialSuspension.WheelMass);
+                    StepDrivingForSmoke(true,false,false,0,null,null);if(solver.BoxContactImpulseCount>touched&&DrivingForwardSpeed<to*.5f)break;
+                }
+            }
+            string Bodies(){string t="";foreach(var rig in cityLife.Bodies)t+=FormattableString.Invariant($" {rig.StepMs:F1}{(rig.Car.Parked?"p":rig.Car.Loose?"l":"")}{(rig.Bent?"b":"")}{(rig.Velocity.magnitude>.05f?"m":"")}");return t;}
+            yield return Part("warm",2,0,0,1);
+            // No crash at all: straight on at that speed, and the picture is taken on the way.
+            if(crashes==0)
+            {
+                foreach(var car in new System.Collections.Generic.List<CityLife.Car>(cityLife.Cars))if(!car.Parked){var off=new Vector3((float)car.Body.Position.X,0,(float)car.Body.Position.Z)-DrivingCenter;off.y=0;if(off.magnitude<140&&Vector3.Angle(off,DriveForward())<12&&car.Rig==null)car.Body.Speed=0;}
+                Push(speed);RunPreview();yield return Part("driving",1.6f,.35f,0,0);QualitySettings.vSyncCount=vsync;yield break;
+            }
+            yield return Part("standing before",5,0,0,1);
+            for(int k=1;k<=crashes&&!failed;k++)
+            {
+                var ahead=DriveForward();ahead.y=0;ahead=ahead.normalized;int struck=0,skip=k;while(struck<cityLife.Cars.Count-1&&(cityLife.Cars[struck].Kind!=CityLife.Kind.Saloon||--skip>0))struck++;
+                var at=DrivingCenter+ahead*18;cityLife.Stand(struck,at.x+.4,at.z,Math.Atan2(ahead.z,ahead.x)+.35);
+                // Pushed to that speed the short way, too gently each tick for the glass to take it for a knock.
+                Push(speed);
+                RunPreview();
+                yield return Part("crash "+k,2.5f,.3f,0,0);yield return Part("standing just after "+k,4,0,0,1);yield return Part("standing later "+k,5,0,0,1);yield return Part("backing off "+k,4,0,.7f,0);yield return Part("driving on "+k,4,.6f,0,0);yield return Part("standing again "+k,4,0,0,1);
+            }
+            scriptedThrottle=scriptedReverse=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
+        }
         // Pictures of a frontal crash from the side, a fixed number of ticks
         // apart, to see how the car folds and whether it keeps its shape.
         private System.Collections.IEnumerator CrashFilm(string prefix,float speed)
@@ -2343,6 +2392,8 @@ namespace VectorLab.Research
             int skies=Array.IndexOf(args,"-vector-render-sky");if(skies>=0){yield return SkySeries(args,skies);yield break;}
             int compare=Array.IndexOf(args,"-vector-render-compare");if(compare>=0){yield return CompareWeather(args[compare+1]);yield break;}
             int frames=Array.IndexOf(args,"-vector-render-frames");
+            int knocks=Array.IndexOf(args,"-vector-crash-frames");
+            if(knocks>=0)yield return CrashFrames(float.Parse(args[knocks+1],System.Globalization.CultureInfo.InvariantCulture),int.Parse(args[knocks+2]));
             if(frames>=0)yield return MeasureFrames(float.Parse(args[frames+1],System.Globalization.CultureInfo.InvariantCulture));
             yield return new WaitForEndOfFrame();
             Texture2D frame=null;

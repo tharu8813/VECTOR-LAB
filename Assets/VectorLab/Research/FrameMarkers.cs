@@ -46,16 +46,19 @@ namespace VectorLab.Research
             foreach(var m in markers)if(m.CpuMs/n>.01)text.Append(FormattableString.Invariant($"CPU {m.CpuMs/n:F3} {m.Most:F2} {m.Calls/n:F1} {m.Name}\n"));
             markers.Sort((a,b)=>b.GpuMs.CompareTo(a.GpuMs));
             foreach(var m in markers)if(m.GpuMs/n>.005)text.Append(FormattableString.Invariant($"GPU {m.GpuMs/n:F3} {m.Name}\n"));
+            foreach(var part in spent)text.Append(FormattableString.Invariant($"PART {part.Value.Sum/n:F3} {part.Value.Most:F2} {part.Key}\n"));spent.Clear();
             foreach(var part in kept)text.Append(FormattableString.Invariant($"KB {part.Value/1024.0/n:F2} {part.Key}\n"));kept.Clear();
             return text.ToString();
         }
         // Memory taken since the last mark, for this part of the frame.
         private static readonly Dictionary<string,double> kept=new Dictionary<string,double>();
         private static readonly bool counts=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-markers")>=0;
-        private static long held;
+        private static long held,since;
+        // And the time, ms: in all and the longest.
+        private static readonly Dictionary<string,(double Sum,double Most)> spent=new Dictionary<string,(double,double)>();
         public static void Took(string part)
         {
-            if(!counts)return;long now=GC.GetTotalMemory(false);if(now>held&&held>0){kept.TryGetValue(part,out double sum);kept[part]=sum+now-held;}held=GC.GetTotalMemory(false);
+            if(!counts)return;long at=System.Diagnostics.Stopwatch.GetTimestamp();double ms=since>0?(at-since)*1000.0/System.Diagnostics.Stopwatch.Frequency:0;since=at;spent.TryGetValue(part,out var so);spent[part]=(so.Sum+ms,Math.Max(so.Most,ms));long now=GC.GetTotalMemory(false);if(now>held&&held>0){kept.TryGetValue(part,out double sum);kept[part]=sum+now-held;}held=GC.GetTotalMemory(false);
         }
         public void Dispose(){foreach(var m in markers){m.Cpu.Dispose();if(m.Gpu.Valid)m.Gpu.Dispose();}markers.Clear();}
     }

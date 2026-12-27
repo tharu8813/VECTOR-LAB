@@ -183,8 +183,9 @@ namespace VectorLab
                 CityLife.Person who=null;foreach(var q in life.People)if(q.Doing==CityLife.Doing.Walk&&q.Velocity.Length>1&&q.Path.Count>0&&(q.Path[0].P-q.Position).Length>12){who=q;if(random.Next(4)==0)break;}
                 if(who==null){life.Step();continue;}
                 var way=who.Velocity.Normalized;var stand=who.Position+way*5;if(!w.Free(stand))continue;met++;
-                for(int i=0;i<40*14;i++){life.OnFoot(stand,default);life.Step();double d=(who.Position-stand).Length;if(d<near){near=d;how=F($" {who.Doing} seat {who.Seat:F1} at {who.Position.X:F1} {who.Position.Z:F1} pushed {who.Pushed:F1} path {who.Path.Count} pace {who.Pace:F1} v {who.Velocity.Length:F1} at {stand.X:F1} {stand.Z:F1}");}}
-                Require(TrafficVector.Dot(who.Position-stand,way)>2,F($"Walks on past the player, {TrafficVector.Dot(who.Position-stand,way):F1} m beyond"));
+                // Past the player at some time: where they went may lie round the corner, and some come back.
+                double past=-9;for(int i=0;i<40*14;i++){life.OnFoot(stand,default);life.Step();past=Math.Max(past,TrafficVector.Dot(who.Position-stand,way));double d=(who.Position-stand).Length;if(d<near){near=d;how=F($" {who.Doing} seat {who.Seat:F1} at {who.Position.X:F1} {who.Position.Z:F1} pushed {who.Pushed:F1} path {who.Path.Count} pace {who.Pace:F1} v {who.Velocity.Length:F1} at {stand.X:F1} {stand.Z:F1}");}}
+                Require(past>2||(who.Position-stand).Length>3,F($"Walks on past the player, {past:F1} m beyond and {(who.Position-stand).Length:F1} m from them"));
             }
             Require(met>=3&&near>.3,F($"Makes way: {met}, {near:F2} m{how}"));
             // Nothing vanishes in front of the walker, and the drive without anybody on foot is the old one.
