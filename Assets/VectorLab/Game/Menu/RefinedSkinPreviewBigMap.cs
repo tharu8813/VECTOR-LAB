@@ -99,12 +99,12 @@ namespace VectorLab.Research
             }
         }
         // On a map of any kind: those that belong to this distance, the ones under the ring last and larger.
-        private void PaintSpots(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres,bool large)
+        private void PaintSpots(Func<double,double,Vector2> at,float x,float y,float wide,float tall,float metres,bool large,bool below)
         {
             float size=large?Mathf.Lerp(27,19,Mathf.InverseLerp(.4f,2.2f,metres)):17,near=1;MapSpot over=null;
             foreach(var s in Spots())
             {
-                float shown=Mathf.Clamp01((s.Until*near-metres)/(s.Until*.12f));if(s==bigOn&&large)shown=1;if(shown<=0)continue;var p=at(s.At.x,s.At.y);float a=p.x/menuScale,b=p.y/menuScale;if(a<x-14||b<y-14||a>x+wide+14||b>y+tall+14)continue;
+                if(!OnThisSide(s,below))continue;float shown=Mathf.Clamp01((s.Until*near-metres)/(s.Until*.12f));if(s==bigOn&&large)shown=1;if(shown<=0)continue;var p=at(s.At.x,s.At.y);float a=p.x/menuScale,b=p.y/menuScale;if(a<x-14||b<y-14||a>x+wide+14||b>y+tall+14)continue;
                 if(large&&s.Grown>0){if(s==bigOn){over=s;continue;}SpotSign(s.Id,a,b,size*(1+.75f*s.Grown),shown);}else SpotSign(s.Id,a,b,size,shown);
             }
             if(over==null)return;{var p=at(over.At.x,over.At.y);SpotSign(over.Id,p.x/menuScale,p.y/menuScale,size*(1+.75f*over.Grown),1);}
@@ -117,7 +117,7 @@ namespace VectorLab.Research
         private Vector2 BigSeen(Vector2 map){var d=(map-bigCentre)/bigMetres;return BigSize*.5f+new Vector2(d.x,-d.y);}
         private void BigOpen()
         {
-            bigReady=true;bigGoalName=null;bigHeld=bigList=false;var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigMetres=bigWanted=Mathf.Min(1.1f,BigFar);bigRing=BigSize*.5f;bigOn=null;bigPulse=0;foreach(var s in Spots())s.Grown=0;FindBigRoad();
+            bigReady=true;bigBelow=MapBelow;bigDeep=bigBelow?1:0;bigGoalName=null;bigHeld=bigList=false;var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigMetres=bigWanted=Mathf.Min(1.1f,BigFar);bigRing=BigSize*.5f;bigOn=null;bigPulse=0;foreach(var s in Spots())s.Grown=0;FindBigRoad();
         }
         // Nearer or further, so that what lies under the ring stays there.
         private void BigZoom(float times){bigWanted=Mathf.Clamp(bigWanted*times,BigNear,BigFar);}
@@ -147,6 +147,7 @@ namespace VectorLab.Research
                 if(push!=Vector2.zero)MoveRing(push*(BigSize.y*.85f*dt*(bigOn!=null&&push.magnitude<.95f?.55f:1)));
                 if(pressed==0||Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)){GoBig();}
                 if(pressed==3||Input.GetKeyDown(KeyCode.Delete)||Input.GetKeyDown(KeyCode.Backspace))StopBig();
+                if(pressed==8||Input.GetKeyDown(KeyCode.T))TurnBig();
                 if(pressed==9||Input.GetKeyDown(KeyCode.Home)){var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigRing=BigSize*.5f;}
                 if(pressed==1||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Navigation)){menu.Cancel();return;}
             }
@@ -157,17 +158,17 @@ namespace VectorLab.Research
         // Everything that follows from where the ring is.
         private void SettleBig(float dt)
         {
-            var under=BigAt(bigRing);bigMetres=Mathf.Lerp(bigMetres,bigWanted,1-Mathf.Exp(-14*dt));if(Mathf.Abs(bigMetres-bigWanted)<1e-4f)bigMetres=bigWanted;bigCentre+=under-BigAt(bigRing);
-            double north=SpatialCityHill.Here?SpatialCityHill.PeakZ+40:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)north));
+            bigDeep=Deepen(bigDeep,bigBelow,motion.Still);var under=BigAt(bigRing);bigMetres=Mathf.Lerp(bigMetres,bigWanted,1-Mathf.Exp(-14*dt));if(Mathf.Abs(bigMetres-bigWanted)<1e-4f)bigMetres=bigWanted;bigCentre+=under-BigAt(bigRing);
+            double north=SpatialCityHill.Here?SpatialCityHill.North:SpatialCity.EdgeMaxZ;bigCentre=new Vector2(Mathf.Clamp(bigCentre.x,(float)SpatialCity.EdgeMinX,(float)SpatialCity.EdgeMaxX),Mathf.Clamp(bigCentre.y,(float)SpatialCity.EdgeMinZ,(float)north));
             // The nearest within it; hospitals, stations and the like come before a small shop.
-            MapSpot best=null;float far=RingWide*.5f;foreach(var s in Spots()){if(s.Until<bigMetres)continue;float d=(BigSeen(s.At)-bigRing).magnitude;if(d>RingWide*.5f)continue;if(s.Until>=99)d*=.6f;if(d<far){far=d;best=s;}}
+            MapSpot best=null;float far=RingWide*.5f;foreach(var s in Spots()){if(s.Until<bigMetres||!OnThisSide(s,bigBelow))continue;float d=(BigSeen(s.At)-bigRing).magnitude;if(d>RingWide*.5f)continue;if(s.Until>=99)d*=.6f;if(d<far){far=d;best=s;}}
             if(best!=bigOn){bigOn=best;bigPulse=0;}foreach(var s in Spots())if(s.Grown>0||s==bigOn)s.Grown=motion.Still?s==bigOn?1:0:Mathf.MoveTowards(s.Grown,s==bigOn?1:0,dt*7);
             FindBigRoad();
         }
         // The road nearest to the ring, and the way it runs there.
         private void FindBigRoad()
         {
-            bigRoadThere=false;if(cityLife==null)return;var p=BigAt(bigRing);var at=new TrafficVector(p.x,p.y);double best=double.MaxValue;
+            bigRoadThere=false;if(cityLife==null||bigBelow)return;var p=BigAt(bigRing);var at=new TrafficVector(p.x,p.y);double best=double.MaxValue;
             for(double reach=40;reach<1100&&best>reach;reach*=3)foreach(var l in cityLife.World.Network.Lanes)
             {
                 if(l.IsConnector||!l.Near(at,reach))continue;double s=TrafficMath.Clamp(l.Project(at,out _),0,l.Length);var q=l.PointAt(s);double d=(q-at).Length;if(d>=best)continue;best=d;bigRoadThere=true;bigRoad=new Vector2((float)q.X,(float)q.Z);var way=l.DirectionAt(s);bigRoadWay=new Vector2((float)way.X,(float)way.Z);
@@ -209,7 +210,7 @@ namespace VectorLab.Research
                 if(bigOn==null)UiBox(bigRing.x-2.5f,bigRing.y-2.5f,5,5,Color.white,2.5f);BigCard(w,h);
             }
             // Names and keys over the map.
-            UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);
+            UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);BelowTag(162,32,54,bigDeep);
             if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);UiLabel(Scaled(w-262,24,230,28),bigGoalName,menuCard,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);}
             if(bigList)DrawBigList(h);BigKeys(w,h);
         }
@@ -225,7 +226,7 @@ namespace VectorLab.Research
             bool pad=menuPadUsed,kr=menu.Korean;float y=h-46;UiBox(0,h-60,w,60,new Color(.03f,.04f,.06f,.82f),0);float x=30;
             if(bigList){x=UiKey(x,y,pad?MenuText.PadAxis(6,kr):"↑ ↓",menu.Text("MoveRows"));x=UiKey(x,y,pad?MenuText.PadButton(0,kr):"Enter",Say("길 안내","Go there"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));return;}
             x=UiKey(x,y,pad?MenuText.PadButton(0,kr):Say("클릭","Click"),bigOn==null&&OverGoal?Say("안내 끄기","Stop"):Say("길 안내","Go there"));x=UiKey(x,y,pad?Say("왼쪽 스틱","Left stick"):Say("끌기","Drag"),Say("이동","Move"));x=UiKey(x,y,pad?"LT  RT":Say("휠","Wheel"),Say("축소 / 확대","Zoom"));
-            x=UiKey(x,y,pad?MenuText.PadButton(2,kr):"F",Say("가까운 곳","Nearby"));if(Guiding)x=UiKey(x,y,pad?MenuText.PadButton(3,kr):"Del",Say("안내 끄기","Stop"));x=UiKey(x,y,pad?MenuText.PadButton(9,kr):"Home",Say("내 위치","Where I am"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));
+            x=UiKey(x,y,pad?MenuText.PadButton(2,kr):"F",Say("가까운 곳","Nearby"));if(Guiding)x=UiKey(x,y,pad?MenuText.PadButton(3,kr):"Del",Say("안내 끄기","Stop"));x=UiKey(x,y,pad?MenuText.PadButton(9,kr):"Home",Say("내 위치","Where I am"));if(MetroTrack.Current!=null)x=UiKey(x,y,pad?MenuText.PadButton(8,kr):"T",bigBelow?Say("지상 보기","Streets"):Say("지하 보기","Below"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));
         }
         private const float ListTop=84,ListWide=300;
         private float ListPitch(float h)=>Mathf.Min(34,(h-ListTop-90)/Mathf.Max(1,Mathf.Min(menu.Rows.Count,16)));

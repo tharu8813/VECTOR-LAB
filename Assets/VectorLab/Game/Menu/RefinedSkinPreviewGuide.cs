@@ -256,6 +256,7 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(PadIcon.LS,PadIcon.None,kr?"이동":"Move"));
                     rows.Add(new GuideRow(Act(PadAction.Foot),PadIcon.None,kr?"탑승 / 상호작용":"Board / Use"));
                     rows.Add(new GuideRow(PadIcon.RT,PadIcon.None,kr?"달리기":"Run"));
+                    rows.Add(new GuideRow(Act(PadAction.ParkingBrake),PadIcon.None,PlayerText("Key.Jump")));
                     rows.Add(new GuideRow(Act(PadAction.LifeMenu),PadIcon.None,PlayerText("Wheel.HoldLife")));
                     rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
                 }
@@ -263,8 +264,10 @@ namespace VectorLab.Research
                 {
                     rows.Add(new GuideRow(Key(DriveKey.Forward)+Key(DriveKey.Left)+Key(DriveKey.Reverse)+Key(DriveKey.Right),kr?"이동":"Move"));
                     rows.Add(new GuideRow("Shift",kr?"달리기":"Run"));
+                    rows.Add(new GuideRow(Key(DriveKey.Brake),PlayerText("Key.Jump")));
                     rows.Add(new GuideRow(Key(DriveKey.Foot),kr?"상호작용 / 탑승":"Use / Board"));
-                    rows.Add(new GuideRow("B",PlayerText("Wheel.Bag")));
+                    rows.Add(new GuideRow("B",Raining&&umbrellaUsed==null?kr?"인벤토리 (우산)":"Inventory (umbrella)":PlayerText("Wheel.Bag")));
+                    rows.Add(new GuideRow(Key(DriveKey.Camera),kr?"시점 (1인칭)":"View (first person)"));
                     rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
                 }
             }
@@ -440,9 +443,8 @@ namespace VectorLab.Research
         }
         private string hintNow="",hintNext="";private float hintAt,hintNextAt;
 
-        // ---- Test lab and signs ----
+        // ---- Practice courses and signs ----
 
-        public void OpenLab(){if(!CanResume)return;Resume();showDevelopmentHud=true;showDrivingDiagnostics=false;showDrivingHud=true;}
         // For pictures: -vector-lab road=GripStep,course=Skidpad
         private void LabFromCommandLine(string[] args)
         {
@@ -456,7 +458,7 @@ namespace VectorLab.Research
             }
             ResetPreview();
         }
-        // Every switch a course needs, for checks and pictures; the player sets them in the test lab.
+        // Every switch a course needs, for checks and pictures.
         private void SetPractice(RefinedDrivingTrack.DriftCourse course)
         {
             spatialTireMode=(int)SpatialDrivingRoadPreset.Mode.AdvancedFlat;spatialDriftLab=spatialAbs=spatialTcs=true;spatialAssistOptions=SpatialAssistOptions.All;

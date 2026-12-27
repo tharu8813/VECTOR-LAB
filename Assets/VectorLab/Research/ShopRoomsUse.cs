@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // What somebody who walks about in a room bumps into, and what they can use there.
     public sealed partial class ShopRooms
     {
-        public enum Use { Staff, Seat, Table, Rack, Kiosk, Pickup, Return, Checkout, SelfCheckout, Ticket, Teller, Atm, Desk, Reception, Doctor, Medicine, Cpr, Truck, Mender, Elevator, Bed, Wardrobe, Fridge, Tv, Shower, Toilet, Sink, TicketMachine, GateIn, GateOut, Train, Piano, Donate, Board, Fitting, Cart, Telescope }
+        public enum Use { Staff, Seat, Table, Rack, Kiosk, Pickup, Return, Checkout, SelfCheckout, Ticket, Teller, Atm, Desk, Reception, Doctor, Medicine, Cpr, Truck, Mender, Elevator, Bed, Wardrobe, Fridge, Tv, Shower, Toilet, Sink, TicketMachine, GateIn, GateOut, Train, Piano, Donate, Board, Fitting, Cart, Telescope, TopUp, Locker }
         // Where somebody stands for it, and the way they look then. A table has its height in At, a seat the way one sits.
         public readonly struct Point{public readonly Use What;public readonly Vector3 At,Way;public readonly int Arg;public Point(Use what,Vector3 at,Vector3 way,int arg){What=what;At=at;Way=way;Arg=arg;}}
         public readonly struct Block{public readonly float X0,X1,Y0,Y1,Z0,Z1;public Block(float x0,float x1,float y0,float y1,float z0,float z1){X0=x0;X1=x1;Y0=y0;Y1=y1;Z0=z0;Z1=z1;}}
@@ -105,7 +105,7 @@ namespace VectorLab.Research
         // A desk with a screen on it and somebody behind it, who looks along "dir".
         private void Office(float x,float z,int dir,Use what,bool staff=true,int arg=0,int top=11)
         {
-            Put(x,z,dir);Box(-.7f,.7f,.70f,.74f,-.35f,.35f,Cell(top),1,true);Solid(-.7f,.7f,0,.74f,-.35f,.35f);foreach(float s in new[]{-.66f,.62f})Box(s,s+.04f,0,.70f,-.33f,.33f,Ink(Graphite));Box(-.66f,.66f,.25f,.70f,.28f,.30f,Ink(Silver));
+            Put(x,z,dir);Box(-.7f,.7f,.70f,.74f,-.35f,.35f,Cell(top),1,true);Solid(-.7f,.7f,0,.74f,-.35f,.35f);foreach(float s in new[]{-.66f,.62f})Box(s,s+.04f,0,.70f,-.33f,.33f,Ink(Graphite));Box(-.62f,.62f,.25f,.695f,.28f,.30f,Ink(Silver));
             Box(.12f,.60f,.90f,1.20f,-.12f,-.09f,Ink(Graphite));Box(.34f,.38f,.74f,.92f,-.12f,-.09f,Ink(Graphite));Round(-.4f,.05f,.74f,.84f,.035f,.04f,Ink(White),Ink(39),8);Box(-.2f,.08f,.74f,.76f,-.1f,.12f,Ink(Cream));
             var behind=P(0,0,-.78f);var way=out_;if(what!=Use.Table)At(what,0,.82f,arg);if(staff)Person(behind.x,behind.z,way,TownPeople.Kind.Idle,true);
         }
@@ -135,7 +135,7 @@ namespace VectorLab.Research
         {
             foreach(int dir in new[]{0,1})
             {
-                Put((x0+x1)*.5f,z,dir);float a=(x1-x0)*.5f;Solid(-a,a,0,high,0,.46f);Racks(-a,a,.46f,sheets[dir%sheets.Length]);ghost=true;Box(-a,a,0,.14f,0,.46f,Ink(Graphite));Box(-a,a,high,high+.03f,0,.4f,Ink(White));int boards=4;float step=(high-.14f)/boards;
+                Put((x0+x1)*.5f,z,dir);float a=(x1-x0)*.5f;Solid(-a,a,0,high,0,.46f);Racks(-a,a,.46f,sheets[dir%sheets.Length]);ghost=true;Box(-a+.004f,a-.004f,0,.12f,0,.45f,Ink(Graphite));Box(-a,a,high,high+.03f,0,.4f,Ink(White));int boards=4;float step=(high-.14f)/boards;
                 for(int i=0;i<boards;i++)
                 {
                     float y=.14f+i*step;Box(-a,a,y-.02f,y,0,.46f,Ink(White));Prices(-a+.02f,a-.02f,y,.463f);int sheet=sheets[(dir+i/2)%sheets.Length];float wide=sheet==18||sheet==19||sheet==21?.36f:.68f,tall=sheet==18||sheet==21?.13f:sheet==19||sheet==22?.24f:.27f;tall=Math.Min(tall,step-.05f);int row=N(4);
@@ -163,7 +163,13 @@ namespace VectorLab.Research
         private void Dining(float x0,float x1,float z0,float z1,int top,int seat,bool food,float busy=.35f)
         {
             int nx=Math.Max(1,(int)((x1-x0)/2.25f)),nz=Math.Max(1,(int)((z1-z0)/1.75f));
-            for(int i=0;i<nx;i++)for(int k=0;k<nz;k++){float x=x0+(i+.5f)*(x1-x0)/nx,z=z0+(k+.5f)*(z1-z0)/nz;bool taken=R()<busy;Table(x,z,.75f,.7f,top,taken&&food,2,seat);if(taken)Pair(x,z,.585f);}
+            for(int i=0;i<nx;i++)for(int k=0;k<nz;k++)
+            {
+                float x=x0+(i+.5f)*(x1-x0)/nx,z=z0+(k+.5f)*(z1-z0)/nz;bool taken=R()<busy;
+                int style=(i+k+sign)%4;if(food&&style==0)style=1;
+                bool big=!food?false:(i+k)%3==0&&(x1-x0)/nx>2.4f;float tw=big?1.04f:style==0?.72f:.78f,td=big?.74f:style==0?.72f:.68f;
+                Table(x,z,tw,td,top,food,big?4:2,seat,Graphite,style);if(taken)Pair(x,z,tw*.5f+.21f);
+            }
         }
         private void Picture(float a,float y,int k){ghost=true;Frame(a-.4f,a+.4f,y-.4f,y+.4f,Of(62,k%4,2),DarkWood);ghost=false;}
         private void Poster(float a,float y,int k){ghost=true;Frame(a-.42f,a+.42f,y-.42f,y+.42f,Of(42,k%4,2),Silver);ghost=false;}

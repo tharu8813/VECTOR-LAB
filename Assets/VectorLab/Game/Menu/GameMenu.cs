@@ -4,7 +4,9 @@ using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
-    public enum MenuPage { Closed, Main, Pause, Town, Driving, Seat, Picture, General, Keys, Pad }
+    public enum MenuPage { Closed, Main, Pause, Town, Cars, Maps, Quit, Driving, Seat, Picture, General, Keys, Pad }
+    // What just happened in the menu, for the ear.
+    public enum MenuCue { Move, Change, Select, Open, Back, Tab, Refuse, Start }
     // What the menu asks the game to do.
     public interface IMenuHost
     {
@@ -21,6 +23,8 @@ namespace VectorLab.Game.Menu
         GraphicsPreset Advised { get; }
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
+        // Whether the graphics card has DLSS.
+        bool Dlss { get; }
         bool SystemKorean { get; }
         // Width over height of the display, and how much of its height the game's picture takes.
         float ScreenAspect { get; }
@@ -34,7 +38,6 @@ namespace VectorLab.Game.Menu
         void Resume();
         void ResetCar();
         // Back to the drive with the test panel.
-        void OpenLab();
         void ToMainMenu();
         void Quit();
         // Everything except the display takes effect at once.
@@ -45,7 +48,8 @@ namespace VectorLab.Game.Menu
     // end in the same few calls: Move, Adjust, Submit, Cancel and Point.
     public sealed class GameMenu
     {
-        public enum RowKind { Button, Choice, Toggle, Slider, Binding, Heading }
+        // Page: a choice with pictures, made on a page of its own.
+        public enum RowKind { Button, Page, Choice, Toggle, Slider, Binding, Heading }
         public enum CaptureKind { None, Key, Button, Axis }
         public readonly struct Row
         {
@@ -62,8 +66,13 @@ namespace VectorLab.Game.Menu
         // Settings are pages side by side.
         public static readonly MenuPage[] Tabs={MenuPage.Driving,MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Pad,MenuPage.Keys};
         public bool InSettings=>Page>=MenuPage.Driving;
+        // Cars and maps stand side by side as pictures; the one in focus is shown large and nothing is chosen yet.
+        public bool Picking=>Page==MenuPage.Cars||Page==MenuPage.Maps;
+        public int Columns=>Page==MenuPage.Cars?4:Page==MenuPage.Maps?2:1;
+        public Action<MenuCue> Heard;
+        private void Say(MenuCue cue)=>Heard?.Invoke(cue);
         private readonly Dictionary<MenuPage,string> remembered=new Dictionary<MenuPage,string>();
-        private MenuPage settingsFrom=MenuPage.Main;
+        private MenuPage settingsFrom=MenuPage.Main,quitFrom=MenuPage.Main;
         private bool displayPending;
         public MenuPage Page { get; private set; }
         public int Focus { get; private set; }
@@ -79,14 +88,17 @@ namespace VectorLab.Game.Menu
         {
             if(Open&&Focus<rows.Count)remembered[Page]=rows[Focus].Id;
             // Coming back from the settings, or to one of their pages, keeps the place.
-            bool returning=InSettings,entering=page>=MenuPage.Driving&&!InSettings;
+            if(InSettings&&page>=MenuPage.Driving&&page!=Page)Say(MenuCue.Tab);
+            if(page==MenuPage.Quit)quitFrom=Page==MenuPage.Pause?MenuPage.Pause:MenuPage.Main;
+            bool returning=InSettings||Picking||Page==MenuPage.Quit,entering=page>=MenuPage.Driving&&!InSettings;
             if(entering){settingsFrom=Page==MenuPage.Pause?MenuPage.Pause:MenuPage.Main;displayPending=false;}
             Page=page;Capture=CaptureKind.None;Rejected=false;Focus=0;
             Refresh();
             if(page==MenuPage.Main)Focus=rows.FindIndex(x=>x.Id=="Start");
-            if(returning&&remembered.TryGetValue(page,out string id))
+            if(Picking)Focus=Math.Max(0,rows.FindIndex(x=>x.Fraction>0));
+            else if(returning&&remembered.TryGetValue(page,out string id))
                 for(int i=0;i<rows.Count;i++)if(rows[i].Id==id&&rows[i].Enabled)Focus=i;
-            if(rows.Count>0&&!rows[Focus].Enabled)Move(1);
+            if(rows.Count>0&&!rows[Focus].Enabled)Shift(1);
         }
         public void Close(){Page=MenuPage.Closed;Capture=CaptureKind.None;rows.Clear();Focus=0;}
 
@@ -99,23 +111,37 @@ namespace VectorLab.Game.Menu
         public void Move(int direction)
         {
             if(Capture!=CaptureKind.None||rows.Count==0||direction==0)return;
-            Rejected=false;
+            Rejected=false;int was=Focus;Shift(Math.Sign(direction));if(Focus!=was)Say(MenuCue.Move);
+        }
+        private void Shift(int direction)
+        {
             for(int i=0,at=Focus;i<rows.Count;i++)
             {
-                at=(at+Math.Sign(direction)+rows.Count)%rows.Count;
+                at=(at+direction+rows.Count)%rows.Count;
                 if(rows[at].Enabled){Focus=at;return;}
             }
+        }
+        // Among the pictures: to the side one by one, up and down in the same column. The last line may be short.
+        public void Walk(int across,int down)
+        {
+            // Yes and no stand side by side; every direction leads from one to the other.
+            if(Page==MenuPage.Quit){Move(across!=0?across:down);return;}
+            if(!Picking||rows.Count==0)return;
+            if(across!=0)Move(across);
+            if(down==0)return;
+            int columns=Columns,lines=(rows.Count+columns-1)/columns,line=(Focus/columns+Math.Sign(down)+lines)%lines;
+            Point(Math.Min(rows.Count-1,line*columns+Focus%columns));
         }
         public void Point(int row)
         {
             if(Capture!=CaptureKind.None||row<0||row>=rows.Count||!rows[row].Enabled||row==Focus)return;
-            Rejected=false;Focus=row;
+            Rejected=false;Focus=row;Say(MenuCue.Move);
         }
         // 0..1 along the bar of a slider under the mouse.
         public void Drag(float fraction)
         {
             if(Capture!=CaptureKind.None||Focus>=rows.Count||rows[Focus].Kind!=RowKind.Slider)return;
-            Slide(rows[Focus].Id,Math.Max(0,Math.Min(1,fraction)));
+            string was=rows[Focus].Value;Slide(rows[Focus].Id,Math.Max(0,Math.Min(1,fraction)));if(rows[Focus].Value!=was)Say(MenuCue.Change);
         }
         // Rows of the driver's seat that share one way of sliding.
         private ref float SeatValue(string id,out GameSettings.Span span)
@@ -143,6 +169,7 @@ namespace VectorLab.Game.Menu
             }
             if(id=="Volume")Settings.Volume=(float)Math.Round(fraction*20)/20;
             else if(id=="Chimes")Settings.Chimes=(float)Math.Round(fraction*20)/20;
+            else if(id=="MenuSounds")Settings.MenuSounds=(float)Math.Round(fraction*20)/20;
             else if(id=="RadioVolume")Settings.RadioVolume=(float)Math.Round(fraction*20)/20;
             else if(id=="CameraSpeed")Settings.CameraSpeed=(float)Math.Round((GameSettings.MinCameraSpeed+fraction*(GameSettings.MaxCameraSpeed-GameSettings.MinCameraSpeed))*20)/20;
             else if(id=="SpeedView")Settings.SpeedView=(float)Math.Round(fraction*20)/20;
@@ -156,15 +183,18 @@ namespace VectorLab.Game.Menu
         public void Adjust(int direction)
         {
             if(Capture!=CaptureKind.None||Focus>=rows.Count||direction==0)return;
-            var row=rows[Focus];direction=Math.Sign(direction);
-            if(!row.Enabled)return;
+            if(!rows[Focus].Enabled)return;
+            // To the right goes into a page; there is nothing to the left of it.
+            if(rows[Focus].Kind==RowKind.Page){if(direction>0)Submit();return;}
+            string was=rows[Focus].Value;Turned(rows[Focus],Math.Sign(direction));if(Focus<rows.Count&&rows[Focus].Value!=was)Say(MenuCue.Change);
+        }
+        private void Turned(Row row,int direction)
+        {
             if(row.Kind==RowKind.Slider&&Page==MenuPage.Seat){float now=SeatValue(row.Id,out var span);Slide(row.Id,Math.Max(0,Math.Min(1,(now+direction*span.Step-span.Least)/(span.Most-span.Least))));return;}
             if(row.Kind==RowKind.Slider){Slide(row.Id,Math.Max(0,Math.Min(1,row.Fraction+direction*(row.Id=="Scale"?.1f:row.Id=="Distance"?.1f/DistanceSpan:.05f))));return;}
             if(row.Kind!=RowKind.Choice&&row.Kind!=RowKind.Toggle)return;
             switch(row.Id)
             {
-                case "Car":Settings.LastCar=Step(host.Cars,Settings.LastCar,direction);break;
-                case "Map":Settings.LastMap=Step(host.Maps,Settings.LastMap,direction);break;
                 case "Time":Settings.LastTime=Step(host.Times,Settings.LastTime,direction);break;
                 case "Weather":Settings.LastWeather=Step(host.Weathers,Settings.LastWeather,direction);break;
                 case "Flow":{int flows=Enum.GetValues(typeof(TimeFlow)).Length;Settings.Flow=(TimeFlow)(((int)Settings.Flow+direction+flows)%flows);break;}
@@ -188,6 +218,7 @@ namespace VectorLab.Game.Menu
                 case "MotionBlur":{var p=Settings.OwnPicture();p.MotionBlur=!p.MotionBlur;break;}
                 case "Mist":{var p=Settings.OwnPicture();p.Mist=(DetailLevel)(((int)p.Mist+direction+4)%4);break;}
                 case "RayTracing":{if(host.RayTracing){var p=Settings.OwnPicture();p.RayTracing=!p.RayTracing;}break;}
+                case "Dlss":if(host.Dlss)Settings.Dlss=(DlssMode)(((int)Settings.Dlss+direction+7)%7);break;
                 case "VSync":Settings.VSync=!Settings.VSync;break;
                 case "ShowFps":Settings.ShowFps=!Settings.ShowFps;break;
                 case "FrameLimit":
@@ -233,22 +264,34 @@ namespace VectorLab.Game.Menu
             if(Capture!=CaptureKind.None||Focus>=rows.Count||!rows[Focus].Enabled)return;
             Rejected=false;
             var row=rows[Focus];
-            if(Page==MenuPage.Town){if(row.Id=="Resume")host.Resume();else host.GuideTo(Tail(row.Id));return;}
+            if(Picking)
+            {
+                // Chosen: back to where the choice was asked for.
+                bool car=Page==MenuPage.Cars;if(car)Settings.LastCar=Tail(row.Id);else Settings.LastMap=Tail(row.Id);
+                Say(MenuCue.Select);Show(MenuPage.Main);host.SettingsChanged();return;
+            }
+            if(Page==MenuPage.Town){Say(row.Id=="Resume"?MenuCue.Back:MenuCue.Select);if(row.Id=="Resume")host.Resume();else host.GuideTo(Tail(row.Id));return;}
             if(row.Kind==RowKind.Choice||row.Kind==RowKind.Toggle){Adjust(1);return;}
             if(row.Kind==RowKind.Slider||row.Kind==RowKind.Heading)return;
             if(row.Kind==RowKind.Binding)
             {
+                Say(MenuCue.Open);
                 Capture=Page==MenuPage.Keys?CaptureKind.Key:row.Id.StartsWith("Axis.",StringComparison.Ordinal)?CaptureKind.Axis:CaptureKind.Button;
                 Refresh();return;
             }
+            if(row.Id=="QuitNo"){Cancel();return;}
+            Say(row.Id=="Start"?MenuCue.Start:row.Id=="Resume"?MenuCue.Back:row.Kind==RowKind.Page||row.Id=="Settings"||row.Id=="TownMap"||row.Id=="Quit"?MenuCue.Open:MenuCue.Select);
             switch(row.Id)
             {
+                case "Car":Show(MenuPage.Cars);break;
+                case "Map":Show(MenuPage.Maps);break;
                 case "Start":host.StartDriving();break;
                 case "Resume":host.Resume();break;
                 case "ResetCar":host.ResetCar();break;
-                case "Lab":host.OpenLab();break;
                 case "ToMain":host.ToMainMenu();break;
-                case "Quit":host.Quit();break;
+                // Asked first; no is the answer in focus.
+                case "Quit":Show(MenuPage.Quit);break;
+                case "QuitYes":host.Quit();break;
                 case "TownMap":Show(MenuPage.Town);break;
                 case "Settings":Show(MenuPage.Driving);break;
                 case "Advise":Settings.SetGraphics(host.Advised);Changed();break;
@@ -261,9 +304,13 @@ namespace VectorLab.Game.Menu
         }
         public void Cancel()
         {
-            if(Capture!=CaptureKind.None){StopCapture(false);return;}
+            if(Capture!=CaptureKind.None){Say(MenuCue.Back);StopCapture(false);return;}
+            bool drives=(Page==MenuPage.Pause||Page==MenuPage.Town)&&host.CanResume;
+            if(InSettings||Picking||Page==MenuPage.Quit||drives)Say(MenuCue.Back);
             if(InSettings)Show(settingsFrom);
-            else if((Page==MenuPage.Pause||Page==MenuPage.Town)&&host.CanResume)host.Resume();
+            else if(Picking)Show(MenuPage.Main);
+            else if(Page==MenuPage.Quit)Show(quitFrom);
+            else if(drives)host.Resume();
         }
         private void StopCapture(bool rejected){Capture=CaptureKind.None;Rejected=rejected;Refresh();}
         public void CaptureKey(string key)
@@ -284,7 +331,7 @@ namespace VectorLab.Game.Menu
             if(Capture!=CaptureKind.Axis||!axis.Found)return;
             Finish(Settings.SetProfileAxis(int.Parse(Tail(rows[Focus].Id)),axis,Settings.Profile(host.StoredPadProfile)));
         }
-        private void Finish(bool accepted){StopCapture(!accepted);if(accepted)host.SettingsChanged();}
+        private void Finish(bool accepted){Say(accepted?MenuCue.Select:MenuCue.Refuse);StopCapture(!accepted);if(accepted)host.SettingsChanged();}
         private static string Tail(string id)=>id.Substring(id.IndexOf('.')+1);
         private void Changed(){Refresh();host.SettingsChanged();}
         // What the focused row does, or what went wrong.
@@ -296,8 +343,10 @@ namespace VectorLab.Game.Menu
                 if(Focus>=rows.Count)return "";
                 string id=rows[Focus].Id;
                 // Also names who made the car.
-                if(id=="Car"){string car=Known(host.Cars,Settings.LastCar);return MenuText.Specs(CarSpec.For(car),Korean)+"\n"+MenuText.About(car,Korean);}
+                if(id=="Car"||Page==MenuPage.Cars){string car=Page==MenuPage.Cars?Tail(id):Known(host.Cars,Settings.LastCar);return MenuText.Specs(CarSpec.For(car),Korean)+"\n"+MenuText.About(car,Korean);}
                 if(Page==MenuPage.Town)return Text("TownHint");
+                if(Page==MenuPage.Quit)return Text(quitFrom==MenuPage.Pause?"QuitDrive":"QuitDesktop");
+                if(Page==MenuPage.Maps)return MenuText.About(Tail(id),Korean);
                 if(Page==MenuPage.Main)return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
                 if(id=="Gears"||id=="Abs"||id=="Tcs")return Text(id+"Hint")+(settingsFrom==MenuPage.Pause?"\n\n"+Text("ResetHint"):"");
@@ -320,14 +369,20 @@ namespace VectorLab.Game.Menu
             switch(Page)
             {
                 case MenuPage.Main:
-                    Add("Car",Text("Car"),RowKind.Choice,Text("Car."+Known(host.Cars,Settings.LastCar)));
-                    Add("Map",Text("Map"),RowKind.Choice,Text("Map."+Known(host.Maps,Settings.LastMap)));
+                    Add("Car",Text("Car"),RowKind.Page,Text("Car."+Known(host.Cars,Settings.LastCar)));
+                    Add("Map",Text("Map"),RowKind.Page,Text("Map."+Known(host.Maps,Settings.LastMap)));
                     Add("Time",Text("Time"),RowKind.Choice,Text("Time."+Known(host.Times,Settings.LastTime)));
                     Add("Weather",Text("Weather"),RowKind.Choice,Text("Weather."+Known(host.Weathers,Settings.LastWeather)));
                     Add("Start",Text("Start"));Add("Settings",Text("Settings"));Add("Quit",Text("Quit"));break;
+                case MenuPage.Cars:
+                case MenuPage.Maps:
+                    bool cars=Page==MenuPage.Cars;var offered=cars?host.Cars:host.Maps;string chosen=Known(offered,cars?Settings.LastCar:Settings.LastMap),head=cars?"Car.":"Map.";
+                    foreach(string name in offered)Add(head+name,Text(head+name),value:name==chosen?Text("Chosen"):"",fraction:name==chosen?1:0);break;
                 case MenuPage.Pause:
                     Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));if(host.HasTown)Add("TownMap",Text("TownMap"));
-                    Add("Lab",Text("Lab"),enabled:host.CanResume);Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
+                    Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));Add("Quit",Text("Quit"));break;
+                case MenuPage.Quit:
+                    Add("QuitNo",Text("Cancel"));Add("QuitYes",Text("Quit"));break;
                 case MenuPage.Town:
                     foreach(var goal in host.TownGoals)Add("Town."+goal.Id,goal.Name??Text("Town."+goal.Id),value:goal.Value);Add("Resume",Text("TownClose"));break;
                 case MenuPage.General:
@@ -340,7 +395,7 @@ namespace VectorLab.Game.Menu
                     Toggle("CalmMotion",Settings.CalmMotion);
                     Heading("Head.Sound");
                     Add("Volume",Text("Volume"),RowKind.Slider,Percent(Settings.Volume),fraction:Settings.Volume);Add("Chimes",Text("Chimes"),RowKind.Slider,Settings.Chimes==0?Text("Off"):Percent(Settings.Chimes),fraction:Settings.Chimes);
-                    Add("RadioVolume",Text("RadioVolume"),RowKind.Slider,Settings.RadioVolume==0?Text("Off"):Percent(Settings.RadioVolume),fraction:Settings.RadioVolume);Toggle("GuideVoice",Settings.GuideVoice);Toggle("Captions",Settings.Captions);break;
+                    Add("RadioVolume",Text("RadioVolume"),RowKind.Slider,Settings.RadioVolume==0?Text("Off"):Percent(Settings.RadioVolume),fraction:Settings.RadioVolume);Add("MenuSounds",Text("MenuSounds"),RowKind.Slider,Settings.MenuSounds==0?Text("Off"):Percent(Settings.MenuSounds),fraction:Settings.MenuSounds);Toggle("GuideVoice",Settings.GuideVoice);Toggle("Captions",Settings.Captions);break;
                 case MenuPage.Driving:
                     Heading("Head.Car");
                     Add("Gears",Text("Gears"),RowKind.Choice,Text("Gears."+Settings.Gears));
@@ -377,9 +432,12 @@ namespace VectorLab.Game.Menu
                     Toggle("Fullscreen",Settings.Fullscreen);
                     Add("ApplyDisplay",Text("ApplyDisplay"),enabled:displayPending);
                     Heading("Head.Details");
-                    Add("Scale",Text("Scale"),RowKind.Slider,Percent(own.Scale),fraction:(own.Scale-GraphicsOptions.MinScale)/(1-GraphicsOptions.MinScale));
-                    Toggle("AutoScale",own.AutoScale);
-                    Add("AntiAliasing",Text("AntiAliasing"),RowKind.Choice,own.AntiAliasing==AntiAliasing.Off?Text("Off"):Text("AntiAliasing."+own.AntiAliasing));
+                    bool dlss=host.Dlss&&Settings.Dlss!=DlssMode.Off;
+                    if(host.Dlss)Add("Dlss",Text("Dlss"),RowKind.Choice,Settings.Dlss==DlssMode.Off?Text("Off"):Text("Dlss."+Settings.Dlss));
+                    else Add("Dlss",Text("Dlss"),RowKind.Choice,Text("Unsupported"),enabled:false);
+                    Add("Scale",Text("Scale"),RowKind.Slider,dlss?Text("ByDlss"):Percent(own.Scale),!dlss,(own.Scale-GraphicsOptions.MinScale)/(1-GraphicsOptions.MinScale));
+                    if(dlss)Add("AutoScale",Text("AutoScale"),RowKind.Choice,Text("ByDlss"),enabled:false);else Toggle("AutoScale",own.AutoScale);
+                    Add("AntiAliasing",Text("AntiAliasing"),RowKind.Choice,dlss?Text("ByDlss"):own.AntiAliasing==AntiAliasing.Off?Text("Off"):Text("AntiAliasing."+own.AntiAliasing),!dlss);
                     Add("Distance",Text("Distance"),RowKind.Slider,Percent(own.Distance),fraction:(own.Distance-GraphicsOptions.MinDistance)/DistanceSpan);
                     Add("Shadows",Text("Shadows"),RowKind.Choice,Level(own.Shadows));
                     Add("Textures",Text("Textures"),RowKind.Choice,Level(own.Textures));

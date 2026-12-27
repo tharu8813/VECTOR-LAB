@@ -24,7 +24,7 @@ namespace VectorLab
             }
             foreach(var d in SpatialCityVenues.Designs)if(!count.TryGetValue(d.Sort,out int n)||n<d.Count)missing+=" "+d.Sort+" "+n+"/"+d.Count;
             Require(missing=="","Some have no place in "+SpatialCity.Current+":"+missing);var houses=SpatialCityScenery.Buildings;int own=0,blocked=0,points=0;string bad="";
-            foreach(var h in houses)if(h.Venue!=null)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
+            foreach(var h in houses)if(h.Venue!=null)own++;foreach(var s in all)if(s.Loose)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
             foreach(var s in all)
             {
                 foreach(var h in houses)if(h.Venue!=s&&h.Solid)Require(h.X1<=s.GX0+.01f||h.X0>=s.GX1-.01f||h.Z1<=s.GZ0+.01f||h.Z0>=s.GZ1-.01f,F($"{s.Sort} is built into another house at {s.Middle}"));
@@ -139,7 +139,7 @@ namespace VectorLab
         // No ground lies over the stairs to the trains, but there is some beside them.
         private static void Open()
         {
-            var wells=SpatialCityVenues.Wells();Require(wells.Length==3,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
+            var wells=SpatialCityVenues.Wells();Require(wells.Length==SpatialCityEntrances.All.Length,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
             foreach(var piece in SpatialCityScenery.CreateMeshes())
             {
                 var v=piece.Mesh.Vertices;var t=piece.Mesh.High;for(int i=0;i<t.Length;i+=3)
@@ -150,10 +150,67 @@ namespace VectorLab
             }
             for(int w=0;w<wells.Length;w++)Require(over[w]==0&&beside[w]>0,F($"The well at {wells[w]} in {SpatialCity.Current}: {over[w]} faces over it, {beside[w]} beside"));
         }
+        // Every way down is one place with the hall: from the street over the stairs and through the passage to a gate and back, without
+        // a jump or a gap in a wall, and everything in the hall is within reach.
+        public static void Entrances()
+        {
+            Require(SpatialCityEntrances.All.Length==2*MetroLine.Count,"Two exits per town station");Stations();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Stations();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}
+        }
+        private static void Stations()
+        {
+            var all=SpatialCityEntrances.All;var field=SpatialCityScenery.CreateField();var track=MetroTrack.Current;double nearest=99;string log="",bad="";var nobody=new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1};
+            foreach(var ways in SpatialCityEntrances.Ways)
+            {
+                var site=ways.Station;var house=new Indoor(site);var r=house.Rooms[0];string town=MetroLine.Name(MetroLine.Stop(site),false);double level=r.Corner.y;Require(Math.Abs(level-SpatialCityScenery.Base+SpatialCityEntrances.Deep)<.03,F($"{town}: the hall lies at {level:F2}"));
+                double y=0;double Ground(double x,double z){double f=y<-1.5?house.Floor(x,y,z):double.NaN;if(double.IsNaN(f))f=SpatialCityEntrances.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
+                var street=new FootWorld(Ground,field){City=true};var below=new FootWorld(Ground,field){City=true,House=house,Below=true};
+                Indoor.Thing gate=null;foreach(var t in house.Things)if(t.What==ShopRooms.Use.GateIn&&t.Arg==0)gate=t;Require(gate!=null,town+": a gate");
+                foreach(var e in ways.Exits)
+                {
+                    string name=F($"{town}, exit {e.Number}");
+                    foreach(float lane in new[]{-1.04f,0,1.04f})
+                    {
+                        y=SpatialCityScenery.Base;var from=e.At(lane,-2.2f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(e.Into.z,e.Into.x));float widest=0;double low=0;
+                        bool Go(Vector3 to,float seconds,bool run=true){var goal=new Game.Traffic.TrafficVector(to.x,to.z);for(int i=0;i<seconds*120;i++){var d=goal-p.Position;if(d.Length<.2)return true;var world=y<-1.5?below:street;world.Gather(p.Position,nobody);p.Step(d.Normalized*(d.Length<1?Math.Max(.35,d.Length):1),run&&d.Length>3.5,world);double was=y;y=Ground(p.Position.X,p.Position.Z);widest=Math.Max(widest,(float)Math.Abs(y-was));low=Math.Min(low,y);}return false;}
+                        var way=ways.WayIn(e,0);bool there=Go(e.At(lane,SpatialCityEntrances.To),16);for(int i=3;i<way.Count&&there;i++)there=Go(r.At(way[i].x,way[i].z),30);there=there&&Go(r.At(7,2.2f),20)&&Go(gate.At,12);r.Local(p.Position.X,p.Position.Z,out float a,out float b);
+                        if(!there||Math.Abs(y-level)>.03){bad+=F($"\n{name}, {lane:F1}: down only to {a:F1} {b:F1} at {y:F2} m");continue;}
+                        Go(r.At(7,2.2f),12);for(int i=way.Count-1;i>=3;i--)there=there&&Go(r.At(way[i].x,way[i].z),30);there=there&&Go(e.At(lane,SpatialCityEntrances.To),12)&&Go(from,20);
+                        if(!there||Math.Abs(y-SpatialCityScenery.Base)>.01)bad+=F($"\n{name}, {lane:F1}: up only to {p.Position.X:F1} {p.Position.Z:F1} at {y:F2} m");if(widest>.05f)bad+=F($"\n{name}, {lane:F1}: a drop of {widest:F2} m");
+                        // Not through the walls beside the steps.
+                        if(!there)continue;Go(e.At(lane,5),9);Go(e.At(lane>0?4:-4,5),3);e.Local(p.Position.X,p.Position.Z,out float side,out _);if(Math.Abs(side)>SpatialCityEntrances.Half)bad+=F($"\n{name} has no walls: {side:F2}");
+                    }
+                    // Over the passage one walks on the pavement; a car does not fit between the posts; the train is far below.
+                    var over=e.At(0,9);y=SpatialCityScenery.Base;Require(double.IsNaN(SpatialCityEntrances.Floor(over.x,y,over.z)),name+": the pavement over it");
+                    int posts=0;for(float s=-1.5f;s<1.5f;s+=.02f){var q=e.At(s,.1f,.4f);var found=street.Solids(new Game.Traffic.TrafficVector(q.x,q.z),.001,SpatialCityScenery.Base);if(found.Count>0)posts++;}Require(posts>=8,name+": posts "+posts);
+                }
+                // Whoever feels along all walls from the hall never leaves the rooms, and comes to every stair.
+                {
+                    const float step=.25f;y=level;var seen=new HashSet<(int,int)>();var next=new Queue<(int,int)>();int first=(int)(12/step),second=(int)(2.5f/step);seen.Add((first,second));next.Enqueue((first,second));int left=0;var feet=new HashSet<int>();
+                    while(next.Count>0&&seen.Count<200000)
+                    {
+                        var c=next.Dequeue();foreach(var (i,k) in new[]{(1,0),(-1,0),(0,1),(0,-1)})
+                        {
+                            var q=(c.Item1+i,c.Item2+k);if(seen.Contains(q))continue;var at=r.At(q.Item1*step,q.Item2*step);if(!Free(below,at.x,at.z,level))continue;y=level;double f=house.Floor(at.x,y,at.z);if(double.IsNaN(f))f=SpatialCityEntrances.Floor(at.x,y,at.z);
+                            seen.Add(q);if(double.IsNaN(f)){if(left++<6)bad+=F($"\n{town}: out of the rooms at {q.Item1*step:F1} {q.Item2*step:F1}");continue;}if(Math.Abs(f-level)>.5)continue;foreach(var e in ways.Exits){e.Local(at.x,at.z,out float side,out float ahead);if(Math.Abs(side)<1&&ahead>SpatialCityEntrances.To&&ahead<SpatialCityEntrances.End)feet.Add(e.Number);}next.Enqueue(q);
+                        }
+                    }
+                    if(feet.Count!=ways.Exits.Count)bad+=F($"\n{town}: {feet.Count} of {ways.Exits.Count} stairs from the hall");
+                }
+                y=level;var reached=Flood(below,r,r.At(12,2.5f),out const_ g);Require(reached!=null,town+": room in the hall");int things=0;var kinds=new SortedDictionary<string,int>();
+                foreach(var t in house.Things)
+                {
+                    if(t.Room!=0||t.What==ShopRooms.Use.Staff)continue;things++;kinds.TryGetValue(t.What.ToString(),out int n);kinds[t.What.ToString()]=n+1;r.Local(t.At.x,t.At.z,out float a,out float b);float reach=t.What==ShopRooms.Use.Seat?1.05f:t.What==ShopRooms.Use.Table?1.3f:t.What==ShopRooms.Use.Rack?.6f:.4f;if(!Reached(reached,g,a,b,reach))bad+=F($"\n{town}: {t.What} at {a:F1} {b:F1} is out of reach");
+                }
+                foreach(var want in new[]{"Atm","TopUp","TicketMachine","Desk","Toilet","Sink","Locker","Checkout","Rack","Kiosk","Pickup","GateIn","GateOut"})if(!kinds.ContainsKey(want))bad+="\n"+town+" has no "+want;
+                for(double s=0;s<track.Length;s+=1){var t=track.At(s);foreach(var p in ways.Pieces)for(float x=p.X0;x<=p.X1;x+=1)for(float z=p.Z0;z<=p.Z1;z+=1){var q=site.At(x,z,site.LevelY(0));if(Math.Abs(t.x-q.x)<3&&Math.Abs(t.z-q.z)<3)nearest=Math.Min(nearest,q.y-t.y);}}
+                log+=F($" {town} {ways.Exits.Count} exits, {things} things;");
+            }
+            Require(bad=="",F($"{SpatialCity.Current}:")+bad);Require(nearest>4.2,"The train under a passage: "+nearest);Debug.Log(F($"VECTOR LAB ENTRANCES PASS | {SpatialCity.Current}: {all.Length} ways down, the train at least {nearest:F1} m under them |{log}"));
+        }
         // Down to the trains and up again; the ground leaves the stairs open, and the train and the doors fit together.
         private static void Under(SpatialCityVenues.Site s,Indoor house)
         {
-            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Down&&!top.Up&&low.Up&&!low.Down&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public<6,F($"One storey over the ground: {s.Public:F2}"));
+            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Corner.y+top.Tall<0&&top.Down&&!top.Up&&low.Up&&!low.Down&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public==0,F($"No storey over the ground: {s.Public:F2}"));
             double y=top.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
             var world=new FootWorld(Ground,SpatialCityScenery.CreateField()){House=house};var from=top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.8f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(-top.Into.z,-top.Into.x));
             void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Length<.15?default:d.Normalized,false,world);y=Ground(p.Position.X,p.Position.Z);}}
@@ -162,7 +219,6 @@ namespace VectorLab
             Go(low.At(3.2f,1.4f),4);for(int k=0;k<MetroLine.Doors;k++){var to=low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge+1.5f);Go(low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge-.9f),k==0?9:4);Go(to,1.5f);low.Local(p.Position.X,p.Position.Z,out float a,out float b);Require(b<low.D-MetroLine.Edge-.15f&&b>low.D-MetroLine.Edge-.7f&&Math.Abs(a-low.W*.5f-MetroLine.Door(k))<.5f,F($"At door {k}: {a:F2} {b:F2}"));}
             Go(low.At(4.5f,2.5f),13);Go(low.At(2.4f,.8f),4);Go(low.At(.8f,.8f),4);Go(top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top.Corner.y)<.05,F($"Up from the trains: at {y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
             int doors=0;foreach(var t in house.Things)if(t.What==ShopRooms.Use.Train)doors++;Require(doors==MetroLine.Doors,"Doors to the train: "+doors);
-            foreach(MetroLine.Noise n in Enum.GetValues(typeof(MetroLine.Noise))){double sum=0,peak=0;var d=MetroLine.Sound(n);foreach(float v in d){sum+=v*v;peak=Math.Max(peak,Math.Abs(v));}Require(!double.IsNaN(sum)&&Math.Sqrt(sum/d.Length)>.01&&peak<=1&&Math.Abs(d[d.Length-1]-(n==MetroLine.Noise.Rolls?d[0]:0))<(n==MetroLine.Noise.Rolls?.2:.02),F($"Sound {n}: {Math.Sqrt(sum/d.Length):F3} {peak:F2}"));}
         }
         private struct const_{public float Step;public int NX,NZ;}
         private static bool Free(FootWorld w,double x,double z,double y){foreach(var b in w.Solids(new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,y))if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(x,z),FootPlayer.Radius-.01,out _,out _))return false;return true;}

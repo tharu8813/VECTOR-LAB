@@ -18,6 +18,18 @@ Shader "Hidden/VectorLab/DrivingEffects"
     float4 _Corners[32];
     float4 _RainBox,_RainOffset,_RainStreak;
     float _RainNear;
+    // Roofs: the middle and half the width, along the width and half the depth; below zero they are round.
+    float4 _RainRoof[8],_RainRoofWay[8];
+    float _RainRoofs;
+    bool UnderRoof(float3 at)
+    {
+        for(int k=0;k<(int)_RainRoofs;k++)
+        {
+            float3 d=at-_RainRoof[k].xyz;float2 a=_RainRoofWay[k].xy;float wide=_RainRoof[k].w,deep=_RainRoofWay[k].w;if(d.y>0)continue;
+            if(deep<0?dot(d.xz,d.xz)<wide*wide:abs(dot(d.xz,a))<wide&&abs(d.z*a.x-d.x*a.y)<deep)return true;
+        }
+        return false;
+    }
     struct Attributes{float3 position:POSITION;float3 extra:NORMAL;float4 color:COLOR;float4 data:TEXCOORD0;};
     struct Varyings{float4 position:SV_POSITION;float4 color:COLOR;float4 data:TEXCOORD0;float3 world:TEXCOORD1;};
     // Same terms as SkidMarks.Fade.
@@ -43,7 +55,8 @@ Shader "Hidden/VectorLab/DrivingEffects"
             float3 way=_RainStreak.xyz,side=normalize(cross(way,q+float3(1e-4,0,0)));
             float thin=.0011,wide=max(thin,away*.0007);
             o.color.a*=.62*saturate((away-max(.7,_RainNear))*(_RainNear>1?4:.8))*saturate((_RainBox.x*.5-away)*.4)*lerp(1,thin/wide,.55);
-            q+=side*i.data.x*wide+way*(i.data.y*.5);o.position=TransformWorldToHClip(q);
+            bool dry=UnderRoof(GetAbsolutePositionWS(q));
+            q+=side*i.data.x*wide+way*(i.data.y*.5);o.position=TransformWorldToHClip(q);if(dry)o.position=float4(2,2,2,1);
         }
         else if(_Mode<.5)
         {

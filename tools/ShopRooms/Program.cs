@@ -20,8 +20,8 @@ static class Program
         if(a.Length>1&&a[1]=="where"){SpatialCityScenery.CreateMeshes();foreach(var r in SpatialCityScenery.Rooms)if(Math.Abs(r.Middle.x)<220&&Math.Abs(r.Middle.z)<220)Console.WriteLine($"{r.Fit} {r.Side} {r.Sign} {r.Middle.x:F1} {r.Middle.z:F1} w{r.Hi-r.Lo:F1} d{r.Depth:F1}");return;}
         if(a.Length>3&&a[1]=="halls"){Halls(a);return;}
         if(a.Length>6&&a[1]=="view"){View(a);return;}
-        (tex,tw,th)=Read(a[0]);bool far=a[1]=="far";int n=4,w=far?512:640,h=far?512:400;var all=new byte[w*n*h*n*3];
-        Parallel.For(0,16,i=>
+        (tex,tw,th)=Read(a[0]);bool far=a[1]=="far";int n=5,w=far?512:640,h=far?512:400;var all=new byte[w*n*h*n*3];
+        Parallel.For(0,25,i=>
         {
             const int s=2;float width=far?5.1f:i%4==0?4.4f:5.3f,depth=a.Length>3?2.4f:4.6f;int sign=SignFor(i);var room=new ShopRooms((ShopRooms.Fit)i,width,depth,true,77+i*13,sign);var m=room.Mesh.ToMesh();
             Console.WriteLine($"{(ShopRooms.Fit)i}: {m.High.Length/3} triangles, {room.Spots.Count} people");
@@ -57,7 +57,7 @@ static class Program
         }
         Write(a[2],all,w*n,h*rows);
     }
-    static int SignFor(int fit)=>new[]{2,1,3,10,9,20,8,0,16,7,14,17,15,12,4,48}[fit];
+    static int SignFor(int fit)=>new[]{2,1,3,10,9,20,8,0,16,7,14,17,15,12,4,73,70,11,50,53,56,59,62,65,68}[fit];
     static byte[] Look(SpatialDrivingRoadPreset.SurfaceMesh m,float width,int w,int h)
     {
         var eye=new Vector3(width*.36f,1.6f,-2.6f);float f=w*.62f;return Draw(m,w,h,(Vector3 p,out float x,out float y,out float z)=>{var d=p-eye;z=d.z;x=w*.5f+(d.x+d.z*-.10f)*f/z;y=h*.5f-(d.y+d.z*.04f)*f/z;});

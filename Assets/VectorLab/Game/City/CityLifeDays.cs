@@ -10,7 +10,7 @@ namespace VectorLab.Research
     // or somebody they are to meet. They walk there over the crossings, go in, use what is there, and come out again.
     public sealed partial class CityLife
     {
-        public enum Aim { None, Meal, Coffee, Pub, Groceries, Shopping, Doctor, Bank, Metro, Bench, Meet, Run }
+        public enum Aim { None, Meal, Coffee, Pub, Groceries, Shopping, Doctor, Bank, Metro, Bench, Meet, Run, Home, Work }
         public enum Load { None, Bag, Box, Pack, Cup }
         // A bicycle, ridden or left somewhere.
         public sealed class Bike{public bool On=true;public TrafficVector At;public double Heading;}
@@ -43,14 +43,14 @@ namespace VectorLab.Research
         internal sealed class Haunt
         {
             public SpatialCityVenues.Site Site;public SpatialCityPlaces.Place Shop;public Aim Aim;public int Block,Side;public TrafficVector Door,In,Along;public volatile Field Way;public volatile Indoor House;public int[] Used;
+            // For every thing the table it belongs to, as the number of that thing; -1 for seats without one.
+            public int[] Table;
             public readonly Dictionary<(int,int),List<TrafficVector>> Known=new Dictionary<(int,int),List<TrafficVector>>();
         }
         private readonly List<Haunt> haunts=new List<Haunt>();
         private TrafficRandom days;
-        // The time of the day, which the game sets.
-        public double Hour=15;
         // How often each of these was carried through.
-        public readonly int[] Done=new int[12];
+        public readonly int[] Done=new int[14];
         public int Laden{get;private set;}
         public int Pairs{get;private set;}
         public int Tipplers{get;private set;}
@@ -63,7 +63,7 @@ namespace VectorLab.Research
         private double PaceOf(Person p)
         {
             if(p.Bike!=null&&p.Bike.On&&p.Hurt==null)return RidePace+p.Look%5*.16;if(Running(p))return 2.45+p.Look%7*.09;
-            double v=p.Pace;if(Tipsy(p))v*=.74;if(p.Load==Load.Box)v*=.88;if(p.Within)v=Math.Min(v,p.Pace*.8);return v;
+            double v=p.Pace;if(Tipsy(p))v*=.74;if(p.Load==Load.Box)v*=.88;if(wetness>.3&&!p.Within&&p.Hurt==null)v*=1+.1*wetness;if(p.Within)v=Math.Min(v,p.Pace*.8);return v;
         }
 
         private static Aim AimOf(SpatialCityVenues.Sort s)
@@ -78,8 +78,14 @@ namespace VectorLab.Research
         {
             switch(f)
             {
-                case ShopRooms.Fit.Food:case ShopRooms.Fit.Snacks:return Aim.Meal;case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Bakery:return Aim.Coffee;case ShopRooms.Fit.Pub:return Aim.Pub;case ShopRooms.Fit.Convenience:case ShopRooms.Fit.Mart:return Aim.Groceries;
-                case ShopRooms.Fit.Books:case ShopRooms.Fit.Clothes:case ShopRooms.Fit.Flowers:case ShopRooms.Fit.Pharmacy:case ShopRooms.Fit.Optician:return Aim.Shopping;default:return Aim.None;
+                case ShopRooms.Fit.Food:case ShopRooms.Fit.Snacks:case ShopRooms.Fit.Sushi:return Aim.Meal;
+                case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Bakery:return Aim.Coffee;
+                case ShopRooms.Fit.Pub:return Aim.Pub;
+                case ShopRooms.Fit.Convenience:case ShopRooms.Fit.Mart:return Aim.Groceries;
+                case ShopRooms.Fit.Books:case ShopRooms.Fit.Clothes:case ShopRooms.Fit.Flowers:case ShopRooms.Fit.Pharmacy:case ShopRooms.Fit.Optician:
+                case ShopRooms.Fit.Stationery:case ShopRooms.Fit.Pet:case ShopRooms.Fit.Electronics:case ShopRooms.Fit.Gym:case ShopRooms.Fit.Photo:
+                case ShopRooms.Fit.Music:case ShopRooms.Fit.Hardware:case ShopRooms.Fit.Hair:case ShopRooms.Fit.Laundry:case ShopRooms.Fit.Desk:return Aim.Shopping;
+                default:return Aim.None;
             }
         }
         private static TrafficVector Flat(Vector3 v)=>new TrafficVector(v.x,v.z);
@@ -89,7 +95,9 @@ namespace VectorLab.Research
             foreach(var s in SpatialCityVenues.All)
             {
                 var aim=AimOf(s.Sort);if(aim==Aim.None)continue;var gap=s.Design.Doors[s.Design.Doors.Length>2?2:0];
-                haunts.Add(new Haunt{Site=s,Aim=aim,Block=s.Block,Side=s.Side==2?0:s.Side==1?1:s.Side==3?2:3,Door=Flat(s.At(gap.X,-1.05f)),In=Flat(s.At(gap.X,.75f)),Along=Flat(s.Right)});
+                var stairs=s.Sunk?SpatialCityEntrances.Exit(s,1):null;
+                haunts.Add(new Haunt{Site=s,Aim=aim,Block=s.Block,Side=s.Side==2?0:s.Side==1?1:s.Side==3?2:3,
+                    Door=Flat(stairs?.At(0,-1)??s.At(gap.X,-1.05f)),In=Flat(stairs?.At(0,.4f)??s.At(gap.X,.75f)),Along=Flat(stairs?.Right??s.Right)});if(s.Loose&&SideOf(s.Block,haunts[haunts.Count-1].Door,1e3,out int beside))haunts[haunts.Count-1].Side=beside;
             }
             foreach(var q in SpatialCityPlaces.All)
             {
@@ -97,17 +105,37 @@ namespace VectorLab.Research
                 haunts.Add(new Haunt{Shop=q,Aim=aim,Block=q.Block,Side=side,Door=Flat(q.At),In=Flat(q.At)+Flat(q.Way)*1.75,Along=Flat(q.Way).Left});
             }
             foreach(var p in People){p.NextAim=World.Time+days.Range(0,70);if(p.Friend!=null||p.With!=null||p.Doing==Doing.Aboard)continue;double t=days.Next();if(t<.085){if(!CityLooks.Suit(p.Look))p.Runner=true;}else if(t<.145)p.Bike=new Bike();}
-            Prepare();
+            LayHomes(seed);Prepare();
         }
         internal Field WayTo(Haunt h)=>h.Way??=Lay(h.Door,h.Block,h.Side);
         private static Indoor HouseOf(Haunt h){if(h.House==null)lock(h.Known)Open(h);return h.House;}
-        private static void Open(Haunt h){if(h.House!=null)return;var house=h.Site!=null?new Indoor(h.Site):new Indoor(h.Shop);h.Used=new int[house.Things.Count];h.House=house;}
+        private static void Open(Haunt h){if(h.House!=null)return;var house=h.Site!=null?new Indoor(h.Site):new Indoor(h.Shop);h.Used=new int[house.Things.Count];h.Table=Tables(house);h.House=house;}
+        // Which seats stand at one table: each at the nearest one before it.
+        private static int[] Tables(Indoor house)
+        {
+            var things=house.Things;var of=new int[things.Count];for(int i=0;i<of.Length;i++)
+            {
+                of[i]=-1;var s=things[i];if(s.What!=ShopRooms.Use.Seat)continue;float best=1.3f*1.3f;for(int k=0;k<things.Count;k++){var t=things[k];if(t.What!=ShopRooms.Use.Table||t.Room!=s.Room)continue;var d=t.At-s.At;if(Math.Abs(d.y)>1.3f)continue;d.y=0;if(d.sqrMagnitude<best&&Vector3.Dot(d,s.Way)>0){best=d.sqrMagnitude;of[i]=k;}}
+            }
+            // Some have no board of their own in the plan: two who sit face to face share what is between them.
+            for(int i=0;i<of.Length;i++){if(of[i]>=0||things[i].What!=ShopRooms.Use.Seat)continue;for(int k=0;k<of.Length;k++){var t=things[k];if(k==i||t.What!=ShopRooms.Use.Seat||t.Room!=things[i].Room||of[k]>=0&&of[k]<of.Length&&things[of[k]].What==ShopRooms.Use.Table)continue;var d=t.At-things[i].At;if(Math.Abs(d.y)>.3f)continue;d.y=0;if(d.magnitude<1.9f&&Vector3.Dot(things[i].Way,t.Way)<-.7f&&Vector3.Dot(d.normalized,things[i].Way)>.7f){of[i]=of[k]=Math.Min(i,k);break;}}}
+            return of;
+        }
+        // Somebody of another party has that table, or the player.
+        private bool Occupied(Haunt h,int seat,Person p)
+        {
+            if(footOut&&(Flat(h.House.Things[seat].At)-footAt).SquareLength<1)return true;
+            // In narrow rooms chairs of two tables stand back to back in one place: only one of them can be used.
+            var things=h.House.Things;for(int i=0;i<h.Used.Length;i++)if(i!=seat&&h.Used[i]>0&&things[i].What==ShopRooms.Use.Seat&&things[i].Room==things[seat].Room&&(things[i].At-things[seat].At).sqrMagnitude<.45f*.45f)return true;
+            int table=h.Table[seat];if(table<0)return false;
+            for(int i=0;i<h.Table.Length;i++){if(h.Table[i]!=table)continue;if(footOut&&(Flat(h.House.Things[i].At)-footAt).SquareLength<.6)return true;if(h.Used[i]>0&&!p.Kept.Contains(i)&&!(p.Friend!=null&&p.Friend.Kept.Contains(i)))return true;}return false;
+        }
         // Rooms and ways take a while to work out. That is done beside the game, before anybody wants to go there; what comes out does not depend on when.
         private void Prepare()
         {
-            var all=haunts.ToArray();Task.Run(()=>
+            var all=haunts.ToArray();var doors=homes.ToArray();var desks=works.ToArray();Task.Run(()=>
             {
-                try{foreach(var h in all){WayTo(h);lock(h.Known)Open(h);}}
+                try{foreach(var h in all){WayTo(h);lock(h.Known)Open(h);}foreach(var h in doors)WayTo(h);foreach(var h in desks)WayTo(h);}
                 // The town was changed for another one meanwhile: whoever still needs a room makes it then.
                 catch(Exception){}
             });
@@ -128,8 +156,8 @@ namespace VectorLab.Research
         {
             if(p.Hurt!=null&&p.Hurt.Limp>.15)return Aim.Doctor;double h=Hour;bool two=p.With!=null,laden=p.Load!=Load.None&&p.Load!=Load.Cup;
             double total=0;var pick=Aim.None;void May(Aim a,double weight){if(weight<=0)return;total+=weight;if(days.Next()*total<weight)pick=a;}
-            May(Aim.Meal,h>=11&&h<14||h>=17&&h<21.5?5:h>=7?2:.4);May(Aim.Coffee,h>=7&&h<22.5?3:0);May(Aim.Pub,Tipsy(p)||p.Bike!=null?0:h>=19||h<2.5?8:h>=17.5||h<3.5?4:0);if(two)return pick;
-            May(Aim.Groceries,laden?0:h>=8?3.5:.5);May(Aim.Shopping,!laden&&h>=9&&h<21.5?2:0);May(Aim.Doctor,h>=8&&h<20?.9:.1);May(Aim.Bank,h>=9&&h<17?.9:0);if(p.Bike==null){May(Aim.Metro,h>=5?2.6:0);May(Aim.Meet,h>=9?1.8:.3);May(Aim.Bench,wetness>.15?0:h>=7&&h<20?2.6:.6);}
+            if(Pausing(p))May(Aim.Meal,9);May(Aim.Meal,h>=11&&h<14||h>=17&&h<21.5?5:h>=7?2:.4);May(Aim.Coffee,h>=7&&h<22.5?3:0);May(Aim.Pub,Tipsy(p)||p.Bike!=null?0:h>=19||h<2.5?8:h>=17.5||h<3.5?4:0);if(two)return pick;
+            May(Aim.Groceries,laden?0:h>=8?3.5:.5);May(Aim.Shopping,!laden&&h>=9&&h<22?3.2:.3);May(Aim.Doctor,h>=8&&h<20?.9:.1);May(Aim.Bank,h>=9&&h<17?.9:0);if(p.Bike==null){May(Aim.Metro,h>=5?2.6:0);May(Aim.Meet,h>=9?1.8:.3);May(Aim.Bench,wetness>.15?0:h>=7&&h<20?2.6:.6);}
             return pick;
         }
         private Haunt Pick(Aim aim,TrafficVector from,double reach,Func<Haunt,double> way)
@@ -137,8 +165,9 @@ namespace VectorLab.Research
             Haunt pick=null;double total=0;foreach(var h in haunts)
             {
                 if(h.Aim!=aim)continue;double d=(h.Door-from).Length;if(d>reach||d<6)continue;
-                // Larger places draw more people, near ones too.
-                double weight=(h.Site!=null?3:1)/(30+d);total+=weight;if(days.Next()*total<weight)pick=h;
+                // Spread visitors across all street shops and avoid piling up in one shop.
+                int busy=0;if(h.Used!=null)for(int i=0;i<h.Used.Length;i++)busy+=h.Used[i];
+                double weight=(h.Site!=null?1.8:1.3)/(30+d)/(1+busy*.5);total+=weight;if(days.Next()*total<weight)pick=h;
             }
             return pick!=null&&way(pick)<reach*2.2?pick:null;
         }
@@ -148,19 +177,19 @@ namespace VectorLab.Research
             if(p.Friend!=null||p.Ride!=null||World.Time<p.NextAim)return false;p.NextAim=World.Time+days.Range(12,40);
             if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null)return Runs(p);if(days.Next()>.8)return false;
             var aim=Wish(p);if(aim==Aim.None)return false;if(aim==Aim.Bench)return ToBench(p);if(aim==Aim.Meet)return ToMeet(p);int k=p.Block*4+p.Corner;
-            var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>WayTo(q).Far[k]);if(h==null||!Reserve(p,h))return false;
-            p.Aim=aim;Toward(p,p.Path,p.Block,p.Corner,WayTo(h));Visit(p,h);p.Path.Add(new Goal{P=Line(h.Block,h.Side,h.Door,p.Side),Home=true});return true;
+            var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[k]);if(h==null||!Reserve(p,h))return false;
+            p.Aim=aim;Toward(p,p.Path,p.Block,p.Corner,WayTo(h));Visit(p,h);p.Path.Add(new Goal{P=OutOf(p,h),Home=true});return true;
         }
         private bool Runs(Person p)
         {
             p.Aim=Aim.Run;p.NextAim=World.Time;if(Park(p)){Done[(int)Aim.Run]++;return true;}
-            Field best=null;double least=420;foreach(var g in greens)for(int s=0;s<4;s++){if(!g.Whole&&s%2==0||(Middle(g.Block)-p.Position).Length>500)continue;var f=Mid(g,s);double d=f.Far[p.Block*4+p.Corner];if(d<least){least=d;best=f;}}
+            Field best=null;double least=420;foreach(var g in greens)for(int s=0;s<4;s++){if(!g.Whole&&s%2==0||(Middle(g.Block)-p.Position).Length>500)continue;var f=Mid(g,s);double d=f.Far[p.Block*4+p.Corner];if(d<least&&!Backwards(p,f)){least=d;best=f;}}
             if(best==null)return false;Toward(p,p.Path,p.Block,p.Corner,best);var to=GreenOf(best.Block);Through(p,p.Path,to,best.Side,to.Whole?(best.Side+1+days.Index(3))%4:(best.Side+2)%4);Done[(int)Aim.Run]++;return true;
         }
         // The door, with the bicycle left beside it.
         private void Visit(Person p,Haunt h)
         {
-            var rack=h.Door+h.Along*(1.7+p.Look%3*.55);if(p.Bike!=null)p.Path.Add(new Goal{P=rack,Do=Act.Lock,Facing=h.Along.Angle,Stay=1.6});
+            var rack=Rack(p,h);if(p.Bike!=null)p.Path.Add(new Goal{P=rack,Do=Act.Lock,Facing=h.Along.Angle,Stay=1.6});
             p.Path.Add(new Goal{P=h.Door,Do=Act.Enter});p.Path.Add(new Goal{P=h.Door,Into=-1});if(p.Bike!=null)p.Path.Add(new Goal{P=rack,Do=Act.Lock,Facing=h.Along.Angle,Stay=1.4});
         }
 
@@ -172,8 +201,8 @@ namespace VectorLab.Research
             var things=h.House.Things;int pick=-1,seen=0;double best=double.MaxValue;bool shared=what==ShopRooms.Use.Staff||what==ShopRooms.Use.Checkout||what==ShopRooms.Use.Reception;
             for(int i=0;i<things.Count;i++)
             {
-                var t=things[i];if(t.Room!=0||t.What!=what||t.Taken||h.Used[i]>=(shared?3:1)||which!=null&&!which(t))continue;
-                if(beside>=0){double d=(t.At-things[beside].At).sqrMagnitude;if(Vector3.Dot(t.Way,things[beside].Way)>-.5f)d+=3;if(d<best){best=d;pick=i;}}else if(days.Index(++seen)==0)pick=i;
+                var t=things[i];if(t.Room!=0||t.What!=what||t.Taken||h.Used[i]>=(shared?3:1)||which!=null&&!which(t)||what==ShopRooms.Use.Seat&&Occupied(h,i,p))continue;
+                if(beside>=0){double d=(t.At-things[beside].At).sqrMagnitude;if(Vector3.Dot(t.Way,things[beside].Way)>-.5f)d+=3;if(h.Table[beside]>=0?h.Table[i]!=h.Table[beside]:h.Table[i]>=0)d+=400;if(d<best){best=d;pick=i;}}else if(days.Index(++seen)==0)pick=i;
             }
             if(pick>=0){h.Used[pick]++;p.Kept.Add(pick);}return pick;
         }
@@ -187,16 +216,18 @@ namespace VectorLab.Research
             var q=p.With;if(h.Aim==Aim.Metro){if(q!=null)return false;p.Haunt=h;return true;}
             HouseOf(h);Free(p);bool two=q!=null;p.Haunt=h;if(two){Free(q);q.Haunt=h;q.Path.Clear();}double stay;int seat;
             bool Order(){return Add(p,h,ShopRooms.Use.Kiosk,7,14,Act.Serve)||Add(p,h,ShopRooms.Use.Staff,5,10,Act.Serve)||Add(p,h,ShopRooms.Use.Checkout,5,10,Act.Serve);}
-            bool Pay(){return days.Next()<.3&&Add(p,h,ShopRooms.Use.SelfCheckout,8,15,Act.Serve)||Add(p,h,ShopRooms.Use.Checkout,5,10,Act.Serve)||Add(p,h,ShopRooms.Use.Staff,5,9,Act.Serve);}
+            bool Pay(){return days.Next()<.3&&Add(p,h,ShopRooms.Use.SelfCheckout,8,15,Act.Serve)||Add(p,h,ShopRooms.Use.Checkout,5,10,Act.Serve)||Add(p,h,ShopRooms.Use.Kiosk,6,12,Act.Serve)||Add(p,h,ShopRooms.Use.Staff,4,9,Act.Serve);}
             bool ok=false;switch(h.Aim)
             {
                 case Aim.Meal:case Aim.Coffee:case Aim.Pub:
-                    if(h.Aim!=Aim.Pub)Order();seat=p.Stops.Count;stay=h.Aim==Aim.Pub?days.Range(45,110):h.Aim==Aim.Meal?days.Range(40,95):days.Range(30,90);
-                    ok=Add(p,h,ShopRooms.Use.Seat,stay,stay+.1,Act.Table,-1,true);if(ok&&two)ok=Add(q,h,ShopRooms.Use.Seat,stay+6,stay+8,Act.Table,p.Stops[seat].Thing,true);
+                    if(h.Aim!=Aim.Pub)Order();seat=p.Stops.Count;stay=h.Aim==Aim.Pub?days.Range(30,75):h.Aim==Aim.Meal?days.Range(24,62):days.Range(20,55);
+                    ok=Add(p,h,ShopRooms.Use.Seat,stay,stay+.1,Act.Table,-1,true);if(ok&&two)ok=Add(q,h,ShopRooms.Use.Seat,stay+5,stay+7,Act.Table,p.Stops[seat].Thing,true);
                     // No seat for one: something to take along.
                     if(!ok&&!two)ok=p.Stops.Count>0;break;
                 case Aim.Groceries:case Aim.Shopping:
-                    for(int k=0,n=2+days.Index(h.Site!=null?4:2);k<n;k++)ok|=Add(p,h,ShopRooms.Use.Rack,4,10);ok|=Pay();break;
+                    for(int k=0,n=1+days.Index(h.Site!=null?4:3);k<n;k++)ok|=Add(p,h,ShopRooms.Use.Rack,4,9);
+                    if(h.Aim==Aim.Shopping&&h.Shop!=null&&days.Next()<.35)ok|=Add(p,h,ShopRooms.Use.Seat,8,16,Act.Table,-1,false);
+                    ok|=Pay();break;
                 case Aim.Doctor:
                     ok=Add(p,h,ShopRooms.Use.Reception,5,9,Act.Serve);ok|=Add(p,h,ShopRooms.Use.Seat,12,32,Act.Table);ok|=Add(p,h,ShopRooms.Use.Doctor,14,26,Act.Serve);Add(p,h,ShopRooms.Use.Medicine,4,8,Act.Serve);break;
                 case Aim.Bank:
@@ -228,7 +259,7 @@ namespace VectorLab.Research
         // At the door: all that they do inside goes before the way home.
         private void GoIn(Person p)
         {
-            var h=p.Haunt;if(h==null)return;var list=new List<Goal>{new Goal{P=h.In,Into=1}};if(h.Aim==Aim.Metro){Down(p,list);p.Path.InsertRange(0,list);return;}
+            var h=p.Haunt;if(h==null)return;var list=new List<Goal>{new Goal{P=h.In,Into=1}};if(h.Aim==Aim.Metro){Down(p,list);p.Path.InsertRange(0,list);return;}if(h.Aim==Aim.Home||h.Aim==Aim.Work){Through(h,list);p.Path.InsertRange(0,list);return;}
             var ways=p.Ways.Result;for(int i=0;i<p.Stops.Count;i++)
             {
                 if(ways[i]==null)continue;var s=p.Stops[i];var t=h.House.Things[s.Thing];Before(t,s.Row,out var way);foreach(var v in ways[i])list.Add(new Goal{P=v,Inside=true});
@@ -243,7 +274,7 @@ namespace VectorLab.Research
         // Through the door, one way or the other.
         private void Pass(Person p,int into)
         {
-            p.Within=into>0;if(into>0)return;var aim=p.Haunt?.Aim??Aim.None;p.Depth=0;Free(p);if(aim==Aim.None)return;Done[(int)aim]++;double t=days.Next();var was=p.Load;
+            p.Within=into>0;if(into>0)return;var aim=p.Haunt?.Aim??Aim.None;p.Depth=0;Free(p);if(aim==Aim.None||aim==Aim.Home||aim==Aim.Work)return;Done[(int)aim]++;double t=days.Next();var was=p.Load;
             switch(aim)
             {
                 case Aim.Groceries:p.Load=p.Ride!=null||p.Bike!=null||t<.45?Load.Bag:t<.68?Load.Box:t<.92?Load.Pack:Load.None;break;case Aim.Shopping:if(t<.7)p.Load=Load.Bag;break;case Aim.Coffee:if(t<.4&&p.Bike==null&&p.Load==Load.None)p.Load=Load.Cup;break;case Aim.Meal:if(t<.12&&p.Load==Load.None)p.Load=Load.Bag;break;
@@ -262,15 +293,15 @@ namespace VectorLab.Research
         {
             if(p.Friend!=null){p.Path.Clear();p.Aim=Aim.None;return;}
             if(p.With!=null&&p.With.Haunt!=null&&p.Since<1e8){p.Act=Act.Await;p.ActUntil=World.Time+25;p.Facing=(p.With.Haunt.Door-p.Position).Angle;p.Path.Clear();return;}
-            p.Aim=Aim.None;p.NextAim=World.Time+days.Range(20,80);Settle(p);
+            p.Aim=Aim.None;p.NextAim=Math.Max(World.Time,Math.Min(p.NextAim,World.Time+9))+days.Range(8,60);if(!Due(p,false))Settle(p);
         }
 
         // ---- Two who meet ----
 
         private bool ToMeet(Person p)
         {
-            var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>WayTo(q).Far[p.Block*4+p.Corner]);if(h==null)return false;var f=WayTo(h);
-            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Aim!=Aim.None||q.Path.Count!=1||q.Hurt!=null)continue;double d=(q.Position-h.Door).Length;if(d<least&&f.Far[q.Block*4+q.Corner]<350){least=d;mate=q;}}
+            var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[p.Block*4+p.Corner]);if(h==null)return false;var f=WayTo(h);
+            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Aim!=Aim.None||q.Path.Count!=1||q.Hurt!=null)continue;double d=(q.Position-h.Door).Length;if(d<least&&f.Far[q.Block*4+q.Corner]<350&&!Backwards(q,f)){least=d;mate=q;}}
             if(mate==null)return false;foreach(var q in new[]{p,mate}){q.Goes=h;q.Aim=Aim.Meet;Toward(q,q.Path,q.Block,q.Corner,f);q.Path.Add(new Goal{P=h.Door+h.Along*(q==p?-1.5:-2.5),Do=Act.Await,Facing=(h.Way.At-h.In).Angle,Stay=150});}
             p.Mate=mate;mate.Mate=p;return true;
         }
@@ -284,45 +315,49 @@ namespace VectorLab.Research
         private void Pair(Person p)
         {
             var q=p.Mate;p.Mate=null;var h=p.Goes;p.Goes=null;if(q==null){Home(p);return;}q.Mate=null;q.Goes=null;p.With=q;q.Friend=p;q.Path.Clear();q.Aim=Aim.None;Pairs++;Done[(int)Aim.Meet]++;p.Path.Clear();
-            if(h==null||!Reserve(p,h)){Home(p);return;}p.Aim=h.Aim;Visit(p,h);p.Path.Add(new Goal{P=Line(h.Block,h.Side,h.Door,p.Side),Home=true});
+            if(h==null||!Reserve(p,h)){Home(p);return;}p.Aim=h.Aim;Visit(p,h);p.Path.Add(new Goal{P=OutOf(p,h),Home=true});
         }
 
         // ---- The underground ----
 
-        private static void On(List<Goal> list,SpatialCityVenues.Site s,params (double X,double Z)[] way){foreach(var (x,z) in way)list.Add(new Goal{P=Flat(s.At((float)x,(float)z)),Inside=true});}
-        private const double StairX=ShopRooms.StairWide;
-        // Past the gates and down the stairs, out of the light of the street.
+        // Down the steps to the passage, where MetroLife takes over while the player is there to see it.
         private void Down(Person p,List<Goal> list)
         {
-            double lane=3.475+days.Index(2)*.95;var s=p.Haunt.Site;if(days.Next()<.25){On(list,s,(7.0,4.6),(7.0,12.2),(9.0+days.Index(4)*1.2,14.75));var m=list[list.Count-1];m.Do=Act.Serve;m.Facing=Flat(s.Into).Angle;m.Stay=days.Range(5,9);list[list.Count-1]=m;On(list,s,(7.0,12.2),(6.6,5));}
-            On(list,s,(6.6,4.4),(4.9,lane),(2.45,lane),(2.25,8.7),(1.5,9.35),(1.06,8.9),(1.06,1.75));var last=list[list.Count-1];last.Do=Act.Away;last.Stay=days.Range(30,110);list[list.Count-1]=last;
-            if(p.Ride!=null)Up(list,s);
+            var e=SpatialCityEntrances.Exit(p.Haunt.Site,1);
+            list.Add(new Goal{P=Flat(e.At(0,SpatialCityEntrances.End-.35f)),Inside=true,Do=Act.Away,Stay=days.Range(30,110)});
+            if(p.Ride!=null)Up(list,p.Haunt.Site);
         }
-        private static void Up(List<Goal> list,SpatialCityVenues.Site s){float door=s.Design.Doors[0].X;On(list,s,(.5,1.8),(.5,8.9),(1.1,9.9),(2.55,9.5),(2.75,5.375),(4.9,5.375),(6.8,3.4),(door-.5,1.2));}
+        private static void Up(List<Goal> list,SpatialCityVenues.Site s)
+        {
+            list.Add(new Goal{P=Flat(SpatialCityEntrances.Exit(s,1).At(0,.4f)),Inside=true});
+        }
         // Up again, at another station for those who came on foot.
         private void Arrives(Person p)
         {
+            // Not out of nothing where the player looks.
+            if(p.Ride==null&&footOut)foreach(var e in SpatialCityEntrances.All)if(e.Number==1&&(new TrafficVector(e.X,e.Z)-footAt).SquareLength<16*16){p.ActUntil=World.Time+5;return;}
             p.Act=Act.None;if(p.Ride!=null)return;int n=0;Haunt to=null;foreach(var h in haunts)if(h.Aim==Aim.Metro&&(h!=p.Haunt||haunts.Count<2)&&days.Index(++n)==0)to=h;to??=p.Haunt;
-            p.Haunt=to;p.Position=p.Before=Flat(to.Site.At(.5f,1.75f));p.Heading=p.HeadingBefore=Flat(to.Site.Into).Angle;p.Velocity=default;p.Path.Clear();Up(p.Path,to.Site);p.Path.Add(new Goal{P=to.Door,Into=-1});p.Path.Add(new Goal{P=Line(to.Block,to.Side,to.Door,p.Side),Home=true});p.Within=true;Sink(p);p.DepthBefore=p.Depth;
+            p.Haunt=to;p.Position=p.Before=Flat(SpatialCityEntrances.Exit(to.Site,1).At(0,SpatialCityEntrances.End-.35f));p.Heading=p.HeadingBefore=Flat(SpatialCityEntrances.Exit(to.Site,1).Into*-1).Angle;p.Velocity=default;p.Path.Clear();Up(p.Path,to.Site);p.Path.Add(new Goal{P=to.Door,Into=-1});p.Path.Add(new Goal{P=Line(to.Block,to.Side,to.Door,p.Side),Home=true});p.Within=true;Sink(p);p.DepthBefore=p.Depth;
         }
         // Somebody who came out of the station in front of the player goes on in the street.
         public void ComeUp(TrafficVector at,double heading,int look)
         {
             foreach(var p in People)
             {
-                if(p.Act!=Act.Away||p.Ride!=null)continue;p.Act=Act.None;Quit(p);p.Look=look;p.Position=p.Before=at;p.Heading=p.HeadingBefore=heading;p.Velocity=TrafficVector.FromAngle(heading)*p.Pace;p.NextAim=World.Time+days.Range(20,60);Settle(p);return;
+                if(p.Act!=Act.Away||p.Ride!=null||p.Upstairs)continue;p.Act=Act.None;Quit(p);p.Look=look;p.Position=p.Before=at;p.Heading=p.HeadingBefore=heading;p.Velocity=TrafficVector.FromAngle(heading)*p.Pace;p.NextAim=World.Time+days.Range(20,60);Settle(p);return;
             }
         }
         // How far down the stairs they are.
         private static void Sink(Person p)=>p.Depth=Below(p,p.Position.X,p.Position.Z);
         private static double Below(Person p,double x,double z)
         {
-            var s=p.Haunt?.Site;if(!p.Within||s==null||!s.Sunk)return 0;var d=new Vector3((float)x,0,(float)z)-s.Corner;double a=d.x*s.Right.x+d.z*s.Right.z,b=d.x*s.Into.x+d.z*s.Into.z;
-            if(a<StairX+.15&&b<ShopRooms.StairFrom+ShopRooms.StairLong)return s.LevelY(1)*(1-TrafficMath.Clamp((b-ShopRooms.StairFrom)/ShopRooms.StairLong,0,1));return 0;
+            var s=p.Haunt?.Site;if(!p.Within||s==null||!s.Sunk)return 0;var e=SpatialCityEntrances.Exit(s,1);
+            e.Local(x,z,out _,out float ahead);
+            return -SpatialCityEntrances.Deep*TrafficMath.Clamp((ahead-SpatialCityEntrances.From)/(SpatialCityEntrances.To-SpatialCityEntrances.From),0,1);
         }
 
         // The floor somebody has under the feet at that place, over the pavement.
-        public double Floor(Person p,double x,double z)=>!p.Within?0:.02+(p.Act==Act.Table?p.Depth:Below(p,x,z));
+        public double Floor(Person p,double x,double z)=>p.Tours?p.InLift?0:Raised(p,x,z):!p.Within?0:.02+(p.Act==Act.Table?p.Depth:Below(p,x,z));
         // Somebody goes through that door right now; and the shop somebody is on the way into or out of.
         public bool Passes(SpatialCityVenues.Site site,Vector3 door,double reach)
         {var at=Flat(door);foreach(var p in People)if(p.Haunt!=null&&p.Haunt.Site==site&&(p.Position-at).SquareLength<reach*reach&&p.Act!=Act.Away&&p.Act!=Act.Table&&p.Act!=Act.Lock)return true;return false;}
@@ -345,8 +380,22 @@ namespace VectorLab.Research
         }
         // For checks: somebody stands in a wall or a shelf.
         public bool InWall(Person p){var h=p.Haunt?.House;return h!=null&&!h.Free(p.Position.X,p.Position.Z,h.Rooms[0].Corner.y,.05)&&(p.Position-p.Haunt.In).Length>1.2&&(p.Position-p.Chair).Length>1.1;}
+        // For checks: tables with people who do not belong together, who eats there and where.
+        internal List<string> Shared()
+        {
+            var list=new List<string>();for(int i=0;i<People.Count;i++){var p=People[i];if(p.Act!=Act.Table||!p.Eats||p.Haunt==null)continue;for(int k=i+1;k<People.Count;k++){var q=People[k];if(q.Act!=Act.Table||!q.Eats||q.Haunt!=p.Haunt||q==p.Friend||q==p.With)continue;int own=TableOf(p);if(own>=0&&own==TableOf(q)||(p.Chair-q.Chair).SquareLength<.1)list.Add(FormattableString.Invariant($"{i} and {k} at {p.Chair.X:F1}/{p.Chair.Z:F1}"));}}
+            return list;
+        }
+        private static int TableOf(Person p)
+        {int table=-1;double near=1;foreach(int i in p.Kept){var t=p.Haunt.House.Things[i];double d=(Flat(t.At)-p.Chair).SquareLength;if(t.What==ShopRooms.Use.Seat&&d<near){near=d;table=p.Haunt.Table[i];}}return table;}
+        private static bool OneTable(Haunt h,TrafficVector a,TrafficVector b)
+        {
+            // Small tables stand back to back: the seat says which one it is.
+            int Of(TrafficVector at){int seat=-1;double near=.5*.5;for(int i=0;i<h.Table.Length;i++){if(h.House.Things[i].What!=ShopRooms.Use.Seat||h.House.Things[i].Room!=0)continue;double d=(Flat(h.House.Things[i].At)-at).SquareLength;if(d<near){near=d;seat=i;}}return seat<0?-1:h.Table[seat];}
+            int table=Of(a);return table>=0&&table==Of(b);
+        }
         // What the player may not sit down on.
         public bool SeatTaken(Vector3 at)
-        {foreach(var p in People)if(p.Act==Act.Table&&(p.Chair-Flat(at)).SquareLength<.12)return true;return false;}
+        {foreach(var p in People)if(p.Act==Act.Table&&((p.Chair-Flat(at)).SquareLength<.12||p.Eats&&p.Haunt?.House!=null&&OneTable(p.Haunt,p.Chair,Flat(at))))return true;return false;}
     }
 }

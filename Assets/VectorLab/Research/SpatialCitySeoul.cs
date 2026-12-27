@@ -29,7 +29,7 @@ namespace VectorLab.Research
 
         // ---- towers ----
 
-        private const float Plaza=6;
+        internal const float Plaza=6;
         private static void Towers(SpatialCity.Block b,float x0,float x1,float z0,float z1)
         {
             sheets.Add((x0,x1,z0,z1,Base+.004f,Part.Pavement));
@@ -49,11 +49,7 @@ namespace VectorLab.Research
             }
             for(int p=1;p<nx;p++)for(float z=z0+8;z<z1-7;z+=10)Planter(x0+p*(w+gap)-gap*.5f,z,false);
             // Ways down to the underground at the crossing of the boulevards.
-            if((west||east)&&(south||north))
-            {
-                Subway(west?x0+Plaza*.5f:x1-Plaza*.5f,south?z0+Plaza+9:z1-Plaza-9,true,south?1:-1,b.Id%8+1);
-                Subway(west?x0+Plaza+9:x1-Plaza-9,south?z0+Plaza*.5f:z1-Plaza*.5f,false,west?1:-1,b.Id%8+2);
-            }
+            foreach(var e in SpatialCityEntrances.All)if(e.X>x0&&e.X<x1&&e.Z>z0&&e.Z<z1)Subway(e.X,e.Z,e.AlongZ,e.Way,e.Number);
             void Trees(bool alongZ,float at,float from,float to)
             {
                 bool under=(west||east)&&(south||north);
@@ -123,9 +119,9 @@ namespace VectorLab.Research
             foreach(float s in new[]{-half,half-.14f}){Piece(s,s+.14f,0,1.05f,-length,length,Part.Trim,true);Piece(s+.04f,s+.10f,1.05f,2.5f,-length,length,Part.ShopGlass);}
             Piece(-half,half,0,2.5f,-length-.14f,-length,Part.Trim,true);Piece(-half-.25f,half+.25f,2.6f,2.74f,-length-.3f,length+.8f,Part.Metal);
             for(float a=-length;a<=length+.1f;a+=length)foreach(float s in new[]{-half,half-.14f})Piece(s,s+.14f,1.05f,2.6f,a-.07f,a+.07f,Part.Metal);
-            // Dark steps that get lost in the depth; nobody walks onto them.
-            Piece(-half+.14f,half-.14f,0,.03f,-length,length-.5f,Part.Dark);for(int k=0;k<9;k++)Piece(-half+.14f,half-.14f,.03f,.045f,length-.8f-k*.75f,length-.6f-k*.75f,k<4?Part.Curb:Part.Trim);
-            Piece(-half+.14f,half-.14f,0,1,length-.12f,length-.04f,Part.Metal,true);
+            // Real steps go down here; posts keep the cars out, and a board over the front carries the name of the station.
+            foreach(float s in new[]{-.52f,.52f}){Piece(s-.06f,s+.06f,0,.86f,length-.16f,length-.04f,Part.Metal,true);Piece(s-.063f,s+.063f,.68f,.76f,length-.163f,length-.037f,Part.LineYellow);}
+            Piece(-1.3f,1.3f,2.74f,3.20f,length+.66f,length+.78f,Part.Panel);
             var post=alongZ?new Vector3(x+half+.1f,Base,z+way*(length+.9f)):new Vector3(x+way*(length+.9f),Base,z+half+.1f);
             bars.Add((post,post+Vector3.up*3.5f,.05f,.05f,Part.Metal,8));poles.Add(new StaticBoxContact(post+new Vector3(-.06f,-.5f,-.06f),post+new Vector3(.06f,3.5f,.06f)));
             foreach(int s in new[]{-1,1}){var look=alongZ?new Vector3(0,0,s):new Vector3(s,0,0);if(s>0)bits.Add((post+Vector3.up*3.25f,alongZ?new Vector3(.95f,.95f,.1f):new Vector3(.1f,.95f,.95f),Part.LineYellow));Digits(number.ToString(),post+Vector3.up*3.25f+look*.055f,Vector3.Cross(Vector3.up,look),.6f);}

@@ -3,6 +3,7 @@
     "rootNamespace": "VectorLab.Research.Burst",
     "references": [
         "VectorLab.Research",
+        "VectorLab.Game",
         "Unity.Burst"
     ],
     "includePlatforms": [],

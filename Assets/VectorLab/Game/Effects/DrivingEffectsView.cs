@@ -182,7 +182,7 @@ namespace VectorLab.Game
             var pool=effects.Particles;int v=0;
             for(int i=0;i<AirStuff.Count;i++)
             {
-                var t=air[i];if(!t.Alive)continue;bool leaf=AirStuff.Leaf(i);float show=Mathf.Clamp01(t.Age*2.5f)*Mathf.Clamp01((t.Life-t.Age)*1.5f);
+                var t=air[i];if(!t.Alive||RainShelter.Dry(t.Position))continue;bool leaf=AirStuff.Leaf(i);float show=Mathf.Clamp01(t.Age*2.5f)*Mathf.Clamp01((t.Life-t.Age)*1.5f);
                 // Dry yellow, brown and what is left of the green.
                 var color=leaf?new Vector4(Mathf.Lerp(.30f,.16f,t.Tone),Mathf.Lerp(.19f,.13f,t.Tone*t.Tone),.035f,.96f*show):new Vector4(1.05f,1,.86f,.42f*show);
                 for(int k=0;k<4;k++)particles.Vertices[v++]=new Vertex{Position=t.Position,Extra=Vector3.zero,Color=color,Data=new Vector4(k<2?-1:1,(k&1)*2-1,t.Size,leaf?-20-t.Turn%60:-2)};

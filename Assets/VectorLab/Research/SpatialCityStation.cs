@@ -40,7 +40,7 @@ namespace VectorLab.Research
                     new Site(0,279,SpatialCity.PavementWidth)};
         }
         public static Site[] Sites{get;private set;}=Lie();
-        internal static void Relay(){Sites=Lie();Drives=AllWays();Pumps=Place();}
+        internal static void Relay(){Sites=Lie();Drives=AllWays();Pumps=Place();yards=null;}
         // Which one a place belongs to, with some room around it; -1 for none.
         public static int Of(double x,double z,double room=0)
         {
@@ -108,9 +108,19 @@ namespace VectorLab.Research
             float left=center.x>BayX+3?99:StopZ-center.z,pace=Math.Min(3.2f,(float)Math.Sqrt(Math.Max(0,left)*2*.9f));there=left<.12f&&Math.Abs(speed)<.05f;
             gas=speed<pace-.3f?.3f:0;brake=left<.12f?.6f:speed>pace+.15f?.25f:0;
         }
+        // Before the doors through which cars drive into a house, as far as the kerb.
+        private static List<(double X0,double X1,double Z0,double Z1)> yards;
+        private static List<(double X0,double X1,double Z0,double Z1)> Yards()
+        {
+            var list=new List<(double,double,double,double)>();foreach(var v in SpatialCityVenues.All)foreach(var g in v.Design.Doors)
+            {
+                if(g.Glass)continue;var a=v.At(g.X-g.Half,0);var b=v.At(g.X+g.Half,-v.Design.Setback-(float)SpatialCity.PavementWidth-1.2f);list.Add((Math.Min(a.x,b.x)-1.2,Math.Max(a.x,b.x)+1.2,Math.Min(a.z,b.z)-1.2,Math.Max(a.z,b.z)+1.2));
+            }
+            return list;
+        }
         // Nothing may stand in the way of cars.
         public static bool Clear(double x,double z)
-        {foreach(var s in Drives)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1&&Math.Abs(z-s.Z)<HalfWay+1.6)return true;return false;}
+        {foreach(var y in yards??=Yards())if(x>y.X0&&x<y.X1&&z>y.Z0&&z<y.Z1)return true;foreach(var s in Drives)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1&&Math.Abs(z-s.Z)<HalfWay+11.2)return true;return false;}
         // A way in or out within reach of a place at the kerb.
         public static bool Beside(double x,double z,double reach)
         {foreach(var s in Drives)if(x>s.Edge-s.Walk-1-reach&&x<s.Edge+1+reach&&Math.Abs(z-s.Z)<HalfWay+1+reach)return true;return false;}
@@ -218,7 +228,7 @@ namespace VectorLab.Research
         public const float HallHigh=Base+4.1f;
         internal const int Mechanic=11;
         // Somebody works in every hall, before the bench.
-        private static void Mechanics(){foreach(var s in SpatialCityStation.Sites)guests.Add(new Guest(s.Move(SpatialCityStation.ShopX-2.15f,Base+.02f,SpatialCityStation.ShopZ-1.7f),.35,Mechanic,TownPeople.Kind.Waiting));}
+        private static void Mechanics(){foreach(var s in SpatialCityStation.Sites)guests.Add(new Guest(s.Move(SpatialCityStation.ShopX-2.15f,Base+.02f,SpatialCityStation.ShopZ-1.7f),.35,Mechanic,TownPeople.Kind.Waiting,true));}
         private static void Workshop(float mz)
         {
             const float x0=252.2f,x1=260.6f,high=4.1f;float z0=mz+8.4f,z1=mz+15.6f;

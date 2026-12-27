@@ -44,7 +44,6 @@ P: pause / resume (focus loss pauses)
 C: camera
 M: sound
 B: beams
-F3: diagnostics
 F9: save local diagnostic report
 H: HUD
 Esc: quit

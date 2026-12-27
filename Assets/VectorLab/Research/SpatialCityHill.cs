@@ -10,7 +10,7 @@ namespace VectorLab.Research
     {
         public const double PeakX=-70,PeakZ=850,PeakHigh=125;
         // The place at the top: its height, the island round the tower and how far the paving for cars reaches.
-        public const double Top=106,Island=23,Round=44,Verge=2.8;
+        public const double Top=106,Island=23,Round=37,Verge=2.8;
         // How round the corners are where the road leaves the ring.
         public const double Mouth=9;
         // Half the road, and the lane in the middle of each side.
@@ -21,6 +21,8 @@ namespace VectorLab.Research
         // The middle of the road, every two metres, from the middle of the ring to the edge of the place.
         public static Point[] Points{get;private set;}
         public static double Length=>(Points.Length-1)*Step;
+        // The road goes round behind the peak: how far north it comes.
+        public static double North{get;private set;}
         public static double GateX{get;private set;}
         public static double GateZ{get;private set;}
         private static Dictionary<(int,int),List<int>> near;
@@ -59,7 +61,7 @@ namespace VectorLab.Research
                 for(int u=(int)Math.Floor((p[i].X-Reach)/Cell);u<=(int)Math.Floor((p[i].X+Reach)/Cell);u++)for(int v=(int)Math.Floor((p[i].Z-Reach)/Cell);v<=(int)Math.Floor((p[i].Z+Reach)/Cell);v++)
                 {if(!near.TryGetValue((u,v),out var l))near.Add((u,v),l=new List<int>());if(i%3==0||i==n-1)l.Add(i);}
             }
-            x0=Math.Min(x0,PeakX-120);x1=Math.Max(x1,PeakX+120);z1=Math.Max(z1,PeakZ+120);z0=gateZ+5;Points=p;
+            x0=Math.Min(x0,PeakX-120);x1=Math.Max(x1,PeakX+120);z1=Math.Max(z1,PeakZ+120);z0=gateZ+5;North=PeakZ+Round;foreach(var q in p)North=Math.Max(North,q.Z);Points=p;
         }
         // The hill as it was before anybody built on it, with the flat top.
         private static double Bare(double x,double z)
@@ -94,8 +96,10 @@ namespace VectorLab.Research
         {
             double best=double.PositiveInfinity;gx=gz=0;
             if(Find(x,z,out double s,out double left,out _,out double tx,out double tz,out _)&&s<Length-.01){best=Math.Abs(left)-Half;double side=left<0?-1:1;gx=-tz*side;gz=tx*side;}
-            double rx=x-PeakX,rz=z-PeakZ,r=Math.Sqrt(rx*rx+rz*rz);if(r>Round+30||r<1e-6)return best;
-            double outer=r-Round,inner=Island-r;bool ring=outer>inner;double d=ring?outer:inner,nx=(ring?1:-1)*rx/r,nz=(ring?1:-1)*rz/r;
+            double rx=x-PeakX,rz=z-PeakZ,r=Math.Sqrt(rx*rx+rz*rz);if(r>Round+90||r<1e-6)return best;
+            double outer=r-Round,inner=Island-r,nx=rx/r,nz=rz/r;bool ring=outer>inner;double d=ring?outer:inner;if(!ring){nx=-nx;nz=-nz;}
+            // The car park and its way in.
+            else if(rx<-20){double lot=SpatialCityPeak.Lot(x,z,out double lx,out double lz);SpatialCityPeak.Join(ref d,ref nx,ref nz,lot,lx,lz,6);SpatialCityPeak.Cut(x,z,ref d,ref nx,ref nz);}
             if(ring)
             {
                 // A round corner where the road runs into the place.
@@ -115,7 +119,7 @@ namespace VectorLab.Research
         {
             if(!Around(x,z))return 0;double y=Bare(x,z);
             if(Find(x,z,out _,out double left,out double road,out _,out _,out _)){double k=1-Smooth((Math.Abs(left)-Half-Verge)/Blend);y+=(road-y)*k;}
-            double r=Math.Sqrt((x-PeakX)*(x-PeakX)+(z-PeakZ)*(z-PeakZ));if(r<Round+Verge+8)y+=(Top-y)*(1-Smooth((r-Round-Verge)/8));return y;
+            return y+(Top-y)*SpatialCityPeak.Level(x,z);
         }
     }
 }

@@ -15,7 +15,10 @@ namespace VectorLab.Research
             foreach(var l in SpatialCity.Links)
             {
                 if(l.A.OnRing&&l.B.OnRing)continue;
-                int lanes=SpatialCity.Lanes(l.Kind);float wide=(float)SpatialCity.Width(l.Kind),from=(float)l.From,to=(float)l.To;
+                int lanes=SpatialCity.Lanes(l.Kind);float wide=(float)SpatialCity.Width(l.Kind);
+                // Stop wear strips outside intersections so N-S and E-W films never overlap in a grid.
+                float from=(float)(l.From+(l.AlongZ?l.A.HalfZ:l.A.HalfX)),to=(float)(l.To-(l.AlongZ?l.B.HalfZ:l.B.HalfX));
+                if(to-from<.5f)continue;
                 for(int k=-lanes;k<lanes;k++)
                 {
                     number++;float a=(float)l.At+k*wide,b=a+wide;

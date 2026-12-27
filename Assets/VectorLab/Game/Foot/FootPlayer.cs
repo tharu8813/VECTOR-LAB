@@ -35,14 +35,32 @@ namespace VectorLab.Research
         // How lame they are, 0 to 1; whether they can run; how long they stay down; and whether they do not come to by themselves.
         public double Limp,Stays=Lies;
         public bool Lame,Out;
+        // ---- In the air ----
+        // Off the ground with that speed, after a moment with bent knees: half a metre high, two thirds of a second long.
+        public const double Gravity=9.81,JumpSpeed=3.1,Coil=.08;
+        // Metres of the soles above the ground, and how far the knees are bent before and after.
+        public double Lift,LiftBefore;
+        public double Dip { get; private set; }
+        public bool InAir=>Lift>0;
+        public int Landings { get; private set; }
+        private double rises,coil,landed=9,hard;
+        // Which way they look when the view is their own: they walk sideways and backwards then, and turn on the spot after the eyes.
+        public double? Face;
+        private bool turns;
+        // False when they cannot now.
+        public bool Jump()
+        {
+            if(State!=Doing.Upright||InAir||coil>0||landed<.2||Lame||Limp>.3)return false;coil=Coil;return true;
+        }
         // Awake again, on their feet.
         public void Wake(){Out=false;State=Doing.Upright;Lying=LyingBefore=0;Since=0;Velocity=default;Stays=Lies;}
         public FootPlayer(TrafficVector at,double heading){Position=Before=at;Heading=HeadingBefore=heading;}
         // The wish is a direction on the map; its length, up to 1, is how briskly.
         public void Step(TrafficVector wish,bool run,FootWorld world)
         {
-            Before=Position;HeadingBefore=Heading;StrideBefore=Stride;LyingBefore=Lying;SpeedBefore=Speed;Since+=Dt;if(State!=Doing.Upright)Steps?.Release();
-            if(State==Doing.Upright)Go(wish,run,world);
+            Before=Position;HeadingBefore=Heading;StrideBefore=Stride;LyingBefore=Lying;SpeedBefore=Speed;LiftBefore=Lift;Since+=Dt;if(State!=Doing.Upright||InAir||coil>0)Steps?.Release();
+            double floor=InAir?world.Ground(Position.X,Position.Z):0;
+            if(State==Doing.Upright){if(InAir)Fly(wish,run);else if(Face.HasValue)Follow(wish,run,world);else Go(wish,run,world);}
             else if(State==Doing.Down)
             {
                 Lying=Math.Min(1,Lying+Dt/FallTime);double v=Velocity.Length,brake=5*Dt;Velocity=v>brake?Velocity*(1-brake/v):default;
@@ -53,12 +71,55 @@ namespace VectorLab.Research
             Position+=Velocity*Dt;
             var start=Before;Collide(world);
             Position=new TrafficVector(TrafficMath.Clamp(Position.X,world.MinX,world.MaxX),TrafficMath.Clamp(Position.Z,world.MinZ,world.MaxZ));
+            Rise(world,floor);
             // The legs follow the way really made, not the wish.
             double moved=State==Doing.Upright?Math.Min((Position-start).Length/Dt,Velocity.Length+.3):0;
             // Along a wall one goes on, against it one stands.
             if(State!=Doing.Upright)effort=0;else if(bumped)effort=Math.Min(effort,moved*1.5+.2);
             Speed+=TrafficMath.Clamp(moved-Speed,-14*Dt,14*Dt);
-            if(State==Doing.Upright)Stride+=Speed*Dt/FootPose.Cycle(Speed);
+            // Hardly any steps in the air, and backwards the round goes the other way.
+            if(State==Doing.Upright)Stride+=Speed*Dt/FootPose.Cycle(Speed)*(InAir?.25:Face.HasValue&&TrafficVector.Dot(Velocity,TrafficVector.FromAngle(Heading))<-.1?-1:1);
+        }
+        // Up and down, over whatever ground passes below.
+        private void Rise(FootWorld world,double floor)
+        {
+            landed+=Dt;
+            if(coil>0){coil-=Dt;Dip=.10*(1-Math.Max(0,coil)/Coil);if(coil>0)return;coil=0;rises=JumpSpeed;Lift=1e-6;return;}
+            if(!InAir)
+            {
+                // The knees give way under the landing and stretch again.
+                double t=landed<.07?landed/.07:Math.Max(0,1-(landed-.07)/.28);Dip=Math.Min(.18,hard*.045)*t*t*(3-2*t);return;
+            }
+            double step=world.Ground(Position.X,Position.Z)-floor;if(Math.Abs(step)<1.2)Lift-=step;
+            rises-=Gravity*Dt;Lift+=rises*Dt;Dip=rises>0?.10*Math.Max(0,1-Lift/.12):0;if(Lift>0)return;
+            Lift=0;hard=-rises;rises=0;landed=0;Landings++;if(State!=Doing.Upright)return;Velocity*=.85;effort*=.85;
+        }
+        // Nothing to push against: one goes on as one took off and can only help a little.
+        private void Fly(TrafficVector wish,bool run)
+        {
+            double asked=Math.Min(1,wish.Length),pace=Velocity.Length;if(asked>.05)
+            {
+                var change=wish*(1/wish.Length*Math.Max(pace,1.2)*asked)-Velocity;double most=3.2*Dt,far=change.Length;Velocity+=far>most?change*(most/far):change;
+            }
+            double off=Face.HasValue?Math.IEEERemainder(Face.Value-Heading,2*Math.PI):asked>.05?Math.IEEERemainder(wish.Angle-Heading,2*Math.PI):0;Turn(off,Face.HasValue?9:2.4);
+            effort=Math.Max(0,TrafficVector.Dot(Velocity,TrafficVector.FromAngle(Heading)));bumped=false;Drive-=Drive*6*Dt;Bend-=Bend*7*Dt;Gaze-=Gaze*6*Dt;
+        }
+        private void Turn(double off,double most){double spin=TrafficMath.Clamp(off*12,-most,most);Spin+=TrafficMath.Clamp(spin-Spin,-60*Dt,60*Dt);Heading=Math.IEEERemainder(Heading+Spin*Dt,2*Math.PI);}
+        // The body goes where the eyes look, the feet any way.
+        private void Follow(TrafficVector wish,bool run,FootWorld world)
+        {
+            run&=!Lame;Steps?.Release();double asked=Math.Min(1,wish.Length),off=Math.IEEERemainder(Face.Value-Heading,2*Math.PI),pace=Velocity.Length;var goal=default(TrafficVector);
+            if(asked>.05)
+            {
+                // Slower sideways, slowest backwards, and nobody sprints that way.
+                double c=Math.Cos(Math.IEEERemainder(wish.Angle-Face.Value,2*Math.PI)),share=c>0?.74+.26*c:.74+.18*c,most=!run?Walk:c>.5?Run:Walk*1.5;
+                world.Slope(Position.X,Position.Z,out double dx,out double dz);var way=wish.Normalized;double fast=most*share*asked*TrafficMath.Clamp(1-1.1*Math.Max(0,dx*way.X+dz*way.Z),.4,1);
+                if(Limp>0)fast*=Wounds.Slow(Limp)*Wounds.Uneven(Stride,Limp,1);goal=way*fast;
+            }
+            // Standing, the feet stay until the eyes have gone too far round.
+            if(asked>.05||pace>.3||Math.Abs(off)>.9)turns=true;else if(Math.Abs(off)<.05)turns=false;Turn(turns?off:0,pace>.3||asked>.05?9:5.2);
+            var change=goal-Velocity;double far=change.Length,gain=(goal.Length<pace-.1?pace>Walk+.2?RunStop:WalkStop:run?RunStart:WalkStart)+2.5*Math.Min(1,pace),step=gain*Dt;Velocity=far>step?Velocity+change*(step/far):goal;
+            var ahead=TrafficVector.FromAngle(Heading);double was=effort;effort=Math.Max(0,TrafficVector.Dot(Velocity,ahead));bumped=false;Drive+=((effort-was)/Dt-Drive)*6*Dt;Bend-=Bend*7*Dt;Gaze+=(TrafficMath.Clamp(turns?0:off,-1.1,1.1)-Gaze)*6*Dt;
         }
         private void Go(TrafficVector wish,bool run,FootWorld world)
         {
@@ -103,7 +164,8 @@ namespace VectorLab.Research
                 }
                 if(State!=Doing.Down&&world.Life!=null&&world.Life.Poles.Fallen.Count>0&&world.Life.Poles.Hits(Position,out var blow))Knock(blow,blow.Length*2,120);
             }
-            double y=world.Ground(Position.X,Position.Z);
+            // In the air one passes over what is low. Who comes down on something slides off it instead of leaping aside.
+            double y=world.Ground(Position.X,Position.Z)+Lift;bool over=InAir||landed<.5;
             for(int pass=0;pass<4;pass++)
             {
                 bool any=false;
@@ -112,18 +174,18 @@ namespace VectorLab.Research
                     foreach(var h in world.Hulls)if(FootWorld.Touch(h,Position,Radius,out var normal,out double depth)){Push(normal,depth);any=true;}
                     if(world.Life!=null&&pass==0)foreach(var other in world.Life.People)
                     {
-                        if(other.Lying>.3)continue;var gap=Position-other.Position;double d=gap.Length;if(d>=.5||d<1e-6)continue;
+                        if(other.Lying>.3||other.Tours&&Math.Abs(other.High-y+Lift)>1.2)continue;var gap=Position-other.Position;double d=gap.Length;if(d>=.5||d<1e-6)continue;
                         Push(gap*(1/d),Math.Min(.5-d,.03));
                     }
                 }
                 // Walls last: they never give way.
-                foreach(var b in world.Solids(Position,Radius,y))if(FootWorld.Touch(b,Position,Radius,out var normal,out double depth)){Push(normal,depth);any=true;}
-                if(!any)break;
+                foreach(var b in world.Solids(Position,Radius,y))if(FootWorld.Touch(b,Position,Radius,out var normal,out double depth)){Push(normal,over?Math.Min(depth,.06):depth);any=true;}
+                if(!any||over)break;
             }
         }
         public void Knock(TrafficVector velocity,double speed,double mass=1400)
         {
-            State=Doing.Down;Since=0;Falls++;Blow=speed;BlowMass=mass;Stays=Lies;Velocity=velocity;if(velocity.Length>.3)Heading=velocity.Angle;
+            State=Doing.Down;Since=0;coil=0;Falls++;Blow=speed;BlowMass=mass;Stays=Lies;Velocity=velocity;if(velocity.Length>.3)Heading=velocity.Angle;
         }
 
         // ---- The car's doors ----

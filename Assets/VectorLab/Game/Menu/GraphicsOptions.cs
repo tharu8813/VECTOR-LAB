@@ -4,6 +4,8 @@ namespace VectorLab.Game.Menu
 {
     public enum GraphicsPreset { Lowest, Low, Medium, High, Ultra, Cinematic, Custom }
     public enum AntiAliasing { Off, Fast, Fine, Temporal }
+    // NVIDIA's DLSS: draws fewer pixels and works out the rest from earlier frames. Auto goes by the size of the picture.
+    public enum DlssMode { Off, Auto, Native, Quality, Balanced, Performance, UltraPerformance }
     public enum DetailLevel { Off, Low, Medium, High }
     // Pictures of clouds on the sky, or clouds with a body that the sun shines through.
     public enum CloudStyle { Off, Painted, Solid }
@@ -20,7 +22,7 @@ namespace VectorLab.Game.Menu
         public AntiAliasing AntiAliasing=AntiAliasing.Temporal;
         public DetailLevel Shadows=DetailLevel.High,Textures=DetailLevel.High,Grass=DetailLevel.High;
         public bool AmbientOcclusion=true,ContactShadows=true,Bloom=true;
-        public CloudStyle Clouds=CloudStyle.Painted;
+        public CloudStyle Clouds=CloudStyle.Solid;
         // What moves blurs a little; mist lit by lamps and by the sun.
         public bool MotionBlur=true;
         public DetailLevel Mist=DetailLevel.Medium;
@@ -40,14 +42,22 @@ namespace VectorLab.Game.Menu
             {
                 case GraphicsPreset.Lowest:return new GraphicsOptions{Distance=.65f,Scale=.6f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Off,Textures=DetailLevel.Low,
                     Grass=DetailLevel.Off,AmbientOcclusion=false,ContactShadows=false,Clouds=CloudStyle.Off,Bloom=false,Mirrors=false,MotionBlur=false,Mist=DetailLevel.Off,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Low:return new GraphicsOptions{Distance=.8f,Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
+                case GraphicsPreset.Low:return new GraphicsOptions{Distance=.8f,Clouds=CloudStyle.Painted,Scale=.8f,AutoScale=true,AntiAliasing=AntiAliasing.Fast,Shadows=DetailLevel.Low,Textures=DetailLevel.Medium,
                     Grass=DetailLevel.Low,AmbientOcclusion=false,ContactShadows=false,Bloom=false,MotionBlur=false,Mist=DetailLevel.Off,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Off};
-                case GraphicsPreset.Medium:return new GraphicsOptions{Distance=.95f,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,Mist=DetailLevel.Off,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
+                case GraphicsPreset.Medium:return new GraphicsOptions{Distance=.95f,Clouds=CloudStyle.Painted,Shadows=DetailLevel.Medium,Grass=DetailLevel.Medium,AntiAliasing=AntiAliasing.Fine,MotionBlur=false,Mist=DetailLevel.Off,ContactShadows=false,BounceLight=DetailLevel.Off,Surroundings=DetailLevel.Low};
                 case GraphicsPreset.Ultra:return new GraphicsOptions{Distance=1.3f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.Medium,Surroundings=DetailLevel.High};
                 case GraphicsPreset.Cinematic:return new GraphicsOptions{Distance=1.6f,Mist=DetailLevel.High,Clouds=CloudStyle.Solid,BounceLight=DetailLevel.High,Surroundings=DetailLevel.High,RayTracing=true};
                 default:return new GraphicsOptions();
             }
         }
+    }
+
+    public static class DlssChoice
+    {
+        // Small pictures have few pixels to work from; large ones have plenty.
+        public static DlssMode For(DlssMode mode,int height)=>mode!=DlssMode.Auto?mode:height<=1200?DlssMode.Quality:height<=1600?DlssMode.Balanced:DlssMode.Performance;
+        // Drawn width and height against the picture's, as NVIDIA gives them.
+        public static float Share(DlssMode mode)=>mode==DlssMode.Quality?2f/3:mode==DlssMode.Balanced?.58f:mode==DlssMode.Performance?.5f:mode==DlssMode.UltraPerformance?1f/3:1;
     }
 
     // Starting preset for a graphics chip nobody has chosen settings for yet.

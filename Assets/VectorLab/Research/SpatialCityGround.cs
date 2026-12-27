@@ -170,6 +170,15 @@ namespace VectorLab.Research
             double town=Smooth((x+140)/260)*Smooth((z+150)/200),rise=Smooth((lat-40)/330),high=120*(1-town)*rise+town*(16*Smooth((lat-330)/150)+58*Smooth((lat-410)/190));
             return (float)(Base-.5+Math.Min(1,(lat-44)/30)*.6+high*(.62+.24*Math.Sin(x*.0071+z*.0043+1)+.16*Math.Sin(x*.0163-z*.0127)+.10*Math.Sin(z*.031+x*.017)));
         }
+        // The summit has individual trees. Keep the aerial forest texture beyond their clearing
+        // on both mesh resolutions, so it cannot cut through the grass beside the tower.
+        private static Part HillCover(float x,float z)
+        {
+            if(!SpatialCityHill.Here)return Part.Forest;
+            double dx=x-SpatialCityHill.PeakX,dz=z-SpatialCityHill.PeakZ;
+            if(dx*dx+dz*dz<210*210||NearHill(x,z,30))return Part.Grass;
+            return Part.Forest;
+        }
         private static void Hills(Func<Part,float,float,MapBuilder> on)
         {
             const float cell=36,beyond=620;int nx=(int)((SpatialCity.EdgeMaxX-SpatialCity.EdgeMinX+2*beyond)/cell)+1,nz=(int)((SpatialCity.EdgeMaxZ-SpatialCity.EdgeMinZ+2*beyond)/cell)+1;
@@ -182,7 +191,7 @@ namespace VectorLab.Research
             {
                 float x=ox+(i+.5f)*cell,z=oz+(j+.5f)*cell;if(SpatialCity.RingAt(x,z,out _,out _,out _)<44-cell*.71f)continue;
                 if(NearHill(x,z,cell)){FineHill(on,ox+i*cell,oz+j*cell,cell,(u,w)=>NearHill(u,w,cell));continue;}
-                on(Part.Forest,x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
+                on(HillCover(x,z),x,z).Smooth(at[i,j],at[i,j+1],at[i+1,j+1],at[i+1,j],up[i,j],up[i,j+1],up[i+1,j+1],up[i+1,j]);
             }
             // Edges of the wood along the slopes, so that the hills do not look shaved. They take the light of the slope they stand on.
             Vector3 Slope(Vector3 p)=>new Vector3((Hill(p.x-8,p.z)-Hill(p.x+8,p.z))/16,1,(Hill(p.x,p.z-8)-Hill(p.x,p.z+8))/16).normalized;

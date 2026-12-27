@@ -18,8 +18,17 @@ namespace VectorLab.Research
             a=a.normalized;b=b.normalized;var c=Vector3.Cross(a,b);float w=1+Vector3.Dot(a,b);if(w<1e-4f)return TownPeople.Turn.About(1,180);
             float l=1/(float)Math.Sqrt(c.x*c.x+c.y*c.y+c.z*c.z+w*w);return new TownPeople.Turn(c.x*l,c.y*l,c.z*l,w*l);
         }
+        public static void Hail(TownPeople.Person p,TownPeople.Turn[] local,Vector3 pelvis,double time)
+        {
+            const int upper=(int)TownPeople.Bone.RightUpperArm,fore=(int)TownPeople.Bone.RightForearm,hand=(int)TownPeople.Bone.RightHand;
+            TownPeople.Reach(p,local,pelvis,TownPeople.Bone.RightUpperArm,out var turned);
+            var chest=turned*local[upper].Back;
+            var raised=Between(p.Joints[fore]-p.Joints[upper],new Vector3(.55f,.7f,.45f));
+            var wave=Between(p.Joints[hand]-p.Joints[fore],new Vector3((float)Math.Sin(time*5)*.28f,1,.12f));
+            local[upper]=chest.Back*raised;local[fore]=raised.Back*wave;
+        }
         // Lifts the right hand before the chest. Gives the palm and the way of the stick, in the frame of the person.
-        public static void Hold(TownPeople.Person p,TownPeople.Turn[] local,Vector3 pelvis,out Vector3 palm,out Vector3 way)
+        public static void Hold(TownPeople.Person p,TownPeople.Turn[] local,Vector3 pelvis,out Vector3 palm,out Vector3 way,bool own=false)
         {
             const int upper=(int)TownPeople.Bone.RightUpperArm,fore=(int)TownPeople.Bone.RightForearm,hand=(int)TownPeople.Bone.RightHand;
             var shoulder=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.RightUpperArm,out var turned);var chest=turned*local[upper].Back;
@@ -32,7 +41,8 @@ namespace VectorLab.Research
             var second=Between(b,goal-elbow);local[fore]=first.Back*second;
             ArmRoom.Of(p).Keep(local,pelvis,false);elbow=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.RightForearm,out _);goal=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.RightHand,out _);
             palm=goal+(goal-elbow).normalized*.075f;var head=TownPeople.Reach(p,local,pelvis,TownPeople.Bone.Head,out _);
-            way=(head+new Vector3(.05f,.47f,.05f)-palm).normalized;
+            // Seen out of the own eyes the stick stands further off, or it would hide half the view.
+            way=(head+(own?new Vector3(.26f,.47f,.24f):new Vector3(.05f,.47f,.05f))-palm).normalized;
         }
     }
 }

@@ -86,6 +86,8 @@ namespace VectorLab.Research
         // A few points only, perhaps on another thread: done at once.
         public bool Small;
         public static Action<CarBodySkin> Runner { get; set; }
+        // A quicker one for driving, when nothing is pushed in; null outside the game.
+        public static Action<CarBodySkin> CalmRunner { get; set; }
 
         private static bool Outer(int i)=>i<IntegratedPowertrainChassis.LeftSubframe||i>=106;
         // Shift: from the frame of the vertices to the one on the ground. Fit: stretches the shape over the nodes to find those it hangs on.
@@ -225,7 +227,7 @@ namespace VectorLab.Research
             }
             Array.Copy(Owner,bentOwner,Owner.Length);
             dirty=false;Bends++;
-            if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
+            if(calm&&CalmRunner!=null&&!Small)CalmRunner(this);else if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
             return true;
         }
         // A car gives way from its end inwards: bumper, lamps and the edge of the bonnet first, the scuttle last. The solver pushes the

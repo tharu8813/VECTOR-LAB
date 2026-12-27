@@ -15,7 +15,7 @@ namespace VectorLab.Research
             var m=new Material(saved){name=name};RenderMaterials.SetColor(m,colour);if(picture!=null)m.SetTexture("_BaseColorMap",picture);
             m.SetFloat("_Metallic",ownColours?0:.55f*metal);m.SetFloat("_Smoothness",ownColours?.62f:Mathf.Lerp(.42f,.60f,metal));
             m.SetFloat("_Anisotropy",ownColours?0:metal);m.SetFloat("_IridescenceMask",picture!=null&&!ownColours?1:0);m.SetFloat("_IridescenceThickness",dust);
-            m.SetFloat("_Thickness",0);RenderMaterials.Adopt(m);return m;
+            m.SetFloat("_Thickness",0);m.SetShaderPassEnabled("MotionVectors",true);RenderMaterials.Adopt(m);return m;
         }
         // The other parts that the same shader knows.
         public enum Part { Tyre=1, Disc=2, Lens=3 }

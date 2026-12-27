@@ -460,6 +460,7 @@ namespace VectorLab.Research
         private void OnEnable()
         {
             if(!Application.isPlaying)return;
+            if(drivingMode){var last=GetComponent<LastOfFrame>();if(last==null)last=gameObject.AddComponent<LastOfFrame>();last.Then=LookAhead;}
             PrepareMenu();
             // With a menu the first scene is built behind the title, a little every frame.
             if(menu!=null){BeginGame();return;}
@@ -468,6 +469,8 @@ namespace VectorLab.Research
         }
         private System.Collections.IEnumerator Start()
         {
+            int aheadAt=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-ahead-check");
+            if(aheadAt>=0&&drivingMode&&spatialDrivingMode){yield return CheckAhead(aheadAt+1<Environment.GetCommandLineArgs().Length&&int.TryParse(Environment.GetCommandLineArgs()[aheadAt+1],out int ticks)?ticks:1200);yield break;}
             // Windowed render check through the normal player loop (needs a real
             // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
             if(drivingMode&&!Application.isBatchMode&&(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0||
@@ -941,7 +944,7 @@ namespace VectorLab.Research
                     });
                     while(!making.IsCompleted)yield return new Loading("Ground",.04f,true);
                     making.GetAwaiter().GetResult();
-                    spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();
+                    spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();spatialSession.CrashStop=new SpatialCrashStop();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
                     if(FreeSpeed(driftReady)){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     // As the player left it: a new car after a spin still slides.
@@ -1044,7 +1047,7 @@ namespace VectorLab.Research
         [ContextMenu("Research/Pause")]
         public void PausePreview()
         {
-            running=false;gearRequest.Clear();ClearGamepad();tickClock.Reset();spatialSnapshots?.Invalidate();
+            running=false;SettleAhead();gearRequest.Clear();ClearGamepad();tickClock.Reset();spatialSnapshots?.Invalidate();
             spatialRenderDirty=spatialSession!=null&&!failed;spatialPoseInterpolated=false;
             drivingAudio?.Stop();ResetSounds();
         }
@@ -1058,6 +1061,7 @@ namespace VectorLab.Research
         }
         private void Update()
         {
+            JoinAhead();frameFrom=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
                 PollPads();
@@ -1122,7 +1126,7 @@ namespace VectorLab.Research
                 if(KeyPressed(DriveKey.Camera))CycleDrivingCamera();
                 if(!Application.isEditor&&Input.GetKeyDown(KeyCode.Escape)){StopVirtualFeedback("Quit");Application.Quit();return;}
                 if(KeyPressed(DriveKey.Mute)){soundMuted=!soundMuted;if(soundMuted)drivingAudio?.Stop();}
-                if(Input.GetKeyDown(KeyCode.F3))CycleDevelopmentHud();
+                if((menu==null||!spatialDrivingMode)&&Input.GetKeyDown(KeyCode.F3))CycleDevelopmentHud();
                 if(Input.GetKeyDown(KeyCode.F9))SaveDrivingDiagnostic("manual",null);
                 if(KeyPressed(DriveKey.Pause))ToggleDrivingPause();
             }
@@ -1137,7 +1141,7 @@ namespace VectorLab.Research
                 long frameStart=System.Diagnostics.Stopwatch.GetTimestamp();
                 while(tickClock.HasTick&&ticks<maxTicks&&completed<limit)
                 {
-                    Tick();tickClock.ConsumeTick();ticks++;
+                    NextTick();tickClock.ConsumeTick();ticks++;
                     if(spatialSession!=null)spatialRenderDirty=true;
                     if(drivingMode&&(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency>=DrivingPhysicsBudgetMs)break;
                 }
@@ -1162,12 +1166,25 @@ namespace VectorLab.Research
         }
         // For -vector-markers and the profiler: the player's own car, the town around it, and what else a tick does.
         private static readonly Unity.Profiling.ProfilerMarker TickMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick"),CarMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Car"),TownMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Town"),TownDrawMark=new Unity.Profiling.ProfilerMarker("VectorLab.Draw.Town");
-        private void Tick()
+        private void Tick(){using var marked=TickMark.Auto();TickFirst();TickCar();TickRest();}
+        // Work alone, without the time a tick waits between its parts.
+        private double tickMs;
+        private double SinceTick=>(System.Diagnostics.Stopwatch.GetTimestamp()-tickStart)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        // Kept from the first part of a tick to the last; see LookAhead.
+        private long tickStart,tickHits;
+        private float tickSigned,tickDesired,tickReverse,tickBrake;
+        private int tickGearBefore;
+        private Vector3 tickImpulse,tickGround;
+        private int? tickGear;
+        private RefinedSpatialDrivingSession.Input tickInput;
+        private RefinedSpatialSuspension.Tick tickResult;
+        private void TickFirst()
         {
-            using var marked=TickMark.Auto();
-            long start=System.Diagnostics.Stopwatch.GetTimestamp();
+            tickAsked=frameFrom;
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
+                if(aheadCheck)AheadScript();
                 bool forwardKey=KeyHeld(DriveKey.Forward);
                 bool reverseKey=KeyHeld(DriveKey.Reverse);
                 bool rightKey=KeyHeld(DriveKey.Right),leftKey=KeyHeld(DriveKey.Left);
@@ -1191,12 +1208,11 @@ namespace VectorLab.Research
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
                 if(EngineDead&&controls.EngineOn)controls.SwitchOff();
                 powertrain.EngineOn=controls.EngineOn;powertrain.Cranking=controls.Cranking;
-                int previousGear=powertrain.Gear;
-                long previousHits=solver.BoxContactImpulseCount;
-                Vector3 previousImpulse=solver.BoxContactImpulse;
-                Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
-                float wheelHit=0;var hubHit=Vector3.zero;
-                double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
+                tickSigned=signed;tickDesired=desired;tickReverse=reverse;tickBrake=brake;
+                tickGearBefore=powertrain.Gear;
+                tickHits=solver.BoxContactImpulseCount;
+                tickImpulse=solver.BoxContactImpulse;
+                tickGround=solver.PlaneContactImpulse;
                 if(spatialSession!=null)
                 {
                     if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
@@ -1210,11 +1226,32 @@ namespace VectorLab.Research
                         pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
-                    TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();CarMark.Begin();
-                    var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
-                        spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    CarMark.End();TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
-                    if(gear.HasValue)NoteShift();
+                    FrameMarkers.Took("tick");TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();FrameMarkers.Took("town");
+                    tickGear=gear;tickInput=new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
+                        spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake);
+                }
+            }
+            tickMs=SinceTick;
+        }
+        // On another thread while the picture is drawn: the session alone, nothing of the engine.
+        private void TickCar()
+        {
+            if(!drivingMode||spatialSession==null)return;
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();CarMark.Begin();try{tickResult=spatialSession.Step(tickInput);}finally{CarMark.End();tickMs+=SinceTick;}
+        }
+        private void TickRest()
+        {
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(drivingMode)
+            {
+                float gas=lastThrottle,reverse=tickReverse,brake=tickBrake,desired=tickDesired,signed=tickSigned;int previousGear=tickGearBefore;long previousHits=tickHits;
+                Vector3 previousImpulse=tickImpulse,previousGroundImpulse=tickGround;
+                float wheelHit=0;var hubHit=Vector3.zero;
+                double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
+                if(spatialSession!=null)
+                {
+                    var tick=tickResult;FrameMarkers.Took("car");TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();FrameMarkers.Took("town");StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    if(tickGear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
                     curbImpulse=tick.FrontLeftCurbImpulse+tick.FrontRightCurbImpulse;absActive=tick.AbsWheelMask!=0;
@@ -1259,8 +1296,8 @@ namespace VectorLab.Research
                 if(carPanels!=null){carPanels.Step(components);if(carPanels.Knock>0)pendingImpact=Mathf.Max(pendingImpact,carPanels.Knock*.6f);}
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
-            completed++;
-            lastStepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            completed++;if(aheadCheck)AheadSum();
+            lastStepMs=tickMs+SinceTick;if(aheadCompare)NoteAge();
         }
         private void StopOnError(Exception e)
         {
@@ -1908,6 +1945,8 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Grass,"Grass",new Color(.23f,.33f,.13f));Add(SpatialCityScenery.Part.Tactile,"Tactile",new Color(.72f,.54f,.13f));
             foreach(var part in new[]{SpatialCityScenery.Part.Office,SpatialCityScenery.Part.Brick,SpatialCityScenery.Part.Tile,SpatialCityScenery.Part.Glass,SpatialCityScenery.Part.Apartment})Add(part,part.ToString(),stone);
             Add(SpatialCityScenery.Part.OfficeTwo,"Office",stone,new Color(1.28f,1.27f,1.25f));Add(SpatialCityScenery.Part.BrickTwo,"Brick",stone,new Color(.78f,.86f,.95f));Add(SpatialCityScenery.Part.TileTwo,"Tile",stone,new Color(.84f,.73f,.61f));
+            // A continuous pane behind the tower fins and lift, without the tiled office windows.
+            Add(SpatialCityScenery.Part.TowerGlazing,null,new Color(.115f,.22f,.26f),null,.87f,.34f);
             Add(SpatialCityScenery.Part.GlassTwo,"Glass",stone,new Color(1.35f,1.15f,.95f));Add(SpatialCityScenery.Part.ApartmentTwo,"Apartment",stone,new Color(1.12f,1.10f,1.06f));
             Add(SpatialCityScenery.Part.Wall,"Concrete",stone,new Color(.95f,.92f,.86f));Add(SpatialCityScenery.Part.Trim,"Concrete",new Color(.55f,.54f,.51f),new Color(1.12f,1.10f,1.05f));Add(SpatialCityScenery.Part.Dark,null,new Color(.10f,.105f,.11f),null,.45f);
             Add(SpatialCityScenery.Part.Shop,"Shop",new Color(.4f,.38f,.33f),new Color(.12f,.12f,.12f));Add(SpatialCityScenery.Part.Storefront,"Storefront",new Color(.4f,.4f,.4f));Add(SpatialCityScenery.Part.Letters,"Letters",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.WindowText,"WindowText",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Sign,"Sign",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.Banner,"Banner",new Color(.7f,.7f,.7f));Add(SpatialCityScenery.Part.VenueSign,"VenueSign",new Color(.7f,.7f,.7f));
@@ -1919,6 +1958,10 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.GuideSign,"GuideSign",new Color(.05f,.4f,.27f));
             Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
             Add(SpatialCityScenery.Part.Wear,"Wear",new Color(.3f,.3f,.3f));Add(SpatialCityScenery.Part.Cobbles,"Cobbles",stone);Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,"Wood",new Color(.50f,.34f,.21f));
+            Add(SpatialCityScenery.Part.WallLongTile,"SeoulLongTile",stone);Add(SpatialCityScenery.Part.WallSquareTile,"SeoulSquareTile",stone);Add(SpatialCityScenery.Part.WallRedBrick,"SeoulRedBrick",stone);
+            Add(SpatialCityScenery.Part.WallStucco,"SeoulStucco",stone,new Color(.80f,.78f,.74f));Add(SpatialCityScenery.Part.WallPlaster,"SeoulPlaster",stone);Add(SpatialCityScenery.Part.WallGranite,"SeoulGranite",stone);
+            // The same walls in other colours.
+            Add(SpatialCityScenery.Part.WallDarkBrick,"SeoulRedBrick",stone,new Color(.84f,.77f,.75f));Add(SpatialCityScenery.Part.WallBrownTile,"SeoulLongTile",stone,new Color(.62f,.46f,.36f));Add(SpatialCityScenery.Part.WallWhiteTile,"SeoulSquareTile",stone,new Color(1.12f,1.15f,1.19f));
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();
@@ -1938,6 +1981,8 @@ namespace VectorLab.Research
                 owned.Add((drawn,p));
                 // Flat things and the far skyline cast nothing anybody could see.
                 if(p.Flat)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                // Plain roofs are made like yards and cast nothing: the walls stop the light from inside as well, or it would fall through the house.
+                else if(p.House)drawn.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
             }
             townPieces=meshes;townPlan=SpatialCity.Current;
             yield return new Loading("Life",.76f);
@@ -2015,10 +2060,10 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
+        private void OnDestroy(){carWorker?.Dispose();carWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
-            VideoMemory.Spare();
+            FrameMarkers.Took("update");VideoMemory.Spare();
             if(!drivingMode||BuildingScene)return;
             StepSky();
             // Fractional alpha can change even on a frame with zero ticks.
@@ -2029,18 +2074,18 @@ namespace VectorLab.Research
                 try{Refresh(blend);}
                 catch(Exception e){StopOnError(e);return;}
             }
-            UpdateDrivingAudio();
-            DrivingEffectsSlot.Current?.Draw(SkyWhite,weather.Rain,drivingCamera);
+            FrameMarkers.Took("mesh");UpdateDrivingAudio();FrameMarkers.Took("audio");
+            ShelterFromRain();DrivingEffectsSlot.Current?.Draw(SkyWhite,RainSeen,drivingCamera);
             carView?.Glass(DrivingEffectsSlot.Current,TimeOfDay);LightGlass();WorkControls();
             if(solver==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
-            using(TownDrawMark.Auto())cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
+            FrameMarkers.Took("effects");using(TownDrawMark.Auto())cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
             if(drivingCamera==null)return;
-            TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
+            FrameMarkers.Took("town drawn");TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
             DrawFootFigures();meadowGrass?.Follow(FootPlace(center),cameraSnap&&!OnFoot);
-            filmWho?.Invoke();
+            FrameMarkers.Took("guide");filmWho?.Invoke();
             if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
             if(MenuCamera(center,heading)){LeaveSeat();return;}
             if(PlaceFootCamera()){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return;}
@@ -2121,7 +2166,7 @@ namespace VectorLab.Research
                 }
                 double ticks=framePhysicsMs;watch.Restart();yield return new WaitForEndOfFrame();updateMs=watch.Elapsed.TotalMilliseconds;
                 yield return null;
-                float dt=Time.unscaledDeltaTime;time+=dt;
+                float dt=Time.unscaledDeltaTime;time+=dt;CompareAhead(time,dt*1000);
                 int now=GC.CollectionCount(0);
                 if(dt>.015f&&slowCount<8)
                 {
@@ -2132,7 +2177,7 @@ namespace VectorLab.Research
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
-            if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
+            if(aheadCompare)Debug.Log(AheadReport());if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
@@ -2981,7 +3026,8 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();return;}
+            JoinAhead();
+            if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();FrameMarkers.Took("interface");return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
@@ -3077,6 +3123,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
+            DropAhead();
             gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseTownHorns();ReleasePlaceThings();ReleaseFuel();ResetFuel();
             DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;ResetSounds();

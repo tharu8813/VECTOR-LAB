@@ -10,7 +10,9 @@ namespace VectorLab.Research
     {
         public enum Act { None, Shop, Window, Sit, Drink, Chat, Stare, Boot, Bonnet,
             // Inside a house: looking at goods, at a counter, at a table; gone below; waiting for somebody; at the lock of a bicycle; through a door.
-            Browse, Serve, Table, Away, Await, Lock, Enter }
+            Browse, Serve, Table, Away, Await, Lock, Enter,
+            // At the kerb with an arm up for a taxi; at a window or a railing with something to look at.
+            Hail, View }
         public sealed partial class Person
         {
             public Act Act;
@@ -43,7 +45,7 @@ namespace VectorLab.Research
             whims=new TrafficRandom(seed+400);
             foreach(var p in SpatialCityPlaces.All)
             {
-                if(p.Kind==SpatialCityPlaces.Kind.Workshop||p.Block<0||p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==4)continue;
+                if(p.Kind==SpatialCityPlaces.Kind.Workshop||p.Block<0||p.Kind==SpatialCityPlaces.Kind.Shop&&(p.Room==null||p.Room.Fit==ShopRooms.Fit.Lobby||p.Room.Fit==ShopRooms.Fit.Vacant))continue;
                 if(!placesOf.TryGetValue(p.Block,out var list))placesOf.Add(p.Block,list=new List<SpatialCityPlaces.Place>());list.Add(p);
             }
             // Every sixth one is out with somebody.
@@ -53,10 +55,9 @@ namespace VectorLab.Research
             }
             foreach(var p in People)p.NextWhim=World.Time+whims.Range(0,40);
         }
-        private static TrafficVector Beside(Person p)=>p.Friend.Position+TrafficVector.FromAngle(p.Friend.Heading).Left*(p.Look%4<2?.72:-.72);
         private void Join(Person p)
         {
-            Quit(p);
+            Quit(p);p.Flank=double.NaN;p.Rests=false;
             p.Position=p.Before=Beside(p);p.Heading=p.HeadingBefore=p.Friend.Heading;p.Path.Clear();p.Doing=Doing.Walk;p.On=null;p.Velocity=default;p.Act=Act.None;p.Seat=p.SeatBefore=0;
         }
 
@@ -73,14 +74,16 @@ namespace VectorLab.Research
                 var r=new TrafficVector(q.At.x,q.At.z)-from;double s=TrafficVector.Dot(r,way);if(s<4||s>l-4||Math.Abs(TrafficVector.Cross(way,r))>4)continue;
                 if(occupied.Contains(q.Id))continue;
                 // In the rain nobody sits, and with a friend at their side they only look at windows.
-                Act what=q.Kind==SpatialCityPlaces.Kind.Bench?Act.Sit:q.Kind==SpatialCityPlaces.Kind.Vending?Act.Drink:p.With!=null||q.Id%3==0?Act.Window:Act.Shop;
+                Act what=q.Kind==SpatialCityPlaces.Kind.Bench?Act.Sit:q.Kind==SpatialCityPlaces.Kind.Vending?Act.Drink:p.With!=null||q.Id%5==0?Act.Window:Act.Shop;
                 if(what==Act.Sit&&(wetness>.15||p.With!=null)||p.With!=null&&what!=Act.Window)continue;
-                seen+=what==Act.Sit||what==Act.Drink?3:1;if(whims.Next()*seen<(what==Act.Sit||what==Act.Drink?3:1)){pick=q;act=what;}
+                int w=what==Act.Drink?5:what==Act.Sit?3:1;seen+=w;if(whims.Next()*seen<w){pick=q;act=what;}
             }
-            p.NextWhim=World.Time+whims.Range(12,45);if(pick==null||whims.Next()>.6)return;
+            p.NextWhim=World.Time+whims.Range(8,28);if(pick==null||whims.Next()>.72)return;
             var at=new TrafficVector(pick.At.x,pick.At.z);double along=TrafficVector.Dot(at-from,way);var line=from+way*along;
             // Beside the door, before the glass.
             if(act==Act.Window)at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);
+            // A shop with a room: in they go, and look at what there is. Nobody stands about in its door.
+            if(act==Act.Shop&&haunts.Find(x=>x.Shop==pick) is Haunt h){if(Drops(p,h,line-way*1.4))return;act=Act.Window;at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);}
             double stay=act==Act.Shop?whims.Range(14,50):act==Act.Sit?whims.Range(25,90):act==Act.Drink?whims.Range(7,13):whims.Range(4,12);
             p.Path.Insert(0,new Goal{P=line-way*1.4});p.Path.Insert(1,new Goal{P=at,Do=act==Act.Shop?Act.None:act,Place=pick,Stay=stay});int n=2;
             if(act==Act.Shop){p.Path.Insert(n++,new Goal{P=new TrafficVector(pick.In.x,pick.In.z),Do=act,Place=pick,Stay=stay});p.Path.Insert(n++,new Goal{P=at});}
@@ -90,7 +93,7 @@ namespace VectorLab.Research
         {
             p.Handled=false;p.Eats=goal.Eats;p.Act=goal.Do;p.ActUntil=World.Time+goal.Stay;p.Facing=goal.Place==null?goal.Facing:Math.Atan2(goal.Place.Way.z,goal.Place.Way.x);
             if(goal.Do==Act.Shop){p.Facing+=whims.Range(-1,1);Visits++;}else if(goal.Do==Act.Sit){p.Place=p.Position;Sittings++;}else if(goal.Do==Act.Drink)Drinks++;else if(goal.Do==Act.Bonnet)Looks++;else if(goal.Do==Act.Stare)p.SpeaksUntil=p.ActUntil-.7;
-            else if(goal.Do==Act.Table){p.Chair=goal.Chair;p.Raise=goal.Raise;}else if(goal.Do==Act.Await)Meets(p);else if(goal.Do==Act.Away){if(WentDown.Count>40)WentDown.RemoveAt(0);WentDown.Add((p.Haunt?.Site,p.Look));}
+            else if(goal.Do==Act.Table){p.Chair=goal.Chair;p.Raise=goal.Raise;}else if(goal.Do==Act.Await)Meets(p);else if(goal.Do==Act.Away&&p.Upstairs){p.Load=Load.None;p.Carries=false;Done[(int)p.Haunt.Aim]++;}else if(goal.Do==Act.Away){if(WentDown.Count>40)WentDown.RemoveAt(0);WentDown.Add((p.Haunt?.Site,p.Look));}
         }
         private void Leave(Person p){if(p.Taken>=0){occupied.Remove(p.Taken);p.Taken=-1;}}
         private void End(Person p)
@@ -104,7 +107,8 @@ namespace VectorLab.Research
         private bool Stays(Person p)
         {
             if(!p.Within&&Threat(p,out _)){End(p);return false;}
-            p.GazeWish=0;bool over=World.Time>p.ActUntil;
+            // The rain drives them off a bench.
+            p.GazeWish=0;bool over=World.Time>p.ActUntil||p.Act==Act.Sit&&wetness>.15&&!p.Within;if(footOut&&!p.Within&&(p.Act==Act.Chat||p.Act==Act.Window||p.Act==Act.Stare||p.Act==Act.Await)&&(footAt-p.Position).SquareLength<.6)Elbows(p);
             if(AtLid(p.Act)){Works(p,over);Register(p,true);return true;}
             if(p.Act==Act.Table){AtTable(p,over);Register(p,false);return true;}
             if(p.Act==Act.Sit)
@@ -125,21 +129,21 @@ namespace VectorLab.Research
             else
             {
                 Walkers(p,default);Turn(p,p.Facing);
-                if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
-                if(over){End(p);return true;}
+                if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await||p.Act==Act.View){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
+                if(over){End(p);return true;}if(p.Within&&!p.Tours)Elbowroom(p);
             }
             Register(p,false);return true;
         }
         // Now and then two who meet know each other.
         private void Meet(Person p)
         {
-            if(p.Friend!=null||p.With!=null||p.Doing!=Doing.Walk||p.Path.Count!=1||wetness>.3||World.Time<p.NextWhim)return;
+            if(p.Cab!=null||p.Friend!=null||p.With!=null||p.Doing!=Doing.Walk||p.Path.Count!=1||wetness>.3||World.Time<p.NextWhim)return;
             crowd.Query(p.Position,2.6,close);
             foreach(int id in close)
             {
-                var q=People[id];if(q==p||q.Within||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
+                var q=People[id];if(q==p||q.Within||q.Tours||q.Cab!=null||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
                 if(TrafficVector.Dot(p.Velocity,q.Velocity)>-.5)continue;p.NextWhim=q.NextWhim=World.Time+whims.Range(10,30);if(whims.Next()>.35)return;
-                if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2))return;
+                if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2)||AtDoor(p.Position,p.Block)||AtDoor(q.Position,q.Block)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.95||SpatialCity.Curb(q.Position.X,q.Position.Z,out _,out _)>-.95)return;
                 p.Act=q.Act=Act.Chat;p.Partner=q;q.Partner=p;p.ActUntil=q.ActUntil=World.Time+whims.Range(14,45);Chats++;return;
             }
         }
@@ -152,7 +156,7 @@ namespace VectorLab.Research
             {
                 double d=(p.Position-at).Length;if(d>38||p.Within||p.Act==Act.Away||p.Doing==Doing.Aboard||p.Doing==Doing.Down||p.Doing==Doing.Rise)continue;
                 p.Alarm=at;p.AlarmUntil=World.Time+4+p.Look%7;
-                if(p.Doing!=Doing.Walk||p.Act!=Act.None||p.Friend!=null||p.Ride!=null||p.Look%5>2||OnWay(p.Position)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.4)continue;
+                if(p.Doing!=Doing.Walk||p.Act!=Act.None||p.Friend!=null||p.Ride!=null||p.Cab!=null||p.Look%5>2||OnWay(p.Position)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.4)continue;
                 p.Act=Act.Stare;p.Facing=(at-p.Position).Angle;p.ActUntil=World.Time+4+p.Look%8;
             }
         }
@@ -163,33 +167,39 @@ namespace VectorLab.Research
         {
             var f=p.Friend;if(f==null||p.Haunt!=null&&p.Path.Count>0)return false;
             // The other one is still in the house: they wait at the door.
-            if(f.Within){Walkers(p,default);Turn(p,(f.Position-p.Position).Angle);p.Doing=Doing.Walk;Register(p,false);return true;}var gap=Beside(p)-p.Position;double off=gap.Length;
+            if(f.Within){Waits(p,f);return true;}LookRound(p);Flanks(p,f.Doing==Doing.Cross);var gap=Beside(p)-p.Position;double off=gap.Length;
             if(off>14){Part(p);return false;}
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;Around(Player,p,ref away);Walkers(p,away);Register(p,true);return true;}
-            double most=Math.Max(PaceOf(f)*1.35,f.Velocity.Length*1.25);var wish=f.Velocity+gap*1.5;double v=wish.Length;if(v>most)wish*=most/v;if(off<.18&&f.Velocity.Length<.2)wish=default;
+            double most=Math.Max(PaceOf(f)*1.35,f.Velocity.Length*1.25);var wish=f.Velocity+gap*1.5;double v=wish.Length;if(v>most)wish*=most/v;// While the other one stands they find their place once and stay there.
+            if(f.Velocity.Length<.2){if(p.Rests?off>.5:off<.14)p.Rests=!p.Rests;if(p.Rests)wish=default;}else p.Rests=false;
+            {var between=p.Position-f.Position;double d=between.Length;if(d<.6&&d>1e-3)wish+=between*((.6-d)*3/d);}
             crowd.Query(p.Position,1.7,close);foreach(int id in close)
             {
                 var other=People[id];if(other==p||other==f)continue;var apart=p.Position-other.Position;double d=apart.Length;if(d>1.1||d<1e-3)continue;wish+=apart*((1.1-d)*.9/d);
             }
-            GiveWay(p,ref wish);double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);bool road=edge>-.3;
+            GiveWay(p,ref wish);Foresee(p,ref wish);Avoid(p,ref wish);double edge=SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);bool road=edge>-.3;
             bool crossing=f.Doing==Doing.Cross||f.Doing==Doing.Dodge;p.On=crossing||road?f.On??p.On:null;
-            if(!road&&!crossing&&edge+.45>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_);if(onto>-.4)wish-=out_*(onto+.4);}
+            if(!road&&!crossing&&edge+.95>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_),bound=Math.Max(-.6,-(edge+.45)*2.2);if(onto>bound)wish-=out_*(onto-bound);}
             if(road||crossing){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
-            Walkers(p,wish);p.Doing=road?Doing.Cross:Doing.Walk;
-            if(p.Velocity.Length<.2)Turn(p,f.Act==Act.Window?f.Facing:f.Heading);
+            var beside=new Goal{P=Beside(p)};if(off>.3){Nearer(p,new Goal{P=f.Path.Count>0?f.Path[0].P:beside.P},off,off<1.5);Round(p,ref wish,beside,Math.Max(off,1.4),road||crossing);}else p.LeastAt=World.Time;
+            // Do not chase every lateral correction of the leader around a corner.
+            p.WalkingIntent+=(wish-p.WalkingIntent)*(4*Dt);
+            bool align=off<1.1&&p.Velocity.Length<.85;
+            Walkers(p,p.WalkingIntent,!align);Elbows(p);Firm(p,beside);p.Doing=road?Doing.Cross:Doing.Walk;
+            if(align)Turn(p,f.Act==Act.Window?f.Facing:p.Flank,2.4);
             // A glance at each other while they talk.
             double t=World.Time/3.1+f.Look*.77;p.GazeWish=t-Math.Floor(t)<.45?Bearing(p,f.Position):0;Register(p,road||OnWay(p.Position));return true;
         }
         private void Part(Person p)
         {
-            p.Friend.With=null;p.Friend=null;Free(p);p.Aim=Aim.None;var on=Pavement(p.Position);var b=SpatialCity.BlockAt(on.X,on.Z);if(b==null){Set(p);return;}
+            p.Friend.With=null;p.Friend=null;p.Flank=double.NaN;p.From=-1;Free(p);p.Aim=Aim.None;var on=Pavement(p.Position);var b=SpatialCity.BlockAt(on.X,on.Z);if(b==null){Set(p);return;}
             p.Block=b.Id;p.On=null;p.Path.Clear();double best=double.MaxValue;for(int c=0;c<4;c++){double d=(CornerPoint(b.Id,c,p.Side)-on).Length;if(d<best){best=d;p.Corner=c;}}
             p.Way=1;if((on-p.Position).Length>.5)p.Path.Add(new Goal{P=on,OnRoad=true});p.Path.Add(new Goal{P=CornerPoint(b.Id,p.Corner,p.Side)});
         }
         // Where the player on foot could talk to somebody: within reach, awake and upright.
         public Person Nearest(TrafficVector at,double reach)
         {
-            Person found=null;foreach(var p in People){double d=(p.Position-at).Length;if(d<reach&&p.Doing==Doing.Walk&&p.Act!=Act.Shop&&p.Act!=Act.Away){reach=d;found=p;}}
+            Person found=null;foreach(var p in People){double d=(p.Position-at).Length;if(d<reach&&(!p.Tours||p.Cab==null&&!p.InLift&&Math.Abs(p.High-FootHigh)<1.2)&&p.Doing==Doing.Walk&&p.Act!=Act.Shop&&p.Act!=Act.Away){reach=d;found=p;}}
             return found;
         }
         // The player speaks to them: they stop and turn.

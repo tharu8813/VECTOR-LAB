@@ -13,7 +13,7 @@ namespace VectorLab
         private static GameSettings Changed()
         {
             var s=new GameSettings{Language=MenuLanguage.English,VSync=false,FrameLimit=90,ShowFps=true,Width=1920,Height=1080,Fullscreen=true,Mph=true,Gears=GearMode.Manual,Abs=false,Tcs=false,
-                Volume=.35f,Chimes=.45f,RadioVolume=.25f,LastStation="https://a.test/x",Captions=true,GuideVoice=false,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,Hints=HintStyle.Never,CalmMotion=true,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
+                Volume=.35f,Chimes=.45f,MenuSounds=.65f,RadioVolume=.25f,LastStation="https://a.test/x",Captions=true,GuideVoice=false,SteeringSensitivity=.8f,CameraSpeed=1.5f,CameraShake=.25f,SpeedView=.5f,SlideView=false,Instruments=InstrumentStyle.Cluster,Hints=HintStyle.Never,CalmMotion=true,InvertCamera=true,UiScale=1.1f,LastMap="Meadow",LastTime="Night",LastWeather="Rain",LastCar="Sedan",Flow=TimeFlow.OneHour,
                 SeatView=42,ScreenInches=32,ScreenAway=85,SeatSlide=-5,SeatHeight=3,SeatLean=4,EyeHeight=-2,MirrorsOut=6};
             s.SetGraphics(GraphicsPreset.Low);
             Require(s.SetKey(DriveKey.Forward,"E")&&s.SetPadAction(PadAction.Camera,9,new SpatialGamepadProfile())&&
@@ -27,7 +27,7 @@ namespace VectorLab
             string changed=Changed().Encode();
             Require(changed!=defaults&&GameSettings.Decode(changed,out read)==GameSettings.Source.Current&&read.Encode()==changed,"All changed values survive");
             Require(read.Key(DriveKey.Forward)=="E"&&read.PadButton(PadAction.Camera)==9&&read.Profile("").UpButton==11&&read.LastMap=="Meadow"&&read.LastCar=="Sedan"&&
-                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Chimes==.45f&&read.RadioVolume==.25f&&read.LastStation=="https://a.test/x"&&read.Volume==.35f&&read.Captions&&!read.GuideVoice&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.SpeedView==.5f&&!read.SlideView&&read.Instruments==InstrumentStyle.Cluster&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
+                read.Graphics==GraphicsPreset.Low&&read.Picture.Scale==.8f&&!read.VSync&&read.FrameLimit==90&&read.ShowFps&&read.Mph&&read.Fullscreen&&read.Manual&&!read.Abs&&!read.Tcs&&read.Chimes==.45f&&read.MenuSounds==.65f&&read.RadioVolume==.25f&&read.LastStation=="https://a.test/x"&&read.Volume==.35f&&read.Captions&&!read.GuideVoice&&read.CameraSpeed==1.5f&&read.CameraShake==.25f&&read.SpeedView==.5f&&!read.SlideView&&read.Instruments==InstrumentStyle.Cluster&&read.InvertCamera&&read.UiScale==1.1f,"Read values");
             Require(read.SeatView==42&&read.ScreenInches==32&&read.ScreenAway==85&&read.SeatSlide==-5&&read.SeatHeight==3&&read.SeatLean==4&&read.EyeHeight==-2&&read.MirrorsOut==6&&Math.Abs(read.Seat.Slide+.05f)<1e-6f,"The seat is kept");
             Require(GameSettings.Decode(changed.Replace("\"seatHeight\": 3","\"seatHeight\": 300"),out read)==GameSettings.Source.Repaired&&read.SeatHeight==0&&read.SeatSlide==-5,"No seat above the roof");
             Require(GameSettings.Decode(changed.Replace("\"uiScale\": 1.1","\"uiScale\": 1.15"),out read)==GameSettings.Source.Repaired&&read.UiScale==1,"Unknown size of the texts");
@@ -170,6 +170,7 @@ namespace VectorLab
             public float ScreenAspect=>16/9f;
             public float ScreenShare=>1;
             public bool RayTracing { get; set; }
+            public bool Dlss { get; set; }
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
             public bool HasTown=>true;
@@ -178,7 +179,6 @@ namespace VectorLab
             public void StartDriving(){Calls.Add("start");Menu.Close();}
             public void Resume(){Calls.Add("resume");Menu.Close();}
             public void ResetCar(){Calls.Add("reset");Menu.Close();}
-            public void OpenLab(){Calls.Add("lab");}
             public void ToMainMenu(){Calls.Add("main");Menu.Show(MenuPage.Main);}
             public void Quit()=>Calls.Add("quit");
             public void SettingsChanged()=>Calls.Add("changed");
@@ -233,8 +233,17 @@ namespace VectorLab
             var host=new Host();var menu=new GameMenu(new GameSettings(),host);host.Menu=menu;var s=menu.Settings;
             menu.Show(MenuPage.Main);
             Require(menu.Rows[menu.Focus].Id=="Start","Start has the focus at first");
-            Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");menu.Adjust(1);Require(s.LastCar=="Sedan","Cars");menu.Submit();Require(s.LastCar=="Gourami","Cars go round");
-            Go(menu,"Map");menu.Adjust(-1);Require(s.LastMap=="Seoul","Maps go round");menu.Submit();menu.Submit();menu.Submit();Require(s.LastMap=="Runway","Maps without left and right");
+            Go(menu,"Car");Require(menu.Note.Contains("Fishboe"),"The maker of the car is named");
+            // Cars and maps have pages of their own: looking changes nothing, only choosing does.
+            string first=GameMenu.Known(host.Cars,s.LastCar),place=GameMenu.Known(host.Maps,s.LastMap);menu.Adjust(-1);Require(menu.Page==MenuPage.Main,"Nothing to the left of a page");
+            menu.Submit();Require(menu.Page==MenuPage.Cars&&menu.Rows.Count==host.Cars.Count&&menu.Rows[menu.Focus].Id=="Car."+first&&menu.Rows[menu.Focus].Value!="","The car in use has the focus");
+            menu.Walk(1,0);Require(menu.Rows[menu.Focus].Id=="Car.Sedan"&&!menu.Note.Contains("Fishboe")&&menu.Note!=""&&GameMenu.Known(host.Cars,s.LastCar)==first,"Looking at a car does not choose it");
+            menu.Cancel();Require(menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Car"&&GameMenu.Known(host.Cars,s.LastCar)==first,"Back without a choice");
+            menu.Submit();menu.Walk(1,0);host.Calls.Clear();menu.Submit();Require(s.LastCar=="Sedan"&&menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Car"&&host.Calls.Contains("changed"),"A car is chosen");
+            Go(menu,"Map");menu.Adjust(1);Require(menu.Page==MenuPage.Maps&&menu.Rows[menu.Focus].Id=="Map."+place&&menu.Note!="","Maps, by the way to the right");
+            // Seven maps in two columns: the last line has one.
+            menu.Walk(0,1);Require(menu.Focus==2,"One line down");menu.Walk(1,0);menu.Walk(0,1);menu.Walk(0,1);Require(menu.Focus==6,"The short last line");menu.Walk(0,1);Require(menu.Focus==0,"And round");menu.Walk(0,-1);Require(menu.Focus==6,"Up again");
+            while(menu.Rows[menu.Focus].Id!="Map.Runway")menu.Walk(-1,0);Require(GameMenu.Known(host.Maps,s.LastMap)==place,"Still the old map");menu.Submit();Require(s.LastMap=="Runway"&&menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id=="Map","A map is chosen");
             Go(menu,"Time");menu.Adjust(1);Require(s.LastTime=="Evening","Time of day");
             Go(menu,"Weather");menu.Adjust(1);Require(s.LastWeather=="Rain","Rain");menu.Adjust(1);Require(s.LastWeather=="Changing","Changing");menu.Adjust(1);Require(s.LastWeather=="Clear","Clear again");
             menu.Cancel();Require(menu.Page==MenuPage.Main,"Back does nothing on the first page");
@@ -244,7 +253,7 @@ namespace VectorLab
             menu.Submit();Require(s.InvertCamera,"Camera the other way up");Go(menu,"CameraSpeed");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraSpeed==GameSettings.MinCameraSpeed,"Slowest look");Go(menu,"CameraShake");for(int i=0;i<40;i++)menu.Adjust(-1);Require(s.CameraShake==0,"A still camera");for(int i=0;i<20;i++)menu.Adjust(1);Go(menu,"CameraSpeed");
             foreach(var tab in new[]{MenuPage.Seat,MenuPage.Picture,MenuPage.General,MenuPage.Pad,MenuPage.Keys,MenuPage.Driving}){menu.Turn(1);Require(menu.Page==tab&&menu.Rows[menu.Focus].Enabled&&menu.Rows[menu.Focus].Kind!=GameMenu.RowKind.Heading,"Tab "+tab);}
             Require(menu.Rows[menu.Focus].Id=="CameraSpeed","A tab keeps its place");
-            menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume","Chimes","RadioVolume","GuideVoice","Captions"})Go(menu,id);
+            menu.Show(MenuPage.General);foreach(string id in new[]{"Language","UiScale","Units","Volume","Chimes","RadioVolume","MenuSounds","GuideVoice","Captions"})Go(menu,id);
             Go(menu,"UiScale");for(int i=0;i<9;i++)menu.Adjust(1);Require(s.UiScale==1.5f,"Largest texts");Go(menu,"Hints");menu.Adjust(1);Require(s.Hints==HintStyle.Always&&menu.Note!="","Hints all the time");Go(menu,"CalmMotion");menu.Submit();Require(s.CalmMotion&&menu.Note!="","Less motion");menu.Submit();Go(menu,"Captions");Require(!s.Captions&&menu.Note!="","No subtitles at first");menu.Submit();Require(s.Captions,"Subtitles on");
             Go(menu,"Volume");for(int i=0;i<30;i++)menu.Adjust(-1);Require(s.Volume==0,"Silent");menu.Adjust(1);Require(Math.Abs(s.Volume-.05f)<1e-6,"One step up");
             menu.Drag(.5f);Require(s.Volume==.5f,"Slider by mouse");
@@ -274,6 +283,10 @@ namespace VectorLab
             Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
             foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mist","MotionBlur","Mirrors"})
             {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}
+            Require(!Row(menu,"Dlss").Enabled&&Row(menu,"Scale").Enabled,"No DLSS where the card has none");host.Dlss=true;menu.Refresh();Go(menu,"Dlss");menu.Adjust(1);
+            Require(s.Dlss==DlssMode.Native&&!Row(menu,"Scale").Enabled&&!Row(menu,"AntiAliasing").Enabled&&GameSettings.Decode(s.Encode(),out var sharp)==GameSettings.Source.Current&&sharp.Dlss==DlssMode.Native,"DLSS decides the resolution, and is kept");
+            menu.Adjust(-1);menu.Adjust(-1);Require(s.Dlss==DlssMode.Off&&Row(menu,"Scale").Enabled,"Without DLSS");host.Dlss=false;menu.Refresh();
+            Require(DlssChoice.For(DlssMode.Auto,1080)==DlssMode.Quality&&DlssChoice.For(DlssMode.Auto,2160)==DlssMode.Performance&&DlssChoice.For(DlssMode.Off,2160)==DlssMode.Off,"DLSS by the size of the picture");
             Require(!Row(menu,"RayTracing").Enabled&&!s.Picture.RayTracing,"No ray tracing where the computer cannot");
             host.RayTracing=true;menu.Refresh();Go(menu,"RayTracing");menu.Adjust(1);Require(s.Picture.RayTracing&&s.Graphics==GraphicsPreset.Custom,"Ray tracing on");
             Require(GameSettings.Decode(s.Encode(),out var traced)==GameSettings.Source.Current&&traced.Picture.RayTracing,"Ray tracing is kept");
@@ -306,11 +319,41 @@ namespace VectorLab
             host.Resumable=false;host.Calls.Clear();menu.Show(MenuPage.Pause);
             Require(menu.Rows[menu.Focus].Id=="ResetCar","Outside the map, reset comes first");
             menu.Cancel();Require(menu.Open&&!host.Calls.Contains("resume"),"No resume outside the map");
-            int lab=0;for(int i=0;i<menu.Rows.Count;i++)if(menu.Rows[i].Id=="Lab")lab=i;Require(!menu.Rows[lab].Enabled,"No test lab without a car to drive");
+            foreach(var row in menu.Rows)Require(row.Id!="Lab","No test lab for players");
             Go(menu,"ToMain");menu.Submit();Require(menu.Page==MenuPage.Main,"Main menu");
-            Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
+            // Leaving is asked about, from both menus, and no is the first answer.
+            foreach(var from in new[]{MenuPage.Main,MenuPage.Pause})foreach(bool resumable in new[]{true,false})
+            {
+                host.Resumable=resumable;host.Calls.Clear();menu.Show(from);Go(menu,"Quit");menu.Submit();Require(menu.Page==MenuPage.Quit&&menu.Rows[menu.Focus].Id=="QuitNo"&&!host.Calls.Contains("quit"),"Asked first");
+                Require(menu.Note==menu.Text(from==MenuPage.Pause?"QuitDrive":"QuitDesktop"),"What is lost");menu.Submit();Require(menu.Page==from&&menu.Rows[menu.Focus].Id=="Quit","No");
+                menu.Submit();menu.Walk(1,0);menu.Cancel();Require(menu.Page==from&&host.Calls.Count==0,"Back is no as well");
+                menu.Submit();menu.Walk(0,1);Require(menu.Rows[menu.Focus].Id=="QuitYes","Yes beside it");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
+            }
             Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");
             Console.WriteLine("Menu navigation: every page by up, down, select and back");
+        }
+        // What is heard: one sound for one thing done, none when nothing happened, and clean sounds.
+        public static void Sounds()
+        {
+            var host=new Host();var menu=new GameMenu(new GameSettings(),host);host.Menu=menu;var heard=new List<MenuCue>();menu.Heard=heard.Add;
+            void Expect(string what,Action act,params MenuCue[] cues){heard.Clear();act();Require(string.Join(",",heard)==string.Join(",",cues),what+": "+string.Join(",",heard));}
+            Expect("Coming up",()=>menu.Show(MenuPage.Main));Expect("A row",()=>menu.Move(1),MenuCue.Move);Expect("The row under the mouse again",()=>menu.Point(menu.Focus));
+            Go(menu,"Time");Expect("Another value",()=>menu.Adjust(1),MenuCue.Change);Expect("By select",()=>menu.Submit(),MenuCue.Change);Expect("Nothing behind the first page",()=>menu.Cancel());
+            Go(menu,"Map");Expect("A page of pictures",()=>menu.Submit(),MenuCue.Open);Expect("A picture",()=>menu.Walk(0,1),MenuCue.Move);Expect("Taken",()=>menu.Submit(),MenuCue.Select);
+            menu.Submit();Expect("Left",()=>menu.Cancel(),MenuCue.Back);Go(menu,"Settings");Expect("Settings",()=>menu.Submit(),MenuCue.Open);Expect("Another tab",()=>menu.Turn(1),MenuCue.Tab);
+            menu.Show(MenuPage.General);Go(menu,"Volume");menu.Drag(1);Expect("At its end",()=>menu.Adjust(1));Expect("Dragged",()=>menu.Drag(.5f),MenuCue.Change);Expect("Held",()=>menu.Drag(.5f));
+            menu.Show(MenuPage.Keys);Go(menu,"Key.Reverse");Expect("Waits",()=>menu.Submit(),MenuCue.Open);Expect("Refused",()=>menu.CaptureKey("F5"),MenuCue.Refuse);menu.Submit();Expect("Taken",()=>menu.CaptureKey("X"),MenuCue.Select);
+            Expect("Out of the settings",()=>menu.Cancel(),MenuCue.Back);Go(menu,"Start");Expect("Off",()=>menu.Submit(),MenuCue.Start);
+            menu.Show(MenuPage.Pause);Go(menu,"Quit");Expect("Asked",()=>menu.Submit(),MenuCue.Open);Expect("No",()=>menu.Submit(),MenuCue.Back);menu.Show(MenuPage.Pause);Expect("Back to the drive",()=>menu.Submit(),MenuCue.Back);
+            var all=new List<float[]>();
+            foreach(MenuSound.Kind kind in Enum.GetValues(typeof(MenuSound.Kind)))
+            {
+                var pcm=MenuSound.Create(kind);double most=0,power=0,jump=0;for(int i=0;i<pcm.Length;i++){Require(!float.IsNaN(pcm[i]),"Number in "+kind);most=Math.Max(most,Math.Abs(pcm[i]));power+=pcm[i]*pcm[i];if(i>0)jump=Math.Max(jump,Math.Abs(pcm[i]-pcm[i-1]));}
+                double seam=Math.Abs(pcm[0]-pcm[pcm.Length-1]);Require(most>.05&&most<.9,"Level of "+kind+": "+most);
+                if(kind==MenuSound.Kind.Loading)Require(seam<=jump+1e-4,"The loop joins: "+seam+" of "+jump);else Require(Math.Abs(pcm[0])<.01&&Math.Abs(pcm[pcm.Length-1])<.01,"No click in "+kind);
+                foreach(var other in all)Require(other.Length!=pcm.Length||!System.Linq.Enumerable.SequenceEqual(other,pcm),"A sound of its own: "+kind);all.Add(pcm);
+                Console.WriteLine(FormattableString.Invariant($"Menu sound {kind}: {pcm.Length/(double)MenuSound.Rate:F2} s, peak {most:F2}, rms {Math.Sqrt(power/pcm.Length):F3}"));
+            }
         }
         // The view turned by hand: round the car at its distance, never over the top or under the road, and back by itself.
         public static void Camera()
@@ -401,6 +444,9 @@ namespace VectorLab
                     Require(menu.Text(page.ToString())!=page.ToString()||!korean,"Title of "+page);
                 }
             }
+            // Every car and every map of the menu can be looked at (tools/MenuPictures).
+            var pictured=new List<string>();foreach(string car in CarCatalog.Names)pictured.Add("Car."+car);foreach(string map in new[]{"Seoul","Pad","CrashArea","Runway","Meadow","Circuit"})pictured.Add("Map."+map);
+            foreach(string id in pictured)Require(System.IO.File.Exists("Assets/VectorLab/Game/Menu/Resources/MenuPictures/"+id+".bytes"),"Picture of "+id);
             foreach(string map in new Host().Maps)Require(MenuText.Has("Map."+map)&&MenuText.About(map,true)!="","Map text "+map);
             foreach(string car in new Host().Cars)foreach(bool korean in new[]{true,false})Require(MenuText.Has("Car."+car)&&MenuText.About(car,korean)!="","Car text "+car);
             Require(MenuText.Get("Map.Moon",true)=="Moon"&&MenuText.About("Moon",true)=="","A map without text shows its name");

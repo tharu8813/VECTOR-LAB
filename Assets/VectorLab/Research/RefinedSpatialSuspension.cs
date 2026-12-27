@@ -272,6 +272,8 @@ namespace VectorLab.Research
         public SpatialLooseWheel Loose(int i)=>loose[i];
         // Turned to the right, radians.
         public float Toe(RefinedSuspensionSupport.Corner c)=>toe[Index(c)];
+        // How much of its load a bent wheel drags with, 0 for a sound one.
+        public double Rub(int i)=>detached[i]?0:SpatialCrashStop.Rub(toe[i],lean[i],Vector3.Dot(hub[i]-StrutTop(i,Solver.LocalPosition),RailForward(i)));
         // How far a wheel that still hangs on its links can go against the body: up to the bump stop,
         // inwards, outwards and along the car. Without this a hard blow folded it under the floor.
         public const float LeastStrut=.17f,MostInwards=.09f,MostOutwards=.14f,MostAlong=.26f;

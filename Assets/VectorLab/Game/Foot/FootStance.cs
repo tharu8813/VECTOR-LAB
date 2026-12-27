@@ -54,6 +54,13 @@ namespace VectorLab.Research
         }
         public FootStance(FootPose pose){this.pose=pose;}
         public void Reset(){ready=false;}
+        // The floor itself went up or down under the figure, as in a lift: that is no kerb to be smoothed.
+        public void Carry(float up){body+=up;left+=up;right+=up;}
+        // In the air: the ground goes on below, but no foot stands on it.
+        public void Fly(double x,double z,double heading,double speed,float dt,Func<double,double,double> ground)
+        {
+            float under=(float)ground(x,z);if(!ready||Math.Abs(under-body)>.6f){body=under;ready=true;}else body+=(under-body)*(1-(float)Math.Exp(-(8+3*speed)*dt));left=right=body;lastX=x;lastZ=z;footL=footR=new Foot{Since=9,Yaw=heading};
+        }
         // Place and heading (radians) of the figure on the map; the ground as it is drawn.
         public void Stand(double x,double z,double heading,double speed,double lying,float dt,Func<double,double,double> ground,Turn[] local,ref Vector3 pelvis,bool? standsL=null,bool? standsR=null)
         {

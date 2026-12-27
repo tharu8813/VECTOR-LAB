@@ -140,6 +140,7 @@ internal static class Program
         yield return ("menu-camera",VectorLab.GameMenuChecks.Camera);
         yield return ("menu-picture",VectorLab.GameMenuChecks.Picture);
         yield return ("menu-navigation",VectorLab.GameMenuChecks.Navigation);
+        yield return ("menu-sounds",VectorLab.GameMenuChecks.Sounds);
         yield return ("driving-synth",VectorLab.DrivingSynthChecks.Run);
         yield return ("cabin-balance",VectorLab.DrivingSynthChecks.Cabin);
         yield return ("driving-one-side-kerb",VectorLab.DrivingSoundEventChecks.Kerb);
@@ -199,6 +200,7 @@ internal static class Program
         yield return ("town-map",VectorLab.CityChecks.Map);
         yield return ("town-shapes",VectorLab.CityChecks.Shapes);
         yield return ("town-switch",VectorLab.CityChecks.Switch);
+        yield return ("town-rebuilt",VectorLab.RebuiltStreetChecks.Run);
         yield return ("town-seoul-map",VectorLab.CityChecks.SeoulMap);
         yield return ("town-seoul-traffic",VectorLab.CityChecks.SeoulTraffic);
         yield return ("town-seoul-ring",VectorLab.CityChecks.SeoulRing);
@@ -224,7 +226,21 @@ internal static class Program
         yield return ("day-city",VectorLab.DayChecks.City);
         yield return ("day-slow",VectorLab.DayChecks.Slow);
         yield return ("day-looks",VectorLab.DayChecks.Looks);
+        yield return ("street-pavement",VectorLab.PavementChecks.Run);
+        yield return ("door-push",VectorLab.DoorPushChecks.Run);
+        yield return ("things-held",VectorLab.HeldChecks.Run);
+        yield return ("driveways-clear",VectorLab.DrivewayChecks.Run);
+        yield return ("citizens-town",VectorLab.CitizenChecks.Town);
+        yield return ("citizens-fallen",VectorLab.CitizenCareChecks.Fallen);
+        yield return ("citizens-player",VectorLab.CitizenCareChecks.Player);
+        yield return ("citizens-rain",VectorLab.CitizenCareChecks.Rain);
+        yield return ("citizens-doors",VectorLab.CitizenCareChecks.Doors);
+        yield return ("citizens-share",VectorLab.CitizenHoursChecks.Share);
+        yield return ("citizens-commute",VectorLab.CitizenHoursChecks.Commute);
+        yield return ("citizens-seoul",VectorLab.CitizenChecks.Seoul);
         yield return ("foot-walk",VectorLab.FootChecks.Walk);
+        yield return ("foot-jump",VectorLab.FootChecks.Jump);
+        yield return ("bag",VectorLab.BagChecks.Run);
         yield return ("foot-body",VectorLab.FootChecks.Body);
         yield return ("foot-doors",VectorLab.FootChecks.Doors);
         yield return ("foot-town",VectorLab.FootChecks.Town);
@@ -280,7 +296,8 @@ internal static class Program
         yield return ("road-drift-probe",VectorLab.RoadDriftChecks.Probe);
         yield return ("landing-probe",VectorLab.LandingChecks.Probe);
         yield return ("shop-rooms-clear",VectorLab.TownEdgeChecks.Rooms);
-        yield return ("town-hill",VectorLab.HillChecks.Run);
+        yield return ("rain-shelter",VectorLab.RainShelterChecks.Run);yield return ("town-hill",VectorLab.HillChecks.Run);yield return ("faces-rule",VectorLab.FaceLayerChecks.Rule);yield return ("faces-town",VectorLab.FaceLayerChecks.Town);yield return ("faces-seoul",VectorLab.FaceLayerChecks.Seoul);yield return ("room-view",VectorLab.RoomViewChecks.Town);yield return ("room-view-seoul",VectorLab.RoomViewChecks.Seoul);
+        yield return ("tower-visitors",VectorLab.HillChecks.Visitors);yield return ("taxi-rides",VectorLab.TaxiChecks.Run);yield return ("taxi-rides-other",VectorLab.TaxiChecks.Other);
         yield return ("town-hill-drive",VectorLab.HillChecks.Drive);
         yield return ("town-tower",VectorLab.TowerChecks.Run);
         yield return ("far-town",VectorLab.TownEdgeChecks.Beyond);
@@ -307,6 +324,9 @@ internal static class Program
         yield return ("fuel-station",VectorLab.FuelChecks.Station);
         yield return ("coasting",VectorLab.CoastingChecks.Run);
         yield return ("coasting-probe",VectorLab.CoastingChecks.Probe);
+        yield return ("crash-roll",VectorLab.CrashRollChecks.Run);
+        yield return ("car-worker",VectorLab.CarWorkerChecks.Run);
+        yield return ("crash-roll-probe",VectorLab.CrashRollChecks.Probe);
         yield return ("road-car",VectorLab.RoadCarChecks.Run);
         yield return ("picture-rates",VectorLab.RoadCarChecks.PictureRates);
         yield return ("course-signs",VectorLab.DrivingUxChecks.Signs);
@@ -330,6 +350,10 @@ internal static class Program
         yield return ("town-trade",VectorLab.VenueChecks.Trade);
         yield return ("town-drive-thru",VectorLab.VenueChecks.Lanes);
         yield return ("town-stairs",VectorLab.VenueChecks.Stairs);
+        yield return ("town-entrances",VectorLab.VenueChecks.Entrances);
+        yield return ("metro-train",VectorLab.MetroChecks.Train);
+        yield return ("metro-walk",VectorLab.MetroChecks.Walk);
+        yield return ("metro-sounds",VectorLab.MetroChecks.Sounds);
         yield return ("guide-words",VectorLab.TownGuideChecks.Words);
         yield return ("town-guide",VectorLab.TownGuideChecks.Ways);
         yield return ("town-picture",VectorLab.TownGuideChecks.Picture);
@@ -9363,8 +9387,9 @@ internal static class Program
                 if(!checks.ContainsKey(name)||!unique.Add(name))
                 {Console.Error.WriteLine($"Unknown or duplicate research check: {name}");return 2;}
             Directory.CreateDirectory("Logs/ResearchHarness");
+            // Several at once each set VECTOR_LAB_LANE, so that they do not write one file.
             Console.WriteLine("FOCUSED DIAGNOSTIC ONLY; full research suite not executed");
-            using(var results=new StreamWriter("Logs/ResearchHarness/focused-fixture-results.csv"))
+            using(var results=new StreamWriter("Logs/ResearchHarness/focused-fixture-results"+Environment.GetEnvironmentVariable("VECTOR_LAB_LANE")+".csv"))
             {
                 results.WriteLine("fixture,status,duration_ms");
                 foreach(string name in selected)RecordCheck(results,name,checks[name]);

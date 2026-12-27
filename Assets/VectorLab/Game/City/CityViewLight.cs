@@ -28,7 +28,7 @@ namespace VectorLab.Research
                     case SpatialCityScenery.Part.VenueSign:k=Between(.12f,.8f,.95f);break;
                     case SpatialCityScenery.Part.Letters:k=Between(0,.95f,1.15f);break;
                     case SpatialCityScenery.Part.Office:case SpatialCityScenery.Part.Brick:case SpatialCityScenery.Part.Tile:case SpatialCityScenery.Part.Glass:case SpatialCityScenery.Part.Apartment:
-                    case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=Between(0,.5f,.75f);break;
+                    case SpatialCityScenery.Part.OfficeTwo:case SpatialCityScenery.Part.BrickTwo:case SpatialCityScenery.Part.TileTwo:case SpatialCityScenery.Part.GlassTwo:case SpatialCityScenery.Part.ApartmentTwo:k=Between(0,1,1.8f);break;
                     case SpatialCityScenery.Part.Lamp:k=3*lamps;break;
                     default:continue;
                 }

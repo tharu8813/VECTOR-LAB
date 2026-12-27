@@ -11,7 +11,7 @@ namespace VectorLab.Research
     public sealed partial class CityView
     {
         private const float FarWorn=110,FarBike=170,FarWithin=46;
-        private sealed class Worn{public Mesh[] Hats=new Mesh[5];public Mesh Glasses,Headphones,Pack,Straps;public CityLooks.Fit Fit;}
+        private sealed class Worn{public Mesh[] Hats=new Mesh[5];public Mesh Glasses,Headphones,Pack,Straps;public CityLooks.Fit Fit;public GripHand Left,Right;}
         private sealed class DrawnBike{public GameObject Root;public Transform Saddle,Post,Cranks;public GameObject Bag;public readonly Transform[] Wheels=new Transform[2];public float Rolled,Turned,Stands=1,Lean;}
         private readonly Dictionary<int,Worn> worn=new Dictionary<int,Worn>();
         private static readonly Color[] Cloths={new Color(.045f,.05f,.06f),new Color(.09f,.13f,.24f),new Color(.36f,.07f,.07f),new Color(.66f,.63f,.56f),new Color(.16f,.21f,.15f),new Color(.42f,.31f,.19f),new Color(.30f,.31f,.33f),new Color(.55f,.38f,.12f)},
@@ -50,7 +50,7 @@ namespace VectorLab.Research
             // Who sits down puts the bag beside the chair, out of sight.
             if(d.Worn.Count==0)return;foreach(var r in d.Worn){bool on=shown&&(d.Person.Seat<.3||r.transform.parent!=d.Bones[(int)TownPeople.Bone.Spine2]);if(r.enabled!=on)r.enabled=on;if(shown)Cast(r,casts);}}
 
-        private static void HideHeld(DrawnPerson d){foreach(var thing in new[]{d.Umbrella,d.Phone,d.Parcel,d.Thing})if(thing!=null&&thing.gameObject.activeSelf)thing.gameObject.SetActive(false);}
+        private static void HideHeld(DrawnPerson d){void Hide(Transform thing){if(thing is not null&&thing!=null&&thing.gameObject.activeSelf)thing.gameObject.SetActive(false);}Hide(d.Umbrella);Hide(d.Phone);Hide(d.Parcel);Hide(d.Thing);}
 
         // ---- In the hands ----
 
@@ -58,7 +58,7 @@ namespace VectorLab.Research
         private void Show(DrawnPerson d,int thing)
         {
             if(d.Held==thing)return;d.Held=thing;if(d.Thing!=null){UnityEngine.Object.Destroy(d.Thing.gameObject);d.Thing=null;}if(thing==0)return;
-            var item=new GameObject("In the hands").transform;item.SetParent(thing==2?d.Bones[(int)TownPeople.Bone.LeftHand]:d.Root.transform,false);d.Thing=item;
+            var item=new GameObject("In the hands").transform;item.SetParent(d.Root.transform,false);d.Thing=item;
             void Part(Mesh mesh,int look,Vector3 at){var r=Item("Part",item,mesh,new[]{Thing(look)});r.transform.localPosition=at;}
             switch(thing)
             {
@@ -67,11 +67,11 @@ namespace VectorLab.Research
                     // Six bottles in foil, or paper rolls, by a loop on top.
                     if(packMesh==null){var b=new MapBuilder();for(int i=0;i<6;i++){float x=(i%3-1)*.082f,z=(i/3-.5f)*.082f;b.Rod(new Vector3(x,-.27f,z),new Vector3(x,-.06f,z),.041f,.041f,12);b.Rod(new Vector3(x,-.06f,z),new Vector3(x,-.01f,z),.041f,.016f,12);b.Rod(new Vector3(x,-.01f,z),new Vector3(x,.01f,z),.016f,.016f,8);}foreach(float s in new[]{-1f,1f})b.Rod(new Vector3(s*.08f,-.05f,0),new Vector3(s*.02f,.055f,0),.006f,.006f,5);b.Rod(new Vector3(-.02f,.055f,0),new Vector3(.02f,.055f,0),.007f,.007f,5);packMesh=Shaped(b);}
                 {
-                    Part(packMesh,36,Vector3.zero);var grip=new GripHand(d.Look,d.Look.Shapes[0],true);item.localRotation=Quaternion.LookRotation(grip.Palm,grip.Along*-1);item.localPosition=grip.Along*(.085f+.055f)+grip.Palm*.03f;break;
+                    Part(packMesh,36,Vector3.zero);break;
                 }
                 case 3:if(cupMesh==null){var b=new MapBuilder();b.Rod(new Vector3(0,-.055f,0),new Vector3(0,.05f,0),.029f,.039f,14);b.Rod(new Vector3(0,.05f,0),new Vector3(0,.06f,0),.041f,.038f,14);cupMesh=Shaped(b);}Part(cupMesh,34,Vector3.zero);break;
                 case 4:if(glassMesh==null){var b=new MapBuilder();b.Rod(new Vector3(0,-.07f,0),new Vector3(0,.055f,0),.029f,.036f,14);glassMesh=Shaped(b);}Part(glassMesh,35,Vector3.zero);Part(Froth(),34,Vector3.up*.055f);break;
-                default:if(forkMesh==null){var b=new MapBuilder();b.Rod(new Vector3(0,0,-.07f),new Vector3(0,0,.07f),.0035f,.0025f,6);b.Box(-.011f,.011f,-.0015f,.0015f,.07f,.115f,true);forkMesh=Shaped(b);}Part(forkMesh,32,Vector3.zero);break;
+                default:if(forkMesh==null){var b=new MapBuilder();b.Rod(new Vector3(0,0,-.07f),new Vector3(0,0,.07f),.0035f,.0025f,6);b.Box(-.011f,.011f,-.0014f,.0014f,.07f,.084f,true);for(int i=0;i<4;i++){float x=-.0093f+i*.0062f;b.Rod(new Vector3(x,0,.083f),new Vector3(x,.002f,.118f),.0015f,.0008f,5);}forkMesh=Shaped(b);}Part(forkMesh,32,Vector3.zero);break;
             }
         }
         private Mesh frothMesh;
@@ -82,19 +82,19 @@ namespace VectorLab.Research
         {
             bool table=q.Act==CityLife.Act.Table&&q.Seat>.5&&q.Eats;var pub=q.Aim==CityLife.Aim.Pub;
             int thing=still?0:table?pub?4:q.Aim==CityLife.Aim.Coffee?3:5:q.Load==CityLife.Load.Box?1:q.Load==CityLife.Load.Pack?2:q.Load==CityLife.Load.Cup&&!umbrella&&q.Act!=CityLife.Act.Lock&&!q.Within?3:0;
-            Show(d,thing);if(thing==0||thing==2)return;var pose=PoseOf(d);
+            Show(d,thing);if(thing==0)return;if(thing==2){HandHold.Hangs(d.Look,LeftOf(d),turns,pelvis,out var by,out var across);d.Thing.localPosition=by+Vector3.down*.055f;d.Thing.localRotation=Quaternion.LookRotation(across);return;}var pose=PoseOf(d);
             if(thing==1)
             {
-                var at=pelvis+new Vector3(0,.14f,.335f);foreach(bool left in new[]{true,false})pose.Hand(turns,pelvis,at+new Vector3(left?-.175f:.175f,-.10f,-.055f),1,left);d.Thing.localPosition=at;d.Thing.localRotation=Quaternion.identity;return;
+                var at=pelvis+new Vector3(0,.14f,.335f);HandHold.Box(d.Look,pose,LeftOf(d),RightOf(d),turns,pelvis,at,.19f);d.Thing.localPosition=at;d.Thing.localRotation=Quaternion.identity;return;
             }
             // From the table to the mouth and back, or before the chest on the way.
             Vector3 rest=pelvis+(table?new Vector3(.17f,.27f,.36f):new Vector3(.19f,.20f,.27f));double every=table?thing==5?4.6:8.5:17,t=(clock+q.Look*1.7)%every;float up=(float)(t<.9?t/.9:t<1.9?1:t<2.8?(2.8-t)/.9:0);up=up*up*(3-2*up);if(table)up*=(float)Math.Max(0,Math.Min(1,(q.Seat-.8)*5));
             if(up>0&&thing==5)turns[(int)TownPeople.Bone.Spine1]=TownPeople.Turn.About(0,7*up)*turns[(int)TownPeople.Bone.Spine1];
             var fit=WornBy(d).Fit;var head=TownPeople.Reach(d.Look,turns,pelvis,TownPeople.Bone.Head,out var turned);var mouth=head+turned*(fit.Mouth-d.Look.Joints[(int)TownPeople.Bone.Head]);
             var hold=Vector3.Lerp(rest,mouth+new Vector3(.02f,thing==5?-.02f:-.035f,thing==5?.09f:.045f),up);
-            // The wrist lies behind and beside of what the fingers hold.
-            pose.Hand(turns,pelvis,hold+new Vector3(.055f,-.035f,-.075f),1);var hand=TownPeople.Reach(d.Look,turns,pelvis,TownPeople.Bone.RightHand,out _);d.Thing.localPosition=hand-new Vector3(.055f,-.035f,-.075f);
-            d.Thing.localRotation=thing==5?Quaternion.LookRotation(Vector3.Lerp(new Vector3(-.3f,-.35f,.9f),new Vector3(-.35f,.12f,-.9f),up)):Quaternion.Euler(-48*up,0,0);
+            // Upright between fingers and thumb, tipped to drink; a fork points out of the fist, down to the plate or into the mouth.
+            var axis=thing==5?Vector3.Lerp(new Vector3(-.45f,-.62f,.64f),new Vector3(-.62f,.10f,-.78f),up).normalized:Quaternion.Euler(-48*up,0,0)*Vector3.up;var fingers=thing==5?Vector3.Lerp(new Vector3(-.75f,-.1f,-.5f),new Vector3(-.5f,.6f,.3f),up):Vector3.Lerp(new Vector3(-.62f,0,.78f),new Vector3(-.88f,.1f,.40f),up);
+            HandHold.Round(d.Look,pose,RightOf(d),turns,pelvis,hold,axis,fingers.normalized,thing==5?.006f:.036f,1,out var held,out var way);d.Thing.localPosition=held;d.Thing.localRotation=thing==5?Quaternion.LookRotation(way):Quaternion.FromToRotation(Vector3.up,way);
         }
         // Drink in the legs: the body rolls over the feet.
         private void Reel(CityLife.Person q)

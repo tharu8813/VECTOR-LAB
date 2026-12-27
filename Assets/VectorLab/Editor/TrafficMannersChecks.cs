@@ -46,8 +46,8 @@ namespace VectorLab
         {
             var life=new CityLife();life.Player.Position=new TrafficVector(4000,4000);var field=SpatialCityScenery.CreateField();var hits=new int[8];int stood=0,filled=0,finished=0;var on=new Dictionary<int,TrafficErrand>();
             var parked=life.Cars.FindAll(c=>c.Parked);double long_=0;string where="";double lowest=9;var touched=new HashSet<string>();int horns=0;
-            // Eight minutes, and longer when few have come to a pump by then: that is left to chance.
-            for(int i=0;i<480/CityLife.Dt||i<1000/CityLife.Dt&&filled<=(SpatialCity.Seoul?1:3);i++)
+            // Eight minutes, and longer when few have come to a pump or back to their cars by then: that is left to chance.
+            for(int i=0;i<480/CityLife.Dt||i<1000/CityLife.Dt&&(filled<=(SpatialCity.Seoul?1:3)||finished<=(SpatialCity.Seoul?4:15));i++)
             {
                 life.Step();foreach(var car in life.Cars)
                 {

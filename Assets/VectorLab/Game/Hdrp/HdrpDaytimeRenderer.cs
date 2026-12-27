@@ -24,6 +24,7 @@ namespace VectorLab.Game
         private ShadowsMidtonesHighlights lift;
         private Vignette corners;
         private FilmGrain grain;
+        private Tonemapping curve;private SplitToning split;
         // Values tried from the command line: -vector-look exposure=-1,haze=2000
         private static System.Collections.Generic.Dictionary<string,float> tried;
         internal static float Knob(string name,float set)
@@ -76,10 +77,15 @@ namespace VectorLab.Game
         private static float Veiled(in SpatialSkyClock.Look look,float cover)=>cover*(1-(float)SpatialSkyClock.Smooth((look.SunHeight-5)/20));
         private static float Dusk(in SpatialSkyClock.Look look,float cover)=>Veiled(look,cover)*(float)SpatialSkyClock.Smooth((look.SunHeight+6)/5);
         private float hourExposure,eyes;
+        private SpatialSkyClock.Look shown=SpatialSkyClock.At(SpatialSkyClock.DayHour);private float shownCover;
         private void Expose(in SpatialSkyClock.Look look,float cover)
         {
             // The first clouds take little light, so the camera opens later than they come.
-            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f))+(Knob("exposure",-.4f)+.35f*(float)SpatialSkyClock.Smooth((look.SunHeight-45)/15))*High(look)*(1-cover);exposure.fixedExposure.Override(hourExposure+eyes);
+            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f))+(Knob("exposure",-.55f)+.35f*(float)SpatialSkyClock.Smooth((look.SunHeight-45)/15))*High(look)*(1-cover)+(Knob("exposurelow",-.5f)*(1-High(look))*(1-look.Dark)+Knob("exposurenight",-.05f)*look.Dark
+                // Just after sunset the sky is still far brighter than the streets: exposed for the sky, as one would take the picture.
+                // Clouds with a body leave more of the low sky blue and give the streets less light than painted ones.
+                +(HdrpGraphicsPreset.SolidClouds?Knob("solidlow",-.8f):0)*Mathf.Exp(-Mathf.Pow(((float)look.SunHeight-9)/6,2))
+                +Knob("afterglow",1.7f)*Mathf.Exp(-Mathf.Pow(((float)look.SunHeight+2.6f)/2.6f,2)))*(1-cover);exposure.fixedExposure.Override(hourExposure+eyes);
         }
         public void Eyes(float stops)
         {if(exposure==null||Mathf.Abs(stops-eyes)<.002f)return;eyes=stops;exposure.fixedExposure.Override(hourExposure+eyes);}
@@ -178,14 +184,19 @@ namespace VectorLab.Game
             grade=cloudProfile.Add<ColorAdjustments>();balance=cloudProfile.Add<WhiteBalance>();
             // Air with dust in it: pale at the horizon, and light from the ground.
             air=cloudProfile.Add<PhysicallyBasedSky>();lift=cloudProfile.Add<ShadowsMidtonesHighlights>();corners=cloudProfile.Add<Vignette>();grain=cloudProfile.Add<FilmGrain>();
-            corners.intensity.Override(Knob("vignette",.2f));corners.smoothness.Override(.5f);grain.type.Override(FilmGrainLookup.Medium1);grain.intensity.Override(Knob("grain",.14f));grain.response.Override(.8f);
+            // The curve of a camera and not that of a cinema: greys stay neutral, white walls get white and the sky keeps its blue.
+            curve=cloudProfile.Add<Tonemapping>();curve.mode.Override(TonemappingMode.Custom);curve.toeStrength.Override(Knob("toe",.42f));curve.toeLength.Override(Knob("toelength",.42f));curve.shoulderStrength.Override(Knob("shoulder",.72f));
+            curve.shoulderLength.Override(Knob("shoulderlength",2.2f));curve.shoulderAngle.Override(Knob("shoulderangle",.25f));curve.gamma.Override(1);split=cloudProfile.Add<SplitToning>();AirAndFilm.Begin();
+            corners.intensity.Override(Knob("vignette",.16f));corners.smoothness.Override(.5f);grain.type.Override(FilmGrainLookup.Medium1);grain.response.Override(.8f);
             cloudVolume=new GameObject("Clouds").AddComponent<Volume>();cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
             closedProfile=ScriptableObject.CreateInstance<VolumeProfile>();closedProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
             closedVolume=new GameObject("Closed sky").AddComponent<Volume>();closedVolume.isGlobal=true;closedVolume.priority=25;closedVolume.sharedProfile=closedProfile;
         }
         private void ShowClouds(in SpatialSkyClock.Look look,float cover)
         {
-            if(cloudVolume==null)return;
+            if(cloudVolume==null)return;shown=look;shownCover=cover;
+            // With the sun low only the sky lights a street; what the walls throw to each other was far too little and shade went black.
+            float low=(1-High(look))*(float)SpatialSkyClock.Smooth((look.SunHeight+7)/6);if(Mathf.Abs(low-lowSun)>.004f||low==0&&lowSun!=0){lowSun=low;Bounce();}
             closedVolume.weight=cover>0?1:0;
             Shader.SetGlobalFloat("_VectorWind",1.3f*cover); // Leaves and grass sway harder under a front.
             Shader.SetGlobalFloat("_VectorRain",Mathf.Clamp01(cover*1.4f)); // Drops stand on the paint of the cars.
@@ -196,15 +207,32 @@ namespace VectorLab.Game
             solid.altitudeRange.Override(Mathf.Lerp(1800,2600,cover));solid.shadowOpacity.Override(Knob("cloudshade",.35f)*(1-cover));
             clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
             float high=High(look)*(1-cover);
-            air.aerosolDensity.Override(Mathf.Lerp(.0119f,Knob("dust",.045f),high));air.colorSaturation.Override(Mathf.Lerp(1,Knob("skycolor",.8f),high));
+            air.aerosolDensity.Override(Mathf.Lerp(.0119f,Knob("dust",.020f),high));air.colorSaturation.Override(Mathf.Lerp(1,Knob("skycolor",1),high));
             air.groundTint.Override(Color.Lerp(new Color(.12f,.10f,.09f),new Color(.36f,.34f,.31f)*Knob("ground",1),high));air.exposure.Override(Knob("sky",.15f)*high);
-            float raise=Knob("lift",.02f)*high,cool=Knob("cool",0)*high;lift.shadows.Override(new Vector4(1,1,1+cool,raise));lift.midtones.Override(new Vector4(1,1,1,Knob("mid",0)*high));lift.highlights.Override(new Vector4(1,1,1,Knob("top",0)*high));
+            float raise=Knob("lift",.03f)*high,cool=Knob("cool",-.01f)*high;lift.shadows.Override(new Vector4(1,1,1+cool,raise));lift.midtones.Override(new Vector4(1,1,1,Knob("mid",0)*high));lift.highlights.Override(new Vector4(1,1,1,Knob("top",0)*high));
             // The disc of a high sun is so bright that its glow would cover the whole picture; low suns and lamps keep theirs.
             glow.intensity.Override(Knob("bloom",.2f)*Mathf.Lerp(1,Knob("bloomday",.28f),Mathf.Clamp01((float)look.SunHeight/4)));
             // Equal steps of cover add equal amounts of mist.
-            haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",1250),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
+            haze.meanFreePath.Override(1/Mathf.Lerp(1/Mathf.Lerp(3200,Knob("haze",4200),high),1/420f,cover));haze.maximumHeight.Override(Mathf.Lerp(320,400,cover));haze.maxFogDistance.Override(Mathf.Lerp(8000,6000,cover));
             haze.enableVolumetricFog.Override(HdrpGraphicsPreset.Shafts);ShowMist(HdrpGraphicsPreset.Mist);haze.anisotropy.Override(.55f);haze.albedo.Override(new Color(.95f,.96f,1));haze.denoisingMode.Override(FogDenoisingMode.Both);haze.globalLightProbeDimmer.Override(.8f);haze.sliceDistributionUniformity.Override(.6f);
-            grade.contrast.Override(Mathf.Lerp(Mathf.Lerp(6,Knob("contrast",3),high),4,cover));grade.saturation.Override(Mathf.Lerp(Mathf.Lerp(4,Knob("saturation",-8),high),-22,cover)-15*Dusk(look,cover));balance.temperature.Override(-14*cover-20*Dusk(look,cover));
+            Develop(look,cover,high);
+        }
+        // Colours and air of the hour. Day: clean white light and blue shade. Low sun: gold against a cool, slightly violet shade.
+        // Night: deep blue over warm lamps, with the glow of the city along the horizon.
+        private void Develop(in SpatialSkyClock.Look look,float cover,float high)
+        {
+            float dark=look.Dark,gold=(1-High(look))*(1-dark)*(1-cover),clear=1-cover;
+            grade.contrast.Override(Knob("contrast",10)*high+Knob("contrastlow",8)*gold+Knob("contrastnight",10)*dark*clear+6*cover);
+            grade.saturation.Override(Knob("saturation",4)*high+Knob("saturationlow",7)*gold+Knob("saturationnight",10)*dark*clear-14*cover*(1-dark)-15*Dusk(look,cover));
+            balance.temperature.Override((HdrpGraphicsPreset.SolidClouds?Knob("warmbody",4):Knob("warm",-3))*high+(HdrpGraphicsPreset.SolidClouds?Knob("warmsolid",-8):Knob("warmlow",-28))*gold+Knob("warmnight",-6)*dark*clear-10*cover-20*Dusk(look,cover));balance.tint.Override(Knob("tint",3)*high+Knob("tintlow",5)*gold);
+            Color Tone(Vector3 day,Vector3 low,Vector3 night){var v=Vector3.one*.5f+(day*high+low*gold+night*dark*clear)*Knob("split",1);return new Color(v.x,v.y,v.z);}
+            split.shadows.Override(Tone(new Vector3(-.02f,0,.03f),new Vector3(-.03f,-.01f,.06f),new Vector3(-.04f,0,.06f)));split.highlights.Override(Tone(new Vector3(.01f,.004f,-.012f),new Vector3(.04f,.008f,-.03f),new Vector3(.03f,.01f,-.02f)));split.balance.Override(-10);
+            grain.intensity.Override(Mathf.Lerp(Knob("grain",.07f),Knob("grainnight",.16f),dark));
+            // Shares of red, green and blue that a metre of clear air takes, far stronger than on a mountain: this is the damp air of a river city.
+            float blue=Knob("airblue",1)*Mathf.Lerp(1,.45f,cover)*Mathf.Lerp(1,.35f,dark),glow=look.Lamps*dark*Knob("cityglow",1)*(inTown?1:.35f)*(1+.8f*cover);
+            AirAndFilm.Show(new AirAndFilm.Look{Clear=new Vector3(.00007f,.00015f,.00031f)*blue,Dust=Mathf.Lerp(Mathf.Lerp(.00022f,Knob("airdust",.00012f),High(look)),.0004f,cover),
+                Tint=Vector3.Lerp(Vector3.one,new Vector3(.86f,.95f,1.08f),high),Light=Mathf.Lerp(Knob("airlightlow",.72f),Knob("airlight",.9f),High(look)),City=new Vector3(.74f,.44f,.27f)*glow,CityHigh=7,DustHigh=260,From=25,
+                Contrast=Knob("local",.16f),Rim=Knob("halation",.25f)*Mathf.Lerp(.6f,1,Mathf.Max(dark,gold)),RimFrom=Mathf.Lerp(1.6f,.7f,dark)});
         }
         // How finely and how far the light in the mist is worked out; the middle one is what the pipeline balances by itself.
         private void ShowMist(Menu.DetailLevel level)
@@ -228,17 +256,19 @@ namespace VectorLab.Game
                 wet.Mask=wetMask=new RenderTexture(soaked.width,soaked.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Wet road",useMipMap=true,autoGenerateMips=true,wrapModeU=soaked.wrapModeU,wrapModeV=soaked.wrapModeV,filterMode=FilterMode.Trilinear,anisoLevel=12};
             puddles.SetVector("_Wet",new Vector4(film,puddle,dry,0));Graphics.Blit(soaked,wetMask,puddles);wet.State=state;return wetMask;
         }
-        private IndirectLightingController bounce;private bool inTown;
+        private IndirectLightingController bounce;private bool inTown;private float lowSun;
         public void Streets(bool town)
         {
             if(!FindSky()||cloudProfile==null)return;
             if(bounce==null){bounce=cloudProfile.Add<IndirectLightingController>();}
-            inTown=town;Bounce();
+            inTown=town;Bounce();Develop(shown,shownCover,High(shown)*(1-shownCover));
         }
         // The picture settings may change after the map is there.
         private void Bounce()
         {
-            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Knob("bounce",HdrpGraphicsPreset.Bounced?1.8f:1.45f):1);
+            // The sky's own light leaves out clouds with a body, which in truth fill the shade of a street with white light.
+            float filled=HdrpGraphicsPreset.SolidClouds?Knob("filled",2f):1,filledLow=HdrpGraphicsPreset.SolidClouds?1.3f:1;
+            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Mathf.Lerp(Knob("bounce",HdrpGraphicsPreset.Bounced?1.8f:1.45f)*filled,Knob("bouncelow",HdrpGraphicsPreset.Bounced?3.2f:2.6f)*filledLow,lowSun):1);
         }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);
@@ -290,11 +320,12 @@ namespace VectorLab.Game
         }
         public void Release()
         {
+            AirAndFilm.End();
             if(sun!=null){Show(SpatialSkyClock.At(SpatialSkyClock.DayHour),0);sunData.EnableShadows(true);}
             foreach(var part in new Component[]{moon,volume,cloudVolume,closedVolume})if(part!=null)Object.Destroy(part.gameObject);
             foreach(var part in new Object[]{profile,cloudProfile,closedProfile,cloudMap,rainMap,puddles,beam,spread,tall})if(part!=null)Object.Destroy(part);
             foreach(var wet in wetPictures.Values)if(wet.Mask!=null){wet.Mask.Release();Object.Destroy(wet.Mask);}wetPictures.Clear();beam=spread=tall=null;
-            sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;air=null;lift=null;corners=null;grain=null;
+            sun=moon=null;sunData=moonData=null;volume=cloudVolume=closedVolume=null;profile=cloudProfile=closedProfile=null;exposure=null;clouds=null;haze=null;grade=null;balance=null;bounce=null;air=null;lift=null;corners=null;grain=null;curve=null;split=null;
             cloudMap=rainMap=null;puddles=null;
         }
     }

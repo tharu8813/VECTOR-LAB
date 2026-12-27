@@ -25,7 +25,7 @@ namespace VectorLab.Research
         private readonly int[] lit=new int[4];
         private void ShowRooms(Vector3 eye,bool jump,float lamps)
         {
-            ShowTower(eye);if(!roomsKnown)
+            ShowTower(eye);ShowWays(eye);if(!roomsKnown)
             {
                 roomsKnown=true;var shader=Resources.Load<Shader>("VectorLabShopRoom");var picture=Resources.Load<Texture2D>("Surfaces/Goods");
                 if(shader!=null&&shader.isSupported&&picture!=null){roomLook=new Material(shader){name="Shop room"};roomLook.SetTexture("_MainTex",picture);roomLook.SetFloat("_Glow",shopGlow);materials.Add(roomLook);
@@ -48,8 +48,8 @@ namespace VectorLab.Research
             {
                 var r=all[i];var m=r.Middle;float dx=m.x-eye.x,dz=m.z-eye.z,d=dx*dx+dz*dz,far=r.Y<-1&&eye.y<.5f?100:farRoom;if(d>far*far)continue;
                 if(left>0&&!near.ContainsKey(i)){left--;near.Add(i,Begin(r));}
-                // The nearest first.
-                if(ShopLightsEnabled&&lamps>0&&Math.Abs(r.Y)<1)for(int k=0;k<lit.Length;k++)if(lit[k]<0||d<Flat(all[lit[k]].Middle,eye)){for(int q=lit.Length-1;q>k;q--)lit[q]=lit[q-1];lit[k]=i;break;}
+                // The nearest first (skip vacant shops whose lights are off).
+                if(ShopLightsEnabled&&lamps>0&&Math.Abs(r.Y)<1&&r.Fit!=ShopRooms.Fit.Vacant)for(int k=0;k<lit.Length;k++)if(lit[k]<0||d<Flat(all[lit[k]].Middle,eye)){for(int q=lit.Length-1;q>k;q--)lit[q]=lit[q-1];lit[k]=i;break;}
             }
             if(jump)foreach(var pair in near)if(pair.Value.Work!=null){pair.Value.Work.Wait();Enter(pair.Key,pair.Value);}
             for(int k=0;k<shopLights.Length;k++)
@@ -61,7 +61,7 @@ namespace VectorLab.Research
             }
         }
         // Apart from the loop: what it keeps for the other thread would be made for every shop and frame.
-        private static NearRoom Begin(SpatialCityScenery.ShopSpace r)=>new NearRoom{Work=Task.Run(()=>{var made=r.Fill();return (made.Mesh.ToMesh(),made.Signs.Corners>0?made.Signs.ToMesh():null,made.Boards.Corners>0?made.Boards.ToMesh():null);})};
+        private static NearRoom Begin(SpatialCityScenery.ShopSpace r)=>new NearRoom{Work=Task.Run(()=>{var made=r.Fill().Settle();return (made.Mesh.ToMesh(),made.Signs.Corners>0?made.Signs.ToMesh():null,made.Boards.Corners>0?made.Boards.ToMesh():null);})};
         private static float Flat(Vector3 a,Vector3 b){float x=a.x-b.x,z=a.z-b.z;return x*x+z*z;}
         private void Enter(int number,NearRoom n)
         {

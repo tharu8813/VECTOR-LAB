@@ -23,11 +23,11 @@ namespace VectorLab.Research
         private int shopVisits,talks,spent;
         private string speech="";
         private const int MachineGoods=8;
-        private static readonly int[][] ShopPrices={new[]{1500,1800,1000},new[]{4500,5000,6500},new[]{15000,7000,12000},new[]{9000,10000,8500},null,new[]{0,0,0},new[]{5000,8000,6000},new[]{5000,2000,1500},new[]{1500,1200,1600}};
+        private static readonly int[][] ShopPrices={new[]{1500,1800,1000},new[]{4500,5000,6500},new[]{15000,7000,12000},new[]{9000,10000,8500},null,new[]{0,0,0},new[]{5000,8000,6000},new[]{5000,2000,1500},new[]{1500,1200,1600},new[]{18000,9000,2000}};
         // c cold tin, h hot cup, b bottle in the hand; e eaten there, k kept, w worn.
-        private static readonly string[] ShopKinds={"ecb","hhe","kkk","eee",null,"www","kkk","kkb","ccc"};
+        private static readonly string[] ShopKinds={"ecb","hhe","kkk","eee",null,"www","kkk","kkb","ccc","kkk"};
         private static readonly Color[] TinColours={new Color(.70f,.05f,.05f),new Color(.30f,.16f,.08f),new Color(.10f,.32f,.68f)};
-        private bool PlacesHold=>InShop||mending||walkTo!=null||sitShare>0||Getting||seatOn!=null||cprOn;
+        private bool PlacesHold=>InShop||ShopUiOpen||mending||walkTo!=null||sitShare>0||Getting||seatOn!=null||cprOn;
 
         // ---- A list to choose from: goods, an estimate, answers ----
 
@@ -39,19 +39,26 @@ namespace VectorLab.Research
         private bool InShop=>onChoice!=null;
         private const int ChoiceColumns=4;
         private bool ManyChoices{get{int n=0;foreach(var c in choices)if(!c.Plain)n++;return n>6;}}
-        private void Ask(string title,Action<int> pick,Action end){panelFill=null;choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
-        private void EndAsk(){var end=onChoiceEnd;onChoice=null;onChoiceEnd=null;end?.Invoke();}
+        private void Ask(string title,Action<int> pick,Action end){panelFill=null;bagShown=false;choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
+        private void EndAsk(){bagShown=false;var end=onChoiceEnd;onChoice=null;onChoiceEnd=null;end?.Invoke();}
         private void Choose(bool pressed)
         {
-            bool pad=gamepadEnabled&&gamepadArmed;float side=pad?PadAxis(0,0):0;int by=(KeyPressed(DriveKey.Right)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
+            if(BagOpen){StepBag(pressed);return;}
+            bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
+            float side=pad?PadAxis(0,0)+DPad(5):0;int by=(KeyPressed(DriveKey.Right)||Input.GetKeyDown(KeyCode.RightArrow)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||Input.GetKeyDown(KeyCode.LeftArrow)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
             footWish=default;footRun=false;if(by!=0){do choice=(choice+by+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);}
-            float rise=pad?PadAxis(0,1):0;int down=(KeyPressed(DriveKey.Reverse)||rise>.6f&&choiceRise<=.6f?1:0)-(KeyPressed(DriveKey.Forward)||rise<-.6f&&choiceRise>=-.6f?1:0);choiceRise=rise;
+            float rise=pad?PadAxis(0,1)-DPad(6):0;int down=(KeyPressed(DriveKey.Reverse)||Input.GetKeyDown(KeyCode.DownArrow)||rise>.6f&&choiceRise<=.6f?1:0)-(KeyPressed(DriveKey.Forward)||Input.GetKeyDown(KeyCode.UpArrow)||rise<-.6f&&choiceRise>=-.6f?1:0);choiceRise=rise;
             if(ManyChoices)
             {
                 // Several rows: up and down go to the button above and below.
                 if(down!=0){var open=new List<int>();for(int i=0;i<choices.Count;i++)if(!choices[i].Plain)open.Add(i);int at=open.IndexOf(choice)+down*ChoiceColumns;if(at>=open.Count&&open.IndexOf(choice)/ChoiceColumns<(open.Count-1)/ChoiceColumns)at=open.Count-1;if(at>=0&&at<open.Count){choice=open[at];FootNoise(FootSound.Kind.Click,.10f);}}
             }
-            else if(KeyPressed(DriveKey.Reverse)){EndAsk();return;}
+            else if(down!=0)
+            {
+                do choice=(choice+down+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);
+            }
+            if(!menuCheck&&pad&&PadButtonDown(0,1)){EndAsk();return;}
+            if(!menuCheck&&(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||pad&&PadButtonDown(0,0)))pressed=true;
             if(!pressed)return;if(choice==choices.Count-1)EndAsk();else onChoice(choice);
         }
         // A card is held to the reader; the bank sends a message at once, as it does here.
@@ -67,11 +74,14 @@ namespace VectorLab.Research
         private bool UpdatePlaces(bool pressed)
         {
             float dt=Mathf.Min(Time.deltaTime,.1f);placeNow=PlaceAct.None;placeNear=null;personNear=null;footView.Stoop=0;
+            if(foot!=null&&boardWay==0&&(!CityActive||cityLife==null)&&BagAlone(pressed))return true;
             if(!CityActive||cityLife==null||foot==null||footView==null||boardWay!=0)return false;
             if(foot.State!=FootPlayer.Doing.Upright){ReleasePlaces();sitting=false;sitShare=0;footView.Seat=0;return false;}
             VenueTick(dt);StepTower(dt);if(speechUntil>0&&cityLife.World.Time>speechUntil)speechUntil=-1;
             if(biteTime<0&&!cartOut&&!cprOn)Drink(dt);else if(reachFor<=0&&biteTime>=0)drinkTime=-1;if(reachFor>0)reachFor-=dt;if(walkTo!=null){footWish=default;WalkOn(dt);return true;}
+            StepKioskZoom(dt);
             if(mending){footWish=default;return true;}
+            if(ShopUiOpen){StepShopUi(pressed);return true;}
             if(InShop){if(personSpeaks!=null&&talking)Listen();Choose(pressed);return true;}
             if(SeatStep(dt,pressed)||CprStep(dt,pressed))return true;if(trayAt==TrayAt.Hands)placeAim=new Vector3(.17f,.99f,.36f);
             if(sitShare>0||sitting){Sit(dt,pressed);return true;}
@@ -329,7 +339,7 @@ namespace VectorLab.Research
         private bool DrawPlaces(float w,float h)
         {
             if(speechUntil>0&&personSpeaks!=null&&drivingCamera!=null)DrawSpeech(w,h);
-            DrawVenueNote(w);if(InShop){DrawChoices(w,h);return true;}if(towerText!=null&&!mending){if(towerTells)Tell(w,h,towerText);else Prompt(w,h,towerText);return true;}
+            DrawVenueNote(w);if(ShopUiOpen){DrawShopUi(w,h);return true;}if(InShop){DrawChoices(w,h);return true;}if(towerText!=null&&!mending){if(towerTells)Tell(w,h,towerText);else Prompt(w,h,towerText);return true;}
             string prompt=mending||walkTo!=null?null:VenuePrompt();if(prompt!=null){Prompt(w,h,prompt);return true;}if(seatOn!=null)return true;
             if(sitting&&sitShare>=1){Prompt(w,h,PlayerText("Place.Stand"));return true;}
             if(walkTo!=null)return true;if(placeNow==PlaceAct.None||mending)return false;
@@ -365,7 +375,7 @@ namespace VectorLab.Research
             ReleaseVenues();ReleaseTower();onChoice=null;onChoiceEnd=null;sitting=talking=shopView=false;sitShare=0;walkTo=null;walkWay.Clear();walkEnd=null;speechUntil=-1;personSpeaks=personNear=null;placeNow=PlaceAct.None;reachFor=0;DropDrink();if(cityView!=null)cityView.PlayersDoor=-1;
         }
         private void ReleasePlaceThings()
-        {foreach(var list in drinkMeshes.Values)foreach(var m in list)if(m!=null)Destroy(m);drinkMeshes.Clear();ForgetVenues();foreach(var m in foodMeshes.Values)if(m!=null)Destroy(m);foodMeshes.Clear();foreach(var m in placeMaterials.Values)if(m!=null)Destroy(m);placeMaterials.Clear();}
+        {ReleaseBag();foreach(var list in drinkMeshes.Values)foreach(var m in list)if(m!=null)Destroy(m);drinkMeshes.Clear();ForgetVenues();foreach(var m in foodMeshes.Values)if(m!=null)Destroy(m);foodMeshes.Clear();foreach(var m in placeMaterials.Values)if(m!=null)Destroy(m);placeMaterials.Clear();}
 
         // ---- For checks and pictures ----
 
@@ -404,10 +414,23 @@ namespace VectorLab.Research
                 var bench=First(p=>p.Kind==SpatialCityPlaces.Kind.Bench&&(k==0||p.Id%5==0));if(k==0)yield return To(bench,150);else break;MenuCheckRequire(placeNow==PlaceAct.Bench,"At a bench: "+placeNow);
                 placeScript=true;for(int end=completed+120*6;completed<end&&sitShare<1;)yield return null;MenuCheckRequire(sitShare>=1,"Sits");yield return PlacePicture(folder,"places-09-bench");placeScript=true;yield return Wait(1.6f);MenuCheckRequire(sitShare<=0&&!sitting,"Stands again");
             }
-            // A cafe: the door opens by itself, one walks in and orders at the counter; the visits of VenuesCheck go on from there.
-            var cafe=First(p=>p.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)p.Room.Fit==ShopRooms.Fit.Cafe);yield return To(cafe,25);yield return Wait(1);MenuCheckRequire(cityView.DoorOpen(cafe.Id)>.5f,"The door opens");yield return PlacePicture(folder,"places-10-door");
+            // A cafe: one pushes the door open by hand, walks in and orders at the counter; the visits of VenuesCheck go on from there.
+            var cafe=First(p=>p.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)p.Room.Fit==ShopRooms.Fit.Cafe);yield return To(cafe,62);
+            // From outside and, further down, from inside: the hand is on the shut door first, then the door goes with it.
+            System.Collections.IEnumerator Through(TrafficVector way,string name)
+            {
+                footScript=(default,false);foot.Position=foot.Before=new TrafficVector(cafe.Door.x,cafe.Door.z)-way*1.9;foot.Heading=foot.HeadingBefore=way.Angle;footCamera.Behind(foot.Heading);footCamera.Turn(62,6);footCamera.Hold=1e6f;yield return Wait(3);MenuCheckRequire(cityView.DoorOpen(cafe.Id)<.05f,"Shut before "+name);
+                double Left()=>TrafficVector.Dot(new TrafficVector(cafe.Door.x,cafe.Door.z)-foot.Position,way);int shot=0;float early=0;
+                foreach(double at in new[]{.60,.45,.25,.05,-.35})
+                {
+                    footScript=(way,false);for(int end=completed+120*5;completed<end&&Left()>at;){if(footView.PressShare<.9f)early=Mathf.Max(early,Left()>0?cityView.DoorOpen(cafe.Id):0);yield return null;}footScript=(default,false);
+                    MenuCheckRequire(Left()<=at,"Gets to the door "+name);Debug.Log(FormattableString.Invariant($"VECTOR LAB PLACES | {name} {Left():F2} m, hand {footView.PressShare:F2} {(footView.PressLeft?"left":"right")}, door {cityView.DoorOpen(cafe.Id):F2}"));yield return PlacePicture(folder,"places-10-"+name+"-"+shot++);
+                }
+                MenuCheckRequire(early<.12f&&cityView.DoorOpen(cafe.Id)>.5f,"The hand opens the door "+name+": "+early+" "+cityView.DoorOpen(cafe.Id));
+            }
+            var into=new TrafficVector(cafe.Way.x,cafe.Way.z).Normalized;yield return Through(into,"in");
             footScript=(new TrafficVector(cafe.Way.x,cafe.Way.z).Normalized,false);for(int end=completed+120*6;completed<end&&!(inRoom>=0&&indoor.Rooms[0].Holds(foot.Position.X,foot.Position.Z,-.6f));)yield return null;footScript=(default,false);MenuCheckRequire(inRoom>=0,"Inside");yield return Wait(.6f);yield return PlacePicture(folder,"places-11-inside");
-            footScript=(new TrafficVector(-cafe.Way.x,-cafe.Way.z).Normalized,false);yield return Wait(2.4f);footScript=(default,false);MenuCheckRequire(inRoom<0,"Out again");yield return To(First(p=>p.Kind==SpatialCityPlaces.Kind.Vending),70);yield return Wait(3);MenuCheckRequire(cityView.DoorOpen(cafe.Id)<.05f,"The door closes");
+            footScript=(new TrafficVector(-cafe.Way.x,-cafe.Way.z).Normalized,false);yield return null;yield return Through(into*-1,"out");footScript=(into*-1,false);yield return Wait(1.5f);footScript=(default,false);MenuCheckRequire(inRoom<0,"Out again");yield return To(First(p=>p.Kind==SpatialCityPlaces.Kind.Vending),70);yield return Wait(3);MenuCheckRequire(cityView.DoorOpen(cafe.Id)<.05f,"The door closes");
             if(!drinkEmpty)drinkTime=28.4f;yield return Wait(.6f);MenuCheckRequire(drinkEmpty,"Empty");BinNear(out _);if(townBins.Count>0){var near=townBins[0];foreach(var b in townBins)if((b-FootAt).sqrMagnitude<(near-FootAt).sqrMagnitude)near=b;
                 foreach(var side in new[]{Vector3.left,Vector3.right,Vector3.back,Vector3.forward}){var q=near+side*.9f;if(SpatialCity.Curb(q.x,q.z,out _,out _)>-.3)continue;foot.Position=foot.Before=new TrafficVector(q.x,q.z);yield return Wait(.3f);if(placeNow==PlaceAct.Bin)break;}
                 MenuCheckRequire(placeNow==PlaceAct.Bin,"At a bin: "+placeNow);placeScript=true;yield return Wait(.45f);yield return PlacePicture(folder,"places-11-bin");yield return Wait(1);MenuCheckRequire(!drinkEmpty&&drinkToss<0,"Thrown away");}

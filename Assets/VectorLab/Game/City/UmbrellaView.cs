@@ -36,8 +36,8 @@ namespace VectorLab.Research
             return item;
         }
         // In the raised hand of somebody, in the frame of the figure.
-        public static void Hold(Transform umbrella,TownPeople.Person who,TownPeople.Turn[] turns,Vector3 pelvis)
-        {CityUmbrellas.Hold(who,turns,pelvis,out var palm,out var way);umbrella.localPosition=palm;umbrella.localRotation=Quaternion.FromToRotation(Vector3.up,way);}
+        public static void Hold(Transform umbrella,TownPeople.Person who,TownPeople.Turn[] turns,Vector3 pelvis,bool own=false)
+        {CityUmbrellas.Hold(who,turns,pelvis,out var palm,out var way,own);umbrella.localPosition=palm;umbrella.localRotation=Quaternion.FromToRotation(Vector3.up,way);}
     }
 }
 #endif

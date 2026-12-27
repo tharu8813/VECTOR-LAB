@@ -171,7 +171,7 @@ namespace VectorLab.Game.Traffic
                 var points=new List<TrafficVector>(Curve(a,a+d*(swing*.5),near-d*(swing*.5),near,12));
                 for(int k=1;k<16;k++){double t=Math.PI*k/16;points.Add(c+right*(r*Math.Cos(t))+d*(r*Math.Sin(t)));}
                 points.AddRange(Curve(far,far-d*(swing*.5),b+d*(swing*.5),b,12));
-                AddConnector(network,x,incoming[i],outgoing[i],points.ToArray(),TurnKind.Left,priority);
+                AddConnector(network,x,incoming[i],outgoing[i],points.ToArray(),TurnKind.Left,priority);if(round.Radius>0)network.Lanes[network.Lanes.Count-1].Loops=true;
             }
         }
 

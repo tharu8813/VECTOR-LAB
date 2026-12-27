@@ -155,11 +155,11 @@ namespace VectorLab.Research
             B(Part.Dark).Wall(side,plane,a0,a1,-6,upper,a0,a1,0,1);B(Part.Trim).Ledge(side,plane,a0,a1,upper-.16f,upper+.12f,0,.25f);
             for(int k=0;k<count;k++)
             {
-                float l=a0+k*w+.22f,r=l+w-.44f;int sign=dice.Index(ShopKinds-Lobbies),fit=fits[sign];float cu=fit%4/4f,cv=1-(fit/4+1)/4f;
-                B(Part.Shop).Picture(side,plane+s*.08f,l,r,Base+.12f,Base+2.95f,cu+.002f,cu+.248f,cv+.012f,cv+.213f);
+                float l=a0+k*w+.22f,r=l+w-.44f;int sign=dice.Index(ShopKinds-Lobbies),fit=fits[sign];const float cell=.2f;float cu=fit%5*cell,cv=1-(fit/5+1)*cell;
+                B(Part.Shop).Picture(side,plane+s*.08f,l,r,Base+.12f,Base+2.95f,cu+.002f,cu+cell-.002f,cv+.010f,cv+cell*.852f);
                 B(Part.Trim).Wall(side,plane+s*.1f,(l+r)*.5f-.04f,(l+r)*.5f+.04f,Base+.12f,Base+2.95f,0,.1f,0,1);
                 float wide=Math.Min(r-l,5),high=wide/6.5f,mid=(l+r)*.5f,y=Base+3.12f;
-                float u=sign%2*.5f,v=1-(sign/2+1)/(float)SignRows,dv=1f/SignRows;B(Part.Sign).Picture(side,plane+s*.14f,mid-wide*.5f,mid+wide*.5f,y,y+high,u+.002f,u+.498f,v+dv*.03f,v+dv*.97f);
+                int half=SignRows*2;float du=1f/SignCols,u=SignCols==4?(sign%2+(sign<half?0:2))*du:sign%2*du,v=1-(sign%half/2+1)/(float)SignRows,dv=1f/SignRows;B(Part.Sign).Picture(side,plane+s*.14f,mid-wide*.5f,mid+wide*.5f,y,y+high,u+du*.004f,u+du*.996f,v+dv*.03f,v+dv*.97f);
                 // Boards that stand out over the pavement, and long ones flat on the wall.
                 float bw=dice.Range(.8f,1.15f),by=upper+.5f;int stack=dice.Index(Math.Min(4,h.Floors+1));
                 for(int q=0;q<stack&&by+bw*2<h.Top;q++)

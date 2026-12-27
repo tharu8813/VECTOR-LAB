@@ -19,7 +19,12 @@ namespace VectorLab.Research
         private volatile bool over;
         private volatile string trouble;
         public string Trouble=>trouble;
-        public SpokenVoice(string folder){this.folder=folder;new Thread(Run){IsBackground=true,Name="Spoken voice"}.Start();}
+        private readonly Func<float[],int,float[]> shape;private readonly string before="";
+        // With a pitch, a pace and a shape of its own it is another speaker: 0 and 0 is the voice as it is.
+        public SpokenVoice(string folder,int pitch=0,int pace=0,Func<float[],int,float[]> shape=null)
+        {
+            this.folder=folder;this.shape=shape;if(pitch!=0||pace!=0){before="<pitch absmiddle=\""+pitch+"\"/><rate absspeed=\""+pace+"\"/>";}new Thread(Run){IsBackground=true,Name="Spoken voice"}.Start();
+        }
         // Only what is said last matters when the driver is quicker than the voice.
         public void Say(string text,bool korean){lock(wanted){wanted.Clear();wanted.Enqueue((text,korean));}wake.Set();}
         public Sentence Take(){lock(made)return made.Count>0?made.Dequeue():null;}
@@ -71,9 +76,9 @@ namespace VectorLab.Research
                 Check(Slot<SetOutput>(voice,13)(voice,stream,0),"Output");
                 string plain=text.Replace("&","&amp;").Replace("<","&lt;");
                 // 8: the text has marks in it. A computer without a voice for the language says nothing.
-                int spoke=Slot<SpeakText>(voice,20)(voice,"<voice required=\"Language="+(korean?"412":"409")+"\">"+plain+"</voice>",8,IntPtr.Zero);
+                int spoke=Slot<SpeakText>(voice,20)(voice,"<voice required=\"Language="+(korean?"412":"409")+"\">"+before+plain+"</voice>",8,IntPtr.Zero);
                 Slot<SetOutput>(voice,13)(voice,IntPtr.Zero,0);Slot<LetGo>(stream,18)(stream);Check(spoke,"Speech");
-                return new Sentence{Text=text,Rate=Rate,Data=Trimmed(File.ReadAllBytes(file))};
+                var data=Trimmed(File.ReadAllBytes(file));return new Sentence{Text=text,Rate=Rate,Data=shape!=null&&data.Length>0?shape(data,Rate):data};
             }
             finally{Free(stream);Marshal.FreeHGlobal(wave);try{File.Delete(file);}catch(IOException){}}
         }

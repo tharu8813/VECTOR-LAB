@@ -40,11 +40,43 @@ namespace VectorLab
                 }
             }
             Require(shops>1000&&bad.Count==0,F($"Walls stand in {bad.Count} of {shops} shops of {SpatialCity.Current}, the first at {(bad.Count>0?rooms[bad.First()].Middle:Vector3.zero)}"));
-            Debug.Log(F($"VECTOR LAB SHOP ROOMS PASS | {SpatialCity.Current}: {shops} shops, no wall in any of them"));
+            // Also verify no two street shop footprints overlap (especially at building corners).
+            (float x0,float x1,float z0,float z1) Box(SpatialCityScenery.ShopSpace r)
+            {
+                if(r.Side==0)return (r.Inner,r.Inner+r.Depth,r.Lo,r.Hi);
+                if(r.Side==1)return (r.Inner-r.Depth,r.Inner,r.Lo,r.Hi);
+                if(r.Side==2)return (r.Lo,r.Hi,r.Inner,r.Inner+r.Depth);
+                return (r.Lo,r.Hi,r.Inner-r.Depth,r.Inner);
+            }
+            int overlaps=0;Vector3 firstOverlap=Vector3.zero;
+            for(int i=0;i<rooms.Count;i++)
+            {
+                if(rooms[i].Hall!=null||!near.TryGetValue(Cell(rooms[i].Middle),out var list))continue;
+                var a=Box(rooms[i]);
+                foreach(int j in list)
+                {
+                    if(j<=i||rooms[j].Hall!=null)continue;
+                    var b=Box(rooms[j]);
+                    if(Math.Min(a.x1,b.x1)-Math.Max(a.x0,b.x0)>.05f&&Math.Min(a.z1,b.z1)-Math.Max(a.z0,b.z0)>.05f)
+                    {overlaps++;if(overlaps==1)firstOverlap=rooms[i].Middle;}
+                }
+            }
+            Require(overlaps==0,F($"{overlaps} overlapping shop pairs in {SpatialCity.Current}, first at {firstOverlap}"));
+            // What is in a shop stays in it: nothing passes the front of the house, 0.3 m before the window, and into the walls it goes only a little.
+            var seen=new Dictionary<ShopRooms.Fit,int>();var out_=new List<string>();
+            foreach(var r in rooms)
+            {
+                if(r.Hall!=null)continue;seen.TryGetValue(r.Fit,out int n);if(n>=16)continue;seen[r.Fit]=n+1;var room=r.Fill();float wide=r.Hi-r.Lo,most=0;Vector3 worst=default;
+                foreach(var b in new[]{room.Mesh,room.Signs,room.Boards})foreach(var v in b.ToMesh().Vertices)
+                {float over=Math.Max(-v.z-.22f,Math.Max(Math.Max(-v.x,v.x-wide),Math.Max(v.z-r.Depth,v.y-r.Tall))-.38f);if(over>most){most=over;worst=v;}}
+                if(most>.12f)out_.Add(F($"{r.Fit} at {r.Middle}: {most:F2} m out at {worst}"));
+            }
+            Require(seen.Count>=20&&out_.Count==0,F($"Things reach out of {out_.Count} shops of {SpatialCity.Current}: {string.Join(" | ",out_.Take(6))}"));
+            Debug.Log(F($"VECTOR LAB SHOP ROOMS PASS | {SpatialCity.Current}: {shops} shops, no wall or shop overlap in any of them"));
         }
         private static void Edge()
         {
-            var far=SpatialCityScenery.Buildings.Where(h=>!h.Solid).ToList();var whole=far.Where(h=>h.From==0).ToList();
+            var far=SpatialCityScenery.Buildings.Where(h=>!h.Solid&&h.Venue==null).ToList();var whole=far.Where(h=>h.From==0).ToList();
             int low=whole.Count(h=>h.Floors<=5),middle=whole.Count(h=>h.Floors>5&&h.Floors<14),tall=far.Count(h=>h.Floors>=14),fronts=whole.Count(h=>h.Shops!=0),styles=far.Select(h=>h.Style).Distinct().Count();
             foreach(var h in far)foreach(double x in new[]{h.X0,h.X1})foreach(double z in new[]{h.Z0,h.Z1})
                 Require(SpatialCity.RingAt(x,z,out _,out _,out _)>50,F($"A house of the far town stands at the ring: {x:F0} {z:F0}"));

@@ -5,7 +5,7 @@ using VectorLab.Game.Menu;
 
 namespace VectorLab.Research
 {
-    // Part of -vector-menu-check: views, hidden instruments and the test lab must leave the
+    // Part of -vector-menu-check: views, and hidden instruments must leave the
     // drive alone; then real slides on a drift course and a real crash.
     public sealed partial class RefinedSkinPreview
     {
@@ -21,12 +21,10 @@ namespace VectorLab.Research
             cameraMode=first;
             showDrivingHud=!showDrivingHud;yield return null;yield return MenuCheckPicture(folder,"07-hidden");showDrivingHud=!showDrivingHud;yield return null;
             MenuCheckRequire(showDrivingHud&&completed>at&&running,"Shown again, still driving");
-            // Into the lab through the pause menu and out again.
+            // Into the pause menu and out again.
             int before=completed;OpenMenu(MenuPage.Pause);yield return null;MenuCheckRequire(menu.Rows[menu.Focus].Id=="Resume","Resume comes first");
-            MenuCheckPick("Lab");yield return null;yield return null;
-            MenuCheckRequire(!menu.Open&&running&&showDevelopmentHud&&!PlayerInstruments&&completed>=before,"The lab opens over the same drive");
-            yield return MenuCheckPicture(folder,"07-lab");CycleDevelopmentHud();CycleDevelopmentHud();
-            MenuCheckRequire(PlayerInstruments&&completed>=before&&DrivingForwardSpeed>speed*.5f,"Closing it goes on with the same car");
+            MenuCheckPick("Resume");yield return null;yield return null;
+            MenuCheckRequire(!menu.Open&&running&&PlayerInstruments&&completed>=before&&DrivingForwardSpeed>speed*.5f,"Closing it goes on with the same car");
         }
         private IEnumerator PracticeCheck(string folder)
         {

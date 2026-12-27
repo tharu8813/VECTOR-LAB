@@ -13,6 +13,8 @@ namespace VectorLab.Game
         private const float RingLife=.24f;
         private static readonly Vector3 Box=new Vector3(26,16,26),Fall=new Vector3(.9f,-9,.5f);
         private static readonly int BoxId=Shader.PropertyToID("_RainBox"),OffsetId=Shader.PropertyToID("_RainOffset"),StreakId=Shader.PropertyToID("_RainStreak");
+        private static readonly int RoofId=Shader.PropertyToID("_RainRoof"),RoofWayId=Shader.PropertyToID("_RainRoofWay"),RoofsId=Shader.PropertyToID("_RainRoofs");
+        private readonly Vector4[] roofAt=new Vector4[RainShelter.Most],roofWay=new Vector4[RainShelter.Most];
         private Layer drops,rings;
         private Shader rainShader;
         private Transform rainParent;
@@ -47,6 +49,9 @@ namespace VectorLab.Game
             drops.Material.SetVector(BoxId,Box);drops.Material.SetColor(LightId,light);
             drops.Material.SetVector(OffsetId,new Vector4(Wrapped((fellX-eye.x)/Box.x),Wrapped((fellY-eye.y)/Box.y),Wrapped((fellZ-eye.z)/Box.z),0));
             drops.Material.SetVector(StreakId,(Fall-pass)*.016f);
+            // None falls under a roof.
+            var roofs=RainShelter.Places;for(int i=0;i<roofs.Count;i++){var q=roofs[i];var m=rainParent.TransformPoint(q.Middle);var a=rainParent.TransformDirection(q.Along);roofAt[i]=new Vector4(m.x,m.y,m.z,q.Wide);roofWay[i]=new Vector4(a.x,a.z,0,q.Deep);}
+            drops.Material.SetVectorArray(RoofId,roofAt);drops.Material.SetVectorArray(RoofWayId,roofWay);drops.Material.SetFloat(RoofsId,roofs.Count);
             // Weak rain has fewer drops, each as strong as ever.
             drops.Show(Mathf.CeilToInt(Drops*rain)*6);int shown=Mathf.CeilToInt(Rings*rain);
             var road=effects.Road;var local=rainParent.InverseTransformPoint(eye);var ahead=rainParent.InverseTransformDirection(camera.transform.forward);
@@ -57,7 +62,7 @@ namespace VectorLab.Game
                 if(r.w>=RingLife)
                 {
                     float x=local.x+flat.x+(2*Chance()-1)*11,z=local.z+flat.y+(2*Chance()-1)*11;
-                    r=new Vector4(x,SpatialCityParking.Covered(new Vector3(x,1,z))&&effects.Road?.Terrain!=null&&effects.Road.Terrain.City?-9:DrivingEffects.Ground(road,x,z,out _).y+.018f,z,r.w-RingLife);if(r.w>RingLife)r.w=0;
+                    float y=DrivingEffects.Ground(road,x,z,out _,local.y).y;r=new Vector4(x,RainShelter.Dry(new Vector3(x,y,z))?-900:y+.018f,z,r.w-RingLife);if(r.w>RingLife)r.w=0;
                 }
                 ringAt[i]=r;float t=Mathf.Clamp01(r.w/RingLife);
                 for(int k=0;k<4;k++)rings.Vertices[4*i+k]=new Vertex{Position=r,Color=new Vector4(.80f,.84f,.88f,.24f*(1-t)),Data=new Vector4(k<2?-1:1,(k&1)*2-1,.010f+.055f*t,t)};

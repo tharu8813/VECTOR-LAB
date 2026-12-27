@@ -96,16 +96,16 @@ namespace VectorLab
                 }
                 Require(turned<=p.Mesh.High.Length/3*.02f,"Modelled things point outward: "+turned+" of "+p.Mesh.High.Length/3);
             }
-            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part)||part==SpatialCityScenery.Part.GuideSign&&!SpatialCity.Seoul,"Every material is used: "+part);
+            foreach(SpatialCityScenery.Part part in Enum.GetValues(typeof(SpatialCityScenery.Part)))Require(parts.Contains(part)||(part==SpatialCityScenery.Part.GuideSign||part==SpatialCityScenery.Part.TowerGlazing||part>=SpatialCityScenery.Part.WallLongTile)&&!SpatialCity.Seoul,"Every material is used: "+part);
             int posts=0;foreach(var c in SpatialCity.Crossings)if(c.Walkers)posts+=2*c.Arms;
             Require(signs==posts&&shops>200,"Signals and shops: "+signs+" "+posts+" "+shops);
             if(!SpatialCity.Seoul)for(int c=0;c<3;c++)Require(SpatialCityScenery.CreateLamps(SpatialCity.CrossingAt(SpatialCity.AvenueX,SpatialCity.AvenueZ).Id,true,false,c).High.Length==4*14*3,"Two lamps for each way on the avenue");
             Covered(pieces);
-            // People in the shops stand in houses, apart from each other.
-            var inside=SpatialCityScenery.Guests;Require(inside.Count>300,"People in shops: "+inside.Count);
+            // Those who work in the shops stand in houses, apart from each other; nobody else is there all day.
+            var inside=SpatialCityScenery.Guests;Require(inside.Count>100,"People in shops: "+inside.Count);foreach(var g in inside)Require(g.Staff,"A customer who never leaves: "+g.Position);
             for(int k=0;k<inside.Count;k++)
             {
-                var at=inside[k].Position;bool housed=SpatialCityTower.Near(at.x,at.z,-3);for(int w=0;w<SpatialCityStation.Sites.Length;w++)housed|=(SpatialCityStation.Workshop(w)-at).magnitude<5;foreach(var s in SpatialCityVenues.All)if(s.Lot)foreach(bool pay in new[]{true,false}){var stand=s.Booth(pay)-at;stand.y=0;housed|=stand.magnitude<.05f;}foreach(var h in SpatialCityScenery.Buildings)if((h.Shops!=0||h.Venue!=null)&&at.x>h.X0+.5f&&at.x<h.X1-.5f&&at.z>h.Z0+.5f&&at.z<h.Z1-.5f)housed=true;Require(housed,"Somebody stands outside a shop: "+at);
+                var at=inside[k].Position;bool housed=SpatialCityTower.Near(at.x,at.z,-3);for(int w=0;w<SpatialCityStation.Sites.Length;w++)housed|=(SpatialCityStation.Workshop(w)-at).magnitude<5;foreach(var s in SpatialCityVenues.All)if(s.Lot)foreach(bool pay in new[]{true,false}){var stand=s.Booth(pay)-at;stand.y=0;housed|=stand.magnitude<.05f;}if(at.y<-2)foreach(var r in SpatialCityScenery.Rooms){if(r.Hall==null||!r.Hall.Site.Sunk||Math.Abs(r.Corner.y-at.y)>.3f)continue;var gap=at-r.Corner;var right=r.Turn(Vector3.right);float a=gap.x*right.x+gap.z*right.z,b=gap.x*r.Into.x+gap.z*r.Into.z;housed|=a>.3f&&a<r.Hall.Site.WideAt(r.Hall.Level)-.3f&&b>.3f&&b<r.Depth-.2f;}foreach(var h in SpatialCityScenery.Buildings)if((h.Shops!=0||h.Venue!=null)&&at.x>h.X0+.5f&&at.x<h.X1-.5f&&at.z>h.Z0+.5f&&at.z<h.Z1-.5f)housed=true;Require(housed,"Somebody stands outside a shop: "+at);
                 for(int q=k+1;q<inside.Count;q++)Require((inside[q].Position-at).magnitude>.6f,"Two in one place: "+at+inside[q].Position+inside[k].Kind+inside[q].Kind);
             }
             Debug.Log(F($"VECTOR LAB TOWN MAP PASS | {SpatialCity.Length/1000:F1} km of road, {SpatialCity.RingLength/1000:F1} km of it the ring, {SpatialCityScenery.Buildings.Count} houses, {shops} with shops, {SpatialCityScenery.Trees.Count} trees, {SpatialCityScenery.Lanterns.Count} lamps, {pieces.Count} meshes, {triangles} triangles, kerb slope {steep:F2}"));

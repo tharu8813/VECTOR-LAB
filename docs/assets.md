@@ -53,3 +53,13 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 - Use: grain of roads (Asphalt033), brick fronts (Bricks105), concrete, gutters, plastered fronts and paving blocks (Concrete034), lawns (Grass005), trunks (Bark001), leaves (LeafSet009), paths of the parks (PavingStones138).
 - Changes: colours toned to the town, wide spots evened out so that repeats do not show, most of them turned into HDRP detail pictures over our own wide pictures, leaves cut out and put together in bunches.
 - Result: `AsphaltDetail`, `Brick*`, `CastDetail`, `Concrete`, `GrassDetail`, `Bark*`, `LeafClump` and `Cobbles*` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, made by `tools/SurfaceMaps/raw.ps1` for each .jpg and then `node tools/SurfaceMaps/surfaces.cjs <Surfaces folder> <Name...>` with `PHOTOS` naming the folder of the .raw files.
+
+## Streets made over (the old town of Seoyul)
+
+- Source: [Poly Haven](https://polyhaven.com), CC0, downloaded on 2026-12-28, each file checked against the MD5 that the site lists for it.
+  - Models, 1k glTF: jacaranda_tree, modular_electricity_poles, modular_electric_cables, exterior_aircon_unit, rollershutter_door, rollershutter_window_03, power_box_01, modular_metal_gutter, utility_box_02, plastic_monobloc_chair_01, trashbag, plastic_crate_02, cardboard_box_01, planter_box_02, potted_plant_04.
+  - Walls, 2k JPG: rectangular_facade_tiles, square_tiled_wall, red_brick_03, white_stucco, grey_plaster_03, granite_tile_03.
+- License: CC0 1.0, nothing has to be named; we thank them anyway.
+- Changes: two or three plainer shapes of each thing; one sheet of pictures for all of them; painted metal made less metallic; the crate blue, the rain pipe grey and not metallic, the long tiles ivory; of the square tiles only the light rows, not the brown ones. Of the tree, every sprig became one flat card, the twigs under the leaves were left out, the stem was made longer and the crown narrower, so that it stands in a street.
+- Not used yet: the shutters are converted but stand nowhere. shrub_03 and modular_pipes_plastic_01 were downloaded and left out.
+- Result: `Models.bytes` (SHA-256 `aa63bfbc90309bb4c63c17eb58338b6a8098289351af83fdffef3c825ef3fa1a`) with its pictures in `Assets/VectorLab/Game/City/Resources/Seoul/`, made by `node --max-old-space-size=8000 tools/SeoulImport/models.cjs <downloads> <out>` and `bash tools/SeoulImport/pictures.sh <downloads> <out>`; the materials `Seoul*.mat` by `VectorLab.MapMaterialSetup.Create`. Placed all over the old town by `SpatialCityRebuilt.cs`, three of the walls a second time in other colours; `CityViewModels.cs` keeps only the things about the eye. `-vector-old-street` shows the town as it was.

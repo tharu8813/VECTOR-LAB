@@ -103,6 +103,32 @@ namespace VectorLab
             {float most=0;foreach(float x in FootSound.Create(kind,v)){Require(!float.IsNaN(x),"Sound");most=Math.Max(most,Math.Abs(x));}Require(most>.05f&&most<1.2f,kind+" loudness "+most);}
             Debug.Log("VECTOR LAB FOOT DOORS PASS");
         }
+        // Off the ground and down again, over low things but not over high ones; and the own eyes.
+        public static void Jump()
+        {
+            var open=new FootWorld();var p=new FootPlayer(default,0);Go(p,open,NoCar,default,false,.5);Require(p.Jump()&&!p.Jump(),"One jump at a time");
+            double top=0,air=0,dip=0;for(int i=0;i<240;i++){Go(p,open,NoCar,default,false,1/120.0);top=Math.Max(top,p.Lift);dip=Math.Max(dip,p.Dip);if(p.InAir)air+=1/120.0;Require(p.Lift>=0&&Math.Abs(p.Lift-p.LiftBefore)<.04,"No leaps in the height");}
+            Require(top>.42&&top<.56&&air>.5&&air<.75&&p.Landings==1&&p.Lift==0&&p.Dip<.001&&dip>.05&&dip<.2&&p.Position.Length<1e-6,F($"Straight up: {top} m, {air} s, knees {dip}"));
+            // Out of a run it carries on, and nobody turns round in the air.
+            p=new FootPlayer(default,0);Go(p,open,NoCar,East,true,3);double x=p.Position.X;Require(p.Jump(),"Out of a run");while(!p.InAir)Go(p,open,NoCar,East,true,1/120.0);x=p.Position.X;while(p.InAir)Go(p,open,NoCar,East*-1,true,1/120.0);
+            Require(p.Position.X-x>2&&p.Position.X-x<4.2&&p.Velocity.X>1.5,F($"Carries on: {p.Position.X-x} m, still {p.Velocity.X} m/s"));
+            // A low wall is jumped, a high one not, and nobody ends up inside something.
+            FootWorld Wall(float high,float deep=.2f)=>new FootWorld(boxes:new[]{new StaticBoxContact(new Vector3(6,0,-20),new Vector3(6+deep,high,20))});
+            FootPlayer Over(FootWorld w){var q=new FootPlayer(default,0);while(q.Position.X<4.3)Go(q,w,NoCar,East,true,1/120.0);q.Jump();Go(q,w,NoCar,East,true,2);return q;}
+            Require(Over(Wall(.6f)).Position.X>8,"Over a low wall");var held=Over(Wall(1.2f));Require(held.Position.X<=6-FootPlayer.Radius+.01,"Not over a high one: "+held.Position.X);var off=Over(Wall(.6f,3));Require(!off.InAir&&(off.Position.X<=6-FootPlayer.Radius+.01||off.Position.X>=9+FootPlayer.Radius-.01),"Not left inside: "+off.Position.X);
+            // Onto a kerb: the height above the map does not jump.
+            var kerb=new FootWorld((a,b)=>a>5?.15:0);p=new FootPlayer(default,0);while(p.Position.X<4)Go(p,kerb,NoCar,East,true,1/120.0);p.Jump();double was=0;bool flew=false;for(int i=0;i<200;i++){Go(p,kerb,NoCar,East,true,1/120.0);double now=p.Lift+(p.Position.X>5?.15:0);if(p.InAir&&flew)Require(Math.Abs(now-was)<.05,"Smooth over a kerb");flew=p.InAir;was=now;}Require(p.Landings==1,"Down on the kerb");
+            // Knocked over in the air they still come down; hurt ones do not jump.
+            p=new FootPlayer(default,0);p.Jump();Go(p,open,NoCar,default,false,.3);p.Knock(East*4,6);Go(p,open,NoCar,default,false,1);Require(p.Lift==0&&p.State==FootPlayer.Doing.Down&&!p.Jump(),"Falls");p=new FootPlayer(default,0){Lame=true};Require(!p.Jump(),"Lame");
+            // Behind the own eyes: sideways and backwards without turning, slower than ahead; standing, the body comes after the eyes.
+            double Pace(TrafficVector way,bool run){var q=new FootPlayer(default,0){Face=0};Go(q,open,NoCar,way,run,3);Require(Math.Abs(q.Heading)<.01&&TrafficVector.Dot(q.Velocity.Normalized,way)>.99,"Faces ahead");return q.Velocity.Length;}
+            double ahead=Pace(East,false),side=Pace(North,false),back=Pace(East*-1,false);Require(Math.Abs(ahead-FootPlayer.Walk)<.02&&side<ahead*.8&&back<side&&back>1&&Pace(East,true)>5.7&&Pace(North,true)<2.4,F($"Ahead {ahead}, sideways {side}, back {back}"));
+            p=new FootPlayer(default,0){Face=.6};Go(p,open,NoCar,default,false,2);Require(p.Heading==0,"A glance leaves the feet");p.Face=2;Go(p,open,NoCar,default,false,2);Require(Math.Abs(p.Heading-2)<.06&&p.Position.Length<1e-6,"Turns after the eyes "+p.Heading);
+            var cam=new FootCamera();cam.Behind(0);cam.Next();cam.Next();Require(!cam.First,"Three distances first");cam.Next();Require(cam.First,"Then the eyes");
+            cam.Turn(0,300);Require(cam.Pitch==FootCamera.Down,"Down to the feet");cam.Turn(0,-FootCamera.Down);cam.Step(.016f,Vector3.zero,0,0,null,open.Ground,new Vector3(.1f,1.6f,0));Require((cam.Eye-new Vector3(.1f,1.6f,0)).magnitude<1e-4f&&(cam.Look-cam.Eye-cam.Forward).magnitude<1e-4f,"In the head "+cam.Eye);
+            cam.Next();cam.Step(.016f,Vector3.zero,0,0,null,open.Ground,new Vector3(.1f,1.6f,0));Require(!cam.First&&cam.Eye.x<-2,"Behind again "+cam.Eye);for(int i=0;i<12;i++)cam.Magnify(1);Require(cam.First,"With the wheel as well");cam.Magnify(-1);Require(!cam.First,"And out");
+            Debug.Log("VECTOR LAB FOOT JUMP PASS");
+        }
         // In the town: houses, parked cars, drivers who stop, and people who make way.
         public static void Town()
         {

@@ -5,6 +5,20 @@ using Bone=VectorLab.Research.TownPeople.Bone;
 
 namespace VectorLab.Research
 {
+    // How hard somebody breathes. The breath goes on from where it is when it gets faster or
+    // slower: time multiplied by a rate that changes would run through many breaths at once.
+    public sealed class Breath
+    {
+        // 0 at rest to 1 after a long run.
+        public double Exertion { get; private set; }
+        // Breaths drawn so far.
+        public double Drawn { get; private set; }
+        public void Step(double speed,double dt)
+        {
+            bool runs=speed>3.2;Exertion=Math.Max(0,Math.Min(1,Exertion+(runs?.45:-.18)*dt));Drawn+=(.28+Exertion*.38)*dt;
+        }
+    }
+
     // Adds two things to the recorded standing and walking of the town's people:
     // the recorded runs, for the player only, and feet that reach
     // the ground where it is higher or lower than under the body.
@@ -69,6 +83,14 @@ namespace VectorLab.Research
             if(down<=.001f)return;Unroll(local,world);Reach(pelvis);Vector3 al=at[(int)Bone.LeftFoot],ar=at[(int)Bone.RightFoot];pelvis.y-=down;pelvis.z-=down*.35f;Reach(pelvis);
             Leg(Bone.LeftThigh,al,0,Turn.None,Turn.None);Leg(Bone.RightThigh,ar,0,Turn.None,Turn.None);Roll(world,local);
         }
+        // Off the ground by that much: the knees come up, the toes hang and the arms go out a little; less of it out of a run, whose stride stays.
+        public static void Air(Turn[] local,double lift,double speed)
+        {
+            double k=Math.Max(0,Math.Min(1,(lift-.03)/.30));k=k*k*(3-2*k)*(1-.55*Math.Max(0,Math.Min(1,(speed-1.5)/2.5)));if(k<=0)return;
+            void Add(Bone b,double back,double side){int i=(int)b;local[i]=Turn.About(2,side*k)*Turn.About(0,back*k)*local[i];}
+            Add(Bone.LeftThigh,-34,0);Add(Bone.RightThigh,-20,0);Add(Bone.LeftThigh+1,56,0);Add(Bone.RightThigh+1,46,0);Add(Bone.LeftFoot,16,0);Add(Bone.RightFoot,20,0);
+            Add(Bone.LeftUpperArm,-14,-24);Add(Bone.RightUpperArm,-14,24);Add(Bone.LeftForearm,-26,0);Add(Bone.RightForearm,-26,0);Add(Bone.Spine,5,0);
+        }
         // Spares a hurt leg, the right one for 1 and the left for -1: the body dips and leans over it while it carries, and on
         // both feet the weight stays on the other. The feet stay where they are. Who is badly hurt holds the thigh with a free hand.
         public void Limp(Turn[] local,ref Vector3 pelvis,double stride,double speed,double much,int side,bool freeHand)
@@ -83,12 +105,11 @@ namespace VectorLab.Research
         }
         // Subtle life while standing or walking: breathing chest/shoulders, gentle idle weight shift,
         // and natural head/neck gaze following the player's camera direction.
-        public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,double exertion,double lookYawDeg,double lookPitchDeg)
+        public static void BreatheAndLook(Turn[] local,ref Vector3 pelvis,double seconds,double speed,Breath breath,double lookYawDeg,double lookPitchDeg)
         {
             double idle=Math.Max(0,1-speed/.35);
-            double breathRate=.28+exertion*.38;
-            double breathAmp=.75+exertion*1.35;
-            double b=Math.Sin(seconds*breathRate*Math.PI*2);
+            double breathAmp=.75+breath.Exertion*1.35;
+            double b=Math.Sin(breath.Drawn*Math.PI*2);
             local[(int)Bone.Spine]=Turn.About(0,-b*breathAmp*.45)*local[(int)Bone.Spine];
             local[(int)Bone.Spine2]=Turn.About(0,-b*breathAmp*.75)*local[(int)Bone.Spine2];
             local[(int)Bone.LeftClavicle]=Turn.About(2,-b*breathAmp*.55)*local[(int)Bone.LeftClavicle];
@@ -135,6 +156,16 @@ namespace VectorLab.Research
             if(share<=0)return 0;var turn=NozzleHold.To(hand.Across,hand.Along,way,along);var wrist=bar-turn*(hand.Along*hand.BarAlong+hand.Palm*(GripHand.BarOut+radius-GripHand.BarRadius));
             Hand(local,pelvis,wrist,share);Unroll(local,world);Reach(pelvis);int c=(int)Bone.RightHand;var fore=world[c-1];local[c]=fore.Back*Turn.Blend(world[c],turn,share);return(at[c]-wrist).magnitude;
         }
+        // A palm flat on something: its place there and the way it pushes, the fingers up.
+        public void Press(Turn[] local,Vector3 pelvis,Vector3 palm,Vector3 into,GripHand hand,float share,bool left)
+        {
+            if(share<=0)return;into=into.normalized;var up=(Vector3.up-into*into.y+into*.12f).normalized;into=(into-up*Vector3.Dot(into,up)).normalized;
+            float side=Vector3.Dot(Vector3.Cross(hand.Across,hand.Along),hand.Palm)<0?-1:1;var turn=NozzleHold.To(hand.Across,hand.Along,Vector3.Cross(up,into)*side,up);
+            Set(local,pelvis,palm-turn*(hand.Along*.075f+hand.Palm*.020f),turn,share,left);
+        }
+        // The wrist to a place, and the hand turned that way.
+        public void Set(Turn[] local,Vector3 pelvis,Vector3 wrist,Turn turn,float share,bool left)
+        {if(share<=0)return;Hand(local,pelvis,wrist,share,left);Unroll(local,world);Reach(pelvis);int c=(int)(left?Bone.LeftHand:Bone.RightHand);local[c]=world[c-1].Back*Turn.Blend(world[c],turn,share);}
         // Both ankles to places in the frame of the figure, each foot tipped by degrees with the toes down.
         public void Legs(Turn[] local,Vector3 pelvis,Vector3 left,Vector3 right,double tipL,double tipR)
         {

@@ -1,7 +1,7 @@
 # Shops of the town, every name made up.
 # type|fit|goods|back|ink|accent|font|name|small text
-# type: P lit panel, M letters on metal, W letters on wood slats, D letters on dark panel, S letters on stone
-# fit: con cafe book food desk wear flower pharm mart bakery hair pub wash optic snack lobby (entrance of the house, always last)
+# type: P lit panel, M letters on metal, W letters on wood slats, D letters on dark panel, S letters on stone, V vacant frame
+# fit: con cafe book food desk wear flower pharm mart bakery hair pub wash optic snack lobby vacant stationery pet tech gym photo music sushi hardware (lobby always last)
 P|pharm|7|0b6b3a|ffffff|d8f0df|m|해오름약국|처방 · 조제
 W|cafe|1|2d211a|fff1d6|c98f4a|s|별빛커피|roasters
 P|con|0|f4f8f4|0f7a37|f07c1c|m|초록편의점|24H
@@ -13,7 +13,7 @@ W|bakery|1|8a4a22|fff0d0|efb55b|b|우리빵집|매일 굽는 빵
 S|flower|6|d9d2c6|3b5a34|8a2d5a|b|산들꽃집|flower
 P|desk|4|f5c500|231f1a|c42a1d|m|행운부동산|매매 · 전세 · 월세
 D|food|3|4a1410|f8e0b0|e3a83a|k|명가설렁탕|since 1987
-P|con|0|1c6fb0|ffffff|ffd23a|m|코끼리문구|학용품 · 복사
+P|stationery|0|1c6fb0|ffffff|ffd23a|m|코끼리문구|학용품 · 복사
 D|optic|4|f2f2f0|17191d|d23a2c|m|맑은안경|안경 · 렌즈
 W|food|3|3a4030|f6e8c8|d79a3a|k|모퉁이식당|백반 · 찌개
 D|hair|4|17161a|f1cadb|c75f96|b|고운머리방|HAIR
@@ -38,7 +38,7 @@ M|food|3|f6efe2|a22417|d79a3a|m|손칼국수|직접 뽑는 면
 P|pharm|7|f7fbff|0d7d5a|e23a2c|m|온누리봄약국|약
 S|wear|5|2b2b2e|e9d9b8|c9a45a|b|아뜰리에 린|tailor
 D|optic|4|0f2036|ffffff|49b6e8|m|바다안경원|EYEWEAR
-P|optic|4|ffffff|d1187f|231f20|m|통하는모바일|휴대폰 성지
+P|tech|4|ffffff|d1187f|231f20|m|통하는모바일|휴대폰 성지
 W|flower|6|4c3a2a|f5ead6|89a860|b|화분가게 초록|plants
 P|snack|3|ffd338|7a1d12|d8341f|g|엄마손만두|찐만두 · 왕만두
 D|pub|3|2a1a12|ffd48a|d9822b|k|골목포차|안주 일절
@@ -50,6 +50,31 @@ M|book|2|efece4|2b4a6b|d0a13c|m|동네만화방|만화 · 보드게임
 P|pub|3|102c5c|ffe9a0|e23a2c|m|바삭통닭|옛날 통닭
 W|food|3|2f241c|fbe6c0|b5341c|k|온기국밥|돼지국밥
 D|bakery|1|3a1f2c|ffd9e3|e0819f|s|슈가베어|cake & cookies
+P|stationery|0|f4a21d|ffffff|1d3a6a|g|무지개팬시|문구 · 팬시 · 선물
+P|stationery|0|235a9c|ffffff|ffd84a|m|알파복사문구|제본 · 출력 · 사무용품
+W|pet|6|e8d5b8|4a321e|c97a3a|g|꼬리살랑펫|사료 · 간식 · 용품
+P|pet|4|fdf0e4|b0542a|6aa860|g|포근애견미용|애견미용 · 스파
+M|pet|6|e4f0e8|245a3a|f0a030|m|야옹멍멍샵|반려동물 용품
+P|tech|4|143c7a|ffffff|58c4f0|m|바른컴퓨터|조립PC · 수리
+P|tech|4|1c2430|ffffff|ff4a6a|m|스마트폰프라자|개통 · 액세서리
+D|tech|4|1c222a|8ad8ff|ffffff|m|픽스노트북|노트북 · 데이터복구
+S|gym|4|eae6e0|3a322c|c09a78|s|숨필라테스|PILATES
+D|gym|4|14161a|ffe138|ffffff|i|바디라인짐|24H FITNESS
+W|gym|4|d9e2d4|2c4832|a88a5a|b|밸런스요가|YOGA & STRETCH
+P|photo|4|ff6a8a|ffffff|ffe66a|g|찰칵네컷|셀프 사진관
+M|photo|4|f2efe9|242220|b08a5a|s|그날스튜디오|증명 · 프로필
+D|photo|4|1e1a28|f4d8ff|ff8ac0|m|필름하루|SELF PHOTO
+W|music|2|3a2416|f5e2c0|c98f3a|b|소리울림악기|기타 · 피아노
+D|music|2|1a1820|ffd48a|e05a4a|s|바이닐다방|LP & AUDIO
+M|music|2|2a3444|f4eee0|d4a84a|b|하모니악기사|악기 · 레슨
+W|sushi|3|2a1f18|f4e8d4|c83a28|k|하루초밥|생선초밥 · 사시미
+D|sushi|3|1c1816|fff0d0|d8341f|k|멘야라멘|돈코츠 · 소유라멘
+M|sushi|3|f0e6d2|243248|c43020|k|도쿄우동|수타우동 · 돈카츠
+P|hardware|0|1f4e8c|ffffff|f5b830|m|만능철물|공구 · 열쇠 · 자재
+P|hardware|0|d44a1c|ffffff|ffe14a|m|서울공구백화점|전동공구 · 페인트
+V|vacant|4|7a7d80|585a5c|6a6c6e|m|임대 문의|상가 임대
+V|vacant|4|8a867e|68645e|76726c|m|상가 임대|문의 환영
+V|vacant|4|686c70|4a4e52|5a5e62|m|점포 임대|공실
 S|lobby|4|3a3c40|f0ead8|c9a24a|b|한빛빌딩|HANBIT
 D|lobby|4|e6e4df|2a2c30|8a6a24|m|대성타워|DAESUNG
 S|lobby|4|b8b0a2|3a2c20|7a5a34|b|미래프라자|MIRAE

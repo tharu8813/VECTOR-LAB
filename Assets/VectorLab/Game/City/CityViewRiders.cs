@@ -20,7 +20,8 @@ namespace VectorLab.Research
             public GameObject Root;
             public Transform Leaf,Wheel;
             public MeshRenderer Door,Lining;
-            public DrawnPerson Driver,Beside;
+            public DrawnPerson Driver,Beside,Fare;
+            public int FareLook;
             public readonly WheelHands Hands=new WheelHands();
             public readonly LidDrawn[] Lids=new LidDrawn[2];public bool LidsOpen;
             public bool Open,Fresh;
@@ -64,7 +65,7 @@ namespace VectorLab.Research
             {
                 if(r==null)return;
                 if(r.Root.activeSelf){r.Root.SetActive(false);if(r.Open)Shut(d);if(d.Root.activeSelf&&d.Level==0)d.Level=-1;}
-                if(away>DropRider||!d.Root.activeSelf){Drop(ref r.Driver);Drop(ref r.Beside);}
+                if(away>DropRider||!d.Root.activeSelf){Drop(ref r.Driver);Drop(ref r.Beside);Drop(ref r.Fare);}
                 return;
             }
             var inside=insides.TryGetValue(d.Body,out var ready)?ready:newRiders++<1?InsideOf(d):null;if(inside==null)return;
@@ -95,7 +96,7 @@ namespace VectorLab.Research
             r.Leaf.localRotation=Quaternion.Euler(0,swing*Mathf.Rad2Deg,0);
             float turned=d.Steer*CarView.SteeringRatio;if(car.Rig!=null)turned=car.Rig.Session.Steering*CarView.SteeringRatio;r.Turned=Mathf.Lerp(r.Turned,turned,1-Mathf.Exp(-10*step));
             r.Wheel.localRotation=Quaternion.AngleAxis(-r.Turned,CarModel.SteeringColumn);
-            bool there=!car.Owned&&t>=0;See(r.Driver,there);See(r.Beside,!car.Owned&&car.Company);
+            bool there=car.Manned&&t>=0;See(r.Driver,there);See(r.Beside,!car.Owned&&car.Company);
             int level=away<7?0:away<16?1:2;
             if(there)
             {
@@ -116,10 +117,32 @@ namespace VectorLab.Research
                 {
                     // Sits like the driver, the hands in the lap or at a telephone.
                     int who=car.Who+5;var shift=inside.Shape.Shift;WayOf(who).Pose(0,0,clock+who*1.3,-shift.y,turns,out var pelvis,new DriverSeat(),new DriverBody{Look=(float)(Math.Sin(clock*.23+number)*Math.Max(0,Math.Sin(clock*.11+number*1.9))*-38)});
-                    figures.Pose(r.Beside.Look,0,0,clock+who*2.1,0,rest,out _,who%3==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,false,1);
+                    figures.Pose(r.Beside.Look,0,0,clock+who*2.1,0,rest,out _,TownPeople.Kind.Idle,false,1);
                     for(int b=(int)TownPeople.Bone.LeftClavicle;b<=(int)TownPeople.Bone.RightHand;b++)turns[b]=rest[b];
-                    ArmRoom.Of(r.Beside.Look).Keep(turns,pelvis);Place(r.Beside,new Vector3(.74f-shift.x,shift.y,shift.z),pelvis,level);
+                    ArmRoom.Of(r.Beside.Look).Keep(turns,pelvis);Telephone(r.Beside,who%3==0?TownPeople.Kind.Text:TownPeople.Kind.Idle,true);ShowPhone(r.Beside,pelvis);Place(r.Beside,new Vector3(.74f-shift.x,shift.y,shift.z),pelvis,level);
                 }
+            }
+            var passenger=car.Fare?.Who;
+            if(passenger==null||passenger.Doing!=CityLife.Doing.Aboard)Drop(ref r.Fare);
+            else
+            {
+                if(r.Fare!=null&&r.FareLook!=passenger.Look)Drop(ref r.Fare);
+                if(r.Fare==null)
+                {
+                    r.Fare=Seated(passenger.Look,r);r.FareLook=passenger.Look;
+                    // Mirror the boarding pose for the kerb side.
+                    var scale=r.Fare.Root.transform.localScale;scale.x=-scale.x;r.Fare.Root.transform.localScale=scale;
+                }
+                var shift=inside.Shape.Shift;
+                double phase=passenger.BoardingBefore+(passenger.Boarding-passenger.BoardingBefore)*alpha;
+                WayOf(passenger.Look).Pose(phase,0,clock,-shift.y,turns,out var pelvis,default,default,passenger.Leaving?0:1);
+                if(phase<=0)
+                {
+                    figures.Pose(r.Fare.Look,0,0,clock,0,rest,out _,TownPeople.Kind.Idle,false,1);
+                    for(int b=(int)TownPeople.Bone.LeftClavicle;b<=(int)TownPeople.Bone.RightHand;b++)turns[b]=rest[b];
+                    ArmRoom.Of(r.Fare.Look).Keep(turns,pelvis);
+                }
+                Place(r.Fare,new Vector3(-shift.x,shift.y,shift.z+CityLife.RearSeat),pelvis,level);
             }
             r.Fresh=false;
         }

@@ -21,6 +21,8 @@ namespace VectorLab.Research
             MenuCheckRequire(menu.Rows[menu.Focus].Id==id,"Row "+id+" on "+menu.Page);
         }
         private void MenuCheckPick(string id){MenuCheckGo(id);MenuSubmit();}
+        // Kind is Car or Map.
+        private void MenuCheckChoose(string kind,string name){MenuCheckPick(kind);MenuCheckRequire(menu.Picking,"The pictures of "+kind);MenuCheckPick(kind+"."+name);MenuCheckRequire(menu.Page==MenuPage.Main&&menu.Rows[menu.Focus].Id==kind,"Back with "+name);}
         private IEnumerator MenuCheckPicture(string folder,string name)
         {
             for(int i=0;i<8;i++)yield return null;
@@ -43,10 +45,20 @@ namespace VectorLab.Research
             MenuCheckGo("Car");yield return MenuCheckPicture(folder,"01-main-car");
             MenuCheckRequire(completed==still&&still==0&&!running,"Main menu stands still");
             MenuCheckRequire(carView!=null&&carName=="Gourami","A new player gets the first car");
-            MenuCheckGo("Car");menu.Adjust(1);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest||BuildingScene)yield return null;
+            foreach(string kind in new[]{"Car","Map"})
+            {
+                MenuCheckPick(kind);int cells=menu.Rows.Count;for(int i=0;i<cells+12;i++)yield return null;
+                foreach(var row in menu.Rows)MenuCheckRequire(menuPictures.TryGetValue(row.Id,out var had)&&had!=null,"A picture of "+row.Id);
+                yield return MenuCheckPicture(folder,"01-pick-"+kind);menu.Walk(1,1);menuPadUsed=kind=="Map";yield return MenuCheckPicture(folder,"01-pick-"+kind+"-other");menuPadUsed=false;
+                MenuCheckRequire(carName=="Gourami"&&!BuildingScene,"Looking builds nothing");menu.Cancel();
+            }
+            foreach(var kind in new[]{MenuSound.Kind.Title,MenuSound.Kind.Loading,MenuSound.Kind.Arrive,MenuSound.Kind.Move,MenuSound.Kind.Open,MenuSound.Kind.Back})MenuCheckRequire(menuPlayed.ContainsKey(kind),"Heard: "+kind);
+            MenuCheckRequire(loadVoice!=null&&!loadVoice.isPlaying,"Quiet once it is loaded");
+            MenuCheckPick("Quit");yield return MenuCheckPicture(folder,"01-quit");MenuCheckRequire(menu.Page==MenuPage.Quit&&menu.Rows[menu.Focus].Id=="QuitNo","Asked before the game ends");menu.Submit();MenuCheckRequire(menu.Page==MenuPage.Main,"The game goes on");
+            MenuCheckChoose("Car",CarCatalog.Names[1]);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest||BuildingScene)yield return null;
             MenuCheckRequire(carView!=null&&carName==CarCatalog.Names[1]&&!running,"The next car of the list replaces it behind the menu");
-            yield return MenuCheckPicture(folder,"01-main-sedan");menu.Adjust(-1);
-            MenuCheckGo("Map");while(gameSettings.LastMap!="Meadow")menu.Adjust(1);
+            yield return MenuCheckPicture(folder,"01-main-sedan");MenuCheckChoose("Car",CarCatalog.Names[0]);
+            MenuCheckChoose("Map","Meadow");
             MenuCheckGo("Time");menu.Adjust(1);
             MenuCheckRequire(TimeOfDay==SpatialDaytime.Time.Evening||DaytimeRenderer==null,"Time of day follows the menu");
             float wait=Time.unscaledTime+1;while(Time.unscaledTime<wait||BuildingScene)yield return null;
@@ -57,7 +69,7 @@ namespace VectorLab.Research
             for(int i=0;i<40;i++)yield return null;yield return MenuCheckPicture(folder,"02-main-rain");menu.Adjust(1);
             MenuCheckRequire(weather.Mode==Weather.Changing&&!Raining,"Changing weather begins dry");yield return MenuCheckPicture(folder,"02-main-changing");menu.Adjust(1);
             MenuCheckRequire(!Raining&&!spatialSession.Road.Terrain.Wet,"And stops again");
-            MenuCheckGo("Map");menu.Adjust(1);menu.Adjust(-1);while(BuildingScene)yield return null;
+            MenuCheckChoose("Map","Pad");MenuCheckChoose("Map","Meadow");while(BuildingScene)yield return null;
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"03-settings");
             MenuCheckGo("Flow");menu.Adjust(-1);MenuCheckRequire(gameSettings.Flow==TimeFlow.HalfHour&&hour==SpatialSkyClock.EveningHour,"The clock waits for the drive");yield return MenuCheckPicture(folder,"03-settings-flow");
             MenuCheckGo("CameraSpeed");menu.Drag(1);menu.Show(MenuPage.General);
@@ -134,6 +146,7 @@ namespace VectorLab.Research
             until=Time.unscaledTime+2;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(completed==ticks&&DrivingCenter==place&&DrivingForwardSpeed==speed&&Time.timeScale==0,"Everything stands still while paused");
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"09-pause-settings");menu.Cancel();
+            MenuCheckPick("Quit");yield return MenuCheckPicture(folder,"09-pause-quit");MenuCheckRequire(menu.Page==MenuPage.Quit&&completed==ticks&&Time.timeScale==0,"The drive waits for the answer");menu.Cancel();MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="Quit","Back in the pause menu");
             MenuCheckPick("Resume");
             for(int i=0;i<30;i++)yield return null;
             MenuCheckRequire(running&&completed>ticks,"Resumes");
@@ -142,7 +155,7 @@ namespace VectorLab.Research
             MenuCheckRequire(!OptionsBuilt,"Gears wait for a reset");menu.Cancel();MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
             MenuCheckRequire(OptionsBuilt&&powertrain.ManualTransmission&&!spatialSession.Rig.ExperimentalTcs,"Manual gears without traction control");
-            yield return MenuCheckPicture(folder,"09-manual");yield return FootCheck(folder);
+            yield return MenuCheckPicture(folder,"09-manual");yield return FootCheck(folder);if(OnFoot)yield return FootMoreCheck(folder);
             outsideTrack=true;PausePreview();yield return null;yield return null;
             MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="ResetCar","The edge of the map opens the pause menu");
             yield return MenuCheckPicture(folder,"10-outside");

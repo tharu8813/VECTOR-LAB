@@ -159,8 +159,9 @@ namespace VectorLab.Research
             {
                 var foot=At(side*half,l.Begin+length*k/n,Base);const float tall=8.6f;
                 bars.Add((foot-Vector3.up*.3f,foot+Vector3.up*tall,.16f,.11f,Part.Curb,8));poles.Add(new StaticBoxContact(new Vector3(foot.x-.15f,-.5f,foot.z-.15f),new Vector3(foot.x+.15f,3,foot.z+.15f)));
+                bool made=Rebuilt(foot.x,foot.z);if(made)lanePosts.Add((foot,across*-side,k%3==1));
                 foreach(float y in new[]{tall-.35f,tall-1.1f})bars.Add((foot+Vector3.up*y-across*.75f,foot+Vector3.up*y+across*.75f,.045f,.045f,Part.Metal,6));
-                if(k%3==1)bars.Add((foot+Vector3.up*(tall-2.6f)+across*(side*.36f),foot+Vector3.up*(tall-1.75f)+across*(side*.36f),.24f,.24f,Part.Metal,10));
+                if(k%3==1&&!made)bars.Add((foot+Vector3.up*(tall-2.6f)+across*(side*.36f),foot+Vector3.up*(tall-1.75f)+across*(side*.36f),.24f,.24f,Part.Metal,10));
                 if(k>0)
                 {
                     foreach(float a in new[]{-.68f,0,.68f})Cable(last+Vector3.up*(tall-.28f)+across*a,foot+Vector3.up*(tall-.28f)+across*a,.38f);
@@ -467,6 +468,8 @@ namespace VectorLab.Research
             {
                 // Beside the lane of those who drive that way, right behind the crossing they come from.
                 int side=(l.AlongZ?1:-1)*(up?1:-1);double along=up?l.Begin+off:l.End-off,across=l.At+side*(half+(homes?.4:.6));
+                // Never in a way in: further along, where drivers have passed it.
+                for(int tries=0;tries<20&&(l.AlongZ?SpatialCityStation.Clear(across,along):SpatialCityStation.Clear(along,across));tries++)along+=up?1:-1;if(along<l.Begin+1||along>l.End-1)return;
                 Post(l.AlongZ?new Vector3((float)across,Base,(float)along):new Vector3((float)along,Base,(float)across),l.AlongZ?new Vector3(0,0,up?-1:1):new Vector3(up?-1:1,0,0),plate,picture,.62f,2.45f);
             }
             if(l.Kind==SpatialCity.Road.Lane)

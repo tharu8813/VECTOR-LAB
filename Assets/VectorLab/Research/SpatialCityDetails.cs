@@ -11,7 +11,7 @@ namespace VectorLab.Research
         // Push that a litter bin and a hydrant stand, Ns.
         public const float BinLimit=350,HydrantLimit=2600;
 
-        // Somebody in a shop, who sells or looks at the shelves. Known once the town is drawn.
+        // Somebody who works in a shop, or stands on the tower. Customers come in from the street. Known once the town is drawn.
         public readonly struct Guest
         {public readonly Vector3 Position;public readonly double Heading;public readonly int Look;public readonly TownPeople.Kind Kind;public readonly bool Staff;public Guest(Vector3 position,double heading,int look,TownPeople.Kind kind,bool staff=false){Position=position;Heading=heading;Look=look;Kind=kind;Staff=staff;}}
         private static readonly List<Guest> guests=new List<Guest>();

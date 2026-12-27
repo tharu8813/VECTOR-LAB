@@ -88,6 +88,8 @@ namespace VectorLab.Research
         }
         // For driving: steam, smoke and fire of a crushed nose. Null leaves the engine as it is.
         public EngineHarm Harm { get; set; }
+        // Brakes after a crash and wheels that rub; null without.
+        public SpatialCrashStop CrashStop { get; set; }
         private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
         private static bool ValidPedal(float x)=>Finite(x)&&x>=0&&x<=1;
         public RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode differential=RefinedAxleDifferential.Mode.Open,
@@ -179,7 +181,7 @@ namespace VectorLab.Research
         public void Put(Vector3 to,double heading,double speed)
         {
             double now=Math.Atan2(Heading.z,Heading.x),turn=now-heading;var way=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));
-            Rig.Put(new Vector3(Center.x,0,Center.z),(float)Math.Sin(turn),(float)Math.Cos(turn),to,way*(float)speed,(float)speed);ClearObstacleSlots();Powertrain.Engage(speed);Steering=0;
+            Rig.Put(new Vector3(Center.x,0,Center.z),(float)Math.Sin(turn),(float)Math.Cos(turn),to,way*(float)speed,(float)speed);ClearObstacleSlots();Powertrain.Engage(speed);Steering=0;CrashStop?.Reset();
         }
         // From now on the body of another kind of car: its engine, gears, brakes, tyres and air drag. Its springs follow by EaseSprings.
         public void Become(CarSpec car){Car=Powertrain.Car=car;airDrag=.5*1.2*car.FrameDragArea;}
@@ -293,7 +295,7 @@ namespace VectorLab.Research
         }
         public void Reset()
         {
-            Rig.Reset();Harm?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;driftReady=false;SlideDegrees=driftRate=driftHold=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
+            Rig.Reset();Harm?.Reset();CrashStop?.Reset();ClearObstacleSlots();Powertrain.Reset();Steering=0;driftReady=false;SlideDegrees=driftRate=driftHold=0;LastAirImpulse=LastLooseImpulse=Vector3.zero;Ticks=0;LastTick=default;ResetForceFeedback();
             hillHold.Reset();LastHillBrakeRequest=LastRoadSlope=0;LastParkingBrake=false;
             LastClutchPedal=null;ClutchEngagementCommand=0;StarterAllowed=false;
             ThermalState=initialThermalState;LastThermalTick=default;CoolingState=initialCoolingState;FrontPermanentCrush=0;
@@ -314,6 +316,16 @@ namespace VectorLab.Research
             {
                 var c=commands[i];
                 commands[i]=new RefinedTireDrive.Command(c.DriveTorque,Math.Max(hold,c.BrakeTorque+roll+(i<2?0:engine)),c.Surface,c.SteerDegrees);
+            }
+        }
+        private void DragWreck(Input input)
+        {
+            double worst=0;for(int i=0;i<4;i++)worst=Math.Max(worst,Rig.Rub(i));
+            bool brakes=CrashStop.Step(Rig.Solver.Momentum()/Rig.SprungMass,worst,Math.Max(input.ThrottlePedal,input.ReversePedal)>.05f,Dt);double corner=Rig.TotalMass*9.81*RefinedUnsprungSuspension.Radius*.25;
+            for(int i=0;i<4;i++)
+            {
+                double rub=Rig.Rub(i)*corner;if(rub<=0&&!brakes)continue;var c=commands[i];
+                commands[i]=new RefinedTireDrive.Command(c.DriveTorque,Math.Max(brakes?SpatialCrashStop.Brakes*corner:0,c.BrakeTorque)+rub,c.Surface,c.SteerDegrees);
             }
         }
         public RefinedSpatialSuspension.Tick Step(Input input)=>StepCore(input,null);
@@ -357,6 +369,7 @@ namespace VectorLab.Research
                     c.Surface*(roadDrift?front?RoadDrift.FrontGrip+(RoadDrift.CaughtFront-RoadDrift.FrontGrip)*driftHold:RoadDrift.RearGrip+(RoadDrift.CaughtGrip-RoadDrift.RearGrip)*driftHold:front?RefinedDrivingHandling.RoadFrontGrip:RefinedDrivingHandling.RoadRearGrip),c.SteerDegrees);
             }
             if(Powertrain.RoadManners)Coast(input,speed);
+            if(CrashStop!=null)DragWreck(input);
             SpatialEngineClutch.Control? engine=null;
             if(ExperimentalPhysicalPowertrain)
             {

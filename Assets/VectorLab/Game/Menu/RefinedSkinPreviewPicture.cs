@@ -21,6 +21,9 @@ namespace VectorLab.Research
         void Surround(Vector3 at,float dt);
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
+        // Whether the graphics card has DLSS, and which kind of it to use from the next Apply on.
+        bool DlssAvailable { get; }
+        DlssMode Dlss { set; }
     }
     // The player's picture settings at work: details, frame limit, automatic
     // resolution and the frame counter.
@@ -41,6 +44,8 @@ namespace VectorLab.Research
         // -vector-graphics <preset> and -vector-graphics-set name=value,... for runs without the menu.
         private void ReadPictureFlags(string[] args)
         {
+            // Checks and pictures go without DLSS unless they ask for it: -vector-dlss <mode>
+            int dlss=Array.IndexOf(args,"-vector-dlss");gameSettings.Dlss=dlss>=0&&dlss+1<args.Length?(DlssMode)Enum.Parse(typeof(DlssMode),args[dlss+1],true):DlssMode.Off;
             int preset=Array.IndexOf(args,"-vector-graphics");
             if(preset>=0&&preset+1<args.Length){gameSettings.SetGraphics((GraphicsPreset)Enum.Parse(typeof(GraphicsPreset),args[preset+1],true));pictureAsked=true;}
             int parts=Array.IndexOf(args,"-vector-graphics-set");
@@ -56,11 +61,14 @@ namespace VectorLab.Research
         private static GraphicsPreset AdvisedPreset()=>GraphicsAdvice.For(SystemInfo.graphicsDeviceName,SystemInfo.graphicsDeviceVendorID,SystemInfo.graphicsMemorySize);
         private int GrassReach=>gameSettings.Picture.Grass==DetailLevel.Off?-1:gameSettings.Picture.Grass==DetailLevel.Low?2:gameSettings.Picture.Grass==DetailLevel.Medium?3:SpatialMeadowGrassView.Radius;
         private GraphicsOptions PictureNow=>gameSettings.Picture;
+        private DlssMode dlssShown;
+        private DlssMode DlssNow=>GraphicsRenderer!=null&&GraphicsRenderer.DlssAvailable?DlssChoice.For(gameSettings.Dlss,Screen.height):DlssMode.Off;
         private void ApplyPicture()
         {
             pictureApplied=true;
             var picture=gameSettings.Picture;
             autoScale.Reset(picture.Scale);
+            dlssShown=DlssNow;if(GraphicsRenderer!=null)GraphicsRenderer.Dlss=dlssShown;
             GraphicsRenderer?.SetScale(picture.Scale);GraphicsRenderer?.Apply(picture,drivingCamera,RoadWet);carView?.RenewMirrors();
             QualitySettings.globalTextureMipmapLimit=picture.Textures==DetailLevel.High?0:picture.Textures==DetailLevel.Medium?1:2;
             bool lowest=picture.Shadows==DetailLevel.Off&&!picture.AmbientOcclusion;
@@ -81,15 +89,19 @@ namespace VectorLab.Research
             QualitySettings.vSyncCount=gameSettings.VSync?1:0;
             Application.targetFrameRate=gameSettings.VSync||gameSettings.FrameLimit==0?-1:gameSettings.FrameLimit;
             meadowGrass?.SetReach(GrassReach);
+            // Clouds, haze and the light in the shade go by these settings too; with a clock that stands still nothing else would draw them anew.
+            if(DaytimeRenderer!=null&&drivingCamera!=null){ShowSky();DaytimeRenderer.Streets(CityActive);}
         }
         // Every frame, in the menu as well.
         private void UpdatePicture()
         {
+            // Another size of the picture may want another kind of DLSS.
+            if(pictureApplied&&drivingCamera!=null&&DlssNow!=dlssShown)ApplyPicture();
             if(pictureAsked&&drivingCamera!=null){pictureAsked=false;ApplyPicture();}
             FrameTimingManager.CaptureFrameTimings();
             gpuMs=FrameTimingManager.GetLatestTimings(1,frameTimings)>0?(float)frameTimings[0].gpuFrameTime:0;
             float dt=Time.unscaledDeltaTime;
-            if(pictureApplied&&gameSettings.Picture.AutoScale)
+            if(pictureApplied&&gameSettings.Picture.AutoScale&&DlssNow==DlssMode.Off)
             {
                 int target=!gameSettings.VSync&&gameSettings.FrameLimit>0?gameSettings.FrameLimit:AutoScaleTarget;
                 // Some integrated GPU drivers report 0 for gpuFrameTime; fall back to wall-clock frame time while driving.
@@ -100,7 +112,7 @@ namespace VectorLab.Research
             countedTime+=dt;countedFrames++;if(gpuMs>0){shownGpu+=gpuMs;countedGpu++;}
             if(countedTime<.5f)return;
             shownFps=countedFrames/countedTime;
-            fpsText=FormattableString.Invariant($"{shownFps:F0} FPS   GPU {(countedGpu>0?(shownGpu/countedGpu).ToString("F1",System.Globalization.CultureInfo.InvariantCulture):"-")} ms   {(gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale)*100:F0}%");
+            fpsText=FormattableString.Invariant($"{shownFps:F0} FPS   GPU {(countedGpu>0?(shownGpu/countedGpu).ToString("F1",System.Globalization.CultureInfo.InvariantCulture):"-")} ms   {(DlssNow!=DlssMode.Off?"DLSS ":"")}{(DlssNow!=DlssMode.Off?DlssChoice.Share(DlssNow):gameSettings.Picture.AutoScale?autoScale.Scale:gameSettings.Picture.Scale)*100:F0}%");
             countedTime=0;countedFrames=countedGpu=0;shownGpu=0;
         }
         // Light that bounces takes its colour from what stands around here. So it belongs to the person or the car, never to the eye:
@@ -109,8 +121,21 @@ namespace VectorLab.Research
         {
             if(tourPerson is Vector3 there)return Room(there);
             if(cityFixed||solver==null)return drivingCamera.transform.position;
+            if(OnFoot&&footView!=null&&!Below&&UnderRoof&&!oldAir)return transform.TransformPoint(OpenAir());
             return Room(OnFoot&&footView!=null?transform.TransformPoint(footView.InFront(Vector3.zero))+Vector3.up*.9f:transform.TransformPoint(DrivingCenter));
             Vector3 Room(Vector3 at)=>CityActive&&SpatialCityStation.InWorkshop(at,out var middle)?middle+Vector3.up*.6f:at;
+        }
+        // Under a roof the picture is taken before the house all the same: it lights and is mirrored by everything for 70 m around,
+        // so one of a dim room turned the whole street behind the window black, up to where the picture ends. Rooms glow by themselves.
+        private readonly bool oldAir=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-old-air")>=0;
+        private Vector3 OpenAir()
+        {
+            var at=FootStands;float up=at.y+.9f;
+            if(InTower){var middle=SpatialCityTower.Top;var off=new Vector3(at.x-middle.x,0,at.z-middle.z);off=off.sqrMagnitude>.01f?off.normalized:Vector3.right;return new Vector3(middle.x,up,middle.z)+off*(SpatialCityTower.StepOut+3);}
+            Vector3 front,way;if(indoor?.Shop!=null){front=indoor.Shop.Door;way=indoor.Shop.Way*-1;}
+            else if(indoor?.Site!=null){var s=indoor.Site;front=s.At(s.HallWide*.5f,0);way=s.Out;}
+            else return new Vector3(at.x,up,at.z);
+            front+=way*5;return new Vector3(front.x,SpatialCityScenery.Base+.9f,front.z);
         }
         private Vector3? tourPerson;
         private void DrawFrameCounter()

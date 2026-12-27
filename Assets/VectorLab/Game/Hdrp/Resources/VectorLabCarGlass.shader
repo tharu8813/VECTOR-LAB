@@ -40,19 +40,23 @@ Shader "Hidden/VectorLab/CarGlass"
     }
     // What stands around the car: see HdrpSurroundings. It was seen from one place, so the ray is met with a ball around that.
     // Two pictures fade into each other, so that nothing jumps when a new one is ready.
-    TEXTURECUBE(_VectorAround);TEXTURECUBE(_VectorAroundB);float4 _VectorAroundAt,_VectorAroundBAt;float _VectorAroundShare;
-    float3 Around(TEXTURECUBE_PARAM(picture,smp),float4 at,float3 world,float3 way,float3 sky)
+    TEXTURECUBE(_VectorAround);TEXTURECUBE(_VectorAroundB);float4 _VectorAroundAt,_VectorAroundBAt,_VectorAroundNew,_VectorAroundBNew;float _VectorAroundShare;
+    // A picture is renewed side by side; the first ones, as many as fresh.w, were already seen from a new place.
+    int Side(float3 d){float3 a=abs(d);return a.x>=a.y&&a.x>=a.z?(d.x<0?1:0):a.y>=a.z?(d.y<0?3:2):(d.z<0?5:4);}
+    float3 Meet(float3 off,float3 way,float size){float b=dot(off,way);return off+way*(-b+sqrt(max(0,b*b-dot(off,off)+size*size)));}
+    float3 Around(TEXTURECUBE_PARAM(picture,smp),float4 at,float4 fresh,float3 world,float3 way,float3 sky)
     {
         if(at.w<=0)return sky;
         float3 off=GetAbsolutePositionWS(world)-at.xyz;float far=length(off),share=1-smoothstep(.5,1,far/at.w);if(share<=0)return sky;
-        float size=max(16,far*1.6),b=dot(off,way),t=-b+sqrt(max(0,b*b-dot(off,off)+size*size));
-        return lerp(sky,SAMPLE_TEXTURECUBE_LOD(picture,smp,off+way*t,0).rgb*GetCurrentExposureMultiplier(),share);
+        float size=max(16,far*1.6);float3 to=Meet(off,way,size);
+        if(Side(to)<(int)fresh.w)to=Meet(GetAbsolutePositionWS(world)-fresh.xyz,way,size);
+        return lerp(sky,SAMPLE_TEXTURECUBE_LOD(picture,smp,to,0).rgb*GetCurrentExposureMultiplier(),share);
     }
     float3 Surrounding(float3 world,float3 way,float3 sky)
     {
         float3 first=0,second=0;
-        if(_VectorAroundShare<1)first=Around(TEXTURECUBE_ARGS(_VectorAround,s_trilinear_clamp_sampler),_VectorAroundAt,world,way,sky);
-        if(_VectorAroundShare>0)second=Around(TEXTURECUBE_ARGS(_VectorAroundB,s_trilinear_clamp_sampler),_VectorAroundBAt,world,way,sky);
+        if(_VectorAroundShare<1)first=Around(TEXTURECUBE_ARGS(_VectorAround,s_trilinear_clamp_sampler),_VectorAroundAt,_VectorAroundNew,world,way,sky);
+        if(_VectorAroundShare>0)second=Around(TEXTURECUBE_ARGS(_VectorAroundB,s_trilinear_clamp_sampler),_VectorAroundBAt,_VectorAroundBNew,world,way,sky);
         return lerp(first,second,_VectorAroundShare);
     }
     float Hash(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}

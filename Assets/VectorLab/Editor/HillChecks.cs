@@ -11,6 +11,37 @@ namespace VectorLab
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         private static void Require(bool ok,string what){if(!ok)throw new InvalidOperationException("Hill: "+what);}
         public static void Run(){SpatialCity.Use(SpatialCity.Plan.Seoul);try{Road();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}Require(!SpatialCityHill.Here,"Only the big city has the hill");}
+        public static void Visitors()
+        {
+            SpatialCity.Use(SpatialCity.Plan.Seoul);
+            try
+            {
+                var life=new CityLife(0,1){Hour=14};
+                life.Player.Position=new Game.Traffic.TrafficVector(SpatialCityHill.PeakX,SpatialCityHill.PeakZ-50);
+                int riding=0,waiting=0,aboard=0;
+                for(int tick=0;tick<400/CityLife.Dt;tick++)
+                {
+                    life.Step();
+                    foreach(var p in life.Visitors_)
+                    {
+                        if(!p.InLift)continue;
+                        riding++;
+                        Require(Math.Abs(p.High-SpatialCityTower.Top.y-SpatialCityTower.Low-SpatialCityTower.Lift.Rise)<.02,"A visitor lost the moving cabin");
+                    }
+                    foreach(var car in life.Cars)
+                    {
+                        if(life.Waits(car)){waiting++;Require(car.Manned,"Nobody at the wheel of a waiting taxi");}
+                        if(car.Fare?.Now!=CityLife.Ride_.Part.Rides)continue;
+                        aboard++;
+                        Require(car.Fare.Who.Cab==car&&car.Fare.Who.Doing==CityLife.Doing.Aboard,"Passenger lost the taxi");
+                    }
+                }
+                Debug.Log(F($"VECTOR LAB VISITORS | {life.Seen_} visits, {life.Ascents} lift rides, {waiting} waiting and {aboard} occupied taxi ticks"));
+                Require(riding>0&&life.Ascents>0&&life.Seen_>10,"Visitors walk and take the lift");
+                Require(waiting>0&&aboard>0,"Taxis wait and pick up passengers");
+            }
+            finally{SpatialCity.Use(SpatialCity.Plan.Town);}
+        }
         // The player's own car goes up in the right lane, with its real wheels, and comes to the top.
         private static void Climb()
         {
@@ -30,6 +61,28 @@ namespace VectorLab
             string all=F($"{along:F0} m in {t/120.0:F0} s at up to {top*3.6:F0} km/h, {worst:F2} m off its lane, {kerb:F1} m from the kerb, middle at least {sunk:F2} m over the road,{trace}");
             Require(along>SpatialCityHill.Length-15&&s.Center.y>SpatialCityHill.Top-.5&&worst<1.6&&kerb>1&&sunk>.2&&sunk<1.2,"The car gets to the top: "+all);Debug.Log("VECTOR LAB HILL DRIVE PASS | "+all);
         }
+        // The top: a car park one can drive into, with room behind every place, level ground and nothing solid where cars go.
+        private static void Peak(RefinedDrivingTrack track)
+        {
+            var end=SpatialCityHill.Points[SpatialCityHill.Points.Length-1];
+            foreach(var (what,d,level) in new (string,Func<double,double,double>,double)[]{("kerb",(x,z)=>SpatialCityHill.Edge(x,z,out _,out _),0),("railing",SpatialCityPeak.Paved,-.35)})
+            {
+                double half=SpatialCityHill.Half+(level<0?SpatialCityHill.Verge-.35:0);SpatialCityHill.At(SpatialCityHill.Length-26,half,out double ax,out double az,out _,out _,out _);SpatialCityHill.At(SpatialCityHill.Length-26,-half,out double bx,out double bz,out _,out _,out _);
+                var line=SpatialCityPeak.Follow(d,level,ax,az,end.Dx,end.Dz,bx,bz);var last=line[line.Count-1];Require(line.Count*.35<600&&Math.Abs(last.X-bx)+Math.Abs(last.Z-bz)<2,F($"The {what} goes all round: {line.Count*.35:F0} m, ends at {last.X:F1} {last.Z:F1} instead of {bx:F1} {bz:F1}"));
+                foreach(var p in line)Require(Math.Abs(d(p.X,p.Z)-level)<.08,F($"The {what} leaves its line at {p.X:F1} {p.Z:F1}"));
+            }
+            var field=SpatialCityScenery.CreateField();var near=new int[256];bool Clear(double x,double z,double room){int n=field.Select(x,z,(float)room,near);for(int i=0;i<n;i++){var b=field.Box(near[i]);if(b.Max.y>SpatialCityHill.Top+.3&&b.Min.y<SpatialCityHill.Top+1.5&&x>b.Min.x-room&&x<b.Max.x+room&&z>b.Min.z-room&&z<b.Max.z+room)return false;}return true;}
+            var places=SpatialCityPeak.Places();Require(places.Count>=50,"Places: "+places.Count);places.AddRange(SpatialCityPeak.Rank());
+            foreach(var p in places)
+            {
+                foreach(double f in new[]{-2.2,0,2.2})foreach(double s in new[]{-.95,.95}){double x=p.X+p.NoseX*f-p.NoseZ*s,z=p.Z+p.NoseZ*f+p.NoseX*s;Require(SpatialCityHill.Edge(x,z,out _,out _)<-.1&&track.Contains(new Vector3((float)x,0,(float)z))&&Math.Abs(SpatialCityHill.Rise(x,z)-SpatialCityHill.Top)<.01&&Clear(x,z,.1),F($"A place in row {p.Row} at {p.X:F1} {p.Z:F1} is level and free"));}
+                if(p.Row<4)for(double f=3;f<8;f+=.5)Require(SpatialCityHill.Edge(p.X-p.NoseX*f,p.Z,out _,out _)<-.9&&Clear(p.X-p.NoseX*f,p.Z,.9),F($"Room to drive behind the place at {p.X:F1} {p.Z:F1}"));
+            }
+            for(double x=SpatialCityHill.PeakX-30;x>SpatialCityPeak.LotX+SpatialCityPeak.LotHalfX-8;x-=.5)foreach(double s in new[]{-3.1,0,3.1})Require(SpatialCityHill.Edge(x,SpatialCityPeak.LotZ+s,out _,out _)<-.9&&Clear(x,SpatialCityPeak.LotZ+s,.9),F($"The way into the car park is open at {x:F1}"));
+            for(int i=0;i<720;i++)foreach(double r in new[]{25.0,29,32}){double a=i*Math.PI/360,x=SpatialCityHill.PeakX+r*Math.Cos(a),z=SpatialCityHill.PeakZ+r*Math.Sin(a);Require(Clear(x,z,1),F($"The round road is open at {x:F1} {z:F1}"));}
+            var life=new CityLife(0,0);int parked=0,taxis=0;foreach(var c in life.Cars){if(life.Waits(c)){Require(c.Manned,"A driver at the rank");taxis++;continue;}if(!c.Parked||Math.Abs(c.Ground-SpatialCityHill.Top)>.01)continue;double x=c.Home.X-SpatialCityHill.PeakX,z=c.Home.Z-SpatialCityHill.PeakZ;if(x*x+z*z>120*120)continue;if(c.Kind==CityLife.Kind.Taxi)taxis++;else parked++;}
+            Require(parked>20&&parked<places.Count-14&&taxis==3,"Cars at the top: "+parked+" and taxis "+taxis);Debug.Log("VECTOR LAB PEAK PASS | "+(places.Count-4)+" places, "+parked+" cars, "+taxis+" taxis");
+        }
         private static void Road()
         {
             Require(SpatialCityHill.Here,"There is a road");var p=SpatialCityHill.Points;double steep=0,bend=0,change=0,close=1e9;int worstAt=0;
@@ -41,7 +94,10 @@ namespace VectorLab
             }
             var end=p[p.Length-1];string all=F($"{SpatialCityHill.Length:F0} m up to {SpatialCityHill.Top:F0} m, {steep*100:F1} % steep, bends of {1/bend:F0} m, slope changes {change*100:F2} % in 2 m at {worstAt} m, {close:F0} m between two turns, ends at {end.X:F0} {end.Z:F0}");
             Require(steep<.115&&bend<1/22.0&&change<.012&&close>30&&Math.Abs(end.Y-SpatialCityHill.Top)<.01,all);
-            var terrain=SpatialTerrain.CreateCity();var random=new System.Random(3);double worst=0,jump=0;int road=0,n=0;string place="";
+            // All of it lies within the map and on the picture of the town, also behind the peak.
+            var track=new RefinedDrivingTrack(RefinedDrivingTrack.Mode.City);for(double s=0;s<=SpatialCityHill.Length;s+=2)foreach(double left in new[]{-15.0,0,15})
+            {SpatialCityHill.At(s,left,out double x,out double z,out _,out _,out _);Require(track.Contains(new Vector3((float)x,0,(float)z)),F($"Outside of the map {s:F0} m up the road, at {x:F0} {z:F0}"));Require(z<TownPicture.Z0+TownPicture.Height/(double)TownPicture.Metre-5,F($"Not on the picture of the town {s:F0} m up the road, at {x:F0} {z:F0}"));}
+            Peak(track);var terrain=SpatialTerrain.CreateCity();var random=new System.Random(3);double worst=0,jump=0;int road=0,n=0;string place="";
             for(int i=0;i<30000;i++)
             {
                 double x,z;if(i%5==0){double a=random.NextDouble()*6.283,r=random.NextDouble()*52;x=SpatialCityHill.PeakX+r*Math.Cos(a);z=SpatialCityHill.PeakZ+r*Math.Sin(a);}
