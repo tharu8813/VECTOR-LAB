@@ -460,6 +460,7 @@ namespace VectorLab.Research
         private void OnEnable()
         {
             if(!Application.isPlaying)return;
+            if(drivingMode){var last=GetComponent<LastOfFrame>();if(last==null)last=gameObject.AddComponent<LastOfFrame>();last.Then=LookAhead;}
             PrepareMenu();
             // With a menu the first scene is built behind the title, a little every frame.
             if(menu!=null){BeginGame();return;}
@@ -468,6 +469,8 @@ namespace VectorLab.Research
         }
         private System.Collections.IEnumerator Start()
         {
+            int aheadAt=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-ahead-check");
+            if(aheadAt>=0&&drivingMode&&spatialDrivingMode){yield return CheckAhead(aheadAt+1<Environment.GetCommandLineArgs().Length&&int.TryParse(Environment.GetCommandLineArgs()[aheadAt+1],out int ticks)?ticks:1200);yield break;}
             // Windowed render check through the normal player loop (needs a real
             // window; batch-mode Camera.Render does not exercise HDRP's frame loop).
             if(drivingMode&&!Application.isBatchMode&&(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-render-png")>=0||
@@ -1044,7 +1047,7 @@ namespace VectorLab.Research
         [ContextMenu("Research/Pause")]
         public void PausePreview()
         {
-            running=false;gearRequest.Clear();ClearGamepad();tickClock.Reset();spatialSnapshots?.Invalidate();
+            running=false;SettleAhead();gearRequest.Clear();ClearGamepad();tickClock.Reset();spatialSnapshots?.Invalidate();
             spatialRenderDirty=spatialSession!=null&&!failed;spatialPoseInterpolated=false;
             drivingAudio?.Stop();ResetSounds();
         }
@@ -1058,6 +1061,7 @@ namespace VectorLab.Research
         }
         private void Update()
         {
+            JoinAhead();frameFrom=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
                 PollPads();
@@ -1137,7 +1141,7 @@ namespace VectorLab.Research
                 long frameStart=System.Diagnostics.Stopwatch.GetTimestamp();
                 while(tickClock.HasTick&&ticks<maxTicks&&completed<limit)
                 {
-                    Tick();tickClock.ConsumeTick();ticks++;
+                    NextTick();tickClock.ConsumeTick();ticks++;
                     if(spatialSession!=null)spatialRenderDirty=true;
                     if(drivingMode&&(System.Diagnostics.Stopwatch.GetTimestamp()-frameStart)*1000.0/System.Diagnostics.Stopwatch.Frequency>=DrivingPhysicsBudgetMs)break;
                 }
@@ -1162,12 +1166,25 @@ namespace VectorLab.Research
         }
         // For -vector-markers and the profiler: the player's own car, the town around it, and what else a tick does.
         private static readonly Unity.Profiling.ProfilerMarker TickMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick"),CarMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Car"),TownMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Town"),TownDrawMark=new Unity.Profiling.ProfilerMarker("VectorLab.Draw.Town");
-        private void Tick()
+        private void Tick(){using var marked=TickMark.Auto();TickFirst();TickCar();TickRest();}
+        // Work alone, without the time a tick waits between its parts.
+        private double tickMs;
+        private double SinceTick=>(System.Diagnostics.Stopwatch.GetTimestamp()-tickStart)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        // Kept from the first part of a tick to the last; see LookAhead.
+        private long tickStart,tickHits;
+        private float tickSigned,tickDesired,tickReverse,tickBrake;
+        private int tickGearBefore;
+        private Vector3 tickImpulse,tickGround;
+        private int? tickGear;
+        private RefinedSpatialDrivingSession.Input tickInput;
+        private RefinedSpatialSuspension.Tick tickResult;
+        private void TickFirst()
         {
-            using var marked=TickMark.Auto();
-            long start=System.Diagnostics.Stopwatch.GetTimestamp();
+            tickAsked=frameFrom;
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
+                if(aheadCheck)AheadScript();
                 bool forwardKey=KeyHeld(DriveKey.Forward);
                 bool reverseKey=KeyHeld(DriveKey.Reverse);
                 bool rightKey=KeyHeld(DriveKey.Right),leftKey=KeyHeld(DriveKey.Left);
@@ -1191,12 +1208,11 @@ namespace VectorLab.Research
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
                 if(EngineDead&&controls.EngineOn)controls.SwitchOff();
                 powertrain.EngineOn=controls.EngineOn;powertrain.Cranking=controls.Cranking;
-                int previousGear=powertrain.Gear;
-                long previousHits=solver.BoxContactImpulseCount;
-                Vector3 previousImpulse=solver.BoxContactImpulse;
-                Vector3 previousGroundImpulse=solver.PlaneContactImpulse;
-                float wheelHit=0;var hubHit=Vector3.zero;
-                double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
+                tickSigned=signed;tickDesired=desired;tickReverse=reverse;tickBrake=brake;
+                tickGearBefore=powertrain.Gear;
+                tickHits=solver.BoxContactImpulseCount;
+                tickImpulse=solver.BoxContactImpulse;
+                tickGround=solver.PlaneContactImpulse;
                 if(spatialSession!=null)
                 {
                     if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
@@ -1210,11 +1226,32 @@ namespace VectorLab.Research
                         pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
-                    FrameMarkers.Took("tick");TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();FrameMarkers.Took("town");CarMark.Begin();
-                    var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
-                        spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    CarMark.End();FrameMarkers.Took("car");TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();FrameMarkers.Took("town");StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
-                    if(gear.HasValue)NoteShift();
+                    FrameMarkers.Took("tick");TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();FrameMarkers.Took("town");
+                    tickGear=gear;tickInput=new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
+                        spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake);
+                }
+            }
+            tickMs=SinceTick;
+        }
+        // On another thread while the picture is drawn: the session alone, nothing of the engine.
+        private void TickCar()
+        {
+            if(!drivingMode||spatialSession==null)return;
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();CarMark.Begin();try{tickResult=spatialSession.Step(tickInput);}finally{CarMark.End();tickMs+=SinceTick;}
+        }
+        private void TickRest()
+        {
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(drivingMode)
+            {
+                float gas=lastThrottle,reverse=tickReverse,brake=tickBrake,desired=tickDesired,signed=tickSigned;int previousGear=tickGearBefore;long previousHits=tickHits;
+                Vector3 previousImpulse=tickImpulse,previousGroundImpulse=tickGround;
+                float wheelHit=0;var hubHit=Vector3.zero;
+                double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
+                if(spatialSession!=null)
+                {
+                    var tick=tickResult;FrameMarkers.Took("car");TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();FrameMarkers.Took("town");StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    if(tickGear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
                     curbImpulse=tick.FrontLeftCurbImpulse+tick.FrontRightCurbImpulse;absActive=tick.AbsWheelMask!=0;
@@ -1259,8 +1296,8 @@ namespace VectorLab.Research
                 if(carPanels!=null){carPanels.Step(components);if(carPanels.Knock>0)pendingImpact=Mathf.Max(pendingImpact,carPanels.Knock*.6f);}
             }
             else solver.Step(Dt,Substeps,Vector3.zero);
-            completed++;
-            lastStepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            completed++;if(aheadCheck)AheadSum();
+            lastStepMs=tickMs+SinceTick;if(aheadCompare)NoteAge();
         }
         private void StopOnError(Exception e)
         {
@@ -2015,7 +2052,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
+        private void OnDestroy(){carWorker?.Dispose();carWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             FrameMarkers.Took("update");VideoMemory.Spare();
@@ -2121,7 +2158,7 @@ namespace VectorLab.Research
                 }
                 double ticks=framePhysicsMs;watch.Restart();yield return new WaitForEndOfFrame();updateMs=watch.Elapsed.TotalMilliseconds;
                 yield return null;
-                float dt=Time.unscaledDeltaTime;time+=dt;
+                float dt=Time.unscaledDeltaTime;time+=dt;CompareAhead(time,dt*1000);
                 int now=GC.CollectionCount(0);
                 if(dt>.015f&&slowCount<8)
                 {
@@ -2132,7 +2169,7 @@ namespace VectorLab.Research
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
-            if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
+            if(aheadCompare)Debug.Log(AheadReport());if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();
@@ -2981,6 +3018,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
+            JoinAhead();
             if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();FrameMarkers.Took("interface");return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
@@ -3077,6 +3115,7 @@ namespace VectorLab.Research
         private void OnDisable(){running=false;padDraft=null;ffbProfilesDraft=null;virtualProfileDraft=default;StopVirtualFeedback("Disabled");Release();hudTitle=hudValue=hudSmall=hudText=hudButton=null;}
         private void Release()
         {
+            DropAhead();
             gearRequest.Clear();ClearGamepad();lastThrottle=lastBrake=lastReverse=0;displayedShiftDecision=RefinedDrivingPowertrain.ShiftDecision.None;spatialParkingBrake=false;ResetControls();ReleaseFoot();ReleaseTownHorns();ReleasePlaceThings();ReleaseFuel();ResetFuel();
             DrivingEffectsSlot.Current?.End();
             drivingAudio?.Dispose();drivingAudio=null;ResetSounds();

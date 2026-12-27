@@ -321,6 +321,7 @@ internal static class Program
         yield return ("coasting",VectorLab.CoastingChecks.Run);
         yield return ("coasting-probe",VectorLab.CoastingChecks.Probe);
         yield return ("crash-roll",VectorLab.CrashRollChecks.Run);
+        yield return ("car-worker",VectorLab.CarWorkerChecks.Run);
         yield return ("crash-roll-probe",VectorLab.CrashRollChecks.Probe);
         yield return ("road-car",VectorLab.RoadCarChecks.Run);
         yield return ("picture-rates",VectorLab.RoadCarChecks.PictureRates);
