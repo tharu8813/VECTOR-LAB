@@ -61,9 +61,9 @@ namespace VectorLab.Research
 
         private void HallPlatform()
         {
-            float edge=D-MetroLine.Edge,mid=D-MetroLine.Edge*.5f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign;ghost=true;
+            float edge=D-MetroLine.Edge,mid=D-MetroLine.Edge*.5f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign;ambient=.62f;ghost=true;
             // Floor, ceiling with long lights, and walls of tiles. The floor ends at the track.
-            Panel(Vector3.zero,Vector3.right,Vector3.forward,W,edge,Vector3.up,1,1.2f);void Over(float x0,float x1,float z0,float z1)=>Panel(new Vector3(x0,Tall,z0),Vector3.right,Vector3.forward,x1-x0,z1-z0,Vector3.down,13,1.2f,1,.62f);
+            Panel(Vector3.zero,Vector3.right,Vector3.forward,W,edge,Vector3.up,1,1.2f);void Over(float x0,float x1,float z0,float z1)=>Panel(new Vector3(x0,Tall,z0),Vector3.right,Vector3.forward,x1-x0,z1-z0,Vector3.down,8,1.2f,1,.80f);
             Over(StairWide,W,0,edge);Over(0,StairWide,0,StairFrom);Over(0,StairWide,StairEnd,edge);
             Panel(new Vector3(W,0,.005f),Vector3.left,Vector3.up,W,Tall,Vector3.forward,7,1.2f);Panel(new Vector3(.005f,0,0),Vector3.forward,Vector3.up,edge,Tall,Vector3.right,7,1.2f);Panel(new Vector3(W-.005f,0,edge),Vector3.back,Vector3.up,edge,Tall,Vector3.left,7,1.2f);
             Face(new Vector3(.005f,Tall,StairFrom),new Vector3(.005f,Tall+Slab,StairFrom),new Vector3(.005f,Tall+Slab,StairEnd),new Vector3(.005f,Tall,StairEnd),Vector3.right,Ink(White),.9f);
@@ -105,6 +105,8 @@ namespace VectorLab.Research
             Put(W-.01f,3.2f,3);LightBox(0,1.52f,1.35f,1);Put(W-.01f,6.6f,3);LightBox(0,1.52f,1.35f,3);Put(W-.01f,9.8f,3);Plate(0,1.62f,.03f,1.3f,HowTo);Put(.01f,10.6f,2);LightBox(0,1.52f,1.35f,2);
             Hung(4.6f,8.6f,0,2.95f,1.9f,WayLeft,WayRight);Hung(.78f,1.62f,0,3.15f,1.3f,WayRight);
             for(int i=0;i<2;i++){Round_(3.4f,.45f,i);}
+            // Beside the red cabinet what belongs to it, and cameras that watch the edge.
+            Put(19.7f,.01f,1);ghost=true;Model("Extinguisher",-.62f,.22f);Model("Alarm",-.62f,.01f,1.35f,null,1.3f);foreach(float x in new[]{2.4f,14.2f,25.4f}){Put(x,.012f,1);Model("Camera",0,0,3.15f);}ghost=false;
             Person(11.7f,5.4f,ToStreet,TownPeople.Kind.Sit);Person(12.26f,6.15f,ToBack,TownPeople.Kind.Sit);Person(19.6f,6.15f,ToBack,TownPeople.Kind.Sit);Person(17.1f,1.5f,ToStreet,TownPeople.Kind.Look);
         }
         // The tunnel between the stops: walls of concrete with lamps, pipes and rails, in pieces of some length each.

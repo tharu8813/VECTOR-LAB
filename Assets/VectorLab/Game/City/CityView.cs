@@ -358,7 +358,7 @@ namespace VectorLab.Research
                 foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
                 {
                     var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
-                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(m);parts.Add(m);
+                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(RenderMaterials.Moving(m));parts.Add(m);
                     var picture=part=="body"&&set.Clothes>0?Resources.Load<Texture2D>("People/"+who.Name+"_body_color_"+(set.Clothes+1)):null;if(picture==null)picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
                     if(part=="opacity")continue;
                     if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));

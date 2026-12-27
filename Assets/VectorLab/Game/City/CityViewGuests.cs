@@ -82,7 +82,7 @@ namespace VectorLab.Research
             var list=(Material[])d.Renderer.sharedMaterials.Clone();var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;
             if(saved!=null)for(int i=0;i<2;i++)
             {
-                var from=list[i];var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(m);var picture=from.GetTexture("_BaseColorMap");
+                var from=list[i];var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");
                 m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));Light(m);
             }
             indoors.Add(number,list);return list;

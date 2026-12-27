@@ -29,6 +29,12 @@ namespace VectorLab.Research
             {
                 roomsKnown=true;var shader=Resources.Load<Shader>("VectorLabShopRoom");var picture=Resources.Load<Texture2D>("Surfaces/Goods");
                 if(shader!=null&&shader.isSupported&&picture!=null){roomLook=new Material(shader){name="Shop room"};roomLook.SetTexture("_MainTex",picture);roomLook.SetFloat("_Glow",shopGlow);materials.Add(roomLook);
+                    // Photographed surfaces; without them everything keeps its plain pictures.
+                    var surfaces=Resources.Load<Texture2DArray>("Rooms/RoomSurfaces");var bumps=Resources.Load<Texture2DArray>("Rooms/RoomSurfacesNormal");var masks=Resources.Load<Texture2DArray>("Rooms/RoomSurfacesMask");
+                    if(surfaces!=null&&bumps!=null&&masks!=null&&Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-plain-rooms")<0){roomLook.SetTexture("_Surfaces",surfaces);roomLook.SetTexture("_SurfaceBumps",bumps);roomLook.SetTexture("_SurfaceMasks",masks);roomLook.SetFloat("_Sorted",1);
+                        // Furniture and fittings, all in one sheet and in the mesh of their room.
+                        var things=Resources.Load<Texture2D>("Rooms/RoomThings");var file=Resources.Load<TextAsset>("Rooms/RoomModels");
+                        if(things!=null&&file!=null){if(!RoomModels.Here)RoomModels.Load(file.bytes);Resources.UnloadAsset(file);roomLook.SetTexture("_Things",things);roomLook.SetTexture("_ThingBumps",Resources.Load<Texture2D>("Rooms/RoomThingsNormal"));roomLook.SetTexture("_ThingMasks",Resources.Load<Texture2D>("Rooms/RoomThingsMask"));}}
                     var words=Resources.Load<Texture2D>("Surfaces/VenueSign");if(words!=null){signLook=new Material(shader){name="Boards"};signLook.SetTexture("_MainTex",words);signLook.SetFloat("_Glow",shopGlow);materials.Add(signLook);}
                     var stops=Resources.Load<Texture2D>("Surfaces/MetroSign");if(stops!=null){metroLook=new Material(shader){name="Metro boards"};metroLook.SetTexture("_MainTex",stops);metroLook.SetFloat("_Glow",shopGlow);materials.Add(metroLook);}}
                 shopLights=new Light[dayLights!=null&&roomLook!=null?lit.Length:0];

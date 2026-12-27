@@ -10,7 +10,7 @@ namespace VectorLab
     public sealed class MapMaterialSetup:AssetPostprocessor
     {
         public const string Folder="Assets/VectorLab/Game/Hdrp/Resources/Surfaces/";
-        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/",Street="Assets/VectorLab/Game/City/Resources/Street/",Seoul="Assets/VectorLab/Game/City/Resources/Seoul/";
+        private const string People="Assets/VectorLab/Game/City/Resources/People/",Fleet="Assets/VectorLab/Game/City/Resources/Fleet/",Street="Assets/VectorLab/Game/City/Resources/Street/",Seoul="Assets/VectorLab/Game/City/Resources/Seoul/",Rooms="Assets/VectorLab/Game/City/Resources/Rooms/";
         private void OnPreprocessTexture()
         {
             if(assetPath.StartsWith(People,StringComparison.Ordinal))
@@ -30,6 +30,14 @@ namespace VectorLab
                 var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("Normal"),cutOut=assetPath.Contains("Leaves")||assetPath.Contains("Grille");
                 picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps&&!assetPath.Contains("Mask");picture.maxTextureSize=4096;picture.anisoLevel=assetPath.Contains("Things")||cutOut?4:9;
                 picture.mipMapsPreserveCoverage=cutOut;picture.alphaTestReferenceValue=.5f;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;
+            }
+            // Eight surfaces in one sheet, 2 by 4, become the layers of one picture.
+            if(assetPath.StartsWith(Rooms,StringComparison.Ordinal))
+            {
+                var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("Normal");picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps&&!assetPath.Contains("Mask");
+                picture.maxTextureSize=4096;picture.anisoLevel=9;picture.wrapMode=TextureWrapMode.Repeat;picture.mipmapEnabled=true;picture.textureCompression=bumps?TextureImporterCompression.CompressedHQ:TextureImporterCompression.Compressed;
+                if(assetPath.Contains("RoomSurfaces")){var all=new TextureImporterSettings();picture.ReadTextureSettings(all);all.textureShape=TextureImporterShape.Texture2DArray;all.flipbookColumns=2;all.flipbookRows=4;picture.SetTextureSettings(all);}
+                return;
             }
             if(!assetPath.StartsWith(Folder,StringComparison.Ordinal))return;
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);

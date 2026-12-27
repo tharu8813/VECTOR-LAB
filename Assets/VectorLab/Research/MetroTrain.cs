@@ -10,9 +10,9 @@ namespace VectorLab.Research
     public sealed class MetroTrain
     {
         private const float H=MetroLine.Half,I=MetroLine.Inside,Top=MetroLine.High,Long=MetroLine.Car*.5f,Body=Long-MetroLine.Gap,Room=Body-.10f,D=MetroLine.DoorHalf,Gang=MetroLine.Gang,GangTop=2.04f,DoorTop=2.04f,Slope=2.12f,Cove=.24f;
-        private const int White=0,Cream=1,Soot=6,Black=7,Yellow=18,Blue=26,Navy=27,Pink=31,Silver=43,Steel=44,Grey=45,Dark=46,Graphite=47,Cold=52,Red=16,Green=21,Lamp=0;
+        private const int White=0,Cream=1,Soot=6,Black=7,Yellow=18,Blue=26,Navy=27,Pink=31,Silver=43,Steel=44,Grey=45,Dark=46,Graphite=47,Panels=34,Cold=52,Red=16,Green=21,Lamp=0;
         // How bright the car is: 1 is the light of a shop.
-        public const float Bright=.80f;
+        public const float Bright=1.08f;
         // A face with four corners round it. Pictures above 99 are cells of the sheet laid in pieces of 1.2 m, others plain colours.
         public struct Face{public Vector3 A,B,C,E,N;public int Picture;public float Shade,Glow,Step;public bool Outside;}
         public readonly List<Face> Faces=new List<Face>();
@@ -20,6 +20,8 @@ namespace VectorLab.Research
         private readonly List<MapBuilder> round=new List<MapBuilder>();
         private readonly List<(MapBuilder Shape,int Ink,bool Outside)> rods=new List<(MapBuilder,int,bool)>();
         private bool outside;
+        // Soft seats, which need the light of the finished car.
+        private readonly List<(Vector3 At,Vector3 Way,float Wide,float Deep,int Cloth)> seats=new List<(Vector3,Vector3,float,float,int)>();
 
         // ---- Pieces ----
 
@@ -55,13 +57,15 @@ namespace VectorLab.Research
 
         public MetroTrain(int car){Which=car;Shell();Doors();Benches();Ceiling();Ends();Below();if(car==0)Cab(-1);if(car==MetroLine.Cars-1)Cab(1);}
         // One leaf of the doors that open: all of them of that car.
-        public MetroTrain(int car,int leaf){Which=car;Benches();Faces.Clear();rods.Clear();for(int k=0;k<MetroLine.CarDoors;k++)if(MetroLine.AtPlatform(car,k))Leaf(MetroLine.DoorAt(k),leaf,-1);}
+        public MetroTrain(int car,int leaf){Which=car;Benches();Faces.Clear();rods.Clear();seats.Clear();for(int k=0;k<MetroLine.CarDoors;k++)if(MetroLine.AtPlatform(car,k))Leaf(MetroLine.DoorAt(k),leaf,-1);}
         public readonly int Which;
 
         private void Shell()
         {
             // The floor with a sill of steel in every door.
             Flat(103,-Room,Room,-I,I,0,1,.15f);
+            // Darker along the seats.
+            foreach(int side in new[]{-1,1})Flat(109,-Room,Room,Math.Min(side*.78f,side*(I-.12f)),Math.Max(side*.78f,side*(I-.12f)),.0025f,1,.15f);
             foreach(int side in new[]{-1,1})
             {
                 float s=side;float from=-Body;
@@ -73,17 +77,17 @@ namespace VectorLab.Research
                     Out(Dark,-.35f,-.02f);Out(113,-.02f,.34f);Out(Navy,.34f,.46f);Out(113,.46f,w0);Out(113,w1,2.18f);Out(Navy,2.18f,2.27f);Out(113,2.27f,2.62f);
                     if(end)Side(Black,from,to,w0,w1,s*H,s);else{Side(Black,from,i0,w0,w1,s*H,s);Side(Black,i1,to,w0,w1,s*H,s);}outside=false;
                     // Inside: a dark foot, light panels and a coving that carries maps and adverts.
-                    float r0=k==0?-Room:from,r1=last?Room:to;void In(int ink,float y0,float y1)=>Side(ink,r0,r1,y0,y1,s*I,-s,.2f);In(Graphite,0,.10f);In(Steel,.10f,w0);In(Steel,w1,Slope);
-                    if(end)In(Steel,w0,w1);else
+                    float r0=k==0?-Room:from,r1=last?Room:to;void In(int ink,float y0,float y1)=>Side(ink,r0,r1,y0,y1,s*I,-s,.2f);In(Graphite,0,.10f);In(Panels,.10f,w0);In(Panels,w1,Slope);
+                    if(end)In(Panels,w0,w1);else
                     {
-                        Side(Steel,r0,i0,w0,w1,s*I,-s,.2f);Side(Steel,i1,r1,w0,w1,s*I,-s,.2f);float a=Math.Min(s*I,s*H),b=Math.Max(s*I,s*H);
+                        Side(Panels,r0,i0,w0,w1,s*I,-s,.2f);Side(Panels,i1,r1,w0,w1,s*I,-s,.2f);float a=Math.Min(s*I,s*H),b=Math.Max(s*I,s*H);
                         Flat(Soot,i0,i1,a,b,w0,1,.3f);Flat(Soot,i0,i1,a,b,w1,-1,.3f);End(Soot,a,b,w0,w1,i0,1,.3f);End(Soot,a,b,w0,w1,i1,-1,.3f);
                         // The rubber round the pane.
                         foreach(float y in new[]{w0,w1-.035f})Box(Black,i0+.001f,i1-.001f,y+.001f,y+.034f,s*(H-.055f),s*(H-.030f));foreach(float x in new[]{i0,i1-.035f})Box(Black,x+.002f,x+.033f,w0+.036f,w1-.036f,s*(H-.055f),s*(H-.030f));
                     }
                     if(last)break;float door=MetroLine.DoorAt(k);from=door+D;
                     outside=true;Side(Dark,to,from,-.35f,-.02f,s*H,s);Side(113,to,from,DoorTop,2.18f,s*H,s);Side(Navy,to,from,2.18f,2.27f,s*H,s);Side(113,to,from,2.27f,2.62f,s*H,s);Side(Steel,to,from,-.02f,0,s*H,s);outside=false;
-                    float z0=Math.Min(s*I,s*H),z1=Math.Max(s*I,s*H);Flat(Steel,to,from,z0,z1,0,1);Box(Yellow,to+.01f,from-.01f,0,.006f,s*(I-.11f),s*(I-.04f),"d",.3f);End(Steel,z0,z1,0,DoorTop,to,1,.3f);End(Steel,z0,z1,0,DoorTop,from,-1,.3f);Flat(Steel,to,from,z0,z1,DoorTop,-1);Side(Steel,to,from,DoorTop,Slope,s*I,-s,.2f);
+                    float z0=Math.Min(s*I,s*H),z1=Math.Max(s*I,s*H);Flat(Steel,to,from,z0,z1,0,1);Box(Yellow,to+.01f,from-.01f,0,.006f,s*(I-.11f),s*(I-.04f),"d",.3f);End(Steel,z0,z1,0,DoorTop,to,1,.3f);End(Steel,z0,z1,0,DoorTop,from,-1,.3f);Flat(Steel,to,from,z0,z1,DoorTop,-1);Side(Panels,to,from,DoorTop,Slope,s*I,-s,.2f);
                 }
                 Vector3 V(float x,float y,float z)=>new Vector3(x,y,s*z);Quad(White,V(-Room,Slope,I),V(-Room,Top,I-Cove),V(Room,Top,I-Cove),V(Room,Slope,I),new Vector3(0,-1,-s),.3f);
             }
@@ -108,7 +112,7 @@ namespace VectorLab.Research
         private void Leaf(float door,int leaf,int side)
         {
             float s=side,x0=leaf==0?door-D:door+.003f,x1=leaf==0?door-.003f:door+D,a=s*(H-.075f),b=s*(H-.035f);const float y0=.012f,y1=DoorTop-.012f,w0=.86f,w1=1.80f,e=.10f;
-            Box(Steel,x0,x1,y0,w0,a,b,"u",.3f);Box(Steel,x0,x1,w1,y1,a,b,"d",.3f);Box(Steel,x0,x0+e,w0,w1,a,b,"udr",.3f);Box(Steel,x1-e,x1,w0,w1,a,b,"udl",.3f);
+            Box(113,x0,x1,y0,w0,a,b,"u",.3f);Box(113,x0,x1,w1,y1,a,b,"d",.3f);Box(113,x0,x0+e,w0,w1,a,b,"udr",.3f);Box(113,x1-e,x1,w0,w1,a,b,"udl",.3f);
             Flat(Soot,x0+e,x1-e,Math.Min(a,b),Math.Max(a,b),w0,1);Flat(Soot,x0+e,x1-e,Math.Min(a,b),Math.Max(a,b),w1,-1);End(Soot,Math.Min(a,b),Math.Max(a,b),w0,w1,x0+e,1);End(Soot,Math.Min(a,b),Math.Max(a,b),w0,w1,x1-e,-1);
             // Rubber where both meet, a yellow line beside it, the band of the line outside.
             float m=leaf==0?x1:x0,o=leaf==0?-1:1;Box(Black,m-o*.0015f,m+o*.022f,y0+.004f,y1-.004f,s*(H-.079f),s*(H-.031f));Box(Yellow,m+o*.030f,m+o*.060f,y0+.02f,y1-.02f,s*(H-.078f),s*(H-.075f),side<0?"b":"f");
@@ -131,7 +135,7 @@ namespace VectorLab.Research
                         int n=MetroLine.SeatsOf(k);float w=(b-a)/n;int ink=kept?Pink:Blue;float front=H-MetroLine.SeatDeep,back=I;
                         for(int i=0;i<n;i++)
                         {
-                            float x0=a+w*i+.008f,x1=a+w*(i+1)-.008f;Box(ink,x0,x1,.375f,.44f,s*(front+.012f),s*(back-.10f),"",.16f);Box(ink,x0,x1,.44f,.90f,s*(back-.075f),s*(back-.020f),wall+"d",.16f);
+                            float x0=a+w*i+.008f,x1=a+w*(i+1)-.008f;if(RoomModels.Here){seats.Add((new Vector3((x0+x1)*.5f,0,s*front),new Vector3(0,0,-s),x1-x0,back-front-.004f,kept?1:0));continue;}Box(ink,x0,x1,.375f,.44f,s*(front+.012f),s*(back-.10f),"",.16f);Box(ink,x0,x1,.44f,.90f,s*(back-.075f),s*(back-.020f),wall+"d",.16f);
                             // A lighter field in the cloth of the back.
                             Box(kept?32:25,x0+.05f,x1-.05f,.62f,.82f,s*(back-.079f),s*(back-.075f),wall);
                         }
@@ -178,7 +182,7 @@ namespace VectorLab.Research
             {
                 bool cab=e<0?Which==0:Which==MetroLine.Cars-1;float x=e*Room,o=e*Body;
                 outside=true;foreach(float s in new[]{-1f,1f})End(Dark,Math.Min(s*Gang,s*H),Math.Max(s*Gang,s*H),-.35f,2.62f,o,e);End(Dark,-Gang,Gang,GangTop,2.62f,o,e);End(Dark,-Gang,Gang,-.35f,-.02f,o,e);if(cab)End(Dark,-Gang,Gang,-.02f,GangTop,o,e);outside=false;
-                foreach(float s in new[]{-1f,1f})End(Steel,Math.Min(s*Gang,s*I),Math.Max(s*Gang,s*I),0,Top,x,-e,.2f);End(Steel,-Gang,Gang,GangTop,Top,x,-e,.2f);
+                foreach(float s in new[]{-1f,1f})End(Panels,Math.Min(s*Gang,s*I),Math.Max(s*Gang,s*I),0,Top,x,-e,.2f);End(Panels,-Gang,Gang,GangTop,Top,x,-e,.2f);
                 if(!cab)
                 {
                     // The way through to the next car, always open.
@@ -295,6 +299,7 @@ namespace VectorLab.Research
                     float s0=u0*wide/1.2f,t0=v0*high/1.2f;s0-=(float)Math.Floor(s0+1e-4f);t0-=(float)Math.Floor(t0+1e-4f);s0=Math.Max(0,s0);t0=Math.Max(0,t0);float s1=Math.Min(1,s0+(u1-u0)*wide/1.2f),t1=Math.Min(1,t0+(v1-v0)*high/1.2f);to.Quad(a,b,c,d,f.N,T(a,s0,t0),T(b,s0,t1),T(c,s1,t1),T(d,s1,t0));
                 }
             }
+            foreach(var q in seats)RoomModels.Seat(to,q.At,q.Way,q.Wide,q.Deep,.445f,.91f,q.Cloth,(p,n)=>Light(p,n)*Bright);
             foreach(var (shape,ink,open) in rods){var at=Mark(ink);to.Append(shape,(p,n)=>new Vector3(at.x,at.y,open?Street(n):Light(p,n)*Bright));}return to;
         }
     }

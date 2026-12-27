@@ -160,6 +160,15 @@ namespace VectorLab.Research
                         foot.Heading=foot.HeadingBefore=Math.Atan2(back.z,back.x);footCamera.Behind(foot.Heading);footCamera.Turn(0,8);footCamera.Hold=1e6f;yield return Wait(1.2f);yield return Picture(fit+"-2-out");footCamera.Turn(180,6);footCamera.Hold=1e6f;yield return Wait(.6f);yield return Picture(fit+"-3-in");
                     }
                 }
+                else if(part.StartsWith("insides",StringComparison.Ordinal))
+                {
+                    // From the door into one shop of each kind, or only those named behind it.
+                    string which=part.Substring(7);foreach(ShopRooms.Fit fit in Enum.GetValues(typeof(ShopRooms.Fit)))
+                    {
+                        if(which!=""&&!which.Contains(fit.ToString()))continue;SpatialCityPlaces.Place p=null;float near=float.MaxValue;foreach(var q in SpatialCityPlaces.All)if(q.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)q.Room.Fit==fit&&(q.At-DrivingCenter).magnitude<near){near=(q.At-DrivingCenter).magnitude;p=q;}
+                        if(p==null)continue;Appear(p.At+p.Way*2.6f,p.Way);footCamera.Turn(28,14);footCamera.Hold=1e6f;yield return Wait(1.6f);yield return Picture(fit.ToString());
+                    }
+                }
                 else if(part=="market")
                 {
                     foreach(var sort in new[]{SpatialCityVenues.Sort.Market,SpatialCityVenues.Sort.Hyper})
