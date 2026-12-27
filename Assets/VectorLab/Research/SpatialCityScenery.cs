@@ -28,7 +28,7 @@ namespace VectorLab.Research
             // Names of the larger places.
             VenueSign, TowerGlazing,
             // Photographed walls of the streets made over, see SpatialCityRebuilt.
-            WallLongTile, WallSquareTile, WallRedBrick, WallStucco, WallPlaster, WallGranite }
+            WallLongTile, WallSquareTile, WallRedBrick, WallStucco, WallPlaster, WallGranite, WallDarkBrick, WallBrownTile, WallWhiteTile }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -302,7 +302,7 @@ namespace VectorLab.Research
             public float Reach;public Vector3 Center;
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
             public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
-            public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallGranite;
+            public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile;
             public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water;
         }
         private const float Tile=120;
@@ -460,7 +460,7 @@ namespace VectorLab.Research
         {
             if(h.Venue!=null){DrawVenue(h,on);return;}
             float cx=(h.X0+h.X1)*.5f,cz=(h.Z0+h.Z1)*.5f;MapBuilder B(Part p)=>on(p,cx,cz);
-            var dice=new Dice(h.Seed);bool two=h.Seed%5<2,photo=Rebuilt(h);var body=photo?WallOf(h):Part.Wall;var front=(two?Part.OfficeTwo:Part.Office)+(int)h.Style;float upper=Base+(h.Shops!=0?ShopHeight:0)+h.From*FloorHeight,top=h.Top;int floors=h.Floors-h.From;
+            var dice=new Dice(h.Seed);bool two=h.Seed%5<2,photo=Rebuilt(h);var body=photo?walls[h]:Part.Wall;var front=(two?Part.OfficeTwo:Part.Office)+(int)h.Style;float upper=Base+(h.Shops!=0?ShopHeight:0)+h.From*FloorHeight,top=h.Top;int floors=h.Floors-h.From;
             int slip=dice.Index(4),lift=dice.Index(4);
             for(int side=0;side<4;side++)
             {

@@ -159,8 +159,9 @@ namespace VectorLab.Research
             {
                 var foot=At(side*half,l.Begin+length*k/n,Base);const float tall=8.6f;
                 bars.Add((foot-Vector3.up*.3f,foot+Vector3.up*tall,.16f,.11f,Part.Curb,8));poles.Add(new StaticBoxContact(new Vector3(foot.x-.15f,-.5f,foot.z-.15f),new Vector3(foot.x+.15f,3,foot.z+.15f)));
+                bool made=Rebuilt(foot.x,foot.z);if(made)lanePosts.Add((foot,across*-side,k%3==1));
                 foreach(float y in new[]{tall-.35f,tall-1.1f})bars.Add((foot+Vector3.up*y-across*.75f,foot+Vector3.up*y+across*.75f,.045f,.045f,Part.Metal,6));
-                if(k%3==1)bars.Add((foot+Vector3.up*(tall-2.6f)+across*(side*.36f),foot+Vector3.up*(tall-1.75f)+across*(side*.36f),.24f,.24f,Part.Metal,10));
+                if(k%3==1&&!made)bars.Add((foot+Vector3.up*(tall-2.6f)+across*(side*.36f),foot+Vector3.up*(tall-1.75f)+across*(side*.36f),.24f,.24f,Part.Metal,10));
                 if(k>0)
                 {
                     foreach(float a in new[]{-.68f,0,.68f})Cable(last+Vector3.up*(tall-.28f)+across*a,foot+Vector3.up*(tall-.28f)+across*a,.38f);

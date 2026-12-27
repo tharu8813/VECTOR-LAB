@@ -19,6 +19,8 @@ namespace VectorLab.Research
             public bool Seat,Car,Park;
             // In the cabin, in the frame of the car's own model, with the front wheels turned so far.
             public bool Cabin;public float Turned;
+            // The eye goes this far first, as fast as a car at 150 km/h; how long the pictures took is written down.
+            public Vector3 Fly;
             // The car lies on its side.
             public bool Rolled;
             // Somebody stands here and looks from the eye, as in the game.
@@ -47,6 +49,12 @@ namespace VectorLab.Research
             new Stop{Name="52-street-walk",Map=SpatialMap.Seoul,Eye=new Vector3(905.5f,1.75f,-51.4f),Aim=new Vector3(930,2.6f,-51.2f)},
             new Stop{Name="53-street-tree",Map=SpatialMap.Seoul,Eye=new Vector3(908.5f,1.7f,-58),Aim=new Vector3(913,4.6f,-53)},
             new Stop{Name="54-street-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,4.6f,-56)},
+            new Stop{Name="56-lane",Map=SpatialMap.Seoul,Eye=new Vector3(618,1.7f,-44),Aim=new Vector3(619.5f,4,0)},
+            new Stop{Name="57-homes",Map=SpatialMap.Seoul,Eye=new Vector3(680,1.8f,-44),Aim=new Vector3(684,4,0)},
+            new Stop{Name="58-offices",Map=SpatialMap.Seoul,Eye=new Vector3(1159,2.2f,-44),Aim=new Vector3(1163,5,10)},
+            new Stop{Name="59-centre",Map=SpatialMap.Seoul,Eye=new Vector3(996,2,25),Aim=new Vector3(1040,5,28)},
+            new Stop{Name="60-lanes",Map=SpatialMap.Seoul,Eye=new Vector3(630,1.7f,176),Aim=new Vector3(665,4,177.5f)},
+            new Stop{Name="61-drive",Map=SpatialMap.Seoul,Eye=new Vector3(560,1.7f,23),Aim=new Vector3(600,2.5f,23.6f),Fly=new Vector3(830,0,0)},
             new Stop{Name="55-street-far",Map=SpatialMap.Seoul,Eye=new Vector3(850,2,-61.6f),Aim=new Vector3(930,5,-60)},
             new Stop{Name="01-store",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,3.6f,-55)},
             new Stop{Name="02-avenue",Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
@@ -123,6 +131,7 @@ namespace VectorLab.Research
                     yield return null;time+=Time.unscaledDeltaTime;FrameTimingManager.CaptureFrameTimings();
                     if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;cpu+=frameTimings[0].cpuMainThreadFrameTime;told++;}
                 }
+                if(stop.Fly!=Vector3.zero)yield return FlyAlong(stop.Name,stop.Fly);
                 if(stop.Swing)yield return SwingRound(stop.Name);
                 WhatIsAt(stop.Name);
                 yield return new WaitForEndOfFrame();
@@ -162,6 +171,17 @@ namespace VectorLab.Research
             }
         }
         // Swings the eye round and back, and tells how much the still picture then goes on changing: at most in one frame, and in all.
+        private System.Collections.IEnumerator FlyAlong(string name,Vector3 way)
+        {
+            var eye=cityEye;var aim=cityAim;var times=new List<float>();float gone=0,far=way.magnitude;string late="";
+            while(gone<far)
+            {
+                yield return null;float dt=Time.unscaledDeltaTime;times.Add(dt*1000);if(dt>.033f)late+=FormattableString.Invariant($" {dt*1000:F0} at {gone:F0} m");
+                gone=Mathf.Min(far,gone+Mathf.Min(dt,.1f)*41.7f);cityEye=eye+way*(gone/far);cityAim=aim+way*(gone/far);
+            }
+            times.Sort();int n=times.Count;double sum=0;foreach(float t in times)sum+=t;
+            Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR FLY | {name} | {far:F0} m, {n} pictures, ms mean {sum/n:F2} p50 {times[n/2]:F2} p95 {times[n*95/100]:F2} p99 {times[n*99/100]:F2} longest {times[n-1]:F2} | over 33 ms:{(late==""?" none":late)}"));
+        }
         private System.Collections.IEnumerator SwingRound(string name)
         {
             var size=new RenderTexture(Screen.width,Screen.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){useMipMap=true,autoGenerateMips=false};

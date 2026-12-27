@@ -398,7 +398,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;ShowModels(eye,jump);DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach,cast)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;float r=Far(reach)*(drawn.enabled?1.05f:1);bool near=dx*dx+dz*dz<r*r;if(drawn.enabled!=near)drawn.enabled=near;
