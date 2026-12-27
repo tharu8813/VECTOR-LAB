@@ -65,7 +65,7 @@ namespace VectorLab.Research
                 if(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot))boardWay=-boardWay;
                 return;
             }
-            if(FootSwapping&&Time.unscaledTime-footSwap>=FadeOut){footChanged=true;if(goingTo!=null)ComeToGates();else if(OnFoot)EnterCar();else LeaveCar();}
+            if(FootSwapping&&Time.unscaledTime-footSwap>=FadeOut){footChanged=true;if(OnFoot)EnterCar();else LeaveCar();}
             bool pressed=!FootSwapping&&(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot));
             if(!OnFoot&&boardWay==0){bool asked=pressed||placeScript;placeScript=false;if(UpdateDriveThru(asked))pressed=false;}if(pressed&&!OnFoot){pressed=false;AskFoot();}
             if(!OnFoot||boardWay!=0){fuelTrigger=false;return;}
@@ -208,7 +208,7 @@ namespace VectorLab.Research
         // With the map or the car.
         private void ReleaseFoot()
         {
-            EndWalk();footView?.Release();footView=null;viewBlend=0;footWorld=null;footSwap=-1;footChanged=false;goingTo=null;
+            EndWalk();footView?.Release();footView=null;viewBlend=0;footWorld=null;footSwap=-1;footChanged=false;
             foreach(var f in footFilm)f.View.Release();footFilm.Clear();
         }
 

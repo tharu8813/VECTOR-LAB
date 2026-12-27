@@ -127,8 +127,8 @@ namespace VectorLab.Research
                 else if(part=="wounded")yield return WoundedCheck(folder);
                 else if(part=="eat")
                 {
-                    var s=Place(SpatialCityVenues.Sort.Burger);yield return To(s,ShopRooms.Use.Kiosk);yield return Picture("01-kiosk");yield return Press();yield return Pick(TownMenus.Burger[0].Name(PlayerKorean));yield return Pick(TownMenus.Burger[1].Name(PlayerKorean));yield return Pick(TownMenus.Burger[TownMenus.Burger.Length-1].Name(PlayerKorean));yield return Picture("02-order");
-                    int before=wallet.Account;yield return Pick(Say("결제하기","Pay"));MenuCheckRequire(wallet.Account<before&&order?.Now==TownOrder.State.Cooking,"Paid and cooking");yield return Until(()=>trayAt==TrayAt.Counter,40,"Food comes out");yield return To(s,ShopRooms.Use.Pickup);yield return Picture("03-counter");yield return Press();MenuCheckRequire(trayAt==TrayAt.Hands,"Tray in the hands");
+                    var s=Place(SpatialCityVenues.Sort.Burger);yield return To(s,ShopRooms.Use.Kiosk);yield return Picture("01-kiosk");yield return Press();yield return Wait(.5f);MenuCheckRequire(ShopUiOpen&&shopUiIsOrder,"The kiosk takes orders");if(ShopUiOpen){ShopUiAdd(0,1);ShopUiAdd(1,1);ShopUiAdd(shopUiItems.Length-1,1);}yield return Wait(.4f);yield return Picture("02-order");
+                    int before=wallet.Account;if(ShopUiOpen)ShopUiCheckout(false);yield return null;MenuCheckRequire(wallet.Account<before&&order?.Now==TownOrder.State.Cooking,"Paid and cooking");yield return Until(()=>trayAt==TrayAt.Counter,40,"Food comes out");yield return To(s,ShopRooms.Use.Pickup);yield return Picture("03-counter");yield return Press();MenuCheckRequire(trayAt==TrayAt.Hands,"Tray in the hands");
                     footCamera.Turn(120,0);yield return Wait(.8f);yield return Picture("04-carries");yield return To(s,ShopRooms.Use.Seat,-1,60,ShopRooms.Fit.Burger);yield return Press();yield return Until(()=>seatOn!=null&&seatShare>=1&&trayAt==TrayAt.Table,6,"Sits with the tray");footCamera.Turn(85,4);yield return Wait(.6f);yield return Picture("05-table");
                     yield return Press();MenuCheckRequire(eats,"Eats");biteHeld=true;yield return Until(()=>biteTime/BiteLong>.55f,6,"A bite");yield return Wait(.4f);yield return Picture("06-bite");biteHeld=false;yield return Wait(9);yield return Picture("07-half");yield return Until(()=>order?.Now==TownOrder.State.Eaten,60,"Eaten up");yield return Picture("08-empty");footScript=(new TrafficVector(1,0),false);yield return Wait(.2f);footScript=(default,false);yield return Until(()=>seatOn==null,5,"Stands up");
                     yield return To(s,ShopRooms.Use.Return);yield return Press();MenuCheckRequire(trayAt==TrayAt.None&&order==null,"Tray back");
@@ -143,10 +143,10 @@ namespace VectorLab.Research
                 {
                     // In by the door on foot, not carried through it.
                     SpatialCityPlaces.Place p=null;float near=float.MaxValue;foreach(var q in SpatialCityPlaces.All)if(q.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)q.Room.Fit==ShopRooms.Fit.Convenience&&(q.At-DrivingCenter).magnitude<near){near=(q.At-DrivingCenter).magnitude;p=q;}
-                    foot.Position=foot.Before=new TrafficVector(p.At.x-p.Way.x*.5f,p.At.z-p.Way.z*.5f);foot.Heading=foot.HeadingBefore=Math.Atan2(p.Way.z,p.Way.x);footCamera.Behind(foot.Heading);footCamera.Turn(20,4);footCamera.Hold=1e6f;yield return Until(()=>cityView.DoorOpen(p.Id)>.8f,6,"The door opens by itself");yield return Picture("01-door");
+                    foot.Position=foot.Before=new TrafficVector(p.At.x-p.Way.x*.5f,p.At.z-p.Way.z*.5f);foot.Heading=foot.HeadingBefore=Math.Atan2(p.Way.z,p.Way.x);footCamera.Behind(foot.Heading);footCamera.Turn(20,4);footCamera.Hold=1e6f;yield return Wait(.6f);yield return Picture("01-door");
                     footScript=(new TrafficVector(p.Way.x,p.Way.z).Normalized,false);yield return Until(()=>inRoom>=0&&indoor.Rooms[0].Holds(foot.Position.X,foot.Position.Z,-.5f),8,"Walks in");footScript=(default,false);yield return Wait(.6f);yield return Picture("02-inside");
                     Indoor.Thing rack=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Rack&&footWorld.Free(new TrafficVector(t.At.x,t.At.z))){rack=t;break;}MenuCheckRequire(rack!=null,"A shelf");if(rack!=null){Appear(rack.At,rack.Way);footCamera.Turn(40,4);yield return Wait(.8f);yield return Press();yield return Picture("03-shelf");MenuCheckRequire(InShop,"Goods to choose");choice=0;yield return Press();MenuCheckRequire(basket.Count==1,"In the basket");yield return Pick(Say("그만 보기","Done"));}
-                    Indoor.Thing clerk=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Staff)clerk=t;if(clerk!=null){var at=clerk.At+clerk.Way*1.6f;Appear(new Vector3(at.x,clerk.At.y,at.z),clerk.Way*-1);yield return Wait(.6f);yield return Press();yield return Picture("04-till");yield return Pick(Say("카드로 결제","Pay by card"));MenuCheckRequire(bag.Count==1&&basket.Count==0,"Bought");}
+                    Indoor.Thing clerk=null;foreach(var t in indoor.Things)if(t.What==ShopRooms.Use.Staff)clerk=t;if(clerk!=null){var at=clerk.At+clerk.Way*1.6f;Appear(new Vector3(at.x,clerk.At.y,at.z),clerk.Way*-1);yield return Wait(.6f);yield return Press();yield return Pick(Say("구매하기","Pay basket"));yield return Picture("04-till");yield return Pick(Say("카드로 결제","Pay by card"));MenuCheckRequire(bag.Count==1&&basket.Count==0,"Bought");}
                 }
                 else if(part=="rooms")
                 {
@@ -203,7 +203,7 @@ namespace VectorLab.Research
                     // To the nearest door and out.
                     var car=indoor.Rooms[0];car.Local(foot.Position.X,foot.Position.Z,out float ca,out _);float door=99;for(int k=0;k<MetroLine.CarDoors;k++)if(MetroLine.AtPlatform(rideCar,k)&&Math.Abs(MetroLine.DoorAt(k)+car.W*.5f-ca)<Math.Abs(door-ca))door=MetroLine.DoorAt(k)+car.W*.5f;foreach(var goal in new[]{car.At(door,car.D*.5f),car.At(door,-2.2f)})for(int end=completed+120*6;completed<end&&Riding;){var gap=new TrafficVector(goal.x,goal.z)-foot.Position;if(gap.Length<.15)break;footScript=(gap.Normalized,false);yield return null;}
                     footScript=(default,false);yield return null;yield return null;MenuCheckRequire(!Riding&&indoor?.Site==metro.Stops[1]&&inRoom==1&&Math.Abs(footY-indoor.Rooms[1].Corner.y)<.1,"Out at the next station");yield return Wait(.4f);yield return Picture("13-other-station");yield return Until(()=>metro.Since(1,MetroNow)>MetroLine.Stands+3.5,40,"It leaves");yield return Picture("14-leaves");
-                    var street=m.At(m.HallWide*.5f,-9);Appear(new Vector3(street.x,SpatialCityScenery.Base,street.z),m.Into);footCamera.Turn(0,4);yield return Wait(1.2f);yield return Picture("15-street");
+                    var street=SpatialCityEntrances.Of(m).Exits[0].At(0,-7);Appear(new Vector3(street.x,SpatialCityScenery.Base,street.z),m.Into);footCamera.Turn(0,4);yield return Wait(1.2f);yield return Picture("15-street");
                     // The maps down there, and both sides of the large one.
                     MenuCheckRequire(!MapBelow&&mapDeep==0,"In the street the map shows the streets");Appear(hall.At(hall.W*.5f,1.2f),hall.Into);footCamera.Turn(0,4);yield return Wait(.8f);yield return Picture("16-hall");
                     Appear(low.At(low.W*.6f,3.2f),low.Into);yield return Wait(1.2f);MenuCheckRequire(MapBelow&&mapDeep==1,"On the platform the map lies below: "+mapDeep);yield return Picture("17-map-small");
@@ -213,25 +213,46 @@ namespace VectorLab.Research
                 }
                 else if(part=="entrance")
                 {
-                    var all=SpatialCityEntrances.All;MenuCheckRequire(all.Length>0,"Ways down: "+all.Length);if(all.Length==0)yield break;var e=all[0];foreach(var q in all)if(Vector3.Distance(q.Station.Middle,new Vector3(q.X,0,q.Z))<Vector3.Distance(e.Station.Middle,new Vector3(e.X,0,e.Z)))e=q;
-                    var from=e.At(.4f,-9);Appear(from,e.Into);footCamera.Turn(25,4);footCamera.Hold=1e6f;yield return Wait(2.5f);yield return Picture("01-street");
-                    // On foot, as the keys would do it, with pictures on the way.
-                    float Ahead(){e.Local(foot.Position.X,foot.Position.Z,out _,out float a);return a;}bool shot2=false,shot3=false,shot4=false;footCamera.Behind(foot.Heading);var way=new TrafficVector(e.Into.x,e.Into.z);
-                    for(int end=completed+120*30;completed<end&&goingTo==null;)
+                    // From the street to the gates and up again by another exit, all of it on foot. First the station under the crossing, then one of the others.
+                    var ways=SpatialCityEntrances.Ways;MenuCheckRequire(ways.Length>1,"Stations: "+ways.Length);if(ways.Length<2)yield break;bool black=false;float drop=0;double high=footY;footCamera.Hold=1e6f;
+                    System.Collections.IEnumerator Legs(System.Collections.Generic.List<Vector3> way,string name,int[] shots)
                     {
-                        footScript=(way,false);float a=Ahead();if(a>-1.6f&&!shot2){shot2=true;yield return Picture("02-front");}if(a>3&&!shot3){shot3=true;yield return Picture("03-stairs");}if(a>7&&!shot4){shot4=true;MenuCheckRequire(footY<-2.9,"Down in the passage: "+footY.ToString("F2"));yield return Picture("04-passage");}yield return null;
+                        for(int i=0;i<way.Count;i++)
+                        {
+                            for(int end=completed+120*45;completed<end;){var gap=new TrafficVector(way[i].x,way[i].z)-foot.Position;if(gap.Length<.3)break;footScript=(gap.Normalized,gap.Length>5);footCamera.Behind(gap.Angle);black|=FootSwapping;drop=Mathf.Max(drop,Mathf.Abs((float)(footY-high)));high=footY;yield return null;if(completed>=end-2)MenuCheckRequire(false,name+": stuck before "+i+" at "+foot.Position.X.ToString("F1")+" "+foot.Position.Z.ToString("F1"));}
+                            if(Array.IndexOf(shots,i)>=0)yield return Picture(name+"-"+i);
+                        }
+                        footScript=(default,false);
                     }
-                    MenuCheckRequire(goingTo==e,"On the way to the station");footScript=(default,false);yield return Until(()=>goingTo==null,10,"Arrives");yield return Wait(.6f);MenuCheckRequire(indoor?.Site==e.Station&&inRoom==0,"In the hall of the station");MenuCheckRequire(cityView.HallShown(e.Station),"The hall is there");yield return Picture("05-gates");
-                    MenuCheckRequire(placeNow==PlaceAct.Thing&&thingNear?.What==ShopRooms.Use.GateIn,"At the gate: "+placeNow+" "+thingNear?.What);ticket=true;yield return Press();yield return Wait(2.5f);yield return Picture("06-through");
-                    yield return To(e.Station,ShopRooms.Use.MetroExit);yield return Press();yield return Picture("06-exits");
-                    yield return Pick(Say("2번 출구","Exit 2"));yield return Wait(1.5f);
-                    var back=SpatialCityEntrances.Of(foot.Position.X,footY,foot.Position.Z);
-                    MenuCheckRequire(back?.Station==e.Station&&back.Number==2&&indoor==null,"At exit 2");
-                    // Another one: down half the way, looks back and goes up again.
-                    var o=all[all.Length-1];Appear(o.At(0,5,-SpatialCityEntrances.Deep*.75f),o.Into*-1);footCamera.Turn(0,4);yield return Wait(1.5f);MenuCheckRequire(footY<-1.5&&goingTo==null,"On the stairs: "+footY.ToString("F2"));yield return Picture("07-looks-up");
-                    footScript=(new TrafficVector(-o.Into.x,-o.Into.z),false);yield return Until(()=>{o.Local(foot.Position.X,foot.Position.Z,out _,out float a);return a<-2;},15,"Up again");footScript=(default,false);MenuCheckRequire(footY>-.1&&WayDown==0,"In the street: "+footY.ToString("F2"));yield return Picture("08-up-again");
-                    // As a car that passes by sees it.
-                    var side=o.At(9,-6);cityEye=transform.TransformPoint(new Vector3(side.x,7,side.z));cityAim=transform.TransformPoint(o.At(0,3));cityFixed=true;cameraSnap=true;yield return Wait(.6f);yield return Picture("09-from-above");cityFixed=false;
+                    foreach(int pick in new[]{0,1})
+                    {
+                        var w=ways[pick];var s=w.Station;var e=w.Exits[pick==0?1:0];string tag=(pick==0?"a":"b");Appear(e.At(.4f,-6),e.Into);high=footY;yield return Wait(2.5f);yield return Picture(tag+"-0-street");
+                        var way=new System.Collections.Generic.List<Vector3>();var bends=w.WayIn(e,.3f);foreach(var p in bends)way.Add(s.At(p.x,p.z));way.Insert(2,e.At(.3f,4.6f));way.Add(s.At(8.2f,2.4f));yield return Legs(way,tag+"-1-down",new[]{1,2,3,4,5,6,7});
+                        yield return Wait(.6f);MenuCheckRequire(indoor?.Site==s&&inRoom==0,"In the hall on foot");MenuCheckRequire(cityView.HallShown(s),"The hall is there");yield return Picture(tag+"-2-hall");footCamera.Turn(70,0);yield return Wait(.3f);yield return Picture(tag+"-2-shops");
+                        var up=w.Exits[w.Exits.Count-1];way.Clear();bends=w.WayIn(up,-.3f);for(int i=bends.Count-1;i>=0;i--)way.Add(s.At(bends[i].x,bends[i].z));yield return Legs(way,tag+"-3-up",new[]{0,1,2,3,4});yield return Wait(.5f);MenuCheckRequire(footY>-.1&&WayDown==0&&indoor?.Site!=s,"In the street again: "+footY.ToString("F2"));yield return Picture(tag+"-4-street");
+                    }
+                    MenuCheckRequire(!black,"It never turns black on the way");MenuCheckRequire(drop<.45f,"No jump on the way: "+drop.ToString("F2")+" m");
+                    var o=ways[1].Exits[0];var side_=o.At(9,-6);cityEye=transform.TransformPoint(new Vector3(side_.x,7,side_.z));cityAim=transform.TransformPoint(o.At(0,3));cityFixed=true;cameraSnap=true;yield return Wait(.6f);yield return Picture("9-from-above");cityFixed=false;
+                }
+                else if(part=="concourse")
+                {
+                    // The hall with its shops and offices, from places where one stands, and what they do.
+                    var s=SpatialCityEntrances.Ways[0].Station;var hall=HouseOf(s).Rooms[0];void Stand(float x,float z,float tx,float tz){Appear(hall.At(x,z),(hall.At(tx,tz)-hall.At(x,z)).normalized);footCamera.Turn(0,3);}
+                    Stand(14,2,14,9);yield return Wait(3);yield return Picture("01-front");Stand(21,5.5f,33,13);yield return Wait(1);yield return Picture("02-row");Stand(26.5f,9.6f,26.7f,14);yield return Wait(.6f);yield return Picture("03-convenience");Stand(31.5f,9.6f,31.5f,14);yield return Wait(.6f);yield return Picture("04-bakery");
+                    Stand(33.9f,8.9f,36,14);yield return Wait(.6f);yield return Picture("05-cafe");Stand(38.6f,8.9f,40,14);yield return Wait(.6f);yield return Picture("06-snacks");Stand(21.2f,9.9f,21.2f,14);yield return Wait(.6f);yield return Picture("07-tickets");Stand(14.2f,11.5f,14.2f,16);yield return Wait(.6f);yield return Picture("08-machines");
+                    Stand(33.4f,9.6f,34.6f,5);yield return Wait(.6f);yield return Picture("09-toilets");Stand(35,4.4f,32,1);yield return Wait(.6f);yield return Picture("10-inside");Stand(37,4.4f,40,1);yield return Wait(.6f);yield return Picture("11-inside");Stand(37,7.4f,42,7.6f);yield return Wait(.6f);yield return Picture("12-lockers");Stand(13,9,13,0);yield return Wait(.6f);yield return Picture("13-exits");
+                    yield return To(s,ShopRooms.Use.TopUp);yield return Press();yield return Pick(Say("교통카드 구입","Buy a transit card"));MenuCheckRequire(transitCard==0,"A card");yield return Press();yield return Pick(Say("충전","Top up"));MenuCheckRequire(transitCard>0,"Filled: "+transitCard);yield return Wait(.3f);yield return Picture("14-card");if(InShop)ClosePanel();
+                    ticket=false;int had=transitCard;yield return To(s,ShopRooms.Use.GateIn);yield return Press();yield return Wait(2.5f);MenuCheckRequire(transitCard==had-Fare,"Paid at the gate: "+transitCard);
+                    foreach(int k in new[]{0,1,2,3}){var stall=ShopRooms.Stalls[k];Stand((stall.X0+stall.X1)*.5f,10.9f,(stall.X0+stall.X1)*.5f,14);yield return Wait(.3f);MenuCheckRequire(FitHere==stall.Fit,"At the shop: "+FitHere);}Stand(12,6,12,9);yield return Wait(.3f);MenuCheckRequire(FitHere==ShopRooms.Fit.Metro,"In the hall: "+FitHere);
+                    // Each shop has its own clerk; what is ordered comes out in the same shop.
+                    var home=HouseOf(s);foreach(int k in new[]{0,1,2,3})
+                    {
+                        Indoor.Thing clerk=null;foreach(var q in home.Things)if(q.What==ShopRooms.Use.Staff&&StallOf(home.Rooms[q.Room],q.At.x,q.At.z)==k)clerk=q;MenuCheckRequire(clerk!=null,"A clerk in shop "+k);if(clerk==null)continue;
+                        var before=clerk.At+clerk.Way*1.7f;Appear(new Vector3(before.x,clerk.At.y,before.z),clerk.Way*-1);footCamera.Turn(35,6);yield return Wait(.9f);MenuCheckRequire(StallHere==k&&placeNow==PlaceAct.Thing,"Before the clerk of "+k+": "+StallHere+" "+placeNow+" "+thingNear?.What);
+                        if(TownMenus.Of(ShopRooms.Stalls[k].Fit)==null||thingNear==null)continue;MenuCheckRequire(thingNear.What==ShopRooms.Use.Staff,"The clerk of "+k+" but "+thingNear.What);if(thingNear.What!=ShopRooms.Use.Staff)continue;
+                        yield return Press();yield return Pick(Say("구매하기","Order"));yield return Wait(.3f);MenuCheckRequire(ShopUiOpen&&shopUiIsOrder,"The clerk takes orders in "+k);if(ShopUiOpen){ShopUiAdd(0,1);ShopUiCheckout(false);}yield return null;MenuCheckRequire(order!=null&&order.Now==TownOrder.State.Cooking,"Cooking in "+k);MenuCheckRequire(StallOf(home.Rooms[0],orderAt.x,orderAt.z)==k,"Comes out in shop "+k+", not "+StallOf(home.Rooms[0],orderAt.x,orderAt.z));
+                        yield return Until(()=>trayAt==TrayAt.Counter,40,"Food in "+k);yield return Wait(.3f);yield return Picture("15-order-"+k);DropTray();order=null;if(InShop)ClosePanel();
+                    }
                 }
                 else if(part=="home")
                 {

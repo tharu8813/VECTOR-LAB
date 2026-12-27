@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // What somebody who walks about in a room bumps into, and what they can use there.
     public sealed partial class ShopRooms
     {
-        public enum Use { Staff, Seat, Table, Rack, Kiosk, Pickup, Return, Checkout, SelfCheckout, Ticket, Teller, Atm, Desk, Reception, Doctor, Medicine, Cpr, Truck, Mender, Elevator, Bed, Wardrobe, Fridge, Tv, Shower, Toilet, Sink, TicketMachine, GateIn, GateOut, Train, Piano, Donate, Board, Fitting, Cart, Telescope, MetroExit }
+        public enum Use { Staff, Seat, Table, Rack, Kiosk, Pickup, Return, Checkout, SelfCheckout, Ticket, Teller, Atm, Desk, Reception, Doctor, Medicine, Cpr, Truck, Mender, Elevator, Bed, Wardrobe, Fridge, Tv, Shower, Toilet, Sink, TicketMachine, GateIn, GateOut, Train, Piano, Donate, Board, Fitting, Cart, Telescope, TopUp, Locker }
         // Where somebody stands for it, and the way they look then. A table has its height in At, a seat the way one sits.
         public readonly struct Point{public readonly Use What;public readonly Vector3 At,Way;public readonly int Arg;public Point(Use what,Vector3 at,Vector3 way,int arg){What=what;At=at;Way=way;Arg=arg;}}
         public readonly struct Block{public readonly float X0,X1,Y0,Y1,Z0,Z1;public Block(float x0,float x1,float y0,float y1,float z0,float z1){X0=x0;X1=x1;Y0=y0;Y1=y1;Z0=z0;Z1=z1;}}

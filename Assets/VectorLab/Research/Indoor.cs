@@ -34,7 +34,7 @@ namespace VectorLab.Research
         {
             Site=site;X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;var gaps=site.Design.Doors;
             foreach(var h in site.Halls)Rooms.Add(new Room{Plan=h.Fill(true),Fit=h.Fit,Corner=site.At(0,0,h.Y),Right=site.Right,Into=site.Into,W=site.WideAt(h.Level),D=site.HallDeep,Tall=h.Tall,Up=h.Up,Down=h.Down,Level=h.Level});
-            Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;Build(site.Sunk?Array.Empty<SpatialCityVenues.Gap>():gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);if(site.Sunk)EdgeDoors();
+            Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;if(site.Sunk){Dig();Furnish(false);EdgeDoors();}else Build(gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);
             foreach(var p in site.Outside)Things.Add(new Thing{What=p.What,At=p.What==ShopRooms.Use.Table?p.At:new Vector3(p.At.x,SpatialCityScenery.Base,p.At.z),Way=p.Way,Arg=p.Arg,Room=-1});
         }
         public Indoor(SpatialCityPlaces.Place shop)
@@ -72,14 +72,25 @@ namespace VectorLab.Research
         {var p=r.At(a0,b0);var q=r.At(a1,b1);return new StaticBoxContact(new Vector3(Math.Min(p.x,q.x),y0,Math.Min(p.z,q.z)),new Vector3(Math.Max(p.x,q.x),y1,Math.Max(p.z,q.z)));}
         private void Build(SpatialCityVenues.Gap[] gaps,bool open)
         {
-            var r=Rooms[0];r.Local(X0,Z0,out float a0,out float b0);r.Local(X1,Z1,out float a1,out float b1);if(a0>a1)(a0,a1)=(a1,a0);if(b0>b1)(b0,b1)=(b1,b0);float low=r.Corner.y,foot=-1;foreach(var m in Rooms)foot=Math.Min(foot,m.Corner.y-.5f);
+            var r=Rooms[0];r.Local(X0,Z0,out float a0,out float b0);r.Local(X1,Z1,out float a1,out float b1);if(a0>a1)(a0,a1)=(a1,a0);if(b0>b1)(b0,b1)=(b1,b0);float low=r.Corner.y;const float foot=-1;
             // Walls stop below a deck under the sky, which has a rail of its own.
             float top=open?Rooms[Rooms.Count-1].Corner.y-.02f:Top;
-            walls.Add(Box(r,a0,0,b0,b1,foot,top));bool sunk=foot<-1;float under=low-ShopRooms.Slab;walls.Add(Box(r,r.W,a1,b0,b1,sunk?under:foot,top));walls.Add(Box(r,0,r.W,r.D,b1,sunk?under:foot,top));
-            // The platform is longer than the house over it.
-            if(sunk){float w=Rooms[1].W;walls.Add(Box(r,0,w,-.09f,.07f,foot,under));walls.Add(Box(r,w,w+.4f,b0,b1,foot,under));walls.Add(Box(r,0,w,r.D,b1,foot,under));}float at=0;
+            walls.Add(Box(r,a0,0,b0,b1,foot,top));walls.Add(Box(r,r.W,a1,b0,b1,foot,top));walls.Add(Box(r,0,r.W,r.D,b1,foot,top));float at=0;
             foreach(var g in gaps){if(g.X-g.Half>at)walls.Add(Box(r,at,g.X-g.Half,-.09f,.07f,-1,top));walls.Add(Box(r,g.X-g.Half,g.X+g.Half,-.09f,.07f,low+g.High,top));at=g.X+g.Half;Doors.Add((r.At(g.X,0),r.Right,g.Half,g.High,g.Glass));}
-            if(at<r.W)walls.Add(Box(r,at,r.W,-.09f,.07f,sunk?under:-1,top));
+            if(at<r.W)walls.Add(Box(r,at,r.W,-.09f,.07f,-1,top));Furnish(open);
+        }
+        // The rooms of a station lie in the earth, the hall open to the passage in front of it.
+        private void Dig()
+        {
+            const float thick=.4f;foreach(var r in Rooms)
+            {
+                float y0=r.Corner.y-.2f,y1=r.Corner.y+r.Tall+.2f;walls.Add(Box(r,-thick,0,-.1f,r.D+thick,y0,y1));walls.Add(Box(r,r.W,r.W+thick,-.1f,r.D+thick,y0,y1));walls.Add(Box(r,-thick,r.W+thick,r.D,r.D+thick,y0,y1));
+                if(r.Level>0){walls.Add(Box(r,-thick,r.W+thick,-thick,.02f,y0,y1));continue;}
+                walls.Add(Box(r,-thick,SpatialCityEntrances.OpenFrom,-.05f,.02f,y0,y1));walls.Add(Box(r,SpatialCityEntrances.OpenTo,r.W+thick,-thick,.02f,y0,y1));walls.Add(Box(r,SpatialCityEntrances.OpenFrom,SpatialCityEntrances.OpenTo,-.05f,.02f,r.Corner.y+SpatialCityEntrances.High,y1));
+            }
+        }
+        private void Furnish(bool open)
+        {
             for(int i=0;i<Rooms.Count;i++)
             {
                 var m=Rooms[i];float y=m.Corner.y;const float cut=.05f;
@@ -100,7 +111,7 @@ namespace VectorLab.Research
         // Gates that are shut at the moment.
         public readonly List<StaticBoxContact> Shut=new List<StaticBoxContact>();
         // Is that solid the house itself, or a tower that rises out of it?
-        public bool Is(StaticBoxContact b)=>Carried||b.Min.x>X0-.01f&&b.Max.x<X1+.01f&&b.Min.z>Z0-.01f&&b.Max.z<Z1+.01f&&b.Max.y>SpatialCityScenery.Base+2;
+        public bool Is(StaticBoxContact b)=>Carried||Site!=null&&Site.Sunk||b.Min.x>X0-.01f&&b.Max.x<X1+.01f&&b.Min.z>Z0-.01f&&b.Max.z<Z1+.01f&&b.Max.y>SpatialCityScenery.Base+2;
         public int RoomAt(double x,double y,double z){int best=-1;float high=float.MinValue;for(int i=0;i<Rooms.Count;i++){var r=Rooms[i];if(r.Corner.y<=y+.7&&r.Corner.y>high&&r.Holds(x,z)){high=r.Corner.y;best=i;}}return best;}
         // The floor under somebody at a height, NaN outside.
         public double Floor(double x,double y,double z)

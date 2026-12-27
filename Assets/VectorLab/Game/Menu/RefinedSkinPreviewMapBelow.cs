@@ -51,6 +51,12 @@ namespace VectorLab.Research
                 for(int k=0;k<MetroLine.Doors;k++){float c=w*.5f+MetroLine.Door(k);Slab(V(s.At(c-MetroLine.DoorHalf,edge)),V(s.At(c+MetroLine.DoorHalf,edge)),Mathf.Max(.5f*px,2.4f*menuScale),C(DeepExit),menuScale);}
                 Stairs(s.At(ShopRooms.StairWide*.5f,ShopRooms.StairFrom),s.At(ShopRooms.StairWide*.5f,ShopRooms.StairFrom+ShopRooms.StairLong),ShopRooms.StairWide);
             }
+            // The passages to the street, and the hall with its shops where the platform does not lie under it.
+            if(metres<=2.2f)foreach(var w in SpatialCityEntrances.Ways)
+            {
+                var s=w.Station;if(!Seen(V(s.At(21,0)),60))continue;foreach(int pass in new[]{0,1}){float grow=pass==0?3*menuScale:0;var ink=C(pass==0?DeepWall:DeepFloor);foreach(var f in w.Floors){float z=(f.Z0+f.Z1)*.5f;Slab(V(s.At(f.X0,z)),V(s.At(f.X1,z)),(f.Z1-f.Z0)*px+grow,ink,pass==0?2*menuScale:0);}
+                float a=s.PlatformWide+.6f,b=MetroLine.Concourse;Slab(V(s.At(a,s.HallDeep*.5f)),V(s.At(b,s.HallDeep*.5f)),s.HallDeep*px+grow,ink,pass==0?2*menuScale:0);}
+            }
             foreach(var e in SpatialCityEntrances.All)
             {
                 if(metres>2.2f||!Seen(at(e.X,e.Z),14))continue;const float half=SpatialCityEntrances.Half;Slab(V(e.At(0,SpatialCityEntrances.From)),V(e.At(0,SpatialCityEntrances.End)),half*2*px+3*menuScale,C(DeepWall),2*menuScale);Slab(V(e.At(0,SpatialCityEntrances.From)),V(e.At(0,SpatialCityEntrances.End-.3f)),half*2*px,C(DeepFloor),menuScale);
@@ -79,7 +85,7 @@ namespace VectorLab.Research
                 name=MetroLine.Name(to,PlayerKorean);more=stands?Say("이번 역  ·  정차 중","This stop"):Say("다음 역  ·  "+Soon(left)+"초 뒤 도착","Next stop  ·  in "+Soon(left)+" s");
             }
             else if(indoor?.Site!=null&&indoor.Site.Sunk){int stop=MetroLine.Stop(indoor.Site);double wait=MetroLine.Wait(track.Since(stop,MetroNow),track.Round);name=MetroLine.Name(stop,PlayerKorean);more=wait<=0?Say("열차가 서 있습니다","The train is here"):Say("다음 열차  "+Soon(wait)+"초","Next train  "+Soon(wait)+" s");}
-            else{var e=SpatialCityEntrances.Of(foot.Position.X,footY,foot.Position.Z);if(e==null)return;name=MetroLine.Name(MetroLine.Stop(e.Station),PlayerKorean);more=Say("개찰구로 가는 길","Way to the gates");}
+            else{var station=StationAt(foot.Position.X,footY,foot.Position.Z);if(station==null)return;name=MetroLine.Name(MetroLine.Stop(station),PlayerKorean);more=Say("개찰구로 가는 길","Way to the gates");}
             UiBox(x,y,wide,tall,UiPanel,12);SpotSign("Metro",x+tall*.5f,y+tall*.5f,34,1);UiLabel(Scaled(x+tall,y+4,wide-tall-8,28),name,menuCard,UiText);UiLabel(Scaled(x+tall,y+31,wide-tall-8,20),more,unitLeft,UiMuted);
         }
         private void BelowTag(float x,float y,float wide,float alpha){if(alpha<=.01f)return;var c=DeepLine;c.a=.95f*alpha;UiBox(x,y,wide,22,c,6);UiLabel(Scaled(x,y,wide,21),Say("지하","Below"),unitStyle,new Color(1,1,1,alpha));}

@@ -45,9 +45,9 @@ namespace VectorLab.Research
             Kiosk(W*.5f+1.9f,2.2f,0,Use.Ticket);Label(0,1.98f,0,.9f,27);SideWall(false,.5f,D-4.5f);Poster(1.2f,1.7f,1);Poster(2.4f,1.7f,3);Green_(W-.5f,.6f);Green_(.5f,5.4f);
         }
         // A number made of bars, as on a small display.
-        private void Digit(int n,float a,float y,float w,float high)
+        private void Digit(int n,float a,float y,float w,float high,int ink=White)
         {
-            int[] bars={0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F};int b=bars[n%10];float h=high*.5f,t=high*.14f,x=high*.28f;void Bar(float x0,float x1,float y0,float y1)=>Front(a+x0,a+x1,y+y0,y+y1,w,Ink(White),1,1.8f);
+            int[] bars={0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F};int b=bars[n%10];float h=high*.5f,t=high*.14f,x=high*.28f;void Bar(float x0,float x1,float y0,float y1)=>Front(a+x0,a+x1,y+y0,y+y1,w,Ink(ink),1,1.8f);
             if((b&1)!=0)Bar(-x,x,high-t,high);if((b&2)!=0)Bar(x-t,x,h,high);if((b&4)!=0)Bar(x-t,x,0,h);if((b&8)!=0)Bar(-x,x,0,t);if((b&16)!=0)Bar(-x,-x+t,0,h);if((b&32)!=0)Bar(-x,-x+t,h,high);if((b&64)!=0)Bar(-x,x,h-t*.5f,h+t*.5f);
         }
         private void HallMarket()

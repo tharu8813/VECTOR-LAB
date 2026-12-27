@@ -39,22 +39,23 @@ namespace VectorLab.Research
         private string CurrentShopTitle()
         {
             if(indoor?.Shop!=null)return SpatialCityNames.Shop(indoor.Shop.Sign,PlayerKorean);
+            int stall=StallHere;if(stall>=0)return new[]{Say("오늘편의점","Today Convenience"),Say("역전빵집","Station Bakery"),Say("환승커피","Transfer Coffee"),Say("출구분식","Exit Snacks")}[stall];
             if(indoor?.Site!=null)return SpatialCityNames.Of(indoor.Site,PlayerKorean);
             return Say("상점","Shop");
         }
         private int CurrentShopBrand()
         {
-            int key=indoor?.Shop!=null?indoor.Shop.Sign:indoor?.Site!=null?indoor.Site.Id:0;
+            if(StallHere>=0)return StallHere;int key=indoor?.Shop!=null?indoor.Shop.Sign:indoor?.Site!=null?indoor.Site.Id:0;
             return Math.Abs(key)%3;
         }
         private TownItem[] GoodsForClerk()
         {
             if(MenuHere!=null)return MenuHere;
             if(Here==null)return null;
-            switch(Here.Fit)
+            switch(FitHere.Value)
             {
-                case ShopRooms.Fit.Lobby:case ShopRooms.Fit.Vacant:case ShopRooms.Fit.Desk:return null;
-                default:return TownMenus.Shelf(16,Here.Fit);
+                case ShopRooms.Fit.Lobby:case ShopRooms.Fit.Vacant:case ShopRooms.Fit.Desk:case ShopRooms.Fit.Metro:return null;
+                default:return TownMenus.Shelf(16,FitHere.Value);
             }
         }
         private string ClerkGreeting(ShopRooms.Fit fit)
@@ -107,7 +108,7 @@ namespace VectorLab.Research
 
         private void OpenClerkRpg(Indoor.Thing t)
         {
-            var fit=Here?.Fit??ShopRooms.Fit.Convenience;
+            var fit=FitHere??ShopRooms.Fit.Convenience;
             clerkTalkStep=0;
             ShowClerkLine(ClerkGreeting(fit));
             bool canFood=MenuHere!=null;
@@ -144,7 +145,7 @@ namespace VectorLab.Research
 
         private void OpenKioskUi(Indoor.Thing t)
         {
-            bool isPhoto=Here?.Fit==ShopRooms.Fit.Photo;
+            bool isPhoto=FitHere==ShopRooms.Fit.Photo;
             var items=isPhoto?PhotoKioskItems:MenuHere??GoodsForClerk();
             if(items==null||items.Length==0){Toast(UiIcon.Mark,Say("현재 이용 가능한 메뉴가 없습니다","No items available"));return;}
             // Compute zoomed-in camera pose directly in front of the kiosk screen.

@@ -44,7 +44,12 @@ namespace VectorLab
                     last[p]=(p.Aboard,p.X,p.Z,0);if(k%30!=0)continue;
                     if(p.Aboard){Require(Math.Abs(p.X)<MetroLine.Car*.5-.3&&p.Z<MetroLine.Half-.1&&p.Z>-MetroLine.Half-.4,F($"In the car: {p.X:F2} {p.Z:F2} {p.Now}"));continue;}
                     // Nobody walks through walls, benches or pillars.
-                    looks++;var house=houses[p.Stop];float up=life.Height(p,p.X,p.Z);var at=t.Stops[p.Stop].At((float)p.X,(float)p.Z,t.Stops[p.Stop].LevelY(1)+up);if(p.Z<.2)continue;foreach(var b in Solid(house,at)){inside++;string where=F($"{p.Now} {p.Level} {Math.Round(p.X)} {Math.Round(p.Z)}");walls[where]=walls.TryGetValue(where,out int n)?n+1:1;break;}
+                    looks++;var house=houses[p.Stop];float up=life.Height(p,p.X,p.Z);var at=t.Stops[p.Stop].At((float)p.X,(float)p.Z,t.Stops[p.Stop].LevelY(1)+up);if(p.Z<.2)
+                    {
+                        // On the way from the street and back they keep to the stairs and the passages.
+                        var way=SpatialCityEntrances.Of(t.Stops[p.Stop]);bool on=way.Holds(at.x,at.z,.05f)||p.Z>-.1&&p.X>SpatialCityEntrances.OpenFrom-.1&&p.X<SpatialCityEntrances.OpenTo+.1;foreach(var e in way.Exits){e.Local(at.x,at.z,out float side,out float ahead);on|=Math.Abs(side)<SpatialCityEntrances.Half&&ahead<SpatialCityEntrances.End+.1f;}
+                        if(!on){inside++;string where=F($"passage {p.Now} {Math.Round(p.X)} {Math.Round(p.Z)}");walls[where]=walls.TryGetValue(where,out int m)?m+1:1;}continue;
+                    }foreach(var b in Solid(house,at)){inside++;string where=F($"{p.Now} {p.Level} {Math.Round(p.X)} {Math.Round(p.Z)}");walls[where]=walls.TryGetValue(where,out int n)?n+1:1;break;}
                 }
                 if(k%30==0){int riding=0;foreach(var p in life.People)if(p.Aboard&&p.Goal>=0)riding++;most=Math.Max(most,riding);for(int i=0;i<life.People.Count;i++)for(int j=0;j<i;j++){var a=life.People[i];var c=life.People[j];if(a.Seat>.9&&c.Seat>.9&&a.Aboard&&c.Aboard&&a.Train==c.Train&&a.Car==c.Car)close=Math.Min(close,Math.Sqrt((a.X-c.X)*(a.X-c.X)+(a.Z-c.Z)*(a.Z-c.Z)));}}
             }

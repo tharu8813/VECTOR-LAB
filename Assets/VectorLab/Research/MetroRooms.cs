@@ -9,11 +9,11 @@ namespace VectorLab.Research
     {
         // Boards out of MetroSign.png, which tools/SurfaceMaps/metro.cjs draws; the places are its pixels from the top left.
         public readonly MapBuilder Boards=new MapBuilder();
-        public const int StopName=34,StopStrip=40,LineMap=6,Lamps=7,WayLeft=11,WayRight=12,ToTrains=13,GateIn_=14,GateOut_=15,NoEntry=16,FromStreet=17,Sticker=18,Advert=22,HowTo=26,GoesTo=46,FireBox=30,FirstAid=31,HelpPhone=32,Lockers=33;
+        public const int StopName=34,StopStrip=40,LineMap=6,Lamps=7,WayLeft=11,WayRight=12,ToTrains=13,GateIn_=14,GateOut_=15,NoEntry=16,FromStreet=17,Sticker=18,Advert=22,HowTo=26,GoesTo=46,FireBox=30,FirstAid=31,HelpPhone=32,Lockers=33,ShopBoard=52,TopUpBoard=56,OfficeBoard=57,WayUp=58;
         private static readonly (int X,int Y,int W,int H)[] places=Lay();
         private static (int,int,int,int)[] Lay()
         {
-            var p=new (int,int,int,int)[52];
+            var p=new (int,int,int,int)[59];
             for(int i=0;i<MetroLine.Count;i++)
             {
                 p[StopName+i]=(i%2*512,i/2*88,512,88);
@@ -21,7 +21,7 @@ namespace VectorLab.Research
                 p[GoesTo+i]=(1632+i%2*208,1440+i/2*32,208,32);
             }
             for(int i=0;i<3;i++){p[GateIn_+i]=(i*341,1584,341,96);p[FireBox+i]=(1632+i*138,1632,138,160);}
-            p[LineMap]=(0,720,1024,224);for(int i=0;i<4;i++){p[Lamps+i]=(0,944+i*96,1024,96);p[Sticker+i]=(i*256,1808,256,240);p[Advert+i]=(1024+i%2*512,i/2*720,512,720);}p[WayLeft]=(0,1328,512,128);p[WayRight]=(512,1328,512,128);p[ToTrains]=(0,1456,1024,128);p[FromStreet]=(0,1680,1024,128);p[HowTo]=(1024,1440,608,608);p[Lockers]=(1632,1792,416,256);return p;
+            for(int i=0;i<4;i++)p[ShopBoard+i]=(i*256,648,256,72);for(int i=0;i<2;i++)p[TopUpBoard+i]=(1632,1536+i*48,416,48);p[LineMap]=(0,720,1024,224);for(int i=0;i<4;i++){p[Lamps+i]=(0,944+i*96,1024,96);p[Sticker+i]=(i*256,1808,256,240);p[Advert+i]=(1024+i%2*512,i/2*720,512,720);}p[WayLeft]=(0,1328,512,128);p[WayRight]=(512,1328,512,128);p[WayUp]=(520,1328,404,128);p[ToTrains]=(0,1456,1024,128);p[FromStreet]=(0,1680,1024,128);p[HowTo]=(1024,1440,608,608);p[Lockers]=(1632,1792,416,256);return p;
         }
         public static float BoardHigh(int number,float wide)=>wide*places[number].H/places[number].W;
         // A board into any mesh: its middle, the way to its right for somebody who looks at it, and the way it faces.
@@ -58,54 +58,6 @@ namespace VectorLab.Research
         }
         // Something red or green on the wall that one needs once in a lifetime.
         private void Cabinet(float a,int number,int ink){ghost=true;Box(a-.3f,a+.3f,.75f,1.55f,0,.16f,Ink(ink),Ink(ink));Box(a-.24f,a+.24f,.82f,1.32f,.16f,.166f,Ink(White));Box(a+.17f,a+.21f,1.0f,1.12f,.166f,.19f,Ink(Steel));ghost=false;Plate(a,1.86f,.02f,.36f,number,1.3f,White,.02f);}
-
-        private void HallMetro()
-        {
-            Hall(1,7,7,8);
-            Panel(new Vector3(0,0,.01f),Vector3.right,Vector3.up,W,Tall,Vector3.forward,7,1.2f);
-            Put(W*.5f,.02f,1);Plate(0,2.25f,.03f,3.5f,WayRight);
-            Points.Add(new Point(Use.MetroExit,new Vector3(W*.5f,0,.8f),Vector3.back,0));
-            const float x=3.6f;SideWall(true,0,D-.03f);Band(0,length);SideWall(false,0,D-.03f);Band(0,length);Back();Band(0,W);
-            // The fence with its gates; behind it the stairs go down to the trains.
-            float[] gates={3.0f,3.95f,4.9f,5.85f};
-            void Fence(float z0,float z1){Put(x,(z0+z1)*.5f,2);float a=(z1-z0)*.5f;Solid(-a,a,0,1.2f,-.03f,.03f);ghost=true;Box(-a,a,1.10f,1.16f,-.035f,.035f,Ink(Steel));Box(-a,a,.06f,.10f,-.02f,.02f,Ink(Steel));int n=Math.Max(1,(int)(a*2/.13f));for(int i=0;i<=n;i++){float q=-a+a*2*i/n;float r=i%9==0||i==n?.022f:.008f;Box(q-r,q+r,i%9==0||i==n?0:.1f,1.10f,-r,r,Ink(Steel));}ghost=false;}
-            Fence(.05f,2.88f);Fence(5.97f,D-.05f);
-            for(int i=0;i<4;i++)
-            {
-                // Cases of steel with a dark top, a field for the card at either end and light that tells who may pass.
-                Put(x,gates[i],2);Solid(-.12f,.12f,0,1.02f,-.8f,.8f);ghost=true;Box(-.12f,.12f,.06f,.94f,-.8f,.8f,Ink(Silver),Ink(White));Box(-.10f,.10f,0,.06f,-.74f,.74f,Ink(Graphite));Box(-.125f,.125f,.94f,1.0f,-.82f,.82f,Ink(Black),Ink(Graphite));Box(-.121f,.121f,.62f,.70f,-.78f,.78f,Ink(27));
-                foreach(int e in new[]{0,1})
-                {
-                    Put(x,gates[i],2+e);bool enter=i<3&&(e==0?i<2:i==2);if(e==1&&i>0)enter=i==3;Front(-.07f,.07f,.72f,.86f,.804f,Ink(enter?Green:Red),1,1.8f);
-                    // The field looks up at the hand.
-                    var c=P(0,1.004f,.58f);var u=along*.085f;var v=out_*.11f;Face(c-u-v,c-u+v,c+u+v,c+u-v,Vector3.up,Ink(26),1,1.7f);u*=.45f;v*=.45f;c+=Vector3.up*.002f;Face(c-u-v,c-u+v,c+u+v,c+u-v,Vector3.up,Ink(White),1,1.6f);
-                }
-                ghost=false;
-            }
-            for(int i=0;i<3;i++){float z=(gates[i]+gates[i+1])*.5f;Points.Add(new Point(i==2?Use.GateOut:Use.GateIn,new Vector3(i==2?x-1.0f:x+1.0f,0,z),i==2?Vector3.right:Vector3.left,i));}
-            // A beam over them says which one to take.
-            Put(x,4.425f,2);ghost=true;Box(-1.62f,1.62f,2.26f,2.62f,-.09f,.09f,Ink(Graphite),1,true);foreach(float s in new[]{-1.5f,0,1.5f})Box(s-.02f,s+.02f,2.62f,Tall,-.02f,.02f,Ink(Steel));ghost=false;
-            for(int i=0;i<3;i++){float z=(gates[i]+gates[i+1])*.5f;Put(x,z,2);Plate(0,2.44f,.10f,.88f,i==2?NoEntry:GateIn_,1.5f,Graphite,.01f);Put(x,z,3);Plate(0,2.44f,.10f,.88f,i==2?GateOut_:NoEntry,1.5f,Graphite,.01f);}
-            Hung(1.75f,9.3f,0,2.95f,2.6f,ToTrains);Hung(5.6f,4.4f,3,2.95f,1.8f,WayRight,WayLeft);Hung(W*.5f,1.7f,0,3.15f,4.4f,FromStreet);
-            // Down in the well of the stairs.
-            Put(.02f,StairEnd+2.6f,2);Plate(0,1.75f,.03f,2.6f,LineMap);
-            // Machines in the back wall under a board of their own.
-            Put(10.8f,D-.02f,0);ghost=true;Box(-2.5f,2.5f,2.02f,2.52f,0,.42f,Ink(27),1,true);ghost=false;Label(0,2.27f,.43f,2.4f,35);
-            for(int i=0;i<4;i++)
-            {
-                Put(9.0f+i*1.2f,D-.02f,0);Box(-.44f,.44f,0,2.02f,0,.44f,Ink(White),Ink(Silver));ghost=true;Box(-.40f,.40f,1.02f,1.72f,.44f,.455f,Ink(Graphite));Front(-.36f,.16f,1.08f,1.66f,.458f,Cell(47).Cut(.14f,.50f,.86f,.93f),1,1.5f);Box(.21f,.37f,1.36f,1.60f,.455f,.475f,Ink(Black));Front(.23f,.35f,1.40f,1.56f,.478f,Ink(26),1,1.7f);Box(.22f,.36f,1.16f,1.20f,.455f,.47f,Ink(Steel));
-                Box(-.30f,.30f,.52f,.74f,.44f,.50f,Ink(Graphite));Box(-.26f,.26f,.55f,.71f,.50f,.505f,Ink(Black));Box(-.44f,.44f,1.80f,1.98f,.44f,.452f,Ink(i<3?Green:Orange));Digit(i+1,0,1.83f,.456f,.12f);ghost=false;At(Use.TicketMachine,0,1.12f,i);
-            }
-            Put(6.1f,D-.02f,0);Plate(0,1.72f,.03f,3.4f,LineMap);Put(14.55f,D-.02f,0);Plate(0,1.62f,.03f,1.45f,HowTo);
-            Put(17.3f,D-.02f,0);Box(-1.5f,1.5f,0,1.92f,0,.5f,Ink(Graphite));if(!plan)Board(Boards,P(0,.98f,.505f),along,out_,2.95f,Lockers,1.05f);
-            // Help behind glass, and the shop in the corner.
-            Office(W-2.4f,D-3.2f,3,Use.Desk);Label(0,2.3f,-.3f,1.6f,33);
-            float s0=W-5.9f;Wall(s0,s0+.06f,1.0f,6.6f,4,1.1f);Gondola(s0+1.5f,W-1.5f,4.4f,new[]{16,21},1.4f);Gondola(s0+1.5f,W-1.5f,2.5f,new[]{17,18},1.4f);SideWall(false,1.2f,6.4f);Coolers(0,length,26);Put(s0+1.9f,6.9f,0);Counter(-1.2f,1.4f,-.3f,.3f,10,11);Person(s0+1.9f,7.6f,ToStreet,TownPeople.Kind.Idle,true);Put(s0+1.9f,6.9f,0);At(Use.Checkout,.2f,.75f);
-            Kiosk(W-.4f,9.3f,3,Use.Atm,0,Navy);Label(0,2.1f,0,1.2f,29);SideWall(false,1,8);
-            Pillar(8.2f,8.0f,0);Pillar(15.4f,8.0f,2);Bank(11.8f,7.6f,0,5,Steel);Bank(11.8f,8.4f,1,5,Steel);Person(11.8f,7.6f,ToStreet,TownPeople.Kind.Sit);Person(12.92f,8.4f,ToBack,TownPeople.Kind.Sit);
-            Person(9.9f,D-1.75f+.4f,ToBack,TownPeople.Kind.Text);Person(6.9f,D-1.9f,ToBack,TownPeople.Kind.Look);Person(1.9f,D-1.4f,ToDoor,TownPeople.Kind.Look);
-            Blocks_(W*.5f-.15f,W*.5f+.15f,.05f,4.575f);Blocks_(x+.85f,W*.5f+.15f,4.275f,4.575f);Blocks_(2.05f,x-.85f,4.275f,4.575f);Blocks_(2.05f,2.35f,4.575f,9.05f);Blocks_(.15f,2.35f,8.75f,9.05f);
-        }
 
         private void HallPlatform()
         {

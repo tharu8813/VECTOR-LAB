@@ -97,7 +97,7 @@ namespace VectorLab.Research
                 var aim=AimOf(s.Sort);if(aim==Aim.None)continue;var gap=s.Design.Doors[s.Design.Doors.Length>2?2:0];
                 var stairs=s.Sunk?SpatialCityEntrances.Exit(s,1):null;
                 haunts.Add(new Haunt{Site=s,Aim=aim,Block=s.Block,Side=s.Side==2?0:s.Side==1?1:s.Side==3?2:3,
-                    Door=Flat(stairs?.At(0,-1)??s.At(gap.X,-1.05f)),In=Flat(stairs?.At(0,.4f)??s.At(gap.X,.75f)),Along=Flat(s.Right)});
+                    Door=Flat(stairs?.At(0,-1)??s.At(gap.X,-1.05f)),In=Flat(stairs?.At(0,.4f)??s.At(gap.X,.75f)),Along=Flat(stairs?.Right??s.Right)});if(s.Loose&&SideOf(s.Block,haunts[haunts.Count-1].Door,1e3,out int beside))haunts[haunts.Count-1].Side=beside;
             }
             foreach(var q in SpatialCityPlaces.All)
             {
@@ -320,11 +320,11 @@ namespace VectorLab.Research
 
         // ---- The underground ----
 
-        // The same ramp and transfer point as for the player. MetroLife takes over below.
+        // Down the steps to the passage, where MetroLife takes over while the player is there to see it.
         private void Down(Person p,List<Goal> list)
         {
             var e=SpatialCityEntrances.Exit(p.Haunt.Site,1);
-            list.Add(new Goal{P=Flat(e.At(0,SpatialCityEntrances.Leaves)),Inside=true,Do=Act.Away,Stay=days.Range(30,110)});
+            list.Add(new Goal{P=Flat(e.At(0,SpatialCityEntrances.End-.35f)),Inside=true,Do=Act.Away,Stay=days.Range(30,110)});
             if(p.Ride!=null)Up(list,p.Haunt.Site);
         }
         private static void Up(List<Goal> list,SpatialCityVenues.Site s)
@@ -334,8 +334,10 @@ namespace VectorLab.Research
         // Up again, at another station for those who came on foot.
         private void Arrives(Person p)
         {
+            // Not out of nothing where the player looks.
+            if(p.Ride==null&&footOut)foreach(var e in SpatialCityEntrances.All)if(e.Number==1&&(new TrafficVector(e.X,e.Z)-footAt).SquareLength<16*16){p.ActUntil=World.Time+5;return;}
             p.Act=Act.None;if(p.Ride!=null)return;int n=0;Haunt to=null;foreach(var h in haunts)if(h.Aim==Aim.Metro&&(h!=p.Haunt||haunts.Count<2)&&days.Index(++n)==0)to=h;to??=p.Haunt;
-            p.Haunt=to;p.Position=p.Before=Flat(SpatialCityEntrances.Exit(to.Site,1).At(0,SpatialCityEntrances.Leaves));p.Heading=p.HeadingBefore=Flat(to.Site.Out).Angle;p.Velocity=default;p.Path.Clear();Up(p.Path,to.Site);p.Path.Add(new Goal{P=to.Door,Into=-1});p.Path.Add(new Goal{P=Line(to.Block,to.Side,to.Door,p.Side),Home=true});p.Within=true;Sink(p);p.DepthBefore=p.Depth;
+            p.Haunt=to;p.Position=p.Before=Flat(SpatialCityEntrances.Exit(to.Site,1).At(0,SpatialCityEntrances.End-.35f));p.Heading=p.HeadingBefore=Flat(SpatialCityEntrances.Exit(to.Site,1).Into*-1).Angle;p.Velocity=default;p.Path.Clear();Up(p.Path,to.Site);p.Path.Add(new Goal{P=to.Door,Into=-1});p.Path.Add(new Goal{P=Line(to.Block,to.Side,to.Door,p.Side),Home=true});p.Within=true;Sink(p);p.DepthBefore=p.Depth;
         }
         // Somebody who came out of the station in front of the player goes on in the street.
         public void ComeUp(TrafficVector at,double heading,int look)

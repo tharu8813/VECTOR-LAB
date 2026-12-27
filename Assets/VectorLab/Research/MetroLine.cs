@@ -16,6 +16,8 @@ namespace VectorLab.Research
         public const float Gap=.33f,Gang=.62f,Bogie=6.9f;
         // So much further than the hall over it goes the platform.
         public const float Beyond=4.1f;
+        // How wide the hall with the gates, the shops and the offices is.
+        public const float Concourse=42;
         // The door of the platform before which a door of the train comes to stand, and back.
         private const int Before=(Cars*CarDoors-Doors)/2;
         public static bool AtPlatform(int car,int door){int k=car*CarDoors+door-Before;return k>=0&&k<Doors;}
