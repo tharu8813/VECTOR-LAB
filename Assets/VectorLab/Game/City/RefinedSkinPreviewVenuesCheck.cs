@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using VectorLab.Game.Menu;
 using VectorLab.Game.Traffic;
 
 namespace VectorLab.Research
@@ -191,6 +192,29 @@ namespace VectorLab.Research
                     var car=indoor.Rooms[0];car.Local(foot.Position.X,foot.Position.Z,out float ca,out _);float door=99;for(int k=0;k<MetroLine.CarDoors;k++)if(MetroLine.AtPlatform(rideCar,k)&&Math.Abs(MetroLine.DoorAt(k)+car.W*.5f-ca)<Math.Abs(door-ca))door=MetroLine.DoorAt(k)+car.W*.5f;foreach(var goal in new[]{car.At(door,car.D*.5f),car.At(door,-2.2f)})for(int end=completed+120*6;completed<end&&Riding;){var gap=new TrafficVector(goal.x,goal.z)-foot.Position;if(gap.Length<.15)break;footScript=(gap.Normalized,false);yield return null;}
                     footScript=(default,false);yield return null;yield return null;MenuCheckRequire(!Riding&&indoor?.Site==metro.Stops[1]&&inRoom==1&&Math.Abs(footY-indoor.Rooms[1].Corner.y)<.1,"Out at the next station");yield return Wait(.4f);yield return Picture("13-other-station");yield return Until(()=>metro.Since(1,MetroNow)>MetroLine.Stands+3.5,40,"It leaves");yield return Picture("14-leaves");
                     var street=m.At(m.HallWide*.5f,-9);Appear(new Vector3(street.x,SpatialCityScenery.Base,street.z),m.Into);footCamera.Turn(0,4);yield return Wait(1.2f);yield return Picture("15-street");Appear(m.At(m.HallWide*.5f,1.2f),m.Into);footCamera.Turn(0,4);yield return Wait(.8f);yield return Picture("16-hall");
+                    // The maps down there, and both sides of the large one.
+                    MenuCheckRequire(!MapBelow&&mapDeep==0,"In the hall the map shows the streets");Appear(low.At(low.W*.6f,3.2f),low.Into);yield return Wait(1.2f);MenuCheckRequire(MapBelow&&mapDeep==1,"On the platform the map lies below: "+mapDeep);yield return Picture("17-map-small");
+                    menuReady=true;menu=new GameMenu(gameSettings,this);menuCheck=true;xinputPads.Pretend=new XInputPads.State();yield return null;OpenTownMap();System.Collections.IEnumerator Hold(float seconds){float end=Time.unscaledTime+seconds;do{yield return null;if(BigOpenNow)ReadBigMap(Time.unscaledDeltaTime,-1);}while(Time.unscaledTime<end);}
+                    yield return Hold(.5f);MenuCheckRequire(BigOpenNow&&bigBelow&&bigDeep==1&&!bigRoadThere,"The large map opens below");yield return Picture("18-map-large");bigWanted=.2f;yield return Hold(.7f);yield return Picture("19-map-near");bigWanted=BigFar;yield return Hold(.9f);yield return Picture("20-map-line");TurnBig();bigWanted=1.1f;yield return Hold(.9f);MenuCheckRequire(!bigBelow&&bigDeep==0,"Turned over to the streets");yield return Picture("21-map-streets");
+                    menu.Cancel();yield return null;MenuCheckRequire(!menu.Open,"Closed again");xinputPads.Pretend=null;menuCheck=false;menuPadUsed=false;
+                }
+                else if(part=="entrance")
+                {
+                    var all=SpatialCityEntrances.All;MenuCheckRequire(all.Length>0,"Ways down: "+all.Length);if(all.Length==0)yield break;var e=all[0];foreach(var q in all)if(Vector3.Distance(q.Station.Middle,new Vector3(q.X,0,q.Z))<Vector3.Distance(e.Station.Middle,new Vector3(e.X,0,e.Z)))e=q;
+                    var from=e.At(.4f,-9);Appear(from,e.Into);footCamera.Turn(25,4);footCamera.Hold=1e6f;yield return Wait(2.5f);yield return Picture("01-street");
+                    // On foot, as the keys would do it, with pictures on the way.
+                    float Ahead(){e.Local(foot.Position.X,foot.Position.Z,out _,out float a);return a;}bool shot2=false,shot3=false,shot4=false;footCamera.Behind(foot.Heading);var way=new TrafficVector(e.Into.x,e.Into.z);
+                    for(int end=completed+120*30;completed<end&&goingTo==null;)
+                    {
+                        footScript=(way,false);float a=Ahead();if(a>-1.6f&&!shot2){shot2=true;yield return Picture("02-front");}if(a>3&&!shot3){shot3=true;yield return Picture("03-stairs");}if(a>7&&!shot4){shot4=true;MenuCheckRequire(footY<-2.9,"Down in the passage: "+footY.ToString("F2"));yield return Picture("04-passage");}yield return null;
+                    }
+                    MenuCheckRequire(goingTo==e,"On the way to the station");footScript=(default,false);yield return Until(()=>goingTo==null,10,"Arrives");yield return Wait(.6f);MenuCheckRequire(indoor?.Site==e.Station&&inRoom==0,"In the hall of the station");MenuCheckRequire(cityView.HallShown(e.Station),"The hall is there");yield return Picture("05-gates");
+                    MenuCheckRequire(placeNow==PlaceAct.Thing&&thingNear?.What==ShopRooms.Use.GateIn,"At the gate: "+placeNow+" "+thingNear?.What);ticket=true;yield return Press();yield return Wait(2.5f);yield return Picture("06-through");
+                    // Another one: down half the way, looks back and goes up again.
+                    var o=all[all.Length-1];Appear(o.At(0,5,-SpatialCityEntrances.Deep*.75f),o.Into*-1);footCamera.Turn(0,4);yield return Wait(1.5f);MenuCheckRequire(footY<-1.5&&goingTo==null,"On the stairs: "+footY.ToString("F2"));yield return Picture("07-looks-up");
+                    footScript=(new TrafficVector(-o.Into.x,-o.Into.z),false);yield return Until(()=>{o.Local(foot.Position.X,foot.Position.Z,out _,out float a);return a<-2;},15,"Up again");footScript=(default,false);MenuCheckRequire(footY>-.1&&WayDown==0,"In the street: "+footY.ToString("F2"));yield return Picture("08-up-again");
+                    // As a car that passes by sees it.
+                    var side=o.At(9,-6);cityEye=transform.TransformPoint(new Vector3(side.x,7,side.z));cityAim=transform.TransformPoint(o.At(0,3));cityFixed=true;cameraSnap=true;yield return Wait(.6f);yield return Picture("09-from-above");cityFixed=false;
                 }
                 else if(part=="home")
                 {

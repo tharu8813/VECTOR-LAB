@@ -139,7 +139,7 @@ namespace VectorLab
         // No ground lies over the stairs to the trains, but there is some beside them.
         private static void Open()
         {
-            var wells=SpatialCityVenues.Wells();Require(wells.Length==3,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
+            var wells=SpatialCityVenues.Wells();Require(wells.Length==3+SpatialCityEntrances.All.Length,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
             foreach(var piece in SpatialCityScenery.CreateMeshes())
             {
                 var v=piece.Mesh.Vertices;var t=piece.Mesh.High;for(int i=0;i<t.Length;i+=3)
@@ -149,6 +149,37 @@ namespace VectorLab
                 }
             }
             for(int w=0;w<wells.Length;w++)Require(over[w]==0&&beside[w]>0,F($"The well at {wells[w]} in {SpatialCity.Current}: {over[w]} faces over it, {beside[w]} beside"));
+        }
+        // The ways down at the crossings: every one can be walked from the street to the passage and back, and leads to a gate one can stand at.
+        public static void Entrances()
+        {
+            Require(SpatialCityEntrances.All.Length==0,"The small town has none");SpatialCity.Use(SpatialCity.Plan.Seoul);
+            try
+            {
+                var all=SpatialCityEntrances.All;Require(all.Length>=4,"Ways down in the city: "+all.Length);var field=SpatialCityScenery.CreateField();var track=MetroTrack.Current;double nearest=99;string log="";
+                foreach(var e in all)
+                {
+                    string name=F($"The way down at {e.X:F0} {e.Z:F0}");double y=SpatialCityScenery.Base;double Ground(double x,double z){double f=SpatialCityEntrances.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
+                    var world=new FootWorld(Ground,field){City=true};
+                    foreach(float lane in new[]{-1.04f,0,1.04f})
+                    {
+                        var from=e.At(lane,-2.2f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(e.Into.z,e.Into.x));float widest=0;
+                        void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;if(d.Length<.12)break;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Normalized,false,world);double was=y;y=Ground(p.Position.X,p.Position.Z);widest=Math.Max(widest,(float)Math.Abs(y-was));}}
+                        Go(e.At(lane,SpatialCityEntrances.Leaves+.6f),16);e.Local(p.Position.X,p.Position.Z,out _,out float ahead);Require(ahead>SpatialCityEntrances.Leaves&&Math.Abs(y-SpatialCityScenery.Base+SpatialCityEntrances.Deep)<.02&&SpatialCityEntrances.Of(p.Position.X,y,p.Position.Z)==e,F($"{name}, {lane:F1}: down to {y:F2} m, {ahead:F1} m in"));
+                        // Not through the end or the walls.
+                        Go(e.At(lane,SpatialCityEntrances.End+2),4);e.Local(p.Position.X,p.Position.Z,out _,out ahead);Require(ahead<SpatialCityEntrances.End,name+" ends");Go(e.At(lane>0?4:-4,10),4);e.Local(p.Position.X,p.Position.Z,out float side,out _);Require(Math.Abs(side)<SpatialCityEntrances.Half,name+" has walls: "+side);
+                        Go(e.At(lane,8),6);Go(from,16);Require(Math.Abs(y-SpatialCityScenery.Base)<.01&&(new Vector3((float)p.Position.X,0,(float)p.Position.Z)-new Vector3(from.x,0,from.z)).magnitude<.3f,F($"{name}, {lane:F1}: up again, {y:F2}"));Require(widest<.05f,name+" has no drop: "+widest);
+                    }
+                    // Over the passage one walks on the pavement; a car does not fit between the posts; the train is far below.
+                    var over=e.At(0,10);y=SpatialCityScenery.Base;Require(double.IsNaN(SpatialCityEntrances.Floor(over.x,y,over.z)),name+": the pavement over it");
+                    int posts=0;for(float s=-1.5f;s<1.5f;s+=.02f){var q=e.At(s,.1f,.4f);var found=world.Solids(new Game.Traffic.TrafficVector(q.x,q.z),.001,SpatialCityScenery.Base);if(found.Count>0)posts++;}Require(posts>=8,name+": posts "+posts);
+                    for(double s=0;s<track.Length;s+=1){var t=track.At(s);for(float a=SpatialCityEntrances.To;a<=SpatialCityEntrances.End;a+=1){var q=e.At(0,a,-SpatialCityEntrances.Deep);if(Math.Abs(t.x-q.x)<4&&Math.Abs(t.z-q.z)<4)nearest=Math.Min(nearest,q.y-t.y);}}
+                    var hall=new Indoor(e.Station);Indoor.Thing gate=null;foreach(var t in hall.Things)if(t.What==ShopRooms.Use.GateIn&&t.Arg==0)gate=t;Require(gate!=null,name+" leads to a gate");var at=gate.At-gate.Way*.9f;Require(hall.Free(at.x,at.z,at.y,FootPlayer.Radius)&&hall.RoomAt(at.x,at.y,at.z)==0,name+": room before the gate");
+                    log+=F($" {MetroLine.Name(MetroLine.Stop(e.Station),false)} {Math.Sqrt((e.Station.Door.x-e.X)*(e.Station.Door.x-e.X)+(e.Station.Door.z-e.Z)*(e.Station.Door.z-e.Z)):F0} m;");
+                }
+                Require(nearest>5,"The train under a passage: "+nearest);Debug.Log(F($"VECTOR LAB ENTRANCES PASS | {all.Length} ways down, the train at least {nearest:F1} m under them |{log}"));
+            }
+            finally{SpatialCity.Use(SpatialCity.Plan.Town);}
         }
         // Down to the trains and up again; the ground leaves the stairs open, and the train and the doors fit together.
         private static void Under(SpatialCityVenues.Site s,Indoor house)

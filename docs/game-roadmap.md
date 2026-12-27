@@ -373,6 +373,10 @@
   - 안내 방송(`RefinedSkinPreviewMetroSound`)은 내비게이션과 다른 낮은 목소리다. Windows 음성을 낮추고 스피커 소리로 바꾼다(`TrainVoice`). 한국어 음성이 없는 컴퓨터에서는 글로만 나온다.
   - 소리: `TrainSynth`가 속도와 가속에서 인버터, 기어, 레일 이음매, 제동, 굽은 선로 소리를 만든다. 문, 공기, 신호음은 `TrainSounds`다. 녹음한 소리는 쓰지 않는다.
   - 검사 `metro-train`(같은 면에 겹친 조각과 빛), `metro-walk`, `metro-sounds`, `town-stairs`. 사진은 `-vector-render-city-venues 폴더 metro`.
+- **지하철 출입구와 지하 지도(2026-12-27)**
+  - Seoul 큰 교차로의 출입구 8곳으로 실제로 걸어 내려간다(`SpatialCityEntrances`). 통로 끝에서 화면이 잠깐 어두워진 뒤 가장 가까운 역의 개찰구 앞에 선다. 차는 기둥에 막혀 들어가지 못한다.
+  - 지하에서는 미니맵과 큰 지도가 노선, 승강장, 계단, 달리는 열차를 보여 준다(`RefinedSkinPreviewMapBelow`). 큰 지도는 T 키로 지상과 지하를 바꾼다.
+  - 검사: `town-entrances`, 게임 안의 `entrance`와 `metro`.
 
 ### 6단계: UI/UX (2027-09, 4주)
 

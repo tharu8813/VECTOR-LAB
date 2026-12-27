@@ -13,7 +13,9 @@ namespace VectorLab.Research
             // Halls of the places of VenueRooms.
             Bank, Market, Hyper, Police, Clinic, FireHall, Garage, Flats, Home, Officetel, FoodCourt, Metro, Platform, Church, School, ClassRoom, Campus, Lecture, Burger, BurgerUp, Coffee, CoffeeUp, Kitchen, BookCafe, BookUp, Fashion, FashionUp, Korean, Roof, Carriage,
             // The tower on the hill.
-            TowerLobby, TowerDeck, TowerShaft, TowerCar, TowerLeaf, TowerFigure }
+            TowerLobby, TowerDeck, TowerShaft, TowerCar, TowerLeaf, TowerFigure,
+            // From the street down to the underground.
+            MetroWay }
         // Somebody in the room: where, the way they look, and what they do.
         public readonly struct Spot{public readonly float X,Z;public readonly Vector3 Way;public readonly TownPeople.Kind Kind;public readonly bool Staff;public Spot(float x,float z,Vector3 way,TownPeople.Kind kind,bool staff){X=x;Z=z;Way=way;Kind=kind;Staff=staff;}}
         public const float High=3.0f;

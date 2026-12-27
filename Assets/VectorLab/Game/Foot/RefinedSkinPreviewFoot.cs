@@ -65,7 +65,7 @@ namespace VectorLab.Research
                 if(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot))boardWay=-boardWay;
                 return;
             }
-            if(FootSwapping&&Time.unscaledTime-footSwap>=FadeOut){footChanged=true;if(OnFoot)EnterCar();else LeaveCar();}
+            if(FootSwapping&&Time.unscaledTime-footSwap>=FadeOut){footChanged=true;if(goingTo!=null)ComeToGates();else if(OnFoot)EnterCar();else LeaveCar();}
             bool pressed=!FootSwapping&&(KeyPressed(DriveKey.Foot)||menu!=null&&gamepadEnabled&&PadPressed(PadAction.Foot));
             if(!OnFoot&&boardWay==0){bool asked=pressed||placeScript;placeScript=false;if(UpdateDriveThru(asked))pressed=false;}if(pressed&&!OnFoot){pressed=false;AskFoot();}
             if(!OnFoot||boardWay!=0){fuelTrigger=false;return;}
@@ -178,11 +178,11 @@ namespace VectorLab.Research
         // The height the player walks at: in the car park it tells which storey carries them.
         private double footY;
         private double FootLevel(double x,double z)
-        {double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;return double.IsNaN(inside)?OpenLevel(x,z):inside;}
+        {double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?OpenLevel(x,z):inside;}
         private double OpenLevel(double x,double z)=>track?.Terrain!=null?track.Terrain.Height(x,footY,z,out _,out _):spatialSession?.Road!=null?spatialSession.Road.At(new Vector3((float)x,0,(float)z)).Point.y:0;
         // As it is drawn: the kerbs of the town are steps.
         private double FootGround(double x,double z)
-        {double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;return double.IsNaN(inside)?OpenGround(x,z):inside;}
+        {double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
         private double OpenGround(double x,double z)=>CityActive&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {
@@ -208,7 +208,7 @@ namespace VectorLab.Research
         // With the map or the car.
         private void ReleaseFoot()
         {
-            EndWalk();footView?.Release();footView=null;viewBlend=0;footWorld=null;footSwap=-1;footChanged=false;
+            EndWalk();footView?.Release();footView=null;viewBlend=0;footWorld=null;footSwap=-1;footChanged=false;goingTo=null;
             foreach(var f in footFilm)f.View.Release();footFilm.Clear();
         }
 

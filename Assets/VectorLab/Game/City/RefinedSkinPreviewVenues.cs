@@ -18,7 +18,7 @@ namespace VectorLab.Research
         private Indoor.Thing thingNear;
         private string Say(string korean,string english)=>PlayerKorean?korean:english;
         private Indoor.Room Here=>indoor!=null&&inRoom>=0&&inRoom<indoor.Rooms.Count?indoor.Rooms[inRoom]:null;
-        private bool UnderRoof=>Here!=null&&Here.Fit!=ShopRooms.Fit.Roof||InTower;
+        private bool UnderRoof=>Here!=null&&Here.Fit!=ShopRooms.Fit.Roof||InTower||WayDown>.25f;
         private Vector3 FootStands=>new Vector3((float)foot.Position.X,(float)footY,(float)foot.Position.Z);
         private double VenueNow=>cityLife.World.Time;
 
@@ -29,13 +29,13 @@ namespace VectorLab.Research
         {
             if(Riding)return;var at=FootStands;Indoor next=null;int site=SpatialCityVenues.Of(at.x,at.z,3);
             // The platform reaches beyond its house.
-            if(Below&&indoor?.Site!=null&&indoor.Site.Sunk)next=indoor;else if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
+            if(Below&&indoor?.Site!=null&&indoor.Site.Sunk&&SpatialCityEntrances.Of(at.x,at.y,at.z)==null)next=indoor;else if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
             else if(indoor?.Shop!=null&&indoor.Rooms[0].Holds(at.x,at.z,.4f))next=indoor;
             else{var shop=SpatialCityPlaces.Near(at.x,at.z,5,p=>p.Kind==SpatialCityPlaces.Kind.Shop);if(shop!=null)next=HouseOf(shop);}
             if(next!=indoor){indoor=next;footWorld.House=next;if(next?.Site?.Sort==SpatialCityVenues.Sort.Metro)CloseGates();}
             int room=indoor?.RoomAt(at.x,at.y,at.z)??-1;if(room!=inRoom){int was=inRoom;inRoom=room;if(room<0&&was>=0)LeftHouse();}
             cityView.Walker=at;if(walkTo==null)cityView.PlayersDoor=indoor?.Shop!=null&&(new Vector3(indoor.Shop.Door.x-at.x,0,indoor.Shop.Door.z-at.z)).magnitude<2.0f?indoor.Shop.Id:-1;
-            footView.Indoors(UnderRoof?cityView.ShopGlow:-1,Below?CityView.DayBelow:1);
+            float down=WayDown;if(down>0)footView.Indoors(cityView.ShopGlow*down,Mathf.Lerp(1,CityView.DayBelow,down));else footView.Indoors(UnderRoof?cityView.ShopGlow:-1,Below?CityView.DayBelow:1);
         }
         // At a door that does not open by itself they lay a hand on it and push, without any key.
         private int doorHeard=-1;
@@ -75,7 +75,7 @@ namespace VectorLab.Research
 
         private void VenueTick(float dt)
         {
-            FindHouse();PushDoor();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepTelevision();ShowCart();
+            FindHouse();PushDoor();if(clerksOf!=null)FreeWindows();StepOrder(dt);StepClerk(dt);StepBites(dt);StepQueue();StepTrain();StepWayDown();StepTelevision();ShowCart();
             if(!InShop&&!mending&&Input.GetKeyDown(KeyCode.B)&&!menuCheck)OpenBag();
         }
         private static readonly ShopRooms.Use[] Unused={ShopRooms.Use.Table};

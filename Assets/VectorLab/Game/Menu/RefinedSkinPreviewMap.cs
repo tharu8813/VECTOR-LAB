@@ -22,7 +22,7 @@ namespace VectorLab.Research
         private bool CityMap=>CityActive&&townMap!=null&&cityLife!=null;
         private bool Guiding=>guide!=null&&guide.Active;
         private TrafficVector MapPlace{get{if(OnFoot)return FootMap;var c=DrivingCenter;return new TrafficVector(c.x,c.z);}}
-        private Vector2 MapForward{get{var f=OnFoot?footCamera.Forward:DriveForward();return new Vector2(f.x,f.z).normalized;}}
+        private Vector2 MapForward{get{var f=OnFoot?footCamera.Forward:DriveForward();if(Riding&&carrier!=null)f=carrier.localRotation*f;return new Vector2(f.x,f.z).normalized;}}
 
         // ---- Once a frame ----
 
@@ -53,12 +53,13 @@ namespace VectorLab.Research
                 // A new car or map: the way goes on from where it stands now.
                 bool on=Guiding;var goal=guide!=null?guide.Goal:default;guideLife=cityLife;guide=new TownGuide(cityLife.World.Network);if(on)GuideTo(goal);
             }
-            if(!Guiding){WorkGuideVoice();return;}
+            // Nobody is led through the streets while under them.
+            if(!Guiding||MapBelow){WorkGuideVoice();return;}
             var v=OnFoot?foot.Velocity:footWorldVelocity();guide.Step(MapPlace,MapHeading,v.Length,OnFoot,dt);
             if(guide.Arrived)Toast(UiIcon.Mark,PlayerText("Guide.There"));WorkGuideVoice();
         }
         private TrafficVector footWorldVelocity(){var v=solver.Momentum()/SprungMass;return new TrafficVector(v.x,v.z);}
-        private double MapHeading{get{if(OnFoot)return foot.Heading;var f=DriveForward();return Math.Atan2(f.z,f.x);}}
+        private double MapHeading{get{if(OnFoot)return HeadingMap;var f=DriveForward();return Math.Atan2(f.z,f.x);}}
         // Smaller pictures of the whole, each a quarter of the one before.
         private static byte[] Mips(byte[] full,int w,int h)
         {
@@ -152,7 +153,9 @@ namespace VectorLab.Research
             var matrix=GUI.matrix;GUIUtility.RotateAroundPivot(-Mathf.Atan2(up.x,up.y)*Mathf.Rad2Deg,middle);
             if(bx>ax&&bz>az)GUI.DrawTextureWithTexCoords(new Rect(middle.x+(ax-centre.x)*px,middle.y-(bz-centre.y)*px,(bx-ax)*px,(bz-az)*px),townMap,
                 new Rect((ax-(float)TownPicture.X0)/across,(az-(float)TownPicture.Z0)/high,(bx-ax)/across,(bz-az)/high));GUI.matrix=matrix;
-            if(Guiding)
+            // Under the ground the streets are only a hint of where one is.
+            float deep=BigOpenNow?bigDeep:mapDeep;if(deep>0){var earth=DeepEarth;earth.a=.88f*deep*uiAlpha;HudFill(new Rect(x*menuScale,y*menuScale,wide*menuScale,tall*menuScale),earth);PaintBelow(At,middle,reach,px,metres,deep,BigOpenNow);}
+            if(Guiding&&deep<.5f)
             {
                 for(int pass=0;pass<2;pass++)
                 {
@@ -164,9 +167,9 @@ namespace VectorLab.Research
                     }
                 }
             }
-            PaintSpots(At,x,y,wide,tall,metres,names&&BigOpenNow);if(Guiding)Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);
+            PaintSpots(At,x,y,wide,tall,metres,names&&BigOpenNow,deep>=.5f);if(Guiding)Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);
             // The car, when its driver is out, and the player on top of all.
-            if(OnFoot&&footWorld!=null){var c=footWorld.Car;Arrow(At(c.At.X,c.At.Z),new Vector2((float)Math.Cos(c.Heading),(float)Math.Sin(c.Heading)),13,UiMark);}
+            if(OnFoot&&footWorld!=null&&deep<.5f){var c=footWorld.Car;Arrow(At(c.At.X,c.At.Z),new Vector2((float)Math.Cos(c.Heading),(float)Math.Sin(c.Heading)),13,UiMark);}
             var me=MapPlace;double h=MapHeading;Arrow(At(me.X,me.Z),new Vector2((float)Math.Cos(h),(float)Math.Sin(h)),19,Color.white);
             void Arrow(Vector2 p,Vector2 way,float size,Color color)
             {
@@ -215,12 +218,13 @@ namespace VectorLab.Research
         // On foot nearer; before a turn nearer too, so that the crossing can be made out.
         private float SmallMetres()
         {
-            float want=OnFoot?.32f:MapMetres(Mathf.Abs(DrivingForwardSpeed));if(!OnFoot&&Guiding&&guide.NextIn<110)want=Mathf.Min(want,.70f);
+            float want=Riding?.62f:OnFoot?.32f:MapMetres(Mathf.Abs(DrivingForwardSpeed));if(!OnFoot&&Guiding&&guide.NextIn<110)want=Mathf.Min(want,.70f);
             if(smallMetres<=0||motion.Still)smallMetres=want;if(Painting)smallMetres=Mathf.Lerp(smallMetres,want,1-Mathf.Exp(-2.2f*Mathf.Min(Time.unscaledDeltaTime,.1f)));return smallMetres;
         }
         private bool DrawSmallMap(float h)
         {
             if(!CityMap)return false;const float x=28;float y=h-28-MapTall;
+            if(Painting)mapDeep=Deepen(mapDeep,MapBelow,motion.Still);
             mapPicture=Sized(mapPicture,"Small map",MapWide,MapTall);
             var me=MapPlace;var up=MapForward;float metres=SmallMetres();var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
             Onto(mapPicture,()=>PaintTown(0,0,MapWide,MapTall,centre,up,metres,false));
@@ -228,7 +232,7 @@ namespace VectorLab.Research
             // North on the rim.
             var n=new Vector2(up.x==0&&up.y==0?0:-up.x,up.y);float k=Mathf.Min((MapWide*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.x)),(MapTall*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.y)));
             float nx=x+MapWide*.5f+n.x*k,ny=y+MapTall*.5f-n.y*k;UiBox(nx-9,ny-9,18,18,new Color(.05f,.06f,.08f,.85f),9);UiLabel(Scaled(nx-9,ny-9,18,17),"N",unitStyle,UiText);
-            if(Guiding)DrawNextTurn(x,y-66,MapWide,58);return true;
+            BelowTag(x+8,y+8,46,mapDeep);if(MapBelow)DrawBelowCard(x,y-66,MapWide,58);else if(Guiding)DrawNextTurn(x,y-66,MapWide,58);return true;
         }
         private void DrawNextTurn(float x,float y,float wide,float tall)
         {

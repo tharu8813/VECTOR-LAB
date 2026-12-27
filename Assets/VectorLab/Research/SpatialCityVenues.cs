@@ -113,14 +113,14 @@ namespace VectorLab.Research
         private static Site[] all;
         private static bool laying;
         public static Site[] All{get{if(all==null&&!laying){laying=true;try{all=Lie();}finally{laying=false;}}return all??Array.Empty<Site>();}}
-        internal static void Forget()=>all=null;
+        internal static void Forget(){all=null;SpatialCityEntrances.Forget();}
         // Which one a place belongs to, -1 for none.
         public static int Of(double x,double z,double room=0){var list=All;for(int i=0;i<list.Length;i++){var s=list[i];if(x>s.GX0-room&&x<s.GX1+room&&z>s.GZ0-room&&z<s.GZ1+room)return i;}return -1;}
         public static Site Of(SpatialCityScenery.Building h)=>h.Venue;
         // Where stairs go down into the ground, as they lie on the map.
         public static (float X0,float X1,float Z0,float Z1)[] Wells()
         {
-            var list=new List<(float,float,float,float)>();foreach(var s in All){if(!s.Sunk)continue;var p=s.At(0,ShopRooms.StairFrom);var q=s.At(ShopRooms.StairWide,ShopRooms.StairFrom+ShopRooms.StairLong);list.Add((Math.Min(p.x,q.x),Math.Max(p.x,q.x),Math.Min(p.z,q.z),Math.Max(p.z,q.z)));}return list.ToArray();
+            var list=new List<(float,float,float,float)>();foreach(var s in All){if(!s.Sunk)continue;var p=s.At(0,ShopRooms.StairFrom);var q=s.At(ShopRooms.StairWide,ShopRooms.StairFrom+ShopRooms.StairLong);list.Add((Math.Min(p.x,q.x),Math.Max(p.x,q.x),Math.Min(p.z,q.z),Math.Max(p.z,q.z)));}list.AddRange(SpatialCityEntrances.Wells());return list.ToArray();
         }
         public static Site Nearest(Sort sort,double x,double z){Site found=null;double best=double.MaxValue;foreach(var s in All){double dx=s.Door.x-x,dz=s.Door.z-z,d=dx*dx+dz*dz;if(s.Sort==sort&&d<best){best=d;found=s;}}return found;}
 
