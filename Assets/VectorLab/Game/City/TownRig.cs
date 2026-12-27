@@ -56,7 +56,7 @@ namespace VectorLab.Research
         public TownRig(RefinedSpatialRoad road,SpatialObstacleField field)
         {
             Session=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,road:road,breakable:true,obstacleField:field,movingSlots:6,experimentalAbs:true,experimentalTcs:true,car:CarSpec.Gourami);
-            Session.Rig.Solver.TrackProjectionEnergy=false;Session.Rig.SteadyBody=Session.Rig.HubsBend=true;Session.Harm=new EngineHarm();
+            Session.Rig.Solver.TrackProjectionEnergy=false;Session.Rig.SteadyBody=Session.Rig.HubsBend=true;Session.Harm=new EngineHarm();Session.CrashStop=new SpatialCrashStop();
             Session.Powertrain.RoadManners=true;Session.RoadHandling=true;Session.Powertrain.ReverseLimit=8;Session.Powertrain.ForwardSpeedLimit=70;
             Model=Session.Rig.Model;parts=new RefinedComponentGraph(Model,Session.Rig.Solver);
             var up=new Vector3[Outline.Length];for(int i=0;i<up.Length;i++)up[i]=new Vector3(0,1,0);keys=new CarBodySkin(Model,(Vector3[])Outline.Clone(),up){Small=true};

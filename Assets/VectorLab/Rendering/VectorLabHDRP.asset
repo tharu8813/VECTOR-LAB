@@ -368,6 +368,7 @@ MonoBehaviour:
       useMipBias: 1
       advancedUpscalersByPriority: 
       advancedUpscalerNames:
+      - DLSS
       - STP
       DLSSPerfQualitySetting: 0
       DLSSInjectionPoint: 0

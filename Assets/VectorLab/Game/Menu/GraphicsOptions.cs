@@ -4,6 +4,8 @@ namespace VectorLab.Game.Menu
 {
     public enum GraphicsPreset { Lowest, Low, Medium, High, Ultra, Cinematic, Custom }
     public enum AntiAliasing { Off, Fast, Fine, Temporal }
+    // NVIDIA's DLSS: draws fewer pixels and works out the rest from earlier frames. Auto goes by the size of the picture.
+    public enum DlssMode { Off, Auto, Native, Quality, Balanced, Performance, UltraPerformance }
     public enum DetailLevel { Off, Low, Medium, High }
     // Pictures of clouds on the sky, or clouds with a body that the sun shines through.
     public enum CloudStyle { Off, Painted, Solid }
@@ -48,6 +50,14 @@ namespace VectorLab.Game.Menu
                 default:return new GraphicsOptions();
             }
         }
+    }
+
+    public static class DlssChoice
+    {
+        // Small pictures have few pixels to work from; large ones have plenty.
+        public static DlssMode For(DlssMode mode,int height)=>mode!=DlssMode.Auto?mode:height<=1200?DlssMode.Quality:height<=1600?DlssMode.Balanced:DlssMode.Performance;
+        // Drawn width and height against the picture's, as NVIDIA gives them.
+        public static float Share(DlssMode mode)=>mode==DlssMode.Quality?2f/3:mode==DlssMode.Balanced?.58f:mode==DlssMode.Performance?.5f:mode==DlssMode.UltraPerformance?1f/3:1;
     }
 
     // Starting preset for a graphics chip nobody has chosen settings for yet.

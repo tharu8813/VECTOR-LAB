@@ -55,7 +55,7 @@ namespace VectorLab.Research
             if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
-            gameSettings=menuStore.Load();
+            gameSettings=menuStore.Load();if(menuCheck)gameSettings.Dlss=DlssMode.Off;
             if(!gameSettings.RumbleKnown&&!menuCheck&&PlayerPrefs.HasKey(RumbleStrengthKey))gameSettings.Rumble=Mathf.Clamp01(PlayerPrefs.GetFloat(RumbleStrengthKey));
             // The menu check wants the same picture on every computer.
             if(menuStore.First&&!menuCheck)
@@ -193,6 +193,7 @@ namespace VectorLab.Research
         public float ScreenAspect{get{var d=Display.main;return d.systemHeight>0?(float)d.systemWidth/d.systemHeight:16f/9;}}
         public float ScreenShare=>Screen.fullScreen||Display.main.systemHeight<=0?1:Mathf.Min(1,(float)Screen.height/Display.main.systemHeight);
         public bool RayTracing=>GraphicsRenderer!=null&&GraphicsRenderer.RayTracing;
+        public bool Dlss=>GraphicsRenderer!=null&&GraphicsRenderer.DlssAvailable;
         public bool SystemKorean=>Application.systemLanguage==SystemLanguage.Korean;
         public bool CanResume=>solver!=null&&!failed&&!outsideTrack;
         private void OpenMenu(MenuPage page)

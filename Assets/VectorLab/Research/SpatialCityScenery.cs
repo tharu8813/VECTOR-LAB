@@ -477,7 +477,8 @@ namespace VectorLab.Research
                 B(Part.Dark).Wall(side,plane,a0,a1,Base+3.05f,upper,a0,a1,0,1);B(Part.Trim).Ledge(side,plane,a0,a1,upper-.14f,upper+.1f,0,.22f);
                 B(Part.Dark).Ledge(side,inner,a0,a1,Base+3.05f,Base+3.10f,0,.3f);
                 int clad=new[]{11,13,14,9,12}[h.Style==Style.Brick?4:h.Seed%4];
-                for(int s=0;s<=count;s++){float at=a0+s*w,p0=Math.Max(a0,at-.24f),p1=Math.Min(a1,at+.24f);Clad(B(Part.Storefront),side,inner,p0,p1,Base+.26f,Base+3.05f,0,.34f,clad,1.2f,false);Clad(B(Part.Storefront),side,inner,p0-(s>0?.01f:0),p1+(s<count?.01f:0),Base-.05f,Base+.26f,0,.36f,14,1.2f,false);}
+                // The outer piers stand a hair beyond the wall beside them: in one plane with it the two flicker.
+                for(int s=0;s<=count;s++){float at=a0+s*w,p0=s==0?a0-.005f:at-.24f,p1=s==count?a1+.005f:at+.24f;Clad(B(Part.Storefront),side,inner,p0,p1,Base+.26f,Base+3.05f,0,.34f,clad,1.2f,false);Clad(B(Part.Storefront),side,inner,p0-(s>0?.01f:.003f),p1+(s<count?.01f:.003f),Base-.05f,Base+.26f,0,.36f,14,1.2f,false);}
                 UpperFront(h,side,plane,a0,a1,bays,upper,B);
                 for(int s=0;s<count;s++)
                 {

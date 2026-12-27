@@ -12,7 +12,7 @@ namespace VectorLab.Game
     {
         private Volume volume;
         private VolumeProfile profile;
-        private HDShadowSettings shadows;
+        private HDShadowSettings shadows,smallShadows;
         private VisualEnvironment sky;
         private ScreenSpaceReflection reflections;
         private RayTracingSettings rays;
@@ -32,6 +32,7 @@ namespace VectorLab.Game
         public static int ShadowLamps { get; private set; }
         public static Camera Eye { get; private set; }
         private MotionBlur blur;
+        private ContactShadows touch;
         private GlobalIllumination glow;
         private readonly HdrpSurroundings around=new HdrpSurroundings();
         private readonly GroundMist mist=new GroundMist();
@@ -59,6 +60,11 @@ namespace VectorLab.Game
         // Direct3D 12 only, on cards that trace rays.
         public bool RayTracing=>SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12&&SystemInfo.supportsRayTracing&&
             GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset asset&&asset.currentPlatformRenderPipelineSettings.supportRayTracing;
+        public bool DlssAvailable=>HDDynamicResolutionPlatformCapabilities.DLSSDetected;
+        private DlssMode dlss;
+        public DlssMode Dlss{set=>dlss=value;}
+        private static uint Quality(DlssMode mode)=>(uint)(mode==DlssMode.Native?UnityEngine.NVIDIA.DLSSQuality.DLAA:mode==DlssMode.Balanced?UnityEngine.NVIDIA.DLSSQuality.Balanced:
+            mode==DlssMode.Performance?UnityEngine.NVIDIA.DLSSQuality.MaximumPerformance:mode==DlssMode.UltraPerformance?UnityEngine.NVIDIA.DLSSQuality.UltraPerformance:UnityEngine.NVIDIA.DLSSQuality.MaximumQuality);
         public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
         // Without the last steps of the picture: the mirror's glass goes through them with the rest of the scene.
         public void ApplyMirror(Camera mirror,Camera camera)
@@ -69,6 +75,7 @@ namespace VectorLab.Game
             foreach(var field in new[]{FrameSettingsField.Postprocess,FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.ContactShadows,FrameSettingsField.MotionVectors,FrameSettingsField.RayTracing,
                 FrameSettingsField.Volumetrics,FrameSettingsField.VolumetricClouds,FrameSettingsField.Bloom,FrameSettingsField.MotionBlur,FrameSettingsField.Refraction,FrameSettingsField.Distortion})
             {data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;data.renderingPathCustomFrameSettings.SetEnabled(field,false);}
+            data.volumeLayerMask|=1<<HdrpSurroundings.SmallLayer;
         }
         public void CabinLight(Light light,float candela)
         {
@@ -80,13 +87,16 @@ namespace VectorLab.Game
         {
             if(camera==null)return;Eye=camera;ShadowLamps=picture.Shadows==DetailLevel.High?2:picture.Shadows==DetailLevel.Medium?1:0;
             if(!camera.TryGetComponent<HDAdditionalCameraData>(out var data))data=camera.gameObject.AddComponent<HDAdditionalCameraData>();
-            data.antialiasing=picture.AntiAliasing==AntiAliasing.Off?HDAdditionalCameraData.AntialiasingMode.None:
+            // DLSS takes the place of smoothing over time; named all the same, it lets the grain of shadows change from frame to frame, which DLSS then evens out.
+            bool dlssOn=dlss!=DlssMode.Off&&DlssAvailable;data.allowDeepLearningSuperSampling=dlssOn;data.deepLearningSuperSamplingUseCustomQualitySettings=true;data.deepLearningSuperSamplingQuality=Quality(dlss);
+            data.deepLearningSuperSamplingUseCustomAttributes=true;data.deepLearningSuperSamplingUseOptimalSettings=true;
+            data.antialiasing=dlssOn?HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing:picture.AntiAliasing==AntiAliasing.Off?HDAdditionalCameraData.AntialiasingMode.None:
                 picture.AntiAliasing==AntiAliasing.Fast?HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing:
                 picture.AntiAliasing==AntiAliasing.Temporal?HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing:HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // Moving things carry their motion with them; only sheet metal that is just bending does not, and there the older picture is dropped.
             data.TAAQuality=HDAdditionalCameraData.TAAQualityLevel.High;data.taaSharpenStrength=.45f;data.taaHistorySharpening=.3f;data.taaAntiFlicker=.5f;data.taaMotionVectorRejection=.35f;data.taaAntiHistoryRinging=true;data.taaBaseBlendFactor=.85f;
             data.SMAAQuality=HDAdditionalCameraData.SMAAQualityLevel.High;
-            data.allowDynamicResolution=picture.AutoScale||picture.Scale<1;
+            data.allowDynamicResolution=dlssOn||picture.AutoScale||picture.Scale<1;
             data.customRenderingSettings=true;
             void Feature(FrameSettingsField field,bool on)
             {
@@ -102,7 +112,7 @@ namespace VectorLab.Game
             // Only the ambient occlusion looks back at earlier frames.
             Feature(FrameSettingsField.SSAO,picture.AmbientOcclusion);Feature(FrameSettingsField.MotionVectors,picture.AmbientOcclusion||traced||mirrored);
             Feature(FrameSettingsField.RayTracing,traced);Feature(FrameSettingsField.SSR,traced||mirrored);
-            Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(Bounced||picture.MotionBlur||picture.AntiAliasing==AntiAliasing.Temporal)Feature(FrameSettingsField.MotionVectors,true);
+            Bounced=picture.BounceLight!=DetailLevel.Off;Feature(FrameSettingsField.SSGI,Bounced);if(dlssOn||Bounced||picture.MotionBlur||picture.AntiAliasing==AntiAliasing.Temporal)Feature(FrameSettingsField.MotionVectors,true);
             bool lowSpec=picture.Shadows<=DetailLevel.Low&&!picture.AmbientOcclusion;
             Feature(FrameSettingsField.Bloom,picture.Bloom);Feature(FrameSettingsField.LensFlareScreenSpace,picture.Bloom&&picture.Mist!=DetailLevel.Off);around.Set(picture.Surroundings);
             Feature(FrameSettingsField.ShadowMaps,picture.Shadows!=DetailLevel.Off);
@@ -122,6 +132,8 @@ namespace VectorLab.Game
                 rays.cullingDistance.Override(300);
                 glow=profile.Add<GlobalIllumination>();glow.tracing.Override(RayCastingMode.RayMarching);glow.rayMiss.Override(RayMarchingFallbackHierarchy.ReflectionProbesAndSky);
                 glow.quality.levelAndOverride=(0,true);glow.denoiseSS=true;glow.depthBufferThickness.Override(.12f);
+                // Short and finely stepped: a few long steps left a dotted edge under every ledge.
+                touch=profile.Add<ContactShadows>(true);touch.length.Override(.1f);touch.distanceScaleFactor.Override(.35f);touch.rayBias.Override(.2f);touch.maxDistance.Override(45);touch.fadeDistance.Override(12);touch.quality.levelAndOverride=(0,true);
                 // An open shutter of a third of the frame, and never far.
                 blur=profile.Add<MotionBlur>();blur.intensity.Override(.35f);blur.maximumVelocity.Override(90);blur.minimumVelocity.Override(2.5f);blur.quality.levelAndOverride=(1,false);
                 // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
@@ -130,14 +142,19 @@ namespace VectorLab.Game
                 lens.streaksIntensity.Override(HdrpDaytimeRenderer.Knob("streaks",.35f));lens.streaksLength.Override(.22f);lens.streaksThreshold.Override(.5f);
                 volume=new GameObject("Graphics options").AddComponent<Volume>();
                 volume.isGlobal=true;volume.priority=20;volume.sharedProfile=profile;
+                // Mirrors and what glass reflects are small pictures: shadows near by do, or the town would be drawn four more times for each.
+                var small=ScriptableObject.CreateInstance<VolumeProfile>();smallShadows=small.Add<HDShadowSettings>();
+                var other=new GameObject("Small pictures"){layer=HdrpSurroundings.SmallLayer}.AddComponent<Volume>();other.isGlobal=true;other.priority=21;other.sharedProfile=small;
             }
             bool low=picture.Shadows<=DetailLevel.Low,reduced=picture.Shadows!=DetailLevel.High;
             // The first steps are small and sharp; the last one, for the houses far away, fades out at its end.
             float far=(low?140:reduced?280:450)*picture.Distance;shadows.maxShadowDistance.Override(far);shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
             shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(110/far);
             shadows.cascadeShadowBorder0.Override(.08f);shadows.cascadeShadowBorder1.Override(low?.2f:.08f);shadows.cascadeShadowBorder2.Override(reduced?.2f:.08f);shadows.cascadeShadowBorder3.Override(.2f);
+            smallShadows.maxShadowDistance.Override(Mathf.Min(far,130));smallShadows.cascadeShadowSplitCount.Override(2);smallShadows.cascadeShadowSplit0.Override(.22f);smallShadows.cascadeShadowBorder0.Override(.15f);smallShadows.cascadeShadowBorder1.Override(.3f);
             sky.cloudType.Override(0);sky.active=picture.Clouds==CloudStyle.Off;FairClouds=picture.Clouds!=CloudStyle.Off;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
+            touch.active=picture.ContactShadows;touch.enable.Override(true);touch.sampleCount=picture.Shadows==DetailLevel.High?24:16;touch.thicknessScale.Override(.15f);
             blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
             glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?32:picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=true;

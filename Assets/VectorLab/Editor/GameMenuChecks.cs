@@ -170,6 +170,7 @@ namespace VectorLab
             public float ScreenAspect=>16/9f;
             public float ScreenShare=>1;
             public bool RayTracing { get; set; }
+            public bool Dlss { get; set; }
             public bool SystemKorean { get; set; }
             public bool CanResume=>Resumable;
             public bool HasTown=>true;
@@ -282,6 +283,10 @@ namespace VectorLab
             Go(menu,"Textures");for(int i=0;i<6;i++){menu.Adjust(i<3?1:-1);Require(s.Picture.Textures!=DetailLevel.Off,"There are always textures");}
             foreach(string id in new[]{"AutoScale","AntiAliasing","Shadows","Grass","BounceLight","Surroundings","AmbientOcclusion","ContactShadows","Clouds","Bloom","Mist","MotionBlur","Mirrors"})
             {string before=s.Encode();Go(menu,id);menu.Adjust(1);Require(s.Encode()!=before,id+" changes");}
+            Require(!Row(menu,"Dlss").Enabled&&Row(menu,"Scale").Enabled,"No DLSS where the card has none");host.Dlss=true;menu.Refresh();Go(menu,"Dlss");menu.Adjust(1);
+            Require(s.Dlss==DlssMode.Native&&!Row(menu,"Scale").Enabled&&!Row(menu,"AntiAliasing").Enabled&&GameSettings.Decode(s.Encode(),out var sharp)==GameSettings.Source.Current&&sharp.Dlss==DlssMode.Native,"DLSS decides the resolution, and is kept");
+            menu.Adjust(-1);menu.Adjust(-1);Require(s.Dlss==DlssMode.Off&&Row(menu,"Scale").Enabled,"Without DLSS");host.Dlss=false;menu.Refresh();
+            Require(DlssChoice.For(DlssMode.Auto,1080)==DlssMode.Quality&&DlssChoice.For(DlssMode.Auto,2160)==DlssMode.Performance&&DlssChoice.For(DlssMode.Off,2160)==DlssMode.Off,"DLSS by the size of the picture");
             Require(!Row(menu,"RayTracing").Enabled&&!s.Picture.RayTracing,"No ray tracing where the computer cannot");
             host.RayTracing=true;menu.Refresh();Go(menu,"RayTracing");menu.Adjust(1);Require(s.Picture.RayTracing&&s.Graphics==GraphicsPreset.Custom,"Ray tracing on");
             Require(GameSettings.Decode(s.Encode(),out var traced)==GameSettings.Source.Current&&traced.Picture.RayTracing,"Ray tracing is kept");

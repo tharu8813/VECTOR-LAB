@@ -44,6 +44,8 @@ namespace VectorLab.Game.Menu
         // Not part of the presets. A frame limit of 0 is none.
         public static readonly int[] FrameLimits={0,30,60,90,120,144,165,240};
         public bool VSync=true,ShowFps;
+        // Without effect where the graphics card has no DLSS.
+        public DlssMode Dlss=DlssMode.Auto;
         public int FrameLimit;
         // 0 x 0 leaves the size to the game.
         public int Width,Height;
@@ -235,7 +237,7 @@ namespace VectorLab.Game.Menu
             Part("shadows",MenuJson.Quote(Picture.Shadows.ToString()));Part("textures",MenuJson.Quote(Picture.Textures.ToString()));Part("grass",MenuJson.Quote(Picture.Grass.ToString()));
             Part("ambientOcclusion",Flag(Picture.AmbientOcclusion));Part("contactShadows",Flag(Picture.ContactShadows));Part("clouds",MenuJson.Quote(Picture.Clouds.ToString()));Part("bloom",Flag(Picture.Bloom));Part("motionBlur",Flag(Picture.MotionBlur));Part("mist",MenuJson.Quote(Picture.Mist.ToString()));Part("mirrors",Flag(Picture.Mirrors));Part("bounceLight",MenuJson.Quote(Picture.BounceLight.ToString()));Part("surroundings",MenuJson.Quote(Picture.Surroundings.ToString()));Part("rayTracing",Flag(Picture.RayTracing));
             Line("picture","{"+string.Join(",",picture)+"\n  }");
-            Line("vsync",Flag(VSync));Line("frameLimit",FrameLimit.ToString(CultureInfo.InvariantCulture));Line("showFps",Flag(ShowFps));
+            Line("dlss",MenuJson.Quote(Dlss.ToString()));Line("vsync",Flag(VSync));Line("frameLimit",FrameLimit.ToString(CultureInfo.InvariantCulture));Line("showFps",Flag(ShowFps));
             Line("width",Width.ToString(CultureInfo.InvariantCulture));
             Line("height",Height.ToString(CultureInfo.InvariantCulture));
             Line("fullscreen",Flag(Fullscreen));
@@ -282,6 +284,7 @@ namespace VectorLab.Game.Menu
                 if(item is Dictionary<string,object> parts)foreach(var part in parts)bad|=!settings.SetPicture(part.Key,part.Value);
                 else bad=true;
             }
+            if(Has("dlss",out item))bad|=!Named(item,ref settings.Dlss);
             if(Has("vsync",out item))bad|=!Flagged(item,ref settings.VSync);
             if(Has("showFps",out item))bad|=!Flagged(item,ref settings.ShowFps);
             if(Has("frameLimit",out item)){if(Whole(item,0,1000,out int limit)&&Array.IndexOf(FrameLimits,limit)>=0)settings.FrameLimit=limit;else bad=true;}

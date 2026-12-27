@@ -23,6 +23,8 @@ namespace VectorLab.Game.Menu
         GraphicsPreset Advised { get; }
         // Whether this computer can trace reflections.
         bool RayTracing { get; }
+        // Whether the graphics card has DLSS.
+        bool Dlss { get; }
         bool SystemKorean { get; }
         // Width over height of the display, and how much of its height the game's picture takes.
         float ScreenAspect { get; }
@@ -213,6 +215,7 @@ namespace VectorLab.Game.Menu
                 case "MotionBlur":{var p=Settings.OwnPicture();p.MotionBlur=!p.MotionBlur;break;}
                 case "Mist":{var p=Settings.OwnPicture();p.Mist=(DetailLevel)(((int)p.Mist+direction+4)%4);break;}
                 case "RayTracing":{if(host.RayTracing){var p=Settings.OwnPicture();p.RayTracing=!p.RayTracing;}break;}
+                case "Dlss":if(host.Dlss)Settings.Dlss=(DlssMode)(((int)Settings.Dlss+direction+7)%7);break;
                 case "VSync":Settings.VSync=!Settings.VSync;break;
                 case "ShowFps":Settings.ShowFps=!Settings.ShowFps;break;
                 case "FrameLimit":
@@ -419,9 +422,12 @@ namespace VectorLab.Game.Menu
                     Toggle("Fullscreen",Settings.Fullscreen);
                     Add("ApplyDisplay",Text("ApplyDisplay"),enabled:displayPending);
                     Heading("Head.Details");
-                    Add("Scale",Text("Scale"),RowKind.Slider,Percent(own.Scale),fraction:(own.Scale-GraphicsOptions.MinScale)/(1-GraphicsOptions.MinScale));
-                    Toggle("AutoScale",own.AutoScale);
-                    Add("AntiAliasing",Text("AntiAliasing"),RowKind.Choice,own.AntiAliasing==AntiAliasing.Off?Text("Off"):Text("AntiAliasing."+own.AntiAliasing));
+                    bool dlss=host.Dlss&&Settings.Dlss!=DlssMode.Off;
+                    if(host.Dlss)Add("Dlss",Text("Dlss"),RowKind.Choice,Settings.Dlss==DlssMode.Off?Text("Off"):Text("Dlss."+Settings.Dlss));
+                    else Add("Dlss",Text("Dlss"),RowKind.Choice,Text("Unsupported"),enabled:false);
+                    Add("Scale",Text("Scale"),RowKind.Slider,dlss?Text("ByDlss"):Percent(own.Scale),!dlss,(own.Scale-GraphicsOptions.MinScale)/(1-GraphicsOptions.MinScale));
+                    if(dlss)Add("AutoScale",Text("AutoScale"),RowKind.Choice,Text("ByDlss"),enabled:false);else Toggle("AutoScale",own.AutoScale);
+                    Add("AntiAliasing",Text("AntiAliasing"),RowKind.Choice,dlss?Text("ByDlss"):own.AntiAliasing==AntiAliasing.Off?Text("Off"):Text("AntiAliasing."+own.AntiAliasing),!dlss);
                     Add("Distance",Text("Distance"),RowKind.Slider,Percent(own.Distance),fraction:(own.Distance-GraphicsOptions.MinDistance)/DistanceSpan);
                     Add("Shadows",Text("Shadows"),RowKind.Choice,Level(own.Shadows));
                     Add("Textures",Text("Textures"),RowKind.Choice,Level(own.Textures));

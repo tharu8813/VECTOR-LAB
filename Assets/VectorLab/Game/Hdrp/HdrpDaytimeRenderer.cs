@@ -186,6 +186,8 @@ namespace VectorLab.Game
         private void ShowClouds(in SpatialSkyClock.Look look,float cover)
         {
             if(cloudVolume==null)return;
+            // With the sun low only the sky lights a street; what the walls throw to each other was far too little and shade went black.
+            float low=(1-High(look))*(float)SpatialSkyClock.Smooth((look.SunHeight+7)/6);if(Mathf.Abs(low-lowSun)>.004f||low==0&&lowSun!=0){lowSun=low;Bounce();}
             closedVolume.weight=cover>0?1:0;
             Shader.SetGlobalFloat("_VectorWind",1.3f*cover); // Leaves and grass sway harder under a front.
             Shader.SetGlobalFloat("_VectorRain",Mathf.Clamp01(cover*1.4f)); // Drops stand on the paint of the cars.
@@ -228,7 +230,7 @@ namespace VectorLab.Game
                 wet.Mask=wetMask=new RenderTexture(soaked.width,soaked.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Wet road",useMipMap=true,autoGenerateMips=true,wrapModeU=soaked.wrapModeU,wrapModeV=soaked.wrapModeV,filterMode=FilterMode.Trilinear,anisoLevel=12};
             puddles.SetVector("_Wet",new Vector4(film,puddle,dry,0));Graphics.Blit(soaked,wetMask,puddles);wet.State=state;return wetMask;
         }
-        private IndirectLightingController bounce;private bool inTown;
+        private IndirectLightingController bounce;private bool inTown;private float lowSun;
         public void Streets(bool town)
         {
             if(!FindSky()||cloudProfile==null)return;
@@ -238,7 +240,7 @@ namespace VectorLab.Game
         // The picture settings may change after the map is there.
         private void Bounce()
         {
-            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Knob("bounce",HdrpGraphicsPreset.Bounced?1.8f:1.45f):1);
+            if(bounce!=null)bounce.indirectDiffuseLightingMultiplier.Override(inTown?Mathf.Lerp(Knob("bounce",HdrpGraphicsPreset.Bounced?1.8f:1.45f),Knob("bouncelow",HdrpGraphicsPreset.Bounced?3.2f:2.6f),lowSun):1);
         }
         public Light CreateTailLight(Transform parent)=>
             Lamp(parent,"Tail light",LightType.Spot,new Color(1,.08f,.05f),0,165,8);

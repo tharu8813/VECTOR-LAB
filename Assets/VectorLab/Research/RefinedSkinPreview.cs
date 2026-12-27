@@ -941,7 +941,7 @@ namespace VectorLab.Research
                     });
                     while(!making.IsCompleted)yield return new Loading("Ground",.04f,true);
                     making.GetAwaiter().GetResult();
-                    spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();
+                    spatialSession.Rig.SteadyBody=spatialSession.Rig.HubsBend=true;spatialSession.Harm=new EngineHarm();spatialSession.CrashStop=new SpatialCrashStop();
                     spatialSession.Powertrain.RoadManners=true;spatialSession.Powertrain.PedalLever=gameSettings==null||gameSettings.Gears==GearMode.Automatic;
                     if(FreeSpeed(driftReady)){spatialSession.Powertrain.ReverseLimit=8;spatialSession.RoadHandling=true;spatialSession.Powertrain.ForwardSpeedLimit=RunwaySpeedLimit;}
                     // As the player left it: a new car after a spin still slides.
@@ -1210,10 +1210,10 @@ namespace VectorLab.Research
                         pedal=Mathf.Max(padClutch,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?1f:
                             Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)?.5f:0f);
                     }
-                    TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();CarMark.Begin();
+                    FrameMarkers.Took("tick");TownMark.Begin();cityLife?.Before(spatialSession);TownMark.End();FrameMarkers.Took("town");CarMark.Begin();
                     var tick=spatialSession.Step(new RefinedSpatialDrivingSession.Input(gas,reverse,brake,desired,gear,pedal,
                         spatialSession.ExperimentalIgnition&&!OnFoot&&(scriptedDrive?scriptedStarter:KeyHeld(DriveKey.Starter)||padStarter),!scriptedDrive&&spatialParkingBrake));
-                    CarMark.End();TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    CarMark.End();FrameMarkers.Took("car");TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();FrameMarkers.Took("town");StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
                     if(gear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -2018,7 +2018,7 @@ namespace VectorLab.Research
         private void OnDestroy(){ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
-            VideoMemory.Spare();
+            FrameMarkers.Took("update");VideoMemory.Spare();
             if(!drivingMode||BuildingScene)return;
             StepSky();
             // Fractional alpha can change even on a frame with zero ticks.
@@ -2029,18 +2029,18 @@ namespace VectorLab.Research
                 try{Refresh(blend);}
                 catch(Exception e){StopOnError(e);return;}
             }
-            UpdateDrivingAudio();
+            FrameMarkers.Took("mesh");UpdateDrivingAudio();FrameMarkers.Took("audio");
             DrivingEffectsSlot.Current?.Draw(SkyWhite,weather.Rain,drivingCamera);
             carView?.Glass(DrivingEffectsSlot.Current,TimeOfDay);LightGlass();WorkControls();
             if(solver==null)return;
             var center=spatialPoseInterpolated?spatialSnapshots.Center(spatialRenderAlpha):DrivingCenter;
             var heading=spatialPoseInterpolated?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
             PlaceHeadlights(center,heading);UpdateLamps();
-            using(TownDrawMark.Auto())cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
+            FrameMarkers.Took("effects");using(TownDrawMark.Auto())cityView?.Draw(spatialPoseInterpolated?spatialRenderAlpha:1,drivingCamera!=null?transform.InverseTransformPoint(drivingCamera.transform.position):center,skyLook,Time.timeScale>0&&running?Time.deltaTime:0,weather.Rain);
             if(drivingCamera==null)return;
-            TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
+            FrameMarkers.Took("town drawn");TownHorns();UpdateGuide(running?Mathf.Min(Time.unscaledDeltaTime,.1f):0);WishGuide();
             DrawFootFigures();meadowGrass?.Follow(FootPlace(center),cameraSnap&&!OnFoot);
-            filmWho?.Invoke();
+            FrameMarkers.Took("guide");filmWho?.Invoke();
             if(cityFixed){drivingCamera.transform.position=transform.TransformPoint(cityEye);drivingCamera.transform.LookAt(transform.TransformPoint(cityAim));drivingCamera.fieldOfView=60;return;}
             if(MenuCamera(center,heading)){LeaveSeat();return;}
             if(PlaceFootCamera()){carView?.Mirrors(drivingCamera,false,false,false,null,null,0);return;}
@@ -2981,7 +2981,7 @@ namespace VectorLab.Research
         }
         private void OnGUI()
         {
-            if(drivingMode&&Application.isPlaying){StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();return;}
+            if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();FrameMarkers.Took("interface");return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");
