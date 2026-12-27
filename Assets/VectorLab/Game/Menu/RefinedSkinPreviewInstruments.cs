@@ -48,6 +48,8 @@ namespace VectorLab.Research
                 NoteChanges();DrawFootFade();DrawMending();
                 // The screens in the car do not fade with the display.
                 uiAlpha=1;bool dashboard=DrawDashboard();uiAlpha=keep*(menu!=null?HudShare:1);float hud=menu==null?showDrivingHud?1:0:motion.To("hudOn",0,showDrivingHud?1:0,11);
+                // The bag has the whole screen to itself.
+                if(BagOpen){DrawBag(w,h);return;}
                 // Nothing of the game lies over the view of the car's screen but what warns.
                 if(LookingAtScreen){hud*=1-Mathf.Clamp01(touchNear*2);}
                 if(!OnFoot)drivingAlerts.Step(spatialSession,spatialParkingBrake&&!handBrake.Pulled,Mathf.Max(lastThrottle,lastReverse),ShiftNoticeShown?displayedShiftDecision:RefinedDrivingPowertrain.ShiftDecision.None);

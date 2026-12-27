@@ -360,16 +360,6 @@ namespace VectorLab.Research
                 var seen=new List<TownItem>();foreach(var i in basket)if(!seen.Contains(i)&&seen.Count<7){seen.Add(i);int n=0;foreach(var q in basket)if(q==i)n++;Line(i.Name(PlayerKorean)+" ×"+n,Won(i.Won*n));}Line(Say("합계","Sum"),Won(BasketSum));Close();
             });
         }
-        private void OpenBag()
-        {
-            if(bag.Count==0){Toast(UiIcon.Mark,Say("가방이 비어 있습니다","Your bag is empty"));return;}
-            Panel(Say("가방","Bag"),()=>
-            {
-                var seen=new List<TownItem>();foreach(var i in bag)if(!seen.Contains(i)&&seen.Count<10){seen.Add(i);var item=i;int n=0;foreach(var q in bag)if(q==i)n++;Button(i.Name(PlayerKorean)+(n>1?" ×"+n:""),i.Drunk?Say("마시기","Drink"):i.Eaten?Say("먹기","Eat"):Say("보기","Look"),()=>
-                {if(!item.Eaten){if(Dress(item))return;Toast(UiIcon.Mark,item.Name(PlayerKorean)+Say(" · 잘 가지고 있습니다"," · safe in your bag"));return;}if(snack!=null||trayAt==TrayAt.Hands)return;bag.Remove(item);DropDrink();snack=new TownOrder();snack.Add(item);snack.Place(new TownWallet(),0);snack.Step(1e9);snack.Serve();biteTime=-1;Hold(null,false);ClosePanel();});}
-                Close();
-            });
-        }
         private void ShowCart()
         {
             if(cartOut&&cart==null){if(cartMesh==null)cartMesh=CartShape();cart=RoomThing("Trolley",cartMesh);}if(cart==null)return;if(cart.activeSelf!=cartOut)cart.SetActive(cartOut);if(!cartOut)return;
@@ -423,7 +413,7 @@ namespace VectorLab.Research
                 Panel(Say("경찰서 민원실","Police desk"),()=>
                 {
                     int broken=0;foreach(var w in Damage(out _))if(w.Id!="Check")broken++;Button(Say("교통사고 접수","Report an accident"),insured?Say("접수됨","Done"):"",()=>{if(broken==0){Toast(UiIcon.Mark,Say("경찰: 차에 이상이 없습니다","Officer: your car is fine"));return;}insured=true;Toast(UiIcon.Mark,Say("사고 확인서를 받았습니다 · 수리비의 절반을 보험이 냅니다","Accident report · insurance pays half of the repair"));ClosePanel();});
-                    Button(Say("분실물 찾기","Lost property"),"",()=>{if(lostTaken){Toast(UiIcon.Mark,Say("맡겨진 물건이 없습니다","Nothing of yours"));return;}lostTaken=true;wallet.Deposit(0);bag.Add(new TownItem("찾은 우산","Found umbrella",0,TownItem.Look.Box));Toast(UiIcon.Mark,Say("잃어버린 우산을 찾았습니다","Your lost umbrella"));ClosePanel();});
+                    Button(Say("분실물 찾기","Lost property"),"",()=>{if(lostTaken){Toast(UiIcon.Mark,Say("맡겨진 물건이 없습니다","Nothing of yours"));return;}lostTaken=true;wallet.Deposit(0);bag.Add(FoundUmbrella);Toast(UiIcon.Mark,Say("우산을 찾아 가방에 넣었습니다","Your lost umbrella is in the bag"));ClosePanel();});
                     Button(Say("병원 가는 길","Way to the hospital"),"",()=>{ClosePanel();if(TownGoal("Hospital",out var at))GuideTo(at);});Button(Say("역 가는 길","Way to the station"),"",()=>{ClosePanel();if(TownGoal("Metro",out var at))GuideTo(at);});Close();
                 });return;
             }
@@ -549,7 +539,7 @@ namespace VectorLab.Research
         // True when the key was for the lane.
         private bool UpdateDriveThru(bool pressed)
         {
-            driveAt=DriveThru.Stop.None;if(!CityActive||cityLife==null||spatialSession==null||OnFoot)return false;float dt=Mathf.Min(Time.deltaTime,.1f);StepBites(dt);StepWindows(dt);ShowBag();
+            driveAt=DriveThru.Stop.None;if((!CityActive||cityLife==null)&&spatialSession!=null&&!OnFoot&&BagAlone(pressed))return true;if(!CityActive||cityLife==null||spatialSession==null||OnFoot)return false;float dt=Mathf.Min(Time.deltaTime,.1f);StepBites(dt);StepWindows(dt);ShowBag();
             var center=spatialSession.Center;driveSite=null;foreach(var s in SpatialCityVenues.All)if(s.Lot&&center.x>s.GX0-1&&center.x<s.Kerb+.5f&&center.z>s.GZ0-1&&center.z<s.GZ1+1)driveSite=s;
             if(drive!=null&&(driveSite!=drive.Site)&&Flat(drive.Site.OnLot(12,0)-center)>60*60)drive=null;
             if(InShop){Choose(pressed);return true;}
@@ -665,7 +655,14 @@ namespace VectorLab.Research
                 case TownItem.Look.Fruit:b.Rod(16,V(0),V(.022f),.018f,.036f,14);b.Rod(16,V(.022f),V(.045f),.036f,.036f,14);b.Rod(16,V(.045f),V(.066f),.036f,.016f,14);b.Rod(8,V(.060f),V(.082f,.004f),.003f,.002f,5);break;
                 case TownItem.Look.Snack:b.Box(17,-.055f,.055f,0,.15f,-.018f,.018f);b.Box(19,-.05f,.05f,.05f,.11f,-.0195f,.0195f);break;
                 case TownItem.Look.Medicine:b.Box(0,-.03f,.03f,0,.045f,-.012f,.012f);b.Box(21,-.031f,.031f,.012f,.028f,-.013f,.013f);break;
-                default:b.Box(9,-.06f,.06f,0,.10f,-.04f,.04f);break;
+                case TownItem.Look.Book:b.Box(27,-.055f,.055f,0,.005f,-.078f,.078f);b.Box(1,-.050f,.052f,.005f,.024f,-.074f,.074f);b.Box(27,-.055f,.055f,.024f,.029f,-.078f,.078f);b.Box(27,-.057f,-.050f,0,.029f,-.078f,.078f);b.Box(18,-.034f,.034f,.029f,.0302f,.016f,.046f);break;
+                case TownItem.Look.Cloth:b.Box(25,-.10f,.10f,0,.018f,-.12f,.12f);b.Box(26,-.098f,.098f,.018f,.036f,-.118f,.118f);b.Box(25,-.096f,.096f,.036f,.052f,-.116f,.116f);b.Box(0,-.040f,.040f,.052f,.057f,.070f,.112f);break;
+                case TownItem.Look.Flowers:b.Rod(12,V(0),V(.17f),.012f,.058f,14);b.Rod(16,V(.050f),V(.066f),.029f,.033f,14);for(int i=0;i<9;i++){double a=i*2.4;float r=i==0?0:i<4?.026f:.052f,y=.17f+(i<4?.034f:.010f);var p=new Vector3((float)Math.Cos(a)*r,y,(float)Math.Sin(a)*r);b.Rod(22,p-Vector3.up*.03f,p,.004f,.006f,5);b.Rod(i%3==0?31:i%3==1?16:32,p,p+Vector3.up*.016f,.009f,.021f,9);b.Rod(i%3==0?31:i%3==1?16:32,p+Vector3.up*.016f,p+Vector3.up*.030f,.021f,.010f,9);}break;
+                // Rolled up and lying on its side.
+                case TownItem.Look.Umbrella:case TownItem.Look.GreenUmbrella:
+                    int cloth=look==TownItem.Look.Umbrella?27:22;Vector3 L(float x,float y=.034f)=>new Vector3(x,y,0);b.Rod(43,L(-.27f),L(-.22f),.004f,.005f,8);b.Rod(cloth,L(-.22f),L(.10f),.010f,.034f,14);b.Rod(cloth,L(.10f),L(.135f),.034f,.014f,14);b.Rod(7,L(-.02f),L(0),.030f,.031f,14);b.Rod(43,L(.135f),L(.20f),.006f,.006f,8);
+                    for(int i=0;i<8;i++){double a=-Math.PI*.5+i*Math.PI/7,c=a+Math.PI/7;var from=new Vector3(.24f+(float)Math.Cos(a)*.030f,.034f,.030f+(float)Math.Sin(a)*.030f);b.Rod(9,from,new Vector3(.24f+(float)Math.Cos(c)*.030f,.034f,.030f+(float)Math.Sin(c)*.030f),.010f,.010f,8);}b.Rod(9,L(.19f),L(.245f),.010f,.010f,8);break;
+                default:b.Box(9,-.06f,.06f,0,.10f,-.04f,.04f);b.Box(1,-.046f,.046f,.022f,.078f,-.0412f,.0412f);b.Box(30,-.046f,.046f,.052f,.064f,-.0418f,.0418f);break;
             }
             return foodMeshes[look]=b.Make(look.ToString());
         }

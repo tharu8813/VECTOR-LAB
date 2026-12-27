@@ -48,6 +48,7 @@ namespace VectorLab.Research
                 else if(menu.Page==MenuPage.Pause)DrawPause(w,h);
                 else if(menu.Page==MenuPage.Town)DrawTownPage(w,h);
                 else if(menu.Picking)DrawPicker(w,h);
+                else if(menu.Page==MenuPage.Quit)DrawQuit(w,h);
                 else DrawSettings(w,h);
                 if(menu.Open&&menu.Capture!=GameMenu.CaptureKind.None&&current.type==EventType.Repaint)DrawCapture(w,h);
                 return true;
@@ -231,6 +232,27 @@ namespace VectorLab.Research
             UiLabel(Scaled(x,y+10,width,22),menu.Text(menuPadUsed?"AllPad":"AllKeys"),stateLeft,UiFaint);uiAlpha=keep;
         }
 
+        // ---- Leaving ----
+
+        private void DrawQuit(float w,float h)
+        {
+            const float width=520,height=214,gap=12;float x=(w-width)*.5f,y=(h-height)*.5f,button=(width-56-gap)*.5f;
+            if(Painting)
+            {
+                float a=Entered(0);Dim(.80f);UiBox(x,y,width,height,new Color(.06f,.064f,.07f,.98f*a));UiBox(x,y,width,2,new Color(UiMark.r,UiMark.g,UiMark.b,a),0);
+                UiLabel(Scaled(x+28,y+24,width-56,40),menu.Text("QuitAsk"),menuHeading,new Color(UiText.r,UiText.g,UiText.b,a));
+                UiLabel(Scaled(x+28,y+70,width-56,48),menu.Note,menuSmall,new Color(UiMuted.r,UiMuted.g,UiMuted.b,a));
+            }
+            for(int i=0;i<menu.Rows.Count;i++)
+            {
+                float left=x+28+i*(button+gap),top=y+height-74;if(RowMouse(i,Scaled(left,top,button,48),default,default))return;
+                if(!Painting)continue;
+                float a=Entered(i+1),lit=motion.To("lit",i,i==menu.Focus?1:0,16,0);UiBox(left,top,button,48,new Color(1,1,1,.09f*a),2);UiBox(left,top,button,48,new Color(UiMark.r,UiMark.g,UiMark.b,a*lit),2);
+                var middle=menuCard.alignment;menuCard.alignment=TextAnchor.MiddleCenter;UiLabel(Scaled(left,top,button,47),menu.Rows[i].Label,menuCard,Color.Lerp(new Color(UiText.r,UiText.g,UiText.b,a),new Color(UiInk.r,UiInk.g,UiInk.b,a),lit));menuCard.alignment=middle;
+            }
+            DrawMenuKeys(h,true);
+        }
+
         // ---- Settings ----
 
         private void DrawSettings(float w,float h)
@@ -397,8 +419,8 @@ namespace VectorLab.Research
             float x=MenuLeft;bool pad=menuPadUsed;float keep=uiAlpha;uiAlpha*=.85f*Entered(6);
             if(settings||menu.Page==MenuPage.Pause&&CanResume)x=UiKey(x,y,pad?MenuText.PadButton(1,menu.Korean):"Esc",menu.Text("Back"));
             if(menu.InSettings&&!pad)x=UiKey(x,y,"Q E",menu.Text("Tabs"));
-            x=UiKey(x,y,pad?MenuText.PadAxis(6,menu.Korean):menu.Picking?"← → ↑ ↓":"↑ ↓",menu.Text("MoveRows"));
-            if(menu.Page!=MenuPage.Pause&&!menu.Picking)x=UiKey(x,y,pad?MenuText.PadAxis(5,menu.Korean):"← →",menu.Text("ChangeRow"));
+            x=UiKey(x,y,pad?MenuText.PadAxis(menu.Page==MenuPage.Quit?5:6,menu.Korean):menu.Page==MenuPage.Quit?"← →":menu.Picking?"← → ↑ ↓":"↑ ↓",menu.Text("MoveRows"));
+            if(menu.Page!=MenuPage.Pause&&menu.Page!=MenuPage.Quit&&!menu.Picking)x=UiKey(x,y,pad?MenuText.PadAxis(5,menu.Korean):"← →",menu.Text("ChangeRow"));
             UiKey(x,y,pad?MenuText.PadButton(0,menu.Korean):"Enter",menu.Text("Select"));uiAlpha=keep;
         }
     }

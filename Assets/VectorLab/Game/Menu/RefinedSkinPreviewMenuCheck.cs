@@ -54,6 +54,7 @@ namespace VectorLab.Research
             }
             foreach(var kind in new[]{MenuSound.Kind.Title,MenuSound.Kind.Loading,MenuSound.Kind.Arrive,MenuSound.Kind.Move,MenuSound.Kind.Open,MenuSound.Kind.Back})MenuCheckRequire(menuPlayed.ContainsKey(kind),"Heard: "+kind);
             MenuCheckRequire(loadVoice!=null&&!loadVoice.isPlaying,"Quiet once it is loaded");
+            MenuCheckPick("Quit");yield return MenuCheckPicture(folder,"01-quit");MenuCheckRequire(menu.Page==MenuPage.Quit&&menu.Rows[menu.Focus].Id=="QuitNo","Asked before the game ends");menu.Submit();MenuCheckRequire(menu.Page==MenuPage.Main,"The game goes on");
             MenuCheckChoose("Car",CarCatalog.Names[1]);float rest=Time.unscaledTime+1;while(Time.unscaledTime<rest||BuildingScene)yield return null;
             MenuCheckRequire(carView!=null&&carName==CarCatalog.Names[1]&&!running,"The next car of the list replaces it behind the menu");
             yield return MenuCheckPicture(folder,"01-main-sedan");MenuCheckChoose("Car",CarCatalog.Names[0]);
@@ -145,6 +146,7 @@ namespace VectorLab.Research
             until=Time.unscaledTime+2;while(Time.unscaledTime<until)yield return null;
             MenuCheckRequire(completed==ticks&&DrivingCenter==place&&DrivingForwardSpeed==speed&&Time.timeScale==0,"Everything stands still while paused");
             MenuCheckPick("Settings");yield return MenuCheckPicture(folder,"09-pause-settings");menu.Cancel();
+            MenuCheckPick("Quit");yield return MenuCheckPicture(folder,"09-pause-quit");MenuCheckRequire(menu.Page==MenuPage.Quit&&completed==ticks&&Time.timeScale==0,"The drive waits for the answer");menu.Cancel();MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="Quit","Back in the pause menu");
             MenuCheckPick("Resume");
             for(int i=0;i<30;i++)yield return null;
             MenuCheckRequire(running&&completed>ticks,"Resumes");
@@ -153,7 +155,7 @@ namespace VectorLab.Research
             MenuCheckRequire(!OptionsBuilt,"Gears wait for a reset");menu.Cancel();MenuCheckPick("ResetCar");scriptedThrottle=0;yield return null;yield return MenuCheckLoaded();
             MenuCheckRequire(running&&completed<60&&spatialMap==SpatialMap.Meadow,"Car reset on the same map");
             MenuCheckRequire(OptionsBuilt&&powertrain.ManualTransmission&&!spatialSession.Rig.ExperimentalTcs,"Manual gears without traction control");
-            yield return MenuCheckPicture(folder,"09-manual");yield return FootCheck(folder);
+            yield return MenuCheckPicture(folder,"09-manual");yield return FootCheck(folder);if(OnFoot)yield return FootMoreCheck(folder);
             outsideTrack=true;PausePreview();yield return null;yield return null;
             MenuCheckRequire(menu.Page==MenuPage.Pause&&menu.Rows[menu.Focus].Id=="ResetCar","The edge of the map opens the pause menu");
             yield return MenuCheckPicture(folder,"10-outside");

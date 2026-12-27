@@ -4,7 +4,7 @@ using VectorLab.Research;
 
 namespace VectorLab.Game.Menu
 {
-    public enum MenuPage { Closed, Main, Pause, Town, Cars, Maps, Driving, Seat, Picture, General, Keys, Pad }
+    public enum MenuPage { Closed, Main, Pause, Town, Cars, Maps, Quit, Driving, Seat, Picture, General, Keys, Pad }
     // What just happened in the menu, for the ear.
     public enum MenuCue { Move, Change, Select, Open, Back, Tab, Refuse, Start }
     // What the menu asks the game to do.
@@ -72,7 +72,7 @@ namespace VectorLab.Game.Menu
         public Action<MenuCue> Heard;
         private void Say(MenuCue cue)=>Heard?.Invoke(cue);
         private readonly Dictionary<MenuPage,string> remembered=new Dictionary<MenuPage,string>();
-        private MenuPage settingsFrom=MenuPage.Main;
+        private MenuPage settingsFrom=MenuPage.Main,quitFrom=MenuPage.Main;
         private bool displayPending;
         public MenuPage Page { get; private set; }
         public int Focus { get; private set; }
@@ -89,7 +89,8 @@ namespace VectorLab.Game.Menu
             if(Open&&Focus<rows.Count)remembered[Page]=rows[Focus].Id;
             // Coming back from the settings, or to one of their pages, keeps the place.
             if(InSettings&&page>=MenuPage.Driving&&page!=Page)Say(MenuCue.Tab);
-            bool returning=InSettings||Picking,entering=page>=MenuPage.Driving&&!InSettings;
+            if(page==MenuPage.Quit)quitFrom=Page==MenuPage.Pause?MenuPage.Pause:MenuPage.Main;
+            bool returning=InSettings||Picking||Page==MenuPage.Quit,entering=page>=MenuPage.Driving&&!InSettings;
             if(entering){settingsFrom=Page==MenuPage.Pause?MenuPage.Pause:MenuPage.Main;displayPending=false;}
             Page=page;Capture=CaptureKind.None;Rejected=false;Focus=0;
             Refresh();
@@ -123,6 +124,8 @@ namespace VectorLab.Game.Menu
         // Among the pictures: to the side one by one, up and down in the same column. The last line may be short.
         public void Walk(int across,int down)
         {
+            // Yes and no stand side by side; every direction leads from one to the other.
+            if(Page==MenuPage.Quit){Move(across!=0?across:down);return;}
             if(!Picking||rows.Count==0)return;
             if(across!=0)Move(across);
             if(down==0)return;
@@ -276,7 +279,8 @@ namespace VectorLab.Game.Menu
                 Capture=Page==MenuPage.Keys?CaptureKind.Key:row.Id.StartsWith("Axis.",StringComparison.Ordinal)?CaptureKind.Axis:CaptureKind.Button;
                 Refresh();return;
             }
-            Say(row.Id=="Start"?MenuCue.Start:row.Id=="Resume"?MenuCue.Back:row.Kind==RowKind.Page||row.Id=="Settings"||row.Id=="TownMap"?MenuCue.Open:MenuCue.Select);
+            if(row.Id=="QuitNo"){Cancel();return;}
+            Say(row.Id=="Start"?MenuCue.Start:row.Id=="Resume"?MenuCue.Back:row.Kind==RowKind.Page||row.Id=="Settings"||row.Id=="TownMap"||row.Id=="Quit"?MenuCue.Open:MenuCue.Select);
             switch(row.Id)
             {
                 case "Car":Show(MenuPage.Cars);break;
@@ -285,7 +289,9 @@ namespace VectorLab.Game.Menu
                 case "Resume":host.Resume();break;
                 case "ResetCar":host.ResetCar();break;
                 case "ToMain":host.ToMainMenu();break;
-                case "Quit":host.Quit();break;
+                // Asked first; no is the answer in focus.
+                case "Quit":Show(MenuPage.Quit);break;
+                case "QuitYes":host.Quit();break;
                 case "TownMap":Show(MenuPage.Town);break;
                 case "Settings":Show(MenuPage.Driving);break;
                 case "Advise":Settings.SetGraphics(host.Advised);Changed();break;
@@ -300,9 +306,10 @@ namespace VectorLab.Game.Menu
         {
             if(Capture!=CaptureKind.None){Say(MenuCue.Back);StopCapture(false);return;}
             bool drives=(Page==MenuPage.Pause||Page==MenuPage.Town)&&host.CanResume;
-            if(InSettings||Picking||drives)Say(MenuCue.Back);
+            if(InSettings||Picking||Page==MenuPage.Quit||drives)Say(MenuCue.Back);
             if(InSettings)Show(settingsFrom);
             else if(Picking)Show(MenuPage.Main);
+            else if(Page==MenuPage.Quit)Show(quitFrom);
             else if(drives)host.Resume();
         }
         private void StopCapture(bool rejected){Capture=CaptureKind.None;Rejected=rejected;Refresh();}
@@ -338,6 +345,7 @@ namespace VectorLab.Game.Menu
                 // Also names who made the car.
                 if(id=="Car"||Page==MenuPage.Cars){string car=Page==MenuPage.Cars?Tail(id):Known(host.Cars,Settings.LastCar);return MenuText.Specs(CarSpec.For(car),Korean)+"\n"+MenuText.About(car,Korean);}
                 if(Page==MenuPage.Town)return Text("TownHint");
+                if(Page==MenuPage.Quit)return Text(quitFrom==MenuPage.Pause?"QuitDrive":"QuitDesktop");
                 if(Page==MenuPage.Maps)return MenuText.About(Tail(id),Korean);
                 if(Page==MenuPage.Main)return MenuText.About(Known(host.Maps,Settings.LastMap),Korean);
                 if(id=="Resolution"||id=="Fullscreen"||id=="ApplyDisplay")return Text("ApplyHint");
@@ -372,7 +380,9 @@ namespace VectorLab.Game.Menu
                     foreach(string name in offered)Add(head+name,Text(head+name),value:name==chosen?Text("Chosen"):"",fraction:name==chosen?1:0);break;
                 case MenuPage.Pause:
                     Add("Resume",Text("Resume"),enabled:host.CanResume);Add("ResetCar",Text("ResetCar"));if(host.HasTown)Add("TownMap",Text("TownMap"));
-                    Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));break;
+                    Add("Settings",Text("Settings"));Add("ToMain",Text("ToMain"));Add("Quit",Text("Quit"));break;
+                case MenuPage.Quit:
+                    Add("QuitNo",Text("Cancel"));Add("QuitYes",Text("Quit"));break;
                 case MenuPage.Town:
                     foreach(var goal in host.TownGoals)Add("Town."+goal.Id,goal.Name??Text("Town."+goal.Id),value:goal.Value);Add("Resume",Text("TownClose"));break;
                 case MenuPage.General:

@@ -19,6 +19,15 @@ namespace VectorLab.Research
         private readonly TownPeople.Person who;
         private readonly TownPeople all;
         private Transform umbrella;
+        private int umbrellaLook;
+        // Which of the colours of the town it has.
+        public int UmbrellaKind=1;
+        public bool UmbrellaShown=>umbrella!=null&&umbrella.gameObject.activeSelf;
+        // Seen out of their own eyes: without the head, whose shadow stays.
+        public bool First;
+        private GameObject shade;
+        // Between the eyes as drawn last, in the frame the figure stands in.
+        public Vector3 Eyes { get; private set; }
         private readonly List<Material> materials=new List<Material>();
         private readonly TownPeople.Turn[] turns=new TownPeople.Turn[TownPeople.Bones];
         private readonly PoseEase ease=new PoseEase();
@@ -64,6 +73,19 @@ namespace VectorLab.Research
             }
             renderer=root.AddComponent<SkinnedMeshRenderer>();renderer.sharedMesh=mesh;renderer.bones=bones;renderer.rootBone=root.transform;renderer.sharedMaterials=materials.ToArray();
             renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.4f,2.6f,4.2f));renderer.skinnedMotionVectors=false;
+        }
+        // The head by itself, only for its shadow.
+        private void Shade(bool on)
+        {
+            if(shade==null)
+            {
+                if(!on)return;const int head=(int)TownPeople.Bone.Head;var shape=who.Shapes[0];var points=(Vector3[])shape.Vertices.Clone();for(int i=0;i<points.Length;i++)points[i]-=who.Joints[head];var list=new List<int>();
+                bool Of(int i){for(int k=0;k<4;k++)if(shape.Bones[i*4+k]==head&&shape.Shares[i*4+k]>127)return true;return false;}
+                foreach(var part in shape.Triangles)for(int t=0;t+2<part.Length;t+=3)if(Of(part[t])&&Of(part[t+1])&&Of(part[t+2])){list.Add(part[t]);list.Add(part[t+1]);list.Add(part[t+2]);}
+                var m=new Mesh{name="Head of the shadow",vertices=points,normals=shape.Normals};m.SetTriangles(list,0);meshes.Add(m);
+                shade=new GameObject("Head of the shadow");shade.transform.SetParent(bones[head].parent,false);shade.AddComponent<MeshFilter>().sharedMesh=m;var r=shade.AddComponent<MeshRenderer>();r.sharedMaterial=materials[0];r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            }
+            if(shade.activeSelf!=on)shade.SetActive(on);if(!on)return;var from=bones[(int)TownPeople.Bone.Head];shade.transform.localPosition=from.localPosition;shade.transform.localRotation=from.localRotation;
         }
         private Material[] streetLook,roomLook;
         // In rooms the light is not cast by any lamp: the figure brings its share of it, as the people in the shops do. Below zero in the open.
@@ -158,7 +180,7 @@ namespace VectorLab.Research
             if(boarding==null||boardingDoor!=door){boardingDoor=door;boarding=new CarBoarding(all,who,door);}boarding.Pose(t,steering,seconds,ground,turns,out var pelvis,place,body,entering);Close(boarding.LeftHold,boarding.RightHold);stance.Reset();
             if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);
             var about=CarBoarding.Beside;var extra=Quaternion.Euler(0,offTurn,0);
-            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;ease.Reset();stood=0;idle=TownPeople.Kind.Idle;Place(pelvis,head);
+            root.transform.localRotation=turn*extra;root.transform.localPosition=car+turn*(about-extra*about)+off;renderer.enabled=true;ease.Reset();stood=0;idle=TownPeople.Kind.Idle;Place(pelvis,head);Shade(false);
         }
         private void Close(float left,float right){renderer.SetBlendShapeWeight(0,left*100);renderer.SetBlendShapeWeight(1,right*100);}
         private void Place(Vector3 pelvis,bool head)
@@ -167,9 +189,10 @@ namespace VectorLab.Research
             bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             // The driver does not see the own head from inside.
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
+            Eyes=root.transform.parent.InverseTransformPoint(bones[(int)TownPeople.Bone.Head].position)+root.transform.localRotation*new Vector3(0,.085f,.10f);
         }
         // Gives back the height of the ground the figure stands on, smoothed over kerbs.
-        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1,double lookYaw=0,double lookPitch=0)
+        public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1,double lookYaw=0,double lookPitch=0,double lift=0,double dip=0)
         {
             if(!root.activeSelf)root.SetActive(true);
             breath.Step(speed,dt);
@@ -186,11 +209,11 @@ namespace VectorLab.Research
             // Before the feet are put down: what comes after may not move them any more.
             if(lying>0)ease.Reset();else ease.Apply(turns,ref pelvis,dt);
             if(lying<=0&&(!sits||Stoop>0))FootPose.Carry(turns,(sits?0:lean)+Stoop,sits?0:bank,sits?0:gaze);
-            if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);sinks=lying>0||sits?0:Mathf.MoveTowards(sinks,Sink,dt*.45f);pose.Sink(turns,ref pelvis,sinks);
+            if(lying<=0&&!sits&&Stoop>0)pose.Bow(turns,ref pelvis,Stoop);sinks=lying>0||sits?0:Mathf.MoveTowards(sinks,Sink,dt*.45f);pose.Sink(turns,ref pelvis,sinks+(lying>0||sits?0:(float)dip));bool flies=lift>0&&!sits&&lying<=0;if(flies)FootPose.Air(turns,lift,speed);
             if(lying<=0)FootPose.BreatheAndLook(turns,ref pelvis,seconds,sits?0:speed,breath,sits?lookYawSmooth*.5f:lookYawSmooth,lookPitchSmooth);
             limps=lying>0?0:Mathf.MoveTowards(limps,(float)Limp,dt*.8f);if(lying<=0&&!sits)pose.Limp(turns,ref pelvis,stride,speed,limps*Math.Max(0,1-Stoop/20),1,!handAim.HasValue&&!grips&&!holds&&!rain);
-            Close(0,Mathf.Max(holds?.55f:0,gripShare*.86f));if(sits)stance.Reset();else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
-            float body=sits?(float)ground(x,z):stance.Body;
+            Close(0,Mathf.Max(holds?.55f:0,gripShare*.86f));if(sits)stance.Reset();else if(flies)stance.Fly(x,z,heading,speed,dt,ground);else stance.Stand(x,z,heading,speed,lying,dt,ground,turns,ref pelvis,standL,standR);
+            float body=sits?(float)ground(x,z):stance.Body+(float)lift;
             // One hand cannot hold two things.
             float lie=(float)(lying*lying*(3-2*lying));bool open=rain&&lying<=0&&!handAim.HasValue&&!grips&&pressShare<=0;var stand=new Vector3((float)x,body,(float)z);var face=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));var unface=Quaternion.Inverse(face);
             if(handAim.HasValue)handAt=Nearer(handAt,unface*(handAim.Value-stand),handShare,dt);handShare=Mathf.MoveTowards(handShare,handAim.HasValue&&lying<=0?1:0,dt*3.2f);
@@ -220,15 +243,16 @@ namespace VectorLab.Research
             {
                 var hand=pressLeft?pressHandL??=new GripHand(who,who.Shapes[0],true):pressHandR??=new GripHand(who,who.Shapes[0],false);pose.Press(turns,pelvis,pressAt,pressWay,hand,pressShare*pressShare*(3-2*pressShare),pressLeft);
             }
-            if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(1,root.transform);
-            if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis);
+            if(open&&umbrella!=null&&umbrellaLook!=UmbrellaKind){UnityEngine.Object.Destroy(umbrella.gameObject);umbrella=null;}
+            if(open&&umbrella==null)umbrella=new UmbrellaView(make,meshes,materials).New(umbrellaLook=UmbrellaKind,root.transform);
+            if(open)UmbrellaView.Hold(umbrella,who,turns,pelvis,First);
             root.transform.localPosition=new Vector3((float)x,body,(float)z);
             root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
-            Place(pelvis,true);if(grips&&gripShare>.98f){Held(gripRadius,out var bar,out _,out _);GripMiss=((gripOwn?stand+face*gripAt:gripAt)-bar).magnitude;}
+            Place(pelvis,!First);Shade(First);if(grips&&gripShare>.98f){Held(gripRadius,out var bar,out _,out _);GripMiss=((gripOwn?stand+face*gripAt:gripAt)-bar).magnitude;}
             // With a wall behind, the camera comes so near that only the inside of the head would be seen.
-            float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=away>.55f;
+            float away=(eye-(lying>0?Hip:root.transform.localPosition+Vector3.up*1.5f)).magnitude;renderer.enabled=First||away>.55f;
             // Nor should the cloth fill the picture.
-            if(umbrella!=null){bool shown=open&&away>.9f;if(umbrella.gameObject.activeSelf!=shown)umbrella.gameObject.SetActive(shown);}
+            if(umbrella!=null){bool shown=open&&(First||away>.9f);if(umbrella.gameObject.activeSelf!=shown)umbrella.gameObject.SetActive(shown);}
             return body;
         }
         public void Release()

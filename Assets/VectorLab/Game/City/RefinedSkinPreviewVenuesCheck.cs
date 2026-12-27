@@ -193,7 +193,7 @@ namespace VectorLab.Research
                 {
                     var s=Place(SpatialCityVenues.Sort.Flats);yield return To(s,ShopRooms.Use.Elevator,-1,35,ShopRooms.Fit.Flats);yield return Picture("06-lift");yield return Press();yield return Pick(Say("우리 집","Home"));yield return Until(()=>!mending&&Here?.Fit==ShopRooms.Fit.Home,12,"At home");yield return Wait(.5f);yield return Picture("07-home");
                     yield return To(s,ShopRooms.Use.Tv);yield return Press();MenuCheckRequire(tvOn,"Television");yield return Wait(.6f);yield return Picture("08-television");yield return To(s,ShopRooms.Use.Fridge);yield return Press();choice=0;yield return Press();MenuCheckRequire(bag.Count==1,"Out of the fridge");yield return Picture("09-fridge");ClosePanel();
-                    OpenBag();yield return Wait(.1f);choice=0;yield return Press();MenuCheckRequire(snack!=null,"Eats standing");footCamera.Turn(140,2);biteHeld=true;yield return Until(()=>biteTime/BiteLong>.55f,6,"A bite");yield return Wait(.4f);yield return Picture("10-snack");biteHeld=false;yield return Until(()=>snack==null,30,"Eaten");
+                    OpenBag();yield return Wait(.1f);yield return Pick(bag[0].Name(PlayerKorean));MenuCheckRequire(snack!=null,"Eats standing");footCamera.Turn(140,2);biteHeld=true;yield return Until(()=>biteTime/BiteLong>.55f,6,"A bite");yield return Wait(.4f);yield return Picture("10-snack");biteHeld=false;yield return Until(()=>snack==null,30,"Eaten");
                     yield return To(s,ShopRooms.Use.Bed,0);yield return Press();yield return Picture("11-bed");yield return Pick("07:00");yield return Until(()=>!mending,15,"Awake");yield return Wait(.5f);yield return Picture("12-morning");
                 }
                 footScript=(default,false);

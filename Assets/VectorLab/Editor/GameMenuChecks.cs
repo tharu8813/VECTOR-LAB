@@ -321,7 +321,14 @@ namespace VectorLab
             menu.Cancel();Require(menu.Open&&!host.Calls.Contains("resume"),"No resume outside the map");
             foreach(var row in menu.Rows)Require(row.Id!="Lab","No test lab for players");
             Go(menu,"ToMain");menu.Submit();Require(menu.Page==MenuPage.Main,"Main menu");
-            Go(menu,"Quit");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
+            // Leaving is asked about, from both menus, and no is the first answer.
+            foreach(var from in new[]{MenuPage.Main,MenuPage.Pause})foreach(bool resumable in new[]{true,false})
+            {
+                host.Resumable=resumable;host.Calls.Clear();menu.Show(from);Go(menu,"Quit");menu.Submit();Require(menu.Page==MenuPage.Quit&&menu.Rows[menu.Focus].Id=="QuitNo"&&!host.Calls.Contains("quit"),"Asked first");
+                Require(menu.Note==menu.Text(from==MenuPage.Pause?"QuitDrive":"QuitDesktop"),"What is lost");menu.Submit();Require(menu.Page==from&&menu.Rows[menu.Focus].Id=="Quit","No");
+                menu.Submit();menu.Walk(1,0);menu.Cancel();Require(menu.Page==from&&host.Calls.Count==0,"Back is no as well");
+                menu.Submit();menu.Walk(0,1);Require(menu.Rows[menu.Focus].Id=="QuitYes","Yes beside it");menu.Submit();Require(host.Calls.Contains("quit"),"Quit");
+            }
             Require(GameSettings.Decode(s.Encode(),out _)==GameSettings.Source.Current,"What the menu made can be read back");
             Console.WriteLine("Menu navigation: every page by up, down, select and back");
         }
@@ -337,7 +344,7 @@ namespace VectorLab
             menu.Show(MenuPage.General);Go(menu,"Volume");menu.Drag(1);Expect("At its end",()=>menu.Adjust(1));Expect("Dragged",()=>menu.Drag(.5f),MenuCue.Change);Expect("Held",()=>menu.Drag(.5f));
             menu.Show(MenuPage.Keys);Go(menu,"Key.Reverse");Expect("Waits",()=>menu.Submit(),MenuCue.Open);Expect("Refused",()=>menu.CaptureKey("F5"),MenuCue.Refuse);menu.Submit();Expect("Taken",()=>menu.CaptureKey("X"),MenuCue.Select);
             Expect("Out of the settings",()=>menu.Cancel(),MenuCue.Back);Go(menu,"Start");Expect("Off",()=>menu.Submit(),MenuCue.Start);
-            menu.Show(MenuPage.Pause);Expect("Back to the drive",()=>menu.Submit(),MenuCue.Back);
+            menu.Show(MenuPage.Pause);Go(menu,"Quit");Expect("Asked",()=>menu.Submit(),MenuCue.Open);Expect("No",()=>menu.Submit(),MenuCue.Back);menu.Show(MenuPage.Pause);Expect("Back to the drive",()=>menu.Submit(),MenuCue.Back);
             var all=new List<float[]>();
             foreach(MenuSound.Kind kind in Enum.GetValues(typeof(MenuSound.Kind)))
             {

@@ -8,6 +8,11 @@ namespace VectorLab.Research
     public sealed class FootCamera
     {
         public const float Lowest=-38,Highest=68,Usual=11,Distance=3.5f,Eyes=1.52f,Shoulder=.32f;
+        // Out of the own eyes: how far one can look up and down, and how wide.
+        public const float Up=-76,Down=80,Wide=62;
+        public bool First { get; private set; }
+        private Vector3 sway;
+        private bool inside;
         // Seconds the view stays where it was turned.
         public float Hold=1.6f;
         // Degrees: 0 looks along +z, 90 along +x. Pitch is how far the camera stands above.
@@ -28,15 +33,28 @@ namespace VectorLab.Research
         public void Turn(float yaw,float pitch)
         {
             if(yaw==0&&pitch==0||float.IsNaN(yaw+pitch)||float.IsInfinity(yaw+pitch))return;if(Scope.HasValue){yaw*=.3f;pitch*=.3f;}
-            Yaw=(float)Math.IEEERemainder(Yaw+yaw,360);Pitch=Math.Max(Lowest,Math.Min(Highest,Pitch+pitch));rest=0;
+            Yaw=(float)Math.IEEERemainder(Yaw+yaw,360);Pitch=Math.Max(First?Up:Lowest,Math.Min(First?Down:Highest,Pitch+pitch));rest=0;
         }
-        // The view key goes through three distances.
-        public void Next()=>Zoom=Zoom<.8f?1:Zoom<1.3f?1.7f:.65f;
-        public void Magnify(float steps)=>Zoom=Math.Max(.6f,Math.Min(2,Zoom*(float)Math.Pow(.9,steps)));
-        public void Step(float dt,Vector3 at,double heading,double speed,Func<Vector3,Vector3,float> sight,Func<double,double,double> ground)
+        // The view key goes through three distances and then into the head.
+        public void Next(){if(First&&!Scope.HasValue)Leave(1);else if(Zoom<.8f&&!Scope.HasValue)Enter();else Zoom=Zoom<.8f?1:Zoom<1.3f?1.7f:.65f;}
+        // Nearer than the nearest is the head as well.
+        public void Magnify(float steps)
+        {
+            if(!Scope.HasValue){if(First){if(steps<0)Leave(.65f);return;}if(steps>0&&Zoom<=.601f){Enter();return;}}
+            Zoom=Math.Max(.6f,Math.Min(2,Zoom*(float)Math.Pow(.9,steps)));
+        }
+        private void Enter(){First=true;inside=false;}
+        private void Leave(float zoom){First=false;Zoom=zoom;Pitch=Math.Max(Lowest,Math.Min(Highest,Pitch));rest=0;placed=false;}
+        public void Step(float dt,Vector3 at,double heading,double speed,Func<Vector3,Vector3,float> sight,Func<double,double,double> ground,Vector3? eyes=null)
         {
             if(Scope.HasValue){double lean=Pitch*Math.PI/180;Eye=Scope.Value;Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);Fov=14/Zoom;placed=false;return;}
-            rest+=dt;
+            if(First&&eyes.HasValue)
+            {
+                // With the head, but only half as restless as it.
+                var off=eyes.Value-at;sway=inside?sway+(off-sway)*(1-(float)Math.Exp(-13*dt)):off;double lean=Pitch*Math.PI/180;Eye=at+sway;float least=(float)ground(Eye.x,Eye.z)+.12f;if(Eye.y<least)Eye=new Vector3(Eye.x,least,Eye.z);
+                Look=Eye+Forward*(float)Math.Cos(lean)+Vector3.down*(float)Math.Sin(lean);float open_=Wide+(speed>3?5:0);Fov=inside?Fov+(open_-Fov)*(1-(float)Math.Exp(-4*dt)):open_;inside=true;placed=false;return;
+            }
+            inside=false;rest+=dt;
             if(rest>Hold&&speed>.6)
             {
                 // Not when walking towards the camera, or it would swing round and round.

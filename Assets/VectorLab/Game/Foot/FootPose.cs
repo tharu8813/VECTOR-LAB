@@ -83,6 +83,14 @@ namespace VectorLab.Research
             if(down<=.001f)return;Unroll(local,world);Reach(pelvis);Vector3 al=at[(int)Bone.LeftFoot],ar=at[(int)Bone.RightFoot];pelvis.y-=down;pelvis.z-=down*.35f;Reach(pelvis);
             Leg(Bone.LeftThigh,al,0,Turn.None,Turn.None);Leg(Bone.RightThigh,ar,0,Turn.None,Turn.None);Roll(world,local);
         }
+        // Off the ground by that much: the knees come up, the toes hang and the arms go out a little; less of it out of a run, whose stride stays.
+        public static void Air(Turn[] local,double lift,double speed)
+        {
+            double k=Math.Max(0,Math.Min(1,(lift-.03)/.30));k=k*k*(3-2*k)*(1-.55*Math.Max(0,Math.Min(1,(speed-1.5)/2.5)));if(k<=0)return;
+            void Add(Bone b,double back,double side){int i=(int)b;local[i]=Turn.About(2,side*k)*Turn.About(0,back*k)*local[i];}
+            Add(Bone.LeftThigh,-34,0);Add(Bone.RightThigh,-20,0);Add(Bone.LeftThigh+1,56,0);Add(Bone.RightThigh+1,46,0);Add(Bone.LeftFoot,16,0);Add(Bone.RightFoot,20,0);
+            Add(Bone.LeftUpperArm,-14,-24);Add(Bone.RightUpperArm,-14,24);Add(Bone.LeftForearm,-26,0);Add(Bone.RightForearm,-26,0);Add(Bone.Spine,5,0);
+        }
         // Spares a hurt leg, the right one for 1 and the left for -1: the body dips and leans over it while it carries, and on
         // both feet the weight stays on the other. The feet stay where they are. Who is badly hurt holds the thigh with a free hand.
         public void Limp(Turn[] local,ref Vector3 pelvis,double stride,double speed,double much,int side,bool freeHand)

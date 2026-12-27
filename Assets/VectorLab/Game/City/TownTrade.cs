@@ -25,10 +25,11 @@ namespace VectorLab.Research
     // Something for sale. Its name in both languages of the game, its price, how it looks, and how long the kitchen needs.
     public sealed class TownItem
     {
-        public enum Look { Burger, Fries, Cola, Coffee, Ice, Cake, Bread, Stew, Rice, Noodles, Gimbap, Chicken, Beer, Water, Fruit, Snack, Medicine, Box, Book, Cloth, Flowers }
+        public enum Look { Burger, Fries, Cola, Coffee, Ice, Cake, Bread, Stew, Rice, Noodles, Gimbap, Chicken, Beer, Water, Fruit, Snack, Medicine, Box, Book, Cloth, Flowers, Umbrella, GreenUmbrella }
         public readonly string Korean,English;public readonly int Won;public readonly Look Shape;public readonly float Cooks;
         public TownItem(string korean,string english,int won,Look shape,float cooks=0){Korean=korean;English=english;Won=won;Shape=shape;Cooks=cooks;}
         public bool Eaten=>Shape<=Look.Medicine;
+        public bool Umbrella=>Shape>=Look.Umbrella;
         public bool Drunk=>Shape==Look.Cola||Shape==Look.Coffee||Shape==Look.Beer||Shape==Look.Water;
         // How often one bites or sips before it is gone.
         public int Bites{get{switch(Shape){case Look.Medicine:return 1;case Look.Coffee:case Look.Water:case Look.Cola:case Look.Beer:return 4;case Look.Stew:case Look.Rice:case Look.Noodles:return 7;case Look.Cake:case Look.Bread:case Look.Ice:case Look.Fruit:return 4;default:return 6;}}}

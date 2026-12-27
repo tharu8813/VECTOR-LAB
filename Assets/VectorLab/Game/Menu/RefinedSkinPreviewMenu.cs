@@ -94,6 +94,7 @@ namespace VectorLab.Research
                 RememberDriving();
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 if(UpdateTouch()){wheelBusy=true;ReadLook();UpdateJobs();return false;}
+                if(running&&BagOpen&&Input.GetKeyDown(KeyCode.Escape)){ClosePanel();return false;}
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
                 if(!running||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Pause)||PadPressed(PadAction.Pause))
                 {CloseWheels();OpenMenu(MenuPage.Pause);return true;}
@@ -310,7 +311,7 @@ namespace VectorLab.Research
             // Q and E, or the shoulder buttons, go to the next settings page.
             int turn=(Input.GetKeyDown(KeyCode.E)||pressed==5?1:0)-(Input.GetKeyDown(KeyCode.Q)||pressed==4?1:0);
             if(turn!=0)menu.Turn(turn);
-            if(menu.Picking){menu.Walk(side+padSide,down+padDown);side=padSide=down=padDown=0;}
+            if(menu.Picking||menu.Page==MenuPage.Quit){menu.Walk(side+padSide,down+padDown);side=padSide=down=padDown=0;}
             if(down+padDown!=0)menu.Move(down+padDown);
             if(side+padSide!=0){menuTurned=side+padSide>0?1:-1;menu.Adjust(side+padSide);}
             if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)||pressed==confirm)MenuSubmit();
@@ -363,6 +364,8 @@ namespace VectorLab.Research
             if(HandsOff){lookEase.Reset();return;}
             // The mouse is the finger while the hand is at the screen of the car.
             if(touchHeld){lookEase.Reset();HoldMouse(false);return;}
+            // And it points at things while the bag is open.
+            if(BagOpen){lookEase.Reset();HoldMouse(false);return;}
             HoldMouse(PlayerInstruments&&Application.isFocused);
             float dt=Mathf.Min(Time.unscaledDeltaTime,.1f),speed=gameSettings.CameraSpeed,over=gameSettings.InvertCamera?-1:1;
             float x=wheelBusy?0:LookAxis(LookX),y=wheelBusy?0:LookAxis(LookY);

@@ -39,10 +39,11 @@ namespace VectorLab.Research
         private bool InShop=>onChoice!=null;
         private const int ChoiceColumns=4;
         private bool ManyChoices{get{int n=0;foreach(var c in choices)if(!c.Plain)n++;return n>6;}}
-        private void Ask(string title,Action<int> pick,Action end){panelFill=null;choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
-        private void EndAsk(){var end=onChoiceEnd;onChoice=null;onChoiceEnd=null;end?.Invoke();}
+        private void Ask(string title,Action<int> pick,Action end){panelFill=null;bagShown=false;choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
+        private void EndAsk(){bagShown=false;var end=onChoiceEnd;onChoice=null;onChoiceEnd=null;end?.Invoke();}
         private void Choose(bool pressed)
         {
+            if(BagOpen){StepBag(pressed);return;}
             bool pad=gamepadEnabled&&gamepadArmed;float side=pad?PadAxis(0,0):0;int by=(KeyPressed(DriveKey.Right)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
             footWish=default;footRun=false;if(by!=0){do choice=(choice+by+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);}
             float rise=pad?PadAxis(0,1):0;int down=(KeyPressed(DriveKey.Reverse)||rise>.6f&&choiceRise<=.6f?1:0)-(KeyPressed(DriveKey.Forward)||rise<-.6f&&choiceRise>=-.6f?1:0);choiceRise=rise;
@@ -67,6 +68,7 @@ namespace VectorLab.Research
         private bool UpdatePlaces(bool pressed)
         {
             float dt=Mathf.Min(Time.deltaTime,.1f);placeNow=PlaceAct.None;placeNear=null;personNear=null;footView.Stoop=0;
+            if(foot!=null&&boardWay==0&&(!CityActive||cityLife==null)&&BagAlone(pressed))return true;
             if(!CityActive||cityLife==null||foot==null||footView==null||boardWay!=0)return false;
             if(foot.State!=FootPlayer.Doing.Upright){ReleasePlaces();sitting=false;sitShare=0;footView.Seat=0;return false;}
             VenueTick(dt);StepTower(dt);if(speechUntil>0&&cityLife.World.Time>speechUntil)speechUntil=-1;
@@ -365,7 +367,7 @@ namespace VectorLab.Research
             ReleaseVenues();ReleaseTower();onChoice=null;onChoiceEnd=null;sitting=talking=shopView=false;sitShare=0;walkTo=null;walkWay.Clear();walkEnd=null;speechUntil=-1;personSpeaks=personNear=null;placeNow=PlaceAct.None;reachFor=0;DropDrink();if(cityView!=null)cityView.PlayersDoor=-1;
         }
         private void ReleasePlaceThings()
-        {foreach(var list in drinkMeshes.Values)foreach(var m in list)if(m!=null)Destroy(m);drinkMeshes.Clear();ForgetVenues();foreach(var m in foodMeshes.Values)if(m!=null)Destroy(m);foodMeshes.Clear();foreach(var m in placeMaterials.Values)if(m!=null)Destroy(m);placeMaterials.Clear();}
+        {ReleaseBag();foreach(var list in drinkMeshes.Values)foreach(var m in list)if(m!=null)Destroy(m);drinkMeshes.Clear();ForgetVenues();foreach(var m in foodMeshes.Values)if(m!=null)Destroy(m);foodMeshes.Clear();foreach(var m in placeMaterials.Values)if(m!=null)Destroy(m);placeMaterials.Clear();}
 
         // ---- For checks and pictures ----
 

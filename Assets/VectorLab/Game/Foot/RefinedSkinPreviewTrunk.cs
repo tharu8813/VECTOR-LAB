@@ -46,7 +46,7 @@ namespace VectorLab.Research
             if(putting)
             {
                 if(trunk.Full){Toast(UiIcon.Mark,Say("트렁크가 가득 찼습니다","The boot is full"));return false;}
-                if(!bag.Remove(item))return false;var t=trunk.Put(item);trunkMoves.Enqueue(new Move{Thing=t,Putting=true,Slot=trunk.Slots[t.Slot]});return true;
+                if(!bag.Remove(item))return false;if(umbrellaUsed==item)umbrellaUsed=null;var t=trunk.Put(item);trunkMoves.Enqueue(new Move{Thing=t,Putting=true,Slot=trunk.Slots[t.Slot]});return true;
             }
             var out_=trunk.Take(item);if(out_==null)return false;bag.Add(item);trunkMoves.Enqueue(new Move{Thing=out_,Slot=trunk.Slots[Math.Max(0,out_.Slot)]});return true;
         }
