@@ -78,8 +78,14 @@ namespace VectorLab.Research
         {
             switch(f)
             {
-                case ShopRooms.Fit.Food:case ShopRooms.Fit.Snacks:return Aim.Meal;case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Bakery:return Aim.Coffee;case ShopRooms.Fit.Pub:return Aim.Pub;case ShopRooms.Fit.Convenience:case ShopRooms.Fit.Mart:return Aim.Groceries;
-                case ShopRooms.Fit.Books:case ShopRooms.Fit.Clothes:case ShopRooms.Fit.Flowers:case ShopRooms.Fit.Pharmacy:case ShopRooms.Fit.Optician:return Aim.Shopping;default:return Aim.None;
+                case ShopRooms.Fit.Food:case ShopRooms.Fit.Snacks:case ShopRooms.Fit.Sushi:return Aim.Meal;
+                case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Bakery:return Aim.Coffee;
+                case ShopRooms.Fit.Pub:return Aim.Pub;
+                case ShopRooms.Fit.Convenience:case ShopRooms.Fit.Mart:return Aim.Groceries;
+                case ShopRooms.Fit.Books:case ShopRooms.Fit.Clothes:case ShopRooms.Fit.Flowers:case ShopRooms.Fit.Pharmacy:case ShopRooms.Fit.Optician:
+                case ShopRooms.Fit.Stationery:case ShopRooms.Fit.Pet:case ShopRooms.Fit.Electronics:case ShopRooms.Fit.Gym:case ShopRooms.Fit.Photo:
+                case ShopRooms.Fit.Music:case ShopRooms.Fit.Hardware:case ShopRooms.Fit.Hair:case ShopRooms.Fit.Laundry:case ShopRooms.Fit.Desk:return Aim.Shopping;
+                default:return Aim.None;
             }
         }
         private static TrafficVector Flat(Vector3 v)=>new TrafficVector(v.x,v.z);
@@ -151,7 +157,7 @@ namespace VectorLab.Research
             if(p.Hurt!=null&&p.Hurt.Limp>.15)return Aim.Doctor;double h=Hour;bool two=p.With!=null,laden=p.Load!=Load.None&&p.Load!=Load.Cup;
             double total=0;var pick=Aim.None;void May(Aim a,double weight){if(weight<=0)return;total+=weight;if(days.Next()*total<weight)pick=a;}
             if(Pausing(p))May(Aim.Meal,9);May(Aim.Meal,h>=11&&h<14||h>=17&&h<21.5?5:h>=7?2:.4);May(Aim.Coffee,h>=7&&h<22.5?3:0);May(Aim.Pub,Tipsy(p)||p.Bike!=null?0:h>=19||h<2.5?8:h>=17.5||h<3.5?4:0);if(two)return pick;
-            May(Aim.Groceries,laden?0:h>=8?3.5:.5);May(Aim.Shopping,!laden&&h>=9&&h<21.5?2:0);May(Aim.Doctor,h>=8&&h<20?.9:.1);May(Aim.Bank,h>=9&&h<17?.9:0);if(p.Bike==null){May(Aim.Metro,h>=5?2.6:0);May(Aim.Meet,h>=9?1.8:.3);May(Aim.Bench,wetness>.15?0:h>=7&&h<20?2.6:.6);}
+            May(Aim.Groceries,laden?0:h>=8?3.5:.5);May(Aim.Shopping,!laden&&h>=9&&h<22?3.2:.3);May(Aim.Doctor,h>=8&&h<20?.9:.1);May(Aim.Bank,h>=9&&h<17?.9:0);if(p.Bike==null){May(Aim.Metro,h>=5?2.6:0);May(Aim.Meet,h>=9?1.8:.3);May(Aim.Bench,wetness>.15?0:h>=7&&h<20?2.6:.6);}
             return pick;
         }
         private Haunt Pick(Aim aim,TrafficVector from,double reach,Func<Haunt,double> way)
@@ -159,8 +165,9 @@ namespace VectorLab.Research
             Haunt pick=null;double total=0;foreach(var h in haunts)
             {
                 if(h.Aim!=aim)continue;double d=(h.Door-from).Length;if(d>reach||d<6)continue;
-                // Larger places draw more people, near ones too.
-                double weight=(h.Site!=null?3:1)/(30+d);total+=weight;if(days.Next()*total<weight)pick=h;
+                // Spread visitors across all street shops and avoid piling up in one shop.
+                int busy=0;if(h.Used!=null)for(int i=0;i<h.Used.Length;i++)busy+=h.Used[i];
+                double weight=(h.Site!=null?1.8:1.3)/(30+d)/(1+busy*.5);total+=weight;if(days.Next()*total<weight)pick=h;
             }
             return pick!=null&&way(pick)<reach*2.2?pick:null;
         }
@@ -209,16 +216,18 @@ namespace VectorLab.Research
             var q=p.With;if(h.Aim==Aim.Metro){if(q!=null)return false;p.Haunt=h;return true;}
             HouseOf(h);Free(p);bool two=q!=null;p.Haunt=h;if(two){Free(q);q.Haunt=h;q.Path.Clear();}double stay;int seat;
             bool Order(){return Add(p,h,ShopRooms.Use.Kiosk,7,14,Act.Serve)||Add(p,h,ShopRooms.Use.Staff,5,10,Act.Serve)||Add(p,h,ShopRooms.Use.Checkout,5,10,Act.Serve);}
-            bool Pay(){return days.Next()<.3&&Add(p,h,ShopRooms.Use.SelfCheckout,8,15,Act.Serve)||Add(p,h,ShopRooms.Use.Checkout,5,10,Act.Serve)||Add(p,h,ShopRooms.Use.Staff,5,9,Act.Serve);}
+            bool Pay(){return days.Next()<.3&&Add(p,h,ShopRooms.Use.SelfCheckout,8,15,Act.Serve)||Add(p,h,ShopRooms.Use.Checkout,5,10,Act.Serve)||Add(p,h,ShopRooms.Use.Kiosk,6,12,Act.Serve)||Add(p,h,ShopRooms.Use.Staff,4,9,Act.Serve);}
             bool ok=false;switch(h.Aim)
             {
                 case Aim.Meal:case Aim.Coffee:case Aim.Pub:
-                    if(h.Aim!=Aim.Pub)Order();seat=p.Stops.Count;stay=h.Aim==Aim.Pub?days.Range(45,110):h.Aim==Aim.Meal?days.Range(40,95):days.Range(30,90);
-                    ok=Add(p,h,ShopRooms.Use.Seat,stay,stay+.1,Act.Table,-1,true);if(ok&&two)ok=Add(q,h,ShopRooms.Use.Seat,stay+6,stay+8,Act.Table,p.Stops[seat].Thing,true);
+                    if(h.Aim!=Aim.Pub)Order();seat=p.Stops.Count;stay=h.Aim==Aim.Pub?days.Range(30,75):h.Aim==Aim.Meal?days.Range(24,62):days.Range(20,55);
+                    ok=Add(p,h,ShopRooms.Use.Seat,stay,stay+.1,Act.Table,-1,true);if(ok&&two)ok=Add(q,h,ShopRooms.Use.Seat,stay+5,stay+7,Act.Table,p.Stops[seat].Thing,true);
                     // No seat for one: something to take along.
                     if(!ok&&!two)ok=p.Stops.Count>0;break;
                 case Aim.Groceries:case Aim.Shopping:
-                    for(int k=0,n=2+days.Index(h.Site!=null?4:2);k<n;k++)ok|=Add(p,h,ShopRooms.Use.Rack,4,10);ok|=Pay();break;
+                    for(int k=0,n=1+days.Index(h.Site!=null?4:3);k<n;k++)ok|=Add(p,h,ShopRooms.Use.Rack,4,9);
+                    if(h.Aim==Aim.Shopping&&h.Shop!=null&&days.Next()<.35)ok|=Add(p,h,ShopRooms.Use.Seat,8,16,Act.Table,-1,false);
+                    ok|=Pay();break;
                 case Aim.Doctor:
                     ok=Add(p,h,ShopRooms.Use.Reception,5,9,Act.Serve);ok|=Add(p,h,ShopRooms.Use.Seat,12,32,Act.Table);ok|=Add(p,h,ShopRooms.Use.Doctor,14,26,Act.Serve);Add(p,h,ShopRooms.Use.Medicine,4,8,Act.Serve);break;
                 case Aim.Bank:

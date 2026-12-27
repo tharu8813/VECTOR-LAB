@@ -45,7 +45,7 @@ namespace VectorLab.Research
             whims=new TrafficRandom(seed+400);
             foreach(var p in SpatialCityPlaces.All)
             {
-                if(p.Kind==SpatialCityPlaces.Kind.Workshop||p.Block<0||p.Kind==SpatialCityPlaces.Kind.Shop&&p.Goods==4)continue;
+                if(p.Kind==SpatialCityPlaces.Kind.Workshop||p.Block<0||p.Kind==SpatialCityPlaces.Kind.Shop&&(p.Room==null||p.Room.Fit==ShopRooms.Fit.Lobby||p.Room.Fit==ShopRooms.Fit.Vacant))continue;
                 if(!placesOf.TryGetValue(p.Block,out var list))placesOf.Add(p.Block,list=new List<SpatialCityPlaces.Place>());list.Add(p);
             }
             // Every sixth one is out with somebody.
@@ -74,11 +74,11 @@ namespace VectorLab.Research
                 var r=new TrafficVector(q.At.x,q.At.z)-from;double s=TrafficVector.Dot(r,way);if(s<4||s>l-4||Math.Abs(TrafficVector.Cross(way,r))>4)continue;
                 if(occupied.Contains(q.Id))continue;
                 // In the rain nobody sits, and with a friend at their side they only look at windows.
-                Act what=q.Kind==SpatialCityPlaces.Kind.Bench?Act.Sit:q.Kind==SpatialCityPlaces.Kind.Vending?Act.Drink:p.With!=null||q.Id%3==0?Act.Window:Act.Shop;
+                Act what=q.Kind==SpatialCityPlaces.Kind.Bench?Act.Sit:q.Kind==SpatialCityPlaces.Kind.Vending?Act.Drink:p.With!=null||q.Id%5==0?Act.Window:Act.Shop;
                 if(what==Act.Sit&&(wetness>.15||p.With!=null)||p.With!=null&&what!=Act.Window)continue;
                 seen+=what==Act.Sit||what==Act.Drink?3:1;if(whims.Next()*seen<(what==Act.Sit||what==Act.Drink?3:1)){pick=q;act=what;}
             }
-            p.NextWhim=World.Time+whims.Range(12,45);if(pick==null||whims.Next()>.6)return;
+            p.NextWhim=World.Time+whims.Range(9,34);if(pick==null||whims.Next()>.72)return;
             var at=new TrafficVector(pick.At.x,pick.At.z);double along=TrafficVector.Dot(at-from,way);var line=from+way*along;
             // Beside the door, before the glass.
             if(act==Act.Window)at+=new TrafficVector(pick.Way.x,pick.Way.z).Left*(whims.Next()<.5?1.7:-1.7);

@@ -67,7 +67,7 @@ namespace VectorLab.Research
             // Back pegboard wall with notebooks, colourful stationery packs and pens.
             Back(.1f,W-.1f);
             Front(0,length,.78f,2.38f,.015f,Cell(15));
-            Box(0,length,0,.78f,0,.38f,Ink(White),Ink(Silver));
+            Box(0,length,0,.78f,0,.38f,Ink(White),Ink(Silver));Racks(0,length,.40f,23);
             for(int k=0;k<4;k++)
             {
                 float y=.92f+k*.36f;Box(.04f,length-.04f,y-.02f,y,.02f,.24f,Ink(White),1,true);
@@ -160,14 +160,14 @@ namespace VectorLab.Research
             Back(.1f,W-.1f);
             Front(0,length,.85f,2.32f,.018f,Cell(15));
             for(int k=0;k<3;k++){float y=1.0f+k*.42f;Box(.06f,length-.06f,y-.025f,y,.02f,.24f,Ink(White),1,true);for(float a=.12f;a+.12f<length-.06f;a+=.17f)Front(a,a+.13f,y,y+.21f,.12f,Of(53,N(16),4),1,1.1f);}
-            Box(.05f,length-.05f,0,.82f,0,.42f,Ink(White),Ink(Silver));
+            Box(.05f,length-.05f,0,.82f,0,.42f,Ink(White),Ink(Silver));Racks(.05f,length-.05f,.44f,53);
             Front(length*.5f-.95f,length*.5f+.95f,2.40f,2.78f,.04f,Ink(26),1,1.15f);
             // Experience demo tables in the middle with rows of glowing phones & tablets.
             float x0=Third+.35f,x1=W-.85f;
             for(int r=0;r<(Deep?2:1);r++)
             {
                 Against(x0,x1,1.25f+r*1.32f);if(length<.6f)break;
-                Box(0,length,0,.82f,0,.62f,Ink(White),Ink(Silver));Box(-.02f,length+.02f,.82f,.86f,-.02f,.64f,Cell(11),1,true);
+                Box(0,length,0,.82f,0,.62f,Ink(White),Ink(Silver));Box(-.02f,length+.02f,.82f,.86f,-.02f,.64f,Cell(11),1,true);Racks(0,length,.64f,53);
                 for(float a=.16f;a+.18f<length;a+=.34f)
                 {
                     if(r==0)
@@ -205,7 +205,7 @@ namespace VectorLab.Research
             bool fitness=sign%3==1;
             Shell(fitness?2:0,4,4,9);TrackLight(Third*.4f,W-.3f,D*.5f,5,fitness?Black:White);
             // Full-width studio mirror on the far side wall with LED glow strips.
-            SideWall(false,.25f,D-.25f);
+            SideWall(false,.25f,D-.25f);Racks(.2f,length-.2f,.35f,42);
             Box(0,length,.25f,2.30f,0,.04f,Ink(fitness?Black:MidWood));
             Front(.04f,length-.04f,.30f,2.25f,.044f,Ink(35),1,.82f);
             Front(.04f,length-.04f,2.26f,2.30f,.048f,Ink(Warm),1,1.75f);
@@ -266,7 +266,7 @@ namespace VectorLab.Research
         {
             ambient=.34f;Shell(sign%2==0?1:2,4,sign%2==0?5:12,9);TrackLight(Third*.4f,W-.3f,D*.42f,5,Black);
             // Two or three curtained photo booths along the back wall.
-            Back(.12f,W-.12f);
+            Back(.12f,W-.12f);Racks(.1f,length-.1f,1.18f,42);
             int booths=Math.Max(2,Math.Min(3,(int)(length/1.25f)));float bw=length/booths;
             int[] tint={32,25,19};
             for(int i=0;i<booths;i++)
@@ -305,7 +305,7 @@ namespace VectorLab.Research
             // Self-print payment kiosk + prop headband/glasses shelf near the entrance.
             if(Deep)
             {
-                SideWall(true,1.8f,3.1f);Box(.10f,.58f,0,1.62f,.04f,.42f,Ink(White),Ink(32));Front(.16f,.52f,.92f,1.48f,.424f,Cell(47).Cut(.14f,.5f,.86f,.93f),1,1.4f);
+                SideWall(true,1.8f,3.1f);Box(.10f,.58f,0,1.62f,.04f,.42f,Ink(White),Ink(32));Front(.16f,.52f,.92f,1.48f,.424f,Cell(47).Cut(.14f,.5f,.86f,.93f),1,1.4f);At(Use.Kiosk,.34f,.86f);
                 // Colourful photo-prop shelf (headbands, hats, plush props).
                 for(int k=0;k<3;k++){float y=.92f+k*.36f;Box(.68f,1.26f,y-.02f,y,.02f,.24f,Ink(White),1,true);for(int p=0;p<3;p++)Round(.78f+p*.18f,.12f,y,y+.16f,.055f,.06f,Ink(new[]{32,Gold,25,Red,30,Orange}[(k*3+p)%6]),Ink(White),8);}
             }
@@ -323,7 +323,7 @@ namespace VectorLab.Research
             if(split>.8f)
             {
                 // Wood slat display panel with guitars on wall hangers.
-                WallLouver(0,split,.65f,2.35f,DarkWood);
+                WallLouver(0,split,.65f,2.35f,DarkWood);Racks(0,split,.44f,23);
                 for(float a=.26f;a+.22f<split;a+=.48f)
                 {
                     int col=new[]{MidWood,Red,Black,Cream,Navy,Orange}[N(6)];
@@ -354,7 +354,7 @@ namespace VectorLab.Research
             if(x1-x0>.6f)
             {
                 Against(x0,x1,Deep?1.55f:1.30f);
-                Box(0,length,0,.84f,0,.66f,Cell(6));
+                Box(0,length,0,.84f,0,.66f,Cell(6));Racks(0,length,.68f,23);
                 for(float a=.06f;a+.34f<length;a+=.38f)
                 {
                     // Standing LP sleeves with colourful album covers.
@@ -451,12 +451,12 @@ namespace VectorLab.Research
                     Box(a,a+.22f,y,y+.20f,.04f,.19f,Ink(new[]{Orange,26,Red,Gold,Graphite}[N(5)]),Ink(Black));
             }
             // Small-parts drawer cabinet below the pegboard.
-            Box(.04f,length-.04f,0,.86f,0,.40f,Ink(Navy),Ink(Graphite));
+            Box(.04f,length-.04f,0,.86f,0,.40f,Ink(Navy),Ink(Graphite));Racks(.04f,length-.04f,.42f,15);
             for(int r=0;r<4;r++)for(float a=.08f;a+.22f<length-.08f;a+=.24f)
                 Box(a,a+.20f,.08f+r*.19f,.23f+r*.19f,.38f,.42f,Ink(r%2==0?Silver:White));
             // Side wall: stacked paint cans & lumber/pipe vertical rack!
             SideWall(false,.35f,D-.45f);
-            float split=length*.55f;
+            float split=length*.55f;Racks(0,split,.38f,15);
             for(int k=0;k<4;k++)
             {
                 float y=.18f+k*.44f;Box(0,split,y-.03f,y,0,.36f,Ink(Steel),1,true);
@@ -475,7 +475,7 @@ namespace VectorLab.Research
             if(x1-x0>.6f)
             {
                 Against(x0,x1,Deep?1.55f:1.25f);
-                Box(0,length,0,.82f,0,.64f,Ink(Graphite),Ink(Steel));Box(-.02f,length+.02f,.82f,.86f,-.02f,.66f,Cell(11),1,true);
+                Box(0,length,0,.82f,0,.64f,Ink(Graphite),Ink(Steel));Box(-.02f,length+.02f,.82f,.86f,-.02f,.66f,Cell(11),1,true);Racks(0,length,.66f,15);
                 for(float a=.14f;a+.28f<length;a+=.36f)
                 {
                     if(N(2)==0)Box(a,a+.28f,.86f,1.06f,.12f,.48f,Ink(Red),Ink(Black));
