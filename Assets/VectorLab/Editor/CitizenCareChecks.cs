@@ -12,7 +12,7 @@ namespace VectorLab
         private const int Every=8;
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Citizens: "+message);}
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
-        private static CityLife Life(int seed,double hour){var life=new CityLife(60,300,seed);life.Player.Position=new TrafficVector(4000,4000);life.Hour=hour;return life;}
+        private static CityLife Life(int seed,double hour){var life=new CityLife(60,440,seed);life.Player.Position=new TrafficVector(4000,4000);life.Hour=hour;return life;}
         private static bool Lies(CityLife.Person p)=>p.Doing==CityLife.Doing.Down||p.Doing==CityLife.Doing.Rise;
         private static bool Walks(CityLife.Person p)=>p.Doing==CityLife.Doing.Walk&&!p.Within&&p.Act==CityLife.Act.None&&p.Ride==null&&p.Bike==null&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)<-.6;
         private static CityLife.Person Some(CityLife life,int i,Func<CityLife.Person,bool> which)=>life.People.Where(p=>Walks(p)&&which(p)).OrderBy(p=>(p.Look*7919+i)%1009).FirstOrDefault();
@@ -31,7 +31,7 @@ namespace VectorLab
                         if(down!=null){falls++;near=false;watched=!pair;down.Doing=CityLife.Doing.Down;down.Since=0;down.Velocity=default;}
                     }
                     life.Step();if(down==null||i%Every!=0)continue;
-                    if(!Lies(down)){if(watched){alone++;if(near)helped++;}var with=down.With??down.Friend;if(!watched&&with!=null&&(with.Position-down.Position).Length>4){left++;where+=F($" [left {down.Position.X:F0}/{down.Position.Z:F0} t{life.World.Time:F0}]");}down=null;continue;}
+                    if(!Lies(down)){if(watched){alone++;if(near)helped++;}var with=down.With??down.Friend;if(!watched&&with!=null&&(with.Position-down.Position).Length>4){left++;where+=F($" [left {life.People.ToList().IndexOf(down)} {life.People.ToList().IndexOf(with)} {with.Aim} {with.Act} {with.Doing} {down.Position.X:F0}/{down.Position.Z:F0} t{life.World.Time:F0}]");}down=null;continue;}
                     var way=TrafficVector.FromAngle(down.Heading);foreach(var p in life.People)
                     {
                         if(p==down||p.Within||Lies(p)||p.Act==CityLife.Act.Away||p.Doing==CityLife.Doing.Aboard)continue;var r=p.Position-down.Position;double d=(r-way*TrafficMath.Clamp(TrafficVector.Dot(r,way),0,1.6*down.Lying)).Length;

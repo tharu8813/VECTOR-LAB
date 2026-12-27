@@ -25,6 +25,8 @@ namespace VectorLab.Research
                     case "text":return cityView.KindOf(p)==TownPeople.Kind.Text&&!p.Within&&p.Bike==null&&p.Load!=CityLife.Load.Box&&p.Load!=CityLife.Load.Cup;case "call":return cityView.KindOf(p)==TownPeople.Kind.Phone&&!p.Within&&p.Bike==null&&p.Load!=CityLife.Load.Box&&p.Load!=CityLife.Load.Cup;
                     // Several at one kerb before a red figure.
                     case "queue":{if(p.Doing!=CityLife.Doing.Wait)return false;int n=0;foreach(var o in cityLife.People)if(o.Doing==CityLife.Doing.Wait&&(o.Position-p.Position).Length<5)n++;return n>=5;}
+                    // Out of the lift of their house, or on the way through its door to work.
+                    case "lobby":return p.Within&&!p.Upstairs&&(p.Aim==CityLife.Aim.Home||p.Aim==CityLife.Aim.Work)&&p.Velocity.Length>.4;case "leave":return !p.Within&&(p.Aim==CityLife.Aim.Home||p.Aim==CityLife.Aim.Work)&&p.HomeDoor.HasValue&&(p.Position-p.HomeDoor.Value).Length<1.6&&p.Velocity.Length>.4;
                     // Somebody lies there and another one has come to see.
                     case "fallen":{if(p.Doing!=CityLife.Doing.Down||p.Since<2)return false;foreach(var o in cityLife.People)if(o!=p&&!o.Within&&o.Doing==CityLife.Doing.Walk&&o.Velocity.Length<.2&&(o.Position-p.Position).Length<2.3)return true;return false;}
                     case "box":return p.Load==CityLife.Load.Box&&Free(p);case "pack":return p.Load==CityLife.Load.Pack&&Free(p);case "bag":return p.Load==CityLife.Load.Bag&&Free(p);case "cup":return p.Load==CityLife.Load.Cup&&Free(p);
@@ -39,6 +41,8 @@ namespace VectorLab.Research
             {
                 // name, or name2 for another one of the same sort.
                 string name=whole.TrimEnd('2','3','4');if(name=="crowd"){cityEye=new Vector3(-9.5f,3.4f,30);cityAim=new Vector3(-13,1.2f,50);cityFixed=true;cameraSnap=true;yield return Wait(2);yield return PlacePicture(folder,"people-"+whole);continue;}
+                // The middle of the town from above, a minute later: how many are about at this hour.
+                if(name=="street"){for(int k=0;k<2400;k++){cityLife.Step();if(k%200==199)yield return null;}cityEye=new Vector3(-2,30,-34);cityAim=new Vector3(0,0,8);cityFixed=true;cameraSnap=true;yield return Wait(2);yield return PlacePicture(folder,"people-"+whole);int n=0;foreach(var p in cityLife.People)if(p.Doing!=CityLife.Doing.Aboard&&p.Act!=CityLife.Act.Away&&p.Position.Length<175)n++;Debug.Log("VECTOR LAB PEOPLE | street | "+n+" within 175 m");continue;}
                 CityLife.Person who=null;for(int k=0;k<26000&&who==null;k++){foreach(var p in cityLife.People)if((name=="fallen"||!used.Contains(p))&&Is(p,name)){who=p;break;}if(who!=null)break;
                     if(name=="fallen"&&k%500==0)foreach(var p in cityLife.People)if(Free(p)&&p.Bike==null&&p.Ride==null&&(whole.EndsWith("2",System.StringComparison.Ordinal)==(p.With!=null))&&p.Friend==null&&!used.Contains(p)&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)<-1){p.Doing=CityLife.Doing.Down;p.Since=0;p.Velocity=default;used.Add(p);break;}
                     for(int i=0;i<CityLife.TicksPerStep;i++)cityLife.Step();if(k%400==399)yield return null;}

@@ -164,7 +164,7 @@ namespace VectorLab.Research
         // As many as the town needs when no number is given.
         public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
         {
-            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?620:320;
+            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?860:440;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
@@ -372,7 +372,7 @@ namespace VectorLab.Research
             foreach(var rig in active)Sync(rig.Car);ChooseBodies();Troubles();
             foreach(var car in Cars)if(!car.Loose){car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
             foreach(var person in People){Glance(person);person.Before=person.Position;person.HeadingBefore=person.Heading;person.StrideBefore=person.Stride;person.SeatBefore=person.Seat;person.BoardingBefore=person.Boarding;person.DepthBefore=person.Depth;}
-            steps++;Follow();Follow();
+            steps++;Tides();Follow();Follow();
             // Only people nearby and cars off their lanes matter to somebody on foot.
             loose.Clear();standing.Clear();foreach(var car in Cars){standing.Add(car.Body.Position);if(car.Loose&&!car.Parked)loose.Add(car);}
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
@@ -451,21 +451,21 @@ namespace VectorLab.Research
         {
             var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
             next=(next+1)%People.Count;var p=People[next];if(p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
-            int near=0;foreach(var q in People)if((q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
-            if(near>=Crowd)return;
+            int near=0;foreach(var q in People)if(!q.Upstairs&&(q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
+            if(near>=Crowd*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None)return;
             for(int tries=0;tries<12;tries++)
             {
                 var b=SpatialCity.Blocks[random.Index(SpatialCity.Blocks.Length)];if(b.Walk<3&&random.Next()<.45)continue;
                 int corner=random.Index(4);var at=TrafficVector.Lerp(CornerPoint(b.Id,corner,p.Side),CornerPoint(b.Id,(corner+1)%4,p.Side),random.Range(.1,.9));
                 double far=(at-you).Length;if(far<Seen+5||far>Seen+55)continue;
                 p.Block=b.Id;p.Corner=corner;p.Way=3;if(random.Next()<.5){p.Corner=(corner+1)%4;p.Way=1;}
-                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Quit(p);Well(p);if(p.With!=null)Join(p.With);return;
+                var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Quit(p);Well(p);if(p.Home!=null)Moves(p);if(p.With!=null)Join(p.With);return;
             }
         }
         private void Plan(Person p)
         {
             // At a corner: go on around the block, or over one of the two streets where there is a signal.
-            if(Intend(p))return;
+            if(Due(p,true)||Intend(p))return;
             var b=SpatialCity.Blocks[p.Block];int sx=p.Corner==1||p.Corner==2?-1:1,sz=p.Corner>=2?-1:1;
             var c=SpatialCity.CrossingAt(sx<0?b.I1:b.I0,sz<0?b.J1:b.J0);bool overX=random.Next()<.5;// walks in x, over the street that runs in z
             int here=p.Block*4+p.Corner;Crosswalk Arm(bool x)=>c==null?null:CrosswalkAt(c,ArmOf(p.Corner,x));if(Fresh(p,Arm(overX)))overX=!overX;double chance=Fresh(p,Arm(overX))?0:.62;
@@ -496,7 +496,7 @@ namespace VectorLab.Research
         }
         private void Move(Person p)
         {
-            Heals(p);if(Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            Heals(p);if(Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){if(p.Upstairs){Indoors(p);return;}p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
             if(p.Doing==Doing.Down)
             {
                 p.Lying=Math.Min(1,p.Lying+Dt/FootPlayer.FallTime);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
