@@ -11,7 +11,7 @@ namespace VectorLab.Research
     public sealed partial class CityView
     {
         private const float FarDoor=48;
-        private sealed class ShopDoor{public SpatialCityPlaces.Place Place;public Transform Root;public Quaternion Shut;public float Open,Speed,Side=1;public bool Wanted;}
+        private sealed class ShopDoor{public SpatialCityPlaces.Place Place;public Transform Root;public Quaternion Shut;public float Open,Speed,Side=1,Pushed;}
         private readonly Dictionary<int,ShopDoor> doors=new Dictionary<int,ShopDoor>();
         private readonly List<int> goneDoors=new List<int>();
         private Mesh doorGlass,doorHandle;
@@ -23,18 +23,31 @@ namespace VectorLab.Research
         {
             var way=d.Place.Way;float dx=(float)x-d.Place.Door.x,dz=(float)z-d.Place.Door.z,inside=dx*way.x+dz*way.z;if(d.Open<.02f)d.Side=inside<=0?1:-1;ahead=-d.Side*inside;aside=d.Side*(dx*way.z-dz*way.x);
         }
-        // Where the player lays a palm on the door they walk up to: the place on the leaf, the way they push, and the hand. False when there is none.
-        public bool DoorPalm(TrafficVector at,out Vector3 palm,out Vector3 into,out bool left,out float ahead)
+        // Where somebody lays a palm on a shop door leaf: the point on the leaf, the push direction, and which hand.
+        private static bool PalmOn(ShopDoor d,double x,double z,out Vector3 palm,out Vector3 into,out bool left,out float ahead)
         {
-            palm=into=default;left=false;ahead=99;if(PlayersDoor<0||!doors.TryGetValue(PlayersDoor,out var d))return false;Before(d,at.X,at.Z,out ahead,out float aside);if(!DoorPush.Touches(ahead,aside,d.Open))return false;
+            palm=into=default;left=false;ahead=99;Before(d,x,z,out ahead,out float aside);if(!DoorPush.Touches(ahead,aside,d.Open))return false;
             var turn=d.Root.localRotation;into=turn*new Vector3(0,0,-d.Side);palm=d.Root.localPosition+turn*new Vector3((d.Place.Mirrored?-1:1)*d.Place.Wide*DoorPush.Grip,DoorPush.High,d.Side*.024f);
             // The free edge lies on that side of them.
             var edge=d.Shut*new Vector3(d.Place.Mirrored?-1:1,0,0);var way=d.Place.Way*d.Side;left=edge.x*way.z-edge.z*way.x<0;return true;
         }
+        // Where the player lays a palm on the door they walk up to: the place on the leaf, the way they push, and the hand. False when there is none.
+        public bool DoorPalm(TrafficVector at,out Vector3 palm,out Vector3 into,out bool left,out float ahead)
+        {
+            palm=into=default;left=false;ahead=99;if(PlayersDoor<0||!doors.TryGetValue(PlayersDoor,out var d))return false;
+            return PalmOn(d,at.X,at.Z,out palm,out into,out left,out ahead);
+        }
+        // Where a citizen lays a palm on the shop door they are walking through.
+        private bool DoorPalmFor(CityLife.Person q,double heading,out Vector3 palm,out Vector3 into,out bool left)
+        {
+            palm=into=default;left=false;int at=q.Taken>=0?q.Taken:life.ShopOf(q);if(at<0||!doors.TryGetValue(at,out var d))return false;
+            if(!PalmOn(d,q.Position.X,q.Position.Z,out palm,out into,out left,out _))return false;
+            return Math.Cos(heading)*into.x+Math.Sin(heading)*into.z>.25;
+        }
         public float DoorOpen(int place)=>doors.TryGetValue(place,out var d)?d.Open:0;
         private void ShowDoors(Vector3 eye,float seconds,bool jump)
         {
-            foreach(var d in doors.Values){d.Wanted=false;float dx=d.Place.At.x-eye.x,dz=d.Place.At.z-eye.z;if(dx*dx+dz*dz>(FarDoor+8)*(FarDoor+8))goneDoors.Add(d.Place.Id);}
+            foreach(var d in doors.Values){d.Pushed=0;float dx=d.Place.At.x-eye.x,dz=d.Place.At.z-eye.z;if(dx*dx+dz*dz>(FarDoor+8)*(FarDoor+8))goneDoors.Add(d.Place.Id);}
             foreach(int id in goneDoors){UnityEngine.Object.Destroy(doors[id].Root.gameObject);doors.Remove(id);}goneDoors.Clear();
             int room=jump?200:2;
             foreach(var p in SpatialCityPlaces.All)
@@ -42,19 +55,21 @@ namespace VectorLab.Research
                 if(p.Kind!=SpatialCityPlaces.Kind.Shop)continue;float dx=p.At.x-eye.x,dz=p.At.z-eye.z;if(dx*dx+dz*dz>FarDoor*FarDoor||doors.ContainsKey(p.Id))continue;
                 if(room--<=0)break;doors.Add(p.Id,Hang(p));
             }
+            // Citizens push shop doors open by hand as they walk through, rather than triggering an automatic opener.
             foreach(var person in life.People)
             {
                 int at=person.Taken>=0?person.Taken:life.ShopOf(person);if(at<0||!doors.TryGetValue(at,out var d))continue;
-                double x=person.Position.X-d.Place.Door.x,z=person.Position.Z-d.Place.Door.z;if(x*x+z*z<1.15*1.15){d.Wanted=true;Before(d,person.Position.X,person.Position.Z,out _,out _);}
+                double x=person.Position.X-d.Place.Door.x,z=person.Position.Z-d.Place.Door.z;if(x*x+z*z>=1.35*1.35)continue;
+                Before(d,person.Position.X,person.Position.Z,out float ahead,out float aside);
+                if(Math.Abs(aside)<(ahead<0?1.1f:.72f))d.Pushed=Math.Max(d.Pushed,DoorPush.Open(ahead,d.Place.Wide));
             }
             foreach(var d in doors.Values)
             {
-                float pushed=0;if(d.Place.Id==PlayersDoor&&Walker.HasValue){Before(d,Walker.Value.x,Walker.Value.z,out float ahead,out float aside);if(Math.Abs(aside)<(ahead<0?1.1f:.72f))pushed=DoorPush.Open(ahead,d.Place.Wide);}
-                if(!d.Wanted&&d.Open<=0&&pushed<=0)continue;
-                // Pushed open quickly; the closer brings it back, slower before the frame.
-                float to=d.Wanted?2.9f*(1-d.Open)+.25f:-(.16f+.55f*d.Open);d.Speed=Mathf.MoveTowards(d.Speed,to,seconds*9);d.Open=Mathf.Clamp01(d.Open+d.Speed*seconds);if(d.Open==0||d.Open==1)d.Speed=0;
-                // By hand: just as far as they have come.
-                if(d.Open<=pushed){d.Open=Mathf.MoveTowards(d.Open,pushed,seconds*4);d.Speed=0;}
+                if(d.Place.Id==PlayersDoor&&Walker.HasValue){Before(d,Walker.Value.x,Walker.Value.z,out float ahead,out float aside);if(Math.Abs(aside)<(ahead<0?1.1f:.72f))d.Pushed=Math.Max(d.Pushed,DoorPush.Open(ahead,d.Place.Wide));}
+                if(d.Open<=0&&d.Pushed<=0)continue;
+                // Closer brings the leaf back, slower before the frame; by hand it opens just as far as whoever pushes it has come.
+                float to=-(.16f+.55f*d.Open);d.Speed=Mathf.MoveTowards(d.Speed,to,seconds*9);d.Open=Mathf.Clamp01(d.Open+d.Speed*seconds);if(d.Open==0||d.Open==1)d.Speed=0;
+                if(d.Open<=d.Pushed){d.Open=Mathf.MoveTowards(d.Open,d.Pushed,seconds*4.5f);d.Speed=0;}
                 d.Root.localRotation=d.Shut*Quaternion.Euler(0,(d.Place.Mirrored?-1:1)*DoorPush.Swing*d.Side*d.Open,0);
             }
         }

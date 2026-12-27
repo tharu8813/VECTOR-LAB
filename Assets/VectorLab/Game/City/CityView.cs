@@ -62,8 +62,8 @@ namespace VectorLab.Research
             public WalkerMotion Motion;public bool Moving;public Func<double,double,double> Ground;
             // Which of the figures, in which clothes; what they wear and hold, and what they ride.
             public int Figure,Key,Held;public CityLooks.Set Set;public readonly List<Renderer> Worn=new List<Renderer>();public Transform Thing;public DrawnBike Bike;public bool Inside,AtEar;
-            // How far the telephone is up; how far the hands are closed, and in which mesh.
-            public float Calls,ClosedLeft,ClosedRight;public int ClosedIn=-1;
+            // How far the telephone is up; how far the hands are closed, and in which mesh; hand pushing a shop door.
+            public float Calls,ClosedLeft,ClosedRight,DoorShare;public int ClosedIn=-1;public bool DoorLeft;public Vector3 DoorPalm,DoorInto;
         }
         private sealed class FallenPole{public TownPoles.Pole Pole;public Transform Root;}
         private sealed class Lamp{public SpatialCity.Crossing At;public int Colour;public bool Along,Walkers;public MeshRenderer Renderer;}
@@ -582,7 +582,7 @@ namespace VectorLab.Research
             }
             else if(pace>FootPose.RunFrom&&q.Lying<=0)PoseOf(d).Pose(stride,pace,clock+q.Look*3.7,0,turns,out pelvis);
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
-            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(!open&&life.Waves(q))CityUmbrellas.Hail(d.Look,turns,pelvis,clock);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
+            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(!open&&life.Waves(q))CityUmbrellas.Hail(d.Look,turns,pelvis,clock);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);else if(near&&!rolls&&!down&&q.Load!=CityLife.Load.Box)PushShopDoor(d,q,heading,place,facing,pelvis,open);else d.DoorShare=0;if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}
@@ -594,6 +594,15 @@ namespace VectorLab.Research
         }
         // Metres within which somebody can tell how the feet are set.
         private const float NearPerson=34,NearArms=70;
+        // Citizen lays a hand on a shop door and pushes it open ahead of them.
+        private void PushShopDoor(DrawnPerson d,CityLife.Person q,double heading,Vector3 place,Quaternion facing,Vector3 pelvis,bool umbrella)
+        {
+            bool touching=DoorPalmFor(q,heading,out var palm,out var into,out bool left);
+            if(touching){bool rightBusy=umbrella||d.Held>=3||d.Calls>.1f;if(d.DoorShare<=0)d.DoorLeft=left||rightBusy;d.DoorPalm=palm;d.DoorInto=into;}
+            d.DoorShare=Mathf.MoveTowards(d.DoorShare,touching?1:0,step*5f);if(d.DoorShare<=0)return;
+            if(!lidPoses.TryGetValue(d.Number,out var pose))lidPoses.Add(d.Number,pose=new FootPose(figures,d.Look));
+            var inv=Quaternion.Inverse(facing);pose.Press(turns,pelvis,inv*(d.DoorPalm-place)/d.Scale,inv*d.DoorInto,d.DoorLeft?LeftOf(d):RightOf(d),d.DoorShare,d.DoorLeft);
+        }
         private UmbrellaView umbrellas;
         public void Release()
         {
