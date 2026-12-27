@@ -271,7 +271,7 @@ namespace VectorLab.Research
                 double rel=Math.IEEERemainder(heading-camHeading,2*Math.PI)*180/Math.PI;
                 if(Math.Abs(rel)<105){lookYaw=rel;lookPitch=Mathf.Clamp(footCamera.Pitch*.45f,-14,14);}
             }
-            float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);
+            RideLift();float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);
             ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround,footView.Eyes);
         }

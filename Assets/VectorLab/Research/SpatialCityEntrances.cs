@@ -29,19 +29,29 @@ namespace VectorLab.Research
         public static Entrance[] All=>all??=Lay();
         private static Entrance[] Lay()
         {
-            var list=new List<Entrance>();if(!SpatialCity.Seoul)return list.ToArray();const float plaza=SpatialCityScenery.Plaza;
+            var list=new List<Entrance>();foreach(var site in SpatialCityVenues.All)
+            {
+                if(!site.Sunk)continue;
+                foreach(float side in new[]{4f,site.HallWide-4})
+                {
+                    var c=site.At(side,Front+1);
+                    Add(c.x,c.z,site.Side>=2,site.Side%2==0?-1:1,site);
+                }
+            }
+            if(!SpatialCity.Seoul)return list.ToArray();const float plaza=SpatialCityScenery.Plaza;
             foreach(var b in SpatialCity.Blocks)
             {
                 if(b.Use!=SpatialCity.District.Towers||SpatialCity.OldTown(b))continue;
                 bool west=b.I0==SpatialCity.AvenueX,east=b.I1==SpatialCity.AvenueX,south=b.J0==SpatialCity.AvenueZ,north=b.J1==SpatialCity.AvenueZ;if(!(west||east)||!(south||north))continue;
                 float walk=(float)b.Walk,x0=(float)b.X0+walk,x1=(float)b.X1-walk,z0=(float)b.Z0+walk,z1=(float)b.Z1-walk;
-                Add(west?x0+plaza*.5f:x1-plaza*.5f,south?z0+plaza+9:z1-plaza-9,true,south?1:-1,b.Id%8+1);
-                Add(west?x0+plaza+9:x1-plaza-9,south?z0+plaza*.5f:z1-plaza*.5f,false,west?1:-1,b.Id%8+2);
+                Add(west?x0+plaza*.5f:x1-plaza*.5f,south?z0+plaza+9:z1-plaza-9,true,south?1:-1,null);
+                Add(west?x0+plaza+9:x1-plaza-9,south?z0+plaza*.5f:z1-plaza*.5f,false,west?1:-1,null);
             }
             return list.ToArray();
-            void Add(float x,float z,bool alongZ,int way,int number)
+            void Add(float x,float z,bool alongZ,int way,SpatialCityVenues.Site station)
             {
-                var station=SpatialCityVenues.Nearest(SpatialCityVenues.Sort.Metro,x,z);if(station==null)return;
+                station??=SpatialCityVenues.Nearest(SpatialCityVenues.Sort.Metro,x,z);if(station==null)return;
+                int number=1;foreach(var other in list)if(other.Station==station)number++;
                 var e=new Entrance{X=x,Z=z,AlongZ=alongZ,Way=way,Number=number,Station=station};
                 // Earth beside the stairs, the end of the passage, and the pavement over it.
                 foreach(int s in new[]{-1,1})e.Walls.Add(e.Box(s*Half,s*(Half+.35f),From-.05f,End,-Deep-1,0));e.Walls.Add(e.Box(-Half-.35f,Half+.35f,End,End+.4f,-Deep-1,0));e.Roof=e.Box(-Half-.35f,Half+.35f,Open,End+.4f,-Lid,-.01f);list.Add(e);
@@ -50,6 +60,8 @@ namespace VectorLab.Research
         // Where the ground is open, as it lies on the map.
         public static IEnumerable<(float X0,float X1,float Z0,float Z1)> Wells()
         {foreach(var e in All){var p=e.At(-Half,From);var q=e.At(Half,Open);yield return (Math.Min(p.x,q.x),Math.Max(p.x,q.x),Math.Min(p.z,q.z),Math.Max(p.z,q.z));}}
+        public static Entrance Exit(SpatialCityVenues.Site station,int number)
+        {foreach(var e in All)if(e.Station==station&&e.Number==number)return e;return null;}
         public static Entrance Near(double x,double z,double reach){Entrance found=null;double best=reach*reach;foreach(var e in All){double dx=e.X-x,dz=e.Z-z,d=dx*dx+dz*dz;if(d<best){best=d;found=e;}}return found;}
         // The one whose stairs or passage somebody at that height is in.
         public static Entrance Of(double x,double y,double z)

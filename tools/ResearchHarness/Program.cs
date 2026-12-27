@@ -295,7 +295,8 @@ internal static class Program
         yield return ("road-drift-probe",VectorLab.RoadDriftChecks.Probe);
         yield return ("landing-probe",VectorLab.LandingChecks.Probe);
         yield return ("shop-rooms-clear",VectorLab.TownEdgeChecks.Rooms);
-        yield return ("rain-shelter",VectorLab.RainShelterChecks.Run);yield return ("town-hill",VectorLab.HillChecks.Run);
+        yield return ("rain-shelter",VectorLab.RainShelterChecks.Run);yield return ("town-hill",VectorLab.HillChecks.Run);yield return ("faces-rule",VectorLab.FaceLayerChecks.Rule);yield return ("faces-town",VectorLab.FaceLayerChecks.Town);yield return ("faces-seoul",VectorLab.FaceLayerChecks.Seoul);
+        yield return ("tower-visitors",VectorLab.HillChecks.Visitors);
         yield return ("town-hill-drive",VectorLab.HillChecks.Drive);
         yield return ("town-tower",VectorLab.TowerChecks.Run);
         yield return ("far-town",VectorLab.TownEdgeChecks.Beyond);

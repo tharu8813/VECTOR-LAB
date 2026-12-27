@@ -20,8 +20,8 @@ namespace VectorLab.Research
         public float Zoom { get; private set; }=1;
         private float rest,free=1,height;
         private bool placed;
-        // Metres a second at which the floor goes up under the player: the view goes along at once.
-        public float Carry;
+        // The floor went up by that many metres under the player: the view goes along at once.
+        public void Carry(float up)=>height+=up;
         // Looks through a telescope from there.
         public Vector3? Scope;
         public Vector3 Eye { get; private set; }
@@ -62,7 +62,7 @@ namespace VectorLab.Research
                 if(Math.Abs(off)<150){float k=1-(float)Math.Exp(-(speed>2?1.7:1.1)*dt*Math.Cos(off*Math.PI/360));Yaw=(float)Math.IEEERemainder(Yaw+off*k,360);Pitch+=(Usual-Pitch)*k*.5f;}
             }
             // Kerbs and bumps do not shake the view.
-            if(!placed){height=at.y;free=1;}else{height+=Carry*dt;if(Math.Abs(at.y-height)>4)height=at.y;}if(placed)height+=(at.y-height)*(1-(float)Math.Exp(-9*dt));
+            if(!placed){height=at.y;free=1;}else if(Math.Abs(at.y-height)>4)height=at.y;if(placed)height+=(at.y-height)*(1-(float)Math.Exp(-9*dt));
             float wide=speed>2?56:52;Fov=placed?Fov+(wide-Fov)*(1-(float)Math.Exp(-3*dt)):wide;
             var head=new Vector3(at.x,height+Eyes,at.z);double up=Pitch*Math.PI/180;var way=Forward*(float)Math.Cos(up)+Vector3.down*(float)Math.Sin(up);
             float far=Distance*Zoom*(Pitch<0?1+Pitch/90:1);var goal=head+Right*Shoulder-way*far;

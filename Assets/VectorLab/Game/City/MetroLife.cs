@@ -38,11 +38,11 @@ namespace VectorLab.Research
             Track=track;dice=new Random(seed);wide=track.Stops[0].HallWide;platform=track.Stops[0].PlatformWide;deep=track.Stops[0].HallDeep;seats=new int[track.Trains*MetroLine.Cars*MetroLine.Seats.Length];int look=3;
             for(int t=0;t<track.Trains;t++)for(int c=0;c<MetroLine.Cars;c++)for(int i=0;i<8;i++)
             {
-                var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.X=(dice.NextDouble()-.5)*15;p.Goal=MetroLine.AtPlatform(c,1)||i==0?(stop+1+dice.Next(2))%3:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
+                var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.X=(dice.NextDouble()-.5)*15;p.Goal=MetroLine.AtPlatform(c,1)||i==0?(stop+1+dice.Next(Track.Stops.Length-1))%Track.Stops.Length:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
             }
             for(int s=0;s<track.Stops.Length;s++)for(int i=0;i<9;i++)
             {
-                var p=Make(look+=7);p.Stop=s;p.Goal=(s+1+dice.Next(2))%3;if(i>5){p.Now=State.Gone;p.Rest=2+dice.NextDouble()*22;continue;}
+                var p=Make(look+=7);p.Stop=s;p.Goal=(s+1+dice.Next(Track.Stops.Length-1))%Track.Stops.Length;if(i>5){p.Now=State.Gone;p.Rest=2+dice.NextDouble()*22;continue;}
                 p.Level=1;Line(p);p.Now=State.Queue;Await(p,out p.X,out p.Z);p.Heading=Math.PI/2;
             }
         }
@@ -54,7 +54,7 @@ namespace VectorLab.Research
         // How high somebody stands in a station over the floor of the platform.
         public float Height(Rider p,double x,double z)
         {
-            var s=Track.Stops[p.Stop];float up=-s.LevelY(1);if(p.Level==0&&!p.OnStairs)return z<-.1?up-.02f:up;if(!p.OnStairs)return 0;
+            var s=Track.Stops[p.Stop];float up=s.LevelY(0)-s.LevelY(1);if(p.Level==0&&!p.OnStairs)return z<-.1?up-.02f:up;if(!p.OnStairs)return 0;
             return Math.Max(0,Math.Min(1,(float)((z-ShopRooms.StairFrom)/ShopRooms.StairLong)))*up;
         }
         private (double X,double Z) Spot(Rider p)
@@ -93,7 +93,7 @@ namespace VectorLab.Research
         {
             foreach(var p in People)
             {
-                if(p.Now!=State.Gone||p.Goal<0)continue;p.Look=look;p.Stop=stop;p.Goal=(stop+1+dice.Next(2))%3;p.Aboard=false;p.Level=1;p.OnStairs=false;p.Seat=0;p.X=1.06;p.Z=1.35;p.Heading=-Math.PI/2;p.Speed=p.Pace*.7;p.Now=State.Enter;Line(p);double row=10.25+dice.NextDouble()*.5;
+                if(p.Now!=State.Gone||p.Goal<0)continue;p.Look=look;p.Stop=stop;p.Goal=(stop+1+dice.Next(Track.Stops.Length-1))%Track.Stops.Length;p.Aboard=false;p.Level=1;p.OnStairs=false;p.Seat=0;p.X=1.06;p.Z=1.35;p.Heading=-Math.PI/2;p.Speed=p.Pace*.7;p.Now=State.Enter;Line(p);double row=10.25+dice.NextDouble()*.5;
                 Go(p,(1.2,.85),(2.9,1.1),(3.1,4),(3.0,row-.5),(platform*.5+MetroLine.Door(p.Door)+p.Side*.98,row));return;
             }
         }
@@ -144,13 +144,13 @@ namespace VectorLab.Research
                         {
                             if(p.Way.Count==0){int best=-1;for(int k=0;k<MetroLine.CarDoors;k++)if(MetroLine.AtPlatform(p.Car,k)&&(best<0||Math.Abs(MetroLine.DoorAt(k)-p.X)<Math.Abs(MetroLine.DoorAt(best)-p.X)))best=k;double d=MetroLine.DoorAt(best)+(dice.NextDouble()-.5)*.3;Rise(p);p.Place=-1;Go(p,(p.X,-.08),(d+Math.Sign(p.X-d)*.35,-.2),(d,-.85),(d,-MetroLine.Half-.45));}
                             // Too late for this stop: on to the next but one.
-                            if(p.Z>-MetroLine.Half+.25&&(since>MetroLine.Shuts-1.1||here!=p.Goal)){Missed++;p.Goal=(p.Goal+1)%3;p.Now=State.Board;Settle(p,true);var back=Spot(p);Go(p,(back.X,p.Z*.2),(back.X,p.Place>=0?Math.Sign(back.Z)*.62:back.Z));break;}
+                            if(p.Z>-MetroLine.Half+.25&&(since>MetroLine.Shuts-1.1||here!=p.Goal)){Missed++;p.Goal=(p.Goal+1)%Track.Stops.Length;p.Now=State.Board;Settle(p,true);var back=Spot(p);Go(p,(back.X,p.Z*.2),(back.X,p.Place>=0?Math.Sign(back.Z)*.62:back.Z));break;}
                             if(p.Way.Count<=1&&!MetroLine.Boards(since)&&p.Z>-MetroLine.Half+.2){Halt(p,dt,-Math.PI/2);break;}
                             Walk(p,dt);if(p.Z<-MetroLine.Half-.18)Out(p,here);break;
                         }
                         p.Now=State.Leave;p.Trips++;Left++;{double row=9.35-dice.NextDouble()*.5;p.Way.Clear();void To(double x,double z)=>p.Way.Add((x,z,p.Pace));To(p.X,deep-Edge-1.0);To(p.X+(p.X>4?-.5:0),row);To(3.7,row-.3);To(3.75,2.2);To(2.3,.55);To(.55,.6);To(.5,1.5);To(.5,8.9);To(1.1,9.9);To(2.55,9.5);To(2.75,5.375);To(4.9,5.375);double door=wide*.5+(dice.NextDouble()-.5)*.9;To(6.8,3.4);To(door-.6,1.2);To(door-.6,-2.4);int side=dice.Next(2)*2-1;To(wide*.5+side*13,-3.1-dice.NextDouble()*.5);}break;
                     case State.Leave:
-                        if(Walk(p,dt)){Up?.Invoke(p.Stop,p.X,p.Z,p.Heading,p.Look);p.Now=State.Gone;p.Rest=2+dice.NextDouble()*20;p.Goal=(p.Stop+1+dice.Next(2))%3;p.Look+=11;}break;
+                        if(Walk(p,dt)){Up?.Invoke(p.Stop,p.X,p.Z,p.Heading,p.Look);p.Now=State.Gone;p.Rest=2+dice.NextDouble()*20;p.Goal=(p.Stop+1+dice.Next(Track.Stops.Length-1))%Track.Stops.Length;p.Look+=11;}break;
                 }
             }
         }

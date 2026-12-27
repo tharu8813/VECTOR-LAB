@@ -57,7 +57,7 @@ namespace VectorLab.Research
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.02,.02),Owned=true,Ground=s.At.y};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
         }
-        // Those who came up to the tower, and taxis that wait for them.
+        // The cars of those who came up to the tower, and taxis that wait for them.
         private void LayPeak(int seed)
         {
             if(!SpatialCityHill.Here)return;var dice=new TrafficRandom(seed+900);void Stand(SpatialCityPeak.Place p,Kind kind,double turned)
@@ -67,7 +67,7 @@ namespace VectorLab.Research
             }
             // Fuller near the way in; there is always room for the player.
             foreach(var p in SpatialCityPeak.Places()){double far=Math.Abs(p.Z-SpatialCityPeak.LotZ)/SpatialCityPeak.LotHalfZ,want=dice.Next(),t=dice.Next();if(want>.74-.10*p.Row-.22*far)continue;Stand(p,t<.42?Kind.Saloon:t<.88?Kind.Sedan:Kind.Van,dice.Next()<.3?-1:1);}
-            var rank=SpatialCityPeak.Rank();for(int i=0;i<3;i++)Stand(rank[i],Kind.Taxi,1);
+            LayRank(dice);
         }
         // The nearest lane that runs this way.
         private bool LaneBeside(TrafficVector at,TrafficVector way,double reach,out int lane,out double s,out double lateral)
@@ -89,7 +89,7 @@ namespace VectorLab.Research
             if(plans.Next()>.42)return;
             for(int first=plans.Index(Cars.Count),k=0;k<Cars.Count;k++)
             {
-                var car=Cars[(first+k)%Cars.Count];if(car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
+                var car=Cars[(first+k)%Cars.Count];if(car.Hired||car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
                 if(ToPump(car)||ToYard(car)||ToKerb(car))return;
             }
         }
@@ -100,6 +100,18 @@ namespace VectorLab.Research
             for(int i=0;i<=n;i++){double t=i/(double)n,s=s0+(s1-s0)*t;p[i]=l.PointAt(s)+l.DirectionAt(s).Left*(from+(to-from)*t*t*(3-2*t));}
             return p;
         }
+        // Three free spaces in a row from there on, far enough ahead: one to swing in, one to stand, one to swing out.
+        private static bool Fits(Car car,RoadLane lane,List<Spot> list,int i)
+        {
+            Spot a=list[i],b=list[i+1],c=list[i+2];return !(a.Owned||b.Owned||c.Owned||a.By!=null||b.By!=null||c.By!=null||c.S-a.S>13.5)&&a.S-5.6>=car.Body.LaneDistance+7&&c.S+6<=lane.Length-2;
+        }
+        private TrafficErrand ToSpot(RoadLane lane,List<Spot> list,int i,double stay)
+        {
+            Spot a=list[i],b=list[i+1],c=list[i+2];double begin=a.S-5.6,end=c.S+6;
+            var into=new List<TrafficVector>(Over(lane,begin,b.S-1.2,0,b.Lateral+.2));into.Add(lane.PointAt(b.S)+lane.DirectionAt(b.S).Left*(b.Lateral+.2));
+            var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(lane,b.S+.8,end,b.Lateral+.2,0));
+            return new TrafficErrand{Lane=lane.Id,LeaveAt=begin,BackAt=end,Stay=stay,Limit=3.2,In=into.ToArray(),Out=from.ToArray(),Purpose="Kerb"};
+        }
         private bool ToKerb(Car car)
         {
             if(car.Body.Length>5||!spotsOf.TryGetValue(car.Body.Lane,out var list)||plans.Next()>.6)return false;
@@ -107,12 +119,7 @@ namespace VectorLab.Research
             var lane=World.Network.Lanes[car.Body.Lane];
             for(int i=0;i+2<list.Count;i++)
             {
-                // Three in a row: one to swing in, one to stand, one to swing out.
-                Spot a=list[i],b=list[i+1],c=list[i+2];if(a.Owned||b.Owned||c.Owned||a.By!=null||b.By!=null||c.By!=null||c.S-a.S>13.5)continue;
-                double begin=a.S-5.6,end=c.S+6;if(begin<car.Body.LaneDistance+7||end>lane.Length-2)continue;
-                var into=new List<TrafficVector>(Over(lane,begin,b.S-1.2,0,b.Lateral+.2));into.Add(lane.PointAt(b.S)+lane.DirectionAt(b.S).Left*(b.Lateral+.2));
-                var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(lane,b.S+.8,end,b.Lateral+.2,0));
-                if(!car.Body.Driver.Send(new TrafficErrand{Lane=lane.Id,LeaveAt=begin,BackAt=end,Stay=plans.Range(18,85),Limit=3.2,In=into.ToArray(),Out=from.ToArray(),Purpose="Kerb"}))continue;
+                if(!Fits(car,lane,list,i))continue;Spot a=list[i],b=list[i+1],c=list[i+2];if(!car.Body.Driver.Send(ToSpot(lane,list,i,plans.Range(18,85))))continue;
                 a.By=b.By=c.By=car;Parkings++;return true;
             }
             return false;

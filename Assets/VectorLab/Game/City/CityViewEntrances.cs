@@ -19,7 +19,7 @@ namespace VectorLab.Research
             if(stairways==null)
             {
                 // One shape for each station they lead to.
-                if(wayWork==null){var stops=new int[3];wayWork=Task.Run(()=>{var made=new (SpatialDrivingRoadPreset.SurfaceMesh,SpatialDrivingRoadPreset.SurfaceMesh)[stops.Length];for(int i=0;i<made.Length;i++){var r=new ShopRooms(ShopRooms.Fit.MetroWay,SpatialCityEntrances.Half*2,SpatialCityEntrances.End,3,1,i,false,false,false);made[i]=(r.Mesh.ToMesh(),r.Boards.ToMesh());}return made;});return;}
+                if(wayWork==null){var stops=new int[MetroLine.Count];wayWork=Task.Run(()=>{var made=new (SpatialDrivingRoadPreset.SurfaceMesh,SpatialDrivingRoadPreset.SurfaceMesh)[stops.Length];for(int i=0;i<made.Length;i++){var r=new ShopRooms(ShopRooms.Fit.MetroWay,SpatialCityEntrances.Half*2,SpatialCityEntrances.End,3,1,i,false,false,false);made[i]=(r.Mesh.ToMesh(),r.Boards.ToMesh());}return made;});return;}
                 if(!wayWork.IsCompleted)return;stairways=new GameObject[all.Length];if(wayWork.IsFaulted){Debug.LogException(wayWork.Exception);return;}
                 Mesh Shape(SpatialDrivingRoadPreset.SurfaceMesh d){var m=new Mesh{name="Way down",vertices=d.Vertices,normals=d.Normals};m.SetUVs(0,d.Uv);m.SetTriangles(d.High,0);m.RecalculateBounds();meshes.Add(m);return m;}
                 var shapes=new Dictionary<int,(Mesh Room,Mesh Boards)>();

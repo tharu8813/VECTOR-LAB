@@ -22,6 +22,8 @@ namespace VectorLab.Research
         // The ceiling of this one.
         public readonly float Tall=High;
         public readonly MapBuilder Mesh=new MapBuilder();
+        // What hangs on the walls does not lie in them: once everything is there, before it becomes meshes.
+        public ShopRooms Settle(){MapBuilder.Settle(new[]{Mesh,Signs,Boards});return this;}
         public readonly List<Spot> Spots=new List<Spot>();
         private readonly float W,D;
         private readonly bool left,plan;

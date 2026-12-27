@@ -61,7 +61,7 @@ namespace VectorLab.Research
             }
         }
         // Apart from the loop: what it keeps for the other thread would be made for every shop and frame.
-        private static NearRoom Begin(SpatialCityScenery.ShopSpace r)=>new NearRoom{Work=Task.Run(()=>{var made=r.Fill();return (made.Mesh.ToMesh(),made.Signs.Corners>0?made.Signs.ToMesh():null,made.Boards.Corners>0?made.Boards.ToMesh():null);})};
+        private static NearRoom Begin(SpatialCityScenery.ShopSpace r)=>new NearRoom{Work=Task.Run(()=>{var made=r.Fill().Settle();return (made.Mesh.ToMesh(),made.Signs.Corners>0?made.Signs.ToMesh():null,made.Boards.Corners>0?made.Boards.ToMesh():null);})};
         private static float Flat(Vector3 a,Vector3 b){float x=a.x-b.x,z=a.z-b.z;return x*x+z*z;}
         private void Enter(int number,NearRoom n)
         {

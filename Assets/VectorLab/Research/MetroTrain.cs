@@ -215,10 +215,10 @@ namespace VectorLab.Research
 
         // ---- Boards: where it goes, the line and adverts ----
 
-        // says: 0 to 2 it stands at that stop or comes to it, 3 to 5 it has left that stop.
+        // says: first half it stands at that stop or comes to it, second half it has left that stop.
         public static MapBuilder Boards(int car,int says)
         {
-            int stop=says%3,here=says<3?stop:(stop+1)%3;var b=new MapBuilder();const float light=.80f;var slope=new Vector3(0,Top-Slope,-Cove).normalized;
+            int stop=says%MetroLine.Count,here=says<MetroLine.Count?stop:(stop+1)%MetroLine.Count;var b=new MapBuilder();const float light=.80f;var slope=new Vector3(0,Top-Slope,-Cove).normalized;
             for(int k=0;k<MetroLine.CarDoors;k++)foreach(int side in new[]{-1,1})
             {
                 float s=side;ShopRooms.Board(b,new Vector3(MetroLine.DoorAt(k),2.205f,s*(I-.154f)),Vector3.right*s,new Vector3(0,0,-s),.96f,ShopRooms.LineMap,light*1.05f);

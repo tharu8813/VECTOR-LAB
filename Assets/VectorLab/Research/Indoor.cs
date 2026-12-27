@@ -34,7 +34,7 @@ namespace VectorLab.Research
         {
             Site=site;X0=site.X0;X1=site.X1;Z0=site.Z0;Z1=site.Z1;var gaps=site.Design.Doors;
             foreach(var h in site.Halls)Rooms.Add(new Room{Plan=h.Fill(true),Fit=h.Fit,Corner=site.At(0,0,h.Y),Right=site.Right,Into=site.Into,W=site.WideAt(h.Level),D=site.HallDeep,Tall=h.Tall,Up=h.Up,Down=h.Down,Level=h.Level});
-            Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;Build(gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);if(site.Sunk)EdgeDoors();
+            Top=SpatialCityScenery.Base+site.Public+site.Design.Floors*SpatialCityScenery.FloorHeight;Build(site.Sunk?Array.Empty<SpatialCityVenues.Gap>():gaps,site.Design.Roof==SpatialCityVenues.Roof.Deck);if(site.Sunk)EdgeDoors();
             foreach(var p in site.Outside)Things.Add(new Thing{What=p.What,At=p.What==ShopRooms.Use.Table?p.At:new Vector3(p.At.x,SpatialCityScenery.Base,p.At.z),Way=p.Way,Arg=p.Arg,Room=-1});
         }
         public Indoor(SpatialCityPlaces.Place shop)
@@ -79,7 +79,7 @@ namespace VectorLab.Research
             // The platform is longer than the house over it.
             if(sunk){float w=Rooms[1].W;walls.Add(Box(r,0,w,-.09f,.07f,foot,under));walls.Add(Box(r,w,w+.4f,b0,b1,foot,under));walls.Add(Box(r,0,w,r.D,b1,foot,under));}float at=0;
             foreach(var g in gaps){if(g.X-g.Half>at)walls.Add(Box(r,at,g.X-g.Half,-.09f,.07f,-1,top));walls.Add(Box(r,g.X-g.Half,g.X+g.Half,-.09f,.07f,low+g.High,top));at=g.X+g.Half;Doors.Add((r.At(g.X,0),r.Right,g.Half,g.High,g.Glass));}
-            if(at<r.W)walls.Add(Box(r,at,r.W,-.09f,.07f,-1,top));
+            if(at<r.W)walls.Add(Box(r,at,r.W,-.09f,.07f,sunk?under:-1,top));
             for(int i=0;i<Rooms.Count;i++)
             {
                 var m=Rooms[i];float y=m.Corner.y;const float cut=.05f;

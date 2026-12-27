@@ -36,9 +36,8 @@ namespace VectorLab.Research
         private static Vector3 Middle(SpatialCityVenues.Site s)=>s.At(s.PlatformWide*.5f,s.HallDeep-MetroLine.Edge*.5f,s.LevelY(1));
         private static MetroTrack Make(SpatialCityVenues.Site[] all)
         {
-            var stops=new List<SpatialCityVenues.Site>();foreach(var s in all)if(s.Sort==SpatialCityVenues.Sort.Metro)stops.Add(s);if(stops.Count!=3)return null;
-            // The way round that is shorter.
-            var one=new MetroTrack(stops.ToArray());var other=new MetroTrack(new[]{stops[0],stops[2],stops[1]});return one.Length<=other.Length?one:other;
+            var stops=new List<SpatialCityVenues.Site>();foreach(var s in all)if(s.Sort==SpatialCityVenues.Sort.Metro)stops.Add(s);if(stops.Count!=MetroLine.Count)return null;
+            return new MetroTrack(stops.ToArray());
         }
         private MetroTrack(SpatialCityVenues.Site[] stops)
         {

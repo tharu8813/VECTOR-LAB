@@ -572,7 +572,7 @@ namespace VectorLab.Research
             var kind=down?TownPeople.Kind.Idle:open?TownPeople.Kind.Umbrella:Doing(q);
             // The right hand is wanted for something else: no telephone in it, not even one that is just being put away.
             bool eats=q.Act==CityLife.Act.Table&&q.Eats,busy=rolls||down||atLid||q.Load==CityLife.Load.Box||q.Load==CityLife.Load.Cup||eats;if(busy&&(kind==TownPeople.Kind.Text||kind==TownPeople.Kind.Phone))kind=TownPeople.Kind.Idle;if(busy&&(!eats||q.Seat>.5))d.Calls=0;kind=Telephone(d,kind);double seat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha;
-            double pace=down?0:q.Velocity.Length/d.Scale,seated=q.Act!=CityLife.Act.None||seat>0?seat:-1,gaze=(q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha)*(d.AtEar?1:1-d.Calls);Vector3 pelvis;bool near=away<NearPerson&&!rolls;
+            double pace=down?0:q.Velocity.Length/d.Scale,seated=q.Act!=CityLife.Act.None||seat>0?seat:-1,gaze=(q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha)*(d.AtEar?1:1-d.Calls);Vector3 pelvis;bool near=away<NearPerson&&!rolls&&!q.InLift;
             if(rolls){pelvis=perched;facing=d.Bike.Root.transform.localRotation;}
             else if(near)
             {
@@ -582,7 +582,7 @@ namespace VectorLab.Research
             }
             else if(pace>FootPose.RunFrom&&q.Lying<=0)PoseOf(d).Pose(stride,pace,clock+q.Look*3.7,0,turns,out pelvis);
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
-            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
+            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(!open&&life.Waves(q))CityUmbrellas.Hail(d.Look,turns,pelvis,clock);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}

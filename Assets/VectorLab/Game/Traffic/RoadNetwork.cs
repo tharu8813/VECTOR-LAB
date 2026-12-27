@@ -28,6 +28,8 @@ namespace VectorLab.Game.Traffic
         // In the order in which cars meet them.
         public readonly List<CrosswalkSpan> Crosswalks=new List<CrosswalkSpan>();
         public bool IsConnector=>Intersection>=0;
+        // The way round something at the end of a road: long, with room to stand beside it.
+        public bool Loops;
         public TrafficVector Start=>Points[0];
         public TrafficVector End=>Points[Points.Length-1];
         public TrafficVector StartDirection=>(Points[1]-Points[0]).Normalized;

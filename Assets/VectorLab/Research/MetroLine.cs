@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // The underground: its three stops on a ring, the times of the train and the measures the station and the train share.
+    // The underground: its six stops on a ring, the times of the train and the measures the station and the train share.
     public static class MetroLine
     {
         // How far the edge of the platform lies before the back wall, how deep the track, how far the tunnel goes on.
@@ -25,8 +25,9 @@ namespace VectorLab.Research
         public static float Door(int k)=>(k-(Doors-1)*.5f)*Pitch;
         // Seconds from when it stands: the doors open, shut, and it goes. Its coming is heard so long before.
         public const double Comes=7,Stands=20,Opens=.9,Shuts=Stands-2.2;
-        private static readonly string[] korean={"벡터중앙","새솔공원","한빛시장"},english={"Vector Central","Saesol Park","Hanbit Market"};
-        public static string Name(int stop,bool ko)=>ko?korean[stop%3]+"역":english[stop%3];
+        public const int Count=6;
+        private static readonly string[] korean={"벡터중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대"},english={"Vector Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ."};
+        public static string Name(int stop,bool ko)=>ko?korean[stop%Count]+"역":english[stop%Count];
         // Which stop on the line a house is.
         public static int Stop(SpatialCityVenues.Site s)=>Math.Max(0,MetroTrack.Current?.Stop(s)??0);
         // All of these take the time since the train came to stand.

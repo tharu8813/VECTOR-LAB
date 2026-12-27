@@ -35,7 +35,7 @@ namespace VectorLab.Research
         {
             foreach(var pair in crosswalks)
             {
-                var w=pair.Value;w.People.Clear();if(!w.Signalled)continue;
+                var w=pair.Value;w.People.Clear();if(!w.Signalled||pair.Key<0)continue;
                 w.Open=WalkSignal(SpatialCity.Crossings[pair.Key/4],pair.Key%2==0)!=Walk.Stop;
             }
             foreach(var p in People)if(p.On!=null&&p.Slot>=0)p.On.People.Add(walkers[p.Slot]);

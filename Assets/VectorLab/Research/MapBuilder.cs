@@ -22,8 +22,19 @@ namespace VectorLab.Research
         {
             int first=vertices.Count;Append(other);for(int i=first;i<vertices.Count;i++)uv[i]=mark(vertices[i],normals[i]);
         }
-        public SpatialDrivingRoadPreset.SurfaceMesh ToMesh()=>
-            new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
+        // Faces in one plane are set apart once, here or together with those of other materials.
+        private int settled;
+        private FaceLayers.Set Faces=>new FaceLayers.Set(vertices,normals,triangles);
+        public static int Settle(IReadOnlyList<MapBuilder> together)
+        {
+            var sets=new FaceLayers.Set[together.Count];for(int i=0;i<sets.Length;i++)sets[i]=together[i].Faces;int moved=FaceLayers.Settle(sets);foreach(var b in together)b.settled=b.vertices.Count;return moved;
+        }
+        internal void Settled()=>settled=vertices.Count;
+        public SpatialDrivingRoadPreset.SurfaceMesh ToMesh()
+        {
+            if(settled!=vertices.Count){FaceLayers.Settle(new[]{Faces});settled=vertices.Count;}
+            return new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
+        }
         // Corners in order around the face; turned over when they face away from "outward".
         public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 outward,Vector3 ua,Vector3 ub,Vector3 uc,Vector3 ud)
         {

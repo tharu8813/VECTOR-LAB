@@ -10,7 +10,9 @@ namespace VectorLab.Research
     {
         public enum Act { None, Shop, Window, Sit, Drink, Chat, Stare, Boot, Bonnet,
             // Inside a house: looking at goods, at a counter, at a table; gone below; waiting for somebody; at the lock of a bicycle; through a door.
-            Browse, Serve, Table, Away, Await, Lock, Enter }
+            Browse, Serve, Table, Away, Await, Lock, Enter,
+            // At the kerb with an arm up for a taxi; at a window or a railing with something to look at.
+            Hail, View }
         public sealed partial class Person
         {
             public Act Act;
@@ -106,7 +108,7 @@ namespace VectorLab.Research
         {
             if(!p.Within&&Threat(p,out _)){End(p);return false;}
             // The rain drives them off a bench.
-            p.GazeWish=0;bool over=World.Time>p.ActUntil||p.Act==Act.Sit&&wetness>.15;if(footOut&&!p.Within&&(p.Act==Act.Chat||p.Act==Act.Window||p.Act==Act.Stare||p.Act==Act.Await)&&(footAt-p.Position).SquareLength<.6)Elbows(p);
+            p.GazeWish=0;bool over=World.Time>p.ActUntil||p.Act==Act.Sit&&wetness>.15&&!p.Within;if(footOut&&!p.Within&&(p.Act==Act.Chat||p.Act==Act.Window||p.Act==Act.Stare||p.Act==Act.Await)&&(footAt-p.Position).SquareLength<.6)Elbows(p);
             if(AtLid(p.Act)){Works(p,over);Register(p,true);return true;}
             if(p.Act==Act.Table){AtTable(p,over);Register(p,false);return true;}
             if(p.Act==Act.Sit)
@@ -127,19 +129,19 @@ namespace VectorLab.Research
             else
             {
                 Walkers(p,default);Turn(p,p.Facing);
-                if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
-                if(over){End(p);return true;}if(p.Within)Elbowroom(p);
+                if(p.Act==Act.Shop||p.Act==Act.Browse||p.Act==Act.Await||p.Act==Act.View){double t=World.Time/6.1+p.Look*.37;int part=(int)Math.Floor(t);p.GazeWish=((part*3+p.Look)%5-2)*.3;}
+                if(over){End(p);return true;}if(p.Within&&!p.Tours)Elbowroom(p);
             }
             Register(p,false);return true;
         }
         // Now and then two who meet know each other.
         private void Meet(Person p)
         {
-            if(p.Friend!=null||p.With!=null||p.Doing!=Doing.Walk||p.Path.Count!=1||wetness>.3||World.Time<p.NextWhim)return;
+            if(p.Cab!=null||p.Friend!=null||p.With!=null||p.Doing!=Doing.Walk||p.Path.Count!=1||wetness>.3||World.Time<p.NextWhim)return;
             crowd.Query(p.Position,2.6,close);
             foreach(int id in close)
             {
-                var q=People[id];if(q==p||q.Within||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
+                var q=People[id];if(q==p||q.Within||q.Tours||q.Cab!=null||q.Bike!=null||q.Runner||p.Bike!=null||p.Runner||q.Ride!=null||q.Friend!=null||q.With!=null||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Path.Count!=1||World.Time<q.NextWhim)continue;
                 if(TrafficVector.Dot(p.Velocity,q.Velocity)>-.5)continue;p.NextWhim=q.NextWhim=World.Time+whims.Range(10,30);if(whims.Next()>.35)return;
                 if(SpatialCityStation.Beside(p.Position.X,p.Position.Z,2)||AtDoor(p.Position,p.Block)||AtDoor(q.Position,q.Block)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.95||SpatialCity.Curb(q.Position.X,q.Position.Z,out _,out _)>-.95)return;
                 p.Act=q.Act=Act.Chat;p.Partner=q;q.Partner=p;p.ActUntil=q.ActUntil=World.Time+whims.Range(14,45);Chats++;return;
@@ -154,7 +156,7 @@ namespace VectorLab.Research
             {
                 double d=(p.Position-at).Length;if(d>38||p.Within||p.Act==Act.Away||p.Doing==Doing.Aboard||p.Doing==Doing.Down||p.Doing==Doing.Rise)continue;
                 p.Alarm=at;p.AlarmUntil=World.Time+4+p.Look%7;
-                if(p.Doing!=Doing.Walk||p.Act!=Act.None||p.Friend!=null||p.Ride!=null||p.Look%5>2||OnWay(p.Position)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.4)continue;
+                if(p.Doing!=Doing.Walk||p.Act!=Act.None||p.Friend!=null||p.Ride!=null||p.Cab!=null||p.Look%5>2||OnWay(p.Position)||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.4)continue;
                 p.Act=Act.Stare;p.Facing=(at-p.Position).Angle;p.ActUntil=World.Time+4+p.Look%8;
             }
         }
@@ -193,7 +195,7 @@ namespace VectorLab.Research
         // Where the player on foot could talk to somebody: within reach, awake and upright.
         public Person Nearest(TrafficVector at,double reach)
         {
-            Person found=null;foreach(var p in People){double d=(p.Position-at).Length;if(d<reach&&p.Doing==Doing.Walk&&p.Act!=Act.Shop&&p.Act!=Act.Away){reach=d;found=p;}}
+            Person found=null;foreach(var p in People){double d=(p.Position-at).Length;if(d<reach&&(!p.Tours||p.Cab==null&&!p.InLift&&Math.Abs(p.High-FootHigh)<1.2)&&p.Doing==Doing.Walk&&p.Act!=Act.Shop&&p.Act!=Act.Away){reach=d;found=p;}}
             return found;
         }
         // The player speaks to them: they stop and turn.

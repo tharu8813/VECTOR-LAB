@@ -174,7 +174,7 @@ namespace VectorLab.Research
                     foreach(var h in world.Hulls)if(FootWorld.Touch(h,Position,Radius,out var normal,out double depth)){Push(normal,depth);any=true;}
                     if(world.Life!=null&&pass==0)foreach(var other in world.Life.People)
                     {
-                        if(other.Lying>.3)continue;var gap=Position-other.Position;double d=gap.Length;if(d>=.5||d<1e-6)continue;
+                        if(other.Lying>.3||other.Tours&&Math.Abs(other.High-y+Lift)>1.2)continue;var gap=Position-other.Position;double d=gap.Length;if(d>=.5||d<1e-6)continue;
                         Push(gap*(1/d),Math.Min(.5-d,.03));
                     }
                 }

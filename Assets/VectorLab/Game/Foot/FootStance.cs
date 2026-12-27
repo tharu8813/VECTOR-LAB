@@ -54,6 +54,8 @@ namespace VectorLab.Research
         }
         public FootStance(FootPose pose){this.pose=pose;}
         public void Reset(){ready=false;}
+        // The floor itself went up or down under the figure, as in a lift: that is no kerb to be smoothed.
+        public void Carry(float up){body+=up;left+=up;right+=up;}
         // In the air: the ground goes on below, but no foot stands on it.
         public void Fly(double x,double z,double heading,double speed,float dt,Func<double,double,double> ground)
         {

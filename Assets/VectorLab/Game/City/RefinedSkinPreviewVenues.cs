@@ -32,11 +32,20 @@ namespace VectorLab.Research
         private Indoor HouseOf(object key){if(!houses.TryGetValue(key,out var h)){h=key is SpatialCityVenues.Site s?new Indoor(s):new Indoor((SpatialCityPlaces.Place)key);houses.Add(key,h);}return h;}
         private void FindHouse()
         {
-            if(Riding)return;var at=FootStands;Indoor next=null;int site=SpatialCityVenues.Of(at.x,at.z,3);
+            if(Riding)return;var at=FootStands;Indoor next=null;
             // The platform reaches beyond its house.
-            if(Below&&indoor?.Site!=null&&indoor.Site.Sunk&&SpatialCityEntrances.Of(at.x,at.y,at.z)==null)next=indoor;else if(site>=0)next=HouseOf(SpatialCityVenues.All[site]);
-            else if(indoor?.Shop!=null&&indoor.Rooms[0].Holds(at.x,at.z,.4f))next=indoor;
-            else{var shop=SpatialCityPlaces.Near(at.x,at.z,5,p=>p.Kind==SpatialCityPlaces.Kind.Shop);if(shop!=null)next=HouseOf(shop);}
+            bool inStation=at.y<-5;
+            if(inStation)
+            {
+                if(indoor?.Site?.Sunk==true&&indoor.RoomAt(at.x,at.y,at.z)>=0)next=indoor;
+                else foreach(var s in SpatialCityVenues.All)if(s.Sunk&&HouseOf(s).RoomAt(at.x,at.y,at.z)>=0){next=HouseOf(s);break;}
+            }
+            else
+            {
+                foreach(var s in SpatialCityVenues.All)if(!s.Sunk&&at.x>s.GX0-3&&at.x<s.GX1+3&&at.z>s.GZ0-3&&at.z<s.GZ1+3){next=HouseOf(s);break;}
+                if(next==null&&indoor?.Shop!=null&&indoor.Rooms[0].Holds(at.x,at.z,.4f))next=indoor;
+                else if(next==null){var shop=SpatialCityPlaces.Near(at.x,at.z,5,p=>p.Kind==SpatialCityPlaces.Kind.Shop);if(shop!=null)next=HouseOf(shop);}
+            }
             if(next!=indoor){indoor=next;footWorld.House=next;if(next?.Site?.Sort==SpatialCityVenues.Sort.Metro)CloseGates();}
             int room=indoor?.RoomAt(at.x,at.y,at.z)??-1;if(room!=inRoom){int was=inRoom;inRoom=room;if(room<0&&was>=0)LeftHouse();}
             cityView.Walker=at;if(walkTo==null)cityView.PlayersDoor=indoor?.Shop!=null&&(new Vector3(indoor.Shop.Door.x-at.x,0,indoor.Shop.Door.z-at.z)).magnitude<2.0f?indoor.Shop.Id:-1;
@@ -113,7 +122,7 @@ namespace VectorLab.Research
                 case ShopRooms.Use.Doctor:return Say("진료받기","See the doctor");case ShopRooms.Use.Medicine:return Say("약 받기","Get medicine");case ShopRooms.Use.Cpr:return Say("심폐소생술 연습하기","Practise CPR");case ShopRooms.Use.Truck:return Say("소방차 살펴보기","Look at the fire engine");
                 case ShopRooms.Use.Mender:return Say("차 수리 맡기기","Have the car repaired");case ShopRooms.Use.Elevator:return Say("엘리베이터 타기","Take the lift");case ShopRooms.Use.Bed:return t.Arg==1?Say("누워서 쉬기","Lie down"):Say("잠자기","Sleep");case ShopRooms.Use.Wardrobe:return Say("옷 갈아입기","Change clothes");
                 case ShopRooms.Use.Fridge:return Say("냉장고 열기","Open the fridge");case ShopRooms.Use.Tv:return Say(tvOn?"텔레비전 끄기":"텔레비전 켜기",tvOn?"Turn the television off":"Turn the television on");case ShopRooms.Use.Shower:return Say("샤워하기","Take a shower");case ShopRooms.Use.Toilet:return Say("화장실 쓰기","Use the toilet");case ShopRooms.Use.Sink:return Say("손 씻기","Wash your hands");
-                case ShopRooms.Use.TicketMachine:return Say("승차권 사기","Buy a ticket");case ShopRooms.Use.GateIn:return Say("개찰구 들어가기","Go through the gate");case ShopRooms.Use.GateOut:return Say("개찰구 나가기","Leave through the gate");case ShopRooms.Use.Train:return TrainStands?Say("열차 타는 곳","Board here"):Say("열차 시간 보기","See when the train comes");
+                case ShopRooms.Use.MetroExit:return Say("출구 선택","Choose exit");case ShopRooms.Use.TicketMachine:return Say("승차권 사기","Buy a ticket");case ShopRooms.Use.GateIn:return Say("개찰구 들어가기","Go through the gate");case ShopRooms.Use.GateOut:return Say("개찰구 나가기","Leave through the gate");case ShopRooms.Use.Train:return TrainStands?Say("열차 타는 곳","Board here"):Say("열차 시간 보기","See when the train comes");
                 case ShopRooms.Use.Piano:return Say("피아노 치기","Play the piano");case ShopRooms.Use.Donate:return Say("헌금하기","Give money");case ShopRooms.Use.Board:return Say("칠판 문제 풀기","Solve what is on the board");case ShopRooms.Use.Fitting:return Say("옷 입어 보기","Try something on");case ShopRooms.Use.Cart:return Say(cartOut?"카트 돌려놓기":"카트 꺼내기",cartOut?"Put the trolley back":"Take a trolley");
                 default:return Say("살펴보기","Look");
             }
@@ -131,7 +140,7 @@ namespace VectorLab.Research
                 case ShopRooms.Use.Mender:GarageDesk();break;case ShopRooms.Use.Elevator:Lift();break;case ShopRooms.Use.Bed:Sleep(t);break;case ShopRooms.Use.Wardrobe:WardrobePanel(false);break;case ShopRooms.Use.Fitting:WardrobePanel(true);break;case ShopRooms.Use.Fridge:FridgePanel();break;
                 case ShopRooms.Use.Tv:tvOn=!tvOn;FootNoise(FootSound.Kind.Click,.25f);break;case ShopRooms.Use.Shower:StartCoroutine(Fade(Say("따뜻한 물로 씻었습니다","A warm shower"),2.2f,null,FootSound.Kind.Hiss));break;
                 case ShopRooms.Use.Toilet:StartCoroutine(Fade(Say("개운합니다","That is better"),1.4f,null,FootSound.Kind.Hiss));break;case ShopRooms.Use.Sink:reachFor=1.6f;FootNoise(FootSound.Kind.Hiss,.3f);Toast(UiIcon.Mark,Say("손을 씻었습니다","Clean hands"));break;
-                case ShopRooms.Use.TicketMachine:TicketPanel();break;case ShopRooms.Use.GateIn:Gate(t,true);break;case ShopRooms.Use.GateOut:Gate(t,false);break;case ShopRooms.Use.Train:TrainPanel(t);break;case ShopRooms.Use.Piano:PianoPanel();break;case ShopRooms.Use.Donate:DonatePanel();break;case ShopRooms.Use.Board:BoardPanel();break;
+                case ShopRooms.Use.MetroExit:ExitPanel();break;case ShopRooms.Use.TicketMachine:TicketPanel();break;case ShopRooms.Use.GateIn:Gate(t,true);break;case ShopRooms.Use.GateOut:Gate(t,false);break;case ShopRooms.Use.Train:TrainPanel(t);break;case ShopRooms.Use.Piano:PianoPanel();break;case ShopRooms.Use.Donate:DonatePanel();break;case ShopRooms.Use.Board:BoardPanel();break;
                 case ShopRooms.Use.Cart:cartOut=!cartOut;FootNoise(FootSound.Kind.Tin,.3f);break;
             }
         }

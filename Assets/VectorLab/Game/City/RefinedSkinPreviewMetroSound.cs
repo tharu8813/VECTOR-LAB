@@ -28,7 +28,7 @@ namespace VectorLab.Research
             // In a train between the stops the platforms are out of hearing.
             if(Riding){metro.Train(rideTrain,time,out int at,out double since,out _);here=at==stop&&since<MetroLine.Stands+.5;}
             bool Now(double at)=>gain>0&&here&&before>=0&&(before<=u?before<at&&u>=at:at>before||at<=u);
-            if(!Riding&&Now(round-15)){TrainNoise(TrainSounds.Noise.Comes,.42f*gain);if(Below)Announce(MetroSay.Comes,(stop+1)%3);}
+            if(!Riding&&Now(round-15)){TrainNoise(TrainSounds.Noise.Comes,.42f*gain);if(Below)Announce(MetroSay.Comes,(stop+1)%MetroLine.Count);}
             if(Now(.12))TrainNoise(TrainSounds.Noise.Air,(Riding?.30f:.40f)*gain);if(Now(.35))TrainNoise(TrainSounds.Noise.Bell,(Riding?.30f:.24f)*gain);if(Now(MetroLine.Opens-.05))TrainNoise(TrainSounds.Noise.Open,.62f*gain);
             if(Now(MetroLine.Shuts-3.4)&&(Riding||Below))Announce(MetroSay.Shuts,stop);if(Now(MetroLine.Shuts-1.5))TrainNoise(TrainSounds.Noise.Warns,(Riding?.36f:.28f)*gain);if(Now(MetroLine.Shuts))TrainNoise(TrainSounds.Noise.Shut,.70f*gain);if(Now(MetroLine.Stands-.7))TrainNoise(TrainSounds.Noise.Air,.18f*gain);
             if(soundMuted||Application.isBatchMode||!running){QuietTrains(false);return;}

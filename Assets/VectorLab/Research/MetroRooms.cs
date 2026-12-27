@@ -4,16 +4,23 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // The underground station: the hall with machines and gates at the street, and the platform with its tunnel below.
+    // The underground station: the hall with machines and gates below the street, and the platform with its tunnel below.
     public sealed partial class ShopRooms
     {
         // Boards out of MetroSign.png, which tools/SurfaceMaps/metro.cjs draws; the places are its pixels from the top left.
         public readonly MapBuilder Boards=new MapBuilder();
-        public const int StopName=0,StopStrip=3,LineMap=6,Lamps=7,WayLeft=11,WayRight=12,ToTrains=13,GateIn_=14,GateOut_=15,NoEntry=16,FromStreet=17,Sticker=18,Advert=22,HowTo=26,GoesTo=27,FireBox=30,FirstAid=31,HelpPhone=32,Lockers=33;
+        public const int StopName=34,StopStrip=40,LineMap=6,Lamps=7,WayLeft=11,WayRight=12,ToTrains=13,GateIn_=14,GateOut_=15,NoEntry=16,FromStreet=17,Sticker=18,Advert=22,HowTo=26,GoesTo=46,FireBox=30,FirstAid=31,HelpPhone=32,Lockers=33;
         private static readonly (int X,int Y,int W,int H)[] places=Lay();
         private static (int,int,int,int)[] Lay()
         {
-            var p=new (int,int,int,int)[34];for(int i=0;i<3;i++){p[StopName+i]=(0,i*176,1024,176);p[StopStrip+i]=(0,528+i*64,1024,64);p[GateIn_+i]=(i*341,1584,341,96);p[GoesTo+i]=(1632,1440+i*64,416,64);p[FireBox+i]=(1632+i*138,1632,138,160);}
+            var p=new (int,int,int,int)[52];
+            for(int i=0;i<MetroLine.Count;i++)
+            {
+                p[StopName+i]=(i%2*512,i/2*88,512,88);
+                p[StopStrip+i]=(0,264+i*64,1024,64);
+                p[GoesTo+i]=(1632+i%2*208,1440+i/2*32,208,32);
+            }
+            for(int i=0;i<3;i++){p[GateIn_+i]=(i*341,1584,341,96);p[FireBox+i]=(1632+i*138,1632,138,160);}
             p[LineMap]=(0,720,1024,224);for(int i=0;i<4;i++){p[Lamps+i]=(0,944+i*96,1024,96);p[Sticker+i]=(i*256,1808,256,240);p[Advert+i]=(1024+i%2*512,i/2*720,512,720);}p[WayLeft]=(0,1328,512,128);p[WayRight]=(512,1328,512,128);p[ToTrains]=(0,1456,1024,128);p[FromStreet]=(0,1680,1024,128);p[HowTo]=(1024,1440,608,608);p[Lockers]=(1632,1792,416,256);return p;
         }
         public static float BoardHigh(int number,float wide)=>wide*places[number].H/places[number].W;
@@ -54,7 +61,11 @@ namespace VectorLab.Research
 
         private void HallMetro()
         {
-            Hall(1,7,7,8);const float x=3.6f;SideWall(true,0,D-.03f);Band(0,length);SideWall(false,0,D-.03f);Band(0,length);Back();Band(0,W);
+            Hall(1,7,7,8);
+            Panel(new Vector3(0,0,.01f),Vector3.right,Vector3.up,W,Tall,Vector3.forward,7,1.2f);
+            Put(W*.5f,.02f,1);Plate(0,2.25f,.03f,3.5f,WayRight);
+            Points.Add(new Point(Use.MetroExit,new Vector3(W*.5f,0,.8f),Vector3.back,0));
+            const float x=3.6f;SideWall(true,0,D-.03f);Band(0,length);SideWall(false,0,D-.03f);Band(0,length);Back();Band(0,W);
             // The fence with its gates; behind it the stairs go down to the trains.
             float[] gates={3.0f,3.95f,4.9f,5.85f};
             void Fence(float z0,float z1){Put(x,(z0+z1)*.5f,2);float a=(z1-z0)*.5f;Solid(-a,a,0,1.2f,-.03f,.03f);ghost=true;Box(-a,a,1.10f,1.16f,-.035f,.035f,Ink(Steel));Box(-a,a,.06f,.10f,-.02f,.02f,Ink(Steel));int n=Math.Max(1,(int)(a*2/.13f));for(int i=0;i<=n;i++){float q=-a+a*2*i/n;float r=i%9==0||i==n?.022f:.008f;Box(q-r,q+r,i%9==0||i==n?0:.1f,1.10f,-r,r,Ink(Steel));}ghost=false;}
@@ -98,7 +109,7 @@ namespace VectorLab.Research
 
         private void HallPlatform()
         {
-            float edge=D-MetroLine.Edge,mid=D-MetroLine.Edge*.5f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign%3;ghost=true;
+            float edge=D-MetroLine.Edge,mid=D-MetroLine.Edge*.5f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign;ghost=true;
             // Floor, ceiling with long lights, and walls of tiles. The floor ends at the track.
             Panel(Vector3.zero,Vector3.right,Vector3.forward,W,edge,Vector3.up,1,1.2f);void Over(float x0,float x1,float z0,float z1)=>Panel(new Vector3(x0,Tall,z0),Vector3.right,Vector3.forward,x1-x0,z1-z0,Vector3.down,13,1.2f,1,.62f);
             Over(StairWide,W,0,edge);Over(0,StairWide,0,StairFrom);Over(0,StairWide,StairEnd,edge);

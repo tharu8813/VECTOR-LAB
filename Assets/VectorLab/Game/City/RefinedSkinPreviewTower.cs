@@ -20,10 +20,11 @@ namespace VectorLab.Research
         private AudioSource liftHum;
         private void StepTower(float dt)
         {
-            towerText=null;towerTells=false;footCamera.Carry=0;if(!SpatialCityTower.Here||!SpatialCityTower.Near(foot.Position.X,foot.Position.Z,30)){HumLift(0);return;}
+            towerText=null;towerTells=false;if(!SpatialCityTower.Here||!SpatialCityTower.Near(foot.Position.X,foot.Position.Z,30)){HumLift(0);return;}
             var lift=SpatialCityTower.Lift;SpatialCityTower.Local(foot.Position.X,foot.Position.Z,out float a,out float b);// The doors see whoever stands in them, and whoever walks up to them.
             bool coming=foot.Speed>.3&&Math.Cos(foot.Heading)*SpatialCityTower.Into.x+Math.Sin(foot.Heading)*SpatialCityTower.Into.z>.5,doorway=Math.Abs(a)<SpatialCityTower.Gap+.3f&&b<-SpatialCityTower.Car+.35f&&b>-SpatialCityTower.Core-(coming?1.5f:.35f);
-            lift.Step(dt,doorway);var place=SpatialCityTower.Of(foot.Position.X,footY,foot.Position.Z);bool aboard=place==SpatialCityTower.Place.Lift;if(aboard)footCamera.Carry=(float)lift.Speed;
+            cityLife.FootHigh=footY;cityLife.LiftDriven=cityLife.World.Time+dt*1.5;
+            lift.Step(dt,doorway||cityLife.LiftHeld);var place=SpatialCityTower.Of(foot.Position.X,footY,foot.Position.Z);bool aboard=place==SpatialCityTower.Place.Lift;
             bool hears=aboard||place!=SpatialCityTower.Place.Outside&&lift.Here==(place==SpatialCityTower.Place.Deck?1:0);if(lift.Came&&hears)FootNoise(FootSound.Kind.Bell,.35f);if(lift.Left&&hears)FootNoise(FootSound.Kind.Click,.25f);HumLift(aboard?(float)Math.Abs(lift.Speed/TowerLift.Most):0);
             towerTells=aboard&&lift.Moves;if(towerTells)towerText=(lift.Goal==1?Say("전망대로 올라가는 중","Going up to the deck"):Say("1층으로 내려가는 중","Going down to the hall"))+"  ·  "+(int)Math.Round(lift.Rise)+" m";
         }
@@ -40,7 +41,14 @@ namespace VectorLab.Research
             }
             liftHum.volume=.05f+.14f*share;liftHum.pitch=.75f+.4f*share;if(!liftHum.isPlaying)liftHum.Play();
         }
-        private void ReleaseTower(){scope=null;footCamera.Scope=null;footCamera.Carry=0;towerText=null;HumLift(0);}
+        private void ReleaseTower(){scope=null;footCamera.Scope=null;towerText=null;HumLift(0);}
+        // How high the lift was when the player was last drawn in it; body, feet and view go exactly as far as it went since.
+        private double rodeAt=double.NaN;
+        private void RideLift()
+        {
+            if(!InTower||SpatialCityTower.Of(foot.Position.X,footY,foot.Position.Z)!=SpatialCityTower.Place.Lift){rodeAt=double.NaN;return;}
+            double now=SpatialCityTower.Lift.Rise;if(!double.IsNaN(rodeAt)&&now!=rodeAt){float up=(float)(now-rodeAt);footView.Carry(up);footCamera.Carry(up);}rodeAt=now;
+        }
         // What there is to do in the tower; true while nothing else may be done.
         private bool UseTower(bool pressed)
         {
@@ -96,7 +104,7 @@ namespace VectorLab.Research
             MenuCheckRequire(SpatialCityTower.Here,"The big city");AskFoot();yield return Until(()=>OnFoot&&boardWay==0,9,"Out of the car");if(!OnFoot)yield break;footScript=(default,false);
             Appear(SpatialCityTower.At(0,-20),SpatialCityTower.Into);yield return Wait(1);if(deck){SpatialCityTower.Lift.Set(SpatialCityTower.Way,1);Appear(SpatialCityTower.At(0,-4,SpatialCityTower.High),SpatialCityTower.Into*-1);yield return Until(()=>cityView.TowerShown,20,"The rooms of the tower");yield return Wait(2);yield return Deck();yield break;}yield return Until(()=>cityView.TowerShown,20,"The rooms of the tower");
             footCamera.Turn(20,4);yield return Wait(3);yield return Shot("01-outside");footCamera.Hold=.2f;yield return Walk(0,-13.6f,14,"Up the steps");yield return Shot("02-door");yield return Walk(0,-9.6f,9,"Through the door");MenuCheckRequire(InTower,"In the hall");yield return Wait(1.5f);yield return Shot("03-hall");SetRain(true);weather.Set(SpatialWeather.FrontFor(1),1,1);WeatherJumped();yield return Wait(1.5f);yield return Shot("20-hall-rain");SetRain(false);WeatherJumped();yield return Wait(.5f);foreach(var q in SpatialCityTower.Things)if(q.What==ShopRooms.Use.Staff&&q.Arg==2){Appear(q.At+q.Way*2.6f,q.Way*-1);yield return Wait(1);yield return Shot("21-souvenirs");break;}Appear(SpatialCityTower.At(2.8f,4.2f,SpatialCityTower.Low),SpatialCityTower.Into);yield return Wait(1);yield return Shot("22-model");footCamera.Turn(180,0);yield return Wait(.5f);yield return Shot("23-core");Appear(SpatialCityTower.At(0,-9.1f,SpatialCityTower.Low),SpatialCityTower.Into);yield return Wait(1);
-            footCamera.Turn(120,0);yield return Wait(.5f);yield return Shot("04-hall-back");yield return Walk(0,-2.8f,12,"To the lift");yield return Wait(.3f);MenuCheckRequire(towerText!=null,"A button at the lift");yield return Shot("05-call");yield return Press();yield return Until(()=>SpatialCityTower.Lift.Passes,5,"The doors open");yield return Walk(0,.3f,8,"Into the cabin");
+            footCamera.Turn(120,0);yield return Wait(.5f);yield return Shot("04-hall-back");yield return Walk(0,-2.8f,12,"To the lift");yield return Wait(.3f);MenuCheckRequire(towerText!=null||SpatialCityTower.Lift.Here==0&&SpatialCityTower.Lift.Passes,"A button at the lift");yield return Shot("05-call");if(!(SpatialCityTower.Lift.Here==0&&SpatialCityTower.Lift.Passes))yield return Press();yield return Until(()=>SpatialCityTower.Lift.Here==0&&SpatialCityTower.Lift.Passes,45,"The doors open");yield return Walk(0,.3f,8,"Into the cabin");
             footCamera.Behind(foot.Heading);footCamera.Hold=1e6f;yield return Wait(.5f);yield return Shot("06-cabin");yield return Press();yield return Until(()=>SpatialCityTower.Lift.Moves,12,"It sets off");double from=footY;yield return Until(()=>SpatialCityTower.Lift.Rise>22,15,"It goes up");MenuCheckRequire(footY-from>20&&Math.Abs(footY-SpatialCityTower.Top.y-SpatialCityTower.Low-SpatialCityTower.Lift.Rise)<.2,"The player goes along: "+(footY-from));
             yield return Shot("07-rising");yield return Until(()=>SpatialCityTower.Lift.Rise>55,15,"Higher");yield return Shot("08-higher");footCamera.Turn(180,0);yield return Wait(.3f);yield return Shot("09-cabin-door");yield return Until(()=>SpatialCityTower.Lift.Here==1&&SpatialCityTower.Lift.Passes,20,"Up there");footCamera.Hold=.2f;yield return Walk(0,-4f,9,"Out on the deck");
             MenuCheckRequire(SpatialCityTower.Of(foot.Position.X,footY,foot.Position.Z)==SpatialCityTower.Place.Deck,"On the deck");yield return Shot("10-deck");

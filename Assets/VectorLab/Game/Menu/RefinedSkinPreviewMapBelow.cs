@@ -75,7 +75,7 @@ namespace VectorLab.Research
             var track=MetroTrack.Current;if(track==null)return;string name,more;string Soon(double t)=>Math.Max(1,(int)Math.Ceiling(t)).ToString(CultureInfo.InvariantCulture);
             if(Riding)
             {
-                track.Train(rideTrain,MetroNow,out int stop,out double since,out _);bool stands=since<MetroLine.Stands;int to=stands?stop:(stop+1)%3;double left=((track.Due[to]-track.Due[stop]-since)%track.Loop+track.Loop)%track.Loop;
+                track.Train(rideTrain,MetroNow,out int stop,out double since,out _);bool stands=since<MetroLine.Stands;int to=stands?stop:(stop+1)%track.Stops.Length;double left=((track.Due[to]-track.Due[stop]-since)%track.Loop+track.Loop)%track.Loop;
                 name=MetroLine.Name(to,PlayerKorean);more=stands?Say("이번 역  ·  정차 중","This stop"):Say("다음 역  ·  "+Soon(left)+"초 뒤 도착","Next stop  ·  in "+Soon(left)+" s");
             }
             else if(indoor?.Site!=null&&indoor.Site.Sunk){int stop=MetroLine.Stop(indoor.Site);double wait=MetroLine.Wait(track.Since(stop,MetroNow),track.Round);name=MetroLine.Name(stop,PlayerKorean);more=wait<=0?Say("열차가 서 있습니다","The train is here"):Say("다음 열차  "+Soon(wait)+"초","Next train  "+Soon(wait)+" s");}

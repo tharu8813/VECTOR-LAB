@@ -139,7 +139,7 @@ namespace VectorLab
         // No ground lies over the stairs to the trains, but there is some beside them.
         private static void Open()
         {
-            var wells=SpatialCityVenues.Wells();Require(wells.Length==3+SpatialCityEntrances.All.Length,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
+            var wells=SpatialCityVenues.Wells();Require(wells.Length==SpatialCityEntrances.All.Length,"Stairs into the ground: "+wells.Length);var over=new int[wells.Length];var beside=new int[wells.Length];
             foreach(var piece in SpatialCityScenery.CreateMeshes())
             {
                 var v=piece.Mesh.Vertices;var t=piece.Mesh.High;for(int i=0;i<t.Length;i+=3)
@@ -153,7 +153,7 @@ namespace VectorLab
         // The ways down at the crossings: every one can be walked from the street to the passage and back, and leads to a gate one can stand at.
         public static void Entrances()
         {
-            Require(SpatialCityEntrances.All.Length==0,"The small town has none");SpatialCity.Use(SpatialCity.Plan.Seoul);
+            Require(SpatialCityEntrances.All.Length==2*MetroLine.Count,"Two exits per town station");SpatialCity.Use(SpatialCity.Plan.Seoul);
             try
             {
                 var all=SpatialCityEntrances.All;Require(all.Length>=4,"Ways down in the city: "+all.Length);var field=SpatialCityScenery.CreateField();var track=MetroTrack.Current;double nearest=99;string log="";
@@ -184,7 +184,7 @@ namespace VectorLab
         // Down to the trains and up again; the ground leaves the stairs open, and the train and the doors fit together.
         private static void Under(SpatialCityVenues.Site s,Indoor house)
         {
-            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Down&&!top.Up&&low.Up&&!low.Down&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public<6,F($"One storey over the ground: {s.Public:F2}"));
+            var top=house.Rooms[0];var low=house.Rooms[1];Require(top.Corner.y+top.Tall<0&&top.Down&&!top.Up&&low.Up&&!low.Down&&low.Corner.y<-3,F($"The platform lies under the street: {low.Corner.y:F2}"));Require(s.Public==0,F($"No storey over the ground: {s.Public:F2}"));
             double y=top.Corner.y;double Ground(double x,double z){double f=house.Floor(x,y,z);return double.IsNaN(f)?SpatialCityScenery.Base:f;}
             var world=new FootWorld(Ground,SpatialCityScenery.CreateField()){House=house};var from=top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.8f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(-top.Into.z,-top.Into.x));
             void Go(Vector3 to,float seconds){for(int i=0;i<seconds*120;i++){var d=new Game.Traffic.TrafficVector(to.x,to.z)-p.Position;world.Gather(p.Position,new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1});p.Step(d.Length<.15?default:d.Normalized,false,world);y=Ground(p.Position.X,p.Position.Z);}}

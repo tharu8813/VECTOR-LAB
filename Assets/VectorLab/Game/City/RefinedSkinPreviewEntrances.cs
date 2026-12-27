@@ -23,6 +23,25 @@ namespace VectorLab.Research
             if(FootSwapping||footY>-1.5)return;var e=SpatialCityEntrances.Of(foot.Position.X,footY,foot.Position.Z);if(e==null||Riding)return;
             e.Local(foot.Position.X,foot.Position.Z,out _,out float ahead);if(ahead>SpatialCityEntrances.Leaves){goingTo=e;BeginFade();}
         }
+        private void ExitPanel()
+        {
+            var station=indoor.Site;
+            Panel(MetroLine.Name(MetroLine.Stop(station),PlayerKorean),()=>
+            {
+                foreach(var e in SpatialCityEntrances.All)
+                {
+                    if(e.Station!=station)continue;
+                    string label=Say(e.Number+"번 출구","Exit "+e.Number);
+                    var direction=e.AlongZ?(e.Way>0?Say("북쪽","North"):Say("남쪽","South")):(e.Way>0?Say("동쪽","East"):Say("서쪽","West"));
+                    Button(label,direction,()=>
+                    {
+                        ClosePanel();
+                        StartCoroutine(Fade(label,.6f,()=>{Appear(e.At(0,8,-SpatialCityEntrances.Deep),-e.Into);cameraSnap=true;},FootSound.Kind.Bell));
+                    });
+                }
+                Close();
+            });
+        }
         private void ComeToGates()
         {
             arrivesLate=Time.unscaledTime+4;foreach(var t in HouseOf(goingTo.Station).Things)if(t.What==ShopRooms.Use.GateIn&&t.Arg==0){Appear(t.At-t.Way*.9f,t.Way);cameraSnap=true;return;}

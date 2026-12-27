@@ -16,8 +16,10 @@ namespace VectorLab.Research
             public int Who;
             public Person Out;
             // Somebody beside them.
-            public bool Company=>Who%5<2&&Kind!=Kind.Van;
-            public bool Empty=>Owned||Out!=null&&Out.Boarding<0;
+            public bool Company=>Who%5<2&&Kind!=Kind.Van&&Kind!=Kind.Taxi;
+            // Nobody leaves a taxi alone in the street: its driver waits in it.
+            public bool Manned=>!Owned||Kind==Kind.Taxi&&!Crumpled;
+            public bool Empty=>!Manned||Out!=null&&Out.Boarding<0;
         }
         public sealed partial class Person
         {
@@ -56,7 +58,7 @@ namespace VectorLab.Research
                 if(car.Out!=null||car.Loose||car.Body.Driver==null)continue;var e=car.Body.Driver.Errand;
                 if(e==null||e.Now!=TrafficErrand.Phase.Stay||e.Asked||World.Time<e.Until-e.Stay+1.2)continue;
                 if(!Clear(car,9))continue;e.Asked=true;if(trips.Next()<(e.Purpose=="Kerb"?.15:0)||car.Crumpled)continue;
-                Person p=null;foreach(var q in People)if(q.Doing==Doing.Aboard&&q.Ride==null){p=q;break;}
+                Person p=null;foreach(var q in People)if(q.Doing==Doing.Aboard&&q.Ride==null&&q.Cab==null&&!q.Tours){p=q;break;}
                 if(p==null)continue;
                 p.Look=car.Who;p.Ride=car;car.Out=p;p.Left=car.Body.Position;p.Leaving=true;p.Returning=false;p.Boarding=p.BoardingBefore=0;p.Lost=0;p.Path.Clear();e.Until=double.PositiveInfinity;
                 if(!Errands(p,e)){Aboard(p);e.Until=World.Time+e.Stay;continue;}
@@ -92,7 +94,7 @@ namespace VectorLab.Research
                 if(looks){UnderBonnet(p,car,false);p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}else Round(p,car,wide+.55,true);return true;
             }
             // From an open car park ahead out of the row and through the gap in the hedge to the street.
-            bool yard=e.Purpose=="Park";int lot=yard?SpatialCityParking.Of(car.Body.Position.X,car.Body.Position.Z):-1;if(yard&&lot<0)return false;
+            bool yard=Equals(e.Purpose,"Park");int lot=yard?SpatialCityParking.Of(car.Body.Position.X,car.Body.Position.Z):-1;if(yard&&lot<0)return false;
             var gate=default(TrafficVector);var aisle=default(TrafficVector);if(yard){var s=SpatialCityParking.Sites[lot];gate=new TrafficVector(s.X1+1.2,s.Middle);aisle=new TrafficVector(s.X1-3.6,s.Middle);}
             var beside=At(car,-wide-.45,car.Body.Length*.5+.9);
             var kerb=yard?gate:Pavement(At(car,wide+1.8,-car.Body.Length*.5));var b=SpatialCity.BlockAt(kerb.X,kerb.Z);if(b==null)return false;

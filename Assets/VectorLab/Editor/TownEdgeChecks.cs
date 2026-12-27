@@ -44,7 +44,7 @@ namespace VectorLab
         }
         private static void Edge()
         {
-            var far=SpatialCityScenery.Buildings.Where(h=>!h.Solid).ToList();var whole=far.Where(h=>h.From==0).ToList();
+            var far=SpatialCityScenery.Buildings.Where(h=>!h.Solid&&h.Venue==null).ToList();var whole=far.Where(h=>h.From==0).ToList();
             int low=whole.Count(h=>h.Floors<=5),middle=whole.Count(h=>h.Floors>5&&h.Floors<14),tall=far.Count(h=>h.Floors>=14),fronts=whole.Count(h=>h.Shops!=0),styles=far.Select(h=>h.Style).Distinct().Count();
             foreach(var h in far)foreach(double x in new[]{h.X0,h.X1})foreach(double z in new[]{h.Z0,h.Z1})
                 Require(SpatialCity.RingAt(x,z,out _,out _,out _)>50,F($"A house of the far town stands at the ring: {x:F0} {z:F0}"));

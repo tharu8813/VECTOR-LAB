@@ -103,6 +103,7 @@ namespace VectorLab.Research
         // At once at the height of where it is put.
         // Carried along in something that moves; everything here is told in its own numbers.
         public void Ride(Transform by){if(root!=null&&root.transform.parent!=by)root.transform.SetParent(by,false);}
+        public void Carry(float up)=>stance.Carry(up);
         public void Settle(){stance.Reset();ease.Reset();stood=0;idle=TownPeople.Kind.Idle;}
         public FootSteps Steps()=>new FootSteps(all,who);
         private CarBoarding boarding;

@@ -13,7 +13,7 @@ namespace VectorLab.Research
         private Wagon[] wagons;
         private readonly GameObject[] platformLeaves=new GameObject[2];
         private GameObject platformLamps;
-        private readonly Mesh[] wagonMeshes=new Mesh[MetroLine.Cars],leafMeshes=new Mesh[MetroLine.Cars*2],edgeMeshes=new Mesh[2],lampMeshes=new Mesh[4],wordMeshes=new Mesh[MetroLine.Cars*6];
+        private readonly Mesh[] wagonMeshes=new Mesh[MetroLine.Cars],leafMeshes=new Mesh[MetroLine.Cars*2],edgeMeshes=new Mesh[2],lampMeshes=new Mesh[4],wordMeshes=new Mesh[MetroLine.Cars*2*MetroLine.Count];
         private Mesh foldMesh;
         private System.Threading.Tasks.Task<SpatialDrivingRoadPreset.SurfaceMesh[]> wagonWork;
         private List<(GameObject Item,Vector3 Middle)> tunnel;
@@ -58,7 +58,7 @@ namespace VectorLab.Research
             {
                 metroLife=new MetroLife(metro,MetroNow);metroStepped=MetroNow;cityLife?.WentDown.Clear();
                 // Those who leave go on in the street; those who come from there are the ones one saw on the stairs.
-                var stops=metro.Stops;metroLife.Up=(stop,x,z,heading,look)=>{var s=stops[stop];var at=s.At((float)x,(float)z);var way=s.Right*(float)Math.Cos(heading)+s.Into*(float)Math.Sin(heading);cityLife?.ComeUp(new TrafficVector(at.x,at.z),Math.Atan2(way.z,way.x),look);};
+                var stops=metro.Stops;metroLife.Up=(stop,x,z,heading,look)=>{var s=stops[stop];var at=SpatialCityEntrances.Exit(s,2).At(0,-.7f);var way=s.Out;cityLife?.ComeUp(new TrafficVector(at.x,at.z),Math.Atan2(way.z,way.x),look);};
             }
             if(cityLife!=null&&cityLife.WentDown.Count>0){foreach(var (from,look) in cityLife.WentDown){int stop=Array.IndexOf(metro.Stops,from);if(stop>=0)metroLife.Arrive(stop,look);}cityLife.WentDown.Clear();}
             double now=MetroNow,dt=now-metroStepped;if(dt<0||dt>2){metroStepped=now;dt=0;}
@@ -76,7 +76,7 @@ namespace VectorLab.Research
             for(int i=0;i<indoor.Things.Count;i++)indoor.Things[i].Taken=metroLife!=null&&metroLife.Taken(rideTrain,rideCar,i);
             cityView.Walker=null;cityView.PlayersDoor=-1;footView.Indoors(cityView.ShopGlow*CityView.TrainShare,CityView.DayBelow);
             if(carrier==null){carrier=new GameObject("Carried").transform;carrier.SetParent(transform,false);}footView.Ride(carrier);PlaceCarrier(MetroNow);if(walkTo==null&&seatOn==null&&MetroLine.Next(rideCar,a)!=rideCar){Change(MetroLine.Next(rideCar,a));r=indoor.Rooms[0];r.Local(foot.Position.X,foot.Position.Z,out a,out b);indoor.ShutDoors(!open);}
-            int next=since<MetroLine.Stands?stop:(stop+1)%3;double left=metro.Run[stop]-(since-MetroLine.Stands);int say=since<MetroLine.Stands?stop*2:left<11?next*2+1:next*2+8;
+            int next=since<MetroLine.Stands?stop:(stop+1)%metro.Stops.Length;double left=metro.Run[stop]-(since-MetroLine.Stands);int say=since<MetroLine.Stands?stop*2:left<11?next*2+1:next*2+2*MetroLine.Count;
             if(say!=rideSaid)
             {
                 if(rideSaid>=0&&since>=MetroLine.Stands){if(left<11){Announce(MetroSay.This,next);Toast(UiIcon.Mark,Say("이번 역은 ","This is ")+MetroLine.Name(next,PlayerKorean)+Say("입니다 · 내리실 문은 오른쪽"," · doors open on the right"));}else{Announce(MetroSay.Next,next);Toast(UiIcon.Mark,Say("다음 역은 ","Next stop: ")+MetroLine.Name(next,PlayerKorean)+Say("입니다",""));}}
@@ -124,7 +124,7 @@ namespace VectorLab.Research
             var eye=transform.InverseTransformPoint(drivingCamera.transform.position);if(!MakeTrains())return;bool low=eye.y<.5f||Below;
             for(int t=0;t<metro.Trains;t++)
             {
-                double s=metro.Train(t,time,out int stop,out double since,out _);float open=MetroLine.Open(since)*(MetroLine.DoorHalf-.03f);int says=since<MetroLine.Stands+4?stop:3+stop;
+                double s=metro.Train(t,time,out int stop,out double since,out _);float open=MetroLine.Open(since)*(MetroLine.DoorHalf-.03f);int says=since<MetroLine.Stands+4?stop:MetroLine.Count+stop;
                 for(int c=0;c<MetroLine.Cars;c++)
                 {
                     var w=wagons[t*MetroLine.Cars+c];var p=metro.Car(s,c);bool seen=low&&(p.At-eye).sqrMagnitude<130*130;if(w.Root.activeSelf!=seen)w.Root.SetActive(seen);if(!seen)continue;
@@ -132,7 +132,7 @@ namespace VectorLab.Research
                 }
             }
             // The doors and lamps of the platform that is nearest.
-            int near=0;float best=float.MaxValue;for(int i=0;i<3;i++){float d=(metro.Stops[i].Middle-new Vector3(eye.x,0,eye.z)).sqrMagnitude;if(d<best){best=d;near=i;}}
+            int near=0;float best=float.MaxValue;for(int i=0;i<metro.Stops.Length;i++){float d=(metro.Stops[i].Middle-new Vector3(eye.x,0,eye.z)).sqrMagnitude;if(d<best){best=d;near=i;}}
             double u=metro.Since(near,time);{var site=metro.Stops[near];float open=MetroLine.Open(u)*(MetroLine.DoorHalf-.03f);bool seen=low&&best<90*90;var turn=Quaternion.LookRotation(site.Into);for(int i=0;i<2;i++){var g=platformLeaves[i];if(g.activeSelf!=seen)g.SetActive(seen);g.transform.localPosition=site.At(site.PlatformWide*.5f+(i==0?-open:open),site.HallDeep-MetroLine.Edge,site.LevelY(1));g.transform.localRotation=turn;}
             if(platformLamps.activeSelf!=seen)platformLamps.SetActive(seen);platformLamps.transform.localPosition=site.At(0,0,site.LevelY(1));platformLamps.transform.localRotation=turn;var says=lampMeshes[MetroLine.Says(u,metro.Round)];var shown=platformLamps.GetComponent<MeshFilter>();if(shown.sharedMesh!=says)shown.sharedMesh=says;}
             if(tunnel!=null)foreach(var t in tunnel){bool seen=low&&(t.Middle-eye).sqrMagnitude<170*170;if(t.Item.activeSelf!=seen)t.Item.SetActive(seen);}
@@ -144,7 +144,7 @@ namespace VectorLab.Research
         private static Mesh Lit(MapBuilder b,string name)=>Lit(b.ToMesh(),name);
         private static Mesh Lit(SpatialDrivingRoadPreset.SurfaceMesh m,string name){var mesh=new Mesh{name=name};if(m.Vertices.Length>65000)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;mesh.vertices=m.Vertices;mesh.normals=m.Normals;mesh.SetUVs(0,m.Uv);mesh.SetTriangles(m.High,0);mesh.RecalculateBounds();return mesh;}
         private GameObject BoardThing(string name,Mesh mesh){var g=RoomThing(name,mesh);if(cityView?.MetroLook!=null)g.GetComponent<MeshRenderer>().sharedMaterial=cityView.MetroLook;return g;}
-        private Mesh Words(int car,int says){int k=car*6+says;return wordMeshes[k]!=null?wordMeshes[k]:wordMeshes[k]=Lit(MetroTrain.Boards(car,says),"Wagon boards");}
+        private Mesh Words(int car,int says){int k=car*2*MetroLine.Count+says;return wordMeshes[k]!=null?wordMeshes[k]:wordMeshes[k]=Lit(MetroTrain.Boards(car,says),"Wagon boards");}
         // The cars and the light in them are worked out beside the game; false until they are there.
         private bool MakeTrains()
         {
@@ -201,7 +201,7 @@ namespace VectorLab.Research
         {
             int stop=metro?.Stop(indoor.Site)??-1;if(stop<0)return;double since=metro.Since(stop,MetroNow);
             if(MetroLine.Boards(since)){Toast(UiIcon.Mark,Say("문이 열렸습니다 · 안으로 걸어 들어가세요","The doors are open · walk in"));return;}
-            Toast(UiIcon.Mark,Say("다음 열차 · ","Next train · ")+MetroLine.Name((stop+1)%3,PlayerKorean)+Say(" 방면 · "," · ")+Math.Ceiling(MetroLine.Wait(since,metro.Round)).ToString("0")+Say("초 뒤"," s"));
+            Toast(UiIcon.Mark,Say("다음 열차 · ","Next train · ")+MetroLine.Name((stop+1)%metro.Stops.Length,PlayerKorean)+Say(" 방면 · "," · ")+Math.Ceiling(MetroLine.Wait(since,metro.Round)).ToString("0")+Say("초 뒤"," s"));
         }
         private string StationName(SpatialCityVenues.Site s)=>MetroLine.Name(MetroLine.Stop(s),PlayerKorean);
     }

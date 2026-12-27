@@ -212,7 +212,7 @@ namespace VectorLab.Research
         }
         private static void Lamp(Vector3 foot,Vector3 way,float tall,float reach)
         {
-            if(SpatialCityStation.Clear(foot.x,foot.z))return;
+            if(SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityStation.Of(foot.x,foot.z,.41)>=0)return;
             var l=new Lantern(foot,way,tall,reach);var lamp=Pole(foot,.09f,LampLimit);lamp.Lantern=lanterns.Count;lanterns.Add(l);
             lamp.Rods.Add((foot,foot+Vector3.up*(tall-.2f),.095f,.06f));lamp.Rods.Add((foot+Vector3.up*(tall-.3f),l.Head+Vector3.up*.06f,.05f,.04f));
         }
@@ -307,6 +307,9 @@ namespace VectorLab.Research
         // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
         // draw little that they do not see. Light ones stay whole: more pieces cost time as well.
         private const int Cuts=4,MostTriangles=5000;
+        // How many faces were set apart from another in the same plane; off only for a check that counts them.
+        public static int Apart{get;private set;}
+        internal static bool Layered=true;
         // Seen through: what lies over what depends on the order in one mesh.
         private static bool Whole(Part part)=>part==Part.Wear||part==Part.ShopGlass;
         private static float ReachOf(Part part)
@@ -353,6 +356,9 @@ namespace VectorLab.Research
                 // Iron grate around the foot of a street tree.
                 float grate=h<5.2f?.38f:.55f;On(Part.Dark,t.Foot.x,t.Foot.z).Box(t.Foot.x-grate,t.Foot.x+grate,Base,Base+.012f,t.Foot.z-grate,t.Foot.z+grate);
             }
+            // Faces of all materials that lie in one plane, over the borders of the tiles as well.
+            var every=new List<MapBuilder>();foreach(var pair in made)foreach(var cell in pair.Value)if(cell!=null&&cell.Corners>0)every.Add(cell);
+            Apart=Layered?MapBuilder.Settle(every):0;
             var list=new List<Piece>();foreach(var pair in made)
             {
                 var part=(Part)(pair.Key%100);bool far=pair.Key/100>=2000;int from=list.Count;Gather(pair.Value,0,0,Cuts);
@@ -376,7 +382,7 @@ namespace VectorLab.Research
                     if(shares!=null){mine??=new List<Share>();foreach(var s in shares)mine.Add(new Share(s.Stand,s.First+all.Corners,s.Count));}
                     all.Append(cell);
                 }
-                if(all!=null)list.Add(new Piece{Mesh=all.ToMesh(),Shares=mine});
+                if(all!=null){if(!Layered||own)all.Settled();}if(all!=null)list.Add(new Piece{Mesh=all.ToMesh(),Shares=mine});
             }
         }
         public static readonly Part[] StandParts={Part.Metal,Part.Lamp,Part.SignalBox,Part.RoadSign,Part.Street,Part.GuideSign};

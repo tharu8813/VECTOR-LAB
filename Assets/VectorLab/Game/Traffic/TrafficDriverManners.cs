@@ -168,7 +168,20 @@ namespace VectorLab.Game.Traffic
 
         // ---- a stop on the way ----
 
-        public bool Free=>Errand==null&&!changing&&!Passing&&Car.Claim<0&&wantedSide==0&&!NextIsNeighbour&&!CurrentLane.IsConnector;
+        public bool Free=>Errand==null&&!changing&&!Passing&&wantedSide==0&&(CurrentLane.Loops||Car.Claim<0&&!NextIsNeighbour&&!CurrentLane.IsConnector);
+        // From now on to that lane, whatever they had in mind; -1: wherever they like.
+        public void Head(int lane)
+        {
+            FixedDestination=lane;if(lane<0||lane==Car.Lane)return;Destination=lane;if(OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8)return;Plan(true);
+        }
+        // Has been standing at the end of that way for a while.
+        public void Stands(TrafficErrand errand)
+        {
+            errand.Now=TrafficErrand.Phase.Stay;errand.Until=world.Time+errand.Stay;Errand=errand;var at=errand.In[errand.In.Length-1];Car.Position=at;Car.Heading=(at-errand.In[errand.In.Length-2]).Angle;Car.Speed=Car.Acceleration=Car.YawRate=Car.SteerAngle=0;
+            Car.Lane=errand.Lane;Car.Claim=Car.NextConnector=-1;Car.LaneDistance=world.Network.Lanes[errand.Lane].Project(at,out double lateral);Car.LaneOffset=lateral;Car.Aside=true;route.Clear();route.Add(errand.Lane);routeIndex=0;
+        }
+        // Up to the next place in a row of those who wait.
+        public void MovesUp(TrafficVector[] line){Errand.In=line;Errand.At=0;Errand.Now=TrafficErrand.Phase.In;}
         public bool Send(TrafficErrand errand)
         {
             if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/3.4+7)return false;
