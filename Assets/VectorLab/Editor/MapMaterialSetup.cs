@@ -23,7 +23,7 @@ namespace VectorLab
             if(assetPath.StartsWith(Street,StringComparison.Ordinal))
             {
                 var picture=(TextureImporter)assetImporter;bool bumps=assetPath.Contains("Normal");picture.textureType=bumps?TextureImporterType.NormalMap:TextureImporterType.Default;picture.sRGBTexture=!bumps&&!assetPath.Contains("Mask");
-                picture.npotScale=TextureImporterNPOTScale.None;picture.maxTextureSize=4096;picture.anisoLevel=4;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;
+                picture.npotScale=TextureImporterNPOTScale.ToLarger;picture.maxTextureSize=4096;picture.anisoLevel=4;picture.textureCompression=TextureImporterCompression.CompressedHQ;return;
             }
             if(assetPath.StartsWith(Seoul,StringComparison.Ordinal))
             {

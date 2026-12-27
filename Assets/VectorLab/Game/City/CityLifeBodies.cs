@@ -24,6 +24,8 @@ namespace VectorLab.Research
         public int BodiesReady{get{int n=0;foreach(var r in rigs)if(r.Ready)n++;return n;}}
         public IReadOnlyList<TownRig> Bodies=>active;
         public string BodyTrouble{get;private set;}
+        // How long the ticks so far waited for the bodies, ms.
+        public double BodiesWaitedMs{get;private set;}
         // Builds that many bodies in the background; they turn up as they get ready.
         public void GiveBodies(RefinedSpatialRoad road,SpatialObstacleField field,int count,bool wait=false)
         {
@@ -149,7 +151,7 @@ namespace VectorLab.Research
         }
         private void EndBodies(RefinedSpatialDrivingSession player)
         {
-            if(active.Count==0)return;if(Threads)crew.Finish();
+            if(active.Count==0)return;long from=System.Diagnostics.Stopwatch.GetTimestamp();if(Threads)crew.Finish();BodiesWaitedMs+=(System.Diagnostics.Stopwatch.GetTimestamp()-from)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             for(int i=active.Count-1;i>=0;i--)
             {
                 var rig=active[i];if(rig.Failure!=null){Retire(rig.Car);continue;}

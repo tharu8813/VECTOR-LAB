@@ -55,6 +55,7 @@ namespace VectorLab.Research
         // are bit-identical with or without it; null keeps the managed path.
         public static IFaceSweepPrefilter DefaultFaceSweepPrefilter { get; set; }
         public static IAxialForceKernel DefaultAxialForceKernel { get; set; }
+        public static IBendForceKernel DefaultBendForceKernel { get; set; }
         // Registered by Unity Burst, never selected implicitly.
         public static IAxialGeometryKernel ExperimentalAxialGeometryKernel { get; set; }
         // Guide links at 10x the research stiffness (1.2 MN/m, about a real
@@ -153,7 +154,7 @@ namespace VectorLab.Research
                 initialParkingLeft:initialParkingLeft,initialParkingRight:initialParkingRight,experimentalSlidingGrip:experimentalSlidingGrip,experimentalSlidingGripAssist:experimentalSlidingGripAssist,experimentalLsdCondition:experimentalLsdCondition,initialLsdCondition:initialLsdCondition,experimentalDriftMode:experimentalDriftMode,startInDriftMode:startInDriftMode,obstacles:obstacles,car:Car);
             Rig.Solver.SkipUnchangedContactSweeps=optimizeContacts;
             Rig.Solver.ReusePristineAxialStrain=reusePristineAxialStrain;
-            Rig.Solver.AxialForceKernel=DefaultAxialForceKernel;
+            Rig.Solver.AxialForceKernel=DefaultAxialForceKernel;Rig.Solver.BendForceKernel=DefaultBendForceKernel;
             if(optimizeContacts&&DefaultFaceSweepPrefilter!=null)Rig.Solver.FaceSweepPrefilter=DefaultFaceSweepPrefilter;
             int minimum=Rig.Solver.MinimumMaterialSubsteps(Dt/RefinedUnsprungSuspension.CouplingSlices);
             if(minimum<=0||minimum>1024/RefinedUnsprungSuspension.CouplingSlices)

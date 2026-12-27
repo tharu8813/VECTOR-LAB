@@ -29,6 +29,8 @@ namespace VectorLab.Research
             public bool Swing;
             // The first lamp of the map stands beside the car; the lamps throw no shadows.
             public bool Lamp,Plain;
+            // What it costs to look into each of eight directions from there, one after the other. Only when asked for by name.
+            public bool Round;
         }
         private static readonly Stop[] Stops=
         {
@@ -55,6 +57,12 @@ namespace VectorLab.Research
             new Stop{Name="59-centre",Map=SpatialMap.Seoul,Eye=new Vector3(996,2,25),Aim=new Vector3(1040,5,28)},
             new Stop{Name="60-lanes",Map=SpatialMap.Seoul,Eye=new Vector3(630,1.7f,176),Aim=new Vector3(665,4,177.5f)},
             new Stop{Name="61-drive",Map=SpatialMap.Seoul,Eye=new Vector3(560,1.7f,23),Aim=new Vector3(600,2.5f,23.6f),Fly=new Vector3(830,0,0)},
+            new Stop{Name="70-round-start",Map=SpatialMap.Seoul,Round=true,Car=true,Eye=new Vector3(0,2,-6),Aim=new Vector3(0,2,0)},
+            new Stop{Name="71-round-avenue",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(-12,2.2f,200),Aim=new Vector3(-12,2.2f,260)},
+            new Stop{Name="72-round-hill",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(-12,2.2f,436),Aim=new Vector3(-12,2.2f,520)},
+            new Stop{Name="73-round-old-west",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(560,2,23),Aim=new Vector3(600,2,23)},
+            new Stop{Name="74-round-old-centre",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(976,2,60),Aim=new Vector3(976,2,130)},
+            new Stop{Name="75-round-old-street",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(907,2.3f,-58),Aim=new Vector3(940,2.3f,-58)},
             new Stop{Name="55-street-far",Map=SpatialMap.Seoul,Eye=new Vector3(850,2,-61.6f),Aim=new Vector3(930,5,-60)},
             new Stop{Name="01-store",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,3.6f,-55)},
             new Stop{Name="02-avenue",Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
@@ -106,7 +114,7 @@ namespace VectorLab.Research
             var recorders=new List<ProfilerRecorder>();foreach(string name in Counted)recorders.Add(ProfilerRecorder.StartNew(name=="GC Allocated In Frame"||name.EndsWith("Bytes",StringComparison.Ordinal)&&name[0]=='V'?ProfilerCategory.Memory:ProfilerCategory.Render,name));
             foreach(var stop in Stops)
             {
-                if(wanted!=null&&!wanted.Contains(stop.Name)&&!wanted.Contains(stop.Name.Substring(0,2)))continue;
+                if(wanted!=null&&!wanted.Contains(stop.Name)&&!wanted.Contains(stop.Name.Substring(0,2))||wanted==null&&stop.Round)continue;
                 if(ready!=stop.Map)
                 {
                     spatialMap=stop.Map;ResetPreview();PausePreview();for(int i=0;i<480;i++)StepDrivingForSmoke(false,false,false,0,null,null);
@@ -131,6 +139,8 @@ namespace VectorLab.Research
                     yield return null;time+=Time.unscaledDeltaTime;FrameTimingManager.CaptureFrameTimings();
                     if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;cpu+=frameTimings[0].cpuMainThreadFrameTime;told++;}
                 }
+                if(GraphicsMemory.Wanted)Debug.Log(stop.Name+"\n"+GraphicsMemory.Report());
+                if(stop.Round)yield return LookRound(stop.Name,recorders);
                 if(stop.Fly!=Vector3.zero)yield return FlyAlong(stop.Name,stop.Fly);
                 if(stop.Swing)yield return SwingRound(stop.Name);
                 WhatIsAt(stop.Name);
@@ -169,6 +179,24 @@ namespace VectorLab.Research
                 }
                 hits.Sort((a,b)=>a.Item1.CompareTo(b.Item1));var text=new System.Text.StringBuilder($"VECTOR LAB TOUR PICK | {name} {spots[s]},{spots[s+1]}");for(int i=0;i<Math.Min(6,hits.Count);i++)text.Append(hits[i].Item2);Debug.Log(text);
             }
+        }
+        private System.Collections.IEnumerator LookRound(string name,List<ProfilerRecorder> recorders)
+        {
+            var eye=cityEye;var way=cityAim-cityEye;
+            for(int k=0;k<8;k++)
+            {
+                cityAim=eye+Quaternion.Euler(0,k*45,0)*way;float turned=0;for(int i=0;i<24;i++){yield return null;turned=Mathf.Max(turned,Time.unscaledDeltaTime*1000);}
+                double gpu=0,main=0,render=0,sum=0;int told=0;var markers=FrameMarkers.FromCommandLine();
+                for(int i=0;i<36;i++)
+                {
+                    yield return null;sum+=Time.unscaledDeltaTime*1000;markers?.Frame();FrameTimingManager.CaptureFrameTimings();
+                    if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;main+=frameTimings[0].cpuMainThreadFrameTime-frameTimings[0].cpuMainThreadPresentWaitTime;render+=frameTimings[0].cpuRenderThreadFrameTime;told++;}
+                }
+                var d=(cityAim-eye).normalized;string counts="";for(int i=0;i<Counted.Length;i++)if(recorders[i].Valid&&recorders[i].LastValue>0)counts+=FormattableString.Invariant($" {Counted[i].Replace(" Count","").Replace(" Bytes"," MB")} {(Counted[i].EndsWith("Bytes",StringComparison.Ordinal)?recorders[i].LastValue/1048576.0:recorders[i].LastValue):F0}");
+                Debug.Log(FormattableString.Invariant($"VECTOR LAB TOUR ROUND | {name} | towards {d.x:F1} {d.z:F1} | ms {sum/36:F2} gpu {gpu/Math.Max(1,told):F2} main {main/Math.Max(1,told):F2} render {render/Math.Max(1,told):F2}, longest while turning {turned:F0} | card holds {(VideoMemory.Look(out var held)?held.Used/1048576.0:0):F0} MB, computer {VideoMemory.Outside/1048576.0:F0} MB |{counts}"));
+                if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}
+            }
+            cityAim=eye+way;
         }
         // Swings the eye round and back, and tells how much the still picture then goes on changing: at most in one frame, and in all.
         private System.Collections.IEnumerator FlyAlong(string name,Vector3 way)

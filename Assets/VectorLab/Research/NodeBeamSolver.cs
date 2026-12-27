@@ -44,7 +44,7 @@ namespace VectorLab.Research
             { LeftBeam = leftBeam; RightBeam = rightBeam; Stiffness = stiffness; YieldAngle = yieldAngle; PlasticRate = plasticRate; Damping = damping; }
         }
 
-        private readonly struct BendJoint
+        public readonly struct BendJoint
         {
             public readonly BendSpec Spec;
             public readonly int A, B, C;
@@ -578,6 +578,11 @@ namespace VectorLab.Research
         private float[] foldAngles;
         // |u+v|^2 at the yield angle: below it a straight joint cannot fold.
         private float[] foldLimits;
+        // Sine and cosine of the fold, and the cosine of the angle it springs back by: a folded joint needs no trigonometry until it folds further.
+        private double[] foldSines,foldCosines,yieldCosines;
+        // Installed by the player; the loop below does the same without it.
+        public IBendForceKernel BendForceKernel { get; set; }
+        public long BendForceKernelPasses { get; private set; }
         public float FoldAngle(int i) => foldAngles[i];
         public double BendPlasticLoss { get; private set; }
         public double BendDampingLoss { get; private set; }
@@ -671,21 +676,24 @@ namespace VectorLab.Research
                     return;
                 }
             }
-            double angle = BendAngle(u, v), bent = angle - foldAngles[i], excess = Math.Abs(bent) - spec.YieldAngle;
-            if (excess > 0 && spec.PlasticRate > 0)
+            double half = .5 * Math.Sqrt((u + v).sqrMagnitude); if (half > 1) half = 1;
+            // Sine and cosine of the angle, and by the sums of angles those of what it is bent beyond the fold.
+            double rest = Math.Sqrt(1 - half * half), sa = 2 * half * rest, ca = 1 - 2 * half * half;
+            if (spec.PlasticRate > 0 && ca * foldCosines[i] + sa * foldSines[i] < yieldCosines[i])
             {
+                double bent = 2 * Math.Asin(half) - foldAngles[i], excess = Math.Max(0, Math.Abs(bent) - spec.YieldAngle);
                 double before = trackEnergy ? BendPotential(i, u, v) : 0;
                 foldAngles[i] = (float)Math.Max(0, foldAngles[i] + Math.Sign(bent) * excess * (1 - Math.Exp(-spec.PlasticRate * h)));
-                bent = angle - foldAngles[i];damaged = true;
+                foldSines[i] = Math.Sin(foldAngles[i]);foldCosines[i] = Math.Cos(foldAngles[i]);damaged = true;
                 if (trackEnergy) BendPlasticLoss += Math.Max(0, before - BendPotential(i, u, v));
             }
             // Gradient of the angle. Its direction fades out where the joint
             // is straight and has none.
-            float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f), sine = Mathf.Max((float)Math.Sin(angle), .002f);
+            float cosine = Mathf.Clamp(Vector3.Dot(u, v), -1f, 1f), sine = Mathf.Max((float)sa, .002f);
             Vector3 ga = (v - cosine * u) / (la * sine), gc = (u - cosine * v) / (lc * sine);
             float rate = Vector3.Dot(ga, velocities[joint.A] - velocities[joint.B]) + Vector3.Dot(gc, velocities[joint.C] - velocities[joint.B]);
             if (trackEnergy) BendDampingLoss += (double)spec.Damping * rate * rate * h;
-            float moment = spec.Stiffness * (float)Math.Sin(bent) + spec.Damping * rate;
+            float moment = spec.Stiffness * (float)(sa * foldCosines[i] - ca * foldSines[i]) + spec.Damping * rate;
             fa = -moment * ga; fc = -moment * gc;
         }
         public bool IsBroken(int i) => broken[i];
@@ -1008,6 +1016,7 @@ namespace VectorLab.Research
             }
             bends = new BendJoint[bendSpecs?.Length ?? 0];
             foldAngles = new float[bends.Length];foldLimits = new float[bends.Length];
+            foldSines = new double[bends.Length];foldCosines = new double[bends.Length];yieldCosines = new double[bends.Length];
             var bendPairs = new System.Collections.Generic.HashSet<long>();
             for (int i = 0; i < bends.Length; i++)
             {
@@ -1030,6 +1039,7 @@ namespace VectorLab.Research
                 bends[i] = new BendJoint(spec, a, b, c);
                 double limit = 2 * Math.Sin(.5 * Math.Min(spec.YieldAngle, Math.PI));
                 foldLimits[i] = spec.PlasticRate > 0 ? (float)(limit * limit) : float.PositiveInfinity;
+                foldCosines[i] = 1;yieldCosines[i] = Math.Cos(Math.Min(spec.YieldAngle, Math.PI));
                 // Conservative initial rate estimate; active joints also check
                 // current lengths before applying forces. Not a stability proof.
                 float minLength = Mathf.Min(originalLengths[l], originalLengths[r]);
@@ -1230,7 +1240,8 @@ namespace VectorLab.Research
             Array.Clear(broken, 0, broken.Length);TopologyRevision++;
             Array.Clear(failures,0,failures.Length);ElapsedTime=0;
             Array.Copy(originalLengths, restLengths, originalLengths.Length);
-            Array.Clear(foldAngles, 0, foldAngles.Length);BendPlasticLoss=BendDampingLoss=0;
+            Array.Clear(foldAngles, 0, foldAngles.Length);Array.Clear(foldSines, 0, foldSines.Length);for (int i = 0; i < foldCosines.Length; i++) foldCosines[i] = 1;
+            BendPlasticLoss=BendDampingLoss=0;
             foreach (var element in crush) element.Reset();
             Array.Clear(nodeStaticImpulses,0,nodeStaticImpulses.Length);
             Array.Clear(nodeConstraintImpulses,0,nodeConstraintImpulses.Length);
@@ -1438,8 +1449,23 @@ namespace VectorLab.Research
                 forces[spec.B] -= force;
             }
             ProfileMark(ref materialProfile,ProfileStage.CrushForces);
+            var bendKernel=reuseBendGeometry&&bends.Length>0?BendForceKernel:null;BendForceArrays bendData=default;
+            if(bendKernel!=null)
+            {
+                bendData=new BendForceArrays
+                {
+                    Joints=bends,Beams=beams,Axes=bendCachedAxes,Velocities=velocities,Forces=forces,Lengths=bendCachedLengths,Original=originalLengths,FoldAngles=foldAngles,FoldLimits=foldLimits,
+                    FoldSines=foldSines,FoldCosines=foldCosines,YieldCosines=yieldCosines,Broken=broken,TrackEnergy=trackEnergy,Step=h
+                };
+                BendForceKernelPasses++;
+            }
             for (int i = 0; i < bends.Length; i++)
             {
+                if(bendKernel!=null)
+                {
+                    double loss=BendDampingLoss;long reuses=BendGeometryReuses;i=bendKernel.Run(i,in bendData,ref loss,ref reuses);BendDampingLoss=loss;BendGeometryReuses=reuses;
+                    if(i>=bends.Length)break;
+                }
                 if (!BendActive(i)) continue;
                 var joint = bends[i];
                 int left=joint.Spec.LeftBeam,right=joint.Spec.RightBeam;
@@ -2300,7 +2326,62 @@ namespace VectorLab.Research
         public int NearFaceCount { get; private set; }
         private const float NearFaceTravel=.05f;
         // Rounding of the travel itself, on top of the bounds' own margin.
-        private const float NearFaceMargin=NearFaceTravel+.001f;
+        private const float NearFaceMargin=NearFaceTravel+TouchTravel+.001f;
+        // The same once more, much closer: the faces that can really touch until parts have moved this much against each other. In a
+        // crushed car dozens of faces lie near a node and a handful touch, at every one of four passes a substep. The margin is that
+        // of a move along all three axes at once, so nothing that is left out could have touched.
+        private const float TouchTravel=.003f,TouchMargin=TouchTravel*1.75f+.0005f;
+        private int[] touchGroups,touchStarts,touchFaces;
+        private Vector3[] touchOrigins;
+        private Vector3 touchLow,touchHigh;
+        private int touchGroupCount=-1;
+        // Nothing but the answers of the faces themselves has moved a node since the list was looked at.
+        private bool touchKnown;
+        public long TouchFaceBuilds { get; private set; }
+        private void BuildTouchFaces()
+        {
+            // The wider list must hold for as long as this one does.
+            if(nearGroupCount<0)BuildNearFaces();
+            else
+            {
+                nearLow=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);nearHigh=-nearLow;
+                foreach(int i in faceNodes)AddNearTravel(i);
+                if(!NearFacesHold)BuildNearFaces();
+            }
+            if(touchOrigins==null){touchOrigins=new Vector3[nodes.Length];touchGroups=new int[faceGroups.Length];touchStarts=new int[faceGroups.Length+1];touchFaces=new int[faceContacts.Length];}
+            foreach(int i in faceNodes)touchOrigins[i]=positions[i];
+            touchLow=touchHigh=Vector3.zero;touchGroupCount=0;int count=0;
+            for(int n=0;n<nearGroupCount;n++)
+            {
+                int first=count;
+                for(int k=nearStarts[n];k<nearStarts[n+1];k++)
+                {
+                    var f=faceContacts[nearFaces[k]];float reach=nodes[f.Node].Radius+TouchMargin;Vector3 p=positions[f.Node],a=positions[f.A],b=positions[f.B],c=positions[f.C];
+                    if(!NodeFaceContact.Apart(p,a,b,c,reach)&&!NodeFaceContact.OffPlane(p,a,b,c,reach))touchFaces[count++]=nearFaces[k];
+                }
+                if(count==first)continue;
+                touchGroups[touchGroupCount]=nearGroups[n];touchStarts[touchGroupCount++]=first;
+            }
+            touchStarts[touchGroupCount]=count;TouchFaceBuilds++;
+        }
+        private void AddTouchTravel(int i)
+        {
+            Vector3 p=positions[i],o=touchOrigins[i];float x=p.x-o.x,y=p.y-o.y,z=p.z-o.z;
+            touchLow.x=Math.Min(touchLow.x,x);touchLow.y=Math.Min(touchLow.y,y);touchLow.z=Math.Min(touchLow.z,z);
+            touchHigh.x=Math.Max(touchHigh.x,x);touchHigh.y=Math.Max(touchHigh.y,y);touchHigh.z=Math.Max(touchHigh.z,z);
+        }
+        private bool TouchFacesHold=>touchHigh.x-touchLow.x<=TouchTravel&&touchHigh.y-touchLow.y<=TouchTravel&&touchHigh.z-touchLow.z<=TouchTravel;
+        private void UpdateTouchFaces()
+        {
+            if(touchGroupCount>=0)
+            {
+                if(touchKnown)return;
+                touchLow=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);touchHigh=-touchLow;
+                foreach(int i in faceNodes)AddTouchTravel(i);
+                if(TouchFacesHold){touchKnown=true;return;}
+            }
+            BuildTouchFaces();touchKnown=true;
+        }
         private int[] faceNodes,nearGroups,nearStarts,nearFaces;
         private Vector3[] nearOrigins;
         private Vector3 nearLow,nearHigh;
@@ -2339,24 +2420,17 @@ namespace VectorLab.Research
             nearHigh.x=Math.Max(nearHigh.x,x);nearHigh.y=Math.Max(nearHigh.y,y);nearHigh.z=Math.Max(nearHigh.z,z);
         }
         private bool NearFacesHold=>nearHigh.x-nearLow.x<=NearFaceTravel&&nearHigh.y-nearLow.y<=NearFaceTravel&&nearHigh.z-nearLow.z<=NearFaceTravel;
-        private void UpdateNearFaces()
-        {
-            if(nearGroupCount<0){BuildNearFaces();return;}
-            nearLow=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);nearHigh=-nearLow;
-            foreach(int i in faceNodes)AddNearTravel(i);
-            if(!NearFacesHold)BuildNearFaces();
-        }
         private bool ResolveNearFaceSweep(bool allowRestitution)
         {
             long profile=ProfileStart();bool changed=false;
-            UpdateNearFaces();
-            for(int n=0;n<nearGroupCount;n++)
+            UpdateTouchFaces();
+            for(int n=0;n<touchGroupCount;n++)
             {
                 int selected=-1;
                 NodeFaceContact.Closest g=default;
-                for(int k=nearStarts[n];k<nearStarts[n+1];k++)
+                for(int k=touchStarts[n];k<touchStarts[n+1];k++)
                 {
-                    int index=nearFaces[k];var candidate=faceContacts[index];float radius=nodes[candidate.Node].Radius;
+                    int index=touchFaces[k];var candidate=faceContacts[index];float radius=nodes[candidate.Node].Radius;
                     Vector3 p=positions[candidate.Node],a0=positions[candidate.A],b0=positions[candidate.B],c0=positions[candidate.C];
                     if(NodeFaceContact.Apart(p,a0,b0,c0,radius)||NodeFaceContact.OffPlane(p,a0,b0,c0,radius)){DiscreteFaceBoundsRejected++;continue;}
                     DiscreteFaceGeometryQueries++;
@@ -2371,11 +2445,11 @@ namespace VectorLab.Research
                 bool impulse=ApplyFaceResponse(selected,g,depth,allowRestitution);
                 changed|=depth>0||impulse;
                 if(depth<=0)continue;
-                AddNearTravel(f.Node);AddNearTravel(f.A);AddNearTravel(f.B);AddNearTravel(f.C);
-                if(NearFacesHold)continue;
+                AddTouchTravel(f.Node);AddTouchTravel(f.A);AddTouchTravel(f.B);AddTouchTravel(f.C);
+                if(TouchFacesHold)continue;
                 // Go on after this group in the new list.
-                int done=nearGroups[n];BuildNearFaces();
-                n=-1;while(n+1<nearGroupCount&&nearGroups[n+1]<=done)n++;
+                int done=touchGroups[n];BuildTouchFaces();
+                n=-1;while(n+1<touchGroupCount&&touchGroups[n+1]<=done)n++;
             }
             ProfileMark(ref profile,ProfileStage.FaceSweep);
             return changed;
@@ -2559,13 +2633,13 @@ namespace VectorLab.Research
         {
             if(faceContacts.Length>0)
             {
-                ResolveStaticSweep(!continuousFaceContact);
+                ResolveStaticSweep(!continuousFaceContact);touchKnown=false;
                 int iterations=Math.Max(4,selfContact==null?0:selfContact.Iterations);
                 for(int i=0;i<iterations;i++)
                 {
-                    if(selfContact!=null) ResolveSelfContactSweep(!continuousFaceContact&&i==0);
+                    if(selfContact!=null){ResolveSelfContactSweep(!continuousFaceContact&&i==0);touchKnown=false;}
                     bool faceChanged=ResolveFaceSweep(!continuousFaceContact&&i==0);
-                    bool staticChanged=ResolveStaticSweep(false);
+                    bool staticChanged=ResolveStaticSweep(false);if(staticChanged||!SkipUnchangedContactSweeps)touchKnown=false;
                     // After a complete pass with no projection or impulse, further
                     // passes see identical state. That holds for the restitution
                     // pass too: restitution only acts through an impulse.
