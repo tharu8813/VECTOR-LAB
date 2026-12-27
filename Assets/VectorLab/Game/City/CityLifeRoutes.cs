@@ -75,7 +75,14 @@ namespace VectorLab.Research
         {
             int k=block*4+corner;for(int guard=0;f.Next[k]>=0&&guard<80;guard++)
             {
-                int to=f.Next[k];if(to/4!=k/4)foreach(var (next,_,x) in over[k])
+                int to=f.Next[k];
+                // Through the park or between the houses rather than round them.
+                if(to/4==k/4&&(p.Bike==null||!p.Bike.On)&&GreenOf(k/4) is Green g)
+                {
+                    int end=to;while(f.Next[end]>=0&&f.Next[end]/4==end/4)end=f.Next[end];bool last=f.Next[end]<0;
+                    if((end!=to||last)&&Across(p,g,CornerPoint(k/4,k%4,p.Side),last?Line(f.Block,f.Side,f.At,p.Side):CornerPoint(end/4,end%4,p.Side),path)){if(last)return;k=end;continue;}
+                }
+                if(to/4!=k/4)foreach(var (next,_,x) in over[k])
                 {
                     if(next!=to)continue;var c=CrossingAt(SpatialCity.Blocks[k/4],k%4);Kerbs(c,k%4,x,c.CrosswalkMiddle+days.Range(-1.3,1.3),out var from,out var at);Cross(path,c,CrosswalkAt(c,ArmOf(k%4,x)),x,from,at);break;
                 }
@@ -99,21 +106,18 @@ namespace VectorLab.Research
 
         // ---- Parks ----
 
-        private sealed class Green{public SpatialCity.Block Block;public readonly Field[] Mids=new Field[4];public readonly List<SpatialCityPlaces.Place> Benches=new List<SpatialCityPlaces.Place>();public bool Whole=>Block.Use==SpatialCity.District.Park;}
+        private sealed class Green{public SpatialCity.Block Block;public volatile Walkable Land;public readonly Field[] Mids=new Field[4];public readonly List<SpatialCityPlaces.Place> Benches=new List<SpatialCityPlaces.Place>();public bool Whole=>Block.Use==SpatialCity.District.Park;}
         private readonly List<Green> greens=new List<Green>();
-        // How far round the fountain in the middle they go.
-        private const double Round_=5.9;
         private static TrafficVector Middle(SpatialCity.Block b)=>new TrafficVector((b.X0+b.X1)*.5,(b.Z0+b.Z1)*.5);
-        private static TrafficVector Inward(int side)=>side==0?new TrafficVector(0,1):side==1?new TrafficVector(-1,0):side==2?new TrafficVector(0,-1):new TrafficVector(1,0);
         private void LayGreens()
         {
             foreach(var b in SpatialCity.Blocks)
             {
-                if(b.Use!=SpatialCity.District.Park&&b.Use!=SpatialCity.District.Garden)continue;var g=new Green{Block=b};greens.Add(g);var m=Middle(b);
+                if(b.Use!=SpatialCity.District.Park&&b.Use!=SpatialCity.District.Garden&&b.Use!=SpatialCity.District.Estate)continue;var g=new Green{Block=b};greens.Add(g);var m=Middle(b);
                 foreach(var q in SpatialCityPlaces.All)
                 {
                     if(q.Block!=b.Id||q.Kind!=SpatialCityPlaces.Kind.Bench)continue;double dx=Math.Abs(q.At.x-m.X),dz=Math.Abs(q.At.z-m.Z);if(q.At.x<b.X0+b.Walk||q.At.x>b.X1-b.Walk||q.At.z<b.Z0+b.Walk||q.At.z>b.Z1-b.Walk)continue;
-                    if(dz<4.5&&dx>8||g.Whole&&dx<4.5&&dz>8)g.Benches.Add(q);
+                    if(dx>8||dz>8)g.Benches.Add(q);
                 }
             }
         }
@@ -123,31 +127,5 @@ namespace VectorLab.Research
             return g.Mids[side];
         }
         private Green GreenOf(int block){foreach(var g in greens)if(g.Block.Id==block)return g;return null;}
-        // In from one side, round the fountain, and out at another one.
-        private void Through(Person p,List<Goal> path,Green g,int into,int out_)
-        {
-            var m=Middle(g.Block);var i=Inward(into);var o=Inward(out_);double keep=.7+.8*p.Side;TrafficVector ri=i.Left*-keep,ro=o.Left*keep;
-            path.Add(new Goal{P=Mid(g,into).At+ri});if(g.Whole)
-            {
-                path.Add(new Goal{P=m-i*(Round_+1.2)+ri});double a0=(i*-1).Angle,turn=Math.IEEERemainder((o*-1).Angle-a0,2*Math.PI);if(Math.Abs(Math.Abs(turn)-Math.PI)<.01)turn=Math.PI;
-                int n=Math.Max(2,(int)Math.Ceiling(Math.Abs(turn)/.5));for(int k=0;k<=n;k++)path.Add(new Goal{P=m+TrafficVector.FromAngle(a0+turn*k/n)*Round_});path.Add(new Goal{P=m-o*(Round_+1.2)+ro});
-            }
-            path.Add(new Goal{P=Mid(g,out_).At+ro});p.From=-1;p.Block=g.Block.Id;bool up=days.Next()<.5;p.Corner=up?(out_+1)%4:out_;p.Way=up?1:3;path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});
-        }
-        // Along the paths of the park they stand at. Gardens have one path only.
-        private bool Park(Person p)
-        {
-            var g=GreenOf(p.Block);if(g==null)return false;int a=p.Corner,b=(p.Corner+3)%4,into=days.Next()<.5?a:b;if(!g.Whole&&into%2==0)into=into==a?b:a;
-            int out_=g.Whole?(into+1+days.Index(3))%4:(into+2)%4;Through(p,p.Path,g,into,out_);return true;
-        }
-        private bool ToBench(Person p)
-        {
-            Green best=null;double least=330;foreach(var g in greens)if(g.Benches.Count>0){double d=(Middle(g.Block)-p.Position).Length;if(d<least){least=d;best=g;}}if(best==null)return false;
-            SpatialCityPlaces.Place seat=null;int seen=0;foreach(var q in best.Benches)if(!occupied.Contains(q.Id)&&days.Index(++seen)==0)seat=q;if(seat==null)return false;
-            var m=Middle(best.Block);var at=new TrafficVector(seat.At.x,seat.At.z);bool alongX=Math.Abs(at.Z-m.Z)<4.5&&Math.Abs(at.X-m.X)>8;int side=alongX?at.X<m.X?3:1:at.Z<m.Z?0:2;var f=Mid(best,side);
-            if(double.IsInfinity(f.Far[p.Block*4+p.Corner])||Backwards(p,f))return false;var i=Inward(side);var on=f.At+i*TrafficVector.Dot(at-f.At,i);
-            Toward(p,p.Path,p.Block,p.Corner,f);p.Path.Add(new Goal{P=on-i*1.2});p.Path.Add(new Goal{P=at,Do=Act.Sit,Place=seat,Stay=days.Range(30,100)});p.Path.Add(new Goal{P=on-i*1.2});p.Path.Add(new Goal{P=f.At,Home=true});
-            p.Aim=Aim.Bench;occupied.Add(seat.Id);p.Taken=seat.Id;return true;
-        }
     }
 }

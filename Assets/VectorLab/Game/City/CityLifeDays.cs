@@ -10,7 +10,9 @@ namespace VectorLab.Research
     // or somebody they are to meet. They walk there over the crossings, go in, use what is there, and come out again.
     public sealed partial class CityLife
     {
-        public enum Aim { None, Meal, Coffee, Pub, Groceries, Shopping, Doctor, Bank, Metro, Bench, Meet, Run, Home, Work }
+        public enum Aim { None, Meal, Coffee, Pub, Groceries, Shopping, Doctor, Bank, Metro, Bench, Meet, Run, Home, Work,
+            // Through a park; to somebody they know; to look at another street; to a car.
+            Stroll, Visit, Sight, Car }
         public enum Load { None, Bag, Box, Pack, Cup }
         // A bicycle, ridden or left somewhere.
         public sealed class Bike{public bool On=true;public TrafficVector At;public double Heading;}
@@ -50,7 +52,7 @@ namespace VectorLab.Research
         private readonly List<Haunt> haunts=new List<Haunt>();
         private TrafficRandom days;
         // How often each of these was carried through.
-        public readonly int[] Done=new int[14];
+        public readonly int[] Done=new int[18];
         public int Laden{get;private set;}
         public int Pairs{get;private set;}
         public int Tipplers{get;private set;}
@@ -133,9 +135,9 @@ namespace VectorLab.Research
         // Rooms and ways take a while to work out. That is done beside the game, before anybody wants to go there; what comes out does not depend on when.
         private void Prepare()
         {
-            var all=haunts.ToArray();var doors=homes.ToArray();var desks=works.ToArray();Task.Run(()=>
+            var green=greens.ToArray();var all=haunts.ToArray();var doors=homes.ToArray();var desks=works.ToArray();Task.Run(()=>
             {
-                try{foreach(var h in all){WayTo(h);lock(h.Known)Open(h);}foreach(var h in doors)WayTo(h);foreach(var h in desks)WayTo(h);}
+                try{foreach(var g in green)Land(g);foreach(var h in all){WayTo(h);lock(h.Known)Open(h);}foreach(var h in doors)WayTo(h);foreach(var h in desks)WayTo(h);}
                 // The town was changed for another one meanwhile: whoever still needs a room makes it then.
                 catch(Exception){}
             });
@@ -155,7 +157,7 @@ namespace VectorLab.Research
         private Aim Wish(Person p)
         {
             if(p.Hurt!=null&&p.Hurt.Limp>.15)return Aim.Doctor;double h=Hour;bool two=p.With!=null,laden=p.Load!=Load.None&&p.Load!=Load.Cup;
-            double total=0;var pick=Aim.None;void May(Aim a,double weight){if(weight<=0)return;total+=weight;if(days.Next()*total<weight)pick=a;}
+            double total=0;var pick=Aim.None;void May(Aim a,double weight){if(weight<=0)return;if(a==p.Last)weight*=.2;else if(p.Last==Aim.Meal&&a==Aim.Coffee)weight*=2;total+=weight;if(days.Next()*total<weight)pick=a;}
             if(Pausing(p))May(Aim.Meal,9);May(Aim.Meal,h>=11&&h<14||h>=17&&h<21.5?5:h>=7?2:.4);May(Aim.Coffee,h>=7&&h<22.5?3:0);May(Aim.Pub,Tipsy(p)||p.Bike!=null?0:h>=19||h<2.5?8:h>=17.5||h<3.5?4:0);if(two)return pick;
             May(Aim.Groceries,laden?0:h>=8?3.5:.5);May(Aim.Shopping,!laden&&h>=9&&h<22?3.2:.3);May(Aim.Doctor,h>=8&&h<20?.9:.1);May(Aim.Bank,h>=9&&h<17?.9:0);if(p.Bike==null){May(Aim.Metro,h>=5?2.6:0);May(Aim.Meet,h>=9?1.8:.3);May(Aim.Bench,wetness>.15?0:h>=7&&h<20?2.6:.6);}
             return pick;
@@ -172,19 +174,25 @@ namespace VectorLab.Research
             return pick!=null&&way(pick)<reach*2.2?pick:null;
         }
         // At a corner: off to somewhere, if there is something they want. False when they just walk on.
-        private bool Intend(Person p)
+        private bool Intend(Person p,bool corner)
         {
-            if(p.Friend!=null||p.Ride!=null||World.Time<p.NextAim)return false;p.NextAim=World.Time+days.Range(12,40);
-            if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null)return Runs(p);if(days.Next()>.8)return false;
-            var aim=Wish(p);if(aim==Aim.None)return false;if(aim==Aim.Bench)return ToBench(p);if(aim==Aim.Meet)return ToMeet(p);int k=p.Block*4+p.Corner;
-            var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[k]);if(h==null||!Reserve(p,h))return false;
-            p.Aim=aim;Toward(p,p.Path,p.Block,p.Corner,WayTo(h));Visit(p,h);p.Path.Add(new Goal{P=OutOf(p,h),Home=true});return true;
+            if(p.Friend!=null||p.Ride!=null||haunts.Count==0)return false;if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null&&Runs(p,corner))return true;
+            if(World.Time>=p.NextAim||days.Next()<.65){p.NextAim=World.Time+days.Range(12,40);if(Errand(p,corner))return true;}return Wanders(p,corner);
         }
-        private bool Runs(Person p)
+        private bool Errand(Person p,bool corner)
         {
-            p.Aim=Aim.Run;p.NextAim=World.Time;if(Park(p)){Done[(int)Aim.Run]++;return true;}
-            Field best=null;double least=420;foreach(var g in greens)for(int s=0;s<4;s++){if(!g.Whole&&s%2==0||(Middle(g.Block)-p.Position).Length>500)continue;var f=Mid(g,s);double d=f.Far[p.Block*4+p.Corner];if(d<least&&!Backwards(p,f)){least=d;best=f;}}
-            if(best==null)return false;Toward(p,p.Path,p.Block,p.Corner,best);var to=GreenOf(best.Block);Through(p,p.Path,to,best.Side,to.Whole?(best.Side+1+days.Index(3))%4:(best.Side+2)%4);Done[(int)Aim.Run]++;return true;
+            var aim=Wish(p);if(aim==Aim.None)return false;if(aim==Aim.Bench)return ToStroll(p,corner,true);if(aim==Aim.Meet)return ToMeet(p,corner);
+            var h=Pick(aim,p.Position,aim==Aim.Doctor||aim==Aim.Metro?420:260,q=>Far_(p,WayTo(q),corner));if(h==null||!Reserve(p,h))return false;
+            if(!Leads(p,WayTo(h),corner)){p.Path.Clear();if(p.With!=null)Free(p.With);Free(p);return false;}p.Aim=aim;Visit(p,h);p.Path.Add(new Goal{P=OutOf(p,h),Home=true});return true;
+        }
+        private bool Runs(Person p,bool corner)
+        {
+            // Into the nearest park, or once in a while on to another one.
+            Field best=null;double least=560;bool other=days.Next()<.4;foreach(var g in greens)
+            {
+                if(g.Block.Use==SpatialCity.District.Estate||(Middle(g.Block)-p.Position).Length>600||other&&g.Block.Id==p.Block)continue;for(int s=0;s<4;s++){var f=Mid(g,s);double d=Far_(p,f,corner);if(d<least){least=d;best=f;}}
+            }
+            if(best==null)return false;if(!Leads(p,best,corner)){p.Path.Clear();return false;}p.Aim=Aim.Run;p.Bend=days.Next()<.5?1:-1;p.Walks=7+days.Index(9);p.Path.Add(new Goal{P=best.At,Roam=true});return true;
         }
         // The door, with the bicycle left beside it.
         private void Visit(Person p,Haunt h)
@@ -274,18 +282,20 @@ namespace VectorLab.Research
         // Through the door, one way or the other.
         private void Pass(Person p,int into)
         {
-            p.Within=into>0;if(into>0)return;var aim=p.Haunt?.Aim??Aim.None;p.Depth=0;Free(p);if(aim==Aim.None||aim==Aim.Home||aim==Aim.Work)return;Done[(int)aim]++;double t=days.Next();var was=p.Load;
+            p.Within=into>0;if(into>0)return;var aim=p.Haunt?.Aim??Aim.None;p.Depth=0;Free(p);if(aim==Aim.None||aim==Aim.Home||aim==Aim.Work)return;Done[(int)aim]++;p.Last=aim;double t=days.Next();var was=p.Load;
             switch(aim)
             {
                 case Aim.Groceries:p.Load=p.Ride!=null||p.Bike!=null||t<.45?Load.Bag:t<.68?Load.Box:t<.92?Load.Pack:Load.None;break;case Aim.Shopping:if(t<.7)p.Load=Load.Bag;break;case Aim.Coffee:if(t<.4&&p.Bike==null&&p.Load==Load.None)p.Load=Load.Cup;break;case Aim.Meal:if(t<.12&&p.Load==Load.None)p.Load=Load.Bag;break;
                 case Aim.Pub:if(t<.8||p.Look%2==0){p.Merry=World.Time+days.Range(120,300);Tipplers++;}break;case Aim.Doctor:Well(p);break;
             }
+            // Nobody carries the shopping about all day.
+            if((p.Load==Load.Box||p.Load==Load.Pack||p.Load==Load.Bag)&&p.Load!=was&&p.Home!=null&&p.Friend==null&&p.With==null&&p.Ride==null&&days.Next()<.7){p.Drop=World.Time+600;p.NextDue=0;}
             p.Carries=p.Load!=Load.None;if(p.Load!=was&&p.Load!=Load.None)Laden++;
         }
         // All plans dropped, when they are taken elsewhere out of sight.
         private void Quit(Person p)
         {
-            Free(p);if(p.Within||p.Act==Act.Table||p.Act==Act.Away||p.Act==Act.Await){p.Act=Act.None;p.Seat=p.SeatBefore=0;}p.Within=false;p.Depth=p.DepthBefore=0;p.Aim=Aim.None;p.Load=Load.None;p.Carries=false;p.Merry=-1;p.Goes=null;p.Eats=false;if(p.Bike!=null)p.Bike.On=true;
+            Free(p);if(p.Within||p.Act==Act.Table||p.Act==Act.Away||p.Act==Act.Await){p.Act=Act.None;p.Seat=p.SeatBefore=0;}p.Within=false;p.Depth=p.DepthBefore=0;p.Aim=Aim.None;p.Load=Load.None;p.Carries=false;p.Merry=-1;p.Goes=null;p.Eats=false;p.Guest=p.Drop=-1;p.Nook=null;if(p.Bike!=null)p.Bike.On=true;
             if(p.Mate!=null){if(p.Mate.Mate==p)p.Mate.Mate=null;p.Mate=null;}
         }
         // The end of an errand: on along the street, together again with whoever came along.
@@ -293,16 +303,19 @@ namespace VectorLab.Research
         {
             if(p.Friend!=null){p.Path.Clear();p.Aim=Aim.None;return;}
             if(p.With!=null&&p.With.Haunt!=null&&p.Since<1e8){p.Act=Act.Await;p.ActUntil=World.Time+25;p.Facing=(p.With.Haunt.Door-p.Position).Angle;p.Path.Clear();return;}
-            p.Aim=Aim.None;p.NextAim=Math.Max(World.Time,Math.Min(p.NextAim,World.Time+9))+days.Range(8,60);if(!Due(p,false))Settle(p);
+            p.Aim=Aim.None;p.NextAim=Math.Max(World.Time,Math.Min(p.NextAim,World.Time+9))+days.Range(8,60);
+            // Friends who live apart say goodbye some time.
+            if(p.With!=null&&!p.With.Within&&p.With.Home!=p.Home&&days.Next()<.4){var q=p.With;Part(q);q.NextAim=World.Time+3;}
+            p.Path.Clear();if(!Due(p,false)&&!Intend(p,false))Settle(p);
         }
 
         // ---- Two who meet ----
 
-        private bool ToMeet(Person p)
+        private bool ToMeet(Person p,bool corner)
         {
-            var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>Backwards(p,WayTo(q))?double.PositiveInfinity:WayTo(q).Far[p.Block*4+p.Corner]);if(h==null)return false;var f=WayTo(h);
-            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Doing!=Doing.Walk||q.Act!=Act.None||q.Aim!=Aim.None||q.Path.Count!=1||q.Hurt!=null)continue;double d=(q.Position-h.Door).Length;if(d<least&&f.Far[q.Block*4+q.Corner]<350&&!Backwards(q,f)){least=d;mate=q;}}
-            if(mate==null)return false;foreach(var q in new[]{p,mate}){q.Goes=h;q.Aim=Aim.Meet;Toward(q,q.Path,q.Block,q.Corner,f);q.Path.Add(new Goal{P=h.Door+h.Along*(q==p?-1.5:-2.5),Do=Act.Await,Facing=(h.Way.At-h.In).Angle,Stay=150});}
+            var aim=Evening&&days.Next()<.6?Aim.Pub:days.Next()<.5?Aim.Meal:Aim.Coffee;var h=Pick(aim,p.Position,220,q=>Far_(p,WayTo(q),corner));if(h==null)return false;var f=WayTo(h);
+            Person mate=null;double least=200;foreach(var q in People){if(q==p||q.Friend!=null||q.With!=null||q.Mate!=null||q.Ride!=null||q.Bike!=null||q.Runner||q.Cab!=null||q.Tours||q.Within||q.Doing!=Doing.Walk||!Easy(q)||q.Hurt!=null||q.Drop>World.Time)continue;double d=(q.Position-h.Door).Length;if(d<least&&Far_(q,f,false)<350){least=d;mate=q;}}
+            if(mate==null)return false;mate.Path.Clear();foreach(var q in new[]{p,mate}){q.Goes=h;q.Aim=Aim.Meet;if(!Leads(q,f,q==p&&corner))q.Path.Clear();q.Path.Add(new Goal{P=h.Door+h.Along*(q==p?-1.5:-2.5),Do=Act.Await,Facing=(h.Way.At-h.In).Angle,Stay=80});}
             p.Mate=mate;mate.Mate=p;return true;
         }
         // One of them is there. When the other one waits already they greet each other.

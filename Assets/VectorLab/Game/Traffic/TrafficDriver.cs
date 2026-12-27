@@ -65,14 +65,15 @@ namespace VectorLab.Game.Traffic
             for(int attempt=0;attempt<20;attempt++)
             {
                 if(world.Router.Find(Car.Lane,Destination,route,mayChangeFirst)<double.PositiveInfinity){routeIndex=0;PublishNext();return;}
-                PickDestination();
+                // Not from here to where they were told to go: some other way first.
+                PickDestination(true);
             }
             throw new InvalidOperationException($"No route from lane {Car.Lane}.");
         }
-        private void PickDestination()
+        private void PickDestination(bool any=false)
         {
             var lanes=world.Network.Lanes;
-            if(FixedDestination>=0&&FixedDestination!=Car.Lane){Destination=FixedDestination;return;}
+            if(!any&&FixedDestination>=0&&FixedDestination!=Car.Lane){Destination=FixedDestination;return;}
             do Destination=random.Index(lanes.Count);
             while(lanes[Destination].IsConnector||Destination==Car.Lane||Destination==CurrentLane.Left||Destination==CurrentLane.Right);
         }
@@ -348,7 +349,8 @@ namespace VectorLab.Game.Traffic
             if(refusal==WaitReason.None){Car.Claim=connector;clearing=world.Arbiter.Color(connector)==SignalColor.Yellow;return double.PositiveInfinity;}
             Car.Wait=refusal;Car.WaitFor=blocker;
             // The road ahead stays full: go round it.
-            if(refusal==WaitReason.ExitFull&&Car.StoppedTime>20&&world.Time>nextDetour){nextDetour=world.Time+10;TryOtherExit();}
+            // So do those for whom there was no gap in two greens.
+            if((refusal==WaitReason.ExitFull&&Car.StoppedTime>20||(refusal==WaitReason.Occupied||refusal==WaitReason.Priority)&&Car.StoppedTime>75)&&world.Time>nextDetour){nextDetour=world.Time+10;TryOtherExit();}
             return stop;
         }
         // Everybody ahead in this lane already has the right to go.

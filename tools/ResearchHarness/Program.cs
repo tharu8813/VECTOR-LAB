@@ -230,6 +230,8 @@ internal static class Program
         yield return ("door-push",VectorLab.DoorPushChecks.Run);
         yield return ("things-held",VectorLab.HeldChecks.Run);
         yield return ("driveways-clear",VectorLab.DrivewayChecks.Run);
+        yield return ("purpose-town",VectorLab.PurposeChecks.Town);
+        yield return ("purpose-seoul",VectorLab.PurposeChecks.Seoul);
         yield return ("citizens-town",VectorLab.CitizenChecks.Town);
         yield return ("citizens-fallen",VectorLab.CitizenCareChecks.Fallen);
         yield return ("citizens-player",VectorLab.CitizenCareChecks.Player);

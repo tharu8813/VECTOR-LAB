@@ -21,7 +21,7 @@ namespace VectorLab.Research
             public Transform Leaf,Wheel;
             public MeshRenderer Door,Lining;
             public DrawnPerson Driver,Beside,Fare;
-            public int FareLook;
+            public int FareLook,DriverLook;
             public readonly WheelHands Hands=new WheelHands();
             public readonly LidDrawn[] Lids=new LidDrawn[2];public bool LidsOpen;
             public bool Open,Fresh;
@@ -100,7 +100,8 @@ namespace VectorLab.Research
             int level=away<7?0:away<16?1:2;
             if(there)
             {
-                if(r.Driver==null){if(newRiders++>0)return;r.Driver=Seated(car.Who,r);}
+                if(r.Driver!=null&&r.DriverLook!=car.Who){Drop(ref r.Driver);Drop(ref r.Beside);}
+                if(r.Driver==null){if(newRiders++>0)return;r.Driver=Seated(car.Who,r);r.DriverLook=car.Who;}
                 r.Hands.Step(step,r.Turned);
                 // Those who hardly move need no new pose every time.
                 if(r.Fresh||t>0||away<12||(turn+number)%4==0)
