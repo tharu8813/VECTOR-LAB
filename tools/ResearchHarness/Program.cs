@@ -223,6 +223,7 @@ internal static class Program
         yield return ("street-unseen",VectorLab.StreetLifeChecks.Unseen);
         yield return ("day-noon",VectorLab.DayChecks.Noon);
         yield return ("day-night",VectorLab.DayChecks.Night);
+        yield return ("day-driveway",VectorLab.DayChecks.Driveway);
         yield return ("day-same",VectorLab.DayChecks.Same);
         yield return ("day-city",VectorLab.DayChecks.City);
         yield return ("day-slow",VectorLab.DayChecks.Slow);
