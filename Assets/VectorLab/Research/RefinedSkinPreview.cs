@@ -1966,9 +1966,9 @@ namespace VectorLab.Research
             Add(SpatialCityScenery.Part.Forest,"Forest",new Color(.13f,.20f,.09f));Add(SpatialCityScenery.Part.TreeLine,"TreeLine",new Color(.12f,.19f,.09f));
             Add(SpatialCityScenery.Part.Wear,"Wear",new Color(.3f,.3f,.3f));Add(SpatialCityScenery.Part.Cobbles,"Cobbles",stone);Add(SpatialCityScenery.Part.Gutter,"Gutter",new Color(.46f,.45f,.43f));Add(SpatialCityScenery.Part.Street,"Street",new Color(.45f,.42f,.40f));Add(SpatialCityScenery.Part.Red,null,new Color(.55f,.06f,.04f),null,.55f);Add(SpatialCityScenery.Part.Wood,"Wood",new Color(.50f,.34f,.21f));
             Add(SpatialCityScenery.Part.WallLongTile,"SeoulLongTile",stone);Add(SpatialCityScenery.Part.WallSquareTile,"SeoulSquareTile",stone);Add(SpatialCityScenery.Part.WallRedBrick,"SeoulRedBrick",stone);
-            Add(SpatialCityScenery.Part.WallStucco,"SeoulStucco",stone,new Color(.74f,.72f,.68f));Add(SpatialCityScenery.Part.WallPlaster,"SeoulPlaster",stone);Add(SpatialCityScenery.Part.WallGranite,"SeoulGranite",stone);
+            Add(SpatialCityScenery.Part.WallStucco,"SeoulStucco",stone,new Color(.60f,.58f,.54f));Add(SpatialCityScenery.Part.WallPlaster,"SeoulPlaster",stone,new Color(.86f,.85f,.83f));Add(SpatialCityScenery.Part.WallGranite,"SeoulGranite",stone,new Color(.86f,.86f,.86f));
             // The same walls in other colours.
-            Add(SpatialCityScenery.Part.WallDarkBrick,"SeoulRedBrick",stone,new Color(.84f,.77f,.75f));Add(SpatialCityScenery.Part.WallBrownTile,"SeoulLongTile",stone,new Color(.62f,.46f,.36f));Add(SpatialCityScenery.Part.WallWhiteTile,"SeoulSquareTile",stone,new Color(.83f,.84f,.84f));
+            Add(SpatialCityScenery.Part.WallDarkBrick,"SeoulRedBrick",stone,new Color(.84f,.77f,.75f));Add(SpatialCityScenery.Part.WallBrownTile,"SeoulLongTile",stone,new Color(.62f,.46f,.36f));Add(SpatialCityScenery.Part.WallWhiteTile,"SeoulSquareTile",stone,new Color(.70f,.71f,.70f));
             var pane=Resources.Load<Shader>("VectorLabShopGlass");var panes=pane!=null&&pane.isSupported?new Material(pane){name="Town ShopGlass"}:null;
             if(panes!=null){mapMaterials.Add(panes);look.Add(SpatialCityScenery.Part.ShopGlass,panes);}
             var owned=new System.Collections.Generic.List<(Renderer Drawn,SpatialCityScenery.Piece Piece)>();

@@ -11,7 +11,7 @@ namespace VectorLab.Research
     {
         private const float Yard=24,MostSeen=90;
         // Metres up to which a tree has all its leaves, and up to which it is drawn by itself.
-        private const float TreeNear=34,TreeMiddle=105,TreeShadow=230;
+        private const float TreeNear=34,TreeMiddle=80,TreeShadow=230;
         // Things put up in one picture. Whoever drives fast needs about ten.
         private const int PutUp=60;
         private StreetModels shapesOfStreets;

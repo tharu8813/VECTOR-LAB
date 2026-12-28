@@ -100,7 +100,7 @@ namespace VectorLab.Research
             // Light falls through a crown: whole bunches are missing here and there, not single leaves.
             float a0=Next()*9,a1=Next()*9,a2=Next()*9;
             float Air(Vector3 p){p=p*(1/habit.Long);return (float)(Math.Sin(p.x*9.1+a0+1.3*Math.Sin(p.y*6.3+a1))+Math.Sin(p.y*10.3+a1+1.1*Math.Sin(p.z*7.7+a2))+Math.Sin(p.z*8.7+a2+1.2*Math.Sin(p.x*5.9+a0)))/3;}
-            tips.RemoveAll(p=>Air(p.At)+(p.Dice-.5f)*.5f<-.20f);
+            tips.RemoveAll(p=>Air(p.At)+(p.Dice-.5f)*.5f<-.04f);
             // Exactly one metre high, whatever grew.
             float most=0;foreach(var p in tips)most=Math.Max(most,p.At.y+p.Way.y*p.Size*.8f);float all=1/most;
             var heart=Vector3.zero;foreach(var p in tips)heart+=p.At;heart=heart*(1f/tips.Count);float wide=0;foreach(var p in tips)wide+=(p.At-heart).magnitude;wide/=tips.Count;

@@ -71,7 +71,7 @@ namespace VectorLab.Game
         private void Expose(in SpatialSkyClock.Look look,float cover)
         {
             // The first clouds take little light, so the camera opens later than they come.
-            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f))+(Knob("exposure",-1f)+.35f*(float)SpatialSkyClock.Smooth((look.SunHeight-45)/15))*High(look)*(1-cover)+(Knob("exposurelow",-.5f)*(1-High(look))*(1-look.Dark)+Knob("exposurenight",-.7f)*look.Dark
+            hourExposure=Mathf.Lerp(look.Exposure,look.Covered,Mathf.Pow(cover,1.5f))+(Knob("exposure",-.85f)+.35f*(float)SpatialSkyClock.Smooth((look.SunHeight-45)/15))*High(look)*(1-cover)+(Knob("exposurelow",-.5f)*(1-High(look))*(1-look.Dark)+Knob("exposurenight",-.7f)*look.Dark
                 // Just after sunset the sky is still far brighter than the streets: exposed for the sky, as one would take the picture.
                 // Clouds with a body leave more of the low sky blue and give the streets less light than painted ones.
                 +(HdrpGraphicsPreset.SolidClouds?Knob("solidlow",-.8f):0)*Mathf.Exp(-Mathf.Pow(((float)look.SunHeight-9)/6,2))
@@ -216,7 +216,7 @@ namespace VectorLab.Game
             float dark=look.Dark,gold=(1-High(look))*(1-dark)*(1-cover),clear=1-cover;
             grade.contrast.Override(Knob("contrast",6)*high+Knob("contrastlow",5)*gold+Knob("contrastnight",10)*dark*clear+6*cover);
             grade.saturation.Override(Knob("saturation",-6)*high+Knob("saturationlow",0)*gold+Knob("saturationnight",2)*dark*clear-14*cover*(1-dark)-15*Dusk(look,cover));
-            balance.temperature.Override((HdrpGraphicsPreset.SolidClouds?Knob("warmbody",7):Knob("warm",-3))*high+(HdrpGraphicsPreset.SolidClouds?Knob("warmsolid",-8):Knob("warmlow",-28))*gold+Knob("warmnight",-6)*dark*clear-10*cover-20*Dusk(look,cover));balance.tint.Override(Knob("tint",8)*high+Knob("tintlow",5)*gold);
+            balance.temperature.Override((HdrpGraphicsPreset.SolidClouds?Knob("warmbody",7):Knob("warm",-3))*high+(HdrpGraphicsPreset.SolidClouds?Knob("warmsolid",-8):Knob("warmlow",-28))*gold+Knob("warmnight",-6)*dark*clear-10*cover-20*Dusk(look,cover));balance.tint.Override(Knob("tint",3)*high+Knob("tintlow",5)*gold);
             Color Tone(Vector3 day,Vector3 low,Vector3 night){var v=Vector3.one*.5f+(day*high+low*gold+night*dark*clear)*Knob("split",1);return new Color(v.x,v.y,v.z);}
             split.shadows.Override(Tone(new Vector3(-.02f,0,.03f),new Vector3(-.03f,-.01f,.06f),new Vector3(-.04f,0,.06f)));split.highlights.Override(Tone(new Vector3(.01f,.004f,-.012f),new Vector3(.04f,.008f,-.03f),new Vector3(.03f,.01f,-.02f)));split.balance.Override(-10);
             grain.intensity.Override(Mathf.Lerp(Knob("grain",.07f),Knob("grainnight",.16f),dark));
