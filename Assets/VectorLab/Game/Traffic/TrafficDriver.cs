@@ -42,6 +42,7 @@ namespace VectorLab.Game.Traffic
         public int FixedDestination=-1;
         // And from there to this one, for those who always go the same round.
         public int Onward=-1;
+        private int signalled;private double signalledAt=-9;
         // Has to get over to another lane within that many metres; somebody long and heavy slows down for it.
         public bool ChangesWithin(double metres)=>NextChange(metres)!=0;
         private int NextChange(double metres)
@@ -148,7 +149,7 @@ namespace VectorLab.Game.Traffic
 
         private void ThinkAboutLanes()
         {
-            if(changing&&Car.LaneDistance>=changeStart+changeLength)changing=false;
+            if(changing&&Car.LaneDistance>=changeStart+changeLength){changing=false;signalled=Car.Indicator;signalledAt=world.Time;}
             if(Passing){wantedSide=0;return;}
             Car.Indicator=changing?Car.Indicator:wantedSide;
             RoadLane lane=CurrentLane;
@@ -168,7 +169,8 @@ namespace VectorLab.Game.Traffic
             nextThought=world.Time+.2;
             int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0?EarlySide(lane):PreferredSide(lane);
             if(side==0){wantedSide=0;return;}
-            if(side!=wantedSide){wantedSide=side;wantedSince=world.Time;return;}
+            // A bus that goes over several lanes keeps its signal on from one to the next.
+            if(side!=wantedSide){wantedSide=side;wantedSince=Onward>=0&&side==signalled&&world.Time-signalledAt<.5?world.Time-1:world.Time;return;}
             // Indicate for a second before moving.
             if(world.Time-wantedSince<1)return;
             RoadLane target=world.Network.Lanes[side>0?lane.Left:lane.Right];

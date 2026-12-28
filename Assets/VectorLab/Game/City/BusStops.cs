@@ -18,6 +18,8 @@ namespace VectorLab.Research
         public const int Seats=3;
         // The old town, the middle with the new boulevard, along both boulevards to the great station and the palace, and round the new centre.
         private const double Corner=155,Turned=150;
+        // The last lane over to the kerb is often changed on the stretch of the stop itself: a signal, the change, and only then in. Farther on where there is a place.
+        private const double Room=44;
         public sealed class Stop
         {
             public int Id,Lane,Block,Side;
@@ -117,9 +119,9 @@ namespace VectorLab.Research
         // The place on that lane nearest to its middle where a stop fits.
         private static Stop Find(RoadLane l,SpatialObstacleField field,bool[] reached)
         {
-            for(double step=0;step<l.Length*.5;step+=.5)foreach(int side in new[]{1,-1})
+            foreach(double room_ in l.Left>=0?new[]{Room,28}:new[]{28d})for(double step=0;step<l.Length*.5;step+=.5)foreach(int side in new[]{1,-1})
             {
-                double s=l.Length*.5+step*side;if(s<28||s>l.Length-13)continue;var at=l.PointAt(s);var way=l.DirectionAt(s);double room=SpatialCity.Curb(at.X,at.Z,out double gx,out double gz);if(room<1.35||room>3)continue;var into=new TrafficVector(-gx,-gz);if(Math.Abs(TrafficVector.Dot(into,way))>.02)continue;
+                double s=l.Length*.5+step*side;if(s<room_||s>l.Length-13)continue;var at=l.PointAt(s);var way=l.DirectionAt(s);double room=SpatialCity.Curb(at.X,at.Z,out double gx,out double gz);if(room<1.35||room>3)continue;var into=new TrafficVector(-gx,-gz);if(Math.Abs(TrafficVector.Dot(into,way))>.02)continue;
                 var kerb=at+into*room+way*Front;var b=SpatialCity.BlockAt(kerb.X+into.X*2,kerb.Z+into.Z*2);if(b==null||b.Walk<2.9||!reached[b.Id])continue;
                 // Trees and boxes stand along the kerb: the shelter may lie before them or behind.
                 foreach(double back in new[]{Math.Min(3.1,b.Walk-.2),b.Walk-.3,2.5})
