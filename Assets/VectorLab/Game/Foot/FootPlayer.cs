@@ -6,7 +6,7 @@ namespace VectorLab.Research
 {
     // The player out of the car: walking, running, bumping into things, being
     // knocked down and getting up. Steps with the drive, 120 times a second.
-    public sealed class FootPlayer
+    public sealed partial class FootPlayer
     {
         public const double Dt=1/120.0,Radius=.27,Tall=1.75,Climb=.3;
         // Metres per second: a brisk walk and a fast run.
@@ -53,12 +53,12 @@ namespace VectorLab.Research
             if(State!=Doing.Upright||InAir||coil>0||landed<.2||Lame||Limp>.3)return false;coil=Coil;return true;
         }
         // Awake again, on their feet.
-        public void Wake(){Out=false;State=Doing.Upright;Lying=LyingBefore=0;Since=0;Velocity=default;Stays=Lies;}
+        public void Wake(){Body=null;Out=false;State=Doing.Upright;Lying=LyingBefore=0;Since=0;Velocity=default;Stays=Lies;}
         public FootPlayer(TrafficVector at,double heading){Position=Before=at;Heading=HeadingBefore=heading;}
         // The wish is a direction on the map; its length, up to 1, is how briskly.
         public void Step(TrafficVector wish,bool run,FootWorld world)
         {
-            Before=Position;HeadingBefore=Heading;StrideBefore=Stride;LyingBefore=Lying;SpeedBefore=Speed;LiftBefore=Lift;Since+=Dt;if(State!=Doing.Upright||InAir||coil>0)Steps?.Release();
+            Before=Position;HeadingBefore=Heading;StrideBefore=Stride;LyingBefore=Lying;SpeedBefore=Speed;LiftBefore=Lift;Since+=Dt;if(Body!=null){Steps?.Release();Fall(world);return;}if(State!=Doing.Upright||InAir||coil>0)Steps?.Release();
             double floor=InAir?world.Ground(Position.X,Position.Z):0;
             if(State==Doing.Upright){if(InAir)Fly(wish,run);else if(Face.HasValue)Follow(wish,run,world);else Go(wish,run,world);}
             else if(State==Doing.Down)
@@ -160,9 +160,9 @@ namespace VectorLab.Research
                     var v=h.SpeedAt(Position);double into=TrafficVector.Dot(v,normal);
                     // Struck by it, or caught by the side of a fast one.
                     if(into<KnockSpeed&&v.Length<6)continue;
-                    double speed=v.Length;Knock(v*Math.Min(.75,7/Math.Max(1e-3,speed))+normal*1.2,speed,h.Own?OwnMass:world.Life?.MassAt(h.At)??1400);break;
+                    double speed=v.Length;Knock(v*Math.Min(.75,7/Math.Max(1e-3,speed))+normal*1.2,speed,h.Own?OwnMass:world.Life?.MassAt(h.At)??1400,true,world);break;
                 }
-                if(State!=Doing.Down&&world.Life!=null&&world.Life.Poles.Fallen.Count>0&&world.Life.Poles.Hits(Position,out var blow))Knock(blow,blow.Length*2,120);
+                if(State!=Doing.Down&&world.Life!=null&&world.Life.Poles.Fallen.Count>0&&world.Life.Poles.Hits(Position,out var blow))Knock(blow,blow.Length*2,120,false,world);
             }
             // In the air one passes over what is low. Who comes down on something slides off it instead of leaping aside.
             double y=world.Ground(Position.X,Position.Z)+Lift;bool over=InAir||landed<.5;
@@ -174,7 +174,7 @@ namespace VectorLab.Research
                     foreach(var h in world.Hulls)if(FootWorld.Touch(h,Position,Radius,out var normal,out double depth)){Push(normal,depth);any=true;}
                     if(world.Life!=null&&pass==0)foreach(var other in world.Life.People)
                     {
-                        if(other.Lying>.3||other.Tours&&Math.Abs(other.High-y+Lift)>1.2)continue;var gap=Position-other.Position;double d=gap.Length;if(d>=.5||d<1e-6)continue;
+                        if(other.Lying>.3||other.Tours&&Math.Abs(other.High-y+Lift)>1.2)continue;var gap=Position-other.Position;double d=gap.Length;if(d>=.5||d<1e-6)continue;if(State==Doing.Upright&&!InAir)Barge(other,world.Life);
                         Push(gap*(1/d),Math.Min(.5-d,.03));
                     }
                 }
@@ -183,9 +183,9 @@ namespace VectorLab.Research
                 if(!any||over)break;
             }
         }
-        public void Knock(TrafficVector velocity,double speed,double mass=1400)
+        public void Knock(TrafficVector velocity,double speed,double mass=1400,bool car=false,FootWorld world=null)
         {
-            State=Doing.Down;Since=0;coil=0;Falls++;Blow=speed;BlowMass=mass;Stays=Lies;Velocity=velocity;if(velocity.Length>.3)Heading=velocity.Angle;
+            Embody(velocity,speed,car,world);State=Doing.Down;Since=0;coil=0;Falls++;Blow=speed;BlowMass=mass;Stays=Lies;Velocity=velocity;if(Body==null&&velocity.Length>.3)Heading=velocity.Angle;
         }
 
         // ---- The car's doors ----

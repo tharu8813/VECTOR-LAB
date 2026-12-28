@@ -506,6 +506,7 @@ namespace VectorLab.Research
         private void Move(Person p)
         {
             Heals(p);if(p.Cab!=null&&Cabs(p))return;if(p.Tours&&p.Doing==Doing.Aboard||Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){if(p.Upstairs){Indoors(p);return;}p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            if(p.Body!=null&&(p.Doing==Doing.Down||p.Doing==Doing.Rise)&&Tumbles(p))return;
             if(p.Doing==Doing.Down)
             {
                 p.Lying=Math.Min(1,p.Lying+Dt/FootPlayer.FallTime);double v=p.Velocity.Length,brake=5*Dt;p.Velocity=v>brake?p.Velocity*(1-brake/v):default;
@@ -520,7 +521,7 @@ namespace VectorLab.Research
                 if(p.Lying==0){p.Doing=Doing.Walk;p.Arrived=-1;if(p.Tours){p.On=null;p.Path.Clear();}else p.Path.Insert(0,Off(p));}
                 Register(p,true);return;
             }
-            if(!p.Within&&Struck(p)){if(p.Act!=Act.None)End(p);return;}
+            var before=p.Velocity;if(!p.Within&&Struck(p)){if(p.Act!=Act.None)End(p);if(p.Doing==Doing.Down)Tumble(p,before,p.Blames.SquareLength>0?default:p.Velocity);return;}
             if(p.Act!=Act.None&&Stays(p))return;if(p.Seat>0)p.Seat=Math.Max(0,p.Seat-Dt/.6);if(p.Tours){Strolls(p);return;}
             if((fallen>0||p.Aids!=null)&&Attends(p))return;if(Together(p))return;if(p.Ride==null&&(steps+p.Look)%20==0){Meet(p);if(p.Act!=Act.None)return;}
             Thinks(p);if(p.Path.Count==0)Plan(p);

@@ -125,6 +125,7 @@ namespace VectorLab.Research
                 else if(part=="map")yield return MapCheck(folder);
                 else if(part=="tower"||part=="deck")yield return TowerCheck(folder,part=="deck");
                 else if(part=="wounded")yield return WoundedCheck(folder);
+                else if(part=="falls")yield return FallsCheck(folder);
                 else if(part=="eat")
                 {
                     var s=Place(SpatialCityVenues.Sort.Burger);yield return To(s,ShopRooms.Use.Kiosk);yield return Picture("01-kiosk");yield return Press();yield return Wait(.5f);MenuCheckRequire(ShopUiOpen&&shopUiIsOrder,"The kiosk takes orders");if(ShopUiOpen){ShopUiAdd(0,1);ShopUiAdd(1,1);ShopUiAdd(shopUiItems.Length-1,1);}yield return Wait(.4f);yield return Picture("02-order");
