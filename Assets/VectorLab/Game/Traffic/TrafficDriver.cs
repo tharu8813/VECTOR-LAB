@@ -40,6 +40,22 @@ namespace VectorLab.Game.Traffic
         public bool Emergency=>danger;
         // Set to keep a driver on its way instead of picking random destinations.
         public int FixedDestination=-1;
+        // And from there to this one, for those who always go the same round.
+        public int Onward=-1;
+        // Has to get over to another lane within that many metres; somebody long and heavy slows down for it.
+        public bool ChangesWithin(double metres)=>NextChange(metres)!=0;
+        private int NextChange(double metres)
+        {
+            double far=-Car.LaneDistance;for(int i=routeIndex;i+1<route.Count&&far<metres;i++)
+            {var l=world.Network.Lanes[route[i]];if(!l.IsConnector&&route[i+1]==l.Left)return 1;if(!l.IsConnector&&route[i+1]==l.Right)return -1;far+=l.Length;}
+            return 0;
+        }
+        // Over already here, when the next lane goes on the same way.
+        private int EarlySide(RoadLane lane)
+        {
+            int side=NextChange(150),to=side>0?lane.Left:side<0?lane.Right:-1;if(to<0||NextLane<0)return 0;var turn=world.Network.Lanes[NextLane].Turn;
+            foreach(int next in world.Network.Lanes[to].Successors)if(world.Network.Lanes[next].Turn==turn)return side;return 0;
+        }
 
         public TrafficDriver(TrafficWorld world,TrafficVehicle car,DriverPersonality personality,int seed)
         {
@@ -64,16 +80,19 @@ namespace VectorLab.Game.Traffic
             if(Destination<0||Destination==Car.Lane)PickDestination();
             for(int attempt=0;attempt<20;attempt++)
             {
-                if(world.Router.Find(Car.Lane,Destination,route,mayChangeFirst)<double.PositiveInfinity){routeIndex=0;PublishNext();return;}
+                if(world.Router.Find(Car.Lane,Destination,route,mayChangeFirst,true,Rights)<double.PositiveInfinity){routeIndex=0;PublishNext();return;}
                 // Not from here to where they were told to go: some other way first.
                 PickDestination(true);
             }
             throw new InvalidOperationException($"No route from lane {Car.Lane}.");
         }
+        // Who drives a bus rather goes on to the next street than round a tight corner to the right.
+        private double Rights=>Onward>=0?90:LaneRouter.RightTurnCost;
         private void PickDestination(bool any=false)
         {
             var lanes=world.Network.Lanes;
             if(!any&&FixedDestination>=0&&FixedDestination!=Car.Lane){Destination=FixedDestination;return;}
+            if(!any&&Onward>=0&&Onward!=Car.Lane){Destination=Onward;return;}
             do Destination=random.Index(lanes.Count);
             while(lanes[Destination].IsConnector||Destination==Car.Lane||Destination==CurrentLane.Left||Destination==CurrentLane.Right);
         }
@@ -139,7 +158,7 @@ namespace VectorLab.Game.Traffic
                 Car.Indicator=turn==TurnKind.Left?1:turn==TurnKind.Right?-1:0;
             }
             if(lane.IsConnector||changing){wantedSide=0;return;}
-            double latest=ChangeDistance+DecisionDistance+8;
+            double latest=ChangeDistance+DecisionDistance+(Onward>=0?3:8);
             // The old way is at its end and they have been told to go somewhere else.
             if(NextLane<0)Plan(Remaining>=latest);bool must=NextIsNeighbour;
             // Too late for the planned lane: take whatever this lane offers and plan again.
@@ -147,7 +166,7 @@ namespace VectorLab.Game.Traffic
             if(must&&Remaining<latest){wantedSide=0;Plan(false);return;}
             if(world.Time<nextThought)return;
             nextThought=world.Time+.2;
-            int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:PreferredSide(lane);
+            int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0?EarlySide(lane):PreferredSide(lane);
             if(side==0){wantedSide=0;return;}
             if(side!=wantedSide){wantedSide=side;wantedSince=world.Time;return;}
             // Indicate for a second before moving.
@@ -385,7 +404,7 @@ namespace VectorLab.Game.Traffic
         {
             if(CurrentLane.IsConnector||Car.NextConnector<0||Car.Claim>=0)return false;
             var options=CurrentLane.Successors;if(options.Count<2)return false;
-            int at=options.IndexOf(Car.NextConnector),pick=options[(at+1)%options.Count];
+            int at=options.IndexOf(Car.NextConnector),pick=options[(at+1)%options.Count];if(Onward>=0&&world.Network.Lanes[pick].Turn==TurnKind.Right)return false;
             int exit=world.Network.Lanes[pick].Successors[0];
             if(exit==Destination)PickDestination();
             if(exit==Destination||world.Router.Find(exit,Destination,scratch)==double.PositiveInfinity)return false;
@@ -528,7 +547,7 @@ namespace VectorLab.Game.Traffic
         private double Steer()
         {
             TrafficVector rear=Car.Position-Car.Forward*(Car.Wheelbase*.5);
-            double look=OffLane||Passing?TrafficMath.Clamp(2.1+.35*Car.Speed,2.9,9):TrafficMath.Clamp(2.2+.45*Car.Speed,3.8,14);
+            double look=OffLane||Passing?TrafficMath.Clamp(2.1+.35*Car.Speed,2.9,9):TrafficMath.Clamp(2.2+.45*Car.Speed,Math.Max(3.8,Car.Wheelbase*.85),14);
             TrafficVector target=path[path.Count-1].P;bool found=false;
             for(int i=0;i<path.Count-1&&!found;i++)
             {
@@ -542,7 +561,7 @@ namespace VectorLab.Game.Traffic
             if(!found)target+=(path[path.Count-1].P-path[Math.Max(0,path.Count-2)].P).Normalized*look;
             TrafficVector to=target-rear;double distance=Math.Max(1,to.Length);
             double sine=TrafficVector.Cross(Car.Forward,to)/distance;
-            return TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*sine/distance)/BicycleModel.MaxSteer,-1,1);
+            return TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*sine/distance)/Car.MaxSteer,-1,1);
         }
     }
 }

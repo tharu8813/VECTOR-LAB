@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEngine;
@@ -12,7 +13,13 @@ namespace VectorLab.Research
         // How a vehicle counts for the traffic: sizes, height of the bonnet, and where the cabin begins and ends.
         public const int Sedan=0,Hatchback=1,Compact=2,Coupe=3,Minivan=4,Suv=5,Offroad=6,Pickup=7,Sport=8,Wagon=9,Taxi=10,Van=11,Saloon=12;
         // Numbers in CarCatalog.All; the first twelve are in Fleet.bytes, in this order.
-        public static CarKind[] Models=>CarCatalog.All;
+        // Behind them the city bus, which nobody can choose in the menu.
+        public static readonly CarKind[] Models=WithBus();
+        public static readonly int Bus=CarCatalog.All.Length;
+        private static CarKind[] WithBus()
+        {
+            var all=new List<CarKind>(CarCatalog.All);all.Add(new CarKind("Bus","시내버스","City bus","","",BusModel.Length,BusModel.Half*2,BusModel.High,BusModel.High,-5.1,5.1,Vector3.zero,CarSpec.Of("Bus",11200,5.2,6,900,1200,2100,6.2,new[]{3.36,1.91,1.42,1,.72,.62},.75,.86,.4),Vector3.one));return all.ToArray();
+        }
         public static Vector3 Seat(int model)=>Models[model].Seat;
         public static int Pick(CityLife.Kind kind,int number,int colour)=>CarCatalog.Pick(kind,number,colour);
 

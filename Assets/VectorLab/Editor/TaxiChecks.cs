@@ -41,7 +41,7 @@ namespace VectorLab
                     }
                 }
                 int on=0,late=0;foreach(var t in done){if(life.World.Time-t.Ended<60||t.Car.Loose)continue;late++;if(t.Went)on++;// Unseen, some join those who drive off next; they are at the door of no car.
-                    bool next=t.Who.Even&&t.Who.Boarding<0;Require(next||t.Who.Doing!=CityLife.Doing.Aboard||t.Who.Cab!=null||t.Who.Ride!=null||t.Who.Tours,"Lost after the ride");}
+                    bool next=t.Who.Even&&t.Who.Boarding<0;Require(next||t.Who.Doing!=CityLife.Doing.Aboard||t.Who.Cab!=null||t.Who.Ride!=null||t.Who.Tours||t.Who.Trip!=null,"Lost after the ride");}
                 int kerb=0;double far=0;foreach(var t in done){if(t.Kerb)kerb++;far+=t.Far/Math.Max(1,done.Count);}
                 string all=F($"{hails} called, {done.Count} rides of {far:F0} m on average, {kerb} from the kerb, {gave} given up, {on} of {late} drove on, up to {longest:F0} s, {waved} ticks with an arm up");Debug.Log("VECTOR LAB TAXI | "+all);
                 Require(done.Count>=2&&kerb>=1&&waved>0&&gave<=hails*.4&&on>=late*.8&&far>120,all);

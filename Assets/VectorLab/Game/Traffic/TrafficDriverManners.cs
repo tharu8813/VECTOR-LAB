@@ -61,7 +61,8 @@ namespace VectorLab.Game.Traffic
         private bool Idle(TrafficVehicle other)
         {
             if(other.Speed>.3)return false;
-            if(other.Driver!=null&&!other.External)return other.Driver.Dreaming||other.Driver.OffLane;
+            // A bus at its stop has every reason.
+            if(other.Driver!=null&&!other.External)return other.Driver.Dreaming||other.Driver.OffLane&&other.Driver.Onward<0;
             // It may wait at a red light, or somebody before it does.
             for(int i=routeIndex;i<route.Count&&i<routeIndex+3;i++)
             {

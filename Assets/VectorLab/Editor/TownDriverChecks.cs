@@ -16,7 +16,7 @@ namespace VectorLab
             var fleet=TownFleet.Parse(System.IO.File.ReadAllBytes("Assets/VectorLab/Game/City/Resources/Fleet/Fleet.bytes"));int looked=0;string hidden="";
             for(int model=0;model<TownFleet.Models.Length;model++)
             {
-                if(model==TownFleet.Sport||model==TownFleet.Saloon)continue;var entry=fleet.Find(TownFleet.Models[model].Name);var shift=TownFleet.Seat(model);var clock=System.Diagnostics.Stopwatch.StartNew();var hollow=TownCabin.Hollow(entry.Body);int was=entry.Body.Indices[(int)TownCar.Look.Dark].Length/3,left=hollow.Indices[(int)TownCar.Look.Dark].Length/3;Console.WriteLine($"{TownFleet.Models[model].Name}: {entry.Body.Triangles} triangles, dark {was} to {left}, {clock.ElapsedMilliseconds} ms");Require(left<was,"Something is taken out");var cabin=TownCabin.Of(hollow,shift);
+                if(model==TownFleet.Sport||model==TownFleet.Saloon||model==TownFleet.Bus)continue;var entry=fleet.Find(TownFleet.Models[model].Name);var shift=TownFleet.Seat(model);var clock=System.Diagnostics.Stopwatch.StartNew();var hollow=TownCabin.Hollow(entry.Body);int was=entry.Body.Indices[(int)TownCar.Look.Dark].Length/3,left=hollow.Indices[(int)TownCar.Look.Dark].Length/3;Console.WriteLine($"{TownFleet.Models[model].Name}: {entry.Body.Triangles} triangles, dark {was} to {left}, {clock.ElapsedMilliseconds} ms");Require(left<was,"Something is taken out");var cabin=TownCabin.Of(hollow,shift);
                 // Head, neck, and the shoulder next to the door.
                 foreach(var goal in new[]{new Vector3(-.37f,1.12f,-.16f),new Vector3(-.37f,.98f,-.16f),new Vector3(-.50f,.86f,-.14f)})
                 {

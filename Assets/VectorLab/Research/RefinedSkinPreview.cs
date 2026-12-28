@@ -1067,7 +1067,8 @@ namespace VectorLab.Research
             {
                 PollPads();FrameMarkers.Took("pads");
                 if(WorkScenes())return;FrameMarkers.Took("scenes");
-                if(UpdateMenu())return;FrameMarkers.Took("menu");
+                // Over the large map everything goes on, only without hands.
+                bool overMap=UpdateMenu();FrameMarkers.Took("menu");if(overMap){if(!MapRuns)return;RestHands();goto drive;}
                 if(padDraft!=null)
                 {
                     if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F1))
@@ -1132,6 +1133,7 @@ namespace VectorLab.Research
                 if(KeyPressed(DriveKey.Pause))ToggleDrivingPause();
             }
             if(drivingMode&&DevelopmentKeys&&Input.GetKeyDown(KeyCode.B)){showBeams=!showBeams;if(beamObject!=null){beamGeometryDirty=true;beamObject.SetActive(false);}if(!running&&solver!=null&&!failed){try{Refresh();}catch(Exception e){StopOnError(e);}}}
+            drive:
             if(!running||solver==null||failed)return;
             try
             {
@@ -3086,7 +3088,7 @@ namespace VectorLab.Research
         private void OnGUI()
         {
             JoinAhead();
-            if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();}}DrawScenes();DrawFrameCounter();FrameMarkers.Took("interface");return;}
+            if(drivingMode&&Application.isPlaying){FrameMarkers.Took("cameras and rendering");StepMotion();if(!BuildingScene||menu!=null&&menu.Open){if(!DrawMenu()){if(PlayerInstruments)DrawInstruments();else DrivingGui();DrawWheels();if(mapMove>0){PrepareUiPictures();DrawMapMove(UiHeight);}}}DrawScenes();DrawFrameCounter();FrameMarkers.Took("interface");return;}
             if(!showControls||!Application.isPlaying)return;
             GUILayout.BeginArea(new Rect(12,12,365,700),GUI.skin.box);
             GUILayout.Label("VECTOR LAB / SOFTBODY RESEARCH");

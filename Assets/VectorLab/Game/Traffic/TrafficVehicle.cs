@@ -30,6 +30,8 @@ namespace VectorLab.Game.Traffic
     {
         public int Id;
         public double Length=4.6,Width=1.85,Wheelbase=2.7;
+        // How far the front wheels turn: those of a bus turn farther.
+        public double MaxSteer=BicycleModel.MaxSteer;
         public VehicleLimits Limits=VehicleLimits.Plain;
         public TrafficVector Position; // body centre
         public double Heading,Speed,Acceleration,YawRate,SteerAngle;
@@ -110,7 +112,7 @@ namespace VectorLab.Game.Traffic
         public static void Step(TrafficVehicle car,double dt)
         {
             var u=car.Control;var can=car.Limits;
-            double steer=TrafficMath.Clamp(u.Steer,-1,1)*MaxSteer;
+            double steer=TrafficMath.Clamp(u.Steer,-1,1)*car.MaxSteer;
             car.SteerAngle+=TrafficMath.Clamp(steer-car.SteerAngle,-SteerRate*dt,SteerRate*dt);
             double v=car.Speed,curvature=Math.Tan(car.SteerAngle)/car.Wheelbase;
             // The body centre is midway between the axles.

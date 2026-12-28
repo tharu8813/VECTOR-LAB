@@ -12,7 +12,7 @@ namespace VectorLab.Research
         private TownGuide.Turn turn;
         private static string Way(TownGuide.Turn t,bool korean)=>t switch
         {
-            TownGuide.Turn.Left=>korean?"좌회전":"turn left",TownGuide.Turn.Right=>korean?"우회전":"turn right",TownGuide.Turn.Around=>korean?"유턴":"make a U-turn",_=>korean?"목적지":"your destination"
+            TownGuide.Turn.Left=>korean?"좌회전":"turn left",TownGuide.Turn.Right=>korean?"우회전":"turn right",TownGuide.Turn.Around=>korean?"유턴":"make a U-turn",TownGuide.Turn.Bus=>korean?"버스 승차":"take the bus",TownGuide.Turn.Metro=>korean?"지하철 승차":"take the metro",TownGuide.Turn.Alight=>korean?"하차":"get off",_=>korean?"목적지":"your destination"
         };
         private static string Metres(double metres,bool korean){int m=(int)Math.Round(metres/(metres>=200?100:50))*(metres>=200?100:50);return korean?m+"미터":m+" metres";}
         // One sentence, or null while there is nothing to say. Speed in m/s.

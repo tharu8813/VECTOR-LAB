@@ -57,14 +57,14 @@ namespace VectorLab.Research
         {
             var a=CornerPoint(block,side,wide);var to=CornerPoint(block,(side+1)%4,wide)-a;double l=to.Length;var w=to*(1/l);return a+w*TrafficMath.Clamp(TrafficVector.Dot(at-a,w),0,l);
         }
-        internal Field Lay(TrafficVector at,int block,int side)
+        internal Field Lay(TrafficVector at,int block,int side,double most=900)
         {
             int n=over.Length;var f=new Field{Block=block,Side=side,At=at,Far=new double[n],Next=new int[n]};for(int i=0;i<n;i++){f.Far[i]=double.PositiveInfinity;f.Next[i]=-1;}
             var queue=new Queue<int>();foreach(int c in new[]{side,(side+1)%4}){f.Far[block*4+c]=(CornerPoint(block,c,.5)-Line(block,side,at,.5)).Length;queue.Enqueue(block*4+c);}
             while(queue.Count>0)
             {
                 int k=queue.Dequeue(),b=k/4,c=k%4;double d=f.Far[k];
-                void Try(int from,double cost){if(d+cost>=f.Far[from]-1e-6||d+cost>900)return;f.Far[from]=d+cost;f.Next[from]=k;queue.Enqueue(from);}
+                void Try(int from,double cost){if(d+cost>=f.Far[from]-1e-6||d+cost>most)return;f.Far[from]=d+cost;f.Next[from]=k;queue.Enqueue(from);}
                 foreach(int way in new[]{1,3}){int q=(c+way)%4;Try(b*4+q,(CornerPoint(b,q,.5)-CornerPoint(b,c,.5)).Length);}
                 foreach(var (from,cost) in into[k])Try(from,cost);
             }

@@ -214,7 +214,7 @@ namespace VectorLab.Research
         {
             if(Event.current.type!=EventType.Repaint||motionFrame==Time.frameCount)return;
             motionFrame=Time.frameCount;motion.Step(Time.unscaledDeltaTime);
-            if(menu!=null&&menu.Open)motion.Set("hud",0,0);
+            if(menu!=null&&menu.Open)motion.Set("hud",0,0);StepMapMove();
             // What belongs to the scene goes before it does, and comes after it.
             float cover=curtain.Cover;uiAlpha=curtain.What==SceneCurtain.Kind.Blink?1:1-UiMotion.Unit(cover*1.9f);
         }

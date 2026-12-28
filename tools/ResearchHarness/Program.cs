@@ -364,7 +364,7 @@ internal static class Program
         yield return ("metro-people",VectorLab.MetroChecks.People);
         yield return ("metro-sounds",VectorLab.MetroChecks.Sounds);
         yield return ("guide-words",VectorLab.TownGuideChecks.Words);
-        yield return ("town-guide",VectorLab.TownGuideChecks.Ways);
+        yield return ("town-guide",VectorLab.TownGuideChecks.Ways);yield return ("bus-lines",VectorLab.BusChecks.Lines);yield return ("bus-rides",VectorLab.BusChecks.Rides);yield return ("foot-ways",VectorLab.BusChecks.Ways);
         yield return ("town-picture",VectorLab.TownGuideChecks.Picture);
         yield return ("town-facing",VectorLab.TownGuideChecks.Facing);
         yield return ("town-people",VectorLab.TownPeopleChecks.Life);

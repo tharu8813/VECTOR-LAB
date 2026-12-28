@@ -41,7 +41,7 @@ namespace VectorLab.Research
 
         private bool Promote(Car car)
         {
-            if(car.Rig!=null||car.Crumpled)return car.Rig!=null;
+            if(car.Rig!=null||car.Crumpled||car.Bus!=null)return car.Rig!=null;
             foreach(var rig in rigs)
             {
                 if(!rig.Ready)continue;
@@ -74,7 +74,7 @@ namespace VectorLab.Research
             TakeMade();if(bodies==0||!Now(6))return;wish.Clear();
             foreach(var car in Cars)
             {
-                var to=car.Body.Position-Player.Position;double d=to.Length;bool has=car.Rig!=null;
+                var to=car.Body.Position-Player.Position;double d=to.Length;bool has=car.Rig!=null;if(car.Bus!=null)continue;
                 if(has&&car.Rig.Failure!=null||car.Parked&&!has&&Math.Abs(car.Ground-(playerY>1.7?playerY:0))>1.7)continue;if(!has&&car.Crumpled)continue;
                 double most=car.Parked?has?BodyParked+4:BodyParked:has?BodyUntil:BodyFrom;if(d>most)continue;
                 double closing=d>.1?TrafficVector.Dot(Player.Velocity-(car.Loose?car.Velocity:car.Body.Velocity),to*(1/d)):0;
@@ -103,9 +103,9 @@ namespace VectorLab.Research
                 for(int k=0;k<Cars.Count&&used<slots;k++)
                 {
                     var car=Cars[k];if(car.Loose!=(pass==0))continue;
-                    double rx=car.Body.Position.X-c.x,rz=car.Body.Position.Z-c.z;if(rx*rx+rz*rz>90||!takes(car))continue;
+                    double rx=car.Body.Position.X-c.x,rz=car.Body.Position.Z-c.z;if(rx*rx+rz*rz>90+car.Body.Length*2||!takes(car))continue;
                     double ground=SpatialCity.Height(car.Body.Position.X,car.Ground,car.Body.Position.Z,out _,out _);if(ground>1&&Math.Abs(c.y-.5-ground)>1.7||c.y>2.5&&ground<1)continue;float up=(float)ground;
-                    Pose(car,Alpha,out var p,out double heading,out var v);double dx=p.X-c.x,dz=p.Z-c.z;if(dx*dx+dz*dz>49)continue;
+                    Pose(car,Alpha,out var p,out double heading,out var v);double dx=p.X-c.x,dz=p.Z-c.z;if(dx*dx+dz*dz>(car.Bus!=null?90:49))continue;
                     Outline(car,out double front,out double rear,out double left,out double right);double cosine=Math.Cos(heading),sine=Math.Sin(heading);
                     // The middle of what is left of it.
                     double ahead=(front-rear)*.5,over=(left-right)*.5;p=new TrafficVector(p.X+cosine*ahead-sine*over,p.Z+sine*ahead+cosine*over);

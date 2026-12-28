@@ -84,7 +84,7 @@ namespace VectorLab.Research
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
-                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():uiFilm?UiFilm():MenuCheck());
+                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
             if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}
@@ -106,6 +106,8 @@ namespace VectorLab.Research
                 return false;
             }
             CloseWheels();KeepDPad();if(!menuCheck)ReadMenuInput();
+            // The large map lets time go on; every other page stops it again.
+            if(menu.Open&&menu.Page==MenuPage.Town)RunUnderMap();else if(menu.Open&&running){PausePreview();if(menu.Page==MenuPage.Pause)Time.timeScale=0;}
             // The scene behind the main menu becomes the chosen map, once the choice rests.
             if(menu.Page!=MenuPage.Main||journey!=null||MapName(spatialMap)==gameSettings.LastMap&&carName==gameSettings.LastCar)menuMapIn=.35f;
             else if((menuMapIn-=Time.unscaledDeltaTime)<=0)
@@ -113,8 +115,8 @@ namespace VectorLab.Research
             return true;
         }
         // Somebody typing on this computer does not disturb the menu check.
-        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!TouchTyping&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
-        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!TouchTyping&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
+        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!BigOpenNow&&!TouchTyping&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
+        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!handsRest&&!TouchTyping&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
         private float MenuSteering(float input,bool keyboard)=>menu==null?input:steeringInput.Step(input,keyboard,gameSettings.SteeringSensitivity,Dt);
         private void PadProfileChanged()
         {
@@ -200,14 +202,14 @@ namespace VectorLab.Research
         public bool CanResume=>solver!=null&&!failed&&!outsideTrack;
         private void OpenMenu(MenuPage page)
         {
-            PausePreview();HoldMouse(false);menu.Show(page);if(page!=MenuPage.Main)MenuPlay(MenuSound.Kind.Open);
+            if(page!=MenuPage.Town)PausePreview();else RestHands();HoldMouse(false);menu.Show(page);if(page!=MenuPage.Main)MenuPlay(MenuSound.Kind.Open);
             // Particles and wind stop with the car. The physics has its own clock.
-            Time.timeScale=page==MenuPage.Pause||page==MenuPage.Town?0:1;if(page==MenuPage.Town)bigReady=false;
+            Time.timeScale=page==MenuPage.Pause?0:1;if(page==MenuPage.Town)bigReady=false;
             foreach(var repeat in new[]{menuUp,menuSide,menuPadUp,menuPadSide,menuStickUp,menuStickSide})repeat.Reset();
         }
         private void CloseMenu()
         {
-            menu.Close();ReleaseMenuPictures();menuShotReady=false;Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
+            LeaveBigMap();menu.Close();ReleaseMenuPictures();menuShotReady=false;Time.timeScale=1;cameraSnap=true;lookWait=3;steeringInput.Reset();
             if(menuDirty)SaveMenuSettings();
         }
         // Gears and driving aids are part of the car since its last reset.
@@ -248,13 +250,13 @@ namespace VectorLab.Research
             // A shift lever on the same pad keeps its buttons.
             if(padProfile.HPatternEnabled&&!padProfile.ExplicitDevices&&Array.IndexOf(padProfile.GearButtons,button)>=0)return false;
             // An open wheel has the face buttons to itself.
-            return PadFocus&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
+            return PadFocus&&!handsRest&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
         }
         private void PadDrivingActions()
         {
             if(PadPressed(PadAction.Reset))AskReset();
             if(PadPressed(PadAction.Camera))CycleDrivingCamera();
-            if(OnFoot||InShop){handBrake.Reset();KeepDPad();return;}
+            if(OnFoot||InShop){handBrake.Reset();if(OnFoot)PadFootActions();KeepDPad();return;}
             if(PadPressed(PadAction.Lights))SwitchHeadlamps();
             if(spatialSession!=null)spatialParkingBrake=handBrake.Step(spatialParkingBrake,PadPressed(PadAction.ParkingBrake),PadHeld(PadAction.ParkingBrake),DrivingForwardSpeed);
             // One press, one thing, at once.
