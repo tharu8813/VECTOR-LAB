@@ -535,12 +535,13 @@ namespace VectorLab.Research
                 }
                 if(goal.Into!=0)Pass(p,goal.Into);if(goal.Do==Act.Enter){p.Path.RemoveAt(0);Enter(p);return;}if(goal.Home){p.Path.RemoveAt(0);Home(p);return;}if(goal.Roam){p.Path.RemoveAt(0);Roams(p);return;}
                 if(goal.Do!=Act.None){if(goal.Do==Act.Stare){p.On=null;p.Doing=Doing.Walk;}p.Path.RemoveAt(0);Begin(p,goal);return;}
-                if(goal.OnRoad&&!goal.Peek&&p.On!=null){p.Came=p.On;p.CameAt=World.Time;}p.Stood=null;p.Path.RemoveAt(0);if(!goal.Gate)p.On=null;p.Doing=(p.Path.Count>0?p.Path[0].OnRoad:p.Quits)?Doing.Cross:Doing.Walk;Register(p,p.Doing==Doing.Cross);
+                if(goal.OnRoad&&!goal.Peek&&p.On!=null){p.Came=p.On;p.CameAt=World.Time;}p.Stood=null;p.Path.RemoveAt(0);if(!goal.Gate)p.On=null;p.Doing=p.Path.Count>0&&p.Path[0].OnRoad||InStreet(p)?Doing.Cross:Doing.Walk;Register(p,p.Doing==Doing.Cross);
                 // Under way to somewhere: what lies along this side may still catch their eye.
                 if((p.Aim==Aim.Sight||p.Haunt!=null)&&!p.Within&&!goal.Gate&&p.Path.Count>0&&p.Path[0].Plain&&SpatialCity.BlockAt(p.Position.X,p.Position.Z) is SpatialCity.Block here){p.Block=here.Id;if(p.Aim==Aim.Sight)Whim(p,p.Path[0].P);}
                 return;
             }
-            p.Doing=goal.OnRoad?Doing.Cross:Doing.Walk;
+            // Whoever has not reached the kerb yet is still crossing, wherever they mean to go next.
+            bool crosses=goal.OnRoad||p.Doing==Doing.Cross&&InStreet(p);p.Doing=crosses?Doing.Cross:Doing.Walk;
             double pace=PaceOf(p);
             // On wheels slower before a corner and before a place to stop.
             if(rolls){double next=goal.Plain&&p.Path.Count>1?Math.Max(1.7,pace*TrafficVector.Dot(to*(1/left),(p.Path[1].P-goal.P).Normalized)):.9;pace=Math.Min(pace,next+left*.8);}
@@ -567,7 +568,8 @@ namespace VectorLab.Research
             GiveWay(p,ref wish);Foresee(p,ref wish);Avoid(p,ref wish);
             if(Threat(p,out var away)){p.Doing=Doing.Dodge;wish=away;}
             p.Pushed=TrafficMath.Clamp(p.Pushed-Dt,0,6);
-            bool amid=goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish,Cars[id]==p.Ride?.5:.75);foreach(int id in close)Apart(Cars[id].Body,p,ref wish,Cars[id]==p.Ride?.46:.62);}
+            bool amid=goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position);// Who gets no further between two that stand close together goes through sideways.
+            if(amid){bool tight=Lost(p)>5;Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish,Cars[id]==p.Ride||tight&&Cars[id].Body.Speed<.1?.5:.75);foreach(int id in close)Apart(Cars[id].Body,p,ref wish,Cars[id]==p.Ride||tight&&Cars[id].Body.Speed<.1?.46:.62);}
             if(!goal.OnRoad&&p.Doing!=Doing.Dodge)
             {
                 // In a crowd nobody is pushed off the kerb.
@@ -589,7 +591,7 @@ namespace VectorLab.Research
                 wish=p.WalkingIntent;
             }
             else p.WalkingIntent=wish;
-            Walkers(p,wish);Elbows(p);Firm(p,goal);var moved=p.Position-p.Before;double far=moved.Length,most_=Math.Max(p.Velocity.Length,1)*Dt*1.35;if(far>most_&&far<2)p.Position=p.Before+moved*(most_/far);if(amid)standing.Query(p.Position,4,close);if(amid)foreach(int id in close)Beside(Cars[id].Body,p);Register(p,goal.OnRoad||p.Doing==Doing.Dodge||OnWay(p.Position),goal.Peek);
+            Walkers(p,wish);Elbows(p);Firm(p,goal);var moved=p.Position-p.Before;double far=moved.Length,most_=Math.Max(p.Velocity.Length,1)*Dt*1.35;if(far>most_&&far<2)p.Position=p.Before+moved*(most_/far);if(amid)standing.Query(p.Position,4,close);if(amid)foreach(int id in close)Beside(Cars[id].Body,p);Register(p,crosses||p.Doing==Doing.Dodge||OnWay(p.Position),goal.Peek);
         }
         // Nobody walks through a car that stands on the crossing: along its side to the nearer end.
         // Along their own car they keep close to it, away from the traffic.
@@ -698,6 +700,7 @@ namespace VectorLab.Research
             var d=p.Position-car.Position;if(d.SquareLength>16)return false;
             return Math.Abs(TrafficVector.Dot(d,car.Forward))<car.Length*.5+.2&&Math.Abs(TrafficVector.Cross(car.Forward,d))<car.Width*.5+.2;
         }
+        private static bool InStreet(Person p)=>!p.Within&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>.02;
         private static TrafficVector Pavement(TrafficVector p)
         {
             double d=SpatialCity.Curb(p.X,p.Z,out double gx,out double gz);

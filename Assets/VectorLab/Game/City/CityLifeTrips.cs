@@ -130,7 +130,7 @@ namespace VectorLab.Research
         // On the pavement: somebody of the street from now on.
         private void Gone(Person p)
         {
-            var car=p.Ride;car.Out=null;p.Ride=null;p.Quits=false;p.AtDoor=false;if(SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)<0)p.Doing=Doing.Walk;p.On=null;p.Arrived=-1;p.Stood=p.Came=null;p.From=-1;Leaves_(car,plans.Range(45,240));Register(p,false);
+            var car=p.Ride;car.Out=null;p.Ride=null;p.Quits=false;p.AtDoor=false;p.Doing=InStreet(p)?Doing.Cross:Doing.Walk;p.On=null;p.Arrived=-1;p.Stood=p.Came=null;p.From=-1;Leaves_(car,plans.Range(45,240));Register(p,false);
             if(p.Carries){p.Load=Load.Bag;p.Drop=World.Time+600;}Lives(p,p.Position);p.NextAim=World.Time;p.NextDue=p.Carries?0:World.Time+60;Home(p);
         }
         private void Hours(Person p){double early=hours.Next(),late=hours.Next();p.Starts=6.4+4*early*Math.Sqrt(early);p.Back=late>.87?hours.Range(24.5,28.6):18.4+5.6*late;p.Rest=hours.Range(10,20);}

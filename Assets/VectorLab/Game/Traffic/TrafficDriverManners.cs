@@ -255,7 +255,8 @@ namespace VectorLab.Game.Traffic
             double stop=ErrandPath();
             // From deep inside a yard: once more at the street, before the nose is in the way.
             if(e.Now==TrafficErrand.Phase.Out&&Length(e.Out)>20){double hold=Length(e.Out)-10-e.At;if(hold>-.4&&hold<9&&!Gap())stop=Math.Max(0,hold);}
-            double wish=FollowPath(stop),follow=FollowCars(stop-StopBeforeLine-Car.Length*.5,out double need);
+            // Who stops in the lane itself heeds the queue in front of their nose as well, not only as far as their middle goes.
+            double wish=FollowPath(stop),follow=FollowCars(stop-StopBeforeLine-Car.Length*(e.Now==TrafficErrand.Phase.In&&Equals(e.Purpose,"Stop")?0:.5),out double need);
             if(e.Now==TrafficErrand.Phase.In&&stop<.5&&Car.Speed<.25){e.Now=TrafficErrand.Phase.Stay;e.Until=world.Time+e.Stay;}
             // Whoever waits before the last metres stays there.
             if(e.Now==TrafficErrand.Phase.Out)Car.Indicator=1;
