@@ -139,9 +139,10 @@ namespace VectorLab.Research
             }
             foreach(var b in walls)Look(b);foreach(var b in lids)Look(b);return best;
         }
-        private readonly List<StaticBoxContact> found=new List<StaticBoxContact>();
+        // One for each thread: ways through a house are looked for beside the town, while others walk about in the same house.
+        [ThreadStatic]private static List<StaticBoxContact> nearby;
         public bool Free(double x,double z,double y,double radius)
-        {found.Clear();Solids(x,z,(float)radius,y,found);foreach(var b in found)if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(x,z),radius,out _,out _))return false;return true;}
+        {var found=nearby??=new List<StaticBoxContact>();found.Clear();Solids(x,z,(float)radius,y,found);foreach(var b in found)if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(x,z),radius,out _,out _))return false;return true;}
         // The way for somebody through one room, null when there is none. Both ends may stand a little inside of furniture.
         public List<Vector3> Route(int room,Vector3 from,Vector3 to,double radius=.2)
         {

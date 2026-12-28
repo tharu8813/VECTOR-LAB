@@ -57,7 +57,7 @@ namespace VectorLab.Research
         public static Material Create(Shader shader,string name,Color color)
         {
             var material=new Material(shader){name=name};
-            SetColor(material,color);
+            SetColor(material,color);Moving(material);
             // A material made while running lacks the marks that let HDRP reflect on it.
             if(IsHdrp&&material.HasProperty("_StencilRefDepth"))
             {
@@ -76,6 +76,9 @@ namespace VectorLab.Research
             if(mirrors==on)return;mirrors=on;
             foreach(var material in made)if(material!=null)Mark(material);
         }
+        // For what walks, drives or is carried: it tells the picture how it moved, or the filters over time take it for something new in every
+        // picture and show the bare grain of the single rays. HDRP leaves that out of its materials. What stands still costs nothing by it.
+        public static Material Moving(Material material){if(IsHdrp&&material!=null&&material.shader!=null&&material.shader.name=="HDRP/Lit")material.SetShaderPassEnabled("MotionVectors",true);return material;}
         // For a copy of a saved material on a curved body.
         public static void Adopt(Material material){if(!IsHdrp||!material.HasProperty("_StencilRefDepth"))return;Mark(material);made.RemoveAll(m=>m==null);made.Add(material);}
         private static void Mark(Material material)

@@ -91,7 +91,7 @@ namespace VectorLab.Research
         private void HallMetro()
         {
             const float open0=SpatialCityEntrances.OpenFrom,open1=SpatialCityEntrances.OpenTo,head=SpatialCityEntrances.High;
-            Hall(1,7,7,8);
+            ambient=.62f;Hall(1,7,7,8);
             // The front: a wall beside the wide way in from the passage, and over it which exit lies where.
             foreach(var (x0,x1,y0) in new[]{(0f,open0,0f),(open0,open1,head),(open1,W,0f)})Panel(new Vector3(x1,y0,.01f),Vector3.left,Vector3.up,x1-x0,Tall-y0,Vector3.forward,7,1.2f);
             foreach(var (x,z0,way) in new[]{(open0,-.05f,Vector3.right),(open1,-.05f,Vector3.left)})Face(new Vector3(x,0,z0),new Vector3(x,head,z0),new Vector3(x,head,.012f),new Vector3(x,0,.012f),way,Ink(Silver),1);
@@ -115,6 +115,7 @@ namespace VectorLab.Research
             for(int i=0;i<2;i++)Kiosk(31.2f+i*1.1f,5.33f,1,Use.Atm,i,Navy);Put(31.75f,5.215f,1);Label(0,2.15f,.02f,1.6f,29);
             Put(W-.02f,7.6f,3);Box(-1.5f,1.5f,0,1.92f,0,.5f,Ink(Graphite));if(!plan)Board(Boards,P(0,.98f,.505f),along,out_,2.95f,Lockers,1.05f);At(Use.Locker,0,1.05f);
             for(int i=0;i<5;i++)Pillar(8.2f+i*7.1f,8.0f,i%4);foreach(float x in new[]{11.8f,18.9f,26.0f}){Bank(x,7.6f,0,5,Steel);Bank(x,8.4f,1,5,Steel);}
+            foreach(float x in new[]{13.2f,19.6f}){Put(x,D-.02f,0);Model("Camera",0,0,3.35f);}Put(19.0f,D-.02f,0);Model("Extinguisher",0,.22f);Model("Alarm",0,.012f,1.35f,null,1.3f);
             foreach(float x in new[]{17.8f,29.0f}){Put(x,9.4f,1);Round(0,0,0,.82f,.17f,.19f,Ink(26),Ink(Graphite),14);Round(.5f,0,0,.82f,.17f,.19f,Ink(DeepGreen),Ink(Graphite),14);}
             Blocks_(7.85f,8.15f,.05f,4.275f);Blocks_(x_+.85f,8.15f,4.275f,4.575f);Blocks_(2.05f,x_-.85f,4.275f,4.575f);Blocks_(2.05f,2.35f,4.575f,9.05f);Blocks_(.15f,2.05f,8.75f,9.05f);
         }

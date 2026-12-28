@@ -26,17 +26,7 @@ namespace VectorLab.Game
         private FilmGrain grain;
         private Tonemapping curve;private SplitToning split;
         // Values tried from the command line: -vector-look exposure=-1,haze=2000
-        private static System.Collections.Generic.Dictionary<string,float> tried;
-        internal static float Knob(string name,float set)
-        {
-            if(tried==null)
-            {
-                tried=new System.Collections.Generic.Dictionary<string,float>();var args=System.Environment.GetCommandLineArgs();int at=System.Array.IndexOf(args,"-vector-look");
-                if(at>=0&&at+1<args.Length)foreach(string pair in args[at+1].Split(','))
-                {var p=pair.Split('=');if(p.Length==2&&float.TryParse(p[1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float v))tried[p[0]]=v;}
-            }
-            return tried.TryGetValue(name,out float value)?value:set;
-        }
+        internal static float Knob(string name,float set)=>PictureTrials.Get(name,set);
         // 1 by day, 0 once the sun is low; the evening and the night keep their own look.
         private static float High(in SpatialSkyClock.Look look)=>(float)SpatialSkyClock.Smooth((look.SunHeight-2)/22);
         private Texture2D cloudMap,rainMap;
@@ -174,7 +164,7 @@ namespace VectorLab.Game
             // The same sky with a body: heaps with flat feet at the height of summer clouds.
             solid=cloudProfile.Add<VolumetricClouds>();solid.enable.Override(false);solid.cloudControl.Override(VolumetricClouds.CloudControl.Simple);solid.cloudSimpleMode.Override(VolumetricClouds.CloudSimpleMode.Quality);
             solid.shapeScale.Override(5);solid.erosionScale.Override(80);solid.microErosion.Override(true);solid.microErosionFactor.Override(.6f);solid.microErosionScale.Override(260);
-            solid.bottomAltitude.Override(1300);solid.numPrimarySteps.Override(64);solid.numLightSteps.Override(6);solid.ambientLightProbeDimmer.Override(1);
+            solid.bottomAltitude.Override(1300);solid.ambientLightProbeDimmer.Override(1);
             solid.globalWindSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
             solid.shadows.Override(true);solid.shadowResolution.Override(VolumetricClouds.CloudShadowResolution.High512);solid.shadowDistance.Override(6000);
             // Haze over the far hills, deeper corners and a little more contrast.
@@ -203,7 +193,7 @@ namespace VectorLab.Game
             clouds.layers.Override(cover>0?CloudMapMode.Double:CloudMapMode.Single);
             bool body=HdrpGraphicsPreset.SolidClouds;clouds.layerA.opacityR.Override(!body&&(HdrpGraphicsPreset.FairClouds||cover<=0)?.9f*(1-cover):0);
             // Under rain they close in before the grey sheet behind them.
-            solid.enable.Override(body);solid.shapeFactor.Override(Mathf.Lerp(Knob("cloudshape",.86f),.55f,cover));solid.densityMultiplier.Override(Mathf.Lerp(Knob("clouddensity",.30f),.5f,cover));solid.erosionFactor.Override(Mathf.Lerp(Knob("clouderosion",.90f),.6f,cover));
+            solid.enable.Override(body);solid.numPrimarySteps.Override((int)Knob("cloudsteps",64));solid.numLightSteps.Override((int)Knob("cloudlight",6));solid.shapeFactor.Override(Mathf.Lerp(Knob("cloudshape",.86f),.55f,cover));solid.densityMultiplier.Override(Mathf.Lerp(Knob("clouddensity",.30f),.5f,cover));solid.erosionFactor.Override(Mathf.Lerp(Knob("clouderosion",.90f),.6f,cover));
             solid.altitudeRange.Override(Mathf.Lerp(1800,2600,cover));solid.shadowOpacity.Override(Knob("cloudshade",.35f)*(1-cover));
             clouds.layerB.opacityR.Override(cover);clouds.layerA.rotation.Override(look.CloudTurn);clouds.layerB.rotation.Override(look.CloudTurn);
             float high=High(look)*(1-cover);

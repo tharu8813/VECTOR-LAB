@@ -262,7 +262,7 @@ namespace VectorLab.Game.Traffic
 
         private void BuildPath()
         {
-            path.Clear();double horizon=Horizon,offset=0;int index=routeIndex;double from=Car.LaneDistance;
+            path.Clear();measured=false;double horizon=Horizon,offset=0;int index=routeIndex;double from=Car.LaneDistance;
             for(int lane=Car.Lane;;)
             {
                 RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane,around=lane==passLane;
@@ -270,40 +270,59 @@ namespace VectorLab.Game.Traffic
                 {
                     double cap=Math.Min(l.SpeedLimit*Personality.SpeedFactor*world.Caution,Math.Sqrt(Personality.LateralAcceleration*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
                     double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around)cap=Math.Min(cap,PassSpeed);
-                    AddPoint(l,a,offset+a-from,cap,blend);
-                    if(around||!blend&&!l.IsConnector&&l.Length>50&&world.Sight!=null)for(double s=a+(around?1.3:8),step=around?1.3:8;s<b-.1&&s<a+horizon;s+=step)AddPoint(l,s,offset+s-from,cap,blend);
-                    else if(blend)for(double s=a+2.5;s<b-.1&&s<changeStart+changeLength+2.5;s+=2.5)AddPoint(l,s,offset+s-from,cap,true);
+                    AddPoint(l,i,a,offset+a-from,cap,blend);
+                    if(around||!blend&&!l.IsConnector&&l.Length>50&&world.Sight!=null)for(double s=a+(around?1.3:8),step=around?1.3:8;s<b-.1&&s<a+horizon;s+=step)AddPoint(l,i,s,offset+s-from,cap,blend);
+                    else if(blend)for(double s=a+2.5;s<b-.1&&s<changeStart+changeLength+2.5;s+=2.5)AddPoint(l,i,s,offset+s-from,cap,true);
                 }
                 offset+=l.Length-from;from=0;
                 int next=index+1<route.Count?route[index+1]:-1;
                 bool ends=next<0||next==l.Left||next==l.Right||offset>horizon;
-                if(ends){AddPoint(l,l.Length,offset,double.PositiveInfinity,blend);return;}
+                if(ends){AddPoint(l,l.Points.Length-2,l.Length,offset,double.PositiveInfinity,blend);return;}
                 index++;lane=next;
             }
         }
-        private void AddPoint(RoadLane l,double s,double at,double cap,bool blend)
+        private void AddPoint(RoadLane l,int guess,double s,double at,double cap,bool blend)
         {
-            TrafficVector p=l.PointAt(s);
+            int piece=l.SegmentAt(s,guess);TrafficVector p=l.PointIn(piece,s);
             if(blend)
             {
                 double t=TrafficMath.Clamp((s-changeStart)/changeLength,0,1);
-                p+=l.DirectionAt(s).Left*(changeOffset*(1-t*t*t*(10+t*(6*t-15))));
+                p+=l.DirectionIn(piece).Left*(changeOffset*(1-t*t*t*(10+t*(6*t-15))));
             }
-            double aside=Aside(l,s);if(aside!=0)p+=l.DirectionAt(s).Left*aside;
+            double aside=Aside(l,s);if(aside!=0)p+=l.DirectionIn(piece).Left*aside;
             path.Add(new PathPoint{P=p,S=at,Cap=cap});
         }
 
+        // The pieces of the path with their lengths and directions, and a box around them all. Whoever builds another path says so.
+        private struct Piece{public TrafficVector From,Way;public double Length,S;}
+        private Piece[] pieces=new Piece[32];
+        private int pieceCount;private bool measured;
+        private double pathX0,pathX1,pathZ0,pathZ1;
+        private void MeasurePath()
+        {
+            measured=true;int n=path.Count-1;pieceCount=Math.Max(0,n);if(n<=0)return;if(pieces.Length<n)pieces=new Piece[Math.Max(n,pieces.Length*2)];
+            var a=path[0].P;pathX0=pathX1=a.X;pathZ0=pathZ1=a.Z;
+            for(int i=0;i<n;i++)
+            {
+                var b=path[i+1].P;TrafficVector d=b-a;double length=d.Length;if(length>=1e-6)d*=1/length;
+                ref var q=ref pieces[i];q.From=a;q.Way=d;q.Length=length;q.S=path[i].S;a=b;
+                if(b.X<pathX0)pathX0=b.X;else if(b.X>pathX1)pathX1=b.X;if(b.Z<pathZ0)pathZ0=b.Z;else if(b.Z>pathZ1)pathZ1=b.Z;
+            }
+        }
         // Nearest place on the path; false when the point is behind the start or too far to the side.
         private bool ProjectOnPath(TrafficVector p,out double s,out double lateral,out TrafficVector direction)
         {
+            if(!measured)MeasurePath();
             double best=15*15;s=0;lateral=0;direction=default;bool found=false;
-            for(int i=0;i<path.Count-1;i++)
+            // Nothing further away than that counts.
+            if(p.X<pathX0-15.01||p.X>pathX1+15.01||p.Z<pathZ0-15.01||p.Z>pathZ1+15.01)return false;
+            for(int i=0;i<pieceCount;i++)
             {
-                TrafficVector d=path[i+1].P-path[i].P,r=p-path[i].P;double length=d.Length;if(length<1e-6)continue;
-                d*=1/length;double along=TrafficVector.Dot(r,d);
+                ref var q=ref pieces[i];double length=q.Length;if(length<1e-6)continue;
+                TrafficVector d=q.Way,r=p-q.From;double along=TrafficVector.Dot(r,d);
                 if(along<0&&i==0){if((r).SquareLength<best){best=r.SquareLength;found=false;}continue;}
                 double clamped=TrafficMath.Clamp(along,0,length),distance=(r-d*clamped).SquareLength;
-                if(distance<best){best=distance;s=path[i].S+along;lateral=TrafficVector.Cross(d,r);direction=d;found=true;}
+                if(distance<best){best=distance;s=q.S+along;lateral=TrafficVector.Cross(d,r);direction=d;found=true;}
             }
             return found;
         }

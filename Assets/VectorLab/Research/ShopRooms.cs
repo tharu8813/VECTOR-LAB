@@ -76,7 +76,7 @@ namespace VectorLab.Research
                 // Recycling / trash bin near the entrance wall.
                 SideWall(true,1.45f,1.85f);TrashBin(.18f,.18f);
                 // Wall clock on the far side wall (upper area).
-                if(fit!=Fit.Gym&&fit!=Fit.Photo&&D>2.8f){SideWall(false,.3f,D-.3f);Frame(length*.5f-.19f,length*.5f+.19f,2.30f,2.68f,Of(62,0,2),DarkWood);}
+                if(fit!=Fit.Gym&&fit!=Fit.Photo&&D>2.8f){SideWall(false,.3f,D-.3f);if(!Model("Clock",length*.5f,.004f,2.49f,null,1.1f))Frame(length*.5f-.19f,length*.5f+.19f,2.30f,2.68f,Of(62,0,2),DarkWood);}
             }
         }
 
@@ -98,11 +98,16 @@ namespace VectorLab.Research
             // Corners where floor and walls meet are darker.
             float low=Math.Min(1,Math.Max(0,p.y)/.5f),back=Math.Min(1,Math.Max(0,D-p.z)/.5f);return e*(.80f+.12f*low+.08f*back);
         }
+        // A model in the frame that is set, its front to "way" or out of the wall. What it stands for is still gone through for what is in one's way,
+        // the places to sit and the dice, only not drawn: "unseen" from the answer until the end of it.
+        private bool unseen;
+        private bool Model(string name,float a,float w,float y=0,Vector3? way=null,float sx=1,float sy=0,float sz=0)=>
+            !plan&&!unseen&&RoomModels.Put(Mesh,name,P(a,y,w),way??out_,new Vector3(sx,sy>0?sy:sx,sz>0?sz:sx),(p,n)=>Light(p,n));
         private Vector3 P(float a,float y,float w)=>o+along*a+Vector3.up*y+out_*w;
         // Corners in order around it; the light is worked out at every corner.
         private void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 n,Pic pic,float shade,float glow=-1)
         {
-            if(plan)return;Vector3 T(Vector3 p,float u,float v)=>new Vector3(u,v,glow>=0?glow:Light(p,n)*shade);
+            if(plan||unseen)return;Vector3 T(Vector3 p,float u,float v)=>new Vector3(u,v,glow>=0?glow:Light(p,n)*shade);
             Mesh.Quad(a,b,c,d,n,T(a,pic.U0,pic.V0),T(b,pic.U0,pic.V1),T(c,pic.U1,pic.V1),T(d,pic.U1,pic.V0));
         }
         private void Front(float a0,float a1,float y0,float y1,float w,Pic pic,float shade=1,float glow=-1)=>Face(P(a0,y0,w),P(a0,y1,w),P(a1,y1,w),P(a1,y0,w),out_,pic,shade,glow);
@@ -234,9 +239,9 @@ namespace VectorLab.Research
             if(style==0&&chairs<=2)
             {
                 // Style 0: Round bistro pedestal table.
-                float rad=Math.Min(wide,deep)*.54f;
+                float rad=Math.Min(wide,deep)*.54f;unseen=(top==0||top==6||top==11)&&Model("Table",0,0,0,null,rad/.7f,h/1.01f);
                 Round(0,0,h-.032f,h,rad,rad,Cell(top),Cell(top),14);
-                Round(0,0,.02f,h-.032f,.028f,.028f,Ink(legs),Ink(legs),6);Round(0,0,0,.02f,.22f,.21f,Ink(legs),Ink(legs),10);
+                Round(0,0,.02f,h-.032f,.028f,.028f,Ink(legs),Ink(legs),6);Round(0,0,0,.02f,.22f,.21f,Ink(legs),Ink(legs),10);unseen=false;
             }
             else if(style==1)
             {
@@ -288,15 +293,15 @@ namespace VectorLab.Research
         private void Dish(float a,float w,float y,int kind,float r){var c=Of(54,kind,2);Round(a,w,y,y+.035f,r*.7f,r,Ink(kind%2==0?Cream:45),Ink(White),10);Face(P(a-r,y+.037f,w+r),P(a-r,y+.037f,w-r),P(a+r,y+.037f,w-r),P(a+r,y+.037f,w+r),Vector3.up,c,1.05f);}
         private void Chair(float a,float w,int back,int seat,int legs)
         {
-            Points.Add(new Point(Use.Seat,P(a,0,w),along*-back,0));const float s=.2f;Box(a-s,a+s,.43f,.46f,w-s,w+s,Ink(seat),1,true);foreach(int i in new[]{-1,1})foreach(int k in new[]{-1,1})Box(a+i*(s-.02f)-.013f,a+i*(s-.02f)+.013f,0,i==back?.86f:.43f,w+k*(s-.02f)-.013f,w+k*(s-.02f)+.013f,Ink(legs));
-            float b=a+back*(s-.02f);Box(b-.016f,b+.016f,.62f,.88f,w-s,w+s,Ink(seat));
+            Points.Add(new Point(Use.Seat,P(a,0,w),along*-back,0));const float s=.2f;unseen=Model((sign&1)==0?"Chair":"School",a+back*.02f,w,0,along*-back,(sign&1)==0?.94f:1);Box(a-s,a+s,.43f,.46f,w-s,w+s,Ink(seat),1,true);foreach(int i in new[]{-1,1})foreach(int k in new[]{-1,1})Box(a+i*(s-.02f)-.013f,a+i*(s-.02f)+.013f,0,i==back?.86f:.43f,w+k*(s-.02f)-.013f,w+k*(s-.02f)+.013f,Ink(legs));
+            float b=a+back*(s-.02f);Box(b-.016f,b+.016f,.62f,.88f,w-s,w+s,Ink(seat));unseen=false;
         }
-        private void Stool(float a,float w,float h,int seat){if(h<.8f)Points.Add(new Point(Use.Seat,P(a,h>.5f?h-.46f:0,w),out_*-1,0));Round(a,w,h-.05f,h,.17f,.17f,Ink(seat),Ink(seat),10);Round(a,w,.02f,h-.05f,.02f,.02f,Ink(Steel),Ink(Steel),6);Round(a,w,0,.02f,.19f,.18f,Ink(Steel),Ink(Steel),10);}
+        private void Stool(float a,float w,float h,int seat){if(h<.8f)Points.Add(new Point(Use.Seat,P(a,h>.5f?h-.46f:0,w),out_*-1,0));unseen=h>.55f&&Model("Stool",a,w,0,null,.98f,h/.88f);Round(a,w,h-.05f,h,.17f,.17f,Ink(seat),Ink(seat),10);Round(a,w,.02f,h-.05f,.02f,.02f,Ink(Steel),Ink(Steel),6);Round(a,w,0,.02f,.19f,.18f,Ink(Steel),Ink(Steel),10);unseen=false;}
         private void Pendant(float x,float z,float y,int shade)
-        {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;Round(0,0,y+.2f,Tall,.006f,.006f,Ink(Black),Ink(Black),4);Round(0,0,y,y+.2f,.17f,.05f,Ink(shade),Ink(shade),12,1.1f);Round(0,0,y-.05f,y+.02f,.03f,.07f,Ink(Warm),Ink(Warm),10,1,1.9f);}
+        {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;if(y+.62f<Tall&&Model("Lamp",0,0,y+.66f,null,.75f)){if(y+.66f<Tall)Round(0,0,y+.64f,Tall,.004f,.004f,Ink(Black),Ink(Black),4);return;}Round(0,0,y+.2f,Tall,.006f,.006f,Ink(Black),Ink(Black),4);Round(0,0,y,y+.2f,.17f,.05f,Ink(shade),Ink(shade),12,1.1f);Round(0,0,y-.05f,y+.02f,.03f,.07f,Ink(Warm),Ink(Warm),10,1,1.9f);}
         private void Frame(float a0,float a1,float y0,float y1,Pic pic,int rim=Graphite,float glow=-1){Box(a0,a1,y0,y1,.0f,.03f,Ink(rim));Front(a0+.02f,a1-.02f,y0+.02f,y1-.02f,.033f,pic,1,glow);}
         private void Plant(float x,float z,float high,int kind,int pot=White)
-        {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;float r=high*.14f;Round(0,0,0,high*.3f,r*.75f,r,Ink(pot),Ink(37),12);float s=high*.85f;for(int i=0;i<3;i++)Card(0,0,s,high*.26f,high*1.05f,i*Math.PI/3+R(0,.5f),Of(37,kind,2),i==0?1:.9f);}
+        {o=new Vector3(X(x),0,z);along=Vector3.right;out_=Vector3.back;float r=high*.14f,s0=Math.Min(.85f,high/.84f),lift=high-.84f*s0;if(Model("Plant",0,0,lift,null,s0)){if(lift>.03f)Box(-.17f,.17f,0,lift,-.17f,.17f,Ink(pot),Ink(pot));for(int i=0;i<3;i++)R();return;}Round(0,0,0,high*.3f,r*.75f,r,Ink(pot),Ink(37),12);float s=high*.85f;for(int i=0;i<3;i++)Card(0,0,s,high*.26f,high*1.05f,i*Math.PI/3+R(0,.5f),Of(37,kind,2),i==0?1:.9f);}
         private void Bucket(float a,float w,float y,float h,int kind,int pot){float r=h*.2f;Round(a,w,y,y+h*.45f,r*.8f,r,Ink(pot),Ink(Black),9);for(int i=0;i<2;i++)Card(a,w,h*.62f,y+h*.32f,y+h*1.04f,.3+i*1.5+R(0,.4f),Of(36,kind,4),1.05f);}
         // Clothes on a rail: several layers, so that they have some depth.
         private void Rail(float a0,float a1,float y,float w,int cell,float tall)
@@ -329,8 +334,8 @@ namespace VectorLab.Research
         // Red fire extinguisher standing on the floor.
         private void Extinguisher(float a,float w)
         {
-            Round(a,w,0,.44f,.072f,.072f,Ink(Red),Ink(Red),10);Round(a,w,.22f,.31f,.074f,.074f,Ink(White),Ink(Red),10);
-            Round(a,w,.44f,.50f,.072f,.024f,Ink(Red),Ink(Black),8);Box(a-.02f,a+.06f,.49f,.53f,w-.015f,w+.015f,Ink(Black));
+            unseen=Model("Extinguisher",a,w+.06f);Round(a,w,0,.44f,.072f,.072f,Ink(Red),Ink(Red),10);Round(a,w,.22f,.31f,.074f,.074f,Ink(White),Ink(Red),10);
+            Round(a,w,.44f,.50f,.072f,.024f,Ink(Red),Ink(Black),8);Box(a-.02f,a+.06f,.49f,.53f,w-.015f,w+.015f,Ink(Black));unseen=false;
         }
         // Korean shop staple: standing hot/cold water dispenser with cup holder.
         private void WaterDispenser(float a,float w)
@@ -453,7 +458,7 @@ namespace VectorLab.Research
             Back(Third*.6f,W-.12f);WallLouver(0,length,1.0f,1.82f,dark?DarkWood:MidWood);
             Counter(0,length,Deep?1.35f:.62f,Deep?1.95f:1.05f,dark?6:11,11,1.02f);float cw=Deep?1.35f:.62f;
             // Cakes behind glass beside the till, the espresso machine, grinder, syrup bottles and cups.
-            Box(length*.55f,length*.55f+.95f,1.06f,1.42f,cw+.05f,cw+.5f,Ink(Graphite));Front(length*.55f+.03f,length*.55f+.92f,1.09f,1.39f,cw+.503f,Cell(39).Cut(0,.25f,1,.75f),1,1.15f);
+            Box(length*.55f,length*.55f+.95f,1.06f,1.42f,cw+.05f,cw+.5f,Ink(Graphite));Front(length*.55f+.03f,length*.55f+.92f,1.09f,1.39f,cw+.503f,Cell(39).Cut(0,.25f,1,.75f),1,1.15f);Model("Carrot",length*.55f+.22f,cw+.27f,1.42f);Model("Strawberry",length*.55f+.62f,cw+.27f,1.42f);
             // Pickup condiment bar (napkins, straws, cup lids) at left end of counter.
             Box(.06f,.42f,1.06f,1.18f,cw+.14f,cw+.44f,Ink(DarkWood));for(int i=0;i<3;i++)Round(.12f+i*.10f,cw+.28f,1.18f,1.34f,.032f,.035f,Ink(i==0?White:i==1?Black:MidWood),Ink(Cream),7);
             Counter(0,length,.02f,.5f,12,11,.92f,false);float m=length*.18f;Box(m,m+.72f,.96f,1.40f,.05f,.46f,Cell(46).Cut(.03f,.24f,.97f,.97f),Ink(Silver));
@@ -644,7 +649,7 @@ namespace VectorLab.Research
         private void Bakery()
         {
             ambient=.36f;Shell(0,5,sign%2==0?6:14,9);TrackLight(Third*.5f,W-.3f,Deep?1.9f:1.1f,4,DarkWood);
-            void Trays(float a0,float a1,float y,float w0,float w1){for(float a=a0;a+.4f<a1+.02f;a+=.46f){Box(a,a+.43f,y,y+.02f,w0,w1,Ink(DarkWood),Ink(DarkWood));int kind=N(16);for(int i=0;i<3;i++)for(int k=0;k<2;k++){float b=a+.075f+i*.14f,w=w0+(w1-w0)*(.28f+k*.44f),r=.066f;Round(b,w,y+.02f,y+.055f,r*.86f,r*.8f,Ink(MidWood),Ink(MidWood),7);Face(P(b-r,y+.07f,w+r),P(b-r,y+.075f,w-r),P(b+r,y+.075f,w-r),P(b+r,y+.07f,w+r),Vector3.up,Of(38,kind,4),1.15f);Card(b,w+.01f,r*2.1f,y+.01f,y+.115f,0,Of(38,kind,4),1.05f);}}}
+            void Trays(float a0,float a1,float y,float w0,float w1){for(float a=a0;a+.4f<a1+.02f;a+=.46f){Box(a,a+.43f,y,y+.02f,w0,w1,Ink(DarkWood),Ink(DarkWood));int kind=N(16);for(int i=0;i<3;i++)for(int k=0;k<2;k++){float b=a+.075f+i*.14f,w=w0+(w1-w0)*(.28f+k*.44f),r=.066f;if(kind%2==0&&Model(kind%4==0?"Croissant":"Bun",b,w,y+.02f,kind%4==0?along:out_,kind%4==0?.72f:1.15f))continue;Round(b,w,y+.02f,y+.055f,r*.86f,r*.8f,Ink(MidWood),Ink(MidWood),7);Face(P(b-r,y+.07f,w+r),P(b-r,y+.075f,w-r),P(b+r,y+.075f,w-r),P(b+r,y+.07f,w+r),Vector3.up,Of(38,kind,4),1.15f);Card(b,w+.01f,r*2.1f,y+.01f,y+.115f,0,Of(38,kind,4),1.05f);}}}
             Against(Third+.15f,W-.2f,1.1f);for(int k=0;k<2;k++){Box(0,length,.72f+k*.34f-.03f,.72f+k*.34f,k*.3f,.72f-k*.12f,Cell(11),1,true);Trays(.05f,length,.72f+k*.34f,k*.3f+.02f,.7f-k*.12f);}foreach(float a in new[]{0f,length-.05f})Box(a,a+.05f,0,1.05f,.05f,.65f,Cell(11));Behind(0,length,.10f,38);
             // Tray & tongs pickup stand + baguette basket by the window.
             SideWall(true,1.75f,2.35f);Box(.04f,.48f,0,.84f,.04f,.42f,Cell(11));for(int i=0;i<6;i++)Box(.08f,.44f,.84f+i*.018f,.854f+i*.018f,.08f,.38f,Ink(DarkWood));Round(.26f,.22f,.96f,1.12f,.055f,.06f,Ink(Silver),Ink(Graphite),8);
@@ -667,7 +672,7 @@ namespace VectorLab.Research
             {
                 float a=(i+.5f)*length/n;Box(a-.42f,a+.42f,.62f,2.12f,0,.04f,Ink(Graphite));Front(a-.39f,a+.39f,.66f,2.09f,.044f,Ink(35),1,.78f);foreach(float s in new[]{-.38f,.355f})Front(a+s,a+s+.025f,.7f,2.05f,.047f,Ink(Warm),1,1.8f);Box(a-.45f,a+.45f,.60f,.64f,0,.3f,Cell(11),1,true);
                 for(int k=0;k<4;k++)Round(a-.3f+k*.09f,.12f,.64f,.82f,.025f,.02f,Ink(new[]{Black,White,Gold,Red}[k]),Ink(Silver),7);
-                Round(a,.95f,.02f,.42f,.04f,.04f,Ink(Silver),Ink(Silver),8);Round(a,.95f,0,.02f,.27f,.26f,Ink(Silver),Ink(Silver),12);Box(a-.27f,a+.27f,.42f,.54f,.68f,1.2f,Ink(Black),1,true);Box(a-.25f,a+.25f,.54f,1.06f,1.13f,1.22f,Ink(Black));foreach(float s in new[]{-.31f,.26f})Box(a+s,a+s+.05f,.6f,.72f,.74f,1.16f,Ink(Black));
+                unseen=Model("Barber",a,1.0f,0,out_*-1,.86f);Round(a,.95f,.02f,.42f,.04f,.04f,Ink(Silver),Ink(Silver),8);Round(a,.95f,0,.02f,.27f,.26f,Ink(Silver),Ink(Silver),12);Box(a-.27f,a+.27f,.42f,.54f,.68f,1.2f,Ink(Black),1,true);Box(a-.25f,a+.25f,.54f,1.06f,1.13f,1.22f,Ink(Black));foreach(float s in new[]{-.31f,.26f})Box(a+s,a+s+.05f,.6f,.72f,.74f,1.16f,Ink(Black));unseen=false;
                 // Rolling stylist trolley beside the first chair.
                 if(i==0){Box(a+.46f,a+.78f,.08f,.84f,.58f,.88f,Ink(Graphite),Ink(Black));for(int d=0;d<4;d++)Box(a+.48f,a+.76f,.16f+d*.15f,.27f+d*.15f,.86f,.90f,Ink(Silver));}
             }

@@ -186,7 +186,7 @@ namespace VectorLab.Research
                 if(special!=null)material=special;
                 else if(saved!=null){material=new Material(saved){name="Car "+group.Name};RenderMaterials.SetColor(material,(group.Name==CarCabin.Lining&&style.Original?new Color(.46f,.44f,.42f):new Color(group.R*3,group.G*3,group.B*3)).gamma);if(group.Name==CarCabin.Lining&&material.HasProperty("_Smoothness")){material.SetFloat("_Smoothness",.08f);if(material.HasProperty("_NormalScale"))material.SetFloat("_NormalScale",.3f);foreach(string slot in new[]{"_BaseColorMap","_NormalMap"})if(material.HasProperty(slot))material.SetTextureScale(slot,material.GetTextureScale(slot)*2.4f);}}
                 else material=make("Car "+group.Name,new Color(group.R,group.G,group.B).gamma);
-                materials.Add(material);
+                materials.Add(RenderMaterials.Moving(material));
                 if(special==null)foreach(var pair in new[]{("_Metallic",group.Metallic),("_Smoothness",group.Smoothness),("_Glossiness",group.Smoothness)})
                     if(material.HasProperty(pair.Item1))material.SetFloat(pair.Item1,pair.Item2);
                 if(group.Texture!="")

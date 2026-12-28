@@ -140,7 +140,7 @@ namespace VectorLab.Research
                     if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;cpu+=frameTimings[0].cpuMainThreadFrameTime;told++;}
                 }
                 if(GraphicsMemory.Wanted)Debug.Log(stop.Name+"\n"+GraphicsMemory.Report());
-                if(stop.Round)yield return LookRound(stop.Name,recorders);
+                if(stop.Round&&CostsAsked() is string trials)yield return CompareCosts(stop.Name,trials);else if(stop.Round)yield return LookRound(stop.Name,recorders);
                 if(stop.Fly!=Vector3.zero)yield return FlyAlong(stop.Name,stop.Fly);
                 if(stop.Swing)yield return SwingRound(stop.Name);
                 WhatIsAt(stop.Name);

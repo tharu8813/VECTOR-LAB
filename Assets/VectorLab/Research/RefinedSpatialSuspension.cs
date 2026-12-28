@@ -240,6 +240,11 @@ namespace VectorLab.Research
             if(slot<0||slot>1)throw new ArgumentOutOfRangeException(nameof(slot));
             return upperMounts[Index(c),slot];
         }
+        // Kept: made anew for every wheel of every substep they were most of what the whole game left for the memory to clear up.
+        private NodeBeamSolver stateOf;private Func<int,Vector3> localState,velocityState;
+        private void KeepStates(){if(stateOf==Solver)return;localState=Solver.LocalPosition;velocityState=Solver.Velocity;stateOf=Solver;}
+        private Func<int,Vector3> LocalState{get{KeepStates();return localState;}}
+        private Func<int,Vector3> VelocityState{get{KeepStates();return velocityState;}}
         private Vector3 StrutTop(int i,Func<int,Vector3> state)
         {
             var c=(RefinedSuspensionSupport.Corner)i;
@@ -273,7 +278,7 @@ namespace VectorLab.Research
         // Turned to the right, radians.
         public float Toe(RefinedSuspensionSupport.Corner c)=>toe[Index(c)];
         // How much of its load a bent wheel drags with, 0 for a sound one.
-        public double Rub(int i)=>detached[i]?0:SpatialCrashStop.Rub(toe[i],lean[i],Vector3.Dot(hub[i]-StrutTop(i,Solver.LocalPosition),RailForward(i)));
+        public double Rub(int i)=>detached[i]?0:SpatialCrashStop.Rub(toe[i],lean[i],Vector3.Dot(hub[i]-StrutTop(i,LocalState),RailForward(i)));
         // How far a wheel that still hangs on its links can go against the body: up to the bump stop,
         // inwards, outwards and along the car. Without this a hard blow folded it under the floor.
         public const float LeastStrut=.17f,MostInwards=.09f,MostOutwards=.14f,MostAlong=.26f;
@@ -299,7 +304,7 @@ namespace VectorLab.Research
             var held=new Mount(Solver,a,b,d,e);if(!held.Sound)return;
             for(int k=0;k<3;k++)
             {
-                var way=k==0?up*-1:k==1?side:fore;float off=Vector3.Dot(hub[i]-StrutTop(i,Solver.LocalPosition),way),over;Vector3 push;
+                var way=k==0?up*-1:k==1?side:fore;float off=Vector3.Dot(hub[i]-StrutTop(i,LocalState),way),over;Vector3 push;
                 // Down to the end of the damper, up to the bump stop.
                 float longest=freeLength[i]-layout.RestCompression(c)+Rebound;bool slack=k==0&&off>longest;
                 if(slack){over=off-longest;push=way*-1;}else if(k==0){over=LeastStrut-off;push=way;}
@@ -1051,7 +1056,7 @@ namespace VectorLab.Research
         }
         private SpatialWheelPose AttachedWheelPose(int i)
         {
-            var pose=SpatialWheelPose.FromGeometry(RailForward(i),StrutTop(i,Solver.LocalPosition)-hub[i]);
+            var pose=SpatialWheelPose.FromGeometry(RailForward(i),StrutTop(i,LocalState)-hub[i]);
             if(toe[i]==0&&lean[i]==0)return pose;
             // The top leans in.
             float inward=i%2==0?1:-1;
@@ -1260,8 +1265,8 @@ namespace VectorLab.Research
         {
             int i=Index(c);
             int a=layout.MountNode(c,0),b=layout.MountNode(c,1);
-            var mount=StrutTop(i,Solver.LocalPosition);
-            var mountVelocity=StrutTop(i,Solver.Velocity);
+            var mount=StrutTop(i,LocalState);
+            var mountVelocity=StrutTop(i,VelocityState);
             var delta=mount-hub[i];float length=delta.magnitude;
             bool attached=!detached[i]&&graph.IsAttached(a)&&graph.IsAttached(b)&&
                 graph.IsAttached(upperMounts[i,0])&&graph.IsAttached(upperMounts[i,1]);

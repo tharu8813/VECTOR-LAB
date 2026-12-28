@@ -15,6 +15,8 @@ namespace VectorLab.Game.Traffic
         public double[] Distances;
         // Curvature (1/m) of the segment that starts at each point.
         public double[] SegmentCurvature;
+        // Its direction as well: of length one, and as Project works it out from the distances.
+        private TrafficVector[] ways,steps;
         public double Length,Width=3.5,SpeedLimit;
         public readonly List<int> Successors=new List<int>();
         public readonly List<int> Predecessors=new List<int>();
@@ -32,14 +34,15 @@ namespace VectorLab.Game.Traffic
         public bool Loops;
         public TrafficVector Start=>Points[0];
         public TrafficVector End=>Points[Points.Length-1];
-        public TrafficVector StartDirection=>(Points[1]-Points[0]).Normalized;
-        public TrafficVector EndDirection=>(Points[Points.Length-1]-Points[Points.Length-2]).Normalized;
+        public TrafficVector StartDirection=>ways[0];
+        public TrafficVector EndDirection=>ways[ways.Length-1];
 
         internal void Measure()
         {
             int n=Points.Length;Distances=new double[n];SegmentCurvature=new double[n];
             for(int i=1;i<n;i++)Distances[i]=Distances[i-1]+(Points[i]-Points[i-1]).Length;
-            Length=Distances[n-1];
+            Length=Distances[n-1];ways=new TrafficVector[n-1];steps=new TrafficVector[n-1];
+            for(int i=0;i<n-1;i++){ways[i]=(Points[i+1]-Points[i]).Normalized;steps[i]=(Points[i+1]-Points[i])*(1/(Distances[i+1]-Distances[i]));}
             var vertex=new double[n];
             for(int i=1;i<n-1;i++)
             {
@@ -64,13 +67,14 @@ namespace VectorLab.Game.Traffic
             return low;
         }
 
+        // The same for somebody who has a good idea which it is.
+        public int SegmentAt(double s,int guess)=>Distances[guess]<=s&&(guess==Points.Length-2||Distances[guess+1]>s)?guess:SegmentAt(s);
+
         // Positions beyond either end continue in a straight line.
-        public TrafficVector PointAt(double s)
-        {
-            int i=SegmentAt(s);
-            return Points[i]+(Points[i+1]-Points[i]).Normalized*(s-Distances[i]);
-        }
-        public TrafficVector DirectionAt(double s){int i=SegmentAt(s);return (Points[i+1]-Points[i]).Normalized;}
+        public TrafficVector PointAt(double s)=>PointIn(SegmentAt(s),s);
+        public TrafficVector PointIn(int i,double s)=>Points[i]+ways[i]*(s-Distances[i]);
+        public TrafficVector DirectionAt(double s)=>ways[SegmentAt(s)];
+        public TrafficVector DirectionIn(int i)=>ways[i];
 
         // Nearest place on the lane. lateral is positive to the left.
         public double Project(TrafficVector p,out double lateral)=>Project(p,0,double.PositiveInfinity,out lateral);
@@ -83,7 +87,7 @@ namespace VectorLab.Game.Traffic
             for(int i=0;i<Points.Length-1;i++)
             {
                 double segment=Distances[i+1]-Distances[i];if(segment<1e-9||Distances[i]>near+window&&i>0||Distances[i+1]<near-window&&i<Points.Length-2)continue;
-                TrafficVector d=(Points[i+1]-Points[i])*(1/segment),r=p-Points[i];
+                TrafficVector d=steps[i],r=p-Points[i];
                 double along=TrafficVector.Dot(r,d);
                 double low=i==0?double.NegativeInfinity:0,high=i==Points.Length-2?double.PositiveInfinity:segment;
                 double clamped=TrafficMath.Clamp(along,low,high),side=TrafficVector.Cross(d,r);

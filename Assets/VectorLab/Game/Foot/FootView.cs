@@ -65,14 +65,16 @@ namespace VectorLab.Research
             foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
             {
                 var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
-                var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name="Player "+part;materials.Add(m);
+                var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name="Player "+part;materials.Add(RenderMaterials.Moving(m));
                 var picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
                 if(part=="opacity")continue;
                 if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));
                 if(part=="head"&&m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.36f);
             }
             renderer=root.AddComponent<SkinnedMeshRenderer>();renderer.sharedMesh=mesh;renderer.bones=bones;renderer.rootBone=root.transform;renderer.sharedMaterials=materials.ToArray();
-            renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.4f,2.6f,4.2f));renderer.skinnedMotionVectors=false;
+            renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.4f,2.6f,4.2f));
+            // Arms and legs swing against the body: seen from this close every point has to be found again by itself.
+            renderer.skinnedMotionVectors=true;
         }
         // The head by itself, only for its shadow.
         private void Shade(bool on)
@@ -96,7 +98,7 @@ namespace VectorLab.Research
             var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;if(saved==null)return;
             if(roomLook==null)
             {
-                roomLook=(Material[])streetLook.Clone();for(int i=0;i<2;i++){var from=streetLook[i];var m=roomLook[i]=new Material(saved){name=from.name+" indoors"};materials.Add(m);var picture=from.GetTexture("_BaseColorMap");m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
+                roomLook=(Material[])streetLook.Clone();for(int i=0;i<2;i++){var from=streetLook[i];var m=roomLook[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
             }
             float k=glow*.62f;for(int i=0;i<2;i++){RenderMaterials.SetGlow(roomLook[i],new Color(k,k*.97f,k*.92f));roomLook[i].SetColor("_BaseColor",new Color(day,day,day));}if(renderer.sharedMaterials[0]!=roomLook[0])renderer.sharedMaterials=roomLook;
         }

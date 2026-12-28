@@ -358,7 +358,7 @@ namespace VectorLab.Research
                 foreach(string part in hair?new[]{"body","head","opacity"}:new[]{"body","head"})
                 {
                     var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/"+(part=="opacity"?"PersonHair":"Person")):null;
-                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(m);parts.Add(m);
+                    var m=saved!=null?new Material(saved):make(who.Name,new Color(.6f,.5f,.45f));m.name=who.Name+" "+part;materials.Add(RenderMaterials.Moving(m));parts.Add(m);
                     var picture=part=="body"&&set.Clothes>0?Resources.Load<Texture2D>("People/"+who.Name+"_body_color_"+(set.Clothes+1)):null;if(picture==null)picture=Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_color");foreach(string slot in new[]{"_BaseColorMap","_MainTex"})if(picture!=null&&m.HasProperty(slot))m.SetTexture(slot,picture);
                     if(part=="opacity")continue;
                     if(saved!=null)m.SetTexture("_NormalMap",Resources.Load<Texture2D>("People/"+who.Name+"_"+part+"_normal"));
@@ -398,7 +398,7 @@ namespace VectorLab.Research
                 var p=f.Pole;var t=TownPeople.Turn.Blend(p.TurnedBefore,p.Turned,share);f.Root.localPosition=p.Before+(p.Position-p.Before)*share-t*p.Center;f.Root.localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);
             }
             // An eighth of them in every picture; all when the view jumps.
-            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;ShowModels(eye,jump);DrawGuests(eye,jump);ShowStation(eye);ShowPark(eye,look.Lamps);ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);ShowRooms(eye,jump,look.Lamps);ShowHalls(eye,look.Lamps);
+            bool jump=(eye-seenFrom).sqrMagnitude>400;seenFrom=eye;FrameMarkers.Took("town movers");ShowModels(eye,jump);FrameMarkers.Took("town models");DrawGuests(eye,jump);FrameMarkers.Took("town guests");ShowStation(eye);ShowPark(eye,look.Lamps);FrameMarkers.Took("town station");ShowDoors(eye,seconds,jump);ShowSliders(eye,seconds);FrameMarkers.Took("town doors");ShowRooms(eye,jump,look.Lamps);FrameMarkers.Took("town rooms");ShowHalls(eye,look.Lamps);FrameMarkers.Took("town halls");
             for(int i=jump?0:turn++%8;i<small.Count;i+=jump?1:8)
             {
                 var (drawn,center,reach,cast)=small[i];float dx=center.x-eye.x,dz=center.z-eye.z;float r=Far(reach)*(drawn.enabled?1.05f:1);bool near=dx*dx+dz*dz<r*r;if(drawn.enabled!=near)drawn.enabled=near;

@@ -50,6 +50,9 @@ namespace VectorLab.Research
         {
             for(int i=0;i<Parts;i++){int up=TownPeople.Parent[i];if(i==0){world[0]=local[0];at[0]=pelvis;}else{world[i]=world[up]*local[i];at[i]=at[up]+world[up]*(who.Joints[i]-who.Joints[up]);}}
         }
+        // Asked for hundreds of times in every picture: nothing is put on the heap for it.
+        private static readonly int[] Thighs={(int)Bone.LeftThigh,(int)Bone.RightThigh};
+        private static readonly float[] UpperPlaces={.8f,1f},ForePlaces={.33f,.66f};
         // The way out for a place with that much round it, none when it is free.
         private Vector3 Out(Vector3 p,float round,int side)
         {
@@ -62,7 +65,7 @@ namespace VectorLab.Research
                 if(x*side<a*.12f)x=x*side<-a*.35f?x:a*.12f*side;float s=(float)Math.Sqrt(x*x/(a*a)+z*z/(d*d));if(s>=1)continue;
                 var g=new Vector3(x/(a*a),0,z/(d*d));float l=g.magnitude,deepIn=Math.Min(.16f,(1-s)*s/Math.Max(1e-4f,l));if(deepIn<=worst)continue;worst=deepIn;most=world[b]*(g*(deepIn/l));
             }
-            foreach(var b in new[]{(int)Bone.LeftThigh,(int)Bone.RightThigh})
+            foreach(int b in Thighs)
             {
                 Vector3 o=at[b],w=at[b+1]-o;float l=w.magnitude;w=w/l;var d=p-o;float t=Vector3.Dot(d,w);if(t<.05f||t>l+.03f)continue;d=d-w*t;float far=d.magnitude,room=thigh+round;if(far>=room||far<1e-4f||room-far<=worst)continue;worst=room-far;most=d*(worst/far);
             }
@@ -92,8 +95,8 @@ namespace VectorLab.Research
             for(int pass=0;pass<10;pass++)
             {
                 Vector3 elbow=Vector3.zero,wrist=Vector3.zero;
-                foreach(float t in new[]{.8f,1f})elbow+=Out(s+(e-s)*t,upper,side)*(t<1?.7f:.7f);
-                foreach(float t in new[]{.33f,.66f}){var d=Out(e+(w-e)*t,fore,side);elbow+=d*(1-t);wrist+=d*(t*.7f);}
+                foreach(float t in UpperPlaces)elbow+=Out(s+(e-s)*t,upper,side)*(t<1?.7f:.7f);
+                foreach(float t in ForePlaces){var d=Out(e+(w-e)*t,fore,side);elbow+=d*(1-t);wrist+=d*(t*.7f);}
                 var at_=Out(w,fore,side);var end=Out(w+tip,hand,side);wrist+=at_.sqrMagnitude>end.sqrMagnitude?at_:end;
                 if(elbow.sqrMagnitude+wrist.sqrMagnitude<1e-7f)break;moved=true;w+=wrist*.8f;e+=elbow*.9f;
                 // Back to the lengths of the bones: the elbow on its circle round the line from the shoulder to the hand.
