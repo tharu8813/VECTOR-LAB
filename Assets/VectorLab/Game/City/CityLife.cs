@@ -173,7 +173,7 @@ namespace VectorLab.Research
         // As many as the town needs when no number is given.
         public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
         {
-            if(cars<0)cars=SpatialCity.Seoul?380:100;if(people<0)people=SpatialCity.Seoul?860:440;
+            if(cars<0)cars=SpatialCity.Seoul?520:100;if(people<0)people=SpatialCity.Seoul?1180:440;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
@@ -482,7 +482,7 @@ namespace VectorLab.Research
             if(p.Bike!=null&&c!=null)
             {
                 double least=Crowded(p.Block,p.Corner,(p.Corner+p.Way)%4)*random.Range(.8,1.2);chance=0;foreach(bool x in new[]{false,true})
-                {if(Arm(x)==null||Fresh(p,Arm(x)))continue;foreach(var (to_,_,y) in over[here]){if(y!=x)continue;double full=Math.Min(Crowded(to_/4,to_%4,(to_%4+1)%4),Crowded(to_/4,to_%4,(to_%4+3)%4))*random.Range(.85,1.25);if(full<least){least=full;overX=x;chance=1;}}}
+                {if(Arm(x)==null||Fresh(p,Arm(x)))continue;foreach(var (to_,_,y,back_) in over[here]){if(y!=x||back_)continue;double full=Math.Min(Crowded(to_/4,to_%4,(to_%4+1)%4),Crowded(to_/4,to_%4,(to_%4+3)%4))*random.Range(.85,1.25);if(full<least){least=full;overX=x;chance=1;}}}
             }
             var arm=Arm(overX);if(arm!=null&&random.Next()<chance)
             {
@@ -500,6 +500,11 @@ namespace VectorLab.Research
                     if(p.Bike!=null&&Crowded(p.Block,start,towards)>Crowded(p.Block,towards,start)*2)(towards,start)=(start,towards);p.From=towards==beside?here:p.Block*4+beside;
                     p.Corner=towards;p.Way=(towards-start+4)%4;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});return;
                 }
+            }
+            // Over the crossing in the middle of the side.
+            if(random.Next()<.4)foreach(var way in over[here])
+            {
+                if(!way.Back)continue;Over_(here,way,random.Range(-1.3,1.3),out var mid,out var walk,out var a_,out var b_);if(Fresh(p,walk))continue;Cross(p.Path,mid,walk,way.OverX,a_,b_);p.From=here;p.Block=way.To/4;p.Corner=way.To%4;p.Way=random.Next()<.5?1:3;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});return;
             }
             p.From=here;p.Corner=(p.Corner+p.Way)%4;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});Whim(p,p.Path[0].P);
         }

@@ -64,7 +64,7 @@ namespace VectorLab.Research
             }
             int full=0;foreach(var car in rank)if(car!=null)full++;
             if(loop>=0)Row();
-            int most=SpatialCity.Seoul?18:7;if(busy>=most||waits>=5)return;
+            int most=SpatialCity.Seoul?24:7;if(busy>=most||waits>=5)return;
             for(int first=calls.Index(Math.Max(1,Cars.Count)),k=0;k<Cars.Count;k++)
             {
                 var car=Cars[(first+k)%Cars.Count];if(!Vacant(car)||!car.Body.Driver.Free||car.Body.Speed<2.5)continue;
@@ -129,7 +129,7 @@ namespace VectorLab.Research
         // Somebody has had enough of walking: to the kerb, and the nearest free taxi comes.
         private void Call()
         {
-            if(calls.Next()>.6||People.Count==0)return;int asked=0,waits=0,busy=0;foreach(var c in Cars)if(c.Fare!=null&&c.Kind==Kind.Taxi){busy++;if(c.Fare.Now==Ride_.Part.Comes)waits++;}if(waits>=(SpatialCity.Seoul?7:3)||busy>=(SpatialCity.Seoul?18:7))return;if(corners==null)Corners();
+            if(calls.Next()>.6||People.Count==0)return;int asked=0,waits=0,busy=0;foreach(var c in Cars)if(c.Fare!=null&&c.Kind==Kind.Taxi){busy++;if(c.Fare.Now==Ride_.Part.Comes)waits++;}if(waits>=(SpatialCity.Seoul?7:3)||busy>=(SpatialCity.Seoul?24:7))return;if(corners==null)Corners();
             // More often than not somebody the player may see.
             for(int first=calls.Index(People.Count),k=calls.Next()<.6?-People.Count:0;k<People.Count;k++)
             {

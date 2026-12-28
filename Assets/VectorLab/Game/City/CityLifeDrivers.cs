@@ -9,7 +9,7 @@ namespace VectorLab.Research
     public sealed partial class CityLife
     {
         // So many can be out of their cars at once.
-        public static int MostOut=>SpatialCity.Seoul?60:32;
+        public static int MostOut=>SpatialCity.Seoul?80:32;
         public sealed partial class Car
         {
             // Who sits at the wheel, as a look, and that person while they are out of the seat.

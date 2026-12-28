@@ -10,8 +10,9 @@ namespace VectorLab.Research
     {
         // How far every corner of every block is from one place, and which corner comes next on the way there.
         internal sealed class Field{public int Block,Side;public TrafficVector At;public double[] Far;public int[] Next;}
-        private List<(int To,double Cost,bool OverX)>[] over;
-        // The same crossings from where they arrive. Where a street ends at a longer block they do not run both ways between two corners.
+        private List<(int To,double Cost,bool OverX,bool Back)>[] over;
+        // The same crossings from where they arrive. Where a street ends at a longer block the crossing lies before the middle of its side:
+        // whoever comes over it goes on to a corner of that block, and from there goes "Back" over the crossing of the other side.
         private List<(int From,double Cost)>[] into;
         private static int SignX(int corner)=>corner==1||corner==2?-1:1;
         private static int SignZ(int corner)=>corner>=2?-1:1;
@@ -29,18 +30,24 @@ namespace VectorLab.Research
         {path.Add(new Goal{P=from,Gate=true,At=c,Along=!overX,Over=at,Bay=SpatialCity.Bay(overX?c.AlongZ:c.AlongX)});path.Add(new Goal{P=to,OnRoad=true});}
         private void LayRoutes()
         {
-            over=new List<(int,double,bool)>[SpatialCity.Blocks.Length*4];into=new List<(int,double)>[over.Length];for(int i=0;i<into.Length;i++)into[i]=new List<(int,double)>(2);
+            over=new List<(int,double,bool,bool)>[SpatialCity.Blocks.Length*4];into=new List<(int,double)>[over.Length];for(int i=0;i<into.Length;i++)into[i]=new List<(int,double)>(2);
             foreach(var b in SpatialCity.Blocks)for(int corner=0;corner<4;corner++)
             {
-                var list=over[b.Id*4+corner]=new List<(int,double,bool)>(2);var c=CrossingAt(b,corner);if(c==null)continue;
+                var list=over[b.Id*4+corner]=new List<(int,double,bool,bool)>(2);var c=CrossingAt(b,corner);if(c==null)continue;
                 foreach(bool x in new[]{false,true})
                 {
                     if(CrosswalkAt(c,ArmOf(corner,x))==null)continue;Kerbs(c,corner,x,c.CrosswalkMiddle,out var from,out var to);var other=SpatialCity.BlockAt(to.X,to.Z);if(other==null||other==b)continue;
                     // The corner of the other side that lies next to this crossing.
                     int next=x?corner==0?1:corner==1?0:corner==2?3:2:corner==0?3:corner==1?2:corner==2?1:0;
-                    list.Add((other.Id*4+next,(to-from).Length+(CornerPoint(b.Id,corner,.5)-from).Length+(CornerPoint(other.Id,next,.5)-to).Length+(c.Signalled?16:8),x));into[other.Id*4+next].Add((b.Id*4+corner,list[list.Count-1].Item2));
+                    list.Add((other.Id*4+next,(to-from).Length+(CornerPoint(b.Id,corner,.5)-from).Length+(CornerPoint(other.Id,next,.5)-to).Length+(c.Signalled?16:8),x,false));into[other.Id*4+next].Add((b.Id*4+corner,list[list.Count-1].Item2));
                 }
             }
+            for(int k=0;k<over.Length;k++)foreach(var (to,cost,x,back) in over[k].ToArray()){if(back||over[to].Exists(o=>o.To==k))continue;over[to].Add((k,cost,x,true));into[k].Add((to,cost));}
+        }
+        // The crossing that leads from one corner to another, from kerb to kerb.
+        private void Over_(int k,(int To,double Cost,bool OverX,bool Back) way,double shift,out SpatialCity.Crossing c,out Crosswalk at,out TrafficVector from,out TrafficVector to)
+        {
+            int own=way.Back?way.To:k;c=CrossingAt(SpatialCity.Blocks[own/4],own%4);at=CrosswalkAt(c,ArmOf(own%4,way.OverX));Kerbs(c,own%4,way.OverX,c.CrosswalkMiddle+shift,out from,out to);if(way.Back)(from,to)=(to,from);
         }
         // Which side of the block a place belongs to: side 0 runs from corner 0 to corner 1.
         private static bool SideOf(int block,TrafficVector at,double most,out int side)
@@ -82,9 +89,9 @@ namespace VectorLab.Research
                     int end=to;while(f.Next[end]>=0&&f.Next[end]/4==end/4)end=f.Next[end];bool last=f.Next[end]<0;
                     if((end!=to||last)&&Across(p,g,CornerPoint(k/4,k%4,p.Side),last?Line(f.Block,f.Side,f.At,p.Side):CornerPoint(end/4,end%4,p.Side),path)){if(last)return;k=end;continue;}
                 }
-                if(to/4!=k/4)foreach(var (next,_,x) in over[k])
+                if(to/4!=k/4)foreach(var way in over[k])
                 {
-                    if(next!=to)continue;var c=CrossingAt(SpatialCity.Blocks[k/4],k%4);Kerbs(c,k%4,x,c.CrosswalkMiddle+days.Range(-1.3,1.3),out var from,out var at);Cross(path,c,CrosswalkAt(c,ArmOf(k%4,x)),x,from,at);break;
+                    if(way.To!=to)continue;Over_(k,way,days.Range(-1.3,1.3),out var c,out var walk,out var from,out var at);Cross(path,c,walk,way.OverX,from,at);break;
                 }
                 path.Add(new Goal{P=CornerPoint(to/4,to%4,p.Side)});k=to;
             }

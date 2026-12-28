@@ -15,12 +15,19 @@ namespace VectorLab
 
         public static void Lines()=>Seoul(()=>
         {
-            var lines=BusStops.Lines;Require(lines.Length==3,F($"{lines.Length} lines"));
+            var lines=BusStops.Lines;Require(lines.Length==4,F($"{lines.Length} lines"));
             foreach(var l in lines)
             {
                 Require(l.Stops.Count>=4&&l.Length>1500,F($"Line {l.Number}: {l.Stops.Count} stops, {l.Length:F0} m"));
                 for(int i=0;i<l.Stops.Count;i++){double d=l.Between(i,(i+1)%l.Stops.Count);Require(d>=150&&d<1400,F($"Line {l.Number}: {d:F0} m after stop {i}"));}
             }
+            // They lead to the great station, to the city hall and the palace, to schools and to the underground of both lines.
+            string names="";var rails=new HashSet<int>();bool station=false,palace=false,school=false;foreach(var s in BusStops.All)
+            {
+                names+=" "+s.Name(false)+";";station|=s.Sight?.Id=="Terminal";palace|=s.Sight?.Id=="Palace";foreach(var v in SpatialCityVenues.All)if(SpatialCityVenues.Taught(v.Sort)&&(new TrafficVector(v.Middle.x,v.Middle.z)-s.Kerb).Length<190)school=true;
+                foreach(var way in SpatialCityEntrances.Ways)foreach(var e in way.Exits)if((new TrafficVector(e.X,e.Z)-s.Kerb).Length<130)foreach(var c in MetroTrack.At(way.Station))rails.Add(c.Track.Line);
+            }
+            Require(station&&palace&&school&&rails.Count==2,F($"Station {station}, palace {palace}, school {school}, {rails.Count} lines of the underground:{names}"));Require(Array.Exists(BusStops.All,s=>s.Lines.Count>1),"Nobody can change from one bus to another");
             var life=new CityLife(seed:3){Hour=12};foreach(var s in BusStops.All)
             {
                 int seats=0,under=0,outside=0;foreach(var p in s.Spots){if(p.Kind==BusStops.Kind.Seat)seats++;else if(p.Kind==BusStops.Kind.Under)under++;else outside++;Require(SpatialCity.Curb(p.At.X,p.At.Z,out _,out _)<-.2,F($"Stop {s.Id}: a place on the road"));}
@@ -28,8 +35,8 @@ namespace VectorLab
                 var home=life.WalkTo(s.Middle,9000);Require(home!=null&&!double.IsInfinity(life.WalkFar(BusStops.All[0].Middle,home)),F($"Nobody can walk to stop {s.Id}"));
                 foreach(var way in SpatialCityEntrances.Ways)foreach(var e in way.Exits){var at=e.At(0,0);Require((new TrafficVector(at.x,at.z)-s.Middle).Length>3.5,F($"Stop {s.Id} stands in an entrance"));}
             }
-            Require(life.BusRuns.Count==6,F($"{life.BusRuns.Count} buses"));foreach(var l in lines){int n=0;foreach(var r in life.BusRuns)if(r.Line==l)n++;Require(n==2,F($"Line {l.Number} has {n} buses"));}
-            Console.WriteLine(F($"VECTOR LAB BUS LINES PASS | {lines.Length} lines, {BusStops.All.Length} stops, {life.BusRuns.Count} buses"));
+            Require(life.BusRuns.Count==8,F($"{life.BusRuns.Count} buses"));foreach(var l in lines){int n=0;foreach(var r in life.BusRuns)if(r.Line==l)n++;Require(n==2,F($"Line {l.Number} has {n} buses"));}
+            Console.WriteLine(F($"VECTOR LAB BUS LINES PASS | {lines.Length} lines, {BusStops.All.Length} stops, {life.BusRuns.Count} buses |{names}"));
         });
 
         public static void Rides()=>Seoul(()=>

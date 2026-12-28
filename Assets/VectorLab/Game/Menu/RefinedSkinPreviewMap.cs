@@ -108,7 +108,7 @@ namespace VectorLab.Research
             if(Guiding&&OnFoot&&guide.Carried==FootWays.Kind.Walk&&GuideTo(guide.Goal))more="  ·  "+Far(guide.Left)+"  ·  "+Minutes(guide.Seconds)+(GuideTransit&&!guide.Legs.Exists(l=>l.Kind!=FootWays.Kind.Walk)?Say("  ·  걷는 편이 빠릅니다","  ·  walking is quicker"):"");
             Toast(UiIcon.Mark,Say("길 안내: ","Directions: ")+GuideKindName+more);
         }
-        private string BusStopName(BusStops.Stop s)=>s.Near!=null?SpatialCityNames.Of(s.Near,PlayerKorean):Say("정류장 ","Stop ")+(s.Id+1);
+        private string BusStopName(BusStops.Stop s)=>s.Name(PlayerKorean);
         // What to do next, in words: which line, where it is taken and how far it goes.
         private string LegText(FootWays.Leg l,bool aboard)
         {
@@ -145,7 +145,7 @@ namespace VectorLab.Research
                 var v=r.Car.Body.Position;var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;UiBox(p.x-14,p.y-8,28,16,new Color(.02f,.03f,.05f,.9f),5);UiBox(p.x-13,p.y-7,26,14,BusColour(r.Line.Id),4);UiLabel(Scaled(p.x-13,p.y-8,26,15),r.Line.Number,unitStyle,Color.white);
             }
         }
-        private static readonly Color[] busColours={new Color(.16f,.38f,.80f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f)};
+        private static readonly Color[] busColours={new Color(.16f,.38f,.80f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f),new Color(.80f,.20f,.24f)};
         private static Color BusColour(int line)=>busColours[line%busColours.Length];
         private static readonly (string Id,int Goods)[] TownShops={("Store",0),("Cafe",1),("Food",3),("Clothes",5),("Medicine",7),("Books",2),("Flowers",6)};
         // Every place of a kind.
@@ -168,7 +168,7 @@ namespace VectorLab.Research
         }
         private static List<string> TownIds()
         {
-            var ids=new List<string>{"Car","Tower","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
+            var ids=new List<string>{"Car","Tower","Terminal","CityHall","Square","Palace","Fuel","Parking","Workshop"};foreach(var s in TownShops)ids.Add(s.Id);ids.Add("Machine");foreach(var d in SpatialCityVenues.Designs)if(d.Sort!=SpatialCityVenues.Sort.Cafe&&d.Sort!=SpatialCityVenues.Sort.Books)ids.Add(d.Sort.ToString());return ids;
         }
         // For the menu: every kind of place with the way to the nearest one.
         public bool HasTown=>CityActive&&cityLife!=null&&CanResume;

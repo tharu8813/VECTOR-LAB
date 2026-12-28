@@ -33,7 +33,7 @@ namespace VectorLab.Research
         {
             int k=p.Block*4+p.Corner,to=f.Next[k];if(to>=0&&to==p.From)return true;
             // Not over it again after the next corner either.
-            for(int hop=0;hop<3&&to>=0;hop++){if(to/4!=k/4)foreach(var (next,_,x) in over[k])if(next==to&&Fresh(p,CrosswalkAt(CrossingAt(SpatialCity.Blocks[k/4],k%4),ArmOf(k%4,x))))return true;k=to;to=f.Next[k];}return false;
+            for(int hop=0;hop<3&&to>=0;hop++){if(to/4!=k/4)foreach(var way in over[k])if(way.To==to){Over_(k,way,0,out _,out var walk,out _,out _);if(Fresh(p,walk))return true;}k=to;to=f.Next[k];}return false;
         }
         private bool Fresh(Person p,Crosswalk w)=>w!=null&&w==p.Came&&World.Time-p.CameAt<90;
 

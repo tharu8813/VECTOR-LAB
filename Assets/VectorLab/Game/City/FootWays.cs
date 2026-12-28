@@ -48,7 +48,8 @@ namespace VectorLab.Research
         private bool Walk(TrafficVector from,TrafficVector to,CityLife.Field field,List<TrafficVector> line,List<Leg> legs)
         {
             int first=Math.Max(0,line.Count-1);if(!life.WalkLine(from,to,field,line)||line.Count<2)return false;double far=0;for(int i=first+1;i<line.Count;i++)far+=(line[i]-line[i-1]).Length;
-            legs.Add(new Leg{Kind=Kind.Walk,First=first,Last=line.Count-1,Seconds=far/FootPlayer.Walk,Ride=far/FootPlayer.Walk});return true;
+            // With the time it takes to wait at the crossings.
+            double all=life.WalkFar(from,field);if(!double.IsInfinity(all))far=Math.Max(far,all);legs.Add(new Leg{Kind=Kind.Walk,First=first,Last=line.Count-1,Seconds=far/FootPlayer.Walk,Ride=far/FootPlayer.Walk});return true;
         }
         // After the places in the street come the platforms: whoever has got off there can go on with the other line without going up.
         private bool Ride(TrafficVector from,TrafficVector goal,CityLife.Field home,double direct,List<TrafficVector> line,List<Leg> legs)
@@ -149,7 +150,7 @@ namespace VectorLab.Research
                 int a=block*4+side,c=block*4+(side+1)%4;double da=(CornerPoint(block,side,.5)-on).Length+f.Far[a],dc=(CornerPoint(block,(side+1)%4,.5)-on).Length+f.Far[c];int k=da<=dc?a:c;if(double.IsInfinity(f.Far[k]))return false;Add(CornerPoint(k/4,k%4,.5));
                 for(int guard=0;f.Next[k]>=0&&guard<400;guard++)
                 {
-                    int next=f.Next[k];if(next/4!=k/4)foreach(var (o,_,x) in over[k]){if(o!=next)continue;var cross=CrossingAt(SpatialCity.Blocks[k/4],k%4);Kerbs(cross,k%4,x,cross.CrosswalkMiddle,out var p,out var q);Add(p);Add(q);break;}
+                    int next=f.Next[k];if(next/4!=k/4)foreach(var way in over[k]){if(way.To!=next)continue;Over_(k,way,0,out _,out _,out var p,out var q);Add(p);Add(q);break;}
                     k=next;Add(CornerPoint(k/4,k%4,.5));
                 }
             }

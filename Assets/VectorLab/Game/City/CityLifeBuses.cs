@@ -4,7 +4,7 @@ using VectorLab.Game.Traffic;
 
 namespace VectorLab.Research
 {
-    // The buses of the city and those who ride in them. Two buses go round on each of three lines. A driver stops where somebody
+    // The buses of the city and those who ride in them. Two buses go round on each of four lines. A driver stops where somebody
     // waits for this line or has rung the bell to get off, and drives past where nobody does.
     public sealed partial class CityLife
     {
