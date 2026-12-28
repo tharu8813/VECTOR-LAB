@@ -70,7 +70,8 @@ namespace VectorLab.Game.Traffic
 
         private RoadLane CurrentLane=>world.Network.Lanes[Car.Lane];
         private double Remaining=>CurrentLane.Length-Car.LaneDistance;
-        private double ChangeDistance=>Math.Max(15,3.2*Car.Speed);
+        // Somebody long takes longer, or they would swing over the line beside them.
+        private double ChangeDistance=>Math.Max(Onward>=0?20:15,3.2*Car.Speed);
         // Where the choice between stopping at the line and going has to be made.
         private double DecisionDistance=>Car.Speed*Car.Speed/(2*Personality.Braking*.6)+Car.Speed*.5+4;
 
@@ -87,8 +88,8 @@ namespace VectorLab.Game.Traffic
             }
             throw new InvalidOperationException($"No route from lane {Car.Lane}.");
         }
-        // Who drives a bus rather goes on to the next street than round a tight corner to the right.
-        private double Rights=>Onward>=0?90:LaneRouter.RightTurnCost;
+        // Who drives a bus rather goes on to the next street than round a tight corner to the right, however long the way back is in a wide town.
+        private double Rights=>Onward>=0?900:LaneRouter.RightTurnCost;
         private void PickDestination(bool any=false)
         {
             var lanes=world.Network.Lanes;

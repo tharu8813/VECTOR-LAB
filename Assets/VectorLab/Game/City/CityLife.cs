@@ -502,9 +502,9 @@ namespace VectorLab.Research
                 }
             }
             // Over the crossing in the middle of the side.
-            if(random.Next()<.4)foreach(var way in over[here])
+            foreach(var way in over[here])
             {
-                if(!way.Back)continue;Over_(here,way,random.Range(-1.3,1.3),out var mid,out var walk,out var a_,out var b_);if(Fresh(p,walk))continue;Cross(p.Path,mid,walk,way.OverX,a_,b_);p.From=here;p.Block=way.To/4;p.Corner=way.To%4;p.Way=random.Next()<.5?1:3;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});return;
+                if(!way.Back||random.Next()>=.4)continue;Over_(here,way,random.Range(-1.3,1.3),out var mid,out var walk,out var a_,out var b_);if(Fresh(p,walk))continue;Cross(p.Path,mid,walk,way.OverX,a_,b_);p.From=here;p.Block=way.To/4;p.Corner=way.To%4;p.Way=random.Next()<.5?1:3;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});return;
             }
             p.From=here;p.Corner=(p.Corner+p.Way)%4;p.Path.Add(new Goal{P=CornerPoint(p.Block,p.Corner,p.Side)});Whim(p,p.Path[0].P);
         }

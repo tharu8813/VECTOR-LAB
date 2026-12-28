@@ -73,12 +73,13 @@ namespace VectorLab
         // Where the player stands there is something to see: the hall stays lively for as long as they are in it.
         private static void Lively()
         {
-            var life=new MetroLife(MetroTrack.All,0,7,null,0){PlayerIn=true,PlayerStop=0,PlayerLevel=0,PlayerX=13,PlayerZ=5};string log="";double all=0;int least=99,most=0,n=0;const double dt=1/30.0;var busy=new Dictionary<MetroLife.Does,double>();double shut=0;
-            for(int k=0;k<600*30;k++)
+            // Three times ten minutes: how often a door is shut comes out between 0.3 and 1.3 for a single one.
+            string log="";double all=0;int least=99,most=0,n=0;const double dt=1/30.0;var busy=new Dictionary<MetroLife.Does,double>();double shut=0;
+            foreach(int seed in new[]{7,8,9}){var life=new MetroLife(MetroTrack.All,0,seed,null,0){PlayerIn=true,PlayerStop=0,PlayerLevel=0,PlayerX=13,PlayerZ=5};for(int k=0;k<600*30;k++)
             {
                 life.Step(dt,k*dt);if(k%30!=0)continue;int hall=0,at=0;foreach(var p in life.People)if(!p.Aboard&&p.Now!=MetroLife.State.Gone&&p.Stop==0&&p.Level==0&&!p.OnStairs&&p.Z>0){hall++;if(p.At!=MetroLife.Does.Nothing){at++;busy[p.At]=busy.TryGetValue(p.At,out double b)?b+1:1;}}
                 for(int c=0;c<6;c++)if(life.Closed(0,c))shut++;n++;all+=hall;least=Math.Min(least,hall);most=Math.Max(most,hall);if(k%1800==0)log+=" "+hall+"/"+at;
-            }
+            }}
             string does="";does=F($"doors shut {shut/n:F2},");foreach(var b in busy)does+=F($" {b.Key} {b.Value/n:F1}");log=F($"{all/n:F1} in the hall, {least} to {most};{log};{does}");Debug.Log(F($"METRO HALL {SpatialCity.Current}: {log}"));Require(all/n>=14&&least>=5&&most<=40&&shut/n>.4,"The hall of the player is lively: "+log);
         }
         // The cars themselves: no two faces in one plane, which would flicker; shade where it belongs; a seat for every place.
@@ -138,7 +139,32 @@ namespace VectorLab
                 var a=t.Car(s,c);if(c>0){var b=t.Car(s,c-1);foreach(float z in new[]{-MetroLine.Half,MetroLine.Half})least=Math.Min(least,Vector3.Dot(a.Point(new Vector3(-MetroLine.Car*.5f+MetroLine.Gap,1,z))-b.Point(new Vector3(MetroLine.Car*.5f-MetroLine.Gap,1,z)),b.Way));}
                 foreach(float x in new[]{-MetroLine.Car*.5f+MetroLine.Gap,-5,0,5,MetroLine.Car*.5f-MetroLine.Gap})foreach(float z in new[]{-MetroLine.Half,MetroLine.Half}){double at=s+(c-(MetroLine.Cars-1)*.5)*MetroLine.Car+x;double off=99;for(double d=-1;d<=1;d+=.5){var m=t.At(at+d)-a.Point(new Vector3(x,0,z));off=Math.Min(off,Math.Sqrt(m.x*m.x+m.z*m.z));}double wide=MetroLine.Edge*.5+.72*Widens(t,at);out_=Math.Max(out_,off-wide);}
             }
-            Debug.Log(F($"VECTOR LAB METRO WALK PASS | {passed} times from car to car, {least*100:F0} cm between two cars at the least, {-out_*100:F0} cm to the tunnel"));Require(least>.03,F($"Two cars touch: {least:F2}"));Require(out_<-.02,F($"A car runs into the tunnel: {out_:F2}"));
+            Debug.Log(F($"VECTOR LAB METRO WALK PASS | {passed} times from car to car, {least*100:F0} cm between two cars at the least, {-out_*100:F0} cm to the tunnel"));Require(least>.03,F($"Two cars touch: {least:F2}"));Require(out_<-.02,F($"A car runs into the tunnel: {out_:F2}"));Aboard();
+        }
+        // Through every door of every edge on foot: over the sill one still belongs to that storey, which is how the game knows who gets on.
+        // With the door shut nobody gets there.
+        private static void Aboard()
+        {
+            var was=SpatialCity.Current;int through=0;try
+            {
+                foreach(var plan in new[]{SpatialCity.Plan.Town,SpatialCity.Plan.Seoul})
+                {
+                    SpatialCity.Use(plan);var houses=new Dictionary<SpatialCityVenues.Site,Indoor>();var far=new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1};
+                    foreach(var track in MetroTrack.All)foreach(var c in track.Calls)
+                    {
+                        if(!houses.TryGetValue(c.Site,out var house))houses[c.Site]=house=new Indoor(c.Site);var into=new Game.Traffic.TrafficVector(c.Into.x,c.Into.z).Normalized;double y=c.At(0,0).y;
+                        foreach(bool open in new[]{true,false})for(int k=0;k<MetroLine.Doors;k++)
+                        {
+                            house.ShutDoors(c.Level,c.Back,!open);var from=c.At(c.W*.5f+MetroLine.Door(k),c.Edge-1.1f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),into.Angle);bool on=false;var world=new FootWorld((a,b)=>{double g=house.Floor(a,y,b);return double.IsNaN(g)?y:g;}){House=house,Below=true};
+                            for(int i=0;i<120*3&&!on;i++){world.Gather(p.Position,far);p.Step(into,false,world);var d=new Vector3((float)p.Position.X,0,(float)p.Position.Z)-c.At(0,0);on=Vector3.Dot(new Vector3(d.x,0,d.z),c.Into)>c.Edge+.12f&&house.RoomAt(p.Position.X,y,p.Position.Z)==c.Level;}
+                            Require(on==open,F($"Door {k} of {MetroLine.Name(c.Station,false)}, line {track.Line+1} way {track.Way} in {plan}, {(open?"open: nobody gets on":"shut: somebody gets through")}"));if(on)through++;
+                        }
+                        house.ShutDoors(c.Level,c.Back,true);
+                    }
+                }
+            }
+            finally{SpatialCity.Use(was);}
+            Debug.Log("VECTOR LAB METRO DOORS PASS | on through "+through+" doors on foot, both ways on every line");
         }
         private static double Widens(MetroTrack t,double s){double most=9e9;foreach(double m in t.Mark)most=Math.Min(most,Math.Abs(Math.IEEERemainder(s-m,t.Length))-MetroTrack.Hall);return Math.Max(0,Math.Min(1,most/9));}
         // Nothing is silent, clips or ends with a click; the motors sing only while they work, and what is far away is faint.

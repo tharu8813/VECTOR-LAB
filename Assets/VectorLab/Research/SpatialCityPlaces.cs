@@ -75,7 +75,13 @@ namespace VectorLab.Research
         // No shops towards a wall: such a front stays plain.
         private static void CloseFronts()
         {
-            foreach(var h in houses)for(int side=0;side<4;side++){if((h.Shops>>side&1)==0)continue;float a=side<2?h.Z0:h.X0,b=side<2?h.Z1:h.X1;if(Hidden(h,side,a,b)>(b-a)*.5f)h.Shops&=~(1<<side);}
+            // The wall round a school is one too, and the one round a place to drive through.
+            var grounds=new List<(float X0,float X1,float Z0,float Z1)>();foreach(var c in SpatialCitySchools.Lay())grounds.Add((c.X0,c.X1,c.Z0,c.Z1));foreach(var h in houses)if(h.Venue!=null&&h.Venue.Sort==SpatialCityVenues.Sort.Burger)grounds.Add((h.Venue.GX0,h.Venue.GX1,h.Venue.GZ0,h.Venue.GZ1));float Walled(Building h,int side,float a,float b)
+            {
+                const float gap=1.7f;float at=side==0?h.X0:side==1?h.X1:side==2?h.Z0:h.Z1,most=0;foreach(var c in grounds)
+                {float near=side==0?at-c.X1:side==1?c.X0-at:side==2?at-c.Z1:c.Z0-at;if(near>-.1f&&near<gap)most=Math.Max(most,Math.Min(b,side<2?c.Z1:c.X1)-Math.Max(a,side<2?c.Z0:c.X0));}return most;
+            }
+            foreach(var h in houses)for(int side=0;side<4;side++){if((h.Shops>>side&1)==0)continue;float a=side<2?h.Z0:h.X0,b=side<2?h.Z1:h.X1;if(Math.Max(Hidden(h,side,a,b),Walled(h,side,a,b))>(b-a)*.5f)h.Shops&=~(1<<side);}
         }
         private static Vector3 On(int side,float plane,float along,float out_,float y){float p=plane+(side%2==0?-out_:out_);return side<2?new Vector3(p,y,along):new Vector3(along,y,p);}
         // Drinks for a coin, against the pier between two shops whose doors are elsewhere. After everything else, so that numbers of solids stay.

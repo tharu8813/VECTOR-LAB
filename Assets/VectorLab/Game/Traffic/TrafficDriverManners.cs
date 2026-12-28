@@ -180,7 +180,11 @@ namespace VectorLab.Game.Traffic
         // Too close to a crossing they first take it as they meant to, and look for the way after it.
         private bool anew;
         private void Anew()
-        {if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8)return;anew=false;if(Car.Lane!=Destination)Plan(true);}
+        {
+            if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0)return;
+            // A bus at least does not turn off by a way that was meant for something else.
+            if(Remaining<ChangeDistance+DecisionDistance+8){if(Onward>=0&&!NextIsNeighbour&&Remaining>DecisionDistance&&NextLane>=0&&world.Network.Lanes[NextLane].Turn==TurnKind.Right){Plan(false);}return;}anew=false;if(Car.Lane!=Destination)Plan(true);
+        }
         // Has been standing at the end of that way for a while.
         public void Stands(TrafficErrand errand)
         {

@@ -27,7 +27,8 @@ namespace VectorLab
                 {
                     if(i%560==500)
                     {
-                        bool pair=i/560%2==0;down=Some(life,i,p=>pair?p.With!=null&&!p.With.Within||p.Friend!=null&&!p.Friend.Within:p.With==null&&p.Friend==null&&life.People.Count(q=>q!=p&&Walks(q)&&q.With==null&&q.Friend==null&&(q.Position-p.Position).Length<8)>1);
+                        bool pair=i/560%2==0;// Somebody whose companion is just crossing the street is left out: they come over first, and may be far by then.
+                        bool By(CityLife.Person q)=>q!=null&&!q.Within&&q.Doing==CityLife.Doing.Walk;down=Some(life,i,p=>pair?By(p.With)||By(p.Friend):p.With==null&&p.Friend==null&&life.People.Count(q=>q!=p&&Walks(q)&&q.With==null&&q.Friend==null&&(q.Position-p.Position).Length<8)>1);
                         if(down!=null){falls++;near=false;watched=!pair;down.Doing=CityLife.Doing.Down;down.Since=0;down.Velocity=default;}
                     }
                     life.Step();if(down==null||i%Every!=0)continue;

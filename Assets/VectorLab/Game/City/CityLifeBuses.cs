@@ -282,8 +282,8 @@ namespace VectorLab.Research
                 return;
             }
             var driver=body.Driver;var e=driver.Errand;var stop=run.Stop;
-            // Slower before a stop somebody waits at: the last stretch is too short to brake from full speed.
-            if(Now(10)){double near=(body.Position-stop.Kerb).Length;driver.Personality.SpeedFactor=e==null&&near<85&&Calls(run,stop)?4.7/World.Network.Lanes[body.Lane].SpeedLimit:driver.ChangesWithin(150)?4.3/World.Network.Lanes[body.Lane].SpeedLimit:.94;}
+            // Slower before a stop somebody waits at: the last stretch is too short to brake from full speed. Slower still when they only just get over to the kerb.
+            if(Now(10)){double near=(body.Position-stop.Kerb).Length;driver.Personality.SpeedFactor=e==null&&driver.Changing&&body.Lane==stop.Lane&&near<40&&Calls(run,stop)?2.4/World.Network.Lanes[body.Lane].SpeedLimit:e==null&&near<85&&Calls(run,stop)?4.7/World.Network.Lanes[body.Lane].SpeedLimit:driver.ChangesWithin(150)?4.3/World.Network.Lanes[body.Lane].SpeedLimit:.94;}
             driver.Onward=run.Line.Stops[(run.Next+1)%run.Line.Stops.Count].Lane;
             if(e==null)
             {

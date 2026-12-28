@@ -123,7 +123,9 @@ namespace VectorLab.Research
         public readonly List<StaticBoxContact> Shut=new List<StaticBoxContact>();
         // Is that solid the house itself, or a tower that rises out of it?
         public bool Is(StaticBoxContact b)=>Carried||Site!=null&&Site.Sunk||b.Min.x>X0-.01f&&b.Max.x<X1+.01f&&b.Min.z>Z0-.01f&&b.Max.z<Z1+.01f&&b.Max.y>SpatialCityScenery.Base+2;
-        public int RoomAt(double x,double y,double z){int best=-1;float high=float.MinValue;for(int i=0;i<Rooms.Count;i++){var r=Rooms[i];if(r.Corner.y<=y+.7&&r.Corner.y>high&&r.Holds(x,z)&&!Over(r,x,y,z)){high=r.Corner.y;best=i;}}return best;}
+        public int RoomAt(double x,double y,double z){int best=-1;float high=float.MinValue;for(int i=0;i<Rooms.Count;i++){var r=Rooms[i];if(r.Corner.y<=y+.7&&r.Corner.y>high&&Within(r,x,z)&&!Over(r,x,y,z)){high=r.Corner.y;best=i;}}return best;}
+        // Where trains stop on both sides of a platform, the doorsill of the near side lies before the room begins.
+        private bool Within(Room r,double x,double z){if(r.Holds(x,z))return true;if(Carried||Site==null||!Site.Sunk||r.Level<1||!MetroLine.Tracked(Site.Number,r.Level,true))return false;r.Local(x,z,out float a,out float b);return a>0&&a<r.W&&b>-.5f&&b<=0;}
         // A platform is longer than the hall over it: passages lead over its ceiling, and whoever is in one is not in the room.
         private bool Over(Room r,double x,double y,double z){if(Carried||Site==null||!Site.Sunk||r.Level<1||y<r.Corner.y+r.Tall)return false;r.Local(x,z,out float a,out float b);return !Room.OnStairs(a,b);}
         // The floor under somebody at a height, NaN outside.
