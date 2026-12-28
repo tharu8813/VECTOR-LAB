@@ -73,6 +73,15 @@ class Canvas{
       const k=(Math.abs(t)<.07?1.25:t>0?1.06:.9)*(.92+.12*s);this.dot(p,q,[c[0]*k,c[1]*k,c[2]*k]);
     }
   }
+  // A leaf by its outline: reach(angle from the tip, 0..PI) is 0..1; veins run from the stalk. Grain comes from a photographed leaf.
+  shape(x,y,a,l,thin,reach,kind,c,veins){
+    const W=this.W,H=this.H;x*=W;y*=H;l*=W;const ca=Math.cos(a),sa=Math.sin(a),{p}=kind;
+    for(let q=Math.floor(y-l*1.1);q<=y+l*1.1;q++)for(let r=Math.floor(x-l*1.1);r<=x+l*1.1;r++){
+      const s=((r+.5-x)*ca+(q+.5-y)*sa)/l,t=(-(r+.5-x)*sa+(q+.5-y)*ca)/(l*thin),d=Math.hypot(s,t),w=Math.atan2(t,s);if(d>reach(Math.abs(w),w))continue;
+      const k=p.get(Math.floor(kind.x+t*.35*kind.r),Math.floor(kind.y+(s*.5)*kind.r)),g=(k[0]+k[1]+k[2])/(kind.mean[0]+kind.mean[1]+kind.mean[2]);
+      const f=(t>0?1.08:.90)*(.9+.12*d)*(.55+.45*g)*veins(d,w);this.dot(r,q,c.map(a=>a*f));
+    }
+  }
   // A leaf cut out of a photograph, seen from the side as much as "thin" says.
   stamp(x,y,a,l,thin,kind,c){
     const W=this.W,H=this.H;x*=W;y*=H;l*=W;const ca=Math.cos(a),sa=Math.sin(a),{p,o}=kind;
@@ -260,6 +269,36 @@ const all={
       for(let i=0;i<n;i++){const z=i/n,a=r()*6.283,d=.215*Math.sqrt(r())*(.86+.14*Math.sin(3*a+q*2+1)),g=k*(.45+.6*z)*(.75+.5*r()),b=r();
         p.stamp(x0+Math.cos(a)*d,y0+Math.sin(a)*d,r()*6.283,.017+.009*r(),.45+.5*r(),leaves[Math.floor(r()*6)],[(.285+.105*b)*g*tint[0],(.385+.045*b)*g*tint[1],.140*g*tint[2]]);}});
     p.save("LeafClump");},
+  // Sprays of street trees, each growing up from the middle of its lower edge. From the bottom: zelkova and cherry, ginkgo, plane, and box for hedges.
+  // From the left: two in the light, a dense one for the shade within the crown, a thin one at the end of the season. The last column of the hedge is bark, for trees far away.
+  Sprays(){
+    const from=photo("LeafSet009"),holes=photo("LeafSet009","Opacity"),leaves=[];
+    for(let j=0;j<2;j++)for(let i=0;i<3;i++){
+      let x0=1e9,x1=0,y0=1e9,y1=0,n=0,s=[0,0,0];const cw=from.w/3,ch=from.h/2;
+      for(let y=Math.floor(j*ch);y<(j+1)*ch-1;y+=2)for(let x=Math.floor(i*cw);x<(i+1)*cw-1;x+=2)if(holes.lum(x,y)>.5){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);const c=from.get(x,y);s=s.map((a,q)=>a+c[q]);n++;}
+      leaves.push({p:from,o:holes,x:(x0+x1)/2,y:(y0+y1)/2,r:Math.max(x1-x0,y1-y0)/2,mean:s.map(a=>a/n)});}
+    const p=new Canvas(2048,2048,[.20,.26,.12]),r=randoms(77),pick=()=>leaves[Math.floor(r()*6)];
+    // Fan with a cleft; five pointed lobes with teeth.
+    const fan=(w,q)=>w<1.12?(.97+.03*Math.cos(q*17))*(w<.09?.62+3*w:1):Math.max(0,.93-(w-1.12)*2.6),fine=(d,w)=>.94+.08*Math.cos(w*46),
+      lobes=(w,q)=>{let m=.40;for(const [at,l] of [[0,1],[.92,.90],[1.85,.66]]){const e=Math.abs(w-at)/.44;if(e<1)m=Math.max(m,.40+(l-.40)*Math.pow(1-e,.85));}return m*(.96+.05*Math.cos(q*37));},ribs=(d,w)=>{let k=1;for(const at of [0,.92,-.92,1.85,-1.85])k+=.28*Math.max(0,1-Math.abs(w-at)*d*22);return k;};
+    const kinds=[{len:.215,twigs:11,each:11,size:.0125,shape:null,c:[.235,.325,.120],wood:[.21,.165,.125]},{len:.21,twigs:7,each:7,size:.0165,shape:fan,veins:fine,c:[.285,.365,.120],wood:[.30,.26,.21]},{len:.20,twigs:6,each:5,size:.031,shape:lobes,veins:ribs,c:[.245,.330,.125],wood:[.31,.28,.22]},{len:.20,twigs:12,each:12,size:.0088,shape:null,c:[.175,.265,.095],wood:[.22,.18,.13]}];
+    const light=[1,.92,.66,1.02],much=[1,.86,1.35,.55];
+    for(let row=0;row<4;row++)for(let col=0;col<4;col++){
+      if(row===3&&col===3)continue;const k=kinds[row],x0=col*.25+.125,y0=row*.25+.004,put=[];
+      const inside=(x,y,m)=>x>col*.25+m&&x<col*.25+.25-m&&y>row*.25+m*.5&&y<row*.25+.25-m;
+      const bend=.05*(r()-.5),at=t=>[x0+bend*Math.sin(t*2.6),y0+k.len*1.08*t];
+      const leaf=(x,y,a,z)=>{const l=k.size*(.72+.5*r());if(inside(x,y,l*1.15))put.push([z+r()*.35,x,y,a+(r()-.5)*.9,l]);};
+      const twig=(x,y,a,l,z)=>{for(let q=0;q<9&&!inside(x+Math.cos(a)*l,y+Math.sin(a)*l,.008);q++)l*=.85;const nx=x+Math.cos(a)*l,ny=y+Math.sin(a)*l;p.line(x,y,nx,ny,.0013,.0006,k.wood);const n=Math.max(2,Math.round(k.each*much[col]*(.5+l*6)));
+        for(let i=1;i<=n;i++){const t=i/n,s=i%2?1:-1;leaf(x+(nx-x)*t+Math.cos(a+s*1.1)*k.size*.55,y+(ny-y)*t+Math.sin(a+s*1.1)*k.size*.55,a+s*(i===n?.1:.85),z);}};
+      for(let i=0;i<14;i++){const a=at(i/14),b=at((i+1)/14);p.line(a[0],a[1],b[0],b[1],.0024*(1.08-i/14),.0024*(1.08-(i+1)/14),k.wood);}
+      for(let i=0;i<k.twigs;i++){const t=.14+.86*i/(k.twigs-1),s=i%2?1:-1,b=at(Math.min(1,t)),wide=.112*Math.pow(Math.sin(Math.PI*(.20+.68*t)),.8)*(.8+.35*r());twig(b[0],b[1],Math.PI/2+s*(1.08-.45*t+.2*(r()-.5)),wide,r());if(col!==3&&r()<.55)twig(b[0],b[1],Math.PI/2-s*(.95-.4*t),wide*.62,r()*.6);}
+      twig(...at(.9),Math.PI/2+.15*(r()-.5),.028,1);
+      put.sort((a,b)=>a[0]-b[0]);
+      put.forEach(([z,x,y,a,l],i)=>{const g=light[col]*(.62+.42*i/put.length)*(.84+.32*r()),old=r()<(col===3?.30:.025)?1:0,warm=.92+.18*r(),c=[k.c[0]*g*warm*(1+.75*old),k.c[1]*g*(1+.18*old),k.c[2]*g*(1-.15*old)];
+        if(k.shape)p.shape(x,y,a,l,.72+.28*r(),k.shape,pick(),c,k.veins);else p.stamp(x,y,a,l,.55+.45*r(),pick(),c);});
+    }
+    for(let y=0;y<p.H/4;y++)for(let x=0;x<p.W/4;x++){const u=x/p.W*4,v=y/p.H*4,g=.55+.9*(fbm(u,v,26,5,4,41)-.5)+.35*(fbm(u,v,4,4,3,43)-.5);p.dot(p.W*.75+x,p.H*.75+y,[.27*g+.05,.235*g+.045,.19*g+.04]);}
+    p.save("Sprays");},
   // 60 m of far forest edge, 15 m high.
   TreeLine(){
     const p=new Canvas(2048,512,[.16,.20,.10]),r=randoms(33);p.wide=true;

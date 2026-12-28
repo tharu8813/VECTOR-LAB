@@ -167,7 +167,8 @@ namespace VectorLab.Research
                     int n=Math.Max(2,(int)((b-a).magnitude/2.2f));for(int i=0;i<n;i++){var p=a+(b-a)*(i/(float)n);metal.Rod(p,p+Vector3.up*.55f,.022f,.022f,4,false);}
                 }
             }
-            // Vents that turn in the wind, a duct on feet, dishes and an antenna near the edge.
+            // Vents that turn in the wind, a duct on feet, dishes and an antenna near the edge; on the highest roof there is.
+            if(SetBack(h,out float l,out float r,out float n0,out float f0)){x0=l+.7f;x1=r-.7f;z0=n0+.7f;z1=f0-.7f;top+=FloorHeight;if(x1-x0<4||z1-z0<4)return;}
             for(int k=0;k<2+d.Index(3);k++)
             {
                 var p=new Vector3(d.Range(x0,x1),top,d.Range(z0,z1));metal.Rod(p,p+Vector3.up*.75f,.14f,.14f,8,false);metal.Rod(p+Vector3.up*.75f,p+Vector3.up*.95f,.20f,.27f,9,false);metal.Rod(p+Vector3.up*.95f,p+Vector3.up*1.12f,.27f,.06f,9);
@@ -179,7 +180,7 @@ namespace VectorLab.Research
             }
             if(low)for(int k=0;k<1+d.Index(3);k++)
             {
-                int edge=d.Index(4);float along=d.Next();var p=new Vector3(edge<2?(edge==0?h.X0+.3f:h.X1-.3f):h.X0+.6f+(h.X1-h.X0-1.2f)*along,top+.9f,edge<2?h.Z0+.6f+(h.Z1-h.Z0-1.2f)*along:(edge==2?h.Z0+.3f:h.Z1-.3f));
+                int edge=d.Index(4);float along=d.Next();var p=new Vector3(edge<2?(edge==0?h.X0+.3f:h.X1-.3f):h.X0+.6f+(h.X1-h.X0-1.2f)*along,h.Top+.9f,edge<2?h.Z0+.6f+(h.Z1-h.Z0-1.2f)*along:(edge==2?h.Z0+.3f:h.Z1-.3f));
                 if(d.Next()<.55f)
                 {
                     // A dish looks to the south-east, up.
@@ -198,6 +199,33 @@ namespace VectorLab.Research
                 for(int k=0;k<2;k++){float x=d.Range(x0+1.2f,x1-1.2f),z=d.Range(z0+1.2f,z1-1.2f);B(Part.Trim).Box(x-1.1f,x+1.1f,top+.3f,top+2.4f,z-1.1f,z+1.1f,true);metal.Rod(new Vector3(x,top+2.4f,z),new Vector3(x,top+2.75f,z),.8f,.9f,14);B(Part.Dark).Rod(new Vector3(x,top+2.74f,z),new Vector3(x,top+2.76f,z),.8f,.8f,14);}
             }
         }
+        // Shops put their sacks and cartons out at the trees along the kerb, where the cart of the town picks them up. Not in the streets of offices only.
+        private static void Rubbish(Tree t,Func<Part,float,float,MapBuilder> on)
+        {
+            var d=new Dice((int)(t.Foot.x*53)*17^(int)(t.Foot.z*91));if(d.Next()>.16f)return;
+            // Towards the wall is where people walk: everything lies along the kerb.
+            double kerb=SpatialCity.Curb(t.Foot.x,t.Foot.z,out double kx,out double kz);if(kerb>-.3||kerb<-1.6)return;
+            bool shops=false;foreach(var h in buildings)if(h.Solid&&h.Shops!=0&&h.X0-7<t.Foot.x&&h.X1+7>t.Foot.x&&h.Z0-7<t.Foot.z&&h.Z1+7>t.Foot.z){shops=true;break;}if(!shops)return;
+            bool alongZ=Math.Abs(kx)>Math.Abs(kz);int count=2+d.Index(4);float at=.85f,side=d.Next()<.5f?-1:1;
+            for(int k=0;k<count;k++)
+            {
+                float off=(d.Next()-.5f)*.24f,s=side*at;var p=new Vector3(t.Foot.x+(alongZ?off:s),Base,t.Foot.z+(alongZ?s:off));if(SpatialCity.Curb(p.x,p.z,out _,out _)>-.2)return;
+                if(d.Next()<.66f)
+                {
+                    // A sack that sags under its own weight, tied at the top and leaning a little.
+                    float r=d.Range(.17f,.25f),high=r*d.Range(1.5f,2.0f);var lean=new Vector3(d.Next()-.5f,0,d.Next()-.5f)*(r*.5f);var b=on(d.Next()<.6f?Part.Trim:Part.Dark,p.x,p.z);
+                    var ring=new[]{(0f,.72f),(.10f,.95f),(.34f,1f),(.62f,.80f),(.82f,.42f),(.90f,.13f),(1.08f,.24f)};
+                    for(int q=0;q+1<ring.Length;q++)b.Rod(p+lean*ring[q].Item1+Vector3.up*(high*ring[q].Item1),p+lean*ring[q+1].Item1+Vector3.up*(high*ring[q+1].Item1),r*ring[q].Item2,r*ring[q+1].Item2,9,q==ring.Length-2);
+                    at+=r*1.75f;
+                }
+                else
+                {
+                    // Cartons, some folded flat and stacked.
+                    float w=d.Range(.18f,.27f),l=d.Range(.15f,.22f),y=d.Next()<.4f?.10f:d.Range(.22f,.40f);on(Part.Wood,p.x,p.z).Box(p.x-(alongZ?l:w),p.x+(alongZ?l:w),p.y,p.y+y,p.z-(alongZ?w:l),p.z+(alongZ?w:l));
+                    at+=w*2+.05f;
+                }
+            }
+        }
         // Dry leaves under a tree, most of them against the kerb, and grass that grows in the joints.
         private static void Fallen(Tree t,Func<Part,float,float,MapBuilder> on)
         {
@@ -210,10 +238,11 @@ namespace VectorLab.Research
                 float s=d.Range(.022f,.042f),turn=d.Next()*6.283f,lift=d.Range(0,.018f);var u=new Vector3((float)Math.Cos(turn)*s,0,(float)Math.Sin(turn)*s);var v=new Vector3(-u.z*.7f,lift,u.x*.7f);var p=new Vector3(x,y,z);
                 on(d.Next()<.6f?Part.Bark:d.Next()<.5f?Part.Sand:Part.LineYellow,x,z).Quad(p-u,p+v,p+u,p-new Vector3(v.x,-lift*.5f,v.z),Vector3.up);
             }
+            Rubbish(t,on);
             for(int k=0;k<2+d.Index(3);k++)
             {
                 double a=d.Next()*6.283;float r=d.Range(.38f,.6f),x=t.Foot.x+(float)Math.Cos(a)*r,z=t.Foot.z+(float)Math.Sin(a)*r;if(SpatialCity.Curb(x,z,out _,out _)>-.1)continue;
-                on(Part.Leaves,x,z).Crown(new Vector3(x,Base+.05f,z),.05f,.05f,3,d.Range(.10f,.17f),d.Next);
+                on(Part.Leaves,x,z).Weed(new Vector3(x,Base,z),d.Range(.09f,.20f),d.Next);
             }
         }
     }

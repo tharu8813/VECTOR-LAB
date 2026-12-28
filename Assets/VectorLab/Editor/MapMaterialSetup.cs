@@ -43,11 +43,11 @@ namespace VectorLab
             var importer=(TextureImporter)assetImporter;string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
             bool shops=name=="Goods"||name=="VenueSign"||name=="Storefront"||name=="Letters"||name=="WindowText"||name=="Sign"||name=="SignLights"||name=="Banner"||name=="Shop";
             bool normal=name.EndsWith("Normal",StringComparison.Ordinal),detail=name.EndsWith("Detail",StringComparison.Ordinal)||name.EndsWith("Mask",StringComparison.Ordinal),
-                cut=name=="FirBranch"||name=="LeafClump"||name=="TreeLine"||name=="DirtRoad"||shops&&name!="VenueSign"&&name!="Sign"&&name!="SignLights"&&name!="Banner"&&name!="Shop",sheet=name=="Goods"||name=="VenueSign"||name=="Wear"||name=="Sign"||name=="SignLights"||name=="Letters";
+                cut=name=="FirBranch"||name=="LeafClump"||name=="Sprays"||name=="TreeLine"||name=="DirtRoad"||shops&&name!="VenueSign"&&name!="Sign"&&name!="SignLights"&&name!="Banner"&&name!="Shop",sheet=name=="Goods"||name=="VenueSign"||name=="Wear"||name=="Sign"||name=="SignLights"||name=="Letters";
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal&&!detail;importer.maxTextureSize=sheet?4096:2048;importer.mipmapEnabled=true;importer.anisoLevel=shops?8:cut?4:12;
-            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="Wear"||name=="DirtRoad"||name=="RoadSign"||name=="GuideSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
-            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="GuideSign"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeU=name=="FirBranch"||name=="LeafClump"||name=="Sprays"||name=="Rubber"||name=="Wear"||name=="DirtRoad"||name=="RoadSign"||name=="GuideSign"||shops||name.StartsWith("Gutter",StringComparison.Ordinal)||name=="DirtPuddleMask"?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
+            importer.wrapModeV=name=="FirBranch"||name=="LeafClump"||name=="Sprays"||name=="Rubber"||name=="TreeLine"||name=="Blade"||name=="RoadSign"||name=="GuideSign"||shops?TextureWrapMode.Clamp:TextureWrapMode.Repeat;
             // Keeps leaves from thinning out far away.
             importer.mipMapsPreserveCoverage=cut;importer.alphaTestReferenceValue=.5f;
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
@@ -111,7 +111,7 @@ namespace VectorLab
             Make("Cladding","Cladding",6,.42f,normal:"CladdingNormal");
             Make("Bark","Bark",.8f,.12f,normal:"BarkNormal").SetTextureScale("_BaseColorMap",new Vector2(1/.8f,1/1.6f));Make("Rock","Rock",3,.22f,"ConcreteDetail",1.1f);
             Make("Paint","Paint",4,.34f,"AsphaltDetail",3.2f);
-            Cut(Make("FirBranch","FirBranch",0,.18f),true);Leaf(Make("LeafClump","LeafClump",0,.22f));var edge=Make("TreeLine","TreeLine",0,.03f);edge.SetColor("_BaseColor",new Color(.80f,.74f,.76f));Cut(edge,true);
+            Cut(Make("FirBranch","FirBranch",0,.18f),true);Leaf(Make("LeafClump","LeafClump",0,.22f));var spray=Make("Sprays","Sprays",0,.30f);Leaf(spray);spray.SetFloat("_Thickness",.55f);spray.SetFloat("_AlphaCutoff",.42f);var edge=Make("TreeLine","TreeLine",0,.03f);edge.SetColor("_BaseColor",new Color(.80f,.74f,.76f));Cut(edge,true);
             var blade=Make("Blade","Blade",0,.24f);Leaf(blade);blade.SetFloat("_Thickness",.25f);
             foreach(string film in new[]{"Rubber","Wear"}){var rubber=Make(film,film,0,film=="Wear"?.16f:.35f);rubber.SetFloat("_SurfaceType",1);rubber.SetFloat("_BlendMode",0);rubber.SetFloat("_EnableBlendModePreserveSpecularLighting",0);if(film=="Wear")rubber.SetColor("_BaseColor",new Color(.38f,.38f,.38f,.55f));}
             // Fronts of the town with their windows; the game turns the glow up after dark.
@@ -157,6 +157,16 @@ namespace VectorLab
             // The keywords stay as they were found for the shader that it was made from.
             Shader foliage=Shader.Find("VectorLab/Foliage"),grass=Shader.Find("VectorLab/Grass");foreach(var m in leaves){int queue=m.renderQueue;m.shader=m.name=="Blade"?grass:foliage;m.renderQueue=queue;EditorUtility.SetDirty(m);}
             {int queue=lacquer.renderQueue;lacquer.shader=Shader.Find("VectorLab/CarPaint");if(lacquer.shader==null)throw new InvalidOperationException("Missing paint shader");lacquer.renderQueue=queue;EditorUtility.SetDirty(lacquer);}
+            // Walls, fronts and grounds of the towns: rooms behind the windows, and what weather and years leave. See VectorLabTown.hlsl for the numbers.
+            var town=Shader.Find("VectorLab/Town");if(town==null)throw new InvalidOperationException("Missing town shader");
+            void Lived(string name,float kind,float years,float front=0)
+            {
+                var m=AssetDatabase.LoadAssetAtPath<Material>(Folder+name+".mat");if(m==null)throw new InvalidOperationException("Missing material "+name);
+                int queue=m.renderQueue;m.shader=town;m.SetFloat("_IridescenceMask",kind);m.SetFloat("_Anisotropy",years);m.SetFloat("_Thickness",front);m.renderQueue=queue;EditorUtility.SetDirty(m);
+            }
+            Lived("Office",1,.75f,.1f);Lived("Brick",1,.8f,.2f);Lived("Tile",1,.8f,.3f);Lived("Glass",1,.35f,.4f);Lived("Apartment",1,.6f,.5f);
+            foreach(string wall in new[]{"SeoulLongTile","SeoulSquareTile","SeoulRedBrick","SeoulStucco","SeoulPlaster"})Lived(wall,0,.95f);Lived("SeoulGranite",0,.6f);Lived("Concrete",0,.85f);Lived("Cladding",0,.7f);
+            foreach(string ground in new[]{"Asphalt","WetAsphalt","Pavers","Cobbles"})Lived(ground,.5f,ground=="Pavers"?.9f:1);
             AssetDatabase.SaveAssets();
             Debug.Log("VECTOR LAB MAP MATERIALS PASS | "+made+" materials");
         }
