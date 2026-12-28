@@ -17,6 +17,7 @@ namespace VectorLab.Research
             MenuCheckRequire(middlePicture!=null,"A screen in "+name);if(middlePicture==null)return;var old=RenderTexture.active;RenderTexture.active=middlePicture;var t=new Texture2D(middlePicture.width,middlePicture.height,TextureFormat.RGB24,false);t.ReadPixels(new Rect(0,0,t.width,t.height),0,0);t.Apply();RenderTexture.active=old;
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"screen-"+name+".png"),t.EncodeToPNG());Destroy(t);
         }
+        private static SpatialCityVenues.Site SunkSite(int stop){int n=0;foreach(var s in SpatialCityVenues.All)if(s.Sunk&&n++==stop)return s;return null;}
         private System.Collections.IEnumerator VenuesCheck(string folder,string part)
         {
             System.Collections.IEnumerator Wait(float seconds){int end=completed+(int)(seconds*120);float late=Time.unscaledTime+seconds*4+5;while(completed<end&&Time.unscaledTime<late)yield return null;}
@@ -274,6 +275,23 @@ namespace VectorLab.Research
                         Debug.Log("VECTOR LAB RIDE | "+MetroLine.Title(track.Line,false)+" "+MetroLine.Way(track.Way,false)+": "+MetroLine.Name(call.Station,false)+" to "+MetroLine.Name(there.Station,false)+(right?" ok":" FAIL"));if(Riding){EndRide();}
                     }
                     MenuCheckRequire(SpatialCity.Seoul&&planned>0&&rides==planned,"Rides that worked: "+rides+" of "+planned);Debug.Log("VECTOR LAB RIDES | "+rides+" of "+planned);
+                }
+                else if(part=="below")
+                {
+                    // The town rests while the eye is on a platform, and all of it is back before the eye is in the hall again.
+                    showDrivingHud=false;footCamera.Hold=1e6f;int Off(){int n=0;foreach(var r in cityView.Town)if(r.forceRenderingOff)n++;return n;}
+                    foreach(int stop in new[]{1,6})
+                    {
+                        var rooms=HouseOf(SunkSite(stop)).Rooms;var hall=rooms[0];var low=rooms[1];Appear(hall.At(20,3),hall.Into);footCamera.Turn(0,4);yield return Wait(2);MenuCheckRequire(!cityView.Deep&&Off()==0,"In the hall the town is there: "+Off());yield return Picture(stop+"-1-hall");
+                        Appear(low.At(20,9),low.Right);footCamera.Turn(0,4);yield return Wait(2);int rest=Off();MenuCheckRequire(cityView.Deep&&rest>500,"On the platform it rests: "+rest);MenuCheckRequire(cityView.PassengersShown>0,"People wait: "+cityView.PassengersShown);yield return Picture(stop+"-2-platform");
+                        // Up and down as on the stairs, faster than anybody walks, and what the longest picture took.
+                        var at=low.At(20,9);cityFixed=true;float most=0;for(int trip=0;trip<4;trip++)
+                        {
+                            float from=trip%2==0?low.Corner.y+1.6f:hall.Corner.y+1.6f,to=trip%2==0?hall.Corner.y+1.6f:low.Corner.y+1.6f;for(float s=0;s<1;s+=Time.unscaledDeltaTime/1.2f){float y=Mathf.Lerp(from,to,s);cityEye=new Vector3(at.x,y,at.z);cityAim=cityEye+low.Right;yield return null;most=Mathf.Max(most,Time.unscaledDeltaTime*1000);if(y>hall.Corner.y+.8f)MenuCheckRequire(trip%2!=0||Off()==0,"All back at eye height "+y.ToString("F1")+": "+Off());}
+                            yield return Wait(.4f);MenuCheckRequire(trip%2==0?!cityView.Deep&&Off()==0:cityView.Deep&&Off()>500,"After trip "+trip+": "+Off());
+                        }
+                        Debug.Log(FormattableString.Invariant($"VECTOR LAB BELOW | station {stop}: {rest} things rest, longest picture on the stairs {most:F1} ms"));cityFixed=false;var way=SpatialCityEntrances.Of(HouseOf(SunkSite(stop)).Site).Exits[0].At(0,-7);Appear(new Vector3(way.x,SpatialCityScenery.Base,way.z),low.Into);yield return Wait(1);MenuCheckRequire(!cityView.Deep&&Off()==0,"In the street all is there: "+Off());yield return Picture(stop+"-3-street");
+                    }
                 }
                 else if(part=="entrance")
                 {
