@@ -65,6 +65,8 @@ namespace VectorLab.Game.Traffic
                 }
                 if(other.Claim>=0)
                 {
+                    // Nobody turns side by side with somebody long: its back cuts the corner.
+                    if((Long(car)||Long(other))&&Beside(c,lanes[other.Claim])){blocker=other.Id;return WaitReason.Occupied;}
                     if(!Conflict(c,other.Claim,out var held)||Progress(other)>=held.OtherEnd+other.Length*.5+.5)continue;
                     // A claim of a car that is far away may be taken over when the gap in
                     // front of it is long enough and it can still stop without effort.
@@ -113,6 +115,11 @@ namespace VectorLab.Game.Traffic
             return TrafficVector.Cross(mine,theirs)>0;
         }
 
+        private static bool Long(TrafficVehicle v)=>v.Length+v.Drags>8;
+        private bool Beside(RoadLane c,RoadLane o)
+        {
+            if(c.Turn==TurnKind.Straight||o.Turn!=c.Turn||o==c)return false;var from=world.Network.Lanes[c.Predecessors[0]];int other=o.Predecessors[0];return from.Left==other||from.Right==other;
+        }
         private static bool Conflict(RoadLane c,int other,out LaneConflict found)
         {
             foreach(var k in c.Conflicts)if(k.Other==other){found=k;return true;}

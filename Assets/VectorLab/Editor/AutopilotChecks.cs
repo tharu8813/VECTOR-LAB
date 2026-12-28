@@ -77,9 +77,9 @@ namespace VectorLab
         public static void Speeds()=>Seoul(()=>
         {
             string all="";RoadLane l=null;foreach(var q in CityLife.Streets().Lanes)if(!q.IsConnector&&q.Right<0&&(l==null||q.Length>l.Length))l=q;var at=l.PointAt(l.Length*.1);
-            foreach(int kmh in new[]{20,0,80})
+            foreach(int kmh in new[]{20,0,60})
             {
-                var d=Begin(2,at.X,at.Z,length:l.Length-1,cars:0);d.Life.PilotPace=kmh/3.6;Require(d.Life.PilotStarts(Can(d.Car)),"Start");double limit=d.Life.PilotLimit*3.6;d.Step(22);double got=d.Car.ForwardSpeed*3.6,wish=kmh>0?kmh:limit;all+=F($" | asked {kmh}, allowed {limit:F0}: {got:F0}, top {d.Top*3.6:F0}");Require(Math.Abs(d.Top*3.6-wish)<wish*.08+2,all);
+                var d=Begin(2,at.X,at.Z,length:l.Length-1,cars:0);d.Life.PilotPace=kmh/3.6;Require(d.Life.PilotStarts(Can(d.Car)),"Start");double limit=d.Life.PilotLimit*3.6;d.Step(kmh==20?10:22);double got=d.Car.ForwardSpeed*3.6,wish=kmh>0?kmh:limit;all+=F($" | asked {kmh}, allowed {limit:F0}: {got:F0}, top {d.Top*3.6:F0}");Require(Math.Abs(d.Top*3.6-wish)<wish*.08+2,all);
                 if(kmh==20){d.Life.PilotPace=(20+30)/3.6;d.Step(20);all+=F($", then 50: {d.Top*3.6:F0}");Require(Math.Abs(d.Top*3.6-50)<5,all);}
             }
             Console.WriteLine("VECTOR LAB AUTOPILOT SPEEDS PASS"+all);

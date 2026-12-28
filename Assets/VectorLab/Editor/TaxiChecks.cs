@@ -19,7 +19,7 @@ namespace VectorLab
             SpatialCity.Use(SpatialCity.Plan.Seoul);
             try
             {
-                var life=new CityLife(seed:seed){Hour=14};// Beside the crossing, not on it: a car left in a lane there holds up everybody behind it to the end.
+                if(int.TryParse(Environment.GetEnvironmentVariable("VECTOR_LAB_SEED"),out int other))seed=other;var life=new CityLife(seed:seed){Hour=14};// Beside the crossing, not on it: a car left in a lane there holds up everybody behind it to the end.
                 life.Player.Position=new TrafficVector(45,-20);Require(SpatialCity.BlockAt(45,-20)!=null&&SpatialCity.Curb(45,-20,out _,out _)<-1,"The player stands off the road");var trips=new Dictionary<CityLife.Car,Trip>();var done=new List<Trip>();int hails=0,waved=0,gave=0;double longest=0;
                 for(int tick=0;tick<650/CityLife.Dt;tick++)
                 {
@@ -35,7 +35,8 @@ namespace VectorLab
                         }
                         else if(t!=null)
                         {
-                            trips.Remove(car);if(!t.Rode){gave++;continue;}t.Ended=now;done.Add(t);
+                            trips.Remove(car);if(!t.Rode){// Another taxi took the call.
+                            if(t.Who.Cab!=null&&t.Who.Cab.Fare?.Who==t.Who)hails--;else gave++;continue;}t.Ended=now;done.Add(t);
                             Require(t.Who.Tours||t.Who.Doing!=CityLife.Doing.Aboard&&t.Who.Cab==null&&(t.Who.Position-car.Body.Position).Length<4,F($"Only the passenger gets out, beside the taxi: {t.Who.Doing} {t.Who.Act} cab {t.Who.Cab?.Body.Id} of {car.Body.Id}, {(t.Who.Position-car.Body.Position).Length:F1} m, loose {car.Loose}, rank {car.Rank}, rode {t.Rode}, after {now-t.At:F0} s, leaving {t.Who.Leaving}, within {t.Who.Within}"));Require(car.Body.Driver!=null&&car.Manned,"The driver stays");t.From=car.Body.Position;
                         }
                     }

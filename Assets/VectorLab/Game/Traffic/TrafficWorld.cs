@@ -159,7 +159,7 @@ namespace VectorLab.Game.Traffic
             }
         }
 
-        private static string About(TrafficVehicle v)=>FormattableString.Invariant($"{v.Position.X:F1} {v.Position.Z:F1} heading {v.Heading*57.3:F0}{(v.Driver==null?"":v.Driver.Passing?" passing":v.Driver.Errand!=null?" errand "+v.Driver.Errand.Now:"")}");
+        private static string About(TrafficVehicle v)=>FormattableString.Invariant($"{v.Length:F1} m long at {v.Position.X:F1} {v.Position.Z:F1} heading {v.Heading*57.3:F0}{(v.Driver==null?"":v.Driver.Passing?" passing":v.Driver.Errand!=null?" errand "+v.Driver.Errand.Now:"")}");
         private void FindCollisions()
         {
             hash.Clear();foreach(var car in Vehicles)hash.Add(car.Position);
@@ -170,7 +170,8 @@ namespace VectorLab.Game.Traffic
                 {
                     if(id<=a.Id)continue;
                     // Neither somebody at the door of their own car nor a wreck on the cable beside a car that stands is an accident.
-                    var b=Vehicles[id];if((a.Towed||b.Towed)&&a.Speed<.1&&b.Speed<.1||a.External&&b.External||a.Behind==b||b.Behind==a||a.Own==b&&b.Speed<.1||b.Own==a&&a.Speed<.1)continue;long key=((long)a.Id<<32)|(uint)id;
+                    // Somebody on foot who brushes against a car that stands has not been hit by it.
+                    var b=Vehicles[id];if((a.Towed||b.Towed)&&a.Speed<.1&&b.Speed<.1||a.External&&b.External||a.Walker&&b.Speed<.05||b.Walker&&a.Speed<.05||a.Behind==b||b.Behind==a||a.Own==b&&b.Speed<.1||b.Own==a&&a.Speed<.1)continue;long key=((long)a.Id<<32)|(uint)id;
                     if(!TrafficVehicle.Overlap(a,b)){touching.Remove(key);continue;}
                     if(!touching.Add(key))continue;
                     Collisions++;
