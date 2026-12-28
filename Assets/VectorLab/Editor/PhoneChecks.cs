@@ -35,13 +35,13 @@ namespace VectorLab
             p.TakeOut();Need(p.Now==PhoneOs.Screen.Home,"Quick re-open skips lock screen");
 
             // 3. Messages & unread badges & banners
-            p.Message(PhoneContact.Police,"112","Patrol dispatched");
+            p.Message(PhoneContact.Tow,"Tow","Truck dispatched");
             Need(p.Badge(PhoneApp.Messages)==1&&p.Banners.Count==1,"Unread badge and banner added");
-            p.Open(PhoneApp.Messages,1,(int)PhoneContact.Police);Step(.1);
+            p.Open(PhoneApp.Messages,1,(int)PhoneContact.Tow);Step(.1);
             Need(p.Badge(PhoneApp.Messages)==0,"Reading thread clears unread badge");
 
             // 4. Call lifecycle
-            var call=p.Dial(PhoneContact.Police,"112");
+            var call=p.Dial(PhoneContact.Tow,"Tow");
             Need(call!=null&&p.Busy&&call.Now==PhoneCall.State.Rings,"Dialing starts ringing");
             p.Answer();call.Options.Add("Accident");call.Options.Add("Hang up");
             Need(call.Now==PhoneCall.State.Talks,"Answered call talks");

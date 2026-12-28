@@ -17,9 +17,9 @@ namespace VectorLab.Research
         // Held up for longer than this the cross opens the large map instead, which it did before there was a telephone.
         private const float PhoneHoldsMap=.45f;
         private const KeyCode PhoneTakes=KeyCode.Q;
-        private bool PhoneMay=>foot!=null&&boardWay==0&&approach<=0&&!arrestedRide&&!InShop&&!ShopUiOpen&&!mending&&!fuelVisit.Choosing&&(cabAboard||foot.State==FootPlayer.Doing.Upright)&&!footCamera.Scope.HasValue&&trayAt!=TrayAt.Hands&&!cartOut;
+        private bool PhoneMay=>foot!=null&&boardWay==0&&approach<=0&&!InShop&&!ShopUiOpen&&!mending&&!fuelVisit.Choosing&&(cabAboard||foot.State==FootPlayer.Doing.Upright)&&!footCamera.Scope.HasValue&&trayAt!=TrayAt.Hands&&!cartOut;
         // Keys and buttons that belong to the telephone as long as it is out.
-        private bool PhoneOwns(KeyCode key)=>PhoneOut&&(key==KeyCode.UpArrow||key==KeyCode.DownArrow||key==KeyCode.LeftArrow||key==KeyCode.RightArrow||key==KeyCode.Return||key==KeyCode.KeypadEnter||key==KeyCode.Backspace||key==KeyCode.Escape||key==KeyCode.E||key==PhoneTakes);
+        private bool PhoneOwns(KeyCode key)=>PhoneOut&&(key==KeyCode.UpArrow||key==KeyCode.DownArrow||key==KeyCode.LeftArrow||key==KeyCode.RightArrow||key==KeyCode.Return||key==KeyCode.KeypadEnter||key==KeyCode.Backspace||key==KeyCode.Escape||key==KeyCode.E&&!CanBoardCab()||key==PhoneTakes);
         private bool PhoneOwnsPad(int button)=>PhoneOut&&button>=0&&button<=2;
 
         private void TakePhone()
@@ -87,8 +87,6 @@ namespace VectorLab.Research
         {
             switch(c)
             {
-                case PhoneContact.Police:return Say("112 경찰서","112 Police");
-                case PhoneContact.Rescue:return Say("119 구급·소방","119 Rescue & Fire");
                 case PhoneContact.Tow:return Say("긴급 견인","Tow Service");
                 case PhoneContact.Valet:return Say("대리 운전","Valet driver");
                 case PhoneContact.Taxi:return Say("콜택시","Call Taxi");

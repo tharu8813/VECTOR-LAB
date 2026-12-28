@@ -56,7 +56,7 @@ namespace VectorLab.Research
             // Nobody is led through the streets while under them.
             if(guide!=null)guide.Carried=BusAboard?FootWays.Kind.Bus:OnFoot&&Below?FootWays.Kind.Metro:FootWays.Kind.Walk;
             if(!Guiding||MapBelow&&!(OnFoot&&guide.Legs.Count>0)){WorkGuideVoice();return;}
-            var v=OnFoot?foot.Velocity:footWorldVelocity();guide.Step(MapPlace,MapHeading,v.Length,OnFoot,dt);
+            var v=OnFoot?foot.Velocity:footWorldVelocity();guide.Step(MapPlace,MapHeading,v.Length,OnFoot&&!RidingCar,dt);
             if(guide.Arrived)Toast(UiIcon.Mark,PlayerText("Guide.There"));WorkGuideVoice();
         }
         private TrafficVector footWorldVelocity(){var v=solver.Momentum()/SprungMass;return new TrafficVector(v.x,v.z);}
@@ -88,7 +88,7 @@ namespace VectorLab.Research
 
         private bool GuideTo(TrafficVector goal)
         {
-            if(guide==null)return false;guide.Transit=GuideTransit;bool found=guide.Start(goal,MapPlace,MapHeading,OnFoot);
+            if(guide==null)return false;guide.Transit=GuideTransit;bool found=guide.Start(goal,MapPlace,MapHeading,OnFoot&&!RidingCar);
             if(!found)Toast(UiIcon.Mark,PlayerText("Guide.None"));return found;
         }
 
@@ -99,7 +99,7 @@ namespace VectorLab.Research
         private bool GuideTransit{get{guideTransit??=!menuCheck&&PlayerPrefs.GetInt(TransitKey,0)==1;return guideTransit.Value;}}
         private static readonly Color WayWalk=new Color(.72f,.75f,.79f),WayMetro=new Color(.20f,.76f,.40f),WayBus=new Color(.24f,.54f,1);
         // Grey on foot, green under the ground, blue in the bus. By car as before.
-        private Color GuideColour(FootWays.Kind kind)=>!OnFoot?MapWay:kind==FootWays.Kind.Metro?WayMetro:kind==FootWays.Kind.Bus?WayBus:WayWalk;
+        private Color GuideColour(FootWays.Kind kind)=>!OnFoot||RidingCar?MapWay:kind==FootWays.Kind.Metro?WayMetro:kind==FootWays.Kind.Bus?WayBus:WayWalk;
         private double GuideLeft=>guide.Left;
         private string GuideKindName=>GuideTransit?Say("대중교통","Transit"):Say("도보","Walk");
         private void SwitchGuide()

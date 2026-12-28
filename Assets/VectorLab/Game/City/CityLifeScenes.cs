@@ -164,6 +164,13 @@ namespace VectorLab.Research
             if(best==null)return null;best.Car.Called=true;Cab=best;return best;
         }
         public bool BoardCab(TrafficVector goal){var c=Cab;if(c==null||c.Now!=Ride.Waits)return false;c.Goal=goal;c.Now=Ride.Rides;c.Lane=-1;c.Shut.Clear();c.Last=c.Car.Body.Position;c.Since=World.Time;Sets_(c.Car,1.6);return true;}
+        // Somewhere else, on the way.
+        public bool RedirectCab(TrafficVector goal)
+        {
+            var c=Cab;if(c==null||c.Now!=Ride.Rides)return false;c.Goal=goal;c.Lane=-1;c.Shut.Clear();c.Misses=0;c.Closest=c.Way=1e9;c.Since=World.Time;c.Car.Body.Works=false;var d=c.Car.Body.Driver;if(d==null)return true;d.GiveUp();var e=d.Errand;
+            // It was about to stop, or stands already: on again.
+            if(e!=null){e.Stay=1;if(e.Now==TrafficErrand.Phase.Stay)e.Until=World.Time+.5;}return true;
+        }
         // Paid and out, or not wanted any more.
         public void LeaveCab(){var c=Cab;if(c==null)return;Cab=null;c.Now=Ride.Gone;c.Car.Called=false;c.Car.Body.Works=false;var d=c.Car.Body.Driver;if(d==null)return;if(c.Pace>0)d.Personality.SpeedFactor=c.Pace;d.Head(-1);Sets_(c.Car,2.5);}
         // The player would rather be there at once: the picture is dark meanwhile.
@@ -209,7 +216,7 @@ namespace VectorLab.Research
             {
                 if(t==null)continue;var car=t.Car;if(car.Loose){if(t==Cab){Cab=null;t.Now=Ride.Gone;car.Called=false;}else if(car.Rest>4&&World.Resume(car.Body)){car.Loose=false;t.Lane=-1;}continue;}
                 if(t.Now==Ride.Rides){t.Metres+=(car.Body.Position-t.Last).Length;t.Last=car.Body.Position;}
-                if(t.Now==Ride.Waits){if(t==Cab&&World.Time>t.Until)LeaveCab();continue;}if(t.Now==Ride.There)continue;
+                if(t.Now==Ride.Waits){if(t==Cab){if((car.Body.Position-You).Length<45)t.Until=Math.Max(t.Until,World.Time+90);else if(World.Time>t.Until)LeaveCab();}continue;}if(t.Now==Ride.There)continue;
                 var goal=t.Now==Ride.Rides?t.Goal:t.At;if(t.Lane<0){if(!Finds(t,goal,60,1.5)&&!(t==Valet&&Finds(t,goal,100,1.5))&&!FindsRoad(t,goal,70,0)&&!Finds(t,goal,260)){t.Shut.Clear();continue;}car.Body.Driver.Head(t.Lane);t.Closest=t.Way=1e9;t.Asks=World.Time;}
                 if(car.Body.Driver.Errand==null)
                 {
@@ -225,8 +232,8 @@ namespace VectorLab.Research
                     // Who did not get to the kerb stops where they are; with the car of the player only in the lane on the outside.
                     double walk=62+Math.Min(t.Misses,2)*16;if((t.Misses>0||World.Time>t.Since+50)&&(car.Body.Position-goal).Length<walk&&car.Body.Driver.Free&&car.Body.Lane>=0&&(car.Body.Lane!=t.Lane||car.Body.LaneDistance>t.S-14)){var here=World.Network.Lanes[car.Body.Lane];double s=car.Body.LaneDistance+car.Body.Speed*car.Body.Speed/5+15.5;if(!here.IsConnector&&(t==Cab||here.Right<0)&&s<here.Length-13&&(here.PointAt(s)-goal).Length<walk)car.Body.Driver.Send(InLane(here,s));}
                 }
-                if(!PullsIn(t,true,out bool missed)){if(missed)t.Lane=-1;car.Body.Works=false;continue;}car.Body.Works=!car.Body.Aside;
-                if(t==Cab){t.Now=t.Now==Ride.Rides?Ride.There:Ride.Waits;t.Until=World.Time+100;}else{t.Now=Ride.There;hands=GivesBack(t).GetEnumerator();}
+                if(t.Lane<0)continue;if(!PullsIn(t,true,out bool missed)){if(missed)t.Lane=-1;car.Body.Works=false;continue;}car.Body.Works=!car.Body.Aside;
+                if(t==Cab){t.Now=t.Now==Ride.Rides?Ride.There:Ride.Waits;t.Until=World.Time+240;}else{t.Now=Ride.There;hands=GivesBack(t).GetEnumerator();}
             }
         }
         // Out, and off along the street; from then on the car is the player's again.

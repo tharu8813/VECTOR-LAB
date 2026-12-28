@@ -34,6 +34,8 @@ namespace VectorLab.Research
             // The one they are after, how the truck gets at it, and where on its way there it is.
             internal Car Hook;internal bool Own;internal double Asks_;internal Approach Plan;internal double Along;internal Halt Base;internal bool Past;
             internal TrafficVector Home;internal SpatialCityVenues.Site House;public double Away=>(Home-new TrafficVector(House.Door.x,House.Door.z)).Length;internal IEnumerator<int> Job;internal double Pace;internal bool Eases;
+            // The winch or the lift runs.
+            public bool Winds=>Load!=null&&Now!=Part.Back&&(Hook_>0&&Hook_<1||Lift>0&&Lift<1||Load.Body.Position.X!=Load.Before.X);
             public bool Lights=>Now==Part.Out||Now==Part.Works||Load!=null;
             public bool Free=>(Now==Part.Base||Now==Part.Back)&&Load==null&&Case==null&&!Car.Loose&&Crew.Doing==Doing.Aboard;
         }

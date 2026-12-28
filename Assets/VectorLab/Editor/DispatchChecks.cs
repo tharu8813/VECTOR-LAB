@@ -46,7 +46,7 @@ namespace VectorLab
             public CityLife.Person Somebody(double reach,CityLife.Person not=null)
             {CityLife.Person best=null;foreach(var p in Life.People){double d=(p.Position-Me).Length;if(p!=not&&p.Doing==CityLife.Doing.Walk&&p.Act==CityLife.Act.None&&p.Friend==null&&p.With==null&&p.Ride==null&&p.Cab==null&&p.Trip==null&&p.Hurt==null&&p.Bike==null&&!p.Within&&p.Crew==null&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)<-.6&&d<reach){reach=d;best=p;}}return best;}
         }
-        private const double Boom=1;private static readonly TrafficVector Here=new TrafficVector(12,-40);
+        private const double Boom=CityLife.Boom;private static readonly TrafficVector Here=new TrafficVector(12,-40);
         private static TrafficVector Kerb(double x,double z){var p=new TrafficVector(x,z);for(int i=0;i<200&&SpatialCity.Curb(p.X,p.Z,out double ox,out double oz)>-1.6;i++)p-=new TrafficVector(ox,oz)*.3;return p;}
 
         // Called for nothing: both have a look and go home.
@@ -105,6 +105,21 @@ namespace VectorLab
         // How long one waits for a taxi and for the own car in many places: most of the time not long, and never for ever.
         private static readonly TrafficVector[] Places={new TrafficVector(12,-40),new TrafficVector(30,20),new TrafficVector(-120,90),new TrafficVector(160,-120),new TrafficVector(-220,-140),new TrafficVector(230,180),new TrafficVector(0,260),new TrafficVector(90,-260)};
         // Who does not want to sit through the ride is there at once, wherever they go, also where others stand already.
+        // It waits as long as somebody is near it; on the way it is told to go elsewhere, once while it drives and once while it pulls in, and that is where it stops.
+        public static void TaxiTurns()=>Seoul(()=>
+        {
+            var d=new Day(8,Kerb(Here.X,Here.Z));d.Until(20,()=>false);var cab=d.Life.CallCab(d.Me);Require(cab!=null&&!d.Life.RedirectCab(d.Me),"No taxi, or it is told before anybody is in it");Require(d.Until(300,()=>cab.Now==CityLife.Ride.Waits),"The taxi never comes");
+            d.Me=Kerb(cab.Car.Body.Position.X+9,cab.Car.Body.Position.Z);d.Until(300,()=>false);Require(d.Life.Cab==cab&&cab.Now==CityLife.Ride.Waits,"It does not wait for who stands beside it");Require(d.Life.BoardCab(Kerb(-150,120)),"Cannot get in");d.Rides=true;bool Ride_(Func<bool> done,double most)=>d.Until(most,()=>{d.Me=cab.Car.Body.Position;return done();});
+            Ride_(()=>cab.Metres>90,200);var second=Kerb(300,-150);Require(d.Life.RedirectCab(second),"It cannot be told");Require(Ride_(()=>cab.Now==CityLife.Ride.There||cab.Car.Body.Driver.Errand?.Now==TrafficErrand.Phase.In&&(cab.Car.Body.Position-second).Length<110,500),"It never gets to the second goal");Require(cab.Now==CityLife.Ride.Rides,"Too late to tell it");
+            var third=Kerb(20,150);Require(d.Life.RedirectCab(third),"It cannot be told when it is about to stop");Require(Ride_(()=>cab.Now==CityLife.Ride.There,500),"It never arrives: "+F($"{cab.Now} misses {cab.Misses} at {cab.Car.Body.Position.X:F0}:{cab.Car.Body.Position.Z:F0} {cab.Place}"));double off=(cab.Car.Body.Position-third).Length;Require(off<95,F($"{off:F0} m from the last goal"));d.Fine("TAXI TURNS "+F($"{off:F0} m, {cab.Metres:F0} m driven"));
+        });
+        // In the small town there are taxis as well.
+        public static void TaxiTown()
+        {
+            var life=new CityLife(5);TrafficVector me=default;double most=1e9;foreach(var l in life.World.Network.Lanes)if(!l.IsConnector&&!l.Loops&&l.Length>60){var p=l.PointAt(l.Length*.5);if(p.Length<most){most=p.Length;me=p+l.DirectionAt(l.Length*.5).Left*-4.5;}}
+            void Run(double s,Func<bool> done){for(int k=0;k<s/CityLife.Dt&&!done();k++){life.OnFoot(me,default);life.Step();}}
+            CityLife.Trip_ cab=null;Run(120,()=>(cab=life.CallCab(me))!=null);Require(cab!=null,"No taxi in the small town");Run(400,()=>cab.Now==CityLife.Ride.Waits);Require(cab.Now==CityLife.Ride.Waits,"It never comes: "+cab.Place);Console.WriteLine("VECTOR LAB DISPATCH TAXI TOWN PASS | "+F($"{(cab.Car.Body.Position-me).Length:F0} m away after {life.World.Time:F0} s"));
+        }
         public static void Skips()=>Seoul(()=>
         {
             var d=new Day(8,Kerb(Here.X,Here.Z));d.Until(10,()=>false);var cab=d.Life.CallCab(d.Me);Require(cab!=null&&d.Until(300,()=>cab.Now==CityLife.Ride.Waits),"No taxi");string all="";

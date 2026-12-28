@@ -10,7 +10,7 @@ namespace VectorLab.Research
     // another, so that it finds a way to one that is parked between others, stands across the street or with its nose to a wall.
     public sealed partial class CityLife
     {
-        public const double TruckBase=3.1,TruckLock=.58;private const double Reach__=1,Gap__=.18,Beat=.2;
+        public const double TruckBase=3.1,TruckLock=.58;public const double Boom=1;private const double Reach__=Boom,Gap__=.18,Beat=.2;
         // Where the truck stands in the lane, and the way from the car out to there. It is taken backwards first, and forwards with the load.
         internal sealed class Approach{public int Lane;public double S,Cost;public bool ByRear;public TrafficVector Before,End;public double Facing;internal readonly List<(TrafficVector At,double Heading)> Way=new List<(TrafficVector,double)>();}
 
@@ -34,7 +34,7 @@ namespace VectorLab.Research
             if(u.Plan!=null&&(it==null||(it.Position-u.Plan.Before).Length>.6||Math.Abs(Math.IEEERemainder(it.Heading-u.Plan.Facing,2*Math.PI))>.12)&&driver.Errand==null){u.Plan=null;u.Lane=-1;}
             if(u.Lane<0&&(u.Asks_<=World.Time||far<60))
             {
-                u.Asks_=World.Time+4;u.Plan=it==null?null:Plans_(u,it,-1,body.Lane);if(u.Plan!=null){u.Lane=u.Plan.Lane;u.S=u.Plan.S;}
+                u.Asks_=World.Time+4;u.Plan=it==null?null:Plans_(u,it,-1,body.Lane);if(u.Plan==null&&u.Shut.Count>0){u.Shut.Clear();if(it!=null)u.Plan=Plans_(u,it,-1,body.Lane);}if(u.Plan!=null){u.Lane=u.Plan.Lane;u.S=u.Plan.S;}
                 else{if(!FindsRoad(u,at,30,2)){u.Shut.Clear();FindsRoad(u,at,220,0);}}if(u.Lane>=0)driver.Head(u.Lane);
             }
             // Past it, but in the lane beside the one that was meant: from there it may do as well.
@@ -47,8 +47,8 @@ namespace VectorLab.Research
             else
             {
                 // Past the car it stops as soon as it is back in its lane, while there is lane enough to come back from.
-                double left=u.S-body.LaneDistance,room=World.Network.Lanes[u.Lane].Length-8-body.LaneDistance;if(left<45)driver.Personality.SpeedFactor=u.Pace*.45;
-                if(room<0){u.Shut.Add((u.Lane,-1));u.Misses++;missed=true;}else if(!driver.Passing&&!driver.Changing&&driver.Errand==null&&Math.Abs(body.LaneOffset)<.35&&left<body.Speed*body.Speed/4.4+.4){body.Halts=true;if(body.Speed<.15){body.Halts=false;there=StopsHere(u,7);}}
+                double left=u.S-body.LaneDistance,room=World.Network.Lanes[u.Lane].Length-7.2-body.LaneDistance;if(left<45)driver.Personality.SpeedFactor=u.Pace*.45;
+                if(room<0){if(++u.Misses%2==0)u.Shut.Add((u.Lane,-1));missed=true;}else if(!driver.Passing&&!driver.Changing&&driver.Errand==null&&Math.Abs(body.LaneOffset)<.35&&left<body.Speed*body.Speed/4.4+.4){body.Halts=true;if(body.Speed<.15){body.Halts=false;there=StopsHere(u,6);}}
             }
             if(missed){u.Lane=-1;u.Plan=null;u.Asks_=0;}
             // It stands behind the car and gets no further: from another side then.
@@ -131,11 +131,11 @@ namespace VectorLab.Research
             double off=Stands_(at,heading,length,width,.02),angle=0,done=0;if(off<0)return null;var a=new Approach{Lane=l.Id};double cost=off*1.5;a.Way.Add((at,heading));
             for(;done<34;done+=Beat)
             {
-                var rear=at-TrafficVector.FromAngle(heading)*(TruckBase*.5);double s=l.Project(at,out double lateral),off_=Math.IEEERemainder(heading-l.DirectionAt(TrafficMath.Clamp(s,0,l.Length)).Angle,2*Math.PI);if(s>l.Length-5)return null;
+                var rear=at-TrafficVector.FromAngle(heading)*(TruckBase*.5);double s=l.Project(at,out double lateral),off_=Math.IEEERemainder(heading-l.DirectionAt(TrafficMath.Clamp(s,0,l.Length)).Angle,2*Math.PI);if(s>l.Length-8.8)return null;
                 if(Math.Abs(lateral)<.14&&Math.Abs(off_)<.035&&s>13)
                 {
                     // A few metres more, straight on: it stops there and comes back.
-                    for(double more=Beat;more<=6&&s+more<l.Length-5;more+=Beat){var p=l.PointAt(s+more);double facing=l.DirectionAt(s+more).Angle;if(Stands_(p,facing,length,width,.05)<0)break;a.Way.Add((p,facing));a.S=s+more;}
+                    for(double more=Beat;more<=6&&s+more<l.Length-8.8;more+=Beat){var p=l.PointAt(s+more);double facing=l.DirectionAt(s+more).Angle;if(Stands_(p,facing,length,width,.05)<0)break;a.Way.Add((p,facing));a.S=s+more;}
                     if(a.Way.Count<8)return null;a.Cost=cost+done*.6;return a;
                 }
                 var gap=l.PointAt(l.Project(rear,out _)+4.6)-rear;double far=Math.Max(1,gap.Length),wanted=TrafficMath.Clamp(Math.Atan(2*TruckBase*TrafficVector.Cross(TrafficVector.FromAngle(heading),gap)/(far*far)),-TruckLock,TruckLock);
@@ -215,7 +215,7 @@ namespace VectorLab.Research
             // From where it stands now it may be another way than the one that was meant.
             if(it!=null&&(u.Plan==null||!Joins(u))){u.Plan=truck.Body.Lane<0?null:Plans_(u,it,truck.Body.Lane,truck.Body.Lane);if(u.Plan!=null&&!Joins(u))u.Plan=null;}
             if(it!=null&&u.Plan!=null)foreach(var _ in Rolls_(u,true,ok=>back=ok))yield return 0;
-            Car w=null;if(back&&u.Own){Say(u,Word.TakesOwn);for(double t=World.Time+4;World.Time<t&&u.Hook!=Own;)yield return 0;if(u.Hook==Own){w=Own;c.OwnCar=false;}}else if(back)w=u.Hook;
+            Car w=null;if(back&&u.Own){Say(u,Word.TakesOwn);for(double t=World.Time+30;World.Time<t&&u.Hook!=Own;){if(Now(400))Say(u,Word.TakesOwn);yield return 0;}if(u.Hook==Own){w=Own;c.OwnCar=false;}}else if(back)w=u.Hook;
             if(w!=null&&(w.On!=null||w!=Own&&!Cars.Contains(w)||(Held(w,u.Plan.ByRear)-Hitch(u)).Length>2.7))w=null;
             if(w==null)
             {
