@@ -4,9 +4,9 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // A tick has three parts: what the driver wants and where the town's cars are, the car itself, and what follows from it.
-    // The middle one takes nearly all of the time and touches nothing of the engine. When the next frame will need a tick, its first
-    // part is done after everything has been placed for this picture, the car goes on beside the drawing, and the last part comes when
+    // A tick has three parts: what the driver wants and where the town's cars are, the car itself and the town after it,
+    // and what follows from them. The middle one takes nearly all of the time and touches nothing of the engine. When the next frame will need a tick, its first
+    // part is done after everything has been placed for this picture, car and town go on beside the drawing, and the last part comes when
     // the tick is due. In between no script runs: the first that does, the instruments, waits for the car.
     // The order is that of a tick done in one piece, and so is the result, to the last bit.
     public sealed partial class RefinedSkinPreview
@@ -25,9 +25,9 @@ namespace VectorLab.Research
             // Not for a tick that is not due yet: the car would be seen too early.
             if(tickClock.PendingSeconds+Time.unscaledDeltaTime<tickClock.TickSeconds)return;
             try{TickFirst();}catch(Exception e){StopOnError(e);return;}
-            ahead=true;carWorker??=new CarWorker();carWorker.Begin(tickCar??=TickCar);
+            ahead=true;carWorker??=new CarWorker();carWorker.Begin(tickBeside??=()=>{TickCar();TickTown();});
         }
-        private Action tickCar;
+        private Action tickBeside;
         // Before any script looks at the car.
         private void JoinAhead()
         {
@@ -111,6 +111,9 @@ namespace VectorLab.Research
             void Mix(float v){seenSum=(seenSum^(uint)BitConverter.SingleToInt32Bits(v))*1099511628211UL;}
             if(completed==1)seenSum=1469598103934665603UL;
             for(int i=0;i<solver.NodeCount;i++){var p=solver.Position(i);var v=solver.Velocity(i);Mix(p.x);Mix(p.y);Mix(p.z);Mix(v.x);Mix(v.y);Mix(v.z);}Mix((float)powertrain.EngineRpm);Mix(steering);
+            if(cityLife==null)return;
+            foreach(var car in cityLife.Cars){Mix((float)car.Body.Position.X);Mix((float)car.Body.Position.Z);Mix((float)car.Body.Speed);}
+            foreach(var who in cityLife.People){Mix((float)who.Position.X);Mix((float)who.Position.Z);}
         }
     }
 }

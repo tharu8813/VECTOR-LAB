@@ -13,7 +13,10 @@ namespace VectorLab.Research
         // moves at most .6 m per tick.
         public const float Reach=6;
         // Occupies an unused slot, far below any ground.
-        internal static StaticBoxContact Parked(int slot)=>
+        // Boxes never change, so one for each slot serves all sessions; every car asks for them in every tick.
+        private static readonly StaticBoxContact[] parked=new StaticBoxContact[64];
+        internal static StaticBoxContact Parked(int slot)=>slot<parked.Length?parked[slot]??=Below(slot):Below(slot);
+        private static StaticBoxContact Below(int slot)=>
             new StaticBoxContact(new Vector3(4*slot,-1002,0),new Vector3(4*slot+1,-1001,1));
         private const float Cell=16;
         private readonly StaticBoxContact[] boxes;
