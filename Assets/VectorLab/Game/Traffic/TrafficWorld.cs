@@ -62,6 +62,9 @@ namespace VectorLab.Game.Traffic
         public readonly StreetRecord Record=new StreetRecord();
         // Share of their usual speed that drivers dare; below one in the rain.
         public double Caution=1;
+        // Somebody who directs the traffic past a place: those who come against that way wait before it for now.
+        public sealed class Flag{public TrafficVector At,Way;public double Room=13;}
+        public readonly List<Flag> Flags=new List<Flag>();
         // A car that stood outside the traffic so far.
         public void Join(TrafficVehicle car){car.Id=Vehicles.Count;car.External=true;Vehicles.Add(car);}
         // Puts a car that had left the traffic back on a lane, with a fresh driver.

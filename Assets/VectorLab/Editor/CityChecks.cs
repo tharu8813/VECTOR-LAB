@@ -375,7 +375,7 @@ namespace VectorLab
         public static void Traffic()
         {
             var life=new CityLife();double minutes=10;int crossings=0,onRed=0,waiting=0,wet=0;var before=new CityLife.Doing[life.People.Count];
-            life.Player.Position=new TrafficVector(4000,4000);string where="",quick="";double far=0,wheels=0,walked=0;double worst=0;
+            life.Player.Position=new TrafficVector(4000,4000);string where="",quick="",stood="";double far=0,wheels=0,walked=0;double worst=0;
             for(int i=0;i<minutes*60/CityLife.Dt;i++)
             {
                 life.Step();
@@ -387,14 +387,14 @@ namespace VectorLab
                 }
                 foreach(var car in life.Cars)
                 {
-                    if(car.Owned)continue;
-                    var lane=life.World.Network.Lanes[car.Body.Lane];worst=Math.Max(worst,car.Body.StoppedTime);
+                    if(car.Owned||car.Hidden)continue;
+                    var lane=life.World.Network.Lanes[car.Body.Lane];if(car.Body.StoppedTime>worst){worst=car.Body.StoppedTime;stood=F($" at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Wait}, {car.Unit?.Service.ToString()??car.Kind.ToString()} {car.Body.Driver?.Errand?.Purpose} {car.Body.Driver?.Errand?.Now}");}
                     bool red=lane.IsConnector&&life.World.Arbiter.Color(lane.Id)==SignalColor.Red&&RedBefore(life,lane.Id);
                     // Those who passed the line on yellow may still roll through.
                     if(red&&car.Body.LaneDistance<car.Body.Speed*CityLife.Dt){onRed++;where+=F($" on red at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Speed:F1} m/s, {car.Body.Length:F1} m long");}
                 }
             }
-            string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F2} m/s{quick}, on a bicycle {wheels:F1}");
+            string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s{stood}, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F2} m/s{quick}, on a bicycle {wheels:F1}");
             Require(life.World.Collisions==0&&life.World.DeadlocksUnresolved==0,"Nobody touches: "+all);
             Require(onRed==0&&life.World.MeanSpeed>3&&worst<150,"Traffic flows and stops at red: "+all);
             Require(crossings>120&&wet==0&&waiting>0&&far<(SpatialCity.Seoul?4.5:4)&&wheels<6.5&&life.Fallen==0,"People cross at the signals: "+all);

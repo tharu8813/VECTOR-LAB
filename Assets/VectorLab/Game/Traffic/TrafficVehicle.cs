@@ -44,6 +44,16 @@ namespace VectorLab.Game.Traffic
         public bool Walker;
         // On foot at the kerb of a crossing, not on the road yet.
         public bool Waiting;
+        // Under way with siren and blue light: the others make room, and it may pass a red light when nobody comes.
+        public bool Siren;
+        // Stands in the road because it has work there: one may drive round it.
+        public bool Works;
+        // Hangs behind another one and goes where that goes.
+        public bool Towed;
+        // On duty or called: takes no lane from which the way to where they are expected is much longer.
+        public bool Bound;
+        // What others leave free behind it on top of the usual gap: a tow truck needs a place for what it takes along.
+        public double Room;
         // Height of the driver's eyes.
         public double Eye=1.2;
         public TrafficDriver Driver;

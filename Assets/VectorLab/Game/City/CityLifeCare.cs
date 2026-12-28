@@ -39,12 +39,12 @@ namespace VectorLab.Research
         {
             fallen=0;foreach(var p in People)
             {
-                if(!Lies(p)){p.Asked=false;continue;}fallen++;if(p.Asked||p.Within||p.Doing!=Doing.Down||p.Since<.6)continue;p.Asked=true;
+                if(!Lies(p)){p.Asked=false;continue;}fallen++;if(p.Asked||p.Crew!=null||p.Led!=null||p.Within||p.Doing!=Doing.Down||p.Since<.6)continue;p.Asked=true;
                 if(p.Ride==null&&(p.With!=null&&!p.With.Within&&!Lies(p.With)||p.Friend!=null&&!p.Friend.Within&&!Lies(p.Friend)))continue;
                 Person best=null;double least=11;foreach(var q in People)
                 {
                     double d=(q.Position-p.Position).Length;if(d>16||q==p||q.Within||q.Tours||q.Cab!=null||q.Doing!=Doing.Walk||q.Act!=Act.None)continue;q.Startle(p.Position,World.Time);
-                    if(d<least&&q.Friend==null&&q.With==null&&q.Mate==null&&q.Ride==null&&q.Bike==null&&q.Hurt==null&&q.Aids==null&&!Tipsy(q)&&!OnWay(q.Position)&&(q.Path.Count==0||!q.Path[0].OnRoad)&&SpatialCity.Curb(q.Position.X,q.Position.Z,out _,out _)<-.4){least=d;best=q;}
+                    if(d<least&&q.Friend==null&&q.With==null&&q.Mate==null&&q.Ride==null&&q.Bike==null&&q.Hurt==null&&q.Aids==null&&q.Crew==null&&q.Led==null&&!q.Hired&&q.WaitsUntil<World.Time&&!Tipsy(q)&&!OnWay(q.Position)&&(q.Path.Count==0||!q.Path[0].OnRoad)&&SpatialCity.Curb(q.Position.X,q.Position.Z,out _,out _)<-.4){least=d;best=q;}
                 }
                 if(best!=null){best.Aids=p;best.AidsUntil=World.Time+16;}
             }
