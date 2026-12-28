@@ -9,8 +9,9 @@ namespace VectorLab.Research
     // many small things only those about the eye exist: they are taken from a store and go back to it.
     public sealed partial class CityView
     {
-        // A tree is this much taller than the plain one that stood there, up to the wires.
-        private const float TreeGrowth=1.38f,TallestTree=8.4f,Yard=24,MostSeen=90;
+        private const float Yard=24,MostSeen=90;
+        // Metres up to which a tree has all its leaves, and up to which it is drawn by itself.
+        private const float TreeNear=34,TreeMiddle=105,TreeShadow=230;
         // Things put up in one picture. Whoever drives fast needs about ten.
         private const int PutUp=60;
         private StreetModels shapesOfStreets;
@@ -24,8 +25,38 @@ namespace VectorLab.Research
         private readonly List<(float Away,Plot Plot)> building=new List<(float,Plot)>();
         private Vector3 plotsFrom=new Vector3(1e9f,0,0);
 
+        // The trees of a small place together: one by one near by, and as a single mesh further away.
+        private void BuildTrees()
+        {
+            if(!RenderMaterials.IsHdrp)return;var bark=Resources.Load<Material>("Surfaces/Bark");var leaf=Resources.Load<Material>("Surfaces/Sprays");if(bark==null||leaf==null){Debug.LogError("Missing material for trees");return;}
+            var wood=new Material(bark){name="Tree bark",enableInstancing=true};var leaves=new Material(leaf){name="Tree leaves",enableInstancing=true};materials.Add(wood);materials.Add(leaves);var both=new[]{wood,leaves};var one=new[]{leaves};
+            var all=new GameObject("Trees").transform;all.SetParent(root.transform,false);var shapes=new Mesh[TreeShape.Kinds*TreeShape.Shapes*2];
+            Mesh Shape(TreeShape.Kind kind,int shape,int level)
+            {
+                int key=((int)kind*TreeShape.Shapes+shape)*2+level;if(shapes[key]!=null)return shapes[key];
+                var model=TreeShape.Of(kind,shape,level);var a=model.Wood.ToPlainMesh();var b=model.Leaves.ToPlainMesh();var points=new List<Vector3>(a.Vertices);var normals=new List<Vector3>(a.Normals);var pictures=new List<Vector3>(a.Uv);
+                points.AddRange(b.Vertices);normals.AddRange(b.Normals);pictures.AddRange(b.Uv);var second=new int[b.High.Length];for(int i=0;i<second.Length;i++)second[i]=b.High[i]+a.Vertices.Length;
+                var mesh=new Mesh{name="Tree "+kind+" "+shape+" "+level,indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};mesh.SetVertices(points);mesh.SetNormals(normals);mesh.SetUVs(0,pictures);mesh.subMeshCount=2;mesh.SetTriangles(a.High,0);mesh.SetTriangles(second,1);
+                mesh.RecalculateTangents();mesh.RecalculateBounds();mesh.UploadMeshData(true);meshes.Add(mesh);return shapes[key]=mesh;
+            }
+            foreach(var grove in SpatialCityScenery.Groves())
+            {
+                var place=new GameObject("Grove").transform;place.SetParent(all,false);place.localPosition=grove.Center;var near=new Renderer[grove.Trees.Count];var middle=new Renderer[near.Length];
+                for(int i=0;i<near.Length;i++)for(int level=0;level<2;level++)
+                {
+                    var t=grove.Trees[i];var item=Item(t.Kind+" "+level,place,Shape(t.Kind,t.Shape,level),both);item.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                    item.transform.localPosition=t.Foot-grove.Center;item.transform.localRotation=Quaternion.Euler(0,t.Turn*Mathf.Rad2Deg,0);item.transform.localScale=new Vector3(t.Wide,t.High,t.Wide);(level==0?near:middle)[i]=item;
+                }
+                var mesh=new Mesh{name="Far trees"};if(grove.Far.Vertices.Length>65535)mesh.indexFormat=IndexFormat.UInt32;MapMesh.Fill(mesh,grove.Far);mesh.UploadMeshData(true);meshes.Add(mesh);
+                var far=Item("Far trees",place,mesh,one);far.transform.localPosition=-grove.Center;far.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
+                var group=place.gameObject.AddComponent<LODGroup>();group.fadeMode=LODFadeMode.CrossFade;group.animateCrossFading=true;var levels=new[]{new LOD(.9f,near),new LOD(.5f,middle),new LOD(.001f,new Renderer[]{far})};group.SetLODs(levels);group.RecalculateBounds();
+                levels[0].screenRelativeTransitionHeight=Mathf.Min(.97f,group.size/(1.155f*(TreeNear+group.size*.5f)));levels[1].screenRelativeTransitionHeight=Mathf.Min(.9f,group.size/(1.155f*(TreeMiddle+group.size*.5f)));levels[2].screenRelativeTransitionHeight=.0012f;group.SetLODs(levels);
+                Limit(far,grove.Center,float.PositiveInfinity,TreeShadow);
+            }
+        }
         private void BuildModels()
         {
+            BuildTrees();
             var places=SpatialCityScenery.Models;if(places.Count==0||!RenderMaterials.IsHdrp)return;
             var file=Resources.Load<TextAsset>("Seoul/Models");if(file==null){Debug.LogError("Street models missing");return;}
             shapesOfStreets=StreetModels.Parse(file.bytes);Resources.UnloadAsset(file);
@@ -42,12 +73,6 @@ namespace VectorLab.Research
                 var key=(Mathf.FloorToInt(m.At.x/Yard),Mathf.FloorToInt(m.At.z/Yard));
                 if(!at.TryGetValue(key,out var plot)){at.Add(key,plot=new Plot{Middle=new Vector2((key.Item1+.5f)*Yard,(key.Item2+.5f)*Yard)});plots.Add(plot);}
                 plot.Things.Add(m);
-            }
-            foreach(var t in SpatialCityScenery.Trees)
-            {
-                if(!SpatialCityScenery.Rebuilt(t.Foot.x,t.Foot.z))continue;
-                float high=Mathf.Min(TallestTree,t.Height*TreeGrowth),pick=Mathf.Repeat(t.Foot.x*7.31f+t.Foot.z*3.77f,1),wide=high*(.92f+.2f*Mathf.Repeat(pick*7.7f,1));
-                var tree=Thing("Tree",1);tree.localPosition=t.Foot-Vector3.up*.03f;tree.localRotation=Quaternion.Euler(0,pick*360,0);tree.localScale=new Vector3(wide,high*(.92f+.12f*pick),wide);
             }
         }
         private (Mesh Mesh,Material[] Looks)[] ShapesOf(string name,int pieces)
@@ -69,20 +94,19 @@ namespace VectorLab.Research
         }
         private Transform Thing(string name,int pieces)
         {
-            bool tree=name=="Tree";var kinds=ShapesOf(name,pieces);var go=new GameObject(name);go.transform.SetParent(streetRoot,false);var levels=new LOD[kinds.Length];
+            var kinds=ShapesOf(name,pieces);var go=new GameObject(name);go.transform.SetParent(streetRoot,false);var levels=new LOD[kinds.Length];
             for(int s=0;s<kinds.Length;s++)
             {
                 var item=Item(name+" "+s,go.transform,kinds[s].Mesh,kinds[s].Looks);item.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
                 // Small things throw no shadow anybody could see from further away, and what comes from the store moves.
-                if(tree&&s==2)item.shadowCastingMode=ShadowCastingMode.Off;
-                if(!tree){if(s>0)item.shadowCastingMode=ShadowCastingMode.Off;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;}
+                if(s>0)item.shadowCastingMode=ShadowCastingMode.Off;item.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
                 levels[s]=new LOD(1-s*.1f,new Renderer[]{item});
             }
             var group=go.AddComponent<LODGroup>();group.SetLODs(levels);group.RecalculateBounds();
             // Each shape serves up to so many metres, however large the thing is.
             for(int s=0;s<levels.Length;s++)
             {
-                float metres=tree?s==0?20:s==1?55:420:levels.Length==1||s==levels.Length-1?200:9;levels[s].screenRelativeTransitionHeight=Mathf.Min(.98f-s*.01f,group.size*(tree?TallestTree:1)/(1.155f*metres));
+                float metres=levels.Length==1||s==levels.Length-1?200:9;levels[s].screenRelativeTransitionHeight=Mathf.Min(.98f-s*.01f,group.size/(1.155f*metres));
             }
             group.SetLODs(levels);return go.transform;
         }

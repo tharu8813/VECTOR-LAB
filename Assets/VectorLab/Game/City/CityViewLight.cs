@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // What of the town follows the light of the day.
     public sealed partial class CityView
     {
-        private const float StreetLamp=4200;
+        private const float StreetLamp=6000;
         private float shownLamps=-1,shownDark=-1;
         // Every driver has an own idea of when it is dark, or wet, enough.
         private static bool Lamps(int number,in SpatialSkyClock.Look look,float rain)=>

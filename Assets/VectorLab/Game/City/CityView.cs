@@ -119,7 +119,7 @@ namespace VectorLab.Research
         public CityView(CityLife life,Transform parent,Func<string,Color,Material> make,IDaytimeRenderer lights,IReadOnlyDictionary<SpatialCityScenery.Part,Material> scenery)
         {
             this.life=life;this.make=make;dayLights=lights;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
-            colours=new[]{new Color(.92f,.92f,.91f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.80f,.79f,.74f),new Color(.16f,.24f,.22f),
+            colours=new[]{new Color(.84f,.84f,.825f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.72f,.70f,.64f),new Color(.16f,.24f,.22f),
                 new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f)};
             for(int i=0;i<paints.Length;i++)paints[i]=Painted("Town paint "+i,i,null);
             glass=Make("Town car glass",new Color(.035f,.045f,.05f),0,.95f);dark=Make("Town car trim",new Color(.045f,.045f,.05f),0,.35f);metal=Make("Town car metal",new Color(.62f,.64f,.66f),.85f,.68f);
@@ -432,7 +432,9 @@ namespace VectorLab.Research
             Array.Copy(far,farSorted,far.Length);Array.Sort(farSorted,order);
             if(farLamps!=null){farLamps.sharedMaterial.SetFloat(FarNear,most<order.Length&&far[order[most]]<float.MaxValue?Mathf.Sqrt(far[order[most]]):1e6f);farLamps.sharedMaterial.SetVector(FarColour,new Vector4(.24f,.170f,.092f)*look.Lamps);}
             for(int i=0;i<street.Length&&i<order.Length;i++)
-            {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);}
+            {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);
+                // The high ones over wide roads are stronger, so that as much of it reaches the ground.
+                if(street[i].enabled)street[i].intensity=StreetLamp*look.Lamps*Mathf.Clamp(l.Tall*l.Tall/55,1,2.4f);}
             // Headlights of the nearest cars that are moving.
             int used=0;for(float ring=30;ring<=90&&used<beams.Length;ring+=30)foreach(var d in cars)
             {
