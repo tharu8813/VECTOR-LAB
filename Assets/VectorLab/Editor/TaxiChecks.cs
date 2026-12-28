@@ -25,7 +25,7 @@ namespace VectorLab
                 {
                     life.Step();double now=life.World.Time;foreach(var t in done)t.Went|=(t.Car.Body.Position-t.From).Length>15||t.Car.Rank>=0||t.Car.Fare!=null;foreach(var car in life.Cars)
                     {
-                        if(car.Kind==CityLife.Kind.Taxi)Require(car.Manned||car.Crumpled||car.Out!=null,"A taxi without a driver");trips.TryGetValue(car,out var t);var f=car.Fare;
+                        if(car.Kind==CityLife.Kind.Taxi)Require(car.Manned||car.Crumpled||car.Out!=null,"A taxi without a driver");trips.TryGetValue(car,out var t);var f=car.Fare;if(car.Kind!=CityLife.Kind.Taxi)continue;
                         if(f!=null&&(t==null||t.Who!=f.Who)){trips[car]=t=new Trip{Who=f.Who,Car=car,From=car.Body.Position,At=now,Kerb=car.Rank<0};hails++;}
                         if(f!=null)
                         {

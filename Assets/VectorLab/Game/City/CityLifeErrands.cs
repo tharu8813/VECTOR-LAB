@@ -8,7 +8,6 @@ namespace VectorLab.Research
     // or fill up at a petrol station, and drive on.
     public sealed partial class CityLife
     {
-        public const int MostParking=13;
         // A space at the kerb, in the order of the lane beside it.
         private sealed class Spot{public int Lane;public double S,Lateral;public bool Owned;public Car By;}
         // A pump, on the far side of the row next to the street.
@@ -86,11 +85,13 @@ namespace VectorLab.Research
             // A quarter of a second apart; one car is asked each time.
             if(!Now(10)||Cars.Count==0)return;
             foreach(var spot in spots)if(spot.By!=null&&!Busy(spot.By))spot.By=null;foreach(var stop in stops)if(stop.By!=null&&!Busy(stop.By))stop.By=null;foreach(var yard in yards)if(yard.By!=null&&!Busy(yard.By))yard.By=null;
+            Trips_();if(Now(40))Fetches_();
+            // On the way anywhere: a full tank. Taxis without a passenger also rest at the kerb.
             if(plans.Next()>.42)return;
             for(int first=plans.Index(Cars.Count),k=0;k<Cars.Count;k++)
             {
                 var car=Cars[(first+k)%Cars.Count];if(car.Hired||car.Loose||car.Owned||car.Body.External||!car.Body.Driver.Free||car.Body.Speed<3)continue;
-                if(ToPump(car)||ToYard(car)||ToKerb(car))return;
+                if(ToPump(car)||car.Kind==Kind.Taxi&&ToKerb(car,false))return;
             }
         }
         // Along the lane from s0 to s1 while moving over from one distance beside it to another.
@@ -112,10 +113,9 @@ namespace VectorLab.Research
             var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(lane,b.S+.8,end,b.Lateral+.2,0));
             return new TrafficErrand{Lane=lane.Id,LeaveAt=begin,BackAt=end,Stay=stay,Limit=3.2,In=into.ToArray(),Out=from.ToArray(),Purpose="Kerb"};
         }
-        private bool ToKerb(Car car)
+        private bool ToKerb(Car car,bool sure)
         {
-            if(car.Body.Length>5||!spotsOf.TryGetValue(car.Body.Lane,out var list)||plans.Next()>.6)return false;
-            int standing=0;foreach(var spot in spots)if(spot.By!=null)standing++;if(standing>=MostParking*3)return false;
+            if(car.Body.Length>5||!spotsOf.TryGetValue(car.Body.Lane,out var list)||!sure&&plans.Next()>.3)return false;
             var lane=World.Network.Lanes[car.Body.Lane];
             for(int i=0;i+2<list.Count;i++)
             {
@@ -126,12 +126,12 @@ namespace VectorLab.Research
         }
         private static void Bend(List<TrafficVector> list,double cx,double cz,double radius,double a0,double a1){for(int i=0;i<=10;i++){double a=(a0+(a1-a0)*i/10)*Math.PI/180;list.Add(new TrafficVector(cx+radius*Math.Cos(a),cz+radius*Math.Sin(a)));}}
         // Along the far lane of the car park, from behind through the double row to its front place, and out ahead.
-        private bool ToYard(Car car)
+        private bool ToYard(Car car,bool sure)
         {
             if(car.Body.Length>5.2)return false;
             foreach(var yard in yards)
             {
-                if(yard.Lane!=car.Body.Lane||yard.By!=null||plans.Next()>.75)continue;
+                if(yard.Lane!=car.Body.Lane||yard.By!=null||!sure&&plans.Next()>.75)continue;
                 var site=SpatialCityParking.Sites[yard.Site];var lane=World.Network.Lanes[yard.Lane];double north=site.Middle+site.Way,south=site.Middle-site.Way,laneX=lane.PointAt(lane.Length*.5).X;
                 double z=site.Middle+(yard.Column-3)*SpatialCityParking.Bay,far=site.X1-(SpatialCityParking.LotLane+SpatialCityParking.LotLast)*.5,stand=site.X1-SpatialCityParking.LotRow-2.6;const double r=6.2,q=5.4,e=5;
                 var into=new List<TrafficVector>();Bend(into,laneX-r,north+r,r,0,-90);Bend(into,far+q,north-q,q,90,180);Bend(into,far+q,z+q,q,180,270);into.Add(new TrafficVector(stand-1.5,z));into.Add(new TrafficVector(stand,z));
