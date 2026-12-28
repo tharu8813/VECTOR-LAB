@@ -41,10 +41,28 @@ namespace VectorLab.Research
             clearGlass=new Material(shader){name="Town car window"};clearGlass.SetFloat("_Tint",.34f);materials.Add(clearGlass);
             lining=Make("Town car lining",new Color(.10f,.10f,.105f),0,.18f);leather=Make("Town car seats",new Color(.075f,.072f,.07f),0,.32f);
         }
+        // Cutting a body into its parts takes longer than ten pictures. It touches nothing of the engine: it is done beside the drawing,
+        // for one kind of car at a time and before the first of them is near enough to be looked into.
+        private const float AheadRider=70;
+        private readonly Dictionary<Body,System.Threading.Tasks.Task<(TownLids Lids,TownCabin Cabin)>> cutting=new Dictionary<Body,System.Threading.Tasks.Task<(TownLids Lids,TownCabin Cabin)>>();
+        private System.Threading.Tasks.Task<(TownLids Lids,TownCabin Cabin)> lastCut;
+        private void CutAhead(DrawnCar d)
+        {
+            if(insides.ContainsKey(d.Body)||cutting.ContainsKey(d.Body)||lastCut!=null&&!lastCut.IsCompleted)return;
+            lastCut=Cut(d);cutting.Add(d.Body,lastCut);
+        }
+        // Apart from the question above, which is asked for every car in every picture.
+        private static System.Threading.Tasks.Task<(TownLids Lids,TownCabin Cabin)> Cut(DrawnCar d)
+        {
+            var body=d.Body.Shapes[0];var seat=TownFleet.Seat(d.Body.Hubs==null?TownFleet.Saloon:d.Car.Model);var kind=TownFleet.Models[d.Car.Model];int cylinders=kind.Spec.Cylinders;bool behind=kind.EngineBehind;
+            return System.Threading.Tasks.Task.Run(()=>{var lids=TownLids.Of(body,seat,cylinders,behind);return (lids,TownCabin.Of(lids.Shell,seat,null,body));});
+        }
+        // Nothing until its parts are cut; the car keeps its dark windows that long.
         private Inside InsideOf(DrawnCar d)
         {
             if(insides.TryGetValue(d.Body,out var known))return known;
-            var seat=TownFleet.Seat(d.Body.Hubs==null?TownFleet.Saloon:d.Car.Model);var kind=TownFleet.Models[d.Car.Model];var lids=TownLids.Of(d.Body.Shapes[0],seat,kind.Spec.Cylinders,kind.EngineBehind);var c=TownCabin.Of(lids.Shell,seat,null,d.Body.Shapes[0]);
+            if(!cutting.TryGetValue(d.Body,out var work)){CutAhead(d);return null;}if(!work.IsCompleted)return null;cutting.Remove(d.Body);
+            if(work.IsFaulted){Debug.LogException(work.Exception);insides.Add(d.Body,null);return null;}var (lids,c)=work.Result;
             var kept=new Inside{Shape=c,Shell=Build(c.Shell,out var a),Door=Build(c.Door,out var b),Lining=Wide(c.Lining),DoorLining=Wide(c.DoorLining),Seats=Wide(c.Seats),Wheel=Wide(c.Wheel)};kept.ShellLooks=a;kept.DoorLooks=b;Lids(kept,lids);insides.Add(d.Body,kept);return kept;
         }
         private Mesh Wide(SpatialDrivingRoadPreset.SurfaceMesh data)
@@ -60,7 +78,7 @@ namespace VectorLab.Research
         private void Ride(DrawnCar d,int number,double alpha,Vector3 eye)
         {
             if(clearGlass==null||d.Car.Model==TownFleet.Sport)return;
-            var car=d.Car;float away=(d.Root.transform.localPosition-eye).magnitude;bool near=d.Root.activeSelf&&d.Level==0&&away<FarRider;var r=d.Riding;
+            var car=d.Car;float away=(d.Root.transform.localPosition-eye).magnitude;bool near=d.Root.activeSelf&&d.Level==0&&away<FarRider;var r=d.Riding;if(away<AheadRider&&d.Root.activeSelf)CutAhead(d);
             if(!near)
             {
                 if(r==null)return;
@@ -68,7 +86,7 @@ namespace VectorLab.Research
                 if(away>DropRider||!d.Root.activeSelf){Drop(ref r.Driver);Drop(ref r.Beside);Drop(ref r.Fare);}
                 return;
             }
-            var inside=insides.TryGetValue(d.Body,out var ready)?ready:newRiders++<1?InsideOf(d):null;if(inside==null)return;
+            if(!insides.TryGetValue(d.Body,out var inside)&&newRiders<1){inside=InsideOf(d);if(inside!=null)newRiders++;}if(inside==null)return;
             if(r==null)
             {
                 r=d.Riding=new Riding{Root=new GameObject("Inside")};r.Root.transform.SetParent(d.Root.transform,false);

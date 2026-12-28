@@ -20,6 +20,8 @@ namespace VectorLab.Research
         public static FrameMarkers FromCommandLine()=>Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-markers")>=0?new FrameMarkers():null;
         private FrameMarkers()
         {
+            // What was loaded before the measuring counts for nothing.
+            spent.Clear();kept.Clear();
             var all=new List<ProfilerRecorderHandle>();ProfilerRecorderHandle.GetAvailable(all);
             foreach(var handle in all)
             {

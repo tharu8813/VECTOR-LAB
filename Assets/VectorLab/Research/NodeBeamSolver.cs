@@ -1232,7 +1232,7 @@ namespace VectorLab.Research
             StaticBoxBoundsRejected=StaticBoxExactQueries=StaticPairBuilds=0;staticPairAge=0;staticPairLife=-1;
             StaticPlaneSeparatedRejected=StaticPlaneExactQueries=0;
             Origin=Vector3.zero;Array.Copy(worldBoxes,boxes,boxes.Length);
-            travelSplit=1;travelSplitHold=0;TravelSplitSubsteps=0;
+            travelSplit=1;travelSplitHold=travelSplitRun=0;TravelSplitSubsteps=0;
             for (int i = 0; i < nodes.Length; i++) positions[i] = nodes[i].Position;
             Array.Clear(velocities, 0, velocities.Length);
             Array.Clear(forces, 0, forces.Length);
@@ -2291,7 +2291,10 @@ namespace VectorLab.Research
         // Runs that never exceed the bound are untouched.
         private const int MaxTravelSplit=8,TravelSplitHold=32;
         private float excessTravel;
-        private int travelSplit=1,travelSplitHold;
+        private int travelSplit=1,travelSplitHold,travelSplitRun;
+        // A blow is over in half a second. What still outruns the bound then is a folded part that trembles on the spot; it would keep the
+        // whole car at eight times the work for good. From there on two parts are enough.
+        private const int TravelSplitBlow=6000,TravelSplitAfter=2;
         public long TravelSplitSubsteps { get; private set; }
         private void ExcessTravel(float ratio)
         {
@@ -2303,10 +2306,10 @@ namespace VectorLab.Research
         {
             int parts=travelSplit;float worst=0;
             for(int p=0;p<parts;p++){excessTravel=0;Integrate(h/parts,gravity);worst=Math.Max(worst,excessTravel);}
-            if(parts>1)TravelSplitSubsteps++;
+            if(parts>1){TravelSplitSubsteps++;travelSplitRun=Math.Min(TravelSplitBlow*2,travelSplitRun+1);}else if(travelSplitRun>0)travelSplitRun--;
             if(worst>0)
             {
-                travelSplit=(int)Math.Min(MaxTravelSplit,Math.Ceiling(Math.Min(MaxTravelSplit,1.25*worst*parts)));
+                int most=travelSplitRun>TravelSplitBlow?TravelSplitAfter:MaxTravelSplit;travelSplit=(int)Math.Min(most,Math.Ceiling(Math.Min(most,1.25*worst*parts)));
                 travelSplitHold=TravelSplitHold;
             }
             else if(parts>1&&--travelSplitHold<=0)travelSplit=1;

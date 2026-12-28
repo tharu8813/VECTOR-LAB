@@ -37,10 +37,14 @@ namespace VectorLab.Game
         private float round,speed;
         private Vector3 last=Nowhere;
         private static readonly Vector3 Nowhere=new Vector3(1e5f,0,1e5f);
+        // One side is a few hundred points wide: what is a few points high in it need not be drawn as finely as in the large picture.
+        private static float Fineness=>HdrpDaytimeRenderer.Knob("aroundlod",.5f);
+        private static float Far(DetailLevel to)=>to==DetailLevel.High?900:HdrpDaytimeRenderer.Knob("aroundfar",450);
+        private Vector2 asked;
         public void Set(DetailLevel to)
         {
-            if(to==level&&(pictures!=null)==(to!=DetailLevel.Off))return;
-            level=to;
+            var tried=new Vector2(Fineness,Far(to));if(to==level&&tried==asked&&(pictures!=null)==(to!=DetailLevel.Off))return;
+            level=to;asked=tried;
             if(to==DetailLevel.Off){Release();return;}
             if(pictures==null)
             {
@@ -60,13 +64,15 @@ namespace VectorLab.Game
             data.settingsRaw.proxySettings.useInfluenceVolumeAsProxyVolume=true;data.multiplier=1;data.weight=1;
             ref var settings=ref data.settingsRaw;
             settings.cubeResolution.useOverride=true;settings.cubeResolution.@override=to==DetailLevel.High?CubeReflectionResolution.CubeReflectionResolution512:to==DetailLevel.Medium?CubeReflectionResolution.CubeReflectionResolution256:CubeReflectionResolution.CubeReflectionResolution128;
-            settings.cameraSettings.culling.cullingMask=~(1<<CarLayer|1<<MirrorLayer|1<<5);settings.cameraSettings.frustum.farClipPlaneRaw=to==DetailLevel.High?900:450;settings.cameraSettings.frustum.nearClipPlaneRaw=.25f;
+            settings.cameraSettings.culling.cullingMask=~(1<<CarLayer|1<<MirrorLayer|1<<5);settings.cameraSettings.frustum.farClipPlaneRaw=Far(to);settings.cameraSettings.frustum.nearClipPlaneRaw=.25f;
             settings.cameraSettings.customRenderingSettings=true;settings.cameraSettings.volumes.layerMask=1|1<<SmallLayer;
             void Feature(ref ProbeSettings s,FrameSettingsField field,bool on)
             {s.cameraSettings.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;s.cameraSettings.renderingPathCustomFrameSettings.SetEnabled(field,on);}
             // Small and blurred in most places: no fine work. The shadow of the sun comes with the higher levels.
             foreach(var field in new[]{FrameSettingsField.SSAO,FrameSettingsField.SSR,FrameSettingsField.SSGI,FrameSettingsField.ContactShadows,FrameSettingsField.Volumetrics,FrameSettingsField.VolumetricClouds,FrameSettingsField.MotionVectors,
                 FrameSettingsField.RayTracing,FrameSettingsField.Refraction,FrameSettingsField.Distortion,FrameSettingsField.Decals})Feature(ref settings,field,false);
+            settings.cameraSettings.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.LODBiasMode]=true;settings.cameraSettings.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)FrameSettingsField.LODBias]=true;
+            settings.cameraSettings.renderingPathCustomFrameSettings.lodBiasMode=LODBiasMode.ScaleQualitySettings;settings.cameraSettings.renderingPathCustomFrameSettings.lodBias=Fineness;
             Feature(ref settings,FrameSettingsField.ShadowMaps,to!=DetailLevel.Low);
             item.SetActive(true);picture.At=picture.Next=Nowhere;picture.Done=0;
         }

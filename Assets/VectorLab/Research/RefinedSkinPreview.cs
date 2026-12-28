@@ -1065,9 +1065,9 @@ namespace VectorLab.Research
             JoinAhead();frameFrom=System.Diagnostics.Stopwatch.GetTimestamp();
             if(drivingMode)
             {
-                PollPads();
-                if(WorkScenes())return;
-                if(UpdateMenu())return;
+                PollPads();FrameMarkers.Took("pads");
+                if(WorkScenes())return;FrameMarkers.Took("scenes");
+                if(UpdateMenu())return;FrameMarkers.Took("menu");
                 if(padDraft!=null)
                 {
                     if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.F1))
@@ -1119,7 +1119,7 @@ namespace VectorLab.Research
                             gearRequest.Request(i);
                 }
                 if(spatialSession!=null&&!OnFoot&&KeyPressed(DriveKey.ParkingBrake)){spatialParkingBrake=!spatialParkingBrake;handBrake.Reset();}
-                ReadControls();UpdateFoot();
+                FrameMarkers.Took("keys");ReadControls();FrameMarkers.Took("controls");UpdateFoot();FrameMarkers.Took("foot");
                 if(!OnFoot&&KeyPressed(DriveKey.Drift))ToggleDriftMode();
                 if(spatialDrivingMode&&KeyPressed(DriveKey.Map)){AskNextMap();return;}
                 if(spatialDrivingMode&&KeyPressed(DriveKey.TimeOfDay))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
@@ -1167,7 +1167,7 @@ namespace VectorLab.Research
         }
         // For -vector-markers and the profiler: the player's own car, the town around it, and what else a tick does.
         private static readonly Unity.Profiling.ProfilerMarker TickMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick"),CarMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Car"),TownMark=new Unity.Profiling.ProfilerMarker("VectorLab.Tick.Town"),TownDrawMark=new Unity.Profiling.ProfilerMarker("VectorLab.Draw.Town");
-        private void Tick(){using var marked=TickMark.Auto();TickFirst();TickCar();TickRest();}
+        private void Tick(){using var marked=TickMark.Auto();TickFirst();TickCar();FrameMarkers.Took("car");TickTown();FrameMarkers.Took("town");TickRest();}
         // Work alone, without the time a tick waits between its parts.
         private double tickMs,carTicksMs;
         private double SinceTick=>(System.Diagnostics.Stopwatch.GetTimestamp()-tickStart)*1000.0/System.Diagnostics.Stopwatch.Frequency;
@@ -1240,6 +1240,12 @@ namespace VectorLab.Research
             if(!drivingMode||spatialSession==null)return;
             tickStart=System.Diagnostics.Stopwatch.GetTimestamp();CarMark.Begin();try{tickResult=spatialSession.Step(tickInput);}finally{CarMark.End();tickMs+=SinceTick;carTicksMs+=SinceTick;}
         }
+        // What the town makes of that tick; on the same thread as the car and right after it. Nothing of the engine either.
+        private void TickTown()
+        {
+            if(!drivingMode||spatialSession==null||cityLife==null)return;
+            tickStart=System.Diagnostics.Stopwatch.GetTimestamp();TownMark.Begin();try{cityLife.After(spatialSession);}finally{TownMark.End();tickMs+=SinceTick;}
+        }
         private void TickRest()
         {
             tickStart=System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1251,7 +1257,7 @@ namespace VectorLab.Research
                 double tireLoss,frontLoad=0,rearLoad=0,curbImpulse=0;bool absActive=false;
                 if(spatialSession!=null)
                 {
-                    var tick=tickResult;FrameMarkers.Took("car");TownMark.Begin();cityLife?.After(spatialSession);TownMark.End();FrameMarkers.Took("town");StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
+                    var tick=tickResult;StepLap();StepFoot();StepFuel();soundEvents.Step(spatialSession);
                     if(tickGear.HasValue)NoteShift();
                     steering=spatialSession.Steering;tireLoss=tick.TireLoss;
                     hubHit=tick.ObstacleHubImpulse;wheelHit=hubHit.magnitude;frontLoad=tick.MeanLoads.Front;rearLoad=tick.MeanLoads.Rear;
@@ -2064,7 +2070,7 @@ namespace VectorLab.Research
         private void OnDestroy(){carWorker?.Dispose();carWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
-            FrameMarkers.Took("update");VideoMemory.Spare();
+            FrameMarkers.Took("update");VideoMemory.Spare();MemoryPace.Step(drivingMode&&running&&!failed&&!BuildingScene&&Time.timeScale>0&&(menu==null||!menu.Open),Mathf.Abs(DrivingForwardSpeed)+(OnFoot?1:0),Time.unscaledDeltaTime);
             if(!drivingMode||BuildingScene)return;
             StepSky();
             // Fractional alpha can change even on a frame with zero ticks.
@@ -2169,7 +2175,7 @@ namespace VectorLab.Research
                 yield return null;
                 float dt=Time.unscaledDeltaTime;time+=dt;CompareAhead(time,dt*1000);
                 int now=GC.CollectionCount(0);
-                if(dt>.015f&&slowCount<8)
+                if(dt>.015f&&slowCount<8||dt>.04f&&slowCount<30)
                 {
                     slowCount++;
                     slow.Append(FormattableString.Invariant($" [{time:F2} s: {dt*1000:F1} ms, script and render submit {updateMs:F1}, physics {ticks:F1}, mesh {lastRefreshMs:F1}, GC {now-collections}, focus {Application.isFocused}]"));
@@ -2178,7 +2184,7 @@ namespace VectorLab.Research
             }
             scriptedThrottle=scriptedSteer=scriptedBrake=0;QualitySettings.vSyncCount=vsync;
             if(soundRecorder!=null){try{SaveSound(arguments[wave+1]);}finally{Destroy(soundRecorder);soundRecorder=null;}}
-            if(aheadCompare)Debug.Log(AheadReport());if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
+            if(aheadCompare)Debug.Log(AheadReport());Debug.Log("VECTOR LAB MEMORY PACE | "+MemoryPace.Report());if(markers!=null){Debug.Log(markers.Report());markers.Dispose();}if(GraphicsMemory.Wanted)Debug.Log(GraphicsMemory.Report());
             if(frames.Count==0)yield break;
             float P(float part)=>frames[Mathf.Min(frames.Count-1,(int)(frames.Count*part))];
             frames.Sort();

@@ -79,13 +79,19 @@ namespace VectorLab.Research
         public Vector3 World(Vector3 local)=>Now.Origin+Now.Frame.Apply(local);
         public void Put(CityLife.Car car,double x,double y,double z,double heading,double speed)
         {
-            Car=car;ready=false;Session.Become(CarCatalog.All[car.Model].Spec);Session.Put(new Vector3((float)x,(float)y,(float)z),heading,(float)speed);
+            Wake();Car=car;ready=false;Session.Become(CarCatalog.All[car.Model].Spec);Session.Put(new Vector3((float)x,(float)y,(float)z),heading,(float)speed);
             wanted=sum=measured=0;speedBefore=speed;Array.Clear(Pushed,0,4);Read();Before=Now;YawRate=0;yawBefore=Heading;input=default;
         }
+        // A wreck that only trembles on the spot is not worth the work of a moving car. With the handbrake on and no more than a centimetre
+        // of way in a second it lies still as it is, until something pushes it or drives up to it or somebody wants to drive it.
+        public bool Asleep { get; private set; }
+        private const float StillWay=.01f;private const int StillTicks=120;
+        private Vector3 stillAt;private int still;
+        public void Wake(){Asleep=false;still=0;}
         // What the driver does with the pedals and the wheel to get what they want, m/s2 and share of the full lock to the left.
         public void Drive(TrafficControl u,bool handbrake=false)
         {
-            double v=Math.Max(0,Speed);var limits=Car!=null?Car.Body.Limits:VehicleLimits.Plain;var spec=Session.Car;
+            if(!handbrake)Wake();double v=Math.Max(0,Speed);var limits=Car!=null?Car.Body.Limits:VehicleLimits.Plain;var spec=Session.Car;
             wanted=TrafficMath.Clamp(u.Throttle,0,1)*limits.DriveLimit(v)-TrafficMath.Clamp(u.Brake,0,1)*limits.Brake-(u.Throttle>0?limits.Resistance(v):0);
             float gas=0,brake=0;
             if(handbrake){sum=0;brake=v<.4?0:.5f;}
@@ -102,20 +108,26 @@ namespace VectorLab.Research
             input=new RefinedSpatialDrivingSession.Input(gas,0f,brake,(float)TrafficMath.Clamp(degrees/most,-1,1),parkingBrake:handbrake);
         }
         // Hands on the wheel but the feet in panic: what a driver does who was just hit.
-        public void Brake(float pedal){sum=0;input=new RefinedSpatialDrivingSession.Input(0f,0f,pedal,input.Steer*.9f);}
+        public void Brake(float pedal){Wake();sum=0;input=new RefinedSpatialDrivingSession.Input(0f,0f,pedal,input.Steer*.9f);}
         // The other way, to get free of something.
-        public void Back(float pedal,float steer){sum=0;input=new RefinedSpatialDrivingSession.Input(0f,pedal,0f,steer);}
+        public void Back(float pedal,float steer){Wake();sum=0;input=new RefinedSpatialDrivingSession.Input(0f,pedal,0f,steer);}
         public void Off(){Session.Powertrain.EngineOn=false;}
         public void On(){Session.Powertrain.EngineOn=!EngineDead;}
         // On a worker thread.
         public void Step()
         {
-            if(Failure!=null)return;long from=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(Failure!=null)return;if(Asleep){Before=Now;StepMs=0;return;}long from=System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 Session.EaseSprings(Session.Car,.02f);Session.Step(input);Before=Now;Read();
                 double now=Session.ForwardSpeed;measured+=((now-speedBefore)/Dt-measured)*.12;speedBefore=now;
                 YawRate+=(Math.IEEERemainder(Heading-yawBefore,2*Math.PI)/Dt-YawRate)*.35;yawBefore=Heading;
+                if(!input.ParkingBrake||(Center-stillAt).sqrMagnitude>StillWay*StillWay){stillAt=Center;still=0;}
+                else if(++still>StillTicks)
+                {
+                    var solver=Session.Rig.Solver;var pace=Velocity;for(int i=0;i<Model.NodeCount;i++)solver.ApplyImpulse(i,pace*-Model.Node(i).Mass);
+                    Asleep=true;Before=Now;Velocity=default;Speed=YawRate=measured=speedBefore=0;
+                }
             }
             catch(Exception e){Failure=e;}
             StepMs=(System.Diagnostics.Stopwatch.GetTimestamp()-from)*1000.0/System.Diagnostics.Stopwatch.Frequency;
@@ -143,7 +155,7 @@ namespace VectorLab.Research
         // A push from another car at a place on its outline, spread over the nodes there as a bumper would.
         public void Push(Vector3 at,Vector3 impulse)
         {
-            if(Failure!=null)return;var solver=Session.Rig.Solver;float total=0;
+            if(Failure!=null)return;Wake();var solver=Session.Rig.Solver;float total=0;
             float reach=1f+.35f*Math.Min(1.6f,impulse.magnitude/1500);
             for(int pass=0;pass<2;pass++)
             {
