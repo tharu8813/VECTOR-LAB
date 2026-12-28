@@ -78,10 +78,10 @@ namespace VectorLab.Research
             for(int i=0;i<indoor.Things.Count;i++)indoor.Things[i].Taken=metroLife!=null&&metroLife.Taken(rideTrain,rideCar,i);
             cityView.Walker=null;cityView.PlayersDoor=-1;footView.Indoors(cityView.ShopGlow*CityView.TrainShare,CityView.DayBelow);
             if(carrier==null){carrier=new GameObject("Carried").transform;carrier.SetParent(transform,false);}footView.Ride(carrier);PlaceCarrier(MetroNow);if(walkTo==null&&seatOn==null&&MetroLine.Next(rideCar,a)!=rideCar){Change(MetroLine.Next(rideCar,a));r=indoor.Rooms[0];r.Local(foot.Position.X,foot.Position.Z,out a,out b);indoor.ShutDoors(!open);}
-            int next=since<MetroLine.Stands?stop:(stop+1)%metro.Stops.Length;double left=metro.Run[stop]-(since-MetroLine.Stands);int say=since<MetroLine.Stands?stop*2:left<11?next*2+1:next*2+2*MetroLine.Count;
+            int next=since<MetroLine.Stands?stop:(stop+1)%metro.Stops.Length;double left=metro.Run[stop]-(since-MetroLine.Stands);int say=since<MetroLine.Stands?stop*2:left<MetroLine.Told?next*2+1:next*2+2*MetroLine.Count;
             if(say!=rideSaid)
             {
-                if(rideSaid>=0&&since>=MetroLine.Stands){if(left<11){Announce(MetroSay.This,next);Toast(UiIcon.Mark,Say("이번 역은 ","This is ")+MetroLine.Name(next,PlayerKorean)+Say("입니다 · 내리실 문은 오른쪽"," · doors open on the right"));}else{Announce(MetroSay.Next,next);Toast(UiIcon.Mark,Say("다음 역은 ","Next stop: ")+MetroLine.Name(next,PlayerKorean)+Say("입니다",""));}}
+                if(rideSaid>=0&&since>=MetroLine.Stands){if(left<MetroLine.Told){Announce(MetroSay.This,next);Toast(UiIcon.Mark,Say("이번 역은 ","This is ")+MetroLine.Name(next,PlayerKorean)+Say("입니다 · 내리실 문은 오른쪽"," · doors open on the right"));}else{Announce(MetroSay.Next,next,left-MetroLine.Told);Toast(UiIcon.Mark,Say("다음 역은 ","Next stop: ")+MetroLine.Name(next,PlayerKorean)+Say("입니다",""));}}
                 rideSaid=say;
             }
             if(open&&b<-.2f&&walkTo==null&&seatOn==null)Alight(stop);

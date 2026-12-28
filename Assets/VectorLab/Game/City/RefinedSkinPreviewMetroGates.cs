@@ -46,7 +46,8 @@ namespace VectorLab.Research
             if(metroLife==null||gatesOf!=indoor||gateLeaves[0]==null)return;var r=indoor.Rooms[0];float dt=Time.deltaTime;
             for(int i=0;i<ShopRooms.GateLanes;i++)
             {
-                int way=gatePlayer==i?gatePlayerWay:metroLife.AtGate(stop,i);if(way!=0&&gateOpen[i]<=.02f)gateWay[i]=way;float before=gateOpen[i];gateOpen[i]=Mathf.MoveTowards(before,way!=0?1:0,dt*(way!=0?4.2f:2.6f));if(gateOpen[i]==before)continue;
+                int way=gatePlayer==i?gatePlayerWay:metroLife.AtGate(stop,i);if(way!=0&&gateOpen[i]<=.02f)gateWay[i]=way;float before=gateOpen[i];// The cards of the others, fainter from further away.
+                if(way!=0&&before<=0&&gatePlayer!=i&&OnFoot&&inRoom==0){var ear=r.At(ShopRooms.GateX,ShopRooms.GateLane(i));float off=new Vector2((float)foot.Position.X-ear.x,(float)foot.Position.Z-ear.z).magnitude;TrainNoise(TrainSounds.Noise.Gate,.34f/(1+off*off/30));}gateOpen[i]=Mathf.MoveTowards(before,way!=0?1:0,dt*(way!=0?4.2f:2.6f));if(gateOpen[i]==before)continue;
                 float a=gateOpen[i]*gateOpen[i]*(3-2*gateOpen[i])*1.5f;var on=r.Right*-gateWay[i];for(int s=0;s<2;s++)gateLeaves[i*2+s].transform.localRotation=Quaternion.LookRotation(r.Into*((s==0?1:-1)*Mathf.Cos(a))+on*Mathf.Sin(a));
             }
             for(int i=0;i<closets.Count;i++)
@@ -60,10 +61,10 @@ namespace VectorLab.Research
         {
             if(inwards&&!ticket)
             {
-                if(transitCard<Fare){Toast(UiIcon.Warning,transitCard<0?Say("승차권이나 교통카드가 필요합니다","You need a ticket or a transit card"):Say("교통카드 잔액이 부족합니다 · ","Not enough on your card · ")+Won(transitCard));FootNoise(FootSound.Kind.Tin,.2f);return;}
+                if(transitCard<Fare){Toast(UiIcon.Warning,transitCard<0?Say("승차권이나 교통카드가 필요합니다","You need a ticket or a transit card"):Say("교통카드 잔액이 부족합니다 · ","Not enough on your card · ")+Won(transitCard));TrainNoise(TrainSounds.Noise.Refused,.30f);return;}
                 transitCard-=Fare;ticket=true;ticketUsed=false;Toast(UiIcon.Mark,Say("교통카드 ","Transit card ")+Won(Fare)+Say("  ·  잔액 ","  ·  left ")+Won(transitCard));
             }
-            var r=indoor.Rooms[0];int k=Mathf.Clamp(t.Arg,0,ShopRooms.GateLanes-1);indoor.Shut.Remove(flapBoxes[k]);gatePlayer=k;gatePlayerWay=inwards?1:-1;reachFor=.4f;FootNoise(FootSound.Kind.Bell,.28f);var over=r.At(ShopRooms.GateX+(inwards?-1.25f:1.25f),ShopRooms.GateLane(k));var face=r.Turn(inwards?Vector3.left:Vector3.right);
+            var r=indoor.Rooms[0];int k=Mathf.Clamp(t.Arg,0,ShopRooms.GateLanes-1);indoor.Shut.Remove(flapBoxes[k]);gatePlayer=k;gatePlayerWay=inwards?1:-1;reachFor=.4f;TrainNoise(TrainSounds.Noise.Gate,.42f);var over=r.At(ShopRooms.GateX+(inwards?-1.25f:1.25f),ShopRooms.GateLane(k));var face=r.Turn(inwards?Vector3.left:Vector3.right);
             WalkAlong(face,()=>{if(inwards)ticketUsed=true;else{ticket=false;ticketUsed=false;}gatePlayer=-1;if(!indoor.Shut.Contains(flapBoxes[k]))indoor.Shut.Add(flapBoxes[k]);},over);
         }
     }
