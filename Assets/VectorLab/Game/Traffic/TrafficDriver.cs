@@ -435,7 +435,8 @@ namespace VectorLab.Game.Traffic
             double wanted=CurrentLane.SpeedLimit*Personality.SpeedFactor*world.Caution,line=stop+StopBeforeLine+Car.Length*.5;
             foreach(int id in near)
             {
-                var other=world.Vehicles[id];if(other==Car||other.Waiting)continue;
+                // Who waits at the kerb lets the cars by, unless they stand where this one is about to turn.
+                var other=world.Vehicles[id];if(other==Car)continue;bool waits=other.Waiting;if(waits&&Errand!=null)continue;
                 if(other.External&&(other=sight.Know(other))==null)continue;
                 bool ahead=ProjectOnPath(other.Position,out double s,out double lateral,out TrafficVector direction);
                 double gap=0,speed=0;bool relevant=false;
@@ -444,13 +445,14 @@ namespace VectorLab.Game.Traffic
                     other.HalfExtents(direction,out double along,out double across);
                     gap=s-along-Car.Length*.5;speed=TrafficVector.Dot(other.Velocity,direction);
                     // Nobody squeezes past somebody on foot while changing lanes: a good metre, or they wait.
-                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+(changing&&other.Walker&&!granted?Math.Max(margin,1.15):margin);
+                    bool overlaps=Math.Abs(lateral)-across<Car.Width*.5+(waits?.08:changing&&other.Walker&&!granted?Math.Max(margin,1.15):margin);if(waits&&!overlaps)continue;
                     // A car that signals into my lane is my leader before it arrives.
                     bool merging=other.Driver!=null&&other.Driver.Changing&&other.Lane==Car.Lane&&gap>-1;
                     // The one ahead in the lane this car is moving into is its leader from the start.
                     bool joining=changing&&other.Lane==Car.Lane&&!other.Aside&&gap>-1;
                     relevant=(overlaps||merging||joining)&&s-along<line;
                 }
+                if(waits&&!relevant)continue;
                 // Stopped half way round another turn, its tail may still stand in this one.
                 if(!relevant&&!granted&&!other.Walker&&!other.External&&other.Speed<2.5&&(other.Position-Car.Position).SquareLength<144&&Tail(other,line,out double near_)){gap=near_-Car.Length*.5;speed=0;relevant=true;}
                 if(!relevant&&other.External&&WillCutIn(other,out s,out double extent,out speed)){gap=s-extent-Car.Length*.5;relevant=s>0;}

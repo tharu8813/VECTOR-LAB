@@ -49,7 +49,7 @@ namespace VectorLab.Research
             }
             for(int p=1;p<nx;p++)for(float z=z0+8;z<z1-7;z+=10)Planter(x0+p*(w+gap)-gap*.5f,z,false);
             // Ways down to the underground at the crossing of the boulevards.
-            foreach(var e in SpatialCityEntrances.All)if(e.X>x0&&e.X<x1&&e.Z>z0&&e.Z<z1)Subway(e.X,e.Z,e.AlongZ,e.Way,e.Number);
+            foreach(var e in SpatialCityEntrances.All)if(e.X>x0&&e.X<x1&&e.Z>z0&&e.Z<z1)Subway(e);
             void Trees(bool alongZ,float at,float from,float to)
             {
                 bool under=(west||east)&&(south||north);
@@ -108,17 +108,17 @@ namespace VectorLab.Research
             foreach(float k in new[]{.55f,1})bits.Add((foot+Vector3.up*mast*k,Vector3.one*(floors>60?1.3f:.6f),Part.Red));
         }
         // Stairs that go down under a glass roof, open towards "way", with the number of the exit.
-        private static void Subway(float x,float z,bool alongZ,int way,int number)
+        private static void Subway(SpatialCityEntrances.Entrance e)
         {
-            const float half=1.7f,length=3.6f;
+            float x=e.X,z=e.Z;bool alongZ=e.AlongZ;int way=e.Way,number=e.Number;var look_=Fronts[MetroLine.Stop(e.Station)%Fronts.Length];const float half=1.7f,length=3.6f;
             void Piece(float s0,float s1,float y0,float y1,float a0,float a1,Part part,bool solid=false)
             {
                 float b0=Math.Min(way*a0,way*a1),b1=Math.Max(way*a0,way*a1);
                 if(alongZ)Slab(x+s0,x+s1,y0,y1,z+b0,z+b1,part,solid);else Slab(x+b0,x+b1,y0,y1,z+s0,z+s1,part,solid);
             }
-            foreach(float s in new[]{-half,half-.14f}){Piece(s,s+.14f,0,1.05f,-length,length,Part.Trim,true);Piece(s+.04f,s+.10f,1.05f,2.5f,-length,length,Part.ShopGlass);}
-            Piece(-half,half,0,2.5f,-length-.14f,-length,Part.Trim,true);Piece(-half-.25f,half+.25f,2.6f,2.74f,-length-.3f,length+.8f,Part.Metal);
-            for(float a=-length;a<=length+.1f;a+=length)foreach(float s in new[]{-half,half-.14f})Piece(s,s+.14f,1.05f,2.6f,a-.07f,a+.07f,Part.Metal);
+            foreach(float s in new[]{-half,half-.14f}){Piece(s,s+.14f,0,1.05f,-length,length,look_.Wall,true);Piece(s+.04f,s+.10f,1.05f,2.5f,-length,length,Part.ShopGlass);}
+            Piece(-half,half,0,2.5f,-length-.14f,-length,look_.Wall,true);Canopy(Piece,look_,half,length);
+            for(float a=-length;a<=length+.1f;a+=length)foreach(float s in new[]{-half,half-.14f})Piece(s,s+.14f,1.05f,2.6f,a-.07f,a+.07f,look_.Frame);
             // Real steps go down here; posts keep the cars out, and a board over the front carries the name of the station.
             foreach(float s in new[]{-.52f,.52f}){Piece(s-.06f,s+.06f,0,.86f,length-.16f,length-.04f,Part.Metal,true);Piece(s-.063f,s+.063f,.68f,.76f,length-.163f,length-.037f,Part.LineYellow);}
             Piece(-1.3f,1.3f,2.74f,3.20f,length+.66f,length+.78f,Part.Panel);

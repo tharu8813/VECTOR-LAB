@@ -28,9 +28,9 @@ namespace VectorLab.Research
                 Face(new Vector3(0,y-rise,z1),new Vector3(0,y,z1),new Vector3(W,y,z1),new Vector3(W,y-rise,z1),Vector3.forward,Ink(45),.95f);
             }
             Panel(new Vector3(0,-deep,to),Vector3.right,Vector3.forward,W,end-to,Vector3.up,1,1.2f);Panel(new Vector3(0,-lid,open),Vector3.right,Vector3.forward,W,end-open,Vector3.down,13,1.2f);
-            Panel(new Vector3(.005f,-deep,from),Vector3.forward,Vector3.up,end-from,deep,Vector3.right,7,1.2f);Panel(new Vector3(W-.005f,-deep,end),Vector3.back,Vector3.up,end-from,deep,Vector3.left,7,1.2f);
+            Panel(new Vector3(.005f,-deep,from),Vector3.forward,Vector3.up,end-from,deep,Vector3.right,Stop_.Wall,1.2f);Panel(new Vector3(W-.005f,-deep,end),Vector3.back,Vector3.up,end-from,deep,Vector3.left,Stop_.Wall,1.2f);
             // Over the way into the passage, and the edge of the pavement over the stairs with a board.
-            Panel(new Vector3(0,-head,end-.004f),Vector3.right,Vector3.up,W,head-lid,Vector3.back,7,1.2f);Put(W*.5f,end-.004f,0);Plate(0,-(head+lid)*.5f,.02f,2.8f,FromStreet,1.35f,Graphite,.02f);
+            Panel(new Vector3(0,-head,end-.004f),Vector3.right,Vector3.up,W,head-lid,Vector3.back,Stop_.Wall,1.2f);Put(W*.5f,end-.004f,0);Plate(0,-(head+lid)*.5f,.02f,2.8f,FromStreet,1.35f,Graphite,.02f);
             Face(new Vector3(0,-lid,open),new Vector3(0,0,open),new Vector3(W,0,open),new Vector3(W,-lid,open),Vector3.back,Ink(27),1);
             Put(W*.5f,open,0);Plate(0,-lid*.5f,.02f,2.6f,ToTrains,1.35f,Navy,.02f);
             // Rails along both walls.
@@ -52,12 +52,12 @@ namespace VectorLab.Research
         {
             const float high=SpatialCityEntrances.High,wide=SpatialCityEntrances.Wide;W=MetroLine.Concourse;D=9999;Tall=high;left=true;sign=stop;reach=8.5f;ambient=.36f;state=unchecked((uint)stop*2654435761u+977);
             foreach(var p in w.Pieces){int nx=Math.Max(1,(int)Math.Round((p.X1-p.X0)/3)),nz=Math.Max(1,(int)Math.Round((p.Z1-p.Z0)/3));for(int i=0;i<nx;i++)for(int k=0;k<nz;k++)lamps.Add(new Vector3(p.X0+(i+.5f)*(p.X1-p.X0)/nx,high-.05f,p.Z0+(k+.5f)*(p.Z1-p.Z0)/nz));}
-            var tubes=lamps.ToArray();ghost=true;foreach(var p in w.Pieces){Panel(new Vector3(p.X0,0,p.Z0),Vector3.right,Vector3.forward,p.X1-p.X0,p.Z1-p.Z0,Vector3.up,1,1.2f);Panel(new Vector3(p.X0,high,p.Z0),Vector3.right,Vector3.forward,p.X1-p.X0,p.Z1-p.Z0,Vector3.down,13,1.2f);}
+            var tubes=lamps.ToArray();ghost=true;foreach(var p in w.Pieces){Panel(new Vector3(p.X0,0,p.Z0),Vector3.right,Vector3.forward,p.X1-p.X0,p.Z1-p.Z0,Vector3.up,Stop_.Floor,1.2f);Panel(new Vector3(p.X0,high,p.Z0),Vector3.right,Vector3.forward,p.X1-p.X0,p.Z1-p.Z0,Vector3.down,13,1.2f);}
             foreach(var l in tubes){Put(l.x,l.z,0);Box(-.66f,.66f,high-.05f,high,-.12f,.12f,Ink(Silver));Face(P(-.62f,high-.052f,-.09f),P(-.62f,high-.052f,.09f),P(.62f,high-.052f,.09f),P(.62f,high-.052f,-.09f),Vector3.down,Ink(Cold),1,1.9f);}
             int hung=stop;foreach(var e in w.Walls)
             {
                 float l=Math.Abs(e.X1-e.X0)+Math.Abs(e.Z1-e.Z0);if(l<.02f)continue;var n=e.Faces==0?Vector3.back:e.Faces==1?Vector3.forward:e.Faces==2?Vector3.right:Vector3.left;Put((e.X0+e.X1)*.5f,(e.Z0+e.Z1)*.5f,e.Faces);var begin=P(-l*.5f,0,.004f);
-                Panel(begin,along,Vector3.up,l,high,n,7,1.2f);Put((e.X0+e.X1)*.5f,(e.Z0+e.Z1)*.5f,e.Faces);Band(-l*.5f,l*.5f);if(l<4)continue;
+                Panel(begin,along,Vector3.up,l,high,n,Stop_.Wall,1.2f);Put((e.X0+e.X1)*.5f,(e.Z0+e.Z1)*.5f,e.Faces);Band(-l*.5f,l*.5f);if(l<4)continue;
                 int many=(int)(l/5.5f);for(int i=0;i<Math.Max(1,many);i++)
                 {
                     float a=(i+.5f)*l/Math.Max(1,many)-l*.5f;Put((e.X0+e.X1)*.5f,(e.Z0+e.Z1)*.5f,e.Faces);var at=P(a,0,0);bool taken=w.Station.Loose&&e.Faces>=2&&Math.Abs(at.z+wide*.5f)<5.8f;if(taken)continue;
@@ -73,8 +73,10 @@ namespace VectorLab.Research
                 Put(x-out_.x*.075f,z-out_.z*.075f,b<-.5f?1:b>.5f?0:a>.5f?3:2);Box(-1.12f,1.12f,2.24f,2.76f,-.01f,.004f,Ink(Navy));if(!plan)Board(Boards,P(0,2.5f,.008f),along,out_,2.16f,ToTrains,1.2f);
             }
             // Yellow blocks from the stairs to the hall.
-            float from=99,to=-99;foreach(var e in w.Exits){var foot=e.At(0,SpatialCityEntrances.End);w.Local(foot.x,foot.z,out float x,out float z);float mx=x;if(w.Station.Loose){mx=w.Spine(x<W*.5f);if(e.AlongZ)Blocks_(mx-.15f,mx+.15f,Math.Min(z,-wide*.5f-.15f),Math.Max(z,-wide*.5f+.15f));else Blocks_(Math.Min(x,mx),Math.Max(x,mx),z-.15f,z+.15f);}else Blocks_(x-.15f,x+.15f,z,-wide*.5f-.15f);from=Math.Min(from,mx);to=Math.Max(to,mx);}
+            float from=99,to=-99;foreach(var e in w.Exits){var foot=e.At(0,SpatialCityEntrances.End);w.Local(foot.x,foot.z,out float x,out float z);float mx=x;if(w.Station.Loose){mx=w.Spine(x<W*.5f);if(e.AlongZ)Blocks_(mx-.15f,mx+.15f,Math.Min(z,-wide*.5f-.15f),Math.Max(z,-wide*.5f+.15f));else Blocks_(Math.Min(x,mx),Math.Max(x,mx),z-.15f,z+.15f);}else if(e.Across){mx=e.Corridor;Blocks_(Math.Min(x,mx-.15f),Math.Max(x,mx+.15f),z-.15f,z+.15f);Blocks_(mx-.15f,mx+.15f,z+.15f,-wide*.5f-.15f);}else Blocks_(x-.15f,x+.15f,z,-wide*.5f-.15f);from=Math.Min(from,mx);to=Math.Max(to,mx);}
             Blocks_(Math.Min(from,Lead)-.15f,Math.Max(to,Lead)+.15f,-wide*.5f-.15f,-wide*.5f+.15f);Blocks_(Lead-.15f,Lead+.15f,-wide*.5f+.15f,-.001f);
+            // Over the corridor under the street, which exit it leads to.
+            foreach(var e in w.Exits)if(e.Across){Put(e.Corridor,-wide-.05f,1);foreach(float s in new[]{-.9f,.9f})Box(s-.012f,s+.012f,2.72f,high,-.05f,-.026f,Ink(Steel));Exit_(-.78f,2.5f,0,.47f,e.Number);Plate(.26f,2.5f,0,1.42f,WayUp,1.3f,Graphite,.075f);}
             // Where two ways part, which exits lie on either side.
             if(w.Station.Loose)foreach(bool first in new[]{true,false})
             {
@@ -91,13 +93,14 @@ namespace VectorLab.Research
         private void HallMetro()
         {
             const float open0=SpatialCityEntrances.OpenFrom,open1=SpatialCityEntrances.OpenTo,head=SpatialCityEntrances.High;
-            ambient=.62f;Hall(1,7,7,8);
+            ambient=.62f;Hall(Stop_.Floor,Stop_.Wall,Stop_.Wall,Stop_.Ceiling);
             // The front: a wall beside the wide way in from the passage, and over it which exit lies where.
-            foreach(var (x0,x1,y0) in new[]{(0f,open0,0f),(open0,open1,head),(open1,W,0f)})Panel(new Vector3(x1,y0,.01f),Vector3.left,Vector3.up,x1-x0,Tall-y0,Vector3.forward,7,1.2f);
+            foreach(var (x0,x1,y0) in new[]{(0f,open0,0f),(open0,open1,head),(open1,W,0f)})Panel(new Vector3(x1,y0,.01f),Vector3.left,Vector3.up,x1-x0,Tall-y0,Vector3.forward,Stop_.Wall,1.2f);
             foreach(var (x,z0,way) in new[]{(open0,-.05f,Vector3.right),(open1,-.05f,Vector3.left)})Face(new Vector3(x,0,z0),new Vector3(x,head,z0),new Vector3(x,head,.012f),new Vector3(x,0,.012f),way,Ink(Silver),1);
             if(!plan)foreach(var e in Numbers())
             {
                 // Seen from the gates the first ones lie to the right.
+                if(e.Item1.Count==0)continue;
                 bool right=e.Item2;Put(right?11.8f:19.0f,.02f,1);ghost=true;Plate(0,3.5f,.03f,1.9f,right?WayRight:WayLeft,1.3f);var list=e.Item1;for(int i=0;i<list.Count;i++)Exit_(right?-1.3f-(list.Count-1-i)*.56f:1.3f+i*.56f,3.5f,.04f,.5f,list[i]);ghost=false;
             }
             SideWall(true,0,D-.03f);Band(0,length);SideWall(false,0,D-.03f);Band(0,length);Back(0,StallsFrom);Band(0,length);Put(open0*.5f,.012f,1);Band(-open0*.5f,open0*.5f);
@@ -111,6 +114,8 @@ namespace VectorLab.Research
             Put(14.75f,D-.02f,0);ghost=true;Box(-1.15f,1.15f,2.02f,2.52f,0,.42f,Ink(Orange),1,true);ghost=false;Plate(0,2.27f,.43f,2.1f,TopUpBoard,1.35f,Graphite,.01f);for(int i=0;i<2;i++)Machine(14.15f+i*1.2f,Orange,i+1,Use.TopUp,i);
             Put(4.4f,D-.02f,0);Plate(0,1.72f,.03f,3.4f,LineMap);Put(17.0f,D-.02f,0);Plate(0,1.62f,.03f,1.45f,HowTo);
             Counters();Toilets();Shops_();
+            // The picture of the stop over the machines and along the way to the trains.
+            Put(12.8f,D-.02f,0);Mural(-11.0f,-.4f,3.0f,3.72f);
             // Cash machines and lockers.
             for(int i=0;i<2;i++)Kiosk(31.2f+i*1.1f,5.33f,1,Use.Atm,i,Navy);Put(31.75f,5.215f,1);Label(0,2.15f,.02f,1.6f,29);
             Put(W-.02f,7.6f,3);Box(-1.5f,1.5f,0,1.92f,0,.5f,Ink(Graphite));if(!plan)Board(Boards,P(0,.98f,.505f),along,out_,2.95f,Lockers,1.05f);At(Use.Locker,0,1.05f);
@@ -124,7 +129,7 @@ namespace VectorLab.Research
         // The exits of this station on the right and on the left of somebody who comes from the gates.
         private List<(List<int>,bool)> Numbers()
         {
-            var right=new List<int>();var far=new List<int>();foreach(var w in SpatialCityEntrances.Ways)if(MetroLine.Stop(w.Station)==sign)foreach(var e in w.Exits){w.Local(e.X,e.Z,out float x,out _);(x<(w.Station.Loose?W*.5f:12)?right:far).Add(e.Number);}
+            var right=new List<int>();var far=new List<int>();foreach(var w in SpatialCityEntrances.Ways)if(MetroLine.Stop(w.Station)==sign)foreach(var e in w.Exits){w.Local(e.X,e.Z,out float x,out _);if(e.Across)x=e.Corridor;(x<(w.Station.Loose?W*.5f:12)?right:far).Add(e.Number);}
             return new List<(List<int>,bool)>{(right,true),(far,false)};
         }
         // Where the line of the gates lies, the middles of its cases and which lanes lie between them: two lead in, two lead out,
