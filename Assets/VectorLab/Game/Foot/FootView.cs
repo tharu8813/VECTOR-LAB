@@ -189,16 +189,30 @@ namespace VectorLab.Research
         private void Close(float left,float right){renderer.SetBlendShapeWeight(0,left*100);renderer.SetBlendShapeWeight(1,right*100);}
         private void Place(Vector3 pelvis,bool head)
         {
-            Hip=root.transform.localPosition+root.transform.localRotation*pelvis;
+            Hip=root.transform.localPosition+root.transform.localRotation*pelvis;lastHip=pelvis;drawn=true;
             bones[0].localPosition=pelvis;for(int i=0;i<bones.Length;i++){var t=turns[i];bones[i].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             // The driver does not see the own head from inside.
             bones[(int)TownPeople.Bone.Head].localScale=head?Vector3.one:Vector3.one*.001f;
             Eyes=root.transform.parent.InverseTransformPoint(bones[(int)TownPeople.Bone.Head].position)+root.transform.localRotation*new Vector3(0,.085f,.10f);
         }
+        // The body of somebody who was struck: it moves the figure instead of any recording.
+        public LivingBody Body;
+        private Vector3 lastHip;private bool drawn;
+        // Out of the posture in which the figure is seen now.
+        public LivingBody Flesh(double x,double y,double z,double heading)
+        {
+            var hip=lastHip;var local=(TownPeople.Turn[])turns.Clone();if(!drawn)pose.Pose(0,0,0,0,local,out hip);return new LivingBody(all,who,1,x,y,z,heading,local,hip);
+        }
+        private float Tumble(double x,double z,double heading,double share,float dt,Func<double,double,double> ground,Vector3 eye)
+        {
+            float body=(float)ground(x,z);Body.Show(share,x,body,z,heading,turns,out var pelvis);ease.Reset();ease.Apply(turns,ref pelvis,0);stance.Reset();wasDown=true;stood=0;idle=TownPeople.Kind.Idle;limps=sinks=handShare=gripShare=leftShare=pressShare=0;
+            if(umbrella!=null&&umbrella.gameObject.activeSelf)umbrella.gameObject.SetActive(false);Close(0,holds?.55f:0);
+            root.transform.localPosition=new Vector3((float)x,body,(float)z);root.transform.localRotation=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));Place(pelvis,!First);Shade(First);renderer.enabled=First||(eye-Hip).magnitude>.55f;return body;
+        }
         // Gives back the height of the ground the figure stands on, smoothed over kerbs.
         public float Draw(double x,double z,double heading,double stride,double speed,double lying,double seconds,float dt,Func<double,double,double> ground,Vector3 eye,bool rain=false,double lean=0,double bank=0,double gaze=0,bool rising=false,FootSteps steps=null,double part=1,double lookYaw=0,double lookPitch=0,double lift=0,double dip=0)
         {
-            if(!root.activeSelf)root.SetActive(true);
+            if(!root.activeSelf)root.SetActive(true);if(Body!=null)return Tumble(x,z,heading,part,dt,ground,eye);
             breath.Step(speed,dt);
             lookYawSmooth=Mathf.Lerp(lookYawSmooth,(float)lookYaw,1-Mathf.Exp(-dt*7f));
             lookPitchSmooth=Mathf.Lerp(lookPitchSmooth,(float)lookPitch,1-Mathf.Exp(-dt*7f));

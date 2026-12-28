@@ -368,7 +368,7 @@ namespace VectorLab.Research
                 look=(list,parts.ToArray());looks.Add(key,look);
             }
             var d=new DrawnPerson{Person=person,Look=who,Meshes=look.Meshes,Number=person.Look,Figure=number,Key=key,Set=set,Scale=person.Even?1:.965f+.07f*(person.Look*37%100)/100f,Root=new GameObject("Person"),Bones=new Transform[TownPeople.Bones]};
-            d.Root.transform.SetParent(root.transform,false);d.Root.transform.localScale=Vector3.one*d.Scale;
+            d.Root.transform.SetParent(root.transform,false);d.Root.transform.localScale=Vector3.one*d.Scale;person.Embody(figures,who,d.Scale);
             for(int i=0;i<d.Bones.Length;i++)
             {
                 d.Bones[i]=new GameObject(((TownPeople.Bone)i).ToString()).transform;int up=TownPeople.Parent[i];d.Bones[i].SetParent(up<0?d.Root.transform:d.Bones[up],false);
@@ -576,10 +576,10 @@ namespace VectorLab.Research
             bool eats=q.Act==CityLife.Act.Table&&q.Eats,busy=rolls||down||atLid||q.Load==CityLife.Load.Box||q.Load==CityLife.Load.Cup||eats;if(busy&&(kind==TownPeople.Kind.Text||kind==TownPeople.Kind.Phone))kind=TownPeople.Kind.Idle;if(busy&&(!eats||q.Seat>.5))d.Calls=0;kind=Telephone(d,kind);double seat=q.SeatBefore+(q.Seat-q.SeatBefore)*alpha;
             double pace=down?0:q.Velocity.Length/d.Scale,seated=q.Act!=CityLife.Act.None||seat>0?seat:-1,gaze=(q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha)*(d.AtEar?1:1-d.Calls);Vector3 pelvis;bool near=away<NearPerson&&!rolls&&!q.InLift;
             if(rolls){pelvis=perched;facing=d.Bike.Root.transform.localRotation;}
-            else if(near)
+            else if(near||down&&q.Body!=null)
             {
                 if(d.Motion==null){d.Motion=new WalkerMotion(figures,d.Look,q.Look);double size=d.Scale;var them=q;d.Ground=(a,b)=>(SpatialCity.Height(a*size,b*size,out _,out _)+life.Floor(them,a*size,b*size))/size;}if(!d.Moving)d.Motion.Reset();
-                d.Motion.Limp=q.Hurt?.Limp??0;d.Motion.Lame=q.Lame;place.y=d.Motion.Pose(x/d.Scale,z/d.Scale,heading,stride,pace,clock+q.Look*3.7,q.Lying,q.Doing==CityLife.Doing.Rise,kind,seated,gaze,q.Doing==CityLife.Doing.Dodge,step,d.Ground,turns,out pelvis)*d.Scale;
+                d.Motion.Limp=q.Hurt?.Limp??0;d.Motion.Lame=q.Lame;if(down&&q.Body!=null){q.Body.Show(alpha,x,place.y,z,heading,turns,out pelvis);d.Motion.Follow(turns,pelvis,heading);near=true;}else place.y=d.Motion.Pose(x/d.Scale,z/d.Scale,heading,stride,pace,clock+q.Look*3.7,q.Lying,q.Doing==CityLife.Doing.Rise,kind,seated,gaze,q.Doing==CityLife.Doing.Dodge,step,d.Ground,turns,out pelvis)*d.Scale;
                 heading=d.Motion.Facing;facing=Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading)));
             }
             else if(pace>FootPose.RunFrom&&q.Lying<=0)PoseOf(d).Pose(stride,pace,clock+q.Look*3.7,0,turns,out pelvis);

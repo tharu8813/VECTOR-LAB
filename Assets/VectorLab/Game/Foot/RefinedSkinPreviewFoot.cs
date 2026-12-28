@@ -219,6 +219,7 @@ namespace VectorLab.Research
             StepWounds();if(foot==null)return;
             foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
+            foot.Flesh??=(who,ground)=>footView==null||Riding?null:footView.Flesh(who.Position.X,double.IsNaN(ground)?FootLevel(who.Position.X,who.Position.Z):ground,who.Position.Z,who.Heading);foot.Wetness=weather.Wetness;
             if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null){int came=foot.Landings;foot.Step(footWish,footRun,footWorld);if(foot.Landings!=came){footTread=(int)Math.Floor(foot.Stride*2+.04);footLed=false;FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,.5f);}}else if(foot.InAir)foot.Lift=foot.LiftBefore=0;footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below)cityLife?.OffFoot();else cityLife?.OnFoot(foot.Position,foot.Velocity);
             // In the first and last steps the feet of the recording are heard, else those of the round.
             bool led=foot.Steps!=null&&foot.Steps.Busy;int tread=led?foot.Steps.Treads:(int)Math.Floor(foot.Stride*2+.04);if(led!=footLed){footLed=led;footTread=tread;return;}
@@ -271,8 +272,9 @@ namespace VectorLab.Research
                 double rel=Math.IEEERemainder(heading-camHeading,2*Math.PI)*180/Math.PI;
                 if(Math.Abs(rel)<105){lookYaw=rel;lookPitch=Mathf.Clamp(footCamera.Pitch*.45f,-14,14);}
             }
-            RideLift();float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);
-            var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);
+            RideLift();footView.Body=foot.Body;float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);
+            // Down, the view stays over the hips, wherever the feet are.
+            var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);if(foot.Flesh!=null){float k=(float)Math.Min(1,lying);at.x+=(footView.Hip.x-at.x)*k;at.z+=(footView.Hip.z-at.z)*k;}
             ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround,footView.Eyes);
         }
         private bool viewInside;
