@@ -255,10 +255,10 @@ namespace VectorLab.Research
             foreach(var p in People){var t=p.Trip;if(t==null||t.Line!=run.Line.Id||t.From!=run.Next||t.Now>BusTrip.Part.Steps||t.Run!=null&&t.Run!=run)continue;if(t.Now==BusTrip.Part.Waits||t.Now==BusTrip.Part.Steps||t.Runs&&(p.Position-stop.Kerb).Length<60)return true;}
             return false;
         }
-        private TrafficErrand Into(BusStops.Stop s)
+        private TrafficErrand Into(BusStops.Stop s,double ahead)
         {
-            var l=World.Network.Lanes[s.Lane];var into=new List<TrafficVector>(Over(l,s.S-13,s.S-1.5,0,s.Off));into.Add(l.PointAt(s.S)+l.DirectionAt(s.S).Left*s.Off);var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(l,s.S+.8,s.S+13,s.Off,0));
-            return new TrafficErrand{Lane=l.Id,LeaveAt=s.S-13,BackAt=s.S+13,Stay=double.PositiveInfinity,Limit=5.5,In=into.ToArray(),Out=from.ToArray(),Purpose="Stop",Asked=true};
+            var l=World.Network.Lanes[s.Lane];var into=new List<TrafficVector>(Over(l,s.S-ahead,s.S-1.5,0,s.Off));into.Add(l.PointAt(s.S)+l.DirectionAt(s.S).Left*s.Off);var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(l,s.S+.8,s.S+13,s.Off,0));
+            return new TrafficErrand{Lane=l.Id,LeaveAt=s.S-ahead,BackAt=s.S+13,Stay=double.PositiveInfinity,Limit=5.5,In=into.ToArray(),Out=from.ToArray(),Purpose="Stop",Asked=true};
         }
         private void On(BusRun run){run.Next=(run.Next+1)%run.Line.Stops.Count;run.Bell=run.Pulls=run.Standing=run.Shuts=false;run.Car.Body.Driver?.Head(run.Stop.Lane);}
         private void Buses()
@@ -291,7 +291,10 @@ namespace VectorLab.Research
                 if(run.Front>0)Door(ref run.Front,false,1);if(run.Rear>0)Door(ref run.Rear,false,1);
                 if(body.Lane==stop.Lane)
                 {
-                    double left=stop.S-13-body.LaneDistance,brake=body.Speed*body.Speed/5+5;if(Calls(run,stop)&&left>0&&driver.Send(Into(stop))){run.Pulls=true;return;}
+                    double left=stop.S-13-body.LaneDistance,brake=body.Speed*body.Speed/5+5;
+                    // Late over to the kerb and slow: in on a shorter curve.
+                    double ahead=13;if(left<brake&&(body.Speed<3.2||driver.Changing)){ahead=9;left=stop.S-9-body.LaneDistance;brake=body.Speed*body.Speed/5+1.4;}
+                    if(Calls(run,stop)&&left>0&&driver.Send(Into(stop,ahead))){run.Pulls=true;return;}
                     // Nobody there and nobody rang, or no way in any more.
                     if(left<brake-1&&driver.Errand==null){if(Calls(run,stop)){if(left>-13&&body.Speed<2)return;BusStopsMissed++;}else BusStopsSkipped++;On(run);}
                     return;

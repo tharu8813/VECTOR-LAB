@@ -158,7 +158,7 @@ namespace VectorLab.Game.Traffic
         public void MovesUp(TrafficVector[] line){Errand.In=line;Errand.At=0;Errand.Now=TrafficErrand.Phase.In;}
         public bool Send(TrafficErrand errand)
         {
-            if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/(errand.Asked?5:3.4)+(errand.Asked?5:7))return false;
+            if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/(errand.Asked?5:3.4)+(!errand.Asked?7:Car.Speed<3.2?.6:5))return false;
             errand.Now=TrafficErrand.Phase.Ahead;Errand=errand;return true;
         }
         // From a stop in the lane itself they simply drive on, or round what stands before them. False when they have to pull out first.

@@ -40,8 +40,9 @@ namespace VectorLab.Research
         // Ten more or ten less; below the lowest it goes by the signs again.
         private void PilotFaster(int way)
         {
-            if(!Piloted||way==0)return;double unit=gameSettings.Mph?2.2369363:3.6,step=gameSettings.Mph?5:10,now=(cityLife.PilotPace>0?cityLife.PilotPace:cityLife.PilotLimit)*unit,to=Math.Round((now+way*step)/step)*step;
-            cityLife.PilotPace=to<step?0:Math.Min(to/unit,CityLife.PilotMost);Toast(UiIcon.Wheel,PlayerText("Pilot.Speed")+"  "+(cityLife.PilotPace>0?PilotSpeed+" "+SpeedUnit:PlayerText("Pilot.Signs")));
+            // The speed on the signs is one of the steps: there it goes by them again. Slower than the slowest stays the slowest.
+            if(!Piloted||way==0)return;double unit=gameSettings.Mph?2.2369363:3.6,step=gameSettings.Mph?5:10,signs=Math.Round(cityLife.PilotLimit*unit/step)*step,now=cityLife.PilotPace>0?cityLife.PilotPace*unit:signs,to=Math.Max(step,Math.Round((now+way*step)/step)*step);
+            cityLife.PilotPace=to==signs?0:Math.Min(to/unit,CityLife.PilotMost);Toast(UiIcon.Wheel,PlayerText("Pilot.Speed")+"  "+(cityLife.PilotPace>0?PilotSpeed+" "+SpeedUnit:PlayerText("Pilot.Signs")));
         }
         // Once a frame.
         private void StepAutopilot()
