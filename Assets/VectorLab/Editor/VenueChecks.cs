@@ -184,9 +184,9 @@ namespace VectorLab
                     {
                         y=SpatialCityScenery.Base;var from=e.At(lane,-2.2f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(e.Into.z,e.Into.x));float widest=0;double low=0;
                         bool Go(Vector3 to,float seconds,bool run=true){var goal=new Game.Traffic.TrafficVector(to.x,to.z);for(int i=0;i<seconds*120;i++){var d=goal-p.Position;if(d.Length<.2)return true;var world=y<-1.5?below:street;world.Gather(p.Position,nobody);p.Step(d.Normalized*(d.Length<1?Math.Max(.35,d.Length):1),run&&d.Length>3.5,world);double was=y;y=Ground(p.Position.X,p.Position.Z);widest=Math.Max(widest,(float)Math.Abs(y-was));low=Math.Min(low,y);}return false;}
-                        var way=ways.WayIn(e,0);bool there=Go(e.At(lane,SpatialCityEntrances.To),16);for(int i=3;i<way.Count&&there;i++)there=Go(r.At(way[i].x,way[i].z),30);there=there&&Go(r.At(7,2.2f),20)&&Go(gate.At,12);r.Local(p.Position.X,p.Position.Z,out float a,out float b);
+                        var way=ways.WayIn(e,0);bool there=Go(e.At(lane,SpatialCityEntrances.To),16);for(int i=3;i<way.Count&&there;i++)there=Go(r.At(way[i].x,way[i].z),30);there=there&&Go(r.At(11,2.2f),20)&&Go(gate.At,12);r.Local(p.Position.X,p.Position.Z,out float a,out float b);
                         if(!there||Math.Abs(y-level)>.03){bad+=F($"\n{name}, {lane:F1}: down only to {a:F1} {b:F1} at {y:F2} m");continue;}
-                        Go(r.At(7,2.2f),12);for(int i=way.Count-1;i>=3;i--)there=there&&Go(r.At(way[i].x,way[i].z),30);there=there&&Go(e.At(lane,SpatialCityEntrances.To),12)&&Go(from,20);
+                        Go(r.At(11,2.2f),12);for(int i=way.Count-1;i>=3;i--)there=there&&Go(r.At(way[i].x,way[i].z),30);there=there&&Go(e.At(lane,SpatialCityEntrances.To),12)&&Go(from,20);
                         if(!there||Math.Abs(y-SpatialCityScenery.Base)>.01)bad+=F($"\n{name}, {lane:F1}: up only to {p.Position.X:F1} {p.Position.Z:F1} at {y:F2} m");if(widest>.05f)bad+=F($"\n{name}, {lane:F1}: a drop of {widest:F2} m");
                         // Not through the walls beside the steps.
                         if(!there)continue;Go(e.At(lane,5),9);Go(e.At(lane>0?4:-4,5),3);e.Local(p.Position.X,p.Position.Z,out float side,out _);if(Math.Abs(side)>SpatialCityEntrances.Half)bad+=F($"\n{name} has no walls: {side:F2}");

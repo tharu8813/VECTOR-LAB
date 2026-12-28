@@ -74,7 +74,7 @@ namespace VectorLab.Research
             }
             // Yellow blocks from the stairs to the hall.
             float from=99,to=-99;foreach(var e in w.Exits){var foot=e.At(0,SpatialCityEntrances.End);w.Local(foot.x,foot.z,out float x,out float z);float mx=x;if(w.Station.Loose){mx=w.Spine(x<W*.5f);if(e.AlongZ)Blocks_(mx-.15f,mx+.15f,Math.Min(z,-wide*.5f-.15f),Math.Max(z,-wide*.5f+.15f));else Blocks_(Math.Min(x,mx),Math.Max(x,mx),z-.15f,z+.15f);}else if(e.Across){mx=e.Corridor;Blocks_(Math.Min(x,mx-.15f),Math.Max(x,mx+.15f),z-.15f,z+.15f);Blocks_(mx-.15f,mx+.15f,z+.15f,-wide*.5f-.15f);}else Blocks_(x-.15f,x+.15f,z,-wide*.5f-.15f);from=Math.Min(from,mx);to=Math.Max(to,mx);}
-            Blocks_(Math.Min(from,7.85f)-.15f,Math.Max(to,8.15f)+.15f,-wide*.5f-.15f,-wide*.5f+.15f);Blocks_(7.85f,8.15f,-wide*.5f+.15f,-.001f);
+            Blocks_(Math.Min(from,Lead)-.15f,Math.Max(to,Lead)+.15f,-wide*.5f-.15f,-wide*.5f+.15f);Blocks_(Lead-.15f,Lead+.15f,-wide*.5f+.15f,-.001f);
             // Over the corridor under the street, which exit it leads to.
             foreach(var e in w.Exits)if(e.Across){Put(e.Corridor,-wide-.05f,1);foreach(float s in new[]{-.9f,.9f})Box(s-.012f,s+.012f,2.72f,high,-.05f,-.026f,Ink(Steel));Exit_(-.78f,2.5f,0,.47f,e.Number);Plate(.26f,2.5f,0,1.42f,WayUp,1.3f,Graphite,.075f);}
             // Where two ways part, which exits lie on either side.
@@ -101,18 +101,18 @@ namespace VectorLab.Research
             {
                 // Seen from the gates the first ones lie to the right.
                 if(e.Item1.Count==0)continue;
-                bool right=e.Item2;Put(right?8.4f:19.0f,.02f,1);ghost=true;Plate(0,3.5f,.03f,1.9f,right?WayRight:WayLeft,1.3f);var list=e.Item1;for(int i=0;i<list.Count;i++)Exit_(right?-1.3f-(list.Count-1-i)*.56f:1.3f+i*.56f,3.5f,.04f,.5f,list[i]);ghost=false;
+                bool right=e.Item2;Put(right?11.8f:19.0f,.02f,1);ghost=true;Plate(0,3.5f,.03f,1.9f,right?WayRight:WayLeft,1.3f);var list=e.Item1;for(int i=0;i<list.Count;i++)Exit_(right?-1.3f-(list.Count-1-i)*.56f:1.3f+i*.56f,3.5f,.04f,.5f,list[i]);ghost=false;
             }
-            const float x_=3.6f;SideWall(true,0,D-.03f);Band(0,length);SideWall(false,0,D-.03f);Band(0,length);Back(0,StallsFrom);Band(0,length);Put(open0*.5f,.012f,1);Band(-open0*.5f,open0*.5f);
-            Gates(x_);
-            Hung(1.75f,9.3f,0,2.95f,2.6f,ToTrains);Hung(5.6f,4.4f,3,2.95f,1.8f,WayRight,WayLeft);
+            SideWall(true,0,D-.03f);Band(0,length);SideWall(false,0,D-.03f);Band(0,length);Back(0,StallsFrom);Band(0,length);Put(open0*.5f,.012f,1);Band(-open0*.5f,open0*.5f);
+            Gates();
+            Hung(1.75f,9.3f,0,2.95f,2.6f,ToTrains);Hung(9.3f,4.9f,3,2.95f,1.8f,WayRight,WayLeft);
             // Down in the well of the stairs.
             Put(.02f,StairEnd+2.6f,2);Plate(0,1.75f,.03f,2.6f,LineMap);
             // Machines in the back wall under boards of their own: tickets, and cards to fill.
             Put(10.8f,D-.02f,0);ghost=true;Box(-2.5f,2.5f,2.02f,2.52f,0,.42f,Ink(27),1,true);ghost=false;Label(0,2.27f,.43f,2.4f,35);
             for(int i=0;i<4;i++)Machine(9.0f+i*1.2f,i<3?Green:Orange,i+1,Use.TicketMachine,i);
             Put(14.75f,D-.02f,0);ghost=true;Box(-1.15f,1.15f,2.02f,2.52f,0,.42f,Ink(Orange),1,true);ghost=false;Plate(0,2.27f,.43f,2.1f,TopUpBoard,1.35f,Graphite,.01f);for(int i=0;i<2;i++)Machine(14.15f+i*1.2f,Orange,i+1,Use.TopUp,i);
-            Put(6.1f,D-.02f,0);Plate(0,1.72f,.03f,3.4f,LineMap);Put(17.0f,D-.02f,0);Plate(0,1.62f,.03f,1.45f,HowTo);
+            Put(4.4f,D-.02f,0);Plate(0,1.72f,.03f,3.4f,LineMap);Put(17.0f,D-.02f,0);Plate(0,1.62f,.03f,1.45f,HowTo);
             Counters();Toilets();Shops_();
             // The picture of the stop over the machines and along the way to the trains.
             Put(12.8f,D-.02f,0);Mural(-11.0f,-.4f,3.0f,3.72f);
@@ -122,7 +122,9 @@ namespace VectorLab.Research
             for(int i=0;i<5;i++)Pillar(8.2f+i*7.1f,8.0f,i%4);foreach(float x in new[]{11.8f,18.9f,26.0f}){Bank(x,7.6f,0,5,Steel);Bank(x,8.4f,1,5,Steel);}
             foreach(float x in new[]{13.2f,19.6f}){Put(x,D-.02f,0);Model("Camera",0,0,3.35f);}Put(19.0f,D-.02f,0);Model("Extinguisher",0,.22f);Model("Alarm",0,.012f,1.35f,null,1.3f);
             foreach(float x in new[]{17.8f,29.0f}){Put(x,9.4f,1);Round(0,0,0,.82f,.17f,.19f,Ink(26),Ink(Graphite),14);Round(.5f,0,0,.82f,.17f,.19f,Ink(DeepGreen),Ink(Graphite),14);}
-            Blocks_(7.85f,8.15f,.05f,4.275f);Blocks_(x_+.85f,8.15f,4.275f,4.575f);Blocks_(2.05f,x_-.85f,4.275f,4.575f);Blocks_(2.05f,2.35f,4.575f,9.05f);Blocks_(.15f,2.05f,8.75f,9.05f);
+            float w=GateLane(WideLane);Blocks_(Lead-.15f,Lead+.15f,.05f,w-.15f);Blocks_(GateX+.85f,Lead+.15f,w-.15f,w+.15f);Blocks_(2.05f,GateX-.85f,w-.15f,w+.15f);Blocks_(2.05f,2.35f,w+.15f,9.05f);Blocks_(.15f,2.05f,8.75f,9.05f);
+            // Behind the gates there is room to wait for somebody: a bench, bins and pictures on the wall.
+            Bank(4.6f,12.6f,0,4,Steel);foreach(int i in new[]{0,1}){Put(3.1f+i*2.4f,.012f,1);LightBox(0,1.52f,1.35f,sign+i);}Put(6.4f,D-.45f,0);Round(0,0,0,.82f,.17f,.19f,Ink(26),Ink(Graphite),14);
         }
         // The exits of this station on the right and on the left of somebody who comes from the gates.
         private List<(List<int>,bool)> Numbers()
@@ -130,28 +132,63 @@ namespace VectorLab.Research
             var right=new List<int>();var far=new List<int>();foreach(var w in SpatialCityEntrances.Ways)if(MetroLine.Stop(w.Station)==sign)foreach(var e in w.Exits){w.Local(e.X,e.Z,out float x,out _);if(e.Across)x=e.Corridor;(x<(w.Station.Loose?W*.5f:12)?right:far).Add(e.Number);}
             return new List<(List<int>,bool)>{(right,true),(far,false)};
         }
-        // The fence with its gates; behind it the stairs go down to the trains.
-        private void Gates(float x)
+        // Where the line of the gates lies, the middles of its cases and which lanes lie between them: two lead in, two lead out,
+        // and the wide one, for wheelchairs, prams and those who follow the yellow blocks, does both.
+        public const float GateX=7.0f,GateLong=.8f,CaseHalf=.11f,Lead=9.5f;
+        public const int GateLanes=5,WideLane=4;
+        public static readonly float[] GateCases={2.35f,3.30f,4.25f,5.20f,6.15f,7.40f};
+        public static float GateLane(int i)=>(GateCases[i]+GateCases[i+1])*.5f;
+        // From the middle of a lane to the case on either side.
+        public static float GateRoom(int i)=>(GateCases[i+1]-GateCases[i])*.5f-CaseHalf;
+        public static bool GateLeads(int i,bool inwards)=>i==WideLane||(i<2)==inwards;
+        // The fence with its gates; behind it is room to stand, and then the stairs go down to the trains.
+        private void Gates()
         {
-            float[] gates={3.0f,3.95f,4.9f,5.85f};
-            void Fence(float z0,float z1){Put(x,(z0+z1)*.5f,2);float a=(z1-z0)*.5f;Solid(-a,a,0,1.2f,-.03f,.03f);ghost=true;Box(-a,a,1.10f,1.16f,-.035f,.035f,Ink(Steel));Box(-a,a,.06f,.10f,-.02f,.02f,Ink(Steel));int n=Math.Max(1,(int)(a*2/.13f));for(int i=0;i<=n;i++){float q=-a+a*2*i/n;float r=i%9==0||i==n?.022f:.008f;Box(q-r,q+r,i%9==0||i==n?0:.1f,1.10f,-r,r,Ink(Steel));}ghost=false;}
-            Fence(.05f,2.88f);Fence(5.97f,D-.05f);
-            for(int i=0;i<4;i++)
+            const float x=GateX,h=CaseHalf;float first=GateCases[0]-.23f,last=GateCases[GateLanes]+.22f;
+            // Panels between posts, with a strip in the colour of the line and a rail of steel.
+            void Fence(float z0,float z1)
             {
-                // Cases of steel with a dark top, a field for the card at either end and light that tells who may pass.
-                Put(x,gates[i],2);Solid(-.12f,.12f,0,1.02f,-.8f,.8f);ghost=true;Box(-.12f,.12f,.06f,.94f,-.8f,.8f,Ink(Silver),Ink(White));Box(-.10f,.10f,0,.06f,-.74f,.74f,Ink(Graphite));Box(-.125f,.125f,.94f,1.0f,-.82f,.82f,Ink(Black),Ink(Graphite));Box(-.121f,.121f,.62f,.70f,-.78f,.78f,Ink(27));
-                foreach(int e in new[]{0,1})
+                Put(x,(z0+z1)*.5f,2);float a=(z1-z0)*.5f;Solid(-a,a,0,1.2f,-.03f,.03f);ghost=true;int n=Math.Max(1,(int)Math.Round(a*2/1.3f));float each=a*2/n;
+                for(int i=0;i<=n;i++){float q=-a+each*i;Box(q-.022f,q+.022f,0,1.12f,-.022f,.022f,Ink(Steel));if(i==n)break;Box(q+.05f,q+each-.05f,.12f,.90f,-.010f,.010f,Ink(White),1,true);Box(q+.05f,q+each-.05f,.70f,.76f,-.0125f,.0125f,Ink(27));Box(q+.022f,q+each-.022f,.98f,1.0f,-.008f,.008f,Ink(Steel),1,true);}
+                Box(-a-.02f,a+.02f,1.12f,1.17f,-.032f,.032f,Ink(Silver),1,true);ghost=false;
+            }
+            Fence(.05f,first);Fence(last,D-.05f);
+            // A dark field in the floor under all of them.
+            Put(0,0,1);o=Vector3.zero;along=Vector3.right;out_=Vector3.forward;ghost=true;Front3(x-1.15f,x+1.15f,first,last,.005f,Ink(Graphite),.9f);ghost=false;
+            for(int i=0;i<=GateLanes;i++)
+            {
+                // Slim cases of steel, round at both ends, with a top of black glass and a line of light along either side.
+                float z=GateCases[i];Put(x,z,2);Solid(-h,h,0,1.02f,-GateLong,GateLong);ghost=true;const float l=GateLong-h;Box(-.08f,.08f,0,.07f,-l,l,Ink(Black));Box(-h,h,.07f,.90f,-l,l,Ink(Silver));Box(-h-.008f,h+.008f,.90f,.94f,-l,l,Ink(Black));
+                foreach(float e in new[]{-l,l}){Round(0,e,0,.07f,.08f,.08f,Ink(Black),Ink(Black),14);Round(0,e,.07f,.90f,h,h,Ink(Silver),Ink(Silver),18);Round(0,e,.90f,.94f,h+.008f,h+.008f,Ink(Black),Ink(Black),18);}
+                foreach(int d in new[]{0,1})
                 {
-                    Put(x,gates[i],2+e);bool enter=i<3&&(e==0?i<2:i==2);if(e==1&&i>0)enter=i==3;Front(-.07f,.07f,.72f,.86f,.804f,Ink(enter?Green:Red),1,1.8f);
-                    // The field looks up at the hand.
-                    var c=P(0,1.004f,.58f);var u=along*.085f;var v=out_*.11f;Face(c-u-v,c-u+v,c+u+v,c+u-v,Vector3.up,Ink(26),1,1.7f);u*=.45f;v*=.45f;c+=Vector3.up*.002f;Face(c-u-v,c-u+v,c+u+v,c+u-v,Vector3.up,Ink(White),1,1.6f);
+                    // The end cases look at the fence on one side.
+                    if(d==0&&i==0||d==1&&i==GateLanes)continue;int lane=d==0?i-1:i;Put(x,z+(d==0?-h:h),d);Front(-.60f,.60f,.16f,.74f,.003f,Ink(Graphite),1.1f);Front(-.60f,.60f,.44f,.46f,.005f,Ink(27),1.2f);Front(-l,l,.80f,.825f,.004f,Ink(lane==WideLane?Cold:Green),1,1.9f);
+                }
+                foreach(bool inwards in new[]{true,false})
+                {
+                    // Whoever comes to a lane has its case on the right.
+                    int lane=inwards?i-1:i;if(lane<0||lane>=GateLanes)continue;bool leads=GateLeads(lane,inwards);Put(x,z,inwards?2:3);
+                    Box(-.075f,.075f,.46f,.72f,GateLong-.03f,GateLong+.012f,Ink(Black));if(leads)Arrow(0,.59f,GateLong+.016f,.085f,Green);else{Front(-.055f,.055f,.535f,.645f,GateLong+.015f,Ink(Red),1,1.7f);Front(-.04f,.04f,.578f,.602f,GateLong+.018f,Ink(White),1,1.9f);}
+                    if(leads)Reader();
                 }
                 ghost=false;
             }
-            for(int i=0;i<3;i++){float z=(gates[i]+gates[i+1])*.5f;Points.Add(new Point(i==2?Use.GateOut:Use.GateIn,new Vector3(i==2?x-1.0f:x+1.0f,0,z),i==2?Vector3.right:Vector3.left,i));}
-            // A beam over them says which one to take.
-            Put(x,4.425f,2);ghost=true;Box(-1.62f,1.62f,2.26f,2.62f,-.09f,.09f,Ink(Graphite),1,true);foreach(float s in new[]{-1.5f,0,1.5f})Box(s-.02f,s+.02f,2.62f,Tall,-.02f,.02f,Ink(Steel));ghost=false;
-            for(int i=0;i<3;i++){float z=(gates[i]+gates[i+1])*.5f;Put(x,z,2);Plate(0,2.44f,.10f,.88f,i==2?NoEntry:GateIn_,1.5f,Graphite,.01f);Put(x,z,3);Plate(0,2.44f,.10f,.88f,i==2?GateOut_:NoEntry,1.5f,Graphite,.01f);}
+            for(int i=0;i<GateLanes;i++)foreach(bool inwards in new[]{true,false})if(GateLeads(i,inwards))Points.Add(new Point(inwards?Use.GateIn:Use.GateOut,new Vector3(x+(inwards?1.05f:-1.05f),0,GateLane(i)),inwards?Vector3.left:Vector3.right,i));
+            // A frame over them all says which one to take, and gives light to the lanes.
+            Put(x,(first+last)*.5f,2);float w=(last-first)*.5f;ghost=true;foreach(float s in new[]{-w,w})Box(s-.05f,s+.05f,0,2.32f,-.07f,.07f,Ink(Graphite));Box(-w-.05f,w+.05f,2.32f,2.72f,-.10f,.10f,Ink(Graphite),1,true);Box(-w-.055f,w+.055f,2.72f,2.77f,-.105f,.105f,Ink(27));foreach(float s in new[]{-w+.4f,w-.4f})Box(s-.02f,s+.02f,2.77f,Tall,-.02f,.02f,Ink(Steel));
+            Face(P(-w+.1f,2.317f,-.05f),P(-w+.1f,2.317f,.05f),P(w-.1f,2.317f,.05f),P(w-.1f,2.317f,-.05f),Vector3.down,Ink(Cold),1,1.9f);ghost=false;
+            for(int i=0;i<GateLanes;i++)foreach(bool inwards in new[]{true,false}){Put(x,GateLane(i),inwards?2:3);Plate(0,2.52f,.112f,.88f,!GateLeads(i,inwards)?NoEntry:inwards?GateIn_:GateOut_,1.5f,Graphite,.01f);}
+        }
+        // An arrow that points ahead, for somebody who looks at it.
+        private void Arrow(float a,float y,float w,float size,int ink)
+        {Front(a-size*.14f,a+size*.14f,y-size,y+size*.1f,w,Ink(ink),1,1.9f);foreach(float s in new[]{-1f,1f})Face(P(a,y+size,w),P(a,y+size*.55f,w),P(a+s*size*.75f,y-size*.2f,w),P(a+s*size*.75f,y+size*.25f,w),out_,Ink(ink),1,1.9f);}
+        // Where one holds the card: a wedge that leans towards the hand, with a ring of light.
+        private void Reader()
+        {
+            const float a=.085f,w0=.30f,w1=.66f,y0=1.055f,y1=.955f;var n=(out_*(y0-y1)+Vector3.up*(w1-w0)).normalized;Vector3 S(float b,float t,float up=0)=>P(b,y0+(y1-y0)*t,w0+(w1-w0)*t)+n*up;void Pad(float b,float t0,float t1,float up,int ink,float glow)=>Face(S(-b,t0,up),S(-b,t1,up),S(b,t1,up),S(b,t0,up),n,Ink(ink),1,glow);
+            Pad(a,0,1,0,Black,-1);Face(P(-a,.94f,w0),P(-a,y0,w0),P(a,y0,w0),P(a,.94f,w0),out_*-1,Ink(Graphite),1);Face(P(-a,.94f,w1),P(-a,y1,w1),P(a,y1,w1),P(a,.94f,w1),out_,Ink(Graphite),1);foreach(float s in new[]{-a,a})Face(P(s,.94f,w0),P(s,y0,w0),P(s,y1,w1),P(s,.94f,w1),along*Math.Sign(s),Ink(Graphite),1);
+            Pad(.066f,.46f,.90f,.0015f,26,1.7f);Pad(.052f,.52f,.84f,.003f,Black,-1);Pad(.022f,.62f,.74f,.0045f,White,1.7f);Pad(.066f,.08f,.36f,.0015f,Green,1.3f);
         }
         private void Machine(float x,int ink,int number,Use what,int arg)
         {
@@ -203,7 +240,7 @@ namespace VectorLab.Research
             Counter(.4f,1.95f,-.3f,.3f,6,11,1.0f);Person(32.7f,13.65f,ToStreet,TownPeople.Kind.Idle,true);
             // Coffee, and rice cakes with noodles; both take orders at a kiosk too.
             Serve(33.8f,37.65f,13.3f,6,11,40);Kiosk(34.2f,11.25f,0,Use.Kiosk,0,Black);Serve(38.0f,41.8f,13.3f,12,10,41);Kiosk(38.4f,11.25f,0,Use.Kiosk,1,White);
-            Table(35.9f,10.0f,.78f,.68f,11,false);Table(40.1f,10.0f,.9f,.7f,11,true);Tray(W-.36f,10.2f,3);
+            Table(35.9f,10.0f,.78f,.68f,11,false);Table(40.1f,10.0f,.9f,.7f,11,true);Table(32.0f,9.3f,.78f,.68f,11,false);Table(34.0f,8.0f,.78f,.68f,11,false);Table(38.9f,7.9f,.9f,.7f,11,true);Tray(W-.36f,10.2f,3);
         }
     }
 }

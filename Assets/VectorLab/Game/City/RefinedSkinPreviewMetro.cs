@@ -20,6 +20,7 @@ namespace VectorLab.Research
         private System.Threading.Tasks.Task<List<(SpatialDrivingRoadPreset.SurfaceMesh Mesh,Vector3 Middle)>> tunnelWork;
         private MetroTrack metro;
         private MetroLife metroLife;
+        private System.Threading.Tasks.Task<MetroLife> metroLifeWork;
         // Seconds the trains were held up so that nobody is caught in a door.
         private double metroHeld,metroStepped;
         private int stopNear=-1;
@@ -52,11 +53,12 @@ namespace VectorLab.Research
                     var r=indoor.Rooms[1];r.Local(foot.Position.X,foot.Position.Z,out float a,out float b);
                     if(b>r.D-MetroLine.Edge+.12f){rideStop=stop;rideTrain=metro.Last(stop,MetroNow);rideCar=Mathf.Clamp((int)((a-r.W*.5f)/MetroLine.Car+MetroLine.Cars*.5f),0,MetroLine.Cars-1);rideSaid=-1;indoor=Wagon_(stop,rideCar);footWorld.House=indoor;inRoom=0;StepRide();}
                 }
-                if(!Riding){int near=stop;for(int i=0;i<3;i++){var f=flaps[i];if(f==null||metroLife==null||walkTo!=null)continue;bool pass=metroLife.AtGate(near,i);if(f.activeSelf==pass)f.SetActive(!pass);}}
+                if(!Riding)StepGates(stop);
             }
             if(metroLife==null)
             {
-                metroLife=new MetroLife(metro,MetroNow);metroStepped=MetroNow;cityLife?.WentDown.Clear();
+                // Worked out beside the game: where one can walk in six stations.
+                if(metroLifeWork==null){var track=metro;double now_=MetroNow;var view=cityView;int first=there?metro.Stop(site):-1;metroLifeWork=System.Threading.Tasks.Task.Run(()=>new MetroLife(track,now_,5,view.IsWoman,first));}if(!metroLifeWork.IsCompleted)return;var made=metroLifeWork;metroLifeWork=null;if(made.IsFaulted)Debug.LogException(made.Exception);metroLife=made.IsFaulted||made.Result.Track!=metro?new MetroLife(metro,MetroNow,5,cityView.IsWoman):made.Result;metroStepped=MetroNow;cityLife?.WentDown.Clear();
                 // Those who leave go on in the street; those who come from there are the ones one saw on the stairs.
                 var stops=metro.Stops;metroLife.Up=(stop,x,z,heading,look)=>{var s=stops[stop];var from=s.At((float)x,(float)z);var e=SpatialCityEntrances.Near(from.x,from.z,9)??SpatialCityEntrances.Exit(s,1);var at=e.At(0,-.7f);var way=e.Into*-1;cityLife?.ComeUp(new TrafficVector(at.x,at.z),Math.Atan2(way.z,way.x),look);};
             }
