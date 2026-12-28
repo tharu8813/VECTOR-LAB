@@ -29,8 +29,8 @@ namespace VectorLab.Research
             if(Riding){metro.Train(rideTrain,time,out int at,out double since,out _);here=at==stop&&since<MetroLine.Stands+.5;}
             bool Now(double at)=>gain>0&&here&&before>=0&&(before<=u?before<at&&u>=at:at>before||at<=u);
             if(!Riding&&Now(round-15)){TrainNoise(TrainSounds.Noise.Comes,.42f*gain);if(Below)Announce(MetroSay.Comes,(stop+1)%MetroLine.Count);}
-            if(Now(.12))TrainNoise(TrainSounds.Noise.Air,(Riding?.30f:.40f)*gain);if(Now(.35))TrainNoise(TrainSounds.Noise.Bell,(Riding?.30f:.24f)*gain);if(Now(MetroLine.Opens-.05))TrainNoise(TrainSounds.Noise.Open,.62f*gain);
-            if(Now(MetroLine.Shuts-3.4)&&(Riding||Below))Announce(MetroSay.Shuts,stop);if(Now(MetroLine.Shuts-1.5))TrainNoise(TrainSounds.Noise.Warns,(Riding?.36f:.28f)*gain);if(Now(MetroLine.Shuts))TrainNoise(TrainSounds.Noise.Shut,.70f*gain);if(Now(MetroLine.Stands-.7))TrainNoise(TrainSounds.Noise.Air,.18f*gain);
+            if(Now(.12))TrainNoise(TrainSounds.Noise.Air,(Riding?.30f:.40f)*gain);if(Now(.35))TrainNoise(TrainSounds.Noise.Bell,(Riding?.30f:.24f)*gain);if(Now(MetroLine.Opens-.05))TrainNoise(TrainSounds.Noise.Open,.62f*gain);if(Now(MetroLine.Opens-.12))TrainNoise(TrainSounds.Noise.ScreenOpen,(Riding?.12f:.50f)*gain);
+            if(Now(MetroLine.Shuts-3.4)&&(Riding||Below))Announce(MetroSay.Shuts,stop);if(Now(MetroLine.Shuts-1.5))TrainNoise(TrainSounds.Noise.Warns,(Riding?.36f:.28f)*gain);if(Now(MetroLine.Shuts))TrainNoise(TrainSounds.Noise.Shut,.70f*gain);if(Now(MetroLine.Shuts-.85))TrainNoise(TrainSounds.Noise.ScreenShut,(Riding?.12f:.50f)*gain);if(Riding&&Now(MetroLine.Stands+.12))TrainNoise(TrainSounds.Noise.Jolt,.34f*gain);if(Now(MetroLine.Stands-.7))TrainNoise(TrainSounds.Noise.Air,.18f*gain);
             if(soundMuted||Application.isBatchMode||!running){QuietTrains(false);return;}
             if(trainSynth==null)
             {
