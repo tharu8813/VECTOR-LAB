@@ -327,6 +327,7 @@ namespace VectorLab.Research
             return d;
         }
         private int Number(int look){int number=look*7%figures.People.Length;return number==PlayersOwn?(number+1)%figures.People.Length:number;}
+        public bool IsWoman(int look)=>figures!=null&&figures.People[Number(look)].Woman;
         private DrawnPerson Show(CityLife.Person person)
         {
             int number=Number(person.Look);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);int key=number*3+set.Clothes;

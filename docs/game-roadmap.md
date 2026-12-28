@@ -379,7 +379,9 @@
   - 객차 사이는 주름 통로로 걸어서 지나간다. 굽은 선로에서도 통로가 휜다.
   - 안내 방송(`RefinedSkinPreviewMetroSound`)은 내비게이션과 다른 낮은 목소리다. Windows 음성을 낮추고 스피커 소리로 바꾼다(`TrainVoice`). 한국어 음성이 없는 컴퓨터에서는 글로만 나온다.
   - 소리: `TrainSynth`가 속도와 가속에서 인버터, 기어, 레일 이음매, 제동, 굽은 선로 소리를 만든다. 문, 공기, 신호음은 `TrainSounds`다. 녹음한 소리는 쓰지 않는다.
-  - 검사 `metro-train`(같은 면에 겹친 조각과 빛), `metro-walk`, `metro-sounds`, `town-stairs`. 사진은 `-vector-render-city-venues 폴더 metro`.
+  - 개찰구는 계단 난간에서 약 4.6 m 떨어져 있다(`ShopRooms.GateX`). 통로 다섯 개 가운데 둘은 들어가는 길, 둘은 나오는 길이고, 점자블록이 이어지는 넓은 통로는 양쪽으로 쓴다. 문짝은 카드를 대는 사람 앞에서 열리고 지나가면 닫힌다(`RefinedSkinPreviewMetroGates`).
+  - 역 안 시민(`MetroLife`, `MetroErrands`)은 저마다 볼일을 0~3개 갖고 내려온다. 승차권 발매, 교통카드 충전, 안내 데스크 질문, 화장실과 손 씻기, 편의점과 빵집, 카페와 분식집 식사, ATM, 보관함, 노선도, 벤치다. 셋에 하나쯤은 일행과 함께 와서 이야기하고 같은 식탁에 앉는다. 승강장에서는 벤치에 앉거나 서서 기다리다가 열차가 가까워지면 줄을 선다. 길은 방의 실제 물건에서 만든 빈자리 지도로 찾는다(`MetroWays`).
+  - 검사 `metro-train`(같은 면에 겹친 조각과 빛), `metro-people`(두 도시에서 15분 동안 역 안 시민), `metro-walk`, `metro-sounds`, `town-stairs`. 사진은 `-vector-render-city-venues 폴더 metro`, 개찰구와 시민은 `passengers`.
 - **지하철 출입구와 지하 지도(2026-12-27)**
   - Seoul 큰 교차로의 출입구 8곳으로 실제로 걸어 내려간다(`SpatialCityEntrances`). 차는 기둥에 막혀 들어가지 못한다.
   - 계단, 통로, 대합실, 승강장이 순간이동 없이 하나로 이어진 공간이다(2026-12-28). 서율중앙역은 큰 교차로 바로 아래에 있고 출구 8곳이 통로로 대합실에 이어진다. 다른 역은 출구가 두 곳이다.
