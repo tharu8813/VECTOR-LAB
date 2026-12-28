@@ -119,7 +119,7 @@ namespace VectorLab.Research
             if(there)
             {
                 if(r.Driver!=null&&r.DriverLook!=car.Who){Drop(ref r.Driver);Drop(ref r.Beside);}
-                if(r.Driver==null){if(newRiders++>0)return;r.Driver=Seated(car.Who,r);r.DriverLook=car.Who;}
+                if(r.Driver==null){if(newRiders++>0)return;r.Driver=Seated(car.Who,r,car.Unit);r.DriverLook=car.Who;}
                 r.Hands.Step(step,r.Turned);
                 // Those who hardly move need no new pose every time.
                 if(r.Fresh||t>0||away<12||(turn+number)%4==0)
@@ -131,7 +131,7 @@ namespace VectorLab.Research
             }
             if(!car.Owned&&car.Company)
             {
-                if(r.Beside==null){if(newRiders++>0)return;r.Beside=Seated(car.Who+5,r);}
+                if(r.Beside==null){if(newRiders++>0)return;r.Beside=Seated(car.Who+5,r,car.Unit);}
                 if(r.Fresh||away<9||(turn+number)%4==1)
                 {
                     // Sits like the driver, the hands in the lap or at a telephone.
@@ -167,9 +167,9 @@ namespace VectorLab.Research
         }
         private void Shut(DrawnCar d){d.Riding.Open=false;d.Riding.Door.enabled=false;foreach(var l in d.Riding.Lids)l?.Root.gameObject.SetActive(false);d.Level=-1;}
         private static void Drop(ref DrawnPerson who){if(who==null)return;UnityEngine.Object.Destroy(who.Root);who=null;}
-        private DrawnPerson Seated(int look,Riding r)
+        private DrawnPerson Seated(int look,Riding r,CityLife.Unit crew=null)
         {
-            var who=Show(new CityLife.Person{Look=look,Even=true});who.Root.transform.SetParent(r.Root.transform,false);who.Renderer.shadowCastingMode=ShadowCastingMode.Off;who.Root.name="Rider";r.Fresh=true;return who;
+            var who=Show(new CityLife.Person{Look=look,Even=true,Crew=crew});who.Root.transform.SetParent(r.Root.transform,false);who.Renderer.shadowCastingMode=ShadowCastingMode.Off;who.Root.name="Rider";r.Fresh=true;return who;
         }
         private CarBoarding WayOf(int look)
         {

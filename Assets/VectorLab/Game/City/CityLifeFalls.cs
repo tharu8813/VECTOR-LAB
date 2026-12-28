@@ -76,7 +76,7 @@ namespace VectorLab.Research
         public bool Bump(Person p,TrafficVector push,TrafficVector from)
         {
             if(p.Within||p.Tours||p.Body!=null||p.Act==Act.Away||p.Doing==Doing.Down||p.Doing==Doing.Rise||p.Doing==Doing.Aboard||p.Seat>0||p.Bike!=null&&p.Bike.On||p.Cab!=null)return false;
-            var way=p.HeadingBefore;p.HeadingBefore=p.Heading;if(!Tumble(p,p.Velocity,push)){p.HeadingBefore=way;return false;}if(p.Act!=Act.None)End(p);p.Doing=Doing.Down;p.Since=0;p.Velocity=push;p.Angry=true;p.Blames=from;Bumps++;Register(p,true);return true;
+            var way=p.HeadingBefore;p.HeadingBefore=p.Heading;if(!Tumble(p,p.Velocity,push)){p.HeadingBefore=way;return false;}if(p.Act!=Act.None)End(p);p.Doing=Doing.Down;p.Since=0;p.Velocity=push;p.Angry=true;p.Blames=from;if(footOut&&(from-footAt).SquareLength<4)Harms(null,p,false);Bumps++;Register(p,true);return true;
         }
     }
 }

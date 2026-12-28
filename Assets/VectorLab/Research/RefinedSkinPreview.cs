@@ -2071,7 +2071,7 @@ namespace VectorLab.Research
                 headlights[i].transform.localRotation=Quaternion.LookRotation(forward-up*(i<2?.13f:high?.012f:.038f),up);
             }
         }
-        private void OnDestroy(){carWorker?.Dispose();carWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();DaytimeRenderer?.Release();}
+        private void OnDestroy(){carWorker?.Dispose();carWorker=null;ForgetTown();radio.Dispose();ReleaseTv();CloseEyes();ReleaseMenu();ReleaseFootSounds();ReleaseDispatch();ReleasePhone();DaytimeRenderer?.Release();}
         private void LateUpdate()
         {
             FrameMarkers.Took("update");VideoMemory.Spare();MemoryPace.Step(drivingMode&&running&&!failed&&!BuildingScene&&Time.timeScale>0&&(menu==null||!menu.Open),Mathf.Abs(DrivingForwardSpeed)+(OnFoot?1:0),Time.unscaledDeltaTime);
@@ -2391,6 +2391,7 @@ namespace VectorLab.Research
                 visit=Array.IndexOf(args,"-vector-render-city-venues");if(visit>=0)yield return VenuesCheck(args[visit+1],args[visit+2]);
                 visit=Array.IndexOf(args,"-vector-render-city-people");if(visit>=0)yield return PeopleCheck(args[visit+1],args[visit+2],visit+3<args.Length&&double.TryParse(args[visit+3],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double at)?at:15);
                 visit=Array.IndexOf(args,"-vector-render-city-drivers");if(visit>=0)yield return DriversCheck(args[visit+1]);
+                visit=Array.IndexOf(args,"-vector-render-city-phone");if(visit>=0){soundMuted=true;AudioListener.volume=0;QualitySettings.vSyncCount=0;menuCheck=true;motion.Still=false;RunPreview();yield return PhoneCheck(args[visit+1]);if(menuCheckError!=null)Debug.LogError("VECTOR LAB PHONE CHECK FAIL | "+menuCheckError);Application.Quit(failed||menuCheckError!=null?1:0);yield break;}
                 if(said(1)&&said(2)&&said(7))
                 {cityEye=new Vector3(Number(2),Number(3),Number(4));cityAim=new Vector3(Number(5),Number(6),Number(7));cityFixed=true;}
             }
@@ -3196,7 +3197,7 @@ namespace VectorLab.Research
             if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
             trackMarkMaterials=null;track=null;driftMetrics=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
-            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife=null;
+            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife=null;ForgetServices();
             foreach(var mesh in mapMeshes)if(mesh!=null)Destroy(mesh);mapMeshes.Clear();
             foreach(var material in mapMaterials)if(material!=null)Destroy(material);mapMaterials.Clear();
             if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;

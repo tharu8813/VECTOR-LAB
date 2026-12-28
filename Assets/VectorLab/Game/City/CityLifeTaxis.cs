@@ -21,7 +21,7 @@ namespace VectorLab.Research
             public Ride_ Fare;
             // On the way up to wait there; and which place in the row it has, 0 in front.
             internal bool Up;internal int Rank=-1;
-            internal bool Hired=>Fare!=null||Up||Rank>=0||Bus!=null;
+            internal bool Hired=>Fare!=null||Up||Rank>=0||Bus!=null||Unit!=null||Called;
         }
         public sealed partial class Person{public Car Cab;}
         // The seat behind the one beside the driver, from that one.
@@ -59,7 +59,7 @@ namespace VectorLab.Research
         {
             if(Now(40)&&calls!=null)Call();if(!Now(10)||calls==null)return;int busy=0,waits=0,up=0;foreach(var car in Cars)
             {
-                if(car.Owned||car.Kind!=Kind.Taxi&&car.Fare==null)continue;if(car.Kind!=Kind.Taxi){if(!car.Loose)Drives(car);continue;}if(car.Loose){car.Up=false;if(car.Rank>=0){rank[car.Rank]=null;car.Rank=-1;}}
+                if(car.Unit!=null||car.Called||car.Owned||car.Kind!=Kind.Taxi&&car.Fare==null)continue;if(car.Kind!=Kind.Taxi){if(!car.Loose)Drives(car);continue;}if(car.Loose){car.Up=false;if(car.Rank>=0){rank[car.Rank]=null;car.Rank=-1;}}
                 if(car.Fare!=null){busy++;if(car.Fare.Now==Ride_.Part.Comes)waits++;if(car.Fare.Top)up++;}else if(car.Up)up++;if(!car.Loose)Drives(car);
             }
             int full=0;foreach(var car in rank)if(car!=null)full++;
@@ -75,7 +75,7 @@ namespace VectorLab.Research
         }
         // Where a taxi can stop ahead on its lane: three free bays in a row, or close to the kerb where nobody may park.
         // The way in and out is laid only for the one that is chosen.
-        private struct Halt{public RoadLane Lane;public double S,Off,Middle;public TrafficVector Stop,Along;public int Bay;}
+        internal struct Halt{public RoadLane Lane;public double S,Off,Middle;public TrafficVector Stop,Along;public int Bay;}
         private readonly List<Halt> halts=new List<Halt>();
         private bool Kerbed(RoadLane l)=>!l.IsConnector&&l.Right<0&&l.Left>=0&&l.Length>62&&!spotsOf.ContainsKey(l.Id);
         private List<Halt> Halts(Car car,RoadLane lane)
