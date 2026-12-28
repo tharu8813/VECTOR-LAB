@@ -34,7 +34,10 @@ namespace VectorLab.Research
                 new Site(19,61,SpatialCity.PavementWidth,true),new Site(20,-107,SpatialCity.PavementWidth,false),new Site(15,67,SpatialCity.NarrowPavement,false),
                 // One within a short walk of every quarter with shops, and of the large park.
                 new Site(2,-224,SpatialCity.PavementWidth,false),new Site(17,-206,SpatialCity.PavementWidth,false),new Site(17,264,SpatialCity.PavementWidth,false),new Site(20,176,SpatialCity.PavementWidth,false),
-                new Site(22,-16,SpatialCity.PavementWidth,false),new Site(20,349,SpatialCity.PavementWidth,false)}:
+                new Site(22,-16,SpatialCity.PavementWidth,false),new Site(20,349,SpatialCity.PavementWidth,false),
+                // Round the new centre in the east.
+                new Site(24,171,SpatialCity.PavementWidth,true),new Site(23,171,SpatialCity.PavementWidth,false),new Site(27,-203,SpatialCity.PavementWidth,true),new Site(28,-107,SpatialCity.PavementWidth,false),
+                new Site(29,15,SpatialCity.PavementWidth,false),new Site(24,348,SpatialCity.PavementWidth,false)}:
             new[]{new Site(9,-130,SpatialCity.PavementWidth,true),new Site(9,-5,SpatialCity.PavementWidth,false),new Site(10,-130,SpatialCity.PavementWidth,false),new Site(5,-100,SpatialCity.NarrowPavement,false)};
         public static Site[] Sites{get;private set;}=Lie();
         private static Site[] towers=Array.FindAll(Sites,s=>s.Tall);

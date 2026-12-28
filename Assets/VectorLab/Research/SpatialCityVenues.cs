@@ -147,6 +147,8 @@ namespace VectorLab.Research
             foreach(var s in SpatialCityStation.Sites)if(x1>s.X0-room&&x0<s.Edge+room&&z1>s.Z0-room&&z0<s.Z1+room)return true;
             foreach(var s in SpatialCityParking.Sites)if(x1>s.X0-room&&x0<s.Edge+room&&z1>s.Middle-s.Half-room&&z0<s.Middle+s.Half+room)return true;return false;
         }
+        // Schools do not stand among the shops.
+        public static bool Taught(Sort sort)=>sort==Sort.School||sort==Sort.Middle||sort==Sort.High||sort==Sort.University;
         private static bool Apart(double x,double z,double y,double w)=>Math.Abs(x-y)<w;
         private static Site[] Lie()
         {
@@ -158,25 +160,33 @@ namespace VectorLab.Research
                 // Once round the city against the clock, each at a corner with crossings, where the way from shops and homes is shortest.
                 ?new[]{(0,-200,2),(311,-132,2),(953,-132,2),(1262,75,1),(658,277,3),(-289,-132,2)}
                 :new[]{(0,-160,2),(340,-170,2),(490,80,1),(120,260,3),(-310,260,3),(-460,0,0)};
-            // The line is laid first in the city, and everything else around it.
+            // The schools have grounds of their own; the line is laid next in the city, and everything else around it.
+            foreach(var c in SpatialCitySchools.Lay())Campus(c);
             if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Count;turn++)Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
-            for(int turn=0;turn<6;turn++)foreach(var d in Designs)if(!SpatialCity.Seoul||d.Sort!=Sort.Metro)Settle(d,turn);
+            for(int turn=0;turn<9;turn++)foreach(var d in Designs)if(!Taught(d.Sort)&&(!SpatialCity.Seoul||d.Sort!=Sort.Metro))Settle(d,turn);
             if(SpatialCity.Seoul)foreach(var s in list)if(s.Sort==Sort.Metro){Under(s);break;}
             foreach(var s in list)if(s.Sunk&&!s.Loose)s.Across=Beyond(s,list);
             return list.ToArray();
+            void Campus(SpatialCitySchools.Campus c)
+            {
+                var d=Array.Find(Designs,q=>q.Sort==c.Sort);var b=SpatialCity.Blocks[c.Block];Vector3 p=c.At(c.Gate-d.Wide*.5f,c.Front),q=c.At(c.Gate+d.Wide*.5f,c.Front+d.Deep),g=c.At(c.Gate-d.Wide*.5f,c.Front-d.Setback);
+                var s=new Site{Design=d,Side=c.Side,Block=b.Id,Walk=b.Walk,X0=Math.Min(p.x,q.x),X1=Math.Max(p.x,q.x),Z0=Math.Min(p.z,q.z),Z1=Math.Max(p.z,q.z),Kerb=(float)(c.Side==0?b.X0:c.Side==1?b.X1:c.Side==2?b.Z0:b.Z1)};
+                s.GX0=Math.Min(s.X0,g.x);s.GX1=Math.Max(s.X1,g.x);s.GZ0=Math.Min(s.Z0,g.z);s.GZ1=Math.Max(s.Z1,g.z);if(c.Side<2){s.GZ0=s.Z0;s.GZ1=s.Z1;}else{s.GX0=s.X0;s.GX1=s.X1;}
+                s.Id=list.Count;s.Seed=1000+s.Id*37;foreach(var o in list)if(o.Sort==d.Sort)s.Number++;s.Board=SpatialCityNames.Board(d,s.Number);list.Add(s);
+            }
             void Settle(Design d,int turn)
             {
-                // The city has twice as many of everything, in turns in the middle and in the old town; both maps share the same line.
-                if(turn>=d.Count*(SpatialCity.Seoul&&d.Sort!=Sort.Metro?2:1))return;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
+                // The city has three times as many of everything, in turns in the middle, in the old town and in the new centre; both maps share the same line.
+                if(turn>=d.Count*(SpatialCity.Seoul&&d.Sort!=Sort.Metro?hearts.Length:1))return;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
                 foreach(var b in SpatialCity.Blocks)
                 {
-                    if(b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.Estate&&SpatialCity.OldTown(b))continue;
+                    if(b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.Landmark||b.Use==SpatialCity.District.Estate&&SpatialCity.OldTown(b))continue;
                     float x0=(float)(b.X0+b.Walk),x1=(float)(b.X1-b.Walk),z0=(float)(b.Z0+b.Walk),z1=(float)(b.Z1-b.Walk);
                     for(int side=0;side<4;side++)
                     {
                         if(lot&&side!=1)continue;int line=side==0?b.I0:side==1?b.I1:side==2?b.J0:b.J1;var road=side<2?SpatialCity.KindX(line):SpatialCity.KindZ(line);
                         double busy=road==SpatialCity.Road.Lane?-6:road==SpatialCity.Road.Street?5:road==SpatialCity.Road.Ring?-50:9;if(lot&&SpatialCity.Bay(road)>0)continue;if(road==SpatialCity.Road.Lane&&d.Sort!=Sort.Flats&&d.Sort!=Sort.Church&&d.Sort!=Sort.School)continue;
-                        float from=side<2?z0:x0,to=side<2?z1:x1;const float corner=2.5f;if(to-from<wide+corner*2||(side<2?x1-x0:z1-z0)<deep+1)continue;
+                        float from=side<2?z0:x0,to=side<2?z1:x1;float corner=lot?6:2.5f;if(to-from<wide+corner*2||(side<2?x1-x0:z1-z0)<deep+1)continue;
                         for(float a=from+corner;a+wide<=to-corner+.01f;a+=3.5f)
                         {
                             float n0=side==0?x0:side==1?x1-deep:side==2?z0:z1-deep,n1=n0+deep;float gx0=side<2?n0:a,gx1=side<2?n1:a+wide,gz0=side<2?a:n0,gz1=side<2?a+wide:n1;
@@ -203,7 +213,7 @@ namespace VectorLab.Research
             Opposite best=null;double most=double.MinValue;bool alongZ=s.Side<2;var zero=s.Plot(0,0);float r=alongZ?s.Right.z:s.Right.x,origin=alongZ?zero.z:zero.x;const float deep=4.4f,run=SpatialCityEntrances.End-SpatialCityEntrances.Front+2.4f;
             foreach(var b in SpatialCity.Blocks)
             {
-                if(b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.School)continue;double gap=s.Side==0?s.Kerb-b.X1:s.Side==1?b.X0-s.Kerb:s.Side==2?s.Kerb-b.Z1:b.Z0-s.Kerb;if(gap<3||gap>50)continue;
+                if(b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Landmark)continue;double gap=s.Side==0?s.Kerb-b.X1:s.Side==1?b.X0-s.Kerb:s.Side==2?s.Kerb-b.Z1:b.Z0-s.Kerb;if(gap<3||gap>50)continue;
                 float walk=(float)b.Walk,from=(float)(alongZ?b.Z0:b.X0)+walk+2.5f,to=(float)(alongZ?b.Z1:b.X1)-walk-2.5f,near=s.Side==0?(float)b.X1-walk:s.Side==1?(float)b.X0+walk:s.Side==2?(float)b.Z1-walk:(float)b.Z0+walk,back=near+(s.Side%2==0?-deep:deep),mid=near+(s.Side%2==0?-2.2f:2.2f);
                 foreach(int way in new[]{1,-1})for(float c=14;c<=26;c+=.5f)
                 {
@@ -267,8 +277,9 @@ namespace VectorLab.Research
                 case SpatialCityVenues.Sort.Korean:
                     Ground(0,w,0,deep,Part.Cobbles);foreach(float x in new[]{1.4f,w-1.4f}){Tub(x,.5f);var t=P(x,deep-1.0f);Plant(t.x,t.z,3.4f);}foreach(float x in new[]{door-1.5f,door+1.5f})Block(x-.1f,x+.1f,.6f,.8f,0,2.7f,Part.Wood);Block(door-1.8f,door+1.8f,.3f,1.1f,2.7f,2.85f,Part.RoofTile,false);break;
                 case SpatialCityVenues.Sort.School:case SpatialCityVenues.Sort.Middle:case SpatialCityVenues.Sort.High:case SpatialCityVenues.Sort.University:
-                    Ground(-.2f,w+.2f,0,deep,Part.Sand);Ground(door-1.6f,door+1.6f,0,deep,Part.Cobbles,.02f);foreach(int i in new[]{-1,1}){Block(door+i*2.4f-.35f,door+i*2.4f+.35f,deep-.8f,deep-.1f,0,2.2f,Part.Trim);float a=i<0?-.2f:door+2.75f,e=i<0?door-2.75f:w+.2f;Block(a,e,deep-.5f,deep-.3f,0,.8f,Part.Wall);for(int k=0;k<3;k++){var t=P(a+(e-a)*(k+.5f)/3,deep-2.2f);Plant(t.x,t.z,4.2f+k*.5f);}}
-                    foreach(int i in new[]{0,1,2}){var f=P(w-2.0f-i*.8f,1.2f);bars.Add((f,f+Vector3.up*(6-i*.3f),.05f,.035f,Part.Metal,8));}break;
+                    Ground(-.2f,w+.2f,0,deep,Part.Pavement);Ground(door-3,door+3,0,deep,Part.Cobbles,.02f);foreach(int i in new[]{-1,1})for(int k=0;k<4;k++)Tub(door+i*(4.4f+k*2.6f),.7f);
+                    // A roof on posts before the door.
+                    foreach(int i in new[]{-1,1})Block(door+i*2.6f-.22f,door+i*2.6f+.22f,3.4f,3.84f,0,2.9f,Part.Trim);Block(door-3.2f,door+3.2f,.02f,4.2f,2.9f,3.25f,Part.Trim,false);break;
                 case SpatialCityVenues.Sort.Police:case SpatialCityVenues.Sort.Fire:case SpatialCityVenues.Sort.Garage:
                     Ground(-.2f,w+.2f,0,deep,Part.Road);if(s.Sort==SpatialCityVenues.Sort.Police)for(int i=0;i<2;i++){Ground(1+i*2.6f,1.08f+i*2.6f,.2f,deep-.2f,Part.LineWhite,.02f);Tub(w-1.4f-i*2,.6f);}
                     if(s.Sort!=SpatialCityVenues.Sort.Garage){foreach(int i in new[]{0,1}){var f=P(w-.6f-i*.8f,deep-.9f);bars.Add((f,f+Vector3.up*6,.05f,.035f,Part.Metal,8));}}break;

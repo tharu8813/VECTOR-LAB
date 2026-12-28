@@ -36,7 +36,7 @@ namespace VectorLab.Research
         private static double Busy(double x,double z)
         {
             double Near(double cx,double cz,double r)=>Math.Exp(-((x-cx)*(x-cx)+(z-cz)*(z-cz))/(2*r*r));
-            return SpatialCity.Seoul?Math.Max(Near(1900,60,150),Math.Max(Near(-880,-90,130),Near(330,740,110))):Near(900,190,130);
+            return SpatialCity.Seoul?Math.Max(Near(2720,60,150),Math.Max(Near(-880,-90,130),Near(330,740,110))):Near(900,190,130);
         }
         private static Kind Choose(float x,float z,float lat)
         {

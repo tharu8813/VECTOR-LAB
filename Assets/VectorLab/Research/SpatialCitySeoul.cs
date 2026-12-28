@@ -19,6 +19,7 @@ namespace VectorLab.Research
                 case SpatialCity.District.Estate:TallFlats(b.Id,x0,x1,z0,z1);return true;
                 case SpatialCity.District.Homes:Villas(x0,x1,z0,z1);return true;
                 case SpatialCity.District.Centre:Quarter(b,x0,x1,z0,z1);return true;
+                case SpatialCity.District.Landmark:Landmark(b,x0,x1,z0,z1);return true;
             }
             return false;
         }
@@ -30,11 +31,12 @@ namespace VectorLab.Research
         // ---- towers ----
 
         internal const float Plaza=6;
+        private static bool Grand(SpatialCity.Road road)=>road==SpatialCity.Road.Boulevard;
         private static void Towers(SpatialCity.Block b,float x0,float x1,float z0,float z1)
         {
             sheets.Add((x0,x1,z0,z1,Base+.004f,Part.Pavement));
             int nx=Math.Max(1,(int)Math.Round((x1-x0)/38)),nz=Math.Max(1,(int)Math.Round((z1-z0)/42));const float gap=6;
-            bool west=b.I0==SpatialCity.AvenueX,east=b.I1==SpatialCity.AvenueX,south=b.J0==SpatialCity.AvenueZ,north=b.J1==SpatialCity.AvenueZ;
+            bool west=Grand(SpatialCity.KindX(b.I0)),east=Grand(SpatialCity.KindX(b.I1)),south=Grand(SpatialCity.KindZ(b.J0)),north=Grand(SpatialCity.KindZ(b.J1));
             float w=(x1-x0-gap*(nx-1))/nx,d=(z1-z0-gap*(nz-1))/nz;
             for(int q=0;q<nz;q++)for(int p=0;p<nx;p++)
             {
@@ -44,7 +46,7 @@ namespace VectorLab.Research
                 if(l){Trees(true,a+Plaza*.5f,n,f);a+=Plaza;}if(r){Trees(true,c-Plaza*.5f,n,f);c-=Plaza;}
                 if(s){Trees(false,n+Plaza*.5f,a,c);n+=Plaza;}if(t){Trees(false,f-Plaza*.5f,a,c);f-=Plaza;}
                 // The tallest of all stands at the middle crossing.
-                bool tallest=corner&&l&&t;
+                bool tallest=corner&&l&&t&&b.I0==SpatialCity.AvenueX;
                 Tower(a,c,n,f,tallest?74:corner?44+dice.Index(12):first?22+dice.Index(17):11+dice.Index(12),street,tallest?2:dice.Index(3));
             }
             for(int p=1;p<nx;p++)for(float z=z0+8;z<z1-7;z+=10)Planter(x0+p*(w+gap)-gap*.5f,z,false);
@@ -228,7 +230,7 @@ namespace VectorLab.Research
             }
             // Outside: walls against the noise, a line of trees, and the city that goes on in all directions.
             screens.Clear();
-            foreach(var part in new[]{(1670f,-260f,1670f,20f),(1670f,170f,1640f,360f),(1450f,490f,1280f,490f),(620f,490f,240f,490f),(-330f,490f,-480f,490f),(-650f,250f,-650f,170f),(-650f,40f,-650f,-260f)})
+            foreach(var part in new[]{(2490f,-60f,2490f,60f),(2490f,170f,2460f,360f),(1450f,490f,1280f,490f),(620f,490f,240f,490f),(-330f,490f,-480f,490f),(-650f,250f,-650f,170f),(-650f,40f,-650f,-260f)})
             {
                 SpatialCity.RingAt(part.Item1,part.Item2,out double at0,out _,out _);SpatialCity.RingAt(part.Item3,part.Item4,out double at1,out _,out _);if(at1<at0)at1+=SpatialCity.RingLength;screens.Add((at0,at1));
             }

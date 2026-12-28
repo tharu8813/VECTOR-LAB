@@ -12,7 +12,7 @@ namespace VectorLab.Research
     public static partial class SpatialCity
     {
         public enum Road { Street, Bays, Avenue, Lane, Ring, Main, Boulevard }
-        public enum District { Centre, Homes, Offices, Park, Garden, Estate, School, Towers }
+        public enum District { Centre, Homes, Offices, Park, Garden, Estate, School, Towers, Landmark }
         public static double[] RoadX{get;private set;}
         public static double[] RoadZ{get;private set;}
         private static Road[] kindX,kindZ;

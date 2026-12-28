@@ -161,7 +161,7 @@ namespace VectorLab
         private static void Roads()
         {
             Require(SpatialCity.Length>3*4250,"Road length "+SpatialCity.Length);
-            foreach(SpatialCity.District d in Enum.GetValues(typeof(SpatialCity.District)))Require(Array.Exists(SpatialCity.Blocks,b=>b.Use==d)==(d!=SpatialCity.District.Towers||SpatialCity.Seoul),"District "+d);
+            foreach(SpatialCity.District d in Enum.GetValues(typeof(SpatialCity.District)))Require(Array.Exists(SpatialCity.Blocks,b=>b.Use==d)==(d!=SpatialCity.District.Towers&&d!=SpatialCity.District.Landmark||SpatialCity.Seoul),"District "+d);
             double bend=0;for(double s=0;s<SpatialCity.RingLength;s+=5)
             {
                 bend=Math.Max(bend,Math.Abs(SpatialCity.RingCurvature(s)));

@@ -52,6 +52,8 @@ namespace VectorLab.Research
             xinputPads.Deaf=Array.Exists(args,a=>a.StartsWith("-vector-",StringComparison.Ordinal));
             int check=Array.IndexOf(args,MenuCheckFlag);
             menuCheck=check>=0&&check+1<args.Length;uiFilm=menuCheck&&Array.IndexOf(args,"-vector-ui-film")>=0;
+            // A check goes on in a window that nobody has clicked on.
+            if(menuCheck)Application.runInBackground=true;
             if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
@@ -84,7 +86,7 @@ namespace VectorLab.Research
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
-                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():uiFilm?UiFilm():MenuCheck());
+                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():Array.IndexOf(Environment.GetCommandLineArgs(),CityCheckFlag)>=0?CityVisit():uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
             if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}

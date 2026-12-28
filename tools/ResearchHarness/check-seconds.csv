@@ -202,6 +202,8 @@ spatial-drift-switch,1.4,1.5
 spatial-road-equilibrium,2.3,1.4
 SideChassisChecks,1.5,1.4
 town-hill,1.3,1.4
+town-schools,3,3
+town-centre,3,3
 spatial-gamepad-rumble,1.4,1.4
 RoofSkinContactChecks,1.3,1.3
 spatial-cooling-damage,1.3,1.3

@@ -22,7 +22,8 @@ namespace VectorLab
                 for(int k=0;k<SpatialCityParking.Sites.Length;k++)Require(names.Add(SpatialCityNames.Parking(k,korean)),"Two called "+SpatialCityNames.Parking(k,korean));
                 for(int k=0;k<SpatialCityScenery.ShopKinds;k++)Require(SpatialCityNames.Shop(k,korean)!=""&&names.Add(SpatialCityNames.Shop(k,korean)),"Two shops called "+SpatialCityNames.Shop(k,korean));
             }
-            foreach(var d in SpatialCityVenues.Designs)if(!count.TryGetValue(d.Sort,out int n)||n<d.Count)missing+=" "+d.Sort+" "+n+"/"+d.Count;
+            // The small town has one school, a primary one.
+            foreach(var d in SpatialCityVenues.Designs)if((SpatialCity.Seoul||!SpatialCityVenues.Taught(d.Sort)||d.Sort==SpatialCityVenues.Sort.School)&&(!count.TryGetValue(d.Sort,out int n)||n<d.Count))missing+=" "+d.Sort+" "+n+"/"+d.Count;
             Require(missing=="","Some have no place in "+SpatialCity.Current+":"+missing);var houses=SpatialCityScenery.Buildings;int own=0,blocked=0,points=0;string bad="";
             foreach(var h in houses)if(h.Venue!=null)own++;foreach(var s in all)if(s.Loose)own++;Require(own==all.Length,"Each has a house: "+own+" of "+all.Length);
             foreach(var s in all)
@@ -121,7 +122,7 @@ namespace VectorLab
                     foreach(var t in house.Things)if(t.Room==room&&t.What==ShopRooms.Use.Seat){seats++;var way=house.Route(room,clerk.At,t.At);if(way!=null&&(way[way.Count-1]-t.At).magnitude<1.5f)served++;}
                 }
             }
-            Require(lots==(SpatialCity.Seoul?4:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
+            Require(lots==(SpatialCity.Seoul?6:2),"Burger houses with a lane: "+lots);Require(served>seats*.9,F($"Clerks get to the tables: {served} of {seats}"));Debug.Log(F($"VECTOR LAB DRIVE-THRU PASS | {SpatialCity.Current}: {lots} lanes, {least:F2} m to the nearest wall, {served} of {seats} seats served"));
         }
         // Up the stairs and down again on foot, step by step as the game does it.
         public static void Stairs()
