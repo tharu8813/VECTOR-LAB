@@ -133,6 +133,8 @@ namespace VectorLab.Research
             {
                 around=active[i];aroundIndex=i;for(int s=0;s<8;s++)rigSlots[i,s]=-1;
                 if(around.Failure!=null)continue;Surround(around.Session,besideRig,keepRig);Feet(around);
+                // Somebody who moves is about to touch it.
+                if(around.Asleep)for(int s=0;s<around.Session.MovingSlots;s++){int k=rigSlots[i,s];if(k>=0&&(Cars[k].Loose?Cars[k].Velocity.Length:Cars[k].Body.Speed)>.3){around.Wake();break;}}
             }
             if(Threads)crew.Begin(active);else foreach(var rig in active)rig.Step();
         }
@@ -158,7 +160,7 @@ namespace VectorLab.Research
             }
             for(int i=0;i<active.Count;i++)
             {
-                var rig=active[i];
+                var rig=active[i];if(rig.Asleep)continue;
                 for(int s=0;s<rig.Session.MovingSlots;s++)
                 {
                     int k=rigSlots[i,s];if(k<0)continue;var push=rig.Session.MovingReceived(s);push.y=0;if(push.sqrMagnitude<.25f)continue;

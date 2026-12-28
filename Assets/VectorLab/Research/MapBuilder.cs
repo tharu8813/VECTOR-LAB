@@ -9,13 +9,17 @@ namespace VectorLab.Research
     {
         private readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>(),uv=new List<Vector3>();
         private readonly List<int> triangles=new List<int>();
-        public int Triangles=>triangles.Count/3;
-        public int Corners=>vertices.Count;
+        public int Triangles=>triangles.Count/3+(shapes?.Triangles??0);
+        public int Corners=>vertices.Count+(shapes?.Corners??0);
+        // Finished shapes with pictures and light of their own. Nothing lies in one plane in them, so they are kept apart until the end.
+        private MapBuilder shapes;
+        public void Shape(Vector3[] v,Vector3[] n,Vector3[] u,ushort[] t)
+        {shapes??=new MapBuilder();int first=shapes.vertices.Count;shapes.vertices.AddRange(v);shapes.normals.AddRange(n);shapes.uv.AddRange(u);foreach(int i in t)shapes.triangles.Add(first+i);}
         // All of the other one behind what is here already.
         public void Append(MapBuilder other)
         {
             int first=vertices.Count;vertices.AddRange(other.vertices);normals.AddRange(other.normals);uv.AddRange(other.uv);
-            foreach(int corner in other.triangles)triangles.Add(first+corner);
+            foreach(int corner in other.triangles)triangles.Add(first+corner);if(other.shapes!=null)(shapes??=new MapBuilder()).Append(other.shapes);
         }
         // The same with picture coordinates of its own for every corner.
         public void Append(MapBuilder other,Func<Vector3,Vector3,Vector3> mark)
@@ -33,6 +37,7 @@ namespace VectorLab.Research
         public SpatialDrivingRoadPreset.SurfaceMesh ToMesh()
         {
             if(settled!=vertices.Count){FaceLayers.Settle(new[]{Faces});settled=vertices.Count;}
+            if(shapes!=null){var all=new MapBuilder();all.vertices.AddRange(vertices);all.normals.AddRange(normals);all.uv.AddRange(uv);all.triangles.AddRange(triangles);all.Append(shapes);all.settled=all.vertices.Count;return all.ToMesh();}
             return new SpatialDrivingRoadPreset.SurfaceMesh(vertices.ToArray(),normals.ToArray(),triangles.ToArray(),Array.Empty<int>(),uv.ToArray());
         }
         // Corners in order around the face; turned over when they face away from "outward".

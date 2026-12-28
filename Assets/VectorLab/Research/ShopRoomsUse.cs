@@ -87,12 +87,12 @@ namespace VectorLab.Research
         // Chairs in a row, fixed to a bar.
         private void Bank(float x,float z,int dir,int count,int seat=Navy)
         {
-            Put(x,z,dir);float w=count*.56f;Box(-w*.5f,w*.5f,.36f,.41f,-.05f,.05f,Ink(Steel));foreach(float e in new[]{-w*.42f,w*.42f})Box(e-.03f,e+.03f,0,.36f,-.2f,.2f,Ink(Steel));
-            for(int i=0;i<count;i++){float a=(i-(count-1)*.5f)*.56f;Box(a-.25f,a+.25f,.41f,.46f,-.22f,.24f,Ink(seat),1,true);Box(a-.25f,a+.25f,.50f,.92f,-.27f,-.21f,Ink(seat));Points.Add(new Point(Use.Seat,P(a,0,0),out_,0));}
+            Put(x,z,dir);float w=count*.56f;bool boards=seat==Steel&&Model("Bench",0,.05f,0,null,w/1.84f,1,.9f);unseen=boards;Box(-w*.5f,w*.5f,.36f,.41f,-.05f,.05f,Ink(Steel));foreach(float e in new[]{-w*.42f,w*.42f})Box(e-.03f,e+.03f,0,.36f,-.2f,.2f,Ink(Steel));
+            for(int i=0;i<count;i++){float a=(i-(count-1)*.5f)*.56f;if(!boards)unseen=RoomModels.Here&&!plan&&RoomModels.Seat(Mesh,P(a,0,.25f),out_,.51f,.53f,.47f,.94f,seat==Red?3:2,(p,n)=>Light(p,n));Box(a-.25f,a+.25f,.41f,.46f,-.22f,.24f,Ink(seat),1,true);Box(a-.25f,a+.25f,.50f,.92f,-.27f,-.21f,Ink(seat));if(!boards){unseen=false;if(RoomModels.Here)Box(a-.24f,a+.24f,.40f,.92f,-.278f,-.262f,Ink(Graphite));}Points.Add(new Point(Use.Seat,P(a,0,0),out_,0));}unseen=false;
         }
         private void Sofa(float x,float z,int dir,float wide,int ink)
         {
-            Put(x,z,dir);Box(-wide*.5f,wide*.5f,.06f,.44f,-.4f,.4f,Ink(ink));Box(-wide*.5f,wide*.5f,.44f,.84f,-.42f,-.2f,Ink(ink));foreach(float s in new[]{-1f,1f})Box(s*wide*.5f-.08f,s*wide*.5f+.08f,.06f,.62f,-.4f,.4f,Ink(ink));
+            Put(x,z,dir);unseen=Model("Sofa",0,0,0,null,(wide+.12f)/1.81f,1.12f,1);Box(-wide*.5f,wide*.5f,.06f,.44f,-.4f,.4f,Ink(ink));Box(-wide*.5f,wide*.5f,.44f,.84f,-.42f,-.2f,Ink(ink));foreach(float s in new[]{-1f,1f})Box(s*wide*.5f-.08f,s*wide*.5f+.08f,.06f,.62f,-.4f,.4f,Ink(ink));unseen=false;
             int n=Math.Max(1,(int)(wide/.75f));for(int i=0;i<n;i++)Points.Add(new Point(Use.Seat,P((i-(n-1)*.5f)*.72f,0,.08f),out_,0));
         }
         private void Wall(float x0,float x1,float z0,float z1,int cell,float high=0,bool glass=false)
@@ -105,7 +105,7 @@ namespace VectorLab.Research
         // A desk with a screen on it and somebody behind it, who looks along "dir".
         private void Office(float x,float z,int dir,Use what,bool staff=true,int arg=0,int top=11)
         {
-            Put(x,z,dir);Box(-.7f,.7f,.70f,.74f,-.35f,.35f,Cell(top),1,true);Solid(-.7f,.7f,0,.74f,-.35f,.35f);foreach(float s in new[]{-.66f,.62f})Box(s,s+.04f,0,.70f,-.33f,.33f,Ink(Graphite));Box(-.62f,.62f,.25f,.695f,.28f,.30f,Ink(Silver));
+            Put(x,z,dir);unseen=Model("Desk",0,0,0,out_*-1,.7f,.74f/.79f,.75f);Box(-.7f,.7f,.70f,.74f,-.35f,.35f,Cell(top),1,true);Solid(-.7f,.7f,0,.74f,-.35f,.35f);foreach(float s in new[]{-.66f,.62f})Box(s,s+.04f,0,.70f,-.33f,.33f,Ink(Graphite));Box(-.62f,.62f,.25f,.695f,.28f,.30f,Ink(Silver));unseen=false;
             Box(.12f,.60f,.90f,1.20f,-.12f,-.09f,Ink(Graphite));Box(.34f,.38f,.74f,.92f,-.12f,-.09f,Ink(Graphite));Round(-.4f,.05f,.74f,.84f,.035f,.04f,Ink(White),Ink(39),8);Box(-.2f,.08f,.74f,.76f,-.1f,.12f,Ink(Cream));
             var behind=P(0,0,-.78f);var way=out_;if(what!=Use.Table)At(what,0,.82f,arg);if(staff)Person(behind.x,behind.z,way,TownPeople.Kind.Idle,true);
         }
