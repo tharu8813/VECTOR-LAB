@@ -84,6 +84,8 @@ namespace VectorLab.Research
             double most=0;foreach(var s in Drives)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6)most=Math.Max(most,Math.Min(1,Math.Max(0,HalfWay+.9-Math.Abs(z-s.Z))/.9));
             return most;
         }
+        // Where cars turn in and out: the ways, and the first metres of the yard behind them. Who walks round a waiting car there must still be seen.
+        public static bool Driven(double x,double z){foreach(var s in Drives)if(x>=s.Edge-s.Walk-5&&x<=s.Edge+.6&&Math.Abs(z-s.Z)<HalfWay+.9)return true;return false;}
         // Height of the pavement there, given what it would be.
         public static double Lowered(double x,double z,double height)
         {

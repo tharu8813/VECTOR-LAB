@@ -205,6 +205,6 @@ namespace VectorLab.Research
             return count;
         }
         // Drivers must see those who walk over the way into a station.
-        private static bool OnWay(TrafficVector p)=>SpatialCityStation.Way(p.X,p.Z)>0;
+        private static bool OnWay(TrafficVector p)=>SpatialCityStation.Driven(p.X,p.Z);
     }
 }
