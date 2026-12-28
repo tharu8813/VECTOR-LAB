@@ -197,6 +197,63 @@ namespace VectorLab.Research
                 triangles.Add(middle);triangles.Add(flip?q:p);triangles.Add(flip?p:q);
             }
         }
+        // A flat spray of leaves that grows from "root" along "way"; its tip hangs or stands by "bend" of its length. Seen from both sides.
+        public void Spray(Vector3 root,Vector3 way,Vector3 across,float size,float u,float v,float part,Vector3 light,Vector3 face,float bend)
+        {
+            int first=vertices.Count;var half=across*(size*.5f);const float rim=.003f;
+            for(int i=0;i<3;i++)
+            {
+                float t=i*.5f;var at=root+way*(size*t)-face*(bend*size*t*t);
+                foreach(int s in new[]{-1,1}){vertices.Add(at+half*s);normals.Add((light+across*(s*.22f)+way*((t-.5f)*.3f)).normalized);uv.Add(new Vector3(u+(s<0?rim:part-rim),v+rim+(part-2*rim)*t,0));}
+            }
+            for(int i=0;i<2;i++){int a=first+2*i;triangles.AddRange(new[]{a,a+2,a+1,a+1,a+2,a+3});}
+        }
+        // A few leaves in a crack.
+        public void Weed(Vector3 foot,float size,Func<float> next)
+        {
+            for(int i=0;i<3;i++){float a=i*2.1f+next();var way=new Vector3((float)Math.Cos(a)*.7f,.75f,(float)Math.Sin(a)*.7f).normalized;var across=Vector3.Cross(way,Vector3.up).normalized;var face=Vector3.Cross(across,way).normalized;if(face.y<0)face=face*-1;Spray(foot,way,across,size*(.7f+.5f*next()),(i%2)*.25f,.75f,.25f,(Vector3.up+way*.3f).normalized,face,.3f);}
+        }
+        // A clipped bush: sprays of small leaves that stand out of a middle on all sides, dark within.
+        public void Bush(Vector3 center,float wide,float high,Func<float> next)
+        {
+            int count=(int)(11+16*Math.Min(1,wide));
+            for(int i=0;i<count;i++)
+            {
+                float y=1-1.25f*(i+.5f)/count,a=i*2.39996f+next(),r=(float)Math.Sqrt(Math.Max(0,1-y*y));var way=new Vector3(r*(float)Math.Cos(a),y+.25f,r*(float)Math.Sin(a)).normalized;
+                var across=Vector3.Cross(way,new Vector3(next()-.5f,next()*.6f+.2f,next()-.5f)).normalized;var face=Vector3.Cross(across,way).normalized;if(face.y<0)face=face*-1;float size=wide*(.85f+.35f*next());int column=i%5==4?2:i%2;
+                var root=center+new Vector3(way.x*wide*.18f,way.y*high*.10f-high*.12f,way.z*wide*.18f);Spray(root,new Vector3(way.x*wide,way.y*high,way.z*wide).normalized,across,size,column*.25f,.75f,.25f,(way*.8f+Vector3.up*.5f+face*.3f).normalized,face,.1f);
+            }
+        }
+        // Wood along a line of points. Bark in metres round it and along it, or from the piece of bark in the picture of the leaves.
+        public void Tube(IReadOnlyList<Vector3> line,IReadOnlyList<float> radii,int sides,float scale,float lobes,bool pictured)
+        {
+            int first=vertices.Count,rings=line.Count;float along=0;var x=Vector3.right;
+            for(int i=0;i<rings;i++)
+            {
+                var way=(line[Math.Min(rings-1,i+1)]-line[Math.Max(0,i-1)]).normalized;x-=way*Vector3.Dot(x,way);if(x.sqrMagnitude<.01f)x=Vector3.Cross(way,Vector3.forward);x=x.normalized;var z=Vector3.Cross(x,way);
+                if(i>0)along+=(line[i]-line[i-1]).magnitude;
+                for(int k=0;k<=sides;k++)
+                {
+                    double a=2*Math.PI*k/sides;var n=x*(float)Math.Cos(a)+z*(float)Math.Sin(a);float swell=lobes>0?1+lobes*(i==0?1.6f:i==1?1:.35f)*(float)Math.Cos(a*4+i*.3):1;
+                    vertices.Add((line[i]+n*(radii[i]*swell))*scale);normals.Add(n);
+                    uv.Add(pictured?new Vector3(.76f+.23f*k/sides,.76f+.23f*(i%2),0):new Vector3(k/(float)sides*.8f*Math.Max(1,(float)Math.Round(radii[0]*60)),along*7,0));
+                }
+            }
+            for(int i=0;i+1<rings;i++)for(int k=0;k<sides;k++)
+            {
+                int a=first+i*(sides+1)+k,b=a+1,c=a+sides+1,d=c+1;bool flip=Vector3.Dot(Vector3.Cross(vertices[c]-vertices[a],vertices[b]-vertices[a]),normals[a]+normals[b])<0;
+                triangles.AddRange(flip?new[]{a,b,c,b,d,c}:new[]{a,c,b,b,c,d});
+            }
+        }
+        // The whole of another one turned round the vertical, stretched and moved: one tree of many.
+        public void Append(MapBuilder other,Vector3 at,float turn,float wide,float high)
+        {
+            int first=vertices.Count;float c=(float)Math.Cos(turn),s=(float)Math.Sin(turn);Vector3 Turned(Vector3 p)=>new Vector3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);
+            foreach(var p in other.vertices)vertices.Add(at+Turned(new Vector3(p.x*wide,p.y*high,p.z*wide)));foreach(var n in other.normals)normals.Add(Turned(n));
+            uv.AddRange(other.uv);foreach(int corner in other.triangles)triangles.Add(first+corner);
+        }
+        // As it is, without looking for faces in one plane.
+        public SpatialDrivingRoadPreset.SurfaceMesh ToPlainMesh(){settled=vertices.Count;return ToMesh();}
         // Bunches of leaves around the shell of a crown.
         // "heart" is the middle of the whole crown: bunches on the far side of it lie in the shade.
         // The picture holds four bunches: in the shade, two in the light, and a thin yellowish one.

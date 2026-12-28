@@ -27,11 +27,11 @@ namespace VectorLab.Research
         // After everything else, so that numbers of solids stay.
         private static void Rebuild()
         {
-            models=new List<Model>();walls=new Dictionary<Building,Part>();if(OldStreets||!SpatialCity.Seoul){lanePosts.Clear();return;}
+            models=new List<Model>();walls=new Dictionary<Building,Part>();if(OldStreets){lanePosts.Clear();return;}
             ChooseWalls();
             foreach(var h in houses)
             {
-                if(!h.Solid||h.Venue!=null||h.Style==Style.Apartment||!Rebuilt((h.X0+h.X1)*.5f,(h.Z0+h.Z1)*.5f))continue;
+                if(!h.Solid||h.Venue!=null||h.Style==Style.Apartment||h.Shape==Shape.Tower)continue;
                 for(int side=0;side<4;side++)if((h.Blind>>side&1)==0)
                 {
                     bool shops=(h.Shops>>side&1)!=0;if(walls.ContainsKey(h)&&(shops||h.Shape==Shape.Villa||h.Shape==Shape.Cottage))DressWall(h,side,shops);if(shops)DressDoors(h,side);
@@ -47,10 +47,12 @@ namespace VectorLab.Research
             var brick=new[]{Part.WallRedBrick,Part.WallDarkBrick,Part.WallPlaster,Part.WallRedBrick,Part.WallStucco,Part.WallDarkBrick};
             var tile=new[]{Part.WallSquareTile,Part.WallLongTile,Part.WallBrownTile,Part.WallRedBrick,Part.WallWhiteTile,Part.WallLongTile};
             var office=new[]{Part.WallGranite,Part.WallLongTile,Part.WallStucco,Part.WallWhiteTile,Part.WallPlaster,Part.WallBrownTile};
+            // Nobody builds forty floors of brick.
+            var tower=new[]{Part.WallGranite,Part.WallWhiteTile,Part.WallLongTile,Part.WallGranite,Part.WallStucco};
             foreach(var h in houses)
             {
-                if(!h.Solid||h.Venue!=null||h.Style==Style.Glass||h.Style==Style.Apartment||!Rebuilt((h.X0+h.X1)*.5f,(h.Z0+h.Z1)*.5f))continue;
-                var list=h.Style==Style.Brick?brick:h.Style==Style.Tile?tile:office;int first=h.Seed/7%list.Length;var part=list[first];
+                if(!h.Solid||h.Venue!=null||h.Style==Style.Glass||h.Style==Style.Apartment)continue;
+                var list=h.Shape==Shape.Tower||h.Floors>14?tower:h.Style==Style.Brick?brick:h.Style==Style.Tile?tile:office;int first=h.Seed/7%list.Length;var part=list[first];
                 for(int k=0;k<list.Length;k++)
                 {
                     part=list[(first+k)%list.Length];bool taken=false;
@@ -145,6 +147,9 @@ namespace VectorLab.Research
 
         // ---- At the houses ----
 
+        // Whether another house stands there: rows meet at corners.
+        private static bool Within(Building own,Vector3 p,float room)
+        {foreach(var o in houses)if(o!=own&&o.Solid&&p.x>o.X0-room&&p.x<o.X1+room&&p.z>o.Z0-room&&p.z<o.Z1+room&&p.y<o.Top+.1f&&p.y>o.Foot)return true;return false;}
         // What hangs on a front above the shops, or on the walls of a home.
         private static void DressWall(Building h,int side,bool shops)
         {
@@ -153,14 +158,14 @@ namespace VectorLab.Research
             Vector3 P(float a,float before,float y)=>On(side,plane,a,before,y);
             for(int f=shops?0:1;f<Math.Min(h.Floors,10);f++)for(int k=0;k<bays;k++)
             {
-                if(d.Next()>(shops?.32f:.2f))continue;float a=a0+(k+.5f)*bay+d.Range(-.45f,.45f),y=upper+f*FloorHeight-.12f;if(a<a0+.6f||a>a1-.6f)continue;
+                if(d.Next()>(shops?.32f:.2f))continue;float a=a0+(k+.5f)*bay+d.Range(-.45f,.45f),y=upper+f*FloorHeight-.12f;if(a<a0+.6f||a>a1-.6f||Within(h,P(a,.27f,y+.3f),.5f))continue;
                 models.Add(new Model(d.Next()<.3f?"AirconOld":"Aircon",P(a,.27f,y),way,.92f));
                 // Its pipe goes up to the window. From far away only this plain box inside it is drawn.
                 bars.Add((P(a+.42f,.10f,y+.5f),P(a+.46f,.04f,y+1.25f),.022f,.022f,Part.Trim,6));bits.Add((P(a,.16f,y+.65f),side<2?new Vector3(.2f,.38f,.66f):new Vector3(.66f,.38f,.2f),Part.Trim));
             }
             if(h.Floors<=6&&h.Top-upper>2.5f)foreach(float a in new[]{a0+.16f,a1-.16f})
             {
-                if(!shops&&a>a0+1)break;float foot=shops?upper-.05f:Base+.05f;int pieces=(int)((h.Top-foot-.35f)/.8f);
+                if(!shops&&a>a0+1)break;if(Within(h,P(a,.14f,upper+1),.1f))continue;float foot=shops?upper-.05f:Base+.05f;int pieces=(int)((h.Top-foot-.35f)/.8f);
                 models.Add(new Model("GutterFoot",P(a,.14f,foot),way,.8f));models.Add(new Model("Gutter",P(a,.09f,foot+.32f),way,.8f,pieces));bars.Add((P(a,.09f,foot+.3f),P(a,.09f,foot+.32f+pieces*.8f),.036f,.036f,Part.Trim,5));
             }
             if(!shops)return;
@@ -181,7 +186,8 @@ namespace VectorLab.Research
             {
                 var m=RoomOf(h,side,s);if(m.Fit==ShopRooms.Fit.Lobby||m.Fit==ShopRooms.Fit.Vacant||d.Next()<.25f)continue;
                 float third=(m.R-m.L)/3,g0=m.DoorLeft?m.L+third+.4f:m.L+.3f,g1=m.DoorLeft?m.R-.3f:m.R-third-.4f;bool taken=false;foreach(var o in outside)taken|=o.Side==side&&Math.Abs(o.Plane-plane)<1&&o.A1>g0-.1f&&o.A0<g1+.1f;
-                var spot=P((g0+g1)*.5f,.4f,0);if(taken||g1-g0<1||SpatialCityStation.Clear(spot.x,spot.z))continue;var along=side<2?Vector3.forward:Vector3.right;float mid=(g0+g1)*.5f;
+                var spot=P((g0+g1)*.5f,.4f,0);// Not where another house was put right before the window.
+                foreach(var o in houses)taken|=o!=h&&o.Solid&&spot.x>o.X0&&spot.x<o.X1&&spot.z>o.Z0&&spot.z<o.Z1;if(taken||g1-g0<1||SpatialCityStation.Clear(spot.x,spot.z))continue;var along=side<2?Vector3.forward:Vector3.right;float mid=(g0+g1)*.5f;
                 switch(m.Fit)
                 {
                     case ShopRooms.Fit.Food:case ShopRooms.Fit.Pub:case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Snacks:case ShopRooms.Fit.Sushi:case ShopRooms.Fit.Bakery:

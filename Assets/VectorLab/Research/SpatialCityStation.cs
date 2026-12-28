@@ -137,8 +137,8 @@ namespace VectorLab.Research
             public readonly int Bits,Poles,Bars,Hips,Sheets,Pools,Bushes,Things;
             public Before(bool now){Bits=bits.Count;Poles=poles.Count;Bars=bars.Count;Hips=hips.Count;Sheets=sheets.Count;Pools=pools.Count;Bushes=bushes.Count;Things=things.Count;}
         }
-        // Takes away what was built since then on a piece of ground, and shortens what reaches onto it.
-        private static void Vacate(float x0,float x1,float z0,float z1,Before since)
+        // Takes away what was built since then on a piece of ground (its floor stays if "ground" is set), and shortens what reaches onto it.
+        private static void Vacate(float x0,float x1,float z0,float z1,Before since,bool ground=false)
         {
             // The largest rest of a rectangle beside that ground, false when nothing worth keeping is left.
             bool Cut(ref float a,ref float b,ref float c,ref float d,float least)
@@ -164,7 +164,7 @@ namespace VectorLab.Research
                 else poles[i]=new StaticBoxContact(new Vector3(p.Min.x,-6,p.Min.z),new Vector3(p.Max.x,-5.9f,p.Max.z));
             }
             foreach(var l in lanterns)if(In(l.Foot.x,l.Foot.z,.2f))throw new InvalidOperationException("A lamp in the way of a station");
-            for(int i=sheets.Count-1;i>=since.Sheets;i--){var s=sheets[i];float a=s.X0,b=s.X1,c=s.Z0,d=s.Z1;if(Cut(ref a,ref b,ref c,ref d,.05f))sheets[i]=(a,b,c,d,s.Y,s.Part);else sheets.RemoveAt(i);}
+            if(!ground)for(int i=sheets.Count-1;i>=since.Sheets;i--){var s=sheets[i];float a=s.X0,b=s.X1,c=s.Z0,d=s.Z1;if(Cut(ref a,ref b,ref c,ref d,.05f))sheets[i]=(a,b,c,d,s.Y,s.Part);else sheets.RemoveAt(i);}
             for(int i=hips.Count-1;i>=since.Hips;i--){var s=hips[i];if(s.X1>x0&&s.X0<x1&&s.Z1>z0&&s.Z0<z1)hips.RemoveAt(i);}
             for(int i=bars.Count-1;i>=since.Bars;i--)if(In(bars[i].A.x,bars[i].A.z,.1f)||In(bars[i].B.x,bars[i].B.z,.1f))bars.RemoveAt(i);
             for(int i=pools.Count-1;i>=since.Pools;i--)if(In(pools[i].X,pools[i].Z,pools[i].R))pools.RemoveAt(i);

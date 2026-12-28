@@ -7,15 +7,15 @@ namespace VectorLab.Research
     public static class MetroLine
     {
         // How far the edge of the platform lies before the back wall, how deep the track, how far the tunnel goes on.
-        public const float Edge=3.4f,Track=1.1f,Tunnel=16;
+        public const float Edge=3.4f,Track=1.1f,Tunnel=8;
         // The measures are those of the cars in Seoul: 19.5 m from coupling to coupling, 3.12 m wide, four pairs of doors 1.3 m wide.
-        // Three cars. The one in the middle stands before the platform with all of its doors, the others with the one next to it.
+        // Three cars, and every door of each of them opens onto the platform.
         public const float Car=19.5f,Pitch=Car/CarDoors,DoorHalf=.65f,Half=1.56f,High=2.40f;
-        public const int Cars=3,Doors=6,CarDoors=4;
+        public const int Cars=3,CarDoors=4,Doors=Cars*CarDoors;
         // From the end of a car to the middle between two, half the width of the way through, and from the middle to a bogie.
         public const float Gap=.33f,Gang=.62f,Bogie=6.9f;
-        // So much further than the hall over it goes the platform.
-        public const float Beyond=4.1f;
+        // How long the platform is: the train, and a little more at either end.
+        public const float Platform=Car*Cars+1.5f;
         // How wide the hall with the gates, the shops and the offices is.
         public const float Concourse=42;
         // The door of the platform before which a door of the train comes to stand, and back.

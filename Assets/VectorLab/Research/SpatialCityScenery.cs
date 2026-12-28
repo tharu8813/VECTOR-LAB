@@ -29,7 +29,9 @@ namespace VectorLab.Research
             // Names of the larger places.
             VenueSign, TowerGlazing,
             // Photographed walls of the streets made over, see SpatialCityRebuilt.
-            WallLongTile, WallSquareTile, WallRedBrick, WallStucco, WallPlaster, WallGranite, WallDarkBrick, WallBrownTile, WallWhiteTile }
+            WallLongTile, WallSquareTile, WallRedBrick, WallStucco, WallPlaster, WallGranite, WallDarkBrick, WallBrownTile, WallWhiteTile,
+            // Earth round the trees.
+            Soil }
         public enum Style { Office, Brick, Tile, Glass, Apartment }
         // One picture of a front shows four windows on four floors.
         // What tells houses apart beside their fronts: their roofs, doors and balconies.
@@ -98,13 +100,46 @@ namespace VectorLab.Research
         public const float BayLength=6.2f;
         public readonly struct Tree
         {
-            public readonly Vector3 Foot;public readonly float Height,Half;
-            public Tree(Vector3 foot,float height){Foot=foot;Height=height;Half=.11f+.008f*height;}
+            public readonly Vector3 Foot;public readonly float Height,Half;public readonly TreeShape.Kind Kind;
+            public Tree(Vector3 foot,float height){Foot=foot;Height=height;Half=.11f+.008f*height;Kind=streetKind??Wild(foot);}
         }
         public const int Interiors=8,BannerKinds=32;
         // What stands behind the window of each sign: 0 shelves, 1 cafe, 2 books, 3 food, 4 office, 5 clothes, 6 flowers and fruit, 7 medicine.
         public static int Interior(int sign)=>interior[sign];
 
+        // Every street has trees of one kind, chosen by the street; elsewhere they are mixed.
+        [ThreadStatic]private static TreeShape.Kind? streetKind;
+        private static TreeShape.Kind Wild(Vector3 foot){int k=Math.Abs((int)(foot.x*3.1f)*73+(int)(foot.z*2.7f)*151)%10;return k<4?TreeShape.Kind.Zelkova:k<7?TreeShape.Kind.Cherry:k<9?TreeShape.Kind.Plane:TreeShape.Kind.Ginkgo;}
+        private static TreeShape.Kind Along(SpatialCity.Link l)
+        {
+            int k=Math.Abs((int)Math.Round(l.At)*31+(l.AlongZ?17:0))%6;return Wide(l.Kind)?k<3?TreeShape.Kind.Plane:k<5?TreeShape.Kind.Ginkgo:TreeShape.Kind.Zelkova:k<2?TreeShape.Kind.Ginkgo:k<4?TreeShape.Kind.Zelkova:TreeShape.Kind.Cherry;
+        }
+        // A tree where it stands, as it is drawn. Trees of a cell are drawn one by one near by and as one mesh far away.
+        public readonly struct Planted{public readonly Vector3 Foot;public readonly float Turn,Wide,High;public readonly TreeShape.Kind Kind;public readonly int Shape;public Planted(Vector3 foot,float turn,float wide,float high,TreeShape.Kind kind,int shape){Foot=foot;Turn=turn;Wide=wide;High=high;Kind=kind;Shape=shape;}}
+        public sealed class Grove{public Vector3 Center;public readonly List<Planted> Trees=new List<Planted>();public SpatialDrivingRoadPreset.SurfaceMesh Far;}
+        private const float GroveSize=24,TreeGrowth=1.36f,TallestTree=9.6f;
+        private static List<Grove> groves;private static object grovesOf;
+        public static List<Grove> Groves()
+        {
+            Lay();lock(TownLock.Key())
+            {
+                if(groves!=null&&ReferenceEquals(grovesOf,trees))return groves;
+                var cells=new Dictionary<(int,int),Grove>();
+                foreach(var t in trees)
+                {
+                    var key=((int)Math.Floor(t.Foot.x/GroveSize),(int)Math.Floor(t.Foot.z/GroveSize));if(!cells.TryGetValue(key,out var grove))cells.Add(key,grove=new Grove());
+                    var d=new Dice((int)(t.Foot.x*100)*7919^(int)(t.Foot.z*100));float high=Math.Min(TallestTree*(.9f+.1f*d.Next()),t.Height*TreeGrowth*(.94f+.12f*d.Next()));
+                    grove.Trees.Add(new Planted(t.Foot,d.Next()*6.2832f,high*d.Range(.86f,1.10f),high,t.Kind,d.Index(TreeShape.Shapes)));
+                }
+                var list=new List<Grove>(cells.Values);
+                foreach(var grove in list)
+                {
+                    var b=new MapBuilder();var sum=Vector3.zero;foreach(var p in grove.Trees){sum+=p.Foot;b.Append(TreeShape.Of(p.Kind,p.Shape,2).Leaves,p.Foot,p.Turn,p.Wide,p.High);}
+                    grove.Center=sum*(1f/grove.Trees.Count);grove.Far=b.ToPlainMesh();
+                }
+                groves=list;grovesOf=trees;return list;
+            }
+        }
         private static List<Building> buildings,houses;
         private static List<Lantern> lanterns;
         private static List<Head> heads;
@@ -224,7 +259,8 @@ namespace VectorLab.Research
             lamp.Rods.Add((foot,foot+Vector3.up*(tall-.2f),.095f,.06f));lamp.Rods.Add((foot+Vector3.up*(tall-.3f),l.Head+Vector3.up*.06f,.05f,.04f));
         }
         // Street lamps with trees between them on both pavements; poles with cables along the lanes.
-        private static void Furnish(SpatialCity.Link l)
+        private static void Furnish(SpatialCity.Link l){streetKind=Along(l);try{FurnishStreet(l);}finally{streetKind=null;}}
+        private static void FurnishStreet(SpatialCity.Link l)
         {
             Vector3 At(double across,double along)=>l.AlongZ?new Vector3((float)(l.At+across),Base,(float)along):new Vector3((float)along,Base,(float)(l.At+across));
             double from=l.Begin,to=l.End,half=SpatialCity.Half(l.Kind);
@@ -310,7 +346,7 @@ namespace VectorLab.Research
             // Metres to which its shadow is drawn: far away only the bodies of the houses throw one.
             public float Cast=>Part==Part.Leaves||Part==Part.Bark?220:Part==Part.Shop||Part==Part.Panel?150:float.IsPositiveInfinity(Reach)?Reach:110;
             public bool House=>Part>=Part.Office&&Part<=Part.Wall||Part>=Part.OfficeTwo&&Part<=Part.ApartmentTwo||Part>=Part.WallLongTile&&Part<=Part.WallWhiteTile;
-            public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water;
+            public bool Flat=>Far&&!House||Part<=Part.Tactile||Part==Part.Lamp||Part==Part.Cable||Part>=Part.LineWhite&&Part<Part.WallLongTile||Part==Part.Sand||Part==Part.Water||Part==Part.Soil;
         }
         private const float Tile=120;
         // A tile full of leaves or shop fronts is cut in four, and again in four, so that the camera and each shadow
@@ -325,7 +361,7 @@ namespace VectorLab.Research
         {
             switch(part)
             {
-                case Part.Tactile:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
+                case Part.Tactile:case Part.Soil:return 150;case Part.Cable:return 210;case Part.Awning:case Part.RoadSign:return 300;case Part.LineWhite:case Part.LineYellow:case Part.Curb:return 380;case Part.Red:case Part.Wood:case Part.Street:return 200;case Part.Gutter:return 260;case Part.ShopGlass:case Part.WindowText:return 160;case Part.Storefront:return 260;case Part.Letters:return 230;
                 case Part.Banner:case Part.Metal:case Part.SignalBox:case Part.Trim:case Part.Lamp:return 480;case Part.Bark:case Part.Dark:case Part.Sign:case Part.VenueSign:return 800;
             }
             return float.PositiveInfinity;
@@ -333,7 +369,7 @@ namespace VectorLab.Research
         // One mesh per material and tile, so that the camera skips what it cannot see.
         public static List<Piece> CreateMeshes()
         {
-            Lay();wells=SpatialCityVenues.Wells();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
+            Lay();Groves();wells=SpatialCityVenues.Wells();guests.Clear();rooms.Clear();Mechanics();var made=new Dictionary<int,MapBuilder[]>();var owned=new Dictionary<MapBuilder,List<Share>>();
             MapBuilder On(Part part,float x,float z)
             {
                 bool far=x<SpatialCity.EdgeMinX-20||x>SpatialCity.EdgeMaxX+20||z<SpatialCity.EdgeMinZ-20||z>SpatialCity.EdgeMaxZ+20;
@@ -359,11 +395,11 @@ namespace VectorLab.Research
             foreach(var t in things)StreetThings.Draw(On(Part.Street,t.At.x,t.At.z),t.Name,t.At,t.Way);
             foreach(var t in trees)
             {
-                var dice=new Dice((int)(t.Foot.x*100)*7919^(int)(t.Foot.z*100));float h=t.Height;
-                if(!Rebuilt(t.Foot.x,t.Foot.z))TreeShape.Draw(On(Part.Bark,t.Foot.x,t.Foot.z),On(Part.Leaves,t.Foot.x,t.Foot.z),t.Foot,h,t.Half,dice.Next);
+                float h=t.Height;
                 if(!Raised(t.Foot)||SpatialCity.RingAt(t.Foot.x,t.Foot.z,out _,out _,out _)>-14)continue;
-                // Iron grate around the foot of a street tree.
-                float grate=h<5.2f?.38f:.55f;On(Part.Dark,t.Foot.x,t.Foot.z).Box(t.Foot.x-grate,t.Foot.x+grate,Base,Base+.012f,t.Foot.z-grate,t.Foot.z+grate);
+                // Bare earth round the foot of a street tree, in a frame of narrow kerb stones.
+                float pit=h<5.2f?.40f:.60f,x=t.Foot.x,z=t.Foot.z;const float stone=.09f;var rim=On(Part.Curb,x,z);On(Part.Soil,x,z).Quad(new Vector3(x-pit,Base+.010f,z-pit),new Vector3(x-pit,Base+.010f,z+pit),new Vector3(x+pit,Base+.010f,z+pit),new Vector3(x+pit,Base+.010f,z-pit),Vector3.up);
+                rim.Box(x-pit-stone,x+pit+stone,Base,Base+.028f,z-pit-stone,z-pit);rim.Box(x-pit-stone,x+pit+stone,Base,Base+.028f,z+pit,z+pit+stone);rim.Box(x-pit-stone,x-pit,Base,Base+.028f,z-pit,z+pit);rim.Box(x+pit,x+pit+stone,Base,Base+.028f,z-pit,z+pit);
             }
             // Faces of all materials that lie in one plane, over the borders of the tiles as well.
             var every=new List<MapBuilder>();foreach(var pair in made)foreach(var cell in pair.Value)if(cell!=null&&cell.Corners>0)every.Add(cell);
@@ -483,6 +519,7 @@ namespace VectorLab.Research
                 if(h.Solid&&h.Style==Style.Apartment)for(int b=0;b<=bays;b+=4)
                 {float at=a0+(a1-a0)*Math.Min(1,b/(float)bays);B(Part.Trim).Ledge(side,plane,Math.Max(a0,at-.12f),Math.Min(a1,at+.12f),upper,top,0,.5f);}
                 if(!h.Solid)continue;
+                Relief(h,side,plane,a0,a1,bays,upper,photo?body:Part.Trim,B);
                 if(!shops)
                 {
                     if(upper>Base&&h.From==0)B(body).Wall(side,plane,a0,a1,0,upper,a0,a1,0,upper);
@@ -521,16 +558,14 @@ namespace VectorLab.Research
             }
             // Flat roof behind a low wall, with a stair house, water tank and air conditioners.
             B(h.Shape==Shape.Villa&&h.Seed%7<5?Part.RoofGreen:Part.Yard).Quad(new Vector3(h.X0,top,h.Z0),new Vector3(h.X0,top,h.Z1),new Vector3(h.X1,top,h.Z1),new Vector3(h.X1,top,h.Z0),Vector3.up);
-            const float wall=.22f,rise=.95f;var rim=B(photo?body:h.Style==Style.Brick?Part.Trim:Part.Wall);
-            rim.Box(h.X0-.06f,h.X1+.06f,top-.1f,top+rise,h.Z0-.06f,h.Z0+wall);rim.Box(h.X0-.06f,h.X1+.06f,top-.1f,top+rise,h.Z1-wall,h.Z1+.06f);
-            rim.Box(h.X0-.06f,h.X0+wall,top-.1f,top+rise,h.Z0+wall,h.Z1-wall);rim.Box(h.X1-wall,h.X1+.06f,top-.1f,top+rise,h.Z0+wall,h.Z1-wall);
-            float rx=dice.Range(h.X0+4,h.X1-4),rz=dice.Range(h.Z0+4,h.Z1-4);
-            B(Part.Wall).Box(rx-2.3f,rx+2.3f,top,top+2.7f,rz-2.1f,rz+2.1f);
-            if(!h.Solid)return;
-            B(Part.Metal).Rod(new Vector3(rx,top+2.7f,rz),new Vector3(rx,top+4.4f,rz),.95f,.95f,14);
-            for(int k=0;k<3+dice.Index(4);k++){float x=dice.Range(h.X0+1.2f,h.X1-1.2f),z=dice.Range(h.Z0+1.2f,h.Z1-1.2f);B(Part.Metal).Box(x-.45f,x+.45f,top,top+1.1f,z-.2f,z+.2f);}
+            if(h.Solid)RoofScape(h,body,front,photo,B);else
+            {
+                const float wall=.22f,rise=.95f;var rim=B(photo?body:h.Style==Style.Brick?Part.Trim:Part.Wall);
+                rim.Box(h.X0-.06f,h.X1+.06f,top-.1f,top+rise,h.Z0-.06f,h.Z0+wall);rim.Box(h.X0-.06f,h.X1+.06f,top-.1f,top+rise,h.Z1-wall,h.Z1+.06f);
+                rim.Box(h.X0-.06f,h.X0+wall,top-.1f,top+rise,h.Z0+wall,h.Z1-wall);rim.Box(h.X1-wall,h.X1+.06f,top-.1f,top+rise,h.Z0+wall,h.Z1-wall);
+                float rx=dice.Range(h.X0+4,h.X1-4),rz=dice.Range(h.Z0+4,h.Z1-4);B(Part.Wall).Box(rx-2.3f,rx+2.3f,top,top+2.7f,rz-2.1f,rz+2.1f);
+            }
         }
-
         public static List<ParkingBay> CreateBays()
         {
             var list=new List<ParkingBay>();

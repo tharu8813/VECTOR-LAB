@@ -223,6 +223,26 @@ namespace VectorLab.Research
                     yield return Hold(.5f);MenuCheckRequire(BigOpenNow&&bigBelow&&bigDeep==1&&!bigRoadThere,"The large map opens below");yield return Picture("18-map-large");bigWanted=.2f;yield return Hold(.7f);yield return Picture("19-map-near");bigWanted=BigFar;yield return Hold(.9f);yield return Picture("20-map-line");TurnBig();bigWanted=1.1f;yield return Hold(.9f);MenuCheckRequire(!bigBelow&&bigDeep==0,"Turned over to the streets");yield return Picture("21-map-streets");
                     menu.Cancel();yield return null;MenuCheckRequire(!menu.Open,"Closed again");xinputPads.Pretend=null;menuCheck=false;menuPadUsed=false;
                 }
+                else if(part=="stations")
+                {
+                    // Every stop: the square with its stairs, the stairs on the other side of the street, the hall, and the platform from both ends.
+                    showDrivingHud=false;foreach(var w in SpatialCityEntrances.Ways)
+                    {
+                        var s=w.Station;int stop=MetroLine.Stop(s);string tag=stop+"-";
+                        foreach(var e in w.Exits)
+                        {
+                            if(e.Number>2)break;bool own=!s.Loose&&!e.Across;var from=own?s.Plot(24,-9):e.Across?e.At(0,-6)-s.Out*9:e.At(7,-9);var to=own?s.Plot(10,7):e.At(0,2);cityEye=new Vector3(from.x,own?7:4,from.z);cityAim=new Vector3(to.x,1,to.z);cityFixed=true;cameraSnap=true;yield return Wait(1.6f);yield return Picture(tag+"1-street-"+e.Number);
+                        }
+                        cityFixed=false;var hall=HouseOf(s).Rooms[0];Appear(hall.At(20,3),(hall.At(6,14)-hall.At(20,3)).normalized);footCamera.Turn(0,3);footCamera.Hold=1e6f;yield return Wait(2.2f);yield return Picture(tag+"2-hall");
+                        var low=HouseOf(s).Rooms[1];foreach(var (x,z,way) in new[]{(5f,9f,new Vector3(1,0,-.22f)),(low.W-4,9f,new Vector3(-1,0,-.22f)),(35f,9.5f,new Vector3(-.15f,0,-1))}){Appear(low.At(x,z),low.Turn(way.normalized));footCamera.Turn(0,4);yield return Wait(.7f);yield return Picture(tag+"3-platform-"+(int)x);}
+                    }
+                    // Out of the first door of the first car and out of the last door of the last one.
+                    foreach(bool last in new[]{false,true})
+                    {
+                        int car=last?MetroLine.Cars-1:0,door=last?MetroLine.CarDoors-1:0,stop=1;var low=HouseOf(metro.Stops[stop]).Rooms[1];int k=car*MetroLine.CarDoors+door;Appear(low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge-1.2f),low.Into);yield return Wait(.5f);SetTrain(stop,metro.Round-3);yield return Until(()=>TrainStands,12,"A train at door "+k);yield return Wait(4.5f);
+                        var into=low.Into;footScript=(new TrafficVector(into.x,into.z).Normalized,false);yield return Until(()=>Riding,8,"In by door "+k);yield return Wait(.5f);MenuCheckRequire(rideCar==car,"In car "+rideCar+", not "+car);footScript=(new TrafficVector(-into.x,-into.z).Normalized,false);yield return Until(()=>!Riding,8,"Out by door "+k);yield return Wait(.5f);footScript=(default,false);yield return Picture("7-door-"+k);
+                    }
+                }
                 else if(part=="entrance")
                 {
                     // From the street to the gates and up again by another exit, all of it on foot. First the station under the crossing, then one of the others.

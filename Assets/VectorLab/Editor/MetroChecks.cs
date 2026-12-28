@@ -27,6 +27,8 @@ namespace VectorLab
                 for(int stop=0;stop<t.Stops.Length;stop++){double since=t.Since(stop,time),wait=MetroLine.Wait(since,t.Round);Require(wait>=0&&wait<t.Round&&MetroLine.Boards(t.Since(stop,time+wait)),F($"{wait:F1} s to wait at {time:F1} s"));}
             }
             Require(stood.Count==t.Trains*t.Stops.Length,"Every train calls at every stop");
+            // Nobody is shut in: every door of every car opens onto the platform.
+            for(int c=0;c<MetroLine.Cars;c++)for(int k=0;k<MetroLine.CarDoors;k++){Require(MetroLine.AtPlatform(c,k),F($"Door {k} of car {c} opens onto a wall"));float x=(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car+MetroLine.DoorAt(k);int d=c*MetroLine.CarDoors+k;Require(Math.Abs(x-MetroLine.Door(d))<.01f&&Math.Abs(x)+MetroLine.DoorHalf<MetroLine.Platform*.5f,F($"Door {k} of car {c} at {x:F2}"));}
             // The cars stand where the doors of the platform are.
             foreach(var site in t.Stops)for(int c=0;c<MetroLine.Cars;c++){var car=t.Car(t.Mark[t.Stop(site)],c);var want=site.At(site.PlatformWide*.5f+(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car,site.HallDeep-MetroLine.Edge*.5f,site.LevelY(1));Require((car.At-want).magnitude<.02f&&Vector3.Dot(car.Way,site.Right)>.9999f&&Vector3.Dot(car.Side,site.Into)>.9999f,F($"Car {c} at {MetroLine.Name(t.Stop(site),false)}: {car.At} for {want}"));}
             Debug.Log(F($"METRO TIMES {SpatialCity.Current}: up to {fast*3.6:F0} km/h, once round in {t.Loop:F0} s"));
@@ -171,7 +173,7 @@ namespace VectorLab
             }
             for(int i=0;i<t.Stops.Length;i++)log+=F($" | {MetroLine.Name(i,false)} {t.Stops[i].Middle.x:F0} {t.Stops[i].Middle.z:F0} {(t.Mark[(i+1)%t.Stops.Length]-t.Mark[i]+t.Length)%t.Length:F0} m in {t.Run[i]:F0} s");
             // No tunnel runs through a station that is not its own.
-            foreach(var s in t.Stops)for(int i=0;i<n;i++){if(p[i].x<s.X0-2.5f||p[i].x>s.X1+2.5f||p[i].z<s.Z0-2.5f||p[i].z>s.Z1+2.5f)continue;double along=Math.Abs(Math.IEEERemainder(i*t.Length/n-t.Mark[t.Stop(s)],t.Length));if(along<MetroTrack.Straight)continue;float floor=s.At(0,0,s.LevelY(1)).y;Require(p[i].y<floor-5.6f,F($"The track cuts through {MetroLine.Name(t.Stop(s),false)} at {p[i]}, {along:F0} m along"));}
+            foreach(var s in t.Stops)for(int i=0;i<n;i++){var c0=s.At(0,0);var c1=s.At(s.PlatformWide,s.HallDeep);if(p[i].x<Math.Min(c0.x,c1.x)-2.5f||p[i].x>Math.Max(c0.x,c1.x)+2.5f||p[i].z<Math.Min(c0.z,c1.z)-2.5f||p[i].z>Math.Max(c0.z,c1.z)+2.5f)continue;double along=Math.Abs(Math.IEEERemainder(i*t.Length/n-t.Mark[t.Stop(s)],t.Length));if(along<MetroTrack.Straight)continue;float floor=s.At(0,0,s.LevelY(1)).y;Require(p[i].y<floor-5.6f,F($"The track cuts through {MetroLine.Name(t.Stop(s),false)} at {p[i]}, {along:F0} m along"));}
             Debug.Log(F($"METRO {SpatialCity.Current}: {t.Length:F0} m, {t.Trains} trains every {t.Round:F1} s, {steep*100:F1} % steep, bends of {1/bend:F0} m, {-low:F1} m deep, {near:F1} m over itself{log}"));
             Require(steep<.085&&1/bend>40,"Trains can go there");Require(near>5.6,F($"Two tunnels in one place: {near:F1} m{log}"));
         }

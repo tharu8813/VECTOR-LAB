@@ -189,7 +189,7 @@ namespace VectorLab.Research
             if(!road&&!crossing&&edge+.95>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_),bound=Math.Max(-.6,-(edge+.45)*2.2);if(onto>bound)wish-=out_*(onto-bound);}
             // As the first of the two does, where cars drive over the pavement as well.
             bool amid=road||crossing||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,Reach_,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
-            var beside=new Goal{P=Beside(p)};if(off>.3){Nearer(p,new Goal{P=f.Path.Count>0?f.Path[0].P:beside.P},off,off<1.5);Round(p,ref wish,beside,Math.Max(off,1.4),amid);}else p.LeastAt=World.Time;
+            var beside=new Goal{P=Beside(p)};if(off>.3){Nearer(p,new Goal{P=f.Path.Count>0?f.Path[0].P:beside.P},off,off<1.5);Round(p,ref wish,beside,Math.Max(off,1.4),amid);}else p.LeastAt=World.Time;LetsBy(p,ref wish);
             // Do not chase every lateral correction of the leader around a corner.
             p.WalkingIntent+=(wish-p.WalkingIntent)*(4*Dt);
             bool align=off<1.1&&p.Velocity.Length<.85;

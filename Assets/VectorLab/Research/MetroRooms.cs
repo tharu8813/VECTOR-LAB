@@ -50,10 +50,10 @@ namespace VectorLab.Research
         private void Front3(float x0,float x1,float z0,float z1,float y,Pic pic,float shade=1)
         {const float g=2;for(float x=x0;x<x1-.001f;x+=g)for(float z=z0;z<z1-.001f;z+=g){float a=Math.Min(x1,x+g),b=Math.Min(z1,z+g);Face(new Vector3(x,y,z),new Vector3(x,y,b),new Vector3(a,y,b),new Vector3(a,y,z),Vector3.up,pic,shade);}}
         // Round the walls of the station runs a band in the colour of the line.
-        private void Band(float a0,float a1,float w=.012f){ghost=true;for(float a=a0;a<a1-.01f;a+=2){float b=Math.Min(a1,a+2);Box(a,b,2.62f,2.86f,0,w,Ink(27));Box(a,b,2.56f,2.60f,0,w,Ink(White));Box(a,b,0,.14f,0,w+.006f,Ink(Graphite));}ghost=false;}
-        private void Pillar(float x,float z,int first)
+        private void Band(float a0,float a1,float w=.012f){ghost=true;for(float a=a0;a<a1-.01f;a+=2){float b=Math.Min(a1,a+2);Box(a,b,2.62f,2.86f,0,w,Ink(27));Box(a,b,2.56f,2.60f,0,w,Ink(White));Box(a,b,2.42f,2.52f,0,w,Ink(Stop_.Accent));Box(a,b,0,.14f,0,w+.006f,Ink(Graphite));}ghost=false;}
+        private void Tiled(float x,float z,int first,int cell,int ink)
         {
-            Put(x,z,0);Solid(-.4f,.4f,0,Tall,-.4f,.4f);ghost=true;for(float y=0;y<Tall-.01f;y+=1.2f){float f=Math.Min(1,(Tall-y)/1.2f);var c=Cell(7).Cut(0,0,.667f,f);Box(-.4f,.4f,y,y+1.2f*f,-.4f,.4f,c,c);}Box(-.415f,.415f,2.62f,2.86f,-.415f,.415f,Ink(27));Box(-.415f,.415f,0,.16f,-.415f,.415f,Ink(Graphite));ghost=false;
+            Put(x,z,0);Solid(-.4f,.4f,0,Tall,-.4f,.4f);ghost=true;for(float y=0;y<Tall-.01f;y+=1.2f){float f=Math.Min(1,(Tall-y)/1.2f);var c=Cell(cell).Cut(0,0,.667f,f);Box(-.4f,.4f,y,y+1.2f*f,-.4f,.4f,c,c);}Box(-.415f,.415f,2.62f,2.86f,-.415f,.415f,Ink(ink));Box(-.415f,.415f,0,.16f,-.415f,.415f,Ink(Graphite));ghost=false;
             foreach(int d in new[]{0,1}){Put(x,z+(d==0?-.4f:.4f),d);LightBox(0,1.52f,.62f,first+d);}
         }
         // Something red or green on the wall that one needs once in a lifetime.
@@ -63,9 +63,9 @@ namespace VectorLab.Research
         {
             float edge=D-MetroLine.Edge,mid=D-MetroLine.Edge*.5f,far=MetroLine.Tunnel,bed=-MetroLine.Track;int stop=sign;ambient=.62f;ghost=true;
             // Floor, ceiling with long lights, and walls of tiles. The floor ends at the track.
-            Panel(Vector3.zero,Vector3.right,Vector3.forward,W,edge,Vector3.up,1,1.2f);void Over(float x0,float x1,float z0,float z1)=>Panel(new Vector3(x0,Tall,z0),Vector3.right,Vector3.forward,x1-x0,z1-z0,Vector3.down,8,1.2f,1,.80f);
+            Panel(Vector3.zero,Vector3.right,Vector3.forward,W,edge,Vector3.up,Stop_.Floor,1.2f);int wall=Stop_.Wall;void Over(float x0,float x1,float z0,float z1)=>Panel(new Vector3(x0,Tall,z0),Vector3.right,Vector3.forward,x1-x0,z1-z0,Vector3.down,Stop_.Ceiling,1.2f,1,Stop_.Ceiling==8?.80f:-1);
             Over(StairWide,W,0,edge);Over(0,StairWide,0,StairFrom);Over(0,StairWide,StairEnd,edge);
-            Panel(new Vector3(W,0,.005f),Vector3.left,Vector3.up,W,Tall,Vector3.forward,7,1.2f);Panel(new Vector3(.005f,0,0),Vector3.forward,Vector3.up,edge,Tall,Vector3.right,7,1.2f);Panel(new Vector3(W-.005f,0,edge),Vector3.back,Vector3.up,edge,Tall,Vector3.left,7,1.2f);
+            Panel(new Vector3(W,0,.005f),Vector3.left,Vector3.up,W,Tall,Vector3.forward,wall,1.2f);Panel(new Vector3(.005f,0,0),Vector3.forward,Vector3.up,edge,Tall,Vector3.right,wall,1.2f);Panel(new Vector3(W-.005f,0,edge),Vector3.back,Vector3.up,edge,Tall,Vector3.left,wall,1.2f);
             Face(new Vector3(.005f,Tall,StairFrom),new Vector3(.005f,Tall+Slab,StairFrom),new Vector3(.005f,Tall+Slab,StairEnd),new Vector3(.005f,Tall,StairEnd),Vector3.right,Ink(White),.9f);
             Put(0,0,1);o=Vector3.zero;foreach(float z in new[]{4.0f,7.4f,edge-1.5f})for(float x=2.2f;x+2.6f<W;x+=3.0f){Put(x+1.3f,z,0);Box(-1.35f,1.35f,Tall-.09f,Tall,-.13f,.13f,Ink(Silver));Face(P(-1.3f,Tall-.092f,-.1f),P(-1.3f,Tall-.092f,.1f),P(1.3f,Tall-.092f,.1f),P(1.3f,Tall-.092f,-.1f),Vector3.down,Ink(Cold),1,1.9f);}
             // Air and wires under the ceiling.
@@ -80,9 +80,10 @@ namespace VectorLab.Research
                 float b=Math.Min(W+far,x+3)-x;Put(x,mid,0);foreach(float s in new[]{-.72f,.72f}){Box(0,b,bed+.10f,bed+.13f,s-.07f,s+.07f,Ink(Graphite));Box(0,b,bed+.13f,bed+.25f,s-.034f,s+.034f,Ink(Steel));}
                 Put(x,D-.01f,0);foreach(float y in new[]{.35f,.50f,.65f,3.1f})Box(0,b,y-.03f,y+.03f,.03f,.09f,Ink(Black),.8f,true);Box(-.004f,.05f,.25f,.75f,0,.12f,Ink(Steel),.7f);Box(b*.5f-.32f,b*.5f+.32f,2.70f,2.80f,.02f,.10f,Ink(Graphite));Front(b*.5f-.3f,b*.5f+.3f,2.71f,2.79f,.104f,Ink(Cold),1,1.7f);
             }
-            ghost=false;foreach(int i in new[]{1,4}){Put(W*.5f+MetroLine.Door(i),D-.01f,0);Plate(0,1.62f,.05f,3.2f,StopName+stop,1.25f);}
+            for(float x=0;x<W-.01f;x+=2.5f){Put(x,D-.01f,0);Box(0,2.5f,.95f,1.10f,.01f,.04f,Ink(Stop_.Accent),.9f);}
+            ghost=false;for(int i=1;i<MetroLine.Doors;i+=3){Put(W*.5f+MetroLine.Door(i),D-.01f,0);Plate(0,1.62f,.05f,3.2f,StopName+stop,1.25f);}
             // Doors of glass all along the edge, under a beam with the name of the stop.
-            Put(W*.5f,edge,0);for(int k=0;k<=MetroLine.Doors;k++)Solid(k==0?-W*.5f:MetroLine.Door(k-1)+MetroLine.DoorHalf,k==MetroLine.Doors?W*.5f:MetroLine.Door(k)-MetroLine.DoorHalf,0,2.4f,-.06f,.06f);ghost=true;for(float a=-W*.5f;a<W*.5f-.01f;a+=W/8){Box(a,a+W/8,2.10f,3.0f,-.05f,.12f,Ink(Silver),1,true);Box(a,a+W/8,2.52f,3.02f,.12f,.135f,Ink(27));Box(a,a+W/8,3.0f,Tall,-.05f,.02f,Ink(White),.9f);}ghost=false;
+            Put(W*.5f,edge,0);for(int k=0;k<=MetroLine.Doors;k++)Solid(k==0?-W*.5f:MetroLine.Door(k-1)+MetroLine.DoorHalf,k==MetroLine.Doors?W*.5f:MetroLine.Door(k)-MetroLine.DoorHalf,0,2.4f,-.06f,.06f);ghost=true;int parts=(int)Math.Ceiling(W/3.5f);for(int i=0;i<parts;i++){float a=(i/(float)parts-.5f)*W,b=a+W/parts;Box(a,b,2.10f,3.0f,-.05f,.12f,Ink(Silver),1,true);Box(a,b,2.52f,3.02f,.12f,.135f,Ink(27));Box(a,b,3.0f,Tall,-.05f,.02f,Ink(White),.9f);Box(a,b,3.02f,3.09f,.02f,.05f,Ink(Stop_.Accent));}ghost=false;
             for(int k=0;k<MetroLine.Doors;k++)
             {
                 float c=MetroLine.Door(k),h=MetroLine.DoorHalf,next=k+1<MetroLine.Doors?MetroLine.Door(k+1)-h:W*.5f;Put(W*.5f,edge,0);ghost=true;
@@ -94,19 +95,20 @@ namespace VectorLab.Research
                 float x=W*.5f+c;foreach(float s in new[]{-1f,1f}){float q=x+s*.98f;Front3(Math.Min(q-.2f,q+.2f),Math.Max(q-.2f,q+.2f),edge-2.0f,edge-.72f,.008f,Ink(27));Front3(q-.13f,q+.13f,edge-1.92f,edge-.80f,.011f,Ink(White));Front3(q-.06f,q+.06f,edge-1.8f,edge-1.0f,.014f,Ink(27));}
                 Put(W*.5f,edge,0);At(Use.Train,c,.9f,k);
             }
-            foreach(int k in new[]{0,2,4}){Put(W*.5f+MetroLine.Door(k)+MetroLine.Pitch*.5f,edge,0);if(!plan)Board(Boards,P(0,2.77f,.139f),along,out_,5.9f,StopStrip+stop,1.35f);}
+            for(int k=0;k<MetroLine.Doors;k+=2){Put(W*.5f+MetroLine.Door(k)+MetroLine.Pitch*.5f,edge,0);if(!plan)Board(Boards,P(0,2.77f,.139f),along,out_,5.9f,StopStrip+stop,1.35f);}
             Blocks_(.05f,W-.05f,edge-.62f,edge-.30f);Blocks_(.65f,.95f,.35f,1.2f);Blocks_(.65f,3.0f,1.2f,1.5f);Blocks_(2.7f,3.0f,1.5f,edge-.62f);
             // The frames of the lamps that tell of the trains; the writing itself comes with the game.
             foreach(var at in LampsAt(W,D)){Put(at.x,at.z,2);ghost=true;float h=BoardHigh(Lamps,LampsWide)*.5f+.05f,w=LampsWide*.5f+.06f;Box(-w,w,at.y-h,at.y+h,-.09f,.09f,Ink(Black),1,true);foreach(float s in new[]{-.7f,.7f})Box(s-.015f,s+.015f,at.y+h,Tall,-.015f,.015f,Ink(Steel));ghost=false;}
             // Pillars with adverts, benches between them, and the long wall.
-            Pillar(7.8f,5.75f,0);Pillar(15.6f,5.75f,2);Pillar(23.4f,5.75f,1);foreach(float x in new[]{11.7f,19.6f}){Bank(x,5.4f,0,5,Steel);Bank(x,6.15f,1,5,Steel);}
+            for(int i=0;7.8f+i*7.8f<W-2;i++){float x=7.8f+i*7.8f;Pillar(x,5.75f,i*2%5);if(x+7.8f>W-2)break;Bank(x+3.9f,5.4f,0,5,Stop_.Seat);Bank(x+3.9f,6.15f,1,5,Stop_.Seat);}
             Put(0,0,1);o=new Vector3(W,0,.006f);Band(0,W);SideWall(true,StairEnd,edge);Band(0,length);SideWall(false,0,edge);Band(0,length);
-            for(int i=0;i<4;i++){Put(4.4f+i*2.9f,.01f,1);LightBox(0,1.52f,1.35f,i);}Put(17.1f,.01f,1);Plate(0,1.75f,.03f,3.2f,LineMap);Put(19.7f,.01f,1);Cabinet(0,FireBox,Red);Put(20.7f,.01f,1);Cabinet(0,FirstAid,Green);Put(21.7f,.01f,1);Cabinet(0,HelpPhone,Red);Put(24.6f,.01f,1);LightBox(0,1.52f,1.35f,0);
+            for(int i=0;i<4;i++){Put(4.4f+i*2.9f,.01f,1);LightBox(0,1.52f,1.35f,i);}Put(17.1f,.01f,1);Plate(0,1.75f,.03f,3.2f,LineMap);Put(19.7f,.01f,1);Cabinet(0,FireBox,Red);Put(20.7f,.01f,1);Cabinet(0,FirstAid,Green);Put(21.7f,.01f,1);Cabinet(0,HelpPhone,Red);Put(24.6f,.01f,1);LightBox(0,1.52f,1.35f,0);Put(42.25f,.01f,1);Plate(0,1.75f,.03f,3.2f,LineMap);
             Put(W-.01f,3.2f,3);LightBox(0,1.52f,1.35f,1);Put(W-.01f,6.6f,3);LightBox(0,1.52f,1.35f,3);Put(W-.01f,9.8f,3);Plate(0,1.62f,.03f,1.3f,HowTo);Put(.01f,10.6f,2);LightBox(0,1.52f,1.35f,2);
             Hung(4.6f,8.6f,0,2.95f,1.9f,WayLeft,WayRight);Hung(.78f,1.62f,0,3.15f,1.3f,WayRight);
             for(int i=0;i<2;i++){Round_(3.4f,.45f,i);}
             // Beside the red cabinet what belongs to it, and cameras that watch the edge.
-            Put(19.7f,.01f,1);ghost=true;Model("Extinguisher",-.62f,.22f);Model("Alarm",-.62f,.01f,1.35f,null,1.3f);foreach(float x in new[]{2.4f,14.2f,25.4f}){Put(x,.012f,1);Model("Camera",0,0,3.15f);}ghost=false;
+            Put(19.7f,.01f,1);ghost=true;Model("Extinguisher",-.62f,.22f);Model("Alarm",-.62f,.01f,1.35f,null,1.3f);foreach(float x in new[]{2.4f,14.2f,25.4f,42.25f,W-1.2f}){Put(x,.012f,1);Model("Camera",0,0,3.15f);}ghost=false;
+            PlatformOwn(edge);
         }
         // The tunnel between the stops: walls of concrete with lamps, pipes and rails, in pieces of some length each.
         public static List<(MapBuilder Mesh,Vector3 Middle)> Tunnel(MetroTrack t)
@@ -140,6 +142,6 @@ namespace VectorLab.Research
         // Bins for paper and for the rest.
         private void Round_(float x,float z,int i){Put(x-1.0f+i*.5f,z,1);Round(0,0,0,.82f,.17f,.19f,Ink(i==0?26:DeepGreen),Ink(Graphite),14);Round(0,0,.82f,.86f,.20f,.20f,Ink(Steel),Ink(Black),14);}
         public const float LampsWide=2.6f;
-        public static Vector3[] LampsAt(float w,float d)=>new[]{new Vector3(7.0f,3.12f,d-MetroLine.Edge-1.75f),new Vector3(20.0f,3.12f,d-MetroLine.Edge-1.75f)};
+        public static Vector3[] LampsAt(float w,float d)=>new[]{new Vector3(7.0f,3.12f,d-MetroLine.Edge-1.75f),new Vector3(w*.36f,3.12f,d-MetroLine.Edge-1.75f),new Vector3(w*.62f,3.12f,d-MetroLine.Edge-1.75f),new Vector3(w-7,3.12f,d-MetroLine.Edge-1.75f)};
     }
 }

@@ -52,9 +52,9 @@ The city bus is a file of its own: `Bus.bytes` (`3a5687034449f5b786127aae75572ea
   - LeafSet009 `10768ea431448f81285e6e0348c8e95cb3c22ddc3c1d1439b3ae29b0e54217cc`
   - PavingStones138 `fe4eba57099a904f120a23041ef0caa3d20cf2a48191594ca1bb3479493561ee`
 - License: CC0 1.0, nothing has to be named; we thank them anyway.
-- Use: grain of roads (Asphalt033), brick fronts (Bricks105), concrete, gutters, plastered fronts and paving blocks (Concrete034), lawns (Grass005), trunks (Bark001), leaves (LeafSet009), paths of the parks (PavingStones138).
+- Use: grain of roads (Asphalt033), brick fronts (Bricks105), concrete, gutters, plastered fronts and paving blocks (Concrete034), lawns (Grass005), trunks (Bark001), leaves and the sprays of the street trees (LeafSet009), paths of the parks (PavingStones138).
 - Changes: colours toned to the town, wide spots evened out so that repeats do not show, most of them turned into HDRP detail pictures over our own wide pictures, leaves cut out and put together in bunches.
-- Result: `AsphaltDetail`, `Brick*`, `CastDetail`, `Concrete`, `GrassDetail`, `Bark*`, `LeafClump` and `Cobbles*` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, made by `tools/SurfaceMaps/raw.ps1` for each .jpg and then `node tools/SurfaceMaps/surfaces.cjs <Surfaces folder> <Name...>` with `PHOTOS` naming the folder of the .raw files.
+- Result: `AsphaltDetail`, `Brick*`, `CastDetail`, `Concrete`, `GrassDetail`, `Bark*`, `LeafClump`, `Sprays` and `Cobbles*` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, made by `tools/SurfaceMaps/raw.ps1` for each .jpg and then `node tools/SurfaceMaps/surfaces.cjs <Surfaces folder> <Name...>` with `PHOTOS` naming the folder of the .raw files.
 
 ## Streets made over (the old town of Seoyul)
 

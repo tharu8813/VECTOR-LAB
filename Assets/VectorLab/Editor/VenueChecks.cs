@@ -154,7 +154,19 @@ namespace VectorLab
         // a jump or a gap in a wall, and everything in the hall is within reach.
         public static void Entrances()
         {
-            Require(SpatialCityEntrances.All.Length==2*MetroLine.Count,"Two exits per town station");Stations();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Stations();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}
+            Exits();Stations();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Exits();Stations();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}
+        }
+        // No two ways down on one side of the street beside each other: the second one of a station lies across it.
+        private static void Exits()
+        {
+            string log="";int across=0;foreach(var w in SpatialCityEntrances.Ways)
+            {
+                var s=w.Station;string name=MetroLine.Name(MetroLine.Stop(s),false);if(s.Loose)continue;Require(w.Exits.Count>=1&&w.Exits.Count<=2,name+": "+w.Exits.Count+" exits");if(w.Exits.Count<2){log+=" "+name+" one;";continue;}
+                var a=w.Exits[0];var b=w.Exits[1];across++;float beyond=Vector3.Dot(new Vector3(b.X-a.X,0,b.Z-a.Z),s.Out);Require(b.Across&&!a.Across&&beyond>10,F($"{name}: exit 2 only {beyond:F1} m towards the other side"));log+=F($" {name} {beyond:F0} m apart;");
+                bool Road(float f){var p=new Vector3(a.X+(b.X-a.X)*f,0,a.Z+(b.Z-a.Z)*f);var k=SpatialCity.BlockAt(p.x,p.z);return k==null||p.x<k.X0||p.x>k.X1||p.z<k.Z0||p.z>k.Z1;}int road=0;for(int i=1;i<40;i++)if(Road(i/40f))road++;Require(road>2,name+": no street between the exits");
+            }
+            // The stations of the small town lie at its rim: beyond the street there are fields.
+            if(SpatialCity.Seoul)Require(across>=4,F($"{SpatialCity.Current}: stations with an exit on either side: {across} |{log}"));Debug.Log(F($"VECTOR LAB EXITS PASS | {SpatialCity.Current}: {across} stations with one on either side of the street |{log}"));
         }
         private static void Stations()
         {
@@ -217,7 +229,7 @@ namespace VectorLab
             Go(top.At(.8f,.8f),11);Require(Math.Abs(y-low.Corner.y)<.05&&house.RoomAt(p.Position.X,y,p.Position.Z)==1,F($"Down the stairs: at {y:F2} m of {low.Corner.y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
             // To every door, but not onto the track, and not through the wall under the street.
             Go(low.At(3.2f,1.4f),4);for(int k=0;k<MetroLine.Doors;k++){var to=low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge+1.5f);Go(low.At(low.W*.5f+MetroLine.Door(k),low.D-MetroLine.Edge-.9f),k==0?9:4);Go(to,1.5f);low.Local(p.Position.X,p.Position.Z,out float a,out float b);Require(b<low.D-MetroLine.Edge-.15f&&b>low.D-MetroLine.Edge-.7f&&Math.Abs(a-low.W*.5f-MetroLine.Door(k))<.5f,F($"At door {k}: {a:F2} {b:F2}"));}
-            Go(low.At(4.5f,2.5f),13);Go(low.At(2.4f,.8f),4);Go(low.At(.8f,.8f),4);Go(top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top.Corner.y)<.05,F($"Up from the trains: at {y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
+            Go(low.At(4.5f,low.D-MetroLine.Edge-3),48);Go(low.At(4.5f,2.5f),8);Go(low.At(2.4f,.8f),4);Go(low.At(.8f,.8f),4);Go(top.At(.8f,ShopRooms.StairFrom+ShopRooms.StairLong+.7f),11);Require(Math.Abs(y-top.Corner.y)<.05,F($"Up from the trains: at {y:F2}, {p.Position.X:F1} {p.Position.Z:F1}"));
             int doors=0;foreach(var t in house.Things)if(t.What==ShopRooms.Use.Train)doors++;Require(doors==MetroLine.Doors,"Doors to the train: "+doors);
         }
         private struct const_{public float Step;public int NX,NZ;}

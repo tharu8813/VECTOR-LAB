@@ -385,7 +385,7 @@ namespace VectorLab.Research
             // Only people nearby and cars off their lanes matter to somebody on foot.
             loose.Clear();standing.Clear();foreach(var car in Cars){standing.Add(car.Body.Position);if(car.Loose&&!car.Parked)loose.Add(car);}
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
-            if(footOut)footPace=(footAt-footLast)*(1/Dt);if(footPace.Length>9)footPace=default;Sight.Gather();Crashes();Helpers();
+            if(footOut)footPace=(footAt-footLast)*(1/Dt);if(footPace.Length>9)footPace=default;Sight.Gather();Crashes();Helpers();Turners();
             foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
             GatherCrosswalks();RunErrands();Taxis();Buses();Visitors();World.Step();Horns();
             foreach(var car in Cars)
@@ -587,6 +587,7 @@ namespace VectorLab.Research
                 double limit=pace/(1+1.8*Math.Abs(p.Veer));
                 if(wish.Length>limit)wish*=limit/wish.Length;
             }
+            LetsBy(p,ref wish);
             if(p.With!=null&&p.Doing==Doing.Walk&&!held)
             {
                 p.WalkingIntent+=(wish-p.WalkingIntent)*(6*Dt);
