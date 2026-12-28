@@ -167,10 +167,10 @@ namespace VectorLab.Research
                 // Rather a way without having to get over to another lane.
                 for(int i=1;i<way_.Count;i++){var c=World.Network.Lanes[way_[i-1]];if(c.Left==way_[i]||c.Right==way_[i])t+=9;}if(t<best){best=t;pick=l.Id;}
             }
-            if(pick<0)return false;double pace=b.Driver.Personality.SpeedFactor,haste=b.Driver.Personality.Acceleration,bend=b.Driver.Personality.LateralAcceleration;World.Return(b,pick,22);var who=b.Driver.Personality;who.SpeedFactor=pace;who.Acceleration=haste;who.LateralAcceleration=bend;who.TimeGap=1.2;who.Reaction=.25;who.CrossingMargin=1.9;b.Aside=false;car.Before=b.Position;car.HeadingBefore=b.Heading;return true;
+            if(pick<0)return false;Retire(car);double pace=b.Driver.Personality.SpeedFactor,haste=b.Driver.Personality.Acceleration,bend=b.Driver.Personality.LateralAcceleration;World.Return(b,pick,22);var who=b.Driver.Personality;who.SpeedFactor=pace;who.Acceleration=haste;who.LateralAcceleration=bend;who.TimeGap=1.2;who.Reaction=.25;who.CrossingMargin=1.9;b.Aside=false;car.Before=b.Position;car.HeadingBefore=b.Heading;return true;
         }
         // Straight into its own place, while the picture is dark or nobody can see either place.
-        private void Bases(Unit u){if(u.Car.Loose)return;var way=WayTo(u.Base);way.Asked=true;way.Purpose="Base";u.Car.Body.Driver.Stands(way);u.Car.Before=u.Car.Body.Position;u.Car.HeadingBefore=u.Car.Body.Heading;if(u.Load!=null)u.Load.Body.Position=Hitch(u)-u.Car.Body.Forward*(u.Load.Body.Length*.5);}
+        private void Bases(Unit u){if(u.Car.Loose)return;Retire(u.Car);var way=WayTo(u.Base);way.Asked=true;way.Purpose="Base";u.Car.Body.Driver.Stands(way);u.Car.Before=u.Car.Body.Position;u.Car.HeadingBefore=u.Car.Body.Heading;if(u.Load!=null)u.Load.Body.Position=Hitch(u)-u.Car.Body.Forward*(u.Load.Body.Length*.5);}
         private bool Vacant_(Unit u){foreach(var o in World.Vehicles)if(o!=u.Car.Body&&!o.Walker&&o!=u.Load?.Body&&(o.Position-u.Base.Stop).Length<7)return false;return true;}
         // The player would rather not sit through all of the way to the station.
         public void Hurry(Unit u){if(u!=null&&u.Now==Unit.Part.Back&&Vacant_(u))Bases(u);}
