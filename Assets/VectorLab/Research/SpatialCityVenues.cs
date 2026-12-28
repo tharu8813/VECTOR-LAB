@@ -66,8 +66,8 @@ namespace VectorLab.Research
             private bool Turned=>Side==0||Side==3;
             public Vector3 Right=>Side<2?new Vector3(0,0,Turned?-1:1):new Vector3(Turned?-1:1,0,0);
             public float HallWide=>Design.Wide-2*Sides;
-            // Deep in the ground the platform goes on beyond the house, to the right of whoever comes in: a train is longer than that.
-            public float WideAt(int level)=>!Sunk?HallWide:level==1?HallWide+MetroLine.Beyond:MetroLine.Concourse;
+            // Deep in the ground the platform goes on beyond the house, to the right of whoever comes in: it is as long as a train.
+            public float WideAt(int level)=>!Sunk?HallWide:level==1?MetroLine.Platform:MetroLine.Concourse;
             public float PlatformWide=>WideAt(1);
             public float HallDeep=>Design.Deep-Front-Behind;
             // The left corner of the lowest hall for somebody who comes in. That of a station lies behind its stairs, deep in the ground.
@@ -76,6 +76,8 @@ namespace VectorLab.Research
             public Vector3 Plot(float x,float z){float a=Turned?A1-Sides:A0+Sides,p=Plane+(Side%2==0?Front:-Front);return (Side<2?new Vector3(p,Low,a):new Vector3(a,Low,p))+Right*x+Into*z;}
             // A station right under a crossing, which has no plot of its own.
             public bool Loose;
+            // Its way down on the other side of the street; null where there is no room for one.
+            public Opposite Across;
             public const float Low=SpatialCityScenery.Base+.02f;
             // From the left, up, and into the house, all from the corner of the hall.
             public Vector3 At(float x,float z,float y=0)=>Corner+Right*x+Into*z+Vector3.up*y;
@@ -110,6 +112,7 @@ namespace VectorLab.Research
                 return list.ToArray();
             }
         }
+        public sealed class Opposite{public float X,Z,Corridor;public bool AlongZ;public int Way,Block;public float X0,X1,Z0,Z1;}
         public sealed class Hall
         {
             public readonly Site Site;public readonly int Level;public readonly ShopRooms.Fit Fit;public readonly float Y,Tall;public readonly bool Up,Down;
@@ -150,6 +153,7 @@ namespace VectorLab.Research
             if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Count;turn++)Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
             for(int turn=0;turn<6;turn++)foreach(var d in Designs)if(!SpatialCity.Seoul||d.Sort!=Sort.Metro)Settle(d,turn);
             if(SpatialCity.Seoul)foreach(var s in list)if(s.Sort==Sort.Metro){Under(s);break;}
+            foreach(var s in list)if(s.Sunk&&!s.Loose)s.Across=Beyond(s,list);
             return list.ToArray();
             void Settle(Design d,int turn)
             {
@@ -184,6 +188,26 @@ namespace VectorLab.Research
                 if(best==null)return;best.Id=list.Count;best.Seed=1000+best.Id*37;foreach(var o in list)if(o.Sort==d.Sort)best.Number++;best.Board=SpatialCityNames.Board(d,best.Number);list.Add(best);
             }
         }
+        // Room for stairs along the pavement on the other side of the street, near a crossing; a corridor leads from their foot under the street.
+        private static Opposite Beyond(Site s,List<Site> all)
+        {
+            Opposite best=null;double most=double.MinValue;bool alongZ=s.Side<2;var zero=s.Plot(0,0);float r=alongZ?s.Right.z:s.Right.x,origin=alongZ?zero.z:zero.x;const float deep=4.4f,run=SpatialCityEntrances.End-SpatialCityEntrances.Front+2.4f;
+            foreach(var b in SpatialCity.Blocks)
+            {
+                if(b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.School)continue;double gap=s.Side==0?s.Kerb-b.X1:s.Side==1?b.X0-s.Kerb:s.Side==2?s.Kerb-b.Z1:b.Z0-s.Kerb;if(gap<3||gap>50)continue;
+                float walk=(float)b.Walk,from=(float)(alongZ?b.Z0:b.X0)+walk+2.5f,to=(float)(alongZ?b.Z1:b.X1)-walk-2.5f,near=s.Side==0?(float)b.X1-walk:s.Side==1?(float)b.X0+walk:s.Side==2?(float)b.Z1-walk:(float)b.Z0+walk,back=near+(s.Side%2==0?-deep:deep),mid=near+(s.Side%2==0?-2.2f:2.2f);
+                foreach(int way in new[]{1,-1})for(float c=14;c<=26;c+=.5f)
+                {
+                    // The stairs go down along the street towards the corridor; before them there is room to turn.
+                    float x=c-way*run,a=origin+r*(x-way*8),e=origin+r*(x+way*4.1f),lo=Math.Min(a,e),hi=Math.Max(a,e);if(lo<from||hi>to)continue;
+                    var o=new Opposite{X=alongZ?mid:origin+r*x,Z=alongZ?origin+r*x:mid,AlongZ=alongZ,Way=-way*(int)Math.Round(r),Corridor=c,Block=b.Id};
+                    if(alongZ){o.X0=Math.Min(near,back);o.X1=Math.Max(near,back);o.Z0=lo;o.Z1=hi;}else{o.X0=lo;o.X1=hi;o.Z0=Math.Min(near,back);o.Z1=Math.Max(near,back);}
+                    if(Taken(o.X0,o.X1,o.Z0,o.Z1,1.5f))continue;bool free=true;foreach(var v in all)if(v!=s&&o.X1>v.GX0-2&&o.X0<v.GX1+2&&o.Z1>v.GZ0-2&&o.Z0<v.GZ1+2){free=false;break;}
+                    if(!free)continue;double score=-Math.Min(lo-from,to-hi)-gap*2;if(score>most){most=score;best=o;}
+                }
+            }
+            return best;
+        }
         // The first station lies under the crossing of the boulevards, between the stairs at its corners; the plot it was given goes back to the town.
         private static void Under(Site s)
         {
@@ -201,7 +225,12 @@ namespace VectorLab.Research
             foreach(var s in SpatialCityVenues.All)
             {
                 if(s.Block!=b.Id||s.Loose)continue;float front=.05f;Vacate(s.GX0-(s.Side==0?front:.2f),s.GX1+(s.Side==1?front:.2f),s.GZ0-(s.Side==2?front:.2f),s.GZ1+(s.Side==3?front:.2f),since);
-                var h=House(s.X0,s.X1,s.Z0,s.Z1,s.Design.Floors,s.Design.Style,0,0);h.Venue=s;h.Seed=s.Seed;s.Outside.Clear();if(s.Sunk){h.Solid=false;Paved(s);foreach(var e in SpatialCityEntrances.All)if(e.Station==s)Subway(e.X,e.Z,e.AlongZ,e.Way,e.Number);}else Forecourt(s);
+                var h=House(s.X0,s.X1,s.Z0,s.Z1,s.Design.Floors,s.Design.Style,0,0);h.Venue=s;h.Seed=s.Seed;s.Outside.Clear();if(s.Sunk){h.Solid=false;Paved(s);foreach(var e in SpatialCityEntrances.All)if(e.Station==s&&!e.Across)Subway(e);}else Forecourt(s);
+            }
+            // Stairs of stations on the other side of the street.
+            foreach(var e in SpatialCityEntrances.All)
+            {
+                if(!e.Across)continue;var o=e.Station.Across;if(o.Block!=b.Id)continue;Vacate(o.X0-.1f,o.X1+.1f,o.Z0-.1f,o.Z1+.1f,since,true);sheets.Add((o.X0,o.X1,o.Z0,o.Z1,Base+.018f,Part.Pavement));Subway(e);
             }
         }
         // What lies before the house: a terrace, a yard, trees, or the way for the cars.
@@ -274,7 +303,7 @@ namespace VectorLab.Research
         {
             const float half=SpatialCityEntrances.Half+.36f,open=1+SpatialCityEntrances.From,back=1+SpatialCityEntrances.Open;
             void Ground(float x0,float x1,float z0,float z1){var p=s.Plot(x0,z0);var q=s.Plot(x1,z1);sheets.Add((Math.Min(p.x,q.x),Math.Max(p.x,q.x),Math.Min(p.z,q.z),Math.Max(p.z,q.z),Base+.006f,Part.Pavement));}
-            float wide=s.HallWide,at=-.2f;Ground(-.2f,wide+.2f,-SpatialCityVenues.Front-s.Design.Setback-.05f,open-.02f);foreach(var e in SpatialCityEntrances.All){if(e.Station!=s)continue;var c=s.Plot(0,0);float x=(e.X-c.x)*s.Right.x+(e.Z-c.z)*s.Right.z;Ground(at,x-half,open-.02f,back+1.6f);Ground(x-half,x+half,back+.02f,back+1.6f);at=x+half;}Ground(at,wide+.2f,open-.02f,back+1.6f);
+            float wide=s.HallWide,at=-.2f;Ground(-.2f,wide+.2f,-SpatialCityVenues.Front-s.Design.Setback-.05f,open-.02f);foreach(var e in SpatialCityEntrances.All){if(e.Station!=s||e.Across)continue;var c=s.Plot(0,0);float x=(e.X-c.x)*s.Right.x+(e.Z-c.z)*s.Right.z;Ground(at,x-half,open-.02f,back+1.6f);Ground(x-half,x+half,back+.02f,back+1.6f);at=x+half;}Ground(at,wide+.2f,open-.02f,back+1.6f);Square(s);
         }
         // The hall and the platform of a station, and those who work there.
         private static void Underground(SpatialCityVenues.Site s)

@@ -19,6 +19,8 @@ namespace VectorLab.Research
         {
             // The middle of the roof, the way it opens, and the number on its post.
             public float X,Z;public bool AlongZ;public int Way,Number;
+            // On the other side of the street, and where its corridor comes into the passage before the hall, from the left corner of that.
+            public bool Across;public float Corridor;
             public SpatialCityVenues.Site Station;
             public Vector3 Into=>AlongZ?new Vector3(0,0,-Way):new Vector3(-Way,0,0);
             public Vector3 Right=>Vector3.Cross(Vector3.up,Into);
@@ -54,6 +56,7 @@ namespace VectorLab.Research
                 var way=new List<Vector3>();void Add(Vector3 p){Local(p.x,p.z,out float a,out float b);way.Add(new Vector3(a,0,b));}
                 Add(e.At(side,-.7f));Add(e.At(side,From));Add(e.At(side,To));Add(e.At(side,End+.5f));var foot=e.At(0,End);Local(foot.x,foot.z,out float x,out float z);const float middle=-Wide*.5f;
                 if(Station.Loose){float spine=x<MetroLine.Concourse*.5f?Spine(true):Spine(false);if(!e.AlongZ)way.Add(new Vector3(spine,0,z));way.Add(new Vector3(spine,0,middle+side*.6f));x=spine;}
+                else if(e.Across){way.Add(new Vector3(e.Corridor,0,z));way.Add(new Vector3(e.Corridor,0,middle+side*.6f));x=e.Corridor;}
                 way.Add(new Vector3(Math.Max(OpenFrom+1.6f,Math.Min(22,x+(x>8?-2.5f:0))),0,middle+side*.6f));return way;
             }
             internal float Spine(bool left){foreach(var e in Exits)if(e.AlongZ){Local(e.X,e.Z,out float a,out _);if(a<MetroLine.Concourse*.5f==left)return a;}return left?-5:MetroLine.Concourse+5;}
@@ -70,7 +73,8 @@ namespace VectorLab.Research
             {
                 if(!site.Sunk)continue;
                 if(site.Loose){foreach(var c in Corners())Add(c.X,c.Z,c.AlongZ,c.Way,site);continue;}
-                foreach(float side in new[]{4f,site.HallWide-4}){var c=site.Plot(side,Front+1);Add(c.x,c.z,site.Side>=2,site.Side%2==0?-1:1,site);}
+                // One on the plot itself; the other side of the street has one of its own, so that nobody has to cross it.
+                var c0=site.Plot(4,Front+1);Add(c0.x,c0.z,site.Side>=2,site.Side%2==0?-1:1,site);var far=site.Across;if(far==null)continue;Add(far.X,far.Z,far.AlongZ,far.Way,site);var last=list[list.Count-1];last.Across=true;last.Corridor=far.Corridor;
             }
             return list.ToArray();
             void Add(float x,float z,bool alongZ,int way,SpatialCityVenues.Site station)
@@ -102,7 +106,11 @@ namespace VectorLab.Research
                 if(!site.Sunk)continue;var w=new Passages{Station=site};list.Add(w);foreach(var e in All)if(e.Station==site)w.Exits.Add(e);
                 (float,float,float,float) Rect(Vector3 p,Vector3 q){w.Local(p.x,p.z,out float a,out float b);w.Local(q.x,q.z,out float c,out float d);return (Math.Min(a,c),Math.Max(a,c),Math.Min(b,d),Math.Max(b,d));}
                 foreach(var e in w.Exits)w.Gaps.Add(Rect(e.At(-Half,End-1),e.At(Half,End+.01f)));w.Gaps.Add((OpenFrom,OpenTo,-.01f,1));
-                if(!site.Loose)w.Floors.Add((2.2f,OpenTo,-Wide,0));
+                if(!site.Loose)
+                {
+                    w.Floors.Add((2.2f,OpenTo,-Wide,0));const float half=Wide*.5f+.15f;
+                    foreach(var e in w.Exits){if(!e.Across)continue;var foot=e.At(0,End);w.Local(foot.x,foot.z,out float a,out float b);w.Floors.Add((e.Corridor-half,e.Corridor+half,b-half,-Wide));w.Floors.Add((Math.Min(a,e.Corridor),Math.Max(a,e.Corridor),b-half,b+half));}
+                }
                 else
                 {
                     const float half=Wide*.5f+.15f;float left=w.Spine(true),right=w.Spine(false);w.Floors.Add((left-half,right+half,-Wide,0));
@@ -142,7 +150,7 @@ namespace VectorLab.Research
         {foreach(var e in All)if(e.Station==station&&e.Number==number)return e;return null;}
         // Nothing may stand on the pavement right before the stairs, where people come out.
         public static bool Before(double x,double z)
-        {foreach(var e in All){e.Local(x,z,out float side,out float ahead);if(Math.Abs(side)<Half+1&&ahead<.5f&&ahead>-9)return true;}return false;}
+        {foreach(var e in All){e.Local(x,z,out float side,out float ahead);if(Math.Abs(side)<Half+1&&ahead<Front*2+.5f&&ahead>-9)return true;}return false;}
         public static Entrance Near(double x,double z,double reach){Entrance found=null;double best=reach*reach;foreach(var e in All){double dx=e.X-x,dz=e.Z-z,d=dx*dx+dz*dz;if(d<best){best=d;found=e;}}return found;}
         private static Passages Around(double x,double z,float room){foreach(var w in Ways)if(x>w.MinX-room&&x<w.MaxX+room&&z>w.MinZ-room&&z<w.MaxZ+room)return w;return null;}
         // Is a height that of the hall, neither the street nor the platform?

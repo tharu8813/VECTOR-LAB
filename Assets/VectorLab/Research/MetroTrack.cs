@@ -18,7 +18,7 @@ namespace VectorLab.Research
         }
         // The straight piece on either side of the middle of a platform, of which the station itself takes the first part, and how
         // tight the bends may be.
-        public const float Hall=MetroLine.Tunnel+13.85f,Straight=Hall+9,Tight=53;
+        public const float Hall=MetroLine.Tunnel+MetroLine.Platform*.5f,Straight=Hall+9,Tight=53;
         public const double Pull=1.15,Fast=19;
         private const float Grain=1;
         private static MetroTrack current;private static SpatialCityVenues.Site[] of;

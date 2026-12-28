@@ -21,7 +21,8 @@ namespace VectorLab.Research
         {
             foreach(var s in SpatialCityVenues.All)
             {
-                float dx=s.Middle.x-eye.x,dz=s.Middle.z-eye.z;if(dx*dx+dz*dz>FarRoom*FarRoom*1.4f)continue;
+                // A station has stairs in the open, and no door in the street.
+                if(s.Sunk)continue;float dx=s.Middle.x-eye.x,dz=s.Middle.z-eye.z;if(dx*dx+dz*dz>FarRoom*FarRoom*1.4f)continue;
                 for(int i=0;i<s.Design.Doors.Length;i++)if(s.Design.Doors[i].Glass&&!sliders.ContainsKey(s.Id*8+i))sliders.Add(s.Id*8+i,HangSlider(s,i));
             }
             foreach(var pair in sliders)
