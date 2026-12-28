@@ -77,5 +77,6 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
   - Korean: [MeloTTS-Korean](https://huggingface.co/myshell-ai/MeloTTS-Korean), MIT, copyright (c) 2024 MyShell.ai.
   - English and Japanese: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), voices `af_heart` and `jf_alpha`, Apache-2.0.
   - Chinese: [Kokoro-82M-v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh), voice `zf_001`, Apache-2.0.
+- For the melody of the Korean sentences MeloTTS reads the text with the language model [bert-kor-base](https://huggingface.co/kykim/bert-kor-base), which names no licence; nothing of it is in the game.
 - Changes: silence cut off, all equally loud. The game itself makes them sound like the loudspeakers of a car or a station.
 - Result: 74 Ogg files in `Assets/VectorLab/Game/City/Resources/Voices/Metro/`, made by `python tools/Announcements/make.py <MeloTTS checkout> <out>`. The words are in that script.
