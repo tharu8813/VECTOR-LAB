@@ -312,7 +312,7 @@ namespace VectorLab.Research
         }
         private DrawnCar Show(CityLife.Car car,Body body)
         {
-            var d=new DrawnCar{Car=car,Body=body,Shape=car.Model,Paint=Paint(body,car==life.Own?Own_:car.Unit!=null?car.Unit.Service==CityLife.Service.Fire?10:car.Unit.Service==CityLife.Service.Tow?11:0:car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8)};
+            var d=new DrawnCar{Car=car,Body=body,Shape=car.Model,Paint=Paint(body,car==life.Own?Own_:car.Unit!=null?11:car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8)};
             d.Renderer=Item("Town car",root.transform,body.Meshes[0],Array.Empty<Material>());d.Root=d.Renderer.gameObject;d.Filter=d.Root.GetComponent<MeshFilter>();
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
             d.Renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
@@ -333,8 +333,8 @@ namespace VectorLab.Research
         public bool IsWoman(int look)=>figures!=null&&figures.People[Number(look)].Woman;
         private DrawnPerson Show(CityLife.Person person)
         {
-            if(person.Crew!=null&&person.Crew.Service!=CityLife.Service.Police)while(CityLooks.Suit(person.Look))person.Look++;
-            int number=Number(person.Look);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);if(person.Crew!=null)Uniform(person.Crew.Service,ref set);int key=number*3+set.Clothes;
+            if(person.Crew!=null)while(CityLooks.Suit(person.Look))person.Look++;
+            int number=Number(person.Look);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);if(person.Crew!=null)Uniform(ref set);int key=number*3+set.Clothes;
             // Nothing on the head that meets a roof, and no bag at work or in a seat.
             if(!inTown||person.Even){set.Pack=false;if(set.Hat==CityLooks.Hat.Brim)set.Hat=CityLooks.Hat.None;}
             if(!looks.TryGetValue(key,out var look))
@@ -378,7 +378,7 @@ namespace VectorLab.Research
                 d.Bones[i]=new GameObject(((TownPeople.Bone)i).ToString()).transform;int up=TownPeople.Parent[i];d.Bones[i].SetParent(up<0?d.Root.transform:d.Bones[up],false);
                 d.Bones[i].localPosition=who.Joints[i]-(up<0?Vector3.zero:who.Joints[up]);
             }
-            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=look.Meshes[2];d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterials=person.Crew!=null?Wears(key,look.Materials,person.Crew.Service):look.Materials;
+            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=look.Meshes[2];d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterials=person.Crew!=null?Wears(key,look.Materials):look.Materials;
             d.Renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.2f,2.4f,4));d.Renderer.skinnedMotionVectors=false;
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;Wear(d,set);return d;
         }
@@ -467,7 +467,7 @@ namespace VectorLab.Research
             float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
             t.localRotation=(sx==0&&sz==0?Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading))):Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz)))*Quaternion.Euler(dip,0,0);
             // Its front wheels hang on the truck, the others roll.
-            if(car.On!=null&&car.On.Load==car&&car.On.Hitched){float up=(float)(car.On.LiftBefore+(car.On.Lift-car.On.LiftBefore)*alpha)*7.5f;t.localRotation*=Quaternion.Euler(-up,0,0);t.localPosition+=Vector3.up*(Mathf.Sin(up*Mathf.Deg2Rad)*(float)car.Body.Length*.29f);}
+            if(car.On!=null&&car.On.Load==car&&car.On.Hitched){float up=(float)(car.On.LiftBefore+(car.On.Lift-car.On.LiftBefore)*alpha)*7.5f;t.localRotation*=Quaternion.Euler(car.On.ByRear?up:-up,0,0);t.localPosition+=Vector3.up*(Mathf.Sin(up*Mathf.Deg2Rad)*(float)car.Body.Length*.29f);}
             }
             d.Placed=car.Parked;
             }
@@ -477,8 +477,8 @@ namespace VectorLab.Research
             float Edge(float at,int below)=>d.Level<0?at:d.Level<=below?at+2.5f:at-1.5f;
             int level=d.Bent!=null||car.Bus!=null&&away<Edge(FarBusInside,0)?0:away<Edge(32,0)?0:away<Edge(95,1)?1:away<Edge(170,2)?2:3;Dress(d,level,lit);
             if(level!=0||d.Wheels==null||car.Crumpled&&car.Loose)return;
-            float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(car.Bus!=null?car.Body.Wheelbase:TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
-            float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*(car.Bus!=null?.33f/.46f:1)*Mathf.Rad2Deg;
+            float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/(car.Body.Backs?-car.Body.Speed:car.Body.Speed)*(car.Bus!=null?car.Body.Wheelbase:TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
+            float turn=car.Loose?0:(float)(car.WheelTurn+(car.Body.Backs?-car.Body.Speed:car.Body.Speed)*(alpha-1)*CityLife.Dt/.33)*(car.Bus!=null?.33f/.46f:1)*Mathf.Rad2Deg;
             for(int i=0;i<4;i++)d.Wheels[i].localRotation=Quaternion.Euler(0,i<2?d.Steer:0,0)*Quaternion.Euler(turn,0,0)*(i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0));
         }
         // Shape and lamps for that distance.
@@ -553,7 +553,7 @@ namespace VectorLab.Research
         private void Draw(DrawnPerson d,double alpha,Vector3 eye,float rain)
         {
             var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
-            var place=new Vector3((float)x,(float)(SpatialCity.Height(x,z,out _,out _)+q.DepthBefore+(q.Depth-q.DepthBefore)*alpha)+(q.Within?.02f:0),(float)z);float away=(place-eye).magnitude;if(q.Raised>0)place.y+=(float)q.Raised*CotHigh;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
+            var place=new Vector3((float)x,(float)(SpatialCity.Height(x,z,out _,out _)+q.DepthBefore+(q.Depth-q.DepthBefore)*alpha)+(q.Within?.02f:0),(float)z);float away=(place-eye).magnitude;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
             // Somebody who walks through the camera does not fill the picture.
             bool seen=away<(q.Within?FarWithin:q.Bike!=null&&q.Bike.On?Far(FarBike):Far(FarPerson))&&(beside>.55f*.55f||eye.y>place.y+2.3f);
             // Who was set down in another street comes into the picture from its edge, or when the eye gets near.

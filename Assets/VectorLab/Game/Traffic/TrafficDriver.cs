@@ -128,7 +128,7 @@ namespace VectorLab.Game.Traffic
             ThinkAboutLanes();
             BuildPath();if(world.Sight!=null)sight.Tidy();
             double people=MindCrosswalks();
-            double stop=Math.Min(ManageClaim(),Flagged());
+            double stop=ManageClaim();
             double wish=Math.Min(people,FollowPath(stop)),follow=FollowCars(stop,out double need);
             followDelay[followCursor]=follow;followCursor=(followCursor+1)%followDelay.Length;
             double acceleration=Math.Min(wish,followDelay[followCursor]);
@@ -143,7 +143,7 @@ namespace VectorLab.Game.Traffic
                 }
             }
             else if(danger&&(need<1.5||Car.Speed<.05))danger=false;
-            Car.Control=Pedals(danger?-20:acceleration);
+            Car.Control=Pedals(danger?-20:Car.Halts?Math.Min(acceleration,Car.Speed>.6?-2.2:-.8):acceleration);
             Car.Control.Steer=Steer();MindBlocker();
         }
 
@@ -172,7 +172,7 @@ namespace VectorLab.Game.Traffic
             if(world.Time<nextThought)return;
             nextThought=world.Time+.2;
             int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0?EarlySide(lane):PreferredSide(lane);
-            if(side==0&&!must&&Car.Claim<0&&Remaining>=latest)side=OutOfWay(lane);
+            
             if(side==0){wantedSide=0;return;}
             // A bus that goes over several lanes keeps its signal on from one to the next.
             if(side!=wantedSide){wantedSide=side;wantedSince=Onward>=0&&side==signalled&&world.Time-signalledAt<.5?world.Time-1:world.Time;return;}
@@ -385,12 +385,12 @@ namespace VectorLab.Game.Traffic
                 bool canStop=Car.Speed*Car.Speed/(Car.Speed>14.5?6.6:5)+Car.Speed*.15<stop;
                 var color=world.Arbiter.Color(connector);
                 if(passClaim)return double.PositiveInfinity;
-                bool open=Car.Siren||atRed||color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
+                bool open=atRed||color==SignalColor.Green||color==SignalColor.Yellow&&clearing;
                 if(!canStop||open&&IsFirst()&&!holdAtLine&&blocked<1)return double.PositiveInfinity;
                 Car.Claim=-1;atRed=false;
             }
             if(stop>DecisionDistance||Car.Claim>=0||changing||holdAtLine||blocked>=1||!IsFirst())return stop;
-            if(!Car.Siren&&Drowsy(connector)){Car.Wait=WaitReason.Signal;return stop;}
+            if(!Car.Hurries&&Drowsy(connector)){Car.Wait=WaitReason.Signal;return stop;}
             RoadLane c=world.Network.Lanes[connector];double slowest=c.SpeedLimit*Personality.SpeedFactor*world.Caution;
             foreach(double k in c.SegmentCurvature)slowest=Math.Min(slowest,Math.Sqrt(Personality.LateralAcceleration/Math.Max(k,1e-6)));
             // Long waits make drivers accept smaller gaps, never less than .6 s.

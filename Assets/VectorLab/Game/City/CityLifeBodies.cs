@@ -244,6 +244,6 @@ namespace VectorLab.Research
             }
         }
         // Mended, or towed away: as new.
-        private void Mend(Car car){Retire(car);car.Crumpled=car.Shifted=car.Secured=false;car.Nose=car.Tail=0;car.Trouble=Trouble.None;car.Blow=car.Since=0;car.Tries=0;car.Dents.Clear();}
+        private void Mend(Car car){Retire(car);car.Crumpled=car.Shifted=false;car.Refused=0;car.Nose=car.Tail=0;car.Trouble=Trouble.None;car.Blow=car.Since=0;car.Tries=0;car.Dents.Clear();}
     }
 }

@@ -65,7 +65,7 @@ namespace VectorLab.Game.Traffic
             if(world.Edge!=null){var f=TrafficVector.FromAngle(heading)*(Car.Length*.5);var l=f.Normalized.Left*(Car.Width*.5);if(world.Edge(at+f+l)<.1||world.Edge(at+f-l)<.1||world.Edge(at-f+l)<.1||world.Edge(at-f-l)<.1)return true;}
             return world.Standing!=null&&world.Standing(ghost);
         }
-        private static void Moves(ref TrafficVector at,ref double heading,double angle,double wheelbase,double step)
+        internal static void Moves(ref TrafficVector at,ref double heading,double angle,double wheelbase,double step)
         {
             double curvature=Math.Tan(angle)/wheelbase,slip=Math.Atan(.5*wheelbase*curvature);at+=TrafficVector.FromAngle(heading+curvature*step*.5+slip)*step;heading+=curvature*step;
         }
@@ -100,7 +100,7 @@ namespace VectorLab.Game.Traffic
             }
             if(!measured)MeasurePath();double half=Car.Width*.5,to=0,left=double.NegativeInfinity,right=double.PositiveInfinity,rear=double.PositiveInfinity;
             // All that stand there one behind the other.
-            for(double reach=14+Car.Length*.5;;)
+            for(double reach=14+Car.Length*.5+other.Room;;)
             {
                 bool more=false;
                 foreach(int id in near)
@@ -151,7 +151,7 @@ namespace VectorLab.Game.Traffic
                 if(!ProjectOnPath(o.Position,out double s,out double lateral,out var here)){s=lane.Project(o.Position,out lateral)-Car.LaneDistance;here=lane.DirectionAt(s+Car.LaneDistance);if(s>0&&s<path[path.Count-1].S)continue;}
                 o.HalfExtents(here,out double along,out double across);bool strip=Math.Abs(lateral-offset)-across<Car.Width*.5+.4;
                 if(strip&&s+along>1&&s-along<to+4&&s>-1)return false;
-                if(o.Walker||o.Speed<.5&&o.External||HeldBack(o))continue;
+                if(o.Walker||o.Speed<.5&&o.External)continue;
                 double facing=TrafficVector.Dot(o.Forward,way),far=(o.Position-end).Length;
                 if(facing>.5&&s<1){if(strip&&o.Speed>.5&&(-Car.Length*.5-s-along)/o.Speed<3.4)return false;continue;}
                 // On the other side, or able to turn into it.
@@ -168,15 +168,22 @@ namespace VectorLab.Game.Traffic
         // ---- back, and round ----
 
         // A little back, to have room to swing out.
-        private bool BacksOff()
+        private bool BacksOff()=>BacksOff(3.4,.35);
+        // Somebody has to work there and asks for the place: back, and those behind first.
+        public void MakesRoom(int more=6)
         {
-            if(Car.Length>LongestTurner||Car.Room>0||world.Edge==null)return false;var at=Car.Position;double heading=Car.Heading,far=Reach(ref at,ref heading,0,true,3.4,.35,null);if(far<1.2)return false;
+            if(Car.External||Car.Speed>.2||legs.Count>0||OffLane&&Errand!=null)return;if(BacksOff(4.5,.05)||more<=0||Car.Lane<0)return;
+            foreach(var o in world.Vehicles)if(o!=Car&&o.Driver!=null&&!o.External&&o.Lane==Car.Lane&&o.LaneDistance<Car.LaneDistance&&Car.LaneDistance-o.LaneDistance<Car.Length+9){o.Driver.MakesRoom(more-1);return;}
+        }
+        private bool BacksOff(double most,double margin)
+        {
+            if(Car.Length>LongestTurner||Car.Room>0||world.Edge==null)return false;var at=Car.Position;double heading=Car.Heading,far=Reach(ref at,ref heading,0,true,most,margin,null);if(far<1.2)return false;
             legs.Clear();legs.Add(new Leg{Back=true,Length=far});legDone=legWait=wheelWait=0;turning=false;BackedOff++;return true;
         }
         // Turns in the street, in as many moves as it takes, when nobody is near who would have to brake for it.
         private bool TryTurn()
         {
-            if(Car.Length>LongestTurner||Car.Room>0||Onward>=0||Car.Siren||world.Edge==null||CurrentLane.IsConnector||CurrentLane.Loops||changing||Passing||Errand!=null||Car.Claim>=0)return false;
+            if(Car.Length>LongestTurner||Car.Room>0||Onward>=0||Car.Bound||world.Edge==null||CurrentLane.IsConnector||CurrentLane.Loops||changing||Passing||Errand!=null||Car.Claim>=0)return false;
             world.Near(Car.Position,75,wide);foreach(int id in wide)
             {
                 var o=world.Vehicles[id];if(o==Car||o.Walker||o.Speed<1||o.Aside)continue;var to=Car.Position-o.Position;double far=to.Length;if(TrafficVector.Dot(o.Forward,to)<far*.6)continue;

@@ -388,8 +388,9 @@ namespace VectorLab
                 foreach(var car in life.Cars)
                 {
                     if(car.Owned||car.Hidden)continue;
-                    var lane=life.World.Network.Lanes[car.Body.Lane];if(car.Body.StoppedTime>worst){worst=car.Body.StoppedTime;stood=F($" at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Wait}, {car.Unit?.Service.ToString()??car.Kind.ToString()} {car.Body.Driver?.Errand?.Purpose} {car.Body.Driver?.Errand?.Now}");}
-                    bool red=lane.IsConnector&&life.World.Arbiter.Color(lane.Id)==SignalColor.Red&&RedBefore(life,lane.Id);
+                    var lane=life.World.Network.Lanes[car.Body.Lane];if(car.Body.StoppedTime>worst){worst=car.Body.StoppedTime;stood=F($" at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Wait}, {(car.Unit!=null?"truck":car.Kind.ToString())} {car.Body.Driver?.Errand?.Purpose} {car.Body.Driver?.Errand?.Now}");}
+                    // To the right one may go at red after a full stop, and the tow truck may when nobody comes.
+                    bool red=lane.IsConnector&&lane.Turn!=TurnKind.Right&&car.Unit==null&&life.World.Arbiter.Color(lane.Id)==SignalColor.Red&&RedBefore(life,lane.Id);
                     // Those who passed the line on yellow may still roll through.
                     if(red&&car.Body.LaneDistance<car.Body.Speed*CityLife.Dt){onRed++;where+=F($" on red at {car.Body.Position.X:F0} {car.Body.Position.Z:F0}, {car.Body.Speed:F1} m/s, {car.Body.Length:F1} m long");}
                 }

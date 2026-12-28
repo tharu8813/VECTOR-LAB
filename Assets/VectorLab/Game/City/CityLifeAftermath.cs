@@ -4,9 +4,10 @@ using VectorLab.Game.Traffic;
 
 namespace VectorLab.Research
 {
-    // What the street makes of an accident or a fight. People turn round, some come nearer and stand about it, one of them looks
-    // after whoever lies there, and one takes out a telephone and calls for help. When it was not that bad, the driver of the
-    // other car gets out and has it out with the player: paid off they drive on, otherwise they call the police.
+    // What the street makes of an accident or a fight. People turn round, some come nearer and stand about it, and one of them
+    // looks after whoever lies there until they are up again. When a car can no longer be driven somebody sends for the tow
+    // truck. When it was not that bad, the driver of the other car gets out and has it out with the player: with or without the
+    // money they drive on in the end.
     public sealed partial class CityLife
     {
         public sealed class Incident
@@ -16,15 +17,15 @@ namespace VectorLab.Research
             public bool ByPlayer;public Person Victim;public readonly List<Car> Struck=new List<Car>();
             // Somebody stands before the player and wants something for the damage: how much.
             public Person Claims;public bool Waiting;public int Won;public bool Settled,Ignored;
-            public Person Caller;public bool Called;public Case Case;public int Came;internal bool Heard;
+            public Person Caller;public bool Called;public Case Case;public int Came;
             internal double Next,Ends;internal bool Faced;
         }
         public readonly List<Incident> Incidents=new List<Incident>();
         public sealed partial class Person{public Incident Watches;internal double WatchUntil=-1e9;}
         public sealed partial class Car{internal Incident Event;}
-        public int Gathered{get;private set;}public int Calls119{get;private set;}public int Protests{get;private set;}
+        public int Gathered{get;private set;}public int CallsForTruck{get;private set;}public int Protests{get;private set;}
         private readonly List<IEnumerator<int>> doings=new List<IEnumerator<int>>();
-        private void Tells(Word word,Person who,Incident i){if(Notes.Count<64)Notes.Enqueue(new Report(Service.Police,word,i.Case,null,who));}
+        private void Tells(Word word,Person who,Incident i){if(Notes.Count<64)Notes.Enqueue(new Report(word,i.Case,null,who));}
         private const double Around_=26;
 
         private Incident Happens(TrafficVector at,bool byPlayer,Person victim,Car car)
@@ -33,7 +34,7 @@ namespace VectorLab.Research
             i.ByPlayer|=byPlayer;if(victim!=null&&(i.Victim==null||(victim.Hurt?.Health??100)<(i.Victim.Hurt?.Health??100)))i.Victim=victim;if(car!=null&&!i.Struck.Contains(car))i.Struck.Add(car);return i;
         }
         private void Closes(Incident i){Incidents.Remove(i);foreach(var p in People)if(p.Watches==i)Leaves_(p);}
-        private void Leaves_(Person p){p.Watches=null;p.Sent=false;p.Path.Clear();p.Duty=Duty.None;if(p.Crew==null&&p.Led==null&&!p.Hired&&!Lies(p)&&p.Doing!=Doing.Aboard){p.Doing=Doing.Walk;Settle(p);}}
+        private void Leaves_(Person p){p.Watches=null;p.Sent=false;p.Path.Clear();p.Duty=Duty.None;if(p.Crew==null&&!p.Hired&&!Lies(p)&&p.Doing!=Doing.Aboard){p.Doing=Doing.Walk;Settle(p);}}
         private static bool Wreck(Car car){if(car.Crumpled||car.Rig!=null&&!car.Rig.Drivable)return true;if(car.Trouble!=Trouble.Waiting)return false;double all=0;foreach(var dent in car.Dents)all+=dent.Push.magnitude;return all>6000;}
         // So bad that nobody settles it among themselves.
         private bool Severe(Incident i)
@@ -58,7 +59,7 @@ namespace VectorLab.Research
         // Free to stop and look: on foot, and not in the middle of something that others count on.
         private static bool Curious(Person p)=>p.Cab==null&&!p.Tours&&!p.Within&&p.Doing==Doing.Walk&&p.Act==Act.None&&p.Bike==null&&p.Friend==null&&p.Mate==null&&p.Hurt==null&&p.Ride==null;
         // For whoever wants to know why nobody comes: how many are near, and what keeps them.
-        public string Bystanders(Incident i){string why="";int near=0,sees=0,busy=0,street=0,ring=0;foreach(var p in People){if((p.Position-i.At).Length>42||p==i.Victim)continue;near++;if(!Curious(p)){sees++;why+=$" {p.Doing}/{p.Act}{(p.With!=null?"/with":"")}{(p.Mate!=null?"/mate":"")}{(p.Within?"/in":"")}{(p.Bike!=null?"/bike":"")}{(p.Hurt!=null?"/hurt":"")}{(p.Ride!=null?"/ride":"")}{(p.Tours?"/tours":"")}";continue;}if(p.Aids!=null||p.WaitsUntil>World.Time||p.HeldUntil>=0||p.Crew!=null||p.Led!=null||p.Hired||p.WatchUntil>World.Time-60){busy++;continue;}if(InStreet(p)||OnWay(p.Position)){street++;continue;}ring++;}return $"at {i.At.X:F0}:{i.At.Z:F0}, {near} near, {sees} not free ({why}), {busy} busy, {street} in the street, {ring} could, player {(You-i.At).Length:F0} m, bad {Severe(i)}, {World.Time-i.Since:F0} s";}
+        public string Bystanders(Incident i){string why="";int near=0,sees=0,busy=0,street=0,ring=0;foreach(var p in People){if((p.Position-i.At).Length>42||p==i.Victim)continue;near++;if(!Curious(p)){sees++;why+=$" {p.Doing}/{p.Act}{(p.With!=null?"/with":"")}{(p.Mate!=null?"/mate":"")}{(p.Within?"/in":"")}{(p.Bike!=null?"/bike":"")}{(p.Hurt!=null?"/hurt":"")}{(p.Ride!=null?"/ride":"")}{(p.Tours?"/tours":"")}";continue;}if(p.Aids!=null||p.Crew!=null||p.Hired||p.WatchUntil>World.Time-60){busy++;continue;}if(InStreet(p)||OnWay(p.Position)){street++;continue;}ring++;}return $"at {i.At.X:F0}:{i.At.Z:F0}, {near} near, {sees} not free ({why}), {busy} busy, {street} in the street, {ring} could, player {(You-i.At).Length:F0} m, bad {Severe(i)}, {World.Time-i.Since:F0} s";}
         // A quarter of a second of it.
         private void Goes_On(Incident i)
         {
@@ -69,17 +70,18 @@ namespace VectorLab.Research
             {
                 i.Next=World.Time+duty.Range(.3,1.6);Person best=null;double least=bad?60:34;foreach(var p in People)
                 {
-                    if(p.Watches!=null||p==i.Victim||p.WatchUntil>World.Time-60||!Curious(p)||p.Aids!=null||p.WaitsUntil>World.Time||p.HeldUntil>=0||p.Crew!=null||p.Led!=null||p.Hired||InStreet(p)||OnWay(p.Position))continue;double d=(p.Position-i.At).Length;if(d<least){least=d;best=p;}
+                    if(p.Watches!=null||p==i.Victim||p.WatchUntil>World.Time-60||!Curious(p)||p.Aids!=null||p.Crew!=null||p.Hired||InStreet(p)||OnWay(p.Position))continue;double d=(p.Position-i.At).Length;if(d<least){least=d;best=p;}
                 }
                 if(best!=null)Gathers(i,best,about);
             }
             if(i.Caller!=null&&(i.Caller.Watches!=i||Lies(i.Caller)))i.Caller=null;
-            // Somebody calls for help. When there is nobody, whoever was hurt does it, once they are on their feet.
-            if(!i.Called&&bad&&t>4.5&&i.Case==null)
+            // Somebody sends for the truck when there is a wreck. When there is nobody, whoever was hurt does it, once they are on their feet.
+            if(!i.Called&&t>4.5&&i.Case==null&&Wreck_(i))
             {
                 foreach(var c in Cases)if(c.Open&&(c.At-i.At).Length<45){i.Case=c;i.Called=true;return;}
                 Person who=null;double near=1e9;foreach(var p in People)if(p.Watches==i&&!p.Sent){double d=(p.Position-i.At).Length;if(d<near){near=d;who=p;}}
-                if(who==null&&t>14&&i.Victim!=null&&!Lies(i.Victim)&&i.Victim.Led==null&&i.Victim.Act==Act.None&&!i.Victim.Within)who=i.Victim;
+                if(who==null&&t>14&&i.Victim!=null&&!Lies(i.Victim)&&i.Victim.Act==Act.None&&!i.Victim.Within)who=i.Victim;
+                if(who==null&&t>25){Asks(i);return;}
                 if(who!=null){i.Called=true;i.Caller=who;doings.Add(Calls_On(i,who).GetEnumerator());}
             }
             // Not that bad: the other one has something to say about it.
@@ -87,7 +89,7 @@ namespace VectorLab.Research
             {
                 Car car=null;foreach(var c in i.Struck)if(c.Loose&&!c.Parked&&!c.Owned&&c.Out==null&&c.Rest>.4&&!c.Left&&c.Body.Driver!=null&&c.Fare==null&&c.Bus==null&&(You-c.Body.Position).Length<30){car=c;break;}
                 var v=i.Victim;if(car!=null){Person p=null;foreach(var q in People)if(Spare(q)){p=q;break;}if(p!=null){i.Faced=true;doings.Add(Steps_Out(i,p,car).GetEnumerator());}}
-                else if(v!=null&&!Lies(v)&&v.Doing!=Doing.Aboard&&!v.Within&&v.Led==null&&v.Hurt!=null&&(v.Position-You).Length<30){i.Faced=true;v.Hired=true;v.Act=Act.None;doings.Add(Confronts(i,v,null).GetEnumerator());}
+                else if(v!=null&&!Lies(v)&&v.Doing!=Doing.Aboard&&!v.Within&&v.Hurt!=null&&(v.Position-You).Length<30){i.Faced=true;v.Hired=true;v.Act=Act.None;doings.Add(Confronts(i,v,null).GetEnumerator());}
             }
         }
         private void Gathers(Incident i,Person p,int number)
@@ -103,14 +105,11 @@ namespace VectorLab.Research
         }
         private IEnumerable<int> Calls_On(Incident i,Person p)
         {
-            bool own=p.Watches!=i;if(own){p.Hired=true;p.Sent=false;}else p.WatchUntil=World.Time+40;p.Duty=Duty.Calls;Tells(Word.Calling,p,i);for(double t=World.Time+6.5;World.Time<t;){if(Lies(p)||p.Led!=null){i.Called=false;if(own)p.Hired=false;yield break;}p.Facing=(i.At-p.Position).Angle;yield return 0;}
-            p.Duty=Duty.None;if(own){p.Hired=false;p.WaitsUntil=World.Time+20;}Asks(i);
+            bool own=p.Watches!=i;if(own){p.Hired=true;p.Sent=false;}else p.WatchUntil=World.Time+40;p.Duty=Duty.Calls;Tells(Word.Calling,p,i);for(double t=World.Time+6.5;World.Time<t;){if(Lies(p)){i.Called=false;if(own)p.Hired=false;yield break;}p.Facing=(i.At-p.Position).Angle;yield return 0;}
+            p.Duty=Duty.None;if(own){p.Hired=false;p.Sent=false;Settle(p);}Asks(i);
         }
-        private void Asks(Incident i)
-        {
-            bool hurt=false;foreach(var q in People)hurt|=Injured(q,i.At);bool wreck=false;foreach(var car in i.Struck)wreck|=car.Loose&&car.On==null&&Wreck(car);Calls119++;
-            if(i.ByPlayer&&wreck)Harmed.Add(new Harm{At=i.At,When=World.Time,ByCar=true});i.Case=Call(Service.Police,i.At);if(hurt)Call(Service.Ambulance,i.At);if(wreck)Call(Service.Tow,i.At);i.Heard=true;Tells(Word.Witness,i.Caller,i);
-        }
+        private bool Wreck_(Incident i){foreach(var car in i.Struck)if(car.Loose&&car.On==null&&Wreck(car))return true;return false;}
+        private void Asks(Incident i){i.Called=true;CallsForTruck++;i.Case=Call(i.At);}
         // Out of the car that was hit, a look at the damage, and to the one who did it.
         private IEnumerable<int> Steps_Out(Incident i,Person p,Car car)
         {
@@ -133,13 +132,12 @@ namespace VectorLab.Research
             bool there=(You-p.Position).Length<9;if(there){Protests++;i.Waiting=true;Tells(Word.Protests,p,i);double again=World.Time+9;for(double t=World.Time+32;World.Time<t&&!i.Settled&&!i.Ignored&&!Lies(p);){p.Duty=Duty.Protests;p.Facing=(You-p.Position).Angle;if((You-p.Position).Length>16)break;if(World.Time>again){again=World.Time+9;Tells(Word.Protests,p,i);}yield return 0;}i.Waiting=false;p.Duty=Duty.None;}
             if(i.Settled)
             {
-                Tells(Word.Settled,p,i);foreach(var h in Harmed)if(h.By==null&&(h.To==p||h.To==null)&&(h.At-i.At).Length<Around_)h.Done=true;foreach(var _ in Pause(1.5))yield return 0;
+                Tells(Word.Settled,p,i);foreach(var _ in Pause(1.5))yield return 0;
             }
             else if(!Lies(p))
             {
-                // Nothing to be had from that one: the police.
-                p.Duty=Duty.Calls;Tells(Word.Calling,p,i);for(double t=World.Time+6;World.Time<t&&!i.Settled;)yield return 0;p.Duty=Duty.None;if(!i.Settled){bool known=false;foreach(var h in Harmed)known|=h.By==null&&!h.Done&&(h.At-i.At).Length<Around_;if(!known)Harmed.Add(new Harm{At=i.At,When=World.Time,ByCar=true});i.Called=true;i.Caller=p;Asks(i);}
-                foreach(var _ in Pause(4))yield return 0;
+                // Nothing to be had from that one: a last word, and they let it be.
+                i.Ignored=true;p.Duty=Duty.Protests;Tells(Word.Refused,p,i);foreach(var _ in Pause(2.5))yield return 0;p.Duty=Duty.None;
             }
             i.Claims=null;if(car==null){p.Hired=false;p.Sent=false;p.Doing=Doing.Walk;Settle(p);}
         }

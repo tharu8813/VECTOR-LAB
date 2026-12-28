@@ -34,7 +34,7 @@ namespace VectorLab.Game.Traffic
         public void ReleaseCleared()
         {
             foreach(var car in world.Vehicles)
-                if(car.Claim>=0&&Progress(car)-car.Length*.5>world.Network.Lanes[car.Claim].Length+.5)car.Claim=-1;
+                if(car.Claim>=0&&Progress(car)-car.Length*.5-car.Drags>world.Network.Lanes[car.Claim].Length+.5)car.Claim=-1;
         }
 
         // Decides whether car may enter; when it may, the caller must take the claim. On refusal says why and who is in the way.
@@ -47,7 +47,7 @@ namespace VectorLab.Game.Traffic
             var color=Color(connector);
             // A left turn that found no gap all through green may clear at yellow, when the other side stops.
             // To the right one may go at red too, after a full stop and when nobody comes (Korea, Road Traffic Act).
-            bool against=signal&&(car.Siren&&color!=SignalColor.Green||color==SignalColor.Red&&TurnsAtRed(car,c));
+            bool against=signal&&color==SignalColor.Red&&(TurnsAtRed(car,c)||Hurries(car,c));if(against&&car.Hurries)gapMargin+=1.2;
             if(!against&&(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2)))return WaitReason.Signal;
             yielding.Clear();
             bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
@@ -76,9 +76,6 @@ namespace VectorLab.Game.Traffic
                 }
                 RoadLane approach=lanes[other.Lane];
                 if(approach.IsConnector)continue;
-                // Nobody drives in front of a siren; and whoever can still stop does so for one.
-                if(other.Siren&&!car.Siren&&other.Driver.Errand==null&&approach.Length-other.LaneDistance<65&&other.NextConnector>=0&&Conflict(c,other.NextConnector,out _)){blocker=other.Id;return WaitReason.Priority;}
-                if(car.Siren&&!other.Siren&&approach.Length-other.LaneDistance-other.Length*.5>other.Speed*other.Speed/5+other.Speed*.6-.5)continue;
                 foreach(int next in approach.Successors)
                 {
                     if(other.NextConnector>=0&&other.NextConnector!=next||!Conflict(c,next,out var shared))continue;
@@ -94,10 +91,15 @@ namespace VectorLab.Game.Traffic
             return WaitReason.None;
         }
         public static bool TurnsAtRed(TrafficVehicle car,RoadLane c)=>c.Turn==TurnKind.Right&&car.StoppedTime>1.4&&car.Length<7;
+        // One that hurries has to stop as well, and nobody on foot may be on the road or have the right to step onto it.
+        private static bool Hurries(TrafficVehicle car,RoadLane c)
+        {
+            if(!car.Hurries||car.StoppedTime<.8)return false;foreach(var span in c.Crosswalks)if(span.At.People.Count>0)return false;return true;
+        }
         private double Arrives(TrafficVehicle other,double distance)
             =>TrafficMath.TravelTime(distance-other.Length*.5,other.Speed,Math.Max(2.3,other.Driver?.Personality.Acceleration??0),Math.Max(other.Speed,world.Network.Lanes[other.Lane].SpeedLimit*1.12));
         private static double Clears(TrafficVehicle car,double distance,double acceleration,double turnSpeed)
-            =>TrafficMath.TravelTime(distance+car.Length*.5+.5,car.Speed,acceleration,Math.Max(car.Speed,turnSpeed));
+            =>TrafficMath.TravelTime(distance+car.Length*.5+car.Drags+.5,car.Speed,acceleration,Math.Max(car.Speed,turnSpeed));
 
         // Does traffic on first go before traffic on second?
         private static bool GoesFirst(RoadLane first,RoadLane second,bool signal)

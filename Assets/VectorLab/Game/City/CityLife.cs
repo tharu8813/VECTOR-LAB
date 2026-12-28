@@ -391,7 +391,7 @@ namespace VectorLab.Research
             GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();World.Step();Horns();
             foreach(var car in Cars)
             {
-                car.WheelTurn=(float)((car.WheelTurn+car.Body.Speed*Dt/.33)%(2*Math.PI));
+                car.WheelTurn=(float)((car.WheelTurn+(car.Body.Backs||car.On!=null&&car.On.ByRear?-car.Body.Speed:car.Body.Speed)*Dt/.33)%(2*Math.PI));
                 if(!car.Loose)continue;
                 car.Rest=car.Body.Speed<.1?car.Rest+Dt:0;
                 if(car.Owned)
@@ -461,9 +461,9 @@ namespace VectorLab.Research
         private void Follow()
         {
             var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
-            next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Cab!=null||p.Crew!=null||p.Led!=null||p.Hired||p.HeldUntil>=0||p.WaitsUntil>World.Time||p.Watches!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
+            next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Cab!=null||p.Crew!=null||p.Hired||p.Watches!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
             int near=0;foreach(var q in People)if(!q.Upstairs&&(q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
-            if(near>=Crowd*(SpatialCity.Downtown(you.X,you.Z)?1.8:1)*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None||Sought(p))return;
+            if(near>=Crowd*(SpatialCity.Downtown(you.X,you.Z)?1.8:1)*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None)return;
             for(int tries=0;tries<12;tries++)
             {
                 var b=SpatialCity.Blocks[random.Index(SpatialCity.Blocks.Length)];if(b.Walk<3&&random.Next()<.45)continue;
@@ -724,7 +724,7 @@ namespace VectorLab.Research
         {
             if(!road){if(p.Slot>=0){walkers[p.Slot].Position=Away(p.Slot);walkers[p.Slot].Speed=0;taken[p.Slot]=false;p.Slot=-1;}return;}
             if(p.Slot<0){p.Slot=Array.IndexOf(taken,false);if(p.Slot<0)return;taken[p.Slot]=true;}
-            var w=walkers[p.Slot];w.Waiting=waiting;w.Works=p.Crew!=null||p.Led!=null;w.Own=(p.Crew?.Car??p.Led?.Car??p.Ride)?.Body;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
+            var w=walkers[p.Slot];w.Waiting=waiting;w.Works=p.Crew!=null;w.Own=(p.Crew?.Car??p.Ride)?.Body;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
         }
         private readonly bool[] taken=new bool[400];
         private readonly List<Car> loose=new List<Car>();
