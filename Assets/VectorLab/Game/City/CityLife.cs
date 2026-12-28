@@ -179,7 +179,7 @@ namespace VectorLab.Research
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
             footWaits=World.AddExternal(Away(walkers.Length+100),0,0);footWaits.Walker=footWaits.Waiting=true;footWaits.Length=footWaits.Width=.6;
-            Sight=new CitySight(this);World.Sight=Sight;LayCrosswalks();
+            Sight=new CitySight(this);World.Sight=Sight;LayCrosswalks();World.Edge=p=>SpatialCity.Curb(p.X,p.Z,out _,out _);World.Standing=Beside_;
             int first=World.Vehicles.Count;World.Populate(cars);
             for(int i=first;i<World.Vehicles.Count;i++)
             {

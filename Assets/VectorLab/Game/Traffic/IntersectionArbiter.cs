@@ -38,21 +38,23 @@ namespace VectorLab.Game.Traffic
         }
 
         // Decides whether car may enter; when it may, the caller must take the claim. On refusal says why and who is in the way.
-        public WaitReason Evaluate(TrafficVehicle car,int connector,double gapMargin,double acceleration,double turnSpeed,out int blocker)
+        // around: somebody who stands there and whom the driver means to go round.
+        public WaitReason Evaluate(TrafficVehicle car,int connector,double gapMargin,double acceleration,double turnSpeed,out int blocker,TrafficVehicle around=null)
         {
             blocker=-1;
             var lanes=world.Network.Lanes;RoadLane c=lanes[connector];
             var x=world.Network.Intersections[c.Intersection];bool signal=x.Control==IntersectionControl.Signal;
             var color=Color(connector);
             // A left turn that found no gap all through green may clear at yellow, when the other side stops.
-            bool against=car.Siren&&signal&&color!=SignalColor.Green;
+            // To the right one may go at red too, after a full stop and when nobody comes (Korea, Road Traffic Act).
+            bool against=signal&&(car.Siren&&color!=SignalColor.Green||color==SignalColor.Red&&TurnsAtRed(car,c));
             if(!against&&(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2)))return WaitReason.Signal;
             yielding.Clear();
             bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
             double toLine=lanes[car.Lane].Length-car.LaneDistance;
             foreach(var other in world.Vehicles)
             {
-                if(other==car||other.Aside)continue;
+                if(other==car||other.Aside||other==around)continue;
                 if(other.External)
                 {
                     // Somebody at the kerb is not in the way yet; drivers can only heed those they know of.
@@ -91,6 +93,7 @@ namespace VectorLab.Game.Traffic
             foreach(var other in yielding)other.Claim=-1;
             return WaitReason.None;
         }
+        public static bool TurnsAtRed(TrafficVehicle car,RoadLane c)=>c.Turn==TurnKind.Right&&car.StoppedTime>1.4&&car.Length<7;
         private double Arrives(TrafficVehicle other,double distance)
             =>TrafficMath.TravelTime(distance-other.Length*.5,other.Speed,Math.Max(2.3,other.Driver?.Personality.Acceleration??0),Math.Max(other.Speed,world.Network.Lanes[other.Lane].SpeedLimit*1.12));
         private static double Clears(TrafficVehicle car,double distance,double acceleration,double turnSpeed)

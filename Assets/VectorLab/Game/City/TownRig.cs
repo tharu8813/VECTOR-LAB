@@ -109,6 +109,8 @@ namespace VectorLab.Research
         }
         // Hands on the wheel but the feet in panic: what a driver does who was just hit.
         public void Brake(float pedal){Wake();sum=0;input=new RefinedSpatialDrivingSession.Input(0f,0f,pedal,input.Steer*.9f);}
+        // As far as the wheel goes for that share of the lock of a plain car, at walking pace.
+        public float WheelFor(double steer)=>(float)TrafficMath.Clamp(-TrafficMath.Clamp(steer,-1,1)*BicycleModel.MaxSteer*180/Math.PI/Math.Max(1,Session.Car.SteeringLock),-1,1);
         // The other way, to get free of something.
         public void Back(float pedal,float steer){Wake();sum=0;input=new RefinedSpatialDrivingSession.Input(0f,pedal,0f,steer);}
         public void Off(){Session.Powertrain.EngineOn=false;}

@@ -351,6 +351,7 @@ internal static class Program
         yield return ("traffic-cut-in",VectorLab.TrafficChecks.CutIns);
         yield return ("traffic-simulation",VectorLab.TrafficChecks.TenMinutes);
         yield return ("traffic-dense",VectorLab.TrafficChecks.Dense);
+        yield return ("traffic-flow",VectorLab.TrafficFlowChecks.Flow);yield return ("traffic-player-blocks",VectorLab.TrafficFlowChecks.Player);
         yield return ("traffic-blocked",VectorLab.TrafficMannersChecks.Blocked);
         yield return ("town-places",VectorLab.TownPeopleChecks.Places);
         yield return ("town-venues",VectorLab.VenueChecks.Places);

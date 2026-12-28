@@ -16,6 +16,8 @@ namespace VectorLab.Game.Traffic
         private readonly bool[] closed;
         private readonly List<(double Priority,int Lane)> heap=new List<(double,int)>();
         private int run;
+        // Lanes that somebody has found shut lately, and what it costs to go there all the same.
+        public List<int> Shut;private const double ShutCost=240;
         public LaneRouter(RoadNetwork network)
         {
             this.network=network;int n=network.Lanes.Count;
@@ -57,7 +59,7 @@ namespace VectorLab.Game.Traffic
         private void Visit(int lane,int from,double g,int goal,bool useHeuristic)
         {
             if(stamp[lane]!=run){stamp[lane]=run;closed[lane]=false;cost[lane]=double.PositiveInfinity;}
-            if(closed[lane]||g>=cost[lane])return;
+            if(Shut!=null&&from>=0&&Shut.Contains(lane))g+=ShutCost;if(closed[lane]||g>=cost[lane])return;
             cost[lane]=g;previous[lane]=from;
             double h=useHeuristic?(network.Lanes[goal].End-network.Lanes[lane].End).Length/network.TopSpeedLimit:0;
             Push(g+h,lane);

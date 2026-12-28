@@ -64,7 +64,7 @@ namespace VectorLab.Research
         private static void Sync(Car car)
         {
             var rig=car.Rig;var b=car.Body;b.Position=new TrafficVector(rig.Center.x,rig.Center.z);b.Heading=rig.Heading;b.YawRate=rig.YawRate;b.Acceleration=TrafficMath.Clamp(rig.Acceleration,-12,12);
-            b.Speed=car.Loose?new TrafficVector(rig.Velocity.x,rig.Velocity.z).Length:Math.Max(0,rig.Speed);b.SteerAngle=rig.Session.Steering*-Math.PI/180;
+            b.Backs=!car.Loose&&b.Control.Back&&rig.Speed<.05;b.Speed=car.Loose?new TrafficVector(rig.Velocity.x,rig.Velocity.z).Length:b.Backs?Math.Max(0,-rig.Speed):Math.Max(0,rig.Speed);b.SteerAngle=rig.Session.Steering*-Math.PI/180;
             car.Velocity=new TrafficVector(rig.Velocity.x,rig.Velocity.z);car.Spin=rig.YawRate;car.Ground=SpatialCityParking.Inside(b.Position.X,b.Position.Z)?SpatialCity.Height(b.Position.X,rig.Center.y-.5,b.Position.Z,out _,out _):SpatialCityHill.Rise(b.Position.X,b.Position.Z);
         }
         private readonly List<(double Score,Car Car)> wish=new List<(double,Car)>();
@@ -138,12 +138,16 @@ namespace VectorLab.Research
             }
             if(Threads)crew.Begin(active);else foreach(var rig in active)rig.Step();
         }
+        private bool Beside_(TrafficVehicle ghost)
+        {
+            foreach(var c in Cars){if(!c.Parked||c.Hidden)continue;var d=c.Body.Position-ghost.Position;if(d.SquareLength<64&&TrafficVehicle.Overlap(ghost,c.Body))return true;}return false;
+        }
         // What the driver of that car does with pedals and wheel now.
         private void Feet(TownRig rig)
         {
             var car=rig.Car;
             if(car.Parked){rig.Drive(default,true);return;}
-            if(!car.Loose){rig.Drive(car.Body.Control);return;}
+            if(!car.Loose){var u=car.Body.Control;if(!u.Back){if(rig.Speed<-.4)rig.Brake(.5f);else rig.Drive(u);return;}if(u.Throttle<=0||rig.Speed>.4)rig.Brake(.5f);else rig.Back((float)TrafficMath.Clamp(.12+u.Throttle*.6,.15,.4),rig.WheelFor(u.Steer));return;}
             switch(car.Trouble)
             {
                 case Trouble.Backing:rig.Back(.35f,car.Away);return;
