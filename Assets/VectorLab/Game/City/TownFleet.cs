@@ -18,7 +18,7 @@ namespace VectorLab.Research
         public static readonly int Bus=CarCatalog.All.Length;
         private static CarKind[] WithBus()
         {
-            var all=new List<CarKind>(CarCatalog.All);all.Add(new CarKind("Bus","시내버스","City bus","","",BusModel.Length,BusModel.Half*2,BusModel.High,BusModel.High,-5.1,5.1,Vector3.zero,CarSpec.Of("Bus",11200,5.2,6,900,1200,2100,6.2,new[]{3.36,1.91,1.42,1,.72,.62},.75,.86,.4),Vector3.one));return all.ToArray();
+            var all=new List<CarKind>(CarCatalog.All);all.Add(new CarKind("Bus","시내버스","City bus","","",BusModel.Length,BusModel.Half*2,BusModel.High,BusModel.High,-5.7,5.7,Vector3.zero,CarSpec.Of("Bus",12200,5.2,6,900,1200,2100,6.2,new[]{3.36,1.91,1.42,1,.72,.62},.75,.86,.4),Vector3.one));return all.ToArray();
         }
         public static Vector3 Seat(int model)=>Models[model].Seat;
         public static int Pick(CityLife.Kind kind,int number,int colour)=>CarCatalog.Pick(kind,number,colour);

@@ -57,13 +57,31 @@ namespace VectorLab
             string what=F($"{life.BusStopsMade} stops, {life.BusStopsSkipped} passed, {life.BusStopsMissed} missed, {life.BusRides} rides, {life.BusBells} bells, {life.BusSprints} ran, {life.BusCaught} caught it, {life.BusLost} did not, {right} right turns, stood {still:F0} s, {life.World.Collisions} touches");
             Require(life.World.Collisions==0,what+" "+life.World.FirstCollision);Require(life.BusStopsMade>=18&&life.BusRides>=25,what);Require(life.BusStopsMissed<=2&&right<=1,what);
             Require(life.BusBells>=10&&pressed>0,"Nobody rings: "+what);Require(seated>0&&stood>0&&out_>0,F($"Waiting: {seated} sit, {stood} stand under the roof, {out_} outside"));
-            // Whether those who run catch it is a matter of luck and of red lights: two days together.
-            var other=new CityLife(seed:8){Hour=14};other.Player.Position=life.Player.Position;for(int k=0;k<seconds/CityLife.Dt;k++)other.Step();what+=F($"; another day {other.BusSprints} ran, {other.BusCaught} caught it, {other.BusStopsMissed} missed, {other.World.Collisions} touches");
-            Require(life.BusSprints+other.BusSprints>=8&&life.BusCaught+other.BusCaught>=2,"Nobody runs: "+what);Require(other.BusStopsMissed<=2&&other.World.Collisions==0,what);
-            // In the middle of the night hardly anybody waits: they drive past, and still stop for those who ring.
-            var night=new CityLife(seed:7){Hour=3};night.Player.Position=new TrafficVector(45,-20);for(int k=0;k<420/CityLife.Dt;k++)night.Step();string late=F($"{night.BusStopsMade} stops, {night.BusStopsSkipped} passed, {night.BusStopsMissed} missed at night");Require(night.BusStopsSkipped>=2&&night.BusStopsMade>=1&&night.World.Collisions==0,late);
-            Console.WriteLine("VECTOR LAB BUS RIDES PASS | "+what+"; "+late);
+            Console.WriteLine("VECTOR LAB BUS RIDES PASS | "+what);
         });
+        // Whether those who run catch it is a matter of luck and of red lights: two days together.
+        public static void Runs()=>Seoul(()=>
+        {
+            int ran=0,caught=0;string what="";foreach(int seed in new[]{7,8}){var life=new CityLife(seed:seed){Hour=14};life.Player.Position=new TrafficVector(45,-20);for(int k=0;k<420/CityLife.Dt;k++)life.Step();ran+=life.BusSprints;caught+=life.BusCaught;what+=F($"day {seed}: {life.BusSprints} ran, {life.BusCaught} caught it, {life.BusStopsMissed} missed, {life.World.Collisions} touches; ");Require(life.BusStopsMissed<=2&&life.World.Collisions==0,what+life.World.FirstCollision);}
+            Require(ran>=8&&caught>=2,"Nobody runs: "+what);Console.WriteLine("VECTOR LAB BUS RUNS PASS | "+what);
+        });
+        // In the middle of the night hardly anybody waits: they drive past, and still stop for those who ring. Two nights together.
+        public static void Nights()=>Seoul(()=>
+        {
+            int made=0,passed=0;string what="";foreach(int seed in new[]{7,8}){var night=new CityLife(seed:seed){Hour=3};night.Player.Position=new TrafficVector(45,-20);for(int k=0;k<420/CityLife.Dt;k++)night.Step();made+=night.BusStopsMade;passed+=night.BusStopsSkipped;what+=F($"night {seed}: {night.BusStopsMade} stops, {night.BusStopsSkipped} passed, {night.BusStopsMissed} missed; ");Require(night.World.Collisions==0,what+night.World.FirstCollision);}
+            Require(passed>=3&&made>=2,what);Console.WriteLine("VECTOR LAB BUS NIGHTS PASS | "+what);
+        });
+        // As large as a city bus is, and room for everybody in it: nobody sits or stands in a pole, in a door or in each other.
+        public static void Size()
+        {
+            Require(Math.Abs(BusModel.Length-11.5)<.3&&Math.Abs(BusModel.Half*2-2.5)<.05&&Math.Abs(BusModel.High-3.2)<.1,F($"{BusModel.Length} x {BusModel.Half*2} x {BusModel.High} m"));Require(BusModel.Ceiling-BusModel.Raised>1.9,"Nobody can stand at the back");
+            Require(Math.Abs(BusStops.Front-(BusModel.FrontFrom+BusModel.FrontTo)*.5)<.01&&Math.Abs(BusStops.Rear-(BusModel.RearFrom+BusModel.RearTo)*.5)<.02,"The stops do not meet the doors");double near=9;
+            foreach(var s in BusModel.Stands){foreach(var p in BusModel.Poles)near=Math.Min(near,Math.Sqrt((p.X-s.X)*(p.X-s.X)+(p.Z-s.Z)*(p.Z-s.Z)));foreach(var q in BusModel.Seats)Require(Math.Abs(q.X-s.X)>.44||s.Z-q.Z>.42||q.Z-s.Z>.45,F($"Somebody stands in a seat at {s.X:F2}:{s.Z:F2}"));Require(!BusModel.FrontDoor(s.X,s.Z)&&!BusModel.RearDoor(s.X,s.Z),"Somebody stands in a door");Require(Math.Abs(s.X)<BusModel.Inside-.25,"Somebody stands in the wall");}Require(near>.16,F($"Somebody stands {near:F2} m from a pole"));
+            for(int i=0;i<BusModel.Stands.Length;i++)for(int j=0;j<i;j++){var a=BusModel.Stands[i];var b=BusModel.Stands[j];Require(Math.Sqrt((a.X-b.X)*(a.X-b.X)+(a.Z-b.Z)*(a.Z-b.Z))>.42,F($"Two stand at {a.X:F2}:{a.Z:F2}"));}
+            for(int i=0;i<BusModel.Seats.Length;i++)for(int j=0;j<i;j++){var a=BusModel.Seats[i];var b=BusModel.Seats[j];Require(Math.Abs(a.X-b.X)>.42||Math.Abs(a.Z-b.Z)>.75,F($"Two seats at {a.X:F2}:{a.Z:F2}"));}
+            // The aisle is free all the way.
+            foreach(var p in BusModel.Poles)Require(Math.Abs(p.X-BusModel.Aisle)>.34,"A pole in the aisle");Console.WriteLine(F($"VECTOR LAB BUS SIZE PASS | {BusModel.Length} x {BusModel.Half*2} x {BusModel.High} m, {BusModel.Seats.Length} seats, {BusModel.Stands.Length} places to stand, {near:F2} m to the nearest pole"));
+        }
 
         // On foot: all the way along the pavements, or with bus and underground where that is sooner.
         public static void Ways()=>Seoul(()=>

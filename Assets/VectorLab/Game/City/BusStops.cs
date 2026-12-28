@@ -12,7 +12,7 @@ namespace VectorLab.Research
         // Off for a city without any buses, for comparisons.
         public static bool Running=true;
         // From the middle of a bus ahead to its front door, and to the one behind.
-        public const double Front=4.30,Rear=-1.90;
+        public const double Front=4.71,Rear=-2.07;
         // The shelter reaches from here to there along the kerb, seen from the front door.
         public const float Left=-4.6f,Right=-.55f;
         public const int Seats=3;

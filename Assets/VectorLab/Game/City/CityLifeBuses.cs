@@ -42,7 +42,7 @@ namespace VectorLab.Research
         public sealed partial class Car{public BusRun Bus;}
         public sealed partial class Person{public BusTrip Trip;}
         // Far enough to notice a bus by its middle.
-        private const double Reach_=6.6;
+        private const double Reach_=7.1;
         public readonly List<BusRun> BusRuns=new List<BusRun>();
         private TrafficRandom rides;
         private Field[] stopWays;private Person[][] held;
@@ -65,9 +65,9 @@ namespace VectorLab.Research
                 var car=new Car{Kind=Kind.Bus,Model=TownFleet.Bus,Colour=line.Id};var run=new BusRun{Number=BusRuns.Count,Line=line,Car=car};car.Bus=run;int n=line.Stops.Count;
                 for(int i=0;i<n&&car.Body==null;i++)
                 {
-                    int at=(k*n/2+i)%n;var stop=line.Stops[at];double s=Math.Max(9,stop.S-48);var p=World.Network.Lanes[stop.Lane].PointAt(s);bool free=true;foreach(var o in World.Vehicles)if(!o.Walker&&(o.Position-p).Length<17)free=false;
-                    if(!free&&i<n-1)continue;if(!free)foreach(var o in World.Vehicles)if(!o.Walker&&!o.External&&(o.Position-p).Length<17)FarPlace(o,20);
-                    var v=car.Body=World.AddCar(stop.Lane,s,0,DriverPersonality.Random(rides));var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;v.Wheelbase=6.4;v.MaxSteer=.86;v.Eye=2.1;run.Next=at;
+                    int at=(k*n/2+i)%n;var stop=line.Stops[at];double s=Math.Max(9.5,stop.S-48);var p=World.Network.Lanes[stop.Lane].PointAt(s);bool free=true;foreach(var o in World.Vehicles)if(!o.Walker&&(o.Position-p).Length<18)free=false;
+                    if(!free&&i<n-1)continue;if(!free)foreach(var o in World.Vehicles)if(!o.Walker&&!o.External&&(o.Position-p).Length<18)FarPlace(o,20);
+                    var v=car.Body=World.AddCar(stop.Lane,s,0,DriverPersonality.Random(rides));var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;v.Wheelbase=BusModel.FrontAxle-BusModel.RearAxle;v.MaxSteer=.90;v.Eye=2.2;run.Next=at;
                 }
                 car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;car.Who=Cars.Count*37+11;Suit(car);Cars.Add(car);BusRuns.Add(run);car.Body.Driver.Head(run.Stop.Lane);
             }
@@ -167,7 +167,7 @@ namespace VectorLab.Research
             if(go&&d<.35)
             {
                 var car=run.Car;var r=p.Position-car.Body.Position;var f=TrafficVector.FromAngle(car.Body.Heading);t.Now=BusTrip.Part.Boards;t.Z=t.ZBefore=TrafficVector.Dot(r,f);t.X=t.XBefore=-TrafficVector.Dot(r,f.Left);t.Heading=t.HeadingBefore=Math.IEEERemainder(p.Heading-car.Body.Heading+Math.PI/2,2*Math.PI);t.Stride=t.StrideBefore=p.Stride;t.Speed=p.Velocity.Length;
-                if(t.Runs){BusCaught++;t.Runs=false;}Takes(t,p,run);run.FrontFree=World.Time+rides.Range(.95,1.35);Within_(p,run);t.Way.Clear();t.Way.Add((1.0,BusStops.Front,0));t.Way.Add((.12,4.24,.55));ToPlace(t);return true;
+                if(t.Runs){BusCaught++;t.Runs=false;}Takes(t,p,run);run.FrontFree=World.Time+rides.Range(.95,1.35);Within_(p,run);t.Way.Clear();t.Way.Add((1.0,BusStops.Front,0));t.Way.Add((.14,BusModel.Entry,.55));ToPlace(t);return true;
             }
             LookRound(p);p.Doing=Doing.Walk;p.Since+=Dt;double pace=t.Runs&&d>3?3.6:Math.Min(1.35,.25+d*1.6);var wish=d>.06?gap*(pace/d):default;if(d>1.2)Round(p,ref wish,new Goal{P=to},d,false);Walkers(p,wish);Elbows(p);if(d<.3)Turn(p,(t.Stop.In*-1).Angle);p.LeastAt=World.Time;Register(p,false);return true;
         }
@@ -183,12 +183,12 @@ namespace VectorLab.Research
             t.Place=pick;if(pick>=0)run.Seats[pick]=p;else run.Stands[-1-pick]=p;
         }
         private static (double X,double Z) Placed(BusTrip t){var s=t.Place>=0?BusModel.Seats[t.Place]:BusModel.Stands[-1-t.Place];return(s.X,s.Z);}
-        private const double Aisle=-.02;
+        private const double Aisle=BusModel.Aisle;
         private static void ToPlace(BusTrip t)
         {
-            var (x,z)=Placed(t);if(t.Place>=0){double front=z+.38;t.Way.Add((Aisle,Math.Min(3.55,Math.Max(front,-2.75)),0));if(front<-2.75)t.Way.Add((Aisle,front,0));t.Way.Add((x,front,0));}else{t.Way.Add((Aisle,Math.Min(3.55,z),0));t.Way.Add((x,z,0));}
+            var (x,z)=Placed(t);if(t.Place>=0){double front=z+.38;t.Way.Add((Aisle,Math.Min(BusModel.AisleFront,Math.Max(front,BusModel.AisleBack)),0));if(front<BusModel.AisleBack)t.Way.Add((Aisle,front,0));t.Way.Add((x,front,0));}else{t.Way.Add((Aisle,Math.Min(BusModel.AisleFront,z),0));t.Way.Add((x,z,0));}
         }
-        private static void ToDoor(BusTrip t){t.Way.Clear();if(t.Z<-2.75)t.Way.Add((Aisle,t.Z,0));if(Math.Abs(t.X-Aisle)>.2&&t.Z>=-2.75)t.Way.Add((Aisle,t.Z+(t.Z<BusStops.Rear?.1:-.1),0));t.Way.Add((Aisle+.1,BusStops.Rear,0));t.Way.Add((.50,BusStops.Rear,0));}
+        private static void ToDoor(BusTrip t){t.Way.Clear();if(t.Z<BusModel.AisleBack)t.Way.Add((Aisle,t.Z,0));if(Math.Abs(t.X-Aisle)>.2&&t.Z>=BusModel.AisleBack)t.Way.Add((Aisle,t.Z+(t.Z<BusStops.Rear?.1:-.1),0));t.Way.Add((Aisle+.1,BusStops.Rear,0));t.Way.Add((.50,BusStops.Rear,0));}
         // Along the way in the bus; true at its end.
         private bool Strides(BusTrip t,double pace)
         {
@@ -257,8 +257,8 @@ namespace VectorLab.Research
         }
         private TrafficErrand Into(BusStops.Stop s)
         {
-            var l=World.Network.Lanes[s.Lane];var into=new List<TrafficVector>(Over(l,s.S-12,s.S-1.5,0,s.Off));into.Add(l.PointAt(s.S)+l.DirectionAt(s.S).Left*s.Off);var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(l,s.S+.8,s.S+12,s.Off,0));
-            return new TrafficErrand{Lane=l.Id,LeaveAt=s.S-12,BackAt=s.S+12,Stay=double.PositiveInfinity,Limit=5.5,In=into.ToArray(),Out=from.ToArray(),Purpose="Stop",Asked=true};
+            var l=World.Network.Lanes[s.Lane];var into=new List<TrafficVector>(Over(l,s.S-13,s.S-1.5,0,s.Off));into.Add(l.PointAt(s.S)+l.DirectionAt(s.S).Left*s.Off);var from=new List<TrafficVector>{into[into.Count-1]};from.AddRange(Over(l,s.S+.8,s.S+13,s.Off,0));
+            return new TrafficErrand{Lane=l.Id,LeaveAt=s.S-13,BackAt=s.S+13,Stay=double.PositiveInfinity,Limit=5.5,In=into.ToArray(),Out=from.ToArray(),Purpose="Stop",Asked=true};
         }
         private void On(BusRun run){run.Next=(run.Next+1)%run.Line.Stops.Count;run.Bell=run.Pulls=run.Standing=run.Shuts=false;run.Car.Body.Driver?.Head(run.Stop.Lane);}
         private void Buses()
@@ -291,9 +291,9 @@ namespace VectorLab.Research
                 if(run.Front>0)Door(ref run.Front,false,1);if(run.Rear>0)Door(ref run.Rear,false,1);
                 if(body.Lane==stop.Lane)
                 {
-                    double left=stop.S-12-body.LaneDistance,brake=body.Speed*body.Speed/5+5;if(Calls(run,stop)&&left>0&&driver.Send(Into(stop))){run.Pulls=true;return;}
+                    double left=stop.S-13-body.LaneDistance,brake=body.Speed*body.Speed/5+5;if(Calls(run,stop)&&left>0&&driver.Send(Into(stop))){run.Pulls=true;return;}
                     // Nobody there and nobody rang, or no way in any more.
-                    if(left<brake-1&&driver.Errand==null){if(Calls(run,stop)){if(left>-14&&body.Speed<2)return;BusStopsMissed++;}else BusStopsSkipped++;On(run);}
+                    if(left<brake-1&&driver.Errand==null){if(Calls(run,stop)){if(left>-13&&body.Speed<2)return;BusStopsMissed++;}else BusStopsSkipped++;On(run);}
                     return;
                 }
                 if(Now(10))

@@ -116,9 +116,9 @@ namespace VectorLab
         // In the small town there are taxis as well.
         public static void TaxiTown()
         {
-            var life=new CityLife(5);TrafficVector me=default;double most=1e9;foreach(var l in life.World.Network.Lanes)if(!l.IsConnector&&!l.Loops&&l.Length>60){var p=l.PointAt(l.Length*.5);if(p.Length<most){most=p.Length;me=p+l.DirectionAt(l.Length*.5).Left*-4.5;}}
+            var life=new CityLife(seed:5);TrafficVector me=default;double most=1e9;foreach(var l in life.World.Network.Lanes)if(!l.IsConnector&&!l.Loops&&l.Length>60){var p=l.PointAt(l.Length*.5);if(p.Length<most){most=p.Length;me=p+l.DirectionAt(l.Length*.5).Left*-4.5;}}
             void Run(double s,Func<bool> done){for(int k=0;k<s/CityLife.Dt&&!done();k++){life.OnFoot(me,default);life.Step();}}
-            CityLife.Trip_ cab=null;Run(120,()=>(cab=life.CallCab(me))!=null);Require(cab!=null,"No taxi in the small town");Run(400,()=>cab.Now==CityLife.Ride.Waits);Require(cab.Now==CityLife.Ride.Waits,"It never comes: "+cab.Place);Console.WriteLine("VECTOR LAB DISPATCH TAXI TOWN PASS | "+F($"{(cab.Car.Body.Position-me).Length:F0} m away after {life.World.Time:F0} s"));
+            CityLife.Trip_ cab=null;Run(120,()=>(cab=life.CallCab(me))!=null);if(cab==null){string all="";foreach(var c in life.Cars)if(c.Kind==CityLife.Kind.Taxi)all+=F($" [{c.Owned} {c.Loose} {c.Body.Lane} {c.Body.LaneDistance:F0}/{(c.Body.Lane<0?0:life.World.Network.Lanes[c.Body.Lane].Length):F0} errand {c.Body.Driver?.Errand!=null} {(c.Body.Position-me).Length:F0} m]");Require(false,"No taxi in the small town: "+all);}Run(400,()=>cab.Now==CityLife.Ride.Waits);Require(cab.Now==CityLife.Ride.Waits,"It never comes: "+cab.Place);Console.WriteLine("VECTOR LAB DISPATCH TAXI TOWN PASS | "+F($"{(cab.Car.Body.Position-me).Length:F0} m away after {life.World.Time:F0} s"));
         }
         public static void Skips()=>Seoul(()=>
         {

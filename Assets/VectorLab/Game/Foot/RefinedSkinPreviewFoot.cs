@@ -220,7 +220,7 @@ namespace VectorLab.Research
         {
             StepWounds();if(foot==null)return;
             if(RidingCar){StepRidingCar();return;}
-            foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));
+            foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(BusAboard?FootMap:foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
             foot.Flesh??=(who,ground)=>footView==null||Riding||BusAboard?null:footView.Flesh(who.Position.X,double.IsNaN(ground)?FootLevel(who.Position.X,who.Position.Z):ground,who.Position.Z,who.Heading);foot.Wetness=weather.Wetness;
             if(BusAboard)StepBus();else if(boardWay==0&&sitShare<=0&&!sitting&&walkTo==null&&!shopView&&seatOn==null){int came=foot.Landings;foot.Step(footWish,footRun,footWorld);if(foot.Landings!=came){footTread=(int)Math.Floor(foot.Stride*2+.04);footLed=false;FootNoise(SoftGround(foot.Position)?FootSound.Kind.Soft:FootSound.Kind.Hard,.5f);}}else if(foot.InAir)foot.Lift=foot.LiftBefore=0;footY=FootLevel(foot.Position.X,foot.Position.Z);if(Below)cityLife?.OffFoot();else if(BusAboard)cityLife?.InBus(FootMap);else cityLife?.OnFoot(foot.Position,foot.Velocity);
@@ -284,7 +284,7 @@ namespace VectorLab.Research
         private bool PlaceFootCamera()
         {
             if(foot==null)return false;
-            if(RidingCar&&PlaceRidingCarCamera())return true;if(PlacePhoneCamera())return true;
+            if(RidingCar&&PlaceRidingCarCamera())return true;if(PlacePhoneCamera())return true;if(BusAboard&&PlaceBusCamera())return true;
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
             drivingCamera.nearClipPlane=.06f;
             // Into the head and out of it the view glides.

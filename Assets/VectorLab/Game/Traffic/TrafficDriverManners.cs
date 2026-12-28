@@ -117,7 +117,7 @@ namespace VectorLab.Game.Traffic
             // Everybody has a line of their own, and nobody holds it exactly.
             if(!l.IsConnector&&l.Length>50&&world.Sight!=null)
             {
-                double fade=Math.Min(1,Math.Min(s-8,l.Length-s-14)/14);if(fade>0)aside+=fade*(sway*.14+.07*Math.Sin(s*.045+Car.Id*1.7));
+                double fade=Math.Min(1,Math.Min(s-8,l.Length-s-14)/14);if(fade>0&&!Alert)aside+=fade*(sway*.14+.07*Math.Sin(s*.045+Car.Id*1.7));
             }
             return aside;
         }
@@ -187,14 +187,14 @@ namespace VectorLab.Game.Traffic
                 if(e.Now==TrafficErrand.Phase.Ahead)
                 {
                     var l=CurrentLane;for(double s=Car.LaneDistance;s<e.LeaveAt;s+=4)
-                    {path.Add(new PathPoint{P=l.PointAt(s),S=offset,Cap=l.SpeedLimit*Personality.SpeedFactor*world.Caution});offset+=Math.Min(4,e.LeaveAt-s);}
+                    {path.Add(new PathPoint{P=l.PointAt(s),S=offset,Cap=Limit(l)*world.Caution});offset+=Math.Min(4,e.LeaveAt-s);}
                     offset=Math.Max(0,e.LeaveAt-Car.LaneDistance);
                 }
                 Follow(e.In,e.Now==TrafficErrand.Phase.In?e.At:0,e.Limit,ref offset);
                 path.Add(new PathPoint{P=e.In[e.In.Length-1],S=offset,Cap=double.PositiveInfinity});return offset;
             }
             Follow(e.Out,e.Now==TrafficErrand.Phase.Out?e.At:0,e.Limit+1,ref offset);
-            var lane=world.Network.Lanes[e.Lane];for(double s=e.BackAt;s<lane.Length&&offset<Horizon;s+=4){path.Add(new PathPoint{P=lane.PointAt(s),S=offset,Cap=lane.SpeedLimit*Personality.SpeedFactor});offset+=4;}
+            var lane=world.Network.Lanes[e.Lane];for(double s=e.BackAt;s<lane.Length&&offset<Horizon;s+=4){path.Add(new PathPoint{P=lane.PointAt(s),S=offset,Cap=Limit(lane)});offset+=4;}
             path.Add(new PathPoint{P=lane.End,S=offset,Cap=double.PositiveInfinity});return double.PositiveInfinity;
         }
         // Time to pull out into the traffic again?

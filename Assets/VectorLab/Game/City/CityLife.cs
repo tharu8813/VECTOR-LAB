@@ -186,7 +186,7 @@ namespace VectorLab.Research
                 var v=World.Vehicles[i];
                 // Nobody stands where the player starts.
                 if(Math.Abs(v.Position.X)<9&&Math.Abs(v.Position.Z)<16)FarPlace(v,30);
-                double t=random.Next();var car=new Car{Body=v,Kind=t<.42?Kind.Saloon:t<.70?Kind.Sedan:t<(SpatialCity.Seoul?.87:.84)?Kind.Taxi:Kind.Van,Colour=random.Index(8),Before=v.Position,HeadingBefore=v.Heading};
+                double t=random.Next();var car=new Car{Body=v,Kind=!SpatialCity.Seoul&&(i==4||i==11)?Kind.Taxi:t<.42?Kind.Saloon:t<.70?Kind.Sedan:t<(SpatialCity.Seoul?.87:.84)?Kind.Taxi:Kind.Van,Colour=random.Index(8),Before=v.Position,HeadingBefore=v.Heading};
                 car.Model=TownFleet.Pick(car.Kind,i,car.Colour);var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;if(car.Kind==Kind.Van)v.Eye=1.6;if(car.Kind==Kind.Taxi&&v.Driver!=null)v.Driver.Drawn=false;
                 Cars.Add(car);
             }
@@ -388,7 +388,7 @@ namespace VectorLab.Research
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
             if(footOut)footPace=(footAt-footLast)*(1/Dt);if(footPace.Length>9)footPace=default;Sight.Gather();Crashes();Helpers();Turners();
             foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
-            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();World.Step();Horns();
+            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();World.Step();StepPilot();Horns();
             foreach(var car in Cars)
             {
                 car.WheelTurn=(float)((car.WheelTurn+(car.Body.Backs||car.On!=null&&car.On.ByRear?-car.Body.Speed:car.Body.Speed)*Dt/.33)%(2*Math.PI));
