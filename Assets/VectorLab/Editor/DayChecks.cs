@@ -14,7 +14,7 @@ namespace VectorLab
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         private static string Live(int seed,double hour,int minutes,int cars,int people)
         {
-            var life=new CityLife(cars,people,seed);life.Player.Position=new TrafficVector(4000,4000);life.Hour=hour;int n=life.People.Count;var was=new TrafficVector[n];var act=new CityLife.Act[n];int jumps=0,walls=0,inside=0,most=0,wheels=0,runs=0,seats=0,cups=0,tipsy=0,deep=0;double fastest=0;string where="";var still=new double[n];double longest=0;string stuck="";
+            var life=new CityLife(cars,people,seed);life.Player.Position=new TrafficVector(4000,4000);life.Hour=hour;int n=life.People.Count;var was=new TrafficVector[n];var act=new CityLife.Act[n];int jumps=0,walls=0,inside=0,most=0,wheels=0,runs=0,seats=0,cups=0,tipsy=0,deep=0;double fastest=0;string where="";var still=new double[n];double longest=0;string stuck="";var held=new double[life.Cars.Count];var holder=new int[life.Cars.Count];double kept=0;string keeper="";
             var clock=System.Diagnostics.Stopwatch.StartNew();double worst=0;int slow=0;var loads=new HashSet<CityLife.Load>();
             for(int i=0;i<40*60*minutes;i++)
             {
@@ -28,12 +28,18 @@ namespace VectorLab
                     if(i%40!=0)continue;loads.Add(p.Load);if(p.Bike!=null&&p.Bike.On&&step>3)wheels++;if(p.Runner&&step>2.2)runs++;if(p.Act==CityLife.Act.Table&&p.Seat>=1)seats++;if(p.Load==CityLife.Load.Cup)cups++;if(life.Tipsy(p))tipsy++;if(p.Depth<-1)deep++;fastest=Math.Max(fastest,step);
                     if(p.Within&&p.Act==CityLife.Act.None&&p.Depth==0){inside++;if(life.InWall(p))walls++;}
                 }
+                // Who shuffles about before a car stands for nobody, but its driver still waits.
+                for(int k=0;k<held.Length;k++)
+                {
+                    var b=life.Cars[k].Body;var e=b.Driver?.Errand;bool waits=!life.Cars[k].Parked&&!life.Cars[k].Loose&&e!=null&&(e.Now==TrafficErrand.Phase.In||e.Now==TrafficErrand.Phase.Out)&&b.Speed<.1&&b.WaitFor>=0&&life.World.Vehicles[b.WaitFor].Walker;
+                    if(!waits||b.WaitFor!=holder[k])held[k]=0;if(!waits)continue;holder[k]=b.WaitFor;held[k]+=CityLife.Dt;if(held[k]>kept){kept=held[k];keeper=F($"{b.Id} at {b.Position.X:F1}/{b.Position.Z:F1} for {b.WaitFor}");}
+                }
                 most=Math.Max(most,now);
             }
             string done="";foreach(CityLife.Aim a in Enum.GetValues(typeof(CityLife.Aim)))if(life.Done[(int)a]>0)done+=a+" "+life.Done[(int)a]+", ";
-            string all=F($"{hour:F0} h, {n} people, {minutes} min: {done}{life.Laden} came out with something ({string.Join("/",loads)}), {life.Pairs} met, {life.Tipplers} tipsy, {most} inside at once, {seats} s at tables, {life.Trips} drivers out, {life.Far} far, {life.Returns} back; wheels {wheels}, runs {runs}, down {deep}; {jumps} jumps{where}; {walls} of {inside} in walls; still {longest:F0} s {stuck}; {life.Fallen} fell, {life.World.Collisions} touches{(life.World.FirstCollision==null?"":" ("+life.World.FirstCollision+")")}, {life.World.DeadlocksUnresolved} jams; {clock.Elapsed.TotalMilliseconds/(40*60*minutes):F2} ms a step, worst {worst:F0}, {slow} over 8 ms");
+            string all=F($"{hour:F0} h, {n} people, {minutes} min: {done}{life.Laden} came out with something ({string.Join("/",loads)}), {life.Pairs} met, {life.Tipplers} tipsy, {most} inside at once, {seats} s at tables, {life.Trips} drivers out, {life.Far} far, {life.Returns} back; wheels {wheels}, runs {runs}, down {deep}; {jumps} jumps{where}; {walls} of {inside} in walls; still {longest:F0} s {stuck}; a car kept {kept:F0} s {keeper}; {life.Fallen} fell, {life.World.Collisions} touches{(life.World.FirstCollision==null?"":" ("+life.World.FirstCollision+")")}, {life.World.DeadlocksUnresolved} jams; {clock.Elapsed.TotalMilliseconds/(40*60*minutes):F2} ms a step, worst {worst:F0}, {slow} over 8 ms");
             Debug.Log("DAY | "+all);
-            Require(jumps==0,"Nobody jumps: "+all);Require(walls<=inside*.02,"Nobody walks through shelves: "+all);Require(longest<25,"Nobody stands for nothing: "+all);Require(life.Fallen==0&&life.World.Collisions==0,"Nobody is run into: "+all);
+            Require(jumps==0,"Nobody jumps: "+all);Require(walls<=inside*.02,"Nobody walks through shelves: "+all);Require(longest<25,"Nobody stands for nothing: "+all);Require(kept<25,"No driver waits for ever for somebody on foot: "+all);Require(life.Fallen==0&&life.World.Collisions==0,"Nobody is run into: "+all);
             Require(wheels>50&&life.Laden>3&&life.Returns>0&&most>4,"A town with people who do something: "+all);return all;
         }
         public static void Noon()
@@ -41,6 +47,30 @@ namespace VectorLab
             string all=Live(3,12.5,6,100,320);Debug.Log("VECTOR LAB DAYS NOON PASS | "+all);
         }
         public static void Night(){string all=Live(5,21,6,100,320);Require(!all.Contains(" 0 tipsy"),"The evening is known by its drinkers: "+all);Debug.Log("VECTOR LAB DAYS NIGHT PASS | "+all);}
+        // A car that leaves the pumps and somebody on the pavement: once they waited for each other for two minutes, after a runner had run into its side.
+        public static void Driveway()
+        {
+            string all=Live(6,12.5,6,100,320);
+            // And where they stood then, just before the nose on the side to which the car turns: put there, they make room and it drives off.
+            var life=new CityLife(100,320,6);life.Player.Position=new TrafficVector(4000,4000);life.Hour=12.5;int scenes=0;double slowest=0,next=0;
+            for(int i=0;i<40*600&&scenes<3;i++)
+            {
+                life.Step();if(life.World.Time<next)continue;CityLife.Car car=null;
+                foreach(var c in life.Cars)
+                {
+                    var b=c.Body;if(c.Parked||c.Loose||b.Speed<1||b.Driver?.Errand==null||b.Driver.Errand.Now!=TrafficErrand.Phase.Out||!Equals(b.Driver.Errand.Purpose,"Fuel"))continue;
+                    var nose=b.Position+b.Forward*(b.Length*.5);double edge=SpatialCity.Curb(nose.X,nose.Z,out double ox,out double oz);if(Math.Abs(edge)<.25&&SpatialCityStation.Driven(nose.X,nose.Z)&&TrafficVector.Dot(b.Forward,new TrafficVector(ox,oz))>.95){car=c;break;}
+                }
+                if(car==null)continue;var body=car.Body;var spot=body.Position+body.Forward*2.22-body.Forward.Left*(body.Width*.5+.625);CityLife.Person who=null;bool free=true;
+                foreach(var p in life.People){if((p.Position-spot).Length<4)free=false;if(who==null&&p.Doing==CityLife.Doing.Walk&&p.Act==CityLife.Act.None&&!p.Within&&!p.Tours&&p.Cab==null&&p.Ride==null&&p.Friend==null&&p.With==null&&p.Bike==null&&p.On==null&&p.Haunt==null)who=p;}
+                if(who==null||!free)continue;
+                body.Speed=0;who.Position=who.Before=spot;who.Velocity=default;who.Path.Clear();who.Path.Add(new CityLife.Goal{P=spot+body.Forward.Left*30});var from=body.Position;double since=life.World.Time,took=99;
+                for(int k=0;k<40*30;k++){life.Step();if((body.Position-from).Length>6&&(who.Position-spot).Length>4){took=life.World.Time-since;break;}}
+                scenes++;slowest=Math.Max(slowest,took);next=life.World.Time+20;
+            }
+            string text=F($"{scenes} times somebody before the nose of a leaving car, both on their way after {slowest:F1} s at most, {life.World.Collisions} touches, {life.Fallen} fell");Debug.Log("DAY | "+text);
+            Require(scenes==3&&slowest<15&&life.World.Collisions==0&&life.Fallen==0,"One of the two goes: "+text);Debug.Log("VECTOR LAB DAYS DRIVEWAY PASS | "+text+"; "+all);
+        }
         // The same seed gives the same day, whatever the other threads do.
         public static void Same()
         {
