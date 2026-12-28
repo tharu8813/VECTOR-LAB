@@ -36,6 +36,19 @@ namespace VectorLab.Research
         public readonly int[] Owner;
         public readonly Vector3[] TurnX,TurnY,TurnZ,Anchors;
         public readonly Vector3[] Vertices,Normals;
+        // The first skin of a car works out how the nodes have moved, for all skins of that car. Null for the first one.
+        private readonly CarBodySkin lead;
+        // Counts what the first one worked out; when each node last came out different, how far its end is pushed in, and everything.
+        private int worked,anew,drawn=-1,since;
+        private readonly int[] nodeAt,wayAt;
+        private readonly float[] waysBefore;
+        // The nodes and ends this skin hangs on.
+        private int[] hangs,leans;
+        private bool measures;
+        // Everything is made anew each time, for checks.
+        public bool Whole;
+        // A crushed car whose nose still swings: nodes that moved less than this stay where they were drawn, and so does all that hangs on them only.
+        private const float Holds=.0025f;
         public bool Split { get; private set; }
         public int VertexCount=>Rest.Length;
         // Of the cabin, for the drawn object.
@@ -69,7 +82,7 @@ namespace VectorLab.Research
         // Metal: 1 where the skin is sheet, 0 for glass and lamps. Points that lie on one another fold alike, or the seams would gape.
         public void MakeSheet(Func<int,bool> metal)
         {
-            sheet=new Vector3[VertexCount];var spots=new System.Collections.Generic.Dictionary<(int,int,int),(Vector3 Way,bool Metal)>();
+            (lead??this).measures=true;sheet=new Vector3[VertexCount];var spots=new System.Collections.Generic.Dictionary<(int,int,int),(Vector3 Way,bool Metal)>();
             (int,int,int) Spot(int v)=>((int)Math.Round(Rest[v].x*2000),(int)Math.Round(Rest[v].y*2000),(int)Math.Round(Rest[v].z*2000));
             for(int v=0;v<VertexCount;v++){var at=Spot(v);bool m=metal(v);spots[at]=spots.TryGetValue(at,out var had)?(had.Way+RestNormals[v],had.Metal&&m):(RestNormals[v],m);}
             for(int v=0;v<VertexCount;v++)
@@ -93,9 +106,9 @@ namespace VectorLab.Research
 
         private static bool Outer(int i)=>i<IntegratedPowertrainChassis.LeftSubframe||i>=106;
         // Shift: from the frame of the vertices to the one on the ground. Fit: stretches the shape over the nodes to find those it hangs on.
-        public CarBodySkin(RefinedFrontChassis model,Vector3[] vertices,Vector3[] normals,Vector3 shift=default,Vector3? fit=null)
+        public CarBodySkin(RefinedFrontChassis model,Vector3[] vertices,Vector3[] normals,Vector3 shift=default,Vector3? fit=null,CarBodySkin first=null)
         {
-            this.shift=shift;var size=fit??new Vector3(1,1,1);
+            this.shift=shift;lead=first?.lead??first;var size=fit??new Vector3(1,1,1);
             if(model==null||vertices==null||normals==null||vertices.Length==0||vertices.Length!=normals.Length)throw new ArgumentException("Invalid car skin");
             int n=model.NodeCount,count=vertices.Length;
             Rest=vertices;RestNormals=normals;Tangents=new Vector3[count];Bitangents=new Vector3[count];
@@ -125,7 +138,7 @@ namespace VectorLab.Research
             }
             for(int i=0;i<n;i++){TurnX[i]=Turn.None.X;TurnY[i]=Turn.None.Y;TurnZ[i]=Turn.None.Z;}
             around=new int[n*Neighbours];turns=new Turn[n];offsets=new Vector3[n];ways=new float[n];square=new Vector3[n];skew=new Vector3[n];Creased=new float[count];
-            for(int i=0;i<n;i++)
+            for(int i=0;i<n&&lead==null;i++)
             {
                 turns[i]=Turn.None;for(int k=0;k<Neighbours;k++)
                 {
@@ -151,7 +164,7 @@ namespace VectorLab.Research
                 for(int k=0;k<Ends;k++){float dx=Anchors[tip[k]].x-p.x,dy=Anchors[tip[k]].y-p.y,w=Math.Max(0,1-(dx*dx+dy*dy)/reach);w*=w*w;to[at+k]=w;sum+=w;}
                 for(int k=0;k<Ends;k++)to[at+k]=sum>1e-6f?to[at+k]*s/sum:s/Ends;
             }
-            for(int i=0;i<n;i++){if(!outer[i])continue;Behind(Anchors[i]);Part(Anchors[i],shares,i*Ends);for(int k=0;k<Ends;k++)ends[i*Ends+k]=Math.Max(0,tip[k]);}
+            for(int i=0;i<n&&lead==null;i++){if(!outer[i])continue;Behind(Anchors[i]);Part(Anchors[i],shares,i*Ends);for(int k=0;k<Ends;k++)ends[i*Ends+k]=Math.Max(0,tip[k]);}
             for(int v=0;v<count;v++)
             {
                 var p=vertices[v]+shift;p=new Vector3(p.x*size.x,p.y*size.y,p.z*size.z);Behind(p);int at=v*Ends;Part(p,parts0,at);for(int k=0;k<Ends;k++)tips[at+k]=Math.Max(0,tip[k]);
@@ -160,6 +173,11 @@ namespace VectorLab.Research
                 Along(Tangents[v],partsT);Along(Bitangents[v],partsB);Along(new Vector3(0,0,1),partsZ);
             }
             Array.Copy(vertices,Vertices,count);Array.Copy(normals,Normals,count);
+            if(lead==null){nodeAt=new int[n];wayAt=new int[n];waysBefore=new float[n];return;}
+            if(lead.Moves.Length!=n)throw new ArgumentException("Skins of two cars");
+            for(int i=0;i<n;i++)if((lead.Anchors[i]-Anchors[i]).sqrMagnitude>0)throw new ArgumentException("Skins of two cars");
+            Moves=lead.Moves;Owner=lead.Owner;TurnX=lead.TurnX;TurnY=lead.TurnY;TurnZ=lead.TurnZ;Anchors=lead.Anchors;outer=lead.outer;live=lead.live;bent=lead.bent;bentOwner=lead.bentOwner;
+            around=lead.around;turns=lead.turns;ends=lead.ends;shares=lead.shares;offsets=lead.offsets;ways=lead.ways;square=lead.square;skew=lead.skew;nodeAt=lead.nodeAt;wayAt=lead.wayAt;
         }
         private const int Cabin=35;
         private void Nearest(Vector3 p,int[] near,int count,int[] ids,float[] distance)
@@ -185,9 +203,38 @@ namespace VectorLab.Research
             if(!(sum>1e-12f)){for(int k=0;k<Influences;k++)weights[k]=1f/Influences;return;}
             for(int k=0;k<Influences;k++)weights[k]/=sum;
         }
-        // Takes over the pose. True when the shape has to be drawn again.
+        // Takes over the pose. True when the shape has to be drawn again. The first skin of a car goes first.
         public bool Follow(Func<int,Vector3> position,RefinedComponentGraph parts)
         {
+            if(lead==null)Work(position,parts);
+            else{Split=lead.Split;main=lead.main;calm=lead.calm;Frame=lead.Frame;origin=lead.origin;}
+            int now=(lead??this).worked;if(drawn==now)return false;
+            since=Whole||drawn<(lead??this).anew?-1:drawn;drawn=now;if(since>=0&&!Touched())return false;
+            Bends++;
+            if(calm&&CalmRunner!=null&&!Small)CalmRunner(this);else if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
+            return true;
+        }
+        // Whether anything it hangs on has come out different since it was drawn.
+        private bool Touched()
+        {
+            if(hangs==null)
+            {
+                int[] Of(int[] all){var there=new bool[nodeAt.Length];int n=0;foreach(int i in all)if(!there[i]){there[i]=true;n++;}var list=new int[n];n=0;for(int i=0;i<there.Length;i++)if(there[i])list[n++]=i;return list;}
+                hangs=Of(Ids);leans=Of(tips);
+            }
+            foreach(int i in hangs)if(nodeAt[i]>since)return true;
+            foreach(int i in leans)if(wayAt[i]>since)return true;
+            return false;
+        }
+        private bool Touched(int v)
+        {
+            for(int k=v*Influences;k<(v+1)*Influences;k++)if(nodeAt[Ids[k]]>since)return true;
+            for(int k=v*Ends;k<(v+1)*Ends;k++)if(wayAt[tips[k]]>since)return true;
+            return false;
+        }
+        private void Work(Func<int,Vector3> position,RefinedComponentGraph parts)
+        {
+            bool wasSplit=Split,wasCalm=calm;int wasMain=main;
             Split=parts!=null&&parts.ComponentCount>1;main=Split?parts.MainComponent:0;
             var center=Vector3.zero;int count=0;
             for(int i=0;i<live.Length;i++)
@@ -210,8 +257,11 @@ namespace VectorLab.Research
                 live[i]=Frame.Back(live[i]-origin);Moves[i]=live[i]-Anchors[i];
                 if((live[i]-bent[i]).sqrMagnitude>seen*seen||Owner[i]!=bentOwner[i])changed=true;
             }
-            if(!changed)return false;
-            Array.Copy(live,bent,live.Length);calm=!Split;for(int i=0;i<live.Length&&calm;i++)calm=!outer[i]||Moves[i].sqrMagnitude<6e-5f;if(!calm)Crumple();
+            if(!changed)return;
+            bool all=dirty||wasCalm||Split!=wasSplit||main!=wasMain;
+            for(int i=0;i<live.Length&&!all;i++)if(outer[i]&&Owner[i]==bentOwner[i]&&(live[i]-bent[i]).sqrMagnitude<Holds*Holds){live[i]=bent[i];Moves[i]=live[i]-Anchors[i];}
+            Array.Copy(live,bent,live.Length);calm=!Split;for(int i=0;i<live.Length&&calm;i++)calm=!outer[i]||Moves[i].sqrMagnitude<6e-5f;worked++;Array.Copy(ways,waysBefore,ways.Length);if(!calm)Crumple();
+            for(int i=0;i<ways.Length;i++)if(ways[i]!=waysBefore[i])wayAt[i]=worked;
             for(int c=0;c<live.Length;c++)
             {
                 TurnX[c]=Turn.None.X;TurnY[c]=Turn.None.Y;TurnZ[c]=Turn.None.Z;
@@ -225,13 +275,14 @@ namespace VectorLab.Research
             {
                 if(!outer[i])continue;
                 int o=Owner[i];bool own=Split&&o!=main;var whole=own?new Turn(TurnX[o],TurnY[o],TurnZ[o]):Turn.None;
+                var turn=turns[i];Vector3 off=offsets[i],wide=square[i],slant=skew[i];
                 turns[i]=Spot(i,whole);offsets[i]=live[i]-turns[i].Apply(Anchors[i]);
+                if(Owner[i]!=bentOwner[i]||!Same(off,offsets[i])||!Same(turn.X,turns[i].X)||!Same(turn.Y,turns[i].Y)||!Same(turn.Z,turns[i].Z)||!Same(wide,square[i])||!Same(slant,skew[i]))nodeAt[i]=worked;
             }
             Array.Copy(Owner,bentOwner,Owner.Length);
-            dirty=false;Bends++;
-            if(calm&&CalmRunner!=null&&!Small)CalmRunner(this);else if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
-            return true;
+            dirty=false;if(all||calm)anew=worked;
         }
+        private static bool Same(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z;
         // A car gives way from its end inwards: bumper, lamps and the edge of the bonnet first, the scuttle last. The solver pushes the
         // stiff nose back as a block and bends what is behind it; here the same way is shared out over the length of the front. What is
         // left over at the nodes is bent as everywhere else.
@@ -289,7 +340,7 @@ namespace VectorLab.Research
             }
             // Neighbours nearly on one line say nothing about the turn round it: held back a little to the whole part.
             float hold=flat*.04f;ax+=start.X*hold;ay+=start.Y*hold;az+=start.Z*hold;
-            if(moved<1e-6f)return start;var turn=Settle(start,ax,ay,az);if(sheet!=null)Measure(node,turn,center,rest,flat);return turn;
+            if(moved<1e-6f)return start;var turn=Settle(start,ax,ay,az);if(measures)Measure(node,turn,center,rest,flat);return turn;
         }
         // The even change of shape nearest to what the nodes round this one did.
         private void Measure(int node,Turn turn,Vector3 center,Vector3 rest,float size)
@@ -319,6 +370,7 @@ namespace VectorLab.Research
             }
             for(int v=from;v<to;v++)
             {
+                if(since>=0&&!Touched(v))continue;
                 int at=v*Influences,part=Owner[Ids[at]];var q=Rest[v]+shift;Vector3 t=Tangents[v],b=Bitangents[v],up=RestNormals[v];
                 Vector3 p=Vector3.zero,wide=Vector3.zero,slant=Vector3.zero,dt=Vector3.zero,db=Vector3.zero,x=Vector3.zero,y=Vector3.zero,z=Vector3.zero;float sum=0,sumT=0,sumB=0;
                 for(int k=0;k<Influences;k++)

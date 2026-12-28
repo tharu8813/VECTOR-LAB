@@ -221,7 +221,7 @@ namespace VectorLab.Research
             {
                 var mesh=Build(name,part);mesh.MarkDynamic();
                 var kept=new int[part.Groups.Length][];for(int g=0;g<kept.Length;g++)kept[g]=new int[part.Groups[g].Indices.Length];
-                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals,car.Shift,car.Fit),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
+                var piece=new Piece{Panel=panel,Part=part,Mesh=mesh,Kept=kept,Skin=new CarBodySkin(model,part.Vertices,part.Normals,car.Shift,car.Fit,pieces.Count>0?pieces[0].Skin:null),Object=Bends(Show(name,root.transform,mesh,Materials(part)))};
                 pieces.Add(piece);return piece;
             }
             Material Housing(){var dark=make("Mirror housing",new Color(.035f,.035f,.04f));materials.Add(dark);if(dark.HasProperty("_Smoothness"))dark.SetFloat("_Smoothness",.3f);return dark;}
