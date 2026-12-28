@@ -298,7 +298,9 @@ namespace VectorLab.Research
             }
             return best;
         }
-        public static SpatialObstacleField CreateField(){Lay();return new SpatialObstacleField(poles.ToArray());}
+        public static SpatialObstacleField CreateField(){Lay();var stops=BusStops.Solids;if(stops.Length==0)return CreateBare();var all=new List<StaticBoxContact>(poles);all.AddRange(stops);return new SpatialObstacleField(all.ToArray());}
+        // Without the bus stops, which look for their places in it.
+        internal static SpatialObstacleField CreateBare(){Lay();return new SpatialObstacleField(poles.ToArray());}
 
         public sealed class Piece
         {

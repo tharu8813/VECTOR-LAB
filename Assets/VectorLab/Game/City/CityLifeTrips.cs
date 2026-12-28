@@ -62,7 +62,7 @@ namespace VectorLab.Research
         // Every quarter of a second: where each of them is going.
         private void Trips_()
         {
-            if(steps%80==0)Refills();int cars=0,stand=0;foreach(var car in Cars){if(car.Kind==Kind.Taxi||car.Owned)continue;cars++;if(car.Left||car.Body.Driver?.Errand!=null)stand++;}
+            if(steps%80==0)Refills();int cars=0,stand=0;foreach(var car in Cars){if(car.Kind==Kind.Taxi||car.Kind==Kind.Bus||car.Owned)continue;cars++;if(car.Left||car.Body.Driver?.Errand!=null)stand++;}
             bool full=quays.Count==0||stand>=cars*MostStanding;int asked=0;
             foreach(var car in Cars)
             {

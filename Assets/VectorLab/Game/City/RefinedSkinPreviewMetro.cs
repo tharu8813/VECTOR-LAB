@@ -36,8 +36,8 @@ namespace VectorLab.Research
         private double MetroShown=>MetroNow-(spatialPoseInterpolated?(1-spatialRenderAlpha)/120.0:0);
         private bool TrainStands{get{int s=metro!=null&&indoor?.Site!=null&&indoor.Site.Sunk?metro.Stop(indoor.Site):-1;return s>=0&&MetroLine.Boards(metro.Since(s,MetroNow));}}
         // Where the player really is on the map.
-        private TrafficVector FootMap{get{if(!Riding||carrier==null)return foot.Position;var p=carrier.localPosition+carrier.localRotation*FootStands;return new TrafficVector(p.x,p.z);}}
-        private double HeadingMap{get{if(!Riding||carrier==null)return foot.Heading;var w=carrier.localRotation*new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading));return Math.Atan2(w.z,w.x);}}
+        private TrafficVector FootMap{get{if(!Riding&&!BusAboard||carrier==null)return foot.Position;var p=carrier.localPosition+carrier.localRotation*FootStands;return new TrafficVector(p.x,p.z);}}
+        private double HeadingMap{get{if(!Riding&&!BusAboard||carrier==null)return foot.Heading;var w=carrier.localRotation*new Vector3((float)Math.Cos(foot.Heading),0,(float)Math.Sin(foot.Heading));return Math.Atan2(w.z,w.x);}}
         private void SetTrain(int stop,double since){double off=metro.Since(stop,MetroNow)-since;metroHeld+=off;metroStepped=MetroNow;stopBefore=since;}
 
         // Once a frame on foot: who may go through which door, and the people down there.

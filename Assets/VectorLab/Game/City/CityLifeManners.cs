@@ -60,9 +60,10 @@ namespace VectorLab.Research
         }
         private readonly int[] stand=new int[12];
         // Waiting, they make a little room for each other, and more for those who come over the road, without turning away from the street.
+        private const double Stuck_=3;
         private void Shuffle(Person p)
         {
-            var push=default(TrafficVector);crowd.Query(p.Position,1.2,close);foreach(int id in close){var q=People[id];if(q==p||q==p.With||q.Within)continue;var gap=p.Position-q.Position;double d=gap.Length;double need=q.Doing==Doing.Cross?1.1:.66;if(d<need&&d>1e-3)push+=gap*((need-d)*1.6/d);}
+            var push=default(TrafficVector);crowd.Query(p.Position,1.2,close);foreach(int id in close){var q=People[id];if(q==p||q==p.With||q.Within)continue;var gap=p.Position-q.Position;double d=gap.Length;double need=q.Doing==Doing.Cross||q.Doing==Doing.Walk&&q.Act==Act.None&&Lost(q)>Stuck_?1.1:.66;if(d<need&&d>1e-3)push+=gap*((need-d)*1.6/d);}
             if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.75&&d>1e-3)push+=gap*((.75-d)*1.6/d);}
             double v=push.Length;if(v<.05)push=default;else if(v>.4)push*=.4/v;if(v>=.05){var to=p.Position+push.Normalized*.12;if(!Stands(to))push=default;}Walkers(p,push,false);Elbows(p);
         }

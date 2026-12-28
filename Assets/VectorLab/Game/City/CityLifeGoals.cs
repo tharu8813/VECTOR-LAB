@@ -56,7 +56,7 @@ namespace VectorLab.Research
         // Those who still walk along without knowing where to think of something.
         private void Thinks(Person p)
         {
-            if(p.Aim!=Aim.None||days==null||haunts.Count==0||(steps+p.Look)%120!=0||p.Friend!=null||p.Ride!=null||p.Cab!=null||p.Within||p.Mate!=null||p.Aids!=null||p.Hurt!=null||p.Doing!=Doing.Walk||p.Path.Count!=1||!p.Path[0].Plain||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.5||p.With!=null&&(p.With.Within||p.With.Haunt!=null))return;
+            if(p.Trip!=null||p.Aim!=Aim.None||days==null||haunts.Count==0||(steps+p.Look)%120!=0||p.Friend!=null||p.Ride!=null||p.Cab!=null||p.Within||p.Mate!=null||p.Aids!=null||p.Hurt!=null||p.Doing!=Doing.Walk||p.Path.Count!=1||!p.Path[0].Plain||SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>-.5||p.With!=null&&(p.With.Within||p.With.Haunt!=null))return;
             var was=p.Path[0];var (block,corner,way,from)=(p.Block,p.Corner,p.Way,p.From);p.Path.Clear();if(Due(p,false)||Intend(p,false))return;(p.Block,p.Corner,p.Way,p.From)=(block,corner,way,from);p.Path.Clear();p.Path.Add(was);
         }
 

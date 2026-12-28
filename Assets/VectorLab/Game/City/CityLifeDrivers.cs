@@ -16,7 +16,7 @@ namespace VectorLab.Research
             public int Who;
             public Person Out;
             // Somebody beside them.
-            public bool Company=>!Alone&&Who%5<2&&Kind!=Kind.Van&&Kind!=Kind.Taxi;
+            public bool Company=>!Alone&&Who%5<2&&Kind!=Kind.Van&&Kind!=Kind.Taxi&&Kind!=Kind.Bus;
             // Nobody leaves a taxi alone in the street: its driver waits in it.
             public bool Manned=>!Left&&(!Owned||Kind==Kind.Taxi&&!Crumpled);
             public bool Empty=>!Manned||Out!=null&&Out.Boarding<0;
@@ -47,7 +47,7 @@ namespace VectorLab.Research
         private void Aboard(Person p){if(p.Slot>=0)Register(p,false);Leave(p);if(p.Ride!=null)p.Ride.Out=null;Aboard(p,People.IndexOf(p)%40);}
 
         // A place in the frame of the car, x to the right and z ahead.
-        private static TrafficVector At(Car car,double x,double z){var f=TrafficVector.FromAngle(car.Body.Heading);return car.Body.Position+f*z-f.Left*x;}
+        public static TrafficVector At(Car car,double x,double z){var f=TrafficVector.FromAngle(car.Body.Heading);return car.Body.Position+f*z-f.Left*x;}
         // Where the driver stands beside the open door.
         public static TrafficVector Door(Car car){var s=TownFleet.Seat(car.Model);return At(car,CarBoarding.Beside.x+s.x,CarBoarding.Beside.z+s.z);}
 
@@ -55,7 +55,7 @@ namespace VectorLab.Research
         {
             foreach(var car in Cars)
             {
-                if(car.Out!=null||car.Loose||car.Body.Driver==null)continue;var e=car.Body.Driver.Errand;
+                if(car.Out!=null||car.Loose||car.Body.Driver==null||car.Bus!=null)continue;var e=car.Body.Driver.Errand;
                 if(e==null||e.Now!=TrafficErrand.Phase.Stay||e.Asked||World.Time<e.Until-e.Stay+1.2)continue;
                 if(!Clear(car,9))continue;e.Asked=true;if(trips.Next()<(e.Purpose=="Kerb"?.15:0)||car.Crumpled)continue;
                 Person p=null;foreach(var q in People)if(q.Doing==Doing.Aboard&&q.Ride==null&&q.Cab==null&&!q.Tours){p=q;break;}

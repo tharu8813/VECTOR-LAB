@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VectorLab.Game.Traffic;
+
+namespace VectorLab.Research
+{
+    // The three bus lines of the city, each once round over the wide roads, and the places where they stop. A stop is looked for
+    // on the pavement that is there already: room for a shelter, for the doors of the bus, and nothing in front of anybody's shop.
+    public static class BusStops
+    {
+        // Off for a city without any buses, for comparisons.
+        public static bool Running=true;
+        // From the middle of a bus ahead to its front door, and to the one behind.
+        public const double Front=4.30,Rear=-1.90;
+        // The shelter reaches from here to there along the kerb, seen from the front door.
+        public const float Left=-4.6f,Right=-.55f;
+        public const int Seats=3;
+        private const double Corner=155,Turned=150;
+        public sealed class Stop
+        {
+            public int Id,Lane,Block,Side;
+            // Where the middle of the bus stands on that lane, how far beside its line, and the kerb at the front door.
+            public double S,Off;public TrafficVector Kerb,Way,In;
+            // From the kerb to the back of the shelter.
+            public double Back;
+            public SpatialCityVenues.Site Near;
+            public readonly List<int> Lines=new List<int>();
+            // Places to wait: seats first, then those under the roof, then outside.
+            public readonly List<Spot> Spots=new List<Spot>();
+            public TrafficVector At(double along,double inland)=>Kerb+Way*along+In*inland;
+            public TrafficVector Middle=>At((Left+Right)*.5,Back*.6);
+            public void Local(TrafficVector p,out double along,out double inland){var d=p-Kerb;along=TrafficVector.Dot(d,Way);inland=TrafficVector.Dot(d,In);}
+            // Somebody who stands here waits for a bus.
+            public bool Holds(TrafficVector p,double more=0){Local(p,out double a,out double w);return a>Left-2.6-more&&a<4.4+more&&w>-.2&&w<Back+.4+more;}
+        }
+        public enum Kind { Seat, Under, Outside }
+        public readonly struct Spot{public readonly TrafficVector At;public readonly Kind Kind;public Spot(TrafficVector at,Kind kind){At=at;Kind=kind;}}
+        public sealed class Line
+        {
+            public int Id;public string Number;public readonly List<Stop> Stops=new List<Stop>();
+            // Once round, from the first stop back to it, and how far along it each stop lies.
+            public readonly List<TrafficVector> Path=new List<TrafficVector>();public readonly List<double> Along=new List<double>();public double[] At;public double Length;
+            public double Between(int from,int to){double d=At[to]-At[from];return d<=0?d+Length:d;}
+            public int Index(Stop s)=>Stops.IndexOf(s);
+        }
+        private sealed class Plan{public Line[] Lines=Array.Empty<Line>();public Stop[] Stops=Array.Empty<Stop>();public StaticBoxContact[] Solids=Array.Empty<StaticBoxContact>();public SpatialCity.Block[] Of;}
+        private static Plan plan;
+        private static Plan Now{get{lock(TownLock.Key()){if(plan==null||plan.Of!=SpatialCity.Blocks)plan=Lay();return plan;}}}
+        public static Line[] Lines=>Now.Lines;
+        public static Stop[] All=>Now.Stops;
+        // What stands there: the glass behind the bench, the bench, the ends, the post with the number of the line.
+        public static StaticBoxContact[] Solids=>Now.Solids;
+
+        private static readonly (string Number,double X0,double X1,double Z0,double Z1)[] rounds={("101",-315,490,-155,300),("202",385,1515,-155,300),("303",-315,1279,-155,300)};
+        private static Plan Lay()
+        {
+            var p=new Plan{Of=SpatialCity.Blocks};if(!Running||!SpatialCity.Seoul)return p;var net=CityLife.Streets();var router=new LaneRouter(net);var field=SpatialCityScenery.CreateBare();var reached=CityLife.Reached();var stops=new List<Stop>();var lines=new List<Line>();var solids=new List<StaticBoxContact>();
+            foreach(var r in rounds)
+            {
+                var line=new Line{Id=lines.Count,Number=r.Number};var found=new List<(Stop Stop,double At)>();double round=2*(r.X1-r.X0+r.Z1-r.Z0),begun=0;
+                // Against the clock, so that the turns at the corners are the wide ones.
+                Side(r.X0,r.X1,r.Z0,true,1);Side(r.Z0,r.Z1,r.X1,false,1);Side(r.X0,r.X1,r.Z1,true,-1);Side(r.Z0,r.Z1,r.X0,false,-1);
+                // From one to the next without a way round other blocks: whoever stands at the kerb needs some way to get over to the lane for the turn.
+                List<int> best=null;var chain=new List<int>();for(int first=0;first<found.Count&&first<4;first++){chain.Clear();chain.Add(first);if(On(first)&&(best==null||chain.Count>best.Count))best=new List<int>(chain);}
+                if(best==null)continue;foreach(int k in best){var s=found[k].Stop;if(!stops.Contains(s)){s.Id=stops.Count;stops.Add(s);Build(s,solids);}line.Stops.Add(s);}Round(line);lines.Add(line);foreach(var s in line.Stops)s.Lines.Add(line.Id);
+                double Ahead(int from,int to){double d=found[to].At-found[from].At;return d<=0?d+round:d;}
+                bool Straight(int from,int to)
+                {
+                    var way=new List<int>();var x=found[from].Stop;var y=found[to].Stop;if(double.IsInfinity(router.Find(x.Lane,y.Lane,way)))return false;double far=y.S-x.S;for(int k=0;k+1<way.Count;k++){var l=net.Lanes[way[k]];if(l.Left!=way[k+1]&&l.Right!=way[k+1])far+=l.Length;}
+                    return Math.Abs(far-Ahead(from,to))<60;
+                }
+                bool On(int from)
+                {
+                    double gone=0;for(int k=1;k<chain.Count;k++)gone+=Ahead(chain[k-1],chain[k]);
+                    // Round again at the first one?
+                    if(chain.Count>3&&round-gone<1400&&round-gone>=165&&Straight(from,chain[0])){bool more=false;for(int k=from+1;k<found.Count;k++)if(Ahead(from,k)>=165&&round-gone-Ahead(from,k)>=165)more=true;if(!more)return true;}
+                    for(int k=from+1;k<found.Count;k++)
+                    {
+                        double d=Ahead(from,k);if(d<165)continue;if(d>1400||round-gone-d<165)break;if(!Straight(from,k))continue;chain.Add(k);if(On(k))return true;chain.RemoveAt(chain.Count-1);
+                    }
+                    return chain.Count>3&&round-gone>=165&&Straight(from,chain[0]);
+                }
+                void Side(double from,double to,double at,bool alongX,int way)
+                {
+                    foreach(var l in net.Lanes)
+                    {
+                        if(l.IsConnector||l.Right>=0)continue;var d=l.StartDirection;if((alongX?d.X:d.Z)*way<.99)continue;var m=l.PointAt(l.Length*.5);double along=alongX?m.X:m.Z,off=(alongX?m.Z:m.X)-at;if(along<=from||along>=to||Math.Abs(off)>=24)continue;
+                        // Not right before the corner: from the kerb over to the lane for the turn takes a while, and so does the way back to the kerb after it.
+                        if((way>0?to-along:along-from)<Corner||(way>0?along-from:to-along)<Turned)continue;
+                        var s=stops.Find(q=>q.Lane==l.Id)??Find(l,field,reached);if(s!=null)found.Add((s,begun+(way>0?along-from:to-along)));
+                    }
+                    begun+=to-from;found.Sort((x,y)=>x.At.CompareTo(y.At));
+                }
+            }
+            p.Lines=lines.ToArray();p.Stops=stops.ToArray();p.Solids=solids.ToArray();return p;
+            void Round(Line line)
+            {
+                int n=line.Stops.Count;line.At=new double[n];double far=0;void Add(TrafficVector q){int k=line.Path.Count;if(k>0){double d=(q-line.Path[k-1]).Length;if(d<.05)return;far+=d;}line.Path.Add(q);line.Along.Add(far);}
+                var way=new List<int>();for(int i=0;i<n;i++)
+                {
+                    var a=line.Stops[i];var b=line.Stops[(i+1)%n];var l=net.Lanes[a.Lane];Add(l.PointAt(a.S));line.At[i]=far;router.Find(a.Lane,b.Lane,way);
+                    for(int k=0;k<way.Count;k++)
+                    {
+                        l=net.Lanes[way[k]];bool aside=k>0&&(net.Lanes[way[k-1]].Left==l.Id||net.Lanes[way[k-1]].Right==l.Id);if(aside&&k<way.Count-1)continue;double from=k==0?a.S:aside?Math.Min(l.Length-1,b.S*.5):0,to=k==way.Count-1?b.S:l.Length;
+                        foreach(var q in l.Points){double s=l.Project(q,out _);if(s>from+.1&&s<to-.1)Add(q);}Add(l.PointAt(to));
+                    }
+                }
+                line.Length=far;
+            }
+        }
+        // The place on that lane nearest to its middle where a stop fits.
+        private static Stop Find(RoadLane l,SpatialObstacleField field,bool[] reached)
+        {
+            for(double step=0;step<l.Length*.5;step+=.5)foreach(int side in new[]{1,-1})
+            {
+                double s=l.Length*.5+step*side;if(s<28||s>l.Length-13)continue;var at=l.PointAt(s);var way=l.DirectionAt(s);double room=SpatialCity.Curb(at.X,at.Z,out double gx,out double gz);if(room<1.35||room>3)continue;var into=new TrafficVector(-gx,-gz);if(Math.Abs(TrafficVector.Dot(into,way))>.02)continue;
+                var kerb=at+into*room+way*Front;var b=SpatialCity.BlockAt(kerb.X+into.X*2,kerb.Z+into.Z*2);if(b==null||b.Walk<2.9||!reached[b.Id])continue;
+                // Trees and boxes stand along the kerb: the shelter may lie before them or behind.
+                foreach(double back in new[]{Math.Min(3.1,b.Walk-.2),b.Walk-.3,2.5})
+                {
+                    if(back>5.8||back<2.4||back>b.Walk-.15)continue;var stop=new Stop{Lane=l.Id,S=s,Off=-Math.Max(0,room-BusModel.Half-.30),Kerb=kerb,Way=way,In=into,Back=back,Block=b.Id};if(Fits(stop,b,field)&&SideOf(stop,b))return stop;
+                }
+            }
+            return null;
+        }
+        private static bool SideOf(Stop s,SpatialCity.Block b){double x=s.Kerb.X,z=s.Kerb.Z;s.Side=Math.Abs(s.In.Z)>.5?s.In.Z>0?0:2:s.In.X<0?1:3;return x>b.X0-1&&x<b.X1+1&&z>b.Z0-1&&z<b.Z1+1;}
+        private static bool Fits(Stop s,SpatialCity.Block b,SpatialObstacleField field)
+        {
+            var hits=new int[8];bool Free(double a,double w,float r)
+            {
+                var p=s.At(a,w);if(SpatialCity.Curb(p.X,p.Z,out _,out _)>-.3||SpatialCityStation.Driven(p.X,p.Z)||SpatialCityStation.Of(p.X,p.Z,.5)>=0||SpatialCityParking.Of(p.X,p.Z,.5)>=0||SpatialCityVenues.Of((float)p.X,(float)p.Z,.1f)>=0)return false;
+                int n=field.Select(p.X,p.Z,r,hits);for(int i=0;i<n;i++)if(field.Box(hits[i]).Max.y>.3f&&field.Box(hits[i]).Min.y<2.6f)return false;return true;
+            }
+            // The shelter, and before both doors.
+            for(double a=Left-.1;a<=Right+.15;a+=.4)for(double w=s.Back-1.75;w<=s.Back+.05;w+=.35)if(!Free(a,w,.25f))return false;
+            foreach(double door in new[]{0,Rear-Front})for(double a=door-.45;a<=door+.46;a+=.3)for(double w=.45;w<1.7;w+=.3)if(!Free(a,w,.25f))return false;
+            foreach(var e in SpatialCityEntrances.All)if((new TrafficVector(e.X,e.Z)-s.At(-2,2)).Length<13)return false;for(double a=Rear-Front-1;a<=1;a+=1)for(double w=.4;w<=s.Back;w+=.8){var q=s.At(a,w);if(SpatialCityEntrances.Before(q.X,q.Z))return false;}
+            bool Before(double x,double z){s.Local(new TrafficVector(x,z),out double a,out double w);return a>Left-1.6&&a<Right+1.6&&w>-1&&w<s.Back+3.4;}
+            foreach(var q in SpatialCityPlaces.All)if(q.Block==b.Id&&Before(q.At.x,q.At.z))return false;
+            double near=150;foreach(var v in SpatialCityVenues.All)
+            {
+                if(!v.Sunk)foreach(var g in v.Design.Doors){var d=v.At(g.X,-.5f);if(Before(d.x,d.z))return false;}
+                double away=(new TrafficVector((v.X0+v.X1)*.5,(v.Z0+v.Z1)*.5)-s.Kerb).Length-(v.Sort==SpatialCityVenues.Sort.Metro?40:0);if(away<near){near=away;s.Near=v;}
+            }
+            for(int i=0;i<Seats;i++)s.Spots.Add(new Spot(s.At(Left+.75+i*.78,s.Back-.93),Kind.Seat));
+            // Under the roof beside the bench, and in front of it, one behind the other.
+            foreach(var (a,w) in new[]{(Right-.45,1.15),(Right-.55,1.95),(Right-1.3,1.05),(Left+.5,1.0)})if(w<s.Back-.3)s.Spots.Add(new Spot(s.At(a,w),Kind.Under));
+            foreach(var (a,w) in new[]{(.75,1.15),(1.6,.95),(2.45,1.2),(3.3,1.0),(4.1,1.25),(1.2,2.0),(2.1,2.1),(3.0,2.0)})if(w<b.Walk-.4&&Free(a,w,.32f)&&!Door(s.At(a,w),b.Id))s.Spots.Add(new Spot(s.At(a,w),Kind.Outside));
+            if(s.Spots.Count<Seats+6){s.Spots.Clear();return false;}return true;
+        }
+        private static bool Door(TrafficVector at,int block){foreach(var q in SpatialCityPlaces.All)if(q.Block==block&&q.Kind==SpatialCityPlaces.Kind.Shop&&(new TrafficVector(q.At.x,q.At.z)-at).SquareLength<2)return true;return false;}
+        private static StaticBoxContact Box(Stop s,double a0,double a1,double w0,double w1,float y0,float y1)
+        {var p=s.At(a0,w0);var q=s.At(a1,w1);return new StaticBoxContact(new Vector3((float)Math.Min(p.X,q.X),y0,(float)Math.Min(p.Z,q.Z)),new Vector3((float)Math.Max(p.X,q.X),y1,(float)Math.Max(p.Z,q.Z)));}
+        public const float High=2.55f,Bench=.46f,Post=.62f;
+        // Where the post with the sign stands, along the kerb.
+        public const double Sign=.95;
+        private static void Build(Stop s,List<StaticBoxContact> list)
+        {
+            float y=SpatialCityScenery.Base;list.Add(Box(s,Left,Right,s.Back-.05,s.Back+.05,y,y+High));list.Add(Box(s,Left+.35,Left+.35+Seats*.78,s.Back-.56,s.Back-.12,y,y+Bench));
+            foreach(double a in new[]{(double)Left,Right})list.Add(Box(s,a-.05,a+.05,s.Back-.75,s.Back+.05,y,y+High));list.Add(Box(s,Sign-.05,Sign+.05,Post-.05,Post+.05,y,y+2.9f));
+        }
+    }
+}

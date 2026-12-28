@@ -18,6 +18,8 @@ namespace VectorLab.Research
             if(SpatialCity.Curb(at.X,at.Z,out _,out _)<-.3){foot.Position=Away(80);foot.Speed=0;return;}
             foot.Position=at;foot.Speed=velocity.Length;if(foot.Speed>.1)foot.Heading=velocity.Angle;
         }
+        // Carried by a bus: there for the city, but in nobody's way.
+        public void InBus(TrafficVector at){footOut=true;footAt=at;if(foot!=null){foot.Position=Away(80);foot.Speed=0;}}
         public void OffFoot(){footOut=false;if(foot!=null){foot.Position=Away(80);foot.Speed=0;}}
         private bool Unseen(TrafficVector p,double far)=>(p-Player.Position).Length>far&&(!footOut||(p-footAt).Length>far);
         private void GiveWay(Person p,ref TrafficVector wish)

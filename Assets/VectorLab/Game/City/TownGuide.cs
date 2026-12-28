@@ -7,7 +7,7 @@ namespace VectorLab.Research
     // The way to a place in the town along its lanes: a line to draw, the next turn and how far it is.
     public sealed class TownGuide
     {
-        public enum Turn { None, Straight, Left, Right, Around, Arrive }
+        public enum Turn { None, Straight, Left, Right, Around, Arrive, Bus, Metro, Alight }
         public const double OffRoute=24,ArriveFoot=6;
         // From the outer lanes of a boulevard to a door behind its open places.
         public static double ArriveCar=>SpatialCity.Seoul?26:16;
@@ -33,8 +33,35 @@ namespace VectorLab.Research
         public TrafficVector Here{get;private set;}
         public bool Arrived{get;private set;}
         public int Reckonings{get;private set;}
+        // On foot: over the pavements, and with the bus and the underground when these are wanted.
+        public FootWays Ways;
+        public bool Transit;
+        // How the player is carried just now; then they do not lose their way.
+        public FootWays.Kind Carried;
+        public readonly List<FootWays.Leg> Legs=new List<FootWays.Leg>();
+        // The part of the way the player is on, or null for a way along the lanes.
+        public FootWays.Leg Leg{get{foreach(var l in Legs)if(passed<l.To-.5)return l;return Legs.Count>0?Legs[Legs.Count-1]:null;}}
+        private bool walks;
+        public FootWays.Kind KindAt(int point){foreach(var l in Legs)if(point>=l.First&&point<l.Last)return l.Kind;return FootWays.Kind.Walk;}
+        private bool ReckonFoot(TrafficVector from)
+        {
+            Legs.Clear();if(Ways==null||!Ways.Find(from,Goal,Transit,Line,Legs))return false;
+            along.Clear();turns.Clear();double s=0;for(int i=0;i<Line.Count;i++){if(i>0)s+=(Line[i]-Line[i-1]).Length;along.Add(s);}
+            foreach(var l in Legs)
+            {
+                l.From=along[l.First];l.To=along[l.Last];if(l.Kind!=FootWays.Kind.Walk){turns.Add((l.From,l.Kind==FootWays.Kind.Bus?Turn.Bus:Turn.Metro));turns.Add((l.To,Turn.Alight));continue;}
+                // A corner is where the way some steps on leads elsewhere than the way some steps back.
+                double last=-99;for(int i=l.First+1;i<l.Last;i++)
+                {
+                    int a=i,b=i;while(a>l.First&&along[i]-along[a]<14)a--;while(b<l.Last&&along[b]-along[i]<14)b++;var u=(Line[i]-Line[a]).Normalized;var v=(Line[b]-Line[i]).Normalized;double bend=Math.Atan2(TrafficVector.Cross(u,v),TrafficVector.Dot(u,v));
+                    if(Math.Abs(bend)<.85||along[i]-last<16)continue;last=along[i];turns.Add((last,bend>0?Turn.Left:Turn.Right));
+                }
+            }
+            Left=s;passed=0;away=0;Segment=0;Here=Line[0];Number++;Time();Look();return true;
+        }
+        private void Time(){Seconds=0;foreach(var l in Legs){double full=l.To-l.From;Seconds+=passed>=l.To?0:passed<=l.From||full<1e-6?l.Seconds:l.Ride*(l.To-passed)/full;}}
         public TownGuide(RoadNetwork network){this.network=network;router=new LaneRouter(network);}
-        public void Stop(){Active=Arrived=false;Line.Clear();turns.Clear();Next=Turn.None;Number++;}
+        public void Stop(){Active=Arrived=false;Line.Clear();turns.Clear();Legs.Clear();Next=Turn.None;Number++;}
         public bool Start(TrafficVector goal,TrafficVector from,double heading,bool onFoot){Goal=goal;Active=true;Arrived=false;if(Reckon(from,heading,onFoot))return true;Stop();return false;}
 
         private static bool Beside(RoadLane l,TrafficVector p,out double s,out double off){s=TrafficMath.Clamp(l.Project(p,out _),0,l.Length);off=(l.PointAt(s)-p).Length;return true;}
@@ -52,7 +79,7 @@ namespace VectorLab.Research
         }
         private bool Reckon(TrafficVector from,double heading,bool onFoot)
         {
-            Reckonings++;var starts=Near(from,heading,onFoot);var ends=Near(Goal,0,true);if(starts.Count==0||ends.Count==0)return false;
+            Reckonings++;walks=onFoot;Legs.Clear();if(onFoot&&ReckonFoot(from))return true;Legs.Clear();var starts=Near(from,heading,onFoot);var ends=Near(Goal,0,true);if(starts.Count==0||ends.Count==0)return false;
             double best=double.PositiveInfinity,startAt=0,endAt=0;lanes.Clear();
             int most=onFoot?3:1;
             for(int i=0;i<starts.Count&&i<most;i++)for(int k=0;k<ends.Count&&k<4;k++)
@@ -100,7 +127,7 @@ namespace VectorLab.Research
         // Once a frame or less often.
         public void Step(TrafficVector at,double heading,double speed,bool onFoot,double dt)
         {
-            if(!Active)return;double reach=(Goal-at).Length;if(reach<(onFoot?ArriveFoot:ArriveCar)){Arrived=true;Active=false;Line.Clear();turns.Clear();Number++;Next=Turn.None;return;}
+            if(!Active)return;bool carried=Carried!=FootWays.Kind.Walk;if(walks!=onFoot&&!carried&&Ways!=null&&(wait-=dt)<=0){wait=1;if(!Reckon(at,heading,onFoot))Stop();return;}double reach=(Goal-at).Length;if(!carried&&reach<(onFoot?ArriveFoot:ArriveCar)){Arrived=true;Active=false;Line.Clear();turns.Clear();Number++;Next=Turn.None;return;}
             double best=double.PositiveInfinity,where=passed;int seg=Segment;var here=Here;
             for(int i=Math.Max(0,Segment-2);i+1<Line.Count&&along[i]<passed+90;i++)
             {
@@ -109,7 +136,8 @@ namespace VectorLab.Research
             }
             double total=along.Count>0?along[along.Count-1]:0;
             bool wrong=best>OffRoute||!onFoot&&speed>3&&best<9&&seg+1<Line.Count&&TrafficVector.Dot((Line[seg+1]-Line[seg]).Normalized,TrafficVector.FromAngle(heading))<-.6;
-            if(wrong)away+=dt;else{away=0;if(best<=OffRoute){double was=Left;passed=where;Segment=seg;Here=here;Left=Math.Max(0,total-passed);if(was>1)Seconds*=Left/was;}}
+            if(carried){away=0;if(best<(Carried==FootWays.Kind.Metro?120:OffRoute*2)&&where>=passed){passed=where;Segment=seg;Here=here;Left=Math.Max(0,total-passed);Time();}Look();return;}
+            if(wrong)away+=dt;else{away=0;if(best<=OffRoute){double was=Left;passed=where;Segment=seg;Here=here;Left=Math.Max(0,total-passed);if(Legs.Count>0)Time();else if(was>1)Seconds*=Left/was;}}
             wait-=dt;if(away>1.2&&wait<=0){wait=2.5;Reckon(at,heading,onFoot);return;}Look();
         }
     }

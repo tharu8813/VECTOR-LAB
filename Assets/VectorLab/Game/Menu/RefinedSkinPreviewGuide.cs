@@ -255,7 +255,10 @@ namespace VectorLab.Research
                 {
                     rows.Add(new GuideRow(PadIcon.LS,PadIcon.None,kr?"이동":"Move"));
                     rows.Add(new GuideRow(Act(PadAction.Foot),PadIcon.None,kr?"탑승 / 상호작용":"Board / Use"));
-                    rows.Add(new GuideRow(PadIcon.RT,PadIcon.None,kr?"달리기":"Run"));
+                    rows.Add(new GuideRow(PadIcon.RT,FootFree(1)?PadIcon.B:PadIcon.None,kr?"달리기 / 계속 달리기":"Run / keep running"));
+                    if(FootFree(2))rows.Add(new GuideRow(PadIcon.X,PadIcon.None,BusAboard?(kr?"하차벨":"Stop bell"):kr?"먹기 / 마시기":"Eat / drink"));
+                    rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"지도":"Map"));rows.Add(new GuideRow(PadIcon.DDown,PadIcon.None,kr?"우산":"Umbrella"));rows.Add(new GuideRow(PadIcon.DLeft,PadIcon.None,kr?"가방":"Bag"));
+                    rows.Add(new GuideRow(PadIcon.DRight,PadIcon.None,Guiding?(kr?"도보 / 대중교통":"Walk / transit"):kr?"내 차로 안내":"Way to my car"));
                     rows.Add(new GuideRow(Act(PadAction.ParkingBrake),PadIcon.None,PlayerText("Key.Jump")));
                     rows.Add(new GuideRow(Act(PadAction.LifeMenu),PadIcon.None,PlayerText("Wheel.HoldLife")));
                     rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));

@@ -21,7 +21,7 @@ namespace VectorLab.Research
             public Ride_ Fare;
             // On the way up to wait there; and which place in the row it has, 0 in front.
             internal bool Up;internal int Rank=-1;
-            internal bool Hired=>Fare!=null||Up||Rank>=0;
+            internal bool Hired=>Fare!=null||Up||Rank>=0||Bus!=null;
         }
         public sealed partial class Person{public Car Cab;}
         // The seat behind the one beside the driver, from that one.

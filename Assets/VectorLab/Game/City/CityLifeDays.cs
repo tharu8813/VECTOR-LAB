@@ -64,7 +64,7 @@ namespace VectorLab.Research
         public const double RidePace=3.7;
         private double PaceOf(Person p)
         {
-            if(p.Bike!=null&&p.Bike.On&&p.Hurt==null)return RidePace+p.Look%5*.16;if(Running(p))return 2.45+p.Look%7*.09;
+            if(p.Bike!=null&&p.Bike.On&&p.Hurt==null)return RidePace+p.Look%5*.16;if(p.Trip!=null&&p.Trip.Runs)return 3.6;if(Running(p))return 2.45+p.Look%7*.09;
             double v=p.Pace;if(Tipsy(p))v*=.74;if(p.Load==Load.Box)v*=.88;if(wetness>.3&&!p.Within&&p.Hurt==null)v*=1+.1*wetness;if(p.Within)v=Math.Min(v,p.Pace*.8);return v;
         }
 
@@ -177,6 +177,7 @@ namespace VectorLab.Research
         private bool Intend(Person p,bool corner)
         {
             if(p.Friend!=null||p.Ride!=null||haunts.Count==0)return false;if(p.Runner&&wetness<.5&&Hour>=5.5&&Hour<23.5&&p.Hurt==null&&Runs(p,corner))return true;
+            if(BusRuns.Count>0&&Hour>=5.5&&rides.Next()<.13&&ToBus(p,corner))return true;
             if(World.Time>=p.NextAim||days.Next()<.65){p.NextAim=World.Time+days.Range(12,40);if(Errand(p,corner))return true;}return Wanders(p,corner);
         }
         private bool Errand(Person p,bool corner)

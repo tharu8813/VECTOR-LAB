@@ -31,6 +31,53 @@ namespace VectorLab.Research
         private void OpenTownMap(){if(!HasTown)return;CloseTouch();OpenMenu(MenuPage.Town);}
         private bool BigOpenNow=>menu!=null&&menu.Open&&menu.Page==MenuPage.Town;
 
+        // ---- While it is open ----
+
+        // The city, the car and whoever walks go on under the map.
+        private bool MapRuns=>BigOpenNow&&running;
+        private void RunUnderMap()
+        {
+            Time.timeScale=1;if(running||journey!=null||!CanResume||!Application.isFocused&&!menuCheck)return;RunPreview();
+        }
+        // Nobody holds the wheel or walks on with the map before their eyes; what has been begun goes on by itself.
+        private bool handsRest;
+        private void RestHands()
+        {
+            controls.LetGo();shoulder=0;gearRequest.Clear();ClearGamepad();steeringInput.Reset();approach=0;footStride=false;
+            handsRest=true;try{UpdateFoot();}finally{handsRest=false;}footWish=default;footRun=false;
+        }
+
+        // ---- Opening and closing ----
+
+        // 0 the small map in its corner, 1 the large one. It grows out of it, turns north up and goes back into it.
+        private const float MapOpens=.42f,MapShuts=.30f;
+        private float mapMove,moveMetres=1.1f;private Vector2 moveCentre,moveUp=Vector2.up;private float moveFrom=.6f;
+        private RenderTexture movePicture;
+        private void StepMapMove()
+        {
+            bool open=BigOpenNow;if(motion.Still||!CityMap||menu!=null&&menu.Open&&!open){mapMove=open?1:0;return;}
+            if(open){if(mapMove<=0){var me=MapPlace;moveCentre=new Vector2((float)me.X,(float)me.Z);moveUp=MapForward;moveFrom=smallMetres>0?smallMetres:.6f;}mapMove=Mathf.Min(1,mapMove+motion.Dt/MapOpens);}
+            else mapMove=Mathf.Max(0,mapMove-motion.Dt/MapShuts);
+        }
+        // Where the large map stood when it was closed.
+        private void LeaveBigMap(){if(BigOpenNow){moveMetres=bigMetres;leaveCentre=bigCentre;}}
+        private Vector2 leaveCentre;
+        private void DrawMapMove(float h)
+        {
+            if(!Painting||!CityMap)return;float w=UiWidth,k=UiMotion.Smooth(mapMove);bool open=BigOpenNow;
+            var me=MapPlace;var here=new Vector2((float)me.X,(float)me.Z);if(!open){moveUp=MapForward;moveFrom=smallMetres>0?smallMetres:moveFrom;}else{moveMetres=bigMetres;leaveCentre=bigCentre;}
+            if(moveUp.sqrMagnitude<.01f)moveUp=Vector2.up;
+            float x=Mathf.Lerp(28,0,k),y=Mathf.Lerp(h-28-MapTall,0,k),wide=Mathf.Lerp(MapWide,w,k),tall=Mathf.Lerp(MapTall,h,k),round=12*(1-k);
+            // The same factor every moment for the scale, so that it does not rush at one end.
+            float metres=moveFrom*Mathf.Pow(Mathf.Max(.01f,moveMetres)/Mathf.Max(.01f,moveFrom),k);var small=(open?moveCentre:here)+moveUp*(MapTall*.2f*moveFrom);var centre=Vector2.Lerp(small,leaveCentre,k);
+            float turn=Mathf.Atan2(moveUp.x,moveUp.y)*(1-k);var up=new Vector2(Mathf.Sin(turn),Mathf.Cos(turn));
+            movePicture=Sized(movePicture,"Map on its way",w,h);var whole=new Vector2(movePicture.width,movePicture.height)/menuScale;
+            float keep=uiAlpha;uiAlpha=1;try{Onto(movePicture,()=>{HudFill(new Rect(0,0,movePicture.width,movePicture.height),MapLand);PaintTown(0,0,wide,tall,centre,up,metres,false);});}finally{uiAlpha=keep;}
+            // Darker around it, the further it has come.
+            HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(UiInk.r,UiInk.g,UiInk.b,.55f*k));
+            GUI.DrawTextureWithTexCoords(Scaled(x,y,wide,tall),movePicture,new Rect(0,1-tall/whole.y,wide/whole.x,tall/whole.y),false);UiOutline(x-1,y-1,wide+2,tall+2,new Color(1,1,1,.22f*(1-k)),round,1.5f);
+        }
+
         // ---- What there is on the map ----
 
         private List<MapSpot> Spots()
@@ -148,6 +195,7 @@ namespace VectorLab.Research
                 if(pressed==0||Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter)||Input.GetKeyDown(KeyCode.Space)){GoBig();}
                 if(pressed==3||Input.GetKeyDown(KeyCode.Delete)||Input.GetKeyDown(KeyCode.Backspace))StopBig();
                 if(pressed==8||Input.GetKeyDown(KeyCode.T))TurnBig();
+                if(OnFoot&&(pressed==4||pressed==5||Input.GetKeyDown(KeyCode.R))){SwitchGuide();FootNoise(FootSound.Kind.Soft,.12f);}
                 if(pressed==9||Input.GetKeyDown(KeyCode.Home)){var me=MapPlace;bigCentre=new Vector2((float)me.X,(float)me.Z);bigRing=BigSize*.5f;}
                 if(pressed==1||Input.GetKeyDown(KeyCode.Escape)||KeyPressed(DriveKey.Navigation)){menu.Cancel();return;}
             }
@@ -189,11 +237,14 @@ namespace VectorLab.Research
 
         private void DrawTownPage(float w,float h)
         {
-            if(!bigReady)BigOpen();var all=Scaled(0,0,w,h);if(!bigList||!BigListMouse(h))BigMouse(all);if(!Painting)return;
-            HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(MapLand.r,MapLand.g,MapLand.b,uiAlpha));
+            if(!bigReady)BigOpen();var all=Scaled(0,0,w,h);if(OnFoot&&GuideKindMouse(BelowWide(162)))return;if(!bigList||!BigListMouse(h))BigMouse(all);if(!Painting)return;
+            // On its way from the small map: only the picture, then what lies over it.
+            float keep=uiAlpha;if(mapMove<1&&CityMap){DrawMapMove(h);uiAlpha=keep*Mathf.Clamp01((mapMove-.72f)/.28f);if(uiAlpha<=.01f){uiAlpha=keep;return;}}
+            try{
+            if(mapMove>=1||!CityMap)HudFill(new Rect(0,0,Screen.width,Screen.height),new Color(MapLand.r,MapLand.g,MapLand.b,uiAlpha));
             if(CityMap)
             {
-                PaintTown(0,0,w,h,bigCentre,Vector2.up,bigMetres,true);
+                if(mapMove>=1)PaintTown(0,0,w,h,bigCentre,Vector2.up,bigMetres,true);
                 Vector2 Px(Vector2 v)=>v*menuScale;float a=uiAlpha;
                 // From the ring to the road that is meant.
                 if(bigRoadThere)
@@ -211,8 +262,10 @@ namespace VectorLab.Research
             }
             // Names and keys over the map.
             UiBox(24,20,130,46,UiPanel,12);UiLabel(Scaled(40,20,270,46),menu.Text("Town"),menuCard,UiText);BelowTag(162,32,54,bigDeep);
-            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);UiLabel(Scaled(w-262,24,230,28),bigGoalName,menuCard,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);}
+            if(OnFoot)DrawGuideKind(BelowWide(162));
+            if(Guiding){if(bigGoalFor.X!=guide.Goal.X||bigGoalFor.Z!=guide.Goal.Z||bigGoalName==null){bigGoalFor=guide.Goal;bigGoalName=GoalName;}UiBox(w-324,20,300,58,new Color(.10f,.30f,.62f,.95f),12);DrawTurn(guide.Next,w-314,30,38,UiText);UiLabel(Scaled(w-262,24,230,28),bigGoalName,menuCard,UiText);UiLabel(Scaled(w-262,50,230,22),Far(guide.Left)+"  ·  "+Minutes(guide.Seconds),unitLeft,UiText);if(OnFoot)DrawLegs(w-324,84,300);}
             if(bigList)DrawBigList(h);BigKeys(w,h);
+            }finally{uiAlpha=keep;}
         }
         // What the ring holds, or the road it would lead to.
         private void BigCard(float w,float h)
@@ -226,7 +279,26 @@ namespace VectorLab.Research
             bool pad=menuPadUsed,kr=menu.Korean;float y=h-46;UiBox(0,h-60,w,60,new Color(.03f,.04f,.06f,.82f),0);float x=30;
             if(bigList){x=UiKey(x,y,pad?MenuText.PadAxis(6,kr):"↑ ↓",menu.Text("MoveRows"));x=UiKey(x,y,pad?MenuText.PadButton(0,kr):"Enter",Say("길 안내","Go there"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));return;}
             x=UiKey(x,y,pad?MenuText.PadButton(0,kr):Say("클릭","Click"),bigOn==null&&OverGoal?Say("안내 끄기","Stop"):Say("길 안내","Go there"));x=UiKey(x,y,pad?Say("왼쪽 스틱","Left stick"):Say("끌기","Drag"),Say("이동","Move"));x=UiKey(x,y,pad?"LT  RT":Say("휠","Wheel"),Say("축소 / 확대","Zoom"));
-            x=UiKey(x,y,pad?MenuText.PadButton(2,kr):"F",Say("가까운 곳","Nearby"));if(Guiding)x=UiKey(x,y,pad?MenuText.PadButton(3,kr):"Del",Say("안내 끄기","Stop"));x=UiKey(x,y,pad?MenuText.PadButton(9,kr):"Home",Say("내 위치","Where I am"));if(MetroTrack.Current!=null)x=UiKey(x,y,pad?MenuText.PadButton(8,kr):"T",bigBelow?Say("지상 보기","Streets"):Say("지하 보기","Below"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));
+            x=UiKey(x,y,pad?MenuText.PadButton(2,kr):"F",Say("가까운 곳","Nearby"));if(Guiding)x=UiKey(x,y,pad?MenuText.PadButton(3,kr):"Del",Say("안내 끄기","Stop"));x=UiKey(x,y,pad?MenuText.PadButton(9,kr):"Home",Say("내 위치","Where I am"));if(MetroTrack.Current!=null)x=UiKey(x,y,pad?MenuText.PadButton(8,kr):"T",bigBelow?Say("지상 보기","Streets"):Say("지하 보기","Below"));if(OnFoot)x=UiKey(x,y,pad?MenuText.PadButton(4,kr)+" "+MenuText.PadButton(5,kr):"R",Say("도보 / 대중교통","Walk / transit"));UiKey(x,y,pad?MenuText.PadButton(1,kr):"Esc",menu.Text("Back"));
+        }
+        private float BelowWide(float x)=>MetroTrack.Current!=null?x+66:x;
+        // Which of the two one is led by.
+        private void DrawGuideKind(float x)
+        {
+            const float wide=92;UiBox(x,20,wide*2+8,46,UiPanel,12);float at=motion.To("guidekind",0,GuideTransit?1:0,16,GuideTransit?1:0);UiBox(x+4+wide*at,24,wide,38,GuideTransit?new Color(.13f,.36f,.66f,.95f):new Color(.36f,.39f,.44f,.95f),9);
+            UiLabel(Scaled(x+4,24,wide,38),Say("도보","Walk"),unitStyle,GuideTransit?UiMuted:UiText);UiLabel(Scaled(x+4+wide,24,wide,38),Say("대중교통","Transit"),unitStyle,GuideTransit?UiText:UiMuted);
+        }
+        private bool GuideKindMouse(float x)
+        {var e=Event.current;if(menuCheck||e.type!=EventType.MouseDown||e.button!=0||!Scaled(x,20,192,46).Contains(e.mousePosition))return false;e.Use();menuPadUsed=false;SwitchGuide();return true;}
+        // The parts of the way, one under the other in their colours.
+        private void DrawLegs(float x,float y,float wide)
+        {
+            if(guide.Legs.Count==0)return;int n=Mathf.Min(7,guide.Legs.Count);UiBox(x,y,wide,n*30+12,UiPanel,12);
+            for(int i=0;i<n;i++)
+            {
+                var l=guide.Legs[i];float at=y+6+i*30;UiBox(x+12,at+4,5,22,GuideColour(l.Kind),2.5f);string text=l.Kind==FootWays.Kind.Walk?Say("걷기  ","Walk  ")+Far(l.To-l.From):l.Kind==FootWays.Kind.Bus?BusStops.Lines[l.Line].Number+Say("번  ","  ")+BusStopName(BusStops.Lines[l.Line].Stops[l.Board])+" → "+BusStopName(BusStops.Lines[l.Line].Stops[l.Off]):Say("지하철  ","Metro  ")+MetroLine.Name(l.Board,PlayerKorean)+" → "+MetroLine.Name(l.Off,PlayerKorean);
+                UiLabel(Scaled(x+26,at,wide-90,30),text,unitLeft,UiText);UiLabel(Scaled(x+wide-64,at,54,30),Math.Max(1,Math.Ceiling(l.Seconds/60))+Say("분"," min"),unitLeft,UiMuted);
+            }
         }
         private const float ListTop=84,ListWide=300;
         private float ListPitch(float h)=>Mathf.Min(34,(h-ListTop-90)/Mathf.Max(1,Mathf.Min(menu.Rows.Count,16)));

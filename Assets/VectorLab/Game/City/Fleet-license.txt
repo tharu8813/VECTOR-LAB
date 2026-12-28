@@ -46,4 +46,4 @@ Model License:
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Elegant umbrella" (https://sketchfab.com/3d-models/elegant-umbrella-ca9bb8c8ffc640c6a9be8ad5f341c9c4) by Araon (https://sketchfab.com/araon) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-Changed for this game: wheels parted from two bodies, paint made grey to be coloured, sizes, two fronts for the pump, pictures made smaller.
+Changed for this game: wheels parted from two bodies, paint made grey to be coloured, sizes, two fronts for the pump, pictures made smaller. The city bus of the civil service pack: wheels parted and set in line with the arches, stripes in three colours, doors cut out so that they open, an inside of its own with seats, poles and buttons.

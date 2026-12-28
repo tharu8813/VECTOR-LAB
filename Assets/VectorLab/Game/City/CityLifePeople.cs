@@ -12,7 +12,9 @@ namespace VectorLab.Research
             // Inside a house: looking at goods, at a counter, at a table; gone below; waiting for somebody; at the lock of a bicycle; through a door.
             Browse, Serve, Table, Away, Await, Lock, Enter,
             // At the kerb with an arm up for a taxi; at a window or a railing with something to look at.
-            Hail, View }
+            Hail, View,
+            // At a bus stop.
+            Queue }
         public sealed partial class Person
         {
             public Act Act;
@@ -111,7 +113,7 @@ namespace VectorLab.Research
         {
             if(!p.Within&&Threat(p,out _)){End(p);return false;}
             // The rain drives them off a bench.
-            p.GazeWish=0;bool over=World.Time>p.ActUntil||p.Act==Act.Sit&&wetness>.15&&!p.Within;if(footOut&&!p.Within&&(p.Act==Act.Chat||p.Act==Act.Window||p.Act==Act.Stare||p.Act==Act.Await)&&(footAt-p.Position).SquareLength<.6)Elbows(p);
+            p.GazeWish=0;bool over=World.Time>p.ActUntil||p.Act==Act.Sit&&wetness>.15&&!p.Within&&p.Trip==null;if(footOut&&!p.Within&&(p.Act==Act.Chat||p.Act==Act.Window||p.Act==Act.Stare||p.Act==Act.Await)&&(footAt-p.Position).SquareLength<.6)Elbows(p);
             if(AtLid(p.Act)){Works(p,over);Register(p,true);return true;}
             if(p.Act==Act.Table){AtTable(p,over);Register(p,false);return true;}
             if(p.Act==Act.Sit)
@@ -186,12 +188,12 @@ namespace VectorLab.Research
             bool crossing=f.Doing==Doing.Cross||f.Doing==Doing.Dodge;p.On=crossing||road?f.On??p.On:null;
             if(!road&&!crossing&&edge+.95>0){var out_=new TrafficVector(ox,oz);double onto=TrafficVector.Dot(wish,out_),bound=Math.Max(-.6,-(edge+.45)*2.2);if(onto>bound)wish-=out_*(onto-bound);}
             // As the first of the two does, where cars drive over the pavement as well.
-            bool amid=road||crossing||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,4,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
+            bool amid=road||crossing||OnWay(p.Position);if(amid){Around(Player,p,ref wish);standing.Query(p.Position,Reach_,close);foreach(int id in close)Around(Cars[id].Body,p,ref wish);}
             var beside=new Goal{P=Beside(p)};if(off>.3){Nearer(p,new Goal{P=f.Path.Count>0?f.Path[0].P:beside.P},off,off<1.5);Round(p,ref wish,beside,Math.Max(off,1.4),amid);}else p.LeastAt=World.Time;
             // Do not chase every lateral correction of the leader around a corner.
             p.WalkingIntent+=(wish-p.WalkingIntent)*(4*Dt);
             bool align=off<1.1&&p.Velocity.Length<.85;
-            Walkers(p,p.WalkingIntent,!align);Elbows(p);Firm(p,beside);if(amid){standing.Query(p.Position,4,close);foreach(int id in close)Beside(Cars[id].Body,p);}p.Doing=road?Doing.Cross:Doing.Walk;
+            Walkers(p,p.WalkingIntent,!align);Elbows(p);Firm(p,beside);if(amid){standing.Query(p.Position,Reach_,close);foreach(int id in close)Beside(Cars[id].Body,p);}p.Doing=road?Doing.Cross:Doing.Walk;
             if(align)Turn(p,f.Act==Act.Window?f.Facing:p.Flank,2.4);
             // A glance at each other while they talk.
             double t=World.Time/3.1+f.Look*.77;p.GazeWish=t-Math.Floor(t)<.45?Bearing(p,f.Position):0;Register(p,road||OnWay(p.Position));return true;

@@ -145,6 +145,7 @@ namespace VectorLab.Research
             BuildStation();
             foreach(var car in life.Cars)
             {
+                if(car.Bus!=null){var bus=BusBody(car.Colour);if(bus!=null)cars.Add(Show(car,bus));continue;}
                 if(!bodies.TryGetValue(car.Model,out var body)&&(body=Fleet(car.Model))!=null)bodies[car.Model]=body;
                 if(body==null&&!bodies.TryGetValue(TownFleet.Saloon,out body))continue;
                 cars.Add(Show(car,body));
@@ -170,7 +171,7 @@ namespace VectorLab.Research
                 var at=StationLamp(SpatialCityStation.Sites[0],i);
                 station[i]=lights.CreateFloodLight(root.transform,at,Vector3.down,i<4);station[i].name="Station lamp";station[i].range=i<4?16:i==4?7:10;station[i].color=new Color(.96f,.98f,1);station[i].enabled=false;
             }
-            BuildHalls(lights);BuildModels();
+            BuildHalls(lights);BuildModels();StageBusStops();
             for(int i=0;i<beams.Length;i++){beams[i]=lights.CreateHeadlight(root.transform,"Town headlights",false);beams[i].range=30;}
         }
         // Lamps beyond those with a light of their own shine as pools on the road, all in one mesh.
@@ -382,9 +383,9 @@ namespace VectorLab.Research
         // Share runs over the last tick of the drive, like the pose of the player's car.
         public void Draw(float share,Vector3 eye,in SpatialSkyClock.Look look,float seconds,float rain=0)
         {
-            clock+=seconds;step=seconds;newRiders=0;baked=0;Glow(look);WriteRecord(seconds);
+            clock+=seconds;step=seconds;newRiders=newBusRiders=0;baked=0;Glow(look);WriteRecord(seconds);
             bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
-            for(int i=0;i<cars.Count;i++){Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));Ride(cars[i],i,alpha,eye);}
+            for(int i=0;i<cars.Count;i++){Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));if(cars[i].Car.Bus!=null)DrawBus(cars[i],alpha,eye);else Ride(cars[i],i,alpha,eye);}
             for(int i=0;i<people.Count;i++)
             {
                 var q=people[i].Person;
@@ -467,10 +468,10 @@ namespace VectorLab.Research
             if(car.Dents.Count!=d.Dents&&!car.Crumpled)Bend(d);
             // Some room at each step, so that a car at the edge does not change back and forth.
             float Edge(float at,int below)=>d.Level<0?at:d.Level<=below?at+2.5f:at-1.5f;
-            int level=d.Bent!=null?0:away<Edge(32,0)?0:away<Edge(95,1)?1:away<Edge(170,2)?2:3;Dress(d,level,lit);
+            int level=d.Bent!=null||car.Bus!=null&&away<Edge(FarBusInside,0)?0:away<Edge(32,0)?0:away<Edge(95,1)?1:away<Edge(170,2)?2:3;Dress(d,level,lit);
             if(level!=0||d.Wheels==null||car.Crumpled&&car.Loose)return;
-            float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
-            float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*Mathf.Rad2Deg;
+            float steer=car.Body.Speed>.3?(float)(car.Body.YawRate/car.Body.Speed*(car.Bus!=null?car.Body.Wheelbase:TownCar.FrontAxle-TownCar.RearAxle)*-57.3):d.Steer;d.Steer=Mathf.Lerp(d.Steer,Mathf.Clamp(steer,-32,32),.2f);
+            float turn=car.Loose?0:(float)(car.WheelTurn+car.Body.Speed*(alpha-1)*CityLife.Dt/.33)*(car.Bus!=null?.33f/.46f:1)*Mathf.Rad2Deg;
             for(int i=0;i<4;i++)d.Wheels[i].localRotation=Quaternion.Euler(0,i<2?d.Steer:0,0)*Quaternion.Euler(turn,0,0)*(i%2==0?Quaternion.identity:Quaternion.Euler(0,180,0));
         }
         // Shape and lamps for that distance.
