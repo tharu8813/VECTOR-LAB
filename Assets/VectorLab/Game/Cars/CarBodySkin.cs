@@ -70,7 +70,7 @@ namespace VectorLab.Research
         // For nodes, and for vertices also the change of that along both tangents and along the car.
         private readonly int[] ends,tips;
         private readonly float[] shares,parts0,partsT,partsB,partsZ;
-        private const int Ends=6;
+        public const int Ends=6;
         private const float Hull=.7f;
         private readonly Vector3[] offsets;
         private readonly float[] ways;
@@ -103,6 +103,14 @@ namespace VectorLab.Research
         public static Action<CarBodySkin> Runner { get; set; }
         // A quicker one for driving, when nothing is pushed in; null outside the game.
         public static Action<CarBodySkin> CalmRunner { get; set; }
+        // The same for a crushed car, which may be torn.
+        public static Action<CarBodySkin> CrushedRunner { get; set; }
+        // What the crushed runner needs besides the public arrays.
+        public struct Crushed
+        {
+            public Turn[] Turns;public Vector3[] Offsets,Square,Skew,Sheet;public float[] Ways,Parts,PartsT,PartsB,PartsZ;public int[] Tips,NodeAt,WayAt;public Vector3 Shift;public int Since,Main;
+        }
+        public Crushed State=>new Crushed{Turns=turns,Offsets=offsets,Square=square,Skew=skew,Sheet=sheet,Ways=ways,Parts=parts0,PartsT=partsT,PartsB=partsB,PartsZ=partsZ,Tips=tips,NodeAt=nodeAt,WayAt=wayAt,Shift=shift,Since=since,Main=main};
 
         private static bool Outer(int i)=>i<IntegratedPowertrainChassis.LeftSubframe||i>=106;
         // Shift: from the frame of the vertices to the one on the ground. Fit: stretches the shape over the nodes to find those it hangs on.
@@ -211,7 +219,7 @@ namespace VectorLab.Research
             int now=(lead??this).worked;if(drawn==now)return false;
             since=Whole||drawn<(lead??this).anew?-1:drawn;drawn=now;if(since>=0&&!Touched())return false;
             Bends++;
-            if(calm&&CalmRunner!=null&&!Small)CalmRunner(this);else if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
+            if(calm&&CalmRunner!=null&&!Small)CalmRunner(this);else if(!calm&&CrushedRunner!=null&&!Small)CrushedRunner(this);else if(Runner!=null&&!Small)Runner(this);else Bend(0,VertexCount);
             return true;
         }
         // Whether anything it hangs on has come out different since it was drawn.
@@ -364,7 +372,7 @@ namespace VectorLab.Research
                 {
                     int at=v*Influences;Vector3 move=Vector3.zero,dt=Vector3.zero,db=Vector3.zero;
                     for(int k=0;k<Influences;k++){var m=Moves[Ids[at+k]];move+=m*Weights[at+k];dt+=m*AlongT[at+k];db+=m*AlongB[at+k];}
-                    Vertices[v]=Rest[v]+move;Normals[v]=Upright(Tangents[v]+dt,Bitangents[v]+db,RestNormals[v]);Creased[v]=0;
+                    Vertices[v]=Rest[v]+move;Normals[v]=SheetFolds.Upright(Tangents[v]+dt,Bitangents[v]+db,RestNormals[v]);Creased[v]=0;
                 }
                 return;
             }
@@ -385,50 +393,15 @@ namespace VectorLab.Research
                 float deeper=0;
                 if(!Split||part==main){int row=v*Ends;float back=0,backT=0,backB=0;for(int k=0;k<Ends;k++){float way=ways[tips[row+k]];if(way==0)continue;back+=way*parts0[row+k];backT+=way*partsT[row+k];backB+=way*partsB[row+k];deeper+=way*partsZ[row+k];}p.z+=back;dt.z+=backT;db.z+=backB;}
                 Vector3 Turned(Vector3 a)=>x*a.x+y*a.y+z*a.z;
-                var alongT=Turned(t)+dt;var alongB=Turned(b)+db;var normal=Upright(alongT,alongB,Turned(up).normalized);var place=Rest[v]+p;
+                var alongT=Turned(t)+dt;var alongB=Turned(b)+db;var normal=SheetFolds.Upright(alongT,alongB,Turned(up).normalized);var place=Rest[v]+p;
                 if(sheet!=null)
                 {
                     Creased[v]=0;var way=sheet[v];wide/=sum;if(deeper!=0){float along=Math.Max(.2f,(float)Math.Sqrt(wide.z)+deeper);wide.z=along*along;}
-                    if(way.sqrMagnitude>.5f&&Fold(q,way,wide,slant/sum,out var was,out float high,out float slope,out float crease))
+                    if(way.sqrMagnitude>.5f&&SheetFolds.Fold(q,way,wide,slant/sum,out var was,out float high,out float slope,out float crease))
                     {var lift=Turned(way).normalized;place+=lift*high;normal=(normal-Turned(was).normalized*(slope*Vector3.Dot(lift,normal))).normalized;Creased[v]=crease;}
                 }
                 Vertices[v]=place;Normals[v]=normal;
             }
-        }
-        // Sheet metal hardly becomes shorter: pushed together it lays itself into folds across that direction, flat between
-        // sharp creases. How far they stand out follows from the length that is missing.
-        public const float FoldLength=.23f,Steepest=.62f;
-        private static readonly Vector3[] Ways={new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1),new Vector3(.7071f,0,.7071f),new Vector3(-.7071f,0,.7071f),new Vector3(0,.7071f,.7071f),new Vector3(0,-.7071f,.7071f)};
-        private static bool Fold(Vector3 q,Vector3 way,Vector3 wide,Vector3 slant,out Vector3 was,out float high,out float slope,out float crease)
-        {
-            was=Vector3.zero;high=slope=crease=0;var t=Vector3.Cross(Math.Abs(way.y)<.9f?new Vector3(0,1,0):new Vector3(1,0,0),way).normalized;var b=Vector3.Cross(way,t);
-            Vector3 Pulled(Vector3 a)=>new Vector3(wide.x*a.x+slant.x*a.y+slant.z*a.z,slant.x*a.x+wide.y*a.y+slant.y*a.z,slant.z*a.x+slant.y*a.y+wide.z*a.z);
-            float tt=Vector3.Dot(t,Pulled(t)),bb=Vector3.Dot(b,Pulled(b)),tb=Vector3.Dot(t,Pulled(b)),half=(tt+bb)*.5f,root=(float)Math.Sqrt((tt-bb)*(tt-bb)*.25f+tb*tb);
-            float missing=1-(float)Math.Sqrt(Math.Max(.05f,half-root));if(missing<.012f)return false;
-            // The direction it was pushed together in.
-            float angle=.5f*(float)Math.Atan2(2*tb,tt-bb)+(float)Math.PI*.5f;was=t*(float)Math.Cos(angle)+b*(float)Math.Sin(angle);
-            float share=Math.Min(1,(missing-.012f)/.04f);missing=Math.Min(missing,.4f);float steep=share*Math.Min(Steepest,(float)Math.Sqrt(1/((1-missing)*(1-missing))-1)),sum=0;
-            // No two folds of a crumpled sheet are alike.
-            float drift=.42f*(float)Math.Sin(q.x*4.1f+q.y*3.7f+1.3f)+.33f*(float)Math.Sin(q.z*3.3f-q.x*3.1f)+.2f*(float)Math.Sin(q.y*6.9f+q.z*2.3f+.6f);
-            for(int k=0;k<Ways.Length;k++)
-            {
-                float with=Vector3.Dot(was,Ways[k]),w=with*with;w*=w;w*=w;if(w<.02f)continue;
-                float turn=Vector3.Dot(q,Ways[k])/FoldLength+drift+k*.37f;
-                high+=w*(Crease(turn,out float one)*FoldLength+Crease(turn*2.63f+drift,out float two)*FoldLength*.1f);slope+=w*Math.Sign(with)*(one+two*.26f);sum+=w;
-            }
-            if(sum<=0)return false;high*=steep/sum;slope*=steep/sum;crease=Math.Min(1,steep*1.6f);return true;
-        }
-        // Up and down between creases with a slope of one, a little round at the creases.
-        private static float Crease(float at,out float slope)
-        {
-            float f=at-(float)Math.Floor(at),up=f<.5f?f:1-f;slope=f<.5f?1:-1;float edge=Math.Min(up,.5f-up);
-            const float round=.05f;if(edge<round){float in01=edge/round;slope*=in01;up=up<.25f?round*.5f+up*up/(2*round):.5f-round*.5f-(.5f-up)*(.5f-up)/(2*round);}
-            return up-.25f;
-        }
-        // Folded flat: keep the old direction instead of none.
-        private static Vector3 Upright(Vector3 t,Vector3 b,Vector3 old)
-        {
-            var n=Vector3.Cross(t,b);float length=n.magnitude;return length>1e-4f?n/length:old;
         }
         // Triangles between parts that came apart are left out.
         public int CopyTriangles(int[] source,int[] destination)
