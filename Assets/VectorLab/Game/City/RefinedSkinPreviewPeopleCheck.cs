@@ -34,6 +34,9 @@ namespace VectorLab.Research
                     // A taxi called, the way into it, on the way, and out again.
                     case "hail":return cityLife.Waves(p);
                     case "taxiboard":return p.Cab?.Fare?.Now==CityLife.Ride_.Part.Boards&&p.Boarding<2.6&&p.Boarding>1.6;case "taxiride":return p.Cab?.Fare?.Now==CityLife.Ride_.Part.Rides&&p.Cab.Body.Speed>4;case "taxialight":return p.Cab?.Fare?.Now==CityLife.Ride_.Part.Alights&&p.Boarding>.7&&p.Boarding<1.6;
+                    // Two who talk beside the way, somebody in the middle of a park, and somebody on the way to a car that stands there.
+                    case "chat":return p.Act==CityLife.Act.Chat&&p.Settled&&p.Nook.HasValue&&p.Partner!=null;case "stroll":return p.Aim==CityLife.Aim.Stroll&&Free(p)&&SpatialCity.BlockAt(p.Position.X,p.Position.Z) is SpatialCity.Block green&&green.Use==SpatialCity.District.Park&&-SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)>green.Walk+8;
+                    case "fetch":return p.Ride!=null&&p.Ride.Left&&p.Boarding<0&&(p.Position-p.Ride.Body.Position).Length<5;case "getout":return p.Ride!=null&&p.Leaving&&p.Boarding>.7&&p.Boarding<1.8;
                     case "shelf":return p.Act==CityLife.Act.Browse;case "till":return p.Act==CityLife.Act.Serve;case "stairs":return p.Within&&p.Depth<-.8&&p.Act==CityLife.Act.None;case "await":return p.Act==CityLife.Act.Await;case "bench":return p.Act==CityLife.Act.Sit&&p.Seat>=1;case "drunk":return cityLife.Tipsy(p)&&Free(p);
                     case "door":return p.Haunt!=null&&p.Haunt.Aim!=CityLife.Aim.Metro&&(p.Position-p.Haunt.Door).Length<.6&&p.Act==CityLife.Act.None;
                     case "cap":return Free(p)&&Looks(p).Hat==CityLooks.Hat.Cap;case "beanie":return Free(p)&&Looks(p).Hat==CityLooks.Hat.Beanie;case "bucket":return Free(p)&&Looks(p).Hat==CityLooks.Hat.Bucket;case "brim":return Free(p)&&Looks(p).Hat==CityLooks.Hat.Brim;case "glasses":return Free(p)&&Looks(p).Glasses;case "phones":return Free(p)&&Looks(p).Headphones;case "backpack":return Free(p)&&Looks(p).Pack;case "parasol":return Free(p)&&Looks(p).Parasol&&p.Load==CityLife.Load.None;
@@ -50,7 +53,7 @@ namespace VectorLab.Research
                     if(name=="fallen"&&k%500==0)foreach(var p in cityLife.People)if(Free(p)&&p.Bike==null&&p.Ride==null&&(whole.EndsWith("2",System.StringComparison.Ordinal)==(p.With!=null))&&p.Friend==null&&!used.Contains(p)&&SpatialCity.Curb(p.Position.X,p.Position.Z,out _,out _)<-1){p.Doing=CityLife.Doing.Down;p.Since=0;p.Velocity=default;used.Add(p);break;}
                     for(int i=0;i<CityLife.TicksPerStep;i++)cityLife.Step();if(k%400==399)yield return null;}
                 if(who==null){Debug.Log("VECTOR LAB PEOPLE | nobody for "+whole);MenuCheckRequire(false,"Somebody for "+whole);continue;}used.Add(who);
-                var cab=name.StartsWith("taxi",System.StringComparison.Ordinal)?who.Cab:null;
+                var cab=name.StartsWith("taxi",System.StringComparison.Ordinal)?who.Cab:name=="getout"?who.Ride:null;
                 void Look(float far,float round,float high)
                 {
                     var q=who.Position;double heading=who.Heading;if(name=="parked"){q=who.Bike.At;heading=who.Bike.Heading;}else if(cab!=null){q=CityLife.Rear(cab);heading=cab.Body.Heading;round=round>0?-1.0f:-2.1f;}var foot=new Vector3((float)q.X,(float)SpatialCity.Height(q.X,q.Z,out _,out _)+(float)who.Depth,(float)q.Z);float a=(float)heading+round;

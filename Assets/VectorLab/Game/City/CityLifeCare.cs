@@ -75,7 +75,7 @@ namespace VectorLab.Research
         // On the way past a shop: into it, and on along the street after that.
         private bool Drops(Person p,Haunt h,TrafficVector before)
         {
-            if(p.Aim!=Aim.None||p.Mate!=null||p.Hurt!=null||p.Load!=Load.None||!Reserve(p,h))return false;
+            if(p.Aim!=Aim.None&&p.Aim!=Aim.Sight||p.Mate!=null||p.Hurt!=null||p.Load!=Load.None||!Reserve(p,h))return false;
             p.Aim=h.Aim;p.Path.Clear();p.Path.Add(new Goal{P=before});Visit(p,h);p.Path.Add(new Goal{P=Line(h.Block,h.Side,h.Door,p.Side),Home=true});Visits++;return true;
         }
         // A place in a shop beside the way in, so that nobody stands in the door.

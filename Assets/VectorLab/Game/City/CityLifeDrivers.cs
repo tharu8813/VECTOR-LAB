@@ -9,16 +9,16 @@ namespace VectorLab.Research
     public sealed partial class CityLife
     {
         // So many can be out of their cars at once.
-        public const int MostOut=24;
+        public static int MostOut=>SpatialCity.Seoul?60:32;
         public sealed partial class Car
         {
             // Who sits at the wheel, as a look, and that person while they are out of the seat.
             public int Who;
             public Person Out;
             // Somebody beside them.
-            public bool Company=>Who%5<2&&Kind!=Kind.Van&&Kind!=Kind.Taxi;
+            public bool Company=>!Alone&&Who%5<2&&Kind!=Kind.Van&&Kind!=Kind.Taxi;
             // Nobody leaves a taxi alone in the street: its driver waits in it.
-            public bool Manned=>!Owned||Kind==Kind.Taxi&&!Crumpled;
+            public bool Manned=>!Left&&(!Owned||Kind==Kind.Taxi&&!Crumpled);
             public bool Empty=>!Manned||Out!=null&&Out.Boarding<0;
         }
         public sealed partial class Person
@@ -43,7 +43,7 @@ namespace VectorLab.Research
             trips=new TrafficRandom(seed+500);for(int i=0;i<Cars.Count;i++)Cars[i].Who=i*37+11;
             for(int i=0;i<MostOut;i++){var p=new Person{Side=trips.Next(),Pace=trips.Range(1.2,1.6),Look=i,Stride=trips.Next(),Margin=1.5,Doing=Doing.Aboard,Even=true};Aboard(p,i);People.Add(p);}
         }
-        private void Aboard(Person p,int number){Quit(p);p.Roams=130;p.Doing=Doing.Aboard;p.Ride=null;p.Boarding=p.BoardingBefore=-1;p.Leaving=p.Returning=p.Carries=p.Buys=p.Fetches=false;p.Velocity=default;p.Path.Clear();p.Act=Act.None;p.Seat=p.SeatBefore=0;p.Lying=0;p.Position=p.Before=Away(80+number);p.On=null;}
+        private void Aboard(Person p,int number){Quit(p);p.Roams=130;p.Doing=Doing.Aboard;p.Ride=null;p.Boarding=p.BoardingBefore=-1;p.Quits=p.AtDoor=false;p.Leaving=p.Returning=p.Carries=p.Buys=p.Fetches=false;p.Velocity=default;p.Path.Clear();p.Act=Act.None;p.Seat=p.SeatBefore=0;p.Lying=0;p.Position=p.Before=Away(80+number);p.On=null;}
         private void Aboard(Person p){if(p.Slot>=0)Register(p,false);Leave(p);if(p.Ride!=null)p.Ride.Out=null;Aboard(p,People.IndexOf(p)%40);}
 
         // A place in the frame of the car, x to the right and z ahead.
@@ -61,6 +61,7 @@ namespace VectorLab.Research
                 Person p=null;foreach(var q in People)if(q.Doing==Doing.Aboard&&q.Ride==null&&q.Cab==null&&!q.Tours){p=q;break;}
                 if(p==null)continue;
                 p.Look=car.Who;p.Ride=car;car.Out=p;p.Left=car.Body.Position;p.Leaving=true;p.Returning=false;p.Boarding=p.BoardingBefore=0;p.Lost=0;p.Path.Clear();e.Until=double.PositiveInfinity;
+                if(MayLeave(car,e)&&trips.Next()<.5&&WalksOff(p,e))continue;
                 if(!Errands(p,e)){Aboard(p);e.Until=World.Time+e.Stay;continue;}
                 Trips++;
             }
@@ -161,7 +162,7 @@ namespace VectorLab.Research
                 {
                     p.Boarding=p.BoardingBefore=-1;p.Leaving=false;p.AtDoor=true;p.Doing=Doing.Cross;p.Position=p.Before=Door(car);p.Heading=p.HeadingBefore=car.Body.Heading;p.Velocity=default;Register(p,true);return true;
                 }
-                if(!p.Leaving&&p.Boarding<=0){Returns++;Aboard(p);if(e!=null)e.Until=World.Time+trips.Range(2.6,5);}
+                if(!p.Leaving&&p.Boarding<=0){Returns++;Takes_(p,car);Aboard(p);if(e!=null)e.Until=World.Time+trips.Range(2.6,5);}
                 return true;
             }
             // The car was pushed away, or taken away: to where it is now, or on along the street without it.
@@ -169,8 +170,9 @@ namespace VectorLab.Research
             {
                 p.Left=car.Body.Position;if(p.Act!=Act.None)End(p);Free(p);p.Path.Clear();p.Path.Add(new Goal{P=At(car,-car.Body.Width*.5-.95,-car.Body.Length*.5-.6),OnRoad=true});p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});
             }
+            if(p.Quits&&p.Path.Count==0&&p.Act==Act.None){Gone(p);return true;}
             p.Lost=car.Loose||(p.Position-car.Body.Position).Length>p.Roams||p.Path.Count==0&&p.Act==Act.None?p.Lost+Dt:Math.Max(0,p.Lost-Dt*.1);
-            if((p.Lost>45||p.Path.Count==0)&&(p.Position-Player.Position).Length>180){Aboard(p);if(e!=null)e.Until=World.Time+3;return true;}
+            if((p.Lost>45||p.Path.Count==0)&&(p.Position-Player.Position).Length>180){Takes_(p,car);Aboard(p);if(e!=null)e.Until=World.Time+3;return true;}
             if(p.Path.Count==0){p.Path.Add(new Goal{P=Door(car),OnRoad=true,Board=true});}
             // Out of the car: a look back along the road before they walk past its side.
             if(p.AtDoor){if(p.Doing==Doing.Cross&&!Clear(car)&&!Threat(p,out _)){p.Velocity=default;p.GazeWish=1.1;Register(p,true);return true;}p.AtDoor=false;}

@@ -79,7 +79,7 @@ namespace VectorLab.Research
         // that people come and go even while the clock stands still.
         private Aim Plans(Person p)
         {
-            if(p.Friend!=null)p=p.Friend;if(p.Home==null)return Aim.None;double h=hour+.42*Math.Sin(World.Time/140+p.Look*1.7);
+            if(p.Friend!=null)p=p.Friend;if(p.Home==null)return Aim.None;if(p.Drop>World.Time)return Aim.Home;double h=hour+.42*Math.Sin(World.Time/140+p.Look*1.7);
             if(p.Work!=null)
             {
                 // The faster the clock, the earlier they set out for the same way.
@@ -102,8 +102,9 @@ namespace VectorLab.Research
         // At a corner, or at a door they have come out of: is it time to go to work, or home?
         private bool Due(Person p,bool corner)
         {
-            if(!housed||p.Even||p.Friend!=null||p.Ride!=null||p.Mate!=null||p.Home==null||World.Time<p.NextDue||p.With!=null&&Lies(p.With))return false;var h=Place(p,Plans(p));if(h==null)return false;
-            p.NextDue=World.Time+15;int block=p.Block,side=-1;double far;var on=Pavement(p.Position);
+            if(!housed||p.Friend!=null||p.Ride!=null||p.Mate!=null||p.Home==null||World.Time<p.NextDue||p.With!=null&&Lies(p.With))return false;var h=Place(p,Plans(p));if(h==null)return false;
+            p.NextDue=World.Time+15;// With the shopping not straight back over the crossing they have just used.
+            if(p.Drop>World.Time&&double.IsPositiveInfinity(Far_(p,WayTo(h),corner)))return false;int block=p.Block,side=-1;double far;var on=Pavement(p.Position);
             if(!corner){var b=SpatialCity.BlockAt(on.X,on.Z);if(b==null||!SideOf(b.Id,on,1e3,out side))return false;block=b.Id;}
             double Far(Haunt to){var f=WayTo(to);return corner?f.Far[block*4+p.Corner]:Math.Min(f.Far[block*4+side],f.Far[block*4+(side+1)%4]);}
             far=Far(h);if(far>620){Moves(p);h=Place(p,Plans(p));if(h==null||Far(h)>620)return false;}
@@ -130,7 +131,7 @@ namespace VectorLab.Research
         private void Indoors(Person p)
         {
             p.Velocity=default;if((steps+p.Look)%20!=0)return;var f=p.Friend;
-            if(f!=null){if(f.Upstairs||f.Haunt==p.Haunt&&f.Within&&(f.Position-p.Position).Length<1.1)return;}else if(Plans(p)==p.Haunt.Aim)return;
+            if(f!=null){if(f.Upstairs||f.Haunt==p.Haunt&&f.Within&&(f.Position-p.Position).Length<1.1)return;}else if(p.Aim==Aim.Visit?World.Time<p.Guest:Plans(p)==p.Haunt.Aim)return;
             // Not two out of one lift at once.
             foreach(var q in People)if(q.Haunt==p.Haunt&&q!=p&&q.Within&&!q.Upstairs&&(q.Position-p.Position).Length<1.1)return;
             p.Act=Act.None;p.Doing=Doing.Walk;p.Since=0;p.NextDue=0;p.NextAim=World.Time+hours.Range(0,9);p.Heading=p.HeadingBefore=Flat(p.Haunt.Shop.Way).Angle+Math.PI;p.Merry=-1;Well(p);
@@ -153,7 +154,7 @@ namespace VectorLab.Research
         {
             foreach(var p in People)
             {
-                if(p.Tours||p.Cab!=null||p.Even||p.Friend!=null||p.Home==null||p.Ride!=null||p.Doing==Doing.Aboard||p.Act==Act.Away&&!p.Upstairs)continue;var h=Place(p,Plans(p));if(h!=null&&p.Haunt==h&&p.Upstairs||h==null&&!p.Upstairs)continue;
+                if(p.Tours||p.Cab!=null||p.Friend!=null||p.Home==null||p.Ride!=null||p.Doing==Doing.Aboard||p.Act==Act.Away&&!p.Upstairs)continue;var h=Place(p,Plans(p));if(h!=null&&p.Haunt==h&&p.Upstairs||h==null&&!p.Upstairs)continue;
                 if(h!=null){if(Hidden(p,all)&&(p.With==null||Hidden(p.With,all)))PutIn(p,h);continue;}
                 // Out already, somewhere in the streets round their house.
                 if(!all&&!Hidden(p,false))continue;var q=p.With;int block=p.Haunt.Block;Quit(p);p.Block=block;if(hours.Next()<.6){var b=over[block*4+hours.Index(4)];if(b!=null&&b.Count>0)p.Block=b[hours.Index(b.Count)].To/4;}
@@ -167,10 +168,10 @@ namespace VectorLab.Research
             if(!housed||steps%40!=0)return;double gone=Math.IEEERemainder(hour-hourAt,24);hourAt=hour;pace+=(Math.Abs(gone)-pace)*.2;Tide();if(pace<.003)return;
             for(int i=steps/40%6;i<People.Count;i+=6)
             {
-                var p=People[i];if(p.Tours||p.Cab!=null||p.Even||p.Friend!=null||p.Ride!=null||p.Within||p.Doing!=Doing.Walk||p.Act!=Act.None||p.Mate!=null||p.With!=null&&(p.With.Within||p.With.Doing!=Doing.Walk||p.With.Home!=p.Home)||p.Hurt!=null)continue;
+                var p=People[i];if(p.Tours||p.Cab!=null||p.Home==null||p.Friend!=null||p.Ride!=null||p.Within||p.Doing!=Doing.Walk||p.Act!=Act.None||p.Mate!=null||p.With!=null&&(p.With.Within||p.With.Doing!=Doing.Walk||p.With.Home!=p.Home)||p.Hurt!=null)continue;
                 var h=Place(p,Plans(p));if(h!=null&&(p.Position-You).Length>Seen+70&&(h.Door-You).Length>Seen&&(p.Position-h.Door).Length>40)PutIn(p,h);
             }
         }
-        private void Tide(){int n=0,all=0;foreach(var p in People){if(p.Even||p.Home==null)continue;all++;if(Plans(p)==Aim.None)n++;}Abroad=all>0?n/(double)all:1;}
+        private void Tide(){int n=0,all=0;foreach(var p in People){if(p.Home==null||p.Doing==Doing.Aboard)continue;all++;if(Plans(p)==Aim.None)n++;}Abroad=all>0?n/(double)all:1;}
     }
 }
