@@ -55,10 +55,10 @@ namespace VectorLab.Research
         {
             foreach(var car in Cars)
             {
-                if(car.Out!=null||car.Loose||car.Body.Driver==null||car.Bus!=null)continue;var e=car.Body.Driver.Errand;
+                if(car.Out!=null||car.Loose||car.Body.Driver==null||car.Bus!=null||car.Unit!=null||car.Called)continue;var e=car.Body.Driver.Errand;
                 if(e==null||e.Now!=TrafficErrand.Phase.Stay||e.Asked||World.Time<e.Until-e.Stay+1.2)continue;
                 if(!Clear(car,9))continue;e.Asked=true;if(trips.Next()<(e.Purpose=="Kerb"?.15:0)||car.Crumpled)continue;
-                Person p=null;foreach(var q in People)if(q.Doing==Doing.Aboard&&q.Ride==null&&q.Cab==null&&!q.Tours){p=q;break;}
+                Person p=null;foreach(var q in People)if(Spare(q)){p=q;break;}
                 if(p==null)continue;
                 p.Look=car.Who;p.Ride=car;car.Out=p;p.Left=car.Body.Position;p.Leaving=true;p.Returning=false;p.Boarding=p.BoardingBefore=0;p.Lost=0;p.Path.Clear();e.Until=double.PositiveInfinity;
                 if(MayLeave(car,e)&&trips.Next()<.5&&WalksOff(p,e))continue;

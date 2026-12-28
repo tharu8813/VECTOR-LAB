@@ -52,10 +52,10 @@ namespace VectorLab.Research
             xinputPads.Deaf=Array.Exists(args,a=>a.StartsWith("-vector-",StringComparison.Ordinal));
             int check=Array.IndexOf(args,MenuCheckFlag);
             menuCheck=check>=0&&check+1<args.Length;uiFilm=menuCheck&&Array.IndexOf(args,"-vector-ui-film")>=0;
-            if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
+            if(menuCheck){Application.runInBackground=true;folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));}
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
-            gameSettings=menuStore.Load();if(menuCheck)gameSettings.Dlss=DlssMode.Off;
+            gameSettings=menuStore.Load();if(menuCheck){gameSettings.Dlss=DlssMode.Off;gameSettings.VSync=false;}
             if(!gameSettings.RumbleKnown&&!menuCheck&&PlayerPrefs.HasKey(RumbleStrengthKey))gameSettings.Rumble=Mathf.Clamp01(PlayerPrefs.GetFloat(RumbleStrengthKey));
             // The menu check wants the same picture on every computer.
             if(menuStore.First&&!menuCheck)
@@ -94,6 +94,7 @@ namespace VectorLab.Research
                 RememberDriving();
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 if(UpdateTouch()){wheelBusy=true;ReadLook();UpdateJobs();return false;}
+                if(UpdatePhone()){ReadLook();UpdateJobs();return false;}
                 if(running&&BagOpen&&Input.GetKeyDown(KeyCode.Escape)){ClosePanel();return false;}
                 if(running&&ShopUiOpen&&(Input.GetKeyDown(KeyCode.Escape)||PadPressed(PadAction.Pause))){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return false;}
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
@@ -115,8 +116,8 @@ namespace VectorLab.Research
             return true;
         }
         // Somebody typing on this computer does not disturb the menu check.
-        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!BigOpenNow&&!TouchTyping&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
-        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!handsRest&&!TouchTyping&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
+        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!BigOpenNow&&!TouchTyping&&(!PhoneOwns(keyCodes[(int)key])&&Input.GetKey(keyCodes[(int)key])||!PhoneOwns(secondKeyCodes[(int)key])&&Input.GetKey(secondKeyCodes[(int)key]));}
+        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!handsRest&&!TouchTyping&&(!PhoneOwns(keyCodes[(int)key])&&Input.GetKeyDown(keyCodes[(int)key])||!PhoneOwns(secondKeyCodes[(int)key])&&Input.GetKeyDown(secondKeyCodes[(int)key]));}
         private float MenuSteering(float input,bool keyboard)=>menu==null?input:steeringInput.Step(input,keyboard,gameSettings.SteeringSensitivity,Dt);
         private void PadProfileChanged()
         {
@@ -250,7 +251,7 @@ namespace VectorLab.Research
             // A shift lever on the same pad keeps its buttons.
             if(padProfile.HPatternEnabled&&!padProfile.ExplicitDevices&&Array.IndexOf(padProfile.GearButtons,button)>=0)return false;
             // An open wheel has the face buttons to itself.
-            return PadFocus&&!handsRest&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
+            return PadFocus&&!handsRest&&!PhoneOwnsPad(button)&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
         }
         private void PadDrivingActions()
         {

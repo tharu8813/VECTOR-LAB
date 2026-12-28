@@ -45,7 +45,8 @@ namespace VectorLab.Game.Traffic
             var x=world.Network.Intersections[c.Intersection];bool signal=x.Control==IntersectionControl.Signal;
             var color=Color(connector);
             // A left turn that found no gap all through green may clear at yellow, when the other side stops.
-            if(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2))return WaitReason.Signal;
+            bool against=car.Siren&&signal&&color!=SignalColor.Green;
+            if(!against&&(color==SignalColor.Red||color==SignalColor.Yellow&&!(c.Turn==TurnKind.Left&&car.StoppedTime>2)))return WaitReason.Signal;
             yielding.Clear();
             bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
             double toLine=lanes[car.Lane].Length-car.LaneDistance;
@@ -73,10 +74,13 @@ namespace VectorLab.Game.Traffic
                 }
                 RoadLane approach=lanes[other.Lane];
                 if(approach.IsConnector)continue;
+                // Nobody drives in front of a siren; and whoever can still stop does so for one.
+                if(other.Siren&&!car.Siren&&other.Driver.Errand==null&&approach.Length-other.LaneDistance<65&&other.NextConnector>=0&&Conflict(c,other.NextConnector,out _)){blocker=other.Id;return WaitReason.Priority;}
+                if(car.Siren&&!other.Siren&&approach.Length-other.LaneDistance-other.Length*.5>other.Speed*other.Speed/5+other.Speed*.6-.5)continue;
                 foreach(int next in approach.Successors)
                 {
                     if(other.NextConnector>=0&&other.NextConnector!=next||!Conflict(c,next,out var shared))continue;
-                    if(!GoesFirst(lanes[next],c,signal)||signal&&Color(next)!=SignalColor.Green)continue;
+                    if(!against&&!GoesFirst(lanes[next],c,signal)||signal&&Color(next)!=SignalColor.Green)continue;
                     // A grant lets one car pass others that are standing and waiting too.
                     if(granted&&other.Speed<.5||courtesy)continue;
                     if(Clears(car,toLine+shared.End,acceleration,turnSpeed)+gapMargin>Arrives(other,approach.Length-other.LaneDistance+shared.OtherStart)){blocker=other.Id;return WaitReason.Priority;}

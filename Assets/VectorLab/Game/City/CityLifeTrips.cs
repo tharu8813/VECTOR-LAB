@@ -62,7 +62,7 @@ namespace VectorLab.Research
         // Every quarter of a second: where each of them is going.
         private void Trips_()
         {
-            if(steps%80==0)Refills();int cars=0,stand=0;foreach(var car in Cars){if(car.Kind==Kind.Taxi||car.Kind==Kind.Bus||car.Owned)continue;cars++;if(car.Left||car.Body.Driver?.Errand!=null)stand++;}
+            if(steps%80==0)Refills();int cars=0,stand=0;foreach(var car in Cars){if(car.Kind==Kind.Taxi||car.Kind==Kind.Bus||car.Owned||car.Unit!=null||car.Called)continue;cars++;if(car.Left||car.Body.Driver?.Errand!=null)stand++;}
             bool full=quays.Count==0||stand>=cars*MostStanding;int asked=0;
             foreach(var car in Cars)
             {
@@ -105,7 +105,7 @@ namespace VectorLab.Research
             foreach(var c in Cars)if(c.Fare!=null&&c.Kind!=Kind.Taxi)n++;if(n>=Cars.Count/8)return false;foreach(var p in People)if(Spare(p)){free++;who=p;}if(free<MostOut/3)return false;
             int to=Somewhere(at,200,800,car.Body.Lane);if(to<0)return false;who.Look=plans.Index(4000);car.Fare=new Ride_{Who=who,Now=Ride_.Part.Rides,To=to,Since=World.Time};who.Cab=car;who.Boarding=who.BoardingBefore=0;car.Bound=-1;return true;
         }
-        private static bool Spare(Person p)=>p.Doing==Doing.Aboard&&p.Ride==null&&p.Cab==null&&!p.Tours;
+        private static bool Spare(Person p)=>p.Doing==Doing.Aboard&&p.Ride==null&&p.Cab==null&&!p.Tours&&p.Crew==null&&p.Led==null&&!p.Hired;
         // Far from the player some of those on foot have driven off, so that there is always somebody at the wheel to get out.
         private void Refills()
         {

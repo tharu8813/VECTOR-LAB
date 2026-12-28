@@ -84,8 +84,33 @@ namespace VectorLab.Game.Traffic
             if(other==null||Car.Speed>.6||!Idle(other)){if(Car.Speed>2){horns=0;blocker=null;}blocked=Math.Max(0,blocked-world.Dt*2);return;}
             if(other!=blocker){blocker=other;blocked=0;horns=0;}
             blocked+=world.Dt;double patience=(other.Driver!=null&&!other.External?1.2:2.2)+4*Personality.Politeness+Car.Id%7*.25;
-            if(blocked>patience&&horns<4&&world.Time>=nextHorn){Horn(mood.Range(.18,.35)+(horns>1?mood.Range(.3,.9):0));other.Driver?.Hear();}
-            if(blocked>patience+1.5&&other.External&&!other.Walker&&world.Time>nextPass){nextPass=world.Time+.7;TryPass(other);}
+            if(other.Works||Car.Siren)patience=Math.Min(patience,.8);if(!other.Works&&!Car.Siren&&blocked>patience&&horns<4&&world.Time>=nextHorn){Horn(mood.Range(.18,.35)+(horns>1?mood.Range(.3,.9):0));other.Driver?.Hear();}
+            if(blocked>patience+1.5&&(other.External&&!other.Towed||other.Works)&&!other.Walker&&world.Time>nextPass){nextPass=world.Time+.7;TryPass(other);}
+        }
+
+        // ---- sirens, and somebody who directs the traffic ----
+
+        // One with a siren comes up behind them in the same lane: over to the lane beside it, rather to the right.
+        private int OutOfWay(RoadLane lane)
+        {
+            if(Car.Siren||lane.Right<0&&lane.Left<0)return 0;bool comes=false;
+            foreach(int id in near){var o=world.Vehicles[id];if(!o.Siren||o.Lane!=Car.Lane||o.Aside||o.Driver?.Errand!=null)continue;double back=Car.LaneDistance-o.LaneDistance;comes|=back>0&&back<60;}
+            if(!comes)return 0;if(lane.Right>=0&&KeepsRoute(world.Network.Lanes[lane.Right]))return -1;return lane.Left>=0&&KeepsRoute(world.Network.Lanes[lane.Left])?1:0;
+        }
+        // How far to the place where a hand holds them up; those who are too near to stop drive on.
+        private double Flagged()
+        {
+            double stop=double.PositiveInfinity;if(world.Flags.Count==0||Car.Siren)return stop;
+            foreach(var f in world.Flags)
+            {
+                var to=f.At-Car.Position;double ahead=TrafficVector.Dot(to,Car.Forward);if(ahead<0||ahead>70||Math.Abs(TrafficVector.Cross(Car.Forward,to))>8||TrafficVector.Dot(Car.Forward,f.Way)>-.5)continue;
+                double left=ahead-f.Room-Car.Length*.5;if(left>Car.Speed*Car.Speed/7-.3)stop=Math.Min(stop,Math.Max(0,left));
+            }
+            return stop;
+        }
+        private bool HeldBack(TrafficVehicle o)
+        {
+            if(o.Speed>.5||o.Walker||o.External)return false;foreach(var f in world.Flags){var to=f.At-o.Position;double ahead=TrafficVector.Dot(to,o.Forward);if(ahead>0&&ahead<70&&TrafficVector.Dot(o.Forward,f.Way)<-.5)return true;}return false;
         }
 
         // ---- around it ----
@@ -115,7 +140,7 @@ namespace VectorLab.Game.Traffic
                 }
                 if(!more)break;
             }
-            if(to<=from||offset<.8||offset>4.4)return;
+            if(to<=from||offset<.8||offset>4.4||other.Works&&rear-from-Car.Length*.5<2.3)return;
             to+=Car.Length*.5+.6;if(to+PassBack*.7>lane.Length-3)return;
             double needed=(to+PassBack-from)/3.6+2.5;if(!Oncoming(lane,from,to+PassBack,offset,needed))return;
             passLane=lane.Id;passFrom=from;passTo=to;passOffset=offset;passRamp=TrafficMath.Clamp(rear-from-.6,3.2,7);Passes++;Car.Indicator=1;blocked=0;
@@ -143,11 +168,13 @@ namespace VectorLab.Game.Traffic
                 double s=lane.Project(o.Position,out double lateral);o.HalfExtents(lane.DirectionAt(s),out double along,out double across);
                 bool strip=Math.Abs(lateral-offset)-across<Car.Width*.5+.4;
                 if(strip&&s+along>from+1&&s-along<to+4&&s>0&&s<lane.Length)return false;
-                if(o.Walker||o.Speed<.5&&o.External)continue;
+                if(o.Walker||o.Speed<.5&&o.External||HeldBack(o))continue;
                 double facing=TrafficVector.Dot(o.Forward,way),far=(o.Position-end).Length;
                 // On the other side, or able to turn into it.
                 if(facing<-.5&&(!strip||TrafficVector.Dot(o.Position-end,way)<0)&&TrafficVector.Dot(o.Position-end,way)<4)continue;
                 if(facing>.5&&s<from)continue;
+                // Behind something that will not go away nobody waits for ever: those who are still far off have to slow down for them.
+                if(blocked>18&&far>(facing<-.5?14+o.Speed*3.2:24))continue;
                 double speed=Math.Max(o.Speed,o.External?o.Speed:7);if(TrafficVector.Dot(end-o.Position,o.Forward)>-6&&far<speed*seconds+8)return false;
             }
             return true;
@@ -180,7 +207,7 @@ namespace VectorLab.Game.Traffic
         // Too close to a crossing they first take it as they meant to, and look for the way after it.
         private bool anew;
         private void Anew()
-        {if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8)return;anew=false;if(Car.Lane!=Destination)Plan(true);}
+        {if(!anew||Errand!=null||Passing||OffLane||changing||CurrentLane.IsConnector||Car.Claim>=0||Remaining<ChangeDistance+DecisionDistance+8&&(!Car.Bound||Car.LaneDistance>24||CurrentLane.Length<30))return;anew=false;if(Car.Lane!=Destination)Plan(true);}
         // Has been standing at the end of that way for a while.
         public void Stands(TrafficErrand errand)
         {
@@ -193,6 +220,12 @@ namespace VectorLab.Game.Traffic
         {
             if(!Free||errand.Lane!=Car.Lane||errand.LeaveAt<Car.LaneDistance+Car.Speed*Car.Speed/(errand.Asked?5:3.4)+(errand.Asked?5:7))return false;
             errand.Now=TrafficErrand.Phase.Ahead;Errand=errand;return true;
+        }
+        // From a stop in the lane itself they simply drive on, or round what stands before them. False when they have to pull out first.
+        public bool SetsOff()
+        {
+            if(Errand==null||Errand.Now!=TrafficErrand.Phase.Stay||Math.Abs(Car.LaneOffset)>.7||TrafficVector.Dot(Car.Forward,CurrentLane.DirectionAt(Car.LaneDistance))<.97)return false;
+            Errand=null;Car.Aside=false;Car.Claim=Car.NextConnector=-1;blocked=0;Plan(true);return true;
         }
         // Changes their mind while still on the lane.
         public void GiveUp(){if(Errand!=null&&!OffLane)Errand=null;}

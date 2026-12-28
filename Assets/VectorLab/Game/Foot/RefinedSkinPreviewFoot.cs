@@ -59,6 +59,7 @@ namespace VectorLab.Research
         {
             footWish=default;footRun=false;if(foot!=null)foot.Face=null;
             if(spatialSession==null||!running)return;
+            if(menu==null)UpdatePhone();HoldFromPhone();StepDispatch();
             if(boardWay!=0)
             {
                 // Another press turns back.
@@ -82,7 +83,7 @@ namespace VectorLab.Research
             }
             if(ahead==0&&side==0){if((strideRest+=Time.unscaledDeltaTime)>.35f)footStride=false;}else strideRest=0;footRun|=footStride;
             var way=footCamera.Forward*ahead+footCamera.Right*side;float length=way.magnitude;if(length>1)way/=length;footWish=new TrafficVector(way.x,way.z);
-            if(UpdateBus(pressed))return;if(UpdateLids(pressed))UpdateFuel(false);else if(!UpdateFuel(pressed)&&!UpdatePlaces(pressed)&&pressed)AskFoot();if(PlacesHold||TrunkBusy)return;
+            if(UpdateDispatchFoot(pressed))return;if(UpdateBus(pressed))return;if(UpdateLids(pressed))UpdateFuel(false);else if(!UpdateFuel(pressed)&&!UpdatePlaces(pressed)&&pressed)AskFoot();if(PlacesHold||TrunkBusy)return;
             if(approach<=0&&!fuelVisit.Busy&&!fuelVisit.Choosing)
             {
                 if(footCamera.First&&!footCamera.Scope.HasValue)foot.Face=ViewHeading;
@@ -218,6 +219,7 @@ namespace VectorLab.Research
         private void StepFoot()
         {
             StepWounds();if(foot==null)return;
+            if(RidingCar){StepRidingCar();return;}
             foot.OwnMass=spatialSession.Rig.SprungMass;footWorld.Gather(foot.Position,FootWorld.Of(spatialSession));
             if(foot.Steps==null&&footView!=null)foot.Steps=footView.Steps();
             foot.Flesh??=(who,ground)=>footView==null||Riding||BusAboard?null:footView.Flesh(who.Position.X,double.IsNaN(ground)?FootLevel(who.Position.X,who.Position.Z):ground,who.Position.Z,who.Heading);foot.Wetness=weather.Wetness;
@@ -246,7 +248,7 @@ namespace VectorLab.Research
         }
         private void ReleaseFootSounds(){foreach(var clip in footClips.Values)if(clip!=null)Destroy(clip);footClips.Clear();}
         // How far the listener is from the car, for its sounds.
-        private float CarDistance=>foot!=null&&footWorld!=null?(float)(FootMap-footWorld.Car.At).Length:0;
+        private float CarDistance=>foot!=null&&footWorld!=null?(float)(FootMap-OwnAt).Length:0;
 
         // ---- The view ----
 
@@ -257,7 +259,7 @@ namespace VectorLab.Research
             if(foot==null&&footFilm.Count==0)return;
             var eye=transform.InverseTransformPoint(drivingCamera.transform.position);
             foreach(var f in footFilm)f.View.Draw(f.X,f.Z,f.Heading,f.Stride,f.Speed,f.Lying,1,dt,FootGround,eye,steps:f.Steps);
-            if(foot==null)return;if(Riding||BusAboard)eye=Quaternion.Inverse(carrier.localRotation)*(eye-carrier.localPosition);
+            if(foot==null)return;if(RidingCar){footView.Hide();CarryPhone();return;}if(Riding||BusAboard)eye=Quaternion.Inverse(carrier.localRotation)*(eye-carrier.localPosition);
             if(rides)
             {
                 // The view waits where the walk begins.
@@ -265,7 +267,7 @@ namespace VectorLab.Research
             }
             double a=spatialPoseInterpolated?spatialRenderAlpha:1;var p=foot.Before+(foot.Position-foot.Before)*a;
             double heading=foot.HeadingBefore+Math.IEEERemainder(foot.Heading-foot.HeadingBefore,2*Math.PI)*a,stride=foot.StrideBefore+(foot.Stride-foot.StrideBefore)*a,speed=foot.SpeedBefore+(foot.Speed-foot.SpeedBefore)*a,lying=foot.LyingBefore+(foot.Lying-foot.LyingBefore)*a;
-            double lift=foot.LiftBefore+(foot.Lift-foot.LiftBefore)*a;footView.First=footCamera.First&&!footCamera.Scope.HasValue;footView.UmbrellaKind=umbrellaUsed==FoundUmbrella?4:1;
+            double lift=foot.LiftBefore+(foot.Lift-foot.LiftBefore)*a;footView.First=(footCamera.First||phoneShoots)&&!footCamera.Scope.HasValue&&!(phoneShoots&&phoneSelfie);footView.UmbrellaKind=umbrellaUsed==FoundUmbrella?4:1;
             double lookYaw=0,lookPitch=0;
             if(foot.State==FootPlayer.Doing.Upright&&!shopView&&walkTo==null)
             {
@@ -273,7 +275,7 @@ namespace VectorLab.Research
                 double rel=Math.IEEERemainder(heading-camHeading,2*Math.PI)*180/Math.PI;
                 if(Math.Abs(rel)<105){lookYaw=rel;lookPitch=Mathf.Clamp(footCamera.Pitch*.45f,-14,14);}
             }
-            RideLift();footView.Body=foot.Body;float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);
+            RideLift();HoldPhone();footView.Body=foot.Body;float body=footView.Draw(p.X,p.Z,heading,stride,speed,lying,footClock,dt,footGround,eye,UmbrellaOut,foot.Drive*(foot.Drive>0?2.6:1.9),foot.Bend*2.2,foot.Gaze*180/Math.PI,foot.State==FootPlayer.Doing.Rise,foot.Steps,a,lookYaw,lookPitch,lift,foot.Dip);LayNozzle(dt);CarryPhone();
             // Down, the view stays over the hips, wherever the feet are.
             var at=new Vector3((float)p.X,body-.55f*(float)lying,(float)p.Z);if(foot.Flesh!=null){float k=(float)Math.Min(1,lying);at.x+=(footView.Hip.x-at.x)*k;at.z+=(footView.Hip.z-at.z)*k;}
             ShopView(dt);footCamera.Step(dt,at,foot.State==FootPlayer.Doing.Upright?heading:Math.PI*.5-footCamera.Yaw*Math.PI/180,speed,footSight,footGround,footView.Eyes);
@@ -282,6 +284,7 @@ namespace VectorLab.Research
         private bool PlaceFootCamera()
         {
             if(foot==null)return false;
+            if(RidingCar&&PlaceRidingCarCamera())return true;if(PlacePhoneCamera())return true;
             if(outsideNear<0)outsideNear=drivingCamera.nearClipPlane;
             drivingCamera.nearClipPlane=.06f;
             // Into the head and out of it the view glides.
@@ -310,7 +313,7 @@ namespace VectorLab.Research
         {
             DrawWounds(w,h);DrawToast(w*.5f,h-150);
             if(lidNear>=0&&DrawLids(w,h))return;if(DrawFuelStation(w,h)){DrawCarMark(w,h);return;}
-            if(boardWay!=0)return;if(DrawBusPrompt(w,h)){DrawCarMark(w,h);return;}if(DrawPlaces(w,h)){if(!InShop)DrawCarMark(w,h);return;}
+            if(boardWay!=0)return;if(DrawDispatchPrompt(w,h)){DrawCarMark(w,h);return;}if(DrawBusPrompt(w,h)){DrawCarMark(w,h);return;}if(DrawPlaces(w,h)){if(!InShop)DrawCarMark(w,h);return;}
             if(foot.State==FootPlayer.Doing.Upright&&!FootSwapping&&approach<=0&&foot.CanEnter(footWorld))
             {
                 string key=menuPadUsed?MenuText.PadButton(gameSettings.PadButton(PadAction.Foot),PlayerKorean):MenuText.KeyLabel(gameSettings.Key(DriveKey.Foot),PlayerKorean),text=PlayerText("FootEnter");
@@ -322,8 +325,8 @@ namespace VectorLab.Research
         // Where the car stands and how far it is, once it is out of reach.
         private void DrawCarMark(float w,float h)
         {
-            float away=CarDistance;if(away<12||drivingCamera==null||BusAboard)return;
-            var car=footWorld.Car.At;var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(new Vector3((float)car.X,(float)FootGround(car.X,car.Z)+2.1f,(float)car.Z)));
+            float away=CarDistance;if(phoneShoots||away<12||drivingCamera==null||BusAboard)return;
+            var car=OwnAt;var p=drivingCamera.WorldToScreenPoint(transform.TransformPoint(new Vector3((float)car.X,(float)FootGround(car.X,car.Z)+2.1f,(float)car.Z)));
             float x=p.x/menuScale,y=h-p.y/menuScale;if(p.z<0){x=w-x;y=h-70;if(Mathf.Abs(x-w*.5f)<w*.42f)x=x<w*.5f?0:w;}
             x=Mathf.Clamp(x,54,w-54);y=Mathf.Clamp(y,34,h-70);
             string text=gameSettings.Mph?Mathf.RoundToInt(away*1.0936f)+" yd":Mathf.RoundToInt(away)+" m";float width=menuLabel.CalcSize(new GUIContent(text)).x/menuScale+42;

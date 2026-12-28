@@ -82,3 +82,10 @@ The city bus is a file of its own: `Bus.bytes` (`3a5687034449f5b786127aae75572ea
 - For the melody of the Korean sentences MeloTTS reads the text with the language model [bert-kor-base](https://huggingface.co/kykim/bert-kor-base), which names no licence; nothing of it is in the game.
 - Changes: silence cut off, all equally loud. The game itself makes them sound like the loudspeakers of a car or a station.
 - Result: 74 Ogg files in `Assets/VectorLab/Game/City/Resources/Voices/Metro/`, made by `python tools/Announcements/make.py <MeloTTS checkout> <out>`. The words are in that script.
+
+## Smartphone UI, sounds and emergency vehicle liveries
+
+- Made in code for this project (no third-party copyrighted logos, fonts, icons, ringtones or sirens):
+  - Smartphone frame, wallpapers, icons, status bar, animations, camera and apps (`Assets/VectorLab/Game/Phone/RefinedSkinPreviewPhone*.cs`, `PhoneOs.cs`).
+  - Procedural UI tones, shutter, ringtone and spatialized emergency sirens (`RefinedSkinPreviewPhone.cs`, `RefinedSkinPreviewDispatch.cs`).
+  - Emergency vehicle decals, Hangul/119 stroke glyphs, roof lightbars, fire ladder/hoses, ambulance stretcher/doors, tow crane/fork/cable and crew uniforms (`Assets/VectorLab/Game/City/CityViewServices.cs`, built on top of the existing `Fleet.bytes` and `People.bytes` assets).

@@ -198,7 +198,7 @@ namespace VectorLab.Research
                 var way=new TrafficVector(bay.Way.x,bay.Way.z);var at=new TrafficVector(bay.Center.x,bay.Center.z)+way*dice.Range(-.3,.3)+way.Left*dice.Range(-.08,.14);
                 var car=new Car{Kind=kind,Colour=dice.Index(8),Home=at,HomeHeading=way.Angle+dice.Range(-.022,.022),Owned=true};car.Model=TownFleet.Pick(kind,Cars.Count,car.Colour);Park(car);Cars.Add(car);
             }
-            LayParks(seed);LayPeak(seed);LayErrands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);
+            LayParks(seed);LayPeak(seed);LayErrands(seed);LayDays(seed);LayVisitors(seed,people);LayTrips(true);LayBuses(seed);LayServices(seed);
         }
         private double wetness;
         // Water on the streets, 0 to 1: people drive with more care and slide further.
@@ -299,7 +299,7 @@ namespace VectorLab.Research
                 foreach(var car in Cars){Pose(car,Alpha,out var at,out double way,out var speed);double dx=at.X-here.x,dz=at.Z-here.z;if(dx*dx+dz*dz<3600)Poles.Car(at,way,speed,car.Loose?car.Spin:car.Body.YawRate);}
             }
             Poles.Step();
-            foreach(var car in Cars)if(car.Loose&&!car.Parked&&car.Rig==null)Slide(car,1/120.0);
+            foreach(var car in Cars)if(car.Loose&&!car.Parked&&car.Rig==null&&car.On==null&&!car.Hidden)Slide(car,1/120.0);
             if(++tick<TicksPerStep)return;
             tick=0;var c=session.Center;double turned=Math.IEEERemainder(angle-Player.Heading,2*Math.PI);
             Player.YawRate=turned/Dt;Player.Heading=angle;Player.Position=new TrafficVector(c.x,c.z);
@@ -387,7 +387,7 @@ namespace VectorLab.Research
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);
             if(footOut)footPace=(footAt-footLast)*(1/Dt);if(footPace.Length>9)footPace=default;Sight.Gather();Crashes();Helpers();Turners();
             foreach(var person in People)Move(person);MoveLids();if(Now(4))Drivers();
-            GatherCrosswalks();RunErrands();Taxis();Buses();Visitors();World.Step();Horns();
+            GatherCrosswalks();RunErrands();Taxis();Buses();Services();Visitors();World.Step();Horns();
             foreach(var car in Cars)
             {
                 car.WheelTurn=(float)((car.WheelTurn+car.Body.Speed*Dt/.33)%(2*Math.PI));
@@ -401,7 +401,7 @@ namespace VectorLab.Research
                     continue;
                 }
                 // Towed away once the player has left.
-                if(car.Bus==null&&car.Rest>12&&Now(20)&&Unseen(car.Body.Position,90)&&OutOfSight(car.Body.Position)&&FarPlace(car.Body,110))
+                if(car.Bus==null&&car.Unit==null&&car.On==null&&!car.Called&&car.Rest>12&&Now(20)&&Unseen(car.Body.Position,90)&&OutOfSight(car.Body.Position)&&FarPlace(car.Body,110))
                 {Mend(car);Suit(car);car.Loose=car.Left=false;car.Bound=-1;car.Spin=0;car.Velocity=default;car.Before=car.Body.Position;car.HeadingBefore=car.Body.Heading;}
             }
         }
@@ -459,9 +459,9 @@ namespace VectorLab.Research
         private void Follow()
         {
             var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
-            next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Cab!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
+            next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Cab!=null||p.Crew!=null||p.Led!=null||p.Hired||p.HeldUntil>=0||p.WaitsUntil>World.Time||p.Watches!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
             int near=0;foreach(var q in People)if(!q.Upstairs&&(q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
-            if(near>=Crowd*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None)return;
+            if(near>=Crowd*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None||Sought(p))return;
             for(int tries=0;tries<12;tries++)
             {
                 var b=SpatialCity.Blocks[random.Index(SpatialCity.Blocks.Length)];if(b.Walk<3&&random.Next()<.45)continue;
@@ -505,7 +505,7 @@ namespace VectorLab.Research
         }
         private void Move(Person p)
         {
-            Heals(p);if(p.Trip!=null){if(Buses(p))return;}else if(p.Cab!=null&&Cabs(p))return;if(p.Tours&&p.Doing==Doing.Aboard||Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){if(p.Upstairs){Indoors(p);return;}p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
+            Heals(p);if(Ordered(p))return;if(p.Trip!=null){if(Buses(p))return;}else if(p.Cab!=null&&Cabs(p))return;if(p.Tours&&p.Doing==Doing.Aboard||Rides(p))return;p.Since+=Dt;if(p.Act==Act.Away){if(p.Upstairs){Indoors(p);return;}p.Velocity=default;Register(p,false);if(World.Time>p.ActUntil)Arrives(p);return;}if(p.Doing!=Doing.Wait&&p.Doing!=Doing.Cross)p.GazeWish=0;
             if(p.Body!=null&&(p.Doing==Doing.Down||p.Doing==Doing.Rise)&&Tumbles(p))return;
             if(p.Doing==Doing.Down)
             {
@@ -617,9 +617,9 @@ namespace VectorLab.Research
             if(Math.Max(ea,el)<-.3)wish+=outward*.8;
         }
         // A car that stands is as hard as a wall: whoever comes against it slides along it.
-        private static void Beside(TrafficVehicle car,Person p)
+        private static void Beside(TrafficVehicle car,Person p,double slow=.6)
         {
-            if(car.Speed>.6)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
+            if(car.Speed>slow)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
             var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);p.Position+=outward*Math.Min(-Math.Max(ea,el),2.5*Dt);double into=TrafficVector.Dot(p.Velocity,outward);if(into<0)p.Velocity-=outward*into;
         }
         // On the way round one car nobody walks into the next.
@@ -696,7 +696,7 @@ namespace VectorLab.Research
                 // Merely in the way: step aside.
                 p.Position+=f.Left*((side>=0?1:-1)*1.5*Dt)+(p.Position-by.Position).Normalized*(1.2*Dt);p.Velocity=default;Register(p,true);return true;
             }
-            Hurts(p,speed,mass,by.Position);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,speed*.75)+f.Left*((side>=0?1:-1)*1.6);
+            Hurts(p,speed,mass,by.Position);if(by==Player)Harms(null,p,true);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,speed*.75)+f.Left*((side>=0?1:-1)*1.6);
             p.Heading=f.Angle;Register(p,true);return true;
         }
         private static bool Touches(TrafficVehicle car,Person p)
@@ -715,7 +715,7 @@ namespace VectorLab.Research
         {
             if(!road){if(p.Slot>=0){walkers[p.Slot].Position=Away(p.Slot);walkers[p.Slot].Speed=0;taken[p.Slot]=false;p.Slot=-1;}return;}
             if(p.Slot<0){p.Slot=Array.IndexOf(taken,false);if(p.Slot<0)return;taken[p.Slot]=true;}
-            var w=walkers[p.Slot];w.Waiting=waiting;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
+            var w=walkers[p.Slot];w.Waiting=waiting;w.Works=p.Crew!=null||p.Led!=null;w.Own=(p.Crew?.Car??p.Led?.Car??p.Ride)?.Body;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
         }
         private readonly bool[] taken=new bool[400];
         private readonly List<Car> loose=new List<Car>();

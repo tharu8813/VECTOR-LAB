@@ -41,7 +41,7 @@ namespace VectorLab.Research
 
         private bool Promote(Car car)
         {
-            if(car.Rig!=null||car.Crumpled||car.Bus!=null)return car.Rig!=null;
+            if(car.Rig!=null||car.Crumpled||car.Bus!=null||car.Unit!=null||car.On!=null)return car.Rig!=null;
             foreach(var rig in rigs)
             {
                 if(!rig.Ready)continue;
@@ -74,7 +74,7 @@ namespace VectorLab.Research
             TakeMade();if(bodies==0||!Now(6))return;wish.Clear();
             foreach(var car in Cars)
             {
-                var to=car.Body.Position-Player.Position;double d=to.Length;bool has=car.Rig!=null;if(car.Bus!=null)continue;
+                var to=car.Body.Position-Player.Position;double d=to.Length;bool has=car.Rig!=null;if(car.Bus!=null||car.Unit!=null||car.On!=null||car.Hidden)continue;
                 if(has&&car.Rig.Failure!=null||car.Parked&&!has&&Math.Abs(car.Ground-(playerY>1.7?playerY:0))>1.7)continue;if(!has&&car.Crumpled)continue;
                 double most=car.Parked?has?BodyParked+4:BodyParked:has?BodyUntil:BodyFrom;if(d>most)continue;
                 double closing=d>.1?TrafficVector.Dot(Player.Velocity-(car.Loose?car.Velocity:car.Body.Velocity),to*(1/d)):0;
@@ -223,7 +223,7 @@ namespace VectorLab.Research
         {
             foreach(var car in Cars)
             {
-                car.Blow=Math.Max(0,car.Blow-900*Dt);if(!car.Loose||car.Parked||car.Trouble==Trouble.None)continue;
+                car.Blow=Math.Max(0,car.Blow-900*Dt);if(!car.Loose||car.Parked||car.Trouble==Trouble.None||car.On!=null)continue;
                 car.Since+=Dt;var rig=car.Rig;
                 switch(car.Trouble)
                 {
@@ -240,6 +240,6 @@ namespace VectorLab.Research
             }
         }
         // Mended, or towed away: as new.
-        private void Mend(Car car){Retire(car);car.Crumpled=false;car.Nose=car.Tail=0;car.Trouble=Trouble.None;car.Blow=car.Since=0;car.Tries=0;car.Dents.Clear();}
+        private void Mend(Car car){Retire(car);car.Crumpled=car.Shifted=car.Secured=false;car.Nose=car.Tail=0;car.Trouble=Trouble.None;car.Blow=car.Since=0;car.Tries=0;car.Dents.Clear();}
     }
 }

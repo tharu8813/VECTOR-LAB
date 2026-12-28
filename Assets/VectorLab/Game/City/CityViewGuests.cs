@@ -25,6 +25,8 @@ namespace VectorLab.Research
         public TownPeople.Kind KindOf(CityLife.Person q)=>Doing(q);
         private TownPeople.Kind Doing(CityLife.Person q)
         {
+            // On the telephone for help, or filming what happened.
+            if(q.Duty==CityLife.Duty.Calls)return TownPeople.Kind.Phone;if(q.Duty!=CityLife.Duty.None)return TownPeople.Kind.Idle;if(q.Watches!=null&&!q.Sent)return q.Look%5==0?TownPeople.Kind.Text:q.Look%5==1?TownPeople.Kind.Talk:TownPeople.Kind.Look;
             if(q.Bike!=null||q.Runner||life.Tipsy(q))switch(q.Act){case CityLife.Act.None:return TownPeople.Kind.Idle;}
             double now=life.World.Time;switch(q.Act)
             {
