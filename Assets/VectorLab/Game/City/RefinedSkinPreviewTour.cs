@@ -31,6 +31,8 @@ namespace VectorLab.Research
             public bool Lamp,Plain;
             // What it costs to look into each of eight directions from there, one after the other. Only when asked for by name.
             public bool Round;
+            // The eye turns in its place: see RefinedSkinPreviewTurns. Only when asked for by name.
+            public bool Turns;
         }
         private static readonly Stop[] Stops=
         {
@@ -63,6 +65,14 @@ namespace VectorLab.Research
             new Stop{Name="73-round-old-west",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(560,2,23),Aim=new Vector3(600,2,23)},
             new Stop{Name="74-round-old-centre",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(976,2,60),Aim=new Vector3(976,2,130)},
             new Stop{Name="75-round-old-street",Map=SpatialMap.Seoul,Round=true,Eye=new Vector3(907,2.3f,-58),Aim=new Vector3(940,2.3f,-58)},
+            new Stop{Name="80-turn-start",Map=SpatialMap.Seoul,Turns=true,Car=true,Eye=new Vector3(0,2,-6),Aim=new Vector3(0,1.4f,6)},
+            new Stop{Name="81-turn-avenue",Map=SpatialMap.Seoul,Turns=true,Eye=new Vector3(-12,2.2f,200),Aim=new Vector3(-12,2.2f,260)},
+            new Stop{Name="82-turn-street",Map=SpatialMap.Seoul,Turns=true,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,3,-56)},
+            new Stop{Name="83-turn-lane",Map=SpatialMap.Seoul,Turns=true,Eye=new Vector3(618,1.7f,-44),Aim=new Vector3(619.5f,2.5f,0)},
+            new Stop{Name="84-turn-store",Turns=true,Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,2.6f,-55)},
+            new Stop{Name="85-turn-dusk",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.EveningHour,Turns=true,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,3,-56)},
+            new Stop{Name="86-turn-night",Map=SpatialMap.Seoul,Hour=SpatialSkyClock.NightHour,Turns=true,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,3,-56)},
+            new Stop{Name="87-turn-rain",Map=SpatialMap.Seoul,Rain=.8,Turns=true,Eye=new Vector3(907,2.3f,-59.4f),Aim=new Vector3(940,3,-56)},
             new Stop{Name="55-street-far",Map=SpatialMap.Seoul,Eye=new Vector3(850,2,-61.6f),Aim=new Vector3(930,5,-60)},
             new Stop{Name="01-store",Eye=new Vector3(-335,1.7f,-70),Aim=new Vector3(-318,3.6f,-55)},
             new Stop{Name="02-avenue",Eye=new Vector3(-9.5f,1.7f,30),Aim=new Vector3(-13,2,45)},
@@ -114,7 +124,7 @@ namespace VectorLab.Research
             var recorders=new List<ProfilerRecorder>();foreach(string name in Counted)recorders.Add(ProfilerRecorder.StartNew(name=="GC Allocated In Frame"||name.EndsWith("Bytes",StringComparison.Ordinal)&&name[0]=='V'?ProfilerCategory.Memory:ProfilerCategory.Render,name));
             foreach(var stop in Stops)
             {
-                if(wanted!=null&&!wanted.Contains(stop.Name)&&!wanted.Contains(stop.Name.Substring(0,2))||wanted==null&&stop.Round)continue;
+                if(wanted!=null&&!wanted.Contains(stop.Name)&&!wanted.Contains(stop.Name.Substring(0,2))||wanted==null&&(stop.Round||stop.Turns))continue;
                 if(ready!=stop.Map)
                 {
                     spatialMap=stop.Map;ResetPreview();PausePreview();for(int i=0;i<480;i++)StepDrivingForSmoke(false,false,false,0,null,null);
@@ -142,6 +152,7 @@ namespace VectorLab.Research
                 if(GraphicsMemory.Wanted)Debug.Log(stop.Name+"\n"+GraphicsMemory.Report());
                 if(stop.Round&&CostsAsked() is string trials)yield return CompareCosts(stop.Name,trials);else if(stop.Round)yield return LookRound(stop.Name,recorders);
                 if(stop.Fly!=Vector3.zero)yield return FlyAlong(stop.Name,stop.Fly);
+                if(stop.Turns)yield return LookTurned(stop.Name,folder);
                 if(stop.Swing)yield return SwingRound(stop.Name);
                 WhatIsAt(stop.Name);
                 yield return new WaitForEndOfFrame();
