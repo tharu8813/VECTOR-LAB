@@ -246,6 +246,7 @@ internal static class Program
         yield return ("bag",VectorLab.BagChecks.Run);
         yield return ("foot-body",VectorLab.FootChecks.Body);
         yield return ("living-body",VectorLab.LivingBodyChecks.Body);
+        yield return ("living-body-pinned",VectorLab.LivingBodyChecks.Pinned);
         yield return ("living-body-foot",VectorLab.LivingBodyChecks.Foot);
         yield return ("living-body-town",VectorLab.LivingBodyChecks.Town);
         yield return ("foot-doors",VectorLab.FootChecks.Doors);
