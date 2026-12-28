@@ -216,7 +216,7 @@ namespace VectorLab.Research
             foreach(var b in bars)on(b.Part,(b.A.x+b.B.x)*.5f,(b.A.z+b.B.z)*.5f).Rod(b.A,b.B,b.Ra,b.Rb,Math.Abs(b.Sides),b.Part!=Part.Cable&&b.Sides>0);
             foreach(var h in hips)Hip(on(h.Part,(h.X0+h.X1)*.5f,(h.Z0+h.Z1)*.5f),h.X0,h.X1,h.Z0,h.Z1,h.Y,h.Rise);
             foreach(var s in sheets)Flat(on(s.Part,(s.X0+s.X1)*.5f,(s.Z0+s.Z1)*.5f),s.X0,s.X1,s.Z0,s.Z1,s.Y);
-            foreach(var b in bushes){var dice=new Dice((int)(b.Center.x*90)*7919^(int)(b.Center.z*90));on(Part.Leaves,b.Center.x,b.Center.z).Crown(b.Center,b.R*.8f,b.R*.7f,b.R>.45f?9:7,b.R*1.15f,dice.Next);}
+            foreach(var b in bushes){var dice=new Dice((int)(b.Center.x*90)*7919^(int)(b.Center.z*90));on(Part.Leaves,b.Center.x,b.Center.z).Bush(b.Center,b.R,b.R*.95f,dice.Next);}
             foreach(var p in pools)
             {
                 int sides=Math.Max(20,(int)(p.R*4));var c=new Vector3(p.X,Base,p.Z);on(Part.Curb,p.X,p.Z).Rod(c-Vector3.up*.1f,c+Vector3.up*.45f,p.R,p.R-.05f,sides);
