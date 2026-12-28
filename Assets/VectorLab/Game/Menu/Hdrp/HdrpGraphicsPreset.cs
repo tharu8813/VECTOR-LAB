@@ -124,6 +124,7 @@ namespace VectorLab.Game
                 data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)field]=true;
                 data.renderingPathCustomFrameSettings.SetEnabled(field,on);
             }
+            Feature(FrameSettingsField.DepthPrepassWithDeferredRendering,HdrpDaytimeRenderer.Knob("prepass",0)>0);
             bool traced=picture.RayTracing&&RayTracing;
             // Wet streets mirror what the camera sees; small computers do without.
             bool mirrored=!traced&&rain&&picture.AmbientOcclusion;
@@ -172,16 +173,16 @@ namespace VectorLab.Game
             float far=(low?140:reduced?280:HdrpDaytimeRenderer.Knob("shadowfar",700))*picture.Distance;shadows.maxShadowDistance.Override(far);
             // What may cast a shadow is picked by the shorter of this and the project's own distance, which is 150 m.
             QualitySettings.shadowDistance=far;
-            shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:4);
+            shadows.cascadeShadowSplitCount.Override(low?2:reduced?3:(int)HdrpDaytimeRenderer.Knob("cascades",4));
             shadows.cascadeShadowSplit0.Override((low?24:reduced?14:8)/far);shadows.cascadeShadowSplit1.Override((reduced?65:28)/far);shadows.cascadeShadowSplit2.Override(140/far);
             shadows.cascadeShadowBorder0.Override(.08f);shadows.cascadeShadowBorder1.Override(low?.2f:.08f);shadows.cascadeShadowBorder2.Override(reduced?.2f:.08f);shadows.cascadeShadowBorder3.Override(.2f);
-            smallShadows.maxShadowDistance.Override(Mathf.Min(far,130));smallShadows.cascadeShadowSplitCount.Override(2);smallShadows.cascadeShadowSplit0.Override(.22f);smallShadows.cascadeShadowBorder0.Override(.15f);smallShadows.cascadeShadowBorder1.Override(.3f);
+            smallShadows.maxShadowDistance.Override(Mathf.Min(far,HdrpDaytimeRenderer.Knob("aroundshadow",130)));smallShadows.cascadeShadowSplitCount.Override(2);smallShadows.cascadeShadowSplit0.Override(.22f);smallShadows.cascadeShadowBorder0.Override(.15f);smallShadows.cascadeShadowBorder1.Override(.3f);
             sky.cloudType.Override(0);sky.active=picture.Clouds==CloudStyle.Off;FairClouds=picture.Clouds!=CloudStyle.Off;tracing=traced;ShowMirror();
             RenderMaterials.Mirrors(!mirrored);
-            touch.active=picture.ContactShadows;touch.enable.Override(true);touch.sampleCount=picture.Shadows==DetailLevel.High?24:16;touch.thicknessScale.Override(.15f);
+            touch.active=picture.ContactShadows;touch.enable.Override(true);touch.sampleCount=picture.Shadows==DetailLevel.High?(int)HdrpDaytimeRenderer.Knob("touchsteps",24):16;touch.thicknessScale.Override(.15f);
             blur.active=picture.MotionBlur;rays.active=traced;reflections.active=traced||mirrored;
             glow.active=Bounced;glow.enable.Override(true);glow.fullResolutionSS.Override(picture.BounceLight==DetailLevel.High);
-            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?32:picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=true;
+            glow.maxRaySteps=picture.BounceLight==DetailLevel.Low?(int)HdrpDaytimeRenderer.Knob("glowsteps",32):picture.BounceLight==DetailLevel.Medium?64:96;glow.halfResolutionDenoiserSS=picture.BounceLight==DetailLevel.Low;glow.denoiserRadiusSS=.6f;glow.secondDenoiserPassSS=HdrpDaytimeRenderer.Knob("glowsecond",1)>0;
             reflections.enabled.Override(true);reflections.tracing.value=traced?RayCastingMode.RayTracing:RayCastingMode.RayMarching;
             // Fine enough that a house still throws its shadow at the end of the last step; the scene itself was made with only 512.
             SizeSunShadow(low?512:reduced?1024:(int)HdrpDaytimeRenderer.Knob("shadowmap",2048));

@@ -45,7 +45,16 @@ namespace VectorLab.Game.Traffic
         // Height of the driver's eyes.
         public double Eye=1.2;
         public TrafficDriver Driver;
-        public TrafficVector Forward=>TrafficVector.FromAngle(Heading);
+        public TrafficVector Forward
+        {
+            get
+            {
+                // Zero is left out: it has two signs, and the sine keeps them.
+                if(Heading==facingFor&&Heading!=0)return facing;
+                facingFor=Heading;return facing=TrafficVector.FromAngle(Heading);
+            }
+        }
+        private double facingFor=double.NaN;private TrafficVector facing;
         public TrafficVector Velocity=>Forward*Speed;
 
         // Lane the car is on or is moving into, and the distance of its centre along it.

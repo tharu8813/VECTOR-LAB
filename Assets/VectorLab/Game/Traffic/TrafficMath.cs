@@ -1,32 +1,38 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace VectorLab.Game.Traffic
 {
+    // The town works out millions of these each second, so every small step is put in place instead of being called.
     // Ground plane vector in metres. X is east (Unity x), Z is north (Unity z).
-    public readonly struct TrafficVector
+    public readonly struct TrafficVector:IEquatable<TrafficVector>
     {
         public readonly double X,Z;
-        public TrafficVector(double x,double z){X=x;Z=z;}
-        public double Length=>Math.Sqrt(X*X+Z*Z);
-        public double SquareLength=>X*X+Z*Z;
-        public TrafficVector Normalized{get{double l=Length;return l>1e-9?new TrafficVector(X/l,Z/l):new TrafficVector(0,1);}}
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public TrafficVector(double x,double z){X=x;Z=z;}
+        public double Length{[MethodImpl(MethodImplOptions.AggressiveInlining)]get=>Math.Sqrt(X*X+Z*Z);}
+        public double SquareLength{[MethodImpl(MethodImplOptions.AggressiveInlining)]get=>X*X+Z*Z;}
+        public TrafficVector Normalized{[MethodImpl(MethodImplOptions.AggressiveInlining)]get{double l=Length;return l>1e-9?new TrafficVector(X/l,Z/l):new TrafficVector(0,1);}}
         // Points to the left of this direction, seen from above.
-        public TrafficVector Left=>new TrafficVector(-Z,X);
-        public static TrafficVector operator +(TrafficVector a,TrafficVector b)=>new TrafficVector(a.X+b.X,a.Z+b.Z);
-        public static TrafficVector operator -(TrafficVector a,TrafficVector b)=>new TrafficVector(a.X-b.X,a.Z-b.Z);
-        public static TrafficVector operator *(TrafficVector a,double k)=>new TrafficVector(a.X*k,a.Z*k);
-        public static double Dot(TrafficVector a,TrafficVector b)=>a.X*b.X+a.Z*b.Z;
+        public TrafficVector Left{[MethodImpl(MethodImplOptions.AggressiveInlining)]get=>new TrafficVector(-Z,X);}
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static TrafficVector operator +(TrafficVector a,TrafficVector b)=>new TrafficVector(a.X+b.X,a.Z+b.Z);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static TrafficVector operator -(TrafficVector a,TrafficVector b)=>new TrafficVector(a.X-b.X,a.Z-b.Z);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static TrafficVector operator *(TrafficVector a,double k)=>new TrafficVector(a.X*k,a.Z*k);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static double Dot(TrafficVector a,TrafficVector b)=>a.X*b.X+a.Z*b.Z;
         // Positive when b points to the left of a.
-        public static double Cross(TrafficVector a,TrafficVector b)=>a.X*b.Z-a.Z*b.X;
-        public static TrafficVector Lerp(TrafficVector a,TrafficVector b,double t)=>a+(b-a)*t;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static double Cross(TrafficVector a,TrafficVector b)=>a.X*b.Z-a.Z*b.X;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static TrafficVector Lerp(TrafficVector a,TrafficVector b,double t)=>a+(b-a)*t;
         // Angle in radians, counter-clockwise from +X.
         public static TrafficVector FromAngle(double angle)=>new TrafficVector(Math.Cos(angle),Math.Sin(angle));
         public double Angle=>Math.Atan2(Z,X);
+        // Without these a comparison puts both on the heap first.
+        public bool Equals(TrafficVector o)=>X.Equals(o.X)&&Z.Equals(o.Z);
+        public override bool Equals(object o)=>o is TrafficVector v&&Equals(v);
+        public override int GetHashCode()=>X.GetHashCode()*397^Z.GetHashCode();
     }
 
     public static class TrafficMath
     {
-        public static double Clamp(double x,double low,double high)=>x<low?low:x>high?high:x;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]public static double Clamp(double x,double low,double high)=>x<low?low:x>high?high:x;
 
         // Shortest time to cover a distance from speed v at acceleration a, never above top.
         public static double TravelTime(double distance,double v,double a,double top)

@@ -207,7 +207,7 @@ namespace VectorLab.Game.Traffic
         // The way while there is an errand. Gives back how far the middle of the car is from where it has to stop.
         private double ErrandPath()
         {
-            var e=Errand;path.Clear();double offset=0;
+            var e=Errand;path.Clear();measured=false;double offset=0;
             if(e.Now==TrafficErrand.Phase.Ahead||e.Now==TrafficErrand.Phase.In)
             {
                 if(e.Now==TrafficErrand.Phase.Ahead)
