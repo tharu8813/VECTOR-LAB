@@ -245,6 +245,10 @@ internal static class Program
         yield return ("foot-jump",VectorLab.FootChecks.Jump);
         yield return ("bag",VectorLab.BagChecks.Run);
         yield return ("foot-body",VectorLab.FootChecks.Body);
+        yield return ("living-body",VectorLab.LivingBodyChecks.Body);
+        yield return ("living-body-pinned",VectorLab.LivingBodyChecks.Pinned);
+        yield return ("living-body-foot",VectorLab.LivingBodyChecks.Foot);
+        yield return ("living-body-town",VectorLab.LivingBodyChecks.Town);
         yield return ("foot-doors",VectorLab.FootChecks.Doors);
         yield return ("foot-town",VectorLab.FootChecks.Town);
         yield return ("foot-traffic",VectorLab.FootChecks.Traffic);
@@ -356,6 +360,7 @@ internal static class Program
         yield return ("town-entrances",VectorLab.VenueChecks.Entrances);
         yield return ("metro-train",VectorLab.MetroChecks.Train);
         yield return ("metro-walk",VectorLab.MetroChecks.Walk);
+        yield return ("metro-people",VectorLab.MetroChecks.People);
         yield return ("metro-sounds",VectorLab.MetroChecks.Sounds);
         yield return ("guide-words",VectorLab.TownGuideChecks.Words);
         yield return ("town-guide",VectorLab.TownGuideChecks.Ways);

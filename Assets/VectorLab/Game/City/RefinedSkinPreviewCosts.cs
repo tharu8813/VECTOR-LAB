@@ -36,6 +36,20 @@ namespace VectorLab.Research
             }
             cityAim=eye+way;
         }
+        // Other choices of the picture and other trial values for a while: name=value,@knob=value. What comes back takes them away again.
+        private List<Action> TryPicture(string parts)
+        {
+            var undo=new List<Action>();
+            foreach(string part in parts.Split(','))
+            {
+                int at=part.IndexOf('=');string key=part.Substring(0,at),text=part.Substring(at+1);
+                if(key[0]=='@'){string knob=key.Substring(1);PictureTrials.Try(knob,float.Parse(text,CultureInfo.InvariantCulture));undo.Add(()=>PictureTrials.Try(knob,null));continue;}
+                var own=typeof(Game.Menu.GraphicsOptions).GetField(char.ToUpperInvariant(key[0])+key.Substring(1));object was=own.GetValue(gameSettings.Picture);
+                object value=own.FieldType==typeof(bool)?(object)(text=="true"):own.FieldType.IsEnum?Enum.Parse(own.FieldType,text):float.Parse(text,CultureInfo.InvariantCulture);
+                own.SetValue(gameSettings.Picture,value);undo.Add(()=>own.SetValue(gameSettings.Picture,was));
+            }
+            return undo;
+        }
         private System.Collections.IEnumerator CompareCosts(string name,string trials)
         {
             yield return MeasureCost();yield return MeasureCost();var before=(double[])costSums.Clone();
@@ -44,15 +58,7 @@ namespace VectorLab.Research
                 int colon=trial.IndexOf(':');string called=trial.Substring(0,colon);var saved=new List<double>[4];for(int i=0;i<4;i++)saved[i]=new List<double>();double moved=0,basis=0;
                 for(int turn=0;turn<3;turn++)
                 {
-                    var undo=new List<Action>();
-                    foreach(string part in trial.Substring(colon+1).Split(','))
-                    {
-                        int at=part.IndexOf('=');string key=part.Substring(0,at),text=part.Substring(at+1);
-                        if(key[0]=='@'){string knob=key.Substring(1);PictureTrials.Try(knob,float.Parse(text,CultureInfo.InvariantCulture));undo.Add(()=>PictureTrials.Try(knob,null));continue;}
-                        var own=typeof(Game.Menu.GraphicsOptions).GetField(char.ToUpperInvariant(key[0])+key.Substring(1));object was=own.GetValue(gameSettings.Picture);
-                        object value=own.FieldType==typeof(bool)?(object)(text=="true"):own.FieldType.IsEnum?Enum.Parse(own.FieldType,text):float.Parse(text,CultureInfo.InvariantCulture);
-                        own.SetValue(gameSettings.Picture,value);undo.Add(()=>own.SetValue(gameSettings.Picture,was));
-                    }
+                    var undo=TryPicture(trial.Substring(colon+1));
                     ApplyPicture();QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;for(int i=0;i<24;i++)yield return null;
                     yield return MeasureCost();var with=(double[])costSums.Clone();
                     for(int i=undo.Count-1;i>=0;i--)undo[i]();ApplyPicture();QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;for(int i=0;i<24;i++)yield return null;

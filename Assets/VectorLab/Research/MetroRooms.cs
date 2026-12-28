@@ -108,7 +108,7 @@ namespace VectorLab.Research
             for(int i=0;i<2;i++){Round_(3.4f,.45f,i);}
             // Beside the red cabinet what belongs to it, and cameras that watch the edge.
             Put(19.7f,.01f,1);ghost=true;Model("Extinguisher",-.62f,.22f);Model("Alarm",-.62f,.01f,1.35f,null,1.3f);foreach(float x in new[]{2.4f,14.2f,25.4f,42.25f,W-1.2f}){Put(x,.012f,1);Model("Camera",0,0,3.15f);}ghost=false;
-            Person(11.7f,5.4f,ToStreet,TownPeople.Kind.Sit);Person(12.26f,6.15f,ToBack,TownPeople.Kind.Sit);Person(19.5f,6.15f,ToBack,TownPeople.Kind.Sit);Person(17.1f,1.5f,ToStreet,TownPeople.Kind.Look);PlatformOwn(edge);
+            PlatformOwn(edge);
         }
         // The tunnel between the stops: walls of concrete with lamps, pipes and rails, in pieces of some length each.
         public static List<(MapBuilder Mesh,Vector3 Middle)> Tunnel(MetroTrack t)

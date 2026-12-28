@@ -32,7 +32,7 @@ namespace VectorLab.Research
         // For checks and pictures: as if a car had done it.
         public void Strike(Person p,double speed,double mass)
         {
-            var f=TrafficVector.FromAngle(p.Heading);if(p.Act!=Act.None)End(p);Hurts(p,speed,mass,p.Position-f*2);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,speed*.75);Register(p,true);
+            var f=TrafficVector.FromAngle(p.Heading);if(p.Act!=Act.None)End(p);Hurts(p,speed,mass,p.Position-f*2);p.Doing=Doing.Down;p.Since=0;Fallen++;p.Velocity=f*Math.Min(7,speed*.75);Tumble(p,default,p.Velocity);Register(p,true);
         }
         private static void Heals(Person p)
         {

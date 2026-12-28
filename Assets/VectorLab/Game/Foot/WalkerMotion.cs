@@ -53,6 +53,8 @@ namespace VectorLab.Research
             stoop=-1.5+5*Part(1)*Part(1);chin=-3+6*Part(2);elbows=-1+4*Part(3);phase=Part(4)*20;
         }
         public void Reset(){ready=false;ease.Reset();stance.Reset();lean=bank=fright=0;}
+        // Moved by something else, a fall: what comes after begins from there.
+        public void Follow(Turn[] turns,Vector3 pelvis,double heading){ease.Reset();ease.Apply(turns,ref pelvis,0);stance.Reset();Facing=lastHeading=heading;spin=lean=bank=fright=limps=lastSpeed=shown=0;ready=wasDown=true;}
         // Which way the body is seen to face: into a turn and out of it, a moment behind the way it goes.
         public double Facing { get; private set; }
         private double spin;

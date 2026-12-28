@@ -104,24 +104,26 @@ namespace VectorLab.Research
             {
                 var gap=p.Position+push-footAt;
                 double distance=gap.Length;
-                if(distance<.53)
+                // A little further out than they touch, or a tub beside them keeps them just out of reach of this.
+                if(distance<.62)
                 {
                     var normal=distance>1e-5?gap.Normalized:TrafficVector.FromAngle(p.Heading).Left;
-                    var correction=normal*Math.Min(.53-distance,3*Dt);
+                    var correction=normal*Math.Max(0,Math.Min(.53-distance,3*Dt));
                     // Straight in front of somebody who stands they would wait for ever: round them, on the side they are on or else to
                     // the right, and on the other one where there is no room.
                     var way=p.WalkingIntent;double pace=way.Length;
                     if(p.Doing==Doing.Walk&&pace>.3&&TrafficVector.Dot(normal,way)<-.5*pace&&footPace.Length<.3)
                     {
                         way*=1/pace;var side=way.Left*(TrafficVector.Dot(gap,way.Left)>.02?1:-1);
-                        if(!Stands(p.Position+side*.35))side=side*-1;if(Stands(p.Position+side*.35))correction+=side*(.45*Dt);
+                        // The side with room beside the one who stands, so that they do not turn back half way.
+                        bool here=Stands(footAt+side*.56),there=Stands(footAt-side*.56);if(here!=there){if(there)side=side*-1;}else if(!Stands(p.Position+side*.35))side=side*-1;if(Stands(p.Position+side*.35))correction+=side*(.45*Dt);
                     }
                     var target=p.Position+push+correction;
                     if(p.Doing!=Doing.Walk||SpatialCity.Curb(target.X,target.Z,out _,out _)<=-.3)
                     {
                         push+=correction;
                         double closing=TrafficVector.Dot(p.Velocity,normal);
-                        if(closing<0)p.Velocity-=normal*closing;
+                        if(closing<0&&distance<.53)p.Velocity-=normal*closing;
                     }
                 }
             }

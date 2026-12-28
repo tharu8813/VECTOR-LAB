@@ -181,7 +181,8 @@ namespace VectorLab.Research
             {
                 var m=RoomOf(h,side,s);if(m.Fit==ShopRooms.Fit.Lobby||m.Fit==ShopRooms.Fit.Vacant||d.Next()<.25f)continue;
                 float third=(m.R-m.L)/3,g0=m.DoorLeft?m.L+third+.4f:m.L+.3f,g1=m.DoorLeft?m.R-.3f:m.R-third-.4f;bool taken=false;foreach(var o in outside)taken|=o.Side==side&&Math.Abs(o.Plane-plane)<1&&o.A1>g0-.1f&&o.A0<g1+.1f;
-                var spot=P((g0+g1)*.5f,.4f,0);if(taken||g1-g0<1||SpatialCityStation.Clear(spot.x,spot.z))continue;var along=side<2?Vector3.forward:Vector3.right;float mid=(g0+g1)*.5f;
+                var spot=P((g0+g1)*.5f,.4f,0);// Not where another house was put right before the window.
+                foreach(var o in houses)taken|=o!=h&&o.Solid&&spot.x>o.X0&&spot.x<o.X1&&spot.z>o.Z0&&spot.z<o.Z1;if(taken||g1-g0<1||SpatialCityStation.Clear(spot.x,spot.z))continue;var along=side<2?Vector3.forward:Vector3.right;float mid=(g0+g1)*.5f;
                 switch(m.Fit)
                 {
                     case ShopRooms.Fit.Food:case ShopRooms.Fit.Pub:case ShopRooms.Fit.Cafe:case ShopRooms.Fit.Snacks:case ShopRooms.Fit.Sushi:case ShopRooms.Fit.Bakery:

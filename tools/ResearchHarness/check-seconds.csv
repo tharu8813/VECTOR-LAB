@@ -409,6 +409,11 @@ citizens-doors,14.0,14.0
 citizens-share,40.0,40.0
 citizens-commute,15.0,15.0
 metro-train,6.0,6.0
+metro-people,9.0,9.0
 metro-walk,3.0,3.0
 metro-sounds,3.0,3.0
 town-entrances,8.0,8.0
+living-body,4.0,4.0
+living-body-pinned,10.0,10.0
+living-body-foot,3.0,3.0
+living-body-town,8.0,8.0

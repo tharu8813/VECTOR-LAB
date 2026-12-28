@@ -177,7 +177,8 @@ namespace VectorLab.Game
             // The curve of a camera and not that of a cinema: greys stay neutral, white walls get white and the sky keeps its blue.
             curve=cloudProfile.Add<Tonemapping>();curve.mode.Override(TonemappingMode.Custom);curve.toeStrength.Override(Knob("toe",.42f));curve.toeLength.Override(Knob("toelength",.42f));curve.shoulderStrength.Override(Knob("shoulder",.72f));
             curve.shoulderLength.Override(Knob("shoulderlength",2.2f));curve.shoulderAngle.Override(Knob("shoulderangle",.25f));curve.gamma.Override(1);split=cloudProfile.Add<SplitToning>();AirAndFilm.Begin();
-            corners.intensity.Override(Knob("vignette",.16f));corners.smoothness.Override(.5f);grain.type.Override(FilmGrainLookup.Medium1);grain.response.Override(.8f);
+            // Hardly any: with more of it a wall grew a fifth darker on its way from the middle of the picture to its edge.
+            corners.intensity.Override(Knob("vignette",.06f));corners.smoothness.Override(.5f);grain.type.Override(FilmGrainLookup.Medium1);grain.response.Override(.8f);
             cloudVolume=new GameObject("Clouds").AddComponent<Volume>();cloudVolume.isGlobal=true;cloudVolume.priority=9;cloudVolume.sharedProfile=cloudProfile;
             closedProfile=ScriptableObject.CreateInstance<VolumeProfile>();closedProfile.Add<VisualEnvironment>().cloudType.Override((int)CloudType.CloudLayer);
             closedVolume=new GameObject("Closed sky").AddComponent<Volume>();closedVolume.isGlobal=true;closedVolume.priority=25;closedVolume.sharedProfile=closedProfile;

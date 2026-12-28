@@ -2027,12 +2027,14 @@ namespace VectorLab.Research
         private const int TailLampPanel=5,HeadLampPanel=6;
         private Material windowMaterial;
         private float TailGlow=>lastBrake>.02f||powertrain.BrakeTorque>1?2.5f:HeadlightsOn?.45f:0;
+        // What the lamps of this picture were given. The next tick, begun beside the drawing, may already want something else.
+        private float tailShown;
         private void UpdateLamps()
         {
-            carView?.Lamps(TailGlow,HeadlightGlow,lampWorks);carView?.Backlight(HeadlightsOn?1:0);
+            tailShown=TailGlow;carView?.Lamps(tailShown,HeadlightGlow,lampWorks);carView?.Backlight(HeadlightsOn?1:0);
             if(sedanMaterials!=null&&sedanMaterials.Length>HeadLampPanel)
             {
-                float tail=TailGlow*Mathf.Max(lampWorks[2],lampWorks[3]);
+                float tail=tailShown*Mathf.Max(lampWorks[2],lampWorks[3]);
                 RenderMaterials.SetGlow(sedanMaterials[TailLampPanel],new Color(tail,tail*.05f,tail*.03f));
                 float head=HeadlightGlow*(lampWorks[0]+lampWorks[1])*.5f;
                 RenderMaterials.SetGlow(sedanMaterials[HeadLampPanel],new Color(head,head*.95f,head*.86f));
@@ -2411,7 +2413,7 @@ namespace VectorLab.Research
                 frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();
                 var result=RenderCapture.Save(frame,path);
-                if(RenderMaterials.IsHdrp&&Mathf.Abs(TailLampMaterial.GetColor("_EmissiveColor").r-TailGlow)>.01f)
+                if(RenderMaterials.IsHdrp&&Mathf.Abs(TailLampMaterial.GetColor("_EmissiveColor").r-tailShown)>.01f)
                     throw new InvalidOperationException("Tail lamp material does not glow");
                 string pipeline=RenderMaterials.IsHdrp?"HDRP":RenderMaterials.IsUrp?"URP":"Built-in";
                 string summary=FormattableString.Invariant($"{path} | {frame.width}x{frame.height} | luminance {result.MeanLuminance:F1} | scene {result.SceneLuminance:F1} | {result.Look} | pipeline {pipeline} | eye {eyes.Offset:F2} EV on {seenBrightness:F3}");

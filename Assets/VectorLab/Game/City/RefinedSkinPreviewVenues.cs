@@ -168,7 +168,7 @@ namespace VectorLab.Research
         private GameObject tray;
         private readonly List<Transform> dishes=new List<Transform>();
         private readonly Dictionary<TownItem.Look,Mesh> foodMeshes=new Dictionary<TownItem.Look,Mesh>();
-        private Mesh trayMesh,spoonMesh,cartMesh,flapMesh,bagMesh;
+        private Mesh trayMesh,spoonMesh,cartMesh,bagMesh;
         private readonly Mesh[] televisionMeshes=new Mesh[4];
         private bool OrderOpen=>order!=null&&order.Now!=TownOrder.State.Eaten;
         private void OrderPanel(TownItem[] menu,string title,Indoor.Thing at,bool table,Action end=null)
@@ -516,23 +516,6 @@ namespace VectorLab.Research
         // ---- Station ----
 
         private bool ticket;
-        private readonly GameObject[] flaps=new GameObject[3];
-        private readonly StaticBoxContact[] flapBoxes=new StaticBoxContact[3];
-        private void CloseGates()
-        {
-            var r=indoor.Rooms[0];indoor.Shut.Clear();if(flapMesh==null){var b=new Inks();b.Box(16,-.02f,.02f,.55f,.95f,-.33f,.33f);flapMesh=b.Make("Gate");}
-            for(int i=0;i<3;i++){float z=3.475f+i*.95f;var p=r.At(3.6f,z);bool alongX=Math.Abs(r.Right.x)>.5f;float hx=alongX?.05f:.36f,hz=alongX?.36f:.05f;flapBoxes[i]=new StaticBoxContact(new Vector3(p.x-hx,p.y,p.z-hz),new Vector3(p.x+hx,p.y+1.1f,p.z+hz));indoor.Shut.Add(flapBoxes[i]);if(flaps[i]!=null)Destroy(flaps[i]);flaps[i]=RoomThing("Gate",flapMesh);flaps[i].transform.localPosition=p;flaps[i].transform.localRotation=Quaternion.LookRotation(r.Into);}
-        }
-        private void Gate(Indoor.Thing t,bool inwards)
-        {
-            if(inwards&&!ticket)
-            {
-                if(transitCard<Fare){Toast(UiIcon.Warning,transitCard<0?Say("승차권이나 교통카드가 필요합니다","You need a ticket or a transit card"):Say("교통카드 잔액이 부족합니다 · ","Not enough on your card · ")+Won(transitCard));TrainNoise(TrainSounds.Noise.Refused,.30f);return;}
-                transitCard-=Fare;ticket=true;ticketUsed=false;Toast(UiIcon.Mark,Say("교통카드 ","Transit card ")+Won(Fare)+Say("  ·  잔액 ","  ·  left ")+Won(transitCard));
-            }
-            var r=indoor.Rooms[0];r.Local(t.At.x,t.At.z,out float x,out float z);int k=t.Arg;if(k>2)k=2;indoor.Shut.Remove(flapBoxes[k]);if(flaps[k]!=null)flaps[k].SetActive(false);TrainNoise(TrainSounds.Noise.Gate,.42f);var over=r.At(inwards?2.6f:4.7f,z);var face=r.Turn(inwards?Vector3.left:Vector3.right);
-            WalkAlong(face,()=>{if(inwards)ticketUsed=true;else{ticket=false;ticketUsed=false;}if(!indoor.Shut.Contains(flapBoxes[k]))indoor.Shut.Add(flapBoxes[k]);if(flaps[k]!=null)flaps[k].SetActive(true);},over);
-        }
         private bool ticketUsed;
         // A card one fills with money and holds to the gate; below zero for those who have none.
         private const int Fare=1500,CardPrice=3000,CardMost=200000;
@@ -744,7 +727,7 @@ namespace VectorLab.Research
         }
         private void ForgetVenues()
         {
-            houses.Clear();indoor=null;drive=null;order=null;foreach(var g in venueThings)if(g!=null)Destroy(g);venueThings.Clear();tray=heldThing=cart=driveBag=null;ForgetMetro();for(int i=0;i<4;i++)televisions[i]=null;for(int i=0;i<3;i++)flaps[i]=null;trayAt=TrayAt.None;queueNumber=0;queueHouse=orderHouse=null;
+            houses.Clear();indoor=null;drive=null;order=null;foreach(var g in venueThings)if(g!=null)Destroy(g);venueThings.Clear();tray=heldThing=cart=driveBag=null;ForgetMetro();for(int i=0;i<4;i++)televisions[i]=null;ForgetGates();trayAt=TrayAt.None;queueNumber=0;queueHouse=orderHouse=null;
         }
     }
 }

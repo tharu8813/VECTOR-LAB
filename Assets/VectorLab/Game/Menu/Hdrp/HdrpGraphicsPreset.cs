@@ -28,9 +28,11 @@ namespace VectorLab.Game
         // Whether lamps and the sun light up the mist.
         public static bool Shafts=>Mist!=DetailLevel.Off;
         public static DetailLevel Mist { get; private set; }
-        // How many lamps of the map throw shadows, and the camera they are chosen for.
+        // How many lamps of the map throw shadows, and the camera of the game.
         public static int ShadowLamps { get; private set; }
         public static Camera Eye { get; private set; }
+        // Where the player is: the car, or whoever walks.
+        public static Vector3 Middle { get; private set; }
         // Whether the picture goes through the film: with the glow, as both are what a lens does.
         public static bool Filmed { get; private set; }
         private MotionBlur blur;
@@ -38,7 +40,7 @@ namespace VectorLab.Game
         private GlobalIllumination glow;
         private readonly HdrpSurroundings around=new HdrpSurroundings();
         private readonly GroundMist mist=new GroundMist();
-        public void Surround(Vector3 at,float dt){FilterMoving();around.Follow(at,dt);mist.Follow(at,dt);}
+        public void Surround(Vector3 at,float dt){Middle=at;FilterMoving();around.Follow(at,dt);mist.Follow(at,dt);}
         // The filter over time in a version that keeps up with moving things: VectorLabMovingFilter.compute. The pipeline makes its own when
         // it is first needed and has no option for another one. -vector-own-filter leaves it in place, for comparing.
         private RenderPipeline filtered;private bool filterFailed;
