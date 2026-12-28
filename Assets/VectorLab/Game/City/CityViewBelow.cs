@@ -16,13 +16,18 @@ namespace VectorLab.Research
         private const float StreetLowest=-3;
         // For comparing: -vector-town-below draws it all the same.
         private readonly bool deepOff=Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-town-below")>=0;
-        private const int VeilsAtOnce=1500;
+        // So many things a picture: the town has tens of thousands, and all of them at once would be felt on the stairs.
+        private const int VeilsAtOnce=1500,BackAtOnce=4000;
         private readonly List<Renderer> veiled=new List<Renderer>();
-        private int veiledTo;
+        // What has not been looked at yet on the way down.
+        private readonly Stack<Transform> unseen=new Stack<Transform>();
+        private readonly HashSet<Transform> spared=new HashSet<Transform>();
         // Does the town rest?
         public bool Deep{get;private set;}
         // How many things of the town are not drawn now.
-        public int Veiled=>veiledTo;
+        public int Veiled=>veiled.Count;
+        // How many of those who ride or wait are not drawn because of it; none, for the check.
+        public int PassengersVeiled{get{int n=0;foreach(var d in passengers.Values)if(d.Root!=null)foreach(var r in d.Root.GetComponentsInChildren<Renderer>(true))if(r.forceRenderingOff)n++;return n;}}
         // Everything that is drawn of town and stations, for the check.
         public Renderer[] Town=>root.transform.parent.GetComponentsInChildren<Renderer>(true);
         private void ShowDeep(Vector3 eye,bool jump)
@@ -30,27 +35,27 @@ namespace VectorLab.Research
             bool deep=!deepOff&&eye.y<(Deep?DeepTo:DeepFrom);
             if(deep!=Deep)
             {
-                Deep=deep;
-                // Down again before all was back: what is left of the last time goes on being hidden.
-                if(deep)Gather();
+                Deep=deep;unseen.Clear();
+                if(deep)foreach(Transform part in root.transform.parent)unseen.Push(part);
                 // The figures have walked on meanwhile: their feet start anew.
                 else foreach(var d in people)d.Moving=false;
             }
-            int most=jump?int.MaxValue:VeilsAtOnce;
-            if(Deep)for(;veiledTo<veiled.Count&&most-->0;veiledTo++){var r=veiled[veiledTo];if(r!=null)r.forceRenderingOff=true;}
-            else if(veiledTo>0){for(;veiledTo>0&&most-->0;){var r=veiled[--veiledTo];if(r!=null)r.forceRenderingOff=false;}if(veiledTo==0)veiled.Clear();}
+            // As long in seconds where pictures come slowly.
+            int most=jump?int.MaxValue:(int)((Deep?VeilsAtOnce:BackAtOnce)*Mathf.Max(1,Time.unscaledDeltaTime*100));
+            if(Deep){if(unseen.Count>0)Veil(most);}
+            else for(;veiled.Count>0&&most-->0;){var r=veiled[veiled.Count-1];veiled.RemoveAt(veiled.Count-1);if(r!=null)r.forceRenderingOff=false;}
         }
-        private void Gather()
+        private void Veil(int most)
         {
-            var hidden=new HashSet<Renderer>();for(int i=0;i<veiledTo;i++)hidden.Add(veiled[i]);
             // Those who wait for a train come down the stairs and are seen again. Stairs and passages belong to the stations; the far ones
-            // sleep, and what sleeps does not always know where it lies.
-            var riders=new HashSet<Transform>();foreach(var d in passengers.Values)if(d.Root!=null)riders.Add(d.Root.transform);foreach(var ways in new[]{stairways,passages})if(ways!=null)foreach(var g in ways)if(g!=null)riders.Add(g.transform);
-            veiled.RemoveRange(veiledTo,veiled.Count-veiledTo);float lowest=root.transform.position.y+StreetLowest;
-            foreach(var r in root.transform.parent.GetComponentsInChildren<Renderer>(true))
+            // sleep, and what sleeps does not always know where it lies. Asked anew each time: somebody may have come meanwhile.
+            spared.Clear();foreach(var d in passengers.Values)if(d.Root!=null)spared.Add(d.Root.transform);foreach(var ways in new[]{stairways,passages})if(ways!=null)foreach(var g in ways)if(g!=null)spared.Add(g.transform);
+            float lowest=root.transform.position.y+StreetLowest;
+            while(unseen.Count>0&&most-->0)
             {
-                if(hidden.Contains(r)||r.bounds.min.y<lowest)continue;bool rides=false;for(var t=r.transform;t!=null&&t!=root.transform&&!rides;t=t.parent)rides=riders.Contains(t);
-                if(!rides)veiled.Add(r);
+                var t=unseen.Pop();if(t==null||spared.Contains(t))continue;
+                if(t.TryGetComponent<Renderer>(out var r)&&!r.forceRenderingOff&&r.bounds.min.y>=lowest){r.forceRenderingOff=true;veiled.Add(r);}
+                for(int i=t.childCount-1;i>=0;i--)unseen.Push(t.GetChild(i));
             }
         }
     }

@@ -89,7 +89,9 @@
 - 사고가 나면 주위 사람들이 돌아보고 모이고, 잠시 뒤 흩어집니다. 다친 사람은 곁에서 돌봐 주는 사람과 있다가 스스로 일어나 갑니다.
 - 움직일 수 없는 차가 있으면 누군가 견인차를 부르고, 견인차가 정비소로 옮깁니다.
 - 작은 사고면 상대 운전자가 내려 항의합니다. 합의금을 내거나 무시할 수 있습니다. 무시하면 상대가 화를 내고 자기 차로 돌아가 떠납니다.
-- 신고한 곳에 아무 일이 없으면 확인하고 돌아갑니다. 차가 모두 나가 있으면 먼저 일을 마친 차가 옵니다. 길이 막혀 들어갈 수 없으면 가까운 곳에 세우고 걸어옵니다.
+- 신고한 곳에 아무 일이 없으면 확인하고 돌아갑니다. 차가 모두 나가 있으면 먼저 일을 마친 차가 옵니다. 길이 막혀 들어갈 수 없으면 가까운 곳에 세우고 걸어옵니다. 궁이나 공원처럼 길이 닿지 않는 안쪽에서 부르면 175 m까지 걸어옵니다.
+- 길에 세워 둔 내 차처럼 움직이지 않는 것 뒤에서 택시가 25초 넘게 막히고 부른 사람이 45 m 안에 있으면, 택시는 그 자리에서 태웁니다.
+- 견인차는 자신과 사고 차 사이에 다른 차가 서 있으면 그 차가 떠날 때까지 기다렸다가 끕니다.
 
 ## 검사
 
@@ -102,7 +104,7 @@ dotnet run --project tools/ResearchHarness -c Release -- --check phone-os
 빌드한 게임에서는 가상 게임패드로 휴대폰을 조작하며 사진을 남깁니다. 마지막 값은 `apps`, `rides`, `claim` 중 하나이고 셋을 동시에 실행할 수 있습니다.
 
 ```
-VectorLab.exe -vector-render-png end.png -vector-render-city 1 -vector-render-seoul -vector-render-city-phone <폴더> apps
+VectorLab.exe -vector-car Gourami -vector-render-png end.png -vector-render-city 1 -vector-render-seoul -vector-render-city-phone <폴더> apps
 ```
 
 ## 알려진 한계

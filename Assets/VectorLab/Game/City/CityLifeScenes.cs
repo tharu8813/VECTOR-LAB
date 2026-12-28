@@ -184,7 +184,7 @@ namespace VectorLab.Research
                 if(c.Lane<0&&!Finds(c,c.Goal,70)&&!FindsRoad(c,c.Goal,90,0)&&!Finds(c,c.Goal,260)){c.Lane=-1;return false;}
                 var l=World.Network.Lanes[c.Lane];TrafficErrand way=null;double was=b.LaneDistance,pace=b.Speed,off=30;b.LaneDistance=b.Speed=0;foreach(var h in Halts(c.Car,l)){double d=Math.Abs(h.Middle-c.S);if(d<off&&Room(h.Stop)){off=d;way=WayTo(h);}}b.LaneDistance=was;b.Speed=pace;
                 for(int k=0;k<9&&way==null;k++){double s=c.S+(k%2==0?k:-k-1)*4;if(s>12&&s<l.Length-13&&Room(l.PointAt(s)))way=InLane(l,s);}
-                if(way!=null){way.Asked=true;b.Driver.Stands(way);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;return true;}
+                if(way!=null){/* A body would pull it back to where it was. */Retire(c.Car);way.Asked=true;b.Driver.Stands(way);c.Car.Before=b.Position;c.Car.HeadingBefore=b.Heading;return true;}
                 c.Shut.Add((c.Lane,(int)(c.S/8)));c.Lane=-1;
             }
             return false;
@@ -232,6 +232,8 @@ namespace VectorLab.Research
                     // Who did not get to the kerb stops where they are; with the car of the player only in the lane on the outside.
                     double walk=62+Math.Min(t.Misses,2)*16;if((t.Misses>0||World.Time>t.Since+50)&&(car.Body.Position-goal).Length<walk&&car.Body.Driver.Free&&car.Body.Lane>=0&&(car.Body.Lane!=t.Lane||car.Body.LaneDistance>t.S-14)){var here=World.Network.Lanes[car.Body.Lane];double s=car.Body.LaneDistance+car.Body.Speed*car.Body.Speed/5+15.5;if(!here.IsConnector&&(t==Cab||here.Right<0)&&s<here.Length-13&&(here.PointAt(s)-goal).Length<walk)car.Body.Driver.Send(InLane(here,s));}
                 }
+                // Behind something that does not move, such as the car of the player in the street, and near enough: here.
+                if(t==Cab&&car.Body.Driver.Errand?.Now!=TrafficErrand.Phase.Stay&&car.Body.Speed<.2&&car.Body.StoppedTime>25&&(car.Body.Position-goal).Length<45)StopsHere(t);
                 if(t.Lane<0)continue;if(!PullsIn(t,true,out bool missed)){if(missed)t.Lane=-1;car.Body.Works=false;continue;}car.Body.Works=!car.Body.Aside;
                 if(t==Cab){t.Now=t.Now==Ride.Rides?Ride.There:Ride.Waits;t.Until=World.Time+240;}else{t.Now=Ride.There;hands=GivesBack(t).GetEnumerator();}
             }
