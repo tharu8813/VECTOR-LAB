@@ -236,12 +236,29 @@ namespace VectorLab.Research
                     foreach(int pick in new[]{0,1})
                     {
                         var w=ways[pick];var s=w.Station;var e=w.Exits[pick==0?1:0];string tag=(pick==0?"a":"b");Appear(e.At(.4f,-6),e.Into);high=footY;yield return Wait(2.5f);yield return Picture(tag+"-0-street");
-                        var way=new System.Collections.Generic.List<Vector3>();var bends=w.WayIn(e,.3f);foreach(var p in bends)way.Add(s.At(p.x,p.z));way.Insert(2,e.At(.3f,4.6f));way.Add(s.At(8.2f,2.4f));yield return Legs(way,tag+"-1-down",new[]{1,2,3,4,5,6,7});
+                        var way=new System.Collections.Generic.List<Vector3>();var bends=w.WayIn(e,.3f);foreach(var p in bends)way.Add(s.At(p.x,p.z));way.Insert(2,e.At(.3f,4.6f));way.Add(s.At(11f,2.4f));yield return Legs(way,tag+"-1-down",new[]{1,2,3,4,5,6,7});
                         yield return Wait(.6f);MenuCheckRequire(indoor?.Site==s&&inRoom==0,"In the hall on foot");MenuCheckRequire(cityView.HallShown(s),"The hall is there");yield return Picture(tag+"-2-hall");footCamera.Turn(70,0);yield return Wait(.3f);yield return Picture(tag+"-2-shops");
                         var up=w.Exits[w.Exits.Count-1];way.Clear();bends=w.WayIn(up,-.3f);for(int i=bends.Count-1;i>=0;i--)way.Add(s.At(bends[i].x,bends[i].z));yield return Legs(way,tag+"-3-up",new[]{0,1,2,3,4});yield return Wait(.5f);MenuCheckRequire(footY>-.1&&WayDown==0&&indoor?.Site!=s,"In the street again: "+footY.ToString("F2"));yield return Picture(tag+"-4-street");
                     }
                     MenuCheckRequire(!black,"It never turns black on the way");MenuCheckRequire(drop<.45f,"No jump on the way: "+drop.ToString("F2")+" m");
                     var o=ways[1].Exits[0];var side_=o.At(9,-6);cityEye=transform.TransformPoint(new Vector3(side_.x,7,side_.z));cityAim=transform.TransformPoint(o.At(0,3));cityFixed=true;cameraSnap=true;yield return Wait(.6f);yield return Picture("9-from-above");cityFixed=false;
+                }
+                else if(part=="passengers")
+                {
+                    // The gates from both sides, and people at whatever they do in a station, seen from a few steps away.
+                    var s=SpatialCityEntrances.Ways[0].Station;var home=HouseOf(s);var hall=home.Rooms[0];void Stand(Indoor.Room r,float x,float z,float tx,float tz,float down){Appear(r.At(x,z),(r.At(tx,tz)-r.At(x,z)).normalized);footCamera.Turn(0,down);}
+                    Stand(hall,12,3.4f,7,5,4);yield return Wait(4);yield return Picture("01-gates");Stand(hall,3.2f,10.5f,7,4.6f,6);yield return Wait(1);yield return Picture("02-gates-behind");Stand(hall,8.9f,4.0f,7,4.9f,20);yield return Wait(.6f);yield return Picture("03-gate-near");Stand(hall,15,5.5f,24,12,4);yield return Wait(1.5f);yield return Picture("04-hall");
+                    for(float end=Time.unscaledTime+12;Time.unscaledTime<end&&!Array.Exists(gateOpen,o=>o>.9f);)yield return null;Stand(hall,9.6f,7.0f,7,4.4f,12);yield return Wait(.3f);for(float end=Time.unscaledTime+20;Time.unscaledTime<end&&!Array.Exists(gateOpen,o=>o>.9f);)yield return null;yield return Picture("05-gate-open");
+                    foreach(var what in new[]{MetroLife.Does.Ticket,MetroLife.Does.TopUp,MetroLife.Does.Ask,MetroLife.Does.Order,MetroLife.Does.Meal,MetroLife.Does.Coffee,MetroLife.Does.Wash,MetroLife.Does.Toilet,MetroLife.Does.Browse,MetroLife.Does.Bench})for(int level=0;level<2;level++)
+                    {
+                        if(level==1&&what!=MetroLife.Does.Bench)continue;MetroLife.Rider who=null;int stop=metro.Stop(s);Stand(level==0?hall:home.Rooms[1],level==0?20:8,level==0?6:4,level==0?30:20,level==0?9:4,4);
+                        for(float end=Time.unscaledTime+40;Time.unscaledTime<end&&who==null;){foreach(var p in metroLife.People)if(!p.Aboard&&p.Now!=MetroLife.State.Gone&&p.Stop==stop&&p.Level==level&&p.At==what&&(p.Seat>=1||what!=MetroLife.Does.Meal&&what!=MetroLife.Does.Coffee&&what!=MetroLife.Does.Bench)){who=p;break;}yield return null;}
+                        MenuCheckRequire(who!=null,"Somebody at "+what);if(who==null)continue;var r=home.Rooms[level];
+                        // From beside them, where there is room for the eye.
+                        float best=-1;Vector3 eye=default;for(int i=0;i<16;i++){double a=who.Heading+(i-8)*Math.PI/8;foreach(float far in new[]{2.4f,1.8f}){var q=r.At((float)(who.X+Math.Cos(a)*far),(float)(who.Z+Math.Sin(a)*far));if(!r.Holds(q.x,q.z,-.3f)||!home.Free(q.x,q.z,r.Corner.y,.3))continue;float score=1-Math.Abs(Math.Abs(i-8)-4)*.1f+far*.1f;if(score>best){best=score;eye=q;}}}
+                        var at=r.At((float)who.X,(float)who.Z);if(best<0)eye=r.At((float)who.X-2,(float)who.Z);Appear(eye,(at-eye).normalized);footCamera.Turn(0,10);yield return Wait(.9f);yield return Picture("1"+(int)what+"-"+what+(level==1?"-platform":""));
+                    }
+                    var low=home.Rooms[1];Stand(low,5,6.5f,30,6,5);SetTrain(metro.Stop(s),metro.Round-22);yield return Wait(4);yield return Picture("30-platform");Stand(low,low.W*.5f,2.4f,low.W*.5f+12,8,5);yield return Wait(.6f);yield return Picture("31-platform");Stand(low,9,3,2,10,5);yield return Wait(3);yield return Picture("32-waiting");
                 }
                 else if(part=="concourse")
                 {

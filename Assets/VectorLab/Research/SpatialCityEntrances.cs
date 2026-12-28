@@ -14,7 +14,7 @@ namespace VectorLab.Research
         // From the front of a plot to the hall behind the stairs that begin there.
         public const float Behind=1+End+Wide;
         // Where the front wall of a hall is open to the passage, from its left corner.
-        public const float OpenFrom=4.6f,OpenTo=30;
+        public const float OpenFrom=8.2f,OpenTo=30;
         public sealed class Entrance
         {
             // The middle of the roof, the way it opens, and the number on its post.

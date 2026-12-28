@@ -10,7 +10,8 @@ namespace VectorLab
     {
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Metro: "+message);}
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
-        public static void Run(){Track();Times();Life();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Track();Times();Life();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        public static void Run(){Track();Times();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Track();Times();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        public static void People(){Life();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Life();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
         // Every train keeps to the track and to its times, and its doors open only where it stands.
         private static void Times()
         {
@@ -33,18 +34,20 @@ namespace VectorLab
         // A quarter of an hour among the passengers.
         private static void Life()
         {
-            var t=MetroTrack.Current;var life=new MetroLife(t,0);var houses=new Indoor[t.Stops.Length];for(int i=0;i<t.Stops.Length;i++){houses[i]=new Indoor(t.Stops[i]);houses[i].ShutDoors(false);}var last=new Dictionary<MetroLife.Rider,(bool,double,double,double)>();double longest=0,close=99;int inside=0,looks=0,most=0;string bad="";var walls=new Dictionary<string,int>();
+            var t=MetroTrack.Current;var clock=System.Diagnostics.Stopwatch.StartNew();var life=new MetroLife(t,0);double ready=clock.Elapsed.TotalMilliseconds;var houses=new Indoor[t.Stops.Length];for(int i=0;i<t.Stops.Length;i++){houses[i]=new Indoor(t.Stops[i]);houses[i].ShutDoors(false);}var last=new Dictionary<MetroLife.Rider,(bool,double,double,double)>();double longest=0,close=99;int inside=0,looks=0,most=0;string bad="";var walls=new Dictionary<string,int>();string leap="";int hall=0,below=0,many=0,sits=0,stands=0,talks=0,waits=0;clock.Restart();
             const double dt=1/60.0;for(int k=0;k<Math.Max(900,t.Loop*3)*60;k++)
             {
                 double time=k*dt;life.Step(dt,time);
                 foreach(var p in life.People)
                 {
-                    if(p.Now==MetroLife.State.Gone){last.Remove(p);continue;}if(last.TryGetValue(p,out var q)&&q.Item1==p.Aboard){double step=Math.Sqrt((p.X-q.Item2)*(p.X-q.Item2)+(p.Z-q.Item3)*(p.Z-q.Item3));longest=Math.Max(longest,step);}
+                    if(p.Now==MetroLife.State.Gone){last.Remove(p);continue;}if(last.TryGetValue(p,out var q)&&q.Item1==p.Aboard){double step=Math.Sqrt((p.X-q.Item2)*(p.X-q.Item2)+(p.Z-q.Item3)*(p.Z-q.Item3));if(step>longest){longest=step;leap=F($"{p.Now} {p.At} {p.Level} {p.X:F1} {p.Z:F1} seat {p.Seat:F1}");}}
                     else if(last.ContainsKey(p)){int stop=p.Aboard?t.Stop(t.Stops[p.Stop]):p.Stop;Require(MetroLine.Open(t.Since(stop,time))>.7,F($"Through shut doors at {time:F1} s: {MetroLine.Open(t.Since(stop,time)):F2}"));}
                     last[p]=(p.Aboard,p.X,p.Z,0);if(k%30!=0)continue;
                     if(p.Aboard){Require(Math.Abs(p.X)<MetroLine.Car*.5-.3&&p.Z<MetroLine.Half-.1&&p.Z>-MetroLine.Half-.4,F($"In the car: {p.X:F2} {p.Z:F2} {p.Now}"));continue;}
                     // Nobody walks through walls, benches or pillars.
-                    looks++;var house=houses[p.Stop];float up=life.Height(p,p.X,p.Z);var at=t.Stops[p.Stop].At((float)p.X,(float)p.Z,t.Stops[p.Stop].LevelY(1)+up);if(p.Z<.2)
+                    if(p.Level==0&&!p.OnStairs)hall++;else below++;if(p.Now==MetroLife.State.Wait||p.Now==MetroLife.State.Queue){waits++;if(p.Seat>.9)sits++;else if(p.Speed<.05)stands++;if(p.Chats)talks++;}
+                    // Whoever sits, or stands in a closet, is where the furniture is.
+                    if(p.Seat>0)continue;looks++;var house=houses[p.Stop];float up=life.Height(p,p.X,p.Z);var at=t.Stops[p.Stop].At((float)p.X,(float)p.Z,t.Stops[p.Stop].LevelY(1)+up);if(p.Z<.2)
                     {
                         // On the way from the street and back they keep to the stairs and the passages.
                         var way=SpatialCityEntrances.Of(t.Stops[p.Stop]);bool on=way.Holds(at.x,at.z,.05f)||p.Z>-.1&&p.X>SpatialCityEntrances.OpenFrom-.1&&p.X<SpatialCityEntrances.OpenTo+.1;foreach(var e in way.Exits){e.Local(at.x,at.z,out float side,out float ahead);on|=Math.Abs(side)<SpatialCityEntrances.Half&&ahead<SpatialCityEntrances.End+.1f;}
@@ -53,11 +56,12 @@ namespace VectorLab
                 }
                 if(k%30==0){int riding=0;foreach(var p in life.People)if(p.Aboard&&p.Goal>=0)riding++;most=Math.Max(most,riding);for(int i=0;i<life.People.Count;i++)for(int j=0;j<i;j++){var a=life.People[i];var c=life.People[j];if(a.Seat>.9&&c.Seat>.9&&a.Aboard&&c.Aboard&&a.Train==c.Train&&a.Car==c.Car)close=Math.Min(close,Math.Sqrt((a.X-c.X)*(a.X-c.X)+(a.Z-c.Z)*(a.Z-c.Z)));}}
             }
-            int fewest=99,movers=0;foreach(var p in life.People)if(p.Goal>=0){movers++;fewest=Math.Min(fewest,p.Trips);}foreach(var w in walls)bad+=" ["+w.Key+"] "+w.Value;
-            string log=F($"{movers} people, {life.Boarded} got on, {life.Left} off, {life.Missed} too late, at least {fewest} trips each, up to {most} riding, longest step {longest*100:F1} cm, {inside} of {looks} looks in something solid{bad}");Debug.Log(F($"METRO PEOPLE {SpatialCity.Current}: {log}"));
-            
-            // About one ride for each round of the trains, which takes longer on a longer line.
-            Require(fewest>=2&&life.Boarded>movers*Math.Min(3,.95*15*60/t.Loop),"All of them travel: "+log);Require(longest<.06,"Nobody jumps: "+log);Require(inside<looks*.004,"Nobody walks through things: "+log);Require(close>.35,F($"One to a seat: {close:F2} m"));
+            many=Math.Max(1,(int)(Math.Max(900,t.Loop*3)*2));string does="";foreach(MetroLife.Does d in Enum.GetValues(typeof(MetroLife.Does)))if(life.Done.TryGetValue(d,out int often))does+=F($" {d} {often},");string life_=F($"in a station {hall/(double)many/t.Stops.Length:F1} in the hall and {below/(double)many/t.Stops.Length:F1} below at a time; of those who wait {100.0*sits/Math.Max(1,waits):F0} % sit, {100.0*stands/Math.Max(1,waits):F0} % stand, {100.0*talks/Math.Max(1,waits):F0} % talk;{does} {life.Lines} ways not found; ready in {ready:F0} ms, a second takes {clock.Elapsed.TotalMilliseconds/(many*.5):F2} ms");int fewest=99,movers=0;foreach(var p in life.People)if(p.Goal>=0){movers++;fewest=Math.Min(fewest,p.Trips);}foreach(var w in walls)bad+=" ["+w.Key+"] "+w.Value;
+            string log=F($"{movers} people, {life.Boarded} got on, {life.Left} off, {life.Missed} too late, at least {fewest} trips each, up to {most} riding, longest step {longest*100:F1} cm ({leap}), {inside} of {looks} looks in something solid{bad} | {life_}");Debug.Log(F($"METRO PEOPLE {SpatialCity.Current}: {log}"));
+            // All that a station is for, and the train is waited for on the benches as well as on their feet, by some with a friend.
+            for(var d=MetroLife.Does.Ticket;d<=MetroLife.Does.Stands;d++)Require(life.Done.TryGetValue(d,out int how)&&how>=10,F($"{d} is done: ")+log);Require(sits>waits*.06&&stands>waits*.12&&talks>waits*.06,"They sit, stand and talk while they wait: "+log);Require(life.Lines<12,"They find their ways: "+log);
+            // What they do in between takes its time.
+            Require(fewest>=1&&life.Boarded>movers*1.3,"All of them travel: "+log);Require(longest<.06,"Nobody jumps: "+log);Require(inside<looks*.004,"Nobody walks through things: "+log);Require(close>.35,F($"One to a seat: {close:F2} m"));
         }
         // The cars themselves: no two faces in one plane, which would flicker; shade where it belongs; a seat for every place.
         public static void Train()

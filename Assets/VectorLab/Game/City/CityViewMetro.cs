@@ -31,7 +31,7 @@ namespace VectorLab.Research
                 if(d.Root.transform.parent!=by){d.Root.transform.SetParent(by,false);d.Moving=false;}
                 for(int i=0;i<2;i++)d.Renderer.SetPropertyBlock(p.Aboard?dimmed:p.Level==1&&!p.OnStairs?below_:null,i);
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
-                bool seen=(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;continue;}
+                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);continue;}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
                 var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
                 if(near)
@@ -42,9 +42,29 @@ namespace VectorLab.Research
                     if(!d.Moving)d.Motion.Reset();at.y=d.Motion.Pose(at.x/size,at.z/size,heading,p.Stride,pace,clock+p.Look*2.9,0,false,kind,seated,0,false,step,d.Ground,turns,out pelvis)*d.Scale;heading=d.Motion.Facing;
                 }
                 else figures.Pose(d.Look,p.Stride,pace,clock+p.Look*2.9,0,turns,out pelvis,kind,false,seated);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
-                d.Moving=near;ShowPhone(d,pelvis);Closes(d,0,d.Calls>.35f?.34f:0);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
+                d.Moving=near;Handles(d,p,pelvis,away);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
             foreach(var p in gonePassengers){if(passengers.TryGetValue(p,out var d)&&d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Remove(p);}gonePassengers.Clear();
+        }
+
+        // What they have in their hands, and what they touch: cup, fork and bag, the glass of a machine, the reader of a gate, the tap.
+        private void Handles(DrawnPerson d,MetroLife.Rider p,Vector3 pelvis,float away)
+        {
+            var q=d.Person;bool eats=(p.At==MetroLife.Does.Meal||p.At==MetroLife.Does.Coffee)&&p.Seat>.5&&!p.Chats,bag=p.Hand==MetroLife.Holds.Bag&&p.Seat<=0;q.Act=eats?CityLife.Act.Table:CityLife.Act.None;q.Aim=p.At==MetroLife.Does.Coffee?CityLife.Aim.Coffee:CityLife.Aim.Meal;q.Eats=eats;q.Seat=p.Seat;q.Load=p.Hand==MetroLife.Holds.Cup?CityLife.Load.Cup:CityLife.Load.None;q.Carries=bag;
+            if(away<16)
+            {
+                double t=clock+p.Look*1.3;Vector3 at=default;bool two=false,touches=true;switch(p.At)
+                {
+                    // From one field to the next, with a look in between.
+                    case MetroLife.Does.Ticket:case MetroLife.Does.TopUp:case MetroLife.Does.Order:case MetroLife.Does.Cash:touches=t%5.2<3.7;int field=(int)(t/1.2)%5;at=new Vector3(.02f+field%2*.13f,1.30f+field/2*.085f,.50f+.03f*(float)Math.Cos(t*5.236));break;
+                    case MetroLife.Does.Pay:touches=t%6<2.4;at=new Vector3(.14f,1.10f,.46f);break;case MetroLife.Does.Locker:touches=t%7<5;at=new Vector3(.10f,1.25f+.12f*(float)Math.Sin(t),.50f);break;
+                    case MetroLife.Does.Tap:at=new Vector3(.30f,1.06f,.36f);break;case MetroLife.Does.Wash:two=true;at=new Vector3(.055f+.02f*(float)Math.Sin(t*7),.97f,.36f+.02f*(float)Math.Cos(t*5));break;default:touches=false;break;
+                }
+                p.Reach=Mathf.MoveTowards(p.Reach,touches?1:0,step*4);if(touches)p.Touch=at;if(p.Reach>.001f){float share=p.Reach*p.Reach*(3-2*p.Reach);PoseOf(d).Hand(turns,pelvis,p.Touch/d.Scale,share);if(two)PoseOf(d).Hand(turns,pelvis,new Vector3(-p.Touch.x,p.Touch.y,p.Touch.z)/d.Scale,share,true);Show(d,0);}
+                else Carry(d,q,pelvis,false,false);
+            }
+            else Show(d,0);
+            ShowPhone(d,pelvis);ShowParcel(d,bag&&away<24,pelvis);Closes(d,bag?.92f:0,d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);
         }
 
         // ---- Shadows of people under lamps that are no lights ----
