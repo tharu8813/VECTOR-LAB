@@ -1120,7 +1120,7 @@ namespace VectorLab.Research
                             gearRequest.Request(i);
                 }
                 if(spatialSession!=null&&!OnFoot&&KeyPressed(DriveKey.ParkingBrake)){spatialParkingBrake=!spatialParkingBrake;handBrake.Reset();}
-                FrameMarkers.Took("keys");ReadControls();FrameMarkers.Took("controls");UpdateFoot();FrameMarkers.Took("foot");
+                FrameMarkers.Took("keys");ReadControls();FrameMarkers.Took("controls");UpdateFoot();StepAutopilot();FrameMarkers.Took("foot");
                 if(!OnFoot&&KeyPressed(DriveKey.Drift))ToggleDriftMode();
                 if(spatialDrivingMode&&KeyPressed(DriveKey.Map)){AskNextMap();return;}
                 if(spatialDrivingMode&&KeyPressed(DriveKey.TimeOfDay))SetTimeOfDay(SpatialDaytime.Next(TimeOfDay));
@@ -1199,13 +1199,14 @@ namespace VectorLab.Research
                     float aside=(float)SpatialMeadow.RoadX(DrivingCenter.z+8,out _)-DrivingCenter.x;desired=Mathf.Clamp(6*(Mathf.Atan2(aside,8)-Mathf.Atan2(DrivingHeading.x,DrivingHeading.z)),-1,1);
                     if(DrivingForwardSpeed>14)gas=0;
                 }
-                if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
+                bool steers=rightKey||leftKey||Mathf.Abs(desired)>.22f;if(!scriptedDrive)desired=MenuSteering(desired,rightKey||leftKey);
                 float signed=DrivingForwardSpeed;
                 float brake=scriptedDrive?scriptedBrake:Mathf.Max(KeyHeld(DriveKey.Brake)?1:0,PadStop);
                 if(!scriptedDrive&&PadBacks(gas,signed)){reverse=Mathf.Max(reverse,PadStop);brake=KeyHeld(DriveKey.Brake)?1:0;}
                 if(OnFoot)gas=reverse=brake=desired=0;
                 // Whoever orders from the car stands still.
                 else if(InShop){gas=reverse=desired=0;brake=1;}
+                PilotDrives(ref gas,ref reverse,ref brake,ref desired,steers);
                 if(!scriptedDrive||scriptedHelps)DriveAway(Mathf.Max(gas,reverse),signed);
                 lastThrottle=gas;lastReverse=reverse;lastBrake=brake;
                 if(powertrain.PedalsOnly){lastBrake=Mathf.Max(brake,reverse);lastReverse=0;}
@@ -1221,7 +1222,7 @@ namespace VectorLab.Research
                     if(!spatialSnapshots.HasCurrent)spatialSnapshots.Capture(spatialSession,wheelAngles);
                     int? gear=scriptedDrive?scriptedGear:HPatternActive?
                         (gamepadArmed?hPattern.Take(powertrain.Gear,powertrain.Shifting):null):gearRequest.Consume();
-                    if(!scriptedDrive&&HPatternActive)gearRequest.Clear();
+                    if(Piloted&&powertrain.ManualTransmission)gear=gearRequest.Consume();if(!scriptedDrive&&HPatternActive)gearRequest.Clear();
                     float? pedal=scriptedDrive?scriptedClutchPedal:null;
                     if(!scriptedDrive&&!OnFoot&&spatialSession.ExperimentalPhysicalPowertrain&&powertrain.ManualTransmission)
                     {

@@ -275,6 +275,20 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
                 }
             }
+            else if(Piloted)
+            {
+                header=PlayerText("Key.Autopilot");
+                if(pad)
+                {
+                    rows.Add(new GuideRow(PadIcon.DUD,PadIcon.None,PlayerText("Pilot.Speed")));rows.Add(new GuideRow(PadIconForButton(padProfile.UpButton),PadIcon.None,kr?"자동운전 끄기":"Switch it off"));
+                    rows.Add(new GuideRow(PadIcon.LS,PadIcon.LT,kr?"직접 운전":"Take the wheel"));rows.Add(new GuideRow(PadIcon.RT,PadIcon.None,kr?"잠깐 더 빠르게":"Faster for a moment"));rows.Add(new GuideRow(Act(PadAction.LifeMenu),PadIcon.None,PlayerText("Wheel.HoldLife")));
+                }
+                else
+                {
+                    rows.Add(new GuideRow(Key(DriveKey.GearDown)+"/"+Key(DriveKey.GearUp),PlayerText("Pilot.Speed")));rows.Add(new GuideRow(Key(DriveKey.Autopilot),kr?"자동운전 끄기":"Switch it off"));
+                    rows.Add(new GuideRow(Key(DriveKey.Left)+Key(DriveKey.Right)+" "+Key(DriveKey.Brake),kr?"직접 운전":"Take the wheel"));rows.Add(new GuideRow(Key(DriveKey.Forward),kr?"잠깐 더 빠르게":"Faster for a moment"));rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"목적지 고르기":"Choose where to"));
+                }
+            }
             else if(Mathf.Abs(DrivingForwardSpeed)<1.5f)
             {
                 if(!controls.EngineOn)
@@ -382,12 +396,14 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(Act(PadAction.ParkingBrake),PadIcon.None,kr?"누르는 동안 핸드브레이크":"Hold: handbrake"));
                     if(powertrain.ManualTransmission||gameSettings.Gears==GearMode.Lever)PadShift();
                     rows.Add(new GuideRow(PadIcon.DLR,PadIcon.None,kr?"방향지시등":"Signals"));
+                    if(CityMap&&gameSettings.Gears==GearMode.Automatic)rows.Add(new GuideRow(PadIconForButton(padProfile.UpButton),PadIcon.None,PlayerText("Key.Autopilot")));
                     rows.Add(new GuideRow(Act(PadAction.CarMenu),PadIcon.None,PlayerText("Wheel.HoldCar")));
                     rows.Add(new GuideRow(Act(PadAction.LifeMenu),PadIcon.None,PlayerText("Wheel.HoldLife")));
                     rows.Add(new GuideRow(Act(PadAction.Camera),PadIcon.None,PlayerText("Key.Camera")));
                 }
                 else
                 {
+                    if(CityMap)rows.Add(new GuideRow(Key(DriveKey.Autopilot),PlayerText("Key.Autopilot")));
                     rows.Add(new GuideRow(Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
                     rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
                     rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));

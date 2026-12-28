@@ -78,6 +78,7 @@ namespace VectorLab.Research
             {
                 bool going=Mathf.Abs(DrivingForwardSpeed)>1.5f,lever=gameSettings.Gears==GearMode.Lever;
                 Add(controls.EngineOn?"Wheel.Stop":"Wheel.Start",controls.EngineOn&&going?PlayerText("Wheel.NotGoing"):"","Engine",controls.EngineOn,TurnKey,!controls.EngineOn||!going);
+                Add("Key.Autopilot",Piloted?PlayerText("On"):CityActive?PlayerText("Off"):PlayerText("Wheel.NoMap"),"Pilot",Piloted,ToggleAutopilot,CityActive);
                 Add("Key.Wipers",PlayerText("Wipers."+controls.Wiping),"Wipers",controls.Wiping!=CarControls.Wipers.Off,SwitchWipers);
                 Add("Key.Washer","","Washer",false,SprayGlass);
                 Add("Key.Defroster",PlayerText("Defroster."+DefrosterNames[DefrosterState]),"Heat",DefrosterState!=0,SwitchDefroster);
@@ -171,7 +172,7 @@ namespace VectorLab.Research
         {
             if(!WheelLines.TryGetValue(glyph,out var lines))
             {
-                UiPicture(glyph=="Engine"?UiIcon.Ignition:glyph=="Wipers"?UiIcon.Wipers:glyph=="Heat"?UiIcon.Heat:glyph=="Lever"?UiIcon.Lever:glyph=="Drift"?UiIcon.Drift:UiIcon.Sun,x-size*.5f,y-size*.5f,size,color);
+                UiPicture(glyph=="Engine"?UiIcon.Ignition:glyph=="Wipers"?UiIcon.Wipers:glyph=="Heat"?UiIcon.Heat:glyph=="Lever"?UiIcon.Lever:glyph=="Pilot"?UiIcon.Wheel:glyph=="Drift"?UiIcon.Drift:UiIcon.Sun,x-size*.5f,y-size*.5f,size,color);
                 return;
             }
             float k=size/24*menuScale;var at=new Vector2((x-size*.5f)*menuScale,(y-size*.5f)*menuScale);

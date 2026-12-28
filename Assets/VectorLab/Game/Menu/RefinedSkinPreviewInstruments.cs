@@ -63,7 +63,7 @@ namespace VectorLab.Research
                 DrawStationMark(w,h);DrawDriveThru(w,h);DrawJobHud(w,h);
                 if(!dashboard){if(compact)DrawCompact(w-40,h-32);else DrawCluster(w*.5f,h);}
                 float under=DrawAlerts(w*.5f,24);DrawPractice(w*.5f,Mathf.Max(under,24));DrawLap(w*.5f,Mathf.Max(under,24));
-                DrawToast(w*.5f,h-(compact?92:ClusterHeight+52));
+                DrawAutopilot(w*.5f,h-(compact||dashboard?64:ClusterHeight+56));DrawToast(w*.5f,h-(compact?92:ClusterHeight+52)-(Piloted?compact||dashboard?14:52:0));
                 DrawDamage(left,h-120);
                 if(menu!=null)DrawGuideList(w,h,false);
                 DrawPhoneOverlay(w,h);

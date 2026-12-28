@@ -90,9 +90,9 @@ The city bus is a file of its own: `Bus.bytes` (`3a5687034449f5b786127aae75572ea
 - Their name boards are `CitySign.png` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, drawn by `node tools/SurfaceMaps/citysign.cjs <pictures> <work folder>`. The two statues of the square are simple figures without the features of a person.
 - The boards of the underground, `MetroSign.png`, are drawn by `node tools/SurfaceMaps/metro.cjs <pictures> <work folder>`.
 
-## Smartphone UI, sounds and emergency vehicle liveries
+## Smartphone UI, sounds and the tow truck
 
-- Made in code for this project (no third-party copyrighted logos, fonts, icons, ringtones or sirens):
+- Made in code for this project (no third-party copyrighted logos, fonts, icons or ringtones):
   - Smartphone frame, wallpapers, icons, status bar, animations, camera and apps (`Assets/VectorLab/Game/Phone/RefinedSkinPreviewPhone*.cs`, `PhoneOs.cs`).
-  - Procedural UI tones, shutter, ringtone and spatialized emergency sirens (`RefinedSkinPreviewPhone.cs`, `RefinedSkinPreviewDispatch.cs`).
-  - Emergency vehicle decals, Hangul/119 stroke glyphs, roof lightbars, fire ladder/hoses, ambulance stretcher/doors, tow crane/fork/cable and crew uniforms (`Assets/VectorLab/Game/City/CityViewServices.cs`, built on top of the existing `Fleet.bytes` and `People.bytes` assets).
+  - Procedural UI tones, shutter and ringtone (`RefinedSkinPreviewPhone.cs`), reversing beep and winch of the tow truck (`RefinedSkinPreviewDispatch.cs`).
+  - Tow truck livery, Hangul stroke glyphs, amber lamps, mast, boom, hook, cable, wheel lift and the uniform of its driver (`Assets/VectorLab/Game/City/CityViewServices.cs`, built on top of the existing `Fleet.bytes` and `People.bytes` assets).
