@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace VectorLab.Research
 {
-    // The underground: its six stops on a ring, the times of the train and the measures the station and the train share.
+    // The underground: its lines and stops, the times of the trains and the measures the stations and the trains share.
     public static class MetroLine
     {
         // How far the edge of the platform lies before the back wall, how deep the track, how far the tunnel goes on.
@@ -33,11 +33,39 @@ namespace VectorLab.Research
         public static readonly string[] Tongues={"ko","en","ja","zh"};
         public const float Breath=.35f;public const string Voices="Voices/Metro/";
         public static string Said(string what,int stop,string tongue)=>what+"-"+stop+"-"+tongue;
-        public const int Count=6;
-        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ."};
+        // All stations there are, and those of the town that is laid out.
+        public const int Count=11,Small=6,Lines=2;public static int Here=>SpatialCity.Seoul?Count:Small;
+        private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대","서울","시청","경복궁","은행나무","서율대입구"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ.","Seoul Station","City Hall","Gyeongbokgung","Ginkgo","Seoyul Nat'l Univ."};
         public static string Name(int stop,bool ko)=>ko?korean[stop%Count]+"역":english[stop%Count];
-        // Which stop on the line a house is.
-        public static int Stop(SpatialCityVenues.Site s)=>Math.Max(0,MetroTrack.Current?.Stop(s)??0);
+        // The number of the station a house is.
+        public static int Stop(SpatialCityVenues.Site s)=>s!=null&&s.Sunk?s.Number:0;
+
+        // ---- Lines ----
+
+        // The stops of each line in the order of its first direction, against the clock. A stop is turned where that direction runs
+        // against the right axis of its rooms. The first line goes on to the great station, where the second one begins its ring.
+        private static readonly (int Stop,bool Turned)[][] seoul={new[]{(0,false),(1,false),(2,false),(6,false),(3,false),(4,false),(5,false)},new[]{(6,false),(10,false),(9,false),(8,true),(7,false)}},town={new[]{(0,false),(1,false),(2,false),(3,false),(4,false),(5,false)}};
+        public static (int Stop,bool Turned)[][] Routes=>SpatialCity.Seoul?seoul:town;
+        public static readonly int[] Colours={27,22};
+        // An island between two tracks; two platforms above each other, one for each direction; two islands above each other, one for each line.
+        public enum Form { Island, Split, Double }
+        private static readonly Form[] forms={Form.Island,Form.Island,Form.Split,Form.Island,Form.Split,Form.Island,Form.Double,Form.Split,Form.Island,Form.Split,Form.Island};
+        public static Form FormOf(int stop)=>forms[stop%Count];
+        public static int Storeys(int stop)=>FormOf(stop)==Form.Island?1:2;
+        // On which storey a track lies, and which edges of a storey have one.
+        public static int LevelOf(int stop,int line,bool back){var f=FormOf(stop);return f==Form.Island?1:f==Form.Split?back?2:1:SpatialCity.Seoul?line+1:1;}
+        public static bool Tracked(int stop,int level,bool back)=>FormOf(stop)!=Form.Split||(level==2)==back;
+        // The line and the direction at an edge, for boards that hang there in any town.
+        public static void Serves(int stop,int level,bool back,out int line,out int way)
+        {
+            line=0;way=back?1:0;for(int l=0;l<seoul.Length;l++)foreach(var s in seoul[l])if(s.Stop==stop&&(FormOf(stop)!=Form.Double||level==l+1)){line=l;way=s.Turned!=back?1:0;}
+        }
+        public static bool Changes(int stop)=>FormOf(stop)==Form.Double;
+        // Boards that name what comes before and after a stop are numbered by line, direction and place on the line.
+        public const int Slots=24;
+        public static int Slot(int line,int way,int stop){int at=Array.FindIndex(seoul[line],s=>s.Stop==stop);return (line==0?0:seoul[0].Length*2)+way*seoul[line].Length+at;}
+        public static string Way(int way,bool ko)=>ko?way==0?"상행":"하행":way==0?"inner loop":"outer loop";
+        public static string Title(int line,bool ko)=>ko?(line+1)+"호선":"Line "+(line+1);
         // All of these take the time since the train came to stand.
         public static float Open(double t){float a=Math.Min((float)(t-Opens),(float)(Shuts+1-t))/.95f;a=Math.Max(0,Math.Min(1,a));return a*a*(3-2*a);}
         public static bool Boards(double t)=>Open(t)>.98f;
@@ -60,6 +88,7 @@ namespace VectorLab.Research
         // The car somebody is in who has come to a place along one, counted from its left end.
         public static int Next(int car,float along)=>along<0&&car>0?car-1:along>Car&&car<Cars-1?car+1:car;
         // What is heard of the trains at a time: by somebody in a train, or at a stop when that is below zero.
+        // The train counts among those of its own track.
         public static void Hears(MetroTrack track,double time,int stop,int train,TrainSynth into)
         {
             bool rides=train>=0;double best=1e9,near=0;int which=train;if(!rides)for(int i=0;i<track.Trains;i++){double off=Math.IEEERemainder(track.Train(i,time,out _,out _,out _)-track.Mark[stop],track.Length);if(Math.Abs(off)<best){best=Math.Abs(off);near=off;which=i;}}

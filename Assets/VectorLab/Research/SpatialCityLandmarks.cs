@@ -115,7 +115,7 @@ namespace VectorLab.Research
 
         private static void Palace(float x0,float x1,float z0,float z1)
         {
-            float m=(float)SpatialCity.RoadX[25],gate=z0+15;Ground_(x0,x1,z0,z1,Part.Sand,.006f);Ground_(x0,x1,z0,gate-6.5f,Part.Pavement,.012f);
+            float m=(float)SpatialCity.RoadX[25],gate=z0+21;Ground_(x0,x1,z0,z1,Part.Sand,.006f);Ground_(x0,x1,z0,gate-6.5f,Part.Pavement,.012f);
             // The wall round all of it, with a watch tower at the south eastern corner.
             float w0=x0+2,w1=x1-2,s=gate,n=z1-2.5f;const float t=1.0f,high=4.6f;OldWall(w0,m-18.5f,s-t*.5f,s+t*.5f,high);OldWall(m+18.5f,w1,s-t*.5f,s+t*.5f,high);OldWall(w0-t*.5f,w0+t*.5f,s+t*.5f,n,high);OldWall(w1-t*.5f,w1+t*.5f,s+t*.5f,n,high);OldWall(w0+t*.5f,w1-t*.5f,n-t*.5f,n+t*.5f,high);
             Slab(w1-9,w1-1.6f,0,4.2f,s-11.5f,s-4,Part.WallGranite,true);Hanok(w1-7.7f,w1-2.9f,s-10.2f,s-5.3f,4.2f,2.8f,2.2f,1.4f,false,2.4f);
@@ -166,9 +166,9 @@ namespace VectorLab.Research
 
         private static void CityHall(float x0,float x1,float z0,float z1)
         {
-            Ground_(x0,x1,z0,z1,Part.Pavement,.004f);float mx=(x0+x1)*.5f;
+            Ground_(x0,x1,z0,z1,Part.Pavement,.004f);float mx=x1-37;
             // The round lawn, cut from strips, with a ring of slabs around it.
-            float lz=z0+33,rx=(x1-x0)*.5f-5,rz=29;const int strips=48;for(int k=0;k<strips;k++){float a=-rz+2*rz*k/strips,c=a+2*rz/strips,mid=(a+c)*.5f,w=rx*(float)Math.Sqrt(Math.Max(0,1-mid*mid/(rz*rz)));Ground_(mx-w,mx+w,lz+a,lz+c,Part.Grass,.020f);float o=(rx+2)*(float)Math.Sqrt(Math.Max(0,1-mid*mid/((rz+2)*(rz+2))));Ground_(mx-o,mx-w,lz+a,lz+c,Part.WallGranite,.016f);Ground_(mx+w,mx+o,lz+a,lz+c,Part.WallGranite,.016f);}
+            float lz=z0+33,rx=33,rz=29;const int strips=48;for(int k=0;k<strips;k++){float a=-rz+2*rz*k/strips,c=a+2*rz/strips,mid=(a+c)*.5f,w=rx*(float)Math.Sqrt(Math.Max(0,1-mid*mid/(rz*rz)));Ground_(mx-w,mx+w,lz+a,lz+c,Part.Grass,.020f);float o=(rx+2)*(float)Math.Sqrt(Math.Max(0,1-mid*mid/((rz+2)*(rz+2))));Ground_(mx-o,mx-w,lz+a,lz+c,Part.WallGranite,.016f);Ground_(mx+w,mx+o,lz+a,lz+c,Part.WallGranite,.016f);}
             for(int k=0;k<30;k++){double t=2*Math.PI*k/30;float x=mx+(rx+3.4f)*(float)Math.Cos(t),z=lz+(rz+3.4f)*(float)Math.Sin(t);if(k%3==0&&x>x0+1&&x<x1-1&&z>z0+1)Plant(x,z,dice.Range(5,7));}
             Pool(x1-9,z0+7,4.2f);foreach(int i in new[]{-1,1})for(int k=0;k<3;k++)Bench(mx+(i-.3f)*16+k*2.4f,z0+2.2f,1,false);
             // The old city hall of stone, the library today: a middle with a clock, wings with tall windows.

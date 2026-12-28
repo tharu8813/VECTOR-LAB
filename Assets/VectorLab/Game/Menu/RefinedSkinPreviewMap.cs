@@ -117,7 +117,7 @@ namespace VectorLab.Research
                 var line=BusStops.Lines[l.Line];if(aboard)return BusStopName(line.Stops[l.Off])+Say("에서 내리기"," · get off");double due=cityLife.Due(line,l.Board,out _);
                 return line.Number+Say("번 버스 · "," bus · ")+(due<0?Say("지금 정차 중","here now"):double.IsInfinity(due)||due>1e8?Say("곧 옴","soon"):due<50?Say("곧 도착","arriving"):Say("약 ","about ")+Math.Ceiling(due/60)+Say("분 뒤"," min"));
             }
-            string name=MetroLine.Name(aboard?l.Off:l.Board,PlayerKorean);if(PlayerKorean&&!name.EndsWith("역",StringComparison.Ordinal))name+="역";return name+(aboard?Say("에서 내리기"," · get off"):Say("에서 타기"," · get on"));
+            string name=MetroLine.Name(l.Track.Calls[aboard?l.Off:l.Board].Station,PlayerKorean);if(PlayerKorean&&!name.EndsWith("역",StringComparison.Ordinal))name+="역";return name+(aboard?Say("에서 내리기"," · get off"):Say("에서 "+(l.Track.Line+1)+"호선 "+MetroLine.Way(l.Track.Way,true)+" 타기"," · Line "+(l.Track.Line+1)+", "+MetroLine.Way(l.Track.Way,false)));
         }
         private void DrawFootTurn(float x,float y,float wide,float tall)
         {

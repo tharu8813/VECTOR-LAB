@@ -15,7 +15,10 @@ namespace VectorLab
         // Every train keeps to the track and to its times, and its doors open only where it stands.
         private static void Times()
         {
-            var t=MetroTrack.Current;var before=new double[t.Trains];for(int i=0;i<t.Trains;i++)before[i]=t.Train(i,-.05,out _,out _,out _);double fast=0;var stood=new HashSet<(int,int)>();
+            foreach(var each in MetroTrack.All)Times(each);}
+        private static void Times(MetroTrack t)
+        {
+            var before=new double[t.Trains];for(int i=0;i<t.Trains;i++)before[i]=t.Train(i,-.05,out _,out _,out _);double fast=0;var stood=new HashSet<(int,int)>();
             for(double time=0;time<t.Loop+1;time+=.05)
             {
                 for(int i=0;i<t.Trains;i++)
@@ -30,45 +33,47 @@ namespace VectorLab
             // Nobody is shut in: every door of every car opens onto the platform.
             for(int c=0;c<MetroLine.Cars;c++)for(int k=0;k<MetroLine.CarDoors;k++){Require(MetroLine.AtPlatform(c,k),F($"Door {k} of car {c} opens onto a wall"));float x=(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car+MetroLine.DoorAt(k);int d=c*MetroLine.CarDoors+k;Require(Math.Abs(x-MetroLine.Door(d))<.01f&&Math.Abs(x)+MetroLine.DoorHalf<MetroLine.Platform*.5f,F($"Door {k} of car {c} at {x:F2}"));}
             // The cars stand where the doors of the platform are.
-            foreach(var site in t.Stops)for(int c=0;c<MetroLine.Cars;c++){var car=t.Car(t.Mark[t.Stop(site)],c);var want=site.At(site.PlatformWide*.5f+(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car,site.HallDeep-MetroLine.Edge*.5f,site.LevelY(1));Require((car.At-want).magnitude<.02f&&Vector3.Dot(car.Way,site.Right)>.9999f&&Vector3.Dot(car.Side,site.Into)>.9999f,F($"Car {c} at {MetroLine.Name(t.Stop(site),false)}: {car.At} for {want}"));}
-            Debug.Log(F($"METRO TIMES {SpatialCity.Current}: up to {fast*3.6:F0} km/h, once round in {t.Loop:F0} s"));
+            foreach(var call in t.Calls)for(int c=0;c<MetroLine.Cars;c++){var car=t.Car(t.Mark[call.Index],c);var want=call.At(call.W*.5f+(c-(MetroLine.Cars-1)*.5f)*MetroLine.Car,call.D-MetroLine.Edge*.5f);Require((car.At-want).magnitude<.02f&&Vector3.Dot(car.Way,call.Right)>.9999f&&Vector3.Dot(car.Side,call.Into)>.9999f,F($"Car {c} at {MetroLine.Name(call.Station,false)}: {car.At} for {want}"));}
+            Debug.Log(F($"METRO TIMES {SpatialCity.Current} line {t.Line+1} {MetroLine.Way(t.Way,false)}: {t.Trains} trains, one every {t.Round:F0} s, up to {fast*3.6:F0} km/h, once round in {t.Loop:F0} s"));
         }
         // A quarter of an hour among the passengers.
         private static void Life()
         {
-            var t=MetroTrack.Current;var clock=System.Diagnostics.Stopwatch.StartNew();var life=new MetroLife(t,0);double ready=clock.Elapsed.TotalMilliseconds;var houses=new Indoor[t.Stops.Length];for(int i=0;i<t.Stops.Length;i++){houses[i]=new Indoor(t.Stops[i]);houses[i].ShutDoors(false);}var last=new Dictionary<MetroLife.Rider,(bool,double,double,double)>();double longest=0,close=99;int inside=0,looks=0,most=0;string bad="";var walls=new Dictionary<string,int>();string leap="";int hall=0,below=0,many=0,sits=0,stands=0,talks=0,waits=0;clock.Restart();
-            const double dt=1/60.0;for(int k=0;k<Math.Max(900,t.Loop*3)*60;k++)
+            var clock=System.Diagnostics.Stopwatch.StartNew();var life=new MetroLife(MetroTrack.All,0);double ready=clock.Elapsed.TotalMilliseconds;int stations=life.Stations.Length;double loop=0;foreach(var one in life.Tracks)loop=Math.Max(loop,one.Loop);double runs=Math.Max(900,loop*2);var rode=new HashSet<(int,int)>();var houses=new Indoor[stations];for(int i=0;i<stations;i++){houses[i]=new Indoor(life.Stations[i]);houses[i].ShutEdges(false);}var last=new Dictionary<MetroLife.Rider,(bool,double,double,double)>();double longest=0,close=99;int inside=0,looks=0,most=0;string bad="";var walls=new Dictionary<string,int>();string leap="";int hall=0,below=0,many=0,sits=0,stands=0,talks=0,waits=0;clock.Restart();
+            const double dt=1/60.0;for(int k=0;k<runs*60;k++)
             {
                 double time=k*dt;life.Step(dt,time);
                 foreach(var p in life.People)
                 {
                     if(p.Now==MetroLife.State.Gone){last.Remove(p);continue;}if(last.TryGetValue(p,out var q)&&q.Item1==p.Aboard){double step=Math.Sqrt((p.X-q.Item2)*(p.X-q.Item2)+(p.Z-q.Item3)*(p.Z-q.Item3));if(step>longest){longest=step;leap=F($"{p.Now} {p.At} {p.Level} {p.X:F1} {p.Z:F1} seat {p.Seat:F1}");}}
-                    else if(last.ContainsKey(p)){int stop=p.Aboard?t.Stop(t.Stops[p.Stop]):p.Stop;Require(MetroLine.Open(t.Since(stop,time))>.7,F($"Through shut doors at {time:F1} s: {MetroLine.Open(t.Since(stop,time)):F2}"));}
+                    else if(last.ContainsKey(p)){if(p.Aboard)rode.Add((p.Call.Id,0));else rode.Add((p.Now==MetroLife.State.Gone?-1:p.Call.Id,1));if(p.Aboard)Require(MetroLine.Open(p.Call.Since(time))>.7,F($"Through shut doors at {time:F1} s: {MetroLine.Open(p.Call.Since(time)):F2}"));}
                     last[p]=(p.Aboard,p.X,p.Z,0);if(k%30!=0)continue;
                     if(p.Aboard){Require(Math.Abs(p.X)<MetroLine.Car*.5-.3&&p.Z<MetroLine.Half-.1&&p.Z>-MetroLine.Half-.4,F($"In the car: {p.X:F2} {p.Z:F2} {p.Now}"));continue;}
                     // Nobody walks through walls, benches or pillars.
                     if(p.Level==0&&!p.OnStairs)hall++;else below++;if(p.Now==MetroLife.State.Wait||p.Now==MetroLife.State.Queue){waits++;if(p.Seat>.9)sits++;else if(p.Speed<.05)stands++;if(p.Chats)talks++;}
                     // Whoever sits, or stands in a closet, is where the furniture is.
-                    if(p.Seat>0)continue;looks++;var house=houses[p.Stop];float up=life.Height(p,p.X,p.Z);var at=t.Stops[p.Stop].At((float)p.X,(float)p.Z,t.Stops[p.Stop].LevelY(1)+up);if(p.Z<.2)
+                    if(p.Seat>0)continue;looks++;var house=houses[p.Stop];float up=life.Height(p,p.X,p.Z);var at=life.Stations[p.Stop].At((float)p.X,(float)p.Z,up);if(p.Level==0&&!p.OnStairs&&p.Z<.2)
                     {
                         // On the way from the street and back they keep to the stairs and the passages.
-                        var way=SpatialCityEntrances.Of(t.Stops[p.Stop]);bool on=way.Holds(at.x,at.z,.05f)||p.Z>-.1&&p.X>SpatialCityEntrances.OpenFrom-.1&&p.X<SpatialCityEntrances.OpenTo+.1;foreach(var e in way.Exits){e.Local(at.x,at.z,out float side,out float ahead);on|=Math.Abs(side)<SpatialCityEntrances.Half&&ahead<SpatialCityEntrances.End+.1f;}
+                        var way=SpatialCityEntrances.Of(life.Stations[p.Stop]);bool on=way.Holds(at.x,at.z,.05f)||p.Z>-.1&&p.X>SpatialCityEntrances.OpenFrom-.1&&p.X<SpatialCityEntrances.OpenTo+.1;foreach(var e in way.Exits){e.Local(at.x,at.z,out float side,out float ahead);on|=Math.Abs(side)<SpatialCityEntrances.Half&&ahead<SpatialCityEntrances.End+.1f;}
                         if(!on){inside++;string where=F($"passage {p.Now} {Math.Round(p.X)} {Math.Round(p.Z)}");walls[where]=walls.TryGetValue(where,out int m)?m+1:1;}continue;
                     }foreach(var b in Solid(house,at)){inside++;string where=F($"{p.Now} {p.Level} {Math.Round(p.X)} {Math.Round(p.Z)}");walls[where]=walls.TryGetValue(where,out int n)?n+1:1;break;}
                 }
                 if(k%30==0){int riding=0;foreach(var p in life.People)if(p.Aboard&&p.Goal>=0)riding++;most=Math.Max(most,riding);for(int i=0;i<life.People.Count;i++)for(int j=0;j<i;j++){var a=life.People[i];var c=life.People[j];if(a.Seat>.9&&c.Seat>.9&&a.Aboard&&c.Aboard&&a.Train==c.Train&&a.Car==c.Car)close=Math.Min(close,Math.Sqrt((a.X-c.X)*(a.X-c.X)+(a.Z-c.Z)*(a.Z-c.Z)));}}
             }
-            many=Math.Max(1,(int)(Math.Max(900,t.Loop*3)*2));string does="";foreach(MetroLife.Does d in Enum.GetValues(typeof(MetroLife.Does)))if(life.Done.TryGetValue(d,out int often))does+=F($" {d} {often},");string life_=F($"in a station {hall/(double)many/t.Stops.Length:F1} in the hall and {below/(double)many/t.Stops.Length:F1} below at a time; of those who wait {100.0*sits/Math.Max(1,waits):F0} % sit, {100.0*stands/Math.Max(1,waits):F0} % stand, {100.0*talks/Math.Max(1,waits):F0} % talk;{does} {life.Lines} ways not found; ready in {ready:F0} ms, a second takes {clock.Elapsed.TotalMilliseconds/(many*.5):F2} ms");int fewest=99,movers=0;foreach(var p in life.People)if(p.Goal>=0){movers++;fewest=Math.Min(fewest,p.Trips);}foreach(var w in walls)bad+=" ["+w.Key+"] "+w.Value;
-            string log=F($"{movers} people, {life.Boarded} got on, {life.Left} off, {life.Missed} too late, at least {fewest} trips each, up to {most} riding, longest step {longest*100:F1} cm ({leap}), {inside} of {looks} looks in something solid{bad} | {life_}");Debug.Log(F($"METRO PEOPLE {SpatialCity.Current}: {log}"));
+            many=Math.Max(1,(int)(runs*2));string does="";foreach(MetroLife.Does d in Enum.GetValues(typeof(MetroLife.Does)))if(life.Done.TryGetValue(d,out int often))does+=F($" {d} {often},");string life_=F($"in a station {hall/(double)many/stations:F1} in the hall and {below/(double)many/stations:F1} below at a time; of those who wait {100.0*sits/Math.Max(1,waits):F0} % sit, {100.0*stands/Math.Max(1,waits):F0} % stand, {100.0*talks/Math.Max(1,waits):F0} % talk;{does} {life.Lines} ways not found; ready in {ready:F0} ms, a second takes {clock.Elapsed.TotalMilliseconds/(many*.5):F2} ms");int fewest=99,movers=0;foreach(var p in life.People)if(p.Goal>=0){movers++;fewest=Math.Min(fewest,p.Trips);}foreach(var w in walls)bad+=" ["+w.Key+"] "+w.Value;
+            string log=F($"{movers} people, {life.Changed} changed lines, {life.Boarded} got on, {life.Left} off, {life.Missed} too late, at least {fewest} trips each, up to {most} riding, longest step {longest*100:F1} cm ({leap}), {inside} of {looks} looks in something solid{bad} | {life_}");Debug.Log(F($"METRO PEOPLE {SpatialCity.Current}: {log}"));
             // All that a station is for, and the train is waited for on the benches as well as on their feet, by some with a friend.
             for(var d=MetroLife.Does.Ticket;d<=MetroLife.Does.Stands;d++)Require(life.Done.TryGetValue(d,out int how)&&how>=10,F($"{d} is done: ")+log);Require(sits>waits*.06&&stands>waits*.12&&talks>waits*.06,"They sit, stand and talk while they wait: "+log);Require(life.Lines<12,"They find their ways: "+log);
+            // In both directions at every station.
+            foreach(var one in life.Tracks)foreach(var call in one.Calls){string there=F($"{MetroLine.Name(call.Station,false)}, line {one.Line+1}, {MetroLine.Way(one.Way,false)}: ");Require(rode.Contains((call.Id,0)),there+"nobody gets on");Require(rode.Contains((call.Id,1)),there+"nobody gets off");}Require(!SpatialCity.Seoul||life.Changed>3,"Some change from one line to the other: "+life.Changed);
             // What they do in between takes its time.
             Require(fewest>=1&&life.Boarded>movers*1.3,"All of them travel: "+log);Require(longest<.06,"Nobody jumps: "+log);Require(inside<looks*.004,"Nobody walks through things: "+log);Require(close>.35,F($"One to a seat: {close:F2} m"));
         }
         // Where the player stands there is something to see: the hall stays lively for as long as they are in it.
         private static void Lively()
         {
-            var t=MetroTrack.Current;var life=new MetroLife(t,0,7,null,0){PlayerIn=true,PlayerStop=0,PlayerLevel=0,PlayerX=13,PlayerZ=5};string log="";double all=0;int least=99,most=0,n=0;const double dt=1/30.0;var busy=new Dictionary<MetroLife.Does,double>();double shut=0;
+            var life=new MetroLife(MetroTrack.All,0,7,null,0){PlayerIn=true,PlayerStop=0,PlayerLevel=0,PlayerX=13,PlayerZ=5};string log="";double all=0;int least=99,most=0,n=0;const double dt=1/30.0;var busy=new Dictionary<MetroLife.Does,double>();double shut=0;
             for(int k=0;k<600*30;k++)
             {
                 life.Step(dt,k*dt);if(k%30!=0)continue;int hall=0,at=0;foreach(var p in life.People)if(!p.Aboard&&p.Now!=MetroLife.State.Gone&&p.Stop==0&&p.Level==0&&!p.OnStairs&&p.Z>0){hall++;if(p.At!=MetroLife.Does.Nothing){at++;busy[p.At]=busy.TryGetValue(p.At,out double b)?b+1:1;}}
@@ -82,13 +87,13 @@ namespace VectorLab
             string bad="",log="";int faces=0;
             for(int car=0;car<MetroLine.Cars;car++)
             {
-                var clock=System.Diagnostics.Stopwatch.StartNew();var t=new MetroTrain(car);var shape=t.Build();var whole=new MapBuilder();whole.Append(shape);whole.Append(MetroTrain.Boards(car,0));for(int leaf=0;leaf<2;leaf++)whole.Append(new MetroTrain(car,leaf).Build());
+                var clock=System.Diagnostics.Stopwatch.StartNew();var t=new MetroTrain(car);var shape=t.Build();var whole=new MapBuilder();whole.Append(shape);whole.Append(MetroTrain.Boards(car,MetroTrack.Current,0));for(int leaf=0;leaf<2;leaf++)whole.Append(new MetroTrain(car,leaf).Build());
                 var m=whole.ToMesh();faces+=m.High.Length/3;string same=Flickers(m,out int n);if(n>0)bad+=F($"\nCar {car}: {n} faces in one plane:{same}");log+=F($" car {car}: {m.High.Length/3} triangles in {clock.ElapsedMilliseconds} ms;");
                 foreach(var u in m.Uv)Require(!float.IsNaN(u.z)&&u.z>=0&&u.z<2.5f,"Light of "+u.z);
                 float floor=t.LightAt(new Vector3(0,0,0),Vector3.up),under=t.LightAt(new Vector3(0,0,-1.2f),Vector3.up),wall=t.LightAt(new Vector3(-1.2f,1.4f,-MetroLine.Inside),Vector3.forward),seat=t.LightAt(new Vector3(0,.44f,-1.2f),Vector3.up),top=t.LightAt(new Vector3(0,MetroLine.High-.035f,0),Vector3.down);
                 Require(under<floor*.5f&&seat>under*1.6f&&floor<.9f&&wall<.95f&&top<floor,F($"Light: floor {floor:F2}, under a seat {under:F2}, on it {seat:F2}, wall {wall:F2}, ceiling {top:F2}"));if(car==1)log+=F($" light floor {floor:F2}, under a seat {under:F2}, on it {seat:F2}, wall {wall:F2}, ceiling {top:F2};");
             }
-            foreach(bool below in new[]{true,false}){var s=MetroTrack.Current.Stops[0];foreach(var h in s.Halls){if(h.Level==1!=below)continue;var room=h.Fill();var m=new MapBuilder();m.Append(room.Mesh);m.Append(room.Boards);string same=Flickers(m.ToMesh(),out int n);log+=F($" {h.Fit}: {n} in one plane;");if(n>0)bad+=F($"\n{h.Fit}: {n} faces in one plane:{same}");}}
+            foreach(var s in MetroTrack.Current.Stops){foreach(var h in s.Halls){var room=h.Fill();var m=new MapBuilder();m.Append(room.Mesh);m.Append(room.Boards);string same=Flickers(m.ToMesh(),out int n);log+=F($" {MetroLine.Name(s.Number,false)} {h.Fit}: {n} in one plane;");if(n>0)bad+=F($"\n{MetroLine.Name(s.Number,false)} {h.Fit} {h.Level}: {n} faces in one plane:{same}");}}
             var fold=MetroTrain.Bellows(out var share);Require(share.Length==fold.Vertices.Length&&share.Length>100,"Folds between the cars");
             foreach(var s in MetroLine.Seats)Require(Math.Abs(s.X)<MetroLine.Car*.5f-.5f,"A seat in the wall");Debug.Log("VECTOR LAB METRO TRAIN |"+log);Require(bad=="",bad);
         }
@@ -116,13 +121,13 @@ namespace VectorLab
         // From one end of the train to the other on foot, through the folds between the cars; and not out of its ends or shut doors.
         public static void Walk()
         {
-            var t=MetroTrack.Current;var far=new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1};var car=new Indoor(t,0,0);var r=car.Rooms[0];var from=r.At(r.W*.5f,r.D*.5f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(r.Right.z,r.Right.x));int now=0,passed=0;double y=r.Corner.y;
+            var t=MetroTrack.Current;var far=new FootWorld.Hull{At=new Game.Traffic.TrafficVector(9000,9000),HalfLength=2,HalfWidth=1};var car=new Indoor(t.Calls[0],0);var r=car.Rooms[0];var from=r.At(r.W*.5f,r.D*.5f);var p=new FootPlayer(new Game.Traffic.TrafficVector(from.x,from.z),Math.Atan2(r.Right.z,r.Right.x));int now=0,passed=0;double y=r.Corner.y;
             foreach(int way in new[]{1,-1,1})
             {
                 for(int i=0;i<120*45;i++)
                 {
                     var world=new FootWorld((a,b)=>{double f=car.Floor(a,y,b);Require(!double.IsNaN(f),F($"No floor at {a} {b} in car {now}"));return f;}){House=car,Below=true};world.Gather(p.Position,far);p.Step(new Game.Traffic.TrafficVector(r.Right.x,r.Right.z)*way,false,world);
-                    r.Local(p.Position.X,p.Position.Z,out float a,out float b);Require(b>.1f&&b<r.D-.1f,F($"Through the wall of car {now}: {a:F2} {b:F2}"));int next=MetroLine.Next(now,a);if(next!=now){now=next;passed++;car=new Indoor(t,0,now);r=car.Rooms[0];}
+                    r.Local(p.Position.X,p.Position.Z,out float a,out float b);Require(b>.1f&&b<r.D-.1f,F($"Through the wall of car {now}: {a:F2} {b:F2}"));int next=MetroLine.Next(now,a);if(next!=now){now=next;passed++;car=new Indoor(t.Calls[0],now);r=car.Rooms[0];}
                 }
                 Require(now==(way>0?MetroLine.Cars-1:0),F($"Stuck in car {now} on the way {way}"));r.Local(p.Position.X,p.Position.Z,out float e,out _);Require(way>0?e<r.W-.4f:e>.4f,F($"Out of the end of the train: {e:F2}"));
             }
@@ -170,7 +175,7 @@ namespace VectorLab
                 double a=MetroLine.Melody,b=0;foreach(string tongue in MetroLine.Tongues){a+=Seconds(MetroLine.Said("comes",s,tongue))+TrainVoice.Tail(true);b+=Seconds(MetroLine.Said("this",s,tongue))+TrainVoice.Tail(false)+MetroLine.Breath;Seconds(MetroLine.Said("next",s,tongue));}called=Math.Max(called,a);told=Math.Max(told,b);
             }
             Require(told<=MetroLine.Told,F($"The name of a stop takes {told:F1} s"));double shuts=0;foreach(string tongue in new[]{"ko","en"})shuts+=Seconds(MetroLine.Said("shuts",0,tongue))+TrainVoice.Tail(true);Require(shuts<5,F($"The doors wait for {shuts:F1} s of words"));
-            var was=SpatialCity.Current;try{foreach(var plan in new[]{SpatialCity.Plan.Town,SpatialCity.Plan.Seoul}){SpatialCity.Use(plan);var t=MetroTrack.Current;double room=t.Round-MetroLine.Called(t.Round);Require(called<room+2.5,F($"{plan}: a train is announced for {called:F1} s, {room:F1} s before it stands"));foreach(double run in t.Run)Require(run>MetroLine.Told+2,F($"Only {run:F0} s to the next stop"));}}finally{SpatialCity.Use(was);}
+            var was=SpatialCity.Current;try{foreach(var plan in new[]{SpatialCity.Plan.Town,SpatialCity.Plan.Seoul}){SpatialCity.Use(plan);double room=99;foreach(var each in MetroTrack.All)room=Math.Min(room,each.Round-MetroLine.Called(each.Round));Require(called<room+2.5,F($"{plan}: a train is announced for {called:F1} s, {room:F1} s before it stands"));foreach(var each in MetroTrack.All)foreach(double run in each.Run)Require(run>MetroLine.Told+2,F($"Only {run:F0} s to the next stop"));}}finally{SpatialCity.Use(was);}
             log+=F($" | a train is announced in {called:F1} s, a stop in {told:F1} s, in {MetroLine.Tongues.Length} languages");
         }
         // For listening and for pictures of them, when a folder is named.
@@ -178,21 +183,43 @@ namespace VectorLab
         private static readonly List<StaticBoxContact> found=new List<StaticBoxContact>();
         private static List<StaticBoxContact> Solid(Indoor house,Vector3 at)
         {found.Clear();var near=new List<StaticBoxContact>();house.Solids(at.x,at.z,.1f,at.y,near);foreach(var b in near)if(FootWorld.Touch(b,new Game.Traffic.TrafficVector(at.x,at.z),.08,out _,out _))found.Add(b);return found;}
+        // Both directions of every line: whole, not steep, not too tight, clear of each other and of the stations.
         private static void Track()
         {
-            var t=MetroTrack.Current;Require(t!=null,"A ring in "+SpatialCity.Current);int n=(int)(t.Length*2);var p=new Vector3[n];for(int i=0;i<n;i++)p[i]=t.At(i*t.Length/n);double steep=0,bend=0,low=0,near=99;string log="";
-            for(int i=0;i<n;i++)
+            var all=MetroTrack.All;Require(all.Length==(SpatialCity.Seoul?4:2),F($"{all.Length} tracks in {SpatialCity.Current}"));var paths=new Vector3[all.Length][];string log="";
+            for(int l=0;l<all.Length;l++)
             {
-                var a=p[i];var b=p[(i+1)%n];var c=p[(i+6)%n];var d=p[(i+7)%n];var u=b-a;var v=d-c;Require(u.magnitude<.75f&&u.magnitude>.3f,F($"The track is broken at {a}: {u.magnitude:F2}"));steep=Math.Max(steep,Math.Abs(u.y)/u.magnitude);low=Math.Min(low,a.y);
-                bend=Math.Max(bend,Math.Acos(Math.Min(1,(u.x*v.x+u.z*v.z)/Math.Sqrt((u.x*u.x+u.z*u.z)*(v.x*v.x+v.z*v.z))))/3);
-                // Where it meets itself one tunnel passes below the other.
-                for(int k=i+60;k<n&&k<i+n-60;k+=2){double dx=a.x-p[k].x,dz=a.z-p[k].z,flat=Math.Sqrt(dx*dx+dz*dz);if(flat<4.8){double gap=Math.Abs(a.y-p[k].y);if(gap<near){near=gap;log=F($" ({a} under {p[k]})");}}}
+                var t=all[l];int n=(int)(t.Length*2);var p=paths[l]=new Vector3[n];for(int i=0;i<n;i++)p[i]=t.At(i*t.Length/n);double steep=0,bend=0,low=0;
+                for(int i=0;i<n;i++)
+                {
+                    var a=p[i];var b=p[(i+1)%n];var c=p[(i+6)%n];var d=p[(i+7)%n];var u=b-a;var v=d-c;Require(u.magnitude<.75f&&u.magnitude>.3f,F($"The track is broken at {a}: {u.magnitude:F2}"));steep=Math.Max(steep,Math.Abs(u.y)/u.magnitude);low=Math.Min(low,a.y);
+                    bend=Math.Max(bend,Math.Acos(Math.Min(1,(u.x*v.x+u.z*v.z)/Math.Sqrt((u.x*u.x+u.z*u.z)*(v.x*v.x+v.z*v.z))))/3);
+                }
+                log+=F($"\n  line {t.Line+1} {MetroLine.Way(t.Way,false)}: {t.Length:F0} m, {t.Trains} trains every {t.Round:F1} s, {steep*100:F1} % steep, bends of {1/bend:F0} m, {-low:F1} m deep");
+                foreach(var c in t.Calls)log+=F($" | {MetroLine.Name(c.Station,false)} {c.Middle.x:F0} {c.Middle.z:F0} {(t.Mark[(c.Index+1)%t.Calls.Length]-t.Mark[c.Index]+t.Length)%t.Length:F0} m in {t.Run[c.Index]:F0} s");Require(steep<.085&&1/bend>40,"Trains can go there: "+log);
+                // No tunnel runs through a station that is not its own.
+                foreach(var way in SpatialCityEntrances.Ways){var s=way.Station;int stop=t.Stop(s);for(int i=0;i<n;i++){var d=p[i]-s.Corner;float x=d.x*s.Right.x+d.z*s.Right.z,z=d.x*s.Into.x+d.z*s.Into.z;if(x<-2.5f||x>s.PlatformWide+2.5f||z<-MetroLine.Edge-2.5f||z>s.HallDeep+2.5f)continue;double along=stop<0?999:Math.Abs(Math.IEEERemainder(i*t.Length/n-t.Mark[stop],t.Length));if(along<MetroTrack.Straight)continue;float floor=s.At(0,0,s.LevelY(s.Halls.Length-1)).y;Require(p[i].y+MetroTrack.Roof<floor-MetroLine.Track,F($"Line {t.Line+1} cuts through {MetroLine.Name(s.Number,false)} at {p[i]}, {along:F0} m along"));}}
             }
-            for(int i=0;i<t.Stops.Length;i++)log+=F($" | {MetroLine.Name(i,false)} {t.Stops[i].Middle.x:F0} {t.Stops[i].Middle.z:F0} {(t.Mark[(i+1)%t.Stops.Length]-t.Mark[i]+t.Length)%t.Length:F0} m in {t.Run[i]:F0} s");
-            // No tunnel runs through a station that is not its own.
-            foreach(var s in t.Stops)for(int i=0;i<n;i++){var c0=s.At(0,0);var c1=s.At(s.PlatformWide,s.HallDeep);if(p[i].x<Math.Min(c0.x,c1.x)-2.5f||p[i].x>Math.Max(c0.x,c1.x)+2.5f||p[i].z<Math.Min(c0.z,c1.z)-2.5f||p[i].z>Math.Max(c0.z,c1.z)+2.5f)continue;double along=Math.Abs(Math.IEEERemainder(i*t.Length/n-t.Mark[t.Stop(s)],t.Length));if(along<MetroTrack.Straight)continue;float floor=s.At(0,0,s.LevelY(1)).y;Require(p[i].y<floor-5.6f,F($"The track cuts through {MetroLine.Name(t.Stop(s),false)} at {p[i]}, {along:F0} m along"));}
-            Debug.Log(F($"METRO {SpatialCity.Current}: {t.Length:F0} m, {t.Trains} trains every {t.Round:F1} s, {steep*100:F1} % steep, bends of {1/bend:F0} m, {-low:F1} m deep, {near:F1} m over itself{log}"));
-            Require(steep<.085&&1/bend>40,"Trains can go there");Require(near>5.6,F($"Two tunnels in one place: {near:F1} m{log}"));
+            // Where two of them meet, or one meets itself, one tunnel passes below the other.
+            double near=99;string where="";for(int l=0;l<all.Length;l++)
+            {
+                var cells=new Dictionary<(int,int),List<int>>();var p=paths[l];for(int i=0;i<p.Length;i+=2){var c=((int)Math.Floor(p[i].x/6),(int)Math.Floor(p[i].z/6));if(!cells.TryGetValue(c,out var list))cells.Add(c,list=new List<int>());list.Add(i);}
+                for(int m=l;m<all.Length;m++){var q=paths[m];for(int k=0;k<q.Length;k+=2)for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++)if(cells.TryGetValue(((int)Math.Floor(q[k].x/6)+u,(int)Math.Floor(q[k].z/6)+v),out var list))foreach(int i in list){if(m==l&&(Math.Abs(i-k)<60||Math.Abs(i-k)>p.Length-60))continue;double dx=q[k].x-p[i].x,dz=q[k].z-p[i].z;if(dx*dx+dz*dz>=4.9*4.9)continue;double gap=Math.Abs(q[k].y-p[i].y);if(gap<near){near=gap;where=F($"line {all[l].Line+1} {all[l].Way} at {p[i]} and line {all[m].Line+1} {all[m].Way} at {q[k]}");}}}
+            }
+            Debug.Log(F($"METRO {SpatialCity.Current}: {near:F1} m over each other at the least ({where}){log}"));Require(near>MetroTrack.Roof+MetroLine.Track,F($"Two tunnels in one place: {near:F1} m, {where}{log}"));
+            // Both ways at every station, and all that belongs to a line is told apart.
+            var forms=new HashSet<MetroLine.Form>();for(int s=0;s<MetroLine.Here;s++){var ways=new HashSet<(int,int)>();foreach(var t in all)foreach(var c in t.Calls)if(c.Station==s)ways.Add((t.Line,t.Way));forms.Add(MetroLine.FormOf(s));Require(ways.Count==(MetroLine.Changes(s)&&SpatialCity.Seoul?4:2),F($"{MetroLine.Name(s,false)} has {ways.Count} edges"));foreach(var (line,way) in ways)Require(ways.Contains((line,1-way)),MetroLine.Name(s,false)+" has one direction only");}Require(forms.Count>=(SpatialCity.Seoul?3:2),"Stations of one form only");
+        }
+        // How the stations look: no two alike.
+        public static void Designs()
+        {
+            SpatialCity.Use(SpatialCity.Plan.Seoul);try
+            {
+                var seen=new Dictionary<string,string>();foreach(var way in SpatialCityEntrances.Ways){var s=way.Station;string name=MetroLine.Name(s.Number,false);string look=MetroLine.FormOf(s.Number)+" "+ShopRooms.StationLook(s.Number);Require(!seen.TryGetValue(look,out string other),name+" looks like "+other);seen.Add(look,name);
+                    foreach(var h in s.Halls){var room=h.Fill();float light=0;var m=room.Mesh.ToMesh();foreach(var u in m.Uv)light+=u.z;Require(m.Vertices.Length>4000&&light/m.Uv.Length>.3f,name+" is dark or empty");}}
+                Debug.Log("VECTOR LAB METRO DESIGNS PASS | "+seen.Count+" stations: "+string.Join("; ",seen.Values));
+            }
+            finally{SpatialCity.Use(SpatialCity.Plan.Town);}
         }
     }
 }

@@ -18,7 +18,14 @@ STOPS = [
     ("푸른숲", "Poo-reun Forest", "プルンスプ", "青林"),
     ("별마루", "Byeol-mahroo", "ピョルマル", "星峰"),
     ("한누리대", "Hahn-nooree University", "ハンヌリ大学", "韩世大学"),
+    ("서울", "Seoul Station", "ソウル", "首尔"),
+    ("시청", "City Hall", "市庁", "市厅"),
+    ("경복궁", "Kyung-bok-goong", "キョンボックン", "景福宫"),
+    ("은행나무", "Ginkgo", "ウネンナム", "银杏"),
+    ("서율대입구", "Suh-yool National University", "ソユル大学入口", "瑞律大学"),
 ]
+# What is added where one changes from one line to the other.
+CHANGE = {6: (" 일호선과 이호선을 갈아타실 수 있습니다.", " Change here for Lines 1 and 2.", "一号線と二号線は、お乗り換えです。", "可换乘一号线和二号线。")}
 LINES = {
     "next": ("다음 역은, {0}, {0}역입니다. 내리실 문은 오른쪽입니다.", "The next stop is {0}. The doors are on your right.",
              "次は、{0}、{0}駅です。お出口は、右側です。", "下一站是，{0}站。请从右侧车门下车。"),
@@ -99,10 +106,13 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     make = {"ko": lambda: korean(checkout), "en": lambda: kokoro("a", "af_heart", "hexgrad/Kokoro-82M", .95),
             "ja": lambda: kokoro("j", "jf_alpha", "hexgrad/Kokoro-82M", 1.0), "zh": lambda: kokoro("z", "zf_001", "hexgrad/Kokoro-82M-v1.1-zh", 1.0)}
+    # Those that are there already stay as they are.
+    first = int(os.environ.get("FIRST_STOP", "0"))
     for lang in langs:
         say, i = make[lang](), LANGS.index(lang)
-        jobs = [(f"{kind}-{n}-{lang}", line[i].format(stop[i])) for kind, line in LINES.items() for n, stop in enumerate(STOPS)]
+        jobs = [(f"{kind}-{n}-{lang}", line[i].format(stop[i]) + (CHANGE[n][i] if kind == "next" and n in CHANGE else "")) for kind, line in LINES.items() for n, stop in enumerate(STOPS)]
         if SHUTS[i]: jobs.append((f"shuts-0-{lang}", SHUTS[i]))
         for name, text in jobs:
+            if int(name.split("-")[1]) < first: continue
             a, rate = say(text); a = tidy(a, rate); sf.write(os.path.join(out, name + ".ogg"), a, rate, format="OGG", subtype="VORBIS")
             print(name, f"{len(a) / rate:.1f} s", text, flush=True)

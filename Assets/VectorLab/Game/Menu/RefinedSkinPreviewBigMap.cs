@@ -296,7 +296,7 @@ namespace VectorLab.Research
             if(guide.Legs.Count==0)return;int n=Mathf.Min(7,guide.Legs.Count);UiBox(x,y,wide,n*30+12,UiPanel,12);
             for(int i=0;i<n;i++)
             {
-                var l=guide.Legs[i];float at=y+6+i*30;UiBox(x+12,at+4,5,22,GuideColour(l.Kind),2.5f);string text=l.Kind==FootWays.Kind.Walk?Say("걷기  ","Walk  ")+Far(l.To-l.From):l.Kind==FootWays.Kind.Bus?BusStops.Lines[l.Line].Number+Say("번  ","  ")+BusStopName(BusStops.Lines[l.Line].Stops[l.Board])+" → "+BusStopName(BusStops.Lines[l.Line].Stops[l.Off]):Say("지하철  ","Metro  ")+MetroLine.Name(l.Board,PlayerKorean)+" → "+MetroLine.Name(l.Off,PlayerKorean);
+                var l=guide.Legs[i];float at=y+6+i*30;UiBox(x+12,at+4,5,22,GuideColour(l.Kind),2.5f);string text=l.Kind==FootWays.Kind.Walk?Say("걷기  ","Walk  ")+Far(l.To-l.From):l.Kind==FootWays.Kind.Bus?BusStops.Lines[l.Line].Number+Say("번  ","  ")+BusStopName(BusStops.Lines[l.Line].Stops[l.Board])+" → "+BusStopName(BusStops.Lines[l.Line].Stops[l.Off]):Say((l.Track.Line+1)+"호선  ","Line "+(l.Track.Line+1)+"  ")+MetroLine.Name(l.Track.Calls[l.Board].Station,PlayerKorean)+" → "+MetroLine.Name(l.Track.Calls[l.Off].Station,PlayerKorean)+" ("+MetroLine.Name(l.Track.Calls[l.Board].Next,PlayerKorean)+Say(" 방면)"," side)");
                 UiLabel(Scaled(x+26,at,wide-90,30),text,unitLeft,UiText);UiLabel(Scaled(x+wide-64,at,54,30),Math.Max(1,Math.Ceiling(l.Seconds/60))+Say("분"," min"),unitLeft,UiMuted);
             }
         }

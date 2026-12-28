@@ -23,9 +23,9 @@ namespace VectorLab.Research
             var hall=site.Halls[level];var plan=hall.Fill(true);Wide=site.WideAt(level);Deep=site.HallDeep;z0=level==0?Low:0;double end=level==0?Deep:Deep-MetroLine.Edge;nx=(int)(Wide/G)+1;nz=(int)((end-z0)/G)+1;open=new bool[nx*nz];price=new float[nx*nz];
             for(int k=0;k<nz;k++)for(int i=0;i<nx;i++)
             {
-                double x=i*G,z=z0+k*G;bool ok=x>.3&&x<Wide-.3&&z<end-(level==0?.3:.55);
+                double x=i*G,z=z0+k*G;bool ok=x>.3&&x<Wide-.3&&z<end-(level==0||!MetroLine.Tracked(site.Number,level,false)?.3:.55);
                 // The passage and the wide way out of it; the well of the stairs; the line of the gates, which one only passes in a lane.
-                if(level==0){if(z<.32)ok&=z>-2.95&&(z<-.32?x>3&&x<SpatialCityEntrances.OpenTo-.4:x>SpatialCityEntrances.OpenFrom+.32&&x<SpatialCityEntrances.OpenTo-.32);if(z>0&&Math.Abs(x-ShopRooms.GateX)<ShopRooms.GateLong+Room)ok=false;}else ok&=z>.3;
+                if(level==0){if(z<.32)ok&=z>-2.95&&(z<-.32?x>3&&x<SpatialCityEntrances.OpenTo-.4:x>SpatialCityEntrances.OpenFrom+.32&&x<SpatialCityEntrances.OpenTo-.32);if(z>0&&Math.Abs(x-ShopRooms.GateX)<ShopRooms.GateLong+Room)ok=false;}else ok&=z>(MetroLine.Tracked(site.Number,level,true)?.55:.3);
                 if(x<ShopRooms.StairWide+.06+Room&&z>ShopRooms.StairFrom-.06-Room&&z<ShopRooms.StairFrom+ShopRooms.StairLong+.06+Room)ok=false;open[i+k*nx]=ok;
             }
             foreach(var b in plan.Blocks)

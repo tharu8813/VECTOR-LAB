@@ -39,7 +39,7 @@ namespace VectorLab.Research
             D(Sort.Police,1,18,14,4,3.4f,2,3,SpatialCityScenery.Style.Tile,Roof.Flat,9,7,SpatialCityScenery.Part.Panel,true,null,ShopRooms.Fit.Police),
             D(Sort.Church,1,14,22,3,7,0,10,SpatialCityScenery.Style.Brick,Roof.Gable,12,4,SpatialCityScenery.Part.Trim,true,null,ShopRooms.Fit.Church),
             D(Sort.Flats,2,18,13,2.5f,3.2f,12,7,SpatialCityScenery.Style.Apartment,Roof.Flat,14,0,SpatialCityScenery.Part.Trim,true,null,ShopRooms.Fit.Flats),
-            D(Sort.Metro,MetroLine.Count,24,17,1.5f,4,0,9,SpatialCityScenery.Style.Glass,Roof.Flat,1,1,SpatialCityScenery.Part.Panel,false,null,ShopRooms.Fit.Metro,ShopRooms.Fit.Platform),
+            D(Sort.Metro,MetroLine.Small,24,17,1.5f,4,0,9,SpatialCityScenery.Style.Glass,Roof.Flat,1,1,SpatialCityScenery.Part.Panel,false,null,ShopRooms.Fit.Metro,ShopRooms.Fit.Platform),
             D(Sort.Market,3,16,14,1.2f,3.2f,2,1,SpatialCityScenery.Style.Brick,Roof.Flat,9,6,SpatialCityScenery.Part.RoofGreen,false,null,ShopRooms.Fit.Market),
             D(Sort.Garage,1,16,13,4,4.6f,0,6,SpatialCityScenery.Style.Tile,Roof.Flat,15,54-46,SpatialCityScenery.Part.LineYellow,true,new[]{new Gap(3.6f,1.8f,3.6f,false),new Gap(8.3f,1.8f,3.6f,false),new Gap(12.6f,.8f,2.35f)},ShopRooms.Fit.Garage),
             D(Sort.Bank,2,14,13,1,3.6f,4,0,SpatialCityScenery.Style.Glass,Roof.Flat,11,7,SpatialCityScenery.Part.Panel,false,null,ShopRooms.Fit.Bank),
@@ -68,7 +68,7 @@ namespace VectorLab.Research
             public Vector3 Right=>Side<2?new Vector3(0,0,Turned?-1:1):new Vector3(Turned?-1:1,0,0);
             public float HallWide=>Design.Wide-2*Sides;
             // Deep in the ground the platform goes on beyond the house, to the right of whoever comes in: it is as long as a train.
-            public float WideAt(int level)=>!Sunk?HallWide:level==1?MetroLine.Platform:MetroLine.Concourse;
+            public float WideAt(int level)=>!Sunk?HallWide:level>=1?MetroLine.Platform:MetroLine.Concourse;
             public float PlatformWide=>WideAt(1);
             public float HallDeep=>Design.Deep-Front-Behind;
             // The left corner of the lowest hall for somebody who comes in. That of a station lies behind its stairs, deep in the ground.
@@ -107,7 +107,7 @@ namespace VectorLab.Research
             public Hall[] Halls{get{if(halls==null)halls=Make();return halls;}}
             private Hall[] Make()
             {
-                var list=new List<Hall>();var d=Design;for(int i=0;i<d.Halls.Length;i++)list.Add(new Hall(this,i,d.Halls[i],LevelY(i),d.Tall,Sunk?i>0:i+1<d.Halls.Length,Sunk?i+1<d.Halls.Length:i>0));
+                var list=new List<Hall>();var d=Design;if(Sunk){int down=MetroLine.Storeys(Number);for(int i=0;i<=down;i++)list.Add(new Hall(this,i,i==0?ShopRooms.Fit.Metro:ShopRooms.Fit.Platform,LevelY(i),d.Tall,i>0,i<down));return list.ToArray();}for(int i=0;i<d.Halls.Length;i++)list.Add(new Hall(this,i,d.Halls[i],LevelY(i),d.Tall,i+1<d.Halls.Length,i>0));
                 // Somebody lives further up.
                 if(Sort==Sort.Flats)list.Add(new Hall(this,1,ShopRooms.Fit.Home,Public+4*SpatialCityScenery.FloorHeight+.02f,SpatialCityScenery.FloorHeight-ShopRooms.Slab,false,false));
                 return list.ToArray();
@@ -118,7 +118,7 @@ namespace VectorLab.Research
         {
             public readonly Site Site;public readonly int Level;public readonly ShopRooms.Fit Fit;public readonly float Y,Tall;public readonly bool Up,Down;
             public Hall(Site site,int level,ShopRooms.Fit fit,float y,float tall,bool up,bool down){Site=site;Level=level;Fit=fit;Y=y;Tall=tall;Up=up;Down=down;}
-            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Site.WideAt(Level),Site.HallDeep,Tall,Site.Seed+Level*31,Site.Sunk?MetroLine.Stop(Site):Site.Design.Sign,Up,Down,plan);
+            public ShopRooms Fill(bool plan=false)=>new ShopRooms(Fit,Site.WideAt(Level),Site.HallDeep,Tall,Site.Seed+Level*31,Site.Sunk?MetroLine.Stop(Site):Site.Design.Sign,Up,Down,plan,Level);
         }
         private static Site[] all;
         private static bool laying;
@@ -158,11 +158,11 @@ namespace VectorLab.Research
             // in ring order so the approach tracks do not double back through the stations.
             var route=SpatialCity.Seoul
                 // Once round the city against the clock, each at a corner with crossings, where the way from shops and homes is shortest.
-                ?new[]{(0,-200,2),(311,-132,2),(953,-132,2),(1262,75,1),(658,277,3),(-289,-132,2)}
+                ?new[]{(0,-200,2),(311,-132,2),(953,-132,2),(1262,75,1),(658,277,3),(-289,-132,2),(1842,-322,2),(1781,-36,0),(1930,142,2),(2148,80,3),(2146,-138,2)}
                 :new[]{(0,-160,2),(340,-170,2),(490,80,1),(120,260,3),(-310,260,3),(-460,0,0)};
             // The schools have grounds of their own; the line is laid next in the city, and everything else around it.
             foreach(var c in SpatialCitySchools.Lay())Campus(c);
-            if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Count;turn++)Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
+            if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Count;turn++)if(turn>5&&turn<9)Set(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);else Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
             for(int turn=0;turn<9;turn++)foreach(var d in Designs)if(!Taught(d.Sort)&&(!SpatialCity.Seoul||d.Sort!=Sort.Metro))Settle(d,turn);
             if(SpatialCity.Seoul)foreach(var s in list)if(s.Sort==Sort.Metro){Under(s);break;}
             foreach(var s in list)if(s.Sunk&&!s.Loose)s.Across=Beyond(s,list);
@@ -174,10 +174,17 @@ namespace VectorLab.Research
                 s.GX0=Math.Min(s.X0,g.x);s.GX1=Math.Max(s.X1,g.x);s.GZ0=Math.Min(s.Z0,g.z);s.GZ1=Math.Max(s.Z1,g.z);if(c.Side<2){s.GZ0=s.Z0;s.GZ1=s.Z1;}else{s.GX0=s.X0;s.GX1=s.X1;}
                 s.Id=list.Count;s.Seed=1000+s.Id*37;foreach(var o in list)if(o.Sort==d.Sort)s.Number++;s.Board=SpatialCityNames.Board(d,s.Number);list.Add(s);
             }
+            // The stops before the great station, the city hall and the palace have their places there, which those grounds leave free.
+            void Set(Design d,int turn)
+            {
+                var (x,z,side)=route[turn];var b=SpatialCity.BlockAt(x,z);float x0=(float)(b.X0+b.Walk),z0=(float)(b.Z0+b.Walk),deep=d.Deep+d.Setback;var s=new Site{Design=d,Side=side,Block=b.Id,Walk=b.Walk,Kerb=(float)(side==0?b.X0:b.Z0)};
+                if(side==0){s.GX0=x0;s.GX1=x0+deep;s.GZ0=s.Z0=z-d.Wide*.5f;s.GZ1=s.Z1=z+d.Wide*.5f;s.X0=x0+d.Setback;s.X1=s.GX1;}else{s.GZ0=z0;s.GZ1=z0+deep;s.GX0=s.X0=x-d.Wide*.5f;s.GX1=s.X1=x+d.Wide*.5f;s.Z0=z0+d.Setback;s.Z1=s.GZ1;}
+                s.Id=list.Count;s.Seed=1000+s.Id*37;foreach(var o in list)if(o.Sort==d.Sort)s.Number++;s.Board=SpatialCityNames.Board(d,s.Number);list.Add(s);
+            }
             void Settle(Design d,int turn)
             {
                 // The city has three times as many of everything, in turns in the middle, in the old town and in the new centre; both maps share the same line.
-                if(turn>=d.Count*(SpatialCity.Seoul&&d.Sort!=Sort.Metro?hearts.Length:1))return;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
+                if(d.Sort==Sort.Metro?turn>=MetroLine.Here:turn>=d.Count*(SpatialCity.Seoul?hearts.Length:1))return;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
                 foreach(var b in SpatialCity.Blocks)
                 {
                     if(b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.Landmark||b.Use==SpatialCity.District.Estate&&SpatialCity.OldTown(b))continue;

@@ -304,7 +304,7 @@ internal static class Program
         yield return ("road-drift-probe",VectorLab.RoadDriftChecks.Probe);
         yield return ("landing-probe",VectorLab.LandingChecks.Probe);
         yield return ("shop-rooms-clear",VectorLab.TownEdgeChecks.Rooms);
-        yield return ("rain-shelter",VectorLab.RainShelterChecks.Run);yield return ("town-hill",VectorLab.HillChecks.Run);yield return ("town-schools",VectorLab.DowntownChecks.Schools);yield return ("town-centre",VectorLab.DowntownChecks.Centre);yield return ("faces-rule",VectorLab.FaceLayerChecks.Rule);yield return ("faces-town",VectorLab.FaceLayerChecks.Town);yield return ("faces-seoul",VectorLab.FaceLayerChecks.Seoul);yield return ("room-view",VectorLab.RoomViewChecks.Town);yield return ("room-view-seoul",VectorLab.RoomViewChecks.Seoul);
+        yield return ("rain-shelter",VectorLab.RainShelterChecks.Run);yield return ("town-hill",VectorLab.HillChecks.Run);yield return ("town-schools",VectorLab.DowntownChecks.Schools);yield return ("town-centre",VectorLab.DowntownChecks.Centre);yield return ("metro-designs",VectorLab.MetroChecks.Designs);yield return ("faces-rule",VectorLab.FaceLayerChecks.Rule);yield return ("faces-town",VectorLab.FaceLayerChecks.Town);yield return ("faces-seoul",VectorLab.FaceLayerChecks.Seoul);yield return ("room-view",VectorLab.RoomViewChecks.Town);yield return ("room-view-seoul",VectorLab.RoomViewChecks.Seoul);
         yield return ("tower-visitors",VectorLab.HillChecks.Visitors);yield return ("taxi-rides",VectorLab.TaxiChecks.Run);yield return ("taxi-rides-other",VectorLab.TaxiChecks.Other);
         yield return ("town-hill-drive",VectorLab.HillChecks.Drive);
         yield return ("town-tower",VectorLab.TowerChecks.Run);

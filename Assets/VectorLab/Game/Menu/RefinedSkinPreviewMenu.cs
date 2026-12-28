@@ -53,11 +53,11 @@ namespace VectorLab.Research
             int check=Array.IndexOf(args,MenuCheckFlag);
             menuCheck=check>=0&&check+1<args.Length;uiFilm=menuCheck&&Array.IndexOf(args,"-vector-ui-film")>=0;
             // A check goes on in a window that nobody has clicked on.
-            if(menuCheck)Application.runInBackground=true;
+            if(menuCheck)Application.runInBackground=true;bool measures=menuCheck&&Array.IndexOf(args,CityCheckFlag)>=0;
             if(menuCheck)folder=System.IO.Path.Combine(args[check+1],"settings-"+Guid.NewGuid().ToString("N"));
             else foreach(string arg in args)if(arg.StartsWith("-vector",StringComparison.Ordinal))return;
             menuStore=new GameSettingsStore(folder);
-            gameSettings=menuStore.Load();if(menuCheck)gameSettings.Dlss=DlssMode.Off;
+            gameSettings=menuStore.Load();if(menuCheck)gameSettings.Dlss=DlssMode.Off;if(measures){gameSettings.VSync=false;QualitySettings.vSyncCount=0;}
             if(!gameSettings.RumbleKnown&&!menuCheck&&PlayerPrefs.HasKey(RumbleStrengthKey))gameSettings.Rumble=Mathf.Clamp01(PlayerPrefs.GetFloat(RumbleStrengthKey));
             // The menu check wants the same picture on every computer.
             if(menuStore.First&&!menuCheck)
