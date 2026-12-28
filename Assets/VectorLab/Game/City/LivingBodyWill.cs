@@ -43,6 +43,11 @@ namespace VectorLab.Research
         private Turn uprightPelvis,uprightChest;
         private bool lastRight;
         private float wilds;
+        // Against a wall or a car, for a moment more; the way out from there, and on which side of its middle they are.
+        private float leans,leanAt;
+        private Vector3 leanOn;
+        // Jammed or propped up there: 1 when they have let go of everything and slide down.
+        private float slump,stuckFor;
         private void Begin()
         {
             Now=Mood.Reel;tone=1;ankleHigh=pivot[LFoot].y;soleL.At=Ankle(LFoot);soleR.At=Ankle(RFoot);under=Math.Min(soleL.At.y,soleR.At.y)-ankleHigh;for(int i=0;i<Parts;i++)damp[i]=soften[i];
@@ -63,12 +68,25 @@ namespace VectorLab.Research
             if(rises){Raise(ground,dt);return;}
             Sense();moodFor+=dt;for(int i=0;i<Parts;i++)lift[i]=default;holds=uprightForce=0;under=(float)ground(mass.x+originX,mass.z+originZ);
             if(Out){tone=Math.Max(.015f,tone-dt*4);if(Now==Mood.Reel)Turned(Mood.Fall);}
+            Slump(dt);
             switch(Now){case Mood.Reel:Reel(ground,dt);break;case Mood.Fall:Fall(dt);break;case Mood.Lie:Lie(dt);break;}
-            for(int i=1;i<Parts;i++){stiff[i]=stiffness[i]*tone;force[i]=strength[i]*tone;}
+            float hold=tone*(1-.94f*slump);for(int i=1;i<Parts;i++){stiff[i]=stiffness[i]*hold;force[i]=strength[i]*hold;}
             // Balance is the work of legs and back; the arms only swing along.
             if(Now==Mood.Reel)for(int i=LUpper;i<=RHand;i++){force[i]*=.45f;stiff[i]*=.55f;}
             float upright=(q[Chest]*Vector3.up).y,high=(x[0].y-under)/Math.Max(.3f,standing);
             double lying=Now==Mood.Reel?0:Now==Mood.Lie?1:Math.Max(.05,Math.Min(.92,1-(upright*.5+.5*high)));Lying+=Math.Max(-dt*4,Math.Min(dt*4,lying-Lying));if(Now==Mood.Lie&&Lying>.99)Lying=1;
+        }
+
+        // How far the body is from lying: hips, chest or feet held up by what it leans on.
+        private bool Propped=>x[Pelvis].y-under>.30f*Size||x[Chest].y-under>.40f*Size||Math.Max(x[LFoot].y,x[RFoot].y)-under>.27f*Size;
+        // Nobody stays hanging between a car and a wall, or on their head with the legs against it: once nothing
+        // moves any more they go limp, find no hold there, and tip over to the side where it is open.
+        private void Slump(float dt)
+        {
+            leans=Math.Max(0,leans-dt);bool jammed=(Now==Mood.Fall||Now==Mood.Lie)&&leans>0&&pace.magnitude<(slump>0?1.6f:.45f)&&Propped;
+            stuckFor=jammed?stuckFor+dt:Math.Max(0,stuckFor-dt*3);slump+=Math.Max(-dt*4,Math.Min(dt*4,(stuckFor>.35f?1:0)-slump));
+            if(slump>0){var to=leanOn*(leanAt<0?-1:1);for(int i=0;i<Parts;i++)if(x[i].y-under>.2f*Size)lift[i]+=to*(3.2f*slump/light[i]);}
+            else if(leans<=0)leanOn=default;
         }
 
         // ---- On the feet ----
@@ -180,7 +198,7 @@ namespace VectorLab.Research
             if(tumbles){Leg(LThigh,62,85,-5);Leg(RThigh,48,95,5);aim[Belly]=Turn.About(0,20);aim[Chest]=Turn.About(0,18);aim[Head]=Turn.About(0,32);}
             else if(backwards){Leg(LThigh,48,58,-7);Leg(RThigh,34,42,7);aim[Belly]=Turn.About(0,17);aim[Chest]=Turn.About(0,15);aim[Head]=Turn.About(0,38);}
             else{Leg(LThigh,14,38,-6);Leg(RThigh,30,55,6);aim[Belly]=Turn.About(0,4);aim[Chest]=Turn.About(0,2);aim[Head]=Turn.About(0,-32)*Turn.About(1,Lame*28);}
-            if(grounded&&pace.magnitude<.75f&&spin<3&&height<.62f)calmFor+=dt;else calmFor=Math.Max(0,calmFor-dt);if(calmFor>.25f||moodFor>7&&grounded){Turned(Mood.Lie);shaken=(float)(1.4+Pain*2.6);Array.Copy(q,restAim,Parts);}
+            if(grounded&&pace.magnitude<.75f&&spin<3&&height<.62f)calmFor+=dt;else calmFor=Math.Max(0,calmFor-dt);if(slump>.5f)calmFor=0;if(calmFor>.25f||moodFor>7&&grounded){Turned(Mood.Lie);shaken=(float)(1.4+Pain*2.6);Array.Copy(q,restAim,Parts);}
         }
 
         // ---- On the ground ----
@@ -188,7 +206,7 @@ namespace VectorLab.Research
         private readonly Turn[] restAim=new Turn[Parts];
         private void Lie(float dt)
         {
-            shaken=Math.Max(0,shaken-dt);bool face=(q[Pelvis]*Vector3.forward).y<0;float ache=Math.Min(1,shaken)*(Out?0:1);float target=.10f+.30f*ache;if(!Out)tone+=(target-tone)*Math.Min(1,dt*5);
+            shaken=Math.Max(0,shaken-dt);bool face=(q[Pelvis]*Vector3.forward).y<0;float ache=Math.Min(1,shaken)*(Out?0:1)*(1-slump);float target=.10f+.30f*ache;if(!Out)tone+=(target-tone)*Math.Min(1,dt*5);
             // Curls up round the leg that hurts, rocks a little, and lets go.
             for(int i=1;i<Parts;i++)aim[i]=q[Parent[i]].Back*q[i];
             if(ache>0)
@@ -200,9 +218,9 @@ namespace VectorLab.Research
                 if(face){Point(arm,new Vector3(Lame*.9f,.25f,.75f),Lame,85);Point(free,new Vector3(-Lame*.9f,.15f,.7f),-Lame,80);}else{Point(arm,q[Chest].Back*knee,Lame,32);Point(free,new Vector3(Lame*.45f,-.7f,.65f),-Lame,95);}
             }
             float fastest=0;for(int i=0;i<Parts;i++)fastest=Math.Max(fastest,v[i].magnitude);if(fastest>3.2f&&pace.magnitude>1.2f){Turned(Mood.Fall);Asleep=false;return;}
-            if(ache<=.05f&&pace.magnitude<.25f)calmFor+=dt;else if(pace.magnitude>.6f)calmFor=0;
+            if(ache<=.05f&&pace.magnitude<.25f)calmFor+=dt;else if(pace.magnitude>.6f)calmFor=0;if(slump>0)calmFor=0;
             // Nothing goes on any more: the body rests, until something that moves comes near.
-            bool moved=false;foreach(var s in solids)if(s.Speed.sqrMagnitude>.04f)moved=true;Asleep=!moved&&moodFor>2.5f&&ache<=0&&(Asleep||fastest<.05f);
+            bool moved=false;foreach(var s in solids)if(s.Speed.sqrMagnitude>.04f)moved=true;Asleep=!moved&&slump<=0&&moodFor>2.5f&&ache<=0&&(Asleep||fastest<.05f);
         }
 
         // ---- Up again ----

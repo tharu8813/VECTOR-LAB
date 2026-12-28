@@ -53,6 +53,28 @@ namespace VectorLab
             var watch=System.Diagnostics.Stopwatch.StartNew();var d=Stand(all,3,0);d.Topple();for(int i=0;i<240;i++)d.Step(1/120.0,Flat);double cost=watch.Elapsed.TotalMilliseconds/240;
             Debug.Log(F($"VECTOR LAB LIVING BODY PASS | kept their feet{text} | joints {gap*100:F1} cm, ground {sunk*100:F1} cm, hips {high*100:F0} cm up while turning over, quiet after {longest:F1} s, {cost:F3} ms a tick"));
         }
+        // Between a car that has come to a stand and a shop front nobody stays hanging, or upside down with the
+        // legs against the wall: they slide down and come to lie.
+        public static void Pinned()
+        {
+            var all=People();double longest=0,late=0,gap=0,sunk=0;string worst="",text="";
+            foreach(double wall in new[]{.7,1.2})foreach(double room in new[]{.35,.6,.9})foreach(double v in new[]{4.0,6,9,11})foreach(int way in new[]{0,1,2})
+            {
+                var b=Stand(all,way*8+2,way==2?1.3:0);double end=-2000+wall,at=-2002.95,pace=v,dt=1/120.0,hangs=0,most=0,lain=0,lies=-1;var solids=new LivingBody.Solid[2];solids[1]=new LivingBody.Solid{X=3000,Z=end+.2,Low=0,High=3,HalfLength=6,HalfWidth=.2f};
+                string name=F($"{v} m/s, wall {wall} m, room {room} m, {way}");
+                for(int i=0;i<120*14&&lies<0;i++)
+                {
+                    double stop=end-room-2.3;at=Math.Min(stop,at+pace*dt);pace=at>=stop?0:Math.Max(0,pace-3*dt);solids[0]=LivingBody.Car(new TrafficVector(3000+(way==1?.6:0),at),Math.PI/2,new TrafficVector(0,pace),0,2.3,.92,0);b.Surround(solids);b.Step(dt,Flat);gap=Math.Max(gap,b.Gap());sunk=Math.Max(sunk,b.Sunk(Flat));
+                    if(b.Caught)break;bool low=b.PartAt(LivingBody.Pelvis).y<.32f&&b.PartAt(LivingBody.Chest).y<.42f&&Math.Max(b.PartAt(LivingBody.LFoot).y,b.PartAt(LivingBody.RFoot).y)<.30f;
+                    // While they fight for balance or curl up in pain they are not hanging.
+                    if(b.Now==LivingBody.Mood.Reel||low||b.Now==LivingBody.Mood.Lie&&b.PartAt(LivingBody.Pelvis).y<.24f&&(lain+=dt)<2)hangs=0;else hangs+=dt;most=Math.Max(most,hangs);if(b.Quiet){if(!low)text+=" | "+name+" quiet but propped up";lies=i*dt;}
+                }
+                if(most>longest){longest=most;worst=name;}if(lies<0&&!b.Caught)text+=" | "+name+" never lies";late=Math.Max(late,lies);
+            }
+            Debug.Log(F($"Living body pinned: hanging {longest:F1} s at most ({worst}), quiet after {late:F1} s, joints {gap*100:F1} cm, ground {sunk*100:F1} cm{text}"));
+            Require(text=="","Comes to lie"+text);Require(longest<LongestHang,F($"Slides down soon, {longest:F1} s at {worst}"));Require(gap<.06,F($"Joints hold, {gap*100:F1} cm"));Require(sunk<.05,F($"Out of the ground, {sunk*100:F1} cm"));
+        }
+        private const double LongestHang=4;
         public static void Foot()
         {
             var all=People();var who=all.People[3];string text="";

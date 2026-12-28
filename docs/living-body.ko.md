@@ -13,11 +13,13 @@
 - `Game/City/CityLifeFalls.cs`: 시민. 플레이어에게서 75 m 안, 동시에 6명까지. 더 멀거나 많으면, 또 실내에서는 예전 동작을 쓴다.
 - `Game/Foot/FootPlayerFall.cs`: 플레이어. 달리다가 시민과 부딪히면 시민이 비틀거리거나 넘어지고 한마디 한다.
 
+멈춘 차와 벽 사이에 끼거나 벽에 다리를 걸친 채 거꾸로 서면, 0.35초쯤 뒤에 힘을 풀고 미끄러져 내려와 트인 쪽으로 눕는다. 이때는 마찰을 줄이고 옆으로 약하게 미는 힘을 밖에서 준다.
+
 균형을 잡게 하는 힘 일부(골반을 받치는 힘, 상체를 세우는 힘, 디딘 발을 잡아 두는 힘)는 다리 근육에서 나오지 않고 밖에서 준다. 크기에 한계가 있어서 세게 밀리면 버티지 못한다.
 
 ## 확인
 
-- 하네스 검사 `living-body`, `living-body-foot`, `living-body-town`.
+- 하네스 검사 `living-body`, `living-body-foot`, `living-body-town`, `living-body-pinned`(차와 벽 사이에 끼는 72가지 경우).
 - 게임 화면: `-vector-render-png <png> -vector-render-city 5 -vector-render-city-venues <폴더> falls`.
 
 ## 아직 안 되는 것

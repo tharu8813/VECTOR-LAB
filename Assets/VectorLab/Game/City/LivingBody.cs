@@ -247,7 +247,7 @@ namespace VectorLab.Research
             for(int k=0;k<balls.Length;k++)
             {
                 var b=balls[k];var at=Place(k);
-                float deep=floor[k]+b.R-at.y;if(deep>0&&deep<.8f)Contact(k,Vector3.up,deep,default,h);
+                float deep=floor[k]+b.R-at.y;if(deep>0&&deep<.8f)Contact(k,Vector3.up,deep,default,1-(1-.6f)*slump,h);
                 for(int s=0;s<solids.Count;s++)
                 {
                     var o=solids[s];at=Place(k);if(at.y-b.R>o.High||at.y+b.R*.2f<o.Low)continue;var d=at-o.At;float a=d.x*o.Along.x+d.z*o.Along.z,c=d.z*o.Along.x-d.x*o.Along.z;if(Math.Abs(a)>o.Long+b.R||Math.Abs(c)>o.Wide+b.R)continue;
@@ -256,7 +256,7 @@ namespace VectorLab.Research
                     if(top<=0)continue;Vector3 n;float depth;
                     if(top<=ends&&top<=sides){n=over;depth=top;}else if(ends<sides){n=new Vector3(a<0?-1:1,0,0);depth=ends;}else{n=new Vector3(0,0,c<0?-1:1);depth=sides;}
                     n=new Vector3(n.x*o.Along.x-n.z*o.Along.z,n.y,n.x*o.Along.z+n.z*o.Along.x);var speed=o.Speed+new Vector3(-d.z,0,d.x)*o.Spin;
-                    Contact(k,n,depth,speed,h);if(speed.sqrMagnitude>.5f){hitBy=Math.Max(hitBy,Math.Min(1,Vector3.Dot(speed,n)*.4f));hitFrom=o.At+o.Along*(Math.Max(-o.Long,Math.Min(o.Long,a)));}
+                    Contact(k,n,depth,speed,1-.9f*slump,h);leans=.1f;if(o.Car||leanOn.sqrMagnitude<1e-6f){leanOn=o.Along;leanAt=c;if(!o.Car&&o.Long<o.Wide){leanOn=new Vector3(-o.Along.z,0,o.Along.x);leanAt=0;}else if(o.Car)leanOn=new Vector3(-o.Along.z,0,o.Along.x);}if(speed.sqrMagnitude>.5f){hitBy=Math.Max(hitBy,Math.Min(1,Vector3.Dot(speed,n)*.4f));hitFrom=o.At+o.Along*(Math.Max(-o.Long,Math.Min(o.Long,a)));}
                 }
             }
         }
@@ -269,13 +269,13 @@ namespace VectorLab.Research
             if(back<.55f)return low+1.0f;if(back<1.15f){slope=.72f;return low+1.0f+(back-.55f)*.72f;}
             return o.High;
         }
-        private void Contact(int k,Vector3 n,float depth,Vector3 speed,float h)
+        private void Contact(int k,Vector3 n,float depth,Vector3 speed,float rough,float h)
         {
             var b=balls[k];int i=b.Part;var r=q[i]*b.Off-n*b.R;var before=was[i]+qWas[i]*b.Off-n*b.R;var moved=x[i]+r-before-speed*h;float into=Vector3.Dot(moved,n);
             // What it came in by this time goes at once, what it was in before only slowly: nothing is thrown out.
             float by=Math.Min(depth,Math.Max(0,-into)+1.1f*h);if(by<=0)return;touches[k]=true;float soft=Yields(i,r,n),push=by/soft;Shove(i,r,n*push);
             moved=x[i]+q[i]*b.Off-n*b.R-before-speed*h;var slide=moved-n*Vector3.Dot(moved,n);float far=slide.magnitude;if(far<1e-7f)return;var t=slide*(1/far);
-            r=q[i]*b.Off-n*b.R;float hold=Math.Min(far/Yields(i,r,t),push*b.Grip*slick);Shove(i,r,t*-hold);
+            r=q[i]*b.Off-n*b.R;float hold=Math.Min(far/Yields(i,r,t),push*b.Grip*slick*rough);Shove(i,r,t*-hold);
         }
         // On wet ground everything slides further.
         private float slick=1;
