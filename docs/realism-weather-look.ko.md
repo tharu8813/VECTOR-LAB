@@ -59,7 +59,8 @@ RTX 5060, 1920x1080, 품질 "높음", D3D12에서 확인했다. 실제 차나 �
   `VectorLab.exe -vector-render-png x.png -vector-render-city -vector-render-compare <폴더> -vector-car gourami -vector-controls view=driver,beam=low`.
   로그의 `VECTOR LAB COMPARE`에 노출, 물의 양, 차 아래 접지력이 남는다. 앞과 거울은 한 장에 함께 찍힌다.
 - 김 서림: `-vector-mist <제상 없이 지난 초> [제상한 초]`.
-- 눈 적응: 놀이에서는 켜져 있다. `-vector-eyes-off`로 끄고, 비교 사진에서는 꺼져 있으며 `-vector-eyes`로 켠다.
+- 눈 적응: 놀이에서는 켜져 있다. `-vector-eyes-off`로 끄고, 비교 사진에서는 꺼져 있으며 `-vector-eyes`로 켠다. 평소 거리의 밝기(화면 밝기 .13~.54)에서는 움직이지 않고, 그보다 어둡거나 눈부실 때만 최대 .4스톱 바뀐다. 전에는 카메라를 위아래로 돌리기만 해도 화면 전체가 약 .8스톱 밝아졌다 어두워졌다 했다(2026-12-28).
+- 시점에 따른 차이: `-vector-render-tour <폴더> 80,81,82,83,84,85,86,87`은 한자리에서 고개만 돌려 같은 곳의 색이 얼마나 달라지는지 잰다(`RefinedSkinPreviewTurns`). `-vector-turns "이름:bounceLight=Off;다른 이름:@local=0"`으로 효과를 하나씩 바꿔 가며 비교한다.
 
 ## 검사
 
