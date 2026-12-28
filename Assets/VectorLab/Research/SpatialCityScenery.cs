@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -138,7 +139,11 @@ namespace VectorLab.Research
         }
         private static void Lay()
         {
-            if(buildings!=null)return;
+            if(Volatile.Read(ref buildings)!=null)return;
+            lock(TownLock.Key())if(buildings==null)LayAll();
+        }
+        private static void LayAll()
+        {
             houses=new List<Building>();lanterns=new List<Lantern>();heads=new List<Head>();trees=new List<Tree>();poles=new List<StaticBoxContact>();
             stands=new List<Stand>();standOf=new Dictionary<int,int>();bits=new List<(Vector3,Vector3,Part)>();bars=new List<(Vector3,Vector3,float,float,Part,int)>();
             hips=new List<(float,float,float,float,float,float,Part)>();sheets=new List<(float,float,float,float,float,Part)>();pools=new List<(float,float,float)>();
@@ -151,7 +156,7 @@ namespace VectorLab.Research
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             Nest();CloseFronts();
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();PutOutside();Clutter();Rebuild();buildings=houses;
+            Machines();PutOutside();Clutter();Rebuild();Volatile.Write(ref buildings,houses);
         }
         // What stands on something wider begins a storey below its roof; inside the lower house are the rooms of the shops.
         private static void Nest()

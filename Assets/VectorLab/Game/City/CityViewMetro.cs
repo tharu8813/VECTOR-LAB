@@ -15,7 +15,21 @@ namespace VectorLab.Research
         private readonly Dictionary<MetroLife.Rider,DrawnPerson> passengers=new Dictionary<MetroLife.Rider,DrawnPerson>();
         private readonly List<MetroLife.Rider> gonePassengers=new List<MetroLife.Rider>();
         public int PassengersShown=>passengers.Count;
-        public void HidePassengers(){foreach(var d in passengers.Values)if(d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Clear();}
+        // For measuring what they cost.
+        public int VeilPassengers(bool on){int n=0;foreach(var d in passengers.Values)if(d.Root!=null&&d.Root.activeInHierarchy){n++;foreach(var m in d.Root.GetComponentsInChildren<Renderer>(true))m.forceRenderingOff=on;}else if(d.Root!=null)foreach(var m in d.Root.GetComponentsInChildren<Renderer>(true))m.forceRenderingOff=on;return n;}
+        public void HidePassengers(){foreach(var d in passengers.Values)if(d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Clear();bowls.Clear();}
+        // What stands on the table before those who eat.
+        private readonly Dictionary<MetroLife.Rider,GameObject> bowls=new Dictionary<MetroLife.Rider,GameObject>();
+        private Mesh bowlMesh,soupMesh;
+        private void Bowl(DrawnPerson d,MetroLife.Rider p,bool on)
+        {
+            if(!bowls.TryGetValue(p,out var bowl))
+            {
+                if(!on)return;if(bowlMesh==null){var b=new MapBuilder();b.Rod(new Vector3(0,.008f,0),new Vector3(0,.055f,0),.045f,.083f,20);b.Rod(Vector3.zero,new Vector3(0,.008f,0),.13f,.14f,20);bowlMesh=Shaped(b);b=new MapBuilder();b.Rod(new Vector3(0,.050f,0),new Vector3(0,.0565f,0),.074f,.075f,20);soupMesh=Shaped(b);}
+                bowl=new GameObject("Meal");bowl.transform.SetParent(d.Root.transform,false);Item("Bowl",bowl.transform,bowlMesh,new[]{Thing(34)});Item("Soup",bowl.transform,soupMesh,new[]{Thing(35)});bowls.Add(p,bowl);
+            }
+            if(bowl==null)return;if(bowl.activeSelf!=on)bowl.SetActive(on);if(on){bowl.transform.localPosition=new Vector3(0,.735f,.43f)/d.Scale;bowl.transform.localScale=Vector3.one/d.Scale;}
+        }
         public void DrawPassengers(MetroLife life,Vector3 eye,Func<int,int,Transform> wagon,bool below)
         {
             if(figures==null)return;shades.Clear();if(dimmed==null){dimmed=new MaterialPropertyBlock();below_=new MaterialPropertyBlock();dimmed.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));below_.SetColor("_BaseColor",new Color(DayBelow,DayBelow,DayBelow));}float glow=shopGlow*.62f*TrainShare;dimmed.SetColor("_EmissiveColor",new Color(glow,glow*.97f,glow*.92f));foreach(var g in passengers.Values)ShowWorn(g,g.Renderer.enabled,false);int room=2;foreach(var p in life.People)
@@ -31,9 +45,9 @@ namespace VectorLab.Research
                 if(d.Root.transform.parent!=by){d.Root.transform.SetParent(by,false);d.Moving=false;}
                 for(int i=0;i<2;i++)d.Renderer.SetPropertyBlock(p.Aboard?dimmed:p.Level==1&&!p.OnStairs?below_:null,i);
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
-                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);continue;}
+                bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level==1||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);Bowl(d,p,false);continue;}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}
-                var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
+                var kind=Telephone(d,p.Kind,!there);double pace=p.Speed/d.Scale,seated=p.Seat>0||kind==TownPeople.Kind.Talk||kind==TownPeople.Kind.Listen?p.Seat:-1;Vector3 pelvis;bool near=away<14&&p.Seat<=0;
                 if(near)
                 {
                     double size=d.Scale;if(d.Motion==null)d.Motion=new WalkerMotion(figures,d.Look,p.Look);var who=p;var place=site;float level0=at.y;
@@ -44,13 +58,13 @@ namespace VectorLab.Research
                 else figures.Pose(d.Look,p.Stride,pace,clock+p.Look*2.9,0,turns,out pelvis,kind,false,seated);if(!near)ArmRoom.Of(d.Look).Keep(turns,pelvis);
                 d.Moving=near;Handles(d,p,pelvis,away);Stand(d,at,heading);d.Bones[0].localPosition=pelvis;for(int b=0;b<d.Bones.Length;b++){var t=turns[b];d.Bones[b].localRotation=new Quaternion(t.X,t.Y,t.Z,t.W);}
             }
-            foreach(var p in gonePassengers){if(passengers.TryGetValue(p,out var d)&&d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Remove(p);}gonePassengers.Clear();
+            foreach(var p in gonePassengers){bowls.Remove(p);if(passengers.TryGetValue(p,out var d)&&d.Root!=null)UnityEngine.Object.Destroy(d.Root);passengers.Remove(p);}gonePassengers.Clear();
         }
 
         // What they have in their hands, and what they touch: cup, fork and bag, the glass of a machine, the reader of a gate, the tap.
         private void Handles(DrawnPerson d,MetroLife.Rider p,Vector3 pelvis,float away)
         {
-            var q=d.Person;bool eats=(p.At==MetroLife.Does.Meal||p.At==MetroLife.Does.Coffee)&&p.Seat>.5&&!p.Chats,bag=p.Hand==MetroLife.Holds.Bag&&p.Seat<=0;q.Act=eats?CityLife.Act.Table:CityLife.Act.None;q.Aim=p.At==MetroLife.Does.Coffee?CityLife.Aim.Coffee:CityLife.Aim.Meal;q.Eats=eats;q.Seat=p.Seat;q.Load=p.Hand==MetroLife.Holds.Cup?CityLife.Load.Cup:CityLife.Load.None;q.Carries=bag;
+            var q=d.Person;bool eats=(p.At==MetroLife.Does.Meal||p.At==MetroLife.Does.Coffee)&&p.Seat>.5&&!p.Chats,bag=p.Hand==MetroLife.Holds.Bag&&p.Seat<=0;q.Act=eats?CityLife.Act.Table:CityLife.Act.None;q.Aim=p.At==MetroLife.Does.Coffee?CityLife.Aim.Coffee:CityLife.Aim.Meal;q.Eats=eats;q.Seat=p.Seat;q.Load=p.Hand==MetroLife.Holds.Cup?CityLife.Load.Cup:CityLife.Load.None;q.Carries=bag;Bowl(d,p,p.At==MetroLife.Does.Meal&&p.Seat>.7&&away<22);
             if(away<16)
             {
                 double t=clock+p.Look*1.3;Vector3 at=default;bool two=false,touches=true;switch(p.At)

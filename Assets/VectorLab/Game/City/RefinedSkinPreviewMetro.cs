@@ -58,7 +58,7 @@ namespace VectorLab.Research
             if(metroLife==null)
             {
                 // Worked out beside the game: where one can walk in six stations.
-                if(metroLifeWork==null){var track=metro;double now_=MetroNow;var view=cityView;metroLifeWork=System.Threading.Tasks.Task.Run(()=>new MetroLife(track,now_,5,view.IsWoman));}if(!metroLifeWork.IsCompleted)return;var made=metroLifeWork;metroLifeWork=null;if(made.IsFaulted)Debug.LogException(made.Exception);metroLife=made.IsFaulted||made.Result.Track!=metro?new MetroLife(metro,MetroNow,5,cityView.IsWoman):made.Result;metroStepped=MetroNow;cityLife?.WentDown.Clear();
+                if(metroLifeWork==null){var track=metro;double now_=MetroNow;var view=cityView;int first=there?metro.Stop(site):-1;metroLifeWork=System.Threading.Tasks.Task.Run(()=>new MetroLife(track,now_,5,view.IsWoman,first));}if(!metroLifeWork.IsCompleted)return;var made=metroLifeWork;metroLifeWork=null;if(made.IsFaulted)Debug.LogException(made.Exception);metroLife=made.IsFaulted||made.Result.Track!=metro?new MetroLife(metro,MetroNow,5,cityView.IsWoman):made.Result;metroStepped=MetroNow;cityLife?.WentDown.Clear();
                 // Those who leave go on in the street; those who come from there are the ones one saw on the stairs.
                 var stops=metro.Stops;metroLife.Up=(stop,x,z,heading,look)=>{var s=stops[stop];var from=s.At((float)x,(float)z);var e=SpatialCityEntrances.Near(from.x,from.z,9)??SpatialCityEntrances.Exit(s,1);var at=e.At(0,-.7f);var way=e.Into*-1;cityLife?.ComeUp(new TrafficVector(at.x,at.z),Math.Atan2(way.z,way.x),look);};
             }

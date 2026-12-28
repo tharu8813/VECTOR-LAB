@@ -41,8 +41,12 @@ namespace VectorLab.Research
         // Everything that was asked from the town before is out of date afterwards.
         public static void Use(Plan next)
         {
-            if(next==Current)return;
-            Choose(next);SpatialCityParking.Relay();SpatialCityVenues.Forget();SpatialCityStation.Relay();SpatialCityPlaces.Forget();SpatialCityScenery.Forget();
+            // Whoever is still laying out a part of the town before finishes that first.
+            lock(TownLock.Key())
+            {
+                if(next==Current)return;
+                Choose(next);SpatialCityParking.Relay();SpatialCityVenues.Forget();SpatialCityStation.Relay();SpatialCityPlaces.Forget();SpatialCityScenery.Forget();
+            }
         }
         private static void Choose(Plan next)
         {

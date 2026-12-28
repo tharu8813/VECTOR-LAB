@@ -26,7 +26,7 @@ namespace VectorLab.Research
             {
                 // Pale panes in frames of steel with a red light, a metre long: the lane says how wide they are.
                 var b=new Inks();b.Box(47,-.022f,.022f,.10f,.93f,-.03f,.03f);b.Box(43,-.012f,.012f,.90f,.925f,.03f,1);b.Box(43,-.012f,.012f,.28f,.305f,.03f,1);b.Box(43,-.012f,.012f,.305f,.90f,.965f,1);b.Box(52,-.006f,.006f,.305f,.90f,.03f,.965f);b.Glow(16,-.0085f,.0085f,.60f,.66f,.24f,.80f,1.6f);gateMesh=b.Make("Gate leaf");
-                b=new Inks();b.Box(9,-.016f,.016f,.14f,1.98f,0,.74f);foreach(float s in new[]{-1f,1f}){b.Box(43,s*.030f-.014f,s*.030f+.014f,1.0f,1.03f,.60f,.70f);b.Box(43,s*.018f-.003f,s*.018f+.003f,.96f,1.07f,.63f,.69f);}closetMesh=b.Make("Closet door");
+                b=new Inks();b.Box(10,-.016f,.016f,.14f,1.98f,0,.74f);foreach(float s in new[]{-1f,1f}){b.Box(43,s*.030f-.014f,s*.030f+.014f,1.0f,1.03f,.60f,.70f);b.Box(43,s*.018f-.003f,s*.018f+.003f,.96f,1.07f,.63f,.69f);}closetMesh=b.Make("Closet door");
             }
             for(int i=0;i<ShopRooms.GateLanes;i++)
             {

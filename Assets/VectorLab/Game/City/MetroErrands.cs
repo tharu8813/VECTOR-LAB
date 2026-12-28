@@ -33,7 +33,7 @@ namespace VectorLab.Research
                 // A few steps behind the one they came with.
                 if(p.Lead.Now!=State.Enter||p.Lead.Stop!=p.Stop){Part(p);p.Rest=3;return;}Enter(p,p.Lead.Exit);return;
             }
-            if(PlayerIn&&!PlayerAboard&&p.Stop!=PlayerStop&&dice.NextDouble()<.45){p.Stop=PlayerStop;}
+            if(PlayerIn&&!PlayerAboard&&p.Stop!=PlayerStop&&here[PlayerStop*2].Count<Most&&dice.NextDouble()<(here[PlayerStop*2].Count<Most/2?.95:.6))p.Stop=PlayerStop;
             var exits=Ways(p.Stop).Exits;var exit=exits[dice.Next(exits.Count)];if(Seen(p.Stop,exit)){p.Rest=1.5;return;}
             p.Goal=Other(p.Stop);Gather(p,exit);Enter(p,exit);Outward(p);
         }
@@ -69,7 +69,13 @@ namespace VectorLab.Research
         {
             foreach(var p in People)
             {
-                if(p.Aboard||p.Now!=State.Gone||p.Lead!=null||p.Friends.Count>0||dice.Next(100)<25)continue;var exits=Ways(p.Stop).Exits;var exit=exits[dice.Next(exits.Count)];Gather(p,exit);foreach(var q in p.Friends){Enter(q,exit);q.Way.Clear();}Enter(p,exit);p.Way.Clear();Outward(p);int skip=dice.Next(p.Tasks.Count+1);
+                if(p.Aboard||p.Now!=State.Gone||p.Lead!=null||p.Friends.Count>0||dice.Next(100)<18)continue;var exits=Ways(p.Stop).Exits;var exit=exits[dice.Next(exits.Count)];Gather(p,exit);if(dice.Next(100)<42)
+                {
+                    // Still on the stairs or in the passages.
+                    int done=-1;var them=new List<Rider>{p};them.AddRange(p.Friends);foreach(var q in them){Enter(q,exit);if(done<0)done=dice.Next(q.Way.Count);if(done>0){var from=q.Way[done-1];var next=q.Way[done];double u=q==p?Some(.1,.9):Math.Max(0,(them[0].X-from.X)*(next.X-from.X)+(them[0].Z-from.Z)*(next.Z-from.Z)>0?.05:0);q.X=from.X+(next.X-from.X)*u;q.Z=from.Z+(next.Z-from.Z)*u;q.Heading=Math.Atan2(next.Z-from.Z,next.X-from.X);q.Way.RemoveRange(0,done);}here[q.Stop*2].Add(q);}
+                    Outward(p);continue;
+                }
+                foreach(var q in p.Friends){Enter(q,exit);q.Way.Clear();}Enter(p,exit);p.Way.Clear();Outward(p);int skip=dice.Next(3)==0?dice.Next(p.Tasks.Count+1):0;
                 var all=new List<Rider>{p};all.AddRange(p.Friends);if(skip>=p.Tasks.Count-1)
                 {
                     foreach(var q in all){q.Tasks.Clear();q.Level=1;q.X=Some(3,platform-3);q.Z=1.6;Pause(q);Skip(q);here[q.Stop*2+1].Add(q);}continue;
@@ -86,7 +92,7 @@ namespace VectorLab.Research
 
         // ---- What they have in mind ----
 
-        private static readonly (Does What,int In,int Out)[] wishes={(Does.Ticket,34,0),(Does.TopUp,30,6),(Does.Meal,16,20),(Does.Coffee,14,16),(Does.Browse,12,14),(Does.Pay,7,9),(Does.Toilet,17,18),(Does.Ask,13,13),(Does.Map,8,9),(Does.Cash,5,4),(Does.Locker,4,5),(Does.Bench,8,4)};
+        private static readonly (Does What,int In,int Out)[] wishes={(Does.Ticket,46,0),(Does.TopUp,42,9),(Does.Meal,16,20),(Does.Coffee,14,16),(Does.Browse,12,14),(Does.Pay,7,9),(Does.Toilet,17,18),(Does.Ask,25,24),(Does.Map,8,9),(Does.Cash,5,4),(Does.Locker,4,5),(Does.Bench,8,4)};
         private readonly List<Does> mind=new List<Does>();
         private void Wish(int many,bool inwards)
         {
@@ -197,9 +203,9 @@ namespace VectorLab.Research
             }
             switch(t.Do)
             {
-                case Does.Ticket:At(ShopRooms.Use.TicketMachine,t.Do,13,26);break;
-                case Does.TopUp:At(ShopRooms.Use.TopUp,t.Do,10,19);break;
-                case Does.Ask:At(ShopRooms.Use.Desk,t.Do,14,32);break;
+                case Does.Ticket:At(ShopRooms.Use.TicketMachine,t.Do,17,34);break;
+                case Does.TopUp:At(ShopRooms.Use.TopUp,t.Do,14,27);break;
+                case Does.Ask:At(ShopRooms.Use.Desk,t.Do,17,38);break;
                 case Does.Cash:At(ShopRooms.Use.Atm,t.Do,12,22);break;
                 case Does.Locker:At(ShopRooms.Use.Locker,t.Do,8,15);break;
                 case Does.Map:At(ShopRooms.Use.Board,t.Do,7,16);break;

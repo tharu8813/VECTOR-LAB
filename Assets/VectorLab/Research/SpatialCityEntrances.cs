@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -61,8 +62,8 @@ namespace VectorLab.Research
         private static Entrance[] all;
         private static Passages[] ways;
         internal static void Forget(){all=null;ways=null;}
-        public static Entrance[] All=>all??=Lay();
-        public static Passages[] Ways=>ways??=Dig();
+        public static Entrance[] All=>Volatile.Read(ref all)??TownLock.Once(ref all,Lay);
+        public static Passages[] Ways=>Volatile.Read(ref ways)??TownLock.Once(ref ways,Dig);
         public static Passages Of(SpatialCityVenues.Site site){foreach(var w in Ways)if(w.Station==site)return w;return null;}
         private static Entrance[] Lay()
         {

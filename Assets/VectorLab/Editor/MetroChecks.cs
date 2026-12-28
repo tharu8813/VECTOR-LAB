@@ -11,7 +11,7 @@ namespace VectorLab
         private static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException("Metro: "+message);}
         private static string F(FormattableString s)=>FormattableString.Invariant(s);
         public static void Run(){Track();Times();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Track();Times();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
-        public static void People(){Life();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Life();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
+        public static void People(){Life();Lively();SpatialCity.Use(SpatialCity.Plan.Seoul);try{Life();Lively();}finally{SpatialCity.Use(SpatialCity.Plan.Town);}}
         // Every train keeps to the track and to its times, and its doors open only where it stands.
         private static void Times()
         {
@@ -62,6 +62,17 @@ namespace VectorLab
             for(var d=MetroLife.Does.Ticket;d<=MetroLife.Does.Stands;d++)Require(life.Done.TryGetValue(d,out int how)&&how>=10,F($"{d} is done: ")+log);Require(sits>waits*.06&&stands>waits*.12&&talks>waits*.06,"They sit, stand and talk while they wait: "+log);Require(life.Lines<12,"They find their ways: "+log);
             // What they do in between takes its time.
             Require(fewest>=1&&life.Boarded>movers*1.3,"All of them travel: "+log);Require(longest<.06,"Nobody jumps: "+log);Require(inside<looks*.004,"Nobody walks through things: "+log);Require(close>.35,F($"One to a seat: {close:F2} m"));
+        }
+        // Where the player stands there is something to see: the hall stays lively for as long as they are in it.
+        private static void Lively()
+        {
+            var t=MetroTrack.Current;var life=new MetroLife(t,0,7,null,0){PlayerIn=true,PlayerStop=0,PlayerLevel=0,PlayerX=13,PlayerZ=5};string log="";double all=0;int least=99,most=0,n=0;const double dt=1/30.0;var busy=new Dictionary<MetroLife.Does,double>();double shut=0;
+            for(int k=0;k<600*30;k++)
+            {
+                life.Step(dt,k*dt);if(k%30!=0)continue;int hall=0,at=0;foreach(var p in life.People)if(!p.Aboard&&p.Now!=MetroLife.State.Gone&&p.Stop==0&&p.Level==0&&!p.OnStairs&&p.Z>0){hall++;if(p.At!=MetroLife.Does.Nothing){at++;busy[p.At]=busy.TryGetValue(p.At,out double b)?b+1:1;}}
+                for(int c=0;c<6;c++)if(life.Closed(0,c))shut++;n++;all+=hall;least=Math.Min(least,hall);most=Math.Max(most,hall);if(k%1800==0)log+=" "+hall+"/"+at;
+            }
+            string does="";does=F($"doors shut {shut/n:F2},");foreach(var b in busy)does+=F($" {b.Key} {b.Value/n:F1}");log=F($"{all/n:F1} in the hall, {least} to {most};{log};{does}");Debug.Log(F($"METRO HALL {SpatialCity.Current}: {log}"));Require(all/n>=14&&least>=5&&most<=40&&shut/n>.4,"The hall of the player is lively: "+log);
         }
         // The cars themselves: no two faces in one plane, which would flicker; shade where it belongs; a seat for every place.
         public static void Train()

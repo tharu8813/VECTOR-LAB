@@ -55,9 +55,9 @@ namespace VectorLab.Research
         private readonly Random dice;private readonly float platform,deep;private long tickets;private double clock;
         private readonly int[] seats;private readonly List<Rider>[] here,aboard;
         private const double Edge=MetroLine.Edge,StairTop=ShopRooms.StairFrom+ShopRooms.StairLong;
-        // Those who travel, for each stop.
-        public const int PerStop=20;
-        public MetroLife(MetroTrack track,double time,int seed=5,Func<int,bool> woman=null)
+        // Those who travel, for each stop; more for the one the player is at, and so many in its hall at the most.
+        public const int PerStop=20,Busy=38,Most=28;
+        public MetroLife(MetroTrack track,double time,int seed=5,Func<int,bool> woman=null,int first=-1)
         {
             Woman=woman??(look=>look%2==0);Track=track;clock=time;dice=new Random(seed);platform=track.Stops[0].PlatformWide;deep=track.Stops[0].HallDeep;seats=new int[track.Trains*MetroLine.Cars*MetroLine.Seats.Length];int look=3;
             here=new List<Rider>[track.Stops.Length*2];for(int i=0;i<here.Length;i++)here[i]=new List<Rider>();aboard=new List<Rider>[track.Trains*MetroLine.Cars];for(int i=0;i<aboard.Length;i++)aboard[i]=new List<Rider>();
@@ -66,7 +66,7 @@ namespace VectorLab.Research
             {
                 var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=t;p.Car=c;track.Train(t,time,out int stop,out _,out _);p.X=(dice.NextDouble()-.5)*15;p.Goal=i<6?(stop+1+dice.Next(Track.Stops.Length-1))%Track.Stops.Length:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
             }
-            for(int s=0;s<track.Stops.Length;s++)for(int i=0;i<PerStop;i++)
+            for(int s=0;s<track.Stops.Length;s++)for(int i=0;i<(s==first?Busy:PerStop);i++)
             {
                 var p=Make(look+=7);p.Stop=s;p.Goal=Other(s);p.Now=State.Gone;p.Rest=1+dice.NextDouble()*30;
             }
