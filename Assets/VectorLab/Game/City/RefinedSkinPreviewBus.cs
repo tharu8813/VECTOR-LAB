@@ -89,6 +89,21 @@ namespace VectorLab.Research
             float share=1;void Wall(float a,float b,float low,float high){if(a<=low||a>=high)return;float d=b-a;if(d>1e-4f)share=Math.Min(share,(high-a)/d);else if(d<-1e-4f)share=Math.Min(share,(low-a)/d);}
             Wall(from.x,to.x,-BusModel.Inside+.12f,BusModel.Inside-.12f);Wall(from.y,to.y,BusModel.Floor+.3f,BusModel.Ceiling-.14f);Wall(from.z,to.z,-3.6f,4.1f);return Mathf.Clamp01(share);
         }
+        // From outside not through its wall, as right after getting out.
+        private float OffBus(Vector3 from,Vector3 to)
+        {
+            float share=1;if(cityLife==null)return share;
+            foreach(var run in cityLife.BusRuns)
+            {
+                var car=run.Car;var r=new TrafficVector(from.x,from.z)-car.Body.Position;if(r.SquareLength>144)continue;CityLife.Pose(car,cityLife.Alpha,out var p,out double heading,out _);var f=TrafficVector.FromAngle(heading);
+                Vector3 In(Vector3 at){var d=new TrafficVector(at.x,at.z)-p;return new Vector3(-(float)TrafficVector.Dot(d,f.Left),at.y,(float)TrafficVector.Dot(d,f));}
+                Vector3 a=In(from),b=In(to);float enter=0,leave=1;bool inside=true;
+                void Slab(float s,float e,float low,float high){if(s<low||s>high)inside=false;float d=e-s;if(Mathf.Abs(d)<1e-5f){if(s<low||s>high)leave=-1;return;}float one=(low-s)/d,two=(high-s)/d;enter=Mathf.Max(enter,Mathf.Min(one,two));leave=Mathf.Min(leave,Mathf.Max(one,two));}
+                Slab(a.x,b.x,-BusModel.Half-.15f,BusModel.Half+.15f);Slab(a.z,b.z,-BusModel.Length*.5f-.15f,BusModel.Length*.5f+.15f);Slab(a.y,b.y,.2f,BusModel.High+.15f);
+                if(!inside&&enter<leave)share=Mathf.Min(share,enter);
+            }
+            return share;
+        }
         // Out on the pavement, or the bus is gone: in the numbers of the city again.
         private void LeaveBus()
         {

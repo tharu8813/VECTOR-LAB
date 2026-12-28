@@ -137,6 +137,11 @@ namespace VectorLab.Research
             foreach(double door in new[]{0,Rear-Front})for(double a=door-.45;a<=door+.46;a+=.3)for(double w=.45;w<1.7;w+=.3)if(!Free(a,w,.25f))return false;
             foreach(var e in SpatialCityEntrances.All)if((new TrafficVector(e.X,e.Z)-s.At(-2,2)).Length<13)return false;for(double a=Rear-Front-1;a<=1;a+=1)for(double w=.4;w<=s.Back;w+=.8){var q=s.At(a,w);if(SpatialCityEntrances.Before(q.X,q.Z))return false;}
             bool Before(double x,double z){s.Local(new TrafficVector(x,z),out double a,out double w);return a>Left-1.6&&a<Right+1.6&&w>-1&&w<s.Back+3.4;}
+            // Where cars or fire engines come out of a building neither the shelter nor the standing bus is in their way.
+            foreach(var v in SpatialCityVenues.All)foreach(var g in v.Design.Doors)if(!g.Glass)
+            {
+                var o=v.At(g.X,-.6f);var way=v.At(g.X,-1.6f)-o;for(int k=0;k<40;k++){var q=o+way*(k*.5f);if(SpatialCity.Curb(q.x,q.z,out _,out _)>.6)break;s.Local(new TrafficVector(q.x,q.z),out double x,out double w);if(x>Math.Min(Left,Rear-Front-2)-g.Half-.8&&x<1.4+g.Half+.8&&w>-1&&w<s.Back+1)return false;}
+            }
             foreach(var q in SpatialCityPlaces.All)if(q.Block==b.Id&&Before(q.At.x,q.At.z))return false;
             double near=150;foreach(var v in SpatialCityVenues.All)
             {

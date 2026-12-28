@@ -172,7 +172,7 @@ namespace VectorLab.Research
                 footGround=FootGround;
                 footWorld=new FootWorld(FootLevel,spatialSession.ObstacleField,CrashAreaActive?track?.Obstacles:null,cityLife);
                 if(track!=null){footWorld.MaxX=track.BoundHalfWidth-1;footWorld.MinX=-footWorld.MaxX;footWorld.MinZ=track.BoundMinZ+1;footWorld.MaxZ=track.BoundMaxZ-1;}
-                footSight=(a,b)=>{if(BusAboard)return InBus(a,b);float free=footWorld.Sight(a,b);return CityActive?Mathf.Min(free,SpatialCityParking.Sight(a,b,.12f)):free;};
+                footSight=(a,b)=>{if(BusAboard)return InBus(a,b);float free=footWorld.Sight(a,b);return CityActive?Mathf.Min(free,Mathf.Min(OffBus(a,b),SpatialCityParking.Sight(a,b,.12f))):free;};
             }
             var c=spatialSession.Center;if(foot==null)footY=c.y-.5;footWorld.Gather(foot!=null?foot.Position:new TrafficVector(c.x,c.z),FootWorld.Of(spatialSession));
         }
