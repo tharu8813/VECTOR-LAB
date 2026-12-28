@@ -40,7 +40,7 @@ namespace VectorLab.Research
             }
             foreach(var p in People)if(p.On!=null&&p.Slot>=0)p.On.People.Add(walkers[p.Slot]);
             // The player on foot, at a kerb or on the way across.
-            footWaits.Position=Away(300);footWaits.Speed=0;
+            footWaits.Position=Away(walkers.Length+100);footWaits.Speed=0;
             if(!footOut)return;
             var pace=(footAt-footLast)*(1/Dt);footLast=footAt;
             foreach(var w in World.Network.Crosswalks)

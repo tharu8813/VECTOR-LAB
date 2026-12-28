@@ -102,13 +102,13 @@ namespace VectorLab
             string text=F($"{inside/60:F0} min in doors: {stood} stood in one for 6 s, {held} went round before one, {overlap:F1} s of pairs in one another{(where.Length>700?where.Substring(0,700):where)}");Debug.Log("CITIZENS | "+text);
             Require(inside>120&&stood<=8&&held==0,"The doors are free: "+text);Require(overlap<=4,"One after the other: "+text);Debug.Log("VECTOR LAB CITIZENS DOORS PASS | "+text);
         }
-        // It begins to rain: nobody stays on a bench. In shops, bars and restaurants two are never in one place.
+        // It begins to rain as soon as somebody sits outside: nobody stays on a bench. In shops, bars and restaurants two are never in one place.
         public static void Rain()
         {
-            var life=Life(5,13);int before=0,inside=0,left=0;double shared=0;string where="";
+            var life=Life(5,13);int before=0,inside=0,left=0,rain=-1;double shared=0;string where="";
             for(int i=0;i<40*210;i++)
             {
-                if(i==40*100){before=life.People.Count(p=>p.Act==CityLife.Act.Sit);life.Wetness=1;}life.Step();if(i==40*106)left=life.People.Count(p=>p.Act==CityLife.Act.Sit);if(i<400||i%Every!=0)continue;
+                if(rain<0&&i>=40*100&&i<40*190){before=life.People.Count(p=>p.Act==CityLife.Act.Sit);if(before>0||i==40*190-1){rain=i;life.Wetness=1;}}life.Step();if(rain>=0&&i==rain+40*6)left=life.People.Count(p=>p.Act==CityLife.Act.Sit);if(i<400||i%Every!=0)continue;
                 var all=life.People.Where(p=>p.Within&&p.Act!=CityLife.Act.Away&&p.Seat<=0).ToList();inside+=all.Count;
                 for(int a=0;a<all.Count;a++)for(int b=a+1;b<all.Count;b++)if((all[a].Position-all[b].Position).Length<.3&&Math.Abs(all[a].Depth-all[b].Depth)<1){shared+=Every*CityLife.Dt;if(where.Length<300)where+=F($" [{all[a].Act}/{all[b].Act} {all[a].Position.X:F1}/{all[a].Position.Z:F1} t{life.World.Time:F0}]");}
             }

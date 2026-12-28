@@ -61,7 +61,7 @@ namespace VectorLab
                     if(!solid.TryGetValue(((int)Math.Floor(m.At.x/40),(int)Math.Floor(m.At.z/40)),out var about))continue;
                     foreach(var h in about)Require(m.At.x<h.X0||m.At.x>h.X1||m.At.z<h.Z0||m.At.z>h.Z1||m.At.y>h.Top||m.At.y<h.Foot,"Not in a house: "+m.Name+" "+m.At);
                 }
-                foreach(string name in new[]{"Aircon","Gutter","CableBox","Insulators","Transformer","Planter","Bag","Chair","Pot","Crate","Cabinet"})Require(kinds.TryGetValue(name,out int n)&&n>=20,"Too few of "+name);
+                foreach(string name in new[]{"Aircon","Gutter","CableBox","Insulators","Transformer","Planter","Chair","Pot","Crate","Cabinet"})Require(kinds.TryGetValue(name,out int n)&&n>=20,"Too few of "+name);
                 int trees=0;foreach(var t in SpatialCityScenery.Trees)if(SpatialCityScenery.Rebuilt(t.Foot.x,t.Foot.z))trees++;Require(trees>=1000,"Trees: "+trees);
                 // Nothing new narrows a way below a metre, or below what it was.
                 var ways=Ways();Require(ways.Count==plain.Count&&ways.Count>5000,"Pavements: "+ways.Count);float least=9;

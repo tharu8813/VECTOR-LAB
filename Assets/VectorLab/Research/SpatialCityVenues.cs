@@ -143,12 +143,18 @@ namespace VectorLab.Research
             // The direction of travel is the right axis of each platform. Keep the tangents
             // in ring order so the approach tracks do not double back through the stations.
             var route=SpatialCity.Seoul
-                ?new[]{(0,-200,2),(800,-330,2),(1460,40,1),(970,380,3),(240,350,3),(-380,40,0)}
+                // Once round the city against the clock, each at a corner with crossings, where the way from shops and homes is shortest.
+                ?new[]{(0,-200,2),(311,-132,2),(953,-132,2),(1262,75,1),(658,277,3),(-289,-132,2)}
                 :new[]{(0,-160,2),(340,-170,2),(490,80,1),(120,260,3),(-310,260,3),(-460,0,0)};
-            for(int turn=0;turn<6;turn++)foreach(var d in Designs)
+            // The line is laid first in the city, and everything else around it.
+            if(SpatialCity.Seoul)for(int turn=0;turn<MetroLine.Count;turn++)Settle(Array.Find(Designs,d=>d.Sort==Sort.Metro),turn);
+            for(int turn=0;turn<6;turn++)foreach(var d in Designs)if(!SpatialCity.Seoul||d.Sort!=Sort.Metro)Settle(d,turn);
+            if(SpatialCity.Seoul)foreach(var s in list)if(s.Sort==Sort.Metro){Under(s);break;}
+            return list.ToArray();
+            void Settle(Design d,int turn)
             {
                 // The city has twice as many of everything, in turns in the middle and in the old town; both maps share the same line.
-                if(turn>=d.Count*(SpatialCity.Seoul&&d.Sort!=Sort.Metro?2:1))continue;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
+                if(turn>=d.Count*(SpatialCity.Seoul&&d.Sort!=Sort.Metro?2:1))return;var heart=hearts[d.Sort==Sort.Metro?turn/2%hearts.Length:turn%hearts.Length];Site best=null;double most=double.MinValue;bool lot=d.Sort==Sort.Burger;float wide=lot?LotHalf*2:d.Wide,deep=lot?LotDeep:d.Deep+d.Setback;
                 foreach(var b in SpatialCity.Blocks)
                 {
                     if(b.Use==SpatialCity.District.Park||b.Use==SpatialCity.District.Garden||b.Use==SpatialCity.District.School||b.Use==SpatialCity.District.Towers||b.Use==SpatialCity.District.Estate&&SpatialCity.OldTown(b))continue;
@@ -175,10 +181,8 @@ namespace VectorLab.Research
                         }
                     }
                 }
-                if(best==null)continue;best.Id=list.Count;best.Seed=1000+best.Id*37;foreach(var o in list)if(o.Sort==d.Sort)best.Number++;best.Board=SpatialCityNames.Board(d,best.Number);list.Add(best);
+                if(best==null)return;best.Id=list.Count;best.Seed=1000+best.Id*37;foreach(var o in list)if(o.Sort==d.Sort)best.Number++;best.Board=SpatialCityNames.Board(d,best.Number);list.Add(best);
             }
-            if(SpatialCity.Seoul)foreach(var s in list)if(s.Sort==Sort.Metro){Under(s);break;}
-            return list.ToArray();
         }
         // The first station lies under the crossing of the boulevards, between the stairs at its corners; the plot it was given goes back to the town.
         private static void Under(Site s)
@@ -197,7 +201,7 @@ namespace VectorLab.Research
             foreach(var s in SpatialCityVenues.All)
             {
                 if(s.Block!=b.Id||s.Loose)continue;float front=.05f;Vacate(s.GX0-(s.Side==0?front:.2f),s.GX1+(s.Side==1?front:.2f),s.GZ0-(s.Side==2?front:.2f),s.GZ1+(s.Side==3?front:.2f),since);
-                var h=House(s.X0,s.X1,s.Z0,s.Z1,s.Design.Floors,s.Design.Style,0,0);h.Venue=s;h.Seed=s.Seed;s.Outside.Clear();if(s.Sunk){h.Solid=false;Paved(s);foreach(var e in SpatialCityEntrances.All)if(e.Station==s)Subway(e.X,e.Z,e.AlongZ,e.Way,e.Number);}else Forecourt(s);since=new Before(true);
+                var h=House(s.X0,s.X1,s.Z0,s.Z1,s.Design.Floors,s.Design.Style,0,0);h.Venue=s;h.Seed=s.Seed;s.Outside.Clear();if(s.Sunk){h.Solid=false;Paved(s);foreach(var e in SpatialCityEntrances.All)if(e.Station==s)Subway(e.X,e.Z,e.AlongZ,e.Way,e.Number);}else Forecourt(s);
             }
         }
         // What lies before the house: a terrace, a yard, trees, or the way for the cars.

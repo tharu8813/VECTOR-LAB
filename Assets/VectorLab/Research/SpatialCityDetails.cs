@@ -46,31 +46,34 @@ namespace VectorLab.Research
                 var there=At(side*(half+1),(from+to)*.5,0);var block=SpatialCity.BlockAt(there.x,there.z);if(block==null||block.Walk<3)continue;
                 for(int n=0;n<spaces;n++)
                 {
-                    double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);if(SpatialCityStation.Clear(foot.x,foot.z))continue;
+                    double a=from+3+(n+.5)*step;float pick=dice.Next();var foot=At(side*(half+.72),a,Base);if(SpatialCityStation.Clear(foot.x,foot.z)||SpatialCityEntrances.Before(foot.x,foot.z))continue;
+                    // The same order on every pavement: stands for bicycles at one end, hydrant or switch box at the other, benches in
+                    // between with a bin right beside each, and room to walk everywhere else.
+                    bool first=n==0,last=n==spaces-1,rest=!first&&!last&&n%4==1,litter=!first&&!last&&n%4==2,green=!first&&!last&&n%8==4;
                     Vector3 road=l.AlongZ?Vector3.right*-side:Vector3.forward*-side,along_=l.AlongZ?Vector3.forward:Vector3.right;
-                    if(pick<.16f)
+                    if(litter)
                     {
                         var bin=Pole(foot,.21f,BinLimit);bin.Rods.Add((foot,foot+Vector3.up*.78f,.19f,.21f));bin.Rods.Add((foot+Vector3.up*.78f,foot+Vector3.up*.91f,.225f,.225f));bin.Thing="Bin";bin.Way=along_;
                     }
-                    else if(pick<.24f)
+                    else if(last&&pick<.5f)
                     {
                         var h=Pole(foot,.13f,HydrantLimit);h.Rods.Add((foot,foot+Vector3.up*.60f,.10f,.085f));h.Rods.Add((foot+Vector3.up*.60f,foot+Vector3.up*.74f,.10f,.03f));h.Rods.Add((foot,foot+Vector3.up*.05f,.15f,.15f));
                         var across=l.AlongZ?Vector3.forward:Vector3.right;h.Rods.Add((foot+Vector3.up*.45f-across*.16f,foot+Vector3.up*.45f+across*.16f,.05f,.05f));h.Thing="Hydrant";h.Way=road;
                     }
-                    else if(pick<.32f)
+                    else if(last&&pick<.8f)
                     {
                         Piece(side*(half+.72),a,Base,Base+.1f,.5f,1.12f,Part.Curb);foreach(int e in new[]{-1,1})things.Add(("Cabinet",At(side*(half+.72),a+e*.265,Base+.1f),road*-1));
                         Solid(side*(half+.72),a,.48f,1.08f,1.22f);
                     }
-                    else if(pick>.92f)
+                    else if(green)
                     {
                         foreach(int e in new[]{-1,1}){things.Add(("Planter",At(side*(half+.72),a+e*.47,Base),road*-1));foreach(int f in new[]{-1,0,1})bushes.Add((At(side*(half+.72),a+e*.47+f*.26,Base+.52f),.21f));}
                         Solid(side*(half+.72),a,.44f,1.88f,.7f);
                     }
-                    else if(pick<.46f)Bench(foot.x,foot.z,-side,l.AlongZ);
-                    else if(pick<.58f)
+                    else if(rest)Bench(foot.x,foot.z,-side,l.AlongZ);
+                    else if(first&&pick<.6f)
                     {
-                        int count=2+dice.Index(3);for(int k=0;k<count;k++)Bicycle(At(side*(half+.72),a+(k-(count-1)*.5)*.62,Base),l.AlongZ?Vector3.right*side:Vector3.forward*side,dice);
+                        const int count=4;for(int k=0;k<count;k++)Bicycle(At(side*(half+.72),a+(k-(count-1)*.5)*.62,Base),l.AlongZ?Vector3.right*side:Vector3.forward*side,dice);
                         Solid(side*(half+.72),a,.9f,count*.62f,.95f);
                     }
                 }

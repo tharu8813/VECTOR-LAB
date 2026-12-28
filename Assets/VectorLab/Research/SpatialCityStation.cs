@@ -33,7 +33,7 @@ namespace VectorLab.Research
             // By the street in the east and the middle.
             Site At(int road,double middle,double walk)=>new Site(SpatialCity.RoadX[road]-SpatialCity.Half(SpatialCity.KindX(road))-EdgeX,middle-MiddleZ,walk);
             return SpatialCity.Seoul?new[]{At(8,-112,SpatialCity.PavementWidth),At(2,-112,SpatialCity.NarrowPavement),At(10,-21,SpatialCity.PavementWidth),At(10,348,SpatialCity.PavementWidth),
-                    At(19,168,SpatialCity.PavementWidth),At(15,-18,SpatialCity.NarrowPavement),At(20,168,SpatialCity.PavementWidth),At(19,348,SpatialCity.PavementWidth)}:
+                    At(19,168,SpatialCity.PavementWidth),At(15,-18,SpatialCity.NarrowPavement),At(20,-295,SpatialCity.PavementWidth),At(19,348,SpatialCity.PavementWidth)}:
                 new[]{new Site(0,0,SpatialCity.PavementWidth),
                     new Site(SpatialCity.RoadX[5]-SpatialCity.RoadX[10],0,SpatialCity.NarrowPavement),
                     new Site(SpatialCity.RoadX[9]-SpatialCity.RoadX[10],159,SpatialCity.PavementWidth),
@@ -84,6 +84,8 @@ namespace VectorLab.Research
             double most=0;foreach(var s in Drives)if(x>=s.Edge-s.Walk&&x<=s.Edge+.6)most=Math.Max(most,Math.Min(1,Math.Max(0,HalfWay+.9-Math.Abs(z-s.Z))/.9));
             return most;
         }
+        // Where cars turn in and out: the ways, and the first metres of the yard behind them. Who walks round a waiting car there must still be seen.
+        public static bool Driven(double x,double z){foreach(var s in Drives)if(x>=s.Edge-s.Walk-5&&x<=s.Edge+.6&&Math.Abs(z-s.Z)<HalfWay+.9)return true;return false;}
         // Height of the pavement there, given what it would be.
         public static double Lowered(double x,double z,double height)
         {

@@ -140,6 +140,9 @@ namespace VectorLab.Research
         {foreach(var e in All){var p=e.At(-Half,From);var q=e.At(Half,Open);yield return (Math.Min(p.x,q.x),Math.Max(p.x,q.x),Math.Min(p.z,q.z),Math.Max(p.z,q.z));}}
         public static Entrance Exit(SpatialCityVenues.Site station,int number)
         {foreach(var e in All)if(e.Station==station&&e.Number==number)return e;return null;}
+        // Nothing may stand on the pavement right before the stairs, where people come out.
+        public static bool Before(double x,double z)
+        {foreach(var e in All){e.Local(x,z,out float side,out float ahead);if(Math.Abs(side)<Half+1&&ahead<.5f&&ahead>-9)return true;}return false;}
         public static Entrance Near(double x,double z,double reach){Entrance found=null;double best=reach*reach;foreach(var e in All){double dx=e.X-x,dz=e.Z-z,d=dx*dx+dz*dz;if(d<best){best=d;found=e;}}return found;}
         private static Passages Around(double x,double z,float room){foreach(var w in Ways)if(x>w.MinX-room&&x<w.MaxX+room&&z>w.MinZ-room&&z<w.MaxZ+room)return w;return null;}
         // Is a height that of the hall, neither the street nor the platform?

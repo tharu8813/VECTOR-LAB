@@ -185,7 +185,7 @@ namespace VectorLab.Research
         }
         private static void Plant(float x,float z,float height,bool solid=true)
         {
-            if(SpatialCityStation.Clear(x,z))return;
+            if(SpatialCityStation.Clear(x,z)||SpatialCityEntrances.Before(x,z))return;
             var t=new Tree(new Vector3(x,Base,z),height);trees.Add(t);
             if(solid)poles.Add(new StaticBoxContact(new Vector3(x-t.Half,-.5f,z-t.Half),new Vector3(x+t.Half,3,z+t.Half)));
         }

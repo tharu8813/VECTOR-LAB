@@ -109,7 +109,7 @@ namespace VectorLab.Research
         public readonly List<Person> People=new List<Person>();
         public readonly TrafficVehicle Player;
         private readonly TrafficRandom random;
-        private readonly TrafficVehicle[] walkers=new TrafficVehicle[200];
+        private readonly TrafficVehicle[] walkers=new TrafficVehicle[400];
         private readonly SpatialObstacleField solids;
         private readonly int[] hits=new int[4];
         public TownPoles Poles{get;private set;}
@@ -177,7 +177,7 @@ namespace VectorLab.Research
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
-            footWaits=World.AddExternal(Away(300),0,0);footWaits.Walker=footWaits.Waiting=true;footWaits.Length=footWaits.Width=.6;
+            footWaits=World.AddExternal(Away(walkers.Length+100),0,0);footWaits.Walker=footWaits.Waiting=true;footWaits.Length=footWaits.Width=.6;
             Sight=new CitySight(this);World.Sight=Sight;LayCrosswalks();
             int first=World.Vehicles.Count;World.Populate(cars);
             for(int i=first;i<World.Vehicles.Count;i++)
@@ -713,7 +713,7 @@ namespace VectorLab.Research
             if(p.Slot<0){p.Slot=Array.IndexOf(taken,false);if(p.Slot<0)return;taken[p.Slot]=true;}
             var w=walkers[p.Slot];w.Waiting=waiting;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
         }
-        private readonly bool[] taken=new bool[200];
+        private readonly bool[] taken=new bool[400];
         private readonly List<Car> loose=new List<Car>();
         private readonly TrafficSpatialHash crowd=new TrafficSpatialHash(6),standing=new TrafficSpatialHash(12);
         private readonly List<int> close=new List<int>();

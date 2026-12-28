@@ -40,7 +40,7 @@ namespace VectorLab.Research
             }
             else if(SpatialCityParking.Inside(eye.x,eye.z,40)&&places.Count<Most)
             {
-                var s=SpatialCityParking.Sites[0];places.Add(new Place{Middle=new Vector3((s.X0+s.X1)*.5f,SpatialCityParking.Height(SpatialCityParking.Levels-1)-.1f,(float)s.Middle),Along=Vector3.right,Wide=(s.X1-s.X0)*.5f,Deep=s.Half});
+                var s=SpatialCityParking.Tower(eye.x,eye.z,40);places.Add(new Place{Middle=new Vector3((s.X0+s.X1)*.5f,SpatialCityParking.Height(SpatialCityParking.Levels-1)-.1f,(float)s.Middle),Along=Vector3.right,Wide=(s.X1-s.X0)*.5f,Deep=s.Half});
             }
         }
     }

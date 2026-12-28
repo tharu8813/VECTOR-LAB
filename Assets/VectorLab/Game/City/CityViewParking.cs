@@ -9,7 +9,7 @@ namespace VectorLab.Research
         private Light[] parkLights;
         private void ShowPark(Vector3 eye,float lamps)
         {
-            if(dayLights==null)return;var site=SpatialCityParking.Sites[0];bool near=(lamps>.02f||SpatialCityParking.Inside(eye.x,eye.z,14))&&SpatialCityParking.Inside(eye.x,eye.z,55);
+            if(dayLights==null)return;var site=SpatialCityParking.Tower(eye.x,eye.z,55);bool near=site!=null&&(lamps>.02f||SpatialCityParking.Inside(eye.x,eye.z,14));
             if(parkLights==null)
             {
                 if(!near)return;parkLights=new Light[6];
