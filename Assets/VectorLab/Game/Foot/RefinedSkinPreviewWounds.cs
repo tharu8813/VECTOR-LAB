@@ -132,6 +132,31 @@ namespace VectorLab.Research
             bag.Clear();yield return To(house,ShopRooms.Use.Medicine,-1);MenuCheckRequire(bag.Count==1,"The medicine");OpenBag();yield return null;yield return Pick("처방약");yield return Until(()=>snack==null&&wounds.Working>0,30,"Takes it");yield return Until(()=>wounds.Health>=100,40,"Well again");yield return MenuCheckPicture(folder,"wounds-7-well");
             MenuCheckRequire(foot.Limp==0&&!foot.Lame,"No limp left");Debug.Log("VECTOR LAB WOUNDS | limped at "+fastest.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)+" m/s, well again");
         }
+        // Bodies that fall by themselves, as a row of pictures: bumped, struck by a car, and the player struck.
+        private System.Collections.IEnumerator FallsCheck(string folder)
+        {
+            Func<TrafficVector> middle=null;float turned=1.2f;void See(){var m=middle();var at=new Vector3((float)m.X,0,(float)m.Z);at.y=(float)FootGround(at.x,at.z);cityEye=at+new Vector3(Mathf.Cos(turned)*3.6f,1.5f,Mathf.Sin(turned)*3.6f);cityAim=at+Vector3.up*.7f;cityFixed=true;cameraSnap=true;}
+            System.Collections.IEnumerator Film(string name,int[] ticks){int from=completed;foreach(int t in ticks){while(completed<from+t){See();yield return null;}See();yield return new WaitForEndOfFrame();var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();RenderCapture.Save(frame,System.IO.Path.Combine(folder,name+"-"+t.ToString("000")+".png"));Destroy(frame);}}
+            var used=new System.Collections.Generic.HashSet<CityLife.Person>();
+            // Nothing between them and the road that would stop a car, and not the player either.
+            var met=new int[4];bool Open(CityLife.Person p){SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);var side=TrafficVector.FromAngle(p.Heading)*.5;for(double s=0;s<10;s+=.5){var at=new TrafficVector(p.Position.X+side.X+ox*s,p.Position.Z+side.Z+oz*s);if((at-foot.Position).Length<2.5||footWorld.Field!=null&&footWorld.Field.Select(at.X,at.Z,1.2f,met)>0)return false;}return true;}
+            CityLife.Person Next(bool open=false){CityLife.Person who=null;float best=70;foreach(var p in cityLife.People){float d=(float)(p.Position-foot.Position).Length;if(!used.Contains(p)&&p.Embodied&&p.Doing==CityLife.Doing.Walk&&p.Act==CityLife.Act.None&&!p.Within&&!p.Tours&&p.Friend==null&&p.With==null&&p.Ride==null&&p.Cab==null&&p.Bike==null&&d<best&&(!open||Open(p))){best=d;who=p;}}if(who!=null)used.Add(who);return who;}
+            CityLife.Car Any(){foreach(var c in cityLife.Cars)if(!c.Parked&&!c.Loose&&c.Rig==null&&c.Out==null&&c.Body.Length<5&&(c.Body.Position-foot.Position).Length>60)return c;return null;}
+            void Send(TrafficVector to,double heading,double speed){int k=cityLife.Cars.IndexOf(Any());if(k<0)return;var f=TrafficVector.FromAngle(heading);var at=to-f*(cityLife.Cars[k].Body.Length*.5+speed*.14+.4);cityLife.Stand(k,at.X,at.Z,heading);cityLife.Cars[k].Velocity=f*speed;}
+            var steps=new[]{1,20,30,40,50,60,75,95,130,240,480,640,720,800};
+            var one=Next();MenuCheckRequire(one!=null,"Somebody in the street");if(one!=null){middle=()=>one.Body?.Middle??one.Position;turned=(float)one.Heading+1.4f;See();for(int i=0;i<40;i++)yield return null;cityLife.Bump(one,TrafficVector.FromAngle(one.Heading)*2.4,one.Position-TrafficVector.FromAngle(one.Heading));yield return Film("falls-1-bumped",new[]{1,12,24,36,50,70,100,150});}
+            foreach(double speed in new[]{6.0,11}){CityLife.Person p=null;for(int end=completed+120*60;completed<end&&p==null;){p=Next(true);if(p==null)yield return null;}MenuCheckRequire(p!=null,"Somebody with a free way to them at "+speed);if(p==null)continue;middle=()=>p.Body?.Middle??p.Position;SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);double way=Math.Atan2(-oz,-ox);turned=(float)way+2.2f;See();for(int i=0;i<40;i++)yield return null;
+                // They walked on meanwhile: wait until the way to them is free again.
+                for(int end=completed+120*20;completed<end&&!Open(p);){See();yield return null;}SpatialCity.Curb(p.Position.X,p.Position.Z,out ox,out oz);way=Math.Atan2(-oz,-ox);int before=cityLife.Fallen;Send(p.Position+TrafficVector.FromAngle(p.Heading)*.5,way,speed);yield return Film("falls-2-car-"+speed.ToString("00"),steps);MenuCheckRequire(cityLife.Fallen>before&&p.Hurt!=null,"The car struck somebody at "+speed);}
+            // Another car may have come by meanwhile: well and on their feet first.
+            for(int end=completed+120*25;completed<end&&(foot.State!=FootPlayer.Doing.Upright||fainting);)yield return null;wounds.Treat(100);
+            // Away from the own car, into the road.
+            foot.Position=foot.Before=foot.Position+footWorld.Car.Forward.Left*5;middle=()=>foot.Body?.Middle??foot.Position;turned=(float)foot.Heading+2.6f;See();for(int i=0;i<30;i++)yield return null;int falls=foot.Falls;Send(foot.Position,foot.Heading+1.1,8);yield return Film("falls-3-player",steps);MenuCheckRequire(foot.Falls>falls,"The car struck the player");
+            // As it is seen in play.
+            for(int end=completed+120*12;completed<end&&foot.State!=FootPlayer.Doing.Upright;)yield return null;MenuCheckRequire(foot.State==FootPlayer.Doing.Upright,"The player is up again");cityFixed=false;footCamera.Behind(foot.Heading);for(int i=0;i<30;i++)yield return null;foot.Knock(TrafficVector.FromAngle(foot.Heading)*4,5);yield return Own();
+            System.Collections.IEnumerator Own(){int from=completed;foreach(int t in new[]{12,40,90,240}){while(completed<from+t)yield return null;yield return MenuCheckPicture(folder,"falls-4-own-"+t);}}
+            Debug.Log("VECTOR LAB FALLS | "+cityLife.Bumps+" bumped, "+cityLife.Staggers+" kept their feet, the player "+foot.Staggers);
+        }
         // Somebody of the town after a blow, from the side.
         private System.Collections.IEnumerator WoundedCheck(string folder)
         {

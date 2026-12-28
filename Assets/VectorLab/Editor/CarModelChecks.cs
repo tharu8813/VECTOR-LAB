@@ -129,6 +129,32 @@ namespace VectorLab
                 if(!spots.TryGetValue(at,out int other)){spots[at]=v;continue;}pairs++;if((sheet.Vertices[v]-sheet.Vertices[other]).magnitude>.004f+.02f*(sheet.Vertices[v]-body.Vertices[v]).magnitude)open++;
             }
             Require(creased>500&&open<=pairs/200,"Folds "+creased+", open seams "+open+" of "+pairs);
+            // Several skins of one car share the work and make anew only what moved: the same as each of them made whole, to the last bit.
+            {
+                var again=new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true,obstacles:new[]{new StaticBoxContact(new Vector3(-5,0,14),new Vector3(1,2,15))});var rig=again.Rig;var joined=new RefinedComponentGraph(rig.Model,rig.Solver);
+                var some=new System.Collections.Generic.List<CarModel.Part>{body};for(int panel=0;panel<car.Panels.Length;panel++){var part=CarModel.Only(car.Body,panel);if(part!=null)some.Add(part);}
+                var shared=new CarBodySkin[some.Count];var whole=new CarBodySkin[some.Count];
+                for(int i=0;i<some.Count;i++)
+                {
+                    shared[i]=new CarBodySkin(rig.Model,some[i].Vertices,some[i].Normals,first:i>0?shared[0]:null);whole[i]=new CarBodySkin(rig.Model,some[i].Vertices,some[i].Normals){Whole=true};
+                    if(i==1)continue;shared[i].MakeSheet(v=>true);whole[i].MakeSheet(v=>true);
+                }
+                // One without sheet metal does not know how it was pulled, but it is not drawn from that either.
+                for(int i=0;i<60;i++)again.Step(new RefinedSpatialDrivingSession.Input(1f,0f,0f));
+                for(int i=0;i<rig.Model.NodeCount;i++)rig.Solver.ApplyImpulse(i,new Vector3(0,0,21-rig.Solver.Velocity(i).z)*rig.Model.Node(i).Mass);
+                long parted=0,entire=0;double quick=0,slow=0;
+                for(int t=0;t<360;t++)
+                {
+                    again.Step(new RefinedSpatialDrivingSession.Input(0f,0f,1f));joined.Refresh();if(t%3!=0)continue;
+                    clock.Restart();for(int i=0;i<some.Count;i++)if(shared[i].Follow(rig.Solver.Position,joined))parted++;quick+=clock.Elapsed.TotalMilliseconds;
+                    clock.Restart();for(int i=0;i<some.Count;i++)if(whole[i].Follow(rig.Solver.Position,joined))entire++;slow+=clock.Elapsed.TotalMilliseconds;
+                    if(t%15!=0&&t<345)continue;
+                    for(int i=0;i<some.Count;i++)for(int v=0;v<whole[i].VertexCount;v++)
+                        Require((shared[i].Vertices[v]-whole[i].Vertices[v]).sqrMagnitude==0&&(shared[i].Normals[v]-whole[i].Normals[v]).sqrMagnitude==0&&shared[i].Creased[v]==whole[i].Creased[v]&&(shared[i].World(shared[i].Vertices[v])-whole[i].World(whole[i].Vertices[v])).sqrMagnitude==0,"Shared skin "+i+" at tick "+t+", vertex "+v);
+                }
+                Require(entire>100&&parted<entire,"Only what moved: "+parted+" of "+entire);
+                Debug.Log(FormattableString.Invariant($"CAR SKIN SHARED PASS | {some.Count} skins, {parted} of {entire} made anew, {quick:F0} ms instead of {slow:F0} on one thread, {joined.DetachedNodeCount} nodes off"));
+            }
             // The nose torn off turns and flies as one piece.
             var torn=new RefinedComponentGraph(model,new RefinedSpatialDrivingSession(RefinedAxleDifferential.Mode.LimitedSlip,breakable:true).Rig.Solver);
             int cuts=torn.ReleasePanel(RefinedSkinBinding.Panel.Bumper);torn.Refresh();

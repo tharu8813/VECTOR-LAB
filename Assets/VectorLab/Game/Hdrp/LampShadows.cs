@@ -5,7 +5,7 @@ using UnityEngine.Rendering.HighDefinition;
 
 namespace VectorLab.Game
 {
-    // The lamps of a map nearest to what is looked at throw shadows, only as many as the picture settings allow. A shadow comes and goes slowly.
+    // The lamps of a map nearest to the player throw shadows, only as many as the picture settings allow. A shadow comes and goes slowly.
     public sealed class LampShadows : MonoBehaviour
     {
         private const float Fade=1.6f;
@@ -25,8 +25,8 @@ namespace VectorLab.Game
         private void LateUpdate()
         {
             lamps.RemoveAll(l=>l.Light==null);if(lamps.Count==0){Destroy(gameObject);return;}
-            var eye=HdrpGraphicsPreset.Eye;if(eye==null)return;
-            var ahead=eye.transform.forward;ahead.y=0;var middle=eye.transform.position+ahead.normalized*5;
+            // Round the car or whoever walks, and not where the eye looks: else shadows came and went with every turn of the view.
+            var middle=HdrpGraphicsPreset.Middle;
             chosen.Clear();
             for(int n=0;n<(Off?0:HdrpGraphicsPreset.ShadowLamps);n++)
             {

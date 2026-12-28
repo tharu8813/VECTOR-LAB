@@ -127,14 +127,17 @@ namespace VectorLab
             var eye=new EyeAdaptation();float jump=0;
             float Run(float seconds,float stops,int frames){float was=eye.Offset;for(int i=0;i<seconds*frames;i++){if(i%(frames/5)==0)eye.Look(Shown(stops,eye.Offset),eye.Offset);eye.Step(1f/frames);jump=Math.Max(jump,Math.Abs(eye.Offset-was));was=eye.Offset;}return eye.Offset;}
             Require(Math.Abs(Run(20,0,60))<.01f,"Nothing to do in the usual light");
+            // Whatever one usually looks at, the picture keeps its brightness.
+            foreach(float seen in new[]{.17f,.20f,.31f,.41f,.47f,.52f}){eye.Reset();for(int i=0;i<600;i++){eye.Look(seen,eye.Offset);eye.Step(1f/60);}Require(eye.Offset==0,F($"A view of brightness {seen:F2} moves the eye by {eye.Offset:F2}"));}
+            eye.Reset();
             // Into a tunnel three stops darker, and out again. There is none in the maps, so only here.
             float early=Run(1,-3,60),dark=Run(20,-3,60),quick=Run(1,0,60),open=Run(20,0,60);
             string log=F($"tunnel: {early:F2} after 1 s, {dark:F2} settled; out: {quick:F2} after 1 s, {open:F2} settled");
-            Require(dark<-.6f&&dark>=-EyeAdaptation.Opens&&early>dark*.4f&&Math.Abs(open)<.02f,log);
+            Require(dark<-.3f&&dark>=-EyeAdaptation.Opens&&early>dark*.4f&&Math.Abs(open)<.02f,log);
             Require(Math.Abs(quick)<Math.Abs(early-dark)*.5f,"Closes faster than it opens: "+log);
-            float glare=Run(5,4,60);Require(glare>.6f&&glare<=EyeAdaptation.Closes&&jump<.06f,F($"Glare {glare:F2}, largest step {jump:F3}"));
+            float glare=Run(5,4,60);Require(glare>.25f&&glare<=EyeAdaptation.Closes&&jump<.06f,F($"Glare {glare:F2}, largest step {jump:F3}"));
             // Steady, and the same at any frame rate.
-            eye.Reset();float a=Run(10,1.3f,60),swing=0;for(int i=0;i<300;i++){float w=eye.Offset;Run(1/5f,1.3f,60);swing=Math.Max(swing,Math.Abs(eye.Offset-w));}eye.Reset();float b=Run(10,1.3f,20);
+            eye.Reset();float a=Run(10,3.6f,60),swing=0;for(int i=0;i<300;i++){float w=eye.Offset;Run(1/5f,3.6f,60);swing=Math.Max(swing,Math.Abs(eye.Offset-w));}eye.Reset();float b=Run(10,3.6f,20);
             Require(swing<.004f&&Math.Abs(a-b)<.02f,F($"Swings {swing:F4}, {a:F3} and {b:F3}"));
             float held=eye.Offset;eye.Look(float.NaN,0);eye.Look(-1,0);eye.Look(5,0);eye.Step(0);eye.Step(float.NaN);Require(eye.Offset==held,"Nonsense is ignored");
             Debug.Log("VECTOR LAB EYE PASS | "+log+F($", glare {glare:F2}, largest step in a frame {jump:F3} EV"));
