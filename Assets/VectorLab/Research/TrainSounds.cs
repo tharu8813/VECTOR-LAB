@@ -5,12 +5,13 @@ namespace VectorLab.Research
     // Single sounds of the underground: melodies, doors and air. What rolls and hums is TrainSynth.
     public static class TrainSounds
     {
-        // Comes: the melody before a train; Opens and Shuts: the signals of the doors; Open and Shut: the doors themselves; Air: the brakes let go.
-        public enum Noise { Comes, Bell, Warns, Open, Shut, Air }
+        // Comes: the melody before a train; Opens and Shuts: the signals of the doors; Open and Shut: the doors themselves; Air: the brakes let go;
+        // ScreenOpen and ScreenShut: the glass doors along the platform; Gate and Refused: a card at the gates; Jolt: the couplings draw tight.
+        public enum Noise { Comes, Bell, Warns, Open, Shut, Air, ScreenOpen, ScreenShut, Gate, Refused, Jolt }
         public const int Rate=44100;
         public static float[] Create(Noise what)
         {
-            float seconds=what==Noise.Comes?5.2f:what==Noise.Bell?2.2f:what==Noise.Warns?2.1f:what==Noise.Air?1.9f:1.75f;var data=new float[(int)(Rate*seconds)];uint state=71u+(uint)what*977;
+            float seconds=what==Noise.Comes?5.2f:what==Noise.Bell?2.2f:what==Noise.Warns?2.1f:what==Noise.Air?1.9f:what==Noise.ScreenOpen?2.3f:what==Noise.ScreenShut?2.9f:what==Noise.Gate?.75f:what==Noise.Refused?1.1f:what==Noise.Jolt?1.0f:1.75f;var data=new float[(int)(Rate*seconds)];uint state=71u+(uint)what*977;
             float R(){state=unchecked(state*1664525u+1013904223u);return (state>>8)/8388608f-1;}
             // A note with its overtones: how fast each dies away, and how hard it is struck.
             void Note(double at,double pitch,double last,double loud,double soft)
@@ -28,8 +29,16 @@ namespace VectorLab.Research
             {
                 double low=0;int from=(int)(at*Rate);for(int i=from;i<data.Length;i++){double t=(i-from)/(double)Rate;if(t>.5)break;low+=(R()-low)*.16;data[i]+=(float)(loud*(Math.Sin(2*Math.PI*pitch*t*(1-t*.6))*Math.Exp(-t*26)+low*1.5*Math.Exp(-t*55)+ring*(Math.Sin(2*Math.PI*1310*t)+.6*Math.Sin(2*Math.PI*2270*t))*Math.Exp(-t*48)));}
             }
+            // The plain beep of a small buzzer, and an electric motor that runs up, pulls and runs down.
+            void Beep(double at,double pitch,double last,double loud){int from=(int)(at*Rate),n=(int)(last*Rate);for(int i=0;i<n&&from+i<data.Length;i++){double t=i/(double)Rate,edge=Math.Min(1,Math.Min(t,last-t)/.004);data[from+i]+=(float)(loud*edge*(Math.Sin(2*Math.PI*pitch*t)+.30*Math.Sin(6*Math.PI*pitch*t)+.10*Math.Sin(10*Math.PI*pitch*t)));}}
+            void Motor(double at,double last,double pitch,double loud){int from=(int)(at*Rate),n=(int)(last*Rate);double turn=0;for(int i=0;i<n&&from+i<data.Length;i++){double t=i/(double)n,run=Math.Pow(Math.Sin(Math.PI*Math.Min(1,Math.Max(0,t))),.45);turn+=pitch*(.35+.65*run)/Rate;data[from+i]+=(float)(loud*run*(Math.Sin(2*Math.PI*turn)+.5*Math.Sin(4*Math.PI*turn)+.25*Math.Sin(2*Math.PI*turn*3.02)+.35*R()*(.6+.4*Math.Sin(2*Math.PI*turn*.25))));}}
             switch(what)
             {
+                case Noise.ScreenOpen:Beep(.02,1975,.10,.16);Beep(.17,2637,.16,.16);Thud(.30,190,.16,.30);Motor(.32,1.15,310,.075);Hiss(.34,1.1,.10,t=>1900,.5,t=>Math.Sin(Math.PI*t));Thud(1.46,96,.30,.05);Thud(1.51,120,.18,.05);break;
+                case Noise.ScreenShut:for(int i=0;i<5;i++)Beep(.02+i*.24,2349,.12,.17);Motor(.95,1.25,285,.080);Hiss(.98,1.2,.10,t=>1700,.5,t=>Math.Sin(Math.PI*t));Thud(2.20,90,.40,.06);Thud(2.26,132,.26,.12);break;
+                case Noise.Gate:Beep(.01,2093,.11,.30);Thud(.16,240,.10,.22);Motor(.16,.26,420,.05);Thud(.42,170,.14,.08);break;
+                case Noise.Refused:for(int i=0;i<3;i++)Beep(.01+i*.22,880,.15,.30);break;
+                case Noise.Jolt:Thud(.01,58,.62,.05);Thud(.10,74,.34,.12);Thud(.23,66,.20,.10);Hiss(.02,.5,.10,t=>700,.7,t=>Math.Exp(-t*5)*(1-t));break;
                 case Noise.Comes:
                 {
                     // A tune of its own on the five notes of the old Korean scale.
@@ -48,7 +57,7 @@ namespace VectorLab.Research
                     Thud(end,shut?88:104,shut?.62:.44,.06);Thud(end+.045,shut?96:118,shut?.46:.30,.05);if(shut){Thud(end+.17,230,.20,.55);Hiss(end+.18,.34,.42,t=>4300-1700*t,.8,t=>Math.Exp(-t*5)*(1-t));}break;
                 }
             }
-            if(what==Noise.Comes||what==Noise.Bell||what==Noise.Warns)Echo(data,Rate,what==Noise.Comes?.34f:.14f);float peak=0;foreach(float v in data)peak=Math.Max(peak,Math.Abs(v));float gain=peak>.92f?.92f/peak:1;int tail=Rate/12;
+            if(what==Noise.Comes||what==Noise.Bell||what==Noise.Warns)Echo(data,Rate,what==Noise.Comes?.34f:.14f);else if(what>=Noise.ScreenOpen&&what!=Noise.Jolt)Echo(data,Rate,.20f);float peak=0;foreach(float v in data)peak=Math.Max(peak,Math.Abs(v));float gain=peak>.92f?.92f/peak:1;int tail=Rate/12;
             for(int i=0;i<data.Length;i++)data[i]*=gain*Math.Min(1,(data.Length-1-i)/(float)tail);return data;
         }
         // The hall of a station throws every sound back many times.
