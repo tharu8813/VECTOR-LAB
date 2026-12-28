@@ -57,8 +57,8 @@ namespace VectorLab.Research
                 DrawCaptions((CityMap||CircuitActive)&&showDrivingHud?28+MapWide+16:14,h-(gameSettings.Instruments==InstrumentStyle.Compact||!showDrivingHud||OnFoot?142:ClusterHeight+24));
                 if(!showDrivingHud&&hud<.02f){if(!OnFoot&&(DrivingAlerts.Vital(drivingAlerts.Now)||Mathf.Max(lastThrottle,lastReverse)>.3f))DrawHelp(w*.5f,24);return;}
                 uiAlpha*=hud;
-                bool map=!InShop&&(DrawSmallMap(h)||DrawCircuitMap(h));float left=map?28+MapWide+16:28;
-                if(OnFoot){DrawFoot(w,h,left);DrawJobHud(w,h);if(menu!=null)DrawGuideList(w,h,true);DrawPhoneOverlay(w,h);return;}
+                bool map=!InShop&&!phoneShoots&&(DrawSmallMap(h)||DrawCircuitMap(h));float left=map?28+MapWide+16:28;
+                if(OnFoot&&phoneShoots){DrawPhoneOverlay(w,h);return;}if(OnFoot){DrawFoot(w,h,left);DrawJobHud(w,h);if(menu!=null)DrawGuideList(w,h,true);DrawPhoneOverlay(w,h);return;}
                 bool compact=gameSettings.Instruments==InstrumentStyle.Compact;
                 DrawStationMark(w,h);DrawDriveThru(w,h);DrawJobHud(w,h);
                 if(!dashboard){if(compact)DrawCompact(w-40,h-32);else DrawCluster(w*.5f,h);}

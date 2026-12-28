@@ -166,7 +166,8 @@ namespace VectorLab.Game.Traffic
                 foreach(int id in pairs)
                 {
                     if(id<=a.Id)continue;
-                    var b=Vehicles[id];if(a.External&&b.External)continue;long key=((long)a.Id<<32)|(uint)id;
+                    // Neither somebody at the door of their own car nor a wreck on the cable beside a car that stands is an accident.
+                    var b=Vehicles[id];if((a.Towed||b.Towed)&&a.Speed<.1&&b.Speed<.1||a.External&&b.External||a.Own==b&&b.Speed<.1||b.Own==a&&a.Speed<.1)continue;long key=((long)a.Id<<32)|(uint)id;
                     if(!TrafficVehicle.Overlap(a,b)){touching.Remove(key);continue;}
                     if(!touching.Add(key))continue;
                     Collisions++;

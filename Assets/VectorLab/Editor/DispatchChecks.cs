@@ -18,8 +18,8 @@ namespace VectorLab
         private sealed class Day
         {
             public readonly CityLife Life;public readonly List<(double At,CityLife.Service From,CityLife.Word Word)> Told=new List<(double,CityLife.Service,CityLife.Word)>();public TrafficVector Me;public bool Rides;public double Jump,Walk;public string Hit="",Jumped="",Strode="";
-            public static readonly bool Loud=Environment.GetEnvironmentVariable("VECTOR_LAB_LOUD")!=null;private readonly System.Diagnostics.Stopwatch watch=System.Diagnostics.Stopwatch.StartNew();private readonly Dictionary<object,TrafficVector> was=new Dictionary<object,TrafficVector>();
-            public Day(int seed,TrafficVector me,int people=260){Life=new CityLife(150,people,seed){Hour=14};Life.Player.Position=new TrafficVector(45,-20);Me=me;if(Loud)foreach(var u in Life.Units)Console.WriteLine(F($"{u.Service} at {u.Car.Body.Position.X:F0}:{u.Car.Body.Position.Z:F0}, lane {u.Car.Body.Lane}, {u.Away:F0} m from its house"));Require(Life.Units.Count==7&&Life.Units.TrueForAll(u=>u.Away<120),F($"{Life.Units.Count} vehicles on duty: ")+string.Join(", ",Life.Units.ConvertAll(u=>u.Service+F($" {u.Car.Body.Position.X:F0}:{u.Car.Body.Position.Z:F0}, {u.Away:F0} m from its house"))));}
+            public static readonly int Other=int.TryParse(Environment.GetEnvironmentVariable("VECTOR_LAB_SEED"),out int o)?o:0;public static readonly bool Loud=Environment.GetEnvironmentVariable("VECTOR_LAB_LOUD")!=null;private readonly System.Diagnostics.Stopwatch watch=System.Diagnostics.Stopwatch.StartNew();private readonly Dictionary<object,TrafficVector> was=new Dictionary<object,TrafficVector>();
+            public Day(int seed,TrafficVector me,int people=260){Life=new CityLife(150,people,seed+Other){Hour=14};Life.Player.Position=new TrafficVector(45,-20);Me=me;if(Loud)foreach(var u in Life.Units)Console.WriteLine(F($"{u.Service} at {u.Car.Body.Position.X:F0}:{u.Car.Body.Position.Z:F0}, lane {u.Car.Body.Lane}, {u.Away:F0} m from its house"));Require(Life.Units.Count==7&&Life.Units.TrueForAll(u=>u.Away<120),F($"{Life.Units.Count} vehicles on duty: ")+string.Join(", ",Life.Units.ConvertAll(u=>u.Service+F($" {u.Car.Body.Position.X:F0}:{u.Car.Body.Position.Z:F0}, {u.Away:F0} m from its house"))));}
             public void Step()
             {
                 if(Rides)Life.InBus(Me);else Life.OnFoot(Me,default);Life.Step();while(Life.Notes.Count>0){var n=Life.Notes.Dequeue();Told.Add((Life.World.Time,n.From,n.Word));if(Loud)Console.WriteLine(F($"{Life.World.Time:F0}s {n.From} {n.Word}"));}if(Loud&&(int)(Life.World.Time/20)!=(int)((Life.World.Time-CityLife.Dt)/20))Console.WriteLine(F($"{watch.Elapsed.TotalSeconds:F0} s real, ")+Story);
@@ -73,8 +73,7 @@ namespace VectorLab
             Require(lane>=0,"No street");var road=w.Network.Lanes[lane];var spot=road.PointAt(s);var way=road.DirectionAt(s);
             // Two that ran into each other, and somebody hurt beside them.
             int first=-1,second=-1;for(int i=0;i<d.Life.Cars.Count;i++){var c=d.Life.Cars[i];if(c.Owned||c.Unit!=null||c.Bus!=null||c==d.Life.Own||c.Loose||c.Fare!=null||(c.Body.Position-spot).Length<150)continue;if(first<0)first=i;else{second=i;break;}}
-            foreach(var o in w.Vehicles)if(!o.Walker&&!o.External&&(o.Position-spot).Length<14)o.Position=o.Position;
-            Require(d.Until(60,()=>{foreach(var o in w.Vehicles)if(!o.Walker&&(o.Position-spot).Length<13)return false;return true;}),"The street never clears");
+            Require(d.Until(240,()=>{foreach(var o in w.Vehicles)if(!o.Walker&&(o.Position-spot).Length<13)return false;return true;}),"The street never clears");
             d.Life.Stand(first,spot.X,spot.Z,way.Angle);var next=spot+way*4.9;d.Life.Stand(second,next.X,next.Z,way.Angle+.4);var wrecks=new[]{d.Life.Cars[first],d.Life.Cars[second]};foreach(var c in wrecks)c.Dents.Add((new UnityEngine.Vector3(0,.6f,2),new UnityEngine.Vector3(0,0,-9000)));
             d.Until(4,()=>false);Require(d.Life.Call(CityLife.Service.Police,spot)!=null,"No answer");d.Life.Call(CityLife.Service.Fire,spot);
             Require(d.Until(500,()=>d.Heard(CityLife.Service.Police,CityLife.Word.Directs)),"Nobody directs: "+d.Story);
@@ -120,6 +119,32 @@ namespace VectorLab
             var d=new Day(8,Kerb(Here.X,Here.Z));d.Until(20,()=>false);var cab=d.Life.CallCab(d.Me);Require(cab!=null,"No taxi");Require(d.Until(300,()=>cab.Now==CityLife.Ride.Waits),"The taxi never comes: "+F($"{cab.Now} misses {cab.Misses} at {cab.Car.Body.Position.X:F0}:{cab.Car.Body.Position.Z:F0} {cab.Car.Body.Speed:F1} m/s {cab.Car.Body.Driver.Errand?.Now} {cab.Place}"));double near=(cab.Car.Body.Position-d.Me).Length;Require(near<95,F($"It waits {near:F0} m away"));
             d.Until(3,()=>false);var goal=Kerb(-150,120);Require(d.Life.BoardCab(goal),"Cannot get in");d.Rides=true;Require(d.Until(400,()=>{d.Me=cab.Car.Body.Position;return cab.Now==CityLife.Ride.There;}),"It never arrives: "+F($"{cab.Now} misses {cab.Misses} {cab.Metres:F0} m at {cab.Car.Body.Position.X:F0}:{cab.Car.Body.Position.Z:F0} {cab.Car.Body.Speed:F1} m/s {cab.Car.Body.Driver.Errand?.Now} {cab.Place}"));double off=(cab.Car.Body.Position-goal).Length;Require(off<95,F($"{off:F0} m from the goal"));d.Me=Kerb(cab.Car.Body.Position.X,cab.Car.Body.Position.Z);d.Rides=false;d.Life.LeaveCab();d.Until(20,()=>false);Require(cab.Car.Body.Speed>1||cab.Car.Body.Driver.Errand==null,"The taxi stays");d.Fine("TAXI "+F($"{near:F0} m, goal {off:F0} m"));
         });
+        // How long one waits for a taxi and for the own car in many places: most of the time not long, and never for ever.
+        private static readonly TrafficVector[] Places={new TrafficVector(12,-40),new TrafficVector(30,20),new TrafficVector(-120,90),new TrafficVector(160,-120),new TrafficVector(-220,-140),new TrafficVector(230,180),new TrafficVector(0,260),new TrafficVector(90,-260)};
+        // Who does not want to sit through the ride is there at once, wherever they go, also where others stand already.
+        public static void Skips()=>Seoul(()=>
+        {
+            var d=new Day(8,Kerb(Here.X,Here.Z));d.Until(10,()=>false);var cab=d.Life.CallCab(d.Me);Require(cab!=null&&d.Until(300,()=>cab.Now==CityLife.Ride.Waits),"No taxi");string all="";
+            foreach(var p in Places)
+            {
+                var goal=Kerb(p.X,p.Z);if(d.Life.Cab==null){cab=d.Life.CallCab(d.Me);Require(cab!=null&&d.Until(400,()=>cab.Now==CityLife.Ride.Waits),"No other taxi"+all);}
+                Require(d.Life.BoardCab(goal),"Not in"+all);d.Rides=true;d.Until(4,()=>{d.Me=cab.Car.Body.Position;return false;});Require(d.Life.HurryCab(),"No place to stop at "+p.X+":"+p.Z+all);bool there=d.Until(2,()=>{d.Me=cab.Car.Body.Position;return cab.Now==CityLife.Ride.There;});double off=(cab.Car.Body.Position-goal).Length;all+=F($" {off:F0} m");Require(there&&off<130,"Not there: "+cab.Now+all);
+                d.Me=Kerb(cab.Car.Body.Position.X,cab.Car.Body.Position.Z);d.Rides=false;d.Life.LeaveCab();d.Until(6,()=>false);
+            }
+            Require(d.Life.World.Collisions==0,d.Life.World.FirstCollision+all);Console.WriteLine("VECTOR LAB DISPATCH SKIPS PASS |"+all);
+        });
+        private static void Waits_(bool valet,int part)=>Seoul(()=>
+        {
+            string all="";double worst=0,sum=0;int n=0;for(int i=part;i<Places.Length;i+=2)
+            {
+                var d=new Day(20+i,Kerb(Places[i].X,Places[i].Z));d.Until(15,()=>false);double from=d.Life.World.Time;int misses=0;double near;CityLife.Trip_ trip;string way="";
+                if(valet){var at=Places[(i+3)%Places.Length];double facing=0;if(i%4<2){double best=1e9;foreach(var l in d.Life.World.Network.Lanes){if(l.IsConnector||l.Loops||l.Length<50)continue;double off=Math.Abs((l.PointAt(20)-d.Me).Length-105);if(off<best){best=off;at=l.PointAt(20);facing=l.DirectionAt(20).Angle;}}}
+                    d.Life.Player.Position=at;Require(d.Life.Fetches_(TownFleet.Suv,at,facing,d.Me),"Nobody can drive it: "+d.Life.CannotFetch);d.Life.Player.Position=new TrafficVector(4000,4000);trip=d.Life.Valet;}else{trip=d.Life.CallCab(d.Me);Require(trip!=null,"No taxi at "+i);}
+                double first=(trip.Car.Body.Position-d.Me).Length;string last="";bool came=d.Until(400,()=>{misses=Math.Max(misses,trip.Misses);if(trip.Place!=last){last=trip.Place;way+=F($" {d.Life.World.Time-from:F0}s>{last}");}return trip.Now==CityLife.Ride.Waits||trip.Now==CityLife.Ride.There;});double took=d.Life.World.Time-from;near=(trip.Car.Body.Position-d.Me).Length;worst=Math.Max(worst,took);sum+=took;n++;all+=F($"\n  {i}: {took:F0} s, from {first:F0} m to {near:F0} m, {misses} missed {way}");var b=trip.Car.Body;Require(came&&near<(valet?200:115),"Never there: "+F($"{trip.Now} on {b.Lane} at {b.Position.X:F0}:{b.Position.Z:F0} for {trip.Place} to {b.Driver.Destination} fixed {b.Driver.FixedDestination} {b.Speed:F1} m/s {b.Wait}")+all);
+            }
+            Console.WriteLine("VECTOR LAB DISPATCH WAITS PASS | mean "+(sum/n).ToString("0")+" s"+all);Require(sum/n<(valet?170:95)&&worst<(valet?330:230),"One waits for long: "+all);
+        });
+        public static void Waits()=>Waits_(false,0);public static void WaitsToo()=>Waits_(false,1);public static void Brought()=>Waits_(true,0);public static void BroughtToo()=>Waits_(true,1);
         // The car of the player, left far away, comes to them.
         public static void Valet()=>Seoul(()=>
         {

@@ -617,9 +617,9 @@ namespace VectorLab.Research
             if(Math.Max(ea,el)<-.3)wish+=outward*.8;
         }
         // A car that stands is as hard as a wall: whoever comes against it slides along it.
-        private static void Beside(TrafficVehicle car,Person p)
+        private static void Beside(TrafficVehicle car,Person p,double slow=.6)
         {
-            if(car.Speed>.6)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
+            if(car.Speed>slow)return;const double body=.44;var d=p.Position-car.Position;var f=car.Forward;double a=TrafficVector.Dot(d,f),l=TrafficVector.Dot(d,f.Left),ea=Math.Abs(a)-car.Length*.5-body,el=Math.Abs(l)-car.Width*.5-body;if(ea>=0||el>=0)return;
             var outward=el>ea?f.Left*(l>=0?1:-1):f*(a>=0?1:-1);p.Position+=outward*Math.Min(-Math.Max(ea,el),2.5*Dt);double into=TrafficVector.Dot(p.Velocity,outward);if(into<0)p.Velocity-=outward*into;
         }
         // On the way round one car nobody walks into the next.
@@ -715,7 +715,7 @@ namespace VectorLab.Research
         {
             if(!road){if(p.Slot>=0){walkers[p.Slot].Position=Away(p.Slot);walkers[p.Slot].Speed=0;taken[p.Slot]=false;p.Slot=-1;}return;}
             if(p.Slot<0){p.Slot=Array.IndexOf(taken,false);if(p.Slot<0)return;taken[p.Slot]=true;}
-            var w=walkers[p.Slot];w.Waiting=waiting;w.Works=p.Crew!=null||p.Led!=null;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
+            var w=walkers[p.Slot];w.Waiting=waiting;w.Works=p.Crew!=null||p.Led!=null;w.Own=(p.Crew?.Car??p.Led?.Car??p.Ride)?.Body;w.Position=p.Position;w.Speed=p.Velocity.Length;if(w.Speed>.1)w.Heading=p.Velocity.Angle;
         }
         private readonly bool[] taken=new bool[400];
         private readonly List<Car> loose=new List<Car>();

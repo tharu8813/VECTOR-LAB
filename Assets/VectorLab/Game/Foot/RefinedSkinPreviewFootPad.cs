@@ -18,12 +18,13 @@ namespace VectorLab.Research
         }
         private void PadFootActions()
         {
-            if(PhoneHoldsPad||RidingCar||!gamepadArmed||padProfile.ExplicitDevices||HandsOff||handsRest||foot==null||boardWay!=0||InShop||ShopUiOpen||mending||fuelVisit.Choosing||foot.State!=FootPlayer.Doing.Upright)return;
+            if(PhoneOut||RidingCar||!gamepadArmed||padProfile.ExplicitDevices||HandsOff||handsRest||foot==null||boardWay!=0||InShop||ShopUiOpen||mending||fuelVisit.Choosing||foot.State!=FootPlayer.Doing.Upright)return;
             bool Pressed(int b)=>FootFree(b)&&PadFocus&&PadButtonDown(0,b);
             if(Pressed(1)){footStride=!footStride;strideRest=0;Toast(UiIcon.Mark,footStride?Say("계속 달립니다","Keeps running"):Say("걷습니다","Walks"));}
             if(Pressed(2)){if(BusAboard)RingBus();else QuickBite();}
             float side=DPad(5),up=DPad(6);bool newSide=Mathf.Abs(side)>.5f&&Mathf.Abs(padSideBefore)<=.5f,newUp=Mathf.Abs(up)>.5f&&Mathf.Abs(padUpBefore)<=.5f;
-            if(newUp&&up>0){TogglePhone(true);return;}
+            // At once the telephone; held on to, the large map.
+            if(newUp&&up>0){TakePhone();if(PhoneOut)phoneUpSince=Time.unscaledTime;return;}
             if(newUp)UseItem(umbrellaUsed??OwnUmbrella);
             else if(newSide&&side<0){OpenBag();bagSide=side;}
             else if(newSide&&CityMap)

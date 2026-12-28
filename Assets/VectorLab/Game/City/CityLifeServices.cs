@@ -155,13 +155,15 @@ namespace VectorLab.Research
             }
         }
         // Nobody watches: whoever is called is on patrol in the streets just beyond what the player sees. False when there is no such place, or the car is seen.
-        private bool Nearer_(Car car,TrafficVector to)
+        private bool Nearer_(Car car,TrafficVector to,int lane=-1,double under=1e9,double far=230)
         {
-            var b=car.Body;if(car.Loose||(b.Position-to).Length<230||!Unseen(b.Position,170)||!OutOfSight(b.Position)||b.Driver==null)return false;int goal=-1;double near=1e9;foreach(var l in World.Network.Lanes){if(l.IsConnector||l.Loops||l.Length<50||!l.Near(to,70))continue;double d=(l.PointAt(l.Length*.6)-to).Length;if(d<near){near=d;goal=l.Id;}}if(goal<0)return false;
-            int pick=-1;double best=1e9;foreach(var l in World.Network.Lanes)
+            var b=car.Body;if(car.Loose||(b.Position-to).Length<far||!Unseen(b.Position,Math.Min(170,far*.8))||!OutOfSight(b.Position)||b.Driver==null)return false;int goal=lane;double near=1e9;if(goal<0)foreach(var l in World.Network.Lanes){if(l.IsConnector||l.Loops||l.Length<50||!l.Near(to,70))continue;double d=(l.PointAt(l.Length*.6)-to).Length;if(d<near){near=d;goal=l.Id;}}if(goal<0)return false;
+            int pick=-1;double best=under;foreach(var l in World.Network.Lanes)
             {
                 if(l.IsConnector||l.Loops||l.Length<55||Math.Abs(SpatialCity.Height(l.PointAt(22).X,l.PointAt(22).Z,out _,out _))>.5)continue;var p=l.PointAt(22);double d=(p-to).Length;if(d<120||d>320||d>best*9||!Unseen(p,120)||!OutOfSight(p))continue;bool free=true;foreach(var o in World.Vehicles)if(!o.Walker&&o!=b&&(o.Position-p).SquareLength<15*15){free=false;break;}if(!free)continue;
-                double t=World.Router.Find(l.Id,goal,way_,true);if(t<best){best=t;pick=l.Id;}
+                double t=World.Router.Find(l.Id,goal,way_,true);
+                // Rather a way without having to get over to another lane.
+                for(int i=1;i<way_.Count;i++){var c=World.Network.Lanes[way_[i-1]];if(c.Left==way_[i]||c.Right==way_[i])t+=9;}if(t<best){best=t;pick=l.Id;}
             }
             if(pick<0)return false;double pace=b.Driver.Personality.SpeedFactor,haste=b.Driver.Personality.Acceleration,bend=b.Driver.Personality.LateralAcceleration;World.Return(b,pick,22);var who=b.Driver.Personality;who.SpeedFactor=pace;who.Acceleration=haste;who.LateralAcceleration=bend;who.TimeGap=1.2;who.Reaction=.25;who.CrossingMargin=1.9;b.Aside=false;car.Before=b.Position;car.HeadingBefore=b.Heading;return true;
         }
@@ -177,9 +179,11 @@ namespace VectorLab.Research
             who.SpeedFactor=u.Pace*(fast?Rush:1);who.Acceleration=u.Haste*(fast?1.35:1);who.LateralAcceleration=u.Bend*(fast?1.15:1);
         }
         // Seconds until it is there, by the way it has to drive; 0 once it is.
-        public double Arrives(Unit u)
+        public double Arrives(Unit u)=>u.Now!=Unit.Part.Out?0:Arrives(u,u.Case.At);
+        public double Arrives(Trip_ t)=>t.Now==Ride.Waits||t.Now==Ride.There?0:Arrives(t,t.Now==Ride.Rides?t.Goal:t.At);
+        private double Arrives(Bound u,TrafficVector at)
         {
-            if(u.Now!=Unit.Part.Out)return 0;var b=u.Car.Body;if(u.Lane<0||b.Lane<0)return (b.Position-u.Case.At).Length/8+10;
+            var b=u.Car.Body;if(u.Lane<0||b.Lane<0)return (b.Position-at).Length/8+10;
             if(b.Lane==u.Lane)return Math.Max(1,(u.S-b.LaneDistance)/9);double t=World.Router.Find(b.Lane,u.Lane,way_,true)-b.LaneDistance/Math.Max(5,World.Network.Lanes[b.Lane].SpeedLimit)+u.S/12;return double.IsInfinity(t)?120:Math.Max(3,t*1.15);
         }
 
@@ -190,18 +194,18 @@ namespace VectorLab.Research
         {
             foreach(var u in Units)if(u!=b&&u.Lane==lane&&Math.Abs(u.S-s)<room+u.Car.Body.Length*.5-2)return false;foreach(var o in new Bound[]{Cab,Valet})if(o!=null&&o!=b&&o.Lane==lane&&Math.Abs(o.S-s)<room)return false;return true;
         }
-        // The place at a kerb from which it is not far to walk and which is soon reached. Square: beside a street straight along the map.
-        private bool Finds(Bound b,TrafficVector at,double reach,bool square=false)
+        // The place at a kerb from which it is not far to walk and which is soon reached. Haste: how many metres on foot a second on the way there is worth.
+        private bool Finds(Bound b,TrafficVector at,double reach,double haste=.7)
         {
             if(corners==null)Corners();var body=b.Car.Body;double best=double.MaxValue;int pick=-1;var near=new List<(double D,int I)>();
             for(int i=0;i<corners.Count;i++){double d=(corners[i].At-at).Length;if(d<reach&&!b.Shut.Contains((corners[i].Lane,(int)(corners[i].S/8))))near.Add((d,i));}
             near.Sort((x,y)=>x.D!=y.D?x.D.CompareTo(y.D):x.I.CompareTo(y.I));int asked=0,lastLane=-1;double drive=0;
             foreach(var (d,i) in near)
             {
-                if(asked>40||d>best)break;var c=corners[i];var lane=World.Network.Lanes[c.Lane];if(square){var w=lane.DirectionAt(c.S);if(Math.Min(Math.Abs(w.X),Math.Abs(w.Z))>.02)continue;}
+                if(asked>40||d>best)break;var c=corners[i];var lane=World.Network.Lanes[c.Lane];
                 if(!FreeOf(b,c.Lane,c.S,10)||Claimed(b.Car,c.Lane,c.S))continue;
                 if(c.Lane!=lastLane){asked++;lastLane=c.Lane;drive=body.Lane<0?0:body.Lane==c.Lane?0:World.Router.Find(body.Lane,c.Lane,way_,true);}
-                if(double.IsInfinity(drive))continue;double cost=d+drive*.7+(body.Lane==c.Lane&&c.S<body.LaneDistance+30?70:0);if(cost<best){best=cost;pick=i;}
+                if(double.IsInfinity(drive))continue;double cost=d+drive*haste+(body.Lane==c.Lane&&c.S<body.LaneDistance+30?70:0);if(cost<best){best=cost;pick=i;}
             }
             if(pick<0){b.Lane=-1;return false;}b.Lane=corners[pick].Lane;b.S=corners[pick].S;return true;
         }
@@ -231,7 +235,7 @@ namespace VectorLab.Research
         private bool PullsIn(Bound b,bool kerb,out bool missed)
         {
             missed=false;var car=b.Car;var d=car.Body.Driver;if(d==null)return false;if(d.Errand!=null)return Stands(car)&&d.Errand.Until>World.Time+60;if(b.Lane<0){missed=true;return false;}
-            if(car.Body.Lane!=b.Lane){if(d.FixedDestination!=b.Lane)d.Head(b.Lane);return false;}
+            if(car.Body.Lane!=b.Lane){if(d.FixedDestination!=b.Lane||d.Destination!=b.Lane)d.Head(b.Lane);return false;}
             if(car.Body.LaneDistance>b.S-3){b.Shut.Add((b.Lane,(int)(b.S/8)));b.Misses++;missed=true;return false;}
             if(!d.Free)return false;var lane=World.Network.Lanes[b.Lane];double v=car.Body.Speed;
             if(kerb)

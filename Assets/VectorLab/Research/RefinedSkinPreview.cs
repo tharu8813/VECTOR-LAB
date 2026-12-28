@@ -3197,7 +3197,7 @@ namespace VectorLab.Research
             if(trackMarkMaterials!=null)foreach(var material in trackMarkMaterials)if(material!=null)Destroy(material);
             trackMarkMaterials=null;track=null;driftMetrics=null;outsideTrack=false;
             for(int i=0;i<4;i++){if(wheels[i]!=null){wheels[i].SetActive(false);Destroy(wheels[i]);}wheels[i]=null;}
-            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife=null;
+            meadowGrass?.Release();meadowGrass=null;cityView?.Release();cityView=null;cityLife=null;ForgetServices();
             foreach(var mesh in mapMeshes)if(mesh!=null)Destroy(mesh);mapMeshes.Clear();
             foreach(var material in mapMaterials)if(material!=null)Destroy(material);mapMaterials.Clear();
             if(spatialRoadMesh!=null)Destroy(spatialRoadMesh);spatialRoadMesh=null;

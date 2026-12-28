@@ -73,6 +73,8 @@ namespace VectorLab.Game.Traffic
         public int Lane=-1;
         public double LaneDistance,LaneOffset;
         public int Indicator; // 1 left, -1 right
+        // Of somebody on foot: the car they get out of and into. To stand at its door is no accident.
+        public TrafficVehicle Own;
         // Off its lane: at the kerb or at a pump. Those on the lane need not wait for it.
         public bool Aside;
         // The horn sounds until then; how often it has.

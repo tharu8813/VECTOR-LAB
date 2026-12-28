@@ -84,7 +84,7 @@ namespace VectorLab.Research
                 SetTimeOfDay((SpatialDaytime.Time)Enum.Parse(typeof(SpatialDaytime.Time),gameSettings.LastTime));
                 SetWeather((Weather)Enum.Parse(typeof(Weather),gameSettings.LastWeather));
                 OpenMenu(MenuPage.Main);menuPadUsed=!menuCheck&&xinputPads.Connected;
-                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-phone-check")>=0?PhoneVisit():uiFilm?UiFilm():MenuCheck());
+                if(menuCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-menu-pictures")>=0?MenuPictures():Array.IndexOf(Environment.GetCommandLineArgs(),"-vector-bus-check")>=0?BusVisit():uiFilm?UiFilm():MenuCheck());
             }
             if(menuDirty&&(menuSaveIn-=Time.unscaledDeltaTime)<=0)SaveMenuSettings();
             if(padDraft!=null){HoldMouse(false);Cursor.visible=true;return false;}
@@ -94,7 +94,7 @@ namespace VectorLab.Research
                 RememberDriving();
                 if(menuCheck&&!running&&!failed&&!outsideTrack)RunPreview();
                 if(UpdateTouch()){wheelBusy=true;ReadLook();UpdateJobs();return false;}
-                if(UpdatePhone())return false;
+                if(UpdatePhone()){ReadLook();UpdateJobs();return false;}
                 if(running&&BagOpen&&Input.GetKeyDown(KeyCode.Escape)){ClosePanel();return false;}
                 if(running&&ShopUiOpen&&(Input.GetKeyDown(KeyCode.Escape)||PadPressed(PadAction.Pause))){CloseShopUi();FootNoise(FootSound.Kind.Soft,.14f);return false;}
                 // Lost focus, an unplugged gamepad or the edge of the map stop the car as well.
@@ -116,8 +116,8 @@ namespace VectorLab.Research
             return true;
         }
         // Somebody typing on this computer does not disturb the menu check.
-        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!BigOpenNow&&!TouchTyping&&(Input.GetKey(keyCodes[(int)key])||Input.GetKey(secondKeyCodes[(int)key]));}
-        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!handsRest&&!TouchTyping&&(Input.GetKeyDown(keyCodes[(int)key])||Input.GetKeyDown(secondKeyCodes[(int)key]));}
+        private bool KeyHeld(DriveKey key){ReadyKeys();return !menuCheck&&!BigOpenNow&&!TouchTyping&&(!PhoneOwns(keyCodes[(int)key])&&Input.GetKey(keyCodes[(int)key])||!PhoneOwns(secondKeyCodes[(int)key])&&Input.GetKey(secondKeyCodes[(int)key]));}
+        private bool KeyPressed(DriveKey key){ReadyKeys();return !menuCheck&&!handsRest&&!TouchTyping&&(!PhoneOwns(keyCodes[(int)key])&&Input.GetKeyDown(keyCodes[(int)key])||!PhoneOwns(secondKeyCodes[(int)key])&&Input.GetKeyDown(secondKeyCodes[(int)key]));}
         private float MenuSteering(float input,bool keyboard)=>menu==null?input:steeringInput.Step(input,keyboard,gameSettings.SteeringSensitivity,Dt);
         private void PadProfileChanged()
         {
@@ -251,7 +251,7 @@ namespace VectorLab.Research
             // A shift lever on the same pad keeps its buttons.
             if(padProfile.HPatternEnabled&&!padProfile.ExplicitDevices&&Array.IndexOf(padProfile.GearButtons,button)>=0)return false;
             // An open wheel has the face buttons to itself.
-            return PadFocus&&!handsRest&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
+            return PadFocus&&!handsRest&&!PhoneOwnsPad(button)&&(!wheelBusy||action==PadAction.Pause)&&PadButtonDown(0,button);
         }
         private void PadDrivingActions()
         {

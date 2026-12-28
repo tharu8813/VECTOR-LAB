@@ -153,7 +153,7 @@ namespace VectorLab.Research
         {
             if(id=="Car")
             {
-                if(OnFoot&&footWorld!=null)Try(footWorld.Car.At.X,footWorld.Car.At.Z);
+                if(OnFoot&&footWorld!=null)Try(OwnAt.X,OwnAt.Z);
                 return;
             }
             // Search the same entrances as the map, including both storefronts and standalone venues.
@@ -229,7 +229,7 @@ namespace VectorLab.Research
             void Change(int point,FootWays.Kind kind){var p=At(guide.Line[point].X,guide.Line[point].Z)/menuScale;if(p.x<x||p.y<y||p.x>x+wide||p.y>y+tall)return;UiBox(p.x-6.5f,p.y-6.5f,13,13,GuideColour(kind),6.5f);UiBox(p.x-3.4f,p.y-3.4f,6.8f,6.8f,Color.white,3.4f);}
             if(Guiding)Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);
             // The car, when its driver is out, and the player on top of all.
-            if(OnFoot&&footWorld!=null&&deep<.5f){var c=footWorld.Car;Arrow(At(c.At.X,c.At.Z),new Vector2((float)Math.Cos(c.Heading),(float)Math.Sin(c.Heading)),13,UiMark);}
+            if(OnFoot&&footWorld!=null&&deep<.5f){var c=OwnAt;double way=ownCarAway&&cityLife?.Own!=null?cityLife.Own.Body.Heading:footWorld.Car.Heading;Arrow(At(c.X,c.Z),new Vector2((float)Math.Cos(way),(float)Math.Sin(way)),13,UiMark);}
             var me=MapPlace;double h=MapHeading;Arrow(At(me.X,me.Z),new Vector2((float)Math.Cos(h),(float)Math.Sin(h)),19,Color.white);
             void Arrow(Vector2 p,Vector2 way,float size,Color color)
             {

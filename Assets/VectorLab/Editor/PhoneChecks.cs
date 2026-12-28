@@ -70,6 +70,17 @@ namespace VectorLab
             w.Minutes=1;w.Count();Step(61.0);
             Need(!w.Counts&&w.Rang,"Timer finishes and rings");
 
+            // 8. The third button and Back end a call; an unanswered one is missed; a silent phone makes no sound
+            p.Silent=true;p.Noises.Clear();p.Notify(PhoneApp.Clock,"a","b");Need(p.Noises.Count==0,"Silent stays silent");p.Silent=false;
+            p.Rings(PhoneContact.Taxi,"Taxi");Need(p.Press(PhoneKey.Select)==PhoneOs.Asks.Answer&&p.Press(PhoneKey.Back)==PhoneOs.Asks.Hang,"A answers, B hangs up");Step(20);Need(p.Call==null&&p.Recents[0].Missed&&p.Badge(PhoneApp.Phone)==1,"Left ringing it is missed");p.Open(PhoneApp.Phone);Need(p.Badge(PhoneApp.Phone)==0,"Seen in the list");
+
+            // 9. Every app can be reached with the cross from every other place, and nothing leaves the grid
+            p.Home();var seen=new System.Collections.Generic.HashSet<PhoneApp>();for(int i=0;i<4;i++)p.Press(PhoneKey.Left);for(int r=0;r<9;r++)p.Press(PhoneKey.Up);for(int i=0;i<40;i++){seen.Add(p.Focused);p.Press(PhoneKey.Right);}Need(seen.Count==17,"All apps in one row of presses: "+seen.Count);
+            var dice=new Random(4);for(int i=0;i<4000;i++){p.Press((PhoneKey)dice.Next(4));Need(p.Row>=0&&p.Row<=PhoneOs.HomeRows&&p.Column>=0&&p.Column<PhoneOs.Columns&&Enum.IsDefined(typeof(PhoneApp),p.Focused),"Off the grid");}
+
+            // 10. 2048 to its end, never losing a number on the way
+            var game=new PhoneBlocks(7);for(int i=0;i<4000&&!game.Over;i++){int before=0,after=0;foreach(int v in game.Cells)before+=v;if(!game.Slide((PhoneKey)dice.Next(4)))continue;foreach(int v in game.Cells)after+=v;Need(after==before+2||after==before+4,"A number is lost: "+before+" to "+after);}Need(game.Over&&game.Score>0,"The game ends");
+
             Console.WriteLine("VECTOR LAB PHONE OS PASS | 17 apps, lock/home/dock/messages/calls/calc/2048/watch ok");
         }
     }
