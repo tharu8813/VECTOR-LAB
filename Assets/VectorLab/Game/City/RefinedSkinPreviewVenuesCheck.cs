@@ -152,12 +152,14 @@ namespace VectorLab.Research
                 else if(part=="rooms")
                 {
                     // Out through the window of shops and of a house of its own: the street must be as bright as from outside.
+                    // Only the way in counts: most doors are close to a side wall.
+                    float Deep(){indoor.Rooms[0].Local(foot.Position.X,foot.Position.Z,out _,out float into);return into;}
                     foreach(var fit in new[]{ShopRooms.Fit.Vacant,ShopRooms.Fit.Convenience,ShopRooms.Fit.Cafe})
                     {
                         SpatialCityPlaces.Place p=null;float near=float.MaxValue;foreach(var q in SpatialCityPlaces.All)if(q.Kind==SpatialCityPlaces.Kind.Shop&&(ShopRooms.Fit)q.Room.Fit==fit&&(q.At-DrivingCenter).magnitude<near){near=(q.At-DrivingCenter).magnitude;p=q;}
                         if(p==null){MenuCheckRequire(false,"No shop: "+fit);continue;}var back=p.Way*-1;
                         Appear(p.At-p.Way*2.5f,back);footCamera.Turn(0,8);footCamera.Hold=1e6f;yield return Wait(1.2f);yield return Picture(fit+"-1-street");
-                        foot.Position=foot.Before=new TrafficVector(p.At.x+p.Way.x*.5f,p.At.z+p.Way.z*.5f);foot.Heading=foot.HeadingBefore=Math.Atan2(p.Way.z,p.Way.x);footScript=(new TrafficVector(p.Way.x,p.Way.z).Normalized,false);yield return Until(()=>inRoom>=0&&indoor.Rooms[0].Holds(foot.Position.X,foot.Position.Z,-1.2f),8,"Walks in");footScript=(default,false);
+                        foot.Position=foot.Before=new TrafficVector(p.At.x+p.Way.x*.5f,p.At.z+p.Way.z*.5f);foot.Heading=foot.HeadingBefore=Math.Atan2(p.Way.z,p.Way.x);footScript=(new TrafficVector(p.Way.x,p.Way.z).Normalized,false);yield return Until(()=>inRoom>=0&&Deep()>1.2f,8,"Walks in");footScript=(default,false);
                         foot.Heading=foot.HeadingBefore=Math.Atan2(back.z,back.x);footCamera.Behind(foot.Heading);footCamera.Turn(0,8);footCamera.Hold=1e6f;yield return Wait(1.2f);yield return Picture(fit+"-2-out");footCamera.Turn(180,6);footCamera.Hold=1e6f;yield return Wait(.6f);yield return Picture(fit+"-3-in");
                     }
                 }
