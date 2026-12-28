@@ -152,9 +152,26 @@ namespace VectorLab
                 Require(cost<.2,F($"The sound card waits: {cost*100:F0} % of a core"));
             }
             for(double f=0;f<110;f+=.5)Require(TrainSynth.Switches(f)>200&&TrainSynth.Switches(f)<900,"The inverter at "+f);
-            // Another speaker than the navigation: deeper by a good part, whatever was said.
-            var said=new float[22050];for(int i=0;i<said.Length;i++)said[i]=(float)(Math.Sin(i*2*Math.PI*400/22050)*.4);foreach(bool hall in new[]{true,false}){var shaped=TrainVoice.Shape(said,22050,hall);int turns=0;for(int i=2001;i<20000;i++)if(shaped[i-1]<0&&shaped[i]>=0)turns++;double pitch=turns*22050.0/18000;Require(Math.Abs(pitch-400*TrainVoice.Throat)<12,F($"The voice of the train: {pitch:F0} Hz"));Require(Loud(shaped)>.02,"It speaks");}
-            Debug.Log("VECTOR LAB METRO SOUNDS PASS |"+log);
+            // The loudspeakers leave the pitch of a voice as it is.
+            var said=new float[22050];for(int i=0;i<said.Length;i++)said[i]=(float)(Math.Sin(i*2*Math.PI*400/22050)*.4);foreach(bool hall in new[]{true,false}){var shaped=TrainVoice.Shape(said,22050,hall);int turns=0;for(int i=2001;i<20000;i++)if(shaped[i-1]<0&&shaped[i]>=0)turns++;double pitch=turns*22050.0/18000;Require(Math.Abs(pitch-400)<12,F($"The voice of the train: {pitch:F0} Hz"));Require(Loud(shaped)>.02,"It speaks");}
+            Voices(ref log);Debug.Log("VECTOR LAB METRO SOUNDS PASS |"+log);
+        }
+        // Every announcement is there in four languages, and all four are said before the train stands or the doors open.
+        private static void Voices(ref string log)
+        {
+            double Seconds(string name)
+            {
+                // The last page of an Ogg file tells its samples, the first one how many there are in a second.
+                string path="Assets/VectorLab/Game/City/Resources/"+MetroLine.Voices+name+".ogg";Require(System.IO.File.Exists(path),"No recording "+name);var d=System.IO.File.ReadAllBytes(path);int last=-1;for(int i=0;i+14<d.Length;i++)if(d[i]=='O'&&d[i+1]=='g'&&d[i+2]=='g'&&d[i+3]=='S')last=i;int head=28;Require(last>0&&d[head]==1&&d[head+1]=='v',"No Vorbis in "+name);
+                double all=BitConverter.ToInt64(d,last+6)/(double)BitConverter.ToInt32(d,head+12);Require(all>.8&&all<9,F($"{name} takes {all:F1} s"));return all;
+            }
+            double called=0,told=0;for(int s=0;s<MetroLine.Count;s++)
+            {
+                double a=MetroLine.Melody,b=0;foreach(string tongue in MetroLine.Tongues){a+=Seconds(MetroLine.Said("comes",s,tongue))+TrainVoice.Tail(true);b+=Seconds(MetroLine.Said("this",s,tongue))+TrainVoice.Tail(false)+MetroLine.Breath;Seconds(MetroLine.Said("next",s,tongue));}called=Math.Max(called,a);told=Math.Max(told,b);
+            }
+            Require(told<=MetroLine.Told,F($"The name of a stop takes {told:F1} s"));double shuts=0;foreach(string tongue in new[]{"ko","en"})shuts+=Seconds(MetroLine.Said("shuts",0,tongue))+TrainVoice.Tail(true);Require(shuts<5,F($"The doors wait for {shuts:F1} s of words"));
+            var was=SpatialCity.Current;try{foreach(var plan in new[]{SpatialCity.Plan.Town,SpatialCity.Plan.Seoul}){SpatialCity.Use(plan);var t=MetroTrack.Current;double room=t.Round-MetroLine.Called(t.Round);Require(called<room+2.5,F($"{plan}: a train is announced for {called:F1} s, {room:F1} s before it stands"));foreach(double run in t.Run)Require(run>MetroLine.Told+2,F($"Only {run:F0} s to the next stop"));}}finally{SpatialCity.Use(was);}
+            log+=F($" | a train is announced in {called:F1} s, a stop in {told:F1} s, in {MetroLine.Tongues.Length} languages");
         }
         // For listening and for pictures of them, when a folder is named.
         private static void Keep(string name,float[] data,int channels,int rate){string folder=Environment.GetEnvironmentVariable("VECTOR_LAB_SOUNDS");if(!string.IsNullOrEmpty(folder))System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,name+".wav"),WaveFile.Encode(data,data.Length,channels,rate));}

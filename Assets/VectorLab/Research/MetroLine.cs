@@ -27,6 +27,12 @@ namespace VectorLab.Research
         public static float Door(int k)=>(k-(Doors-1)*.5f)*Pitch;
         // Seconds from when it stands: the doors open, shut, and it goes. Its coming is heard so long before.
         public const double Comes=7,Stands=20,Opens=.9,Shuts=Stands-2.2;
+        // How long before a stop the four languages begin to tell its name, and when the platform hears of the next train: once the last one is gone.
+        public const double Told=22.5,Melody=4.7;public static double Called(double round)=>Math.Max(Stands+2,round-25);
+        // The languages of the announcements in their order; the recordings are named after them, see tools/Announcements.
+        public static readonly string[] Tongues={"ko","en","ja","zh"};
+        public const float Breath=.35f;public const string Voices="Voices/Metro/";
+        public static string Said(string what,int stop,string tongue)=>what+"-"+stop+"-"+tongue;
         public const int Count=6;
         private static readonly string[] korean={"서율중앙","새솔공원","한빛시장","푸른숲","별마루","한누리대"},english={"Seoyul Central","Saesol Park","Hanbit Market","Pureun Forest","Byeolmaru","Hannuri Univ."};
         public static string Name(int stop,bool ko)=>ko?korean[stop%Count]+"역":english[stop%Count];

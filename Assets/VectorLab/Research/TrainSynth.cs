@@ -84,15 +84,14 @@ namespace VectorLab.Research
             }
         }
     }
-    // The voice of the train and the stations. It comes from the same speech of this computer as the navigation, but out of a longer
-    // throat: deeper, slower, and through the small loudspeakers of a ceiling.
+    // The announcements of the trains and the stations, through the small loudspeakers of a ceiling and with the echo of the place.
     public static class TrainVoice
     {
-        public const double Throat=.80;public const int Lower=-10,Faster=2;
+        // How long the place goes on sounding after the last word.
+        public static double Tail(bool station)=>station?.8:.25;
         public static float[] Shape(float[] said,int rate,bool station)
         {
-            // Played slower, everything of it sinks: the pitch and the sounds of the mouth.
-            int n=(int)(said.Length/Throat),tail=(int)(rate*(station?1.1:.25));var data=new float[n+tail];for(int i=0;i<n;i++){double p=i*Throat;int k=(int)p;double f=p-k;float A(int q)=>said[Math.Max(0,Math.Min(said.Length-1,q))];float a=A(k-1),b=A(k),c=A(k+1),d=A(k+2);data[i]=(float)(b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a))));}
+            int n=said.Length,tail=(int)(rate*Tail(station));var data=new float[n+tail];Array.Copy(said,data,n);
             double low=0,lowTwo=0,high=0,highTwo=0,floor=1-Math.Exp(-2*Math.PI*210/rate),roof=1-Math.Exp(-2*Math.PI*5200/rate),body=0,band=0,g=2*Math.Sin(Math.PI*2300/rate);
             for(int i=0;i<data.Length;i++){double v=data[i];low+=(v-low)*floor;v-=low;lowTwo+=(v-lowTwo)*floor;v-=lowTwo;body+=g*band;band+=g*(v-body-.9*band);v+=band*.55;high+=(v-high)*roof;highTwo+=(high-highTwo)*roof;data[i]=(float)Math.Tanh(highTwo*2.1);}
             TrainSounds.Echo(data,rate,station?.30f:.07f);float peak=1e-5f;foreach(float v in data)peak=Math.Max(peak,Math.Abs(v));for(int i=0;i<data.Length;i++)data[i]*=.86f/peak*Math.Min(1,(data.Length-1-i)/(rate*.05f));return data;

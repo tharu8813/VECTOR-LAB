@@ -70,3 +70,12 @@ Future vehicle assets require a source URL, license, attribution if applicable, 
 - License: CC0 1.0, nothing has to be named; we thank them anyway.
 - Changes: 100 to 2600 triangles each, one sheet of pictures for all, dark wood and leather made lighter, cloth and leather dyed for seats, the bench put together from its parts; the surfaces evened out to a middle grey, so that every room keeps its own colours and takes only the pattern.
 - Result: `RoomModels.bytes` (SHA-256 `28244e9c9df9273f22c78edad24724ceb190b3efbadeee8b19700e0517014d7f`) with `RoomThings*.jpg`, made by `node tools/RoomImport/things.cjs <downloads> <out>`, and `RoomSurfaces*.jpg`, made by `bash tools/RoomImport/surfaces.sh <folder> <out>`, all in `Assets/VectorLab/Game/City/Resources/Rooms/`.
+
+## Announcements of the underground
+
+- Made on 2026-12-28 with speech models on this computer; only the recordings are part of the game, no model and no program.
+  - Korean: [MeloTTS-Korean](https://huggingface.co/myshell-ai/MeloTTS-Korean), MIT, copyright (c) 2024 MyShell.ai.
+  - English and Japanese: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), voices `af_heart` and `jf_alpha`, Apache-2.0.
+  - Chinese: [Kokoro-82M-v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh), voice `zf_001`, Apache-2.0.
+- Changes: silence cut off, all equally loud. The game itself makes them sound like the loudspeakers of a car or a station.
+- Result: 74 Ogg files in `Assets/VectorLab/Game/City/Resources/Voices/Metro/`, made by `python tools/Announcements/make.py <MeloTTS checkout> <out>`. The words are in that script.
