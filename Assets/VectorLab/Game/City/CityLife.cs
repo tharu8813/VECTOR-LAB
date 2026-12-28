@@ -173,8 +173,9 @@ namespace VectorLab.Research
         // As many as the town needs when no number is given.
         public CityLife(int cars=-1,int people=-1,int seed=7,bool parked=true)
         {
-            if(cars<0)cars=SpatialCity.Seoul?520:100;if(people<0)people=SpatialCity.Seoul?1180:440;
+            if(cars<0)cars=SpatialCity.Seoul?440:100;if(people<0)people=SpatialCity.Seoul?900:440;
             World=new TrafficWorld(Streets(),seed,Dt);random=new TrafficRandom(seed+100);solids=SpatialCityScenery.CreateField();Poles=new TownPoles(solids);
+            if(SpatialCity.Seoul){var to=new List<int>();foreach(var l in World.Network.Lanes){var m=l.PointAt(l.Length*.5);if(!l.IsConnector&&SpatialCity.Downtown(m.X,m.Z))to.Add(l.Id);}World.Draws=to.ToArray();}
             Player=World.AddExternal(new TrafficVector(0,0),Math.PI*.5,0);Player.Length=4.7;Player.Width=1.9;PlayerModel=TownFleet.Saloon;
             for(int i=0;i<walkers.Length;i++){walkers[i]=World.AddExternal(Away(i),0,0);walkers[i].Walker=true;walkers[i].Length=walkers[i].Width=.6;}
             footWaits=World.AddExternal(Away(walkers.Length+100),0,0);footWaits.Walker=footWaits.Waiting=true;footWaits.Length=footWaits.Width=.6;
@@ -185,8 +186,8 @@ namespace VectorLab.Research
                 var v=World.Vehicles[i];
                 // Nobody stands where the player starts.
                 if(Math.Abs(v.Position.X)<9&&Math.Abs(v.Position.Z)<16)FarPlace(v,30);
-                double t=random.Next();var car=new Car{Body=v,Kind=t<.42?Kind.Saloon:t<.70?Kind.Sedan:t<.84?Kind.Taxi:Kind.Van,Colour=random.Index(8),Before=v.Position,HeadingBefore=v.Heading};
-                car.Model=TownFleet.Pick(car.Kind,i,car.Colour);var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;if(car.Kind==Kind.Van)v.Eye=1.6;
+                double t=random.Next();var car=new Car{Body=v,Kind=t<.42?Kind.Saloon:t<.70?Kind.Sedan:t<(SpatialCity.Seoul?.87:.84)?Kind.Taxi:Kind.Van,Colour=random.Index(8),Before=v.Position,HeadingBefore=v.Heading};
+                car.Model=TownFleet.Pick(car.Kind,i,car.Colour);var model=TownFleet.Models[car.Model];v.Length=model.Length;v.Width=model.Width;if(car.Kind==Kind.Van)v.Eye=1.6;if(car.Kind==Kind.Taxi&&v.Driver!=null)v.Driver.Drawn=false;
                 Cars.Add(car);
             }
             for(int i=0;i<people;i++)People.Add(NewPerson(i));
@@ -437,11 +438,12 @@ namespace VectorLab.Research
             var b=SpatialCity.Blocks[block];side=Math.Max(1.75,b.Walk*(.2+.6*side));
             return new TrafficVector(corner==0||corner==3?b.X0+side:b.X1-side,corner<2?b.Z0+side:b.Z1-side);
         }
+        private static bool Downtown(SpatialCity.Block b)=>SpatialCity.Downtown((b.X0+b.X1)*.5,(b.Z0+b.Z1)*.5);
         private Person NewPerson(int number)
         {
             var p=new Person{Side=random.Next(),Pace=random.Range(1.1,1.65),Look=number,Stride=random.Next(),Margin=random.Range(.9,2.2)};
             // Half of them in the old centre, where the player starts.
-            do p.Block=random.Index(SpatialCity.Blocks.Length);while(number%2==0&&SpatialCity.Blocks[p.Block].Use!=SpatialCity.District.Centre);
+            do p.Block=random.Index(SpatialCity.Blocks.Length);while(number%2==0?SpatialCity.Blocks[p.Block].Use!=SpatialCity.District.Centre:number%4==1&&SpatialCity.Seoul&&!Downtown(SpatialCity.Blocks[p.Block]));
             Set(p);return p;
         }
         // Somewhere along the pavement of their block.
@@ -461,12 +463,14 @@ namespace VectorLab.Research
             var you=You;if(People.Count==0||you.X<SpatialCity.EdgeMinX||you.X>SpatialCity.EdgeMaxX||you.Z<SpatialCity.EdgeMinZ||you.Z>SpatialCity.EdgeMaxZ)return;
             next=(next+1)%People.Count;var p=People[next];if(p.Tours||p.Cab!=null||p.Doing!=Doing.Walk||p.Slot>=0||p.Friend!=null||p.Act!=Act.None||p.With!=null&&(p.With.Doing==Doing.Down||p.With.Doing==Doing.Rise||p.With.Within||p.With.Haunt!=null||(p.With.Position-you).Length<Seen+70)||(p.Position-you).Length<Seen+70)return;
             int near=0;foreach(var q in People)if(!q.Upstairs&&(q.Position-you).SquareLength<(Seen+60)*(Seen+60))near++;
-            if(near>=Crowd*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None)return;
+            if(near>=Crowd*(SpatialCity.Downtown(you.X,you.Z)?1.8:1)*Math.Min(1,.03+Abroad*1.7)||Plans(p)!=Aim.None)return;
             for(int tries=0;tries<12;tries++)
             {
                 var b=SpatialCity.Blocks[random.Index(SpatialCity.Blocks.Length)];if(b.Walk<3&&random.Next()<.45)continue;
                 int corner=random.Index(4);var at=TrafficVector.Lerp(CornerPoint(b.Id,corner,p.Side),CornerPoint(b.Id,(corner+1)%4,p.Side),random.Range(.1,.9));
                 double far=(at-you).Length;if(far<Seen+5||far>Seen+55)continue;
+                // In the centre they come from there, not from the quiet streets behind it.
+                if(SpatialCity.Seoul&&SpatialCity.Downtown(you.X,you.Z)&&tries<8&&!SpatialCity.Downtown(at.X,at.Z))continue;
                 p.Block=b.Id;p.Corner=corner;p.Way=3;if(random.Next()<.5){p.Corner=(corner+1)%4;p.Way=1;}
                 var goal=CornerPoint(b.Id,p.Corner,p.Side);p.On=null;p.Arrived=-1;p.Position=p.Before=at;p.Path.Clear();p.Path.Add(new Goal{P=goal});p.Heading=p.HeadingBefore=(goal-at).Angle;p.Velocity=default;Leave(p);Quit(p);Well(p);if(p.Home!=null)Moves(p);if(p.With!=null)Join(p.With);return;
             }

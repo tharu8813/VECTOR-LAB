@@ -48,12 +48,12 @@ namespace VectorLab.Research
                 }
                 catch(Exception e){trouble=e.Message;}
                 MenuCheckRequire(trouble==null,name+": "+trouble);if(trouble!=null)continue;cameraSnap=true;for(float end=Time.unscaledTime+(kind=="station"?9:7);Time.unscaledTime<end;)yield return null;
-                var times=new List<float>();double gpu=0,main=0;int told=0;for(int i=0;i<300;i++)
+                var markers=FrameMarkers.FromCommandLine();var times=new List<float>();double gpu=0,main=0;int told=0;for(int i=0;i<300;i++)
                 {
-                    yield return null;times.Add(Time.unscaledDeltaTime*1000);FrameTimingManager.CaptureFrameTimings();
+                    yield return null;markers?.Frame();times.Add(Time.unscaledDeltaTime*1000);FrameTimingManager.CaptureFrameTimings();
                     if(FrameTimingManager.GetLatestTimings(1,frameTimings)>0&&frameTimings[0].gpuFrameTime>0){gpu+=frameTimings[0].gpuFrameTime;main+=frameTimings[0].cpuMainThreadFrameTime-frameTimings[0].cpuMainThreadPresentWaitTime;told++;}
                 }
-                string drawn="";for(int i=0;i<what.Length;i++)drawn+=FormattableString.Invariant($" {what[i].Replace(" Count","")} {(counts[i].Valid?counts[i].LastValue:0)},");double sum=0;foreach(float t in times)sum+=t;times.Sort();
+                if(markers!=null){Debug.Log("VECTOR LAB PARTS OF "+name+"\n"+markers.Report());markers.Dispose();}string drawn="";for(int i=0;i<what.Length;i++)drawn+=FormattableString.Invariant($" {what[i].Replace(" Count","")} {(counts[i].Valid?counts[i].LastValue:0)},");double sum=0;foreach(float t in times)sum+=t;times.Sort();
                 Debug.Log(FormattableString.Invariant($"VECTOR LAB CITY CHECK | {name} | frame ms {sum/times.Count:F2} p50 {times[times.Count/2]:F2} p95 {times[times.Count*95/100]:F2} gpu {gpu/Math.Max(1,told):F2} main {main/Math.Max(1,told):F2} |{drawn}"));
                 yield return MenuCheckPicture(folder,name);
             }

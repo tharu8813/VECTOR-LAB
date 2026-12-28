@@ -13,6 +13,8 @@ namespace VectorLab.Research
         public const double CityLane=3.3,WidePavement=6;
         public static Plan Current{get;private set;}
         public static bool Seoul=>Current==Plan.Seoul;
+        // The great centre with the station, the city hall, the square and the palace gate: more people and cars than anywhere else.
+        public static bool Downtown(double x,double z)=>Seoul&&x>1640&&x<2120&&z>-240&&z<240;
         // The middle of the town, to tell on which side of it something lies.
         public static double MiddleX=>plan.MiddleX;
         public static double MiddleZ=>plan.MiddleZ;

@@ -42,6 +42,8 @@ namespace VectorLab.Game.Traffic
         public int FixedDestination=-1;
         // And from there to this one, for those who always go the same round.
         public int Onward=-1;
+        // Goes where many want to go; an empty taxi looks for people everywhere.
+        public bool Drawn=true;
         private int signalled;private double signalledAt=-9;
         // Has to get over to another lane within that many metres; somebody long and heavy slows down for it.
         public bool ChangesWithin(double metres)=>NextChange(metres)!=0;
@@ -95,6 +97,7 @@ namespace VectorLab.Game.Traffic
             var lanes=world.Network.Lanes;
             if(!any&&FixedDestination>=0&&FixedDestination!=Car.Lane){Destination=FixedDestination;return;}
             if(!any&&Onward>=0&&Onward!=Car.Lane){Destination=Onward;return;}
+            var draws=world.Draws;if(Drawn&&draws!=null&&draws.Length>0&&random.Next()<.3){int to=draws[random.Index(draws.Length)];if(to!=Car.Lane&&to!=CurrentLane.Left&&to!=CurrentLane.Right){Destination=to;return;}}
             do Destination=random.Index(lanes.Count);
             while(lanes[Destination].IsConnector||Destination==Car.Lane||Destination==CurrentLane.Left||Destination==CurrentLane.Right);
         }
