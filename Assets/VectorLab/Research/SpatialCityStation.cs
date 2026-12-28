@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -122,7 +123,7 @@ namespace VectorLab.Research
         }
         // Nothing may stand in the way of cars.
         public static bool Clear(double x,double z)
-        {foreach(var y in yards??=Yards())if(x>y.X0&&x<y.X1&&z>y.Z0&&z<y.Z1)return true;foreach(var s in Drives)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1&&Math.Abs(z-s.Z)<HalfWay+11.2)return true;return false;}
+        {foreach(var y in Volatile.Read(ref yards)??TownLock.Once(ref yards,Yards))if(x>y.X0&&x<y.X1&&z>y.Z0&&z<y.Z1)return true;foreach(var s in Drives)if(x>=s.Edge-s.Walk-1&&x<=s.Edge+1&&Math.Abs(z-s.Z)<HalfWay+11.2)return true;return false;}
         // A way in or out within reach of a place at the kerb.
         public static bool Beside(double x,double z,double reach)
         {foreach(var s in Drives)if(x>s.Edge-s.Walk-1-reach&&x<s.Edge+1+reach&&Math.Abs(z-s.Z)<HalfWay+1+reach)return true;return false;}

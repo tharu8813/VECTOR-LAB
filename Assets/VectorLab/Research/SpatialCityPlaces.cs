@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -31,17 +32,21 @@ namespace VectorLab.Research
             public SpatialCityScenery.Building House;
         }
         private static List<Place> all;
-        public static IReadOnlyList<Place> All{get{if(all==null)all=SpatialCityScenery.CreatePlaces();return all;}}
-        private static readonly Dictionary<int,List<Place>> cells=new Dictionary<int,List<Place>>();
+        public static IReadOnlyList<Place> All=>Volatile.Read(ref all)??TownLock.Once(ref all,SpatialCityScenery.CreatePlaces);
+        private static Dictionary<int,List<Place>> cells;
         private const float Cell=24;
-        internal static void Forget(){all=null;cells.Clear();}
+        internal static void Forget(){all=null;cells=null;}
+        private static Dictionary<int,List<Place>> Sorted()
+        {
+            var sorted=new Dictionary<int,List<Place>>();foreach(var p in All){int k=Key(p.At.x,p.At.z);if(!sorted.TryGetValue(k,out var list))sorted.Add(k,list=new List<Place>());list.Add(p);}return sorted;
+        }
         private static int Key(double x,double z)=>(int)Math.Floor(x/Cell)+10000*(int)Math.Floor(z/Cell);
         // The nearest one within reach of somebody; workshops are asked for by cars.
         public static Place Near(double x,double z,double reach,Predicate<Place> which=null)
         {
-            if(cells.Count==0)foreach(var p in All){int k=Key(p.At.x,p.At.z);if(!cells.TryGetValue(k,out var list))cells.Add(k,list=new List<Place>());list.Add(p);}
+            var sorted=Volatile.Read(ref cells)??TownLock.Once(ref cells,Sorted);
             Place found=null;double best=reach*reach;
-            for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)if(cells.TryGetValue(Key(x+i*Cell,z+j*Cell),out var list))foreach(var p in list)
+            for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)if(sorted.TryGetValue(Key(x+i*Cell,z+j*Cell),out var list))foreach(var p in list)
             {double dx=p.At.x-x,dz=p.At.z-z,d=dx*dx+dz*dz;if(d<best&&(which==null||which(p))){best=d;found=p;}}
             return found;
         }

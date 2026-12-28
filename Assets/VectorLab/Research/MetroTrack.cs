@@ -23,7 +23,7 @@ namespace VectorLab.Research
         private const float Grain=1;
         private static MetroTrack current;private static SpatialCityVenues.Site[] of;
         // Null when a town has no three stops.
-        public static MetroTrack Current{get{var all=SpatialCityVenues.All;if(of!=all){current=Make(all);of=all;}return current;}}
+        public static MetroTrack Current{get{lock(TownLock.Key()){var all=SpatialCityVenues.All;if(of!=all){current=Make(all);of=all;}return current;}}}
 
         public readonly SpatialCityVenues.Site[] Stops;
         // Where the middle of each platform lies along the track, and the length of the whole ring.

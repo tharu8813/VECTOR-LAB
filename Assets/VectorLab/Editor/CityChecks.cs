@@ -62,7 +62,29 @@ namespace VectorLab
         {
             string Sum(){double s=0;foreach(var h in SpatialCityScenery.Buildings)s+=h.X0*3+h.Z1*7+h.Top+h.Seed;foreach(var p in SpatialCityPlaces.All)s+=p.At.x+p.At.z*2;foreach(var p in SpatialCityStation.Pumps)s+=p.x+p.z;return F($"{s:F2} {SpatialCityScenery.Trees.Count} {SpatialCityScenery.CreateField().Count} {CityLife.Streets().Lanes.Count} {SpatialCityParking.Spaces.Length}");}
             string town=Sum(),seoul="";InSeoul(()=>seoul=Sum());Require(town==Sum()&&town!=seoul,"One town at a time: "+town+" / "+seoul+" / "+Sum());
-            Debug.Log("VECTOR LAB TOWN SWITCH PASS | "+town+" | "+seoul);
+            // Work beside the game asks for the new town as soon as it is there, all at once.
+            string Parts(int first)
+            {
+                var asked=new Func<int>[]{()=>SpatialCityVenues.All.Length,()=>SpatialCityEntrances.All.Length,()=>SpatialCityEntrances.Ways.Length,()=>SpatialCityScenery.Buildings.Count,()=>SpatialCityPlaces.All.Count,()=>MetroTrack.Current==null?0:MetroTrack.Current.Stops.Length};
+                var said=new int[asked.Length];for(int i=0;i<asked.Length;i++){int k=(first+i)%asked.Length;said[k]=asked[k]();}return string.Join(" ",said);
+            }
+            string here=Parts(0),there="";InSeoul(()=>there=Parts(0));
+            for(int turn=0;turn<6;turn++)
+            {
+                bool big=turn%2==0;SpatialCity.Use(big?SpatialCity.Plan.Seoul:SpatialCity.Plan.Town);
+                try
+                {
+                    var said=new string[8];var threads=new System.Threading.Thread[said.Length];
+                    using(var start=new System.Threading.Barrier(said.Length))
+                    {
+                        for(int i=0;i<said.Length;i++){int k=i;threads[i]=new System.Threading.Thread(()=>{start.SignalAndWait();try{said[k]=Parts(k);}catch(Exception e){said[k]=e.GetType().Name;}},16<<20){IsBackground=true};threads[i].Start();}
+                        foreach(var t in threads)Require(t.Join(30000),"Two wait for each other");
+                    }
+                    foreach(var s in said)Require(s==(big?there:here),F($"Asked by several at once: {s}, not {(big?there:here)}"));
+                }
+                finally{SpatialCity.Use(SpatialCity.Plan.Town);}
+            }
+            Debug.Log("VECTOR LAB TOWN SWITCH PASS | "+town+" | "+seoul+" | "+here+" | "+there);
         }
         public static void Map()
         {

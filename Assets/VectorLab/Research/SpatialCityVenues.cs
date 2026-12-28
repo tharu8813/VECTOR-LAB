@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -121,7 +122,15 @@ namespace VectorLab.Research
         }
         private static Site[] all;
         private static bool laying;
-        public static Site[] All{get{if(all==null&&!laying){laying=true;try{all=Lie();}finally{laying=false;}}return all??Array.Empty<Site>();}}
+        // Empty only for those who ask while they lay them out themselves; anybody else waits until all are there.
+        public static Site[] All
+        {
+            get
+            {
+                var there=Volatile.Read(ref all);if(there!=null)return there;
+                lock(TownLock.Key()){if(all==null&&!laying){laying=true;try{Volatile.Write(ref all,Lie());}finally{laying=false;}}return all??Array.Empty<Site>();}
+            }
+        }
         internal static void Forget(){all=null;SpatialCityEntrances.Forget();}
         // Which one a place belongs to, -1 for none.
         public static int Of(double x,double z,double room=0){var list=All;for(int i=0;i<list.Length;i++){var s=list[i];if(x>s.GX0-room&&x<s.GX1+room&&z>s.GZ0-room&&z<s.GZ1+room)return i;}return -1;}
