@@ -63,6 +63,7 @@ namespace VectorLab.Research
         public readonly CarModel Model;
         public readonly CarStyle Style;
         private readonly GameObject root;
+        public bool Visible{get=>root!=null&&root.activeSelf;set{if(root!=null&&root.activeSelf!=value)root.SetActive(value);}}
         private readonly Piece body,glass;
         private readonly List<Piece> pieces=new List<Piece>();
         // How the doors, the bonnet and the boot lid move. Null leaves them shut.

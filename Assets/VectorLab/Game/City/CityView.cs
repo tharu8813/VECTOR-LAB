@@ -40,7 +40,7 @@ namespace VectorLab.Research
             public Folds Folds;
             public Riding Riding;
             // What its panes were last made for, and how often the body was changed.
-            public int Glazed=-1,Changes;
+            public int Glazed=-1,Changes,Shape;
             public bool Moved;
             // Amber corners, left and right; made when first needed.
             public GameObject Left,Right;
@@ -90,8 +90,9 @@ namespace VectorLab.Research
         private readonly List<FallenPole> fallen=new List<FallenPole>();
         // Where every pole sits in the meshes of the standing town.
         private readonly Dictionary<int,List<(MeshRenderer Renderer,int First,int Count)>> parts=new Dictionary<int,List<(MeshRenderer,int,int)>>();
+        private readonly Dictionary<int,Body> bodies=new Dictionary<int,Body>();
         private readonly Material deadLamp;
-        private readonly Material[] paints=new Material[10];
+        private readonly Material[] paints=new Material[13];
         private readonly Color[] colours;
         private readonly Material glass,dark,metal,tire,taxiSign,lampGlass;
         // Off or on; tail lamps also bright for braking.
@@ -120,7 +121,9 @@ namespace VectorLab.Research
         {
             this.life=life;this.make=make;dayLights=lights;this.scenery=scenery;root=new GameObject("Town life (visual only)");root.transform.SetParent(parent,false);
             colours=new[]{new Color(.84f,.84f,.825f),new Color(.06f,.065f,.07f),new Color(.55f,.57f,.59f),new Color(.23f,.25f,.28f),new Color(.10f,.17f,.32f),new Color(.44f,.06f,.06f),new Color(.72f,.70f,.64f),new Color(.16f,.24f,.22f),
-                new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f)};
+                new Color(.85f,.43f,.09f),new Color(.17f,.34f,.62f),
+                // The fire engine, the tow truck, and the car of the player when somebody else brings it.
+                new Color(.62f,.035f,.03f),new Color(.90f,.62f,.05f),OwnPaint};
             for(int i=0;i<paints.Length;i++)paints[i]=Painted("Town paint "+i,i,null);
             glass=Make("Town car glass",new Color(.035f,.045f,.05f),0,.95f);dark=Make("Town car trim",new Color(.045f,.045f,.05f),0,.35f);metal=Make("Town car metal",new Color(.62f,.64f,.66f),.85f,.68f);
             tire=Make("Town tire",new Color(.05f,.05f,.052f),0,.18f);taxiSign=Make("Taxi sign",new Color(.95f,.86f,.55f),0,.5f);
@@ -133,7 +136,6 @@ namespace VectorLab.Research
             RenderMaterials.SetGlow(tails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(tails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(heads[1],new Color(2,1.9f,1.7f));RenderMaterials.SetGlow(fleetTails[1],new Color(.5f,.03f,.02f));RenderMaterials.SetGlow(fleetTails[2],new Color(2.6f,.12f,.07f));RenderMaterials.SetGlow(fleetHeads[1],new Color(2,1.9f,1.7f));
             figures=Figures();Stage(life);StageRiders();
 
-            var bodies=new Dictionary<int,Body>();
             // Those with a file of their own; the others come out of the fleet when the first of them is met.
             for(int i=0;i<CarCatalog.All.Length;i++)
             {
@@ -263,7 +265,7 @@ namespace VectorLab.Research
             if(!body.Paints.TryGetValue(colour,out var m))body.Paints[colour]=m=Painted("Fleet paint "+colour,colour,body.Skin);return m;
         }
         // Silver, greys, blue and green have metal in them, black a little; white, red, beige and orange are plain. Some are due for a wash.
-        private static readonly float[] Metal={.08f,.4f,1,.9f,.8f,.25f,.15f,.6f,0,.7f},Dust={.35f,.55f,.3f,.6f,.25f,.2f,.5f,.4f,.3f,.35f};
+        private static readonly float[] Metal={.08f,.4f,1,.9f,.8f,.25f,.15f,.6f,0,.7f,.05f,0,.6f},Dust={.35f,.55f,.3f,.6f,.25f,.2f,.5f,.4f,.3f,.35f,.15f,.45f,.1f};
         private Material Painted(string name,int colour,Texture2D skin)
         {
             var m=CarLacquer.Make(name,colours[colour],Metal[colour],Dust[colour],skin);if(m!=null){materials.Add(m);return m;}
@@ -310,7 +312,7 @@ namespace VectorLab.Research
         }
         private DrawnCar Show(CityLife.Car car,Body body)
         {
-            var d=new DrawnCar{Car=car,Body=body,Paint=Paint(body,car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8)};
+            var d=new DrawnCar{Car=car,Body=body,Shape=car.Model,Paint=Paint(body,car==life.Own?Own_:car.Unit!=null?car.Unit.Service==CityLife.Service.Fire?10:car.Unit.Service==CityLife.Service.Tow?11:0:car.Kind==CityLife.Kind.Taxi?car.Colour%2==0?8:0:car.Kind==CityLife.Kind.Van?car.Colour%3==0?9:0:car.Colour%8)};
             d.Renderer=Item("Town car",root.transform,body.Meshes[0],Array.Empty<Material>());d.Root=d.Renderer.gameObject;d.Filter=d.Root.GetComponent<MeshFilter>();
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform;
             d.Renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
@@ -331,7 +333,8 @@ namespace VectorLab.Research
         public bool IsWoman(int look)=>figures!=null&&figures.People[Number(look)].Woman;
         private DrawnPerson Show(CityLife.Person person)
         {
-            int number=Number(person.Look);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);int key=number*3+set.Clothes;
+            if(person.Crew!=null&&person.Crew.Service!=CityLife.Service.Police)while(CityLooks.Suit(person.Look))person.Look++;
+            int number=Number(person.Look);var who=figures.People[number];bool inTown=person.Pace>0;var set=CityLooks.Of(person.Look,who.Woman,who.Name.StartsWith("Business"),person.Runner,person.Bike!=null);if(person.Crew!=null)Uniform(person.Crew.Service,ref set);int key=number*3+set.Clothes;
             // Nothing on the head that meets a roof, and no bag at work or in a seat.
             if(!inTown||person.Even){set.Pack=false;if(set.Hat==CityLooks.Hat.Brim)set.Hat=CityLooks.Hat.None;}
             if(!looks.TryGetValue(key,out var look))
@@ -375,7 +378,7 @@ namespace VectorLab.Research
                 d.Bones[i]=new GameObject(((TownPeople.Bone)i).ToString()).transform;int up=TownPeople.Parent[i];d.Bones[i].SetParent(up<0?d.Root.transform:d.Bones[up],false);
                 d.Bones[i].localPosition=who.Joints[i]-(up<0?Vector3.zero:who.Joints[up]);
             }
-            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=look.Meshes[2];d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterials=look.Materials;
+            d.Renderer=d.Root.AddComponent<SkinnedMeshRenderer>();d.Renderer.sharedMesh=look.Meshes[2];d.Renderer.bones=d.Bones;d.Renderer.rootBone=d.Root.transform;d.Renderer.sharedMaterials=person.Crew!=null?Wears(key,look.Materials,person.Crew.Service):look.Materials;
             d.Renderer.localBounds=new Bounds(new Vector3(0,.9f,.3f),new Vector3(2.2f,2.4f,4));d.Renderer.skinnedMotionVectors=false;
             d.Renderer.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;Wear(d,set);return d;
         }
@@ -385,8 +388,8 @@ namespace VectorLab.Research
         {
             clock+=seconds;step=seconds;newRiders=newBusRiders=0;baked=0;Glow(look);WriteRecord(seconds);
             bool lit=look.Lamps>0;double alpha=(life.Tick-1+share)/CityLife.TicksPerStep;
-            for(int i=0;i<cars.Count;i++){Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));if(cars[i].Car.Bus!=null)DrawBus(cars[i],alpha,eye);else Ride(cars[i],i,alpha,eye);}
-            for(int i=0;i<people.Count;i++)
+            for(int i=0;i<cars.Count;i++){Redress(i);Draw(cars[i],alpha,share,eye,Lamps(i,look,rain));if(cars[i].Car.Unit!=null)Equip(cars[i],alpha,eye);if(cars[i].Car.Bus!=null)DrawBus(cars[i],alpha,eye);else Ride(cars[i],i,alpha,eye);}
+            Beacons(eye,look.Lamps>0);for(int i=0;i<people.Count;i++)
             {
                 var q=people[i].Person;
                 // Inside a car they are drawn with it.
@@ -446,7 +449,7 @@ namespace VectorLab.Research
         }
         private void Draw(DrawnCar d,double alpha,float share,Vector3 eye,bool lit)
         {
-            var car=d.Car;lit&=!car.Empty;if(DrawBody(d,share,eye,lit))return;Rest(d);
+            var car=d.Car;if(car.Hidden){if(d.Root.activeSelf)d.Root.SetActive(false);return;}lit&=!car.Empty;if(DrawBody(d,share,eye,lit))return;Rest(d);
             CityLife.Pose(car,alpha,out var p,out double heading,out var v);
             if(car.Loose){p-=v*((1-share)/120.0);heading-=car.Spin*(1-share)/120.0;}
             var place=new Vector3((float)p.X,(float)SpatialCityHill.Rise(p.X,p.Z,out double sx,out double sz),(float)p.Z);float away=(place-eye).magnitude;bool seen=away<Far(car.Parked?FarParked:FarCar);
@@ -455,7 +458,7 @@ namespace VectorLab.Research
             {
             var t=d.Root.transform;
             // A wreck lies as it came to rest.
-            if(car.Crumpled&&car.Loose&&car.Body.Speed<.02){t.localPosition=car.LastRig.Origin;t.localRotation=Turned(car.LastRig.Frame);}
+            if(car.Crumpled&&car.Loose&&car.Body.Speed<.02&&car.On==null&&!car.Shifted){t.localPosition=car.LastRig.Origin;t.localRotation=Turned(car.LastRig.Frame);}
             else
             {
             place.y=(float)SpatialCity.Height(p.X,car.Ground,p.Z,out _,out _);
@@ -463,6 +466,8 @@ namespace VectorLab.Research
             // The body dips a little when it brakes and pulls away.
             float dip=car.Loose?0:Mathf.Clamp((float)car.Body.Acceleration*-.35f,-1.2f,2);
             t.localRotation=(sx==0&&sz==0?Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading))):Quaternion.LookRotation(new Vector3((float)Math.Cos(heading),(float)(sx*Math.Cos(heading)+sz*Math.Sin(heading)),(float)Math.Sin(heading)),new Vector3((float)-sx,1,(float)-sz)))*Quaternion.Euler(dip,0,0);
+            // Its front wheels hang on the truck, the others roll.
+            if(car.On!=null&&car.On.Load==car&&car.On.Hitched){float up=(float)(car.On.LiftBefore+(car.On.Lift-car.On.LiftBefore)*alpha)*7.5f;t.localRotation*=Quaternion.Euler(-up,0,0);t.localPosition+=Vector3.up*(Mathf.Sin(up*Mathf.Deg2Rad)*(float)car.Body.Length*.29f);}
             }
             d.Placed=car.Parked;
             }
@@ -492,7 +497,7 @@ namespace VectorLab.Research
         // On its way round a corner or into another lane, and both sides after a crash.
         private void Blink(DrawnCar d,CityLife.Car car,float away)
         {
-            int side=car.Parked?0:car.Body.Indicator;bool both=car.Loose&&!car.Parked,flash=away<140&&(life.World.Time*1.45+car.Body.Id*.37)%1<.5;
+            int side=car.Parked?0:car.Body.Indicator;bool both=car.Loose&&!car.Parked&&car.On==null||car.Body.Works,flash=away<140&&(life.World.Time*1.45+car.Body.Id*.37)%1<.5;
             bool left=flash&&(both||side>0),right=flash&&(both||side<0);if(d.Left==null&&!left&&!right)return;
             if(d.Left==null)
             {
@@ -548,13 +553,13 @@ namespace VectorLab.Research
         private void Draw(DrawnPerson d,double alpha,Vector3 eye,float rain)
         {
             var q=d.Person;double x=q.Before.X+(q.Position.X-q.Before.X)*alpha,z=q.Before.Z+(q.Position.Z-q.Before.Z)*alpha;
-            var place=new Vector3((float)x,(float)(SpatialCity.Height(x,z,out _,out _)+q.DepthBefore+(q.Depth-q.DepthBefore)*alpha)+(q.Within?.02f:0),(float)z);float away=(place-eye).magnitude;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
+            var place=new Vector3((float)x,(float)(SpatialCity.Height(x,z,out _,out _)+q.DepthBefore+(q.Depth-q.DepthBefore)*alpha)+(q.Within?.02f:0),(float)z);float away=(place-eye).magnitude;if(q.Raised>0)place.y+=(float)q.Raised*CotHigh;float beside=(place.x-eye.x)*(place.x-eye.x)+(place.z-eye.z)*(place.z-eye.z);
             // Somebody who walks through the camera does not fill the picture.
             bool seen=away<(q.Within?FarWithin:q.Bike!=null&&q.Bike.On?Far(FarBike):Far(FarPerson))&&(beside>.55f*.55f||eye.y>place.y+2.3f);
             // Who was set down in another street comes into the picture from its edge, or when the eye gets near.
             if((place-d.Last).sqrMagnitude>36&&d.Last!=default&&away>150)d.Late=true;d.Last=place;if(d.Late){if(away<150||!OnScreen(place))d.Late=false;else seen=false;}
             bool full=q.Within||q.Bike!=null||q.Runner||q.Load==CityLife.Load.Box||q.Act==CityLife.Act.Table,wet=!full&&(rain>CityUmbrellas.Opens(q.Look)||d.Set.Parasol&&rain<=0&&life.Hour>=10&&life.Hour<16.5&&q.Act!=CityLife.Act.Sit),lies=q.Doing==CityLife.Doing.Down||q.Doing==CityLife.Doing.Rise;
-            ShowWorn(d,seen&&away<FarWorn,away<30);if(d.Inside!=q.Within){d.Inside=q.Within;d.Renderer.sharedMaterials=q.Within?Indoors(d):looks[d.Key].Materials;}
+            ShowWorn(d,seen&&away<FarWorn,away<30);if(d.Inside!=q.Within&&q.Crew==null){d.Inside=q.Within;d.Renderer.sharedMaterials=q.Within?Indoors(d):looks[d.Key].Materials;}
             double way=q.HeadingBefore+Math.IEEERemainder(q.Heading-q.HeadingBefore,2*Math.PI)*alpha;bool rolls=false;Vector3 perched=default;if(q.Bike!=null){d.Bike??=NewBike(q);rolls=Ride(d,q,place,Quaternion.LookRotation(new Vector3((float)Math.Cos(way),0,(float)Math.Sin(way))),q.GazeBefore+(q.Gaze-q.GazeBefore)*alpha,seen,out perched);}
             if(!seen)HideHeld(d);if(seen&&!rolls&&!q.Within&&away>StillPerson+(d.StillLook!=null&&d.StillLook.enabled?0:4)&&!lies&&(!wet||away>170))
             {
@@ -587,7 +592,7 @@ namespace VectorLab.Research
             }
             else if(pace>FootPose.RunFrom&&q.Lying<=0)PoseOf(d).Pose(stride,pace,clock+q.Look*3.7,0,turns,out pelvis);
             else figures.Pose(d.Look,stride,pace,clock+q.Look*3.7,q.Lying,turns,out pelvis,kind,q.Doing==CityLife.Doing.Rise,seated);
-            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(!open&&life.Waves(q))CityUmbrellas.Hail(d.Look,turns,pelvis,clock);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);else if(near&&!rolls&&!down&&q.Load!=CityLife.Load.Box)PushShopDoor(d,q,heading,place,facing,pelvis,open);else d.DoorShare=0;if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
+            if(!near&&away<NearArms&&q.Lying<=0)ArmRoom.Of(d.Look).Keep(turns,pelvis);d.Moving=near;bool hangs=q.Carries&&!down&&!rolls&&(q.Load==CityLife.Load.None||q.Load==CityLife.Load.Bag);if(d.Thing!=null&&!d.Thing.gameObject.activeSelf)d.Thing.gameObject.SetActive(true);if(!rolls&&!down&&life.Tipsy(q)&&seat<=0)Reel(q);if(!rolls)Carry(d,q,pelvis,down,open);else Show(d,0);if(!rolls&&!down)AtWork(d,q,ref pelvis);ShowPhone(d,pelvis);ShowParcel(d,hangs,pelvis);Closes(d,hangs||d.Held==2?.92f:0,open?.92f:d.Held==3||d.Held==4?.62f:d.Held==5?.95f:d.Calls>.35f?.34f:0);if(!open&&life.Waves(q))CityUmbrellas.Hail(d.Look,turns,pelvis,clock);if(near&&atLid)WorkLid(d,q,alpha,place,facing,pelvis);else if(near&&!rolls&&!down&&q.Load!=CityLife.Load.Box)PushShopDoor(d,q,heading,place,facing,pelvis,open);else d.DoorShare=0;if(!near&&!rolls&&!down&&d.Calls<=0&&d.Held!=3&&d.Held!=4&&d.Held!=5)TownPeople.Glance(turns,gaze);
             if(open)
             {
                 if(q.Lying<=0){d.Umbrella.SetParent(d.Root.transform,false);UmbrellaView.Hold(d.Umbrella,d.Look,turns,pelvis);}

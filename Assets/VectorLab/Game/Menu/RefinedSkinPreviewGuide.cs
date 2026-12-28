@@ -257,7 +257,7 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(Act(PadAction.Foot),PadIcon.None,kr?"탑승 / 상호작용":"Board / Use"));
                     rows.Add(new GuideRow(PadIcon.RT,FootFree(1)?PadIcon.B:PadIcon.None,kr?"달리기 / 계속 달리기":"Run / keep running"));
                     if(FootFree(2))rows.Add(new GuideRow(PadIcon.X,PadIcon.None,BusAboard?(kr?"하차벨":"Stop bell"):kr?"먹기 / 마시기":"Eat / drink"));
-                    rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"지도":"Map"));rows.Add(new GuideRow(PadIcon.DDown,PadIcon.None,kr?"우산":"Umbrella"));rows.Add(new GuideRow(PadIcon.DLeft,PadIcon.None,kr?"가방":"Bag"));
+                    rows.Add(new GuideRow(PadIcon.DUp,PadIcon.None,kr?"스마트폰":"Phone"));rows.Add(new GuideRow(PadIcon.DDown,PadIcon.None,kr?"우산":"Umbrella"));rows.Add(new GuideRow(PadIcon.DLeft,PadIcon.None,kr?"가방":"Bag"));
                     rows.Add(new GuideRow(PadIcon.DRight,PadIcon.None,Guiding?(kr?"도보 / 대중교통":"Walk / transit"):kr?"내 차로 안내":"Way to my car"));
                     rows.Add(new GuideRow(Act(PadAction.ParkingBrake),PadIcon.None,PlayerText("Key.Jump")));
                     rows.Add(new GuideRow(Act(PadAction.LifeMenu),PadIcon.None,PlayerText("Wheel.HoldLife")));
@@ -271,6 +271,7 @@ namespace VectorLab.Research
                     rows.Add(new GuideRow(Key(DriveKey.Foot),kr?"상호작용 / 탑승":"Use / Board"));
                     rows.Add(new GuideRow("B",Raining&&umbrellaUsed==null?kr?"인벤토리 (우산)":"Inventory (umbrella)":PlayerText("Wheel.Bag")));
                     rows.Add(new GuideRow(Key(DriveKey.Camera),kr?"시점 (1인칭)":"View (first person)"));
+                    rows.Add(new GuideRow("↑",kr?"스마트폰":"Phone"));
                     rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
                 }
             }
@@ -389,6 +390,7 @@ namespace VectorLab.Research
                 {
                     rows.Add(new GuideRow(Key(DriveKey.SignalLeft)+"/"+Key(DriveKey.SignalRight),kr?"방향지시등":"Signals"));
                     rows.Add(new GuideRow(Key(DriveKey.Camera),PlayerText("Key.Camera")));
+                    rows.Add(new GuideRow("↑",kr?"스마트폰":"Phone"));
                     rows.Add(new GuideRow(Key(DriveKey.Navigation),kr?"지도 / 길 안내":"Map"));
                     if(CityMap)rows.Add(new GuideRow("V",JobActive?(kr?"의뢰 취소":"Cancel job"):(kr?"배달/택시 의뢰":"Start job")));
                     rows.Add(new GuideRow("B",PlayerText("Wheel.Bag")));

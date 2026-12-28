@@ -84,9 +84,9 @@ namespace VectorLab.Research
             RoadLane at=null,middle=null;double best=1e9,near=1e9;foreach(var l in World.Network.Lanes)if(!l.IsConnector&&!l.Loops&&l.Length>50){double d=l.PointAt(l.Length*.5).SquareLength;if(d<near){near=d;middle=l;}}
             foreach(var l in World.Network.Lanes)
             {
-                if(l.IsConnector||l.Loops||l.Right>=0||l.Length<58||!l.Near(u.Home,60))continue;double drive=World.Router.Find(middle.Id,l.Id,way_,true);if(double.IsInfinity(drive))continue;for(double s=28;s<=l.Length-17;s+=1.5)
+                if(l.IsConnector||l.Loops||l.Right>=0||l.Length<58||!l.Near(u.Home,120))continue;double drive=World.Router.Find(middle.Id,l.Id,way_,true);if(double.IsInfinity(drive))continue;for(double s=28;s<=l.Length-17;s+=1.5)
                 {
-                    var h=OwnKerb(l,s,trial.Width);double d=(h.Stop-u.Home).Length;if(d>60)continue;d+=drive;if(d<best)d+=OnBusWay(l,h.Stop)+(Beyond_(h,u.Home)?400:0)+(-h.Off<trial.Width*.5+1.35?700:0);if(d>=best||h.Off>0||Math.Abs(SpatialCity.Height(h.Stop.X,h.Stop.Z,out _,out _))>.5)continue;bool other=false;foreach(var o in Units)other|=(o.Home-h.Stop).Length<16;if(other)continue;best=d;at=l;u.S=s;
+                    var h=OwnKerb(l,s,trial.Width);double d=(h.Stop-u.Home).Length;if(d>120)continue;d+=drive;if(d<best)d+=OnBusWay(l,h.Stop)+(Beyond_(h,u.Home)?400:0)+(-h.Off<trial.Width*.5+1.35?700:0);if(d>=best||h.Off>0||Math.Abs(SpatialCity.Height(h.Stop.X,h.Stop.Z,out _,out _))>.5)continue;bool other=false;foreach(var o in Units)other|=(o.Home-h.Stop).Length<16;if(other)continue;best=d;at=l;u.S=s;
                 }
             }
             if(at!=null)
@@ -250,7 +250,7 @@ namespace VectorLab.Research
             foreach(var u in Units)
             {
                 u.RearBefore=u.Rear;u.LiftBefore=u.Lift;u.Cot.Before=u.Cot.At;u.Cot.HeadingBefore=u.Cot.Heading;if(u.Load!=null)u.Load.Rest=0;
-                if(u.Car.Loose&&(u.Job==null||u.Crew.Doing==Doing.Aboard&&u.Crew.Boarding<0)){Recovers(u);if(u.Car.Loose||u.Job==null)continue;}if(u.Now==Unit.Part.Works||u.Now==Unit.Part.Unloads)u.Car.Body.Works=!u.Car.Body.Aside;if(u.Job!=null){if(!u.Job.MoveNext()){u.Job=null;Finished(u);}continue;}
+                if(u.Car.Loose&&(u.Job==null||u.Crew.Doing==Doing.Aboard&&u.Crew.Boarding<0)){Recovers(u);if(u.Car.Loose||u.Job==null)continue;}if(u.Now!=Unit.Part.Out&&u.Now!=Unit.Part.Back)u.Car.Body.Works=!u.Car.Body.Aside;if(u.Job!=null){if(!u.Job.MoveNext()){u.Job=null;Finished(u);}continue;}
                 if(!Now(10))continue;var body=u.Car.Body;switch(u.Now)
                 {
                     case Unit.Part.Out:

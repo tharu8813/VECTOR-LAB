@@ -38,7 +38,7 @@ namespace VectorLab.Research
         // Like a telephone in a car: the song waits while the driver is outside or the power is off, and goes on afterwards.
         private void HoldMusic()
         {
-            bool away=OnFoot||!ScreenPower&&!controls.Cranking;if(!musicOn){musicHeld=false;return;}var now=Music.Now;if(now==null||touchWait>=0)return;
+            bool away=(OnFoot&&!phoneMusic)||(!OnFoot&&!ScreenPower&&!controls.Cranking);if(!musicOn){musicHeld=false;return;}var now=Music.Now;if(now==null||touchWait>=0)return;
             if(away&&!musicHeld&&now.Playing){musicHeld=true;Music.Do(MusicCommand.Toggle);}
             else if(!away&&musicHeld){musicHeld=false;if(!now.Playing)Music.Do(MusicCommand.Toggle);}
         }

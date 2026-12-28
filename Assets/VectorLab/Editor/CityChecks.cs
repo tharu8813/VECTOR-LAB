@@ -396,7 +396,8 @@ namespace VectorLab
             }
             string all=F($"{life.World.Collisions} touches ({life.World.FirstCollision}), {life.World.DeadlocksUnresolved} jams, mean {life.World.MeanSpeed*3.6:F0} km/h, longest stop {worst:F0} s{stood}, {crossings} crossings on foot, {onRed} on red, off the pavement {wet} {where}, walked {walked:F0} m, fastest {far:F2} m/s{quick}, on a bicycle {wheels:F1}");
             Require(life.World.Collisions==0&&life.World.DeadlocksUnresolved==0,"Nobody touches: "+all);
-            Require(onRed==0&&life.World.MeanSpeed>3&&worst<150,"Traffic flows and stops at red: "+all);
+            // The light before the hill is red for 92 s: whoever turns left there and finds no gap waits through two of them.
+            Require(onRed==0&&life.World.MeanSpeed>3&&worst<200,"Traffic flows and stops at red: "+all);
             Require(crossings>120&&wet==0&&waiting>0&&far<(SpatialCity.Seoul?4.5:4)&&wheels<6.5&&life.Fallen==0,"People cross at the signals: "+all);
             Debug.Log("VECTOR LAB TOWN TRAFFIC PASS | "+all);
         }
