@@ -263,6 +263,24 @@ namespace VectorLab.Game.Traffic
             if(Car.Wait==WaitReason.Leader&&OffLane&&Car.Aside)Car.StoppedTime=Math.Min(Car.StoppedTime,20);
             danger=need>EmergencyNeed;Car.Control=Pedals(danger?-20:Math.Min(wish,follow));Car.Control.Steer=Steer();MindBlocker();return true;
         }
+        // Would somebody who goes on like that be touched by this car on its way, within so many seconds?
+        internal bool Meets(TrafficVector at,TrafficVector velocity,double room,double seconds)
+        {
+            if(!measured)MeasurePath();double pace=Math.Max(Car.Speed,1.2);
+            for(double t=0;t<=seconds;t+=.2)
+            {
+                double s=pace*t;var middle=Car.Position;var way=Car.Forward;
+                for(int i=0;i<pieceCount;i++){ref var q=ref pieces[i];if(q.Length<1e-6||t<=0)continue;double along=TrafficMath.Clamp(s-q.S,0,q.Length);middle=q.From+q.Way*along;way=q.Way;if(s<=q.S+q.Length)break;}
+                var r=at+velocity*t-middle;if(Math.Abs(TrafficVector.Dot(r,way))<Car.Length*.5+room&&Math.Abs(TrafficVector.Cross(way,r))<Car.Width*.5+room)return true;
+            }
+            return false;
+        }
+        // Do they stand where it is about to drive, and which way is out of there?
+        internal bool InWay(TrafficVector at,double room,out TrafficVector away)
+        {
+            away=default;if(!ProjectOnPath(at,out double s,out double lateral,out var way)||s>Car.Length*.5+9||Math.Abs(lateral)>=Car.Width*.5+room)return false;
+            away=way.Left*(lateral>=0?1:-1);return true;
+        }
         // Called by the world after the car has moved; true while the lane does not count.
         internal bool TrackErrand()
         {
