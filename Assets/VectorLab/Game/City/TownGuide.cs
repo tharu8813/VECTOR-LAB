@@ -82,7 +82,7 @@ namespace VectorLab.Research
         {
             Reckonings++;walks=onFoot;Legs.Clear();if(onFoot&&ReckonFoot(from))return true;Legs.Clear();var starts=Near(from,heading,onFoot);var ends=Near(Goal,0,true);if(starts.Count==0||ends.Count==0)return false;
             double best=double.PositiveInfinity,startAt=0,endAt=0;lanes.Clear();
-            int most=onFoot?3:1;
+            int most=3;
             for(int i=0;i<starts.Count&&i<most;i++)for(int k=0;k<ends.Count&&k<4;k++)
             {
                 var a=starts[i];var b=ends[k];if(b.Off>ends[0].Off+16)continue;double cost;
@@ -94,17 +94,36 @@ namespace VectorLab.Research
                     if(loop==null)continue;trial.Clear();trial.Add(a.Lane);trial.AddRange(loop);cost+=(network.Lanes[a.Lane].Length-a.S-network.Lanes[b.Lane].Length+b.S)/network.Lanes[b.Lane].SpeedLimit;
                 }
                 else{cost=router.Find(a.Lane,b.Lane,trial);if(double.IsInfinity(cost))continue;cost-=a.S/network.Lanes[a.Lane].SpeedLimit+(network.Lanes[b.Lane].Length-b.S)/network.Lanes[b.Lane].SpeedLimit;}
-                // Prefers the side of the street where the place is.
-                cost+=b.Off*.35+a.Off*(onFoot?.6:.1);if(cost>=best)continue;best=cost;startAt=a.S;endAt=b.S;lanes.Clear();lanes.AddRange(trial);
+                // Prefers the side of the street where the place is, and avoids absurd detours when an adjacent start lane is reachable.
+                cost+=b.Off*.35+a.Off*(onFoot?.6:.8);if(cost>=best)continue;best=cost;startAt=a.S;endAt=b.S;lanes.Clear();lanes.AddRange(trial);
             }
             if(lanes.Count==0)return false;
+            BuildLine(startAt,endAt);return true;
+        }
+        // Locks the displayed navigation route and turn-by-turn cues to Autopilot's exact planned lane list.
+        public bool FollowLanes(IReadOnlyList<int> planned,int fromIndex,double startAt,double endAt)
+        {
+            if(!Active||walks||planned==null||fromIndex<0||fromIndex>=planned.Count)return false;
+            int count=planned.Count-fromIndex;
+            if(lanes.Count==count)
+            {
+                bool same=true;
+                for(int i=0;i<count;i++)if(lanes[i]!=planned[fromIndex+i]){same=false;break;}
+                if(same)return false;
+            }
+            lanes.Clear();
+            for(int i=fromIndex;i<planned.Count;i++)lanes.Add(planned[i]);
+            BuildLine(startAt,endAt);return true;
+        }
+        private void BuildLine(double startAt,double endAt)
+        {
             Line.Clear();along.Clear();turns.Clear();double s0=0,time=0;TrafficVector last=default;
             void Add(TrafficVector p){if(Line.Count>0){double d=(p-last).Length;if(d<.05)return;s0+=d;}Line.Add(p);along.Add(s0);last=p;}
             void Lead(RoadLane l,double a,double b){Add(l.PointAt(a));Add(l.PointAt(b));time+=Math.Max(0,b-a)/(l.SpeedLimit*.8);}
-            double enter=startAt;
+            double enter=TrafficMath.Clamp(startAt,0,network.Lanes[lanes[0]].Length);
             for(int i=0;i<lanes.Count;i++)
             {
-                var l=network.Lanes[lanes[i]];bool end=i==lanes.Count-1;double to=end?endAt:l.Length;
+                var l=network.Lanes[lanes[i]];bool end=i==lanes.Count-1;double to=end?TrafficMath.Clamp(endAt,0,l.Length):l.Length;
                 bool change=!end&&(l.Left==lanes[i+1]||l.Right==lanes[i+1]);
                 // The next lane beside this one is reached some way on.
                 if(change)
@@ -119,7 +138,7 @@ namespace VectorLab.Research
                 time+=Math.Max(0,to-enter)/(l.SpeedLimit*.8);enter=change?Math.Min(l.Length,to+Math.Min(14,(l.Length-to)*.6)):0;
             }
             if((Goal-last).Length<60)Add(Goal);
-            Seconds=time;Left=s0;passed=0;away=0;Segment=0;Here=Line[0];Number++;Look();return true;
+            Seconds=time;Left=s0;passed=0;away=0;Segment=0;Here=Line[0];Number++;Look();
         }
         private void Look()
         {

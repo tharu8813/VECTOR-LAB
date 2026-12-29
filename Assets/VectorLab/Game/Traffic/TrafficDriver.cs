@@ -33,6 +33,8 @@ namespace VectorLab.Game.Traffic
         private bool clearing; // turning left on yellow after waiting through green
 
         public int Destination{get;private set;}=-1;
+        public IReadOnlyList<int> PlannedRoute=>route;
+        public int PlannedIndex=>routeIndex;
         public int Arrivals{get;private set;}
         public int LaneChanges{get;private set;}
         public int EmergencyStops{get;private set;}

@@ -7,7 +7,7 @@ namespace VectorLab.Game.Traffic
     // The cost of reaching a lane is the time until its end.
     public sealed class LaneRouter
     {
-        private const double LaneChangeCost=4,LeftTurnCost=4,ShortestChangeLane=60;
+        private const double LaneChangeCost=4,LeftTurnCost=4,ShortestChangeLane=28;
         internal const double RightTurnCost=2,UTurnCost=8;
         private readonly RoadNetwork network;
         private readonly double[] cost;

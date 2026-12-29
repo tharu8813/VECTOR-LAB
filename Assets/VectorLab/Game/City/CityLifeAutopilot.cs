@@ -22,6 +22,8 @@ namespace VectorLab.Research
         // What is allowed on the road it is on, m/s.
         public double PilotLimit=>PilotOn&&Player.Lane>=0?World.Network.Lanes[Player.Lane].SpeedLimit:0;
         public TrafficVector? PilotGoal{get;private set;}
+        public int PilotGoalLane=>pilotLane;
+        public double PilotGoalAt=>pilotAt;
         private int pilotLane=-1;private double pilotAt,pilotRest,pilotBefore;private bool pilotNear;
         // Somebody who has to do with kerbs and bays the way the taxis have; it is none of the cars of the town.
         private readonly Car pilotCar=new Car{Kind=Kind.Saloon};
