@@ -8,7 +8,7 @@ namespace VectorLab.Research
     // pavilion under the great tree, tractors and bales of straw. Every thing is made in a frame of its own, its front towards +z.
     public static partial class SpatialCityScenery
     {
-        public enum Rural { House, OldHouse, Barn, Hall, Pavilion, Silo, Bales, Tractor }
+        public enum Rural { House, OldHouse, Barn, Hall, Pavilion, Silo, Bales, Tractor, Greenhouse }
         public sealed class OuterBuilding
         {
             public Rural Kind;public Vector3 At;public float Turn,Wide,Deep,High;public int Seed;
@@ -48,14 +48,44 @@ namespace VectorLab.Research
                 }
                 powerPoles.Add(new Vector3(float.NaN,0,0));
             }
-            // Silos, bales and tractors at the edges of the fields.
+            // Silos, greenhouses, bales and tractors at the edges of the fields.
             for(int k=0;k<900&&d.Next()>=0;k++)
             {
-                int have=0;foreach(var b in outerBuildings)if(b.Kind>=Rural.Silo)have++;if(have>=26)break;
+                int have=0;foreach(var b in outerBuildings)if(b.Kind>=Rural.Silo)have++;if(have>=34)break;
                 double x=3180+d.Next()*1200,z=-900+d.Next()*1850;double edge=OuterLand.Edge(x,z,out double gx,out double gz);if(edge<5||edge>30||x>4180&&z<-560||!Wood(x,z)||HomeNear(x,z,17)||Steep(x,z,6))continue;
-                var kind=have%4==0?Rural.Silo:have%4==2?Rural.Tractor:Rural.Bales;Put_(kind,x,z,Math.Atan2(-gx,-gz)+(d.Next()-.5)*.8,kind==Rural.Silo?4.4f:kind==Rural.Tractor?1.9f:5,kind==Rural.Silo?4.4f:kind==Rural.Tractor?3.4f:2.6f,kind==Rural.Silo?d.Range(7,10):kind==Rural.Tractor?2.3f:1.25f,d);
+                var kind=have%5==0?Rural.Silo:have%5==1?Rural.Greenhouse:have%5==2?Rural.Tractor:Rural.Bales;
+                float w_=kind==Rural.Silo?4.4f:kind==Rural.Greenhouse?6.4f:kind==Rural.Tractor?1.9f:5;
+                float dp_=kind==Rural.Silo?4.4f:kind==Rural.Greenhouse?18f:kind==Rural.Tractor?3.4f:2.6f;
+                float h_=kind==Rural.Silo?d.Range(7,10):kind==Rural.Greenhouse?3.0f:kind==Rural.Tractor?2.3f:1.25f;
+                Put_(kind,x,z,Math.Atan2(-gx,-gz)+(d.Next()-.5)*.8,w_,dp_,h_,d);
             }
-            foreach(var p in powerPoles)if(!float.IsNaN(p.x))outerSolids.Add(new StaticBoxContact(p-new Vector3(.15f,1,.15f),p+new Vector3(.15f,4,.15f)));
+            // Attach 3D street asset models to village power poles and farmhouse yards.
+            int poleIdx=0;
+            foreach(var p in powerPoles)if(!float.IsNaN(p.x))
+            {
+                outerSolids.Add(new StaticBoxContact(p-new Vector3(.15f,1,.15f),p+new Vector3(.15f,4,.15f)));
+                var along=Vector3.forward;var side=Vector3.right;
+                models.Add(new Model("Insulators",p+Vector3.up*7.85f,along,1.35f));
+                if(poleIdx%3==0)models.Add(new Model("Transformer",p+Vector3.up*6.7f+side*.35f,side,1.25f));
+                if(poleIdx%2==0)models.Add(new Model("CableBox",p+Vector3.up*6.1f-side*.16f,-side,1.5f));
+                if(poleIdx%4==1)models.Add(new Model("PowerBox",p+Vector3.up*1.7f+side*.18f,side,1.05f));
+                poleIdx++;
+            }
+            foreach(var b in outerBuildings)
+            {
+                if(b.Kind!=Rural.House&&b.Kind!=Rural.OldHouse&&b.Kind!=Rural.Hall)continue;
+                var front=b.To(0,0,1)-b.At;var right=b.To(1,0,0)-b.At;float hx=b.Wide*.5f,hz=b.Deep*.5f;
+                Vector3 OnGround(float lx,float lz){var q=b.To(lx,0,lz);q.y=(float)OuterLand.Rise(q.x,q.z);return q;}
+                // Yard pots, crates, outdoor chairs, planters and older AC units from the 3D asset library.
+                models.Add(new Model("Pot",OnGround(-hx+.8f,hz+.55f),front,2.1f));
+                if(b.Seed%2==0)models.Add(new Model("Pot",OnGround(hx-.8f,hz+.55f),front,1.8f));
+                if(b.Kind==Rural.House){models.Add(new Model("AirconOld",OnGround(hx+.35f,-hz*.2f),right,.95f));models.Add(new Model("Planter",OnGround(-hx*.45f,hz+1.65f),front));}
+                if(b.Kind==Rural.OldHouse||b.Seed%3==0){models.Add(new Model("Crate",OnGround(-hx-.55f,hz*.3f),-right));models.Add(new Model("Box",OnGround(-hx-.55f,hz*.3f-.75f),-right,.95f));}
+                if(b.Kind==Rural.Hall){models.Add(new Model("Planter",OnGround(-hx*.6f,hz+2.1f),front));models.Add(new Model("Planter",OnGround(hx*.6f,hz+2.1f),front));models.Add(new Model("Chair",OnGround(-2.8f,hz+1.1f),front,.95f));models.Add(new Model("Chair",OnGround(2.8f,hz+1.1f),front,.95f));}
+                else if(b.Seed%2==1){models.Add(new Model("Chair",OnGround(hx*.45f,hz+1.25f),front,.92f));}
+                // Yard trees (zelkova / cherry) beside houses where space allows.
+                if(b.Seed%2==0){var tp=b.To((b.Seed%4==0?1:-1)*(hx+3.4f),0,-hz*.2f);if(OuterLand.Edge(tp.x,tp.z,out _,out _)>3.5)OuterTree(tp.x,tp.z,d.Range(5.5f,8.5f),b.Seed%3==0?TreeShape.Kind.Cherry:TreeShape.Kind.Zelkova,d,false);}
+            }
             foreach(var (a,b,high,_) in yardWalls){var way=b-a;outerSolids.Add(StaticBoxContact.Turned((a+b)*.5f+Vector3.up*(high*.5f-.3f),new Vector3(way.magnitude*.5f,high*.5f+.3f,.13f),new Vector3(way.x,0,way.z).normalized));}
         }
         private static bool Steep(double x,double z,double r)=>Math.Abs(OuterLand.Rise(x+r,z)-OuterLand.Rise(x-r,z))+Math.Abs(OuterLand.Rise(x,z+r)-OuterLand.Rise(x,z-r))>r*.34;
@@ -74,7 +104,7 @@ namespace VectorLab.Research
             double fx=side*tz,fz=-side*tx;float high=kind==Rural.House?d.Next()<.3f?5.9f:3.1f:kind==Rural.Barn?d.Range(3.6f,4.6f):kind==Rural.Hall?3.6f:kind==Rural.Pavilion?2.7f:2.8f;Put_(kind,x,z,Math.Atan2(fx,fz),wide,deep,high,d);
             if(kind!=Rural.House&&kind!=Rural.OldHouse||off>deep*.5+12)return true;
             // A low wall round the yard, open in front of the door.
-            var b=outerBuildings[outerBuildings.Count-1];float front=(float)off-1.9f,half=wide*.5f+2.2f,gate=1.9f;var of=d.Next()<.5f?Part.Wall:Part.Curb;
+            var b=outerBuildings[outerBuildings.Count-1];float front=(float)off-1.9f,half=wide*.5f+2.2f,gate=1.9f;var of=kind==Rural.OldHouse?Part.Ashlar:d.Next()<.45f?Part.WallRedBrick:Part.WallPlaster;
             void Fence(float ax,float az,float bx,float bz){var p=b.To(ax,0,az);var q=b.To(bx,0,bz);int n=Math.Max(1,(int)Math.Ceiling((q-p).magnitude/4));for(int k=0;k<n;k++){var u=p+(q-p)*(k/(float)n);var v=p+(q-p)*((k+1)/(float)n);var m=(u+v)*.5f;if(OuterLand.Edge(m.x,m.z,out _,out _)<1.1)continue;bool taken=false;foreach(var o in outerBuildings)if(o!=b&&(o.At-m).magnitude<Math.Max(o.Wide,o.Deep)*.5f+1.4f)taken=true;if(taken)continue;u.y=(float)OuterLand.Rise(u.x,u.z);v.y=(float)OuterLand.Rise(v.x,v.z);yardWalls.Add((u,v,1.15f,of));}}
             Fence(-half,front,-gate,front);Fence(gate,front,half,front);Fence(-half,-deep*.5f,-half,front);Fence(half,-deep*.5f,half,front);return true;
         }
@@ -91,13 +121,14 @@ namespace VectorLab.Research
             foreach(var (a,b,high,of) in yardWalls)
             {
                 var side=Vector3.Cross(Vector3.up,b-a).normalized*.12f;var up=Vector3.up*high;var low=Vector3.up*-.5f;var m=on.On(of,See.Near,a.x,a.z);foreach(int q in new[]{-1,1})m.Quad(a+side*q+low,a+side*q+up,b+side*q+up,b+side*q+low,side*q);
-                // A row of tiles on its top.
-                var cap=on.On(Part.RoofTile,See.Near,a.x,a.z);foreach(int q in new[]{-1,1})cap.Quad(a+up+Vector3.up*.12f,a+up+side*(q*2),b+up+side*(q*2),b+up+Vector3.up*.12f,side*q+up);
+                // Photographed Korean giwa tiles along the top of the yard wall.
+                var cap=on.On(Part.Giwa,See.Near,a.x,a.z);foreach(int q in new[]{-1,1})cap.Quad(a+up+Vector3.up*.14f,a+up+side*(q*2.1f),b+up+side*(q*2.1f),b+up+Vector3.up*.14f,side*q+up);
                 foreach(var (e,way) in new[]{(a,a-b),(b,b-a)})m.Quad(e-side+low,e-side+up,e+side+up,e+side+low,way);
             }
-            Vector3 last=default;bool joined=false;foreach(var p in powerPoles)
+            Vector3 last=default;bool joined=false;int poleLamp=0;foreach(var p in powerPoles)
             {
                 if(float.IsNaN(p.x)){joined=false;continue;}var post=on.On(Part.Curb,See.Near,p.x,p.z);post.Rod(p-Vector3.up*.5f,p+Vector3.up*8.4f,.16f,.11f,8);var metal=on.On(Part.Metal,See.Near,p.x,p.z);metal.Box(p.x-.8f,p.x+.8f,p.y+7.7f,p.y+7.8f,p.z-.05f,p.z+.05f,true);
+                if(poleLamp++%2==0){metal.Rod(p+Vector3.up*6.4f,p+new Vector3(.9f,6.7f,0),.035f,.03f,5);on.On(Part.Lamp,See.Near,p.x,p.z).Box(p.x+.75f,p.x+1.15f,p.y+6.60f,p.y+6.72f,p.z-.16f,p.z+.16f,true);}
                 if(joined)foreach(float o in new[]{-.7f,.7f})for(int k=0;k<6;k++)
                 {Vector3 P(int i){float t=i/6f;return last+(p-last)*t+new Vector3(o,7.85f-4*1.1f*t*(1-t),0);}on.On(Part.Cable,See.Near,p.x,p.z).Rod(P(k),P(k+1),.015f,.015f,3,false);}
                 last=p;joined=true;
@@ -120,46 +151,62 @@ namespace VectorLab.Research
             float hx=b.Wide*.5f,hz=b.Deep*.5f,y=b.High;var d=new Dice(b.Seed);const float under=-1.4f;
             void Pane(float x0,float x1,float y0,float y1,float z,int way)
             {
-                // Glass in a frame, a little before the wall.
-                float o=z+way*.03f;B(Part.Trim).Box(x0-.07f,x1+.07f,y0-.07f,y1+.07f,Math.Min(z,o),Math.Max(z,o),true);float g=o+way*.008f;B(Part.Dark).Quad(new Vector3(x0,y0,g),new Vector3(x0,y1,g),new Vector3(x1,y1,g),new Vector3(x1,y0,g),new Vector3(0,0,way));float m=(x0+x1)*.5f;B(Part.Trim).Box(m-.03f,m+.03f,y0,y1,Math.Min(z,o+way*.02f),Math.Max(z,o+way*.02f));
+                // Warm lit glass in a window frame, slightly proud of the wall.
+                float o=z+way*.03f;B(Part.Trim).Box(x0-.07f,x1+.07f,y0-.07f,y1+.07f,Math.Min(z,o),Math.Max(z,o),true);float g=o+way*.008f;B(Part.LitGlass).Quad(new Vector3(x0,y0,g),new Vector3(x0,y1,g),new Vector3(x1,y1,g),new Vector3(x1,y0,g),new Vector3(0,0,way));float m=(x0+x1)*.5f;B(Part.Trim).Box(m-.03f,m+.03f,y0,y1,Math.Min(z,o+way*.02f),Math.Max(z,o+way*.02f));
             }
             switch(b.Kind)
             {
                 case Rural.House:
                 {
-                    var wall=b.Seed%3==0?Part.Brick:b.Seed%3==1?Part.White:Part.Wall;if(wall==Part.Brick)wall=Part.Curb;B(wall).Box(-hx,hx,under,y,-hz,hz);B(Part.Curb).Box(-hx-.35f,hx+.35f,under,-.02f,-hz-.35f,hz+1.5f);
-                    var roof=b.Seed%4==0?Part.RoofRed:b.Seed%4==1?Part.Blue:b.Seed%4==2?Part.RoofTile:Part.RoofGreen;if(b.Seed%7==0){B(Part.RoofGreen).Box(-hx-.3f,hx+.3f,y,y+.22f,-hz-.3f,hz+.3f,true);B(Part.Blue).Rod(new Vector3(hx*.5f,y+.2f,-hz*.3f),new Vector3(hx*.5f,y+1.9f,-hz*.3f),.8f,.7f,12);}
-                    else if(b.Seed%2==0)Hip(B(roof),-hx-.7f,hx+.7f,-hz-.7f,hz+.7f,y+.02f,hz*.62f);else Gable(B(roof),B(wall),hx,hz,y,hz*.55f,.65f);
+                    var wall=b.Seed%4==0?Part.WallRedBrick:b.Seed%4==1?Part.WallStucco:b.Seed%4==2?Part.WallPlaster:Part.WallDarkBrick;
+                    B(wall).Box(-hx,hx,under,y,-hz,hz);B(Part.Ashlar).Box(-hx-.35f,hx+.35f,under,-.02f,-hz-.35f,hz+1.5f);
+                    var roof=b.Seed%4==0?Part.Giwa:b.Seed%4==1?Part.RoofRed:b.Seed%4==2?Part.Blue:Part.RoofGreen;
+                    if(b.Seed%7==0){B(Part.RoofGreen).Box(-hx-.3f,hx+.3f,y,y+.22f,-hz-.3f,hz+.3f,true);B(Part.Blue).Rod(new Vector3(hx*.5f,y+.2f,-hz*.3f),new Vector3(hx*.5f,y+1.9f,-hz*.3f),.8f,.7f,12);}
+                    else if(b.Seed%2==0)Hip(B(roof),-hx-.75f,hx+.75f,-hz-.75f,hz+.75f,y+.02f,hz*.62f);else Gable(B(roof),B(wall),hx,hz,y,hz*.55f,.68f);
                     B(Part.Trim).Box(-hx-.7f,hx+.7f,y-.12f,y+.03f,-hz-.7f,hz+.7f,true);
+                    // Rooftop solar panel on some modern rural homes.
+                    if(b.Seed%3==1&&b.Seed%7!=0){B(Part.Dark).Box(-1.6f,1.6f,y+hz*.26f,y+hz*.32f,hz*.25f,hz*.72f,true);B(Part.Metal).Box(-1.66f,1.66f,y+hz*.24f,y+hz*.27f,hz*.22f,hz*.75f,true);}
                     int floors=y>4?2:1;for(int f=0;f<floors;f++){float at=f*2.85f;Pane(-hx+.9f,-hx+3.1f,at+.7f,at+2.2f,hz,1);Pane(hx-3.1f,hx-.9f,at+.4f,at+2.3f,hz,1);Pane(-hx+1.2f,-hx+2.7f,at+1,at+2.1f,-hz,-1);Pane(hx-2.8f,hx-1.4f,at+1,at+2.1f,-hz,-1);}
-                    B(Part.Wood).Box(-.55f,.55f,0,2.1f,hz,hz+.05f);B(Part.Metal).Box(-1.3f,1.3f,2.35f,2.43f,hz,hz+1.35f,true);foreach(int q in new[]{-1,1})B(Part.Metal).Rod(new Vector3(q*1.2f,0,hz+1.25f),new Vector3(q*1.2f,2.35f,hz+1.25f),.03f,.03f,5,false);break;
+                    B(Part.Wood).Box(-.55f,.55f,0,2.1f,hz,hz+.05f);B(Part.Lamp).Box(-.18f,.18f,2.18f,2.28f,hz+.02f,hz+.12f,true);B(Part.Metal).Box(-1.3f,1.3f,2.35f,2.43f,hz,hz+1.35f,true);foreach(int q in new[]{-1,1})B(Part.Metal).Rod(new Vector3(q*1.2f,0,hz+1.25f),new Vector3(q*1.2f,2.35f,hz+1.25f),.03f,.03f,5,false);break;
                 }
                 case Rural.OldHouse:
                 {
-                    // White walls between wooden posts, a porch along the front and a heavy tiled roof.
-                    B(Part.Curb).Box(-hx-.5f,hx+.5f,under,0,-hz-.5f,hz+.5f);B(Part.White).Box(-hx,hx,0,y,-hz,hz-1.3f);B(Part.Wood).Box(-hx,hx,.05f,.42f,hz-1.3f,hz,true);int n=Math.Max(3,(int)(b.Wide/2.6f));
-                    for(int k=0;k<=n;k++){float x=-hx+.1f+(b.Wide-.2f)*k/n;B(Part.Wood).Box(x-.1f,x+.1f,0,y,hz-.2f,hz);B(Part.Wood).Box(x-.1f,x+.1f,0,y,hz-1.33f,hz-1.27f);B(Part.Wood).Box(x-.1f,x+.1f,0,y,-hz-.03f,-hz);if(k<n){float x1=x+(b.Wide-.2f)/n;B(Part.Trim).Box(x+.4f,x1-.4f,.5f,2.15f,hz-1.3f,hz-1.26f);for(int g=1;g<4;g++){float u=x+.4f+(x1-x-.8f)*g/4;B(Part.Wood).Box(u-.02f,u+.02f,.5f,2.15f,hz-1.3f,hz-1.245f);}B(Part.Wood).Box(x+.4f,x1-.4f,1.3f,1.35f,hz-1.3f,hz-1.245f);}}
-                    B(Part.Wood).Box(-hx-.1f,hx+.1f,y-.25f,y,hz-.22f,hz+.02f,true);Hip(B(Part.RoofTile),-hx-1.15f,hx+1.15f,-hz-1.15f,hz+1.15f,y+.05f,hz*.72f);B(Part.Wood).Box(-hx-1.1f,hx+1.1f,y-.06f,y+.05f,-hz-1.1f,hz+1.1f,true);
-                    // Jars of soy sauce beside the house.
-                    for(int k=0;k<5;k++){float x=hx+.9f+(k%2)*.55f,z=-hz+.6f+k*.6f;B(Part.Soil).Rod(new Vector3(x,-.1f,z),new Vector3(x,.45f,z),.2f,.27f,9,false);B(Part.Soil).Rod(new Vector3(x,.45f,z),new Vector3(x,.68f,z),.27f,.15f,9);}break;
+                    // Traditional hanok farmhouse: dressed stone plinth, plastered walls, timber maru porch, photographed giwa roof and jangdokdae jars.
+                    B(Part.Ashlar).Box(-hx-.55f,hx+.55f,under,0,-hz-.55f,hz+.55f);B(Part.WallPlaster).Box(-hx,hx,0,y,-hz,hz-1.3f);B(Part.Wood).Box(-hx,hx,.05f,.44f,hz-1.3f,hz,true);int n=Math.Max(3,(int)(b.Wide/2.6f));
+                    for(int k=0;k<=n;k++){float x=-hx+.1f+(b.Wide-.2f)*k/n;B(Part.Wood).Box(x-.11f,x+.11f,0,y,hz-.22f,hz);B(Part.Wood).Box(x-.11f,x+.11f,0,y,hz-1.33f,hz-1.27f);B(Part.Wood).Box(x-.11f,x+.11f,0,y,-hz-.03f,-hz);if(k<n){float x1=x+(b.Wide-.2f)/n;B(Part.LitGlass).Quad(new Vector3(x+.4f,.5f,hz-1.25f),new Vector3(x+.4f,2.15f,hz-1.25f),new Vector3(x1-.4f,2.15f,hz-1.25f),new Vector3(x1-.4f,.5f,hz-1.25f),Vector3.forward);for(int g=1;g<4;g++){float u=x+.4f+(x1-x-.8f)*g/4;B(Part.Wood).Box(u-.02f,u+.02f,.5f,2.15f,hz-1.28f,hz-1.23f);}B(Part.Wood).Box(x+.4f,x1-.4f,1.3f,1.35f,hz-1.28f,hz-1.23f);}}
+                    B(Part.Wood).Box(-hx-.1f,hx+.1f,y-.25f,y,hz-.22f,hz+.02f,true);Hip(B(Part.Giwa),-hx-1.2f,hx+1.2f,-hz-1.2f,hz+1.2f,y+.05f,hz*.74f);B(Part.Wood).Box(-hx-1.15f,hx+1.15f,y-.06f,y+.05f,-hz-1.15f,hz+1.15f,true);
+                    // Jangdokdae terrace and soy sauce jars beside the house.
+                    B(Part.Ashlar).Box(hx+.55f,hx+1.9f,-.15f,.18f,-hz+.2f,-hz+3.6f,true);
+                    for(int k=0;k<5;k++){float x=hx+.9f+(k%2)*.55f,z=-hz+.6f+k*.6f;B(Part.Soil).Rod(new Vector3(x,.18f,z),new Vector3(x,.60f,z),.2f,.27f,9,false);B(Part.Soil).Rod(new Vector3(x,.60f,z),new Vector3(x,.82f,z),.27f,.15f,9);}break;
                 }
                 case Rural.Barn:
                 {
                     var skin=b.Seed%2==0?Part.Cladding:Part.Blue;B(skin).Box(-hx,hx,under,y,-hz,hz);Gable(B(b.Seed%3==0?Part.RoofRed:Part.Cladding),B(skin),hx,hz,y,hz*.42f,.4f);B(Part.Dark).Box(-hx*.45f,hx*.45f,0,y*.82f,hz,hz+.03f);B(Part.Metal).Box(-hx*.48f,hx*.95f,y*.82f,y*.86f,hz,hz+.09f,true);
-                    B(Part.Curb).Box(-hx*.5f,hx*.5f,under,.0f,hz,hz+1.2f);Pane(hx*.6f,hx*.85f,1.4f,2.2f,hz,1);break;
+                    B(Part.Ashlar).Box(-hx*.5f,hx*.5f,under,.0f,hz,hz+1.2f);Pane(hx*.6f,hx*.85f,1.4f,2.2f,hz,1);break;
                 }
                 case Rural.Hall:
                 {
-                    B(Part.Curb).Box(-hx-.6f,hx+.6f,under,0,-hz-.6f,hz+2.6f);B(Part.White).Box(-hx,hx,0,y,-hz,hz);Gable(B(Part.RoofGreen),B(Part.White),hx,hz,y,2,.9f);Pane(-hx+1,-hx+3.6f,.8f,2.4f,hz,1);Pane(hx-3.6f,hx-1,.8f,2.4f,hz,1);Pane(-1.2f,1.2f,0,2.3f,hz,1);
-                    B(Part.Wall).Box(-2,2,2.6f,2.78f,hz,hz+2.2f,true);foreach(int q in new[]{-1,1})B(Part.Wall).Box(q*1.8f-.12f,q*1.8f+.12f,0,2.6f,hz+1.9f,hz+2.14f);
-                    // A flag pole and benches.
+                    B(Part.WallGranite).Box(-hx-.6f,hx+.6f,under,0,-hz-.6f,hz+2.6f);B(Part.WallRedBrick).Box(-hx,hx,0,y,-hz,hz);Gable(B(Part.Giwa),B(Part.WallStucco),hx,hz,y,2.1f,.95f);Pane(-hx+1,-hx+3.6f,.8f,2.4f,hz,1);Pane(hx-3.6f,hx-1,.8f,2.4f,hz,1);Pane(-1.2f,1.2f,0,2.3f,hz,1);
+                    B(Part.WallGranite).Box(-2,2,2.6f,2.82f,hz,hz+2.2f,true);B(Part.Lamp).Box(-.6f,.6f,2.52f,2.60f,hz+1.0f,hz+1.3f,true);foreach(int q in new[]{-1,1})B(Part.WallGranite).Box(q*1.8f-.14f,q*1.8f+.14f,0,2.6f,hz+1.9f,hz+2.16f);
+                    // A flag pole and wooden pyeongsang benches.
                     B(Part.Metal).Rod(new Vector3(-hx-.9f,-.5f,hz+2),new Vector3(-hx-.9f,7.5f,hz+2),.05f,.03f,8);B(Part.LineYellow).Quad(new Vector3(-hx-.9f,7.3f,hz+2),new Vector3(-hx-.9f,6.4f,hz+2),new Vector3(-hx+.4f,6.4f,hz+2),new Vector3(-hx+.4f,7.3f,hz+2),Vector3.forward);B(Part.LineYellow).Quad(new Vector3(-hx-.9f,7.3f,hz+1.99f),new Vector3(-hx-.9f,6.4f,hz+1.99f),new Vector3(-hx+.4f,6.4f,hz+1.99f),new Vector3(-hx+.4f,7.3f,hz+1.99f),Vector3.back);
-                    foreach(int q in new[]{-1,1})B(Part.Wood).Box(q*4-.9f,q*4+.9f,.38f,.46f,hz+.4f,hz+.85f,true);break;
+                    foreach(int q in new[]{-1,1})B(Part.Wood).Box(q*4-1.2f,q*4+1.2f,.38f,.48f,hz+.35f,hz+1.15f,true);break;
                 }
                 case Rural.Pavilion:
                 {
-                    foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1})B(Part.Wood).Rod(new Vector3(i*(hx-.3f),-.6f,j*(hz-.3f)),new Vector3(i*(hx-.3f),y,j*(hz-.3f)),.12f,.12f,8,false);B(Part.Wood).Box(-hx,hx,.4f,.52f,-hz,hz,true);
-                    foreach(int q in new[]{-1,1}){B(Part.Wood).Box(-hx+.2f,hx-.2f,.95f,1.02f,q*(hz-.1f)-.04f,q*(hz-.1f)+.04f,true);B(Part.Wood).Box(-hx,hx,y-.2f,y,q*(hz-.3f)-.09f,q*(hz-.3f)+.09f,true);}B(Part.Wood).Box(-hx-.8f,hx+.8f,y,y+.08f,-hz-.8f,hz+.8f,true);Hip(B(Part.RoofTile),-hx-.95f,hx+.95f,-hz-.95f,hz+.95f,y+.08f,1.5f);break;
+                    // Traditional Korean jeongja pavilion with stone plinth, lacquered pillars, dancheong eaves and giwa roof.
+                    B(Part.Ashlar).Box(-hx-.3f,hx+.3f,under,.15f,-hz-.3f,hz+.3f,true);
+                    foreach(int i in new[]{-1,1})foreach(int j in new[]{-1,1})B(Part.Lacquer).Rod(new Vector3(i*(hx-.3f),.1f,j*(hz-.3f)),new Vector3(i*(hx-.3f),y,j*(hz-.3f)),.13f,.12f,10,false);B(Part.Wood).Box(-hx,hx,.44f,.56f,-hz,hz,true);
+                    foreach(int q in new[]{-1,1}){B(Part.Wood).Box(-hx+.2f,hx-.2f,.95f,1.02f,q*(hz-.1f)-.04f,q*(hz-.1f)+.04f,true);B(Part.Dancheong).Box(-hx,hx,y-.24f,y,q*(hz-.3f)-.11f,q*(hz-.3f)+.11f,true);}B(Part.Dancheong).Box(-hx-.85f,hx+.85f,y-.02f,y+.12f,-hz-.85f,hz+.85f,true);Hip(B(Part.Giwa),-hx-1.05f,hx+1.05f,-hz-1.05f,hz+1.05f,y+.12f,1.65f);break;
+                }
+                case Rural.Greenhouse:
+                {
+                    // Iconic Korean rural arched vinyl greenhouse with steel ribs and end doors.
+                    const int arc=10;var skin=new Vector3[2,arc+1];
+                    for(int k=0;k<=arc;k++){double a=Math.PI*k/arc;float px=-(float)Math.Cos(a)*hx,py=(float)Math.Sin(a)*y;skin[0,k]=new Vector3(px,py,-hz);skin[1,k]=new Vector3(px,py,hz);}
+                    B(Part.White).Sheet(skin,Vector3.up);
+                    for(float rz=-hz;rz<=hz+.01f;rz+=2.2f)for(int k=0;k<arc;k++){double a0=Math.PI*k/arc,a1=Math.PI*(k+1)/arc;B(Part.Metal).Rod(new Vector3(-(float)Math.Cos(a0)*hx,(float)Math.Sin(a0)*y,rz),new Vector3(-(float)Math.Cos(a1)*hx,(float)Math.Sin(a1)*y,rz),.035f,.035f,5,false);}
+                    foreach(int q in new[]{-1,1}){B(Part.White).Box(-hx*.85f,hx*.85f,0,y*.62f,q*hz-.04f,q*hz+.04f);B(Part.Dark).Box(-.75f,.75f,0,1.95f,q*hz-.07f,q*hz+.07f);}break;
                 }
                 case Rural.Silo:B(Part.Cladding).Rod(new Vector3(0,under,0),new Vector3(0,y,0),hx,hx,20,false);B(Part.Metal).Rod(new Vector3(0,y,0),new Vector3(0,y+1.7f,0),hx+.1f,.25f,20);for(int k=0;k<(int)(y/.6f);k++)B(Part.Metal).Box(-.25f,.25f,.6f+k*.6f,.64f+k*.6f,hz+.05f,hz+.12f,true);foreach(int q in new[]{-1,1})B(Part.Metal).Box(q*.27f-.02f,q*.27f+.02f,.3f,y,hz+.02f,hz+.14f);break;
                 case Rural.Bales:for(int k=0;k<5;k++){float x=k<3?-1.65f+k*1.65f:-.8f+(k-3)*1.65f,h=k<3?.62f:1.72f;if(k>=3&&b.Seed%2==0)continue;B(Part.White).Rod(new Vector3(x,h,-.7f),new Vector3(x,h,.7f),.62f,.62f,14);}break;
