@@ -48,7 +48,9 @@ namespace VectorLab
             string all="";foreach(var (seed,x,z) in from)
             {
                 var d=Begin(seed,x,z,spec:spec);Require(d.Life.PilotStarts(Can(d.Car),seed),"Does not start: "+d.Life.PilotSays);d.Step(180,()=>!d.Life.PilotOn);all+=" || "+d;
-                Require(d.Life.PilotOn,"Gave up: "+d.Life.PilotSays+all);Require(d.Touches==0&&d.Life.Fallen==d.Fallen,"Touches somebody"+all);Require(d.Reds==0,"Over a red light"+all);Require(d.Way>700&&d.Side<1.1&&d.LongestStand<75,all);
+                Require(d.Life.PilotOn,"Gave up: "+d.Life.PilotSays+all);Require(d.Touches==0&&d.Life.Fallen==d.Fallen,"Touches somebody"+all);Require(d.Reds==0,"Over a red light"+all);
+                // The longest red in the city lasts 92 s: who meets it comes less far.
+                Require(d.Way>(d.LongestStand<70?700:560)&&d.Side<1.1&&d.LongestStand<95,all);
             }
             Console.WriteLine("VECTOR LAB AUTOPILOT ROAD PASS | "+spec+all);
         });

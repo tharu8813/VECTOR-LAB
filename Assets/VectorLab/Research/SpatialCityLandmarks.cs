@@ -14,7 +14,9 @@ namespace VectorLab.Research
         private static void Named(CityBoard what,int side,float plane,float middle,float y,float wide)=>plates.Add((side,plane,middle,Base+y,wide,(int)what,true));
         private static void Landmark(SpatialCity.Block b,float x0,float x1,float z0,float z1)
         {
-            if(z1>300)Palace(x0,x1,z0,z1);else if(z0<-300)Terminal(x0,x1,z0,z1);else if(b.I0==24)CityHall(x0,x1,z0,z1);else Square_(x0,x1,z0,z1);
+            // As with the schools, the dice of the town go on as they did under the first landmarks, so that nothing else moves when one of these changes.
+            bool palace=z1>300,station=z0<-300,hall=b.I0==24;var kept=dice;for(int k=palace?959:station?17:hall?10:32;k>0;k--)kept.Next();dice=new Dice(4200+b.I0*10+b.J0);
+            try{if(palace)Palace(x0,x1,z0,z1);else if(station)Terminal(x0,x1,z0,z1);else if(hall)CityHall(x0,x1,z0,z1);else Square_(x0,x1,z0,z1);}finally{dice=kept;}
         }
         private static void Ground_(float x0,float x1,float z0,float z1,Part part,float y=.010f)=>sheets.Add((x0,x1,z0,z1,Base+y,part));
         private static void Pillar(float x,float z,float y0,float y1,float r,Part part,bool solid=true)
@@ -22,234 +24,18 @@ namespace VectorLab.Research
             bars.Add((new Vector3(x,Base+y0,z),new Vector3(x,Base+y1,z),r,r,part,10));if(solid)poles.Add(new StaticBoxContact(new Vector3(x-r,y0>2?Base+y0-.2f:-.5f,z-r),new Vector3(x+r,Base+Math.Min(y1,y0+3),z+r)));
         }
 
-        // ---- a roof of tiles, as on old houses ----
-
-        // Its slopes hang through and its corners rise; the ends are hipped below and upright above. "y" is the height of the eaves.
-        private static void Tiled(float x0,float x1,float z0,float z1,float y,float rise,float lift,bool open=true)
-        {
-            bool alongX=x1-x0>=z1-z0;float l=(alongX?x1-x0:z1-z0)*.5f,d=(alongX?z1-z0:x1-x0)*.5f,mx=(x0+x1)*.5f,mz=(z0+z1)*.5f;const float gable=.52f;const int nu=12,nv=6;
-            float H(float v)=>rise*(.62f*v+.38f*v*v);float L(float v)=>l-d*Math.Min(v,gable);
-            // Along the ridge from -1 to 1, up the slope from 0 to 1, and which slope.
-            Vector3 At(float u,float v,int s,bool end)
-            {
-                float a=end?s*L(v):u*L(v),c=end?u*d*(1-v):s*d*(1-v),bend=(float)Math.Pow(Math.Abs(u),5)*(1-v)*(1-v),o=bend*lift*.55f;a+=Math.Sign(a)*(end||Math.Abs(u)>.98f?o:0);c+=Math.Sign(c)*(!end||Math.Abs(u)>.98f?o:0);
-                return new Vector3(mx+(alongX?a:c),Base+y+H(v)+bend*lift,mz+(alongX?c:a));
-            }
-            void Slope_(int s,bool end)
-            {
-                float top=end?gable:1;for(int k=0;k<nv;k++)for(int i=0;i<nu;i++)
-                {
-                    float u0=-1+2f*i/nu,u1=-1+2f*(i+1)/nu,v0=top*k/nv,v1=top*(k+1)/nv;Vector3 p=At(u0,v0,s,end),q=At(u1,v0,s,end),r=At(u1,v1,s,end),t=At(u0,v1,s,end);var n=Vector3.Cross(q-p,t-p).normalized;if(n.y<0)n=n*-1;slopes.Add((p,q,r,t,n,Part.RoofTile));
-                    // Painted boards under the edge.
-                    if(k<2){var low=Vector3.up*-.16f;slopes.Add((p+low,q+low,r+low,t+low,n*-1,Part.Lacquer));}
-                }
-                // A pale edge where the tiles end.
-                for(int i=0;i<nu;i++){float u0=-1+2f*i/nu,u1=-1+2f*(i+1)/nu;Vector3 p=At(u0,0,s,end),q=At(u1,0,s,end);var low=Vector3.up*-.17f;var n=end?(alongX?new Vector3(s,0,0):new Vector3(0,0,s)):alongX?new Vector3(0,0,s):new Vector3(s,0,0);slopes.Add((p+low,p,q,q+low,n,Part.RoofGreen));}
-            }
-            foreach(int s in new[]{-1,1}){Slope_(s,false);Slope_(s,true);}
-            // The upright ends, and white ridges with an ornament at either end.
-            float g=L(1);foreach(int s in new[]{-1,1})
-            {
-                const int parts=4;for(int k=0;k<parts;k++)
-                {
-                    float v0=gable+(1-gable)*k/parts,v1=gable+(1-gable)*(k+1)/parts;Vector3 G(float v,int c){float a=s*(g-.35f),e=c*d*(1-v);return new Vector3(mx+(alongX?a:e),Base+y+H(v)-.05f,mz+(alongX?e:a));}
-                    slopes.Add((G(v0,-1),G(v0,1),G(v1,1),G(v1,-1),alongX?new Vector3(s,0,0):new Vector3(0,0,s),Part.Lacquer));
-                }
-                foreach(int c in new[]{-1,1})
-                {
-                    Vector3 last=default;for(int k=0;k<=6;k++){float v=gable*k/6;var p=At(c,v,s,true)+Vector3.up*.12f;if(k>0)bars.Add((last,p,.17f,.17f,Part.Trim,6));last=p;}
-                    var up=At(s,1,c,false);bars.Add((At(s,gable,c,false)+Vector3.up*.12f,up+Vector3.up*.1f,.17f,.17f,Part.Trim,6));
-                }
-                var tip=new Vector3(mx+(alongX?s*g:0),Base+y+rise,mz+(alongX?0:s*g));bits.Add((tip+Vector3.up*.55f,new Vector3(.55f,1.1f,.55f),Part.RoofTile));
-            }
-            bits.Add((new Vector3(mx,Base+y+rise+.2f,mz),alongX?new Vector3(g*2,.55f,.42f):new Vector3(.42f,.55f,g*2),Part.Trim));
-            if(open)Box(x0+1.4f,x1-1.4f,y-.55f,y-.30f,z0+1.4f,z1-1.4f,Part.RoofGreen);
-        }
-        // A house of wood: posts in red, walls or open sides between them, beams in green and the roof over it. Doors look to "face".
-        private static void Hanok(float x0,float x1,float z0,float z1,float from,float high,float rise,float over,bool walled,float bay=3.6f)
-        {
-            int nx=Math.Max(1,(int)Math.Round((x1-x0)/bay)),nz=Math.Max(1,(int)Math.Round((z1-z0)/bay));float top=from+high;
-            for(int i=0;i<=nx;i++)for(int k=0;k<=nz;k++){if(i>0&&i<nx&&k>0&&k<nz)continue;Pillar(x0+(x1-x0)*i/nx,z0+(z1-z0)*k/nz,from,top,.24f,Part.Lacquer,!walled);}
-            foreach(float z in new[]{z0,z1})Box(x0,x1,top-.75f,top,z-.2f,z+.2f,Part.RoofGreen);foreach(float x in new[]{x0,x1})Box(x-.2f,x+.2f,top-.75f,top,z0,z1,Part.RoofGreen);
-            // Brackets under the eaves, painted in turn.
-            for(int i=0;i<=nx*2;i++)foreach(int s in new[]{0,1}){float x=x0+(x1-x0)*i/(nx*2),z=s==0?z0-.55f:z1+.55f;Box(x-.17f,x+.17f,top-.05f,top+.5f,z-.55f,z+.55f,i%2==0?Part.RoofGreen:Part.LineYellow);}
-            for(int k=0;k<=nz*2;k++)foreach(int s in new[]{0,1}){float z=z0+(z1-z0)*k/(nz*2),x=s==0?x0-.55f:x1+.55f;Box(x-.55f,x+.55f,top-.05f,top+.5f,z-.17f,z+.17f,k%2==0?Part.RoofGreen:Part.LineYellow);}
-            if(walled)
-            {
-                Slab(x0+.12f,x1-.12f,from,top-.75f,z0+.12f,z1-.12f,Part.Wood,true);
-                // Lattice doors in front, plaster at the sides.
-                for(int i=0;i<nx;i++){float a=x0+(x1-x0)*i/nx+.34f,c=x0+(x1-x0)*(i+1)/nx-.34f;foreach(float z in new[]{z0+.10f,z1-.10f}){float o=z<(z0+z1)*.5f?-.03f:.03f;Box(a,c,from+.5f,top-1.1f,Math.Min(z,z+o),Math.Max(z,z+o),Part.LineYellow);for(int k=1;k<5;k++)Box(a+(c-a)*k/5-.03f,a+(c-a)*k/5+.03f,from+.5f,top-1.1f,Math.Min(z+o,z+2*o),Math.Max(z+o,z+2*o),Part.RoofGreen);Box(a,c,from,from+.5f,Math.Min(z,z+o*2),Math.Max(z,z+o*2),Part.Lacquer);}}
-                for(int k=0;k<nz;k++){float a=z0+(z1-z0)*k/nz+.3f,c=z0+(z1-z0)*(k+1)/nz-.3f;Box(x0+.04f,x0+.12f,from+.9f,top-1.0f,a,c,Part.Wall);Box(x1-.12f,x1-.04f,from+.9f,top-1.0f,a,c,Part.Wall);}
-            }
-            Tiled(x0-over,x1+over,z0-over,z1+over,top+.45f,rise,over*.42f);
-        }
-        // A wall of stone with tiles on it.
-        private static void OldWall(float x0,float x1,float z0,float z1,float high)
-        {
-            Slab(x0,x1,0,high*.42f,z0,z1,Part.WallGranite,true);Box(x0+.04f,x1-.04f,high*.42f,high,z0+.04f,z1-.04f,Part.Wall);bool alongX=x1-x0>z1-z0;float mx=(x0+x1)*.5f,mz=(z0+z1)*.5f,half=.75f,y=Base+high;
-            foreach(int s in new[]{-1,1})
-            {
-                Vector3 P(float a,float c,float up)=>alongX?new Vector3(a,y+up,mz+c):new Vector3(mx+c,y+up,a);float a0=alongX?x0:z0,a1=alongX?x1:z1;var n=(alongX?new Vector3(0,1,s*.75f):new Vector3(s*.75f,1,0)).normalized;slopes.Add((P(a0,s*half,-.12f),P(a1,s*half,-.12f),P(a1,0,.45f),P(a0,0,.45f),n,Part.RoofTile));
-                foreach(int e in new[]{0,1}){float a=e==0?a0:a1;slopes.Add((P(a,-half,-.12f),P(a,half,-.12f),P(a,0,.45f),P(a,0,.45f),alongX?new Vector3(e*2-1,0,0):new Vector3(0,0,e*2-1),Part.Wall));}
-            }
-            Box(alongX?x0:mx-.13f,alongX?x1:mx+.13f,high+.36f,high+.56f,alongX?mz-.13f:z0,alongX?mz+.13f:z1,Part.RoofTile);
-        }
-        // Rooms in a row under one roof round a court, open to the inside: posts and a wall behind.
-        private static void Gallery(float x0,float x1,float z0,float z1,int open)
-        {
-            const float high=3.6f;bool alongX=x1-x0>z1-z0;int n=Math.Max(1,(int)Math.Round((alongX?x1-x0:z1-z0)/3.8f));float back=open==0?x1:open==1?x0:open==2?z1:z0;
-            if(alongX)Slab(x0,x1,0,high,Math.Min(back,back+(open==2?-.3f:.3f)),Math.Max(back,back+(open==2?-.3f:.3f)),Part.Lacquer,true);else Slab(Math.Min(back,back+(open==0?-.3f:.3f)),Math.Max(back,back+(open==0?-.3f:.3f)),0,high,z0,z1,Part.Lacquer,true);
-            Ground_(x0,x1,z0,z1,Part.Cobbles,.02f);
-            for(int i=0;i<=n;i++){float t=i/(float)n;Pillar(alongX?x0+(x1-x0)*t:open==0?x0+.2f:x1-.2f,alongX?open==2?z0+.2f:z1-.2f:z0+(z1-z0)*t,0,high,.17f,Part.Lacquer);}
-            if(alongX)Box(x0,x1,high-.4f,high,open==2?z0:z1-.4f,open==2?z0+.4f:z1,Part.RoofGreen);else Box(open==0?x0:x1-.4f,open==0?x0+.4f:x1,high-.4f,high,z0,z1,Part.RoofGreen);
-            float y=Base+high,o=1.1f,mx=(x0+x1)*.5f,mz=(z0+z1)*.5f,half=(alongX?z1-z0:x1-x0)*.5f+o,a0=alongX?x0:z0,a1=alongX?x1:z1;foreach(int s in new[]{-1,1})
-            {
-                Vector3 P(float a,float c,float up)=>alongX?new Vector3(a,y+up,mz+c):new Vector3(mx+c,y+up,a);var way=(alongX?new Vector3(0,1,s*.5f):new Vector3(s*.5f,1,0)).normalized;slopes.Add((P(a0,s*half,0),P(a1,s*half,0),P(a1,0,half*.52f),P(a0,0,half*.52f),way,Part.RoofTile));slopes.Add((P(a0,s*half,-.12f),P(a1,s*half,-.12f),P(a1,0,half*.52f-.12f),P(a0,0,half*.52f-.12f),way*-1,Part.Lacquer));
-                foreach(int e in new[]{0,1}){float a=e==0?a0:a1;if(s>0)slopes.Add((P(a,-half,0),P(a,half,0),P(a,0,half*.52f),P(a,0,half*.52f),alongX?new Vector3(e*2-1,0,0):new Vector3(0,0,e*2-1),Part.Wall));}
-            }
-            Box(alongX?x0:mx-.2f,alongX?x1:mx+.2f,high+half*.52f-.1f,high+half*.52f+.35f,alongX?mz-.2f:z0,alongX?mz+.2f:z1,Part.Trim);
-        }
-        private static void Steps(float x0,float x1,float z,int way,float high,int count,Part part){for(int k=0;k<count;k++){float a=z+way*(count-k-1)*.34f,c=z+way*(count-k)*.34f;Slab(x0,x1,0,high*(k+1)/count,Math.Min(a,c),Math.Max(a,c),part,true);}}
-
-        // ---- the palace ----
-
-        private static void Palace(float x0,float x1,float z0,float z1)
-        {
-            float m=(float)SpatialCity.RoadX[25],gate=z0+21;Ground_(x0,x1,z0,z1,Part.Sand,.006f);Ground_(x0,x1,z0,gate-6.5f,Part.Pavement,.012f);
-            // The wall round all of it, with a watch tower at the south eastern corner.
-            float w0=x0+2,w1=x1-2,s=gate,n=z1-2.5f;const float t=1.0f,high=4.6f;OldWall(w0,m-18.5f,s-t*.5f,s+t*.5f,high);OldWall(m+18.5f,w1,s-t*.5f,s+t*.5f,high);OldWall(w0-t*.5f,w0+t*.5f,s+t*.5f,n,high);OldWall(w1-t*.5f,w1+t*.5f,s+t*.5f,n,high);OldWall(w0+t*.5f,w1-t*.5f,n-t*.5f,n+t*.5f,high);
-            Slab(w1-9,w1-1.6f,0,4.2f,s-11.5f,s-4,Part.WallGranite,true);Hanok(w1-7.7f,w1-2.9f,s-10.2f,s-5.3f,4.2f,2.8f,2.2f,1.4f,false,2.4f);
-            // The great gate: three arches through a base of stone, a house of two storeys on it.
-            const float half=18,deep=6.4f,stone=7.2f;float g0=gate-deep,g1=gate+deep;foreach(var (a,c) in new[]{(-half,-10.6f),(-6.4f,-3.0f),(3.0f,6.4f),(10.6f,half)})Slab(m+a,m+c,0,stone,g0,g1,Part.WallGranite,true);
-            foreach(var (a,c,top) in new[]{(-10.6f,-6.4f,4.2f),(-3f,3f,5.2f),(6.4f,10.6f,4.2f)})
-            {
-                Box(m+a,m+c,top,stone,g0,g1,Part.WallGranite);float r=(c-a)*.5f,mid=m+(a+c)*.5f;const int parts=8;for(int k=0;k<parts;k++){double t0=Math.PI*k/parts,t1=Math.PI*(k+1)/parts;float p0=mid-(float)Math.Cos(t0)*r,p1=mid-(float)Math.Cos(t1)*r,low=top-r*.45f+(float)Math.Min(Math.Sin(t0),Math.Sin(t1))*r*.45f;if(top-low>.02f)Box(p0,p1,low,top,g0+.02f,g1-.02f,Part.WallGranite);}
-                // Leaves of the gate, open.
-                foreach(int e in new[]{-1,1})Slab(mid+e*r-e*.05f-.08f,mid+e*r-e*.05f+.08f,0,top-.9f,gate,gate+r,Part.Lacquer,false);
-            }
-            Box(m-half-.3f,m+half+.3f,stone,stone+.4f,g0-.3f,g1+.3f,Part.Trim);foreach(float z in new[]{g0,g1})for(float x=m-half;x<m+half;x+=2.4f)Box(x+.15f,x+2.1f,stone+.4f,stone+1.3f,z-.2f,z+.2f,Part.WallGranite);foreach(float x in new[]{m-half,m+half})Box(x-.2f,x+.2f,stone+.4f,stone+1.3f,g0,g1,Part.WallGranite);
-            Hanok(m-12.6f,m+12.6f,gate-4.0f,gate+4.0f,stone+.4f,4.2f,2.7f,2.6f,false,4.2f);Box(m-10.4f,m+10.4f,stone+4.6f,stone+7.6f,gate-2.9f,gate+2.9f,Part.Lacquer);Hanok(m-10.4f,m+10.4f,gate-2.9f,gate+2.9f,stone+7.0f,2.6f,4.4f,2.7f,false,4.16f);
-            Box(m-2.9f,m+2.9f,stone+7.2f,stone+8.9f,gate-3.5f,gate-3.2f,Part.Dark);Named(CityBoard.Gate,2,gate-3.52f,m,stone+8.05f,5.4f);
-            // Two beasts of stone keep watch before it.
-            foreach(int i in new[]{-1,1}){float x=m+i*22;float z=g0-3;Slab(x-1.1f,x+1.1f,0,1.3f,z-1.6f,z+1.6f,Part.WallGranite,true);Box(x-.75f,x+.75f,1.3f,2.3f,z-1.1f,z+1.1f,Part.Trim);Box(x-.65f,x+.65f,2.0f,3.3f,z-1.35f,z-.15f,Part.Trim);Box(x-.5f,x+.5f,2.5f,3.0f,z-1.6f,z-1.3f,Part.Trim);}
-            // The way of the king: stone slabs from gate to gate.
-            float second=gate+48,court=second+13,far=z1-72;Ground_(m-4.6f,m+4.6f,g1,second-5,Part.WallGranite,.018f);Ground_(m-1.6f,m+1.6f,g1,second-5,Part.Cobbles,.03f);
-            // The second gate, and halls to either side that shut the inner courts off.
-            Slab(m-13,m-7.0f,0,.9f,second-5.4f,second+5.4f,Part.WallGranite,true);Slab(m+7.0f,m+13,0,.9f,second-5.4f,second+5.4f,Part.WallGranite,true);
-            {
-                foreach(float x in new[]{-12f,-7.6f,-3.6f,3.6f,7.6f,12f})foreach(float z in new[]{-4f,0f,4f})Pillar(m+x,second+z,Math.Abs(x)>7?.9f:0,6.0f,.27f,Part.Lacquer);foreach(int i in new[]{-1,1})Slab(m+i*9.8f-2.2f,m+i*9.8f+2.2f,.9f,5.2f,second-.15f,second+.15f,Part.Lacquer,true);
-                foreach(float z in new[]{-4f,4f})Box(m-12,m+12,5.3f,6,second+z-.2f,second+z+.2f,Part.RoofGreen);for(int i=0;i<=12;i++)foreach(int e in new[]{-1,1})Box(m-12+i*2-.17f,m-12+i*2+.17f,5.95f,6.5f,second+e*4.5f-.55f,second+e*4.5f+.55f,i%2==0?Part.RoofGreen:Part.LineYellow);Tiled(m-14.8f,m+14.8f,second-6.8f,second+6.8f,6.5f,4.3f,1.2f);
-                Box(m-1.9f,m+1.9f,4.7f,5.7f,second-4.42f,second-4.22f,Part.Dark);Named(CityBoard.SecondGate,2,second-4.44f,m,5.2f,3.4f);
-            }
-            float c0=m-52,c1=m+52;Gallery(c0,m-14.6f,second-3,second+3,3);Gallery(m+14.6f,c1,second-3,second+3,3);Gallery(c0,c0+6,second+3,far,1);Gallery(c1-6,c1,second+3,far,0);Gallery(c0,m-9,far,far+6,2);Gallery(m+9,c1,far,far+6,2);
-            // The court with its rough slabs, stones for the ranks along the way, and the throne hall on two terraces.
-            Ground_(c0+6,c1-6,second+5.4f,far,Part.WallGranite,.014f);float hall=far-34,ter=hall-26;Ground_(m-2.2f,m+2.2f,second+5.4f,ter,Part.Cobbles,.026f);for(int k=0;k<9;k++)foreach(int i in new[]{-1,1}){float z=second+14+k*3.6f;if(z<ter-4)Slab(m+i*4.2f-.22f,m+i*4.2f+.22f,0,.95f,z-.12f,z+.12f,Part.Trim,true);}
-            for(int k=0;k<2;k++){float e=(1-k)*3.2f;Slab(m-24-e,m+24+e,0,1.25f*(k+1),hall-17-e,hall+15+e,Part.WallGranite,true);float y=1.25f*(k+1);foreach(float z in new[]{hall-17-e+.2f,hall+15+e-.2f}){Box(m-24-e,m-4.4f,y+.65f,y+.8f,z-.1f,z+.1f,Part.Trim);Box(m+4.4f,m+24+e,y+.65f,y+.8f,z-.1f,z+.1f,Part.Trim);for(float x=5.0f;x<24+e;x+=2.7f)foreach(int i in new[]{-1,1})Box(m+i*x-.14f,m+i*x+.14f,y,y+1.05f,z-.14f,z+.14f,Part.Trim);}foreach(float x in new[]{m-24-e+.2f,m+24+e-.2f}){Box(x-.1f,x+.1f,y+.65f,y+.8f,hall-17-e,hall+15+e,Part.Trim);for(float z=hall-17-e;z<hall+15+e;z+=2.7f)Box(x-.14f,x+.14f,y,y+1.05f,z-.14f,z+.14f,Part.Trim);}}
-            Steps(m-3.6f,m+3.6f,hall-20.2f,-1,1.25f,6,Part.WallGranite);for(int k=0;k<6;k++)Slab(m-3.6f,m+3.6f,1.25f,1.25f+1.25f*(k+1)/6,hall-17-(6-k)*.34f,hall-17-(5-k)*.34f,Part.WallGranite,true);
-            Slab(m-16.5f,m+16.5f,2.5f,3.3f,hall-11.5f,hall+11.5f,Part.WallGranite,true);Hanok(m-15,m+15,hall-10.2f,hall+10.2f,3.3f,6.2f,3.6f,3.4f,true,4.4f);Box(m-11.4f,m+11.4f,9.8f,13.8f,hall-6.8f,hall+6.8f,Part.Lacquer);Hanok(m-11.4f,m+11.4f,hall-6.8f,hall+6.8f,13.0f,3.4f,6.8f,3.4f,false,3.8f);
-            Box(m-2.7f,m+2.7f,13.4f,14.8f,hall-7.6f,hall-7.3f,Part.Dark);Named(CityBoard.Throne,2,hall-7.62f,m,14.1f,5);foreach(int i in new[]{-1,1}){var urn=new Vector3(m+i*18.4f,Base+2.5f,hall-14);bars.Add((urn,urn+Vector3.up*.7f,.5f,.75f,Part.Dark,12));bars.Add((urn+Vector3.up*.7f,urn+Vector3.up*1.3f,.75f,.4f,Part.Dark,12));}
-            // Behind it the houses where the king worked and slept.
-            float inner=far+20;foreach(var (x,z,w,d) in new[]{(0f,0f,17f,9f),(-24f,0f,11f,7.5f),(24f,0f,11f,7.5f),(0f,26f,24f,9f),(-34f,27f,13f,8f),(34f,27f,13f,8f)}){float a=m+x,e=inner+z;if(e+d*.5f+4>n)continue;Slab(a-w*.5f-1.4f,a+w*.5f+1.4f,0,.9f,e-d*.5f-1.4f,e+d*.5f+1.4f,Part.WallGranite,true);Hanok(a-w*.5f,a+w*.5f,e-d*.5f,e+d*.5f,.9f,3.3f,3.4f,1.7f,true,3.2f);}
-            // The pavilion on the pond in the west.
-            float px=m-80,pz=far-10,pw=22,pd=34;Slab(px-pw-.8f,px-pw,0,.55f,pz-pd-.8f,pz+pd+.8f,Part.WallGranite,true);Slab(px+pw,px+pw+.8f,0,.55f,pz-pd-.8f,pz+pd+.8f,Part.WallGranite,true);Slab(px-pw,px+pw,0,.55f,pz-pd-.8f,pz-pd,Part.WallGranite,true);Slab(px-pw,px+pw,0,.55f,pz+pd,pz+pd+.8f,Part.WallGranite,true);
-            Ground_(px-pw,px+pw,pz-pd,pz+pd,Part.Water,.12f);Slab(px-11,px+13,0,.95f,pz-19,pz+15,Part.WallGranite,true);for(int i=0;i<5;i++)for(int k=0;k<7;k++){bool rim=i==0||i==4||k==0||k==6;float x=px-9+i*4.75f,z=pz-17+k*4.9f;if(rim)Slab(x-.42f,x+.42f,.95f,5,z-.42f,z+.42f,Part.Trim,true);else Pillar(x,z,.95f,5,.4f,Part.Trim);}
-            Box(px-9.8f,px+10.8f,5,5.5f,pz-17.8f,pz+13.2f,Part.Lacquer);Hanok(px-9,px+10,pz-17,pz+12.4f,5.5f,4,7.4f,3,false,4.8f);Named(CityBoard.Pavilion,1,px+11.4f,pz-2.3f,9.3f,3.2f);Box(px+11.1f,px+11.38f,8.8f,9.8f,pz-4.1f,pz-.5f,Part.Dark);
-            // Old trees in the gardens to both sides.
-            for(int k=0;k<420;k++)
-            {
-                float x=dice.Range(w0+4,w1-4),z=dice.Range(gate+6,n-4);if(x>c0-4&&x<c1+4&&z>second-6&&z<far+9||Math.Abs(x-m)<26&&z<second||Math.Abs(x-m)<46&&z>far||Math.Abs(x-px)<pw+4&&Math.Abs(z-pz)<pd+4||!Room(x,z,6.5f))continue;Plant(x,z,dice.Range(6,11));
-            }
-            for(int k=0;k<6;k++)foreach(int i in new[]{-1,1})Bench(m+i*14,g1+6+k*5.5f,i);
-        }
-
-        // ---- the city hall and its lawn ----
-
-        private static void CityHall(float x0,float x1,float z0,float z1)
-        {
-            Ground_(x0,x1,z0,z1,Part.Pavement,.004f);float mx=x1-37;
-            // The round lawn, cut from strips, with a ring of slabs around it.
-            float lz=z0+33,rx=33,rz=29;const int strips=48;for(int k=0;k<strips;k++){float a=-rz+2*rz*k/strips,c=a+2*rz/strips,mid=(a+c)*.5f,w=rx*(float)Math.Sqrt(Math.Max(0,1-mid*mid/(rz*rz)));Ground_(mx-w,mx+w,lz+a,lz+c,Part.Grass,.020f);float o=(rx+2)*(float)Math.Sqrt(Math.Max(0,1-mid*mid/((rz+2)*(rz+2))));Ground_(mx-o,mx-w,lz+a,lz+c,Part.WallGranite,.016f);Ground_(mx+w,mx+o,lz+a,lz+c,Part.WallGranite,.016f);}
-            for(int k=0;k<30;k++){double t=2*Math.PI*k/30;float x=mx+(rx+3.4f)*(float)Math.Cos(t),z=lz+(rz+3.4f)*(float)Math.Sin(t);if(k%3==0&&x>x0+1&&x<x1-1&&z>z0+1)Plant(x,z,dice.Range(5,7));}
-            Pool(x1-9,z0+7,4.2f);foreach(int i in new[]{-1,1})for(int k=0;k<3;k++)Bench(mx+(i-.3f)*16+k*2.4f,z0+2.2f,1,false);
-            // The old city hall of stone, the library today: a middle with a clock, wings with tall windows.
-            float o0=lz+rz+6,o1=o0+13,w0=mx-37,w1=mx+37;var old=House(w0,w1,o0,o1,4,Style.Office,0,0);Slab(w0-.3f,w1+.3f,0,3.4f,o0-.3f,o1,Part.WallGranite,true);Box(w0-.4f,w1+.4f,old.Top-Base-.3f,old.Top-Base+.9f,o0-.5f,o1+.2f,Part.Trim);
-            for(float x=w0+1.2f;x<w1;x+=3.1f)if(Math.Abs(x-mx)>7)Box(x-.28f,x+.28f,3.4f,old.Top-Base-.3f,o0-.42f,o0,Part.Trim);float top=old.Top-Base;
-            Slab(mx-6.5f,mx+6.5f,0,top+4,o0-2.2f,o0+7,Part.Trim,true);Box(mx-7,mx+7,top+4,top+4.7f,o0-2.7f,o0+7.4f,Part.WallGranite);Box(mx-4.2f,mx+4.2f,top+4.7f,top+8.2f,o0-1.2f,o0+5.5f,Part.Trim);hips.Add((mx-4.7f,mx+4.7f,o0-1.7f,o0+6,Base+top+8.2f,3.2f,Part.RoofGreen));
-            for(int k=0;k<3;k++){float x=mx-3.6f+k*3.6f;Box(x-1.1f,x+1.1f,0,3.6f,o0-2.28f,o0-2.2f,Part.Dark);Box(x-.9f,x+.9f,5,top+2.2f,o0-2.28f,o0-2.2f,Part.Panel);}
-            Clock(mx,o0-1.26f,top+6.5f,1.25f);Named(CityBoard.Library,2,o0-2.3f,mx,4.35f,4.4f);foreach(int i in new[]{-1,1}){var f=new Vector3(mx+i*2.6f,Base+top+8.2f,o0-1);bars.Add((f,f+Vector3.up*5,.05f,.04f,Part.Metal,6));}
-            // The new one behind it: a wave of glass that leans over the old roof.
-            float back=z1-1,wing=39;var profile=new[]{(o1+7f,0f),(o1+6.2f,7f),(o1+4.6f,14f),(o1+2.2f,21f),(o1-1f,28f),(o1-3.6f,34f),(o1-4.4f,38.5f),(o1-3.2f,42f),(o1+.6f,44.6f),(o1+7f,45.4f),(o1+15f,44f),(back-2,40f),(back,34f),(back,0f)};
-            const int cuts=13;for(int k=0;k+1<profile.Length;k++)for(int i=0;i<cuts;i++)
-            {
-                float a=mx-wing+2*wing*i/cuts,c=mx-wing+2*wing*(i+1)/cuts;Vector3 P(float x,int j){float u=(x-mx)/wing,sway=profile[j].Item2/45f*2.2f*(float)Math.Sin(u*3.1f+.6f);return new Vector3(x,Base+profile[j].Item2*(1-.10f*u*u),Math.Min(back,profile[j].Item1+(j<9?sway:0)));}
-                Vector3 p=P(a,k),q=P(c,k),r=P(c,k+1),t=P(a,k+1);var n=Vector3.Cross(q-p,t-p).normalized;var middle=new Vector3(mx,Base+20,(o1+back)*.5f+4);if(Vector3.Dot(n,(p+r)*.5f-middle)<0)n=n*-1;slopes.Add((p,q,r,t,n,Part.TowerGlazing));
-                if(k<12){bars.Add((p+n*.05f,t+n*.05f,.09f,.09f,Part.Metal,4));bars.Add((p+n*.05f,q+n*.05f,.07f,.07f,Part.Metal,4));}
-            }
-            foreach(int i in new[]{-1,1})
-            {
-                // Its ends, closed by glass from the middle out.
-                Vector3 E(int j){float u=i,sway=profile[j].Item2/45f*2.2f*(float)Math.Sin(u*3.1f+.6f);return new Vector3(mx+i*wing,Base+profile[j].Item2*(1-.10f),Math.Min(back,profile[j].Item1+(j<9?sway:0)));}var c=new Vector3(mx+i*wing,Base+16,(o1+back)*.5f+5);for(int k=0;k+1<profile.Length;k++)slopes.Add((c,E(k),E(k+1),E(k+1),new Vector3(i,0,0),Part.TowerGlazing));
-            }
-            poles.Add(new StaticBoxContact(new Vector3(mx-wing,-.5f,o1+5.2f),new Vector3(mx+wing,Base+44,back)));
-            Box(mx-6,mx+6,3.2f,3.5f,back,back+.9f,Part.Trim);Named(CityBoard.Hall,3,back+.12f,mx,6,9);Box(mx-4.7f,mx+4.7f,4.8f,7.2f,back,back+.1f,Part.Dark);Named(CityBoard.Lawn,2,z0+.44f,x0+7,1.15f,4);Slab(x0+4.8f,x0+9.2f,0,1.75f,z0+.46f,z0+.9f,Part.Trim,true);
-        }
-        private static void Clock(float x,float plane,float y,float r)
-        {
-            var c=new Vector3(x,Base+y,plane);bars.Add((c,c-Vector3.forward*.08f,r+.12f,r+.12f,Part.Dark,24));bars.Add((c-Vector3.forward*.08f,c-Vector3.forward*.10f,r,r,Part.Trim,24));bits.Add((c+new Vector3(0,r*.36f,-.12f),new Vector3(r*.09f,r*.76f,.03f),Part.Dark));bits.Add((c+new Vector3(r*.25f,0,-.12f),new Vector3(r*.54f,r*.1f,.03f),Part.Dark));
-        }
-
-        // ---- the square before the palace ----
-
-        private static void Square_(float x0,float x1,float z0,float z1)
-        {
-            float s1=x0+36,mx=x0+17;Ground_(x0,x1,z0,z1,Part.Pavement,.004f);Ground_(x0,s1,z0,z1,Part.WallGranite,.008f);for(float z=z0+4;z<z1;z+=8)Ground_(x0+1,s1-1,z,z+.3f,Part.Dark,.012f);
-            // The king on his throne, in gold, on a wide base.
-            float kz=z1-45;Slab(mx-6,mx+6,0,.5f,kz-6,kz+6,Part.WallGranite,true);Slab(mx-4,mx+4,.5f,4.4f,kz-3.6f,kz+3.6f,Part.Trim,true);Box(mx-4.3f,mx+4.3f,4.4f,4.9f,kz-3.9f,kz+3.9f,Part.WallGranite);Named(CityBoard.King,2,kz-3.62f,mx,2.6f,5);
-            const Part gold=Part.LineYellow;Box(mx-1.9f,mx+1.9f,4.9f,6.6f,kz-1.4f,kz+1.6f,gold);Box(mx-1.7f,mx+1.7f,6.6f,9.6f,kz+.9f,kz+1.7f,gold);{var hip=new Vector3(mx,Base+6.5f,kz);bars.Add((hip,hip+Vector3.up*2.3f,1.35f,.95f,gold,14));bars.Add((hip+Vector3.up*2.3f,hip+Vector3.up*2.9f,.95f,.34f,gold,14));bars.Add((hip+Vector3.up*2.75f,hip+Vector3.up*3.7f,.44f,.42f,gold,14));bars.Add((hip+Vector3.up*3.65f,hip+Vector3.up*4.1f,.47f,.33f,gold,14));bars.Add((hip+Vector3.up*3.95f,hip+Vector3.up*4.4f,.26f,.22f,gold,10));bars.Add((hip+Vector3.up*2.0f+Vector3.right*.95f,hip+Vector3.up*2.0f+new Vector3(1.6f,.5f,-.9f),.3f,.2f,gold,8));bars.Add((hip+Vector3.up*2.0f+Vector3.left*.95f,hip+new Vector3(-1.05f,1.0f,-1.2f),.3f,.2f,gold,8));foreach(int i in new[]{-1,1}){bars.Add((hip+new Vector3(i*.65f,.2f,-.2f),hip+new Vector3(i*.8f,.1f,-1.7f),.55f,.45f,gold,10));bars.Add((hip+new Vector3(i*.8f,.1f,-1.7f),hip+new Vector3(i*.8f,-1.55f,-1.8f),.45f,.4f,gold,10));}Box(mx-1.5f,mx-.6f,7.5f,8.2f,kz-1.5f,kz-1.1f,gold);}
-            // The admiral stands high over a field of fountains.
-            float az=z0+24;Slab(mx-3.4f,mx+3.4f,0,.6f,az-3.4f,az+3.4f,Part.WallGranite,true);Slab(mx-1.9f,mx+1.9f,.6f,9.6f,az-1.9f,az+1.9f,Part.Trim,true);Box(mx-2.4f,mx+2.4f,9.6f,10.2f,az-2.4f,az+2.4f,Part.WallGranite);Named(CityBoard.Admiral,2,az-1.92f,mx,7,3.4f);
-            {var f=new Vector3(mx,Base+10.2f,az);const Part bronze=Part.Dark;foreach(int i in new[]{-1,1})bars.Add((f+new Vector3(i*.42f,0,0),f+new Vector3(i*.36f,2.4f,0),.36f,.44f,bronze,10));bars.Add((f+Vector3.up*1.5f,f+Vector3.up*4.5f,1.05f,.8f,bronze,14));bars.Add((f+Vector3.up*4.4f,f+Vector3.up*4.9f,.8f,.3f,bronze,12));bars.Add((f+Vector3.up*4.8f,f+Vector3.up*5.7f,.38f,.36f,bronze,12));bars.Add((f+Vector3.up*5.55f,f+Vector3.up*6.5f,.5f,.06f,bronze,12));bars.Add((f+new Vector3(.95f,4.1f,0),f+new Vector3(1.15f,2.3f,-.35f),.28f,.2f,bronze,8));bars.Add((f+new Vector3(-.95f,4.1f,0),f+new Vector3(-1.2f,2.7f,-.2f),.28f,.2f,bronze,8));bars.Add((f+new Vector3(1.2f,3.0f,-.4f),f+new Vector3(1.2f,.1f,-.6f),.07f,.05f,bronze,6));}
-            Ground_(mx-9,mx+9,az-19,az-5,Part.Cobbles,.016f);for(int i=0;i<7;i++)for(int k=0;k<5;k++){var p=new Vector3(mx-7.5f+i*2.5f,Base,az-17+k*2.6f);float high=1.2f+((i*3+k*5)%4)*.45f;bars.Add((p,p+Vector3.up*high,.05f,.02f,Part.Panel,5));}
-            // Beds and trees to both sides, benches between them.
-            for(float z=z0+6;z<z1-4;z+=9){foreach(float x in new[]{x0+3,s1-3})if(Math.Abs(z-az)>5&&Math.Abs(z-kz)>7||x>mx+10||x<mx-10)Planter(x,z,false);}for(int k=0;k<7;k++)Bench(s1-6,z0+10+k*17,-1);
-            // The theatre with its tall columns, and an office on either side of it.
-            float t0=(z0+z1)*.5f-26,t1=t0+52,front=s1+9;Slab(front-5,x1-1,0,2.2f,t0,t1,Part.WallGranite,true);for(int k=0;k<7;k++)Slab(front-5-(7-k)*.36f,front-5-(6-k)*.36f,0,2.2f*(k+1)/8,t0+4,t1-4,Part.WallGranite,true);
-            Slab(front+1.5f,x1-1.5f,2.2f,19,t0+1,t1-1,Part.Trim,true);for(int k=0;k<=8;k++){float z=t0+2+k*(t1-t0-4)/8;Slab(front-3.2f,front-2.0f,2.2f,19,z-.55f,z+.55f,Part.Trim,true);}Box(front-4.4f,x1-1,19,21.6f,t0-.6f,t1+.6f,Part.Trim);Box(front-4.9f,x1-.8f,21.6f,22.3f,t0-1,t1+1,Part.WallGranite);for(int k=0;k<8;k++){float z=t0+2+(k+.5f)*(t1-t0-4)/8;Box(front+1.44f,front+1.5f,2.8f,9.2f,z-2,z+2,Part.Panel);Box(front+1.42f,front+1.5f,10.4f,17.6f,z-1.6f,z+1.6f,Part.Dark);}
-            Named(CityBoard.Theatre,0,front-4.42f,(t0+t1)*.5f,20.3f,9);
-            {var h=House(s1+4,x1-1,z0+2,t0-7,21,Style.Glass,1|8,0);h.Shape=Shape.Tower;Crown(h,21);h=House(s1+4,x1-1,t1+7,z1-2,16,Style.Office,1|4,0);h.Shape=Shape.Tower;Crown(h,16);}
-            Slab(x0+4.8f,x0+9.2f,0,1.75f,z0+.46f,z0+.9f,Part.Trim,true);Named(CityBoard.Square,2,z0+.44f,x0+7,1.15f,4);
-        }
-
         // ---- the great station ----
 
         private static void Terminal(float x0,float x1,float z0,float z1)
         {
-            float plaza=x1-46;Ground_(x0,x1,z0,z1,Part.Yard,.004f);Ground_(plaza,x1,z0,z1,Part.WallGranite,.010f);for(float z=z0+6;z<z1;z+=12)Ground_(plaza,x1,z,z+.35f,Part.Dark,.014f);
-            // The old station: brick and pale stone, a dome over the middle and a clock over the way in.
-            float o0=z0+6,o1=o0+66,front=plaza-1,back=front-24,mz=(o0+o1)*.5f;var brick=Part.WallRedBrick;
-            Slab(back,front,0,1.1f,o0,o1,Part.WallGranite,true);Slab(back+.4f,front-.4f,1.1f,12.2f,o0+.4f,o1-.4f,brick,true);foreach(float y in new[]{1.1f,6.4f,11.4f})Box(back+.2f,front-.2f,y,y+.55f,o0+.2f,o1-.2f,Part.Trim);
-            for(float z=o0+3.4f;z<o1-2;z+=4.2f)if(Math.Abs(z-mz)>11)foreach(float x in new[]{front-.42f,back+.3f}){Box(x,x+.12f,2.3f,5.8f,z-.95f,z+.95f,Part.Dark);Box(x-.02f,x+.16f,5.8f,6.2f,z-1.2f,z+1.2f,Part.Trim);Box(x,x+.12f,7.4f,10.7f,z-.85f,z+.85f,Part.Dark);Box(x-.02f,x+.16f,10.7f,11.0f,z-1.1f,z+1.1f,Part.Trim);foreach(int i in new[]{-1,1})Box(x-.02f,x+.15f,2.0f,11,z+i*1.75f-.18f,z+i*1.75f+.18f,Part.Trim);}
-            // Steep roofs of slate over the wings, taller houses at the ends.
-            hips.Add((back+.2f,front-.2f,o0+9,o1-9,Base+12.2f,3.4f,Part.RoofGreen));foreach(float z in new[]{o0+4.6f,o1-4.6f}){Slab(back+.1f,front+.5f,1.1f,14.2f,z-4.6f,z+4.6f,brick,true);Box(back-.1f,front+.7f,14.2f,14.8f,z-4.9f,z+4.9f,Part.Trim);hips.Add((back-.1f,front+.7f,z-4.9f,z+4.9f,Base+14.8f,3.4f,Part.RoofGreen));Box(front+.5f,front+.58f,2.2f,6,z-1.6f,z+1.6f,Part.Dark);Box(front+.5f,front+.58f,7.6f,12.2f,z-1.6f,z+1.6f,Part.Dark);}
-            // The middle with its great round window.
-            Slab(back+2,front+2.2f,0,16.4f,mz-10.5f,mz+10.5f,brick,true);foreach(int i in new[]{-1,1}){Slab(front+2.0f,front+3.0f,0,17.2f,mz+i*9.2f-1.5f,mz+i*9.2f+1.5f,Part.Trim,true);hips.Add((front-1.4f,front+3.2f,mz+i*9.2f-2,mz+i*9.2f+2,Base+17.2f,2.6f,Part.RoofGreen));}
-            Box(front+1.9f,front+2.6f,16,16.9f,mz-10.8f,mz+10.8f,Part.Trim);{const int parts=14;const float r=6.4f;for(int k=0;k<parts;k++){double t0=Math.PI*k/parts,t1=Math.PI*(k+1)/parts;float a=mz-(float)Math.Cos(t0)*r,c=mz-(float)Math.Cos(t1)*r,y=(float)Math.Min(Math.Sin(t0),Math.Sin(t1))*r;if(y>.05f)Box(front+2.2f,front+2.3f,7.2f,7.2f+y,a,c,Part.Panel);var p=new Vector3(front+2.35f,Base+7.2f+(float)Math.Sin(t0)*r,a);var q=new Vector3(front+2.35f,Base+7.2f+(float)Math.Sin(t1)*r,c);bars.Add((p,q,.3f,.3f,Part.Trim,6));}for(int k=1;k<6;k++)Box(front+2.3f,front+2.42f,7.2f,7.2f+(float)Math.Sqrt(r*r-(k-3)*(k-3)*4.2f),mz+(k-3)*2.05f-.09f,mz+(k-3)*2.05f+.09f,Part.Trim);}
-            for(int k=0;k<3;k++){float z=mz-4.4f+k*4.4f;Box(front+2.2f,front+2.3f,1.2f,5.2f,z-1.5f,z+1.5f,Part.Dark);}Box(front+2.2f,front+5.6f,5.6f,5.95f,mz-8,mz+8,Part.RoofGreen);foreach(int i in new[]{-1,1})Pillar(front+5,mz+i*6.8f,0,5.6f,.2f,Part.Trim);
-            {
-                // The dome: a drum with eight sides, a round roof of copper and a lantern on it.
-                var c=new Vector3((front+back)*.5f+3,Base+16.4f,mz);bars.Add((c,c+Vector3.up*3.2f,8,8,Part.Trim,16));for(int k=0;k<16;k++){double t=2*Math.PI*k/16;var p=c+new Vector3((float)Math.Cos(t)*8.02f,0,(float)Math.Sin(t)*8.02f);bars.Add((p+Vector3.up*.6f,p+Vector3.up*2.6f,.42f,.42f,Part.Dark,6));}
-                float last=8.5f,at=3.2f;for(int k=1;k<=8;k++){double t=Math.PI*.5*k/8;float r=8.5f*(float)Math.Cos(t),y=3.2f+7.4f*(float)Math.Sin(t);bars.Add((c+Vector3.up*at,c+Vector3.up*y,last,Math.Max(.9f,r),Part.RoofGreen,24));last=Math.Max(.9f,r);at=y;}
-                bars.Add((c+Vector3.up*10.4f,c+Vector3.up*12.6f,1.1f,1.0f,Part.Trim,12));bars.Add((c+Vector3.up*12.6f,c+Vector3.up*14.6f,1.2f,.05f,Part.RoofGreen,12));
-            }
-            {var c=new Vector3(front+2.36f,Base+15.1f,mz);bars.Add((c,c+Vector3.right*.12f,1.15f,1.15f,Part.Dark,24));bars.Add((c+Vector3.right*.12f,c+Vector3.right*.15f,1.0f,1.0f,Part.Trim,24));bits.Add((c+new Vector3(.17f,.36f,0),new Vector3(.03f,.72f,.09f),Part.Dark));bits.Add((c+new Vector3(.17f,0,.24f),new Vector3(.03f,.1f,.5f),Part.Dark));}
-            Named(CityBoard.OldStation,1,front+3.02f+2.6f,mz,5.77f+.9f,7);Box(front+5.4f,front+5.6f,5.95f,7.6f,mz-3.6f,mz+3.6f,Part.Dark);
-            // The new one: glass under a roof that swings up over the square, carried by slanting posts.
-            float n0=o1+9,n1=z1-3,f=plaza+2,b0=x0+66,nz=(n0+n1)*.5f;Slab(plaza-34,f-5,0,17,n0+3,n1-3,Part.Dark,true);
-            foreach(var (sx,wx,a0,a1) in new[]{(f-5,1f,n0+3,n1-3)}){for(float z=a0;z<a1-.1f;z+=3.4f){float e=Math.Min(a1,z+3.4f);slopes.Add((new Vector3(sx+.05f,Base,z),new Vector3(sx+.05f,Base,e),new Vector3(sx+.05f,Base+17,e),new Vector3(sx+.05f,Base+17,z),new Vector3(wx,0,0),Part.TowerGlazing));Box(sx,sx+.25f,0,17,z-.08f,z+.08f,Part.Metal);}for(float y=4.2f;y<17;y+=4.2f)Box(sx,sx+.22f,y-.1f,y+.1f,a0,a1,Part.Metal);}
+            float plaza=x1-46;Ground_(x0,plaza,z0,z1,Part.Yard,.004f);Ground_(plaza,x1,z0,z1,Part.Plaza,.006f);
+            float o0=z0+6,o1=o0+66,front=plaza-1,back=front-24,mz=(o0+o1)*.5f;OldStation(back,front,o0,o1);
+            // The new one: a hall of glass under a roof that swings up over the square, carried by slanting posts.
+            float n0=o1+9,n1=z1-3,f=plaza+2,b0=x0+66,nz=(n0+n1)*.5f;Concourse(plaza-34,f-5,n0+3,n1-3,nz,at=>{float t=(at-b0)/(f+7-b0);return 17.4f+5.4f*(float)Math.Sin(t*Math.PI*.92f)+4.2f*t*t;});
             {const int parts=14;float[] y=new float[parts+1],x=new float[parts+1];for(int k=0;k<=parts;k++){float t=k/(float)parts;x[k]=b0+(f+7-b0)*t;y[k]=17.4f+5.4f*(float)Math.Sin(t*Math.PI*.92f)+4.2f*t*t;}for(int k=0;k<parts;k++){Vector3 P(int j,float z,float up)=>new Vector3(x[j],Base+y[j]+up,z);var way=new Vector3(-(y[k+1]-y[k]),x[k+1]-x[k],0).normalized;slopes.Add((P(k,n0,.5f),P(k,n1,.5f),P(k+1,n1,.5f),P(k+1,n0,.5f),way,Part.Metal));slopes.Add((P(k,n0,0),P(k,n1,0),P(k+1,n1,0),P(k+1,n0,0),way*-1,Part.Trim));foreach(int e in new[]{0,1}){float z=e==0?n0:n1;slopes.Add((P(k,z,0),P(k,z,.5f),P(k+1,z,.5f),P(k+1,z,0),new Vector3(0,0,e*2-1),Part.Trim));}}
              slopes.Add((new Vector3(f+7,Base+y[parts],n0),new Vector3(f+7,Base+y[parts]+.5f,n0),new Vector3(f+7,Base+y[parts]+.5f,n1),new Vector3(f+7,Base+y[parts],n1),Vector3.right,Part.Trim));
              for(int k=0;k<=5;k++){float z=n0+4+k*(n1-n0-8)/5;var foot=new Vector3(f-1,Base,z);bars.Add((foot,new Vector3(f+4.5f,Base+21,z),.38f,.28f,Part.Trim,12));poles.Add(new StaticBoxContact(foot+new Vector3(-.4f,-.5f,-.4f),foot+new Vector3(.5f,3,.4f)));}}
-            Box(f-4.7f,f-4.4f,9.6f,13.4f,nz-8.6f,nz+8.6f,Part.Dark);Named(CityBoard.Station,1,f-4.38f,nz,11.5f,14);for(int k=0;k<4;k++){float z=nz-9+k*6;Box(f-4.75f,f-4.6f,0,3.4f,z-2,z+2,Part.Panel);Box(f-4.8f,f-1.6f,3.5f,3.7f,z-2.4f,z+2.4f,Part.Trim);}Named(CityBoard.Trains,1,f-1.58f,nz,4.5f,5);Box(f-1.8f,f-1.6f,3.7f,5.2f,nz-2.7f,nz+2.7f,Part.Dark);
+            Box(f-4.7f,f-4.4f,9.6f,13.4f,nz-8.6f,nz+8.6f,Part.Dark);Named(CityBoard.Station,1,f-4.38f,nz,11.5f,14);
             // The hall goes on over the tracks on posts.
             float deck1=plaza-34,deck0=x0+14;Box(deck0,deck1,8.6f,9.4f,n0+8,n1-8,Part.Trim);for(float z=n0+8;z<n1-8.1f;z+=n1-n0-16.3f)Box(deck0,deck1,9.4f,16.4f,z,z+.3f,Part.Panel);Box(deck0,deck0+.3f,9.4f,16.4f,n0+8,n1-8,Part.Panel);Box(deck0-1,deck1+1,16.4f,17.1f,n0+7,n1-7,Part.Metal);for(float x=deck0+4;x<deck1;x+=8.2f)foreach(float z in new[]{n0+9,n1-9})Box(x-.06f,x+.06f,9.4f,16.4f,z<nz?n0+7.9f:n1-8.1f,z<nz?n0+8.1f:n1-7.9f,Part.Metal);
             // Tracks from one end of the yard to the other: beds of stones, rails, platforms with roofs, and trains that wait.
@@ -265,9 +51,120 @@ namespace VectorLab.Research
                 foreach(int i in new[]{-1,1})slopes.Add((new Vector3(m,Base+5.0f,y0+12),new Vector3(m,Base+5.0f,y1-8),new Vector3(m+i*4,Base+5.5f,y1-8),new Vector3(m+i*4,Base+5.5f,y0+12),new Vector3(-i*.12f,1,0).normalized,Part.RoofTile));foreach(int i in new[]{-1,1})slopes.Add((new Vector3(m,Base+4.9f,y0+12),new Vector3(m,Base+4.9f,y1-8),new Vector3(m+i*4,Base+5.4f,y1-8),new Vector3(m+i*4,Base+5.4f,y0+12),new Vector3(i*.12f,-1,0).normalized,Part.Trim));
             }
             foreach(var (track,from,cars,kind) in new[]{(0,y0+4f,5,0),(3,y0+12f,5,1),(4,y0+3f,5,0)}){float r=x0+13+track/2*21f+(track%2==0?-6.6f:6.6f);if(r+2.4f<back-1.4f)Express(r,from,cars,kind,y1-2);}
-            // Before it people wait for the bus and for each other: trees in beds, lamps, benches.
-            for(int k=0;k<9;k++){float z=z0+10+k*17.5f;foreach(float x in new[]{x1-4,x1-18})if(Math.Abs(z-mz)>9||x>x1-9)Planter(x,z,false);if(k%2==0)Bench(x1-11,z,1);if(k%3==1)Lamp(new Vector3(x1-24,Base,z),Vector3.right,PathLamp,.45f);}
-            Pool(x1-22,n0-4,5);Slab(x1-1.2f,x1-.8f,0,1.75f,nz-2.3f,nz+2.3f,Part.Trim,true);Named(CityBoard.Bus,1,x1-.78f,nz,1.15f,4);
+            // Before it people wait for the bus and for each other: trees in beds, lamps, benches, flags, a fountain with jets.
+            for(int k=0;k<9;k++){float z=z0+10+k*17.5f;foreach(float x in new[]{x1-4,x1-18})if(Math.Abs(z-mz)>9||x>x1-9)Planter(x,z,false);if(k%2==0)Bench(x1-11,z,1);else Bench(x1-14.6f,z+4,-1);if(k%3==1)Light(x1-24,z,Vector3.right);else if(k%3==0)Light(x1-8.4f,z+6,Vector3.left);}
+            Fountain(x1-24,n0-4.5f,5,2.4f);for(int k=0;k<3;k++)Mast(x1-31,mz+13+k*4,11,k==1?0:1);Notice(x1-27,nz-12,1,new Patch(1536,512,512,768),1.5f,2.1f);foreach(int i in new[]{-1,1})FlowerBed(x1-31,x1-23.5f,mz+i*17-.9f,mz+i*17+.9f,i+1);Bollards(false,x1-.35f,z0+1,z1-1,2.0f,a=>Math.Abs(a-nz)>3.4f);
+            Slab(x1-1.2f,x1-.8f,0,1.75f,nz-2.3f,nz+2.3f,Part.Ashlar,true);Named(CityBoard.Bus,1,x1-.78f,nz,1.15f,4);
+            foreach(int i in new[]{-1,1}){Shine(front+14,.5f,mz+i*9,front,8,mz+i*7,8500,34,85);Shine(front+9,.5f,mz+i*26,front,7,mz+i*25,6000,28,95);Shine(f+3,.5f,nz+i*20,f-2,20,nz+i*18,5200,34,100,Pale);}
+        }
+        // The old station: brick with bands of pale stone, great round windows, a dome of copper and a clock over the way in.
+        private static void OldStation(float back,float front,float o0,float o1)
+        {
+            const float wall=12.2f;float mz=(o0+o1)*.5f,mx=(back+front)*.5f;var brick=Part.WallRedBrick;poles.Add(new StaticBoxContact(new Vector3(back,-.5f,o0),new Vector3(front,Base+wall+3,o1)));poles.Add(new StaticBoxContact(new Vector3(back,-.5f,mz-10.5f),new Vector3(front-.6f,Base+24,mz+10.5f)));
+            foreach(int i in new[]{-1,1})poles.Add(new StaticBoxContact(new Vector3(front-1,-.5f,mz+i*9.2f-1.6f),new Vector3(front+3.0f,Base+17,mz+i*9.2f+1.6f)));foreach(float z in new[]{mz-6.6f,mz-2.2f,mz+2.2f,mz+6.6f})poles.Add(new StaticBoxContact(new Vector3(front-1,-.5f,z-.65f),new Vector3(front+2.2f,Base+17,z+.65f)));
+            Work(mx,mz,false,on=>
+            {
+                // Low wings between two taller houses at the ends.
+                void House_(float a0,float a1,float d,float high,int across,int along,bool ends)
+                {
+                    foreach(var (side,middle,h) in Sides(back+.4f-d,front-.4f+d,a0,a1,Base))
+                    {
+                        if(side>1&&!ends)continue;var f=new Face(on,middle,side);int n=side>1?across:along;Windows(f,-h,h,1.1f,6.4f,n,.92f,2.2f,5.5f,.36f,brick,Part.Trim,true,.35f);Windows(f,-h,h,6.4f,high,n,.84f,7.5f,high-1.6f,.36f,brick,Part.Trim,false,.3f);
+                        f.Box(Part.Ashlar,-h-.25f,h+.25f,0,1.1f,-.2f,.25f,false);f.Box(Part.Trim,-h-.14f,h+.14f,6.2f,6.62f,-.1f,.16f);Cornice(f,h,high-.1f,.7f,Part.Trim);float w=2*h/n;
+                        for(int i=0;i<n;i++){float m=-h+(i+.5f)*w;f.Box(Part.Trim,m-1.12f,m+1.12f,5.5f,5.78f,0,.14f);f.Box(Part.Trim,m-.17f,m+.17f,5.35f,6.0f,0,.20f);f.Box(Part.Trim,m-1.12f,m+1.12f,high-1.6f,high-1.28f,0,.14f);foreach(int e in new[]{-1,1})f.Box(Part.Trim,m+e*1.02f-.13f,m+e*1.02f+.13f,7.5f,high-1.6f,0,.09f);}
+                        for(int i=0;i<=n;i++){float a=Math.Max(-h+.22f,Math.Min(h-.22f,-h+i*w));f.Box(brick,a-.22f,a+.22f,1.1f,high-.1f,0,.16f);}
+                        // Pale stones at the corners, long and short.
+                        foreach(int e in new[]{-1,1})for(int k=0;k<(int)((high-1.2f)/.62f);k++){float l=k%2==0?.72f:.46f;f.Box(Part.Trim,e<0?-h-.03f:h-l,e<0?-h+l:h+.03f,1.12f+k*.62f,1.12f+k*.62f+.56f,0,.19f);}
+                    }
+                }
+                void Slate(float a0,float a1,float d,float y,float rise)
+                {
+                    foreach(var (side,middle,h) in Sides(back-.2f-d,front+.2f+d,a0,a1,Base)){var f=new Face(on,middle,side);float inw=rise*.62f;f.Quad(Part.RoofGreen,f.P(-h,y,0),f.P(-h+inw,y+rise,-inw),f.P(h-inw,y+rise,-inw),f.P(h,y,0),f.N+Vector3.up*.6f);for(float a=-h+.8f;a<h;a+=.8f){float t=Math.Min(1,(h-Math.Abs(a))/inw);f.Rod(Part.RoofGreen,f.P(a,y,.02f),f.P(a,y+rise*t,.02f-inw*t),.04f,.04f,4);}f.Box(Part.Trim,-h+inw-.1f,h-inw+.1f,y+rise-.1f,y+rise+.16f,-inw-.12f,-inw+.12f);}
+                    float g=rise*.62f;on(Part.RoofGreen).Quad(new Vector3(back-.2f-d+g,Base+y+rise,a0+g),new Vector3(back-.2f-d+g,Base+y+rise,a1-g),new Vector3(front+.2f+d-g,Base+y+rise,a1-g),new Vector3(front+.2f+d-g,Base+y+rise,a0+g),Vector3.up);
+                }
+                House_(o0+9.2f,mz-10.5f,0,wall,5,3,false);House_(mz+10.5f,o1-9.2f,0,wall,5,3,false);Slate(o0+8,mz-9,0,wall+.5f,3.0f);Slate(mz+9,o1-8,0,wall+.5f,3.0f);foreach(float z in new[]{o0+4.6f,o1-4.6f}){House_(z-4.6f,z+4.6f,.5f,14.2f,5,2,true);Slate(z-4.9f,z+4.9f,.4f,14.7f,3.6f);}
+                foreach(int e in new[]{-1,1})for(int k=0;k<2;k++){float z=mz+e*(14.4f+k*5.6f);on(Part.Trim).Box(front-2.6f,front-.7f,Base+wall+1f,Base+wall+2.9f,z-.8f,z+.8f,true);on(Part.RoofGreen).Box(front-3f,front-.5f,Base+wall+2.9f,Base+wall+3.15f,z-1,z+1,true);on(Part.TowerGlazing).Quad(new Vector3(front-.69f,Base+wall+1.25f,z-.5f),new Vector3(front-.69f,Base+wall+2.6f,z-.5f),new Vector3(front-.69f,Base+wall+2.6f,z+.5f),new Vector3(front-.69f,Base+wall+1.25f,z+.5f),Vector3.right);}
+
+                // The middle: three doors under a canopy, one great round window, the clock, a gable between two turrets.
+                const float high=16.6f;var c=new Face(on,new Vector3(front+2.2f,Base,mz),1);Vaulted(on,new Vector3(front+2.2f,Base,mz),1,-9,9,6.4f,2.8f,Part.Ashlar,Part.Trim,(-4.4f,1.5f,3.0f),(0,1.5f,3.0f),(4.4f,1.5f,3.0f));
+                c.Quad(Part.WallPlaster,c.P(-9,0,-2.85f),c.P(-9,6.4f,-2.85f),c.P(9,6.4f,-2.85f),c.P(9,0,-2.85f),c.N);foreach(float a in new[]{-4.4f,0,4.4f}){c.Picture(Part.Rooms,LitRoom,a-1.35f,a+1.35f,.05f,3.1f,-2.82f);foreach(float x in new[]{-1.4f,-.05f,1.3f})c.Box(Part.Wood,a+x,a+x+.1f,0,3.2f,-2.85f,-2.72f);foreach(float y in new[]{1.0f,3.1f})c.Box(Part.Wood,a-1.4f,a+1.4f,y,y+.12f,-2.85f,-2.72f);c.Box(Part.Lamp,a-.15f,a+.15f,4.2f,4.5f,-1.5f,-1.2f);}
+                Arch(c,0,8.0f,6.2f,.9f);
+                foreach(int e in new[]{-1,1}){var t=new Vector3(front+1.4f,Base,mz+e*9.2f);foreach(var (side,middle,h) in Sides(t.x-1.6f,t.x+1.6f,t.z-1.6f,t.z+1.6f,Base)){var f=new Face(on,middle,side);f.Quad(brick,f.P(-h,1.1f,0),f.P(-h,17.2f,0),f.P(h,17.2f,0),f.P(h,1.1f,0),f.N);f.Box(Part.Ashlar,-h-.2f,h+.2f,0,1.1f,-.1f,.2f,false);foreach(float y in new[]{3.2f,5.4f,7.6f,9.8f,12.0f,14.2f})f.Box(Part.Trim,-h-.06f,h+.06f,y,y+.45f,-.1f,.07f);foreach(float y in new[]{8.4f,12.8f}){f.Box(Part.Trim,-.55f,.55f,y,y+.98f,0,.08f);f.Quad(Part.TowerGlazing,f.P(-.38f,y+.12f,.085f),f.P(-.38f,y+.86f,.085f),f.P(.38f,y+.86f,.085f),f.P(.38f,y+.12f,.085f),f.N);}Cornice(f,h,17.1f,.6f,Part.Trim);f.Quad(Part.RoofGreen,f.P(-h-.4f,17.7f,.4f),f.P(0,21.4f,-1.6f),f.P(0,21.4f,-1.6f),f.P(h+.4f,17.7f,.4f),f.N+Vector3.up*.4f);}on(Part.Gold).Rod(new Vector3(t.x,Base+21.2f,t.z),new Vector3(t.x,Base+22.6f,t.z),.07f,.02f,6);}
+                foreach(int side in new[]{0,2,3}){float sx0=back+2,sx1=front+1.2f;var f=side==0?new Face(on,new Vector3(sx0,Base,mz),0):new Face(on,new Vector3((sx0+sx1)*.5f,Base,side==2?mz-10.4f:mz+10.4f),side);float h=side==0?10.4f:(sx1-sx0)*.5f;f.Quad(brick,f.P(-h,6,0),f.P(-h,high,0),f.P(h,high,0),f.P(h,6,0),f.N);Cornice(f,h,high-.1f,.8f,Part.Trim);}
+                on(Part.RoofGreen).Quad(new Vector3(back+1.4f,Base+high+.7f,mz-11),new Vector3(back+1.4f,Base+high+.7f,mz+11),new Vector3(front+2.0f,Base+high+.7f,mz+11),new Vector3(front+2.0f,Base+high+.7f,mz-11),Vector3.up);
+                Cornice(c,8,high-.1f,.8f,Part.Trim);c.Box(Part.Trim,-7.6f,7.6f,high+.7f,high+1.5f,-.6f,.1f);
+                void Arch(Face w,float a,float y,float r,float depth)
+                {
+                    const int parts=24;for(int k=0;k<parts;k++){double t0=Math.PI*(1-k/(double)parts),t1=Math.PI*(1-(k+1)/(double)parts);float p=a+(float)Math.Cos(t0)*r,q=a+(float)Math.Cos(t1)*r,u=y+(float)Math.Sin(t0)*r,v=y+(float)Math.Sin(t1)*r;w.Quad(brick,w.P(p,u,0),w.P(p,high,0),w.P(q,high,0),w.P(q,v,0),w.N);var inn=w.R*-(float)Math.Cos((t0+t1)*.5)+Vector3.up*-(float)Math.Sin((t0+t1)*.5);w.Quad(Part.Trim,w.P(p,u,0),w.P(q,v,0),w.P(q,v,-depth),w.P(p,u,-depth),inn);
+                        // Two rings of stone round it, one further out than the other.
+                        foreach(var (ra,rb,o) in new[]{(1.0f,1.09f,.22f),(1.09f,1.17f,.12f)}){Vector3 V(double t,float g,float z)=>w.P(a+(float)Math.Cos(t)*r*g,y+(float)Math.Sin(t)*r*g,z);w.Quad(Part.Trim,V(t0,ra,o),V(t0,rb,o),V(t1,rb,o),V(t1,ra,o),w.N);w.Quad(Part.Trim,V(t0,rb,0),V(t0,rb,o),V(t1,rb,o),V(t1,rb,0),inn*-1);w.Quad(Part.Trim,V(t0,ra,0),V(t0,ra,o),V(t1,ra,o),V(t1,ra,0),inn);}
+                        // The pane, in slices like a fan.
+                        var o_=w.P(a,y,-depth);var pic=LitRoom;Vector3 T(double t)=>new Vector3(pic.U0+(pic.U1-pic.U0)*(.5f+.5f*(float)Math.Cos(t)),pic.V0+(pic.V1-pic.V0)*(float)Math.Sin(t),0);w.On(Part.Rooms).Quad(o_,w.P(p,u,-depth),w.P(q,v,-depth),w.P(q,v,-depth),w.N,T(0)+new Vector3(-(pic.U1-pic.U0)*.5f,0,0),T(t0),T(t1),T(t1));}
+                    foreach(int e in new[]{-1,1})w.Quad(brick,w.P(e<0?a-9:a+r,6.4f,0),w.P(e<0?a-9:a+r,high,0),w.P(e<0?a-r:a+9,high,0),w.P(e<0?a-r:a+9,6.4f,0),w.N);w.Quad(brick,w.P(a-r,6.4f,0),w.P(a-r,y,0),w.P(a+r,y,0),w.P(a+r,6.4f,0),w.N);w.Quad(Part.Trim,w.P(a-r,y,0),w.P(a-r,y,-depth),w.P(a+r,y,-depth),w.P(a+r,y,0),Vector3.up);w.Box(Part.Trim,a-r-.5f,a+r+.5f,y-.3f,y,-.1f,.3f);
+                    for(int k=1;k<8;k++){double t=Math.PI*k/8;w.Rod(Part.Trim,w.P(a,y,-depth+.06f),w.P(a+(float)Math.Cos(t)*r,y+(float)Math.Sin(t)*r,-depth+.06f),.08f,.08f,5);}foreach(float g in new[]{.36f,.70f})for(int k=0;k<16;k++){double t0=Math.PI*k/16,t1=Math.PI*(k+1)/16;w.Rod(Part.Trim,w.P(a+(float)Math.Cos(t0)*r*g,y+(float)Math.Sin(t0)*r*g,-depth+.07f),w.P(a+(float)Math.Cos(t1)*r*g,y+(float)Math.Sin(t1)*r*g,-depth+.07f),.07f,.07f,5);}
+                }
+                // The clock in the gable.
+                {float y=high+1.5f;c.Box(Part.Trim,-2.6f,2.6f,y,y+3.6f,-.9f,.1f);c.Quad(Part.Trim,c.P(-3.1f,y+3.6f,.12f),c.P(0,y+5.2f,.12f),c.P(0,y+5.2f,.12f),c.P(3.1f,y+3.6f,.12f),c.N);foreach(int e in new[]{-1,1})c.Quad(Part.RoofGreen,c.P(e*3.2f,y+3.55f,.3f),c.P(0,y+5.3f,.3f),c.P(0,y+5.3f,-1.1f),c.P(e*3.2f,y+3.55f,-1.1f),Vector3.up+c.R*(e*.5f));Dial(c.At(0,y+1.9f,.1f),1.35f);}
+                // The canopy of iron and glass.
+                c.Box(Part.Metal,-8,8,5.7f,5.9f,0,3.6f);c.Box(Part.RoofGreen,-8.1f,8.1f,5.6f,6.0f,3.55f,3.75f);for(int k=0;k<=8;k++)c.Box(Part.Metal,-8+k*2-.05f,-8+k*2+.05f,5.5f,5.7f,0,3.6f);foreach(int e in new[]{-1,1}){c.Rod(Part.Metal,c.P(e*7.6f,0,3.4f),c.P(e*7.6f,5.6f,3.4f),.11f,.09f,12);c.Rod(Part.Metal,c.P(e*7.6f,0,3.4f),c.P(e*7.6f,.5f,3.4f),.22f,.16f,12);}
+                // The dome: a drum with windows, ribs of copper and a lantern.
+                var d=new Vector3(mx+2,Base+high+.7f,mz);Turned(on(Part.Trim),d,(8.4f,0),(8.4f,.5f),(7.9f,.6f),(7.9f,3.0f),(8.5f,3.1f),(8.5f,3.5f));for(int k=0;k<16;k++){double t=2*Math.PI*k/16;var o=new Vector3((float)Math.Cos(t),0,(float)Math.Sin(t));var r=Vector3.Cross(Vector3.up,o);var p=d+o*7.96f;on(Part.TowerGlazing).Quad(p-r*.62f+Vector3.up*.9f,p-r*.62f+Vector3.up*2.6f,p+r*.62f+Vector3.up*2.6f,p+r*.62f+Vector3.up*.9f,o);foreach(int e in new[]{-1,1})on(Part.Trim).Rod(p+r*(e*.78f)+Vector3.up*.6f,p+r*(e*.78f)+Vector3.up*3.0f,.13f,.13f,6,false);on(Part.Trim).Rod(p-r*.7f+Vector3.up*2.65f,p+r*.7f+Vector3.up*2.65f,.09f,.09f,5);}
+                var line=new (float,float)[11];for(int k=0;k<=10;k++){double t=Math.PI*.5*k/10;line[k]=(Math.Max(1.0f,8.3f*(float)Math.Cos(t)),3.5f+7.2f*(float)Math.Sin(t));}Turned(on(Part.RoofGreen),d,line);for(int k=0;k<24;k++){double t=2*Math.PI*k/24;var o=new Vector3((float)Math.Cos(t),0,(float)Math.Sin(t));for(int j=0;j<9;j++)on(Part.RoofGreen).Rod(d+o*line[j].Item1+Vector3.up*line[j].Item2,d+o*line[j+1].Item1+Vector3.up*line[j+1].Item2,.09f,.09f,4,false);}
+                Turned(on(Part.Trim),d,(1.3f,10.5f),(1.3f,10.8f),(1.0f,10.9f),(1.0f,12.6f),(1.35f,12.7f),(1.3f,12.95f));for(int k=0;k<8;k++){double t=Math.PI*k/4;var o=new Vector3((float)Math.Cos(t),0,(float)Math.Sin(t));on(Part.Dark).Disc(d+o*1.02f+Vector3.up*11.8f,o,.26f,8);}Turned(on(Part.RoofGreen),d,(1.4f,12.95f),(1.05f,13.6f),(.35f,14.2f),(.05f,16.2f));
+            });
+            Named(CityBoard.OldStation,1,front+5.98f,mz,6.65f,5.6f);Box(front+5.75f,front+5.95f,5.9f,7.4f,mz-2.9f,mz+2.9f,Part.Dark);
+        }
+        // The face of a clock on a front, ten past ten.
+        private static void Dial(Face f,float r)
+        {
+            void Ring(Part p,float d0,float d1,float size)=>f.Rod(p,f.P(0,0,d0),f.P(0,0,d1),size,size,32,true);Ring(Part.Dark,0,.12f,r*1.14f);Ring(Part.Lamp,.12f,.14f,r);for(int k=0;k<12;k++)Hand(Math.PI*k/6,r*.72f,r*.90f,k%3==0?.055f:.03f,.145f);Hand(5.3,-r*.12f,r*.52f,.06f,.155f);Hand(1.05,-r*.14f,r*.78f,.04f,.16f);
+            void Hand(double t,float a,float b,float w,float d){float s=(float)Math.Sin(t),q=(float)Math.Cos(t);w*=r;f.Quad(Part.Dark,f.P(s*a-q*w,q*a+s*w,d),f.P(s*b-q*w,q*b+s*w,d),f.P(s*b+q*w,q*b-s*w,d),f.P(s*a+q*w,q*a-s*w,d),f.N);}
+        }
+        // The hall of the new station, open to the square: counters, shops, benches, the board of the trains and the gates to them.
+        private static void Concourse(float x0,float x1,float z0,float z1,float mz,Func<float,float> roof)
+        {
+            const float high=17,floor=.03f;float half=(z1-z0)*.5f,deep=x1-x0,mx=(x0+x1)*.5f;Ground_(x0,x1+.2f,z0,z1,Part.Plaza,floor);
+            poles.Add(new StaticBoxContact(new Vector3(x0-.4f,-.5f,z0),new Vector3(x0,Base+high,z1)));foreach(float z in new[]{z0,z1})poles.Add(new StaticBoxContact(new Vector3(x0,-.5f,z-.15f),new Vector3(x1,Base+high,z+.15f)));
+            // Doors: five gaps in the glass between the posts outside, always open.
+            var doors=new[]{mz-27.2f,mz-13.6f,mz,mz+13.6f,mz+27.2f};float at=z0;foreach(float d in doors){poles.Add(new StaticBoxContact(new Vector3(x1-.1f,-.5f,at),new Vector3(x1+.2f,Base+high,d-1.9f)));poles.Add(new StaticBoxContact(new Vector3(x1-.1f,Base+2.9f,d-1.9f),new Vector3(x1+.2f,Base+high,d+1.9f)));at=d+1.9f;}poles.Add(new StaticBoxContact(new Vector3(x1-.1f,-.5f,at),new Vector3(x1+.2f,Base+high,z1)));
+            void Solid(Face f,float a0,float a1,float y,float d0,float d1){var p=f.P(a0,0,d0);var q=f.P(a1,0,d1);poles.Add(new StaticBoxContact(new Vector3(Math.Min(p.x,q.x),-.5f,Math.Min(p.z,q.z)),new Vector3(Math.Max(p.x,q.x),Base+y,Math.Max(p.z,q.z))));}
+            var b=new Face(null,new Vector3(x0,Base,mz),1);foreach(int e in new[]{-1,1}){Solid(b,e*23-9,e*23+9,1.1f,3.0f,3.8f);for(int k=0;k<3;k++)Solid(b,e*9f-2.4f,e*9f+2.4f,.46f,11.5f+k*3.4f,12.6f+k*3.4f);}Solid(b,-2,2,1.1f,15,17.4f);
+            foreach(int e in new[]{-1,1})for(int k=0;k<4;k++){float a=x0+.6f+k*(deep-1.2f)/4,c=a+(deep-1.2f)/4-.4f;poles.Add(new StaticBoxContact(new Vector3(a,-.5f,e<0?z0:z1-2.7f),new Vector3(c,Base+3.3f,e<0?z0+2.7f:z1)));}foreach(float a in new[]{-30f,-15f,15f,30f}){float z=mz+a;poles.Add(new StaticBoxContact(new Vector3(mx-.5f,-.5f,z-.5f),new Vector3(mx+.5f,Base+high,z+.5f)));}for(int k=0;k<=8;k++)Solid(b,-10+k*2.5f-.18f,-10+k*2.5f+.18f,1.05f,1.6f,3.0f);
+            Work(mx,mz,false,on=>
+            {
+                var g=new Face(on,new Vector3(x1,Base,mz),1);int n=(int)Math.Round(2*half/2.0);float w=2*half/n;bool Door(float a){foreach(float d in doors)if(Math.Abs(a-(d-mz)*-1)<1.9f||Math.Abs(a+(d-mz)*-1)<1.9f)return true;return false;}
+                // Panes two metres wide in frames of steel, a band of doors, fins that stand out.
+                for(int i=0;i<n;i++){float a=-half+i*w,c=a+w;for(int k=0;k<4;k++){float y0=k==0?0:k*4.25f,y1=(k+1)*4.25f;if(k==0&&Door((a+c)*.5f))y0=2.9f;foreach(int s in new[]{-1,1})g.Quad(Part.ShopGlass,g.P(a,y0,s*.01f),g.P(a,y1,s*.01f),g.P(c,y1,s*.01f),g.P(c,y0,s*.01f),g.N*s);}}
+                for(int i=0;i<=n;i++){float a=-half+i*w;bool foot=Door(a);g.Box(Part.Metal,a-.05f,a+.05f,foot?2.9f:0,high,-.16f,.10f);if(i%4==0&&!foot)g.Box(Part.Trim,a-.09f,a+.09f,0,high,-.7f,.34f);}foreach(float y in new[]{2.9f,4.25f,8.5f,12.75f,16.9f})g.Box(Part.Metal,-half,half,y-.08f,y+.08f,-.12f,.12f);
+                foreach(float d in doors){float a=d-mz;foreach(int s in new[]{-1,1}){float e=s*a;if(s<0&&Array.IndexOf(doors,mz-a)>=0)continue;g.Box(Part.Trim,e-2.6f,e+2.6f,3.1f,3.4f,0,2.8f);g.Box(Part.Lamp,e-2.2f,e+2.2f,3.06f,3.1f,.4f,2.4f);foreach(int q in new[]{-1,1}){g.Box(Part.Metal,e+q*1.95f-.06f,e+q*1.95f+.06f,0,2.9f,-.5f,.5f);foreach(int o in new[]{-1,1})g.Quad(Part.ShopGlass,g.P(e+q*1.85f,.05f,-.9f),g.P(e+q*1.85f,2.8f,-.9f),g.P(e+q*1.85f,2.8f,.9f),g.P(e+q*1.85f,.05f,.9f),g.R*o);}}}
+                // The back of the hall: stone, the gates to the trains, over them the great board and the names of the platforms.
+                var f=new Face(on,new Vector3(x0,Base,mz),1);foreach(var (a,c,y) in new[]{(-half,-10f,0f),(10f,half,0f),(-10f,10f,3.6f)})f.Quad(Part.Ashlar,f.P(a,y,0),f.P(a,high,0),f.P(c,high,0),f.P(c,y,0),f.N);f.Quad(Part.Rooms,f.P(-half,high,0),f.P(-half,roof(x0),0),f.P(half,roof(x0),0),f.P(half,high,0),f.N);
+                // Up to the roof: glass at the front, walls at the ends.
+                for(int i=0;i<n;i++){float a=-half+i*w;foreach(int s in new[]{-1,1})g.Quad(Part.ShopGlass,g.P(a,high,s*.01f),g.P(a,roof(x1),s*.01f),g.P(a+w,roof(x1),s*.01f),g.P(a+w,high,s*.01f),g.N*s);g.Box(Part.Metal,a-.05f,a+.05f,high,roof(x1),-.16f,.10f);}foreach(float z in new[]{z0,z1})for(int k=0;k<8;k++){float p=x0+(x1-x0)*k/8,q=x0+(x1-x0)*(k+1)/8;foreach(int s in new[]{-1,1})on(Part.Trim).Quad(new Vector3(p,Base+high-.05f,z+s*.14f),new Vector3(p,Base+roof(p),z+s*.14f),new Vector3(q,Base+roof(q),z+s*.14f),new Vector3(q,Base+high-.05f,z+s*.14f),new Vector3(0,0,s));}
+                f.Box(Part.Dark,-10.6f,10.6f,3.6f,4.4f,0,.06f);foreach(int e in new[]{-1,1})f.Box(Part.Dark,e*10.3f-.3f,e*10.3f+.3f,0,3.6f,0,.06f);
+                // Behind the gates a bright passage with stairs up to the platforms on both sides and a plan of the lines between them.
+                const float inner=-9;f.Quad(Part.Plaza,f.P(-10,floor,inner),f.P(-10,floor,0),f.P(10,floor,0),f.P(10,floor,inner),Vector3.up);f.Quad(Part.Trim,f.P(-10,3.6f,inner),f.P(-10,3.6f,0),f.P(10,3.6f,0),f.P(10,3.6f,inner),Vector3.down);f.Quad(Part.WallWhiteTile,f.P(-10,0,inner),f.P(-10,3.6f,inner),f.P(10,3.6f,inner),f.P(10,0,inner),f.N);foreach(int e in new[]{-1,1}){f.Quad(Part.WallWhiteTile,f.P(e*10,0,0),f.P(e*10,3.6f,0),f.P(e*10,3.6f,inner),f.P(e*10,0,inner),f.R*-e);for(int k=0;k<14;k++)f.Box(Part.Ashlar,e*6.4f-2.6f,e*6.4f+2.6f,0,.17f*(k+1),k==13?inner:-3.6f-(k+1)*.38f,-3.6f-k*.38f);foreach(float o in new[]{-2.6f,0,2.6f})f.Rod(Part.Metal,f.P(e*6.4f+o,.95f,-3.6f),f.P(e*6.4f+o,3.35f,inner+.1f),.03f,.03f,8);f.Picture(Part.Boards,SignPatch(e<0?2:3),e*6.4f-2.2f,e*6.4f+2.2f,2.75f,3.5f,-3.3f);f.Box(Part.Dark,e*6.4f-2.25f,e*6.4f+2.25f,2.72f,3.55f,-3.42f,-3.32f);for(int k=0;k<3;k++)f.Box(Part.Lamp,e*5f-3.8f,e*5f+3.8f,3.54f,3.6f,-1.2f-k*2.6f,-1.0f-k*2.6f);}f.Picture(Part.Boards,new Patch(1536,512,512,768),-1.3f,1.3f,.5f,3.4f,inner+.03f);f.Picture(Part.Boards,new Patch(0,1536,1024,128),-8,8,4.5f,6.5f,.10f);f.Box(Part.Dark,-8.2f,8.2f,4.4f,6.6f,0,.09f);
+                f.Box(Part.Dark,-8.3f,8.3f,7.3f,15.8f,.2f,.55f);f.Picture(Part.Boards,new Patch(0,0,1024,512),-8,8,7.55f,15.55f,.56f);for(int k=0;k<=8;k++){float a=-10+k*2.5f;f.Box(Part.Metal,a-.16f,a+.16f,0,1.0f,1.65f,2.95f);f.Box(Part.Dark,a-.17f,a+.17f,1.0f,1.04f,1.65f,2.95f);f.Box(Part.Lamp,a-.05f,a+.05f,1.04f,1.05f,2.55f,2.75f);if(k<8)foreach(int s in new[]{-1,1}){float m=a+1.25f;f.Quad(Part.ShopGlass,f.P(m+s*.12f,.2f,2.2f),f.P(m+s*.12f,1.3f,2.2f),f.P(m+s*1.05f,1.1f,2.2f),f.P(m+s*1.05f,.3f,2.2f),f.N);}}
+                foreach(int e in new[]{-1,1})
+                {
+                    // Tickets on one side, words for travellers on the other: desks with glass, lit from above.
+                    float a0=e*23-9,a1=e*23+9;f.Box(Part.Wood,a0,a1,floor,1.05f,3.05f,3.7f);f.Box(Part.Ashlar,a0-.05f,a1+.05f,1.05f,1.12f,2.95f,3.8f);for(int k=0;k<=6;k++){float a=a0+k*3;f.Box(Part.Metal,a-.03f,a+.03f,1.12f,2.5f,3.3f,3.36f);if(k==6)continue;foreach(int s in new[]{-1,1})f.Quad(Part.ShopGlass,f.P(a,1.32f,3.33f),f.P(a,2.5f,3.33f),f.P(a+3,2.5f,3.33f),f.P(a+3,1.32f,3.33f),f.N*s);f.Box(Part.Dark,a+1.1f,a+1.9f,1.14f,1.55f,3.05f,3.12f);f.Box(Part.Lamp,a+.6f,a+2.4f,3.42f,3.47f,2.2f,2.4f);}
+                    f.Box(Part.Trim,a0-.3f,a1+.3f,3.47f,4.5f,0,3.9f);f.Picture(Part.Boards,SignPatch(e<0?0:1),e*23-2.9f,e*23+2.9f,3.55f,4.42f+.58f*0,3.92f);f.Box(Part.WallPlaster,a0,a1,0,3.4f,.05f,.10f);for(int k=0;k<3;k++)f.Picture(Part.Boards,PosterPatch(k+1),a0+2.2f+k*6,a0+3.4f+k*6,1.1f,2.9f,.12f);for(int k=0;k<4;k++)f.Picture(Part.Boards,PosterPatch(k),a0+2+k*4.2f,a0+3.6f+k*4.2f,5.4f,7.8f,.05f);
+                    // Benches in rows, bins, machines for tickets.
+                    for(int k=0;k<3;k++){float d=11.5f+k*3.4f;f.Box(Part.Wood,e*9-2.4f,e*9+2.4f,.40f,.46f,d,d+1.1f);f.Box(Part.Wood,e*9-2.4f,e*9+2.4f,.46f,.86f,d+.52f,d+.58f);foreach(float a in new[]{-2.1f,0,2.1f})f.Box(Part.Metal,e*9+a-.05f,e*9+a+.05f,0,.40f,d+.15f,d+.95f);}
+                    // Shops along the two ends.
+                    var s_=new Face(on,new Vector3(mx,Base,e<0?z0:z1),e<0?3:2);s_.Quad(Part.Ashlar,s_.P(-deep*.5f,0,.16f),s_.P(-deep*.5f,high,.16f),s_.P(deep*.5f,high,.16f),s_.P(deep*.5f,0,.16f),s_.N);for(int k=0;k<4;k++){float a=-deep*.5f+.6f+k*(deep-1.2f)/4,c=a+(deep-1.2f)/4-.4f;const float dp=2.7f;s_.Quad(Part.WallPlaster,s_.P(a,0,.18f),s_.P(a,3.3f,.18f),s_.P(c,3.3f,.18f),s_.P(c,0,.18f),s_.N);foreach(float o in new[]{a,c-.14f})s_.Box(Part.Dark,o,o+.14f,0,3.3f,.16f,dp);s_.Box(Part.Dark,a,c,3.3f,4.6f,.16f,dp);s_.Picture(Part.Boards,SignPatch(4+k%4),(a+c)*.5f-2.1f,(a+c)*.5f+2.1f,3.42f,4.47f,dp+.01f);s_.Box(Part.Lamp,a+.4f,c-.4f,3.24f,3.3f,1.5f,1.7f);s_.Box(k%2==0?Part.Wood:Part.Trim,a+.14f,c-1.5f,0,1.02f,dp-.75f,dp-.1f);s_.Box(Part.Ashlar,a+.14f,c-1.45f,1.02f,1.08f,dp-.8f,dp-.05f);
+                        // Shelves with goods, a glass case on the counter, a till.
+                        for(int j=0;j<4;j++){float y=.55f+j*.62f;s_.Box(Part.Wood,a+.2f,c-.2f,y,y+.04f,.18f,.62f);var tone=new[]{Part.Red,Part.LineYellow,Part.RoofGreen,Part.Panel,Part.Wood,Part.Trim};for(float o=a+.3f;o<c-.5f;){float wide=.16f+.12f*(Math.Abs((int)(o*37+j*5))%3),tall=.16f+.09f*(Math.Abs((int)(o*53+j*3))%4);s_.Box(tone[Math.Abs((int)(o*91+j*7+k*3))%6],o,o+wide,y+.04f,y+.04f+tall,.24f,.54f);o+=wide+.05f;}}
+                        foreach(int q in new[]{-1,1})s_.Quad(Part.ShopGlass,s_.P(a+.4f,1.08f,dp-.12f),s_.P(a+.4f,1.5f,dp-.12f),s_.P(c-2.7f,1.5f,dp-.12f),s_.P(c-2.7f,1.08f,dp-.12f),s_.N*q);s_.Box(Part.Metal,a+.4f,c-2.7f,1.48f,1.51f,dp-.6f,dp-.1f);for(float o=a+.55f;o<c-2.9f;o+=.34f)s_.Box((int)(o*17+k)%2==0?Part.LineYellow:Part.Wood,o,o+.22f,1.09f,1.21f,dp-.5f,dp-.22f);s_.Box(Part.Dark,c-2.3f,c-1.9f,1.08f,1.4f,dp-.5f,dp-.3f);}
+                }
+                // A round desk for questions, columns that spread to the roof, rows of lamps high up, signs that hang.
+                f.Box(Part.Wood,-2,2,floor,1.0f,15,17.4f);f.Box(Part.Ashlar,-2.1f,2.1f,1.0f,1.08f,14.9f,17.5f);f.Box(Part.Dark,-1.7f,1.7f,2.7f,3.5f,16,16.4f);f.Picture(Part.Boards,SignPatch(1),-1.6f,1.6f,2.75f,3.45f+.0f,16.42f);foreach(int e in new[]{-1,1})f.Rod(Part.Metal,f.P(e*1.5f,1.0f,16.2f),f.P(e*1.5f,2.7f,16.2f),.05f,.05f,8);
+                foreach(float a in new[]{-30f,-15f,15f,30f}){var p=new Vector3(mx,Base,mz+a);on(Part.Trim).Rod(p,p+Vector3.up*10,.50f,.36f,20,false);on(Part.Metal).Rod(p,p+Vector3.up*.9f,.53f,.52f,20,false);foreach(int e in new[]{-1,1})foreach(int o in new[]{-1,1})on(Part.Trim).Rod(p+Vector3.up*9.8f,p+new Vector3(e*7,18.6f,o*5),.22f,.13f,10,false);}
+                for(int k=0;k<6;k++)for(int j=0;j<4;j++){float a=-31+k*12.4f,d=5+j*6.6f;f.Box(Part.Lamp,a-2.6f,a+2.6f,16.2f,16.3f,d-.12f,d+.12f);foreach(int e in new[]{-1,1})f.Rod(Part.Metal,f.P(a+e*2.4f,16.3f,d),f.P(a+e*2.4f,20,d),.015f,.015f,4);}
+                foreach(int e in new[]{-1,1}){f.Box(Part.Dark,e*14-3.1f,e*14+3.1f,4.9f,6.55f,20,20.3f);f.Picture(Part.Boards,SignPatch(e<0?2:3),e*14-3,e*14+3,5.0f,6.45f,20.32f);foreach(float q in new[]{-2.6f,2.6f})f.Rod(Part.Metal,f.P(e*14+q,6.5f,20.15f),f.P(e*14+q,17.6f,20.15f),.025f,.025f,5);}
+            });
+            foreach(int i in new[]{-1,1})Shine(x0+15,8,mz+i*12,x0+15,22,mz+i*12,3800,30,150,Pale);foreach(int i in new[]{-1,1})foreach(float d in new[]{8f,22f})Shine(x0+d,14.5f,mz+i*17,x0+d,0,mz+i*17,9000,30,130,Pale,true);
         }
         // A fast train of so many cars, its nose to the south.
         private static void Express(float x,float z0,int cars,int kind,float most)

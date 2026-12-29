@@ -85,13 +85,13 @@ namespace VectorLab.Research
             Floor_(gate-3,gate+3,0,front,Part.Cobbles,.022f);const float g=SpatialCitySchools.GateHalf;
             void Fence(float u0,float u1,float v0,float v1)
             {
-                Box_(u0,u1,v0,v1,0,.7f,c.Sort==SpatialCityVenues.Sort.Middle?Part.Brick:Part.Wall,true);bool along=u1-u0>v1-v0;float length=along?u1-u0:v1-v0;int posts=Math.Max(1,(int)(length/2.5f));var iron=c.Sort==SpatialCityVenues.Sort.University?Part.Dark:Part.RoofGreen;
+                Box_(u0,u1,v0,v1,0,.7f,c.Sort==SpatialCityVenues.Sort.Middle?Part.WallRedBrick:Part.Wall,true);bool along=u1-u0>v1-v0;float length=along?u1-u0:v1-v0;int posts=Math.Max(1,(int)(length/2.5f));var iron=c.Sort==SpatialCityVenues.Sort.University?Part.Dark:Part.RoofGreen;
                 Vector3 F(float t,float y)=>along?P(u0+length*t,(v0+v1)*.5f,y):P((u0+u1)*.5f,v0+length*t,y);foreach(float y in new[]{.95f,1.7f})bars.Add((F(0,y),F(1,y),.025f,.025f,iron,4));for(int k=0;k<=posts;k++)bars.Add((F(k/(float)posts,.7f),F(k/(float)posts,1.8f),.035f,.035f,iron,4));
             }
             Fence(0,gate-g-.7f,0,.25f);Fence(gate+g+.7f,w,0,.25f);Fence(0,.25f,.25f,d);Fence(w-.25f,w,.25f,d);Fence(.25f,w-.25f,d-.25f,d);
             bool great=c.Sort==SpatialCityVenues.Sort.University;float high=great?6.4f:2.6f;foreach(int i in new[]{-1,1})
             {
-                float m=gate+i*(g+.35f);Box_(m-.42f,m+.42f,-.08f,.86f,0,high,great?Part.Trim:Part.Brick,true);Box_(m-.52f,m+.52f,-.18f,.96f,high,high+.16f,Part.Trim);
+                float m=gate+i*(g+.35f);Box_(m-.42f,m+.42f,-.08f,.86f,0,high,great?Part.Trim:Part.WallRedBrick,true);Box_(m-.52f,m+.52f,-.18f,.96f,high,high+.16f,Part.Trim);
                 // The leaf of the gate stands open along the wall.
                 if(!great){float a=i<0?m-.5f-5.2f:m+.5f;Box_(a,a+5.2f,.34f,.42f,.12f,1.5f,Part.Metal);for(int k=0;k<9;k++)Box_(a+.2f+k*.6f,a+.26f+k*.6f,.31f,.45f,.12f,1.7f,Part.Metal);}
             }
@@ -189,7 +189,7 @@ namespace VectorLab.Research
             }
             for(float v=12;v<d-6;v+=8){Tree_(2.2f,v,dice.Range(5,7.5f));if(old||v<front-6)Tree_(w-2.2f,v,dice.Range(5,7.5f));}
             // A school has some green behind it as well.
-            for(float u=6;u<w-5&&d-front-deep>4;u+=7)Tree_(u,d-1.9f,dice.Range(5,7));
+            for(float u=6;u<w-5&&d-front-deep>4;u+=7)Tree_(u,d-1.9f,dice.Range(5,7));SchoolYard(c,l0,r1,floors*FloorHeight);
         }
         // A narrow line on the ground from one point to another.
         private static void Stripe(Vector3 a,Vector3 b,float half,Part part){var s=Vector3.Cross(Vector3.up,(b-a).normalized)*half;slopes.Add((a-s,b-s,b+s,a+s,Vector3.up,part));}
