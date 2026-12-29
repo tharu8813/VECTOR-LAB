@@ -220,8 +220,7 @@ namespace VectorLab
                 string path="Assets/VectorLab/Game/City/Resources/"+MetroLine.Voices+name+".ogg";Require(System.IO.File.Exists(path),"No recording "+name);var d=System.IO.File.ReadAllBytes(path);int last=-1;for(int i=0;i+14<d.Length;i++)if(d[i]=='O'&&d[i+1]=='g'&&d[i+2]=='g'&&d[i+3]=='S')last=i;int head=28;Require(last>0&&d[head]==1&&d[head+1]=='v',"No Vorbis in "+name);
                 double all=BitConverter.ToInt64(d,last+6)/(double)BitConverter.ToInt32(d,head+12);Require(all>.8&&all<9,F($"{name} takes {all:F1} s"));return all;
             }
-            // The airport has no recordings yet: its name stands on the screen.
-            double called=0,told=0;for(int s=0;s<MetroLine.Airport;s++)
+            double called=0,told=0;for(int s=0;s<MetroLine.Count;s++)
             {
                 double a=MetroLine.Melody,b=0;foreach(string tongue in MetroLine.Tongues){a+=Seconds(MetroLine.Said("comes",s,tongue))+TrainVoice.Tail(true);b+=Seconds(MetroLine.Said("this",s,tongue))+TrainVoice.Tail(false)+MetroLine.Breath;Seconds(MetroLine.Said("next",s,tongue));}called=Math.Max(called,a);told=Math.Max(told,b);
             }
