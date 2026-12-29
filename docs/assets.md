@@ -81,13 +81,16 @@ The city bus is a file of its own: `Bus.bytes` (`3a5687034449f5b786127aae75572ea
   - Chinese: [Kokoro-82M-v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh), voice `zf_001`, Apache-2.0.
 - For the melody of the Korean sentences MeloTTS reads the text with the language model [bert-kor-base](https://huggingface.co/kykim/bert-kor-base), which names no licence; nothing of it is in the game.
 - Changes: silence cut off, all equally loud. The game itself makes them sound like the loudspeakers of a car or a station.
-- The five stations of 2026-12-28 (Seoul Station, City Hall, Gyeongbokgung, Ginkgo, Seoyul Nat'l Univ.) were recorded the same way; for Japanese the script also needs the dictionary [UniDic](https://pypi.org/project/unidic/) (BSD), of which nothing is in the game.
+- The five stations of 2026-12-28 (Seoyul Station, City Hall, Gyeongbokgung, Ginkgo, Seoyul Nat'l Univ.) were recorded the same way; for Japanese the script also needs the dictionary [UniDic](https://pypi.org/project/unidic/) (BSD), of which nothing is in the game.
 - Result: 134 Ogg files in `Assets/VectorLab/Game/City/Resources/Voices/Metro/`, made by `python tools/Announcements/make.py <MeloTTS checkout> <out>`. The words are in that script.
 
-## Seoul Station, City Hall, Gwanghwamun Square and Gyeongbokgung
+## Seoyul Station, City Hall, Gwanghwamun Square and Gyeongbokgung
 
-- Nothing was taken from anywhere: no models, no photographs, no plans. The buildings are made of plain shapes in `Assets/VectorLab/Research/SpatialCityLandmarks.cs`, after what these places are generally known to look like. They are neither to scale nor surveyed.
-- Their name boards are `CitySign.png` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, drawn by `node tools/SurfaceMaps/citysign.cjs <pictures> <work folder>`. The two statues of the square are simple figures without the features of a person.
+- Nothing was taken from anywhere: no models, no photographs, no plans. The buildings are made in code, in `SpatialCityPalace.cs`, `SpatialCityCivic.cs`, `SpatialCityLandmarks.cs` and `SpatialCityMonuments.cs` under `Assets/VectorLab/Research/`, after what these places are generally known to look like. They are neither to scale nor surveyed.
+- The beasts before the gate, those on its roofs and the two statues are kneaded from soft shapes in `SpatialCitySculpture.cs`. The faces of the statues are nobody's portrait.
+- Their surfaces are calculated by `node tools/SurfaceMaps/surfaces.cjs` (`Ashlar`, `Giwa`, `Plaza`, `Court`, each with its `Normal`) or drawn as pages and photographed by a browser, `node tools/SurfaceMaps/pages.cjs palace|boards <picture> <work folder>` (`Dancheong`, `Boards`). The firms, trains and exhibitions on the boards are invented.
+- The water of the fountains is a shader of our own, `VectorLabFountain.shader`. The coats, hats and spears of the guards are made in `CityViewVisitors.cs`; the people in them are the Rocketbox people above.
+- Their name boards are `CitySign.png` in `Assets/VectorLab/Game/Hdrp/Resources/Surfaces/`, drawn by `node tools/SurfaceMaps/citysign.cjs <pictures> <work folder>`.
 - The boards of the underground, `MetroSign.png`, are drawn by `node tools/SurfaceMaps/metro.cjs <pictures> <work folder>`.
 
 ## Smartphone UI, sounds and the tow truck

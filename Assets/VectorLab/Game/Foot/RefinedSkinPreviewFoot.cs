@@ -181,11 +181,13 @@ namespace VectorLab.Research
         // The height the player walks at: in the car park it tells which storey carries them.
         private double footY;
         private double FootLevel(double x,double z)
-        {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?OpenLevel(x,z):inside;}
+        {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?OpenLevel(x,z):inside;}
+        // Down in the stairs of the underground, or up on the terraces of the great places.
+        private double TownFloor(double x,double z){double below=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(below)&&footY>-.5?SpatialCityScenery.RaisedFloor(x,footY,z):below;}
         private double OpenLevel(double x,double z)=>track?.Terrain!=null?track.Terrain.Height(x,footY,z,out _,out _):spatialSession?.Road!=null?spatialSession.Road.At(new Vector3((float)x,0,(float)z)).Point.y:0;
         // As it is drawn: the kerbs of the town are steps.
         private double FootGround(double x,double z)
-        {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=SpatialCityEntrances.Floor(x,footY,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
+        {if(BusAboard)return BusModel.Under(x,z);double inside=indoor!=null&&OnFoot?indoor.Floor(x,footY,z):double.NaN;if(double.IsNaN(inside)&&OnFoot&&CityActive)inside=TownFloor(x,z);return double.IsNaN(inside)?OpenGround(x,z):inside;}
         private double OpenGround(double x,double z)=>CityActive&&!OuterLand.Beyond(x,z)&&!SpatialCityParking.Inside(x,z)&&!SpatialCityHill.Around(x,z)?SpatialCityStation.Lowered(x,z,SpatialCity.Curb(x,z,out _,out _)<0?SpatialCity.CurbHeight:0):OpenLevel(x,z);
         private bool LeaveCar(bool boarding=false)
         {

@@ -8,20 +8,20 @@ namespace VectorLab.Research
     // for the freight, the lamps and lines of the apron, and the car parks before it. The names on the aircraft are nobody's.
     public static partial class SpatialCityScenery
     {
-        public readonly struct Jet
+        public readonly struct Airliner
         {
-            public readonly Vector3 At;public readonly float Turn;public readonly int Look;public Jet(double x,double z,double turn,int look){At=new Vector3((float)x,Lift0,(float)z);Turn=(float)turn;Look=look;}
+            public readonly Vector3 At;public readonly float Turn;public readonly int Look;public Airliner(double x,double z,double turn,int look){At=new Vector3((float)x,Lift0,(float)z);Turn=(float)turn;Look=look;}
         }
         public const float PierEnd=-5640,PierHalf=18,JetLong=62,JetSpan=58,TowerX=-5478,TowerZ=430,TowerHigh=62;
-        private static List<Jet> jets;
+        private static List<Airliner> jets;
         // Where they stand, their noses towards the building; the turn is that of the frame, 0 towards +z.
-        public static IReadOnlyList<Jet> Jets
+        public static IReadOnlyList<Airliner> Jets
         {
             get
             {
-                if(jets!=null)return jets;var list=new List<Jet>();int look=0;const double gap=12+JetLong*.5;
-                foreach(double x in new[]{-5470.0,-5536,-5602})foreach(int s in new[]{-1,1})list.Add(new Jet(x,s*(PierHalf+gap),s>0?Math.PI:0,look++));list.Add(new Jet(PierEnd-gap,0,Math.PI*.5,look++));
-                foreach(double z in new[]{126.0,196})foreach(int s in new[]{-1,1})list.Add(new Jet(OuterLand.TerminalX0-gap,s*z,Math.PI*.5,look++));list.Add(new Jet(-5860,-330,Math.PI,look++));list.Add(new Jet(-5860,330,0,look++));return jets=list;
+                if(jets!=null)return jets;var list=new List<Airliner>();int look=0;const double gap=12+JetLong*.5;
+                foreach(double x in new[]{-5470.0,-5536,-5602})foreach(int s in new[]{-1,1})list.Add(new Airliner(x,s*(PierHalf+gap),s>0?Math.PI:0,look++));list.Add(new Airliner(PierEnd-gap,0,Math.PI*.5,look++));
+                foreach(double z in new[]{126.0,196})foreach(int s in new[]{-1,1})list.Add(new Airliner(OuterLand.TerminalX0-gap,s*z,Math.PI*.5,look++));list.Add(new Airliner(-5860,-330,Math.PI,look++));list.Add(new Airliner(-5860,330,0,look++));return jets=list;
             }
         }
         private static readonly (float X0,float X1,float Z0,float Z1,float High)[] hangars={(-5760,-5680,-636,-560,24),(-5660,-5580,-636,-560,24),(-5540,-5450,-636,-576,15)};
