@@ -87,7 +87,11 @@ namespace VectorLab.Game
         private DlssMode dlss;
         public DlssMode Dlss{set=>dlss=value;}
         // The ground right before the feet moves just as fast as blurring begins, and blurred here and there from one picture to the next.
-        public bool Walks{set{if(blur!=null&&blur.cameraMotionBlur.value==value)blur.cameraMotionBlur.Override(!value);}}
+        // (To leave out only the motion of the camera does not help: the pipeline takes away its turning, but not its way.)
+        public bool Walks{set{if(walks==value)return;walks=value;if(blur!=null)blur.intensity.Override(Blurring);}}
+        // Nought and not switched off: without this the strength of the pipeline itself would hold, which is more.
+        private float Blurring=>walks?0:.35f;
+        private bool walks;
         private static uint Quality(DlssMode mode)=>(uint)(mode==DlssMode.Native?UnityEngine.NVIDIA.DLSSQuality.DLAA:mode==DlssMode.Balanced?UnityEngine.NVIDIA.DLSSQuality.Balanced:
             mode==DlssMode.Performance?UnityEngine.NVIDIA.DLSSQuality.MaximumPerformance:mode==DlssMode.UltraPerformance?UnityEngine.NVIDIA.DLSSQuality.UltraPerformance:UnityEngine.NVIDIA.DLSSQuality.MaximumQuality);
         public void SetScale(float scale){percent=Mathf.Clamp(scale*100,GraphicsOptions.MinScale*100,100);}
@@ -161,7 +165,7 @@ namespace VectorLab.Game
                 // Short and finely stepped: a few long steps left a dotted edge under every ledge.
                 touch=profile.Add<ContactShadows>(true);touch.length.Override(.1f);touch.distanceScaleFactor.Override(.35f);touch.rayBias.Override(.2f);touch.maxDistance.Override(45);touch.fadeDistance.Override(12);touch.quality.levelAndOverride=(0,true);
                 // An open shutter of a third of the frame, and never far.
-                blur=profile.Add<MotionBlur>();blur.intensity.Override(.35f);blur.maximumVelocity.Override(90);/* It begins tile by tile: where that can be seen, the picture is patchy. */blur.minimumVelocity.Override(.5f);blur.quality.levelAndOverride=(1,false);
+                blur=profile.Add<MotionBlur>();blur.intensity.Override(Blurring);blur.maximumVelocity.Override(90);/* It begins tile by tile: where that can be seen, the picture is patchy. */blur.minimumVelocity.Override(.5f);blur.quality.levelAndOverride=(1,false);
                 // What the lens itself adds round something glaring: a short streak. No ghosts: with a low sun ahead they stood as a bright spot in the shadow of the car.
                 var lens=profile.Add<ScreenSpaceLensFlare>();lens.intensity.Override(HdrpDaytimeRenderer.Knob("lens",.16f));lens.tintColor.Override(new Color(1,.94f,.86f));lens.bloomMip.Override(2);
                 lens.firstFlareIntensity.Override(0);lens.secondaryFlareIntensity.Override(0);lens.warpedFlareIntensity.Override(0);lens.samples.Override(2);lens.vignetteEffect.Override(1);
