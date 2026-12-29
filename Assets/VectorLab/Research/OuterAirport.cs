@@ -48,6 +48,10 @@ namespace VectorLab.Research
                 foreach(int q in new[]{-1,1})outerSolids.Add(StaticBoxContact.Turned(To(q*10,2.6f,3),new Vector3(2.6f,1.6f,1.6f),along));
             }
             foreach(var p in ApronMasts())Solid(p.x-.4f,p.x+.4f,-1,6,p.z-.4f,p.z+.4f);
+            // Airport hotel (north) and business/rental centre (south), plus central plaza gateway columns.
+            Solid(-5210,-5070,-1,38,458,518);Solid(-5210,-5070,-1,20,-518,-458);
+            foreach(int s in new[]{-1,1})Solid(-5212,-5206,-1,12,s*14-2.5f,s*14+2.5f);
+            for(float x=-5200;x<=-4920;x+=35)foreach(int s in new[]{-1,1})Solid(x-1.2f,x+1.2f,-1,4,s*10-1.2f,s*10+1.2f);
         }
         private static IEnumerable<Vector3> ApronMasts(){foreach(float z in new[]{-450f,-330,330,430,560})yield return new Vector3((float)OuterLand.TerminalX0-22,Lift0,z);foreach(float x in new[]{-5503f,-5569})foreach(int s in new[]{-1,1})yield return new Vector3(x,Lift0,s*(PierHalf+3));}
 
@@ -139,6 +143,88 @@ namespace VectorLab.Research
             for(float z=-600;z<720;z+=60)on.On(Part.LineYellow,See.Middle,-5760,z).Quad(new Vector3(-5760.12f,g+.03f,z),new Vector3(-5760.12f,g+.03f,z+60),new Vector3(-5759.88f,g+.03f,z+60),new Vector3(-5759.88f,g+.03f,z),Vector3.up);
             // The bays of the car parks.
             foreach(var (x,z,s) in ParkRows())for(int k=0;k<=ParkBays;k++){float a=x+k*2.6f;on.On(Part.LineWhite,See.Near,a,z).Quad(new Vector3(a-.05f,g+.03f,z),new Vector3(a-.05f,g+.03f,z+s*5),new Vector3(a+.05f,g+.03f,z+s*5),new Vector3(a+.05f,g+.03f,z),Vector3.up);}
+            // ---- forecourt furniture: bollards, trolley bays, bus shelters and wayfinding totems ----
+            for(float z=-half+30;z<half-10;z+=30)
+            {
+                // Stainless bollards and a luggage trolley bay between terminal doors.
+                for(int k=-2;k<=2;k++)on.On(Part.Metal,See.Near,x1+2.2f,z+k*1.6f).Rod(new Vector3(x1+2.2f,g,z+k*1.6f),new Vector3(x1+2.2f,g+.88f,z+k*1.6f),.09f,.09f,8);
+                on.On(Part.Blue,See.Near,x1+10.5f,z).Box(x1+9.5f,x1+11.5f,g+2.15f,g+2.3f,z-2.2f,z+2.2f,true);
+                foreach(float s in new[]{-2f,2f})on.On(Part.Metal,See.Near,x1+10.5f,z+s).Rod(new Vector3(x1+10.5f,g,z+s),new Vector3(x1+10.5f,g+2.2f,z+s),.06f,.06f,6);
+                on.On(Part.Metal,See.Near,x1+10.5f,z).Box(x1+9.9f,x1+11.1f,g+.15f,g+.95f,z-1.5f,z+1.5f,true);
+            }
+            // Bus & taxi shelters along the forecourt kerb and info totems.
+            foreach(float z in new[]{-150f,-65,65,150})
+            {
+                float sx=x1+24.5f;
+                on.On(Part.Cladding,See.Middle,sx,z).Box(sx-1.8f,sx+1.8f,g+2.75f,g+2.95f,z-6.5f,z+6.5f,true);
+                on.On(Part.LitGlass,See.Middle,sx,z).Box(sx-1.5f,sx-1.38f,g+.2f,g+2.75f,z-6f,z+6f);
+                foreach(float o in new[]{-6f,-2,2,6})on.On(Part.Metal,See.Middle,sx,z+o).Rod(new Vector3(sx-1.45f,g,z+o),new Vector3(sx-1.45f,g+2.8f,z+o),.08f,.08f,6);
+                on.On(Part.Wood,See.Near,sx,z).Box(sx-1.1f,sx-.3f,g+.44f,g+.52f,z-4.5f,z+4.5f,true);
+                on.On(Part.Blue,See.Middle,sx,z+7.8f).Box(sx-.35f,sx+.35f,g,g+3.4f,z+7.45f,z+8.15f);
+                on.On(Part.LineYellow,See.Near,sx,z+7.8f).Box(sx+.34f,sx+.38f,g+2.3f,g+3.1f,z+7.5f,z+8.1f);
+            }
+            // ---- central landscaped esplanade between north and south car parks (x = -5232..-4896, z = -34..+34) ----
+            {
+                // Welcome arch gateway facing arrivals from the bridge.
+                float gx=-5209;
+                foreach(int s in new[]{-1,1})on.On(Part.White,See.Wide,gx,s*14).Box(gx-1.8f,gx+1.8f,g,g+11.5f,s*14-1.6f,s*14+1.6f);
+                on.On(Part.Blue,See.Wide,gx,0).Box(gx-1.4f,gx+1.4f,g+9.4f,g+12.2f,-15.8f,15.8f,true);
+                on.On(Part.Lamp,See.Middle,gx,0).Box(gx-1.2f,gx+1.2f,g+9.3f,g+9.42f,-13f,13f,true);
+                // Raised granite planters with grass, ornamental trees, benches and avenue lamps.
+                for(float x=-5200;x<=-4920;x+=35)
+                {
+                    on.On(Part.Curb,See.Middle,x,0).Box(x-12,x+12,g,g+.45f,-20,20,true);
+                    on.On(Part.Grass,See.Middle,x,0).Quad(new Vector3(x-11.5f,g+.46f,-19.5f),new Vector3(x-11.5f,g+.46f,19.5f),new Vector3(x+11.5f,g+.46f,19.5f),new Vector3(x+11.5f,g+.46f,-19.5f),Vector3.up);
+                    foreach(int s in new[]{-1,1})
+                    {
+                        float tz=s*10;
+                        on.On(Part.Bark,See.Middle,x,tz).Rod(new Vector3(x,g+.45f,tz),new Vector3(x,g+4.2f,tz),.32f,.22f,8);
+                        on.On(Part.Leaves,See.Middle,x,tz).Rod(new Vector3(x,g+3.6f,tz),new Vector3(x,g+7.8f,tz),2.4f,1.4f,10);
+                        on.On(Part.Leaves,See.Middle,x,tz).Rod(new Vector3(x,g+7.4f,tz),new Vector3(x,g+9.4f,tz),1.5f,.4f,8);
+                        // Avenue street lamp on the outer verge of the esplanade.
+                        float lz=s*27;
+                        on.On(Part.Metal,See.Middle,x,lz).Rod(new Vector3(x,g,lz),new Vector3(x,g+9.5f,lz),.16f,.10f,6);
+                        on.On(Part.Lamp,See.Middle,x,lz).Box(x-.7f,x+.7f,g+9.35f,g+9.55f,lz-.35f,lz+.35f,true);
+                    }
+                    on.On(Part.Wood,See.Near,x,0).Box(x-2.4f,x+2.4f,g+.88f,g+.98f,-21.4f,-20.6f,true);
+                    on.On(Part.Wood,See.Near,x,0).Box(x-2.4f,x+2.4f,g+.88f,g+.98f,20.6f,21.4f,true);
+                }
+                // Covered pedestrian walkways connecting car parks toward the terminal.
+                foreach(int s in new[]{-1,1})for(float x=-5226;x<-5058;x+=14)
+                {
+                    float wz=s*32;
+                    on.On(Part.LitGlass,See.Middle,x+7,wz).Box(x,x+14,g+3.3f,g+3.48f,wz-2.2f,wz+2.2f,true);
+                    on.On(Part.Metal,See.Middle,x,wz).Rod(new Vector3(x,g,wz-2),new Vector3(x,g+3.35f,wz-2),.08f,.08f,6);
+                    on.On(Part.Metal,See.Middle,x,wz).Rod(new Vector3(x,g,wz+2),new Vector3(x,g+3.35f,wz+2),.08f,.08f,6);
+                }
+            }
+            // Car park lighting masts.
+            foreach(int q in new[]{-1,1})for(float z=q*110;Math.Abs(z)<360;z+=q*80)foreach(float x in new[]{-5180f,-5090,-4960})
+            {
+                on.On(Part.Metal,See.Middle,x,z).Rod(new Vector3(x,g,z),new Vector3(x,g+14,z),.22f,.14f,6);
+                on.On(Part.Lamp,See.Middle,x,z).Box(x-1.2f,x+1.2f,g+13.8f,g+14.1f,z-.35f,z+.35f,true);
+            }
+            // ---- airport hotel (north of parking, x = -5210..-5070, z = 458..518) ----
+            {
+                float hx0=-5210,hx1=-5070,hz0=458,hz1=518,hmx=(hx0+hx1)*.5f,hmz=(hz0+hz1)*.5f;
+                on.On(Part.White,See.Wide,hmx,hmz).Box(hx0,hx1,g,g+36,hz0,hz1);
+                on.On(Part.LitGlass,See.Wide,hmx,hmz).Box(hx0+4,hx1-4,g+5,g+33,hz0-.15f,hz1+.15f);
+                on.On(Part.LitGlass,See.Wide,hmx,hmz).Box(hx0-.15f,hx1+.15f,g+5,g+33,hz0+4,hz1-4);
+                for(float y=9;y<34;y+=4.2f)on.On(Part.White,See.Middle,hmx,hmz).Box(hx0-.25f,hx1+.25f,y,y+.55f,hz0-.25f,hz1+.25f,true);
+                on.On(Part.Blue,See.Wide,hmx,hmz).Box(hx0-.3f,hx1+.3f,g+34.2f,g+36.4f,hz0-.3f,hz1+.3f,true);
+                on.On(Part.Lamp,See.Wide,hmx,hmz).Box(hx0+6,hx1-6,g+35.8f,g+36.5f,hz0-.38f,hz0-.26f,true);
+                // Entrance canopy facing the airport road.
+                on.On(Part.Cladding,See.Middle,hmx,hz0-5).Box(hmx-16,hmx+16,g+4.5f,g+5.1f,hz0-9,hz0,true);
+                foreach(float ox in new[]{-14f,14f})on.On(Part.White,See.Middle,hmx+ox,hz0-8).Rod(new Vector3(hmx+ox,g,hz0-8),new Vector3(hmx+ox,g+4.6f,hz0-8),.35f,.35f,8);
+            }
+            // ---- airport business & rental car centre (south of parking, x = -5210..-5070, z = -518..-458) ----
+            {
+                float bx0=-5210,bx1=-5070,bz0=-518,bz1=-458,bmx=(bx0+bx1)*.5f,bmz=(bz0+bz1)*.5f;
+                on.On(Part.Cladding,See.Wide,bmx,bmz).Box(bx0,bx1,g,g+18,bz0,bz1);
+                on.On(Part.LitGlass,See.Wide,bmx,bmz).Box(bx0+5,bx1-5,g+3.5f,g+15.5f,bz0-.15f,bz1+.15f);
+                for(float y=7.5f;y<16;y+=4f)on.On(Part.White,See.Middle,bmx,bmz).Box(bx0-.22f,bx1+.22f,y,y+.45f,bz0-.22f,bz1+.22f,true);
+                on.On(Part.Orange,See.Wide,bmx,bmz).Box(bx0-.25f,bx1+.25f,g+16.8f,g+18.2f,bz0-.25f,bz1+.25f,true);
+            }
         }
         private const int ParkBays=60;
         // Rows of bays from a line on, to one side.

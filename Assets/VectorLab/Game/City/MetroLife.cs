@@ -71,7 +71,7 @@ namespace VectorLab.Research
             {
                 var p=Make(look+=7);p.Now=State.Ride;p.Aboard=true;p.Train=on.First+t;p.Car=c;on.Train(t,time,out int stop,out _,out _);p.Call=on.Calls[stop];p.X=(dice.NextDouble()-.5)*15;p.Goal=i<Aboard-2?(stop+1+dice.Next(on.Stops.Length-1))%on.Stops.Length:-1;Settle(p,dice.Next(5)>0);p.Way.Clear();var at=Spot(p);p.X=at.X;p.Z=at.Z;p.Heading=Faces(p);p.Seat=p.Place>=0?1:0;
             }
-            for(int s=0;s<Stations.Length;s++)for(int i=0;i<(s==first?Busy:PerStop);i++)
+            for(int s=0;s<Stations.Length;s++)for(int i=0;i<(s==first&&s!=MetroLine.Airport?Busy:PerStop);i++)
             {
                 var p=Make(look+=7);p.Stop=s;Choose(p);p.Now=State.Gone;p.Rest=1+dice.NextDouble()*30;
             }
