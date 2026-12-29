@@ -55,7 +55,7 @@ namespace VectorLab.Game.Traffic
             var color=Color(connector);
             // A left turn that found no gap all through green may clear at yellow, when the other side stops.
             // To the right one may go at red too, after a full stop and when nobody comes (Korea, Road Traffic Act).
-            bool against=signal&&color==SignalColor.Red&&(TurnsAtRed(car,c)||Hurries(car,c));if(against&&car.Hurries)gapMargin+=1.2;
+            bool against=signal&&color==SignalColor.Red&&(TurnsAtRed(car,c)||Hurries(car,c));if(against&&car.Hurries)gapMargin+=.5;
             if(!against&&(color==SignalColor.Red||color==SignalColor.Yellow&&!((c.Turn==TurnKind.Left||c.Turn==TurnKind.UTurn)&&car.StoppedTime>2)))return WaitReason.Signal;
             yielding.Clear();
             bool granted=car.GrantUntil>world.Time,courtesy=car.StoppedTime>CourtesyAfter;
@@ -109,7 +109,7 @@ namespace VectorLab.Game.Traffic
         // One that hurries has to stop as well, and nobody on foot may be on the road or have the right to step onto it.
         private static bool Hurries(TrafficVehicle car,RoadLane c)
         {
-            if(!car.Hurries||car.StoppedTime<.8)return false;foreach(var span in c.Crosswalks)if(span.At.People.Count>0)return false;return true;
+            if(!car.Hurries||car.StoppedTime<.35)return false;foreach(var span in c.Crosswalks)if(span.At.People.Count>0)return false;return true;
         }
         private double Arrives(TrafficVehicle other,double distance)
             =>TrafficMath.TravelTime(distance-other.Length*.5,other.Speed,Math.Max(2.3,other.Driver?.Personality.Acceleration??0),Math.Max(other.Speed,world.Network.Lanes[other.Lane].SpeedLimit*1.12));

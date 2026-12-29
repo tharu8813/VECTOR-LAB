@@ -92,8 +92,10 @@ namespace VectorLab.Research
             foreach(var n in OuterLand.Nodes)
             {
                 if(n.Gate>=0){of[n.Id]=Array.FindIndex(SpatialCity.Crossings,c=>c.OnRing&&c.X==n.X&&c.Z==n.Z);continue;}
-                int roads=0;foreach(var w in OuterLand.Ways)roads+=(w.A==n?1:0)+(w.B==n?1:0);
-                of[n.Id]=b.Node(n.X,n.Z,roads>2?IntersectionControl.Priority:IntersectionControl.None);if(n.Loop>0)b.Loop(of[n.Id],n.Loop,new TrafficVector(n.LoopX,n.LoopZ));
+                int roads=0,widest=0;foreach(var w in OuterLand.Ways)if(w.A==n||w.B==n){roads++;widest=Math.Max(widest,w.Lanes);}
+                // Outer highway junctions (>= 3 lanes) use signals with protected left-turn arrows so traffic can turn left instead of detouring.
+                bool signal=roads>2&&widest>=3;
+                of[n.Id]=b.Node(n.X,n.Z,signal?IntersectionControl.Signal:roads>2?IntersectionControl.Priority:IntersectionControl.None,(n.Id*19+5)%45,22,18,signal?10:0);if(n.Loop>0)b.Loop(of[n.Id],n.Loop,new TrafficVector(n.LoopX,n.LoopZ));
             }
             foreach(var w in OuterLand.Ways)
             {

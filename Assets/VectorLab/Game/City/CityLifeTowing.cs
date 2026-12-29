@@ -40,7 +40,7 @@ namespace VectorLab.Research
             // Past it, but in the lane beside the one that was meant: from there it may do as well.
             if(u.Plan!=null&&driver.Free&&far<70&&body.Lane>=0&&body.Lane!=u.Lane&&Now(20)&&!World.Network.Lanes[body.Lane].IsConnector&&Plans_(u,it,body.Lane,body.Lane) is Approach here&&here.S>body.LaneDistance+16){u.Plan=here;u.Lane=here.Lane;u.S=here.S;driver.Head(u.Lane);}
             if(u.Plan==null&&u.Lane>=0&&(World.Network.Lanes[u.Lane].PointAt(u.S)-at).Length>75&&driver.Errand==null&&Now(80))u.Lane=-1;
-            driver.Personality.SpeedFactor=u.Pace*(Slows(u)?.5:far<95?.62:1);
+            driver.Personality.SpeedFactor=u.Pace*(Slows(u)?.55:far<55?.72:1);
             // Those behind leave the place free it is going to back into.
             body.Room=far<70&&body.Lane==u.Lane?11:0;bool missed=false,there=false;body.Halts=false;
             if(u.Plan==null||body.Lane!=u.Lane||driver.Errand!=null)there=PullsIn(u,false,out missed);
@@ -75,8 +75,8 @@ namespace VectorLab.Research
             print.Position=at;print.Heading=heading;print.Length=length+margin*2;print.Width=width+margin*2;foreach(var b in blocks)if(TrafficVehicle.Overlap(print,b))return -1;
             var f=TrafficVector.FromAngle(heading);double off=0;for(int i=-2;i<=2;i++)foreach(int side in new[]{-1,1})
             {
-                var p=at+f*(i*length*.25)+f.Left*(side*width*.5);double edge=SpatialCity.Curb(p.X,p.Z,out _,out _);if(edge>=.02)continue;if(edge<-7)return -1;off=Math.Max(off,-edge);
-                int n=solids.Select((float)p.X,(float)p.Z,.12f,solid_);for(int k=0;k<n;k++)if(solids.Box(solid_[k]).Max.y>.32f)return -1;
+                var p=at+f*(i*length*.25)+f.Left*(side*width*.5);double edge=SpatialCity.Curb(p.X,p.Z,out _,out _);if(edge>=.02)continue;if(edge<-28)return -1;off=Math.Max(off,-edge);
+                int n=solids.Select((float)p.X,(float)p.Z,.12f,solid_);for(int k=0;k<n;k++)if(solids.Box(solid_[k]).Max.y>.35f)return -1;
             }
             return off;
         }
@@ -85,8 +85,8 @@ namespace VectorLab.Research
         private static readonly List<(double Turn,double Gap,double Way,double Cost)> Poses__=Poses_();
         private static List<(double Turn,double Gap,double Way,double Cost)> Poses_()
         {
-            var all=new List<(double Turn,double Gap,double Way,double Cost)>();foreach(double turn in new[]{0,18.0,-18,30,-30,42,-42,54,-54,70,-70,84,-84})foreach(double gap in new[]{Gap__,1.1,2})foreach(double way in new[]{0,40.0,-40,75,-75})
-                if((way==0||gap>1)&&(gap<1||Math.Abs(turn)>30))all.Add((turn*Math.PI/180,gap,way*Math.PI/180,Math.Abs(turn)*.09+gap*3+Math.Abs(way)*.01));
+            var all=new List<(double Turn,double Gap,double Way,double Cost)>();foreach(double turn in new[]{0,18.0,-18,30,-30,42,-42,54,-54,70,-70,84,-84})foreach(double gap in new[]{Gap__,1.2,2.4,3.6})foreach(double way in new[]{0,40.0,-40,75,-75})
+                if((way==0||gap>1)&&(gap<1||Math.Abs(turn)>25||gap>2.2))all.Add((turn*Math.PI/180,gap,way*Math.PI/180,Math.Abs(turn)*.09+gap*2.4+Math.Abs(way)*.01));
             all.Sort((a,b)=>a.Cost!=b.Cost?a.Cost.CompareTo(b.Cost):a.Turn!=b.Turn?b.Turn.CompareTo(a.Turn):b.Way.CompareTo(a.Way));return all;
         }
         // One end of a car is drawn that far; its other wheels follow.
@@ -107,10 +107,10 @@ namespace VectorLab.Research
                 // The best place for that truck. only: in that lane; -1: in any one near by.
         private Approach Plans_(Unit u,TrafficVehicle car,int only,int from)
         {
-            Gathers_(u.Car.Body,car.Position,42);double length=u.Car.Body.Length,width=u.Car.Body.Width;Approach best=null;
+            Gathers_(u.Car.Body,car.Position,65);double length=u.Car.Body.Length,width=u.Car.Body.Width;Approach best=null;
             foreach(var l in World.Network.Lanes)
             {
-                if(l.IsConnector||l.Loops||l.Length<30||only>=0&&l.Id!=only||!l.Near(car.Position,17))continue;double beside=l.Project(car.Position,out double lateral);if(Math.Abs(lateral)>(only>=0?16:13)||beside<-3&&(l.PointAt(0)-car.Position).Length>17||beside>l.Length+3||u.Shut.Contains((l.Id,-1)))continue;
+                if(l.IsConnector||l.Loops||l.Length<24||only>=0&&l.Id!=only||!l.Near(car.Position,42))continue;double beside=l.Project(car.Position,out double lateral);if(Math.Abs(lateral)>(only>=0?40:38)||beside<-3&&(l.PointAt(0)-car.Position).Length>42||beside>l.Length+3||u.Shut.Contains((l.Id,-1)))continue;
                 double drive=from<0||from==l.Id?0:World.Router.Find(from,l.Id,way_,true);if(double.IsInfinity(drive))continue;var along=l.DirectionAt(TrafficMath.Clamp(beside,0,l.Length));
                 // One that stands in the lane itself has to be driven round before.
                 double least=drive*.6+(Math.Abs(lateral)<2.4?14:0)+Math.Abs(lateral)*.5;if(best!=null&&least>=best.Cost)continue;
@@ -130,8 +130,8 @@ namespace VectorLab.Research
         // From there forwards into the lane, as somebody would drive it; null when that does not go. Taken backwards it leads to the same place.
         private Approach Leaves__(TrafficVector at,double heading,RoadLane l,double length,double width)
         {
-            double off=Stands_(at,heading,length,width,.02),angle=0,done=0;if(off<0)return null;var a=new Approach{Lane=l.Id};double cost=off*1.5;a.Way.Add((at,heading));
-            for(;done<34;done+=Beat)
+            double off=Stands_(at,heading,length,width,.02),angle=0,done=0;if(off<0)return null;var a=new Approach{Lane=l.Id};double cost=off*.45;a.Way.Add((at,heading));
+            for(;done<68;done+=Beat)
             {
                 var rear=at-TrafficVector.FromAngle(heading)*(TruckBase*.5);double s=l.Project(at,out double lateral),off_=Math.IEEERemainder(heading-l.DirectionAt(TrafficMath.Clamp(s,0,l.Length)).Angle,2*Math.PI);if(s>l.Length-8.8)return null;
                 if(Math.Abs(lateral)<.14&&Math.Abs(off_)<.035&&s>13)
@@ -206,7 +206,7 @@ namespace VectorLab.Research
             var b=u.Car.Body;var way=u.Plan.Way;double k=back?way.Count-1:Math.Min(u.Along,way.Count-1),v=0,stuck=0;b.Bodied=true;b.Backs=back;b.Speed=0;
             for(;;)
             {
-                double left=(back?k:way.Count-1-k)*Beat;if(left<=.02)break;bool held=Held_(u,k,back,u.Load,out bool lasting);double most=held?0:Math.Min(back?1.35:u.Load!=null?1.9:2.4,Math.Sqrt(1.1*left)+.05);
+                double left=(back?k:way.Count-1-k)*Beat;if(left<=.02)break;bool held=Held_(u,k,back,u.Load,out bool lasting);double most=held?0:Math.Min(back?2.2:u.Load!=null?2.6:3.2,Math.Sqrt(1.4*left)+.05);
                 v+=TrafficMath.Clamp(most-v,-3*Dt,.9*Dt);v=Math.Max(0,v);if(held&&v<.05){stuck+=Dt;if(stuck>3&&Now(400)&&Blocks_(u))Say(u,Word.StepBack);if(stuck>5&&Now(120)&&holds_?.Driver!=null)holds_.Driver.MakesRoom();if(stuck>12&&Now(200))b.HornUntil=World.Time+.4;if(stuck>(lasting?14:75)){b.Speed=0;b.YawRate=0;done(false);yield break;}}else if(!held)stuck=0;
                 double was=b.Heading;k=back?Math.Max(0,k-v*Dt/Beat):Math.Min(way.Count-1,k+v*Dt/Beat);u.Along=k;var p=At_(way,k);b.Acceleration=0;b.Position=p.At;b.Heading=Math.IEEERemainder(p.Heading,2*Math.PI);b.YawRate=Math.IEEERemainder(b.Heading-was,2*Math.PI)/Dt;b.Speed=v;b.SteerAngle=v>.05?Math.Atan(b.YawRate/v*TruckBase)*(back?-1:1):b.SteerAngle;yield return 0;
             }
@@ -232,7 +232,7 @@ namespace VectorLab.Research
             if(it!=null&&(u.Plan==null||!Joins(u))){u.Plan=truck.Body.Lane<0?null:Plans_(u,it,truck.Body.Lane,truck.Body.Lane);if(u.Plan!=null&&!Joins(u))u.Plan=null;}
             if(it!=null&&u.Plan!=null)foreach(var _ in Rolls_(u,true,ok=>back=ok))yield return 0;
             Car w=null;if(back&&u.Own){Say(u,Word.TakesOwn);for(double t=World.Time+30;World.Time<t&&u.Hook!=Own;){if(Now(400))Say(u,Word.TakesOwn);yield return 0;}if(u.Hook==Own){w=Own;c.OwnCar=false;}}else if(back)w=u.Hook;
-            if(w!=null&&(w.On!=null||w!=Own&&!Cars.Contains(w)||(Held(w,u.Plan.ByRear)-Hitch(u)).Length>2.7))w=null;
+            if(w!=null&&(w.On!=null||w!=Own&&!Cars.Contains(w)||(Held(w,u.Plan.ByRear)-Hitch(u)).Length>4.2))w=null;
             if(w==null)
             {
                 // Nothing here, or no way to get at it: a look round, and home.

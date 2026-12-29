@@ -54,11 +54,11 @@ namespace VectorLab.Game.Traffic
                     RoadLane[] incoming=entry.B==n?entry.FromA:entry.FromB;
                     int exits=0;foreach(var r in roads)if(r!=entry&&(r.A==n||r.B==n))exits++;
                     if(exits==0){TurnAround(network,x,incoming,entry.B==n?entry.FromB:entry.FromA,entry.Priority,loops.TryGetValue(n,out var loop)?loop:(0,default));continue;}
-                    bool divided=controls[n]!=IntersectionControl.Signal&&widest>=DividedLanes&&exits>1,straight=false,left=false,right=false;int leftLanes=1;
+                    bool divided=controls[n]!=IntersectionControl.Signal&&widest>=DividedLanes&&exits>1,straight=false,left=false,right=false;int leftLanes=1,straightLanes=0;
                     foreach(var exit in roads)
                     {
                         if(exit.A!=n&&exit.B!=n||exit==entry)continue;var to=exit.A==n?exit.FromA:exit.FromB;var kind=TurnOf(incoming[0],to[0]);
-                        straight|=kind==TurnKind.Straight;if(kind==TurnKind.Left){left=true;leftLanes=to.Length;}right|=kind==TurnKind.Right;
+                        if(kind==TurnKind.Straight){straight=true;straightLanes=to.Length;}if(kind==TurnKind.Left){left=true;leftLanes=to.Length;}right|=kind==TurnKind.Right;
                     }
                     // Many lanes that end at another road part to both sides.
                     int parts=!straight&&incoming.Length>=DividedLanes?Math.Max(1,Math.Min(leftLanes,incoming.Length-incoming.Length/3)):0;
@@ -82,11 +82,14 @@ namespace VectorLab.Game.Traffic
                                 else Join(network,x,incoming[incoming.Length-1-i],outgoing[Math.Max(0,outgoing.Length-1-i)],turn,entry.Priority);
                             continue;
                         }
-                        int count=all?Math.Max(incoming.Length-(turn==TurnKind.Straight&&rightOnly?1:0),1):1;
+                        // When a multi-lane road meets a narrow 1-lane straight exit (such as Namsan hill road at the ring),
+                        // allow adjacent inner lanes to also turn right onto the wide crossroad instead of trapping cars going straight.
+                        bool dualRight=turn==TurnKind.Right&&straight&&straightLanes==1&&incoming.Length>=2&&outgoing.Length>=2;
+                        int count=all?Math.Max(incoming.Length-(turn==TurnKind.Straight&&rightOnly?1:0),1):dualRight?2:1;
                         for(int i=turn==TurnKind.Straight?first:0;i<count;i++)
                         {
-                            int from=all?i:turn==TurnKind.Left?0:incoming.Length-1;
-                            int to=all?Math.Min(i,outgoing.Length-1):turn==TurnKind.Left?0:outgoing.Length-1;
+                            int from=all?i:turn==TurnKind.Left?0:incoming.Length-1-i;
+                            int to=all?Math.Min(i,outgoing.Length-1):turn==TurnKind.Left?0:Math.Max(0,outgoing.Length-1-i);
                             Join(network,x,incoming[from],outgoing[to],turn,entry.Priority);
                         }
                     }
