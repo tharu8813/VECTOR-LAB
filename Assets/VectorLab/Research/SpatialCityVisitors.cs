@@ -31,7 +31,7 @@ namespace VectorLab.Research
         public static float VisitorFloor(float x,float y,float z){if(OuterLand.Beyond(x,z))return (float)OuterLand.Rise(x,z);double f=RaisedFloor(x,y,z);return double.IsNaN(f)?Base:(float)f;}
         private static List<Visitor> Invite()
         {
-            var list=new List<Visitor>();var here=new List<StaticBoxContact>();foreach(var p in poles)if(p.Max.x>1640&&p.Min.x<2010&&p.Max.z>-345&&p.Min.z<395)here.Add(p);foreach(var p in outerSolids)if(p.Max.x>-5425&&p.Min.x<-5260||p.Max.x>3250&&p.Min.x<3880)here.Add(p);var random=new System.Random(20261229);double R(double a,double b)=>a+(b-a)*random.NextDouble();
+            var list=new List<Visitor>();var here=new List<StaticBoxContact>();foreach(var p in poles)if(p.Max.x>1640&&p.Min.x<2010&&p.Max.z>-345&&p.Min.z<395)here.Add(p);foreach(var p in outerSolids)if(p.Max.x>-5425&&p.Min.x<-5260||p.Max.x>-1450&&p.Min.x<-1050||p.Max.x>3250&&p.Min.x<3880)here.Add(p);var random=new System.Random(20261229);double R(double a,double b)=>a+(b-a)*random.NextDouble();
             bool Free(Vector3 at,float r){foreach(var p in here)if(p.Max.x>at.x-r&&p.Min.x<at.x+r&&p.Max.z>at.z-r&&p.Min.z<at.z+r&&p.Max.y>at.y+.30f&&p.Min.y<at.y+1.8f)return false;foreach(var t in trees)if(Math.Abs(t.Foot.x-at.x)<r+.3f&&Math.Abs(t.Foot.z-at.z)<r+.3f)return false;return !SpatialCityEntrances.Before(at.x,at.z);}
             bool Alone(Vector3 at,float r){foreach(var v in list)if(v.Way.Length==1){float o=v.Dress==Dress.Guard||v.Dress==Dress.Officer?2.6f:r;if((v.Way[0]-at).sqrMagnitude<o*o)return false;}return true;}
             void Add(Visitor v){v.Look=(int)(random.NextDouble()*99991);var lo=v.Way[0];var hi=lo;foreach(var p in v.Way){lo=new Vector3(Math.Min(lo.x,p.x),Math.Min(lo.y,p.y),Math.Min(lo.z,p.z));hi=new Vector3(Math.Max(hi.x,p.x),Math.Max(hi.y,p.y),Math.Max(hi.z,p.z));}v.Middle=(lo+hi)*.5f;v.Around=(hi-lo).magnitude*.5f;v.Far=new double[v.Way.Length];for(int k=1;k<v.Way.Length;k++)v.Far[k]=v.Far[k-1]+(v.Way[k]-v.Way[k-1]).magnitude;list.Add(v);}
@@ -116,6 +116,13 @@ namespace VectorLab.Research
                 {
                     var p=b.To(0,0,b.Deep*.5f+2.6f);var look=b.To(0,0,b.Deep*.5f+10);
                     Crowd(p.x-7,p.x+7,p.z-7,p.z+7,5,look.x,look.z,0,(float)OuterLand.Rise(p.x,p.z));
+                }
+                // Strollers and sightseers along the west coast promenade and observation deck.
+                {
+                    float ox=(float)OuterLand.ShoreX(265)+14;
+                    Crowd(ox-2.5f,ox+2.5f,252,278,8,ox-40,265,0,(float)OuterLand.Rise(ox,265));
+                    float hx=(float)OuterLand.ShoreX(-70)+24;
+                    Crowd(hx-4,hx+4,-82,-60,6,hx-40,-70,0,(float)OuterLand.Rise(hx,-70));
                 }
             }
             return list;

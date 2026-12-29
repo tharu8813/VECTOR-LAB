@@ -7,10 +7,10 @@ namespace VectorLab.Research
     // What people have built out there, and the trees.
     public static partial class SpatialCityScenery
     {
-        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();OuterTrees();OuterFoil();}
+        private static void OuterPlaces(){outerTrees.Clear();outerRows.Clear();LayVillages();AirportThings();CoastThings();OuterTrees();OuterFoil();}
         private static void OuterDraw(OuterBuild on)
         {
-            DrawVillages(on);DrawAirport(on);
+            DrawVillages(on);DrawAirport(on);DrawCoast(on);
             // The bare bank round the reservoir.
             {
                 const int cuts=96;Vector3 B(int k,double r){double a=k*2*Math.PI/cuts,x=OuterLand.PondX+r*Math.Cos(a),z=OuterLand.PondZ+r*Math.Sin(a);return new Vector3((float)x,(float)OuterLand.Rise(x,z)+.05f,(float)z);}
