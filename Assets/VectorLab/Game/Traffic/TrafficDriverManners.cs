@@ -28,7 +28,7 @@ namespace VectorLab.Game.Traffic
     {
         // Choices that have nothing to do with the way they take have dice of their own.
         private readonly TrafficRandom mood;
-        private double wakeAt=-1,blocked,nextHorn,sway;
+        private double wakeAt=-1,blocked,nextHorn,sway,honkBoostUntil=-1,honkReactNext=-1;
         private int horns;
         private TrafficVehicle blocker;
         // Around something: how far it goes on and how far to the left, in metres from where they started.
@@ -52,8 +52,39 @@ namespace VectorLab.Game.Traffic
             return world.Time<wakeAt;
         }
         public bool Dreaming=>wakeAt>world.Time+.2&&Car.Speed<.1;
-        // Somebody sounds the horn behind them.
-        public void Hear(){if(wakeAt>world.Time+.5)wakeAt=world.Time+.5;}
+        // Somebody sounds the horn behind them: wake up at green lights, move right / speed up if holding traffic,
+        // cut short kerb waits, or honk back if impatient/stopped at red.
+        public void Hear()
+        {
+            if(wakeAt>world.Time+.35)wakeAt=world.Time+.35;
+            if(world.Time<honkReactNext||Car.Hurries)return;
+            honkReactNext=world.Time+2.5;
+            // Stopped at a red light: nothing to do, grumpy drivers honk back.
+            if(Car.Wait==WaitReason.Signal)
+            {
+                if(Personality.Politeness<.32)Horn(mood.Range(.22,.42));
+                return;
+            }
+            // Idling on an errand: finish up sooner.
+            if(Errand!=null&&Errand.Now==TrafficErrand.Phase.Stay)
+            {
+                Errand.Until=Math.Min(Errand.Until,world.Time+1.2);
+                return;
+            }
+            // Moving on a street: polite drivers move right to yield or speed up; grumpy drivers honk back and speed up.
+            if(!CurrentLane.IsConnector&&!changing&&!Passing)
+            {
+                honkBoostUntil=world.Time+6.0;
+                if(Personality.Politeness>=.22&&CurrentLane.Right>=0&&Remaining>24&&KeepsRoute(world.Network.Lanes[CurrentLane.Right]))
+                {
+                    ManualLaneChange=-1;
+                }
+                else if(Personality.Politeness<.22)
+                {
+                    Horn(mood.Range(.25,.5));
+                }
+            }
+        }
 
         // ---- the horn ----
 

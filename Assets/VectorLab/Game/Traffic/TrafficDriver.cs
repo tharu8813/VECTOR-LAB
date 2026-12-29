@@ -62,6 +62,8 @@ namespace VectorLab.Game.Traffic
                 if(l.Left<0&&l.Right>=0)baseLimit*=1.04;
                 else if(l.Right<0&&l.Left>=0)baseLimit*=.96;
             }
+            // Briefly pick up pace when honked at from behind.
+            if(!l.IsConnector&&world.Time<honkBoostUntil)baseLimit*=1.14;
             return Math.Min(Ease,baseLimit);
         }
         // No faster than that because the place to stop at is near.

@@ -375,7 +375,7 @@ namespace VectorLab.Research
             var f=TrafficVector.FromAngle(Player.Heading);foreach(var car in Cars)
             {
                 if(car.Loose||car.Body.Driver==null)continue;var to=car.Body.Position-Player.Position;double ahead=TrafficVector.Dot(to,f);
-                if(ahead>0&&ahead<28&&Math.Abs(TrafficVector.Dot(to,f.Left))<5)car.Body.Driver.Hear();
+                if(ahead>0&&ahead<38&&Math.Abs(TrafficVector.Dot(to,f.Left))<4.5)car.Body.Driver.Hear();
             }
             crowd.Clear();foreach(var person in People)crowd.Add(person.Position);return Sounded(Player);
         }
