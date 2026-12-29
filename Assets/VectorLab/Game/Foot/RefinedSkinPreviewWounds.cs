@@ -26,7 +26,7 @@ namespace VectorLab.Research
             {
                 fallsKnown=foot.Falls;struckAt=Time.unscaledTime;FootNoise(FootSound.Kind.Fall,Mathf.Clamp((float)foot.Blow*.08f,.35f,1));
                 var grade=wounds.Strike(Wounds.Loss(foot.Blow,foot.BlowMass),0,!CityActive);foot.Stays=Wounds.Lies(grade,FootPlayer.Lies);
-                if(grade==Wounds.Grade.Out){foot.Out=true;if(!fainting)StartCoroutine(Faint());}
+                Blames(grade);if(grade==Wounds.Grade.Out){foot.Out=true;if(!fainting)StartCoroutine(Faint());}
                 else if(grade>=Wounds.Grade.Middle)Toast(UiIcon.Warning,CityActive?Say("다쳤습니다 · 병원에서 치료받으세요","You are hurt · see a doctor"):Say("다쳤습니다 · 쉬면 낫습니다","You are hurt · rest a while"));
             }
             foot.Limp=wounds.Limp;foot.Lame=!wounds.Runs;if(footView!=null)footView.Limp=wounds.Limp;
@@ -39,14 +39,14 @@ namespace VectorLab.Research
             {
                 if(InShop)ClosePanel();EndTrunk();SpatialCityVenues.Site ward=null;
                 if(CityActive){float near=float.MaxValue;foreach(var s in SpatialCityVenues.All)if(s.Sort==SpatialCityVenues.Sort.Hospital){float d=new Vector2(s.Door.x-(float)foot.Position.X,s.Door.z-(float)foot.Position.Z).magnitude;if(d<near){near=d;ward=s;}}}
-                int won=Math.Min(FoundWon,wallet.Account);
+                bool others=OthersPay;int won=others?0:Math.Min(FoundWon,wallet.Account);
                 yield return Fade(ward!=null?Say("정신을 잃었습니다 · 병원으로 옮겨집니다","You passed out · on the way to the hospital"):Say("정신을 잃었습니다","You passed out"),2.8f,()=>
                 {
                     if(foot!=who)return;foot.Wake();wounds.Treat(50);if(ward==null)return;
                     Indoor.Thing bed=null;foreach(var t in HouseOf(ward).Things)if(t.What==ShopRooms.Use.Bed&&t.Arg==1){bed=t;break;}
                     if(bed!=null)Appear(bed.At,bed.Way*-1);else Appear(ward.Door+ward.Out*1.5f,ward.Out);if(won>0){wallet.Pay(won);spent+=won;}
                 });
-                if(ward!=null&&foot==who)Toast(UiIcon.Mark,Say("병원에서 깨어났습니다 · 치료비 ","You wake up in the hospital · ")+Won(won));
+                if(ward!=null&&foot==who)Toast(UiIcon.Mark,others?Say("병원에서 깨어났습니다 · 치료비는 운전자가 냈습니다","You wake up in the hospital · the driver paid for it"):Say("병원에서 깨어났습니다 · 치료비 ","You wake up in the hospital · ")+Won(won));
             }
             // Another place or another car meanwhile.
             if(wounds.Now==Wounds.Grade.Out)wounds.Treat(50);fainting=false;
@@ -139,13 +139,16 @@ namespace VectorLab.Research
             System.Collections.IEnumerator Film(string name,int[] ticks){int from=completed;foreach(int t in ticks){while(completed<from+t){See();yield return null;}See();yield return new WaitForEndOfFrame();var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);frame.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);frame.Apply();RenderCapture.Save(frame,System.IO.Path.Combine(folder,name+"-"+t.ToString("000")+".png"));Destroy(frame);}}
             var used=new System.Collections.Generic.HashSet<CityLife.Person>();
             // Nothing between them and the road that would stop a car, and not the player either.
-            var met=new int[4];bool Open(CityLife.Person p){SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);var side=TrafficVector.FromAngle(p.Heading)*.5;for(double s=0;s<10;s+=.5){var at=new TrafficVector(p.Position.X+side.X+ox*s,p.Position.Z+side.Z+oz*s);if((at-foot.Position).Length<2.5||footWorld.Field!=null&&footWorld.Field.Select(at.X,at.Z,1.2f,met)>0)return false;}return true;}
+            var met=new int[4];bool Open(CityLife.Person p){SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);var side=TrafficVector.FromAngle(p.Heading)*.5;for(double s=0;s<10;s+=.5){var at=new TrafficVector(p.Position.X+side.X+ox*s,p.Position.Z+side.Z+oz*s);if((at-foot.Position).Length<2.5||footWorld.Field!=null&&footWorld.Field.Select(at.X,at.Z,1.2f,met)>0)return false;}
+                // On a straight stretch: at a corner the way across the kerb turns under them, and the car goes by.
+                foreach(double s in new[]{-2.5,2.5}){var at=p.Position+TrafficVector.FromAngle(p.Heading)*s;SpatialCity.Curb(at.X,at.Z,out double x,out double z);if(x*ox+z*oz<.97)return false;}return true;}
             CityLife.Person Next(bool open=false){CityLife.Person who=null;float best=70;foreach(var p in cityLife.People){float d=(float)(p.Position-foot.Position).Length;if(!used.Contains(p)&&p.Embodied&&p.Doing==CityLife.Doing.Walk&&p.Act==CityLife.Act.None&&!p.Within&&!p.Tours&&p.Friend==null&&p.With==null&&p.Ride==null&&p.Cab==null&&p.Bike==null&&d<best&&(!open||Open(p))){best=d;who=p;}}if(who!=null)used.Add(who);return who;}
             CityLife.Car Any(){foreach(var c in cityLife.Cars)if(!c.Parked&&!c.Loose&&c.Rig==null&&c.Out==null&&c.Body.Length<5&&(c.Body.Position-foot.Position).Length>60)return c;return null;}
             void Send(TrafficVector to,double heading,double speed){int k=cityLife.Cars.IndexOf(Any());if(k<0)return;var f=TrafficVector.FromAngle(heading);var at=to-f*(cityLife.Cars[k].Body.Length*.5+speed*.14+.4);cityLife.Stand(k,at.X,at.Z,heading);cityLife.Cars[k].Velocity=f*speed;}
             var steps=new[]{1,20,30,40,50,60,75,95,130,240,480,640,720,800};
-            var one=Next();MenuCheckRequire(one!=null,"Somebody in the street");if(one!=null){middle=()=>one.Body?.Middle??one.Position;turned=(float)one.Heading+1.4f;See();for(int i=0;i<40;i++)yield return null;cityLife.Bump(one,TrafficVector.FromAngle(one.Heading)*2.4,one.Position-TrafficVector.FromAngle(one.Heading));yield return Film("falls-1-bumped",new[]{1,12,24,36,50,70,100,150});}
-            foreach(double speed in new[]{6.0,11}){CityLife.Person p=null;for(int end=completed+120*60;completed<end&&p==null;){p=Next(true);if(p==null)yield return null;}MenuCheckRequire(p!=null,"Somebody with a free way to them at "+speed);if(p==null)continue;middle=()=>p.Body?.Middle??p.Position;SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);double way=Math.Atan2(-oz,-ox);turned=(float)way+2.2f;See();for(int i=0;i<40;i++)yield return null;
+            // The street fills in the first moments.
+            var one=Next();for(int end=completed+120*150;completed<end&&one==null;){yield return null;one=Next();}MenuCheckRequire(one!=null,"Somebody in the street");if(one!=null){middle=()=>one.Body?.Middle??one.Position;turned=(float)one.Heading+1.4f;See();for(int i=0;i<40;i++)yield return null;cityLife.Bump(one,TrafficVector.FromAngle(one.Heading)*2.4,one.Position-TrafficVector.FromAngle(one.Heading));yield return Film("falls-1-bumped",new[]{1,12,24,36,50,70,100,150});}
+            foreach(double speed in new[]{6.0,11}){CityLife.Person p=null;for(int end=completed+120*120;completed<end&&p==null;){p=Next(true);if(p==null)yield return null;}MenuCheckRequire(p!=null,"Somebody with a free way to them at "+speed);if(p==null)continue;middle=()=>p.Body?.Middle??p.Position;SpatialCity.Curb(p.Position.X,p.Position.Z,out double ox,out double oz);double way=Math.Atan2(-oz,-ox);turned=(float)way+2.2f;See();for(int i=0;i<40;i++)yield return null;
                 // They walked on meanwhile: wait until the way to them is free again.
                 for(int end=completed+120*20;completed<end&&!Open(p);){See();yield return null;}SpatialCity.Curb(p.Position.X,p.Position.Z,out ox,out oz);way=Math.Atan2(-oz,-ox);int before=cityLife.Fallen;Send(p.Position+TrafficVector.FromAngle(p.Heading)*.5,way,speed);yield return Film("falls-2-car-"+speed.ToString("00"),steps);MenuCheckRequire(cityLife.Fallen>before&&p.Hurt!=null,"The car struck somebody at "+speed);}
             // Another car may have come by meanwhile: well and on their feet first.

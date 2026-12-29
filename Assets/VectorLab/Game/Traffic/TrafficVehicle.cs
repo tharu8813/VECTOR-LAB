@@ -52,6 +52,8 @@ namespace VectorLab.Game.Traffic
         public bool Hurries;
         // Comes to a stand where it is.
         public bool Halts;
+        // Something has happened: hard on the brake, and they stay there.
+        public bool Stops;
         // Metres of what hangs behind it.
         public double Drags;
         // Stands in the road because it has work there: one may drive round it.

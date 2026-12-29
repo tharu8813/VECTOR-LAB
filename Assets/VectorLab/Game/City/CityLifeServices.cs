@@ -40,7 +40,7 @@ namespace VectorLab.Research
             public bool Free=>(Now==Part.Base||Now==Part.Back)&&Load==null&&Case==null&&!Car.Loose&&Crew.Doing==Doing.Aboard;
         }
         // What the control room hears from them, for whoever called.
-        public enum Word { Sent, Busy, Arrived, Nothing, TakesOwn, Loaded, TooFar, OwnReady, Over, Calling, Protests, Settled, Refused, StepBack }
+        public enum Word { Sent, Busy, Arrived, Nothing, TakesOwn, Loaded, TooFar, OwnReady, Over, Calling, Protests, Settled, Refused, StepBack, Cares, Sorry, Thanks, GetIn, Escapes, Insured }
         public readonly struct Report{public readonly Word Word;public readonly Case Case;public readonly Unit Unit;public readonly Person Who;public Report(Word word,Case about,Unit unit,Person who=null){Who=who;Word=word;Case=about;Unit=unit;}}
         public readonly Queue<Report> Notes=new Queue<Report>();
         private void Say(Unit u,Word word){if(Notes.Count<64)Notes.Enqueue(new Report(word,u.Case,u));}
@@ -104,7 +104,7 @@ namespace VectorLab.Research
         // Where a bus has to get by nobody stands all day.
         private static double OnBusWay(RoadLane l,TrafficVector at)
         {
-            foreach(var stop in BusStops.All)if(stop.Lane==l.Id||(stop.Kerb-at).Length<26)return 3000;
+            foreach(var stop in BusStops.All)if(stop.Lane==l.Id||(stop.Kerb-at).Length<26)return 3000;if(TaxiStands.Covers(at,9))return 3000;
             foreach(var line in BusStops.Lines)for(int i=0;i<line.Path.Count;i++){var a=line.Path[i];var b=line.Path[(i+1)%line.Path.Count]-a;double k=b.SquareLength<1e-6?0:TrafficMath.Clamp(TrafficVector.Dot(at-a,b)/b.SquareLength,0,1);if((a+b*k-at).SquareLength<6*6)return 900;}return 0;
         }
         // As close to the kerb as that car gets there.
