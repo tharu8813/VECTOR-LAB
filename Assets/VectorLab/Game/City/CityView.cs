@@ -178,6 +178,7 @@ namespace VectorLab.Research
         }
         // Lamps beyond those with a light of their own shine as pools on the road, all in one mesh.
         private MeshRenderer farLamps;
+        private float farNear;
         private static readonly int FarNear=Shader.PropertyToID("_Near"),FarColour=Shader.PropertyToID("_Colour");
         private void BuildFarLamps(IReadOnlyList<SpatialCityScenery.Lantern> all)
         {
@@ -435,7 +436,13 @@ namespace VectorLab.Research
             var gone=fallen;bool dark(int lantern){foreach(var f in gone)if(f.Pole.Stand.Lantern==lantern)return true;return false;}
             var all=SpatialCityScenery.Lanterns;for(int i=0;i<far.Length;i++){var h=all[i].Head;far[i]=dark(i)?float.MaxValue:(h.x-eye.x)*(h.x-eye.x)+(h.z-eye.z)*(h.z-eye.z);order[i]=i;}
             Array.Copy(far,farSorted,far.Length);Array.Sort(farSorted,order);
-            if(farLamps!=null){farLamps.sharedMaterial.SetFloat(FarNear,most<order.Length&&far[order[most]]<float.MaxValue?Mathf.Sqrt(far[order[most]]):1e6f);farLamps.sharedMaterial.SetVector(FarColour,new Vector4(.24f,.170f,.092f)*look.Lamps);}
+            if(farLamps!=null)
+            {
+                float targetNear=most<order.Length&&far[order[most]]<float.MaxValue?Mathf.Sqrt(far[order[most]]):1e6f;
+                farNear=farNear<=0||Mathf.Abs(targetNear-farNear)>400?targetNear:Mathf.Lerp(farNear,targetNear,.15f);
+                farLamps.sharedMaterial.SetFloat(FarNear,farNear);
+                farLamps.sharedMaterial.SetVector(FarColour,new Vector4(.24f,.170f,.092f)*look.Lamps);
+            }
             for(int i=0;i<street.Length&&i<order.Length;i++)
             {var l=all[order[i]];street[i].transform.localPosition=l.Head-Vector3.up*.05f;street[i].transform.localRotation=Quaternion.LookRotation(Vector3.down+l.Way*.25f,l.Way);
                 // The high ones over wide roads are stronger, so that as much of it reaches the ground.

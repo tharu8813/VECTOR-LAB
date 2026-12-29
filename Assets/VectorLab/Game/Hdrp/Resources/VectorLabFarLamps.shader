@@ -34,12 +34,12 @@ Shader "Hidden/VectorLab/FarLamps"
             Varyings Vert(Attributes i)
             {
                 Varyings o;float3 p=TransformObjectToWorld(i.position),middle=p-float3(i.way.x,0,i.way.y)*Wide;
-                // Takes over where the lamps with a light of their own end, and dies away in the haze.
+                // Takes over where the lamps with a light of their own end, and dies away cleanly before terrain precision drops.
                 float away=length(middle.xz);
-                o.data=float3(i.way,saturate((away-_Near+6)/12)*exp(-away/900));
+                o.data=float3(i.way,saturate((away-_Near+12)/24)*exp(-away/650)*saturate((1400-away)/400));
                 o.position=TransformWorldToHClip(p);
-                // Drawn as if nearer, so that the coarse ground does not hide it.
-                float4 closer=TransformWorldToHClip(p*(1-min(.02,.6/max(1,length(p)))));o.position.z=closer.z/closer.w*o.position.w;
+                // Drawn as if nearer, so sloped outer roads and bridges never z-fight with the pool.
+                float4 closer=TransformWorldToHClip(p*(1-min(.025,1.4/max(1,length(p)))));o.position.z=closer.z/closer.w*o.position.w;
                 if(o.data.z<=0)o.position=float4(2,2,2,1);
                 return o;
             }

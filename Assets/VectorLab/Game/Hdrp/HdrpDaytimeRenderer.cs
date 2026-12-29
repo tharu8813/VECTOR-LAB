@@ -168,7 +168,8 @@ namespace VectorLab.Game
             solid.globalWindSpeed.Override(new WindParameter.WindParamaterValue{mode=WindParameter.WindOverrideMode.Custom,customValue=45,multiplyValue=1});
             solid.shadows.Override(true);solid.shadowResolution.Override(VolumetricClouds.CloudShadowResolution.High512);solid.shadowDistance.Override(6000);
             // Haze over the far hills, deeper corners and a little more contrast.
-            glow=cloudProfile.Add<Bloom>();haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
+            glow=cloudProfile.Add<Bloom>();glow.highQualityFiltering=true;glow.threshold.Override(.95f);glow.scatter.Override(.62f);
+            haze=cloudProfile.Add<Fog>();haze.enabled.Override(true);haze.colorMode.Override(FogColorMode.SkyColor);haze.baseHeight.Override(0);haze.enableVolumetricFog.Override(false);
             foreach(var p in haze.parameters)if(p is FogControlParameter control)mistControl=control;
             var corner=cloudProfile.Add<ScreenSpaceAmbientOcclusion>();corner.intensity.Override(Knob("ao",1.3f));corner.radius.Override(Knob("aoradius",1.1f));corner.directLightingStrength.Override(Knob("aodirect",.12f));
             grade=cloudProfile.Add<ColorAdjustments>();balance=cloudProfile.Add<WhiteBalance>();
