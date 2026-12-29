@@ -38,12 +38,15 @@ namespace VectorLab.Research
         private int choice;
         private bool InShop=>onChoice!=null;
         private const int ChoiceColumns=4;
+        // A button of the panel was clicked: taken up with the next frame, like a key.
+        private bool choiceClicked;
         private bool ManyChoices{get{int n=0;foreach(var c in choices)if(!c.Plain)n++;return n>6;}}
-        private void Ask(string title,Action<int> pick,Action end){panelFill=null;bagShown=false;choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
+        private void Ask(string title,Action<int> pick,Action end){panelFill=null;bagShown=false;choiceClicked=false;RestUiMouse();choices.Clear();choiceTitle=title;onChoice=pick;onChoiceEnd=end;choice=0;}
         private void EndAsk(){bagShown=false;var end=onChoiceEnd;onChoice=null;onChoiceEnd=null;end?.Invoke();}
         private void Choose(bool pressed)
         {
             if(BagOpen){StepBag(pressed);return;}
+            ReadUiMouse();if(choiceClicked){choiceClicked=false;pressed=true;}
             bool pad=gamepadEnabled&&gamepadArmed&&!padProfile.ExplicitDevices&&PadFocus;
             float side=pad?PadAxis(0,0)+DPad(5):0;int by=(KeyPressed(DriveKey.Right)||Input.GetKeyDown(KeyCode.RightArrow)||side>.6f&&fuelSide<=.6f?1:0)-(KeyPressed(DriveKey.Left)||Input.GetKeyDown(KeyCode.LeftArrow)||side<-.6f&&fuelSide>=-.6f?1:0);fuelSide=side;
             footWish=default;footRun=false;if(by!=0){do choice=(choice+by+choices.Count)%choices.Count;while(choices[choice].Plain);FootNoise(FootSound.Kind.Click,.10f);}
@@ -361,8 +364,10 @@ namespace VectorLab.Research
             {
                 if(placed>0&&placed%across==0){cx=left;y+=62;}placed++;
                 bool here=i==choice;UiBox(cx,y,each,54,here?UiMark:new Color(1,1,1,.07f),9);bool two=choices[i].Value!="";
-                UiLabel(Scaled(cx+4,y+(two?4:0),each-8,two?26:54),Fit(choices[i].Name,menuValue,each-10),menuValue,here?UiInk:UiText);if(two)UiLabel(Scaled(cx,y+28,each,22),choices[i].Value,menuValue,here?UiInk:UiMuted);cx+=each+8;
+                UiLabel(Scaled(cx+4,y+(two?4:0),each-8,two?26:54),Fit(choices[i].Name,menuValue,each-10),menuValue,here?UiInk:UiText);if(two)UiLabel(Scaled(cx,y+28,each,22),choices[i].Value,menuValue,here?UiInk:UiMuted);
+                if(UiPoints(cx,y,each,54))choice=i;if(UiClick(cx,y,each,54,out _)){choice=i;choiceClicked=true;}cx+=each+8;
             }
+            if(Painting){uiMouseButton=-1;uiMouseMoved=false;}
             float kx=UiKey(x+22,y+66,menuPadUsed?PlayerText("FootStick"):MenuText.KeyLabel(gameSettings.Key(DriveKey.Left),PlayerKorean)+" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Right),PlayerKorean)+(many?" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Forward),PlayerKorean)+" "+MenuText.KeyLabel(gameSettings.Key(DriveKey.Reverse),PlayerKorean):""),PlayerText("FuelPick"));
             kx=UiKey(kx,y+66,FuelKeyName,PlayerText("Select"));if(!menuPadUsed&&!many)UiKey(kx,y+66,MenuText.KeyLabel(gameSettings.Key(DriveKey.Reverse),PlayerKorean),choices[choices.Count-1].Name);
         }

@@ -66,7 +66,7 @@ namespace VectorLab.Research
         private void PrepareAppPictures()
         {
             FillApp();if(phoneMapTall<=0||!CityMap)return;int w=Mathf.RoundToInt(PhoneWide*ps),h=Mathf.RoundToInt(phoneMapTall*ps);if(phoneMap==null||phoneMap.width!=w||phoneMap.height!=h){if(phoneMap!=null)Destroy(phoneMap);phoneMap=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name="Phone map"};}
-            float keep=menuScale;menuScale=ps;try{var me=MapPlace;var at=new Vector2((float)me.X,(float)me.Z);float metres=Below?.5f:.62f;var cab=cityLife?.Cab;if(phone.App==PhoneApp.Taxi&&cab!=null&&!cabAboard){var c=cab.Car.Body.Position;var there=new Vector2((float)c.X,(float)c.Z);metres=Mathf.Clamp((there-at).magnitude/300,.45f,2.2f);at=(at+there)*.5f;}
+            float keep=menuScale;menuScale=ps;try{var me=DrawnPlace;var at=new Vector2((float)me.X,(float)me.Z);float metres=Below?.5f:.62f;var cab=cityLife?.Cab;if(phone.App==PhoneApp.Taxi&&cab!=null&&!cabAboard){var c=cab.Car.Body.Position;var there=new Vector2((float)c.X,(float)c.Z);metres=Mathf.Clamp((there-at).magnitude/300,.45f,2.2f);at=(at+there)*.5f;}
                 var up=phone.App==PhoneApp.Taxi?Vector2.up:MapForward;Onto(phoneMap,()=>{PaintTown(0,0,PhoneWide,phoneMapTall,at,up,metres,false);if(phone.App==PhoneApp.Taxi&&cab!=null){var c=cab.Car.Body.Position;float x=PhoneWide*.5f+((float)c.X-at.x)/metres,y=phoneMapTall*.5f-((float)c.Z-at.y)/metres;UiRound(Scaled(x-13,y-13,26,26),new Color(.08f,.08f,.1f),13*menuScale);UiRound(Scaled(x-10.5f,y-10.5f,21,21),new Color(1,.78f,.14f),10.5f*menuScale);}});}
             finally{menuScale=keep;}
         }

@@ -177,7 +177,8 @@ namespace VectorLab.Game.Traffic
                 Car.Indicator=turn==TurnKind.Left?1:turn==TurnKind.Right?-1:0;
             }
             if(lane.IsConnector||changing){wantedSide=0;return;}
-            double latest=ChangeDistance+DecisionDistance+(Onward>=0?3:8);
+            // At fifty that is longer than many a street: the one who drives the car of the player also goes over later, while they brake for the line.
+            double latest=ChangeDistance+DecisionDistance*(Alert?.4:1)+(Onward>=0?3:8);
             // The old way is at its end and they have been told to go somewhere else.
             if(NextLane<0)Plan(Remaining>=latest);bool must=NextIsNeighbour;
             // Too late for the planned lane: take whatever this lane offers and plan again.
@@ -185,7 +186,8 @@ namespace VectorLab.Game.Traffic
             if(must&&Remaining<latest){wantedSide=0;Plan(false);return;}
             if(world.Time<nextThought)return;
             nextThought=world.Time+.2;
-            int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0||Early&&NextChange(150)!=0?EarlySide(lane):PreferredSide(lane);
+            // Nor do they wait: they get over for the turn after next already: later there may be no gap, and the way round is long.
+            int side=must?(NextLane==lane.Left?1:-1):Car.Claim>=0||Remaining<latest?0:Onward>=0||(Early||Alert&&FixedDestination==Destination)&&NextChange(150)!=0?EarlySide(lane):PreferredSide(lane);
             
             if(side==0){wantedSide=0;return;}
             // A bus that goes over several lanes keeps its signal on from one to the next.

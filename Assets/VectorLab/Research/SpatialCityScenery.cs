@@ -195,7 +195,7 @@ namespace VectorLab.Research
             foreach(var c in SpatialCity.Crossings)if(c.Signalled)Signals(c);
             Nest();CloseFronts();
             foreach(var h in houses)if(h.Solid)poles.Add(new StaticBoxContact(new Vector3(h.X0,h.Foot,h.Z0),new Vector3(h.X1,h.Top,h.Z1)));
-            Machines();PutOutside();Clutter();Rebuild();Volatile.Write(ref buildings,houses);
+            Machines();PutOutside();Clutter();Rebuild();Enrich();Volatile.Write(ref buildings,houses);
         }
         // What stands on something wider begins a storey below its roof; inside the lower house are the rooms of the shops.
         private static void Nest()

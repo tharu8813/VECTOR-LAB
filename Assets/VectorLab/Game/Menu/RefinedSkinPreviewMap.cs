@@ -22,7 +22,27 @@ namespace VectorLab.Research
         private bool CityMap=>CityActive&&townMap!=null&&cityLife!=null;
         private bool Guiding=>guide!=null&&guide.Active;
         private TrafficVector MapPlace{get{if(OnFoot)return FootMap;var c=DrivingCenter;return new TrafficVector(c.x,c.z);}}
-        private Vector2 MapForward{get{var f=OnFoot?footCamera.Forward:DriveForward();if((Riding||BusAboard)&&carrier!=null)f=carrier.localRotation*f;return new Vector2(f.x,f.z).normalized;}}
+        // Where they are in the picture that is just drawn, between two steps of the drive: only for drawing. The steps come 120 times
+        // a second whatever the picture does, and a map drawn by them jerks against the street around it.
+        private bool Between=>spatialPoseInterpolated&&running;
+        private TrafficVector DrawnPlace
+        {
+            get
+            {
+                if(!Between)return MapPlace;if(!OnFoot){var c=spatialSnapshots.Center(spatialRenderAlpha);return new TrafficVector(c.x,c.z);}
+                if(Riding||BusAboard||RidingCar||boardWay!=0)return FootMap;return foot.Before+(foot.Position-foot.Before)*spatialRenderAlpha;
+            }
+        }
+        private Vector3 DrawnForward=>Between?spatialSnapshots.Heading(spatialRenderAlpha):DriveForward();
+        private double DrawnHeading
+        {
+            get
+            {
+                if(!Between)return MapHeading;if(!OnFoot){var f=DrawnForward;return Math.Atan2(f.z,f.x);}
+                if(Riding||BusAboard||RidingCar||boardWay!=0)return HeadingMap;return foot.HeadingBefore+Math.IEEERemainder(foot.Heading-foot.HeadingBefore,2*Math.PI)*spatialRenderAlpha;
+            }
+        }
+        private Vector2 MapForward{get{var f=OnFoot?footCamera.Forward:DrawnForward;if((Riding||BusAboard)&&carrier!=null)f=carrier.localRotation*f;return new Vector2(f.x,f.z).normalized;}}
 
         // ---- Once a frame ----
 
@@ -142,7 +162,7 @@ namespace VectorLab.Research
             foreach(var s in BusStops.All){var p=at(s.Kerb.X,s.Kerb.Z)/menuScale;if(!In(p))continue;UiBox(p.x-6,p.y-6,12,12,new Color(.03f,.08f,.18f,.9f),4);UiBox(p.x-4.6f,p.y-4.6f,9.2f,9.2f,WayBus,3);UiBox(p.x-2.6f,p.y-2.4f,5.2f,2.6f,Color.white,1);}
             foreach(var r in cityLife.BusRuns)
             {
-                var v=r.Car.Body.Position;var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;UiBox(p.x-14,p.y-8,28,16,new Color(.02f,.03f,.05f,.9f),5);UiBox(p.x-13,p.y-7,26,14,BusColour(r.Line.Id),4);UiLabel(Scaled(p.x-13,p.y-8,26,15),r.Line.Number,unitStyle,Color.white);
+                CityLife.Pose(r.Car,Between?spatialRenderAlpha:1,out var v,out _,out _);var p=at(v.X,v.Z)/menuScale;if(!In(p))continue;UiBox(p.x-14,p.y-8,28,16,new Color(.02f,.03f,.05f,.9f),5);UiBox(p.x-13,p.y-7,26,14,BusColour(r.Line.Id),4);UiLabel(Scaled(p.x-13,p.y-8,26,15),r.Line.Number,unitStyle,Color.white);
             }
         }
         private static readonly Color[] busColours={new Color(.16f,.38f,.80f),new Color(.16f,.56f,.30f),new Color(.86f,.60f,.10f),new Color(.80f,.20f,.24f)};
@@ -199,7 +219,10 @@ namespace VectorLab.Research
         // The town around a place, that way up; everything outside the picture is cut off by it.
         private void PaintTown(float x,float y,float wide,float tall,Vector2 centre,Vector2 up,float metres,bool names)
         {
-            if(mapArrow==null)mapArrow=PaintArrow();
+            if(mapArrow==null)mapArrow=PaintArrow();bool stands=uiGlides;uiGlides=true;try{PaintTownNow(x,y,wide,tall,centre,up,metres,names);}finally{uiGlides=stands;}
+        }
+        private void PaintTownNow(float x,float y,float wide,float tall,Vector2 centre,Vector2 up,float metres,bool names)
+        {
             float px=menuScale/metres;var middle=new Vector2(x+wide*.5f,y+tall*.5f)*menuScale;var right=new Vector2(up.y,-up.x);
             float reach=new Vector2(wide,tall).magnitude*.5f*metres+4;float across=(float)(TownPicture.Width/TownPicture.Metre),high=(float)(TownPicture.Height/TownPicture.Metre);
             Vector2 At(double mx,double mz){var d=new Vector2((float)mx-centre.x,(float)mz-centre.y);return middle+new Vector2(Vector2.Dot(d,right),-Vector2.Dot(d,up))*px;}
@@ -230,7 +253,7 @@ namespace VectorLab.Research
             if(Guiding)Pin(At(guide.Goal.X,guide.Goal.Z),x,y,wide,tall);
             // The car, when its driver is out, and the player on top of all.
             if(OnFoot&&footWorld!=null&&deep<.5f){var c=OwnAt;double way=ownCarAway&&cityLife?.Own!=null?cityLife.Own.Body.Heading:footWorld.Car.Heading;Arrow(At(c.X,c.Z),new Vector2((float)Math.Cos(way),(float)Math.Sin(way)),13,UiMark);}
-            var me=MapPlace;double h=MapHeading;Arrow(At(me.X,me.Z),new Vector2((float)Math.Cos(h),(float)Math.Sin(h)),19,Color.white);
+            var me=DrawnPlace;double h=DrawnHeading;Arrow(At(me.X,me.Z),new Vector2((float)Math.Cos(h),(float)Math.Sin(h)),19,Color.white);
             void Arrow(Vector2 p,Vector2 way,float size,Color color)
             {
                 float turned=Mathf.Atan2(Vector2.Dot(way,right),Vector2.Dot(way,up))*Mathf.Rad2Deg;var old=GUI.matrix;var ink=GUI.color;GUIUtility.RotateAroundPivot(turned,p);float s=size*menuScale;
@@ -287,12 +310,12 @@ namespace VectorLab.Research
             if(!CityMap)return false;const float x=28;float y=h-28-MapTall;
             if(Painting)mapDeep=Deepen(mapDeep,MapBelow,motion.Still);
             mapPicture=Sized(mapPicture,"Small map",MapWide,MapTall);
-            var me=MapPlace;var up=MapForward;float metres=SmallMetres();var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
+            var me=DrawnPlace;var up=MapForward;float metres=SmallMetres();var centre=new Vector2((float)me.X,(float)me.Z)+up*(MapTall*.2f*metres);
             Onto(mapPicture,()=>PaintTown(0,0,MapWide,MapTall,centre,up,metres,false));
             GUI.DrawTexture(Scaled(x,y,MapWide,MapTall),mapPicture,ScaleMode.StretchToFill,false,0,new Color(1,1,1,uiAlpha),0,3*menuScale);UiOutline(x,y,MapWide,MapTall,MapRim,12,1.5f);
             // North on the rim.
             var n=new Vector2(up.x==0&&up.y==0?0:-up.x,up.y);float k=Mathf.Min((MapWide*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.x)),(MapTall*.5f-12)/Mathf.Max(.01f,Mathf.Abs(n.y)));
-            float nx=x+MapWide*.5f+n.x*k,ny=y+MapTall*.5f-n.y*k;UiBox(nx-9,ny-9,18,18,new Color(.05f,.06f,.08f,.85f),9);UiLabel(Scaled(nx-9,ny-9,18,17),"N",unitStyle,UiText);
+            float nx=x+MapWide*.5f+n.x*k,ny=y+MapTall*.5f-n.y*k;uiGlides=true;UiBox(nx-9,ny-9,18,18,new Color(.05f,.06f,.08f,.85f),9);UiLabel(Scaled(nx-9,ny-9,18,17),"N",unitStyle,UiText);uiGlides=false;
             BelowTag(x+8,y+8,46,mapDeep);if(MapBelow)DrawBelowCard(x,y-66,MapWide,58);else if(Guiding)DrawNextTurn(x,y-66,MapWide,58);return true;
         }
         private void DrawNextTurn(float x,float y,float wide,float tall)

@@ -147,6 +147,19 @@ namespace VectorLab.Research
                 Box_(u0,u1,v0,v1,0,wall,skin,true);bool along=u1-u0>v1-v0;var p=c.At(u0,v0,Base+wall);var q=c.At(u1,v1,Base+wall);float x0=Math.Min(p.x,q.x),x1=Math.Max(p.x,q.x),z0=Math.Min(p.z,q.z),z1=Math.Max(p.z,q.z);Arch(x0,x1,z0,z1,Base+wall,rise,x1-x0>z1-z0,roof,skin);
                 // A band of windows high up and doors below.
                 foreach(int i in new[]{0,1}){if(along){float v=i==0?v0-.06f:v1;Box_(u0+1,u1-1,v,v+.06f,wall-2.2f,wall-.7f,Part.Panel);}else{float u=i==0?u0-.06f:u1;Box_(u,u+.06f,v0+1,v1-1,wall-2.2f,wall-.7f,Part.Panel);}}
+                // Pillars at even steps, a foot of stone, a painted band and lower windows between them, on all four sides.
+                foreach(int i in new[]{0,1,2,3})
+                {
+                    bool ends=i>1;float l=ends?v0:u0,h=ends?v1:u1,at=i==0?v0:i==1?v1:i==2?u0:u1,o=i%2==0?-1:1;int bays=Math.Max(2,(int)Math.Round((h-l)/4.4f));float step=(h-l)/bays;
+                    void On_(float e0,float e1,float y0,float y1,float deep,Part part){float q0=o<0?at-deep:at,q1=o<0?at:at+deep;if(ends)Box_(q0,q1,e0,e1,y0,y1,part);else Box_(e0,e1,q0,q1,y0,y1,part);}
+                    for(int k=0;k<=bays;k++)On_(Math.Max(l,l+k*step-.28f),Math.Min(h,l+k*step+.28f),0,wall,.26f,Part.Trim);
+                    for(int k=0;k<bays;k++)
+                    {
+                        float e0=l+k*step+.28f,e1=l+(k+1)*step-.28f,mid=(e0+e1)*.5f;if(i==0&&Math.Abs(mid-(u0+u1)*.5f)<step*.5f+1.9f)continue;On_(e0,e1,0,.55f,.10f,Part.Ashlar);On_(e0,e1,.55f,1.15f,.04f,tone[0]);On_(e0,e1,1.15f,1.4f,.045f,tone[1]);
+                        On_(mid-1.15f,mid+1.15f,1.95f,3.95f,.07f,Part.Trim);On_(mid-1.03f,mid-.05f,2.07f,3.83f,.085f,Part.TowerGlazing);On_(mid+.05f,mid+1.03f,2.07f,3.83f,.085f,Part.TowerGlazing);
+                    }
+                    On_(l,h,wall-.35f,wall,.30f,Part.Trim);
+                }
                 float m=(u0+u1)*.5f;Box_(m-1.8f,m+1.8f,v0-.08f,v0,0,2.6f,Part.Dark);Box_(m-2.4f,m+2.4f,v0-1.8f,v0,2.8f,2.98f,Part.Trim);foreach(float a in new[]{-2.2f,2.2f})Post_(m+a,v0-1.6f,2.8f,.07f,Part.Metal);
             }
             void Canteen(float u0,float u1,float v0,float v1)
