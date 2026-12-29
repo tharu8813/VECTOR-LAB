@@ -52,5 +52,40 @@ namespace VectorLab
             double centre=Share(h=>h.X0>1640&&h.X1<2120&&h.Z0>-155&&h.Z1<110),old=Share(h=>SpatialCity.OldTown(h.X0,h.Z0));Require(centre>.3&&centre>old*3,F($"The new centre is no centre: {centre:P0} tall, {old:P0} in the old town"));
             Debug.Log(F($"VECTOR LAB CENTRE PASS | {centre:P0} of its houses have sixteen floors, {old:P0} in the old town"));
         });
+        // Up to the throne and into the halls on foot: every step of the way has a floor that one can climb and nothing in it.
+        public static void Landmarks()=>InSeoul(()=>
+        {
+            var places=SpatialCity.Blocks.Where(b=>b.Use==SpatialCity.District.Landmark).ToArray();var palace=places.Single(b=>b.Z1>300);var station=places.Single(b=>b.Z0<-300);var hall=places.Single(b=>b.I0==24&&b.Z0>-300&&b.Z1<300);var field=SpatialCityScenery.CreateField();const float ground=SpatialCityScenery.Base;
+            float Go(string what,params (double X,double Z)[] way)
+            {
+                float y=ground,top=ground;for(int k=1;k<way.Length;k++)
+                {
+                    double dx=way[k].X-way[k-1].X,dz=way[k].Z-way[k-1].Z,l=Math.Sqrt(dx*dx+dz*dz);int n=(int)Math.Ceiling(l/.1);for(int i=0;i<=n;i++)
+                    {
+                        double x=way[k-1].X+dx*i/n,z=way[k-1].Z+dz*i/n;float at=SpatialCityScenery.VisitorFloor((float)x,y,(float)z);Require(Math.Abs(at-y)<.32f,F($"{what}: a step of {at-y:F2} m at {x:F1}/{z:F1}"));y=at;top=Math.Max(top,y);
+                        Near(field,x,z);foreach(var c in near)Require(!(c.Max.x>x-.3&&c.Min.x<x+.3&&c.Max.z>z-.3&&c.Min.z<z+.3&&c.Max.y>y+.32f&&c.Min.y<y+1.75f),F($"{what}: blocked at {x:F1}/{z:F1} by {c.Min}..{c.Max}"));
+                    }
+                }
+                return top;
+            }
+            double m=SpatialCity.RoadX[25],z0=palace.Z0+palace.Walk,far=palace.Z1-palace.Walk-72,throne=far-34;float up=Go("The throne",(m,z0-1),(m,throne-2),(m+6,throne-2),(m+6,throne+7));Require(up>ground+3.2f,"The throne hall lies high");
+            foreach(double side in new[]{-6.0,6.0})Go("The side stairs of the throne hall",(m+side*.5,throne-24),(m+side*.4,throne-14.6),(m+side,throne-14.6),(m+side,throne-8));
+            // The pond: over the bridge to the pavilion, and nobody walks on the water.
+            double px=m-80,pz=far-10;Go("The pavilion",(px+27,pz-8),(px+11.8,pz-8),(px+11.8,pz+6));Require(double.IsNaN(SpatialCityScenery.RaisedFloor(px+18,ground+.9,pz+10)),"A floor on the pond");
+            double mx=hall.X1-hall.Walk-37,back=hall.Z1-hall.Walk-1;Go("The hall of the city",(mx,back+3),(mx,back-4),(mx+8,back-4.4));
+            double plaza=station.X1-station.Walk-46,nz=(station.Z0+station.Walk+6+66+9+station.Z1-station.Walk-3)*.5;foreach(double d in new[]{-27.2,-13.6,13.6,27.2})Go("The station",(plaza+8,nz+d),(plaza-8,nz+d),(plaza-8,nz+Math.Sign(d)*4.5),(plaza-29,nz+Math.Sign(d)*4.5));
+            // Everybody who comes to see it stands and walks where there is room.
+            int walking=0,guards=0;foreach(var v in SpatialCityScenery.Visitors)
+            {
+                if(v.Dress==SpatialCityScenery.Dress.Guard||v.Dress==SpatialCityScenery.Dress.Officer)guards++;if(v.Way.Length>1)walking++;for(int i=0;i<(v.Way.Length>1?400:1);i++)
+                {
+                    v.Where(i*1.7,out var at,out _,out double speed);Require(speed<2,"Too fast");Near(field,at.x,at.z);foreach(var c in near)Require(!(c.Max.x>at.x-.2f&&c.Min.x<at.x+.2f&&c.Max.z>at.z-.2f&&c.Min.z<at.z+.2f&&c.Max.y>at.y+.35f&&c.Min.y<at.y+1.7f),F($"A visitor in something at {at}"));
+                }
+            }
+            Require(guards>=10&&walking>=25&&SpatialCityScenery.Visitors.Count>150,F($"{SpatialCityScenery.Visitors.Count} visitors, {walking} on their way, {guards} guards"));
+            Debug.Log(F($"VECTOR LAB LANDMARKS PASS | the throne {up-ground:F1} m up, {SpatialCityScenery.Visitors.Count} visitors, {walking} on their way, {guards} guards, {SpatialCityScenery.Glows.Count} lamps on them"));
+        });
+        private static readonly System.Collections.Generic.List<StaticBoxContact> near=new System.Collections.Generic.List<StaticBoxContact>();private static readonly int[] close=new int[4096];
+        private static void Near(SpatialObstacleField field,double x,double z){near.Clear();int n=field.Select(x,z,1,close);for(int i=0;i<n;i++)near.Add(field.Box(close[i]));}
     }
 }

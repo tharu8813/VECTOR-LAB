@@ -338,6 +338,20 @@ namespace VectorLab.Research
                         Debug.Log(FormattableString.Invariant($"VECTOR LAB BELOW | station {stop}: {rest} things rest, longest picture on the stairs {most:F1} ms, mean {spent/shown:F1}"));/* A computer that is busy with something else is slow all the way. */MenuCheckRequire(most<35+spent/shown*2,"The stairs are felt: "+most.ToString("F0")+" ms");cityFixed=false;var way=SpatialCityEntrances.Of(HouseOf(SunkSite(stop)).Site).Exits[0].At(0,-7);Appear(new Vector3(way.x,SpatialCityScenery.Base,way.z),low.Into);yield return Wait(1);MenuCheckRequire(!cityView.Deep&&Off()==0,"In the street all is there: "+Off());yield return Picture(stop+"-3-street");
                     }
                 }
+                else if(part=="landmarks")
+                {
+                    // Through the great gate up to the throne, over the bridge to the pavilion, into the hall of the city and into the station, all on foot.
+                    footCamera.Hold=1e6f;double highest=0;float jump=0;System.Collections.IEnumerator March(string name,double low,double high,params (float X,float Z)[] way)
+                    {
+                        Appear(new Vector3(way[0].X,SpatialCityScenery.Base,way[0].Z),new Vector3(way[1].X-way[0].X,0,way[1].Z-way[0].Z).normalized);yield return Wait(1.2f);double before=footY;highest=footY;jump=0;for(int i=1;i<way.Length;i++)
+                        {
+                            int end=completed+120*60;while(completed<end){var gap=new TrafficVector(way[i].X,way[i].Z)-foot.Position;if(gap.Length<.35)break;footScript=(gap.Normalized,gap.Length>5);footCamera.Behind(gap.Angle);jump=Mathf.Max(jump,Mathf.Abs((float)(footY-before)));before=footY;highest=Math.Max(highest,footY);yield return null;}
+                            MenuCheckRequire((new TrafficVector(way[i].X,way[i].Z)-foot.Position).Length<.6,name+": stuck before "+i+" at "+foot.Position.X.ToString("F1")+" "+foot.Position.Z.ToString("F1"));footScript=(default,false);yield return Wait(.3f);yield return Picture(name+"-"+i);
+                        }
+                        MenuCheckRequire(highest>low&&highest<high,name+": as high as "+highest.ToString("F2"));MenuCheckRequire(jump<.45f,name+": a jump of "+jump.ToString("F2")+" m");
+                    }
+                    yield return March("1-throne",3.2,3.8,(1880,128),(1880,160),(1880,212),(1880,250),(1880,273.4f));yield return March("2-pavilion",.8,1.4,(1827,291),(1811.5f,291.6f),(1811.8f,304));yield return March("3-lobby",0,.5,(1821,96),(1821,82),(1828,81.6f));yield return March("4-station",0,.5,(1822,-198.4f),(1804,-198.4f),(1803,-207.5f),(1783,-207.5f));yield return March("5-lawn",0,.5,(1822,-52),(1822,-15),(1800,2));
+                }
                 else if(part=="entrance")
                 {
                     // From the street to the gates and up again by another exit, all of it on foot. First the station under the crossing, then one of the others.

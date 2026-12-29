@@ -124,6 +124,9 @@ namespace VectorLab.Research
             // Real steps go down here; posts keep the cars out, and a board over the front carries the name of the station.
             foreach(float s in new[]{-.52f,.52f}){Piece(s-.06f,s+.06f,0,.86f,length-.16f,length-.04f,Part.Metal,true);Piece(s-.063f,s+.063f,.68f,.76f,length-.163f,length-.037f,Part.LineYellow);}
             Piece(-1.3f,1.3f,2.74f,3.20f,length+.66f,length+.78f,Part.Panel);
+            // Light along the roof, a grating and rough tiles before the steps, a plan of the lines and posters on the back.
+            foreach(float s in new[]{-half+.15f,half-.21f})Piece(s,s+.06f,2.34f,2.40f,-length+.2f,length-.2f,Part.Lamp);Piece(-half+.2f,half-.2f,.0f,.014f,length+.03f,length+.24f,Part.Metal);Piece(-.60f,.60f,.0f,.012f,length+.30f,length+.90f,Part.Tactile);
+            {int back=alongZ?way>0?2:3:way>0?0:1;var o=alongZ?new Vector3(x,Base,z-way*(length+.14f)):new Vector3(x-way*(length+.14f),Base,z);Work(x,z,true,on=>{var f=new Face(on,o,back);f.Box(Part.Metal,-1.45f,1.45f,.55f,2.32f,0,.04f);f.Picture(Part.Boards,new Patch(1536,512,512,768),-1.38f,-.32f,.62f,2.25f,.045f);f.Picture(Part.Boards,PosterPatch(number&3),-.24f,.54f,.85f,2.02f,.045f);f.Picture(Part.Boards,PosterPatch(number+1&3),.60f,1.38f,.85f,2.02f,.045f);});}
             var post=alongZ?new Vector3(x+half+.1f,Base,z+way*(length+.9f)):new Vector3(x+way*(length+.9f),Base,z+half+.1f);
             bars.Add((post,post+Vector3.up*3.5f,.05f,.05f,Part.Metal,8));poles.Add(new StaticBoxContact(post+new Vector3(-.06f,-.5f,-.06f),post+new Vector3(.06f,3.5f,.06f)));
             foreach(int s in new[]{-1,1}){var look=alongZ?new Vector3(0,0,s):new Vector3(s,0,0);if(s>0)bits.Add((post+Vector3.up*3.25f,alongZ?new Vector3(.95f,.95f,.1f):new Vector3(.1f,.95f,.95f),Part.LineYellow));Digits(number.ToString(),post+Vector3.up*3.25f+look*.055f,Vector3.Cross(Vector3.up,look),.6f);}

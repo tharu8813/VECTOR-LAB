@@ -22,8 +22,8 @@ namespace VectorLab.Research
                 {
                     if(b.Use!=SpatialCity.District.Landmark)continue;double x=(b.X0+b.X1)*.5,z=(b.Z0+b.Z1)*.5;var s=new Sight{Block=b,X=x,Z=z,GoalX=x,GoalZ=z};
                     if(b.Z1>300){s.Id="Palace";s.Korean="경복궁";s.English="Gyeongbokgung Palace";s.GoalZ=b.Z0-3;}
-                    else if(b.Z0<-300){s.Id="Terminal";s.Korean="서울역";s.English="Seoul Station";s.GoalZ=b.Z1+3;}
-                    else if(b.I0==24){s.Id="CityHall";s.Korean="서울시청 · 서울광장";s.English="City Hall · Seoul Plaza";s.GoalX=b.X1+3;}
+                    else if(b.Z0<-300){s.Id="Terminal";s.Korean="서율역";s.English="Seoyul Station";s.GoalZ=b.Z1+3;}
+                    else if(b.I0==24){s.Id="CityHall";s.Korean="서율시청 · 서율광장";s.English="City Hall · Seoyul Plaza";s.GoalX=b.X1+3;}
                     else{s.Id="Square";s.Korean="광화문광장";s.English="Gwanghwamun Square";s.GoalX=b.X0-3;}
                     list.Add(s);
                 }

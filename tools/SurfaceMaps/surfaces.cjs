@@ -431,6 +431,38 @@ const all={
       const [h,id,leaf]=crown(u,v),big=fbm(u,v,3,3,3,101);let c=id<.3?[.125,.190,.100]:id<.62?[.170,.240,.110]:id<.9?[.205,.265,.120]:[.245,.275,.130];
       c=mix3(c,[.180,.240,.110],.35*smooth(.35,.65,big));const k=(.52+.54*smooth(.02,.9,h))*(.62+.76*leaf);return [c[0]*k,c[1]*k,c[2]*k];});
     detail("ForestNormal",1024,64,(u,v)=>{const [h,,leaf]=crown(u,v);return [1.9*h+.9*leaf,0,0];},true);},
+  // 6 by 6 m of a wall of dressed granite: courses of 60 cm, blocks of different length and tone, worn edges, stains that run down.
+  Ashlar(){
+    const n=2048,rows=10,m=new Float32Array(n*n*5),cuts=[];for(let r=0;r<rows;r++){const list=[0];let at=0;while(at<1){at+=.13+.12*hash(list.length,r,301);if(at>.91)break;list.push(at);}list.push(1);cuts.push({list,slip:hash(r,5,302)});}
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,r=Math.floor(v*rows),c=cuts[r],s=(u+c.slip)%1;let k=0;while(s>=c.list[k+1])k++;
+      const a=(s-c.list[k])*6,b=(c.list[k+1]-s)*6,g=(v*rows-r)*.6,d=Math.min(a,b,g,.6-g)+.006*(fbm(u,v,60,60,3,303)-.5),id=hash(k,r,304),id2=hash(k,r,305);
+      const joint=1-smooth(.004,.011,d),round=smooth(.006,.045,d),rough=fbm(u,v,150,150,3,306),pit=hash(x,y,307),big=fbm(u,v,4,4,4,308),run=fbm(u,v,70,3,4,309),mica=pit>.955?.14:pit<.05?-.16:0;
+      let t=(.60+.13*(id-.5))*(.93+.16*(rough-.5)+.18*(big-.5))+mica*.55;t*=1-.20*smooth(.52,.78,run)*smooth(.35,.7,big);const warm=.5+.5*id2;let q=[t*(1.0+.035*warm),t*(.985+.01*warm),t*(.945-.03*warm)];q=mix3(q,[.17,.165,.15],.85*joint);
+      m.set([q[0],q[1],q[2],.018*round+.0035*rough*(1-joint)-.010*joint+.004*(id-.5),.2],(y*n+x)*5);}
+    relief("Ashlar",n,n,6,6,m);},
+  // 1.2 by 1.2 m of a tiled roof: four rolls between wide troughs, laid in rows of 30 cm that overlap.
+  Giwa(){
+    const n=1024,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,i=Math.floor(u*4),X=(u*4-i)*.3-.15,roll=Math.abs(X)<.07,rowAt=roll?v*4+.5:v*4,j=Math.floor(rowAt)%4,f=rowAt-Math.floor(rowAt),id=hash(roll?i*2+1:Math.floor(u*4+.5)%4*2,j,321);
+      let h=roll?.02+Math.sqrt(Math.max(0,.0049-X*X)):.012*Math.pow((Math.abs(X)-.07)/.08*-1+1,2)*-1+.012;h+=.012*(1-f);const lap=1-smooth(.0,.06,f)*1,dirt=fbm(u,v,5,5,4,322),moss=smooth(.60,.80,fbm(u,v,9,9,3,323))*(roll?.3:1),edge=roll?1-smooth(.060,.070,Math.abs(X)):smooth(.070,.082,Math.abs(X));
+      let g=(.275+.09*(id-.5)+.08*(dirt-.5)+.04*(hash(x,y,324)-.5))*(.55+.45*edge)*(1-.45*lap*(f<.05?1:0));let c=[g*.97,g,g*1.05];c=mix3(c,[.20,.215,.15],.35*moss);m.set([c[0],c[1],c[2],h,.3],(y*n+x)*5);}
+    relief("Giwa",n,n,1.2,1.2,m);},
+  // 4.8 by 4.8 m of a paved square: slabs of 60 by 30 cm in three greys, now and then a dark row.
+  Plaza(){
+    const n=2048,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,j=Math.floor(v*16),s=(u*8+(j%2)*.5)%8,i=Math.floor(s),a=(s-i)*.6,b=(v*16-j)*.3,d=Math.min(a,.6-a,b,.3-b),id=hash(i,j,331),dark=j%8===0,joint=1-smooth(.0025,.0055,d),grit=hash(x,y,332),big=fbm(u,v,4,4,4,333),fine=fbm(u,v,200,200,2,334),spot=smooth(.55,.85,fbm(u,v,30,30,3,335));
+      let g=(dark?.30:id<.25?.47:id<.6?.56:.62)*(.94+.10*(big-.5)+.10*(fine-.5))+.07*(grit-.5);g*=1-.10*spot;let c=[g*1.01,g,g*.965];c=mix3(c,[.20,.195,.18],.8*joint);m.set([c[0],c[1],c[2],.0035*(1-joint)+.0009*fine+.0008*(id-.5),.25],(y*n+x)*5);}
+    relief("Plaza",n,n,4.8,4.8,m);},
+  // 8 by 8 m of the court of a palace: rough thin slabs, no two alike, with sand and grass between them.
+  Court(){
+    const n=2048,m=new Float32Array(n*n*5);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=(x+.5)/n,v=(y+.5)/n,wx=.006*(fbm(u,v,14,14,3,341)-.5),wy=.006*(fbm(u,v,14,14,3,342)-.5),c=cells(u+wx,v+wy,9,15,343),d=(c[1]-c[0])*.5,joint=1-smooth(.02,.055,d),rough=fbm(u,v,60,60,4,344),big=fbm(u,v,5,5,4,345),grit=hash(x,y,346),grass=smooth(.50,.66,fbm(u,v,12,12,3,347));
+      const g=(.60+.13*(c[2]-.5))*(.90+.24*(rough-.5)+.14*(big-.5))+.05*(grit-.5);let q=[g*1.02,g*.98,g*.90];q=mix3(q,mix3([.42,.35,.25],[.20,.25,.11],grass),joint*(.85+.15*grit));m.set([q[0],q[1],q[2],.030*smooth(.02,.12,d)+.012*rough+.006*(c[2]-.5),.2],(y*n+x)*5);}
+    relief("Court",n,n,8,8,m);},
   // Water on the road as HDRP/Lit reads it: metal, light, share of the fine grain, smoothness.
   PuddleMask(){color("PuddleMask",1024,1024,(u,v)=>{const f=fbm(u,v,5,5,5,71),w=smooth(.545,.60,f),damp=fbm(u,v,14,14,3,75);return [0,1,1-w,mix(.60+.16*damp,.96,w)];});},
   // The same for the ruts of the dirt road, and for the gutter: water stands at the kerb, u = 0.
