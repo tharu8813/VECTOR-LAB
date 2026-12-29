@@ -45,6 +45,7 @@ namespace VectorLab.Research
                     if(!ownCarAway)return;bool there=(cityLife.Own.Body.Position-FootMap).Length<1e9&&r.Unit!=null&&r.Unit.Hitched==false&&r.Unit.Lift<=0;TakeOwnBack();phoneTow=false;Damage(out bool shop);
                     phone.Message(from,ContactName(from),shop?Say("차를 정비소 앞에 내려놓았습니다. 수리는 '내 차' 앱에서 맡기실 수 있습니다.","Your car stands in front of the garage. You can order the repair in the My Car app."):there?Say("차를 정비소 가까이에 내려놓았습니다.","Your car stands near the garage."):Say("차까지 들어갈 수 없어 견인하지 못했습니다.","We could not get at the car."));return;
                 case CityLife.Word.Protests:return;
+                case CityLife.Word.StepBack:if(OnFoot)Toast(UiIcon.Warning,Say("견인 기사: 차에서 떨어져 인도로 비켜 주세요","Tow driver: please step away from the car, onto the pavement"));return;
             }
             if(r.Case==null||!phoneCases.Contains(r.Case))return;
             switch(r.Word)

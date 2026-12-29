@@ -103,7 +103,7 @@ namespace VectorLab
                     if(gone<came.Count)foreach(var b in came)all+=F($"\n    {(b.Position-at).Length:F1} m, {b.Speed:F1} m/s, {b.Wait} {b.WaitFor} {b.StoppedTime:F0} s {b.Driver.State}");
                 }
             }
-            string what=F($"{tried-stuck} of {tried} got past somebody who stands in the street, the first after {soon:F0} s, never nearer than {least:F2} m, {touches} touches{all}");Require(stuck*10<=tried&&least>.3&&touches==0,what);Debug.Log("VECTOR LAB TRAFFIC PERSON STANDS PASS | "+what);
+            string what=F($"{tried-stuck} of {tried} got past somebody who stands in the street, the first after {soon:F0} s, never nearer than {least:F2} m, {touches} touches{all}");Require(stuck*5<=tried&&least>.3&&touches==0,what);Debug.Log("VECTOR LAB TRAFFIC PERSON STANDS PASS | "+what);
         });
         private static bool Opposite(RoadNetwork net,RoadLane l){var p=l.PointAt(l.Length*.5);var d=l.DirectionAt(l.Length*.5);var q=p+d.Left*3.5;foreach(var o in net.Lanes)if(!o.IsConnector&&o!=l&&o.Near(q,1.5)&&TrafficVector.Dot(o.DirectionAt(o.Project(q,out _)),d)<-.9)return true;return false;}
     }

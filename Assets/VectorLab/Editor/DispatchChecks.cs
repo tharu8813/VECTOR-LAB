@@ -169,18 +169,18 @@ namespace VectorLab
             var d=new Day(8,Kerb(Here.X,Here.Z));d.Until(20,()=>false);var from=new TrafficVector(300,200);d.Me=Kerb(Here.X,Here.Z);Require(d.Life.Fetches_(TownFleet.Suv,from,0,d.Me),"Nobody can drive it: "+d.Life.CannotFetch);d.Life.OwnThere=false;Require(d.Until(500,()=>d.Life.OwnThere),"The car never comes "+d.Life.Valet?.Now+" "+d.Life.Valet?.Misses);double gap=(d.Life.Own.Body.Position-d.Me).Length;Require(gap<95,F($"The car stands {gap:F0} m away"));d.Life.Returned();d.Until(60,()=>false);d.Fine("VALET "+F($"{gap:F0} m"));
         });
         // The car of the player, however it stands: the truck comes up to it, it does not move before it hangs on the hook, and then it is brought to the garage.
-        private static void Fetched(string how,int seed,Func<Day,(TrafficVector At,double Heading)?> stands,bool home=false)=>Seoul(()=>
+        private static void Fetched(string how,int seed,Func<Day,(TrafficVector At,double Heading)?> stands,bool home=false,bool beside=false)=>Seoul(()=>
         {
             var d=new Day(seed,Kerb(Here.X,Here.Z));d.Until(20,()=>false);var life=d.Life;var found=stands(d);Require(found.HasValue,"No such place: "+how);var (place,facing)=found.Value;var kind=TownFleet.Models[TownFleet.Suv];life.PlayerDrives(TownFleet.Suv);var own=life.Player;
-            Require(d.Until(240,()=>{foreach(var o in life.World.Vehicles)if(!o.Walker&&o!=own&&!o.Aside&&(o.Position-place).Length<8)return false;return true;}),"The street never clears");own.Position=place;own.Heading=facing;own.Speed=0;d.Me=Kerb(place.X,place.Z);
+            Require(d.Until(240,()=>{foreach(var o in life.World.Vehicles)if(!o.Walker&&o!=own&&!o.Aside&&(o.Position-place).Length<8)return false;return true;}),"The street never clears");own.Position=place;own.Heading=facing;own.Speed=0;d.Me=beside?place+TrafficVector.FromAngle(facing).Left*(kind.Width*.5+.45)+TrafficVector.FromAngle(facing)*.3:Kerb(place.X,place.Z);
             var call=life.Call(place,true);bool handed=false;double moved=0,gap=9;CityLife.Unit u=null;string trail="";int touched=life.World.Collisions;
             bool done=d.Until(620,()=>
             {
-                u??=life.Units.Find(x=>x.Case==call);if(!handed&&d.Heard(CityLife.Word.TakesOwn)){handed=life.Hands(u,TownFleet.Suv,place,facing);own.Position=new TrafficVector(4000,4000);gap=Math.Min((CityLife.Held(life.Own,false)-CityLife.At(u.Car,0,-u.Car.Body.Length*.5-Boom)).Length,(CityLife.Held(life.Own,true)-CityLife.At(u.Car,0,-u.Car.Body.Length*.5-Boom)).Length);trail=F($"truck at {u.Car.Body.Position.X:F1}:{u.Car.Body.Position.Z:F1} heading {u.Car.Body.Heading*57.3:F0} for a car heading {facing*57.3:F0}, {gap:F2} m from hook to car");}
+                if(beside&&d.Heard(CityLife.Word.StepBack))d.Me=Kerb(place.X,place.Z);u??=life.Units.Find(x=>x.Case==call);if(!handed&&d.Heard(CityLife.Word.TakesOwn)){handed=life.Hands(u,TownFleet.Suv,place,facing);own.Position=new TrafficVector(4000,4000);gap=Math.Min((CityLife.Held(life.Own,false)-CityLife.At(u.Car,0,-u.Car.Body.Length*.5-Boom)).Length,(CityLife.Held(life.Own,true)-CityLife.At(u.Car,0,-u.Car.Body.Length*.5-Boom)).Length);trail=F($"truck at {u.Car.Body.Position.X:F1}:{u.Car.Body.Position.Z:F1} heading {u.Car.Body.Heading*57.3:F0} for a car heading {facing*57.3:F0}, {gap:F2} m from hook to car");}
                 if(handed&&u.Hook_<1)moved=Math.Max(moved,(life.Own.Body.Position-place).Length);return d.Heard(CityLife.Word.Loaded)||d.Heard(CityLife.Word.TooFar);
             });
             Require(done&&handed&&!d.Heard(CityLife.Word.TooFar),how+" at "+F($"{place.X:F1}:{place.Z:F1} heading {facing*57.3:F0}")+": not loaded: "+d.Story);Require(moved<.01&&gap<2.3,how+F($": dragged {moved:F2} m, {trail}"));double loose=0,took=life.World.Time;
-            Require(d.Until(90,()=>{loose=Math.Max(loose,(CityLife.Held(life.Own,u.ByRear)-CityLife.At(u.Car,0,-u.Car.Body.Length*.5-Boom)).Length);return (u.Car.Body.Position-place).Length>32;}),how+": it never leaves: "+d.Story);Require(loose<.35,how+F($": {loose:F2} m between hook and car"));
+            Require(d.Until(90,()=>{if(beside&&d.Heard(CityLife.Word.StepBack))d.Me=Kerb(place.X,place.Z);loose=Math.Max(loose,(CityLife.Held(life.Own,u.ByRear)-CityLife.At(u.Car,0,-u.Car.Body.Length*.5-Boom)).Length);return (u.Car.Body.Position-place).Length>32;}),how+": it never leaves: "+d.Story);Require(loose<.35,how+F($": {loose:F2} m between hook and car"));
             if(home){Require(d.Until(700,()=>d.Heard(CityLife.Word.OwnReady)),"Not at the garage: "+d.Story);life.Returned();Require(d.Until(300,()=>d.Home),"Not home: "+d.Story);}
             d.Fine("TOW "+how+", "+trail+(u.ByRear?", by the rear":", by the front")+", ");
         });
@@ -211,6 +211,8 @@ namespace VectorLab
         public static void TowAskew()=>Fetched("askew in the lane",13,d=>InStreet(d,.9,-.4),true);
         public static void TowAcross()=>Fetched("across the lane",14,d=>InStreet(d,-1.5,0));
         public static void TowWrongWay()=>Fetched("against the traffic",15,d=>InStreet(d,Math.PI,.3));
+        // Whoever called stays at the door of their car until the driver asks them to step back.
+        public static void TowBeside()=>Fetched("with its owner at the door",3,d=>InStreet(d,0,.4),false,true);
         public static void TowWall()=>Fetched("nose to a wall",16,Wall);
         // Lights: the truck passes a red one when nobody comes, and nobody is touched; everybody else waits.
         public static void Lights()=>Seoul(()=>

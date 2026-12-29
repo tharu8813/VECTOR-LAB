@@ -50,6 +50,8 @@ namespace VectorLab.Research
                 double left=u.S-body.LaneDistance,room=World.Network.Lanes[u.Lane].Length-7.2-body.LaneDistance;if(left<45)driver.Personality.SpeedFactor=u.Pace*.45;
                 if(room<0){if(++u.Misses%2==0)u.Shut.Add((u.Lane,-1));missed=true;}else if(!driver.Passing&&!driver.Changing&&driver.Errand==null&&Math.Abs(body.LaneOffset)<.35&&left<body.Speed*body.Speed/4.4+.4){body.Halts=true;if(body.Speed<.15){body.Halts=false;there=StopsHere(u,6);}}
             }
+            // Nor past it when they stand beside it in the street.
+            if(footOut&&u.Own&&far<30&&body.Speed<.3&&body.StoppedTime>5&&Now(400)&&(footAt-at).Length<4&&SpatialCity.Curb(footAt.X,footAt.Z,out _,out _)>-.3)Say(u,Word.StepBack);
             if(missed){u.Lane=-1;u.Plan=null;u.Asks_=0;}
             // It stands behind the car and gets no further: from another side then.
             if(!there&&u.Plan!=null&&body.Speed<.2&&far<34&&body.StoppedTime>18&&body.Lane==u.Lane&&u.S>body.LaneDistance&&body.Wait!=WaitReason.Signal&&u.Shut.Add((u.Lane,-1))){u.Misses++;u.Plan=null;u.Lane=-1;u.Asks_=0;}
@@ -174,11 +176,25 @@ namespace VectorLab.Research
             }
             return false;
         }
+        // From somebody to the side of a car that stands like that.
+        private static double Beside__(TrafficVector at,double heading,TrafficVehicle size,TrafficVector p)
+        {
+            var f=TrafficVector.FromAngle(heading);var gap=p-at;double x=Math.Abs(TrafficVector.Dot(gap,f))-size.Length*.5,y=Math.Abs(TrafficVector.Cross(f,gap))-size.Width*.5;return x>0&&y>0?Math.Sqrt(x*x+y*y):Math.Max(x,y);
+        }
+        // The player is where the truck or the car behind it has to go.
+        private bool Blocks_(Unit u)=>footOut&&(Beside__(u.Car.Body.Position,u.Car.Body.Heading,u.Car.Body,footAt)<1.6||u.Load!=null&&Beside__(u.Load.Body.Position,u.Load.Body.Heading,u.Load.Body,footAt)<1.2);
         // What hangs behind swings into somebody when it is drawn there.
         private bool Swings_(Car load,bool rear,TrafficVector tip,TrafficVehicle truck)
         {
             var at=load.Body.Position;double heading=load.Body.Heading;Draws(ref at,ref heading,load.Body.Length,rear,tip);print.Position=at;print.Heading=heading;print.Length=load.Body.Length+.1;print.Width=load.Body.Width+.2;
-            foreach(var o in World.Vehicles)if(o!=truck&&o!=load.Body&&!(OwnBusy&&o==Player)&&(o.Position-at).SquareLength<90&&TrafficVehicle.Overlap(print,o)&&(o.Walker||!TrafficVehicle.Overlap(load.Body,o))){holds_=o;return true;}return false;
+            foreach(var o in World.Vehicles)
+            {
+                if(o==truck||o==load.Body||OwnBusy&&o==Player||(o.Position-at).SquareLength>90)continue;
+                // Whoever stands beside it may stay there as long as it does not come nearer than a hand.
+                if(o.Walker){double near=Beside__(at,heading,load.Body,o.Position);if(near<.32&&near<Beside__(load.Body.Position,load.Body.Heading,load.Body,o.Position)-1e-3){holds_=o;return true;}}
+                else if(TrafficVehicle.Overlap(print,o)&&!TrafficVehicle.Overlap(load.Body,o)){holds_=o;return true;}
+            }
+            return false;
         }
         private static (TrafficVector At,double Heading) At_(List<(TrafficVector At,double Heading)> way,double k)
         {
@@ -191,7 +207,7 @@ namespace VectorLab.Research
             for(;;)
             {
                 double left=(back?k:way.Count-1-k)*Beat;if(left<=.02)break;bool held=Held_(u,k,back,u.Load,out bool lasting);double most=held?0:Math.Min(back?1.35:u.Load!=null?1.9:2.4,Math.Sqrt(1.1*left)+.05);
-                v+=TrafficMath.Clamp(most-v,-3*Dt,.9*Dt);v=Math.Max(0,v);if(held&&v<.05){stuck+=Dt;if(stuck>5&&Now(120)&&holds_?.Driver!=null)holds_.Driver.MakesRoom();if(stuck>12&&Now(200))b.HornUntil=World.Time+.4;if(stuck>(lasting?14:75)){b.Speed=0;b.YawRate=0;done(false);yield break;}}else if(!held)stuck=0;
+                v+=TrafficMath.Clamp(most-v,-3*Dt,.9*Dt);v=Math.Max(0,v);if(held&&v<.05){stuck+=Dt;if(stuck>3&&Now(400)&&Blocks_(u))Say(u,Word.StepBack);if(stuck>5&&Now(120)&&holds_?.Driver!=null)holds_.Driver.MakesRoom();if(stuck>12&&Now(200))b.HornUntil=World.Time+.4;if(stuck>(lasting?14:75)){b.Speed=0;b.YawRate=0;done(false);yield break;}}else if(!held)stuck=0;
                 double was=b.Heading;k=back?Math.Max(0,k-v*Dt/Beat):Math.Min(way.Count-1,k+v*Dt/Beat);u.Along=k;var p=At_(way,k);b.Acceleration=0;b.Position=p.At;b.Heading=Math.IEEERemainder(p.Heading,2*Math.PI);b.YawRate=Math.IEEERemainder(b.Heading-was,2*Math.PI)/Dt;b.Speed=v;b.SteerAngle=v>.05?Math.Atan(b.YawRate/v*TruckBase)*(back?-1:1):b.SteerAngle;yield return 0;
             }
             b.Speed=0;b.YawRate=0;b.Backs=false;done(true);

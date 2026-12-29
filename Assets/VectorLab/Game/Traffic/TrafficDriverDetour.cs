@@ -108,7 +108,7 @@ namespace VectorLab.Game.Traffic
                 foreach(int id in near)
                 {
                     var o=world.Vehicles[id];if(o==Car||o.Walker&&!Rooted(o)||o.Aside||o.Speed>.3||!ProjectOnPath(o.Position,out double s,out double lateral,out var way)||s<=0||s>reach)continue;
-                    o.HalfExtents(way,out double along,out double across);if(o.Walker)across+=.45;if(Math.Abs(lateral)-across>half+.3||s+along<=to)continue;
+                    o.HalfExtents(way,out double along,out double across);if(o.Walker)across+=.1;if(Math.Abs(lateral)-across>half+.3||s+along<=to)continue;
                     to=s+along;reach=to+13;rear=Math.Min(rear,s-along);left=Math.Max(left,lateral+across+half+.7);right=Math.Min(right,lateral-across-half-.6);more=true;
                 }
                 if(!more)break;
