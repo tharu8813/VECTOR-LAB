@@ -68,9 +68,9 @@ namespace VectorLab.Research
             private Vector3 At(int k,float r,float y){double a=2*Math.PI*k/Around;return new Vector3((float)Math.Sin(a)*r,y,(float)Math.Cos(a)*r+middle)-neck;}
             public MapBuilder Hat(Hat kind)
             {
-                var b=new MapBuilder();bool soft=kind==CityLooks.Hat.Beanie,stiff=kind==CityLooks.Hat.Bucket||kind==CityLooks.Hat.Brim;float room=soft?.009f:stiff?.010f:.007f,above=soft?.018f:stiff?.010f:.012f;
+                var b=new MapBuilder();bool soft=kind==CityLooks.Hat.Beanie,stiff=kind==CityLooks.Hat.Bucket||kind==CityLooks.Hat.Brim;float room=soft?.011f:stiff?.010f:.008f,above=soft?.014f:stiff?.008f:.011f;
                 // Higher over the brow than at the nape.
-                float brow=Math.Min(top-.045f,Nose.y+(stiff?.082f:.074f)),nape=brow-(soft?.045f:stiff?.022f:.030f);float Rim(int k)=>nape+(brow-nape)*(float)(.5+.5*Math.Cos(2*Math.PI*k/Around));
+                float brow=Math.Min(top-.045f,Nose.y+(stiff?.080f:.074f)),nape=brow-(soft?.034f:stiff?.022f:.030f);float Rim(int k)=>nape+(brow-nape)*(float)(.5+.5*Math.Cos(2*Math.PI*k/Around));
                 var levels=stiff?new[]{0,.25f,.5f,.74f,.90f,.985f,1f}:new[]{0,.12f,.3f,.5f,.68f,.82f,.92f,.98f,1f};int rows=levels.Length;var p=new Vector3[rows,Around];float[] first=null,last=null;float high=top+above;
                 for(int i=0;i<rows;i++)
                 {
@@ -79,9 +79,9 @@ namespace VectorLab.Research
                     else if(i==rows-1){r=new float[Around];for(int k=0;k<Around;k++)r[k]=.004f;}
                     else
                     {
-                        r=Ring(k=>Math.Min(Y(k)-above*t,top-.004f),.016f);double dome=Math.Sqrt(Math.Max(0,1-Math.Pow(Math.Max(0,t-.3)/.7,2)));first??=(float[])r.Clone();
-                        for(int k=0;k<Around;k++){r[k]=Math.Max(r[k],first[k]*(float)dome*.96f)+room;r[k]=Math.Min(r[k],last!=null&&i>1?last[k]:first[k]+room+.002f);}
-                        if(soft&&i<2)for(int k=0;k<Around;k++)r[k]+=.004f;
+                        r=Ring(k=>Math.Min(Y(k)-above*t,top-.004f),.016f);double dome=Math.Sqrt(Math.Max(0,1-Math.Pow(Math.Max(0,t-.25)/.75,2)));first??=(float[])r.Clone();
+                        for(int k=0;k<Around;k++){r[k]=Math.Max(r[k],first[k]*(float)dome*.98f)+room;r[k]=Math.Min(r[k],last!=null&&i>1?last[k]:first[k]+room+.002f);}
+                        if(soft&&i<2)for(int k=0;k<Around;k++)r[k]+=.0025f;
                     }
                     last=r;for(int k=0;k<Around;k++)p[i,k]=At(k,r[k],Y(k));
                 }

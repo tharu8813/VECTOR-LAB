@@ -82,16 +82,19 @@ namespace VectorLab.Research
         {
             int number=d.Key;if(indoors.TryGetValue(number,out var known))return known;
             var list=(Material[])d.Renderer.sharedMaterials.Clone();var saved=RenderMaterials.IsHdrp?Resources.Load<Material>("Surfaces/PersonLit"):null;
-            if(saved!=null)for(int i=0;i<2;i++)
+            if(saved!=null)for(int i=0;i<list.Length;i++)
             {
-                var from=list[i];var m=list[i]=new Material(saved){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");
-                m.SetTexture("_BaseColorMap",picture);m.SetTexture("_EmissiveColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));Light(m);
+                var from=list[i];var m=list[i]=i<2?new Material(saved){name=from.name+" indoors"}:new Material(from){name=from.name+" indoors"};materials.Add(RenderMaterials.Moving(m));var picture=from.GetTexture("_BaseColorMap");
+                if(i<2){m.SetTexture("_BaseColorMap",picture);m.SetTexture("_NormalMap",from.GetTexture("_NormalMap"));m.SetFloat("_Smoothness",from.GetFloat("_Smoothness"));}
+                else{m.EnableKeyword("_EMISSIVE_COLOR_MAP");if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.14f);}
+                if(picture!=null&&m.HasProperty("_EmissiveColorMap"))m.SetTexture("_EmissiveColorMap",picture);
+                Light(m);
             }
             indoors.Add(number,list);return list;
         }
         private void Light(Material m){float k=shopGlow*.62f;RenderMaterials.SetGlow(m,new Color(k,k*.97f,k*.92f));}
         private void LightGuests(float glow)
-        {shopGlow=glow;foreach(var list in indoors.Values)for(int i=0;i<2;i++)Light(list[i]);}
+        {shopGlow=glow;foreach(var list in indoors.Values)for(int i=0;i<list.Length;i++)Light(list[i]);}
         private void DrawGuests(Vector3 eye,bool jump)
         {
             if(figures==null)return;

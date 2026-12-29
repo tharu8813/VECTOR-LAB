@@ -12,6 +12,17 @@ namespace VectorLab.Research
         // The cars are not as bright as a shop, and so are the people in them.
         public const float TrainShare=.80f,DayBelow=.12f;
         private MaterialPropertyBlock dimmed,below_;
+        private readonly Dictionary<Material,MaterialPropertyBlock> wornDimmed=new Dictionary<Material,MaterialPropertyBlock>();
+        private MaterialPropertyBlock WornBlock(Material m,bool aboard)
+        {
+            if(!aboard)return null;
+            if(!wornDimmed.TryGetValue(m,out var b)){b=new MaterialPropertyBlock();wornDimmed.Add(m,b);}
+            var c=m.HasProperty("_BaseColor")?m.GetColor("_BaseColor"):Color.gray;
+            float glow=shopGlow*.62f*TrainShare;
+            b.SetColor("_BaseColor",new Color(c.r*DayBelow,c.g*DayBelow,c.b*DayBelow,c.a));
+            b.SetColor("_EmissiveColor",new Color(c.r*glow,c.g*glow*.97f,c.b*glow*.92f));
+            return b;
+        }
         private readonly Dictionary<MetroLife.Rider,DrawnPerson> passengers=new Dictionary<MetroLife.Rider,DrawnPerson>();
         private readonly List<MetroLife.Rider> gonePassengers=new List<MetroLife.Rider>();
         public int PassengersShown=>passengers.Count;
@@ -43,7 +54,8 @@ namespace VectorLab.Research
                 if(there&&(d.Person.Look!=p.Look||away>FarGuestBelow+10)){gonePassengers.Add(p);continue;}
                 if(!there){if(away>FarGuestBelow||room--<=0)continue;d=Show(new CityLife.Person{Look=p.Look});d.Renderer.sharedMaterials=Indoors(d);d.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;d.Root.name="Rider";passengers.Add(p,d);}
                 if(d.Root.transform.parent!=by){d.Root.transform.SetParent(by,false);d.Moving=false;}
-                for(int i=0;i<2;i++)d.Renderer.SetPropertyBlock(p.Aboard?dimmed:p.Level>0&&!p.OnStairs?below_:null,i);
+                var block=p.Aboard?dimmed:p.Level>0&&!p.OnStairs?below_:null;for(int i=0;i<d.Renderer.sharedMaterials.Length;i++)d.Renderer.SetPropertyBlock(block,i);
+                foreach(var w in d.Worn)w.SetPropertyBlock(WornBlock(w.sharedMaterial,p.Aboard||p.Level>0&&!p.OnStairs));
                 double heading=p.Heading;if(site!=null){var w=site.Right*(float)Math.Cos(p.Heading)+site.Into*(float)Math.Sin(p.Heading);heading=Math.Atan2(w.z,w.x);}
                 bool seen=!p.Hidden&&(real-eye).sqrMagnitude>.45f*.45f&&(p.Aboard||p.Level>0||p.OnStairs?below||eye.y<3:true);var flat=new Vector2(real.x-eye.x,real.z-eye.z);if(flat.sqrMagnitude<.5f*.5f&&Mathf.Abs(real.y+1-eye.y)<1.2f)seen=false;if(d.Renderer.enabled!=seen)d.Renderer.enabled=seen;if(away<16){var look=new Vector3((float)Math.Cos(heading),0,(float)Math.Sin(heading));AddShade(by.TransformPoint(at),by.TransformDirection(look),(float)p.Seat);}if(!seen){d.Moving=false;HideHeld(d);Show(d,0);Bowl(d,p,false);continue;}
                 int level=away<9?0:away<20?1:2;if(level!=d.Level){d.Level=level;d.Renderer.sharedMesh=d.Meshes[level];}

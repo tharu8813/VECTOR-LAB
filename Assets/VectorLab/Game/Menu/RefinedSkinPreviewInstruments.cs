@@ -165,12 +165,12 @@ namespace VectorLab.Research
         // The same instruments on the dashboard of the car, for the driver's seat.
         private RenderTexture clusterPicture,middlePicture;
         private float tripMetres,tripSeconds;
-        private RenderTexture Sized(RenderTexture picture,string name,float w,float h)
+        private RenderTexture Sized(RenderTexture picture,string name,float w,float h,bool mipmap=true)
         {
             int x=Mathf.RoundToInt(w*menuScale),y=Mathf.RoundToInt(h*menuScale);
             if(picture!=null&&picture.width==x&&picture.height==y)return picture;
             if(picture!=null)Destroy(picture);
-            return new RenderTexture(x,y,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name=name,useMipMap=true,autoGenerateMips=true,filterMode=FilterMode.Trilinear,anisoLevel=8};
+            return new RenderTexture(x,y,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){name=name,useMipMap=mipmap,autoGenerateMips=mipmap,filterMode=mipmap?FilterMode.Trilinear:FilterMode.Bilinear,anisoLevel=mipmap?8:1};
         }
         private static void Onto(RenderTexture picture,System.Action draw)
         {
