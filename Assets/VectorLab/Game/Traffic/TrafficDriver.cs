@@ -89,8 +89,8 @@ namespace VectorLab.Game.Traffic
 
         private RoadLane CurrentLane=>world.Network.Lanes[Car.Lane];
         private double Remaining=>CurrentLane.Length-Car.LaneDistance;
-        // Somebody long takes longer, or they would swing over the line beside them.
-        private double ChangeDistance=>Math.Max(Onward>=0?20:15,3.2*Car.Speed);
+        // Somebody long or the soft-body autopilot takes a gentler lane change so it never overshoots into the kerb.
+        private double ChangeDistance=>Math.Max(Alert?22:Onward>=0?20:16,(Alert?3.6:3.2)*Car.Speed);
         // Where the choice between stopping at the line and going has to be made.
         private double DecisionDistance=>Car.Speed*Car.Speed/(2*Personality.Braking*.6)+Car.Speed*.5+4;
 
@@ -229,8 +229,9 @@ namespace VectorLab.Game.Traffic
             double s=target.Project(Car.Position,out double lateral);
             Car.Claim=-1;Car.Lane=target.Id;Car.LaneDistance=s;Car.LaneOffset=lateral;
             changing=true;changeStart=s;changeLength=ChangeDistance;changeOffset=lateral;
-            // Next to those who come the other way somebody long comes over flatter, or its nose crosses the middle line.
-            if(Car.Length>8&&side>0&&target.Left<0)changeLength=Math.Max(changeLength,Math.Min(29,target.Length-s-4));
+            // Changing into an outer kerb lane or with a long vehicle uses a flatter ramp to prevent overshooting off the road.
+            if((Car.Length>8&&side>0&&target.Left<0||side<0&&target.Right<0)&&target.Length-s>12)
+                changeLength=Math.Max(changeLength,Math.Min(30,target.Length-s-4));
             Car.Indicator=side;wantedSide=0;nextChangeTime=world.Time+(Alert?3.5:4.5);LaneChanges++;
             if(NextLane==target.Id){routeIndex++;if(target.Id==Destination){Arrivals++;Plan(true);}PublishNext();}
             else Plan(true);
@@ -321,7 +322,8 @@ namespace VectorLab.Game.Traffic
                 double at=target.Project(other.Position,out double lateral);
                 TrafficVector direction=target.DirectionAt(at);
                 other.HalfExtents(direction,out double along,out double across);
-                bool inLane=Math.Abs(lateral)-across<Car.Width*.5+.4&&at>-20&&at<target.Length+20||other.Lane==target.Id&&!other.Aside;
+                // Also detect parked/stopped trailers or vehicles encroaching on the rightmost lane landing zone.
+                bool inLane=Math.Abs(lateral)-across<Car.Width*.5+(other.Aside?.35:.4)&&at>-20&&at<target.Length+20||other.Lane==target.Id&&!other.Aside;
                 // Cars about to enter the lane from a connector.
                 int entering=other.Claim>=0?other.Claim:other.Lane;
                 if(!inLane&&entering>=0&&target.Predecessors.Contains(entering))
@@ -332,6 +334,7 @@ namespace VectorLab.Game.Traffic
                 }
                 if(!inLane)continue;
                 double d=at-s,gap=Math.Abs(d)-along-Car.Length*.5;
+                if(other.Aside&&d>=-2&&d<ChangeDistance+8)return false;
                 double speed=TrafficVector.Dot(other.Velocity,direction);
                 double needGap=other.External?Math.Max(minGap,2.0):minGap;
                 if(gap<needGap)return false;
@@ -354,8 +357,9 @@ namespace VectorLab.Game.Traffic
                 RoadLane l=world.Network.Lanes[lane];bool blend=changing&&lane==Car.Lane,around=Passing&&passBase+passed<passTo+PassBack;
                 for(int i=l.SegmentAt(from);i<l.Points.Length-1;i++)
                 {
-                    double lat=l.IsConnector&&l.Turn==TurnKind.UTurn?Personality.LateralAcceleration*.85:Personality.LateralAcceleration;
+                    double lat=l.IsConnector&&l.Turn==TurnKind.UTurn?Personality.LateralAcceleration*.75:Personality.LateralAcceleration;
                     double cap=Math.Min(Limit(l)*world.Caution,Math.Sqrt(lat*world.Caution/Math.Max(l.SegmentCurvature[i],1e-6)));
+                    if(l.IsConnector&&l.Turn==TurnKind.UTurn)cap=Math.Min(cap,4.2);
                     double a=Math.Max(from,l.Distances[i]),b=l.Distances[i+1];if(around&&passBase+passed+a<passTo+PassBack)cap=Math.Min(cap,PassSpeed);passStart=passBase+passed;
                     AddPoint(l,i,a,offset+a-from,cap,blend);
                     if(around||!blend&&!l.IsConnector&&l.Length>50&&world.Sight!=null)for(double s=a+(around?1.3:8),step=around?1.3:8;s<b-.1&&s<a+horizon;s+=step)AddPoint(l,i,s,offset+s-from,cap,blend);
@@ -374,8 +378,9 @@ namespace VectorLab.Game.Traffic
             if(blend)
             {
                 double t=TrafficMath.Clamp((s-changeStart)/changeLength,0,1);
-                // The front of somebody long is far ahead of the axle that keeps to this: not so steep in the middle, or it swings into the lane beyond.
-                p+=l.DirectionIn(piece).Left*(changeOffset*(1-(Car.Length>8?t*t*(3-2*t):t*t*t*(10+t*(6*t-15)))));
+                // Cubic S-curve has a gentler peak slope than quintic, preventing edge-lane overshoot into kerbs or parked cars.
+                bool gentle=Car.Length>8||Alert||l.Right<0||l.Left<0;
+                p+=l.DirectionIn(piece).Left*(changeOffset*(1-(gentle?t*t*(3-2*t):t*t*t*(10+t*(6*t-15)))));
             }
             double aside=Aside(l,s);if(aside!=0)p+=l.DirectionIn(piece).Left*aside;
             path.Add(new PathPoint{P=p,S=at,Cap=cap});
@@ -666,7 +671,10 @@ namespace VectorLab.Game.Traffic
         private double Steer()
         {
             TrafficVector rear=Car.Position-Car.Forward*(Car.Wheelbase*.5);
+            bool uturn=CurrentLane.IsConnector&&CurrentLane.Turn==TurnKind.UTurn;
             double look=OffLane||Passing?TrafficMath.Clamp(2.1+.35*Car.Speed,2.9,9):
+                uturn?TrafficMath.Clamp(2.3+.28*Car.Speed,3.0,6.5):
+                Alert&&changing?TrafficMath.Clamp(3.0+.42*Car.Speed,4.2,12):
                 Alert&&!CurrentLane.IsConnector?TrafficMath.Clamp(3.6+.62*Car.Speed,5.2,20):
                 TrafficMath.Clamp(2.2+.45*Car.Speed,Math.Max(3.8,Car.Wheelbase*.85),14);
             TrafficVector target=path[path.Count-1].P;bool found=false;
@@ -685,10 +693,11 @@ namespace VectorLab.Game.Traffic
             double steer=TrafficMath.Clamp(Math.Atan(2*Car.Wheelbase*sine/distance)/Car.MaxSteer,-1,1);
             if(Alert&&!OffLane&&!Passing)
             {
-                // Damp lateral oscillation after lane changes and turns on the soft-body car.
-                double damp=!CurrentLane.IsConnector?TrafficMath.Clamp(Car.YawRate*.22,-.35,.35):0;
+                // Stronger yaw damping during and after lane changes prevents overshooting into the kerb on the soft-body car.
+                double damp=uturn?0:changing?TrafficMath.Clamp(Car.YawRate*.32,-.45,.45):!CurrentLane.IsConnector?TrafficMath.Clamp(Car.YawRate*.24,-.35,.35):0;
                 steer=TrafficMath.Clamp(steer-damp,-1,1);
-                lastSteer+=(steer-lastSteer)*(1-Math.Exp(-world.Dt*14));
+                double rate=uturn?18:14;
+                lastSteer+=(steer-lastSteer)*(1-Math.Exp(-world.Dt*rate));
                 return lastSteer;
             }
             lastSteer=steer;

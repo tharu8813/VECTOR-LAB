@@ -183,20 +183,17 @@ namespace VectorLab.Game.Traffic
             }
         }
 
-        // Smooth 180-degree semicircular U-turn from the inner lane into the 3rd opposite lane (~5.25 m turning radius on 3.5 m lanes).
+        // Smooth 180-degree U-turn with eased lead-in/lead-out (~5.25 m turning radius on 3.5 m lanes) so steering ramps smoothly.
         private static void AddUTurn(RoadNetwork network,RoadIntersection x,RoadLane from,RoadLane to,int priority)
         {
             TrafficVector a=from.End,b=to.Start,da=from.EndDirection,db=to.StartDirection;
             if(TrafficVector.Dot(da,db)>-.7||Math.Abs(TrafficVector.Dot(b-a,da))>.2)return;
             TrafficVector c=(a+b)*.5,arm=a-c;double radius=arm.Length;if(radius<3)return;
-            const int steps=16;var points=new TrafficVector[steps+1];
-            for(int i=0;i<=steps;i++)
-            {
-                double t=Math.PI*i/steps;
-                points[i]=c+arm*Math.Cos(t)+da*(radius*Math.Sin(t));
-            }
+            // Cubic Bezier U-turn (handle = 1.38 * radius) gives zero entry/exit curvature jump and natural apex depth.
+            double h=radius*1.38;
+            var points=Curve(a,a+da*h,b-db*h,b,24);
             AddConnector(network,x,from,to,points,TurnKind.UTurn,priority);
-            var u=network.Lanes[network.Lanes.Count-1];u.SpeedLimit=Math.Min(u.SpeedLimit,8.5);
+            var u=network.Lanes[network.Lanes.Count-1];u.SpeedLimit=Math.Min(u.SpeedLimit,7.5);
         }
 
         private static void AddConnector(RoadNetwork network,RoadIntersection x,RoadLane from,RoadLane to,TrafficVector[] points,TurnKind turn,int priority)
