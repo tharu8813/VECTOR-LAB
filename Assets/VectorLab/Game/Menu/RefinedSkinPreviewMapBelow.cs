@@ -23,7 +23,8 @@ namespace VectorLab.Research
         // The line with no more points than its bends need.
         private readonly Dictionary<MetroTrack,List<Vector2>> linePoints=new Dictionary<MetroTrack,List<Vector2>>();
         private static readonly Color DeepSecond=new Color(.24f,.76f,.38f);
-        private static Color LineColour(int line)=>line==0?DeepLine:DeepSecond;
+        private static readonly Color DeepRail=new Color(.10f,.74f,.78f);
+        private static Color LineColour(int line)=>line==0?DeepLine:line==1?DeepSecond:DeepRail;
         private List<Vector2> LinePoints(MetroTrack t)
         {
             if(linePoints.TryGetValue(t,out var line))return line;if(linePoints.Count>8)linePoints.Clear();line=new List<Vector2>();var from=t.At(0);var last=from;double way=0;bool fresh=true;line.Add(new Vector2(from.x,from.z));

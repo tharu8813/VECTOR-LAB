@@ -126,7 +126,7 @@ namespace VectorLab.Research
             Piece(-1.3f,1.3f,2.74f,3.20f,length+.66f,length+.78f,Part.Panel);
             var post=alongZ?new Vector3(x+half+.1f,Base,z+way*(length+.9f)):new Vector3(x+way*(length+.9f),Base,z+half+.1f);
             bars.Add((post,post+Vector3.up*3.5f,.05f,.05f,Part.Metal,8));poles.Add(new StaticBoxContact(post+new Vector3(-.06f,-.5f,-.06f),post+new Vector3(.06f,3.5f,.06f)));
-            foreach(int s in new[]{-1,1}){var look=alongZ?new Vector3(0,0,s):new Vector3(s,0,0);if(s>0)bits.Add((post+Vector3.up*3.25f,alongZ?new Vector3(.95f,.95f,.1f):new Vector3(.1f,.95f,.95f),Part.LineYellow));Digits(number.ToString(),post+Vector3.up*3.25f+look*.055f,Vector3.Cross(Vector3.up,look),.6f);}
+            foreach(int s in new[]{-1,1}){var look=alongZ?new Vector3(0,0,s):new Vector3(s,0,0);if(s>0)bits.Add((post+Vector3.up*3.25f,alongZ?new Vector3(.95f,.95f,.1f):new Vector3(.1f,.95f,.95f),Part.LineYellow));Digits(number.ToString(),post+Vector3.up*3.25f+look*.055f,Vector3.Cross(look,Vector3.up),.6f);}
         }
 
         // ---- quarters ----
