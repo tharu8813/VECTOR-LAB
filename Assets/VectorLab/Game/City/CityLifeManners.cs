@@ -65,7 +65,19 @@ namespace VectorLab.Research
         {
             var push=default(TrafficVector);crowd.Query(p.Position,1.2,close);foreach(int id in close){var q=People[id];if(q==p||q==p.With||q.Within)continue;var gap=p.Position-q.Position;double d=gap.Length;double need=q.Doing==Doing.Cross||q.Doing==Doing.Walk&&q.Act==Act.None&&Lost(q)>Stuck_?1.1:.66;if(d<need&&d>1e-3)push+=gap*((need-d)*1.6/d);}
             if(footOut){var gap=p.Position-footAt;double d=gap.Length;if(d<.75&&d>1e-3)push+=gap*((.75-d)*1.6/d);}
+            if(Swept(p.Position)&&p.Path.Count>1&&(p.Path[0].P-p.Position).Length<1.1){Walkers(p,default,false);var back=TrafficVector.FromAngle(p.Heading)*-1;if(Stands(p.Position+back*.12)){Walkers(p,back*.9,false);Elbows(p);return;}}
             double v=push.Length;if(v<.05)push=default;else if(v>.4)push*=.4/v;if(v>=.05){var to=p.Position+push.Normalized*.12;if(!Stands(to))push=default;}Walkers(p,push,false);Elbows(p);
+        }
+
+        // The front of a long bus swings out over the kerb when it turns: whoever waits at the corner takes a step back before it comes.
+        private bool Swept(TrafficVector at)
+        {
+            foreach(var run in BusRuns)
+            {
+                var b=run.Car.Body;if(b.Speed<1)continue;var off=at-b.Position;if(off.SquareLength>324)continue;var way=b.Forward;double along=TrafficVector.Dot(off,way),aside=Math.Abs(TrafficVector.Dot(off,way.Left));
+                if(along>0&&along<b.Length*.5+b.Speed*1.5&&aside<b.Width*.5+.75)return true;
+            }
+            return false;
         }
 
         // ---- past each other ----
